@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from './artwork.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -21,7 +23,7 @@ function cardAt(list: HTMLOListElement, x: number, y: number) {
 // Leave the card itself free for long-press and the list free to scroll.
 export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
   rows: Row[]; offset: number; edit: (keys: string[]) => void
-  inspect: (f: Face) => void; disabled: boolean
+  inspect: (f: Face) => void; disabled: NativeDisabled
 }) {
   const { label, t } = useLanguage()
   const cardArt = useCardArt()
@@ -86,7 +88,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
               if (!e.detail) requestAnimationFrame(() => button.focus())
             }}>
             <img src={cardArt(card.art)} alt="" draggable={false} />
-            <span>{name}<small>{a.deckPosition && a.deckPosition !== n ? t('was #') + a.deckPosition : t(card.type)}</small></span>
+            <span>{name}<small>{a.deckPosition && a.deckPosition !== n ? t('was #') + a.deckPosition : t(catalogKey(card.type))}</small></span>
           </button>
           <span className="orderNumber" onPointerDown={e => {
             if (!e.isPrimary || e.button !== 0 || disabled || drag) return
@@ -99,10 +101,11 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
           <div className="orderArrows">
             {(['up', 'down'] as const).map((direction, j) => {
               const to = i + (j ? 1 : -1)
+              const atEdge = visibleLimit(to < 0 || to >= rows.length, 'position')
               return <button key={direction} className="bare" disabled={disabled}
-                aria-disabled={to < 0 || to >= rows.length}
+                aria-disabled={atEdge}
                 aria-label={t('Move') + ' ' + name + ' · #' + n + ' → #' + (to + offset + 1)}
-                onClick={e => {
+                onClick={atEdge ? undefined : e => {
                   const button = e.currentTarget
                   move(a.key, to)
                   if (!e.detail) requestAnimationFrame(() => button.focus())

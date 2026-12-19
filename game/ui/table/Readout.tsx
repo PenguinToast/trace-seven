@@ -1,10 +1,14 @@
+import { catalogKey } from '../i18n/messages.ts'
+import type { NativeDisabled } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useId, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Icon, type IconName } from '../icons.tsx'
 import { paneBounds } from '../paneBounds.ts'
 import './readout.css'
 
-type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'disabled' | 'aria-disabled' | 'aria-label' | 'aria-describedby' | 'aria-haspopup'> & {
+type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'aria-label' | 'aria-describedby' | 'aria-haspopup'> & {
+  disabled?: NativeDisabled
+  'aria-disabled'?: NativeDisabled
   icon?: IconName
   label: string
   localizedLabel?: boolean
@@ -102,7 +106,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
 // help button offers the same definitions by keyboard or a single tap.
 export function Readout({ icon, label, localizedLabel, heading, help, onTipChange, open, passive, preferAbove, placeTip = place, children, ...button }: Props) {
   const { t } = useLanguage()
-  const caption = localizedLabel ? label : t(label)
+  const caption = localizedLabel ? label : t(catalogKey(label))
   const id = useId()
   const tip = useRef<HTMLSpanElement>(null)
   const tracking = useRef<AbortController | undefined>(undefined)
@@ -183,7 +187,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         } else if (open) {
           e.preventDefault()
           hide()
-          open()
+          if (!button['aria-disabled']) open()
         }
       }}>
       {children}
@@ -207,7 +211,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         const { signal } = tracking.current = new AbortController()
         // WebKit can dismiss the parent dialog along with the popover.
         // A single Escape should leave the player on the same row.
-        const panel = anchor.closest<HTMLElement>('dialog[open], .chatPanel, .playerCard:has(.achievements, .pcArtEditor)')
+        const panel = anchor.closest<HTMLElement>('dialog[open], .chatPanel, .matchEnd, .playerCard:has(.achievements, .pcArtEditor)')
         panel?.addEventListener('keydown', event => {
           if (event.key !== 'Escape' || event.isComposing) return
           event.preventDefault()
@@ -235,7 +239,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         e.currentTarget.style.visibility = ''
       }}>
       {heading !== false && <strong>{icon && <Icon name={icon} />}{heading ?? caption}</strong>}
-      <span id={id + '-help'}>{typeof help === 'string' ? t(help) : help}</span>
+      <span id={id + '-help'}>{typeof help === 'string' ? t(catalogKey(help)) : help}</span>
     </span>
   </>
 }

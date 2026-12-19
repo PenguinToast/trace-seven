@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { pending, type NativeDisabled, visibleLimit } from './disabled.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref, type ReactNode } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
@@ -161,13 +163,13 @@ export function PuzzleLibrary({ account, puzzles, games, play, offline, visit, b
         </header>
         {daily.map((p, i) => {
           const done = progress.today.has(p.id)
-          return <button key={p.id} className={p.side} disabled={offline} onClick={() => open(p, i, day)}
+          return <button key={p.id} className={p.side} disabled={pending(offline)} onClick={() => open(p, i, day)}
             ref={visit?.daily !== undefined && visit.slot === i ? opener : undefined}>
             <span className="dailyNode" data-done={done} aria-label={done ? t('Solved today') : undefined}>
               {done ? <Glyph name="check" /> : two(i + 1)}
             </span>
             <Icon name={p.side} /><span className="puzzleSideName">{t(sideName(p.side))}</span>
-            <strong>{t(p.title)} {(p.turns ?? 1) > 1 && <TurnBadge p={p} />}</strong>
+            <strong>{t(catalogKey(p.title))} {(p.turns ?? 1) > 1 && <TurnBadge p={p} />}</strong>
             <Level p={p} />
             <Glyph name="chevron" />
           </button>
@@ -199,14 +201,14 @@ export function PuzzleLibrary({ account, puzzles, games, play, offline, visit, b
           </Select>
           <Select aria-label={t("Goal")} value={filters.goal} onChange={e => set({ ...filters, goal: e.target.value as Filters['goal'] })}>
             <option value="">{t('All goals')}</option>
-            {Object.entries(goals).map(([kind, label]) => <option key={kind} value={kind}>{t(label)}</option>)}
+            {Object.entries(goals).map(([kind, label]) => <option key={kind} value={kind}>{t(catalogKey(label))}</option>)}
           </Select>
           <Select aria-label={t("Progress")} value={filters.status} onChange={e => set({ ...filters, status: e.target.value as Filters['status'] })}>
             <option value="">{t('Progress')}</option>
             {Object.entries(statuses).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
           </Select>
         </div>
-        <button className="puzzleShuffle" onClick={shuffle} disabled={offline || !entries.length}
+        <button className="puzzleShuffle" onClick={shuffle} disabled={pending(offline) || visibleLimit(!entries.length, 'count')}
           ref={slot === 'shuffle' && entries.length ? opener : undefined}
           title={t("Play a random puzzle from this list, preferring unsolved ones")} aria-label={t("Surprise me")}><Glyph name="shuffle" /><span>{t('Surprise me')}</span></button>
       </div>}
@@ -226,7 +228,7 @@ export function PuzzleLibrary({ account, puzzles, games, play, offline, visit, b
           const status = progress.status(p)
           const title = puzzleTitle(p, t)
           return <article className={'puzzleCard ' + p.side} key={p.id}>
-            <button className={'puzzleEntry ' + p.side} onClick={() => open(p, i)} disabled={offline}
+            <button className={'puzzleEntry ' + p.side} onClick={() => open(p, i)} disabled={pending(offline)}
               ref={index === i ? opener : undefined}>
               <span className="puzzleArt"><img alt="" loading="lazy" src={cardArt(cards[p.art].art)} /></span>
               <span className="puzzleCopy">
@@ -246,7 +248,7 @@ export function PuzzleLibrary({ account, puzzles, games, play, offline, visit, b
                 </span>
               </span>
             </button>
-            <PuzzleActivityButton id={p.id} title={title} account={account} disabled={offline} summary={summary} />
+            <PuzzleActivityButton id={p.id} title={title} account={account} disabled={pending(offline)} summary={summary} />
           </article>
         })}
       </div>
@@ -275,7 +277,7 @@ export type PuzzleControls = {
 export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   puzzle: PuzzleControls
   snap: Snapshot
-  disabled: boolean
+  disabled: NativeDisabled
   log: () => void
   press: (key: string) => void
 }) {
@@ -317,12 +319,12 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   }
   const [info, inspect] = useState('')
   const authored = !puzzle.demonstrate || isCommunityPuzzle(p.id)
-  const title = authored ? p.title : t(p.title)
+  const title = authored ? p.title : t(catalogKey(p.title))
   const activity = puzzle.account && (!isCommunityPuzzle(p.id) || ('public' in p && p.public === true))
     ? <PuzzleActivityButton id={p.id} title={title} account={puzzle.account} disabled={disabled} /> : null
   const mention = useMemo(() => {
     const render = cardMentions(p.cards, inspect, language, authored)
-    return (text: string) => authored ? render(text) : render(names(t(text)))
+    return (text: string) => authored ? render(text) : render(names(t(catalogKey(text))))
   }, [p, authored, language, names, t])
   const intel = useMemo(() => {
     const rows = p.intel.map(puzzleIntelRow).filter(row => typeof row !== 'string' || row.trim())
@@ -383,8 +385,8 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
           {!won && intel && guidance !== 'Starting position' && <span className="compactIntel">{t('Intel &')} </span>}
           {t(guidance)}
         </button>
-        <button disabled={disabled || !snap.undo} onClick={() => press('undo')}>{t('Step back')}</button>
-        <button disabled={disabled || !(snap.step ?? snap.undo)} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
+        <button disabled={disabled || visibleLimit(!snap.undo, 'position')} onClick={() => press('undo')}>{t('Step back')}</button>
+        <button disabled={disabled || visibleLimit(!(snap.step ?? snap.undo), 'position')} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
       </div>
       {b.winner && puzzle.demonstrate && (
         <div className="puzzleAfter">
@@ -421,7 +423,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
             )}
             {activity}
             <div className="puzzleActions puzzleWatch">
-              {puzzle.demonstrate && <button onClick={demonstrate} disabled={loading}><Glyph name="play" /> {t(loading ? 'Loading…' : 'Watch solution')}</button>}
+              {puzzle.demonstrate && <button onClick={demonstrate} disabled={pending(loading)}><Glyph name="play" /> {t(loading ? 'Loading…' : 'Watch solution')}</button>}
               <button onClick={close}>{t('Back to board')}</button>
             </div>
             {error && <p ref={alert} role="alert"><ReplayProblem error={error} /></p>}

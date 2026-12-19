@@ -1,3 +1,4 @@
+import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from './artwork.ts'
 import { useId, useLayoutEffect, useRef } from 'react'
@@ -38,7 +39,7 @@ function usePicks(view: View, draft?: PickDraft) {
   })
 }
 
-export function PickProgress({ view, draft, disabled }: { view: View; draft?: PickDraft; disabled?: boolean }) {
+export function PickProgress({ view, draft, disabled }: { view: View; draft?: PickDraft; disabled?: NativeDisabled }) {
   const { t, translate } = useLanguage()
   const picks = usePicks(view, draft)
   const progress = view.pickProgress
@@ -128,7 +129,7 @@ function watchReview(panel: HTMLElement, trigger: HTMLButtonElement, signal: Abo
 }
 
 export function PickReview({ view, draft, copies, payment, disabled }: {
-  view: View; draft: PickDraft; copies?: Map<string, number>; payment?: boolean; disabled?: boolean
+  view: View; draft: PickDraft; copies?: Map<string, number>; payment?: boolean; disabled?: NativeDisabled
 }) {
   const { t } = useLanguage()
   const id = useId()
@@ -159,7 +160,7 @@ export function PickReview({ view, draft, copies, payment, disabled }: {
     }
   }, [draft.keys])
   return <>
-    <button className="reviewPicks" ref={trigger} tabIndex={0} popoverTarget={id} disabled={!picks.length}
+    <button className="reviewPicks" ref={trigger} tabIndex={0} popoverTarget={id} disabled={visibleLimit(!picks.length, 'selection')}
       title={t('Review selection')} aria-label={t('Review selection') + ' · ' + count}>
       <span aria-live="polite" aria-atomic="true"><span key={count}>{count}</span></span>
     </button>

@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import type { Language } from './i18n/translator.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
@@ -16,14 +17,14 @@ import { Readout } from './table/Readout.tsx'
 
 export type Library = Record<string, Deck>
 export type SparringSet = keyof typeof sparringSets
-export const sparringLabels = { faction: 'Faction sparring', advanced: 'Advanced sparring' }
+export const sparringLabels = { faction: 'Faction sparring', advanced: 'Advanced sparring' } as const
 export function sparringSet(id: string): SparringSet | undefined {
   return sparringSets.advanced[id] ? 'advanced' : sparringSets.faction[id] ? 'faction' : undefined
 }
 
 export const deckGroups = {
   saved: 'Saved', ...sparringLabels, worlds: 'Worlds', teaching: 'Teaching', other: 'Other',
-}
+} as const
 export type DeckGroup = keyof typeof deckGroups
 export const deckGroupOrder = Object.keys(deckGroups) as DeckGroup[]
 
@@ -41,7 +42,7 @@ export const faction = (deck: Deck) => factionName(cards[deck.identity].faction)
 // shipped prose, including references to the identity and other decks.
 const presetPlans = new Set(Object.values(library).map(deck => deck.plan))
 export function deckPlan(plan: string, { t, names }: Language) {
-  return presetPlans.has(plan) ? names(t(plan)) : plan
+  return presetPlans.has(plan) ? names(t(catalogKey(plan))) : plan
 }
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
@@ -55,14 +56,14 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
   return (
     <div className={'deck-list ' + d.side}>
       {tier && <small>{t(sparringLabels[tier])} · {t(faction(d))}</small>}
-      <h2>{preset ? t(d.name) : d.name}</h2>
+      <h2>{preset ? t(catalogKey(d.name)) : d.name}</h2>
       {d.plan && <p>{mention(deckPlan(d.plan, language))}</p>}
       {guide && (
         <div className="deck-guide">
           <small>{t('Opening hand')}</small>
-          <p>{mention(names(t(guide.opening)))}</p>
+          <p>{mention(names(t(catalogKey(guide.opening))))}</p>
           <small>{t('Keep in mind')}</small>
-          <p>{mention(names(t(guide.watch)))}</p>
+          <p>{mention(names(t(catalogKey(guide.watch))))}</p>
         </div>
       )}
       <small>
@@ -88,7 +89,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
 export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; compact?: boolean }) {
   const { t, quantity } = useLanguage()
   const [open, set] = useState(false)
-  const name = library[id] ? t(deck.name) : deck.name
+  const name = library[id] ? t(catalogKey(deck.name)) : deck.name
   const action = sparring[id] ? t('Guide & decklist') : t('Inspect') + ' ' + quantity(deckStats(deck).size, 'card')
   return (
     <>
@@ -106,7 +107,7 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
 }
 
 export const skillName = (i: number) => i === adaptiveLevel ? difficulty[i] : skillLabels[i]
-const plans = ['reacts', 'sets up plays', 'plans ahead']
+const plans = ['Apprentice reacts', 'Operator sets up plays', 'Architect plans ahead'] as const
 
 export function Level({ value, change, skirmish }: { value: number; change: (n: number) => void; skirmish?: boolean }) {
   const { t } = useLanguage()
@@ -121,7 +122,7 @@ export function Level({ value, change, skirmish }: { value: number; change: (n: 
               help="Your first game on each side starts at Medium. Your moves can change the difficulty between turns. A + marks a half step up. Adaptive Skirmish results shape your starting level for Corp and Runner separately. The opponent can’t see your hidden cards.">
               {t('Adjusts to your moves')} <Glyph name="info" />
             </Readout>
-          : t(skirmish && value === 2 ? 'Knows your decklist' : difficulty[value] + ' ' + plans[value])}
+          : t(skirmish && value === 2 ? 'Knows your decklist' : plans[value])}
       </span>
     </div>
     <ChoiceGroup value={value} className="skillOptions" role="radiogroup" aria-labelledby={id}>

@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Deck } from '../../catalog.ts'
@@ -51,7 +52,7 @@ export function ChangeDeck({ change, all, dirty, apply, close }: {
   const [value, set] = useState(() => action === 'duplicate' ? copyName(source, all, t, id) : source.name)
   const name = value.trim()
   const deleting = action === 'delete'
-  const label = t(actions[action].label + ' deck')
+  const label = t(`${actions[action].label} deck` as const)
   const stale = !sameJson(all[id], saved)
   const ready = !stale && (deleting || !!name && name.length <= 120 && (action !== 'rename' || name !== saved.name))
   const input = useRef<HTMLInputElement>(null)
@@ -77,7 +78,7 @@ export function ChangeDeck({ change, all, dirty, apply, close }: {
         : 'This deck was deleted elsewhere.')}</p>}
       <div>
         <button type="button" onClick={close}>{t('Cancel')}</button>
-        <button type="submit" className={deleting ? 'ws-delete' : 'primary'} disabled={!ready}>
+        <button type="submit" className={deleting ? 'ws-delete' : 'primary'} disabled={visibleLimit(!ready, 'input')}>
           <Glyph name={actions[action].icon} />{deleting ? label : t(actions[action].label)}
         </button>
       </div>

@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useEffect, useRef } from 'react'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { firstTrial } from '../heist/drafts.ts'
@@ -21,21 +22,21 @@ import { Readout } from './table/Readout.tsx'
 function HeistRecord({ m, games, before }: { m: Brief; games: Brief[]; before: Collection }) {
   const { t, cardName, list, names } = useHeistText()
   const h = m.heist!, { heistReveal, score } = m
-  const plan = heistReveal && planFor({ ...h, dossier: heistReveal }, t)
+  const plan = heistReveal && planFor({ ...h, dossier: heistReveal }, { t, names })
   const prior = games.filter(g => !g.heistAbandoned && g.winner && g.score && g.heist?.job === 'hq' && g.heist.attempt < h.attempt &&
     g.heist.security === h.security && g.heist.runner === h.runner && divisionFor(g.heist) === divisionFor(h))
     .sort((a, b) => b.heist!.attempt - a.heist!.attempt)[0]
-  const missed = list([!h.dossier?.plan && t('HQ'), !h.dossier?.ice && t('R&D')].filter((v): v is string => !!v))
+  const missed = list([!h.dossier?.plan && t('HQ'), !h.dossier?.ice && t('R&D')].filter(v => v !== false))
   return <>
     <small>{h.division && before.opposition?.[h.division] === undefined ? t('New Corp file') + ' · ' + identityName(cardName(opponent(h).identity)) : t('Heist record')}</small>
-    <h3>{m.winner === 'runner' ? t('Cleared security') + ' ' + levels[h.security - 1] : m.reason && t(m.reason)}</h3>
+    <h3>{m.winner === 'runner' ? t('Cleared security') + ' ' + levels[h.security - 1] : m.reason && t(catalogKey(m.reason))}</h3>
     {score && h.job === 'hq'
       ? <p>{t('Runner')} {score.runner} {t('· Corp')} {score.corp} {t('· Turn')} {score.turn}</p>
       : <p>{t(jobName(h))}{score && ' · ' + t('Turn') + ' ' + score.turn}</p>}
     {prior && h.job === 'hq' && score && <p>{t('Last finale in this matchup · You')} {prior.score!.runner} {t('/ Corp')} {prior.score!.corp} {t('· Turn')} {prior.score!.turn}</p>}
     {plan && heistReveal && <section>
       <div className="debriefIntel">
-        <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)} help={names(plan.summary)}>
+        <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)} help={plan.summary}>
           {t(plan.title)} · {t(plan.focus)}
         </Readout>
         <span><LessonContent>{t('Main ice ·') + ' ' + t(heistReveal.ice)}</LessonContent></span>
@@ -133,7 +134,7 @@ export function Debrief({ match, games, before, after, options, picked, choose }
         <b>{t('Mastery trials unlocked')}</b><span>{t('A raid win now offers site loot or a temporary kit.')}</span>
       </div>}
       {unlocked.map(step => <div className="raidNewContact" key={step.count}>
-        <b>{step.count} {t('signatures') + ' · ' + t('Deck')}</b><span>{t(step.reward)}</span>
+        <b>{step.count} {t('signatures') + ' · ' + t('Deck')}</b><span>{t(catalogKey(step.reward))}</span>
       </div>)}
       <NewFavors c={before} next={after} partner={canRecruit && picked ? pairedKit(picked) : undefined} />
       {security > maxSecurity(before) && <p className="securityUnlock"><b>{t('Security')} {levels[security - 1]} {t('unlocked.')}</b></p>}

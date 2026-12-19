@@ -1,3 +1,4 @@
+import { type NativeDisabled } from '../disabled.ts'
 import { useMemo, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { decks, fixedList, validate, type Deck } from '../../catalog.ts'
@@ -23,7 +24,7 @@ export function RoomDeck({ all, deck, side, format, disabled, choose, workshop }
   deck?: Deck
   side: Side
   format: string
-  disabled: boolean
+  disabled: NativeDisabled
   choose: (deck: Deck) => void
   workshop: () => void
 }) {

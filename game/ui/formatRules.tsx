@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { display } from './i18n/slots.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -34,7 +36,7 @@ function rules(format: string) {
     : format === 'startup'
     ? 'The smaller tournament pool includes System Gateway, Elevation and Vantage Point.'
     : summaries[format]
-  return joinMessages([msg(pool), ...(banLists[format]?.restrictions ?? [])], ' ')
+  return joinMessages([msg(catalogKey(pool)), ...(banLists[format]?.restrictions ?? [])], ' ')
 }
 
 export function DeckRule({ rule }: { rule: Message }) {
@@ -74,7 +76,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
       aria-label={t('Change format') + ' · ' + label} aria-describedby={id}
       onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
       <span><small>{t('Format')}</small> <strong>{label}</strong>
-        <span className="formatSummary" id={id}>{t(summaries[format])}</span>
+        <span className="formatSummary" id={id}>{t(catalogKey(summaries[format]))}</span>
       </span>
       <Glyph name="chevron" />
     </button> : <Readout className={onChange ? 'formatPicker' : 'bare formatLabel'}
@@ -143,7 +145,7 @@ export function FormatRules({ format }: { format: string }) {
       {open && (
         <Modal label={name} close={() => setOpen(false)} wide>
           <div className="ban-list">
-            <small>{t('Effective {date}', { date: effective })}</small>
+            <small>{t('Effective {date}', { date: display(effective) })}</small>
             <h2>{name}</h2>
             {list.restrictions.map((rule) => (
               <p key={rule.key}><DeckRule rule={rule} /></p>

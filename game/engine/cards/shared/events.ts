@@ -8,7 +8,7 @@ import type { Interruption } from '../../interruption.ts'
 import { bidPaymentEvent } from '../../payments.ts'
 import { reply, ask, domainQuestion, mechanic, offer, publish } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardAlias, english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
+import { cardAlias, english, joinMessages, catalogKey, labeled, msg, named, type Message } from '../../messages.ts'
 import { printed, reverseIdentity } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Side } from '../../../types.ts'
@@ -54,7 +54,7 @@ export { needUntagged } from '../../requirements.ts'
 
 export const defended = (g: Game) => g.servers.filter((s) => remote(s) && iced(s) && s.root.length).length
 
-export const types = ['event', 'hardware', 'program', 'resource']
+export const types = ['event', 'hardware', 'program', 'resource'] as const
 
 export const hwProg = (p: Piece) => ['program', 'hardware'].includes(printed(p)?.type ?? '')
 
@@ -256,7 +256,7 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
 
 type InstallOffer = {
   cards: Piece[]; discount?: number; optional?: boolean; server?: string; source?: Piece
-  prompt?: Message; hint?: Message; declineLabel?: PickDetails['declineLabel']
+  prompt?: Message; hint?: Message; declineLabel?: Message
 }
 
 // The eligible pool and quoted costs come from the ability, including on a
@@ -461,7 +461,7 @@ export { run, freeRun, runOn, runAt } from './runs.ts'
 
 type ExtraCost = { g: Game; p: Piece; type: string }
 const additionalTarget = ask({ choose: 'additional-cost-card' }, ({ g, p, type }: ExtraCost) =>
-  g.pick(R, msg('Trash an installed {0}', msg(type)), g.rig.filter(t => printed(t)?.type === type), false, p, { purpose: 'trash' }),
+  g.pick(R, msg('Trash an installed {0}', msg(catalogKey(type))), g.rig.filter(t => printed(t)?.type === type), false, p, { purpose: 'trash' }),
   function* ({ g }, q?: Piece): Flow {
     if (q) return yield* g.trash(q)
   })

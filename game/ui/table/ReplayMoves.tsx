@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import { damage as damageMessage } from '../../engine/logMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -137,7 +138,7 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
             pick(e.target.value)
             showPoints(false)
           }}>
-            {points && <option value="" disabled>{t('All turns')}</option>}
+            {points && <option value="" disabled={visibleLimit(true, 'selection')}>{t('All turns')}</option>}
             {[...groups].map(([key, label]) => <option key={key} value={key}>{translate(label)}</option>)}
           </Select>
         ) : <span>{translate(moves[index].groupMessage)}</span>}

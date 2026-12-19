@@ -1,3 +1,4 @@
+import { display } from '../i18n/slots.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { Side } from '../../types.ts'
@@ -56,7 +57,7 @@ const ScoreButton = memo(function ScoreButton({ side, points, goal, more, hasPla
     <Readout
       icon="points"
       className={'track bare' + (hasPlay ? ' scoreReady' : '')}
-      aria-label={t('{0} · {1} of {2} agenda points', { 0: hint, 1: points, 2: goal })}
+      aria-label={t('{0} · {1} of {2} agenda points', { 0: display(hint), 1: points, 2: goal })}
       localizedLabel label={t('{0} of {1} agenda points', { 0: points, 1: goal })}
       help={<>{t('The {0} agendas. Reach {1} points to win. Open to read cards or use abilities.', {
         0: t(side === 'corp' ? 'Corp scores' : 'Runner steals'), 1: goal,

@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { SetupHelp } from './SetupHelp.tsx'
@@ -29,7 +30,7 @@ type Props = {
   onChange: (condition?: PuzzleCondition) => void
 }
 
-const stats = { credits: 'Credits', clicks: 'Clicks', tags: 'Tags' }
+const stats = { credits: 'Credits', clicks: 'Clicks', tags: 'Tags' } as const
 const operators = { equals: '=', atLeast: '≥', atMost: '≤' }
 
 const zoneKey = (rule: Zone) => rule.zone + (rule.server ? '.' + rule.server : '')
@@ -90,7 +91,7 @@ function ruleSummary(c: Rule, language: Language) {
   const parts = [zoneLabel(zoneKey(c), c.hosts ?? [], language) + (c.hosts?.length && range ? ' ›' : '') + range]
   if (c.card) parts.push(language.card(cards[c.card]).title)
   const shortcut = presence(c)
-  parts.push(shortcut ? t(shortcut) : t(c.counter ? counterNames[c.counter] : 'Count') + ' ' + test)
+  parts.push(shortcut ? t(shortcut) : t(catalogKey(c.counter ? counterNames[c.counter] : 'Count')) + ' ' + test)
   return parts.join(' · ')
 }
 
@@ -220,7 +221,7 @@ function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'
       {rule.counter && <div className="pc-counter">
         <label>{t('Counter total')}
           <Select aria-label={t('Counter total')} value={rule.counter} onChange={e => set({ ...rule, counter: e.target.value as PuzzleCounter })}>
-            {puzzleCounters.map(key => <option key={key} value={key}>{t(counterNames[key])}</option>)}
+            {puzzleCounters.map(key => <option key={key} value={key}>{t(catalogKey(counterNames[key]))}</option>)}
           </Select>
         </label>
         <SetupHelp label={t('Counter total')} help={t('Counters add up across matching cards. If none match, the total is zero.')} />

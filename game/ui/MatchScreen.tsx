@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { pending } from './disabled.ts'
 import { winCondition } from '../outcomes.ts'
 import type { GameTipId } from '../gameTips.ts'
 import { useLanguage } from './i18n/language.tsx'
@@ -52,7 +54,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
         {snap.admin ? <div className="watchMode" title={t('Both sides visible. You do not appear in the spectator list.')}>
           <Glyph name="lock" />{t('Silent')}
         </div> : perspective !== 'public' ?
-          <Perspectives value={perspective} disabled={!conn.online} choose={view => {
+          <Perspectives value={perspective} disabled={pending(!conn.online)} choose={view => {
             if (view === 'omni') flip(side)
             nav.spectate({ match: snap.brief.id, fullKey, perspective: view })
           }} />
@@ -139,7 +141,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
     { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', profile: 'Player profile', safehouse: 'Safehouse' }[backPage]
   const name = puzzle?.title ?? chapter?.title ?? matchTitle(b, t)
   const title = (playback?.solution ? t('Solution') + ' · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') +
-    (puzzle ? puzzleTitle(puzzle, t) : b.heist ? heistTitle(b.heist, t) : chapter || b.runId === 'lessons' ? t(name) : name)
+    (puzzle ? puzzleTitle(puzzle, t) : b.heist ? heistTitle(b.heist, t) : chapter || b.runId === 'lessons' ? t(catalogKey(name)) : name)
 
   function back() {
     if (review.active && (review.returnSpot.current || puzzleStats || !fromHistory)) return review.closeReview()

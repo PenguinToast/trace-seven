@@ -1,3 +1,5 @@
+import { display } from '../i18n/slots.ts'
+import { pending } from '../disabled.ts'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { decks, fixedList, deckIssues } from '../../catalog.ts'
@@ -116,7 +118,7 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
   const [error, report] = useState<string | Message>('')
   const [closing, confirmClose] = useState(false)
   const [watching, watch] = useState(false)
-  const disabled = !conn.online || busy
+  const disabled = pending(!conn.online || busy)
   const first = r.side || (r.seats.corp ? 'runner' : 'corp')
   const other = rival(first)
   const ready = !!r.seats[first]?.ready
@@ -240,7 +242,7 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
               {t(autoShareReplay
                 ? 'When a multiplayer game ends, your opponent can see and download your private cards and decisions. If you both share, you can also see deck order. Sharing closes rewind and can’t be undone.'
                 : 'You can share your view after the match.')}{' '}
-              {t('Change the default in {path}.', { path: t('Player profile') + ' → ' + t('Account') })}
+              {t('Change the default in {path}.', { path: display(t('Player profile') + ' → ' + t('Account')) })}
             </details>
           </div>
           <button className={ready ? '' : 'primary'} disabled={disabled}

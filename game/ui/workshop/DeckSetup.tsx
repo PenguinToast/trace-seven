@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cardLegality, cards, fixedList, type Deck } from '../../catalog.ts'
@@ -80,7 +81,7 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
                 submit()
               }
             }} />
-          <button className="primary" disabled={unchanged} onClick={submit}>
+          <button className="primary" disabled={visibleLimit(unchanged, 'unchanged')} onClick={submit}>
             {t(deck ? 'Apply changes' : 'Start building')} <Glyph name={deck ? 'check' : 'arrow'} />
           </button>
         </footer>

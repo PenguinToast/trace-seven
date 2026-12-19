@@ -86,14 +86,14 @@ export const signatures = signatureCards.map(([, id]) => id)
 export const totalKits = signatures.length + runnerIds.length
 export const contacts = Object.fromEntries(signatureCards.map(([, id, name]) => [id, name]))
 export const currentSignature = (h: Heist, id: string) => h.edition ? id : replacements[id]
-export const jobNames: Record<Job, string> = {
+export const jobNames = {
   warehouse: 'Warehouse', lab: 'Test lab', relay: 'Relay', evidence: 'Evidence room',
   exchange: 'Exchange', vault: 'Vault', switchyard: 'Switchyard', skyhook: 'Skyhook', sluice: 'Sluice', hq: 'Headquarters',
-}
-export const rules: Record<Rule, { title: string; text: string }> = {
+} as const satisfies Record<Job, string>
+export const rules = {
   subsidy: { title: 'Subsidized Defense', text: 'The first piece of ice the Corp rezzes each turn costs 2 credits less.' },
   surveillance: { title: 'Surveillance', text: 'At the end of each Runner turn without a successful run, the Corp gains 2 credits.' },
-}
+} as const satisfies Record<Rule, { title: string; text: string }>
 export const heistLevel = (h: Heist) => h.job === 'hq' && ((h.edition ?? 1) >= 7 || h.security >= 3) ? 2 : 1
 export const nextRule = (attempt: number): Rule => attempt % 2 === 0 ? 'subsidy' : 'surveillance'
 

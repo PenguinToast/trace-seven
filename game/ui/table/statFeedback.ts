@@ -1,5 +1,5 @@
 import { captionOrdinal } from '../../engine/recordedLinks.ts'
-import { joinMessages as join, labeled, msg, statSource, type Message } from '../../engine/messages.ts'
+import { catalogKey, signedValue, joinMessages as join, labeled, msg, statSource, type Message } from '../../engine/messages.ts'
 import type { Face, StatChange, View } from '../../types.ts'
 import { agendaPointMessage } from './agendaFeedback.ts'
 import type { BoardChange } from './boardChanges.ts'
@@ -11,9 +11,9 @@ export const statReasons = {
   maxMemory: 'memory limit', points: 'score balance', goal: 'score goal',
 } satisfies Record<StatChange['stat'], string>
 
-export const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n)
+export const signed = (n: number) => signedValue(n)
 export const iceTypes = (types: string[]) =>
-  types.length ? join(types.map(type => msg(type)), ' / ') : msg('Ice types removed')
+  types.length ? join(types.map(type => msg(catalogKey(type))), ' / ') : msg('Ice types removed')
 
 // A partial window still owns its individual receipts. It cannot
 // describe the whole animation from the last board the viewer saw.

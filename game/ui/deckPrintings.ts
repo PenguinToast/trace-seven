@@ -1,4 +1,4 @@
-import { cardName, msg, named } from '../engine/messages.ts'
+import { opaque, cardName, msg, named } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
 import { cards, type Card, type Deck } from '../catalog.ts'
 import olderPrintings from '../data/olderPrintings.json' with { type: 'json' }
@@ -58,7 +58,7 @@ export function parseNetrunnerDBDeck(payload: unknown, format: string, localize?
     counts[card.id] = previous + quantity
   }
   if (missing.length) {
-    const first = missing.slice(0, 5).join(', ')
+    const first = opaque(missing.slice(0, 5).join(', '))
     const codes = missing.length > 5 ? msg('{0} {1}', first, msg('and {0} more', missing.length - 5)) : first
     throw new MessageError(named('Unavailable NetrunnerDB cards · {codes}. Replace them before importing.', { codes }))
   }

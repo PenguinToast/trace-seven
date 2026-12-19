@@ -1,3 +1,4 @@
+import { pending as pendingRequest, visibleLimit } from './disabled.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { adminPageSize, type AdminGame, type AdminPage, type AdminReport, type AdminRequest, type AdminUser } from '../admin.ts'
 import type { ReplayResponse, Snapshot } from '../protocol.ts'
@@ -93,11 +94,11 @@ function AdminPages({ results: { page, total, more }, busy, select }: {
   // An older replica can answer a newly loaded client during a rollout.
   // It knows only whether a next page exists.
   if (total === undefined) return page || more ? <div className="pagination" role="group" aria-label="Admin pages">
-    <button disabled={!page || busy} aria-label="Previous page" onClick={() => select(page - 1)}><Glyph name="previous" /></button>
+    <button disabled={visibleLimit(!page, 'position') || pendingRequest(busy)} aria-label="Previous page" onClick={() => select(page - 1)}><Glyph name="previous" /></button>
     Page {page + 1}
-    <button disabled={!more || busy} aria-label="Next page" onClick={() => select(page + 1)}><Glyph name="chevron" /></button>
+    <button disabled={visibleLimit(!more, 'position') || pendingRequest(busy)} aria-label="Next page" onClick={() => select(page + 1)}><Glyph name="chevron" /></button>
   </div> : null
-  return <Pagination label="Admin pages" page={page} size={adminPageSize} total={total} disabled={busy} select={select} />
+  return <Pagination label="Admin pages" page={page} size={adminPageSize} total={total} disabled={pendingRequest(busy)} select={select} />
 }
 
 function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: AdminRequest }) {
@@ -200,7 +201,7 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
         {changed && <button className="bare" aria-label="Reset filters" onClick={() => nav.browseAdmin({ section, user, query: '', page: 0 })}>
           Reset<span> filters</span>
         </button>}
-        <button className="bare" aria-label="Refresh results" title="Refresh results" disabled={busy}
+        <button className="bare" aria-label="Refresh results" title="Refresh results" disabled={pendingRequest(busy)}
           onClick={() => nav.browseAdmin({ ...position, asOf: undefined })}><Glyph name="retry" />
           {section === 'live' && results && loaded
             ? <time dateTime={new Date(loaded.checked).toISOString()}><span>Updated </span>{time.format(loaded.checked)}</time>
@@ -327,7 +328,7 @@ function Report({ report: r, browse, done }: { report: AdminReport; browse: Brow
           <Glyph name="watch" />Watch live
         </button>}
         {r.closed ? <time>Closed {date.format(r.closed)}</time> :
-          <button disabled={closing} onClick={() => ask(true)}><Glyph name="check" />Close report</button>}
+          <button disabled={pendingRequest(closing)} onClick={() => ask(true)}><Glyph name="check" />Close report</button>}
       </div>
     </footer>
     {confirm && <Modal label="Close report" close={() => { if (!closing) ask(false) }}>
@@ -335,8 +336,8 @@ function Report({ report: r, browse, done }: { report: AdminReport; browse: Brow
       <p>Move <code>{r.id}</code> to Closed. You can still read the report there.</p>
       {error && <p role="alert">{error}</p>}
       <div className="adminActions">
-        <button disabled={closing} onClick={() => ask(false)}>Cancel</button>
-        <button className="primary" disabled={closing} onClick={close}>{closing ? 'Closing…' : 'Close report'}</button>
+        <button disabled={pendingRequest(closing)} onClick={() => ask(false)}>Cancel</button>
+        <button className="primary" disabled={pendingRequest(closing)} onClick={close}>{closing ? 'Closing…' : 'Close report'}</button>
       </div>
     </Modal>}
   </article>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { accountStorageKey, tab, local, sameJson as same, stored } from './storage.ts'
-import { formatMessage, type Translate } from './i18n/messages.ts'
-import type { Language } from './i18n/translator.ts'
+import { catalogKey, type Translate } from './i18n/messages.ts'
+import { language, type Language } from './i18n/translator.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
@@ -125,7 +125,7 @@ export function storyPlace(s: Save | undefined, t: Translate, other?: Save) {
     choice: 'Decision',
     response: 'Response',
     end: 'Complete',
-  }
+  } as const
   const parts = [t('Ch. {0}', { 0: s.number }), t(phase[s.phase])]
   if (s.line) parts.push(t('Line {0}', { 0: s.line + 1 }))
   if (other && !same(s.flags, other.flags)) {
@@ -133,13 +133,13 @@ export function storyPlace(s: Save | undefined, t: Translate, other?: Save) {
       const choice = getChapter(i, s.flags).choice
       if (!choice || other.flags[choice.key] === s.flags[choice.key]) continue
       const picked = choice.options.find((o) => o.value === s.flags[choice.key])
-      if (picked) parts.push(t(picked.label))
+      if (picked) parts.push(t(catalogKey(picked.label)))
     }
   }
   return parts.join(' · ')
 }
 type ProfileText = Pick<Language, 't' | 'card'>
-const english: ProfileText = { t: formatMessage, card: c => c }
+const english: ProfileText = language('en')
 
 function deckInfo({ t, card }: ProfileText, d?: Deck, other?: Deck, before?: Deck) {
   if (!d) return t('Deleted') + ' · ' + (before?.name || t('Untitled deck'))
@@ -185,7 +185,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
     [id, merge(original?.[id], here?.[id], there?.[id],
       name => card(cards[id]).title + ' · ' + t(name ?? 'Standard reveal'))])))
   const portrait = merge(base.data.portrait, data.portrait ?? base.data.portrait, remote.data.portrait,
-    v => t('Portrait') + ' · ' + (v && cards[v] ? card(cards[v]).title : t(v ?? 'Koi')))
+    v => t('Portrait') + ' · ' + (v && cards[v] ? card(cards[v]).title : t(catalogKey(v ?? 'Koi'))))
   const banner = merge(base.data.banner, data.banner ?? base.data.banner, remote.data.banner,
     v => t('Banner') + ' · ' + t(v ?? 'Dusk'))
   const playmat = merge(base.data.playmat, data.playmat ?? base.data.playmat, remote.data.playmat,
@@ -200,7 +200,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
     c ? [t('Heist {0}', { 0: c.attempts }), c.unlocked.map(id => card(cards[id]).title).join(', '),
       ...contactIds.filter(id => c.favors?.[id] !== undefined)
         .map(id => t(network[id].name) + ' ' + (c.favors![id] || t('Loan')) +
-          (c.crews?.[id]?.length ? ' (' + c.crews[id]!.map(r => t(runnerKitFor(r).title)).join(', ') + ')' : ''))].join(' · ') : t('No heists'))
+          (c.crews?.[id]?.length ? ' (' + c.crews[id]!.map(r => t(catalogKey(runnerKitFor(r).title))).join(', ') + ')' : ''))].join(' · ') : t('No heists'))
   const tips = seenTips(base.data.seenTips, data.seenTips, remote.data.seenTips)
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
     ...(cardAnimations && { cardAnimations }),

@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/language.tsx'
-import type { Translate } from '../i18n/messages.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { AbilityStatus, Face } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -13,7 +13,7 @@ type Scope = 'turn' | 'run'
 function noteFor(limits: AbilityStatus[], scope: Scope, t: Translate) {
   const spent = scope === 'turn' ? 'Spent this turn' : 'Spent this run'
   const unused = scope === 'turn' ? 'Unused this turn' : 'Unused this run'
-  return limits.map(({ label, used }) => t(label) + ' · ' + t(used ? spent : unused)).join('\n')
+  return limits.map(({ label, used }) => t(catalogKey(label)) + ' · ' + t(used ? spent : unused)).join('\n')
 }
 
 export function abilityLimitNote({ turnLimits, runLimits }: Face, t: Translate) {

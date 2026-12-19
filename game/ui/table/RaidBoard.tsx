@@ -1,4 +1,5 @@
-import type { Translate } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { useCardArt } from '../cards/artwork.ts'
@@ -43,21 +44,21 @@ function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
     const entries = active[side].map(id => {
       const { name, boon, threat } = systems[id]
       const probe = id === 'probe' && yours ? active.probe : undefined
-      const text = (probe ? t('Patch') + ' · ' + kitName(probe.id) + (probe.installed ? '. ' : ' (' + t('offline') + '). ') : '') + t(yours ? boon : threat)
+      const text = (probe ? t('Patch') + ' · ' + kitName(probe.id) + (probe.installed ? '. ' : ' (' + t('offline') + '). ') : '') + t(catalogKey(yours ? boon : threat))
       const due = active.endCredits?.[id]
       const used = due === 0 || active.used.includes(id)
       const first = id === 'express' && yours && active.expressServer
       const repeat = id === 'afterimage' && yours && active.repeatTargets?.map(lane => raidServer(lane, t)).join(' ' + t('or') + ' ')
       const label = probe && !probe.installed ? t('Patch offline') : probe?.live && !used ? t('Payout on failed run') : due === 0 ? t('No payout this turn') : due ? t('Corp +{n}₡ if you end now', { n: due })
         : used ? t('Used this turn') : first
-        ? t('Breach a different server from {server}', { server: t(view.servers.find(s => s.id === first)?.label ?? 'the first one') })
-        : repeat ? t('Breach {server} again for 2₡ and 2 extra accesses', { server: repeat }) : ''
+        ? t('Breach a different server from {server}', { server: t(catalogKey(view.servers.find(s => s.id === first)?.label ?? 'the first one')) })
+        : repeat ? t('Breach {server} again for 2₡ and 2 extra accesses', { server: display(repeat) }) : ''
       const preview = art(cards[systemId(id, yours ? 'hardware' : 'upgrade')].art)
       const badge = <><Glyph name={systemIcons[id]} />{t(name)}</>
       if (compact) return <span key={id} data-used={used || undefined} data-preview={preview} data-action-note={label || undefined} aria-label={t(name) + ' · ' + text + (label && ' ' + label)}>
         {badge}{used && <span aria-label={label}><Glyph name="check" /></span>}{(first || repeat) && <span data-first aria-label={label}>1/2</span>}
         {!!due && <span key={due} data-due aria-label={label}>+{due}₡</span>}
-        <span className="raidSummary">{used || (probe && label) ? label : t((yours ? shortPower : shortThreat)[id])}</span>
+        <span className="raidSummary">{used || (probe && label) ? label : t(catalogKey((yours ? shortPower : shortThreat)[id]))}</span>
       </span>
       return <div className="raidEffect" data-side={side} key={id} data-preview={preview}>
         <Glyph name={systemIcons[id]} />
@@ -76,10 +77,10 @@ function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
 
 function ScoutClues({ h, report: { plan, ice } }: { h: Heist; report: Pick<HeistView, 'plan' | 'ice'> }) {
   const { t, names } = useLanguage()
-  const known = plan && planFor({ ...h, dossier: { plan, ice } }, t)
+  const known = plan && planFor({ ...h, dossier: { plan, ice } }, { t, names })
   return <>
     {known && <Readout passive className="raidClue" label={t('Finale plan') + ' · ' + t(known.title)}
-      help={t('Scouted at HQ.') + ' ' + names(known.summary)}><Glyph name="hq" />{t('Plan ·')} {t(known.title)}</Readout>}
+      help={t('Scouted at HQ.') + ' ' + known.summary}><Glyph name="hq" />{t('Plan ·')} {t(known.title)}</Readout>}
     {ice && <Readout passive className="raidClue" label={t('Finale ice') + ' · ' + t(ice)}
       help={iceReport(ice, t)}><Glyph name="rd" />{t('Ice ·')} {t(ice)}</Readout>}
   </>
@@ -99,7 +100,7 @@ export function RaidResult({ site, heist, after, condition }: { site: Site; heis
   return <>
     <div className="raidReceipt" data-result={result}>
       {won && (condition === 'jobComplete' || condition === 'bonusSecured') && <span className="raidOutcome">
-        <strong>{t('Objective met')}</strong> · {t(missionGoal(site))}
+        <strong>{t('Objective met')}</strong> · {t(catalogKey(missionGoal(site)))}
       </span>}
       {!won && <span className="raidOutcome">
         {condition === 'lockdown' && due !== undefined ? t('Lockdown on turn {n}.', { n: due }) + ' ' :
@@ -118,7 +119,7 @@ export function RaidResult({ site, heist, after, condition }: { site: Site; heis
       <div className="raidEffect">
         <Glyph name={systemIcons[system]} />
         <span>{result === 'stolen' ? site.audit ? payloadText(payload, t) : <>
-          <b>{t(name)} {t('starts installed')} {t(after.job === 'hq' ? 'in the finale' : 'in every remaining game')}.</b> {t(boon)}
+          <b>{t(name)} {t('starts installed')} {t(after.job === 'hq' ? 'in the finale' : 'in every remaining game')}.</b> {t(catalogKey(boon))}
         </> : result === 'off'
           ? <><b>+{safeExitCredits}{t('₡ in the finale.')}</b> {t(name)} {t('is offline.')}</>
           : <>{result === 'scored' && <b>+{safeExitCredits}{t('₡ in the finale.')} </b>}<b>{t('The Corp gets')} {t(name)} {t('in the finale.')}</b> {t(threat)}</>}</span>
@@ -176,7 +177,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
   const { pushing, progress, ice, plan, systems: active } = view.heist!
   const { site, name } = currentMission(h)
   const route = raidRoute(view)
-  const goal = route ? '' : names(liveGoal(view, jeitinho, t))
+  const goal = route ? '' : liveGoal(view, jeitinho, language)
   const required = raidGoal(h.job)
   const guard = route && warehouseHint(view, t)
   const target = view.heist!.systemTarget
@@ -193,7 +194,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     <span className="raidHead">
       <span className="raidLocation">
         {site && <span className="raidNumber">{t('Raid')} {h.stage}/{raidCount(h)}</span>}
-        <span className="raidSite">{t(name)}</span>
+        <span className="raidSite">{t(catalogKey(name))}</span>
       </span>
       <Pressure view={view} />
     </span>
@@ -215,7 +216,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     </span>}
     {(grip || guard || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
       <span className="raidSignals" aria-live="polite">
-        {grip && <span className="raidClue gripWarning" title={t(grip.tip)}>{grip.label}</span>}
+        {grip && <span className="raidClue gripWarning" title={t(catalogKey(grip.tip))}>{grip.label}</span>}
         {guard && <span className="raidClue">{names(guard)}</span>}
         {warning && <span className="raidClue">{clue(warning)}</span>}
         {site?.audit && <span className="raidClue">{clue(projectLocation(view.heist!, t))}</span>}
@@ -234,7 +235,8 @@ function projectLocation(raid: HeistView, t: Translate) {
 }
 
 export function RaidBriefing({ h, view, jeitinho }: Props) {
-  const { t, cardName } = useHeistText()
+  const language = useHeistText()
+  const { t, cardName } = language
   const { site, name, goal } = currentMission(h)
   const system = site && systems[site.system]
   const { pushing, progress } = view.heist!
@@ -247,12 +249,12 @@ export function RaidBriefing({ h, view, jeitinho }: Props) {
   const underway = site && progress > 0 && progress < raidGoal(h.job)
   const atRisk = site && !taken && !missed && prizeLane(site) === 'remote1'
   return <>
-    <div className="raidHead"><span>{site ? t('Raid') + ' ' + h.stage + '/' + raidCount(h) : t('Finale')} · {t(name)}</span>
+    <div className="raidHead"><span>{site ? t('Raid') + ' ' + h.stage + '/' + raidCount(h) : t('Finale')} · {t(catalogKey(name))}</span>
       <Pressure view={view} />
     </div>
-    {grip && <p className="gripWarning">{t(grip.tip)}</p>}
+    {grip && <p className="gripWarning">{t(catalogKey(grip.tip))}</p>}
     <h2 className="heistGoal">{!view.winner && (pushing || underway)
-      ? <LessonContent localizeNames>{pushing ? bonusGoal(view, t) : liveGoal(view, jeitinho, t)}</LessonContent>
+      ? <LessonContent>{pushing ? bonusGoal(view, t) : liveGoal(view, jeitinho, language)}</LessonContent>
       : <LessonText>{view.winner ? view.reason ?? 'Job over' : goal}</LessonText>}</h2>
     {site && system && !view.winner && <>
       {raceRaid(h) && <p>{due === undefined && t('No turn limit.') + ' '}{t('The Corp wins at')} {view.corp.goal} {t('points.')}</p>}
@@ -277,7 +279,7 @@ export function RaidBriefing({ h, view, jeitinho }: Props) {
           <CardLink id={prizeId(site)} note={t(taken ? 'Taken' : missed ? 'Unavailable' : 'Optional')} />
           {!missed && <p><LessonContent>{taken ? t('Win to keep it.') : state === 'archives' ? t('Steal from Archives before finishing.') :
             state === 'unknown' ? t('Location unknown.') : bonusText(site, t)}</LessonContent>{' '}
-            <b>{t('Starts installed in remaining games.')}</b> {t(system.boon)}</p>}
+            <b>{t('Starts installed in remaining games.')}</b> {t(catalogKey(system.boon))}</p>}
         </>}
         {!taken && <p><b>+{safeExitCredits}{t('₡ in the finale')}</b> {t('if you win without it.')}</p>}
       </div>
@@ -294,7 +296,7 @@ export function RaidBriefing({ h, view, jeitinho }: Props) {
       <b>{cardName('jeitinho')} · {view.runner.scored.filter(c => c.id === 'jeitinho').length}{t('/3 scored.')}</b>{' '}
       {t('Successful runs on all three centrals in one turn let you score an installed copy at turn end. Three copies win.')}
       {view.active === 'runner' && view.heist!.centralRuns && <>{' '}{t('Successful centrals this turn ·')} {view.servers
-        .filter(s => view.heist!.centralRuns!.includes(s.id)).map(s => t(s.label)).join(', ') || t('none')}.</>}
+        .filter(s => view.heist!.centralRuns!.includes(s.id)).map(s => t(catalogKey(s.label))).join(', ') || t('none')}.</>}
     </p>}
     <GridReport h={h} />
     <LiveSystems view={view} />

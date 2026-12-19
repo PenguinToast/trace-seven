@@ -309,7 +309,7 @@ const mitosisCard = defineInstall('mitosis', C, ({ g, targets }: { g: Game; targ
     ...(targets.length ? [msg('Installed {0}.', cardName(targets[0]))] : []),
     msg('Once you finish, each gets {0} advancement counters. You can’t score or rez them this turn.', 2),
   ], ' '),
-  declineLabel: targets.length ? 'Finish with 1' : 'Install none',
+  declineLabel: msg(targets.length ? 'Finish with 1' : 'Install none'),
 }))
 
 const simulationTrash = trashFromHand('simulation_reset', () => ({

@@ -220,8 +220,8 @@ export function coachTip(v: View): string | Message | undefined {
   if (!mission && runner && can('draw')) {
     const risk = v.servers.find(s => player.hand.length < ambushDamage(s))
     if (risk)
-      return msg('{0} could hide Urtica Cipher. To survive it, reach the card with at least {1} cards in hand. Draw first or try another server.',
-        serverName(risk.label), ambushDamage(risk))
+      return msg('{0} could hide {2}. To survive it, reach the card with at least {1} cards in hand. Draw first or try another server.',
+        serverName(risk.label), ambushDamage(risk), cardName(cards.urtica_cipher))
   }
   if (runner && player.hand.length <= 1 && can('draw'))
     return 'Draw before running. Damage trashes cards at random. If it exceeds the cards in your grip, you flatline and lose.'
@@ -231,8 +231,8 @@ export function coachTip(v: View): string | Message | undefined {
     if (!runner) return starterCorp(v)
     const target = v.servers.find(s => ambushDamage(s) > 2 && v.actions.some(a => a.kind === 'run' && a.server === s.id))
     if (target)
-      return msg('The Corp may be close to scoring in {0}. Can you pay to get past the ice? Keep at least {1} cards in hand in case it’s Urtica Cipher.',
-        serverName(target.label), ambushDamage(target))
+      return msg('The Corp may be close to scoring in {0}. Can you pay to get past the ice? Keep at least {1} cards in hand in case it’s {2}.',
+        serverName(target.label), ambushDamage(target), cardName(cards.urtica_cipher))
     const unguarded = v.servers.find(s => !s.ice.length && (s.id === 'hq' || s.id === 'rd' || ambushDamage(s)) &&
       v.actions.some(a => a.kind === 'run' && a.server === s.id))
     if (unguarded)
@@ -267,7 +267,7 @@ export function coachTip(v: View): string | Message | undefined {
         return 'Gain 1 credit per click. You need 2 for Unity to break Whitespace.'
       const counters = v.rig.find(f => f.id === 'conduit')?.counters?.virus
       if (counters)
-        return msg('Run with Conduit to see {0} cards. A regular run on R&D shows you just the top card.', counters + 1)
+        return msg('Run with {1} to see {0} cards. A regular run on R&D shows you just the top card.', counters + 1, cardName(cards.conduit))
       return basicRun
     case 'license':
       if (player.tags) return 'Keep a click for each tag. Earn 2 credits to remove one.'

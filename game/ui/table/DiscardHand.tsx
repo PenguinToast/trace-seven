@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
@@ -57,9 +58,9 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
           <small>{t('Keep')} {keep} · {corp ? t('Facedown to Archives') : t('Faceup to heap')}</small>
         </div>
         <button className="bare resetDiscards" aria-label={t('Clear discard selection')} title={t('Clear selection (Esc)')}
-          disabled={disabled || !keep || !marked.length} onClick={() => mark([])}><Glyph name="retry" /></button>
+          disabled={disabled || visibleLimit(!keep || !marked.length, 'selection')} onClick={() => mark([])}><Glyph name="retry" /></button>
         <button className="commitDiscards" data-shortcut="end"
-          {...here(guided && ready)} disabled={disabled || !ready} onClick={confirm}>
+          {...here(guided && ready)} disabled={disabled || visibleLimit(!ready, 'selection')} onClick={confirm}>
           <span aria-live="polite" data-ready={translate(command)}><span>{translate(label)}</span></span>
         </button>
       </div>
@@ -81,7 +82,7 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
               <ChoiceTile key={uid} discard destructive face={face} art={faceArt(face)} title={name}
                 copy={copies.get(uid)} inspect={() => inspect(face)} marked={fixed ? <Glyph name="lock" /> : selected}
                 button={{
-                  'aria-pressed': selected, 'aria-disabled': fixed || !keep || disabled,
+                  'aria-pressed': selected, 'aria-disabled': disabled || visibleLimit(fixed || !keep, 'selection'),
                   'aria-label': t(fixed ? 'Chosen' : 'Discard') + ' ' + name + ' · ' + t('card') + ' ' + (i + 1),
                   onClick: toggle,
                 }} />

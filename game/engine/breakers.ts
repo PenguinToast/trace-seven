@@ -247,14 +247,14 @@ export function singleBreak(
 }
 
 export function toolBreak(
-  label: OfferLabel, per: number, cost: string, pay: Effect, checks: { target?: BreakCheck; cost?: BreakCheck },
+  label: OfferLabel, per: number, cost: Message, pay: Effect, checks: { target?: BreakCheck; cost?: BreakCheck },
 ): NonNullable<Definition['abilities']> {
   const offer = abilityOffer(label, 0)
   const target: BreakCheck = (g, p) => needEncounter(g) ?? checks.target?.(g, p)
   return activated({
     side: 'runner', kind: 'break', terms: offer.terms ?? { effect: offer.labelMessage },
     need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase) ?? checks.cost?.(g, p),
-  }, (g, p) => [{ kind: 'ability', ...offer, ...singleBreak(g, p, per, msg(cost), pay) }])
+  }, (g, p) => [{ kind: 'ability', ...offer, ...singleBreak(g, p, per, cost, pay) }])
 }
 
 // Printed modes only. Full-break shortcuts must never suggest an

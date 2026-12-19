@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -49,7 +51,7 @@ function Term({ children }: { children: string }) {
   return <b><LessonText>{children}</LessonText></b>
 }
 
-function topic(title: string, ...keywords: string[]) {
+function topic<Title extends string>(title: Title, ...keywords: string[]) {
   return { title, index: ' ' + normalize([title, ...keywords].join(' ')) }
 }
 
@@ -76,7 +78,7 @@ function DefinitionRow({ term }: { term: Definition }) {
   const language = useLanguage()
   const { t } = language
   return <div className="guideDefinition">
-    <h3>{t(term.label)}</h3>
+    <h3>{t(catalogKey(term.label))}</h3>
     <p>{definitionText(term, language)}</p>
   </div>
 }
@@ -91,14 +93,14 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
   const words = normalize(query)
   const terms = findTerms(words, language)
   const parts = words.split(' ')
-  const [key] = useState(() => stored('tableKeysEnabled', true)
-    ? keyLabel(readBindings(stored('tableKeys', {})).hints) : '')
+  const [key] = useState(() => display(stored('tableKeysEnabled', true)
+    ? keyLabel(readBindings(stored('tableKeys', {})).hints) : ''))
   const tips = Object.entries(gameTips).filter(([id, tip]) => {
     if (!words) return true
     const variants = 'pickerInstruction' in tip ? [tip.pickerInstruction]
       : id === 'board-jumps' ? [boardJumpMessage('hand'), boardJumpMessage('servers')] : []
     const text = ['Tips', id === 'discord' ? 'Join Discord' : 'Optional shortcut', tip.title, tip.message, tip.instruction, ...tip.guide, ...variants] as const
-    const index = normalize([...text, ...text.map(s => t(s, { key })), tip.keywords].join(' '))
+    const index = normalize([...text, ...text.map(s => t(catalogKey(s), { key })), tip.keywords].join(' '))
     return parts.every(word => index.includes(word))
   })
   if (firstTip) tips.sort(([a], [b]) => Number(b === firstTip) - Number(a === firstTip))
@@ -122,7 +124,7 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
     <>
       <header className="guideHeading">
         <small>{t('Field guide')}</small>
-        <h2>{t(chapter?.title || 'How to play')}</h2>
+        <h2>{t(catalogKey(chapter?.title || 'How to play'))}</h2>
         <div className="ws-search">
           <Glyph name="search" />
           <input type="search" ref={input} aria-label={t('Search the field guide')} placeholder={t('Find a term or topic')}
@@ -168,7 +170,7 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
           </>}
           {chapter && (
             <details>
-              <summary>{t(chapter.objective)}</summary>
+              <summary>{t(catalogKey(chapter.objective))}</summary>
               <Orders chapter={chapter} points={goal} />
               <p><b>{t('Chapter deck')}</b> · <LessonText>{chapter.strategy}</LessonText></p>
             </details>
@@ -277,7 +279,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <BreakerExamples />
         <p><LessonText>Extra strength won’t help a fracter break a sentry. An AI icebreaker can often handle several types. Check its limits. Programs take up memory units in your rig.</LessonText></p>
         <p><LessonText>Before you discard, check your rig, grip and stack. A spare copy is often safe to discard. If every killer is in the heap, you can’t draw one when a sentry turns up. You’ll need a way to recover one or get past the ice another way.</LessonText></p>
-        <p><LessonText values={{ all: t('Break all'), cost: '↑ ' + t('Strength') + ' + ' + t('Break') }}>{'Your breaker needs at least as much strength as the ice. With {all}, choose a breaker to pay for any boost and stop every remaining subroutine. Tap {cost} or its {info} icon to compare prices.'}</LessonText></p>
+        <p><LessonText values={{ all: t('Break all'), cost: display('↑ ' + t('Strength') + ' + ' + t('Break')) }}>{'Your breaker needs at least as much strength as the ice. With {all}, choose a breaker to pay for any boost and stop every remaining subroutine. Tap {cost} or its {info} icon to compare prices.'}</LessonText></p>
         <p><LessonText>{'To read a subroutine’s keywords without selecting it, use {info} beside the line. To break only some, select the numbered instructions you want to stop. Choose a breaker at the displayed price. Clear or Escape cancels the selection. Use the info button {info} on a breaker to boost strength or break subroutines individually.'}</LessonText></p>
         <p><LessonText>If Audrey v2 needs one card from your grip, tapping it trashes it immediately. For several cards, mark them in payment order. Tap the count to review your choices, then confirm.</LessonText></p>
       </details>

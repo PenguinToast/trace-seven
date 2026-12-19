@@ -4,7 +4,7 @@ import { abilityKind } from '../engine/abilityIdentity.ts'
 import { positionCopies } from '../puzzles/locations.ts'
 import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
 import { actionHistory, turnHistory } from '../puzzles/turnHistory.ts'
-import { hostedCards, idOf, openingSerial, currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle, type PuzzleSelection, type Slot } from '../puzzles/types.ts'
+import { hostedCards, idOf, openingSerial, currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleIntelLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle, type PuzzleSelection, type Slot } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
 import { parseStop, stops } from '../engine/timing.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
@@ -428,7 +428,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       require(integer(n, 0, limit), 'flag ' + key)
     }
   }
-  for (const [i, entry] of items(p.intel, 'intel', 0, 24).entries()) {
+  for (const [i, entry] of items(p.intel, 'intel', 0, puzzleIntelLimit).entries()) {
     const field = 'intel[' + i + ']'
     if (typeof entry === 'string') {
       require(prose(entry, draft) && (draft || !/\{\w+\}/.test(entry)), field + ' note')

@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import { actionRepliesOnly } from '../../puzzles/author.ts'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -225,8 +226,8 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
           <b className="corp">{t('Corp')} {richText((state?.corp ?? draft.corp.credits) + '₡')}</b>
         </div>}
         <div className="pbStepTools">
-          <button aria-label={t('Previous')} disabled={pos < 0} onClick={() => setPosition(pos-1)}><Icon name="previous" /></button>
-          <button aria-label={t('Next')} disabled={pos+1 >= active.length} onClick={() => setPosition(pos+1)}><Icon name="chevron" /></button>
+          <button aria-label={t('Previous')} disabled={visibleLimit(pos < 0, 'position')} onClick={() => setPosition(pos-1)}><Icon name="previous" /></button>
+          <button aria-label={t('Next')} disabled={visibleLimit(pos+1 >= active.length, 'position')} onClick={() => setPosition(pos+1)}><Icon name="chevron" /></button>
           {inspect('board')}
           {step?.kind === 'opponent' && <button disabled={busy} onClick={() => choose(step,'edit')} aria-label={t('Edit reply')} title={t('Edit reply')}>
             <Icon name="edit" /><span>{t('Edit reply')}</span></button>}

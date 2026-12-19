@@ -1,3 +1,4 @@
+import { opaque } from '../../engine/messageFormat.ts'
 import type { Translate } from '../i18n/messages.ts'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
@@ -118,7 +119,7 @@ export function RoomListing({ room, children }: { room: RoomInfo; children: Reac
     onFocus={e => { if (e.target.matches(':focus-visible')) show() }}
     onBlur={hide}>
     {children}
-    <button className="bare mpInfo" popoverTarget={id} aria-label={t('Room settings for {name}', { name: room.title })}
+    <button className="bare mpInfo" popoverTarget={id} aria-label={t('Room settings for {name}', { name: opaque(room.title) })}
       aria-describedby={id} onPointerDown={() => clearTimeout(timer.current)}
       onClick={e => {
         e.preventDefault()

@@ -1,3 +1,5 @@
+import { opaque } from '../../engine/messageFormat.ts'
+import { pending } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Snapshot } from '../../protocol.ts'
@@ -39,7 +41,7 @@ export function RoomTitle({ snap, offline, title }: Props & { title?: string }) 
   const { t } = useLanguage()
   const [open, show] = useState(false)
   return <>
-    <button className="bare roomContext" title={t('{0} · Room settings', { 0: title ?? snap.brief.title })}
+    <button className="bare roomContext" title={t('{0} · Room settings', { 0: opaque(title ?? snap.brief.title) })}
       aria-label={t('Room settings')} aria-haspopup="dialog"
       onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
       {title && <small className="context">{title}</small>}
@@ -68,12 +70,12 @@ export function RoomDetails({ snap, offline, compact }: Props & { compact?: bool
         ? t('Anyone in the lobby or with this link can see both hands, facedown cards, draw order and private game events.')
         : t('Anyone with this separate link can see both hands, facedown cards, draw order and private game events.')}</p>
       <WatchLink full url={location.origin + watchPath({ match, perspective: 'omni', fullKey: snap.fullKey })} />
-      <button className="bare" disabled={offline} onClick={() => confirm('full')}>
+      <button className="bare" disabled={pending(offline)} onClick={() => confirm('full')}>
         {snap.publicFullInfo ? t('Revoke full-info access') : t('Revoke full-info link')}
       </button>
     </>}
     {snap.canCloseViewing &&
-      <button className="bare" disabled={offline} onClick={() => confirm('all')}>{t('Close all viewing')}</button>}
+      <button className="bare" disabled={pending(offline)} onClick={() => confirm('all')}>{t('Close all viewing')}</button>}
   </div>
   return <section className="watchLinks" aria-label={t('Room details')}>
     {!compact && <h2>{t('Room settings')}</h2>}
@@ -94,7 +96,7 @@ export function RoomDetails({ snap, offline, compact }: Props & { compact?: bool
           ? t('Revoke full-info access?') : t('Revoke full-info link?')}</h2>
         <p>{scope === 'full' ? t('Full-info viewers will disconnect. Only public cards will remain available.') : t('All spectators will disconnect.')} {t('This cannot be reopened in this room. Any cards already seen will still be known.')}</p>
         <button onClick={() => confirm(undefined)}>{t('Cancel')}</button>
-        <button disabled={offline} onClick={async () => {
+        <button disabled={pending(offline)} onClick={async () => {
           await rpc('closeViewing', { match, scope })
           confirm(undefined)
         }}>{scope === 'full' ? snap.publicFullInfo ? t('Revoke access') : t('Revoke link') : t('Close viewing')}</button>

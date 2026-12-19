@@ -459,14 +459,14 @@ export class HeistRules {
       { value: 'sell', mode: 'sell', ...describe(msg('Sell · Start with {0} extra credits', auditCredits), {
         effect: msg('Sell'), detail: msg('Start with {0} extra credits', auditCredits),
       }) },
-      { value: 'publish', mode: 'publish', ...describe('Publish · Corp starts with 1 bad publicity', {
+      { value: 'publish', mode: 'publish', ...describe(msg('Publish · Corp starts with 1 bad publicity'), {
         effect: msg('Publish'), detail: msg('Corp starts with {0} bad publicity', auditBadPub),
       }) },
     ]), HeistRules.onPayout)
   private static readonly chooseTheft = ask({ choose: 'report-reward' },
     ({ g, raid }: RaidChoice) => g.choose('runner', msg('Both breaches complete. Keep your loot and choose a payout.'), [
       { value: 'extract', mode: 'extract', ...labeled(raidChoices.extract) },
-      { value: 'theft', mode: 'theft', ...labeled(msg('Steal {0}', msg(systems[raid.site!.system].name))) },
+      { value: 'theft', mode: 'theft', ...labeled(msg('Steal {0}', cardName(cards[prizeId(raid.site!)]))) },
     ]), HeistRules.onTheft)
   rezDiscount(g: Game, target?: Piece, contribute?: ModifierObserver) {
     if (this.rule !== 'subsidy' || target?.card.type !== 'ice' || g.flags.iceRezzed) return 0

@@ -1,5 +1,5 @@
 import type { Language } from '../i18n/translator.ts'
-import { english, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
+import { catalogKey, english, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import { rigCopies } from '../../decisionLabels.ts'
 import type { Action, Face, View } from '../../types.ts'
@@ -47,7 +47,7 @@ export function isTrashPick(v: View, a: Action) {
 // Leave those to the effect prompt instead of guessing from a card name.
 export function pickVerbMessage(v: View, a: Action) {
   if (a.pickVerb) {
-    const verb = a.pickVerbMessage ?? msg(a.pickVerb)
+    const verb = a.pickVerbMessage ?? msg(catalogKey(a.pickVerb))
     return a.pickGain == null ? verb : joinMessages([verb, msg('+{0}₡', a.pickGain)], ' ')
   }
   if (isTrashPick(v, a)) return msg('Trash')
@@ -73,7 +73,7 @@ export function pickVerb(v: View, a: Action) {
 export function priorityCardOption(v: View, a: Action) {
   if (a.earlyAnswer && v.focus) {
     const verb = a.pickPurpose === 'advance' ? msg('Advance')
-      : a.pickVerb ? a.pickVerbMessage ?? msg(a.pickVerb) : pickVerbMessage(v, a) ?? msg('Choose this card')
+      : a.pickVerb ? a.pickVerbMessage ?? msg(catalogKey(a.pickVerb)) : pickVerbMessage(v, a) ?? msg('Choose this card')
     return { verb, detail: msg('For {0}', titleMessage(v.focus)), gain: a.pickGain == null ? undefined : msg('+{0}₡', a.pickGain) }
   }
   const caption = actionCaption(a, v)

@@ -363,7 +363,7 @@ const airbladexJsrfEdRule = cardRule('airbladex_jsrf_ed', function* (state: Airb
   child.trash ? { event: 'beforeEncounter' } :
   false)
 
-const chestTypes = ['hardware', 'program', 'resource']
+const chestTypes = ['hardware', 'program', 'resource'] as const
 const theWizardsChestAbilitiesChoice = ask({ card: 'the_wizards_chest', choose: 'card-type' },
   ({ g, p }: CardContext) => g.choose('runner', msg('Choose a card type'),
     chestTypes.map(value => ({ value, ...labeled(msg(value)) })), p),

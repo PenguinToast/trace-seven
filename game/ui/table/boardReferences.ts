@@ -5,12 +5,13 @@ import type { Language } from '../i18n/translator.ts'
 import { glossaryForms } from '../i18n/glossaryForms.ts'
 import { identityName, nameKey, nameMatcher, title } from '../cards/names.ts'
 
+type Names = { locale: Language['locale']; translate(message: Message): string; title(face: Face): string }
 type Copy = { uid: string; location: Message; score?: Side }
 type Reference = { key: string; face?: Face; copies: Copy[]; server?: string; serverLabel?: string }
 
 // Only the current seat's readable cards can supply a name. Never resolve a
 // guess about a facedown card from the lesson script, decklist or old log.
-export function boardReferences(view: View, selected?: string, openHands?: boolean, language?: Pick<Language, 'translate' | 'title' | 'locale'>) {
+export function boardReferences(view: View, selected?: string, openHands?: boolean, language?: Names) {
   const targets = new Map<string, Reference>()
   const names = new Map<string, Reference | undefined>()
   const cardKey = (id: string, face?: number) => id + ':' + (face ?? 0)

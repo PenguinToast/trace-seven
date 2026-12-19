@@ -66,8 +66,8 @@ export function installTerms(price?: number | null, chooseHost = false, clicks =
     : basicTerms('install', price, clicks)
 }
 
-export function describe(label: string | Message, terms: ActionTerms) {
-  return { ...labeled(typeof label === 'string' ? msg(label) : label), terms }
+export function describe(label: Message, terms: ActionTerms) {
+  return { ...labeled(label), terms }
 }
 
 // A toll is the option itself. Keep it on one line with the printed symbol.
@@ -88,7 +88,7 @@ export function termsOffer(terms: ActionTerms) {
 }
 
 type AbilityTerms = ActionTerms & { regainClicks?: true }
-export type OfferLabel = string | Message | AbilityTerms | ReturnType<typeof describe>
+export type OfferLabel = Message | AbilityTerms | ReturnType<typeof describe>
 
 // Builders pass the costs they charge. A card supplies only its additional costs.
 function withPayment(terms: AbilityTerms, clicks: number, payment?: Message): ActionTerms {
@@ -102,7 +102,6 @@ function withPayment(terms: AbilityTerms, clicks: number, payment?: Message): Ac
 }
 
 export function abilityOffer(label: OfferLabel, clicks: number, payment?: Message): ReturnType<typeof labeled> & { terms?: ActionTerms } {
-  if (typeof label === 'string') label = msg(label)
   if ('effect' in label) return termsOffer(withPayment(label, clicks, payment))
   if ('terms' in label) return { ...label, terms: withPayment(label.terms, clicks, payment) }
   return clicks || payment ? describe(label, withPayment({ effect: label }, clicks, payment)) : labeled(label)

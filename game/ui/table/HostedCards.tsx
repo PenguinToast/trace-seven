@@ -1,3 +1,4 @@
+import { titleMessage } from '../cards/names.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Face } from '../../types.ts'
@@ -50,7 +51,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
   return <button className={inline ? 'hostLink' : 'hostTab'} aria-haspopup="dialog"
     data-kind={inline ? undefined : rig ? 'tuck' : 'socket'}
     data-hosting={inline ? undefined : rows.map(row => row.face.uid).join(' ')}
-    aria-label={translate(msg(one ? 'View {0} hosted card on {1}' : 'View {0} hosted cards on {1}', rows.length, title(face)))}
+    aria-label={translate(msg(one ? 'View {0} hosted card on {1}' : 'View {0} hosted cards on {1}', rows.length, titleMessage(face)))}
     aria-description={[note, limitNote].filter(Boolean).join(' · ')}
     data-limit-note={limitNote}
     data-ready={!!ready || install || undefined} data-preview={inline && rows.length > 1 ? '' : art ?? ''}

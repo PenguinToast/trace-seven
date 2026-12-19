@@ -1,6 +1,22 @@
 import { messages } from './messages.ts'
 
 export const tableActions = messages({
+  'Wait until you can take an action on your turn.': [
+    'Espera fins que puguis fer una acció en el teu torn.', 'Warte, bis du in deinem Zug eine Aktion ausführen kannst.',
+    'Espera hasta que puedas realizar una acción en tu turno.', 'Attendez de pouvoir effectuer une action pendant votre tour.',
+    'Aspetta di poter compiere un’azione nel tuo turno.', '自分のターンにアクションを実行できるまで待ってください。',
+    '자신의 턴에 행동을 할 수 있을 때까지 기다리세요.', 'Poczekaj, aż możesz wykonać akcję w swojej turze.',
+    'Espere até poder realizar uma ação no seu turno.', 'Дождитесь возможности выполнить действие в свой ход.',
+    '请等到你能在自己的回合执行行动时再使用。', '請等到你能在自己的回合執行行動時再使用。',
+  ],
+  'You need priority in a paid ability window.': [
+    'Cal que tinguis prioritat en una finestra de capacitats de pagament.', 'Du brauchst Priorität in einem Fenster für bezahlte Fähigkeiten.',
+    'Necesitas prioridad en una ventana de habilidades con coste.', 'Vous devez avoir la priorité dans une fenêtre de capacités payantes.',
+    'Devi avere la priorità in una finestra di abilità a pagamento.', '有料能力ウィンドウで優先権が必要です。',
+    '유료 능력 사용 구간에서 우선권이 있어야 합니다.', 'Musisz mieć priorytet w oknie płatnych zdolności.',
+    'Você precisa ter prioridade em uma janela de habilidades pagas.', 'Вам нужен приоритет в окне платных способностей.',
+    '你必须在付费能力窗口中拥有优先权。', '你必須在付費能力時機中擁有優先權。',
+  ],
   'Choose highlighted ice as the host': ['Tria un gel ressaltat com a amfitrió','Wähle eine hervorgehobene ICE als Host','Elige un hielo resaltado como anfitrión','Choisissez une glace en surbrillance comme hôte','Scegli un ICE evidenziato su cui ospitare la carta','強調表示されたアイスを搭載先に選択','강조 표시된 아이스를 호스트로 선택','Wybierz podświetlony lód jako hosta','Escolha um gelo destacado como hospedeiro','Выберите подсвеченный лёд в качестве носителя','选择高亮的防火墙作为宿主','選擇高亮的防火牆作為宿主'],
   'Clear the selected subroutines to use this ability.': ['Desmarca les subrutines per fer servir aquesta capacitat.','Hebe die Auswahl der Subroutinen auf, um diese Fähigkeit zu nutzen.','Desmarca las subrutinas para usar esta capacidad.','Désélectionnez les routines pour utiliser cette capacité.','Deseleziona le subroutine per usare questa capacità.','この能力を使うにはサブルーチンの選択を解除してください。','이 능력을 사용하려면 서브루틴 선택을 해제하세요.','Odznacz polecenia, aby użyć tej zdolności.','Desmarque as sub-rotinas para usar esta habilidade.','Снимите выбор подпрограмм, чтобы использовать эту способность.','取消选择子进程以使用此能力。','取消選取子進程以使用此能力。'],
   'Leave {damage}': [

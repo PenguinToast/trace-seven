@@ -8,7 +8,7 @@ import { expend } from '../shared/expend.ts'
 import { publishRez } from '../../effects.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, joinMessages, catalogKey, labeled, msg, serverName } from '../../messages.ts'
 import { choiceLabel, primaryIceKinds, primaryIceSets } from '../../gameplayMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
@@ -70,7 +70,7 @@ const trashForEnd = risk({ end: 'conditional' }, trashHandFor('boto', msg('Trash
 
 const attini = (arrow: number) => payOr('attini', arrow, 2, 'net1')
 
-const sorocaban = (type: string): Effect =>
+const sorocaban = (type: 'program' | 'resource' | 'hardware'): Effect =>
   risk({ trash: true }, function* (g, p) {
     if (g.run?.boosts['spent:' + p.uid]) return
     return yield* liberationIceSorocabanTarget({ g, p, type })
@@ -196,7 +196,7 @@ export const iceCards: Record<string, Definition> = {
       multi('barrier', gainThen(1, end)),
     ],
   },
-  sorocaban_blade: { subs: ['resource', 'hardware', 'program'].map(sorocaban) },
+  sorocaban_blade: { subs: (['resource', 'hardware', 'program'] as const).map(sorocaban) },
   boto: { trashHQ: end, strength: (g) => (threat(g) >= 4 ? 2 : 0), subs: [net(2), trashForEnd, trashForEnd] },
   cloud_eater: {
     when: { encounterEnd: (g, p, t) => p === t },
@@ -277,7 +277,7 @@ export const iceCards: Record<string, Definition> = {
 }
 
 const liberationIceSorocabanTarget = ask({ card: 'sorocaban_blade', choose: 'installed-card-to-trash' },
-  ({ g, p, type }: { g: Game; p: Piece; type: string }) => g.pick('corp', msg('Trash one installed {0}', msg(type)), eligible(g, type), false, p, { purpose: 'trash' }),
+  ({ g, p, type }: { g: Game; p: Piece; type: string }) => g.pick('corp', msg('Trash one installed {0}', msg(catalogKey(type))), eligible(g, type), false, p, { purpose: 'trash' }),
   function* ({ g, p }, q): Flow {
     if (q) {
       if (g.run) g.run.boosts['spent:' + p.uid] = 1

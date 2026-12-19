@@ -1,7 +1,8 @@
+import { display } from './i18n/slots.ts'
 import { LessonContent } from './table/LessonText.tsx'
 import { Readout } from './table/Readout.tsx'
 import { raidServer } from './table/raidGoals.ts'
-import type { Translate } from './i18n/messages.ts'
+import { catalogKey, type Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Select } from './Select.tsx'
 import { useState, type ReactNode } from 'react'
@@ -47,7 +48,7 @@ export const payloadText = (payload: Heist['payload'], t: Translate) => payload 
   ? t('Published · 1 bad publicity at Headquarters') : t('Sell for +{n}₡ or publish for 1 bad publicity', { n: auditCredits })
 
 export function watchText(server: string, t: Translate) {
-  return t('Breach {server} in two different raids to move Server 1’s starting ice to {server} in the finale. Server 1 starts open.', { server })
+  return t('Breach {server} in two different raids to move Server 1’s starting ice to {server} in the finale. Server 1 starts open.', { server: display(server) })
 }
 
 export function Response({ h, scouted, planning }: { h: Heist; scouted?: Central[]; planning?: boolean }) {
@@ -107,7 +108,7 @@ export function ContactBonus({ c, id, facility, inDeck, prize }: {
     <div className="contactHeading">
       <b>{prize ? spec.person : t(contractSite(id))} · {t('Bonus')}</b>
       {earned && <Readout className="bare cityCrew" label={progress} localizedLabel
-        heading={facility && t(facility) + ' · ' + progress} help={<>
+        heading={facility && t(catalogKey(facility)) + ' · ' + progress} help={<>
           {crew.length > 0 && <>{crew.map(runnerName).join(' · ')}<br /></>}
           {t(open ? 'Outpost open. Borrow on any route.' : outpostHelp)} {open && t(full ? 'District beacon lit' : 'Earn the bonus with a third Runner to light the district beacon.')}
         </>}>
@@ -199,7 +200,7 @@ export function NewFavors({ c, next, partner }: { c: Collection; next: Collectio
       {newly && <CardLink id={stock} note={t('Deck choice · Any heist')} />}
       {opened ? <span>{t('Borrow')} {kitName(card)} {t('on any route. Choose a lender when planning.')}</span> :
         unlock ? <span>{t('Invite next heist to borrow')} {kitName(card)}{t('. Earn the bonus with another Runner to open an outpost.')}</span>
-        : newly ? <span><LessonContent>{t('Invite next heist for {goal}', { goal: contractGoal(id, t) })}</LessonContent></span> : null}
+        : newly ? <span><LessonContent>{t('Invite next heist for {goal}', { goal: display(contractGoal(id, t)) })}</LessonContent></span> : null}
     </div>
   })
   if (!preview || !partner) return changes
@@ -213,7 +214,7 @@ export function NewFavors({ c, next, partner }: { c: Collection; next: Collectio
       <div key={preview} className={ready ? 'raidNewContact' : 'kitPartner'}>
         <b>{network[preview].person} · {t(name)} · {ready ? t('Recruited') : '1/2 ' + t('signatures')}</b>
         <CardLink id={stock} note={t(ready ? 'Deck choice · Any heist' : 'Locked')} />
-        <span>{ready ? <LessonContent>{t('Invite next heist for {goal}', { goal: contractGoal(preview, t) })}</LessonContent>
+        <span>{ready ? <LessonContent>{t('Invite next heist for {goal}', { goal: display(contractGoal(preview, t)) })}</LessonContent>
           : t('Keep {card} in a later heist to recruit this contact.', { card: kitName(partner) })}</span>
       </div>
     </div>

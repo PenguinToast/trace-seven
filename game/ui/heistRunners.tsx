@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useCardArt, type Artwork } from './cards/artwork.ts'
 import { useRef, useState } from 'react'
 import { handoff } from './heistMotion.ts'
@@ -16,7 +17,7 @@ const difficulty = ['Starter', 'Intermediate', 'Advanced', 'Expert']
 
 export function masteryRequirement(c: Collection, id: RunnerKey, { t, runnerName }: HeistText) {
   const beaten = factionKeys.find(key => c.records?.[id + '/' + key])
-  return beaten ? t('Win a finale as {name} against a faction other than {faction}.', { name: runnerName(id), faction: t(corps[beaten].name) }) :
+  return beaten ? t('Win a finale as {name} against a faction other than {faction}.', { name: runnerName(id), faction: t(catalogKey(corps[beaten].name)) }) :
     t('Win finales against two different Corp factions as {name}.', { name: runnerName(id) })
 }
 
@@ -64,20 +65,20 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
           const selected = !planning && id === current
           return <button key={id} ref={id === pick ? selectedPortrait : undefined}
             aria-pressed={id === pick} aria-current={selected || undefined} data-locked={locked || undefined}
-            aria-label={runnerName(id) + (locked ? ' · ' + t('Locked') : '')} aria-description={t(difficulty[i])}
+            aria-label={runnerName(id) + (locked ? ' · ' + t('Locked') : '')} aria-description={t(catalogKey(difficulty[i]))}
             onClick={() => inspect({ ...picks, [f]: id })}>
             <span className="runnerPortrait" style={portrait(art, id)} />
             {locked ? <Glyph name="lock" /> : selected && <Glyph name="check" />}
             <strong>{runnerName(id)}</strong>
-            <span className="runnerLevel">{t(difficulty[i])}</span>
+            <span className="runnerLevel">{t(catalogKey(difficulty[i]))}</span>
           </button>
         })}
       </div>
       <div className="runnerDossier" key={pick} aria-live="polite">
         <section>
-          <small>{t(kit.name)}<span> · {t(difficulty[teams[f].findIndex(id => id === pick)])}</span></small>
+          <small>{t(catalogKey(kit.name))}<span> · {t(catalogKey(difficulty[teams[f].findIndex(id => id === pick)]))}</span></small>
           <div className="runnerIdentity"><CardLink id={kit.identity} /><Glyph name="info" /></div>
-          <p>{t(kit.summary)}</p>
+          <p>{t(catalogKey(kit.summary))}</p>
           <HeistCard id={kit.engine!} preview note={t(c.attempts ? '2× in deck · 1 optional support' : '2× in deck')} />
         </section>
         <section>
@@ -119,7 +120,7 @@ export function Recruitment({ before, after, runner }: { before: Collection; aft
     {recruits.map(id => <div className="newRunner" key={id} data-team={factionOf(id)}>
       <div className="runnerPortrait" style={portrait(art, id)} />
       <div><small>{t('Recruited ·')} {t(names[factionOf(id)])}</small>
-        <strong>{runnerName(id)}</strong><span>{t(runnerKitFor(id).summary)}</span></div>
+        <strong>{runnerName(id)}</strong><span>{t(catalogKey(runnerKitFor(id).summary))}</span></div>
     </div>)}
     {gained && wins === masteryGoal && <HeistCard id={mastery[runner]} unlock={mastery[runner]}
       note={t('{faction} mastery · New signature', { faction: t(name) })} />}

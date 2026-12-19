@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChatEventLine, ChatLog, useChatTimeline } from '../ChatLog.tsx'
@@ -26,7 +27,7 @@ export function ChatByline({ line, audience, clock }: { line: ChatLine; audience
   </LogTime>
   return <div className={className}>
     {sender}
-    {audience && <span className="chatAudience">{t(audience)}</span>}
+    {audience && <span className="chatAudience">{t(catalogKey(audience))}</span>}
   </div>
 }
 

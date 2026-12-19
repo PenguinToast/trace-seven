@@ -90,7 +90,7 @@ export const hardwareCards: Record<string, Definition> = {
     when: { success: first },
     on: { success: increment },
     abilities: toolBreak(
-      'Spend 2 power counters to break up to 2 subroutines', endurance.amount, '2 power',
+      msg('Spend 2 power counters to break up to 2 subroutines'), endurance.amount, msg('2 power'),
       function* (g, p) {
         g.spendBreakCounter(p, 'power', endurance.cost)
       },
@@ -111,7 +111,7 @@ export const hardwareCards: Record<string, Definition> = {
     ai: { discount: poisonVial },
     install: place(3),
     abilities: toolBreak(
-      'Break up to 2 subroutines · 1 power counter', poisonVial.amount, '1 power',
+      msg('Break up to 2 subroutines · 1 power counter'), poisonVial.amount, msg('1 power'),
       function* (g, p) {
         g.spendBreakCounter(p, 'power')
         if (!p.counters.power) yield* g.trash(p)

@@ -86,7 +86,7 @@ const privilegedAccessModes = defineModes('privileged_access', 'tag', (g, p) => 
 
 const strikeFund = { credits: 4 }
 
-const spreeOffer = describe('Spend 1 power counter to move an installed trojan', {
+const spreeOffer = describe(msg('Spend 1 power counter to move an installed trojan'), {
   effect: msg('Host 1 installed trojan program on a piece of ice protecting the attacked server'),
   cost: L.counter(1, 'power'), cue: 'host',
 })

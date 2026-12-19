@@ -52,7 +52,7 @@ export const programCards: Record<string, Definition> = {
     ...virusCard(),
     hostIce: true,
     abilities: toolBreak(
-      'Break 1 · spend a virus', botulus.amount, '1 virus',
+      msg('Break 1 · spend a virus'), botulus.amount, msg('1 virus'),
       function* (g, p) {
         g.spendBreakCounter(p, botulus.counter, botulus.cost)
       },
@@ -114,7 +114,7 @@ export const programCards: Record<string, Definition> = {
     ai: { access: { server: 'rd', when: 'source', cards: { counter: 'virus' } } },
     accessBonus: (g, p, { success, server }) =>
       success && server === 'rd' && source(g, p) ? p.counters.virus || 0 : 0,
-    abilities: click('Run R&D · extra access per virus', msg('Run R&D'), runAt('rd')),
+    abilities: click(msg('Run R&D · extra access per virus'), msg('Run R&D'), runAt('rd')),
     mod: {
       access: (g, p) =>
         source(g, p) && g.run!.successful && g.run!.flags['breaching:rd'] ? p.counters.virus || 0 : 0,

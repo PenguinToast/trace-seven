@@ -1,3 +1,5 @@
+import { opaque } from '../../engine/messageFormat.ts'
+import { pending } from '../disabled.ts'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLanguage } from '../i18n/language.tsx'
@@ -27,7 +29,7 @@ export function formatNote(format: string) {
 export function usePlayer(user: string | null) {
   const { t } = useLanguage()
   const [nickname, set] = useStored('nickname', '')
-  const field = user ? <span className="mpAccount">{t('Playing as @{name}', { name: user })}</span> :
+  const field = user ? <span className="mpAccount">{t('Playing as @{name}', { name: opaque(user) })}</span> :
     <label>{t('Guest name')}
       <input maxLength={24} autoComplete="nickname" placeholder={t('Guest')} value={nickname}
         onChange={e => set(e.target.value)} />
@@ -83,14 +85,14 @@ export function CreateRoom({ close, ...props }: Setup & { close: () => void }) {
     <Modal menu close={close} label={t('Create room')}>
       <div className="mpSetup">
         <header className="mpSetupTitle">
-          {props.user && <small>{t('Playing as @{name}', { name: props.user })}</small>}
+          {props.user && <small>{t('Playing as @{name}', { name: opaque(props.user) })}</small>}
           <h2>{t('Create room')}</h2>
         </header>
         <MenuBody>
           {defaults !== undefined ? <RoomForm {...props} defaults={defaults} />
             : error ? <>
               <span role="alert">{diagnostic(error)}</span>
-              <button disabled={!props.online} onClick={fetchDefaults}>{t('Retry')}</button>
+              <button disabled={pending(!props.online)} onClick={fetchDefaults}>{t('Retry')}</button>
             </> : <span role="status">{t(props.online ? 'Loading…' : 'Reconnecting…')}</span>}
         </MenuBody>
       </div>
@@ -98,8 +100,8 @@ export function CreateRoom({ close, ...props }: Setup & { close: () => void }) {
   )
 }
 
-const watchSummary = { public: 'Anyone can watch', link: 'Watch by link', off: 'No spectators' }
-const cardVisibility = { off: 'Public cards only', link: 'Full info by separate link', public: 'Full info for anyone' }
+const watchSummary = { public: 'Anyone can watch', link: 'Watch by link', off: 'No spectators' } as const
+const cardVisibility = { off: 'Public cards only', link: 'Full info by separate link', public: 'Full info for anyone' } as const
 
 // Older public setups could pair a saved invite-only audience with a different
 // room's card visibility. Narrowing access must never revive that permission.
@@ -196,7 +198,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
       </div>
       <div className="mpOptions">
         {(['access', 'share'] as const).map(key => <button key={key} className="mpOption" data-page={key}
-          aria-haspopup="dialog" disabled={busy} onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(key) }}>
+          aria-haspopup="dialog" disabled={pending(busy)} onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(key) }}>
           <Glyph name={groups[key].icon} />
           <span><strong>{groups[key].label}</strong><small>{groups[key].summary.join(' · ')}</small></span>
           <Glyph name="chevron" />
@@ -206,7 +208,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
       {error && <span role="alert">{diagnostic(error)}</span>}
       <div className="mpCreate">
         {directory}
-        <button className={'primary ' + side} disabled={busy || !online} onClick={e => create(e.currentTarget)}>
+        <button className={'primary ' + side} disabled={pending(busy || !online)} onClick={e => create(e.currentTarget)}>
           {busy ? t('Creating room…') : t('Create as {side}', { side: t(sideName(side)) })} <Glyph name="arrow" />
         </button>
       </div>

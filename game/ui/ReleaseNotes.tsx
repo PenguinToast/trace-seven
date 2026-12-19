@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Release, ReleaseInfo, ReleaseNotes } from '../protocol.ts'
 import { errorMessage, ReplayReadError } from '../engine/messageError.ts'
@@ -86,7 +87,7 @@ export function UpdateNotice({ localReplay }: { localReplay: boolean }) {
   if (!notice) return null
 
   return <div className="updateNotice" role="status" aria-label={t('Update available')}>
-    <strong>{t(notice)}</strong>
+    <strong>{t(catalogKey(notice))}</strong>
     {localReplay && <span>{t('Refresh closes this replay')}</span>}
     <RefreshGame />
     <button className="bare" aria-label={t('Dismiss update')} title={t('Dismiss update')} onClick={dismiss}><Icon name="close" /></button>
@@ -105,8 +106,8 @@ function Highlights({ notes }: { notes: ReleaseNotes }) {
   const { t } = useLanguage()
   if (!notes.changes.length) return <p>{t('No new release notes for this build.')}</p>
   return <>
-    <h3>{t(notes.title)}</h3>
-    <ul>{notes.changes.map((change, index) => <li key={index}>{t(change)}</li>)}</ul>
+    <h3>{t(catalogKey(notes.title))}</h3>
+    <ul>{notes.changes.map((change, index) => <li key={index}>{t(catalogKey(change))}</li>)}</ul>
   </>
 }
 

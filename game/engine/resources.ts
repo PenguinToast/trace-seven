@@ -9,7 +9,7 @@ import type { Advancement, ClickChange, ResourceChange, Side, View } from '../ty
 import type { Piece, Run } from './api.ts'
 import type { Match } from './match.ts'
 import { publicCard, type Viewer } from './projection.ts'
-import { activePrint, type CardTitle } from './messages.ts'
+import { catalogKey, activePrint, type CardTitle } from './messages.ts'
 
 const costs = {
   access: 'Access', install: 'Install', score: 'Score', rez: 'Rez', expend: 'Expend', play: 'Play', bank: 'Facedown card',
@@ -64,7 +64,7 @@ function causeParts(source: Cause, viewer: Viewer, publicPrints?: CardTitle[]) {
       add(name.print ?? activePrint(name.card))
     } else {
       const text = typeof name === 'string' ? name : name.cost ? costs[name.cost] : 'Card ability'
-      visible.set(text, L.msg(text))
+      visible.set(text, L.msg(catalogKey(text)))
     }
   }
   return [...visible.values()]

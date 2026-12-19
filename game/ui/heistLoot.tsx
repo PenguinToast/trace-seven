@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { LessonContent } from './table/LessonText.tsx'
 import { useRef, useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
@@ -40,7 +41,7 @@ function ContactBook({ c, initial, preview, close }: {
       </button>)}
     </div>
     <section className="lootContact" aria-live="polite">
-      <small>{t(place.district)} · {pair.length && !joined ? (pair.length - missing.length) + '/' + pair.length + ' ' + t('signatures') : t(status)}</small>
+      <small>{t(place.district)} · {pair.length && !joined ? (pair.length - missing.length) + '/' + pair.length + ' ' + t('signatures') : t(catalogKey(status))}</small>
       <h2>{place.person} · {t(spec.name)}</h2>
       {!!pair.length && <div className="lootPair">{pair.map(kit =>
         <button key={kit} onClick={() => preview(kit)}>
@@ -94,7 +95,7 @@ export function KitGallery({ id, header, status, footer, plan, children, mastery
       <div key={id}>
         <small>{status}</small>
         <h2>{kitName(id)}</h2>
-        <p>{t(kits[id].plan)}</p>
+        <p>{t(catalogKey(kits[id].plan))}</p>
       </div>
     </section>
     <footer>
@@ -125,7 +126,7 @@ export function LootGallery({ c, signature, migrated, planning, choose, track }:
       t('Cleared') + ' ' + levels[clear - 1] + (c.perfect.includes(kit) ? ' · ' + t('Perfect heist') : '')
   }
   return <>
-    <KitGallery id={id} migrated={migrated} status={record(id) + (!c.clears[id] ? ' · ' + t(contacts[id]) : '')}
+    <KitGallery id={id} migrated={migrated} status={record(id) + (!c.clears[id] ? ' · ' + t(catalogKey(contacts[id])) : '')}
       plan={owned && choose && { label: t(planning ? 'Use this signature' : 'Plan with signature'), choose: () => choose(id) }}
       header={<>
         <small>{t('Shared signatures')}<span> · {c.unlocked.length}/{signatures.length}</span></small>

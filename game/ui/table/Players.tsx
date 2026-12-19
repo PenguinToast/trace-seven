@@ -1,4 +1,7 @@
+import { display } from '../i18n/slots.ts'
+import { catalogKey } from '../i18n/messages.ts'
 import { useUnavailable, UnavailableButton } from '../cards/Unavailable.tsx'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useState } from 'react'
 import { useShallowStable } from './useTableEvents.ts'
@@ -35,7 +38,7 @@ type Props = {
 // Portrait taps always inspect. A separate, stable button can spend the
 // ability, even when that would also spend the player's last click or credit.
 function IdentityAbility({ controls, player }: { controls: BoardControls; player: Player }) {
-  const { t, title, text, translate } = useLanguage()
+  const { t, title, text, translate, label: actionLabel } = useLanguage()
   const faceArt = useFaceArt()
   const { v, actions, chosen, breaks, disabled, quick, control, pressed, select } = controls
   const { identity, identityAbility: ability } = player
@@ -51,7 +54,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   const review = available && !direct
   const message = ability.used ? 'Used this turn' : review ? 'Review ability' : ability.caption
   const caption = <>
-    <span>{richText(t(message))}</span>
+    <span>{richText(t(catalogKey(message)))}</span>
     {ability.used ? <Glyph name="check" /> : review ? <Glyph name="launch" /> :
       (ability.clickCost > 0 || !!ability.creditCost) && (
         <span className="identityCost">
@@ -61,16 +64,29 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
       )}
   </>
   const blocked = available ? undefined : unavailable[0]
-  const hint = !blocked && identity.suppressed ? t(suppressionNote(identity.suppressed)) : ability.used ? t(message) : review ? t('Review identity abilities') :
+  const hint = !blocked && identity.suppressed ? t(catalogKey(suppressionNote(identity.suppressed))) : ability.used ? t(catalogKey(message)) : review ? t('Review identity abilities') :
     identityMove(ability, direct ?? blocked, translate) + (available || blocked ? '' : ' ' + t('· Unavailable now'))
   const tooltip = text(hint)
   const label = identityName(title(identity)) + ' · ' + tooltip
   if (blocked)
     return <UnavailableButton action={blocked} label={label} className="identityAbility">{() => caption}</UnavailableButton>
+  // Outside its timing window a printed ability has no command or price
+  // quote. Keep the same slot and explain which decision prevents its use.
+  if (!available && !disabled) {
+    const reason = identity.suppressed ? t(catalogKey(suppressionNote(identity.suppressed)))
+      : ability.used ? t('You can’t use this ability again this turn.')
+      : controls.guide?.hint ? display(text(translate(controls.guide.hint)))
+      : controls.guide && controls.taught ? display(t('Choose') + ' · ' + text(actionLabel(controls.taught)))
+      : eligible.length && breaks.picked.length ? t('Clear the selected subroutines to use this ability.')
+      : eligible.length && chosen ? t('Deselect another card first')
+      : t(ability.clickCost ? 'Wait until you can take an action on your turn.'
+        : 'You need priority in a paid ability window.')
+    return <DisabledButton label={label} className="identityAbility" reason={reason}>{caption}</DisabledButton>
+  }
   return (
     <button className="identityAbility" data-used={ability.used || undefined}
       {...control(direct)}
-      disabled={!available}
+      disabled={disabled}
       data-preview={faceArt(identity)}
       data-limit-note={abilityLimitNote(identity, t)}
       data-action-note={ability.used && identity.turnLimits ? undefined : tooltip}
@@ -125,7 +141,7 @@ export function Players({ controls, match, covered, hitRevision, hitType }: Prop
             choice={controls.links.groups.get(p.identity.uid)?.note} hasActionRow={showAbility || !!passiveRow}
             active={active} ready={ready} expanded={expanded} toggle={toggle} select={select} />
           {showAbility && <IdentityAbility controls={controls} player={p} />}
-          {passiveRow && <div className="identityAbilityStatus">{t(passiveRow)}</div>}
+          {passiveRow && <div className="identityAbilityStatus">{t(catalogKey(passiveRow))}</div>}
         </div>}
         <ScoreArea controls={controls} side={s} scores={scores} open={piles.score} />
         <Resources side={s} piles={piles} setup={controls.editor?.setup} available={controls.menu.piles[s].size}

@@ -363,7 +363,7 @@ export const switchPump = (type: string, cost: number, n: number) => breaker(typ
 // Non-credit and mixed costs are deliberately paid one activation at a time.
 export function customBreak(
   ice: string | BreakCheck, n: number, need: BreakCheck,
-  cost: number | string | Message, pay: Effect | PerSubCost,
+  cost: number | Message, pay: Effect | PerSubCost,
 ): NonNullable<Definition['abilities']> {
   const perSub = typeof pay === 'string'
   const otherCost = breakCostLabel(cost)
@@ -403,8 +403,8 @@ export function customBreak(
   })
 }
 
-function breakCostLabel(cost: number | string | Message) {
-  return typeof cost === 'number' ? msg('{0}₡', cost) : typeof cost === 'string' ? msg(cost) : cost
+function breakCostLabel(cost: number | Message) {
+  return typeof cost === 'number' ? msg('{0}₡', cost) : cost
 }
 
 export { combineAbilities as alternatives }

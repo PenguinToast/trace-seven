@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { serverName } from '../../engine/messages.ts'
 import type { Card } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
@@ -33,7 +34,7 @@ export function LocationKey({ side, found }: { side: Side; found: Map<string, Lo
   for (const copies of found.values()) for (const { zone } of copies) present.add(zone)
   return <div className="locationKey">
     {Object.entries(symbols(side)).map(([zone, { icon, short }]) => present.has(zone as Zone) &&
-      <span key={zone}><Mark zone={zone as Zone} icon={icon} />{t(short)}</span>)}
+      <span key={zone}><Mark zone={zone as Zone} icon={icon} />{t(catalogKey(short))}</span>)}
   </div>
 }
 
@@ -52,7 +53,7 @@ export function CopyLocations({ side, card, count, copies }: {
       case 'hosted': return place.host.id ? t('Hosted on {0}', { 0: title(place.host) }) : t('Hosted')
       case 'scored': return t('Corp score area')
       case 'stolen': return t('Runner score area')
-      case 'hand': case 'discard': return t(marks[place.zone].short)
+      case 'hand': case 'discard': return t(catalogKey(marks[place.zone].short))
       default: return t(extraPiles[place.zone].title)
     }
   }

@@ -123,7 +123,7 @@ const legacyPlans = {
     summary: 'Most agendas need just three advancements. Seamless Launch can add two counters.',
     identity: 'jinteki_restoring_humanity',
   },
-}
+} as const
 
 const bosses = {
   jinteki: {
@@ -150,7 +150,7 @@ export function bossFor(h: Pick<Heist, 'corp' | 'security' | 'edition'>) {
   return { ...bosses[h.corp ?? 'jinteki'], scoredAgenda }
 }
 
-export const corpPlans: Record<CorpPlan, { title: string; focus: string; summary: string; identity: string }> = {
+export const corpPlans = {
   assets: { ...legacyPlans.assets,
     summary: 'Flood the Market adds an advancement for each occupied remote protected by ice. A rezzed Magistrate Revontulet adds 3₡ to each steal.' },
   damage: { ...legacyPlans.damage,
@@ -197,7 +197,7 @@ export const corpPlans: Record<CorpPlan, { title: string; focus: string; summary
     identity: corps.hb.identity, title: 'Memory wipe', focus: 'Core damage',
     summary: 'Djupstad Grid in Server 1 deals core damage when the Corp scores there. Core damage lowers the cost to score Ontological Dependence.',
   },
-}
+} as const satisfies Record<CorpPlan, { title: string; focus: string; summary: string; identity: string }>
 
 export function pairedCentrals(h: Heist, plan = h.dossier?.plan) {
   return (h.edition ?? 0) >= 6 && h.security >= 3 && (plan === 'fortress' || plan === 'overwrite')
@@ -209,18 +209,21 @@ export function nightmareArchives(h: Heist) {
   return edition >= 22 || (edition >= 6 && h.security >= 3)
 }
 
-export function planFor(h: Heist, t: (key: string) => string = key => key) {
+type PlanLanguage = { t(key: string): string; names(text: string): string }
+const original = (text: string) => text
+
+export function planFor(h: Heist, { t, names }: PlanLanguage = { t: original, names: original }) {
   const id = h.dossier?.plan
   if (!id) return
   const boss = bossFor(h)
-  if (h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush')) return { ...legacyPlans[id], summary: t(legacyPlans[id].summary) }
+  if (h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush')) return { ...legacyPlans[id], summary: names(t(legacyPlans[id].summary)) }
   const plan = corpPlans[id]
   const identity = boss?.identity ?? (h.division ? opponent(h).identity : plan.identity)
   const threat = id === 'overwrite' && nightmareArchives(h)
     ? 'Nightmare Archive costs 1 core damage or 1 agenda point, even in Archives. Core damage lowers the cost to score Ontological Dependence.'
     : plan.summary
   const guards = pairedCentrals(h) ? t('HQ and R&D start behind matching ice outside the main class.') + ' ' : ''
-  return { ...plan, identity, summary: guards + t(threat) }
+  return { ...plan, identity, summary: guards + names(t(threat)) }
 }
 
 // At III and IV these plans trade HQ ice for Archives protection. Knowing the plan

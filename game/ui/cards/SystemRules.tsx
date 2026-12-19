@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { english, msg } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -42,7 +43,7 @@ export function SystemRules({ print }: { print: SystemPrinting }) {
   const { t, translate } = language
   return <div className="systemRules">
     {outcomes(print).map(({ title, note, text, side }) => <div key={side} data-result={side}>
-      <span><b>{t(title)}</b><span>{translate(note)}</span></span>
+      <span><b>{t(catalogKey(title))}</b><span>{translate(note)}</span></span>
       {displayKeywords(translate(text), undefined, language, english(text))}
     </div>)}
   </div>
@@ -61,7 +62,7 @@ export function systemPreview(print: SystemPrinting, { t, translate }: Language)
     const heading = document.createElement('span')
     const label = document.createElement('b')
     const tag = document.createElement('span')
-    label.textContent = t(title)
+    label.textContent = t(catalogKey(title))
     tag.textContent = translate(note)
     heading.append(label, tag)
     row.append(heading, translate(text))

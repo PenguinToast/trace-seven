@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import { useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -170,10 +171,10 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
         : fork && <p>{t('Keep this line and record another reply from here.')}</p>}
       {when && !legacy && <p>{t('When no reply applies, Architect decides.')}</p>}
       <div className="pbFlow">
-        {fork && <button className="pbPrimary" disabled={busy || max || ((legacy || !!picked) && !choice)} onClick={() => commit(true)}>
+        {fork && <button className="pbPrimary" disabled={busy || visibleLimit(max || ((legacy || !!picked) && !choice), 'selection')} onClick={() => commit(true)}>
           <Icon name="branch" />{t('Branch here')}</button>}
         {form.branch ? <button title={t('Return to move log')} onClick={cancel}>{t('Cancel')}</button> :
-          <button className={fork ? '' : 'pbPrimary'} disabled={busy || max || ((legacy || !!picked) && !choice)}
+          <button className={fork ? '' : 'pbPrimary'} disabled={busy || visibleLimit(max || ((legacy || !!picked) && !choice), 'selection')}
           onClick={() => commit(false)}>{t(conflict ? 'Apply and replay' : hasRest ? 'Update this line' : 'Record reply')}</button>}
         {!form.branch && rule !== undefined && <button disabled={busy} onClick={() => {
           close()

@@ -1,7 +1,7 @@
 import { hqRequirement } from '../../engine/actionTerms.ts'
 import { cards } from '../../catalog.ts'
 import { sameJSON } from '../../engine/playbackDelta.ts'
-import { cardMention, creditMessage, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
+import { signedValue, cardMention, creditMessage, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
 import type { BoardDetail, Side } from '../../types.ts'
 import type { ChangeRow } from './changeSummary.ts'
 import type { Receipt } from './logReceipts.ts'
@@ -64,7 +64,7 @@ export function logPrice({ base, paid, parts, extra }: Extract<BoardDetail, { ki
     price.total = base === paid ? total : joinMessages([creditMessage(base), total], ' → ')
     labels.push(joinMessages([msg('Cost'), price.total], ' '))
     const shares = parts.map(({ label: source, amount }) => {
-      const value = msg('{0}₡', (amount > 0 ? '+' : '−') + Math.abs(amount))
+      const value = msg('{0}₡', signedValue(amount))
       labels.push(joinMessages([source, value], ' '))
       return { source, value }
     })

@@ -2,6 +2,34 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const soloChoices = messages({
+  'Clinic kept {0}': [
+    'La clínica va conservar {0}',
+    'Die Klinik hat den {0} behalten',
+    'La clínica conservó {0}',
+    'La clinique a gardé {0}',
+    'La clinica ha tenuto {0}',
+    'クリニックが「{0}」を保持',
+    '클리닉이 ‘{0}’ 보유',
+    'Klinika zachowała {0}',
+    'A clínica manteve {0}',
+    'В клинике сохранили «{0}»',
+    '诊所保留了“{0}”',
+    '診所保留了“{0}”',
+  ],
+  'At the end of your turn, {0} pays the Corp 1₡ per occupied remote.': [
+    'Al final del teu torn, {0} paga a la Corp 1₡ per cada servidor remot ocupat.',
+    'Am Ende deines Zuges zahlt der {0} dem Konzern 1₡ pro belegtem ausgelagerten System.',
+    'Al final de tu turno, {0} paga a la Corp 1₡ por cada servidor remoto ocupado.',
+    'À la fin de votre tour, {0} rapporte à la Corpo 1₡ par serveur distant occupé.',
+    'Alla fine del tuo turno, {0} dà alla Corp 1₡ per ogni server remoto occupato.',
+    '自分のターン終了時、「{0}」により、ルートにカードのある遠隔サーバー1つにつきコーポが1₡を得る。',
+    '내 차례 종료 시 ‘{0}’으로 루트에 카드가 있는 원격 서버마다 기업이 1₡을 얻습니다.',
+    'Na koniec twojej tury {0} daje Korpo 1₡ za każdy zajęty serwer zdalny.',
+    'No fim do seu turno, {0} paga 1₡ à Corp por servidor remoto ocupado.',
+    'В конце вашего хода «{0}» даёт Корпу 1₡ за каждый занятый удалённый сервер.',
+    '你的回合结束时，每有一台根目录中有牌的远程服务器，“{0}”就让公司获得1₡。',
+    '你的回合結束時，每有一臺根目錄中有牌的遠端伺服器，“{0}”就讓公司獲得1₡。',
+  ],
   'Fix move #{n} first.': [
     'Corregeix primer la jugada {n}.', 'Korrigiere zuerst Zug Nr. {n}.', 'Corrige primero la jugada {n}.',
     'Corrigez d’abord le coup n° {n}.', 'Correggi prima la mossa n. {n}.', '先に手順 #{n} を修正してください。',

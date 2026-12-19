@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { pending } from '../disabled.ts'
 import { useContext, useLayoutEffect, useState } from 'react'
 import { accountTimingMatch } from '../../protocol.ts'
 import { AccountStorage } from '../storage.ts'
@@ -55,7 +57,7 @@ function TimingDialog({ match, controls }: Props) {
       <h2>
         <Readout className="bare timingHelp" data-timing-help="scope" label="Timing"
           aria-label={t('{0} details', { 0: t('Timing') })}
-          heading={saved ? t('Account') + ' · ' + t(capitalize(v.side)) : t('Timing')}
+          heading={saved ? t('Account') + ' · ' + t(catalogKey(capitalize(v.side))) : t('Timing')}
           help={saved ? 'Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.'
             : match.editor ? 'Pause settings are recorded with the solution.' : 'Private settings · this match'}>
           {t('Timing')} <Glyph name="info" />
@@ -69,7 +71,7 @@ function TimingDialog({ match, controls }: Props) {
         onClick={() => { open(''); pressed(pass.key, false, { keepTurnPass: true }) }}>
         {t('Keep my pass')}
       </button>}
-      <TimingOptions view={v} disabled={busy || waiting} pressed={pressed} />
+      <TimingOptions view={v} disabled={pending(busy || waiting)} pressed={pressed} />
       <details>
         <summary>{t('How timing works')}</summary>
         <p>
@@ -148,7 +150,7 @@ function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShort
         }}><Glyph name="settings" /> {t('Table settings')}</button>}
         {!navigation && !directLog && <button aria-haspopup="dialog" onClick={log}><Glyph name="log" /> {t('Match log')}</button>}
         {!directTiming && command && !v.winner && !scripted && v.stops && (
-          <button aria-haspopup="dialog" disabled={controls.busy || match.waiting || !!snap.rewind}
+          <button aria-haspopup="dialog" disabled={pending(controls.busy || match.waiting || !!snap.rewind)}
             onClick={() => open('timing')}><Glyph name="pause" /> {t('Timing')}</button>
         )}
         {keyboard.live && keyboard.enabled && (
@@ -191,11 +193,11 @@ function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShort
       )}
       {command && !v.winner && (
         <div className="row matchExit">
-          <button disabled={controls.busy || match.waiting} onClick={() => open('exit')}>
+          <button disabled={pending(controls.busy || match.waiting)} onClick={() => open('exit')}>
             {t(b.heist ? 'Concede heist' : 'Concede')}
           </button>
           {b.heist && match.navigation?.afterAbandon &&
-            <button disabled={!!match.waiting} onClick={() => open('abandon')}>{t('Abandon heist')}</button>}
+            <button disabled={pending(!!match.waiting)} onClick={() => open('abandon')}>{t('Abandon heist')}</button>}
         </div>
       )}
     </Modal>
@@ -211,7 +213,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const replace = controls.replace?.action
   const { v, open, inspect, actions, pressed } = controls.board
   const zoneTitle = !zone ? '' : zone.host ? t('Hosted on {0}', { 0: title(zone.host) })
-    : typeof zone.title === 'string' ? t(zone.title) : translate(zone.title)
+    : typeof zone.title === 'string' ? t(catalogKey(zone.title)) : translate(zone.title)
   const { picking, picks, decisionId, eligible, showPicks, grip, closeGrip } = controls.picker
   const latest = changes.latest
   const revealed = picking && latest?.mode === 'live' && latest.step === (snap.step ?? b.revision)
@@ -265,7 +267,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           board={controls.board}
           draft={controls.board.selection}
           commit={controls.board.commitPicks}
-          choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
+          choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={pending(busy || !!waiting)} />
       )}
       {(popup === 'rd' || popup === 'stack') && (
         <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} review={!!review} />
@@ -310,7 +312,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           key={decisionId + '/' + replace.key}
           action={replace}
           view={v}
-          disabled={busy || !!waiting || !!snap.rewind}
+          disabled={pending(busy || !!waiting || !!snap.rewind)}
           close={() => setReplace(undefined)}
           confirm={(trash) => pressed(replace.key, true, { trashInstalled: trash })}
         />
@@ -371,12 +373,12 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       {popup === 'mission' && (v.mission || (b.fullGame && chapter)) && (
         <Modal close={() => open('')}>
           <small className="chapter-label">
-            {lesson ? t('Lesson goal') : t('Chapter') + ' ' + two(b.chapter!) + ' · ' + t(chapter?.title ?? b.title)}
+            {lesson ? t('Lesson goal') : t('Chapter') + ' ' + two(b.chapter!) + ' · ' + t(catalogKey(chapter?.title ?? b.title))}
           </small>
           {chapter && b.runId !== 'lessons' ? (
             <MissionStory chapter={chapter} />
           ) : (
-            <h2>{t(lesson?.name ?? 'The Last Address')}</h2>
+            <h2>{t(catalogKey(lesson?.name ?? 'The Last Address'))}</h2>
           )}
           <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} lesson={!!lesson} />
           {chapter && <p><b>{t('Chapter deck')}</b> · <LessonText>{chapter.strategy}</LessonText></p>}
@@ -385,7 +387,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           {chapter && b.runId !== 'lessons' && (
             <details className="match-recap">
               <summary>{t('Story so far')}</summary>
-              <p>{t(chapter.recap)}</p>
+              <p>{t(catalogKey(chapter.recap))}</p>
             </details>
           )}
           <button className="primary" onClick={() => open('')}>

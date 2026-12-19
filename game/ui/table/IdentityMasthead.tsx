@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { observeLayout } from './observeLayout.ts'
@@ -102,7 +103,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const display = identityName(printed)
   const original = identityName(printedTitle(identity))
   const alias = aliases[original]
-  const translated = alias && t(alias)
+  const translated = alias && t(catalogKey(alias))
   // A translated nickname may appear inside the printed name itself.
   // Never shorten a localized title to an unrelated command or English alias.
   const short = alias && (display.match(/[「“„«"]([^」”»“"]+)[」”»“"]/u)?.[1] ??
@@ -111,7 +112,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const ownerReminder = hasActionRow ? cue?.owner : undefined
   const stats = cardStats(identity, { hosted: true })
   const limitNote = abilityLimitNote(identity, t)
-  const label = [role, name === role ? undefined : name, presence && t(presence), printed].filter(Boolean).join(' · ')
+  const label = [role, name === role ? undefined : name, presence && t(catalogKey(presence)), printed].filter(Boolean).join(' · ')
   const note = t(ready ? 'Review identity abilities' : 'Inspect identity')
   const details = t(expanded ? 'Hide player details and piles' : 'Show player details and piles')
   const portrait = match.snap.portraits?.[side]
@@ -132,7 +133,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         data-prepared={prepared || undefined}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[choice, ...stats.map(s => t(s.description)), cue?.wide && t(cue.wide), limitNote].filter(Boolean).join('. ') || undefined}
+        aria-description={[choice, ...stats.map(s => t(catalogKey(s.description))), cue?.wide && t(catalogKey(cue.wide)), limitNote].filter(Boolean).join('. ') || undefined}
         title={label}
       >
         <span className={'avatar ' + side}
@@ -155,7 +156,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
             <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
         </div>
         {cue && <span className="identityReminder">
-          <FittedLabel wide={t(ownerReminder ?? cue.wide)} short={ownerReminder ? cue.ownerShort && t(cue.ownerShort) : t(cue.short)} />
+          <FittedLabel wide={t(catalogKey(ownerReminder ?? cue.wide))} short={ownerReminder ? cue.ownerShort && t(catalogKey(cue.ownerShort)) : t(catalogKey(cue.short))} />
         </span>}
       </button>
       {isPortrait(portrait) && <SeatPortrait key={side}
@@ -167,7 +168,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         </svg>
       </button>
       {expanded && <span className="expandedSeatName">
-        {name !== role && role + ' · '}<bdi>{name}</bdi>{presence && ' · ' + t(presence)}
+        {name !== role && role + ' · '}<bdi>{name}</bdi>{presence && ' · ' + t(catalogKey(presence))}
       </span>}
     </div>
   )

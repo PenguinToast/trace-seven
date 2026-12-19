@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { AbilityGrid, abilityGroups } from './AbilityGrid.tsx'
 import { joinMessages, msg, serverName } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -223,7 +224,7 @@ export function AccessCommands({ v, actions, blocked, button }: {
     const first = group[0]
     if (group.length === 1) return button(first)
     const name = title({ id: first.accessSource })
-    const verb = translate(first.pickVerbMessage ?? msg(first.pickVerb!))
+    const verb = translate(first.pickVerbMessage ?? msg(catalogKey(first.pickVerb!)))
     // On a hosting choice, emphasize how long that host stays in play.
     // Keep counters and the source names when those distinguish other copies.
     const temporary = first.pickPurpose === 'host' ? v.choices?.filter(c =>
@@ -261,8 +262,8 @@ export function AccessCard({ face, access, inspect }: { face: Face; access: Acce
   const art = faceArt(face)!
   const info = card.points != null
     ? card.points + ' ' + t(card.points === 1 ? 'printed point' : 'printed points')
-    : card.subtypes.map(value => t(value)).join(' · ')
-  const kind = t(card.type) + (info ? ' · ' + info : '')
+    : card.subtypes.map(value => t(catalogKey(value))).join(' · ')
+  const kind = t(catalogKey(card.type)) + (info ? ' · ' + info : '')
   return (
     <div className="accessFace" data-type={card.type}>
       <button className="accessCard" data-uid={face.uid} data-preview={art} aria-haspopup="dialog"

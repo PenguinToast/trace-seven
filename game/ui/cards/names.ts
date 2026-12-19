@@ -1,3 +1,4 @@
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import { cardAlias, cardName, msg } from '../../engine/messages.ts'
 import { cards, printedFace } from '../../catalog.ts'
 import { formerSystemTitles } from '../../heist/physical.ts'
@@ -34,6 +35,8 @@ for (const card of Object.values(cards)) {
     if (sheet[card.code]) parentPrintings.add(sheet[card.code])
   }
 }
+export function identityName(printed: LocalizedTitle, original?: string): LocalizedTitle
+export function identityName(printed: string, original?: string): string
 export function identityName(printed: string, original = printed) {
   const [name, subtitle] = printed.split(separator, 2)
   return subtitle && (parentPrintings.has(printed) || parentCorporations.has(original.split(separator, 1)[0])) ? subtitle : name
@@ -41,6 +44,8 @@ export function identityName(printed: string, original = printed) {
 
 // User deck names stay literal, even after switching languages. Only the
 // secondary label can be omitted when the localized name already appears.
+export function secondaryIdentity(deckName: string, printed: LocalizedTitle, original: string): LocalizedTitle | undefined
+export function secondaryIdentity(deckName: string, printed: string, original: string): string | undefined
 export function secondaryIdentity(deckName: string, printed: string, original: string) {
   const identity = identityName(printed, original)
   return deckName.trim().normalize() === identity.normalize() ? undefined : identity

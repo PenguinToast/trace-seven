@@ -1,3 +1,6 @@
+import { catalogKey } from './i18n/messages.ts'
+import { display } from './i18n/slots.ts'
+import { type NativeDisabled, visibleLimit } from './disabled.ts'
 import { useRef, useState } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { Glyph } from './icons.tsx'
@@ -13,7 +16,7 @@ type Props = {
   size: number
   total: number
   select: (page: number) => void
-  disabled?: boolean
+  disabled?: NativeDisabled
 }
 
 // Pages are zero-based everywhere except the label and jump field. Keep
@@ -29,12 +32,12 @@ function PageControls({ label, page, total, size, select, disabled }: Props) {
   const start = page * size + 1
   const last = Math.ceil(total / size)
   const heading = t('Page {page} of {total}', {
-    page: (page + 1).toLocaleString(locale),
-    total: last.toLocaleString(locale),
+    page: display((page + 1).toLocaleString(locale)),
+    total: display(last.toLocaleString(locale)),
   })
   const range = t('{range} of {total}', {
-    range: start.toLocaleString(locale) + '–' + Math.min(total, start + size - 1).toLocaleString(locale),
-    total: total.toLocaleString(locale),
+    range: display(start.toLocaleString(locale) + '–' + Math.min(total, start + size - 1).toLocaleString(locale)),
+    total: display(total.toLocaleString(locale)),
   })
   const target = Number(draft)
   const valid = Number.isInteger(target) && target >= 1 && target <= last
@@ -48,8 +51,8 @@ function PageControls({ label, page, total, size, select, disabled }: Props) {
     if (target === page + 1) cancel()
     else select(target - 1)
   }
-  return <div className="pagination" role="group" aria-label={t(label)}>
-    <button type="button" disabled={disabled || !page} aria-label={t('Previous page')} onClick={() => select(page - 1)}>
+  return <div className="pagination" role="group" aria-label={t(catalogKey(label))}>
+    <button type="button" disabled={disabled || visibleLimit(!page, 'position')} aria-label={t('Previous page')} onClick={() => select(page - 1)}>
       <Glyph name="previous" /><span>{t('Previous')}</span>
     </button>
     {draft === undefined ? <button type="button" className="pageSummary" ref={summary} disabled={disabled}
@@ -59,7 +62,7 @@ function PageControls({ label, page, total, size, select, disabled }: Props) {
       <span>{range}</span>
     </button> : <div className="pageJump">
       <input autoFocus inputMode="numeric" aria-label={t('Page number')}
-        aria-description={t('1 to {max}', { max: last.toLocaleString(locale) })}
+        aria-description={t('1 to {max}', { max: display(last.toLocaleString(locale)) })}
         aria-invalid={!valid} value={draft} disabled={disabled} maxLength={9}
         onFocus={e => e.currentTarget.select()} onChange={e => edit(e.target.value.replace(/\D/g, ''))}
         onKeyDown={e => {
@@ -69,10 +72,10 @@ function PageControls({ label, page, total, size, select, disabled }: Props) {
           if (e.key === 'Escape') cancel()
           else go()
         }} />
-      <button type="button" disabled={disabled || !valid} onClick={go}>{t('Go')}</button>
+      <button type="button" disabled={disabled || visibleLimit(!valid, 'input')} onClick={go}>{t('Go')}</button>
       <button type="button" aria-label={t('Cancel page jump')} onClick={cancel}><Glyph name="close" /></button>
     </div>}
-    <button type="button" disabled={disabled || page + 1 >= last} aria-label={t('Next page')} onClick={() => select(page + 1)}>
+    <button type="button" disabled={disabled || visibleLimit(page + 1 >= last, 'position')} aria-label={t('Next page')} onClick={() => select(page + 1)}>
       <span>{t('Next')}</span><Glyph name="chevron" />
     </button>
   </div>

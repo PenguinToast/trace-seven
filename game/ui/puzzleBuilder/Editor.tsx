@@ -1,3 +1,5 @@
+import { display } from '../i18n/slots.ts'
+import { visibleLimit } from '../disabled.ts'
 import { runnerShortcut } from '../../boardMoves.ts'
 import { puzzlePause, puzzleSelection, replyOption } from '../../puzzles/recording.ts'
 import { actionRepliesOnly, hasRecording } from '../../puzzles/author.ts'
@@ -75,7 +77,7 @@ export function Editor(props: Props) {
   const scripted = (lines[index].decisions ?? lines[index].replies)?.some(rule => rule.move)
   const actionLabel = review?.verified || issue ? t('Review moves') : started ? t('Resume recording') : t('Record solution')
   const pending = dialog === 'zones' && !setupZones(draft).includes(zone)
-  const title = pending ? t('Create Server {n}', { n: zone.split('.remote')[1] })
+  const title = pending ? t('Create Server {n}', { n: display(zone.split('.remote')[1]) })
     : dialog === 'capture' ? t('Opponent replies') : dialog === 'reply' ? t(reply.branch ? 'New line' : offer && offer.step.rule !== undefined ? 'Edit reply' : 'Record reply')
     : dialog === 'zones' ? t('Cards & zones') : dialog === 'notes' ? noteLabel
     : dialog === 'goal' ? t('Goal & setup') : t('Solution')
@@ -144,7 +146,7 @@ export function Editor(props: Props) {
     </button>
     {props.status}
     <div className="pbNavActions">
-      {editing && <button aria-label={t('Undo edit')} title={t('Undo edit')} disabled={!history.length || busy}
+      {editing && <button aria-label={t('Undo edit')} title={t('Undo edit')} disabled={visibleLimit(!history.length, 'position') || busy}
         onClick={() => change(history.at(-1)!, true)}><Icon name="undo" /></button>}
       {editing
         ? <button disabled={busy} onClick={() => show(draft, 'preview')} aria-label={viewLabel} title={viewLabel}>
@@ -176,7 +178,7 @@ export function Editor(props: Props) {
 
   const panel = <aside className="desk pbDesk">
     <div className="pbBlock">
-      <button className="pbGoal" disabled={!editing} onClick={() => open('goal')} aria-label={editing ? t('Goal & setup') : undefined}>
+      <button className="pbGoal" disabled={visibleLimit(!editing, 'status')} onClick={() => open('goal')} aria-label={editing ? t('Goal & setup') : undefined}>
         <span className="pbCap"><Icon name="target" />{solver} · {t('Goal')}{editing && <Icon name="edit" />}</span>
         <strong>{translate(puzzleGoalMessage(draft))}</strong>
         <small>{puzzleDuration(draft, t)} · {t('Clicks')} {draft.clicks}</small>

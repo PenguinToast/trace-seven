@@ -1,10 +1,15 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState, type KeyboardEvent } from 'react'
 import { Modal } from '../shared.tsx'
 import { destinations, rebind, shortcutDefaults, shortcutKey, shortcutNames, slots, type Shortcut } from './shortcuts.ts'
 import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 
-const areas = { actions: 'Actions', servers: 'Servers', board: 'Board cards', subs: 'Subroutines' }
+const areas = { actions: 'Actions', servers: 'Servers', board: 'Board cards', subs: 'Subroutines' } as const
+const empty = {
+  actions: 'No available actions', servers: 'No available servers',
+  board: 'No available board cards', subs: 'No available subroutines',
+} as const
 
 export function ShortcutGuide({ keyboard, breakers, edit }: {
   keyboard: TableShortcuts; breakers: number; edit: () => void
@@ -14,7 +19,7 @@ export function ShortcutGuide({ keyboard, breakers, edit }: {
   if (!group && !hints) return null
   return <div className="keyGuide">
     <span role="status">{group
-      ? keyboard.empty ? t('No available ' + areas[group].toLowerCase())
+      ? keyboard.empty ? t(empty[group])
         : group === 'subs' ? <>
             <strong>{!breakers ? t('Mark by number') : breakers === 1 && keyboard.keys.break
               ? keyLabel(keyboard.keys.break) + ' · ' + t('Break selected') : t('Choose a breaker')}</strong> {t('· Esc clears')}
@@ -85,7 +90,7 @@ export function ShortcutDialog({ keyboard, close }: { keyboard: Pick<TableShortc
   }
   function section(title: string, ids: Shortcut[]) {
     return <section>
-      <h3>{t(title)}</h3>
+      <h3>{t(catalogKey(title))}</h3>
       {ids.map(id => keyButton(id))}
     </section>
   }
@@ -101,7 +106,7 @@ export function ShortcutDialog({ keyboard, close }: { keyboard: Pick<TableShortc
         <span role="status">{editing
           ? <><b>{t(shortcutNames[editing])}</b> · {conflict
             ? keyLabel(keys[conflict]) + ' · ' + t(shortcutNames[conflict]) + (swap ? '' : ' · ' + t('Choose another key.'))
-            : t(error || 'Press a new key. Esc cancels.')}</>
+            : t(catalogKey(error || 'Press a new key. Esc cancels.'))}</>
           : t('Select a key to change it. Use A–Z, Shift + a letter, 0–9 or the question mark.')}</span>
         {editing && (swap
           ? <button onClick={() => { bind(swap); start() }}>

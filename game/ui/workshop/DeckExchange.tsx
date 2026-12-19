@@ -1,3 +1,4 @@
+import { pending, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -126,7 +127,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
           e.target.value = ''
           if (selected) void openFile(selected)
         }} />
-        <button onClick={() => file.current?.click()} disabled={busy}><Glyph name="folder" /> {t('Open file')}</button>
+        <button onClick={() => file.current?.click()} disabled={pending(busy)}><Glyph name="folder" /> {t('Open file')}</button>
         <span>{sourceFile?.filename || t('Text, Markdown, OCTGN or JSON')}</span>
         {input && !busy && <button className="bare" onClick={() => { change(''); field.current?.focus() }}>{t('Clear')}</button>}
       </div>
@@ -137,8 +138,8 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
           : <p>{t('Opens as a new draft. Your saved decks stay intact.')}</p>}
       </div>
       <footer>
-        <fieldset disabled={busy}><FormatPicker format={format} onChange={setFormat} /></fieldset>
-        <button className="primary" disabled={busy || !(result.deck || result.endpoint)} onClick={submit}>
+        <fieldset disabled={pending(busy)}><FormatPicker format={format} onChange={setFormat} /></fieldset>
+        <button className="primary" disabled={pending(busy) || visibleLimit(!(result.deck || result.endpoint), 'input')} onClick={submit}>
           {t(busy ? 'Reading…' : 'Import deck')} <Glyph name="arrow" />
         </button>
       </footer>

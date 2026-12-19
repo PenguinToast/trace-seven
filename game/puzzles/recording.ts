@@ -1,6 +1,6 @@
 import { breakCost } from '../engine/breakPlan.ts'
 import { validFundingPlan } from '../engine/fundingPlan.ts'
-import { joinMessages, msg } from '../engine/messages.ts'
+import { opaque, joinMessages, msg } from '../engine/messages.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import type { BoardPlan } from '../protocol.ts'
 import { parseStop, pauseForKey, pauseSettings, timingMode, toggleFunding } from '../engine/timing.ts'
@@ -51,7 +51,7 @@ export function replyOption(move: PuzzleMove, view: View, key: string, plan?: Bo
   }
   if (b && 'rigHost' in b) {
     const name = moveMessage({ kind: 'select', actor, purpose: 'host', targets: [{ id: b.rigHost.id }] })
-    parts.push(joinMessages([name, msg('#{0}', b.rigHost.slot.split('.').at(-1)!)], ' '))
+    parts.push(joinMessages([name, msg('#{0}', opaque(b.rigHost.slot.split('.').at(-1)!))], ' '))
   }
   if (b && 'gripBreak' in b) {
     const { cards, ice, subs } = b.gripBreak

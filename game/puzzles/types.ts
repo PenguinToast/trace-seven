@@ -13,6 +13,7 @@ export function isCommunityPuzzle(id: string) {
 export const puzzleStartTurn = 5
 export const currentSolutionVersion = currentTimingVersion
 export const puzzleServerLimit = 24
+export const puzzleIntelLimit = 24
 export const puzzleInstallLimit = 30
 export const puzzlePileLimit = 100
 export const puzzleHostDepth = 4

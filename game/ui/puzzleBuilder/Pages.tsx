@@ -1,3 +1,4 @@
+import { pending as pendingRequest } from '../disabled.ts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { errorMessage } from '../../engine/messageError.ts'
@@ -25,7 +26,7 @@ import { communityPuzzles, deleteDraft, drafts, getDraft, importDraft, saveDraft
 import './library.css'
 
 type Panel = { frame: SessionFrame; bar: ReactNode }
-const sections = { official: 'Official', community: 'Community', mine: 'My puzzles' }
+const sections = { official: 'Official', community: 'Community', mine: 'My puzzles' } as const
 const owner = (frame: SessionFrame) =>
   frame.account.session.user !== null ? accountStorageKey(frame.account.session) : ''
 const recoveryKey = (frame: SessionFrame, id: string) => owner(frame) + '.puzzle.' + id
@@ -99,7 +100,7 @@ function NewPuzzle({ frame, close }: { frame: SessionFrame; close: () => void })
         <h3>{t('Empty board')}</h3>
         <div className="puzzleRow">
           {(['runner', 'corp'] as const).map(s => (
-            <button key={s} disabled={busy} className={s} onClick={() => create(blank(s, t))}>
+            <button key={s} disabled={pendingRequest(busy)} className={s} onClick={() => create(blank(s, t))}>
               <Icon name={s} />
               {t(sideName(s))}
             </button>
@@ -113,7 +114,7 @@ function NewPuzzle({ frame, close }: { frame: SessionFrame; close: () => void })
             if (selected) void create(selected)
           }}
         />
-        <button className="puzzleStarter" disabled={busy} onClick={() => file.current?.click()}>
+        <button className="puzzleStarter" disabled={pendingRequest(busy)} onClick={() => file.current?.click()}>
           <Glyph name="folder" />
           <span>
             <strong>{t('Import JSON')}</strong>
@@ -124,7 +125,7 @@ function NewPuzzle({ frame, close }: { frame: SessionFrame; close: () => void })
         {error && <p role="alert" ref={alert}>{diagnostic(error)}</p>}
         <h3>{t('Start from an example')}</h3>
         {examples.map(p => (
-          <button key={p.side} disabled={busy} className={'puzzleStarter ' + p.side} onClick={() => create(p)}>
+          <button key={p.side} disabled={pendingRequest(busy)} className={'puzzleStarter ' + p.side} onClick={() => create(p)}>
             <img src={art(cards[p.art].art)} alt="" />
             <span>
               <strong>
@@ -196,7 +197,7 @@ function Community({ frame, bar }: Panel) {
   const more = data.more && (
     <div className="puzzleMore" role="status">
       <span>{error ? diagnostic(error) : t('Filters apply to the {n} puzzles loaded.', { n: data.list.length })}</span>
-      <button disabled={busy || !conn.online} onClick={load}>
+      <button disabled={pendingRequest(busy || !conn.online)} onClick={load}>
         {t(busy ? 'Loading…' : 'Load more')}
       </button>
     </div>
@@ -244,7 +245,7 @@ function Shared({ frame, bar, link }: Panel & { link: Extract<PuzzlePage, { sect
               <p>{translate(puzzleGoalMessage(p))}</p>
               <div className="puzzleRow">
                 <button
-                  disabled={!conn.online || !conn.lobbyReady}
+                  disabled={pendingRequest(!conn.online || !conn.lobbyReady)}
                   className="primary"
                   onClick={() =>
                     nav.playPuzzle(p.id, { section: 'community', filters: allPuzzles, top: 0 }, link.key)
@@ -254,7 +255,7 @@ function Shared({ frame, bar, link }: Panel & { link: Extract<PuzzlePage, { sect
                     ? 'Resume puzzle' : 'Play puzzle')}
                 </button>
                 <ShareLink id={p.id} accessKey={link.key} />
-                {p.public && <PuzzleActivityButton id={p.id} title={p.title} account={frame.account} disabled={!conn.online} />}
+                {p.public && <PuzzleActivityButton id={p.id} title={p.title} account={frame.account} disabled={pendingRequest(!conn.online)} />}
               </div>
             </div>
           </article>
@@ -304,7 +305,7 @@ function Mine({ frame, bar, create }: Panel & { create: () => void }) {
           loading
         ) : !data.length ? (
           <div className="puzzleGrid puzzleDrafts">
-            <button disabled={!conn.online} className="puzzleFirst" onClick={create} aria-haspopup="dialog">
+            <button disabled={pendingRequest(!conn.online)} className="puzzleFirst" onClick={create} aria-haspopup="dialog">
               <Icon name="plus" />
               <strong>{t('Create your first puzzle')}</strong>
             </button>
@@ -317,7 +318,7 @@ function Mine({ frame, bar, create }: Panel & { create: () => void }) {
               const date = new Date(d.updated).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
               return (
                 <article key={d.id} className={'puzzleDraft ' + d.side}>
-                  <button onClick={() => edit(d.id)} disabled={!conn.online} className="puzzleEntry">
+                  <button onClick={() => edit(d.id)} disabled={pendingRequest(!conn.online)} className="puzzleEntry">
                     <span className="puzzleArt">
                       <img src={art(cards[d.art].art)} loading="lazy" alt="" />
                     </span>
@@ -344,14 +345,14 @@ function Mine({ frame, bar, create }: Panel & { create: () => void }) {
                   </button>
                   {pub?.visibility === 'public' &&
                     <PuzzleActivityButton id={pub.id} title={pub.current ? d.title : t('Published')}
-                      account={account} disabled={!conn.online} />}
+                      account={account} disabled={pendingRequest(!conn.online)} />}
                   <div className="puzzleDraftActions">
                     <time dateTime={new Date(d.updated).toISOString()}>{date}</time>
                     {pub ? (
                       <>
                         <button
                           className="bare"
-                          disabled={!conn.online}
+                          disabled={pendingRequest(!conn.online)}
                           onClick={() => share(d)}
                           aria-label={t('Share puzzle')}
                           title={t('Share puzzle')}
@@ -360,7 +361,7 @@ function Mine({ frame, bar, create }: Panel & { create: () => void }) {
                         </button>
                         <button
                           className="bare"
-                          disabled={!conn.online}
+                          disabled={pendingRequest(!conn.online)}
                           aria-label={t('Play puzzle')}
                           title={t('Play puzzle')}
                           onClick={() =>
@@ -376,7 +377,7 @@ function Mine({ frame, bar, create }: Panel & { create: () => void }) {
                         className="bare"
                         aria-label={t('Delete')}
                         title={t('Delete')}
-                        disabled={!conn.online}
+                        disabled={pendingRequest(!conn.online)}
                         onClick={() => {
                           fail('')
                           ask(d)
@@ -410,7 +411,7 @@ function Mine({ frame, bar, create }: Panel & { create: () => void }) {
           {error && <p role="alert">{diagnostic(error)}</p>}
           <div className="puzzleRow">
             <button onClick={() => ask(undefined)}>{t('Cancel')}</button>
-            <button disabled={busy} onClick={() => remove(deleting)}>
+            <button disabled={pendingRequest(busy)} onClick={() => remove(deleting)}>
               {t('Delete')}
             </button>
           </div>
@@ -451,7 +452,7 @@ export function PuzzlePages({
       <button
         className="puzzleCreate"
         aria-haspopup="dialog"
-        disabled={!conn.online}
+        disabled={pendingRequest(!conn.online)}
         onClick={() => (conn.user ? create(true) : nav.browsePuzzles({ section: 'mine' }))}
         aria-label={t('New puzzle')}
         title={t('New puzzle')}

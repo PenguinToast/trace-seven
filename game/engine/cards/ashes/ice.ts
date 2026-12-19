@@ -55,7 +55,7 @@ const runnerTypes = [
   { value: 'program', ...labeled(msg('Program')) },
   { value: 'hardware', ...labeled(msg('Hardware')) },
   { value: 'resource', ...labeled(msg('Resource')) },
-]
+] satisfies { value: 'event' | 'program' | 'hardware' | 'resource'; label: string }[]
 
 const typeKey = (p: Piece, type: string) => 'cardType:' + p.uid + ':' + type
 const chosen = (g: Game, p: Piece) =>
@@ -287,7 +287,7 @@ export const iceCards: Record<string, Definition> = {
 const ashesIceRevealCard = ask({ card: 'engram_flush', choose: 'revealed-card-to-trash' },
   ({ g, p }: CardContext) => {
     const options = revealedCards(g, p)
-    return choosePrints('corp', msg('Trash a revealed card'), options, p, 'Decline')
+    return choosePrints('corp', msg('Trash a revealed card'), options, p, msg('Decline'))
   },
   function* ({ g, p }, i): Flow {
     const options = revealedCards(g, p)

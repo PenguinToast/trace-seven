@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { Fragment, memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
@@ -11,7 +12,7 @@ const Keyword = memo(function Keyword({ text, term, passive, translate, before, 
 }) {
   const language = useLanguage()
   const { t, text: spoken } = language
-  const label = translate ? t(text) : text
+  const label = translate ? t(catalogKey(text)) : text
   return term
     ? <Readout passive={passive} className="lessonTerm" aria-label={spoken(label)}
       label={term.label} help={<>{definitionText(term, language)}</>}>{linkLabel(richText(label), before, after)}</Readout>
@@ -44,7 +45,7 @@ function Keywords({ source, original, prior, passive, strike }: {
 }) {
   const language = useLanguage()
   const { locale, t, names } = language
-  const parts = locale === 'en' ? original : lessonTerms(names(t(source)), new Set(prior), language, source)
+  const parts = locale === 'en' ? original : lessonTerms(names(t(catalogKey(source))), new Set(prior), language, source)
   return linkedText(words(parts, passive, strike), locale)
 }
 

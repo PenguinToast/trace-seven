@@ -1,4 +1,4 @@
-import { formatMessage, type Translate } from '../i18n/messages.ts'
+import { catalogKey, formatMessage, type Translate } from '../i18n/messages.ts'
 import type { Side } from '../../types.ts'
 import { difficulty } from '../../protocol.ts'
 import { cast } from '../../story/index.ts'
@@ -14,8 +14,8 @@ export function playerSeat(match: SeatMatch, side: Side, t: Translate = formatMe
   const b = snap.brief
   const self = !snap.spectator && side === b.side
   const tier = !self && !review ? snap.botTier : undefined
-  const aiName = tier === undefined ? t(chapter?.opponent || difficulty[b.level || 0])
-    : chapter ? t(adaptiveSkill(tier)) + ' · ' + t(chapter.opponent) : t('Auto') + ' · ' + t(adaptiveSkill(tier))
+  const aiName = tier === undefined ? t(catalogKey(chapter?.opponent || difficulty[b.level || 0]))
+    : chapter ? t(catalogKey(adaptiveSkill(tier))) + ' · ' + t(catalogKey(chapter.opponent)) : t('Auto') + ' · ' + t(catalogKey(adaptiveSkill(tier)))
   const role = t(side === 'corp' ? 'Corp' : 'Runner')
   const name = snap.spectator ? snap.spectator[side] || role : self
     ? chapter ? t('You') + ' · ' + t(cast[side === 'runner' ? 'Iara' : 'Celia'].name) : t('You')

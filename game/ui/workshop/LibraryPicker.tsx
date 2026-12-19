@@ -1,4 +1,4 @@
-import type { Translate } from '../i18n/messages.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IdentityArt } from '../cards/IdentityRules.tsx'
 import { secondaryIdentity } from '../cards/names.ts'
@@ -19,14 +19,14 @@ import './library.css'
 
 const headings = {
   ...deckGroups, saved: 'Saved decks', teaching: 'Teaching decks', other: 'Other decks',
-}
+} as const
 
 function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
   return Object.entries(all).map(([id, deck]) => {
     const group = deckGroup(id)
     const identity = cards[deck.identity]
     const needsEdits = group === 'saved' && validate(deck).length > 0
-    const name = (group === 'saved' ? deck.name : t(deck.name)).trim() || t('Untitled deck')
+    const name = (group === 'saved' ? deck.name : t(catalogKey(deck.name))).trim() || t('Untitled deck')
     const subtitle = identity
       ? [factions[identity.faction] && t(factions[identity.faction]), secondaryIdentity(name, localize(identity).title, identity.title)].filter(Boolean).join(' · ')
       : t('Choose an identity')

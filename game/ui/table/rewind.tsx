@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { type NativeDisabled, pending as pendingRequest, visibleLimit } from '../disabled.ts'
 import { joinMessages, msg, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -64,7 +66,7 @@ export function RewindTool({ snap, undo, offline, confirmed, openHistory }: {
   </>
   return <div className="toolPair historyTools" role="group" aria-label={t('Take back moves')}>
     <Readout label={undo ? 'Undo' : 'Rewind'} help={help} preferAbove
-      disabled={offline || (!undo && !snap.brief.revision)} aria-disabled={undo?.busy || undefined}
+      disabled={pendingRequest(offline) || visibleLimit(!undo && !snap.brief.revision, 'position')} aria-disabled={pendingRequest(undo?.busy) || undefined}
       aria-haspopup={undo ? undefined : 'dialog'}
       open={undo ? () => { if (!undo.busy) undo.perform() } : openHistory}>
       <span className="historyLabel" ref={slot}>
@@ -73,7 +75,7 @@ export function RewindTool({ snap, undo, offline, confirmed, openHistory }: {
       </span>
     </Readout>
     {undo && <Readout className="toolArrow" label="Rewind" help="Choose an earlier decision to return to."
-      disabled={offline || undo.busy} open={openHistory}>
+      disabled={pendingRequest(offline || undo.busy)} open={openHistory}>
       <Glyph name="chevron" />
     </Readout>}
   </div>
@@ -114,7 +116,7 @@ function Step({ p, brief, tag }: { p: HistoryPoint; brief: Brief; tag: Message }
           <strong className={p.side}>
             {p.side === side ? t('You') : p.side === 'corp' ? t('Corp') : t('Runner')}
           </strong>{' '}
-          · {t(phaseName(p.phase))}
+          · {t(catalogKey(phaseName(p.phase)))}
         </span>
         <b>{language.translate(tag)}</b>
       </span>
@@ -126,7 +128,7 @@ function Step({ p, brief, tag }: { p: HistoryPoint; brief: Brief; tag: Message }
 type Props = {
   brief: Brief
   request?: Rewind
-  disabled?: boolean
+  disabled?: NativeDisabled
   updated: boolean
   rewind: (rev: number) => void
   answer: (agree: boolean) => void
@@ -246,7 +248,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
       </section>
     )
   }
-  if (error) return <p role="alert">{t(error)}</p>
+  if (error) return <p role="alert">{t(catalogKey(error))}</p>
   if (!history) return <p role="status">{t('Loading decisions…')}</p>
   if (!history.length) return <p>{t('No earlier decisions.')}</p>
   if (!points.length && limit) {
@@ -258,7 +260,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
       </div>}
       <div className="reviewPoint">
         {opponent ? <span className="decisionHead">
-          <span><strong className="corp">{t('Corp')}</strong> · {t(phaseName(limit.phase))}</span>
+          <span><strong className="corp">{t('Corp')}</strong> · {t(catalogKey(phaseName(limit.phase)))}</span>
           <b>{t('Locked')}</b>
         </span> : <Step p={limit} brief={b} tag={msg('Locked')} />}
       </div>
@@ -292,7 +294,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
               aria-label={t('Jump to the first decision of a turn')}
               onChange={(e) => jump(+e.target.value)}
             >
-              <option value="" disabled>
+              <option value="" disabled={visibleLimit(true, 'selection')}>
                 {t('Jump to turn')}
               </option>
               {turns.map((i) => (
@@ -332,7 +334,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
       </div>
       {note}
       <div className="rewindButtons">
-        <button className="primary" disabled={!first || disabled} onClick={() => rewind(first.rev)}>
+        <button className="primary" disabled={visibleLimit(!first, 'selection') || disabled} onClick={() => rewind(first.rev)}>
           {instant ? t('Rewind now') : t('Request rewind')}
         </button>
       </div>

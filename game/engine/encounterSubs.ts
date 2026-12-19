@@ -1,5 +1,5 @@
 import { ruleIndex } from './ruleIndex.ts'
-import { joinMessages, labeled, msg } from './messages.ts'
+import { catalogKey, joinMessages, labeled, msg } from './messages.ts'
 import { registry, type EncounterSub, type Game, type Piece, type Run, type Subroutine } from './api.ts'
 import { def } from './pieces.ts'
 
@@ -81,7 +81,7 @@ export function displayedSubs<T>(g: Game, ice: Piece, replacement: Subroutine | 
 }
 
 export function describeSub(instruction: Subroutine, noEnd?: number) {
-  const { labelMessage = msg(instruction.label), effect: { subEffect } } = instruction
+  const { labelMessage = msg(catalogKey(instruction.label)), effect: { subEffect } } = instruction
   if (!noEnd || !subEffect?.end) return { ...labeled(labelMessage), subEffect }
   const { end, ...rest } = subEffect
   const simple = end === 'run' && !Object.keys(rest).length

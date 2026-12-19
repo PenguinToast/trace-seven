@@ -1,4 +1,6 @@
-import { formatMessage, type Translate } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
+import { visibleLimit } from '../disabled.ts'
+import { catalogKey, formatMessage, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
@@ -23,7 +25,7 @@ const iceAndBreakerRoles = new Set(['barrier', 'code gate', 'sentry', 'fracter',
 type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'>
 
 export function restriction(deck: DeckRules, card: Card, t: Translate = formatMessage) {
-  if (card.side !== deck.side) return t('{side} only', { side: t(prettify(card.side)) })
+  if (card.side !== deck.side) return t('{side} only', { side: t(catalogKey(prettify(card.side))) })
   if (!supported.has(card.id)) return t('Catalog only')
   if (fixedList(deck.format)) {
     const list = decks[deck.format + '-' + deck.side]
@@ -58,7 +60,7 @@ type CardRowProps = CardActions & { card: Card; count: number; compact?: boolean
 export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProps) {
   const { title: name, t } = useLanguage()
   const title = name(card)
-  const blocked = restriction(deck, card, t)
+  const blocked = display(restriction(deck, card, t))
   if (card.type === 'identity' && !n) {
     if (card.id === deck.identity) return <span className="ws-current">{t('Your identity')}</span>
     if (blocked || fixedList(deck.format)) return null
@@ -71,9 +73,9 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
   const add = t('Add') + ' ' + title
   const limit = t('Limit {n} per deck', { n: max })
   const reason = blocked || (card.type === 'identity' ? t('Choose an identity')
-    : n < max ? undefined : max < card.copies ? identityName(name(id), id.title) + ' · ' + limit : limit)
+    : n < max ? undefined : max < card.copies ? display(identityName(name(id), id.title) + ' · ' + limit) : limit)
   return <div className="ws-qty" data-active={!!n}>
-    <button disabled={!n} aria-label={t('Remove') + ' ' + title} onClick={() => setCount(card.id, n - 1)}>
+    <button disabled={visibleLimit(!n, 'count')} aria-label={t('Remove') + ' ' + title} onClick={() => setCount(card.id, n - 1)}>
       <Glyph name="minus" />
     </button>
     <b aria-live="polite" title={t('{n} of {max} copies', { n, max })}>{n}</b>

@@ -1,3 +1,6 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { titleMessage } from '../cards/names.ts'
+import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { joinMessages, msg, serverName } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
@@ -17,7 +20,7 @@ type Props = {
   view: View
   confirm: (trash: string[]) => void
   close: () => void
-  disabled: boolean
+  disabled: NativeDisabled
 }
 
 export function ServerInstall({ action, view, confirm, close, disabled }: Props) {
@@ -61,11 +64,11 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
           className="newInstall"
           data-preview={art}
           onClick={() => inspect(incoming)}
-          aria-label={t('Inspect') + ' · ' + t(type) + ' · ' + title(incoming)}
+          aria-label={t('Inspect') + ' · ' + t(catalogKey(type)) + ' · ' + title(incoming)}
         >
           {art && <img src={art} alt="" />}
           <span>
-            <small>{t('New')} {t(type)}{spot && ' · ' + t('from') + ' ' + zoneLabel(spot, language)}</small>
+            <small>{t('New')} {t(catalogKey(type))}{spot && ' · ' + t('from') + ' ' + zoneLabel(spot, language)}</small>
             <strong>{title(incoming)}</strong>
           </span>
           <b><Glyph name="info" /></b>
@@ -74,7 +77,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
           <p aria-live="polite">
             {translate(msg(trash.includes(anchor.uid)
               ? 'The new ice takes the place of {0}.'
-              : 'The new ice goes just inside {0}.', title(anchor)))}
+              : 'The new ice goes just inside {0}.', titleMessage(anchor)))}
           </p>
         )}
         <p>{translate(hint)}</p>
@@ -97,14 +100,14 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                   aria-pressed={selected}
                   aria-label={(mandatory ? t('Required trash') + ' · ' : t('Trash') + ' ') + name}
                   aria-description={[t(state), ...stats.map(s => s.description), hosted && t(hosted)].filter(Boolean).join(' · ')}
-                  disabled={disabled || mandatory}
+                  disabled={disabled || visibleLimit(mandatory, 'status')}
                   data-required={mandatory || undefined}
                   onClick={(e) => e.shiftKey || e.ctrlKey ? inspect(f) : toggle(f.uid)}
                   onContextMenu={e => inspectMenu(e, () => inspect(f))}
                 >
                   {art && <img src={art} alt="" />}
                   <span className="installName">
-                    <span>{ice ? position : t(kind ?? 'card')} · {t(state)}</span>
+                    <span>{ice ? position : t(catalogKey(kind ?? 'card'))} · {t(state)}</span>
                     {title(f)}
                     <CardTokens stats={stats} />
                     {hosted && <span className="installHosted">{t(hosted)}</span>}
@@ -127,7 +130,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
         </div>
         <div className="row">
           <button onClick={close}>{t('Cancel')}</button>
-          <button className="primary" disabled={disabled || n < minimum} onClick={() => confirm(trash)}>
+          <button className="primary" disabled={disabled || visibleLimit(n < minimum, 'count')} onClick={() => confirm(trash)}>
             {n ? translate(msg('Trash {0} & Install', n)) : t('Install')}
           </button>
         </div>

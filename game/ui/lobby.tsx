@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { pending, visibleLimit } from './disabled.ts'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { replayExpired, rival, type Brief, type RoomInfo } from '../protocol.ts'
@@ -184,7 +186,7 @@ function Directory({ conn, nav, error, report, showInactive, includeInactive }: 
       <div className="mpLead">
         <header className="mpBanner mpHead">
           <h1>{t('Multiplayer')}</h1>
-          <button className="primary" disabled={!conn.online}
+          <button className="primary" disabled={pending(!conn.online)}
             onClick={e => { e.currentTarget.focus({ preventScroll: true }); create(true) }}>
             <Glyph name="plus" />{t('Create room')}
           </button>
@@ -202,12 +204,12 @@ function Directory({ conn, nav, error, report, showInactive, includeInactive }: 
           <input aria-label={t('Invite code or link')} placeholder={t('Room code or link')}
             autoComplete="off" autoCapitalize="off" spellCheck={false} value={code}
             onChange={e => { setCode(e.target.value); report('') }} />
-          <button disabled={!code.trim() || !conn.online}>{t('Open')}</button>
+          <button disabled={visibleLimit(!code.trim(), 'input') || pending(!conn.online)}>{t('Open')}</button>
         </form>
       </div>
       <LobbyChat key={conn.lobbySession} conn={conn} />
       <div className="mpContent">
-        {error && <p role="alert">{t(error)}</p>}
+        {error && <p role="alert">{t(catalogKey(error))}</p>}
         {!conn.online && <p role="status">{t('Connecting to the lobby…')}</p>}
         {!!mine.length && <section>
           <h2>{t('Your tables')}</h2>

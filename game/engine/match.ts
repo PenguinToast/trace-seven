@@ -3,7 +3,7 @@ import { ruleOrigin, originAction, projectOrigin, type ActionOrigin, type LogOri
 import { advancementAdjustment, scoreCandidate, scoreReason } from './agenda.ts'
 import { pointTotal, pointValue, winGoal } from './playerStats.ts'
 import { explainCardActions } from './unavailable.ts'
-import { cardName, english, labeled, msg, serverName, serverSlot, type Message } from './messages.ts'
+import { catalogKey, cardName, english, labeled, msg, serverName, serverSlot, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 /** Native generators run one obligation at a time. The named stages
@@ -972,7 +972,8 @@ export class Match implements Game {
     if (details?.verb) for (const a of options) a.pickVerb ??= details.verb
     if (optional) options.push({
       kind: 'choice', ...labeled(typeof details?.declineLabel === 'object' ? details.declineLabel
-        : L.msg(details?.declineLabel ?? (deck && !details?.fromTop ? 'Shuffle only' : 'Decline'))),
+        : details?.declineLabel !== undefined ? L.msg(catalogKey(details.declineLabel))
+        : L.msg(deck && !details?.fromTop ? 'Shuffle only' : 'Decline')),
       mode: 'decline', [choiceValue]: 'decline',
       defaultDecline: !details?.declineLabel && !(deck && !details?.fromTop),
     })

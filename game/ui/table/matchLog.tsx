@@ -34,7 +34,7 @@ import { breakCaptions, logRows } from './breakLog.ts'
 import type { LogTimeMode } from './useTableControls.ts'
 import { LogTime, useLogClock, type LogClock } from './LogTime.tsx'
 import { earlierReplaySteps, logTimes } from './logHistory.ts'
-import { english, type Message } from '../../engine/messages.ts'
+import { english, msg, type Message } from '../../engine/messages.ts'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { paidActionLog } from './paidActionLog.ts'
 import { pricedReceipt } from './logPrice.ts'
@@ -198,7 +198,7 @@ const EventLine = memo(function EventLine({ entry, expanded, cardLink, clock, fe
     <LogText parts={display} source={entry.raw} link={captionLink} />
     {entry.cost && <LogCost cost={entry.cost} />}
     {entry.count > 1 && (
-      <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: entry.count } })}>
+      <span className="eventRepeat" aria-label={language.translate(msg('{0} times', entry.count))}>
         {feedback && tint}×{entry.count}
       </span>
     )}
@@ -308,7 +308,7 @@ const Entries = memo(function Entries({
           {side && ' · ' + (locale === 'en' ? side : t(side === 'corp' ? 'Corp' : 'Runner'))}
           {showTurn && (turn > 0 || puzzle) && (
             <button className="bare" onClick={() => showTurn(turn)}
-              aria-label={turn ? language.translate({ key: 'Show all of turn {0}', args: { 0: turn } }) : t('Full turn')}>
+              aria-label={turn ? language.translate(msg('Show all of turn {0}', turn)) : t('Full turn')}>
               {t('Full turn')} <Glyph name="launch" />
             </button>
           )}

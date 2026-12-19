@@ -10,7 +10,7 @@ import { identityName } from '../cards/names.ts'
 import type { Award } from './agendaFeedback.ts'
 import { boardChanges, recordedStats, type BoardChange } from './boardChanges.ts'
 import { discardName, extraPiles } from './piles.ts'
-import { cardAlias, cardName, english, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
+import { catalogKey, signedValue, cardAlias, cardName, english, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations, fundingMessage } from './choiceLabels.ts'
 
 type Activation = { at: number; cost: number; boost?: BreakerBoost }
@@ -134,7 +134,7 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
     if (!row || !!row.inferred !== inferred || row.side !== r.side || !r.sourceMessage || !sameJSON(first?.sourceMessage, r.sourceMessage) ||
         row.deltas[0]?.sourceId !== r.sourceId || row.deltas[0]?.identity !== r.identity ||
         !sameOwner) {
-      const labelMessage = r.sourceMessage ?? (r.sourceId ? cardAlias(r.source) : msg(r.source))
+      const labelMessage = r.sourceMessage ?? (r.sourceId ? cardAlias(r.source) : msg(catalogKey(r.source)))
       row = { side: r.side, label: r.source, labelMessage, deltas: [] }
       if (inferred) {
         row.inferred = true
@@ -285,7 +285,7 @@ export function statusChange(previous: View, current: View, kind: 'tags' | 'badP
   if (!amount) return
   const changes = current.resources?.filter(d => d.kind === kind && d.side === side)
   const source = changes?.length === 1 && changes[0].amount === amount && changes[0].sourceId ? changes[0] : undefined
-  const value = (amount > 0 ? '+' : '−') + Math.abs(amount)
+  const value = signedValue(amount)
   const message = kind === 'badPub' ? remaining ? msg('{0} bad publicity', value) : msg('Bad publicity cleared')
     : remaining ? msg(Math.abs(amount) === 1 ? '{0} tag' : '{0} tags', value)
     : amount === -1 ? msg('Last tag cleared') : msg('{0} tags cleared', -amount)
@@ -330,9 +330,9 @@ export function summarizeChanges(previous: View | undefined, current: View, cons
     if (blockedSteal) row.blockedSteal = blockedSteal
     if (advanceFrom && advanceFrom !== 'pool' && advanceFrom.id) {
       const source = cardName(cards[advanceFrom.id])
-      Object.assign(row, labeled(joinMessages([source, labelMessage ?? msg(label)], ' → ')))
+      Object.assign(row, labeled(joinMessages([source, labelMessage ?? msg(catalogKey(label))], ' → ')))
       if (compactLabel) {
-        row.compactMessage = joinMessages([source, compactMessage ?? msg(compactLabel)], ' → ')
+        row.compactMessage = joinMessages([source, compactMessage ?? msg(catalogKey(compactLabel))], ' → ')
         row.compactLabel = english(row.compactMessage)
       }
       row.advanceSource = advanceFrom.uid
@@ -344,7 +344,7 @@ export function summarizeChanges(previous: View | undefined, current: View, cons
 
 export function signedResource({ kind, amount, bank, reason }: Pick<ResourceChange, 'kind' | 'amount' | 'bank' | 'reason'>, compact = false) {
   if (kind === 'tags') return signedTags(amount)
-  const value = (amount > 0 ? '+' : '−') + Math.abs(amount)
+  const value = signedValue(amount)
   if (kind === 'badPub') return value + ' bad publicity'
   const unit = compact ? '₡' : Math.abs(amount) === 1 ? ' credit' : ' credits'
   if (reason === 'expired') return Math.abs(amount) + unit + ' expired'

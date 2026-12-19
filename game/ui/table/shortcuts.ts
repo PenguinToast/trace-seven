@@ -52,7 +52,7 @@ export const destinations: Shortcut[] = ['hq', 'rd', 'archives', 'new']
 const tableKeys = shortcutIds.filter(id => !destinations.includes(id))
 const serverKeys: Shortcut[] = ['hints', ...destinations, ...slots]
 
-export const shortcutNames: Record<Shortcut, string> = {
+export const shortcutNames = {
   hints: 'Show or hide shortcuts',
   credit: 'Gain a credit',
   draw: 'Draw',
@@ -91,7 +91,7 @@ export const shortcutNames: Record<Shortcut, string> = {
   slot8: 'Position 8',
   slot9: 'Position 9',
   slot10: 'Position 10',
-}
+} as const satisfies Record<Shortcut, string>
 
 type Key = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'metaKey' | 'altKey' | 'ctrlKey'>
 

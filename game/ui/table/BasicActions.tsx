@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Action } from '../../types.ts'
 import { StatGlyph } from '../cards/CardTokens.tsx'
@@ -56,7 +57,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
       }
     }
     return (
-      <button className="basicCell" data-kind={run ? undefined : kind} disabled={!a || (disabled && board.repeatOffer !== a)}
+      <button className="basicCell" data-kind={run ? undefined : kind} disabled={visibleLimit(!a, 'status') || (board.repeatOffer !== a && disabled)}
         {...control(a)} {...here(!!a && board.guide?.action === a.key)}
         {...keyboard.button(a && (kind === 'remove-tag' ? 'removeTag' : kind))}
         title={description} aria-label={a ? text(labels(a).spoken) : description} aria-description={a ? description : undefined}

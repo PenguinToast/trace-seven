@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { visibleLimit } from './disabled.ts'
 import { UnavailableDetails } from './cards/Unavailable.tsx'
 import { LocaleSettings, useLanguage } from './i18n/language.tsx'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -127,10 +129,10 @@ function RulingList({ id }: { id: string }) {
         <div key={r.row}>
           <small>
             {r.verified ? t('NSG verified') : t('Unverified ruling')} · {r.row}
-            {t(r.value) !== r.value && ' · ' + t('Trace Seven translation')}
+            {t(catalogKey(r.value)) !== r.value && ' · ' + t('Trace Seven translation')}
           </small>
-          <p className="rulesText">{displayKeywords(names(t(r.value)), undefined, language, r.value)}</p>
-          {t(r.value) !== r.value && <details lang="en">
+          <p className="rulesText">{displayKeywords(names(t(catalogKey(r.value))), undefined, language, r.value)}</p>
+          {t(catalogKey(r.value)) !== r.value && <details lang="en">
             <summary lang={locale}>{t('English')}</summary>
             <p className="rulesText">{richText(r.value)}</p>
           </details>}
@@ -227,7 +229,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
         </Modal>}
       </> : <CardPrint art={art} alt={localized?.title} />)}
       <div>
-        <small>{c ? <>{statText(t(c.type), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
+        <small>{c ? <>{statText(t(catalogKey(c.type)), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
         {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{localized?.title || t('Facedown')}</h2>}
         {c && <PrintedStats card={c} face={face} />}
         {actions}
@@ -249,7 +251,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
         {c && !system && <RulingList id={c.id} />}
         {c && !system && (
           <small>
-            {supported.has(c.id) ? t('Playable') : t('Catalog only')} · {locale === 'en' ? c.set.replaceAll('_', ' ') : t(prettify(c.set))} · {c.artist}
+            {supported.has(c.id) ? t('Playable') : t('Catalog only')} · {locale === 'en' ? c.set.replaceAll('_', ' ') : t(catalogKey(prettify(c.set)))} · {c.artist}
           </small>
         )}
       </div>
@@ -280,7 +282,7 @@ export function Settings({ audio, animation, children }: {
             <label key={speed}>
               <input type="radio" name="speed" value={speed} checked={animation.speed === speed}
                 onChange={() => animation.setSpeed(speed)} />
-              {t(speed[0].toUpperCase() + speed.slice(1))}
+              {t(speed === 'relaxed' ? 'Relaxed' : speed === 'steady' ? 'Steady' : 'Quick')}
             </label>
           ))}
         </div>
@@ -290,7 +292,7 @@ export function Settings({ audio, animation, children }: {
       </label>
       <div className="settingName">
         <label>
-          <input type="checkbox" checked={animateArt} disabled={reduce || systemReduced}
+          <input type="checkbox" checked={animateArt} disabled={visibleLimit(reduce || systemReduced, 'status')}
             aria-describedby="art-note" onChange={e => setAmbient(e.target.checked)} />
           {t('Animate backgrounds and card art')}
         </label>

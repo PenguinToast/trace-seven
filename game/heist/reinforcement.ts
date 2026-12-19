@@ -1,4 +1,4 @@
-import { formatMessage } from '../engine/messageFormat.ts'
+import { catalogKey, formatMessage } from '../engine/messageFormat.ts'
 import { theftTarget } from './contacts.ts'
 import type { Central, Heist, Site } from './model.ts'
 import type { CorpKey } from './plans.ts'
@@ -46,7 +46,7 @@ export function theftWarning(h: Heist, site: Site, scouts = h.scouts, t = format
   const zone = lane === 'hq' ? 'HQ' : 'R&D'
   const conditional = h.security === 2 && scouts?.[lane] === undefined
   return t(conditional ? '{0} starts the finale with a {1} if unguarded.' : '{0} starts the finale with a {1}.',
-    { 0: t(zone), 1: t(guard.type) })
+    { 0: t(zone), 1: t(catalogKey(guard.type)) })
 }
 
 // A scouted report describes base ice. Apply a successful theft when

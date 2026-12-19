@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { visibleLimit } from '../disabled.ts'
 import { useState, useRef } from 'react'
 import { Select } from '../Select.tsx'
 import { cards, type Card } from '../../catalog.ts'
@@ -152,7 +154,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
         {!pending && (
           <Select aria-label={t('Zone')} value={zone} onChange={e => go(e.target.value)}>
             {groups.map(group => (
-              <optgroup key={group} label={t(group)}>
+              <optgroup key={group} label={t(catalogKey(group))}>
                 {visibleZones
                   .filter(z => hostPosition(z) ? group === 'Hosted'
                     : z.includes('.') ? group === 'Servers' : owner(z) === group.toLowerCase())
@@ -188,7 +190,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
         {!!copies.length && (
           <div className="ze-tabs ze-source" role="group" aria-label={t('Cards')}>
             <button
-              disabled={!newCard}
+              disabled={visibleLimit(!newCard, 'selection')}
               aria-pressed={!existing}
               onClick={() => {
                 setMoving(false)
@@ -414,7 +416,7 @@ function CardDetails({
     if (!Number.isInteger(n) || n < 0 || n > 99) return
     update({ ...info, counters: { ...info.counters, [key]: n } })
   }
-  const counterName = (key: string) => t(counterNames[key as keyof typeof counterNames] ?? key)
+  const counterName = (key: string) => t(catalogKey(counterNames[key as keyof typeof counterNames] ?? key))
   return (
     <div className="ze-detail">
       <div className="ze-current">
@@ -426,7 +428,7 @@ function CardDetails({
               <input
                 type="checkbox"
                 checked={info.rezzed ?? ice}
-                disabled={!!hosted.length && !hostRule({ ...info, rezzed: !(info.rezzed ?? ice) })}
+                disabled={visibleLimit(!!hosted.length && !hostRule({ ...info, rezzed: !(info.rezzed ?? ice) }), 'status')}
                 onChange={e => update({ ...info, rezzed: e.target.checked })}
               />
               {t('Rezzed')}
@@ -466,7 +468,7 @@ function CardDetails({
         <div className="ze-options">
           <span>{order || t('Order')}</span>
           <div className="ze-step">
-            <button disabled={!ix} aria-label={t('Previous')} onClick={() => reorder(ix - 1)}>
+            <button disabled={visibleLimit(!ix, 'position')} aria-label={t('Previous')} onClick={() => reorder(ix - 1)}>
               ↑
             </button>
             <Select aria-label={t('Order')} value={ix} onChange={e => reorder(+e.target.value)}>
@@ -476,7 +478,7 @@ function CardDetails({
                 </option>
               ))}
             </Select>
-            <button disabled={ix === entries.length - 1} aria-label={t('Next')} onClick={() => reorder(ix + 1)}>
+            <button disabled={visibleLimit(ix === entries.length - 1, 'position')} aria-label={t('Next')} onClick={() => reorder(ix + 1)}>
               ↓
             </button>
           </div>
@@ -490,7 +492,7 @@ function CardDetails({
               <div className="ze-step">
                 <button
                   aria-label={counterName(key) + ' −1'}
-                  disabled={!n}
+                  disabled={visibleLimit(!n, 'count')}
                   onClick={() => setCounter(key, n - 1)}
                 >
                   −
@@ -506,7 +508,7 @@ function CardDetails({
                 />
                 <button
                   aria-label={counterName(key) + ' +1'}
-                  disabled={n === 99}
+                  disabled={visibleLimit(n === 99, 'count')}
                   onClick={() => setCounter(key, n + 1)}
                 >
                   +
@@ -516,7 +518,7 @@ function CardDetails({
           ))}
           {puzzleCounters.some(k => info.counters?.[k] === undefined) && (
             <Select aria-label={t('Add counter')} value="" onChange={e => setCounter(e.target.value, 1)}>
-              <option value="" disabled>
+              <option value="" disabled={visibleLimit(true, 'selection')}>
                 ＋ {t('Add counter')}
               </option>
               {puzzleCounters
@@ -547,7 +549,7 @@ function CardDetails({
             ) : (
               <button
                 className="ze-remove"
-                disabled={!!hosted.length}
+                disabled={visibleLimit(!!hosted.length, 'status')}
                 onClick={() => {
                   const next = remaining()
                   change(next)

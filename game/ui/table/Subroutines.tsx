@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import type { NativeDisabled } from '../disabled.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
 import { AbilityGrid } from './AbilityGrid.tsx'
 import { english, joinMessages, msg } from '../../engine/messages.ts'
@@ -47,7 +49,7 @@ export function SubroutineNumber({ index, status, icon }: {
   const { locale, t } = useLanguage()
   const number = index === undefined ? undefined : index + 1
   const suffix = number ? ' ' + number : ''
-  const label = locale === 'en' ? status + ' subroutine' + suffix : t('Subroutine') + suffix + ' · ' + t(status)
+  const label = locale === 'en' ? status + ' subroutine' + suffix : t('Subroutine') + suffix + ' · ' + t(catalogKey(status))
   return <Readout className="subNumber" localizedLabel label={label} help={subroutine.help}>
     {icon ? <Glyph name={icon} /> : number ?? <Glyph name="branch" />}
   </Readout>
@@ -55,7 +57,7 @@ export function SubroutineNumber({ index, status, icon }: {
 
 export function IceStats({ ice }: { ice: Face }) {
   const language = useLanguage()
-  const types = ice.iceTypes?.length ? ice.iceTypes.map(type => msg(type)) : [msg('Ice')]
+  const types = ice.iceTypes?.length ? ice.iceTypes.map(type => msg(catalogKey(type))) : [msg('Ice')]
   const stats = ice.rezzed ? joinMessages(types) : msg('Unrezzed · Subroutines off')
   return <>{displayKeywords(language.translate(stats), undefined, language, english(stats))}
     {ice.rezzed && ice.strength !== undefined && <> · <StrengthReadout face={ice} /></>}
@@ -85,7 +87,7 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   manual: Action[]
   full: Action[]
   other: Action[]
-  disabled: boolean
+  disabled: NativeDisabled
 }) {
   const language = useLanguage()
   const { t: tr, translate, text } = language
@@ -112,7 +114,7 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
     : max < live ? msg('Select up to {0} to break', max)
     : msg(markAll ? 'Select breaks' : 'Select subroutines to break')
   return (
-    <fieldset className="breakPicker" disabled={disabled && !controls.repeatOffer} aria-label={tr("Ice subroutines")}>
+    <fieldset className="breakPicker" disabled={!controls.repeatOffer && disabled} aria-label={tr("Ice subroutines")}>
       {!manual.length && (
         <div className="breakHeading" data-full={!!full.length || undefined}>
           <span>{displayKeywords(translate(heading), undefined, language, english(heading))}</span>
@@ -161,8 +163,8 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
             >{body}</button>}
             <Readout className="subExplain bare" aria-label={translate(msg('Explain subroutine {0}', i + 1))}
               localizedLabel label={translate(msg('Subroutine {0}', i + 1))}
-              help={<>{tr(subroutine.help)}{[...terms].filter(t => t !== subroutine).map(t => (
-                <span className="subDefinition" key={t.label}><b>{tr(t.label)}</b> {definitionText(t, language)}</span>
+              help={<>{tr(catalogKey(subroutine.help))}{[...terms].filter(t => t !== subroutine).map(t => (
+                <span className="subDefinition" key={t.label}><b>{tr(catalogKey(t.label))}</b> {definitionText(t, language)}</span>
               ))}</>}>
               <Glyph name="info" />
             </Readout>
@@ -245,7 +247,7 @@ function CostHelp({ entries }: { entries: Prices['entries'] }) {
   </span>
 }
 
-type ButtonProps = { controls: BoardControls; keyboard: TableShortcuts; disabled: boolean; other: Action[]; heading?: Face }
+type ButtonProps = { controls: BoardControls; keyboard: TableShortcuts; disabled: NativeDisabled; other: Action[]; heading?: Face }
 
 export function BreakOffers({ actions, live, ...props }: ButtonProps & { actions: Action[]; live?: number }) {
   const prices = useBreakPrices(props.controls, actions, live)
@@ -319,7 +321,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: 
           data-trash={terms?.cue === 'trash' || a.abilityMode === 'trash' || undefined}
           blocked={n ? { terms: terms ?? { effect: a.labelMessage ?? msg('@legacy', a.label) },
             reason: msg('Clear the selected subroutines to use this ability.') } : undefined}
-          disabled={disabled && controls.repeatOffer !== a}
+          disabled={controls.repeatOffer !== a && disabled}
           onClick={e => {
             if (e.detail < 2 || controls.repeatOffer === a) controls.pressed(a.key)
           }} />

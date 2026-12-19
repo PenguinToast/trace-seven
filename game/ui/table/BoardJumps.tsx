@@ -60,13 +60,14 @@ export function TurnJump({ row, hasHand, canRun, onTip }: {
 // shortcuts move the viewport without selecting a card or changing priority.
 export function BoardJumps({ side, close }: { side: Side; close?: () => void }) {
   const { t } = useLanguage()
-  const servers = ['Servers', '.serverrow'], rig = ['Rig', '.rig']
+  type Zone = ['Servers' | 'Rig' | 'HQ' | 'Grip', string]
+  const servers: Zone = ['Servers', '.serverrow'], rig: Zone = ['Rig', '.rig']
   const zones = side === 'corp' ? [rig, servers] : [servers, rig]
   zones.push([side === 'corp' ? 'HQ' : 'Grip', '.hand, .discardHand'])
   return (
     <div className="boardJumps" data-show={t('Show')} role="group" aria-label={t('Jump to board area')}>
       {zones.map(([name, selector]) => (
-        <button key={name} aria-label={t('Show ' + name)} onClick={() => {
+        <button key={name} aria-label={t('Show {area}', { area: t(name) })} onClick={() => {
           const area = document.querySelector<HTMLElement>('.arena')?.querySelector(selector)
           close?.()
           requestAnimationFrame(() => area?.scrollIntoView({ block: 'center', inline: 'nearest' }))

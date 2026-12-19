@@ -1,12 +1,13 @@
+import type { NativeControl } from '../disabled.ts'
 import type { ComponentProps } from 'react'
 import { Readout } from './Readout.tsx'
 
-type Command = Omit<ComponentProps<'button'>, 'className' | 'style'> & {
+type Command = Omit<NativeControl<ComponentProps<'button'>>, 'className' | 'style'> & {
   tone?: 'primary' | 'warn'
   layout?: 'leaveDamage'
   shortcut?: never
 }
-type Shortcut = Omit<ComponentProps<typeof Readout>, 'className' | 'passive'> & {
+type Shortcut = Omit<ComponentProps<typeof Readout>, 'className' | 'passive' | 'aria-disabled'> & {
   shortcut: 'keep' | 'plan' | 'approach'
   open: () => void
 }

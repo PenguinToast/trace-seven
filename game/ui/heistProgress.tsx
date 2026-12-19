@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
 import { runnerFor } from '../heist/kits.ts'
@@ -49,15 +50,15 @@ function NextStep({ match, c }: { match: Brief; c: Collection }) {
     </>
   }
   if (!match.winner) return <>
-    <h2>{t(name)}</h2>
-    <p>{t(site ? goal : goals.hq)}</p>
+    <h2>{t(catalogKey(name))}</h2>
+    <p>{t(catalogKey(site ? goal : goals.hq))}</p>
     {match.score && <small>{t('Turn')} {match.score.turn} {t('· You')} {match.score.runner} {t('· Corp')} {match.score.corp}</small>}
   </>
   const finale = h.stage === raidCount(h)
   const draft = match.winner === 'runner' && site?.trial
   const options = !finale && site && nextChoices(h).map(site => t(missionName(site)))
   return <>
-    <h2>{t(name)} {t(match.winner === 'runner' ? 'complete' : 'lost')}</h2>
+    <h2>{t(catalogKey(name))} {t(match.winner === 'runner' ? 'complete' : 'lost')}</h2>
     <p>{draft ? t('Choose between {card} and a trial kit.', { card: kitName(site.loot) }) + ' ' :
       match.winner === 'corp' ? t('The heist continues without this loot.') + ' ' : site ? t('{card} joins your deck.', { card: kitName(site.loot) }) + ' ' : ''}
       {finale ? t('The finale starts with two free installs.') : options && options.length ?

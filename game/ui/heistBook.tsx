@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useState, type ReactNode } from 'react'
 import { Modal } from './shared.tsx'
@@ -21,12 +22,12 @@ export function HeistBook({ title, pages, initial = pages[0].name, close }: {
           {pages.map(({ name, count }) =>
             <button key={name} aria-pressed={current === name}
               onClick={() => setVisited([name, ...visited.filter(n => n !== name)])}>
-              {t(name)}{count && <span>{count}</span>}
+              {t(catalogKey(name))}{count && <span>{count}</span>}
             </button>)}
         </div>
       </header>
       {pages.map(({ name, content }) => visited.includes(name) &&
-        <section className="bookPage" key={name} aria-label={t(name)} hidden={name !== current}>{content}</section>)}
+        <section className="bookPage" key={name} aria-label={t(catalogKey(name))} hidden={name !== current}>{content}</section>)}
     </div>
   </Modal>
 }

@@ -1,3 +1,6 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { opaque } from '../../engine/messageFormat.ts'
+import { pending } from '../disabled.ts'
 import { minPasswordLength, maxPasswordLength } from '../../protocol.ts'
 import { discordInvite } from '../DiscordLink.tsx'
 import type { Session } from '../profile.ts'
@@ -107,8 +110,8 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
     choose(user ? 'profile' : 'login')
   }
   return <>
-    <h2>{t(title)}</h2>
-    {notice && <p role="status">{t(notice)}</p>}
+    <h2>{t(catalogKey(title))}</h2>
+    {notice && <p role="status">{t(catalogKey(notice))}</p>}
     {login && <p>{t('Signing in to an existing account opens that account’s saves.')}</p>}
     {login && googleLogin && <a className="googleLogin" href="/api/account/google/start"
       onClick={() => {
@@ -158,19 +161,19 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
         <PasswordField name="password" label={login ? t('Password') : t('Current password')} />}
       {(register || recover || form === 'password') &&
         <PasswordField create name={register ? 'password' : 'newPassword'} label={register ? t('Password') : t('New password')} />}
-      <button className="primary" disabled={busy || awaitingProof}>{t(busy ? 'Working…' : button)}</button>
+      <button className="primary" disabled={pending(busy || awaitingProof)}>{t(catalogKey(busy ? 'Working…' : button))}</button>
     </form>}
     {login && registration && emailVerification && !(entry && 'token' in entry) &&
-      <button disabled={busy} onClick={() => choose('request-verification')}>{t('Create account')}</button>}
+      <button disabled={pending(busy)} onClick={() => choose('request-verification')}>{t('Create account')}</button>}
     {login && verifiedEmail && (emailRegistered || registration) &&
-      <button disabled={busy} onClick={() => choose('email')}>{t('Continue as {user}', { user: verifiedEmail })}</button>}
-    {email && !entry && <button className="bare" disabled={busy} onClick={() => choose('login')}>{t('Sign in with a password')}</button>}
-    {(login || link) && <button className="bare" disabled={busy} onClick={() => choose('recover')}>{t('Use a recovery key')}</button>}
+      <button disabled={pending(busy)} onClick={() => choose('email')}>{t('Continue as {user}', { user: opaque(verifiedEmail) })}</button>}
+    {email && !entry && <button className="bare" disabled={pending(busy)} onClick={() => choose('login')}>{t('Sign in with a password')}</button>}
+    {(login || link) && <button className="bare" disabled={pending(busy)} onClick={() => choose('recover')}>{t('Use a recovery key')}</button>}
     {(form === 'sent' || entry?.kind === 'verify' && register) && emailVerification &&
-      <button className="bare" disabled={busy} onClick={() => choose('request-verification')}>
+      <button className="bare" disabled={pending(busy)} onClick={() => choose('request-verification')}>
         {form === 'sent' ? t('Use another email') : t('Request a new verification link')}
       </button>}
-    {((!login && !email) || !!entry) && <button className="bare" disabled={busy} onClick={startOver}>
+    {((!login && !email) || !!entry) && <button className="bare" disabled={pending(busy)} onClick={startOver}>
       {t(entry && !user ? 'Continue as guest' : entry ? 'Cancel' : user ? 'Back to profile' : 'Back to sign in')}
     </button>}
     {!user && <a href="/privacy">{t('Privacy policy')}</a>}

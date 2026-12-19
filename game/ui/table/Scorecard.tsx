@@ -1,3 +1,5 @@
+import { pending as pendingRequest } from '../disabled.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import type { MatchTotals } from '../../engine/matchStats.ts'
@@ -99,8 +101,9 @@ const tabs = ['Totals', 'Economy'] as const
 
 // The last move is the outcome unless the player picked a specific flag.
 // A score on a flatline or a mission finish need not be a points victory.
-function ResultMove({ view, review, lesson, puzzle, explain, canPlay, replay }: {
-  view: View; review: MatchReview; lesson?: Exercise; puzzle: boolean; explain: boolean; canPlay: boolean; replay: (n?: number) => void
+function ResultMove({ view, review, lesson, puzzle, explain, available, canPlay, replay }: {
+  view: View; review: MatchReview; lesson?: Exercise; puzzle: boolean; explain: boolean; available: boolean
+  canPlay: boolean; replay: (n?: number) => void
 }) {
   const language = useLanguage()
   const { t, translate, title } = language
@@ -144,10 +147,12 @@ function ResultMove({ view, review, lesson, puzzle, explain, canPlay, replay }: 
       {moment?.points !== undefined && <b>{pointsLabel(moment.points)}</b>}
     </button> : explanation ? <p>{explanation}</p> :
       <span title={caption || undefined}><b>{stamp}</b><strong>{caption}</strong></span>}
-    <button className="bare playStat" data-step={step} disabled={!canPlay}
+    {!available ? <DisabledButton className="playStat" label={t('Replay this move')} reason={t('Replay expired')}>
+      <Glyph name="play" />
+    </DisabledButton> : <button className="bare playStat" data-step={step} disabled={pendingRequest(!canPlay)}
       aria-label={t('Replay this move')} title={t('Replay this move')} onClick={() => replay(step)}>
       <Glyph name="play" />
-    </button>
+    </button>}
     {card && explanation && <p className="cause">{explanation}</p>}
     {inspect && <Modal close={() => setInspect(undefined)} wide><Details card={cards[inspect]} /></Modal>}
   </section>
@@ -179,10 +184,10 @@ export function Scorecard({ view, review, lesson, puzzle, explain, available, ca
   }, [file, recording.error])
   const hasSummary = !!totals || !!missingCounts
   const pending = canLoad && !file && !recording.error
-  const detail = <ResultMove {...{ view, review, explain, lesson, puzzle, canPlay, replay }} />
+  const detail = <ResultMove {...{ view, review, explain, lesson, puzzle, available, canPlay, replay }} />
   function status({ error, load }: MatchReview['recording'], loading = pending) {
     return <div className="statNotice" role="status">
-      {error ? <ReplayProblem error={error} retry={<button onClick={load} disabled={!online}>{t('Retry')}</button>} /> :
+      {error ? <ReplayProblem error={error} retry={<button onClick={load} disabled={pendingRequest(!online)}>{t('Retry')}</button>} /> :
         t(loading ? 'Loading…' : !online ? 'Reconnecting…' : 'Stats unavailable for this recording.')}
     </div>
   }

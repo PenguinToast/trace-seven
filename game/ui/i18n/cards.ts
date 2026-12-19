@@ -5,9 +5,14 @@ import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import { identityName, nameKey, titleOverride } from '../cards/names.ts'
 import type { Face } from '../../types.ts'
-import { formatMessage, type Locale, type Translate } from './messages.ts'
+import { catalogKey, formatMessage, type Locale, type Translate } from './messages.ts'
+import { display, type LocalizedTitle } from './slots.ts'
 
 export type LocalizedCard = Card & { alias?: string; gameTranslation?: boolean }
+type ResolvedCard = Omit<LocalizedCard, 'title' | 'faces'> & {
+  title: LocalizedTitle
+  faces: (Card['faces'][number] & { title: LocalizedTitle })[]
+}
 type Fields = Partial<Pick<LocalizedCard, 'title' | 'text' | 'alias'>>
 const printings: Partial<Record<Locale, Record<string, Fields>>> = translations
 
@@ -74,7 +79,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     return sheet?.[key] ?? fields?.[key]?.title ?? extra?.[key] ?? (face ? c.faces[face - 1]?.title : c.title)
   }
   function name(english: string) {
-    if (nicknames.has(english)) return t(english)
+    if (nicknames.has(english)) return t(catalogKey(english))
     const match = mentions.get(titleKey(english))
     if (!match) return
     const label = printed(match.card, match.face)
@@ -84,10 +89,10 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
   // Apply to trusted prose after translation, never to a player name, chat
   // message or deck name. Replace once so a translation cannot become a key.
   function names(text: string) {
-    return locale === 'en' ? text : text.replace(printedNames, value => name(value) ?? value)
+    return display(locale === 'en' ? text : text.replace(printedNames, value => name(value) ?? value))
   }
   function rules(text: string) {
-    const translated = t(text)
+    const translated = t(catalogKey(text))
     return text === translated ? text : names(translated)
   }
   function card(c: Card): LocalizedCard {
@@ -115,5 +120,10 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     const label = titleOverride(f)
     return label && label !== c.title ? label : printed(c) ?? c.title
   }
-  return { card, title, name, names }
+  return {
+    card: card as (c: Card) => ResolvedCard,
+    title: title as (f: Parameters<typeof title>[0]) => LocalizedTitle,
+    name: name as (english: string) => LocalizedTitle | undefined,
+    names,
+  }
 }

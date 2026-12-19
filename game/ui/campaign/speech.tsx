@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { duckForSpeech } from '../audio.ts'
@@ -36,7 +38,7 @@ export function Listen({ line, name }: { line: Line; name: string }) {
     <div className="speech">
       <button
         className="speechPlay"
-        aria-label={t('Listen to {name}', { name }) + ' · ' + phrase(line.text, line.meaning)}
+        aria-label={t('Listen to {name}', { name: display(name) }) + ' · ' + phrase(line.text, line.meaning)}
         title={t('Listen to this line')}
         onClick={() => selected.choose(id)}
       >
@@ -171,8 +173,8 @@ export function Speech({
         className="speechPlay"
         autoFocus={focus}
         data-state={state}
-        aria-label={t(label)}
-        title={t(label)}
+        aria-label={t(catalogKey(label))}
+        title={t(catalogKey(label))}
         onClick={() => {
           if (state === 'missing') player.current!.load()
           setState(state === 'play' ? 'pause' : 'play')

@@ -1,4 +1,4 @@
-import { joinMessages, msg, named, serverName, type Message } from '../../engine/messages.ts'
+import { catalogKey, opaque, joinMessages, msg, named, serverName, type Message } from '../../engine/messages.ts'
 import { board, earlyChoicePass, isCardPick, runDestination, runWarning } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { cards } from '../../catalog.ts'
@@ -15,7 +15,7 @@ import { discardName } from './piles.ts'
 
 type Menu = ReturnType<typeof board>
 
-export function drawOrder(name: string, ids: string[]) {
+export function drawOrder(name: 'Stack' | 'R&D', ids: string[]) {
   return { title: msg('{0} · draw order', msg(name)), faces: ids.map((id, i) => ({ id, uid: 'draw-' + i })) }
 }
 
@@ -37,7 +37,7 @@ export { discardName }
 
 export function priceLabel(action: Action) {
   const cost = action.installCost ?? action.creditCost
-  return cost === undefined ? '' : (cost ?? 'X') + '₡'
+  return opaque(cost === undefined ? '' : (cost ?? 'X') + '₡')
 }
 
 function breakerPrice(price: Message, cost?: CounterCost, free = false) {
@@ -68,7 +68,7 @@ export function cardActionMessage(action: Action) {
   const install = action.kind === 'play' && type !== 'operation' && type !== 'event'
   const verb = install ? 'Install' : action.kind === 'trash-resource' ? 'Trash' : capitalize(action.kind)
   const cost = priceLabel(action)
-  return cost ? joinMessages([msg(verb), msg('{0}', cost)], ' ') : msg(verb)
+  return cost ? joinMessages([msg(catalogKey(verb)), msg('{0}', cost)], ' ') : msg(catalogKey(verb))
 }
 
 // The two-player mat, read from the Corp seat. Keep engine and replay order intact.
@@ -142,7 +142,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ? priority.phase
     : v.run?.phase === 'movement' && v.phase === 'movement'
     ? msg('Continue or jack out')
-    : msg(v.run ? runPhases[v.run.phase] ?? capitalize(clean(v.run.phase)) : capitalize(clean(v.phase)))
+    : msg(catalogKey(v.run ? runPhases[v.run.phase] ?? capitalize(clean(v.run.phase)) : capitalize(clean(v.phase))))
   const attacked = serverName(v.servers.find(s => s.id === v.run?.server)?.label ?? 'Former remote')
   const stage = !v.run ? phase
     : v.run.replacement && ['success', 'breach', 'access'].includes(v.run.phase) ? joinMessages([attacked, msg('Success')])

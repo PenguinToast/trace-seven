@@ -1,5 +1,6 @@
+import { display } from '../ui/i18n/slots.ts'
 import { cards, type Card } from '../catalog.ts'
-import type { Translate } from '../engine/messageFormat.ts'
+import { catalogKey, type Translate } from '../engine/messageFormat.ts'
 import { centralIds } from '../engine/state.ts'
 import {
   hostedCards,
@@ -51,16 +52,16 @@ export const owner = (z: string) => (/^(runner|grip|heap|stack|rig)/.test(z) ? '
 export const isDeck = (z: string) => z === 'rd' || z === 'stack'
 
 export function siteTitle(site: string, t: Translate) {
-  return site.startsWith('remote') ? t('Server {n}', { n: site.slice(6) }) : t(piles[site])
+  return site.startsWith('remote') ? t('Server {n}', { n: display(site.slice(6)) }) : t(catalogKey(piles[site]))
 }
 export function zoneTitle(z: string, t: Translate) {
   const [kind, site] = z.split('.')
   if (site) return siteTitle(site, t) + ' · ' + t(kind === 'ice' ? 'Ice' : 'Root')
   const side = t(owner(z) === 'runner' ? 'Runner' : 'Corp')
   if (isId(z)) return side + ' · ' + t('Identity')
-  if (z.endsWith('Scored')) return t('{0} score area', { 0: side })
-  if (fields[z] === 'other') return t('{0} · Removed from game', { 0: side })
-  return t(piles[z])
+  if (z.endsWith('Scored')) return t('{0} score area', { 0: display(side) })
+  if (fields[z] === 'other') return t('{0} · Removed from game', { 0: display(side) })
+  return t(catalogKey(piles[z]))
 }
 export function siteNames(p: Puzzle) {
   return [...centralIds, ...(p.servers ?? []).map(s => s.id).filter(id => id.startsWith('remote'))]

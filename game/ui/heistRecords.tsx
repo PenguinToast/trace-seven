@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { replayExpired, type Brief } from '../protocol.ts'
 import { contactIds } from '../heist/contacts.ts'
@@ -25,7 +26,7 @@ function Matchups({ c }: { c: Collection }) {
     <h3>{t('Highest security beaten')} <small>{Object.keys(c.records ?? {}).length}/{matchupCount} {t('matchups')}</small></h3>
     <table className="heistRecords" aria-label={t('Highest security cleared by matchup')}>
       <thead><tr><th scope="col">{t('Runner')}</th>{factionKeys.map(f =>
-        <th key={f} scope="col">{t(f === 'hb' ? 'HB' : corps[f].name)}</th>
+        <th key={f} scope="col">{t(catalogKey(f === 'hb' ? 'HB' : corps[f].name))}</th>
       )}</tr></thead>
       <tbody>{runnerIds.map(r => <tr key={r} data-team={factionOf(r)} data-locked={!available.includes(r) || undefined}>
         <th scope="row">{runnerName(r)} {!available.includes(r) && <Glyph name="lock" />}</th>
@@ -59,7 +60,7 @@ function Career({ c }: { c: Collection }) {
     </div>
     {upcoming && <div className="nextUpgrade">
       <small>{t('Next upgrade ·')} {stockLevel(c)}/{upcoming.count} {t('signatures')}</small>
-      <strong>{t(upcoming.reward)}</strong>
+      <strong>{t(catalogKey(upcoming.reward))}</strong>
     </div>}
     {c.unlocked.length === signatures.length && <div className="careerBest">
       <small>{t('Personal bests')}</small>
@@ -79,7 +80,7 @@ function CurrentRoute({ match, next }: { match: Brief; next: Heist }) {
     <small>{t('Heist')} {two(next.attempt)} {t('· Security')} {levels[next.security - 1]}</small>
     <h3>{done ? t(debrief(match)) : names(runnerFor(next).title)}</h3>
     <HeistPath h={next} winner={done ? match.winner : undefined} />
-    {!done && site && <p>{t(missionGoal(site))}</p>}
+    {!done && site && <p>{t(catalogKey(missionGoal(site)))}</p>}
     {next.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
     {!done && next.job !== 'hq' && <p>{t(next.dossier?.plan ? corpPlans[next.dossier.plan].title : 'Breach HQ to scout the plan.')} {next.dossier?.ice ? t('Main ice') + ' · ' + t(next.dossier.ice) : t('Breach R&D to identify the main ice.')}</p>}
   </section>

@@ -1,6 +1,6 @@
 import { cards, printedFace } from '../../catalog.ts'
 import { counter } from '../../engine/logMessages.ts'
-import { cardName, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
+import { opaque, cardName, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
 import { moveMessage, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { CounterCost, View } from '../../types.ts'
@@ -67,7 +67,7 @@ export function replayBreak(move: Break, before: View, after: View):
   }
   const pieces = breaker.uid === ice.uid ? [ice] : [breaker, ice]
   const names = joinMessages(pieces.map(f => cardName(printedFace(cards[f.id], f.face))))
-  const indices = rowNumbers(move.subroutines)
+  const indices = opaque(rowNumbers(move.subroutines))
   const spent: CounterCost[] = []
   for (const d of after.boardReceipts ?? []) {
     if (d.kind === 'counter' && d.uid === breaker.uid && breaks.has(receiptKey(d.event, d.at) ?? '') && d.amount < 0 &&

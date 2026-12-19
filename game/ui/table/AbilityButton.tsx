@@ -1,3 +1,4 @@
+import type { NativeControl } from '../disabled.ts'
 import type { ComponentProps, ReactNode } from 'react'
 import type { Face, UnavailableAction } from '../../types.ts'
 import { UnavailableButton } from '../cards/Unavailable.tsx'
@@ -21,7 +22,7 @@ export function CopyBadge({ copy }: { copy?: number }) {
 }
 
 export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, terms, blocked, className, ...button }:
-  Omit<ComponentProps<'button'>, 'className' | 'style'> & {
+  Omit<NativeControl<ComponentProps<'button'>>, 'className' | 'style'> & {
     className?: 'breakConfirm' | 'runAbility' | 'resolveTrigger'
     controls: BoardControls; face: Face; name?: string; price?: ReactNode; detail?: ReactNode
     blocked?: UnavailableAction; copy?: number; shared?: boolean

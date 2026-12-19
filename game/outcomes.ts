@@ -23,9 +23,13 @@ export const winLabels = {
   lockdown: 'Lockdown',
 } as const
 export type WinCondition = keyof typeof winLabels
+function isCardWin(condition: WinCondition): condition is keyof typeof cardWins {
+  return Object.hasOwn(cardWins, condition)
+}
 export function winMessage(condition: WinCondition) {
-  const title = winLabels[condition]
-  return Object.hasOwn(cardWins, condition) ? cardName({ id: condition, title }) : msg(title)
+  return isCardWin(condition)
+    ? cardName({ id: condition, title: cardWins[condition] })
+    : msg(winLabels[condition])
 }
 
 export type Result = { winCondition?: WinCondition; reason?: string }

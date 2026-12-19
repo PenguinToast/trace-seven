@@ -1,5 +1,5 @@
 import { attachmentSuppression, suppressionMessage } from './suppression.ts'
-import { cardName, msg, type Message } from './messages.ts'
+import { catalogKey, cardName, msg, type Message } from './messages.ts'
 import { def } from './pieces.ts'
 import { describeSub, displayedIce, displayedSubs, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
@@ -240,7 +240,7 @@ export function publicAction(g: Game, option: Option, key: string): Action {
   const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
   if (action.terms) action.terms = structuredClone(action.terms)
   if (action.costExplanation) action.costExplanation = structuredClone(action.costExplanation)
-  if (action.pickVerb) action.pickVerbMessage ??= msg(action.pickVerb)
+  if (action.pickVerb) action.pickVerbMessage ??= msg(catalogKey(action.pickVerb))
   if (action.message) action.message = action.message.kind === 'iceTypes'
     ? { ...action.message, types: action.message.types.slice() }
     : { ...action.message }

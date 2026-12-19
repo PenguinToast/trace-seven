@@ -28,8 +28,8 @@ export const sides: Side[] = ['corp', 'runner']
 export const rival = (s: Side): Side => (s === 'runner' ? 'corp' : 'runner')
 export const levels = ['easy', 'medium', 'hard'] as const
 export const adaptiveLevel = levels.length
-export const difficulty = ['Apprentice', 'Operator', 'Architect', 'Adaptive']
-export const skillLabels = ['Easy', 'Medium', 'Hard', 'Auto']
+export const difficulty = ['Apprentice', 'Operator', 'Architect', 'Adaptive'] as const
+export const skillLabels = ['Easy', 'Medium', 'Hard', 'Auto'] as const
 export type ReleaseNotes = { title: string; changes: string[] }
 export type Release = { number: number; commit: string; notes: ReleaseNotes; firstLive?: number }
 export type ReleaseInfo = { live: Release; earlier: Release[]; started: number; browser?: string }

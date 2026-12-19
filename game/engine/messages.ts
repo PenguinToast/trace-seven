@@ -1,9 +1,18 @@
 import type { StatChange } from '../types.ts'
 import { cardName, cardReference, cards, printedFace, type Card } from '../catalog.ts'
-import { english, msg, named, type Message } from './messageFormat.ts'
+import { catalogKey, opaque, english, msg, named, type Message } from './messageFormat.ts'
 
 export { activePrint, cardAlias, cardName, cardReference, type NamedCard, type CardTitle } from '../catalog.ts'
-export { english, msg, named, type Message } from './messageFormat.ts'
+export { catalogKey, english, msg, named, opaque, type Message, type OpaqueString } from './messageFormat.ts'
+
+export const signedValue = (amount: number) => opaque((amount > 0 ? '+' : '−') + Math.abs(amount))
+
+// Reuse a slot from a projected message without dropping its card metadata
+// or treating an existing string argument as a new translation key.
+export function recordedSlot(message: Message, slot: string) {
+  const value = message.args?.[slot]
+  return typeof value === 'string' ? opaque(value) : value
+}
 
 // Reuse the printed face disclosed in the original event, even after a flip.
 export function cardMention(message: Message | undefined, card: Card): Message | undefined {
@@ -31,7 +40,7 @@ export function statSource({ cause, uid }: StatChange) {
 }
 
 export function serverName(label: string) {
-  return label.startsWith('Server ') ? named('Server {n}', { n: label.slice(7) }) : msg(label)
+  return label.startsWith('Server ') ? named('Server {n}', { n: opaque(label.slice(7)) }) : msg(catalogKey(label))
 }
 export function serverSlot(server: Message, zone: 'ice' | 'root', position: number) {
   return joinMessages([server, msg(zone === 'ice' ? 'ice {0}' : 'root {0}', position)])

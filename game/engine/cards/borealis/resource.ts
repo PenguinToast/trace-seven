@@ -261,7 +261,7 @@ const twinningSpendForAccessChoice = ask({ card: 'the_twinning', choose: 'power-
     msg('Spend power counters for extra accesses from {0}? You have {1}.', g.run!.flags['breaching:hq'] ? msg('HQ') : msg('R&D'), power(p)),
     amounts(Math.min(twinningAccess, power(p))).map(o => ({
       ...o,
-      ...labeled(msg(['Keep counters', 'Spend 1 · +1 access', 'Spend 2 · +2 accesses'][o.mode])),
+      ...labeled(msg((['Keep counters', 'Spend 1 · +1 access', 'Spend 2 · +2 accesses'] as const)[o.mode])),
     })),
     p,
   ),

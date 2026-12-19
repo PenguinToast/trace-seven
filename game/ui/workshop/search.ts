@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { cards, type Card, type Deck } from '../../catalog.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -34,7 +35,7 @@ function indexCard(card: Card, language: SearchLanguage) {
   const rules = faces.map(face => normalize(text(face.text)))
   if (typeof language !== 'function') {
     const { t } = language
-    fields.push(t(prettify(card.side)), t(factionName(card.faction)), t(prettify(card.set)),
+    fields.push(t(catalogKey(prettify(card.side))), t(factionName(card.faction)), t(catalogKey(prettify(card.set))),
       ...types.map(type => typeLabel(type, t)))
     if (card.unique) fields.push(t('Unique'))
     for (const face of [translation, ...translation.faces.slice(0, card.faces.length)])

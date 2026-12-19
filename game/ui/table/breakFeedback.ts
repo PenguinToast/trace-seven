@@ -1,4 +1,4 @@
-import { cardName, joinMessages, msg } from '../../engine/messages.ts'
+import { opaque, cardName, joinMessages, msg } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import type { BoardEvent, BreakerBoost, SubroutineBreak } from '../../types.ts'
 
@@ -33,7 +33,7 @@ export function groupBreaks(events: BoardEvent[]) {
 }
 
 export function breakMessage({ source, ice, indices, live, full }: SubroutineBreak, compact = false) {
-  const targets = indices.map(i => '#' + (i + 1)).join(', ')
+  const targets = opaque(indices.map(i => '#' + (i + 1)).join(', '))
   const result = full ? msg('Fully broken') : msg('Broke {0} · {1} live', targets, live)
   const target = cardName(cards[ice.id])
   if (compact) return full ? joinMessages([result, target]) : result

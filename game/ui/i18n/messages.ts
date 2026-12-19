@@ -1,4 +1,4 @@
-export { formatMessage, type Translate, type MessageValues } from '../../engine/messageFormat.ts'
+export { catalogKey, formatMessage, type Translate, type MessageValues } from '../../engine/messageFormat.ts'
 
 // Order of the translations in each message row. English is the source key.
 export const translated = ['ca', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pl', 'pt', 'ru', 'zh-Hans', 'zh-Hant'] as const

@@ -1,4 +1,4 @@
-import { cardName, english, joinMessages, msg, named, validMessageData, recordedMessage, creditMessage, type NamedCard, type Message } from './messages.ts'
+import { catalogKey, cardName, english, joinMessages, msg, named, validMessageData, recordedMessage, creditMessage, type NamedCard, type Message } from './messages.ts'
 import { cards } from '../catalog.ts'
 import type { CardAction, DamageType, EffectCause, Side } from '../types.ts'
 import { validCardAction, validEffectCause } from './effectCause.ts'
@@ -76,7 +76,7 @@ export function amount(kind: 'credits' | 'points' | 'clicks' | 'counter', value:
 }
 export const list = (titles: NamedCard[], separator = ', ') => joinMessages(titles.map(cardName), separator)
 export const server = (site: { id: string; label: string }) =>
-  site.id.startsWith('remote') ? named('Server {n}', { n: Number(site.id.slice(6)) }) : msg(site.label)
+  site.id.startsWith('remote') ? named('Server {n}', { n: Number(site.id.slice(6)) }) : msg(catalogKey(site.label))
 export const outermostPosition = (server: Message) => named('Runner moves to the outermost position of {server}', { server })
 export const extraAccess = (n: number) => named(n === 1 ? 'Runner gains {n} extra access' : 'Runner gains {n} extra accesses', { n })
 export const credits = (n: number, stealth = false) => creditMessage(n, stealth ? 'stealth' : undefined)

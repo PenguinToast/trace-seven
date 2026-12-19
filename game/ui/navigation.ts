@@ -28,7 +28,7 @@ export const destinations = {
   archive: 'Match history',
   profile: 'Player profile',
   admin: 'Admin',
-}
+} as const
 type Popup = 'learn' | 'help' | 'tips' | 'settings' | 'report'
 type Solo =
   | { puzzle: string }

@@ -1,9 +1,10 @@
+import { type NativeControl } from './disabled.ts'
 import { useLayoutEffect, useRef, type ComponentPropsWithoutRef } from 'react'
 import { useMotionPreferences } from './motionPreferences.tsx'
 
 // The underline travels between the real buttons, including unequal widths.
 // Read both positions after the choice so a resize never leaves stale geometry.
-export function ChoiceGroup({ value, children, ...props }: ComponentPropsWithoutRef<'div'> & {
+export function ChoiceGroup({ value, children, ...props }: NativeControl<ComponentPropsWithoutRef<'div'>> & {
   value: string | number | boolean | undefined
 }) {
   const group = useRef<HTMLDivElement>(null)

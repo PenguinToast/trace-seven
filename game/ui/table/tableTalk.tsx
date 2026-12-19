@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { pending, visibleLimit } from '../disabled.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Fragment, useState, useEffect, useId, useLayoutEffect, useRef } from 'react'
@@ -249,7 +251,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     focusChat.current = false
     input.current?.focus({ preventScroll: true })
   }, [page, panel])
-  const disabled = offline || sending
+  const disabled = pending(offline || sending)
   const answer = (agree: boolean) => submit(() => boardCommand(b, 'answer', { proposal, agree }))
   const opponent = msg(b.side === 'corp' ? 'Runner' : 'Corp')
   const title = translate(r
@@ -280,7 +282,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
           onFocus={() => { if (panel) open('chat') }}
           onChange={(e) => { edit(e.currentTarget.value); report('') }}
         />
-        <button disabled={!draft.trim() || disabled || b.rematched}>{t('Send')}</button>
+        <button disabled={disabled || visibleLimit(!draft.trim(), 'input') || visibleLimit(!!b.rematched, 'status')}>{t('Send')}</button>
       </form>
       {!r && !panel && (
         <div className="chatFoot">
@@ -314,7 +316,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   return (
     <>
       {!r && canRewind && (b.winner
-        ? <button aria-haspopup="dialog" disabled={!b.revision || offline} onClick={openHistory}>{t('Rewind')}</button>
+        ? <button aria-haspopup="dialog" disabled={pending(offline) || visibleLimit(!b.revision, 'position')} onClick={openHistory}>{t('Rewind')}</button>
         : <RewindTool snap={snap} undo={undo} offline={offline} confirmed={!!(guided && notice)} openHistory={openHistory} />)}
       {canChat && (dock ? createPortal(
         <ChatSplit dock={dock} expanded={!!panel} expand={value => {
@@ -335,7 +337,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
             {panel && <div className="chatBody" id={id}>
               {conversation}
               {offline && <small role="status">{t('Reconnecting…')}</small>}
-              {error && <p role="alert">{t(error)}</p>}
+              {error && <p role="alert">{t(catalogKey(error))}</p>}
             </div>}
           </section>
         </ChatSplit>,
@@ -355,7 +357,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
         </button>
       ) : notice && (
         <small role="status" className="tableNote">
-          {t(notice)}
+          {t(catalogKey(notice))}
         </small>
       )}
       {!panel && page &&
@@ -378,7 +380,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
                 />
               ))}
               {conversation}
-              {error && <p role="alert">{t(error)}</p>}
+              {error && <p role="alert">{t(catalogKey(error))}</p>}
             </div>
           </Modal>,
           document.body,

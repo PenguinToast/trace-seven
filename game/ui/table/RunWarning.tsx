@@ -1,3 +1,4 @@
+import { pending } from '../disabled.ts'
 import { useEffect, useId, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { useCardArt } from '../cards/artwork.ts'
@@ -33,7 +34,7 @@ export function ConfirmRun({ prompt }: { prompt: NonNullable<TableControls['runP
       <div id={reasonId}><ActionReason reason={reason} /></div>
       <footer>
         <button autoFocus onClick={close}>{t('Cancel')}</button>
-        <button className="warn" aria-describedby={reasonId + '-heading ' + reasonId} disabled={!ready}
+        <button className="warn" aria-describedby={reasonId + '-heading ' + reasonId} disabled={pending(!ready)}
           onClick={e => { if (e.detail <= 1) confirm() }}>
           {site ? t('Choose anyway') : action.kind === 'play' ? t('Play anyway') : t('Use anyway')}
         </button>

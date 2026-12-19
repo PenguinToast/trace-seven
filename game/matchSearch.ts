@@ -1,4 +1,5 @@
 import { winCondition } from './outcomes.ts'
+import { catalogKey } from './engine/messageFormat.ts'
 import { cards } from './catalog.ts'
 import { difficulty, isSkirmish, openExpired, playerName, retiredChapter, type Brief } from './protocol.ts'
 import { isCommunityPuzzle } from './puzzles/author.ts'
@@ -31,13 +32,13 @@ export function matchSummary(game: Brief, t: (label: string) => string = label =
   const lesson = game.runId === 'lessons'
   const chapter = !lesson && game.chapter && !retiredChapter(game) ? getChapter(game.chapter, game.storyFlags) : undefined
   const mode = game.room ? t('Multiplayer') + ' · ' + game.title
-    : game.puzzle ? t('Puzzle') + ' · ' + (isCommunityPuzzle(game.puzzle) ? game.title : t(game.title))
+    : game.puzzle ? t('Puzzle') + ' · ' + (isCommunityPuzzle(game.puzzle) ? game.title : t(catalogKey(game.title)))
     : game.heist ? heistTitle(game.heist, t)
-    : lesson ? t('Lesson') + ' · ' + t(matchTitle(game))
-    : game.chapter ? t('Chapter') + ' ' + game.chapter + ' · ' + t(chapter?.title ?? matchTitle(game))
+    : lesson ? t('Lesson') + ' · ' + t(catalogKey(matchTitle(game)))
+    : game.chapter ? t('Chapter') + ' ' + game.chapter + ' · ' + t(catalogKey(chapter?.title ?? matchTitle(game)))
     : t('Skirmish')
   const opponent = game.opponent ? playerName(game.opponent)
-    : lesson ? t('Opponent') : t(chapter?.opponent ?? difficulty[game.level ?? 0])
+    : lesson ? t('Opponent') : t(catalogKey(chapter?.opponent ?? difficulty[game.level ?? 0]))
   const status = openExpired(game, now) ? 'Expired' : game.heistAbandoned ? 'Abandoned'
     : !game.winner ? 'In progress' : game.winner === game.side ? 'Victory' : 'Defeat'
   const detail = game.heistAbandoned && winCondition(game) === 'concession' ? undefined

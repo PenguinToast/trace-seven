@@ -1,5 +1,6 @@
 import type { Message } from '../../engine/messages.ts'
-import { formatMessage, translated, type Locale, type Translate } from './messages.ts'
+import { display, type DisplayText } from './slots.ts'
+import { catalogKey, formatMessage, translated, type Locale, type Translate } from './messages.ts'
 import { cardLanguage } from './cards.ts'
 import { messageParts, placeSlots } from './log.ts'
 import { text as expandSymbols } from '../symbols.ts'
@@ -35,17 +36,23 @@ export function language(locale: Locale, catalog?: Catalog) {
     const index = translated.indexOf(locale)
     for (const [key, row] of Object.entries(rows)) add(key, row[index])
   }
-  const hasKey = (key: string) => locale === 'en' ? Object.hasOwn(rows, key) : entries.has(key)
+  // Older views use different casing. Catalog audits and rendering must
+  // agree on which spelling supplies the translation.
+  function alias(key: string) {
+    return key === 'runner' ? 'Runner' : key === 'corp' ? 'Corp'
+      : key === 'Runner decision' || key === 'Corp decision' ? key.toLowerCase() : undefined
+  }
+  const hasKey = (key: string) => locale === 'en' ? Object.hasOwn(rows, key) : entries.has(key) || entries.has(alias(key) ?? key)
   function exact(key: string, args?: Record<string, unknown>): string {
     if (locale === 'en') return key
     const target = quantityTemplate(key, args) ?? entries.get(key)
     if (target !== undefined) return target
-    if (key === 'runner' || key === 'corp') return entries.get(key === 'runner' ? 'Runner' : 'Corp') ?? key
-    if (key === 'Runner decision' || key === 'Corp decision') return entries.get(key.toLowerCase()) ?? key
+    const alternate = alias(key)
+    if (alternate) return entries.get(alternate) ?? key
     // Encounter menus omit the icon on the otherwise identical printed rule.
     return entries.get('[subroutine] ' + key)?.replace(/^\[subroutine\]\s*/, '') ?? key
   }
-  const t: Translate = (key, values) => formatMessage(exact(key, values), values)
+  const t = (key: string, values?: Parameters<Translate>[1]) => display(formatMessage(exact(key, values), values))
   // Rich UI slots (icons, emphasis, links) follow the same word order.
   function inline<T>(key: string, values: Record<string, T>) {
     const result: (string | T)[] = []
@@ -54,25 +61,26 @@ export function language(locale: Locale, catalog?: Catalog) {
     return result
   }
   const phrase = (english: string, meaning?: string) =>
-    meaning ? entries.get(meaning) ?? english : t(english)
+    meaning ? entries.get(meaning) ?? english : t(catalogKey(english))
   const { quantity, symbol, quantityTemplate } = quantities(locale, t, phrase)
   const text = (display: string) => expandSymbols(display, symbol)
   // Card rules share individual lines across printings. A whole translation
   // takes precedence, and only this source uses line-by-line lookup.
   const rules = (key: string) => !hasKey(key) && key.includes('\n')
-    ? key.split('\n').map(line => t(line)).join('\n') : t(key)
+    ? key.split('\n').map(line => t(catalogKey(line))).join('\n') : t(catalogKey(key))
   const { title, card, name, names } = cardLanguage(locale, rules)
   const parts = (message: Message, systems?: ReadonlyMap<string, string>) =>
     messageParts(message, exact, title, name, systems)
-  const translate = (message: Message) => parts(message).map(part => part.text).join('')
-  const diagnostic = (error: string | Message) => typeof error === 'string' ? t(error) : translate(error)
+  const translate = (message: Message) => display(parts(message).map(part => part.text).join(''))
+  const diagnostic = (error: string | Message) => typeof error === 'string' ? t(catalogKey(error)) : translate(error)
   const label = (item: { label: string; labelMessage?: Message }) =>
     item.labelMessage ? translate(item.labelMessage) : item.label
   const and = new Intl.ListFormat(locale)
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
   const list = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
     (type === 'disjunction' ? or : and).format(items)
-  return { locale, t, inline, hasKey, phrase, text, rules, card, title, name, names, parts, translate, diagnostic, label, list, quantity, symbol }
+  return { locale, t, inline, hasKey, phrase, text, rules, card, title, name, names, parts, translate, diagnostic, label, list,
+    quantity: quantity as (...args: Parameters<typeof quantity>) => DisplayText, symbol }
 }
 export type Language = ReturnType<typeof language>
 

@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { pending as pendingRequest } from '../disabled.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { playerSections, type PlayerPrivacy } from '../../playerCard.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
@@ -10,11 +12,11 @@ const audiences = {
   private: 'Only you can open your profile.',
   link: 'Anyone with the link can open it or pass it on.',
   public: 'Anyone with the link can open your profile. Your name links to it in multiplayer rooms and in your opponents’ Recent games and Match history.',
-}
-const labels: Record<typeof playerSections[number], string> = {
+} as const
+const labels = {
   multi: 'Multiplayer record', skirmish: 'Skirmish record', solo: 'Solo progress', created: 'Published puzzles',
   identities: 'Identities played', totals: 'Play totals', recent: 'Recent results',
-}
+} as const satisfies Record<typeof playerSections[number], string>
 
 export function Audience({ audience }: Pick<PlayerPrivacy, 'audience'>) {
   const { t, phrase } = useLanguage()
@@ -32,8 +34,8 @@ export function PreviewButton({ preview, reason, pending }: {
   const label = t('View as visitor')
   const content = <><Glyph name="watch" />{label}</>
   return reason
-    ? <DisabledButton label={label} reason={t(reason)}>{content}</DisabledButton>
-    : <button data-pc="preview" disabled={pending} onClick={preview}>{content}</button>
+    ? <DisabledButton label={label} reason={t(catalogKey(reason))}>{content}</DisabledButton>
+    : <button data-pc="preview" disabled={pendingRequest(pending)} onClick={preview}>{content}</button>
 }
 
 export type PrivacyDraft = { privacy: PlayerPrivacy; revision: number; rotate: boolean }
@@ -57,7 +59,7 @@ export function PrivacyEditor({ draft, set, saved, busy, online, error, cancel, 
       {t(labels[k])}
     </label>)
   }
-  return <fieldset className="pcPrivacy pcBody" disabled={busy}>
+  return <fieldset className="pcPrivacy pcBody" disabled={pendingRequest(busy)}>
     <header className="pcRow"><h2>{t('Profile privacy')}</h2>
       <PreviewButton preview={preview} reason={online ? undefined : 'Reconnecting…'} />
     </header>
@@ -109,7 +111,7 @@ export function PlayerLink({ playerKey, audience, close }: { playerKey: string; 
     <h2>{t('Profile link')}</h2>
     <p>{t(audiences[audience])}</p>
     <input ref={field} aria-label={t('Profile link')} readOnly value={url} onFocus={select} onClick={select} />
-    <p role="status">{message && t(message)}</p>
+    <p role="status">{message && t(catalogKey(message))}</p>
     <button className="primary" onClick={copy}><Glyph name="copy" />{t('Copy link')}</button>
   </Modal>
 }

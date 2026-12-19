@@ -1,3 +1,6 @@
+import { catalogKey } from './i18n/messages.ts'
+import { opaque } from '../engine/messageFormat.ts'
+import { pending } from './disabled.ts'
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -28,7 +31,7 @@ import { nextPuzzle, puzzleDuration, puzzleTitle } from './puzzleLibrary.ts'
 import { identityName, two } from './shared.tsx'
 import { AccountStorage, useStored } from './storage.ts'
 
-const labels = { ...destinations, camp: 'Campaign' }
+const labels = { ...destinations, camp: 'Campaign' } as const
 type Action = { label: string; run: () => void; connected?: boolean }
 type Spotlight = {
   title: ReactNode
@@ -65,7 +68,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
     case 'welcome': {
       if (lesson && (learning || completed)) return {
         title: 'Learn to play',
-        subtitle: t('Lesson') + ' ' + (course.indexOf(lesson) + 1) + ' · ' + t(lesson.name),
+        subtitle: t('Lesson') + ' ' + (course.indexOf(lesson) + 1) + ' · ' + t(catalogKey(lesson.name)),
         description: <LessonText>{lesson.learns}</LessonText>,
         action: { label: learning ? 'Resume lesson' : 'Start lesson', run: () => nav.startLesson(lesson), connected: true },
         more: { ...lessons, label: 'All lessons' },
@@ -97,7 +100,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const opponent = online?.opponent && playerName(online.opponent)
       const lobby = { label: conn.user ? 'Open lobby' : 'Sign in to play', run: () => nav.go('lobby') }
       return {
-        title: 'Multiplayer', subtitle: opponent && t('Playing against {player}', { player: opponent }),
+        title: 'Multiplayer', subtitle: opponent && t('Playing against {player}', { player: opaque(opponent) }),
         description: online ? t(sideName(online.side)) + ' · ' + score(online, t) : t('Host a table, join a friend or watch a live game.'),
         action: online ? resume(online, 'Rejoin game') : lobby, more: online ? lobby : undefined, resuming: online,
       }
@@ -108,7 +111,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const story = { label: journal ? 'Campaign journal' : started ? 'Continue story' : 'Begin campaign', run: () => nav.go('camp') }
       return {
         title: t('Second Shift') === 'Second Shift' ? <>Second <em>Shift</em></> : t('Second Shift'),
-        subtitle: started && !journal ? t('Chapter') + ' ' + two(save.number) + ' · ' + t(getChapter(save.number, save.flags).title) : undefined,
+        subtitle: started && !journal ? t('Chapter') + ' ' + two(save.number) + ' · ' + t(catalogKey(getChapter(save.number, save.flags).title)) : undefined,
         description: campaign ? t(sideName(campaign.side)) + ' · ' + score(campaign, t) : journal ? t('Revisit the choices you made across São Paulo.')
           : started ? t('Follow the trail of a stolen voice through São Paulo.') : t('The voice that saved your partner sounds exactly like yours. You weren’t on the call.'),
         action: campaign ? resume(campaign, 'Resume game') : story,
@@ -126,7 +129,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       return {
         title: 'Heist',
         subtitle: h && t('Heist') + ' ' + two(h.attempt) + ' · ' + stage + ' · ' + t(jobName(h)),
-        description: live ? score(live, t) : heist ? t(heist.reason ?? 'Your crew is ready for the next step.')
+        description: live ? score(live, t) : heist ? t(catalogKey(heist.reason ?? 'Your crew is ready for the next step.'))
           : t('Raid three sites, build your rig with stolen gear, then take on the Corp at headquarters.'),
         action: live ? resume(live, 'Resume heist') : { label, run: () => nav.go('heist') },
         more: { label: 'Safehouse', run: () => nav.go('safehouse') }, resuming: live,
@@ -187,7 +190,7 @@ function ReturnToGame({ game, frame }: { game: Brief; frame: SessionFrame }) {
   const { t } = useLanguage()
   const mode = homeMode(game)
   const opponent = game.opponent && playerName(game.opponent)
-  return <button className="homeReturn" disabled={!frame.conn.online} onClick={() => frame.nav.watch(game.id)}>
+  return <button className="homeReturn" disabled={pending(!frame.conn.online)} onClick={() => frame.nav.watch(game.id)}>
     <Glyph name="play" />
     <span><b>{t(game.room ? 'Rejoin' : 'Resume')} {mode ? t(labels[mode]) : matchTitle(game)}</b>
       <span>{opponent && <><bdi>{opponent}</bdi> · </>}{score(game, t)}</span>
@@ -240,17 +243,17 @@ export function Home({ frame, heist, selected, selectMode }: {
             <Glyph name="star" />{t(pinned ? 'Favorite' : 'Make favorite')}
           </button>}
         <div className="homeMessage">
-          <h1>{typeof focus.title === 'string' ? t(focus.title) : focus.title}</h1>
+          <h1>{typeof focus.title === 'string' ? t(catalogKey(focus.title)) : focus.title}</h1>
           {focus.subtitle && <strong>{focus.subtitle}</strong>}
           {mode === 'lobby' && !activity.online
             ? <MultiplayerTip frame={frame} description={focus.description} />
             : <p>{focus.description}</p>}
         </div>
         <div className="homeStart">
-          <button ref={start} className="primary" disabled={focus.action.connected && !conn.online} onClick={focus.action.run}>
-            {t(focus.action.label)}<Icon name="arrow" />
+          <button ref={start} className="primary" disabled={pending(focus.action.connected && !conn.online)} onClick={focus.action.run}>
+            {t(catalogKey(focus.action.label))}<Icon name="arrow" />
           </button>
-          {more && <button onClick={more.run}>{t(more.label)}</button>}
+          {more && <button onClick={more.run}>{t(catalogKey(more.label))}</button>}
         </div>
       </div>}
     </section>

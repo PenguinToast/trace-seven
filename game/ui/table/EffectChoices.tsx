@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
@@ -66,7 +67,7 @@ export function EffectLabel({ row, children }: { row: Row; children: React.React
 
 export function ResolvedEffect({ row }: { row: Row }) {
   const { t, text, label } = useLanguage()
-  return <button type="button" className="modeResolved" disabled aria-label={text(label(row)) + ' · ' + t('Resolved')}>
+  return <button type="button" className="modeResolved" disabled={visibleLimit(true, 'status')} aria-label={text(label(row)) + ' · ' + t('Resolved')}>
     <EffectLabel row={row}>{richText(label(row))}</EffectLabel>
   </button>
 }

@@ -1,3 +1,4 @@
+import type { NativeDisabled } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Tape } from '../../protocol.ts'
 import { sideName } from '../playerName.ts'
@@ -6,7 +7,7 @@ import { sideName } from '../playerName.ts'
 export function Perspectives({ value, choose, disabled, bothSides = true }: {
   value: Tape['perspective']
   choose: (view: Tape['perspective']) => void
-  disabled: boolean
+  disabled: NativeDisabled
   bothSides?: boolean
 }) {
   const { t } = useLanguage()

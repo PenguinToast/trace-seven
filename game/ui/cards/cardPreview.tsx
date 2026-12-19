@@ -1,4 +1,4 @@
-import type { Translate } from '../i18n/messages.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect } from 'react'
 import { isHoverMove } from '../device.ts'
@@ -29,7 +29,7 @@ function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate, 
     item.dataset.stat = token.dataset.stat
     const icon = token.querySelector('svg')
     if (icon) item.append(icon.cloneNode(true))
-    item.append(t(token.dataset.description!))
+    item.append(t(catalogKey(token.dataset.description!)))
     summary.append(item)
   }
   if (source.dataset.limitNote) {

@@ -1,3 +1,4 @@
+import { display } from './i18n/slots.ts'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { Glyph } from './icons.tsx'
@@ -33,7 +34,7 @@ export function TableActivity({ count, at, mobile }: { count?: number; at?: numb
     {count !== undefined && <span className="mpOnline" data-count={count} data-mobile={!count && mobile || undefined}>
       {count ? t('{count} online', { count }) : t(mobile ? 'Mobile' : 'Offline')}
     </span>}
-    {at !== undefined && <time dateTime={new Date(at).toISOString()} aria-label={t('Active {time}', { time })}>
+    {at !== undefined && <time dateTime={new Date(at).toISOString()} aria-label={t('Active {time}', { time: display(time) })}>
       <Glyph name="clock" />{time}
     </time>}
   </>

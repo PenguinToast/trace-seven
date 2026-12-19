@@ -326,7 +326,7 @@ const touchUpsShuffleCard = ask({ card: 'touch_ups', choose: 'grip-cards-to-shuf
     const candidates = touchUpsCandidates(data)
     const hint = chosen.length ? msg('{0} selected. Choose one more or finish.', cardName(chosen[0])) : undefined
     return choosePrints(C, msg('Shuffle up to 2 cards into the stack?'), candidates, undefined,
-      chosen.length ? 'Shuffle 1' : 'Shuffle none', { hint })
+      msg(chosen.length ? 'Shuffle 1' : 'Shuffle none'), { hint })
   },
   function* (data, i): Flow {
     const { g, chosen } = data

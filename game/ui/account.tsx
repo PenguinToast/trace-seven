@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { tab, local, uid, AccountStorage, accountStorageKey, migrateAccountStorage } from './storage.ts'
@@ -311,7 +312,7 @@ export function AccountButton({
             )}
             {entry && !('token' in entry) && user ? (
               <>
-                <p role="status">{t(notice)}</p>
+                <p role="status">{t(catalogKey(notice))}</p>
                 <button onClick={dismissEntry}>{t('Continue as')} {user}</button>
               </>
             ) : form === 'profile' ? (
@@ -325,7 +326,7 @@ export function AccountButton({
                 notice={notice || (proof && !proofAddress && !error ? 'Checking the verification link…' : '')}
                 proofAddress={proofAddress} awaitingProof={!!proof && !proofAddress} />
             )}
-            {error && <p role="alert">{t(error)}</p>}
+            {error && <p role="alert">{t(catalogKey(error))}</p>}
           </div>
         </AccountPanel>
       )}

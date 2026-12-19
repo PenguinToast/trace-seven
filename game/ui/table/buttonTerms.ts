@@ -1,11 +1,11 @@
 import { combinedCost, type ActionTerms } from '../../engine/actionTerms.ts'
-import { msg, type Message } from '../../engine/messages.ts'
+import { catalogKey, recordedSlot, msg, type Message } from '../../engine/messages.ts'
 import { shortClauses } from '../i18n/abilityShort.ts'
 
 // Use printed units only in the cost field. "Pay" in an effect is a
 // decision, and "spend and regain" includes a refund. Preserve both.
 function price(m: Message): Message {
-  const first = m.args?.[0], n = m.args?.n
+  const first = m.args?.[0], n = recordedSlot(m, 'n')
   switch (m.key) {
     case 'Spend {0}':
       if (typeof first === 'object') return price(first)
@@ -25,7 +25,7 @@ function price(m: Message): Message {
 // through card names, literal player input or another template's slots.
 function clause(m: Message, child: (m: Message) => Message = clause): Message {
   const key = shortClauses.get(m.key)
-  if (key) return { ...m, key }
+  if (key) return { ...m, key: catalogKey(key) }
   if (m.args && (m.key === '@join' || m.key === '{first} + {second}')) {
     const args = { ...m.args }
     for (const [k, v] of Object.entries(args)) if (typeof v === 'object') args[k] = child(v)

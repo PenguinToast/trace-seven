@@ -1,3 +1,4 @@
+import { pending as pendingRequest } from '../disabled.ts'
 import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
 import { useState, useEffect, useContext, useRef, useMemo, useLayoutEffect, useCallback, type ReactNode } from 'react'
@@ -617,7 +618,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? panel.togglePlan : undefined,
       v, actions, responses, menu, installed, chosen, reading, links, lockdown, quick, stackCopies, groupRig, rigOrder, preview, timeline: motion.timeline, cardBacks,
-      discard, selection, handChoice, decisionId, repeatOffer, disabled: !!(busy || waiting || snap.rewind), drag, breaks, fullGrip,
+      discard, selection, handChoice, decisionId, repeatOffer, disabled: pendingRequest(!!(busy || waiting || snap.rewind)), drag, breaks, fullGrip,
       guide, taught, guidedPile: zone ? undefined : guidedPile, control, runKey, siteRow,
       choosingArchives: zone?.discard === 'corp' && menu.piles.corp.size > 0,
       payCards, paymentDraft, editInstall, inspect, open, setDrag,

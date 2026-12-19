@@ -1,4 +1,4 @@
-import { msg, serverName, type Message } from '../../engine/messages.ts'
+import { serverName, type Message } from '../../engine/messages.ts'
 import { lockdowns } from '../../registry.ts'
 import type { Face, View } from '../../types.ts'
 
@@ -18,7 +18,7 @@ export function activeLockdown(v: View): ActiveLockdown | undefined {
       const target = v.servers.find(s => s.id === choice?.server)
       if (target) {
         servers.add(target.id)
-        trigger = msg(trigger.key, serverName(target.label))
+        trigger = { ...trigger, args: { 0: serverName(target.label) } }
       }
     } else if (rule.scope !== 'none') {
       for (const s of v.servers) {

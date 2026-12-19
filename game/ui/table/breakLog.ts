@@ -1,7 +1,7 @@
 import { captionOrdinal } from '../../engine/recordedLinks.ts'
 import { cards } from '../../catalog.ts'
 import { amount, line, type StructuredLog } from '../../engine/logMessages.ts'
-import { cardName, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
+import { opaque, cardName, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
 import type { View } from '../../types.ts'
 import { paymentReceipt, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 
@@ -77,7 +77,7 @@ export function groupBreakLog(previous: View, current: View, lines: StructuredLo
     details.push({ side: 'runner', ...labeled(label), deltas, logAt: last })
   if (from !== undefined && to !== undefined)
     add(joinMessages([msg('Strength {0}', msg('{0} → {1}', from, to)), msg('{0}₡', strength)]))
-  add(joinMessages([msg('Break {0}', hit.indices.map(i => '#' + (i + 1)).join(', ')), msg('{0}₡', breaks)]))
+  add(joinMessages([msg('Break {0}', opaque(hit.indices.map(i => '#' + (i + 1)).join(', '))), msg('{0}₡', breaks)]))
   if (payments.length && paymentReceipt({ ...payments[0], deltas: paid })) add(name, subtotal(paid))
   const caption = line('runner', 'ice', msg('{0} fully breaks {1}', name, cardName(cards[ice.id])),
     amount('credits', msg('{0}₡', total)))

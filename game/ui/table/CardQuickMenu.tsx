@@ -1,3 +1,4 @@
+import type { DisplayText } from '../i18n/slots.ts'
 import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { Action, Face, View } from '../../types.ts'
@@ -54,7 +55,7 @@ function place(menu: HTMLElement, point: MenuPoint) {
 }
 
 export function CardQuickMenu({ controls, point, name, inspect, close }: {
-  controls: BoardControls; point: MenuPoint; name: string; inspect(): void; close(): void
+  controls: BoardControls; point: MenuPoint; name: DisplayText; inspect(): void; close(): void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const language = useLanguage()

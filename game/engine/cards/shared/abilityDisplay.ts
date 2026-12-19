@@ -18,18 +18,18 @@ export function abilityDisplay(label: AbilityLabel, clicks: number, payment?: Me
     const offer = read(printed)
     const terms = termsOf(offer)
     // Only static, structured effects identify a click action in turn history.
-    const history = clicks && typeof printed !== 'string' && ('terms' in printed || 'effect' in printed)
+    const history = clicks && ('terms' in printed || 'effect' in printed)
       ? { label: terms.effect, help: [terms.cost, terms.detail].filter(line => line !== undefined) }
       : {}
     return { offer, terms, history }
   }
-  if (typeof label !== 'string' && 'publicQuote' in label) {
+  if ('publicQuote' in label) {
     const offer = (g: Game, p: Piece) => read(label.publicQuote(g, p))
     const publicTerms = (g: Game, p: Piece) => termsOf(offer(g, p))
     const history = label.printed && fixed(label.printed).history
     return { offer, action: { clicks, publicTerms, ...history } }
   }
-  if (typeof label !== 'string' && 'quote' in label) {
+  if ('quote' in label) {
     const offer = (g: Game, p: Piece) => read(label.quote(g, p))
     const { terms, history } = fixed(label.printed)
     return { offer, action: { clicks, terms, ...history } }

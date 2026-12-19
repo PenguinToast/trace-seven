@@ -1,3 +1,7 @@
+import { display } from '../i18n/slots.ts'
+import { catalogKey } from '../i18n/messages.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
+import { visibleLimit } from '../disabled.ts'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { parseStop, pauseSettings } from '../../engine/timing.ts'
 import { TimingOptions } from '../table/TimingOptions.tsx'
@@ -12,7 +16,7 @@ import { levels } from '../puzzleLibrary.ts'
 import type { Language } from '../i18n/translator.ts'
 import { puzzleIntelFacts } from '../../puzzles/intel.ts'
 import { puzzleIntelRow, puzzleGoalMessage } from '../../puzzles/messages.ts'
-import { openingSide, puzzleCounters, type Puzzle, type PuzzleCounter, type PuzzleIntel } from '../../puzzles/types.ts'
+import { openingSide, puzzleCounters, puzzleIntelLimit, type Puzzle, type PuzzleCounter, type PuzzleIntel } from '../../puzzles/types.ts'
 import { counterOn } from '../../cardCounters.ts'
 import { selectionPiles } from '../../puzzles/zones.ts'
 import { Icon } from '../icons.tsx'
@@ -344,7 +348,7 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
     <div className="ps-factChoices">
       <Select aria-label={t('Zone')} aria-invalid={!valid || undefined} value={valid ? zone : ''}
         onChange={e => chooseZone(e.target.value)}>
-        {!valid && <option value="" disabled>{zoneLabel(root, hosts, language)}</option>}
+        {!valid && <option value="" disabled={visibleLimit(true, 'selection')}>{zoneLabel(root, hosts, language)}</option>}
         {zones.map(z => <option value={z} key={z}>{label(z)}</option>)}
       </Select>
       <Select
@@ -356,17 +360,17 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
         <option value="types">{t('Card type')}</option>
         <option value="cards">{t(order ? 'Names & order' : 'Card names')}</option>
         {order && <option value="contents">{t('Card names')}</option>}
-        {(counters || counter) && <option value="counter" disabled={!counters}>{t('Card name & counter')}</option>}
+        {(counters || counter) && <option value="counter" disabled={visibleLimit(!counters, 'status')}>{t('Card name & counter')}</option>}
       </Select>
       {counter ? (
         <>
           <Select aria-label={t('Counter')} value={counter}
             onChange={e => set({ ...entry, counter: e.target.value as PuzzleCounter })}>
-            {puzzleCounters.map(k => <option key={k} value={k}>{t(counterNames[k])}</option>)}
+            {puzzleCounters.map(k => <option key={k} value={k}>{t(catalogKey(counterNames[k]))}</option>)}
           </Select>
           <Select aria-label={t('Card')} className="ps-cardSlot" value={start}
             onChange={e => set({ ...entry, start: +e.target.value })}>
-            {start > size && <option disabled value={start}>#{start}</option>}
+            {start > size && <option disabled={visibleLimit(true, 'selection')} value={start}>#{start}</option>}
             {pile?.map((s, i) => <option key={i} value={i + 1}>#{i + 1} · {language.card(cards[idOf(s)]).title}</option>)}
           </Select>
         </>
@@ -396,7 +400,7 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
             >
               {values(size)}
               {start > size && (
-                <option disabled value={start}>
+                <option disabled={visibleLimit(true, 'selection')} value={start}>
                   {start}
                 </option>
               )}
@@ -407,7 +411,7 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
             <Select value={entry.count ?? available} onChange={e => set({ ...entry, count: +e.target.value })}>
               {values(available)}
               {entry.count && entry.count > available && (
-                <option disabled value={entry.count}>
+                <option disabled={visibleLimit(true, 'selection')} value={entry.count}>
                   {entry.count}
                 </option>
               )}
@@ -455,12 +459,16 @@ export function Notes({ puzzle: p, change }: Props) {
         </div>
       ))}
       <div className="ps-buttons">
-        <button disabled={intel.length >= 24} onClick={() => facts([...intel, { zone: 'rd', show: 'count' }])}>
-          ＋ {t('Zone')}
-        </button>
-        <button disabled={intel.length >= 24} onClick={() => facts([...intel, ''])}>
-          ＋ {t('Notes')}
-        </button>
+        {(['Zone', 'Notes'] as const).map(kind => {
+          const label = '＋ ' + t(kind)
+          return intel.length >= puzzleIntelLimit
+            ? <DisabledButton key={kind} label={label} reason={display(t('Starting position') + ' · ' + t('Limit') + ' ' + puzzleIntelLimit)}>
+                {label}
+              </DisabledButton>
+            : <button key={kind} onClick={() => facts([...intel, kind === 'Zone' ? { zone: 'rd', show: 'count' } : ''])}>
+                {label}
+              </button>
+        })}
       </div>
       <h3>{t('Hints and explanation (optional)')}</h3>
       <div className="ps-row ps-hints">

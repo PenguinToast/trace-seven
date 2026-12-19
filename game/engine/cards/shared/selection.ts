@@ -1,5 +1,5 @@
 import { reply, ask, publish } from '../../effects.ts'
-import { msg, type Message } from '../../messages.ts'
+import { catalogKey, msg, type Message } from '../../messages.ts'
 import type { Side } from '../../../types.ts'
 import type { CardContext, Flow, Game, PickDetails, Piece } from '../../api.ts'
 
@@ -22,8 +22,8 @@ export function pickGroup(data: object, commit: string, distinct?: boolean, rema
   let group = groups.get(data)
   if (!group) {
     group = {
-      commit, commitMessage: msg(commit),
-      ...(distinct !== undefined && { distinct, remainder, remainderMessage: remainder ? msg(remainder) : undefined }),
+      commit, commitMessage: msg(catalogKey(commit)),
+      ...(distinct !== undefined && { distinct, remainder, remainderMessage: remainder ? msg(catalogKey(remainder)) : undefined }),
     }
     groups.set(data, group)
   }

@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
@@ -87,11 +88,11 @@ export function TracePanel({ bid, actions, board, sub, log }: {
       </div>
       {adjust ? <>
         {spends.length > 1 && <div className="traceStep">
-          <button aria-label={t('Spend one less')} disabled={!index} onClick={() => select(spends[index - 1].mode)}>−</button>
+          <button aria-label={t('Spend one less')} disabled={visibleLimit(!index, 'position')} onClick={() => select(spends[index - 1].mode)}>−</button>
           <Select aria-label={t('Credits to spend')} value={amount} onChange={e => select(+e.target.value)}>
             {spends.map(a => <option key={a.key} value={a.mode}>{a.mode}₡</option>)}
           </Select>
-          <button aria-label={t('Spend one more')} disabled={amount === max} onClick={() => select(spends[index + 1].mode)}>+</button>
+          <button aria-label={t('Spend one more')} disabled={visibleLimit(amount === max, 'count')} onClick={() => select(spends[index + 1].mode)}>+</button>
         </div>}
         <div className="tracePair">
           {!corp && <button className="bare" onClick={() => showCustom(false)}>{t('Back')}</button>}

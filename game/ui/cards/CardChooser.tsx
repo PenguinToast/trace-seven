@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
@@ -69,7 +71,7 @@ export function CardChooser({
   choose: (a: Action) => void
   draft?: PickDraft
   commit: (keys: string[]) => void
-  disabled: boolean
+  disabled: NativeDisabled
   board?: BoardControls
 }) {
   const language = useLanguage()
@@ -171,7 +173,7 @@ export function CardChooser({
   const rows = !needle ? options : options.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
     return normalize([text(actionLabel(a)), text(a.label), title(face), card?.title, card && !face.face ? localize(card).alias : undefined,
-      zone, zoneLabel(places.get(face.uid), language), card?.type, card && t(card.type), ...(card?.subtypes.flatMap(s => [s, t(s)]) || [])].join(' ')).includes(needle)
+      zone, zoneLabel(places.get(face.uid), language), card?.type, card && t(catalogKey(card.type)), ...(card?.subtypes.flatMap(s => [s, t(catalogKey(s))]) || [])].join(' ')).includes(needle)
   })
   const results = held ? rows.filter(item => item !== held.item) : rows
   const count = results.reduce((total, item) => total + item.copies.length, 0)
@@ -276,8 +278,8 @@ export function CardChooser({
             const location = sharedZone || zone === a.label ? '' : zoneLabel(places.get(face.uid), language)
             const note = (hand ? undefined : notes.get(a)) ??
               [location, ...cardStats(face, { language }).map(s => s.description)].filter(Boolean).join(' · ')
-            const detail = [note, (!table || installing) && c && t((installing && programRole(c.id)) || c.type),
-              matches && t(matches)].filter(Boolean).join(' · ')
+            const detail = [note, (!table || installing) && c && t(catalogKey((installing && programRole(c.id)) || c.type)),
+              matches && t(catalogKey(matches))].filter(Boolean).join(' · ')
             return (
               <ChoiceTile key={chosen ? 'held/' + a.key : a.key} face={face} art={art} row={!table}
                 matches={!!matches} destructive={destructive || trash} marked={rank || number || (table && picked)}
@@ -286,11 +288,11 @@ export function CardChooser({
                   <span className="pickCopies" role="img" aria-label={copies.length + ' ' + t('copies')}>×{copies.length}</span>
                 )}</>} copy={handCopies?.get(face.uid)} inspect={() => inspect(face, chosen || draft ? undefined : a)}
                 button={{
-                  'data-action': chosen ? undefined : a.key, disabled: disabled || chosen,
+                  'data-action': chosen ? undefined : a.key, disabled: disabled || visibleLimit(chosen, 'selection'),
                   'data-review-pick': (!chosen && !draft && board?.canReviewPrograms(a)) || undefined,
                   'data-hand-card': hand && destructive ? face.uid : undefined,
                   'aria-keyshortcuts': binding, 'data-keycap': binding && shortcuts?.hints ? keyLabel(binding) : undefined,
-                  'aria-pressed': group ? picked : undefined, 'aria-disabled': chosen || blocked || undefined,
+                  'aria-pressed': group ? picked : undefined, 'aria-disabled': visibleLimit(chosen || blocked, 'selection') || undefined,
                   'data-action-note': installHint,
                   'aria-description': number ? t('Payment order') + ' · ' + number
                     : payment && verb ? translate(verb) : installHint,
@@ -328,7 +330,7 @@ export function CardChooser({
           <button className="bare" onClick={close} disabled={payment && disabled}>{t(payment ? 'Cancel' : choices.offer && !choices.automatic ? 'Back' : 'View board')}</button>
           {draft && !ordering && !draft.programs && <PickReview view={view} draft={draft} disabled={disabled} payment={payment} copies={handCopies} />}
           {draft && (draft.programs || draft.keys.length > 0 || !alternatives.length) ?
-            <button className="primary" disabled={disabled || !draft.canCommit} data-commit-picks
+            <button className="primary" disabled={disabled || visibleLimit(!draft.canCommit, 'selection')} data-commit-picks
               aria-keyshortcuts={finish} data-keycap={finish && shortcuts?.hints ? keyLabel(finish) : undefined}
               onClick={() => commit(draft.keys)}>
               {richText(translate(draft.labelMessage))}

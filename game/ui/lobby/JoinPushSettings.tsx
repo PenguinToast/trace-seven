@@ -1,3 +1,4 @@
+import { pending } from '../disabled.ts'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { mobilePlatform, standalone } from '../device.ts'
 import { AccountStorage, local, tab } from '../storage.ts'
@@ -104,10 +105,10 @@ export function JoinPushSettings({ accountId, online, tip }: Props & { tip?: str
     </>}
     <p role={error ? 'alert' : 'status'}>{t(message)}</p>
     <div>
-      {error ? <button disabled={!online} onClick={() => refresh(n => n + 1)}>{t('Retry')}</button> : <>
+      {error ? <button disabled={pending(!online)} onClick={() => refresh(n => n + 1)}>{t('Retry')}</button> : <>
         {mobile && supported && !install && status?.publicKey && !denied && (!enabled || reconnect) &&
-          <button className="primary" disabled={saving || !online} onClick={() => set(true)}>{t('Enable phone alerts')}</button>}
-        {registered && <button disabled={saving || !online} onClick={() => set(false)}>{t('Disable phone alerts')}</button>}
+          <button className="primary" disabled={pending(saving || !online)} onClick={() => set(true)}>{t('Enable phone alerts')}</button>}
+        {registered && <button disabled={pending(saving || !online)} onClick={() => set(false)}>{t('Disable phone alerts')}</button>}
       </>}
       {tip && <button className="bare" onClick={() => show(false)}>{t('Dismiss')}</button>}
     </div>

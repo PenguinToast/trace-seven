@@ -42,7 +42,7 @@ const spikeBoost = { strength: 9, cost: 2, threat: 4 }
 const cupellationAccess = { cards: 2, cost: 1 }
 const powerIncome = { initial: 2, gain: 2 }
 
-const spikeOffer = describe('Pay 2 credits for +9 strength', {
+const spikeOffer = describe(msg('Pay 2 credits for +9 strength'), {
   effect: msg('+{0} strength', spikeBoost.strength), cost: msg('{0}₡', spikeBoost.cost),
 })
 const bannerOffer = termsOffer({ effect: bannerEffect, cost: msg('Pay {0}₡', bannerCost) })
@@ -301,7 +301,7 @@ export const programCards: Record<string, Definition> = {
 
     install: place(powerIncome.initial),
     abilities: paid(
-      'Spend 1 power counter to gain 2 credits',
+      msg('Spend 1 power counter to gain 2 credits'),
       function* (g, p) {
         spendPower(g, p, 1, 'gainCredits')
         g.gain('runner', powerIncome.gain)

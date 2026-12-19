@@ -136,7 +136,7 @@ export const programCards: Record<string, Definition> = {
           'code gate',
           999,
           (g, p) => usedThisRun(g, p) ? msg('Already used this run.') : undefined,
-          'once per run',
+          msg('once per run'),
           'once-per-run',
         ),
       ),
@@ -151,7 +151,7 @@ export const programCards: Record<string, Definition> = {
 
     install: place(2, 'virus'),
     abilities: paid(
-      'Spend a virus counter to add an ice subtype',
+      msg('Spend a virus counter to add an ice subtype'),
       function* (g, p) {
         p.marks.used = g.serial
         addCounters(g, p, 'virus', -1)

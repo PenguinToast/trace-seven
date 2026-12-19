@@ -1,3 +1,4 @@
+import { display as displayText } from '../i18n/slots.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
@@ -216,7 +217,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const badge = group && !inZone && !scoreRow && <ChoiceBadge group={group} controls={controls} />
   const hosted = !!f.hosted?.length && !fromHost && <HostButton face={f} controls={controls} />
   const quickMenuPanel = visible && <CardQuickMenu point={point} controls={controls} close={() => setPoint(undefined)}
-    name={language.title(readingFace(f)) + (copyNumber ? ' · ' + language.translate(msg('Copy #{0}', copyNumber)) : '')}
+    name={displayText(language.title(readingFace(f)) + (copyNumber ? ' · ' + language.translate(msg('Copy #{0}', copyNumber)) : ''))}
     inspect={showOptions} />
   return { display, events, peekMouse, badge, hosted, quickMenuPanel }
 }

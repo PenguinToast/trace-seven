@@ -181,7 +181,7 @@ export const hardwareCards: Record<string, Definition> = {
       describe(msg('Trash {0} to break up to 2 subroutines', cardAlias('Boomerang')), {
         effect: msg('Break up to {0} subroutines', boomerang.amount), cost: trashSelf.cost,
         detail: msg('If this run succeeds, you may shuffle a copy from your heap into your stack when it ends.'),
-      }), boomerang.amount, 'Trash',
+      }), boomerang.amount, msg('Trash'),
       function* (g, p) {
         return yield* boomerangRule.resolve({ g, p }, trashSelf.pay(g, p))
       },

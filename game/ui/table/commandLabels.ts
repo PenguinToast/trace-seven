@@ -2,7 +2,7 @@ import type { Action, Face, Player, UnavailableAction, View } from '../../types.
 import { cards } from '../../catalog.ts'
 import { decisionMessage } from '../../decisionLabels.ts'
 import { clickAmount, termsOffer } from '../../engine/actionTerms.ts'
-import { cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
+import { catalogKey, recordedSlot, cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
 import { cardMenu, identityOffers, isCardPick, runWarning } from './board.ts'
@@ -20,7 +20,7 @@ const full = (a: Action) => a.labelMessage ?? msg('@legacy', a.label)
 export function identityMove(ability: NonNullable<Player['identityAbility']>, action?: Action | UnavailableAction, render = english) {
   if (action?.terms) return render(termsOffer(action.terms).labelMessage)
   const { caption, clickCost, creditCost } = ability
-  const effect = !creditCost && action && 'key' in action ? full(action) : msg(caption)
+  const effect = !creditCost && action && 'key' in action ? full(action) : msg(catalogKey(caption))
   return render(line(effect, !!clickCost && clickAmount(clickCost), !!creditCost && price(creditCost)))
 }
 
@@ -60,7 +60,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     ? owner.identityAbility : undefined
   function shortLabel(a: Action): Message | undefined {
     if (a.pickPurpose === 'jackOut' && a.answer != null) return msg(a.answer ? 'Jack out' : 'Continue run')
-    if (a.accessSource && a.pickVerb) return a.pickVerbMessage ?? msg(a.pickVerb)
+    if (a.accessSource && a.pickVerb) return a.pickVerbMessage ?? msg(catalogKey(a.pickVerb))
     if (a.mode === 'decline') return pickCompletion(v, a)
     if (chosen && isCardPick(a) && a.card === chosen.uid) {
       const install = installIntent(v, a, editInstall)
@@ -70,7 +70,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       return pickVerbMessage(v, a) ?? msg('Choose this card')
     }
     if (a.kind === 'credit') return msg('+1 credit')
-    if (a.kind === 'draw' && a.labelMessage?.args?.[0] !== undefined) return msg('Draw {0}', a.labelMessage.args[0])
+    if (a.kind === 'draw' && a.labelMessage?.args?.[0] !== undefined) return msg('Draw {0}', recordedSlot(a.labelMessage, '0')!)
     if (!chosen && v.phase === 'access' && v.focus?.id && a.access === 'steal')
       return abbreviated(full(a), msg(a.creditCost ? 'Steal' : 'Steal agenda'))
     if (a.kind === 'expend' && chosen?.uid === a.card)

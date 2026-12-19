@@ -19,7 +19,7 @@ import { PlayerRecords } from './PlayerRecords.tsx'
 import { syncIssue } from './player.tsx'
 import './playerCard.css'
 
-const modes = { multi: 'Multiplayer', skirmish: 'Skirmish', solo: 'Solo progress', created: 'Creations' }
+const modes = { multi: 'Multiplayer', skirmish: 'Skirmish', solo: 'Solo progress', created: 'Creations' } as const
 type Mode = keyof typeof modes
 
 function Progress({ solo }: { solo: SoloMilestones }) {
@@ -40,7 +40,7 @@ function Progress({ solo }: { solo: SoloMilestones }) {
 function Creations({ entries, frame }: { entries: Creation[]; frame: SessionFrame }) {
   const { t, locale } = useLanguage()
   const art = useCardArt()
-  const captions = { players: 'Players', solvers: 'Solvers', rewinds: 'Rewinds', restarts: 'Restarts' }
+  const captions = { players: 'Players', solvers: 'Solvers', rewinds: 'Rewinds', restarts: 'Restarts' } as const
   if (!entries.length) return <p className="pcNoData"><Glyph name="puzzles" />{t('No public puzzles yet.')}</p>
   return <><p>{t('Current public editions')}</p>
     {entries.map(p => <button key={p.id} className="pcCreation" onClick={() => frame.nav.browsePuzzles({ section: 'play', id: p.id })}>

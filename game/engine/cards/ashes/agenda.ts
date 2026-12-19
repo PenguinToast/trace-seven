@@ -110,7 +110,7 @@ export const agendaCards: Record<string, Definition> = {
   sds_drone_deployment: {
     ai: { stealCost: { trashProgram: true } },
     canSteal: (g) => programs(g).length > 0,
-    stealLabel: 'trash 1 installed program',
+    stealLabel: msg('trash 1 installed program'),
     beforeSteal: function* (g, p) {
       return yield* sdsPayStealCostTarget({ g, p })
     },

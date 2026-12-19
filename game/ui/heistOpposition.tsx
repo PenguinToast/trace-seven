@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useState } from 'react'
@@ -17,9 +18,9 @@ export function RivalName({ h, faction }: { h: Heist; faction: CorpKey }) {
   const rival = boss || opponent(h)
   const title = cardName(rival.identity)
   const short = faction === 'hb' ? 'HB' : corps[faction].name
-  return <Readout className="heistTipLink rivalName" label={title} help={names(t(rival.summary))}>
+  return <Readout className="heistTipLink rivalName" label={title} help={names(t(catalogKey(rival.summary)))}>
     <span>{identityName(title)}</span>
-    <span>{t(short)}</span>
+    <span>{t(catalogKey(short))}</span>
   </Readout>
 }
 
@@ -27,8 +28,8 @@ export function CorpBrief({ id, faction }: { id: Division; faction: CorpKey }) {
   const { t, names } = useLanguage()
   const { identity, summary } = divisions[id]
   return <div className="corpBrief">
-    <CardLink id={identity} note={t(corps[faction].name)} />
-    <span>{names(t(summary))}</span>
+    <CardLink id={identity} note={t(catalogKey(corps[faction].name))} />
+    <span>{names(t(catalogKey(summary)))}</span>
   </div>
 }
 
@@ -46,11 +47,11 @@ export function CorpFiles({ seen = {}, recent }: { seen: Collection['opposition'
         const found = lineups[f].filter(known)
         return <button key={f} aria-pressed={faction === f} data-faction={f}
           onClick={() => show(f)}>
-          {t(f === 'hb' ? 'HB' : corps[f].name)}<span>{found.length}/{lineups[f].length}</span>
+          {t(catalogKey(f === 'hb' ? 'HB' : corps[f].name))}<span>{found.length}/{lineups[f].length}</span>
         </button>
       })}
     </div>
-    <div className="divisionChoices" role="group" aria-label={t(corps[faction].name)} data-faction={faction}>
+    <div className="divisionChoices" role="group" aria-label={t(catalogKey(corps[faction].name))} data-faction={faction}>
       {lineups[faction].map(id => {
         const best = seen[id]
         if (best === undefined) return <div key={id} className="sealedFile">
@@ -69,7 +70,7 @@ export function CorpFiles({ seen = {}, recent }: { seen: Collection['opposition'
         {divisions[selected].plans.map(plan => <Readout key={plan} className="heistTipLink"
           label={t(corpPlans[plan].title)} help={names(t(corpPlans[plan].summary))}>{t(corpPlans[plan].title)}</Readout>)}
       </div>
-    </div> : <p className="divisionDetail">{t('Finish a heist against')} {t(corps[faction].name)} {t('to open a file, win or lose.')}</p>}
+    </div> : <p className="divisionDetail">{t('Finish a heist against')} {t(catalogKey(corps[faction].name))} {t('to open a file, win or lose.')}</p>}
     <p className="fileRule">
       {t(lineups[faction].every(known) ? 'At Security IV, a commander takes over the finale.' :
         'Each faction sends a different opponent until you’ve met all three.')}

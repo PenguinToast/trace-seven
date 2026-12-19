@@ -79,7 +79,7 @@ function subroutines(g: Match, ice: Piece, parts: Parts, attached?: Piece) {
       noEnd = true
       return describeSub(instruction, prevent).labelMessage
     }
-    return msg(instruction.label)
+    return describeSub(instruction).labelMessage
   })
   if (noEnd) for (const { choice, action } of activeDeclarations(g, ice))
     if (choice.rule === 'noEnd') parts.push({ action, source: { id: choice.id, uid: choice.source }, value: 1 })

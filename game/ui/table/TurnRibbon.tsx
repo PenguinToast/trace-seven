@@ -1,3 +1,4 @@
+import { display } from '../i18n/slots.ts'
 import { english, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
@@ -32,7 +33,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     return (a?.pickPurpose === 'run' && !runWarning(a)) || (a?.card === source.uid && a.runTargets?.includes(s.id))
   })
   const prompt = !targets.length ? t('Runner choosing a server') : targets.length <= 2
-    ? t('Run {0}', { 0: language.list(targets.map(s => translate(serverName(s.label))), 'disjunction') })
+    ? t('Run {0}', { 0: display(language.list(targets.map(s => translate(serverName(s.label))), 'disjunction')) })
     : t(targets.length === v.servers.length ? 'Run any server' : 'Choose a server')
   return <>
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>

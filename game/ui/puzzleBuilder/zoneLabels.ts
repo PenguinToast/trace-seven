@@ -1,3 +1,4 @@
+import { display } from '../i18n/slots.ts'
 import { cards } from '../../catalog.ts'
 import { setupSelection, zoneTitle } from '../../puzzles/editorZones.ts'
 import type { Puzzle, PuzzleCounter, PuzzleHost } from '../../puzzles/types.ts'
@@ -14,7 +15,7 @@ export function zoneLabel(zone: string, hosts: PuzzleHost[], { t, card }: Langua
   if (!hosts.length) return base
   const path = hosts.map(h => (h.position ? '#' + h.position + ' ' : '') +
     (h.id ? card(cards[h.id]).title : t('Any host'))).join(' › ')
-  return base + ' · ' + t('Hosted on {0}', { 0: path })
+  return base + ' · ' + t('Hosted on {0}', { 0: display(path) })
 }
 
 export function useZoneLabel(p: Puzzle) {

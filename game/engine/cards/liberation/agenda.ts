@@ -299,7 +299,7 @@ const basaltRecoverConfirm = ask({ card: 'the_basalt_spire', choose: 'recover-ca
 
 const kingmakingScoreChoice = ask({ card: 'kingmaking', choose: 'draw-count' },
   ({ g, p }: CardContext) => g.choose('corp', msg('How many cards?'),
-    ['0', '1', '2', '3'].map(value => ({ value, ...labeled(msg(value)) })), p, 'draw'),
+    (['0', '1', '2', '3'] as const).map(value => ({ value, ...labeled(msg(value)) })), p, 'draw'),
   function* ({ g, p }, answer): Flow {
     return yield* kingmakingRule.resolve({ g, p }, g.draw('corp', answer))
   })

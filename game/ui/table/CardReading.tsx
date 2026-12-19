@@ -1,4 +1,4 @@
-import type { Locale } from '../i18n/messages.ts'
+import { catalogKey, type Locale } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useId, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
@@ -125,12 +125,12 @@ export function CardReading({ lesson }: { lesson: Reading }) {
         <h2>{localize(card).title}</h2>
         <div className="readingParts" role="group" aria-label={t('Parts of the card')}>
           {parts.map(([key, part]) =>
-            <button key={key} aria-pressed={key === current} onClick={() => select(key)}>{t(part.label)}</button>
+            <button key={key} aria-pressed={key === current} onClick={() => select(key)}>{t(catalogKey(part.label))}</button>
           )}
         </div>
         {/* Reserve space for the longest note so the card and buttons stay put. */}
         <div className="readingHelp">
-          {parts.map(([key, part]) => <div key={key} aria-hidden="true">{t(part.help)}</div>)}
+          {parts.map(([key, part]) => <div key={key} aria-hidden="true">{t(catalogKey(part.help))}</div>)}
           <div aria-live="polite"><LessonText key={current}>{note.help}</LessonText></div>
         </div>
       </div>

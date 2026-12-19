@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
-import { checkGameplay, embeddedCardName, messageValues } from './checkGameplay.ts'
+import { checkDisabled } from './checkDisabled.ts'
+import { checkGameplay } from './checkGameplay.ts'
+import { checkInterface, isInterfaceCall, renderedCardName } from './checkInterface.ts'
 import { lessons } from '../story/lessons.ts'
 import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
@@ -11,22 +13,29 @@ import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
 import { literalCardNames } from '../ui/i18n/cards.ts'
 import { shortClauses } from '../ui/i18n/abilityShort.ts'
 import { glossaryEntry, lessonTerms, type Term } from '../ui/table/lessonTerms.ts'
-import { cards } from '../catalog.ts'
+import { cards, factions } from '../catalog.ts'
 import { heistCards } from '../heist/physical.ts'
+import { systems } from '../heist/systems.ts'
+import { corpPlans } from '../heist/plans.ts'
 
 // Audit source at check time. Server errors arrive as English strings, and
 // the interface must still be able to display them after a language change.
 const keys = new Map<string, string>()
 const gameplay = new Map<string, string>()
 const directLabels = new Map<string, string>()
+// Exact faction, plan and Heist system labels are independent catalog entries.
+// Sentences referring to those labels still need a slot.
+const standalone = new Set<string>([
+  ...Object.values(factions), ...Object.values(corpPlans).map(p => p.title), ...Object.values(systems).map(s => s.name),
+])
 const problems: string[] = []
 const attributes = new Set(['title', 'aria-label', 'aria-description', 'placeholder', 'alt'])
 const literals = new Set(['Trace Seven', 'Second', 'Shift', 'Enter', 'Esc'])
 
 // Include inferred literal unions (e.g. a variable choosing between two
 // warnings). Unbounded content such as story lines is audited as data.
-const paths = ['engine.ts', 'catalog.ts', 'decisionLabels.ts', 'main.tsx', 'server.ts']
-for (const dir of ['ui', 'server', 'engine', 'heist', 'puzzles', 'ai']) {
+const paths = readdirSync('.').filter(name => /\.tsx?$/.test(name) && !/^admin/i.test(name))
+for (const dir of ['ui', 'server', 'engine', 'heist', 'puzzles', 'ai', 'story']) {
   for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }))
     if (/\.tsx?$/.test(name) && !/^admin/i.test(name)) paths.push(join(dir, name))
 }
@@ -34,11 +43,12 @@ const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile).config
 const options = ts.convertCompilerOptionsFromJson(config.compilerOptions, '.').options
 const program = ts.createProgram(paths, options)
 const checker = program.getTypeChecker()
+checkDisabled(program, problems)
 
 function inspect(path: string) {
   const file = program.getSourceFile(path)!
   checkGameplay(path, file, problems, gameplay, checker)
-  if (path.startsWith('engine/') || path.startsWith('heist/') || path.startsWith('ai/')) return
+  if (/^(engine|ai|story)\//.test(path) && path !== 'story/coach.ts') return
   const location = (node: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(node.getStart()).line + 1)
   function message(node: ts.Node | undefined, raw = false): void {
     if (!node) return
@@ -72,20 +82,11 @@ function inspect(path: string) {
     for (const variant of variants) {
       if (!variant.isStringLiteral()) continue
       if (/[a-z]/i.test(variant.value)) keys.set(variant.value, location(key))
-      // Both liveGoal renderers and the split agenda lesson resolve names
-      // on their text fragments. Banner here means the profile background.
+      // Banner here means the profile background.
       if (!resolvesNames &&
-          !(variant.value === 'Banner' && (path === 'ui/profile.ts' || path === 'ui/account/Personalize.tsx')) &&
-          !(path === 'ui/table/raidGoals.ts' && /Jeitinho|Deep Dive/.test(variant.value)) &&
-          !(path === 'ui/campaign/learning.tsx' && variant.value === 'Only one side gets Offworld Office’s {points}.'))
+          !(variant.value === 'Banner' && (path === 'ui/profile.ts' || path === 'ui/account/Personalize.tsx')))
         directLabels.set(variant.value, location(key))
       for (const hit of variant.value.matchAll(/\{(\w+)\}/g)) slots.add(hit[1])
-    }
-    if (args && ts.isObjectLiteralExpression(args)) {
-      for (const value of messageValues(args)) {
-        const name = embeddedCardName(value, checker)
-        if (name) problems.push(location(value) + ' · resolve the card name before interpolating ' + name)
-      }
     }
     if (!variants.every(v => v.isStringLiteral())) return
     const values = args && checker.getTypeAtLocation(args)
@@ -95,10 +96,29 @@ function inspect(path: string) {
       problems.push(location(key) + ' · expected slots [' + [...slots].join() + '], got [' + supplied.join() + ']')
   }
   function visit(node: ts.Node) {
+    if (path === 'story/coach.ts' && ts.isReturnStatement(node) && node.expression) {
+      const type = checker.getTypeAtLocation(node.expression)
+      for (const variant of type.isUnion() ? type.types : [type])
+        if (variant.isStringLiteral()) keys.set(variant.value, location(node))
+    }
+    if (ts.isJsxExpression(node) && node.expression &&
+        (!ts.isJsxAttribute(node.parent) || attributes.has(node.parent.name.getText()) ||
+          ['label', 'reason', 'help'].includes(node.parent.name.getText()))) {
+      const parent = ts.isJsxElement(node.parent) && node.parent.openingElement.tagName.getText()
+      const raw = parent !== 'LessonText' && parent !== 'Term' && renderedCardName(node.expression, checker)
+      // A card inspector can deliberately show the original English text.
+      if (raw && !ts.findAncestor(node, a => ts.isJsxElement(a) &&
+          a.openingElement.attributes.properties.some(p => ts.isJsxAttribute(p) && p.name.getText() === 'lang' &&
+            p.initializer && ts.isStringLiteral(p.initializer) && p.initializer.text === 'en')))
+        problems.push(location(node) + ' · render a localized card reference for ' + raw)
+    }
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       const name = node.expression.getText().split('.').at(-1)
-      if (node.arguments?.length && (name === 't' || name === 'tr' || name === 'inline'))
-        checkCall(node.arguments[0], node.arguments[1])
+      if (ts.isCallExpression(node)) {
+        const lookup = isInterfaceCall(node, checker)
+        checkInterface(node, checker, problems, lookup)
+        if (lookup && node.arguments.length) checkCall(node.arguments[0], node.arguments[1])
+      }
       if (name === 't' || name === 'tr' || name === 'report' || name === 'Invalid') message(node.arguments?.[0])
       if (name === 'check' || name === 'phrase' || name === 'AccountError' || name === 'Invalid')
         message(node.arguments?.[1])
@@ -123,7 +143,7 @@ function inspect(path: string) {
 
 for (const path of paths) inspect(path)
 for (const [key, where] of gameplay) {
-  if (literalCardNames(key).length) problems.push(where + ' · use a public card slot in ' + key)
+  if (!standalone.has(key) && literalCardNames(key).length) problems.push(where + ' · use a public card slot in ' + key)
 }
 for (const { id, title, intel = [], insight, hints } of puzzles) {
   for (const key of [title, ...intel, insight, ...hints])
@@ -176,6 +196,7 @@ for (const locale of translated) {
       problems.push(where + ' · ' + locale + ' missing gameplay key ' + key)
   }
   for (const [key, where] of new Map([...directLabels, ...gameplay])) {
+    if (standalone.has(key)) continue
     for (const name of literalCardNames(t(key))) {
       if (lang.name(name) !== name)
         problems.push(where + ' · ' + locale + ' embeds ' + name + ' outside a card slot in ' + key)

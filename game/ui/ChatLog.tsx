@@ -26,9 +26,10 @@ export function useChatTimeline(id: string | undefined, lines: ChatLine[]) {
 export function ChatEventLine({ event }: { event: ChatEvent }) {
   const { t } = useLanguage()
   const role = event.side && sideName(event.side)
-  const action = event.joined ? 'joined as ' + (role ?? 'a spectator') : role ? 'left the ' + role + ' seat' : 'left'
+  const action = event.joined ? `joined as ${role ?? 'a spectator'}.` as const
+    : role ? `left the ${role} seat.` as const : 'left.'
   return <div className="chatEvent" data-joined={event.joined}>
-    <span><bdi>@{event.name}</bdi> {t(action + '.')}</span>
+    <span><bdi>@{event.name}</bdi> {t(action)}</span>
   </div>
 }
 

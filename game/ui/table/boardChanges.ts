@@ -1,6 +1,6 @@
 import { rdFacedown } from './cardLoss.ts'
 import { cardMotion, iceTypes, recordedMotion, signed, statFeedback, statLabel, statRange, statReasons, type NumericStat } from './statFeedback.ts'
-import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, statSource, type Message } from '../../engine/messages.ts'
+import { catalogKey, opaque, appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, statSource, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { agendaPointMessage, type Award } from './agendaFeedback.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
@@ -195,7 +195,7 @@ function counterMessage({ kind, amount }: CounterDelta) {
     case 'power': return msg('{0} power', n)
     case 'advancement': return msg('{0} advancement', n)
     case 'virus': return msg('{0} virus', n)
-    default: return msg('{0} {1}', n, msg(kind))
+    default: return msg('{0} {1}', n, msg(catalogKey(kind)))
   }
 }
 
@@ -728,7 +728,7 @@ function clickFeedback(previous: View, current: View, side: Side, nextTurn: bool
         return { side, target: 'clicks', clicks: { from: start, to: count }, ...(!routine && labeled(clickAmount(amount))) }
       }
       const label = join(steps.map(c => withSource(clickAmount(c.amount), c.source?.id)), ' → ')
-      const short = msg('{0} clicks', steps.map(c => signed(c.amount)).join(' → '))
+      const short = msg('{0} clicks', opaque(steps.map(c => signed(c.amount)).join(' → ')))
       return { side, target: 'clicks', clicks: { from: start, to, effects: steps }, ...labeled(label), ...compact(short) }
     }
   }

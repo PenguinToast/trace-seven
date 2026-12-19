@@ -1,4 +1,4 @@
-import { cardName, msg } from '../engine/messages.ts'
+import { opaque, cardName, msg } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
 import { cards, type Card, type Deck } from '../catalog.ts'
 import { normalize } from '../searchText.ts'
@@ -108,7 +108,7 @@ export function parseList(text: string, format: string, fallbackName = '', local
       if (code) {
         if (identity) throw Error('Use one identity.')
         identity = resolvePrinting(code[1])
-        if (identity?.type !== 'identity') throw new MessageError(msg('{0} · {1}', msg('Unknown identity code'), code[1]))
+        if (identity?.type !== 'identity') throw new MessageError(msg('{0} · {1}', msg('Unknown identity code'), opaque(code[1])))
       }
       const title = line.match(/^;;\s*title:\s*(.*)$/i)
       if (title) name = title[1]
@@ -120,7 +120,7 @@ export function parseList(text: string, format: string, fallbackName = '', local
     if (!card) {
       // The grouping heading can be a type, faction or pack name.
       if (!count && /\s\(\d+\)$/.test(line)) continue
-      throw new MessageError(msg('{0} · {1}', msg('Unknown card'), line))
+      throw new MessageError(msg('{0} · {1}', msg('Unknown card'), opaque(line)))
     }
     const n = Number(count?.[1] ?? 1)
     if (card.type === 'identity') {

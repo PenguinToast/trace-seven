@@ -1,3 +1,4 @@
+import { visibleLimit } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { useState } from 'react'
@@ -15,7 +16,7 @@ import './heistArt.css'
 export type ArtChoice = { canPersonalize: boolean; cardStyles: CardStyles; setCardStyles: (styles: CardStyles) => void }
 export const collectedArt = (styles: CardStyles) => systemIds.filter(s => styles.unlocked.includes(overdriveId(s)))
 export const printChallenge = 'Win the Security IV finale with {system} hardware. If you have no hardware, you earn art for the site you skipped.'
-const forms = { agenda: 'Agenda', contract: 'Contract', hardware: 'Hardware', upgrade: 'Upgrade' }
+const forms = { agenda: 'Agenda', contract: 'Contract', hardware: 'Hardware', upgrade: 'Upgrade' } as const
 export const variant = (system: System, form: Form, motion = false) => mediaUrl(overdriveArt(systemId(system, form), motion))
 
 function Print({ system, form, alternate }: { system: System; form: Form; alternate: boolean }) {
@@ -98,7 +99,7 @@ export function CardGallery({ choice, fixed }: { choice: ArtChoice; fixed?: Syst
           {!unlocked ? <><Glyph name="lock" /><span>{t(printChallenge, { system: t(name) })}</span></>
             : !choice.canPersonalize ? <span>{t('Create an account to equip your rewards.')}</span>
             : <><span>{t('All four forms.')}<br />{t('Same card effects.')}</span>
-              <button className={active ? 'bare' : 'primary'} disabled={active}
+              <button className={active ? 'bare' : 'primary'} disabled={visibleLimit(active, 'selection')}
                 onClick={() => setCardStyles(equipStyles(cardStyles, [id], alternate))}>
                 {active && <Glyph name="check" />}{t(active ? (equipped ? 'Overdrive equipped' : 'Classic equipped') : alternate ? 'Equip Overdrive' : 'Equip Classic')}
               </button></>}

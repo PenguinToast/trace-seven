@@ -1,3 +1,6 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
+import { pending as pendingRequest, visibleLimit } from '../disabled.ts'
 import { abilityGroups } from './AbilityGrid.tsx'
 import { eventNumber } from '../../engine/eventWindow.ts'
 import { UnavailableButton, UnavailableDetails, unavailableKey, useUnavailable } from '../cards/Unavailable.tsx'
@@ -242,7 +245,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     v.cascades?.some(c => c.rows.some(row => row.effects?.some(effect => effect.kind === 'endRun')))
   const coaching = tip && <p className="cue">{
     typeof tip === 'string' ? prose(tip)
-      : <LessonContent references={references} localizeNames source={english(tip)}>{translate(tip)}</LessonContent>
+      : <LessonContent references={references} source={english(tip)}>{language.parts(tip)}</LessonContent>
   }</p>
   const coach = !chosen && !advice && coaching
   const prevention = !chosen && !guide && !instruction && !review && onMove && focus?.id && preventionMenu(list, v.incomingDamage)
@@ -256,7 +259,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     ? encountered.subs?.[cascade.rows.findIndex(r => r.status === 'resolving')] : undefined
   const inlineHeader = v.window === 'encounter-ice' && encountered?.id && !chosen && !instruction && !opponentMove && !manual.length && !v.prompt &&
     (!focus || encountered.uid === focus.uid) && !cascadeFocus ? encountered : undefined
-  const disabled = !!waiting || busy || !!snap.rewind
+  const disabled = pendingRequest(!!waiting || busy || !!snap.rewind)
   const ordering = list.some(a => !!a.trigger)
   // Use the deciding seat's visible source regardless of how the player answers.
   const compactSource = !!focus?.id && (decidingEarly || v.pickGroup || incoming || v.phase === 'choice' || offer) &&
@@ -356,7 +359,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     const tool = a.accessSource && cards[a.accessSource]
     // AccessCommands supplies a badge and live counters for each copy.
     // The generic choice label would repeat both after the payment.
-    const accessVerb = copy && a.pickVerb ? translate(a.pickVerbMessage ?? msg(a.pickVerb)) : label
+    const accessVerb = copy && a.pickVerb ? translate(a.pickVerbMessage ?? msg(catalogKey(a.pickVerb))) : label
     const route = accessCommand(a, reveal, accessVerb, v.actions.length === 1, language)
     if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
     const row = effects?.rows.find(r => r.mode === a.mode)
@@ -405,7 +408,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         data-caution={caution || undefined}
         aria-label={text([spokenName, effect, payment ? spoken : cost, details].filter(Boolean).join(' · '))}
         aria-description={help?.description ?? hint} aria-haspopup={help?.warning ? 'dialog' : undefined}
-        disabled={!!guide && !instruction?.practice && a !== taught}
+        disabled={visibleLimit(!!guide && !instruction?.practice && a !== taught, 'selection')}
         onClick={e => { if (e.detail < 2 || controls.board.repeatOffer === a) pressed(a.key) }} />
       return help ? <ActionWithTip key={a.key} help={help} ability>{use}</ActionWithTip> : use
     }
@@ -440,7 +443,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
         aria-label={text(route ? [route.title, route.detail, copy?.detail && !route.detail.includes(copy.detail) && copy.detail].filter(Boolean).join(' · ') : spoken)}
         {...here(guide?.action === a.key)}
-        disabled={(!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a))}
+        disabled={visibleLimit((!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a)), 'selection')}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
         onClick={(e) => { if (e.detail < 2 || !(moving || decidingEarly || layout || fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
@@ -459,7 +462,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     return help ? <ActionWithTip key={a.key} help={help}>{button}</ActionWithTip> : button
   }
   const puzzle = match.puzzle && !review && (
-    <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />
+    <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={pendingRequest(!!waiting || busy || (!!opponentMove && !snap.botError))} />
   )
   const resolution = cascade && <IceCascade key={cascade.seq} cascade={cascade}
     read={face => readSource(controls.board, face)}
@@ -487,7 +490,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       <div>
         {inspectingSeat && <span className="focusPlayer">
           {inspectingSeat.name !== inspectingSeat.role && inspectingSeat.role + ' · '}
-          <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + t(inspectingSeat.presence)}
+          <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + t(catalogKey(inspectingSeat.presence))}
         </span>}
         <h3>{title(print)}{headingCopy && <span className="srOnly"> #{headingCopy}</span>}</h3>
         <small>{t('View full card')} <Glyph name="launch" /></small>
@@ -551,7 +554,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               {b.room && waiting ? t('Reconnecting…') : instruction
                 ? <>
                   <span className="lessonStep">
-                    {!snap.openHands && !lessonSource && t(capitalize(v.side)) + ' · '}{t('Step')}{' '}
+                    {!snap.openHands && !lessonSource && t(catalogKey(capitalize(v.side))) + ' · '}{t('Step')}{' '}
                   </span>
                   {instruction.number} / {instruction.total}
                 </>
@@ -572,12 +575,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
                     <Glyph name="info" />
                   </Readout>
                 : priority
-                ? <Readout className="lessonTerm" aria-label={t(opportunity?.heading || 'Your chance to act')}
-                    localizedLabel label={v.window ? t('Priority · Rule {0}', { 0: step(v.window, v.active) }) : t('Priority')} help={<>{passDescription}</>}>
-                    {t(opportunity?.heading || 'Your chance to act')}
+                ? <Readout className="lessonTerm" aria-label={t(catalogKey(opportunity?.heading || 'Your chance to act'))}
+                    localizedLabel label={v.window ? t('Priority · Rule {0}', { 0: display(step(v.window, v.active)) }) : t('Priority')} help={<>{passDescription}</>}>
+                    {t(catalogKey(opportunity?.heading || 'Your chance to act'))}
                   </Readout>
                 : ordering
-                ? t(orderHeading(pending))
+                ? t(catalogKey(orderHeading(pending)))
                 : effects
                 ? <EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} />
                 : snap.independent || b.runId === 'lessons'
@@ -658,7 +661,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
-                ? t(v.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · ' + t(v.reason || 'Finished')
+                ? t(v.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · ' + t(catalogKey(v.reason || 'Finished'))
                 : instruction
                 ? <span>{prose(instruction.title)}</span>
                 : ordering
@@ -743,7 +746,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         )}
         {snap.botError && (
           <p>
-            {t(snap.botError)} <button onClick={retry}>{t('Retry')}</button>
+            {t(catalogKey(snap.botError))} <button onClick={retry}>{t('Retry')}</button>
           </p>
         )}
         {!picker && !access && coach}
@@ -760,7 +763,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           oddEnds={!!firing?.subEffect?.endOnOddCost} />}
         {sharedFace && !heading && <ChoiceSource face={sharedFace} copy={locations?.get(sharedFace.uid)?.copy}
           onBoard inspect={() => readSource(controls.board, sharedFace)} />}
-        <fieldset className="commands" disabled={disabled || selecting}
+        <fieldset className="commands" disabled={disabled || visibleLimit(selecting, 'selection')}
           data-moving={moving || undefined}
           data-offer={offer && list.length === 1 && list[0].mode === 'decline' || undefined}
           data-prevention={!!incoming && list.every(a => a.pickPurpose === 'preventDamage') || undefined}
@@ -775,7 +778,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           </button>}
           {!chosen && draft?.programs && <ProgramBill view={v} draft={draft} />}
           {!chosen && draft && !picks?.offBoard && (draft.programs || draft.keys.length > 0 || !picks?.alternatives.length) &&
-            <button className="primary" data-commit-picks disabled={!draft.canCommit}
+            <button className="primary" data-commit-picks disabled={visibleLimit(!draft.canCommit, 'selection')}
               {...keyboard.button(draft.canCommit ? 'end' : undefined)}
               onClick={() => controls.board.commitPicks(draft.keys)}>{richText(translate(draft.labelMessage))}</button>}
           {offer ? <ChoiceOffer board={controls.board} picks={picks} show={() => showPicks(true)} /> : !chosen && picks && (
@@ -886,7 +889,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
             {!match.editor && <TableTalk snap={snap} dock={chat.dock} offline={waiting} opponentOnline={match.opponentOnline}
               undo={snap.undo && !puzzle ? { busy, perform: () => pressed('undo') } : undefined} />}
             {scripted && (
-              <button disabled={!!waiting || busy} onClick={() => open('free')}>
+              <button disabled={pendingRequest(!!waiting || busy)} onClick={() => open('free')}>
                 {t('Free play')}
               </button>
             )}
@@ -919,8 +922,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         )}
         {keyboard.live && <ShortcutGuide keyboard={keyboard} breakers={breaks.sources.length} edit={() => open('shortcuts')} />}
         {match.navigation && (
-          <button className="playMenu" aria-label={t('Menu')} aria-haspopup="dialog" title={match.warning && t(match.warning)}
-            aria-description={match.warning && t(match.warning)}
+          <button className="playMenu" aria-label={t('Menu')} aria-haspopup="dialog" title={match.warning && t(catalogKey(match.warning))}
+            aria-description={match.warning && t(catalogKey(match.warning))}
             onClick={e => { e.currentTarget.focus({ preventScroll: true }); open('menu') }}>
             <span>{t('Menu')}</span><ViewerCount snap={snap} offline={waiting} />
           </button>
