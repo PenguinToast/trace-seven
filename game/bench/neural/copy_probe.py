@@ -24,8 +24,8 @@ from workers import WorkerPool
 def copies(side, board, actions):
     """Count distinct hand sources sharing all the visible features of a play.
 
-    Full v2 only. Each destination, target, cost, warning, caption and mode
-    stays separate. Exclude sources with incoming messages, since even equal
+    Full v2 only. Compare every encoded field except the hand source.
+    Exclude sources with incoming messages, since even equal
     face rows might then yield different representations in Policy._members.
     """
     groups = defaultdict(list)
