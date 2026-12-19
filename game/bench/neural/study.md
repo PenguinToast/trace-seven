@@ -15873,3 +15873,46 @@ the second parent here. Corp scored fewer wins against Hard than
 either parent in both pairs. Secondary intervals are exploratory and
 share openings. Keep independent learner states and skip averaging
 at this horizon. No confirmation deals were opened.
+
+### E445 · Reduce SFTP round trips between experiments
+
+For a new shared-input deployment with a transfer budget, at least
+four control files and no recovery archives or repair payload, send
+one reproducible gzip tar per slot. Restrict the archive to unique
+regular Python files and the two JSON plans. Cap total input at
+4 MiB. The existing SFTP retry budget charges actual staged bytes.
+Verify the archive digest before extraction into the private new
+directory. Refuse existing filenames. Preserve the original ordered
+manifest and the job plan check, then recheck the copied seed and
+every member before unpacking the training inputs. Launch signatures,
+reattachment, backup, restores and the running processes are unchanged.
+
+To reproduce on a supervised connection, check the E423 launch,
+device IDs and original uploaded manifest. Use `dual_queue.plan`
+and take all paths after `inputs.tar.gz`, paired with their basenames.
+Use a different private empty directory per trial. Time
+`cloud_queue.stage` or `cloud_queue.stage_controls`, including
+compression, staging, extraction for the packed path and one remote
+command verifying the original per-file SHA-256 list. Check all
+18 returned digests against the original manifest on every trial.
+Exclude SSH setup, directory creation, byte counting and cleanup.
+Keep both GPUs training. Repeat in reverse order on the same SSH
+connection. The E423 rehearsal passed all four times.
+
+| Transfer | Files | Bytes per lane | First seconds | Second seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Separate | 18 | 122,391 | 19.594 | 21.877 |
+| Together | 1 | 36,297 | 3.423 | 3.376 |
+
+The means were 20.74 and 3.40 seconds per lane. Two sequential lanes
+would save about 35 seconds under these conditions. This measures only
+the control transfer and verification. There is no end-to-end handoff
+or training speed claim. Local E428 and E442 rehearsals also preserved
+all file hashes, with 30,960 and 5,405 bytes respectively. Controllers
+already waiting in memory keep their original code.
+
+Run `python3 -B -m unittest test_cloud_queue test_dual_queue test_stream_follow
+test_cloud_traffic test_async_cloud test_async_snapshot test_snapshot_delta
+test_stream_queue` on Linux from game/bench/neural. All 116 passed,
+including refusal of a modified tar before extraction, a destination
+collision, duplicate names and a changed plan.

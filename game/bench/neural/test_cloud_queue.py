@@ -59,6 +59,64 @@ class QueueTests(unittest.TestCase):
             self.assertEqual(send.call_args.args[3], [(payload[1], 'jobs.json')])
             execute.assert_not_called()
 
+    def test_packed_controls_preserve_pins_and_fail_before_unpack_on_corruption(self):
+        payload = [self.root / name for name in ('inputs.tar.gz', 'jobs.json', 'queue_pack.py',
+                                                  'lanes.json', 'gpu_load.py')]
+        for path in payload:
+            path.write_bytes(path.name.encode())
+        seed = q.InputSeed('/tmp/trace7-' + 'a' * 24, q.digest(payload[0]), q.digest(payload[1]))
+        dest = '/tmp/trace7-' + 'b' * 24
+        budget = object()
+        checks = ''.join(f'{q.digest(src)}  {src.name}\n' for src in payload)
+        packed = []
+
+        def upload(connection, ssh, directory, inputs, **kwargs):
+            self.assertIs(kwargs['budget'], budget)
+            self.assertEqual(directory, dest)
+            (path, name), = inputs
+            packed.append(path.read_bytes())
+            self.assertEqual(path.name, name)
+            self.assertLess(path.stat().st_size, 1024)
+            return 'fresh', [f'{q.digest(path)}  {name}']
+
+        with patch.object(q, 'workspace'), patch.object(q, 'execute', return_value='ok') as run, \
+                patch.object(q, 'stage', upload):
+            args = (None, None, '', dest, self.root, [], [], payload, {}, False, {})
+            for _ in range(2):
+                self.assertEqual(q.deploy(*args, seed=seed, budget=budget), 'fresh')
+                self.assertEqual((self.root / 'uploaded.sha256').read_text(), checks)
+            self.assertEqual(packed[0], packed[1])
+            cmd = run.call_args.args[1]
+            self.assertIn(f"echo '{checks.rstrip()}' | sha256sum -c --quiet -", cmd)
+            run.reset_mock()
+            with self.assertRaisesRegex(ValueError, 'plan changed'):
+                q.deploy(*args, seed=seed._replace(jobs_sha256='c'*64), budget=budget)
+            run.assert_not_called()
+
+        if sys.platform.startswith('linux'):
+            unpack, _ = cmd.split(f'! test -L {seed.directory} && ', 1)
+            test = ['sh', '-ec', unpack + 'true']
+            bundle = Path('_controls.tar.gz')
+            bundle.write_bytes(packed[0] + b'extra')
+            self.assertNotEqual(subprocess.run(test, capture_output=True).returncode, 0)
+            self.assertFalse(Path('jobs.json').exists())
+            bundle.write_bytes(packed[0])
+            subprocess.run(test, check=True, capture_output=True)
+            for path in payload[1:]:
+                self.assertEqual(Path(path.name).read_bytes(), path.read_bytes())
+            Path('jobs.json').write_bytes(b'occupied')
+            self.assertNotEqual(subprocess.run(test, capture_output=True).returncode, 0)
+            self.assertEqual(Path('jobs.json').read_bytes(), b'occupied')
+
+    def test_packed_controls_reject_duplicate_and_unexpected_names_before_upload(self):
+        job = self.root / 'jobs.json'
+        job.write_bytes(b'test')
+        with patch.object(q, 'stage') as send:
+            for invalid in ('jobs.json', '../jobs.json', 'repaired-sim', 'a.py'):
+                with self.assertRaisesRegex(ValueError, 'Invalid deployment'):
+                    q.stage_controls(None, None, '', [(job, 'jobs.json'), (job, invalid)], None)
+            send.assert_not_called()
+
     def test_controller_handoff_monitors_original_command_and_collects_result_once(self):
         ssh, files, archive = MagicMock(), MagicMock(), MagicMock()
         archive.publish.return_value = dict(step=1, sha256='digest')

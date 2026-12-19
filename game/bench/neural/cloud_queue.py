@@ -611,6 +611,39 @@ class InputSeed(NamedTuple):
     jobs_sha256: str
 
 
+def stage_controls(connection, ssh, directory, inputs, budget):
+    """Transfer a fresh lane's small control files together. Preserve the per-file manifest."""
+    names = set()
+    hashes = []
+    remaining = 4 * 1024**2
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / '_controls.tar.gz'
+        with path.open('xb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as out, \
+                tarfile.open(fileobj=out, mode='w', format=tarfile.GNU_FORMAT) as archive:
+            for src, name in inputs:
+                if (name in names or not re.fullmatch(r'(?:jobs|lanes)\.json|[a-z][a-z0-9_]*\.py', name)
+                        or src.name != name or len(name) > 96 or not src.is_file()
+                        or src.resolve(strict=True) != src.absolute() or src.stat().st_size > remaining):
+                    raise ValueError('Invalid deployment control')
+                names.add(name)
+                with src.open('rb') as handle:
+                    data = handle.read(remaining + 1)
+                remaining -= len(data)
+                if remaining < 0:
+                    raise ValueError('Deployment controls too large')
+                entry = tarfile.TarInfo(name)
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+                hashes.append(f'{hashlib.sha256(data).hexdigest()}  {name}')
+        expected = f'{digest(path)}  {path.name}'
+        ssh, sent = stage(connection, ssh, directory, [(path, path.name)], budget=budget)
+        if sent != [expected]:
+            raise ValueError('Deployment controls changed in transit')
+        unpack = (f"test -f {path.name} && ! test -L {path.name} && "
+                  f"echo '{expected}' | sha256sum -c --quiet - && tar xkzf {path.name} && ")
+        return ssh, hashes, unpack
+
+
 def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, restored, reuse, repairs,
            *, budget=None, manifest='uploaded.sha256', seed=None):
     if seed:
@@ -638,7 +671,11 @@ def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, r
             unpack.append(src.name)
     if seed and any(name == 'inputs.tar.gz' for _, name in inputs):
         raise ValueError('Shared input name collision')
-    ssh, hashes = stage(connection, ssh, directory, inputs, budget=budget)
+    controls = ''
+    if seed and budget is not None and not restored and not repairs and len(inputs) >= 4:
+        ssh, hashes, controls = stage_controls(connection, ssh, directory, inputs, budget)
+    else:
+        ssh, hashes = stage(connection, ssh, directory, inputs, budget=budget)
     copy = ''
     if seed:
         if hashes[0] != f'{seed.jobs_sha256}  jobs.json':
@@ -654,7 +691,7 @@ def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, r
     unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
     if repairs:
         unpack_cmd += ' && install -m 700 repaired-sim .neural/repaired-sim'
-    info = execute(ssh, prefix + copy + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
+    info = execute(ssh, prefix + controls + copy + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
                    "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
                    "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
     print('worker', repr(info[-200:]), flush=True)
