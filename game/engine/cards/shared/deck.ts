@@ -2,6 +2,23 @@ import type { Game, Piece } from '../../api.ts'
 import * as L from '../../logMessages.ts'
 import { publicCard } from '../../projection.ts'
 
+// Pre-versioned matches offered "Shuffle only" even on unrestricted
+// searches. The pool survives menu upgrades between paying and searching.
+export const legacyRDSearch = (g: Game) => (g.cardPoolVersion ?? 4) < 5
+
+// CR 8.7.2–3. Set the found cards aside, shuffle the rest of R&D, then
+// resume the instruction. A search with no result still shuffles.
+export function searchToHQ(g: Game, found: Piece[], reveal: boolean) {
+  const legacy = legacyRDSearch(g)
+  if (!legacy) {
+    for (const t of found) g.move(t, 'other')
+    g.shuffle('corp')
+  }
+  if (reveal && found.length) g.revealCards('corp', found)
+  for (const t of found) g.move(t, 'hand')
+  if (legacy) g.shuffle('corp')
+}
+
 // Describe a deliberate placement, not a shuffle or an ordering of private
 // cards. A prior reveal of several candidates doesn't identify the chosen one.
 export function placeOnDeck(g: Game, p: Piece, end: 'top' | 'bottom', actor = p.owner) {

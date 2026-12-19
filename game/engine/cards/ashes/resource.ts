@@ -1,3 +1,4 @@
+import { setDerezzed } from '../../pieces.ts'
 import { publicPrints } from '../../cardPool.ts'
 import { previewTerms } from '../shared/abilityDisplay.ts'
 import { needPayment } from '../../requirements.ts'
@@ -475,7 +476,7 @@ const baklanBochkinRule = cardRule('baklan_bochkin', function* (state: BaklanBoc
       const outcome = derez ? L.text('Derezzed {card}', { card: publicCard(t) ? L.card(t) : L.msg('ice') }) : L.msg('No derez')
       g.logBoard(derez && publicCard(t) ? [{ kind: 'derez', uid: t.uid }] : [], L.runner(L.text('Runner spends {counter}', { counter: L.counter(spentPower, 'power') }), L.card(p), outcome))
       if (derez) {
-        t.rezzed = false
+        setDerezzed(g, t, 'runner')
         return yield* baklanBochkinRule.resolve({ cost: 'derez', g }, g.emit('derez', t))
       }
       yield* g.tag(bochkinTags)

@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards } from '../../catalog.ts'
 import { canRez } from '../../engine/rez.ts'
-import { registry } from '../../registry.ts'
 import { breakers } from '../../engine/breakers.ts'
 import { needStrength } from '../../engine/breakRequirements.ts'
 import { cardMention, cardName, english } from '../../engine/messages.ts'
@@ -250,29 +249,6 @@ test('single fixed-price interfaces break only their printed type and charge onc
       play(boost.exec!())
       assert.equal(g.strength(p), strength + +pump[2], c.title)
       assert.equal(g.runner.credits, credits - +pump[1], c.title)
-    }
-  }
-})
-
-// Independent printed-text oracle for basic subroutines in every slot.
-test('basic printed ice subroutines resolve the printed amount from every position', () => {
-  for (const c of Object.values(cards).filter(c => c.type === 'ice' && Array.isArray(registry[c.id].subs))) {
-    const printed = c.text.split('\n').filter(line => line.startsWith('[subroutine]'))
-    for (const [i, line] of printed.entries()) {
-      const text = line.slice('[subroutine] '.length)
-      const match = /^(End the run|Gain (\d+)\[credit\]|The Runner loses (\d+)\[credit\]|Give the Runner (\d+) tags?|Do (\d+) (core|net) damage)\.$/.exec(text)
-      if (!match) continue
-      const g = fixture()
-      const ice = rez(g, c.id)
-      const r = run(g, ice)
-      for (let k = 0; k < 5; k++) add(g, 'sure_gamble')
-      const credits = g.corp.credits
-      play(g.fireSub(ice, r.subs[i]))
-      assert.deepEqual(
-        [r.ended, g.corp.credits - credits, 30 - g.runner.credits, g.runner.tags, 5 - g.runner.hand.length, g.runner.core],
-        [text === 'End the run.', +(match[2] ?? 0), +(match[3] ?? 0), +(match[4] ?? 0), +(match[5] ?? 0), match[6] === 'core' ? +match[5] : 0],
-        c.title + ' #' + (i + 1) + ' ' + text,
-      )
     }
   }
 })

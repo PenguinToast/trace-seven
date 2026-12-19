@@ -1,6 +1,7 @@
 import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
-import { printed } from '../../pieces.ts'
+import { immuneToTrash, printed } from '../../pieces.ts'
+import { tagCount } from '../../requirements.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { derez } from '../shared/extras.ts'
@@ -9,6 +10,7 @@ const needsRez = (g: Game) => g.installed('corp').some(t => t.rezzed) ? undefine
 // The opponent can count facedown cards, but cannot see which ones are eligible.
 const needsFacedownArchives = (g: Game) => g.corp.discard.some(t => !t.faceup) ? undefined : 'unavailable'
 const azef = { base: 2 }
+const azefTargets = (g: Game, p: Piece) => g.installed('corp').filter(t => t !== p && !immuneToTrash(t))
 
 export const agendaCards: Record<string, Definition> = {
   elivagar_bifurcation: {
@@ -36,7 +38,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   azef_protocol: {
     ai: { scoreDamage: azef, scoreTrashInstalled: true },
-    scoreRestriction: g => g.installed('corp').length > 1 ? undefined : msg('Requires another installed Corp card.'),
+    scoreRestriction: (g, p) => azefTargets(g, p).length ? undefined : msg('Requires another installed Corp card.'),
     beforeScore: function* (g, p) {
       return yield* azefTrashCardTarget({ g, p })
     },
@@ -50,7 +52,7 @@ export const agendaCards: Record<string, Definition> = {
       return yield* hybridInstallTarget({ g, p })
     }),
   },
-  freedom_of_information: { ai: { advancement: 'discountPerTag' }, requirement: (g) => -g.runner.tags },
+  freedom_of_information: { ai: { advancement: 'discountPerTag' }, requirement: (g) => -tagCount(g) },
   post_truth_dividend: {
     ai: { optionalDraw: 1 },
     score: function* (g, p) {
@@ -93,13 +95,13 @@ const azefTrashCardTarget = ask({ card: 'azef_protocol', choose: 'card-to-trash-
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Trash another installed card to score'),
-    g.installed('corp').filter((t) => t !== p),
+    azefTargets(g, p),
     false,
     p,
     { purpose: 'trash' },
   ),
   function* ({ g }, answer): Flow {
-    yield* g.trash(answer!)
+    yield* g.trashAsCost(answer!)
   })
 
 const hybridInstallTarget = ask({ card: 'hybrid_release', choose: 'facedown-card-to-install' },
@@ -125,7 +127,7 @@ const kimberliteTrashCorpCardTarget = ask({ card: 'kimberlite_field', choose: 'r
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Trash one of your rezzed cards?'),
-    g.installed('corp').filter((t) => t.rezzed),
+    g.installed('corp').filter(t => t.rezzed && !immuneToTrash(t)),
     true,
     p,
     {

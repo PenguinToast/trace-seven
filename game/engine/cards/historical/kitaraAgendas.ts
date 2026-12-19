@@ -15,7 +15,7 @@ import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { firstRunEvent } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
 import { C, R } from '../shared/events.ts'
-import { paid } from '../shared/extras.ts'
+import { agendaTarget, paid } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
 
 type Arrange = CardContext & { remaining: Piece[]; ordered: Piece[]; trash: Piece[] }
@@ -317,7 +317,7 @@ export const kitaraAgendas: Record<string, Definition> = {
       { effect: msg('Install ice') },
       msg('Install ice'),
       (g, p) => release({ g, p }),
-      g => (source(g).length ? undefined : msg('No eligible ice')),
+      agendaTarget(g => source(g).length > 0, msg('No eligible ice')),
     ),
   },
 }

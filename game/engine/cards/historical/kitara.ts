@@ -1,5 +1,6 @@
+import { preventsDamageCost } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
-import { type Game, type Definition, type CardContext, type Piece } from '../../api.ts'
+import { abilityMode, type Game, type Definition, type CardContext, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, serverName, msg, joinMessages } from '../../messages.ts'
 import { needCounter, needUnused } from '../../activated.ts'
@@ -517,7 +518,7 @@ export const kitara: Record<string, Definition> = {
     access: resolveTrace({ print: 'forced_connection' }, 3),
     traces: { play: { consequenceMessage: msg('Take 2 tags'), success: (g, p) => g.tag(2, false, p) } },
   },
-  ngo_front: { advanceable: true, abilities: both(ngo(5, 1), ngo(8, 2)) },
+  ngo_front: { advanceable: true, abilities: both(ngo(5, 1), abilityMode('two-counters', ngo(8, 2))) },
   distract_the_masses: {
     removeAfterPlay: true,
     play: function* (g, p) {
@@ -635,7 +636,7 @@ export const kitara: Record<string, Definition> = {
       (g, p) => zer0.resolve({ g, p }, g.damage(1, 'net', p, true)),
       (g, p) =>
         needUnused(g, p) ??
-        (g.mod('preventNetDamageCost') ? msg('Ability blocked') : g.runner.hand.length ? undefined : needTarget),
+        (preventsDamageCost(g, 'net') ? msg('Ability blocked') : g.runner.hand.length ? undefined : needTarget),
       { additionalCost: true, markUsed: true },
     ),
   },

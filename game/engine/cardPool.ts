@@ -1,10 +1,11 @@
 import { cards, cardLegality, historicalFormat, type Card } from '../catalog.ts'
 import firstPools from './cardPool2026.json' with { type: 'json' }
+import { iceKinds, iceKinds2026 } from './gameplayMessages.ts'
 
 // IDs are permanent. Never repoint a version or regenerate its manifest
 // from the current catalog. Public choices can be reconstructed even when
 // the workshop grows or an old format rotates.
-export const currentCardPool = 4
+export const currentCardPool = 5
 const lastUnversionedPool = 4
 export const earlyMarketingPool = 3
 type PublicGame = { readonly cardPoolVersion?: number; readonly publicFormat?: string }
@@ -30,6 +31,7 @@ function buildPool(manifest: typeof firstPools, version: number) {
     all: Object.freeze(all),
     modern: Object.freeze(modern),
     subtypes: Object.freeze(subtypes),
+    iceSubtypes: version < 5 ? iceKinds : iceKinds2026,
     has: (id: string) => membership.has(id),
     rootPrice: Math.max(...all.filter(c => c.type === 'asset' || c.type === 'upgrade').map(c => c.cost ?? 0)),
     defense(id: string, identity: string, format: string | undefined) {
@@ -46,7 +48,7 @@ export function cardPool(g: PublicGame) {
   const version = g.cardPoolVersion ?? lastUnversionedPool
   let pool = pools.get(version)
   if (!pool) {
-    if (!Number.isSafeInteger(version) || version < 1 || version > 4) throw Error('Unknown saved card pool: ' + version)
+    if (!Number.isSafeInteger(version) || version < 1 || version > currentCardPool) throw Error('Unknown saved card pool: ' + version)
     pool = buildPool(firstPools, version)
     pools.set(version, pool)
   }

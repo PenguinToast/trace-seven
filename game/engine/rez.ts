@@ -1,3 +1,4 @@
+import { setDerezzed } from './pieces.ts'
 import { stampPrefix } from './encounterSubs.ts'
 import { mechanic } from './effects.ts'
 import { forfeit } from './agenda.ts'
@@ -125,7 +126,7 @@ function* fundRez(price: Price, extra: RezPayment | null = null): Flow {
 function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
   switch (cost.kind) {
     case 'derez':
-      cost.card.rezzed = false
+      setDerezzed(g, cost.card, 'corp')
       g.logBoard({ kind: 'derez', uid: cost.card.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(cost.card) })))
       return yield* g.emit('derez', cost.card)
     case 'forfeit': return yield* forfeit(g, cost.card)

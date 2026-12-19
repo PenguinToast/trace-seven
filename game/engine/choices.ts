@@ -23,6 +23,22 @@ export function semanticId(d: Decision, option: Option) {
   ])
 }
 
+// Before pool 5, historicalModes preserves a sole ability's original
+// value. When priority and click offers are combined, those two formerly
+// unambiguous menus can conflict. Name only the newly ambiguous actions.
+export function distinguishCombinedModes(d: Decision) {
+  const lone = d.options.filter(o => o.abilityMode && o[choiceValue] === undefined)
+  if (!lone.length) return
+  // Determine the full group before writing any value. Otherwise the
+  // last displayed ability would inherit the old unnamed key.
+  const counts = new Map<string, number>()
+  for (const o of d.options) {
+    const id = semanticId(d, o)
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  for (const o of lone) if (counts.get(semanticId(d, o))! > 1) o[choiceValue] = o.abilityMode
+}
+
 export function semanticIds(d: Decision): string[] {
   const found = new Set<string>()
   return d.options.map((option) => {

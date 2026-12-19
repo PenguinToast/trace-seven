@@ -134,7 +134,7 @@ export const iceCards: Record<string, Definition> = {
     nonrecursiveTrigger: 'trash',
     when: {
       trash: (g, p, t) =>
-        g.run?.ice === p && !!g.run.boosts.addedSub && !!t?.marks.damage && is(t, chosen(g, p)),
+        g.run?.ice === p && g.effectSource === p && !!g.run.boosts.addedSub && !!g.flags.netDamage && !!t?.marks.damage && is(t, chosen(g, p)),
     },
     on: {
       trash: function* (g, p) {
@@ -293,6 +293,9 @@ type Saisentan = CardContext & ({ damage: Piece[] } | { matched: Piece })
 const saisentanRule = cardRule('saisentan', function* (state: Saisentan): Flow {
   if ('matched' in state) return
   const { g, p } = state
+  // Gained rows (including copies of this one from TL;DR)
+  // already resolve the encounter bonus through the trash event.
+  if (p.id !== 'saisentan' || g.run?.boosts.addedSub) return
   const matched = state.damage.find(q => is(q, chosen(g, p)))
   if (matched) return yield* saisentanRule.resolve({ g, p, matched }, g.damage(1, 'net', p))
 }, child => child.firing && child.damage, undefined, (state, event) => {

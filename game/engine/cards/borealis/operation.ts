@@ -1,3 +1,4 @@
+import { needRemovableTag, tagCount } from '../../requirements.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
@@ -38,7 +39,7 @@ export const operationCards: Record<string, Definition> = {
   },
   backroom_machinations: {
     ai: { scoreAsAgenda: 1 },
-    playRestriction: needTag,
+    payExtraRestriction: needRemovableTag,
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)
     },
@@ -92,14 +93,14 @@ export const operationCards: Record<string, Definition> = {
   },
   shipment_from_vladisibirsk: {
     ai: { tagTarget: 'advanceAgenda' },
-    playRestriction: g => g.runner.tags >= 2 ? undefined : msg('Play only if the Runner has at least 2 tags.'),
+    playRestriction: g => tagCount(g) >= 2 ? undefined : msg('Play only if the Runner has at least 2 tags.'),
     play: function* (g, p) {
       return yield* shipAdvancements({ g, p, remaining: 4 })
     },
   },
   end_of_the_line: {
     ai: { tagDamage: { max: endOfLineDamage, spendsTag: true } },
-    playRestriction: needTag,
+    payExtraRestriction: needRemovableTag,
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < endOfLineDamage },
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)

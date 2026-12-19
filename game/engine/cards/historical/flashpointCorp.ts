@@ -17,9 +17,9 @@ import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
 import { cardName, joinMessages, labeled, msg, opaque } from '../../messages.ts'
 import { def, printed } from '../../pieces.ts'
-import { needPayment } from '../../requirements.ts'
+import { needPayment, tagCount } from '../../requirements.ts'
 import { canRez } from '../../rez.ts'
-import { ability, atStart, C, cashOut, firstInstalledCorpTrash, gain, ice, paidTrap, R } from '../shared/assets.ts'
+import { ability, C, cashOut, firstInstalledCorpTrash, gain, ice, paidTrap, R } from '../shared/assets.ts'
 import { first } from '../shared/characters.ts'
 import { threatened } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -33,7 +33,6 @@ type Count = CardContext & { n: number }
 const trash = msg('Trash this card'),
   payTwo = msg('Pay {0}₡', 2),
   spend = msg('spend how many credits?')
-const tags = (g: Game) => g.runner.tags + g.mod('additionalTags')
 const attacked = (g: Game, p: Piece) => g.run?.server === p.server
 const paidMove = cardRule('georgia_emelyov', ({ g, p }: CardContext) => moveGrid(g, p), { owns: child => child.paying })
 const trace = (print: string, base: number, result: TraceRule): Definition => ({
@@ -84,6 +83,9 @@ const report = selectCards(
     return yield* g.draw(C, targets.length)
   },
 )
+function ciInterest(g: Game, p: Piece) {
+  if (p.counters.credit >= 6) g.store(p, 2)
+}
 const ciStart = ask(
   { card: 'c_i_fund', choose: 'deposit' },
   ({ g, p }: CardContext) => g.choose(C, spend, amounts(Math.min(3, g.corp.credits)), p),
@@ -92,7 +94,9 @@ const ciStart = ask(
       g.gain(C, -n, p)
       g.store(p, n)
     }
-    if (p.counters.credit >= 6) g.store(p, 2)
+    // Older in-flight deposits include their own interest step.
+    if (!p.marks.separateInterest) ciInterest(g, p)
+    delete p.marks.separateInterest
   },
 )
 const ciCash = cardRule(
@@ -364,7 +368,7 @@ export const flashpointCorp: Record<string, Definition> = {
       g => needPayment(g, C, 2),
     ),
   },
-  watchdog: { mod: { rezCost: (g, _p, t) => (t?.card.type === 'ice' && !g.flags.iceRezzed ? -tags(g) : 0) } },
+  watchdog: { mod: { rezCost: (g, _p, t) => (t?.card.type === 'ice' && !g.flags.iceRezzed ? -tagCount(g) : 0) } },
   hard_hitting_news: {
     remembersRuns: true,
     playRestriction: g => (g.flags.lastRuns ? undefined : msg('Runner must have made a run last turn.')),
@@ -395,7 +399,23 @@ export const flashpointCorp: Record<string, Definition> = {
   }),
   special_report: { play: (g, p) => report({ g, p }) },
   c_i_fund: {
-    ...atStart((g, p) => ciStart({ g, p })),
+    when: { turnStart: g => g.active === C },
+    // Below 3 hosted credits, the order cannot change the outcome.
+    splitTurnStart: (g, p) => (g.cardPoolVersion ?? 4) >= 5 && p.counters.credit >= 3
+      ? ['fundDeposit', 'fundInterest'] : undefined,
+    on: {
+      turnStart: (g, p) => ciStart({ g, p }),
+      fundDeposit(g, p) {
+        p.marks.separateInterest = 1
+        return ciStart({ g, p })
+      },
+      fundInterest: function* (g, p) { ciInterest(g, p) },
+    },
+    orderText: {
+      fundDeposit: joinMessages([msg('Credit pool'), msg('Place {0}₡', opaque('0–3'))], ' → '),
+      fundInterest: (_g, p) => p.counters.credit >= 6 ? msg('Place {0}₡', 2)
+        : joinMessages([msg('Place {0}₡', 2), msg('No effect if resolved now.')]),
+    },
     abilities: ability(
       { cost: joinMessages([payTwo, trash]), effect: msg('Take {0}₡', opaque('X')) },
       msg('Trash'),
@@ -440,13 +460,14 @@ export const flashpointCorp: Record<string, Definition> = {
     ),
   },
   observe_and_destroy: {
-    playRestriction: g => poor(g) ?? (!g.runner.tags ? msg('Remove 1 tag') : undefined),
+    playRestriction: poor,
+    payExtraRestriction: g => g.runner.tags ? undefined : msg('Remove 1 tag'),
     payExtra: (g, p) => g.removeTags(1, p),
     play: target('observe_and_destroy', () => true, false, true),
   },
   service_outage: { runCost: g => +(g.active === R && !g.flags.runs) },
   boom: {
-    playRestriction: g => (tags(g) >= 2 ? undefined : msg('Requires 2 tags.')),
+    playRestriction: g => (tagCount(g) >= 2 ? undefined : msg('Requires 2 tags.')),
     play: (g, p) => g.damage(7, 'meat', p),
     ai: { tagDamage: { max: 7 } },
   },
@@ -480,7 +501,7 @@ export const flashpointCorp: Record<string, Definition> = {
     on: { secretBid: (g, p) => g.damage(1, 'meat', p) },
   },
   hasty_relocation: {
-    playRestriction: g => (g.corp.deck.length ? undefined : msg('No eligible card')),
+    payExtraRestriction: g => (g.corp.deck.length ? undefined : msg('No eligible card')),
     payExtra: g => g.trashAsCost(g.corp.deck[0]),
     play: (g, p) => hasty.resolve({ g, p }, g.draw(C, 3)),
   },
@@ -511,7 +532,7 @@ export const flashpointCorp: Record<string, Definition> = {
       (_g, p) => (p.counters.power >= 5 ? undefined : msg('{0} power counters', 5)),
     ),
   },
-  best_defense: { play: target('best_defense', (g, t) => !!printed(t) && (t.card.cost ?? 0) <= tags(g)) },
+  best_defense: { play: target('best_defense', (g, t) => !!printed(t) && (t.card.cost ?? 0) <= tagCount(g)) },
   preemptive_action: {
     play: function* (g, p) {
       g.removeFromGame(p)

@@ -1,5 +1,6 @@
 import { cards } from '../catalog.ts'
-import { catalogKey, cardName, english, msg, type Message } from './messages.ts'
+import { cardName, english, msg, type Message } from './messages.ts'
+import { subtypeName } from './gameplayMessages.ts'
 import type { CardAction, PersistentChoice } from '../types.ts'
 import { registry, type Game, type Piece, type Run } from './api.ts'
 import { def } from './pieces.ts'
@@ -64,7 +65,7 @@ function description(choice: SavedChoice): [Message, Message?] | undefined {
       return reminder && [reminder]
     }
     case 'trashOnRunEnd': return [msg('Trash this program when the run ends.')]
-    case 'iceType': return [msg('This ice gains {0} for this encounter.', msg(catalogKey(choice.subtype))), msg(catalogKey(choice.subtype))]
+    case 'iceType': return [msg('This ice gains {0} for this encounter.', subtypeName(choice.subtype)), subtypeName(choice.subtype)]
     case 'mute': return [msg('This resource has no abilities through the end of Corp turn {0}.', choice.turn)]
     case 'mainAccess': return [msg('Access 2 extra cards on the next breach of either server this turn.'), msg('HQ or R&D')]
     case 'bioroidLock': {

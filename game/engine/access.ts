@@ -1,3 +1,4 @@
+import { preventsDamageCost } from './requirements.ts'
 import { ask, abilityFlow, reply, domainQuestion, mechanic } from './effects.ts'
 import { cards } from '../catalog.ts'
 import { catalogKey, opaque, cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
@@ -447,7 +448,7 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[], unavailab
   const shortClicks = clicks > 0 && g.runner.clicks < clicks + (d.ai?.stealCost?.clicks ?? 0)
   const net = g.mod('stealNet', p)
   const damage = net + (d.stealDamageCost ?? 0)
-  const shortDamage = damage > 0 && g.runner.hand.length < damage + grip
+  const shortDamage = damage > 0 && (g.runner.hand.length < damage + grip || preventsDamageCost(g, 'net'))
   const blocked = shortDamage || shortClicks || d.canSteal?.(g, p) === false
   if (available < fee) restrictions.push({ reason: 'credits', fee, available })
   if (blocked) restrictions.push(shortDamage || shortClicks || d.stealLabel ? { reason: 'additionalCost' } : restriction(g, p))
@@ -549,12 +550,14 @@ function accessChoices(g: Match, p: Piece, step?: BreachStep, unavailable?: Unav
   const options = stealOptions(g, p, restrictions, unavailable)
   const notes = restrictions.map(rule => restrictionHint(p.id, 'steal', rule))
   offerAccessAbilities(g, p, options, notes, step, unavailable)
-  if (p.zone === 'installed' && g.abilitiesOf(p).mandatoryAccessTrash && options.some(a => a.access === 'trash'))
-    return { options: options.filter(a => a.access !== 'leave'), notes, restrictions }
+  // CR 7.1.5c–d. Neutralize requires the basic trash if affordable.
+  // Virtual Tour also accepts Imp, but never removal instead of a possible trash.
   if (g.flags['forceTrash:' + p.uid]) {
     const trash = options.find(o => o.access === 'trash' && !o.accessSource)
     if (trash) return { options: [trash], notes, restrictions }
   }
+  if (p.zone === 'installed' && g.abilitiesOf(p).mandatoryAccessTrash && options.some(a => a.access === 'trash'))
+    return { options: options.filter(a => a.access === 'trash'), notes, restrictions }
   return { options, notes, restrictions }
 }
 

@@ -8,7 +8,7 @@ import type { Side } from '../types.ts'
 import { promptFields, type Decision, type ModifierObserver, type Game, type Option, type Piece, type Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { ProgramInstall } from '../programInstall.ts'
-import { action, def, priced, printed, sub, title, discountFunding } from './pieces.ts'
+import { immuneToTrash, action, def, priced, printed, sub, title, discountFunding } from './pieces.ts'
 import { central } from './state.ts'
 import { addedCost, collectPrice, grantedAdjustment, menuPrice, quotePrice, type PricePart } from './priceDetails.ts'
 import { creditSources, poolAfter } from './payments.ts'
@@ -287,7 +287,7 @@ export function hostedInstallOffer(g: Game, host: Piece, discount: number,
 function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: number, split = false) {
   const zone = p.card.type === 'ice' ? 'ice' : 'root'
   const row = g.servers.find(s => s.id === server)?.[zone]
-  if (!row?.length || row.some(t => t.rezzed && def(t).immuneToTrash)) return
+  if (!row?.length || row.some(immuneToTrash)) return
   const minimum =
     zone === 'ice' && fee > g.corp.credits ? Math.max(0, fee -
       g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + server]: 1 } }))) : 0

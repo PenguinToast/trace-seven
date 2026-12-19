@@ -1,17 +1,17 @@
 import { cardPool, earlyMarketingPool } from '../../cardPool.ts'
-import { needPayment } from '../../requirements.ts'
+import { needPayment, tagCount } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { addCounters } from '../shared/counters.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { needUnused, needCounter } from '../../activated.ts'
 import { cards } from '../../../catalog.ts'
-import { choosePrint, combineAbilities, type CardContext, type Decision, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { choosePrint, abilityMode, historicalModes, type CardContext, type Decision, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule, domainQuestion, reply } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
 import { enforceMemory, reservedMemory } from '../../memory.ts'
 import { cardName, msg, opaque, named as labeledMessage, labeled, creditMessage, joinMessages } from '../../messages.ts'
-import { printed } from '../../pieces.ts'
+import { immuneToTrash, printed } from '../../pieces.ts'
 import { canRez, rezFee, rezFreeGroup } from '../../rez.ts'
 import { ability, adv, atStart, ice, paidTrap } from '../shared/assets.ts'
 import { threatened } from '../shared/corpTiming.ts'
@@ -127,7 +127,7 @@ const local = (g: Game, p: Piece) => !!g.run && g.run.server === p.server
 
 export const lunarCorp: Record<string, Definition> = {
   mutate: {
-    playRestriction: g => rezzedIce(g).length ? undefined : msg('No eligible ice'),
+    payExtraRestriction: g => rezzedIce(g).length ? undefined : msg('No eligible ice'),
     payExtra: (g, p) => mutatePay({ g, p }),
     play: function* (g, p) {
       const site = g.servers.find(s => p.marks['replace:' + s.id])
@@ -160,15 +160,18 @@ export const lunarCorp: Record<string, Definition> = {
     play: (g, p) => name({ g, p, constructed: true }),
     when: { played: named, install: (g, p, t) => !!t?.faceup && named(g, p, t) }, on: { played: marketingIncome, install: marketingIncome } },
   paywall_implementation: { on: { success: function* (g, p) { g.gain(C, 1, p) } } },
-  sealed_vault: { abilities: combineAbilities(
+  sealed_vault: { abilities: historicalModes(
     ability({ effect: msg('Place {0}₡', opaque('X')), cost: msg('Pay {0}₡', 1) }, msg('Place {0}₡', opaque('X')), 0,
       (g, p) => vault.resolve({ g, p }, g.fund(C, 1, { purpose: 'ability', target: p })),
       (g, p) => needPayment(g, C, 1, 'ability', p)),
-    ability({ effect: msg('Take {0}₡', opaque('X')) }, msg('Take {0}₡', opaque('X')), 1, (g, p) => withdraw({ g, p })),
-    ability({ effect: msg('Take {0}₡', opaque('X')), cost: msg('Trash this card') }, msg('Take {0}₡', opaque('X')), 0, (g, p) => withdraw({ g, p, trash: true })),
+    abilityMode('withdraw', ability({ effect: msg('Take {0}₡', opaque('X')) }, msg('Take {0}₡', opaque('X')), 1, (g, p) => withdraw({ g, p }))),
+    abilityMode('cash-out', ability({ effect: msg('Take {0}₡', opaque('X')), cost: msg('Trash this card') }, msg('Take {0}₡', opaque('X')), 0, (g, p) => withdraw({ g, p, trash: true }))),
   ) },
   lag_time: { mod: { strength: (_g, _p, t) => +(t?.card.type === 'ice') } },
-  will_o_the_wisp: { tracksBreakers: true, smartRez: threatened, when: { success: (g, p) => local(g, p) && breakers(g).length > 0 },
+  will_o_the_wisp: { tracksBreakers: true, smartRez: threatened,
+    // Trashing the upgrade is a separate instruction. Even without a
+    // breaker, the Corp can take it out of the upcoming breach.
+    when: { success: (g, p) => local(g, p) && (!g.legacyChoices || breakers(g).length > 0) },
     on: { success: (g, p) => wispAsk({ g, p }) } },
   elizas_toybox: { abilities: ability({ effect: msg('Rez for free') }, msg('Rez'), 3, (g, p) => toy({ g, p }),
     g => toyTargets(g).length ? undefined : msg('No eligible cards')) },
@@ -232,14 +235,14 @@ const boost = ask({ card: 'it_department', choose: 'ice' },
     turnChoice(g, p, { card: t, rule: 'strengthen', amount })
   })
 const moon = selectCards('shoot_the_moon', ({ g, p }: CardContext) => ({
-  side: C, focus: p, prompt: msg('Rez a piece of ice for free'), verb: 'Rez', count: g.runner.tags + g.mod('additionalTags'),
+  side: C, focus: p, prompt: msg('Rez a piece of ice for free'), verb: 'Rez', count: tagCount(g),
   pieces: toyTargets(g).filter(t => t.card.type === 'ice'),
 }), ({ g }, targets) => rezFreeGroup(g as Match, targets))
 const detonate = cardRule('self_destruct', function* (data: CardContext & { server: string; count?: number }): Flow {
   const { g, p, server, count } = data
   if (count !== undefined) return yield* resolveTrace({ print: 'self_destruct' }, count)(g, p)
   const s = g.servers.find(q => q.id === server)
-  const targets = s ? [...s.root, ...s.ice] : []
+  const targets = s ? [...s.root, ...s.ice].filter(t => !immuneToTrash(t)) : []
   return yield* detonate.resolve({ g, p, server, count: targets.length }, g.trashMany(targets, C))
 }, { owns: child => child.trash })
 const loadPower = (clicks: number) => ability({ effect: msg('Add 1 power counter') }, msg('Add 1 power counter'), clicks,
@@ -269,12 +272,12 @@ const secondHalf: Record<string, Definition> = {
   },
   snatch_and_grab: { play: resolveTrace({ print: 'snatch_and_grab' }, 3),
     traces: { play: { consequenceMessage: msg('Trash a connection'), success: (g, p) => connection({ g, p }) } } },
-  shell_corporation: { abilities: combineAbilities(
+  shell_corporation: { abilities: historicalModes(
     ability({ effect: msg('Place {0}₡', 3) }, msg('Place {0}₡', 3), 1, function* (g, p) { g.store(p, 3, 'click') }, needUnused),
-    ability({ effect: msg('Take {0}₡', opaque('X')) }, msg('Take {0}₡', opaque('X')), 1, function* (g, p) { g.withdraw(p, Infinity) }, needUnused),
+    abilityMode('withdraw', ability({ effect: msg('Take {0}₡', opaque('X')) }, msg('Take {0}₡', opaque('X')), 1, function* (g, p) { g.withdraw(p, Infinity) }, needUnused)),
   ) },
-  it_department: { ongoingStrength: source => 1 + (source?.counters.power ?? 0), abilities: combineAbilities(loadPower(1), ability({ cost: msg('{0} power', 1), effect: msg('Ice boost') },
-    msg('Ice boost'), 0, (g, p) => boost({ g, p }), (g, p) => needCounter(p, 'power', 1) ?? (rezzedIce(g).length ? undefined : msg('No eligible ice')))) },
+  it_department: { ongoingStrength: source => 1 + (source?.counters.power ?? 0), abilities: historicalModes(loadPower(1), abilityMode('boost', ability({ cost: msg('{0} power', 1), effect: msg('Ice boost') },
+    msg('Ice boost'), 0, (g, p) => boost({ g, p }), (g, p) => needCounter(p, 'power', 1) ?? (rezzedIce(g).length ? undefined : msg('No eligible ice'))))) },
   industrial_genomics_growing_solutions: { mod: { trashCost: g => g.corp.discard.filter(t => !t.faceup).length } },
   turtlebacks: { tracksNewRemote: true, when: { install: (_g, _p, t) => !!t?.marks.createdRemote },
     on: { install: function* (g, p) { g.gain(C, 1, p) } } },

@@ -538,7 +538,7 @@ export const flashpointRunner: Record<string, Definition> = {
   },
   data_breach: {
     play: runAt('rd'),
-    when: { runEnd: (g, p) => source(g, p) && g.run!.successful && !p.marks.again },
+    when: { runEnd: (g, p) => source(g, p) && g.run!.server === 'rd' && g.run!.successful && !p.marks.again },
     on: { runEnd: (g, p) => again({ g, p }) },
   },
   algo_trading: {

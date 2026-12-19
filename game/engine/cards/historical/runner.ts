@@ -328,7 +328,7 @@ export const runner: Record<string, Definition> = {
   emergency_shutdown: { playRestriction: needHQ, play: function* (g, p) { return yield* emergency({ g, p }) } },
   chaos_theory_wunderkind: { mod: { mu: one } },
   public_sympathy: { mod: { handSize: two } },
-  scrubber: { recurring: 2, creditFor: (_g, _p, purpose) => purpose === 'trash' },
+  scrubber: { recurring: 2, creditFor: (g, _p, purpose, t) => g.paysTrashCost(purpose, t) },
   inside_man: { recurring: 2, creditFor: (_g, _p, purpose, t) => purpose === 'install' && t?.card.type === 'hardware' },
   underworld_contact: turn(function* (g, p) { if (link(g) >= 2) g.gain(R, 1, p) }),
   xanadu: { mod: { rezCost: (_g, _p, t) => +(t?.card.type === 'ice') } },

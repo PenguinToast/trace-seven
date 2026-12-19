@@ -4,7 +4,7 @@ import { appendLabel, cardName, english, msg, named, serverName } from './messag
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { choiceValue, sourcePiece, type CardWindow, type Flow, type ModifierObserver, type Piece, type Option } from './api.ts'
+import { choiceValue, grantAbility, grantedAbility, sourcePiece, type CardWindow, type Flow, type ModifierObserver, type Piece, type Option } from './api.ts'
 import type { Interruption } from './interruption.ts'
 import { taxedInterface, breakers, outsidePumps, rankPumps, checkBreakerActivation } from './breakers.ts'
 import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
@@ -21,6 +21,7 @@ import { advanceCost, poolAfter } from './payments.ts'
 import { purge } from './purge.ts'
 import { canPayRun, runCostExplanation, runCosts } from './run.ts'
 import { abilityKind } from './abilityIdentity.ts'
+import { semanticId } from './choices.ts'
 
 // Printed plays from discard are abilities of that copy. Expend is
 // the same action regardless of which card pays its cost.
@@ -49,7 +50,7 @@ export function paidOrigin(option: Option) {
 export function priorityOrigin(option: Option, planned: boolean) {
   if (planned) return 'planned-break'
   if (option.breakCount !== undefined) return 'break'
-  if (option.dynamic === 'pump') return option[choiceValue] === 'stealth' ? 'stealth' : 'pump'
+  if (option.dynamic === 'pump') return (option[grantedAbility]?.mode ?? option[choiceValue]) === 'stealth' ? 'stealth' : 'pump'
   return paidOrigin(option)
 }
 
@@ -341,7 +342,9 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
     if (programLocked(g, p)) continue
     let breakIndex = 0
     const granted = p.owner === 'runner' && p.card.type === 'program'
-      ? g.rig.flatMap(t => t.host === p ? g.abilitiesOf(t).grantHost?.(g, p, side, phase) ?? [] : []) : []
+      ? g.rig.flatMap(t => t.host === p
+        ? (g.abilitiesOf(t).grantHost?.(g, p, side, phase) ?? []).map(o => grantAbility(g, t, o))
+        : []) : []
     for (const a of [...d.abilities?.(g, p, side, phase) ?? [], ...granted]) {
       const option = { id: p.id, card: p.uid, ...a, [sourcePiece]: p }
       if (option.breakCount && g.run?.flags.breakTax && !taxedInterface(g, p, option, breakIndex++)) continue
@@ -361,6 +364,15 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
     const encounter = phase === 'encounter-ice'
     if (encounter) all.push(...breakers(g, all))
     rankPumps(g, all, encounter)
+    // Older tables did not name the source of a copied ability. Keep
+    // unambiguous answers intact and repair all colliding grants together.
+    if (g.cardPoolVersion < 5 && all.some(o => o[grantedAbility])) {
+      const ids = all.map(o => semanticId({ side, phase, options: all }, o))
+      all.forEach((o, i) => {
+        if (o[grantedAbility] && ids.indexOf(ids[i]) !== ids.lastIndexOf(ids[i]))
+          o[choiceValue] = o[grantedAbility].value
+      })
+    }
   }
   return all
 }

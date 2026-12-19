@@ -1,5 +1,5 @@
 import { needUntagged } from '../shared/events.ts'
-import { needPayment } from '../../requirements.ts'
+import { isTagged, needPayment } from '../../requirements.ts'
 import { needUnused, needEncounter } from '../../activated.ts'
 import { needStrength } from '../../breakRequirements.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
@@ -252,7 +252,7 @@ export const resourceCards: Record<string, Definition> = {
   manuel_lattes_de_moura: {
     ai: { playsTagged: true, access: { when: 'tagged', cards: 1 } },
     accessBonus: (_g, _p, { tagged }) => Number(tagged),
-    when: { breach: (g) => g.runner.tags > 0 && breachMain(g) },
+    when: { breach: (g) => isTagged(g) && breachMain(g) },
     on: {
       breach: orderAs('fixed', function* (g) {
         grantAccess(g)

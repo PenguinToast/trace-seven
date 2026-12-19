@@ -140,7 +140,7 @@ export const eventCards: Record<string, Definition> = {
   bahia_bands: {
     modes: bahiaBandsModes,
     readsStackOnSuccess: () => true,
-    creditFor: (_g, _p, k) => k === 'trash',
+    creditFor: (g, _p, purpose, t) => g.paysTrashCost(purpose, t),
     play: freeRun,
     on: {
       success: function* (g, p) {

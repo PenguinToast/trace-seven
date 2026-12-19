@@ -17,7 +17,6 @@ import { refreshSubs } from '../../encounterSubs.ts'
 import { destinations } from '../../installPlan.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
-import { displayedIceTypes } from '../../projection.ts'
 import { ruleIndex } from '../../ruleIndex.ts'
 import { redirectRun } from '../../run.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -44,6 +43,7 @@ import {
   trashProgram,
   trashResource,
   swapIce,
+  iceSubtypes,
 } from '../shared/ice.ts'
 import { selectCards } from '../shared/selection.ts'
 import { traced } from './traced.ts'
@@ -101,15 +101,8 @@ const copy = ask(
   function* ({ g, p }, q): Flow {
     const r = g.run!
     if (!q) return
-    const types = new Set([
-      ...q.card.subtypes,
-      ...displayedIceTypes,
-      ...Object.keys(q.marks)
-        .filter(x => x.startsWith('gained:'))
-        .map(x => x.slice(7)),
-    ])
     const rows = g.subs(q).map(s => ruleIndex().copies.get(s)!)
-    for (const type of types) if (g.subtype(q, type)) r.flags['runType:' + type + ':' + p.uid] = 1
+    for (const type of iceSubtypes(g, q)) r.flags['runType:' + type + ':' + p.uid] = 1
     ;((r.gainedSubs ??= {})['before:' + p.uid] ??= []).unshift(...rows)
     if (r.beforeSubs?.length) r.boosts.copiedAfterPrefix = rows.length
     refreshSubs(g)

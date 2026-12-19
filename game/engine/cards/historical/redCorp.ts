@@ -1,7 +1,7 @@
 import { activated, needCounter, needRun, needUnused } from '../../activated.ts'
 import { forfeit } from '../../agenda.ts'
 import {
-  combineAbilities,
+  abilityMode, historicalModes,
   duringRun,
   type CardContext,
   type Definition,
@@ -11,10 +11,11 @@ import {
 } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import type { Match } from '../../match.ts'
-import { labeled, msg, serverName } from '../../messages.ts'
+import { counter } from '../../logMessages.ts'
+import { joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { accessOrigin, canAdvance, printed } from '../../pieces.ts'
 import { pointValue } from '../../playerStats.ts'
-import { needPayment } from '../../requirements.ts'
+import { needPayment, tagCount } from '../../requirements.ts'
 import { canRez } from '../../rez.ts'
 import { redirectRun } from '../../run.ts'
 import { abilityDisplay } from '../shared/abilityDisplay.ts'
@@ -472,10 +473,10 @@ export const redCorp: Record<string, Definition> = {
   },
   clyde_van_rite: atStart((g, p) => (g.money(R) ? clyde({ g, p }) : g.trashMany(g.runner.deck.slice(0, 1), R))),
   sacrifice: {
-    playRestriction: noAgenda,
+    payExtraRestriction: noAgenda,
     payExtra: (g, p) => sacrifice({ g, p }),
     play: function* (g, p) {
-      const n = Math.min(p.marks.x, g.corp.badPub)
+      const n = Math.min(p.marks.x || 0, g.corp.badPub)
       g.removeBadPublicity(n)
       g.gain(C, n, p)
     },
@@ -549,7 +550,7 @@ export const redCorp: Record<string, Definition> = {
     on: { rez: resolveTrace({ print: 'traffic_analyzer' }, 2) },
     traces: { play: { consequenceMessage: msg('Gain {0}₡', 1), success: gain(1) } },
   },
-  success: { playRestriction: noAgenda, payExtra: (g, p) => success({ g, p }), play: (g, p) => successful({ g, p }) },
+  success: { payExtraRestriction: noAgenda, payExtra: (g, p) => success({ g, p }), play: (g, p) => successful({ g, p }) },
   whampoa_reclamation: {
     abilities: ability(
       { cost: msg('Trash 1 card from HQ'), effect: msg('Bottom of R&D') },
@@ -611,7 +612,7 @@ export const redCorp: Record<string, Definition> = {
     },
   },
   mca_austerity_policy: {
-    abilities: combineAbilities(
+    abilities: historicalModes(
       ability(
         { effect: msg('Power counters') },
         msg('Power counters'),
@@ -622,13 +623,16 @@ export const redCorp: Record<string, Definition> = {
         },
         needUnused,
       ),
-      ability(
-        { cost: trash, effect: msg('Gain {0} clicks', 4) },
+      abilityMode('gain-clicks', ability(
+        { cost: joinMessages([trash, counter(3, 'power')]), effect: msg('Gain {0} clicks', 4) },
         msg('Trash'),
         1,
-        (g, p) => austerity.resolve({ g, p }, g.trashAsCost(p)),
+        function* (g, p) {
+          addCounters(g, p, 'power', -3)
+          return yield* austerity.resolve({ g, p }, g.trashAsCost(p))
+        },
         (_g, p) => needCounter(p, 'power', 3),
-      ),
+      )),
     ),
   },
   restore: { play: (g, p) => restore({ g, p }) },
@@ -643,7 +647,7 @@ export const redCorp: Record<string, Definition> = {
     traces: {
       play: {
         consequenceMessage: msg('Tags'),
-        success: (g, p) => g.tag(Math.max(1, g.runner.tags + g.mod('additionalTags')), false, p),
+        success: (g, p) => g.tag(Math.max(1, tagCount(g)), false, p),
       },
     },
   },

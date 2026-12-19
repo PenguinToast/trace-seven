@@ -553,8 +553,8 @@ export const redRunner: Record<string, Definition> = {
   mobius: {
     play: runAt('rd'),
     when: {
-      runEnd: (g, p) => source(g, p) && g.run!.successful && !g.run!.flags.second,
-      success: (g, p) => source(g, p) && !!g.run!.flags.second,
+      runEnd: (g, p) => source(g, p) && g.run!.server === 'rd' && g.run!.successful && !g.run!.flags.second,
+      success: (g, p) => source(g, p) && g.run!.server === 'rd' && !!g.run!.flags.second,
     },
     on: { runEnd: (g, p) => second({ g, p }), success: gain(4) },
   },
@@ -652,7 +652,8 @@ export const redRunner: Record<string, Definition> = {
     on: { turnEnd: (g, p) => bag.resolve({ g, p }, g.draw(R, p.counters.power || 0)) },
   },
   keros_mcintyre: {
-    when: { derez: (g, p, t) => t?.card.type === 'ice' && !!t.marks.runnerDerez && !needUnused(g, p) },
+    tracksRunnerDerez: true,
+    when: { derez: (g, p, t) => t?.card.type === 'ice' && t.marks.runnerDerez === 1 && !needUnused(g, p) },
     on: {
       derez: function* (g, p) {
         mark(g, p)

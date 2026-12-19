@@ -1,3 +1,4 @@
+import { preventsDamageCost } from '../../requirements.ts'
 import { addCounters } from '../shared/counters.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
@@ -31,6 +32,7 @@ import {
 
 const finalityAccess = 3
 const coreDamage = 1
+const coreCostRestriction = (g: Game) => preventsDamageCost(g, 'core') ? msg('Ability blocked') : undefined
 const coreCost: Effect = function* (g, p) {
   yield* g.damage(coreDamage, 'core', p, true)
 }
@@ -78,6 +80,7 @@ export const eventCards: Record<string, Definition> = {
   },
   running_hot: {
     ai: { selfCore: coreDamage },
+    payExtraRestriction: coreCostRestriction,
     payExtra: coreCost,
     play: function* (g, p) {
       g.changeClicks('runner', 3, p)
@@ -136,6 +139,7 @@ export const eventCards: Record<string, Definition> = {
   finality: {
     ai: { access: { server: 'rd', when: 'source', cards: finalityAccess, coreDamage } },
     accessBonus: (_g, _p, { success }) => success === 'rd' ? finalityAccess : 0,
+    payExtraRestriction: coreCostRestriction,
     payExtra: coreCost,
     when: { success: g => g.run?.server === 'rd' },
     play: runAt('rd', { additionalCost: msg('{0} core damage', coreDamage) }),

@@ -1,3 +1,5 @@
+import { setDerezzed } from '../../pieces.ts'
+import { tagCount } from '../../requirements.ts'
 import { activated } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
@@ -161,7 +163,7 @@ export const iceCards: Record<string, Definition> = {
   vicsek: {
     subs: [
       arrow(risk({ damagePerTag: true, tag: true }, function* (g, p) {
-        const amount = g.runner.tags
+        const amount = tagCount(g)
         if (amount) {
           return yield* vicsekRule.resolve({ g, arrow: 1, amount }, g.damage(amount, 'net', p))
         }
@@ -263,7 +265,7 @@ const knowledgeSeekerRule = cardRule('knowledge_seeker', function* (state: Knowl
   switch (state.action) {
     case 'purge': {
       const { g, p } = state
-      p.rezzed = false
+      setDerezzed(g, p, 'corp')
       g.logBoard({ kind: 'derez', uid: p.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(p) })))
       yield* g.emit('derez', p)
       return

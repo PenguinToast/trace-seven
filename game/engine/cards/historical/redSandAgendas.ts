@@ -2,9 +2,11 @@ import { needRun, needUnused } from '../../activated.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
+import { immuneToTrash } from '../../pieces.ts'
+import { tagCount } from '../../requirements.ts'
 import { ability } from '../shared/assets.ts'
 import { addCounters } from '../shared/counters.ts'
-import { placeOnDeck } from '../shared/deck.ts'
+import { placeOnDeck, searchToHQ } from '../shared/deck.ts'
 import { C, R, amounts, resolveTrace } from '../shared/events.ts'
 import { paid } from '../shared/extras.ts'
 import { swapIce } from '../shared/ice.ts'
@@ -86,9 +88,7 @@ const graft = selectCards(
     verb: 'Add',
   }),
   function* ({ g }, picked) {
-    if (picked.length) g.revealCards(C, picked)
-    for (const t of picked) g.move(t, 'hand')
-    g.shuffle(C)
+    searchToHQ(g, picked, true)
   },
 )
 const retrain = cardRule(
@@ -128,14 +128,13 @@ const grip = selectCards(
   ({ g }, ts) => g.trashMany(ts, R, 'cost'),
 )
 const armor = (_g: Game, p: Piece) => !!p.marks.gripCost
-const tags = (g: Game) => g.runner.tags + g.mod('additionalTags')
 const meteor = ask(
   { card: 'meteor_mining', choose: 'income-or-damage' },
   ({ g, p }: CardContext) =>
     g.choose(
       C,
       cardName(p),
-      [msg('Gain {0}₡', 7), msg('Decline'), ...(tags(g) >= 2 ? [msg('{0} meat damage', 7)] : [])].map((m, value) => ({
+      [msg('Gain {0}₡', 7), msg('Decline'), ...(tagCount(g) >= 2 ? [msg('{0} meat damage', 7)] : [])].map((m, value) => ({
         value,
         ...labeled(m),
       })),
@@ -157,7 +156,7 @@ const standoff = cardRule(
 const duel = ask(
   { card: 'standoff', choose: 'trash-to-continue' },
   ({ g, p, corp }: Duel) =>
-    g.pick(corp ? C : R, msg('Trash'), g.installed(corp ? C : R), true, p, { purpose: 'trash' }),
+    g.pick(corp ? C : R, msg('Trash'), g.installed(corp ? C : R).filter(t => !immuneToTrash(t)), true, p, { purpose: 'trash' }),
   function* ({ g, p, corp }, t): Flow {
     if (t) return yield* standoff.resolve({ g, p, corp: !corp }, g.trashAsCost(t))
     if (!corp) {
@@ -256,7 +255,6 @@ export const redSandAgendas: Record<string, Definition> = {
   },
   obokata_protocol: {
     stealDamageCost: 4,
-    canSteal: g => g.runner.hand.length >= 4,
     stealLabel: msg('{0} net damage', 4),
     beforeSteal: (g, p) => g.damage(4, 'net', p, true),
   },
@@ -266,7 +264,7 @@ export const redSandAgendas: Record<string, Definition> = {
       msg('Gain credits'),
       1,
       function* (g, p) {
-        g.gain(C, tags(g), p)
+        g.gain(C, tagCount(g), p)
       },
       needUnused,
     ),

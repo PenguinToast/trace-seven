@@ -5,6 +5,7 @@ import type { Match } from '../../match.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { accessOrigin, canAdvance, printed } from '../../pieces.ts'
 import { rezReason } from '../../rez.ts'
+import { runCosts } from '../../run.ts'
 import { ability, adv, atStart, C, install, R } from '../shared/assets.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { encounterRez, threatened } from '../shared/corpTiming.ts'
@@ -87,17 +88,25 @@ const hit = ask({ card: 'contract_killer', choose: 'mode' },
   ], p),
   (data, i) => i ? connection(data) : data.g.damage(2, 'meat', data.p))
 const killer = cardRule('contract_killer', (data: CardContext) => hit(data), { owns: child => child.trash })
+const declineOffer = (g: Game, p: Piece) => g.addToScore(p, C, 1)
+const offeredRun = (g: Game, p: Piece, server: string) => g.makeRun(server, p, { flags: { noJackOut: 1 } })
 const offer = ask({ card: 'an_offer_you_cant_refuse', choose: 'accept' },
   ({ g, p, server }: CardContext & { server: string }) => g.yes(R, msg('Run {0}', serverName(g.servers.find(site => site.id === server)!.label)), p, 'optional'),
   function* ({ g, p, server }, accept): Flow {
-    if (accept && g.runFee(server) <= g.money(R)) return yield* g.makeRun(server, p, { flags: { noJackOut: 1 } })
-    g.addToScore(p, C, 1)
+    if (accept) return yield* offeredRun(g, p, server)
+    declineOffer(g, p)
   })
 const offered = ask({ card: 'an_offer_you_cant_refuse', choose: 'server' },
   ({ g, p }: CardContext) => g.choose(C, msg('Choose a server'), central.map(id => ({
     value: id, server: id, ...labeled(serverName(g.servers.find(site => site.id === id)!.label)),
   })), p),
-  (data, i) => offer({ ...data, server: central[i] }))
+  ({ g, p }, i) => {
+    const server = central[i], cost = runCosts(g, server)
+    // A toll already asks the Runner whether to run, showing the full
+    // price and its sources. Declining that payment also refuses the offer.
+    if (cost.fee || cost.clicks || cost.agenda) return offeredRun(g, p, server)
+    return offer({ g, p, server })
+  })
 const early = cardRule('early_premiere', function* ({ g, p, t }: Target): Flow { g.placeAdvancement(t, 1, p) }, { owns: child => child.paying })
 const premiere = ask({ card: 'early_premiere', choose: 'target' },
   ({ g, p }: CardContext) => g.pick(C, msg('Pay {0} credits to {1}?', 1, msg('Place 1 advancement counter')), g.servers.flatMap(s => s.root).filter(canAdvance), true, p),
@@ -141,7 +150,7 @@ export const sansanCorp: Record<string, Definition> = {
   recruiting_trip: { variableCost: (g, p, adjustment) => ({ max: g.money(C, 'play', p) - adjustment, prompt: msg('spend how many credits?') }),
     play: (g, p) => trip({ g, p }) },
   blacklist: { mod: { lockHeap: () => 1 } },
-  student_loans: { mod: { playCost: (g, _p, t) => t?.card.type === 'event' && g.runner.discard.some(q => t.id === q.id && q !== t) ? 2 : 0 } },
+  student_loans: { mod: { additionalPlayCost: (g, _p, t) => t?.card.type === 'event' && g.runner.discard.some(q => t.id === q.id && q !== t) ? 2 : 0 } },
   breaker_bay_grid: { mod: { rezCost: (_g, p, t) => root(p, t) ? -5 : 0 } },
   cybernetics_division_humanity_upgraded: { mod: { handSize: () => -1, opposingHandSize: () => -1 } },
   oaktown_grid: { smartRez: threatened, mod: { trashCost: (_g, p, t) => root(p, t) ? 3 : 0 } },
@@ -164,7 +173,7 @@ export const sansanCorp: Record<string, Definition> = {
   underway_grid: { ...encounterRez('root', () => true), mod: { noBypass: (_g, p, t) => +(p.server === t?.server), noExpose: (_g, p, t) => +(p.server === t?.server) } },
   ronald_five: { when: { trash: (_g, _p, t) => t?.owner === C && !!t.marks.runnerTrash },
     on: { trash: function* (g, p) { g.changeClicks(R, -1, p) } } },
-  an_offer_you_cant_refuse: { play: (g, p) => offered({ g, p }) },
+  an_offer_you_cant_refuse: { refusedRun: declineOffer, play: (g, p) => offered({ g, p }) },
   haarpsichord_studios_entertainment_unleashed: { mod: { noSteal: g => +(g.flags.steal > 0) } },
   early_premiere: atStart(function* (g, p) { if (g.money(C)) return yield* premiere({ g, p }) }),
   casting_call: { hostedCondition: true, play: (g, p) => casting({ g, p }),

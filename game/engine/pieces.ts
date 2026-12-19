@@ -17,10 +17,29 @@ export const def = (p: Piece): RegisteredDefinition => {
   return d
 }
 
+// Some effects issue their own derez receipt or resolve multiple derezzes
+// before the first reaction. Keep card state and attribution consistent.
+export function setDerezzed(g: Game, target: Piece, actor?: Side) {
+  if (!target.rezzed) return
+  def(target).releaseTarget?.(g, target)
+  target.rezzed = false
+  // "First time" includes derezzes before the observer entered play.
+  // Keep each ice's own ordinal when several are derezzed together.
+  if (target.card.type === 'ice' && (g.deckIncludes('runner', d => !!d.tracksRunnerDerez) ||
+      g.activeCards('runner').some(p => def(p).tracksRunnerDerez))) {
+    if (actor === 'runner') g.flags.runnerDerezzes = (g.flags.runnerDerezzes || 0) + 1
+    target.marks.runnerDerez = actor === 'runner' ? g.flags.runnerDerezzes : 0
+  }
+}
+
 export function programLocked(g: Game, p: Piece, exemptFromPaidLock = false) {
   if (!exemptFromPaidLock && g.run && p.owner === 'runner' && p.zone === 'installed' &&
       g.mod('lockNonBreakerAbilities', p)) return true
   return !!(g.run?.flags['noUse:' + p.uid] || g.run?.flags.noPrograms && p.card.type === 'program')
+}
+
+export function immuneToTrash(p: Piece) {
+  return p.rezzed && !!def(p).immuneToTrash
 }
 
 export function canAdvance(p: Piece) {
@@ -59,9 +78,9 @@ export function trashDiscount(g: Game, t: Piece) {
 
 // Patchwork resolves the trash and its triggers before the card is paid
 // for. Only count income here for eligibility, never as a price reduction.
-export function discountFunding(g: Game, t: Piece) {
+export function discountFunding(g: Game, t: Piece, discountable = Infinity) {
   if (!trashDiscount(g, t)) return 0
-  return 2 + Math.max(0, ...g.runner.hand.map(q => discountTarget(g, t, q) ? def(q).gainOnGripTrash ?? 0 : 0))
+  return Math.min(2, discountable) + Math.max(0, ...g.runner.hand.map(q => discountTarget(g, t, q) ? def(q).gainOnGripTrash ?? 0 : 0))
 }
 
 // CR 8.1.4. This exception applies only to installed Runner cards.

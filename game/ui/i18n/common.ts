@@ -3,6 +3,7 @@ import { messages } from './messages.ts'
 // Catalan, German, Spanish, French, Italian, Japanese, Korean, Polish,
 // Portuguese, Russian, Simplified Chinese, Traditional Chinese.
 export const common = messages({
+  NEXT: ['NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT'],
   'Full ruling': [
     'Resolució completa', 'Vollständige Regelantwort', 'Aclaración completa', 'Décision complète', 'Chiarimento completo',
     '裁定全文', '판정 전문', 'Pełne orzeczenie', 'Decisão completa', 'Полное разъяснение', '完整裁定', '完整裁定',

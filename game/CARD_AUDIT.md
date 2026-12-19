@@ -1,5 +1,55 @@
 # Engine and card interaction audit
 
+## Constructed pool through Vantage Point
+
+[The outcome table](bench/constructed-outcomes.tsv) names a gameplay test for each measured rule. Filter it by the design ID to find the suite and scenario. The first row for each design includes a digest of its English rules text. A changed text, a missing ability or a renamed test requires review.
+
+The scope is the 2012 Android: Netrunner core set and all later constructed sets. Reprints count once. The teaching identities, campaign-only cards, draft and NAPD multiplayer are outside this count. [Product coverage](CARD_COVERAGE.md) lists the products. The [Null Signal Games rules](https://nullsignal.games/rules/comp-rules/) baseline is 26.03. Of the 1,403 historical designs, 960 have no record in the [published ruling snapshot](../library/raw/netrunnerdb-rulings.json). A further 189 of the 611 modern designs have none. The table records 2,035 outcomes for those 960 historical designs and 444 for the 189 modern designs. Superseded records are excluded from the inspector.
+
+| Type | Designs | Without a published ruling | Outcomes |
+| --- | ---: | ---: | ---: |
+| Agenda | 175 | 112 | 314 |
+| Asset | 206 | 127 | 391 |
+| Event | 222 | 122 | 484 |
+| Hardware | 152 | 81 | 408 |
+| Ice | 315 | 204 | 963 |
+| Identity | 136 | 57 | 199 |
+| Operation | 217 | 123 | 455 |
+| Program | 251 | 151 | 660 |
+| Resource | 222 | 113 | 435 |
+| Upgrade | 118 | 59 | 266 |
+| **Total** | **2,014** | **1,149** | **4,575** |
+
+### How to verify a result
+
+Run `npm run check:cards` from `game/` with Node 25. The [runner](tests/audit/constructed.mjs) first requires the engine and rulings suites to pass. For each row it changes or suppresses just that rule in the test process, runs the named scenario, restores the rule and repeats the scenario. The changed rule must be reached and cause an assertion failure. An unexpected exception, a stalled prompt or a failure after restoration **does not count**. The result must match the saved table. Production play and normal tests do not load this instrumentation.
+
+To investigate one card, use `node --experimental-strip-types tests/audit/constructed.mjs all /tmp/outcomes.json '^bookmark/'`. To choose new witnesses, run `node --experimental-strip-types tests/audit/constructed.mjs --write` and review the diff. Both commands choose from named gameplay tests. The write requires the full catalog and refuses to publish incomplete evidence.
+
+The [inventory](tests/audit/constructedRules.mjs) separates paid abilities, printed option effects, static modifiers, trace outcomes, individual printed ice subroutines and distinct variable subroutine effects. It includes deck restrictions, Alliance influence, console and region replacement, additional clicks, terminal, current and lockdown rules. It exercises the base values of cards whose only gameplay contributions are their printed characteristics. Repeated variable copies of the same subroutine share a check. Timing conditions, setup metadata, hints and copies of the same effect share the owning rule. For example, the trash-to-break interface on Crowbar is tested as its activated ability.
+
+A row establishes that a named scenario depends on that part of the implementation. It does not prove every combination, threshold or timing order, and the number of rows need not equal the number of paragraphs on the cards. Changes to rules text still require comparison against the rules and review of the tests. The older reports below preserve their original scopes and counts.
+
+### What changed in play
+
+- Independent actions on the same asset, upgrade, resource or hardware can coexist in the same paid window. Copied icebreaker abilities carry their source privately, including when two pumps have the same price and different durations.
+- Effects count additional tags. Costs that spend tags use removable counters. Mandatory damage prevention can make a damage cost unpayable.
+- Waiving additional costs preserves other play requirements. Restricted funding, scoring counters, forfeit restrictions, simultaneous turn-beginning effects, temporary effects and neutral runs have explicit regression cases.
+- New matches allow all 21 ice subtypes for Pelangi. Earlier pools keep their original choices. The [replay guide](REPLAY.md) describes choice and pool compatibility.
+
+### Board and workshop checks
+
+Each walkthrough passed the [80 responsive configurations](CHECKS.md#responsive-ui-checks). These include 43 Chromium layouts, 35 WebKit layouts and both mixed pointer/touch profiles. They cover short landscape phones and all iPhone Duo configurations.
+
+- [Competing Corp actions](tests/audit/historicalAssets.mjs) exercised the two abilities on each of seven assets, including the costs and resulting counters, with a German left-handed Corp and an English Runner.
+- [Payments and ordering](tests/audit/historicalFinance.mjs) checked the additional cost from Student Loans, both orders for C.I. Fund and the two actions on Shell Corporation.
+- On the Runner board, the quick menu exposed 15 distinct actions across five resources, Bookmark and Spy Camera. The walkthrough activated each and checked the result. Another walk named NEXT with Pelangi and Panchatantra and used the newly available break.
+- In Decks, the workshop walk searched for, inspected, added and removed a neutral import in either an Ampère or a Nova deck. It checked influence dots, descriptions and budget totals.
+
+The browser operated the changed controls. Setup, some unchanged target and amount selectors and the other seat's intervening actions used the match API. Timed-out layouts passed on repeat after waiting for the matching board revision, dismissing the first-install tip or allowing more time for mixed input. These were headless checks. No physical devices, screen readers or visual sweep of every card in every language were used.
+
+## Earlier audits
+
 For the subsequent review of multi-step choices across 63 cards, see the [walkthroughs and follow-up changes](CHOICE_AUDIT.md). The full-pool results below describe the earlier build.
 
 ## Choices held across prompts

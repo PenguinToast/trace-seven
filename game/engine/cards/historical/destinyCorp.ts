@@ -1,5 +1,5 @@
 import {
-  combineAbilities,
+  abilityMode, historicalModes,
   duringRun,
   type CardContext,
   type Definition,
@@ -229,15 +229,15 @@ export const destinyCorp: Record<string, Definition> = {
   },
   news_team: { revealFromRD: true, access: (g, p) => team({ g, p }) },
   shannon_claire: {
-    abilities: combineAbilities(
+    abilities: historicalModes(
       ability({ effect: joinMessages([msg('Draw 1 card'), msg('Bottom of R&D')]) }, msg('Draw 1'), 1, function* (g) {
         const card = g.corp.deck.pop()
         if (card) g.corp.deck.unshift(card)
         return yield* g.draw(C, 1)
       }),
-      ability({ cost: msg('Trash this card'), effect: msg('Bottom of R&D') }, msg('Trash'), 0, (g, p) =>
+      abilityMode('search', ability({ cost: msg('Trash this card'), effect: msg('Bottom of R&D') }, msg('Trash'), 0, (g, p) =>
         claire.resolve({ g, p }, g.trashAsCost(p)),
-      ),
+      )),
     ),
   },
   victoria_jenkins: {
@@ -253,7 +253,7 @@ export const destinyCorp: Record<string, Definition> = {
     }),
   },
   '24_7_news_cycle': {
-    playRestriction: g => (g.corp.scored.length ? undefined : msg('Forfeit an agenda')),
+    payExtraRestriction: g => (g.corp.scored.length ? undefined : msg('Forfeit an agenda')),
     payExtra: (g, p) => surrender({ g, p }),
     play: (g, p) => cycle({ g, p }),
   },

@@ -1,5 +1,5 @@
 import { spentAgenda } from '../shared/counters.ts'
-import { placeOnDeck } from '../shared/deck.ts'
+import { legacyRDSearch, placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg, type Message } from '../../messages.ts'
@@ -156,7 +156,7 @@ const nextBigThingRule = cardRule('next_big_thing', function* ({ g, p }: CardCon
   }, child => child.draw)
 
 const offTheBooksRevealTarget = ask({ card: 'off_the_books', choose: 'reveal-from-rd' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Reveal a card from R&D'), g.corp.deck, true, p, {
+  ({ g, p }: CardContext) => g.pick('corp', msg('Reveal a card from R&D'), g.corp.deck, legacyRDSearch(g), p, {
     verb: 'Reveal', hint: msg('Then you can install it for free or add it to HQ.'), declineLabel: 'Shuffle only',
   }),
   function* ({ g }, t): Flow {

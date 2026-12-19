@@ -273,19 +273,36 @@ export function cardLegality(card: Card, format: string): 'legal' | 'banned' | '
   return card.formats.includes(format) ? 'legal' : 'outside'
 }
 
-const ampere = 'ampere_cybernetics_for_anyone'
-const nova = 'nova_initiumia_catalyst_impetus'
+// Printed deckbuilding abilities apply to the list, before a match exists.
+type IdentityDeckRule = {
+  singleton?: true
+  factionAgendas?: 2
+  excludedFaction?: string
+  freeFirstProgram?: true
+}
+export const identityDeckRules: Record<string, IdentityDeckRule> = {
+  ampere_cybernetics_for_anyone: { singleton: true, factionAgendas: 2 },
+  nova_initiumia_catalyst_impetus: { singleton: true },
+  custom_biotics_engineered_for_success: { excludedFaction: 'jinteki' },
+  the_professor_keeper_of_knowledge: { freeFirstProgram: true },
+}
+
+// Neutral cards have no faction, even with a neutral identity (CR 1.4.5).
+export function outOfFaction(identity: Card | undefined, card: Card) {
+  return card.faction !== identity?.faction || card.faction.startsWith('neutral_')
+}
 
 export function copyLimit(identity: Card, card: Card, format?: string) {
   const limit = format && cards[card.id] && formatSpec(format)?.list?.copyLimits[card.id]
-  const copies = identity.id === ampere || identity.id === nova ? 1 : card.copies
+  const copies = identityDeckRules[identity.id]?.singleton ? 1 : card.copies
   return limit ? Math.min(limit, copies) : copies
 }
 
 export function factionLocked(identity: Card, card: Card) {
-  if (identity.id === 'custom_biotics_engineered_for_success' && card.faction === 'jinteki') return true
-  return card.faction !== identity.faction && card.influence === null &&
-    !(identity.id === ampere && card.type === 'agenda')
+  const rule = identityDeckRules[identity.id]
+  if (rule?.excludedFaction === card.faction) return true
+  return outOfFaction(identity, card) && card.influence === null &&
+    !(rule?.factionAgendas && card.type === 'agenda')
 }
 
 // Real deals and simulated hidden piles must start from the same order
@@ -301,7 +318,7 @@ export function deckCopies(deck: Deck['cards'], known?: Deck['cards']) {
 }
 
 export function freeProgramCopy(identity: string, card?: Card) {
-  return identity === 'the_professor_keeper_of_knowledge' && (!card || card.type === 'program')
+  return !!identityDeckRules[identity]?.freeFirstProgram && (!card || card.type === 'program')
 }
 
 // Alliance discounts inspect the decklist, never the evolving zones of a match.
@@ -340,7 +357,7 @@ export function deckStats(deck: Deck) {
     if (key !== deck.identity) include(key, n)
     size += n
     points += (card.points ?? 0) * n
-    if (card.faction !== id?.faction) influence += (n - +freeProgramCopy(deck.identity, card)) * printedInfluence(card, deck.cards)
+    if (outOfFaction(id, card)) influence += (n - +freeProgramCopy(deck.identity, card)) * printedInfluence(card, deck.cards)
   }
   const minimum = id?.minSize ?? 40
   // A constructed Corp needs 18–19 at 40–44, then two more per five cards (CR 1.4.6).
@@ -403,6 +420,7 @@ export function deckIssues(deck: Deck): Message[] {
   }
   checkCard(id)
   let big = 0
+  const factionCap = identityDeckRules[id.id]?.factionAgendas
   const factionAgendas = new Map<string, number>()
   for (const [key, n] of entries) {
     const c = cards[key]
@@ -417,12 +435,12 @@ export function deckIssues(deck: Deck): Message[] {
       errors.push(msg('{0} requires a whole quantity of 1 to {1}, or remove it.', cardName(c), cap))
     if (c.type === 'agenda' && (c.points ?? 0) >= 3) big += n
     if (factionLocked(id, c)) errors.push(msg('{0} is faction-only.', cardName(c)))
-    else if (c.faction !== id.faction && c.influence === null) {
+    else if (factionCap && c.type === 'agenda' && !c.faction.startsWith('neutral_')) {
       factionAgendas.set(c.faction, (factionAgendas.get(c.faction) ?? 0) + 1)
     }
   }
   for (const [faction, count] of factionAgendas)
-    if (count > 2) errors.push(msg('{1} allows only two different {0} agendas.', msg(factions[faction]), cardAlias('Ampère')))
+    if (factionCap && count > factionCap) errors.push(msg('{1} allows only two different {0} agendas.', msg(factions[faction]), cardAlias('Ampère')))
   if (side === 'corp' && list?.maxBigAgendas != null && big > list.maxBigAgendas)
     errors.push(msg('{0} You have {1}.', agendaRule(format, list.maxBigAgendas), big))
   const { size, minimum, limit, influence, required, points, restricted, listPoints, pointLimit } = deckStats(deck)

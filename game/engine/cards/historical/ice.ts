@@ -1,4 +1,4 @@
-import { isTagged } from '../../requirements.ts'
+import { isTagged, tagCount } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
 import { unusedMemory } from '../../memory.ts'
 import { iceReverie, breakersReverie } from './iceReverie.ts'
@@ -65,7 +65,7 @@ const mineTrash = cardRule('data_mine', function* ({ g, p }: CardContext): Flow 
   if (p.zone === 'installed') yield* g.trash(p)
 }, child => child.damage)
 const archerCost = ask({ card: 'archer', choose: 'agenda-to-forfeit' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Forfeit an agenda'), g.corp.scored, false, p, { purpose: 'forfeit', verb: 'Forfeit' }),
+  ({ g, p }: CardContext) => g.pick('corp', msg('Forfeit an agenda'), g.corp.scored.filter(t => !t.marks.noForfeit), false, p, { purpose: 'forfeit', verb: 'Forfeit' }),
   function* (_data, card): Flow<{ kind: 'forfeit'; card: Piece }> {
     return publishRez({ kind: 'forfeit', card: card! })
   })
@@ -293,7 +293,7 @@ export const ice: Record<string, Definition> = {
     subs: [end],
   },
   archer: {
-    rezRestriction: (g, _p, discount) => discount === Infinity || g.corp.scored.length ? undefined : msg('Forfeit an agenda'),
+    rezRestriction: (g, _p, discount) => discount === Infinity || g.corp.scored.some(t => !t.marks.noForfeit) ? undefined : msg('Forfeit an agenda'),
     additionalRezCost: (g, p) => archerCost({ g, p }),
     subs: [gain(2), trashProgram, trashProgram, end],
   },
@@ -407,7 +407,7 @@ export const ice: Record<string, Definition> = {
   pachinko: { subs: [taggedEnd, taggedEnd] },
   spiderweb: { subs: [end, end, end] },
   tour_guide: repeatEnd(g => g.installed('corp').filter(p => p.rezzed && p.card.type === 'asset').length),
-  resistor: { strength: g => g.runner.tags, ...traced('resistor', traceEnd(4)) },
+  resistor: { strength: g => tagCount(g), ...traced('resistor', traceEnd(4)) },
   special_offer: { subs: [gainThen(5, selfTrash)] },
   turnpike: { encounter: loss(1), ...traced('turnpike', traceTag(5)) },
   assassin: traced('assassin', { base: 5, consequenceMessage: msg('Deal {0} net damage', 3), success: net(3) },

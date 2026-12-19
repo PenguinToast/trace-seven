@@ -5,7 +5,7 @@ import { describeSub, displayedIce, displayedSubs, replacementSub } from './enco
 import { hasPurgeEffect } from './purge.ts'
 import { winGoal } from './playerStats.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
-import { choiceValue, publicDesign, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
+import { choiceValue, grantedAbility, publicDesign, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
 export type Viewer = Side | 'omni' | 'spectator'
 
@@ -241,7 +241,7 @@ export function runView(g: Game, r: Run): View['run'] {
 // Never send an executable effect, private rule identity or reference to a
 // live card. Copy the selection limits used to validate a subsequent move.
 export function publicAction(g: Game, option: Option, key: string): Action {
-  const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, [publicDesign]: _design, ...action } = option
+  const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, [grantedAbility]: _grant, [publicDesign]: _design, ...action } = option
   if (action.terms) action.terms = structuredClone(action.terms)
   if (action.costExplanation) action.costExplanation = structuredClone(action.costExplanation)
   if (action.pickVerb) action.pickVerbMessage ??= msg(catalogKey(action.pickVerb))

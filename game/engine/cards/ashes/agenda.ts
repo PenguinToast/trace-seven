@@ -13,7 +13,7 @@ import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { addCounters, setCounters } from '../shared/counters.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { advance, agendaGainOrder, agendaLimit, all, both, count, forfeit, free, installRez, isCorp, once, paid, scoreCredits } from '../shared/extras.ts'
+import { advance, agendaGainOrder, agendaLimit, agendaTarget, all, both, count, forfeit, free, installRez, isCorp, once, paid, scoreCredits } from '../shared/extras.ts'
 
 const programs = (g: Game) => g.rig.filter((t) => printed(t)?.type === 'program')
 const otherQualifier = (g: Game, p: Piece) =>
@@ -95,7 +95,7 @@ export const agendaCards: Record<string, Definition> = {
     },
 
     score: count(1),
-    abilities: paid({ effect: msg('Place 1 advancement counter on an installed card') }, msg('Place {0}', 1), advance(1), g => all(g).length ? undefined : msg('No eligible installed card')),
+    abilities: paid({ effect: msg('Place 1 advancement counter on an installed card') }, msg('Place {0}', 1), advance(1), agendaTarget(g => all(g).length > 0, msg('No eligible installed card'))),
   },
   divested_trust: {
     declineRest: { timing: 'steal' },
@@ -248,7 +248,7 @@ const yagiChooseReplacementTarget = ask({ card: 'project_yagi_uda', choose: 'car
 const sdsPayStealCostTarget = ask({ card: 'sds_drone_deployment', choose: 'program-as-steal-cost' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash 1 installed program to steal {0}', cardName(p)), programs(g), false, p, { purpose: 'trash' }),
   function* ({ g }, answer): Flow {
-    yield* g.trash(answer!)
+    yield* g.trashAsCost(answer!)
   })
 
 const sdsTrashProgramTarget = ask({ card: 'sds_drone_deployment', choose: 'program-to-trash' },

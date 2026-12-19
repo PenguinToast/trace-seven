@@ -47,7 +47,8 @@ export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 
 export const needAllCentrals = (g: Game) => central.every(id => g.flags['success:' + id])
   ? undefined : msg('Requires a successful run on each central server this turn.')
-export const needFirstAction = (g: Game) => g.flags.acted ? msg('Play only if you have not finished an action yet this turn.') : undefined
+export const needFirstAction = (g: Game) => g.flags.spentBeforeActions ? msg('Play only as your first [click].')
+  : g.flags.acted ? msg('Play only if you have not finished an action yet this turn.') : undefined
 export const needLastSuccess = (g: Game) => g.flags.lastSuccess ? undefined : msg('Play only if the Runner made a successful run during their last turn.')
 export const needLastSteal = (g: Game) => g.flags.lastSteal ? undefined : msg('Play only if the Runner stole an agenda during their last turn.')
 export const needThreat = (g: Game, n: number) => threat(g) >= n ? undefined : msg('Requires Threat {0}.', n)
@@ -477,11 +478,11 @@ type ExtraCost = { g: Game; p: Piece; type: string }
 const additionalTarget = ask({ choose: 'additional-cost-card' }, ({ g, p, type }: ExtraCost) =>
   g.pick(R, msg('Trash an installed {0}', msg(catalogKey(type))), g.rig.filter(t => printed(t)?.type === type), false, p, { purpose: 'trash' }),
   function* ({ g }, q?: Piece): Flow {
-    if (q) return yield* g.trash(q)
+    if (q) return yield* g.trashAsCost(q)
   })
 
 export const additionalCost = (type: 'resource' | 'program', payout: number, draws: number): Definition => ({
-  playRestriction: g => g.rig.some(q => printed(q)?.type === type) ? undefined
+  payExtraRestriction: g => g.rig.some(q => printed(q)?.type === type) ? undefined
     : type === 'program' ? msg('Requires an installed program.') : msg('Requires an installed resource.'),
   payExtra: function* (g, p) {
     const data = { g, p, type }

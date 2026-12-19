@@ -1,4 +1,4 @@
-import { isTagged } from '../../requirements.ts'
+import { isTagged, tagCount } from '../../requirements.ts'
 import { describeSub } from '../../encounterSubs.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
@@ -101,7 +101,7 @@ export const iceCards: Record<string, Definition> = {
       }),
     ],
   },
-  doomscroll: { subs: [tag(), net(1), when((g) => g.runner.tags >= 2, net(2))] },
+  doomscroll: { subs: [tag(), net(1), when((g) => tagCount(g) >= 2, net(2))] },
   n_pot: { iceBreakCost: 3, subs: [end, when((g) => threat(g) >= 2, end), when((g) => threat(g) >= 4, end)] },
   biawak: {
     rezDiscount: (g) => (g.corp.scored.some((t) => !t.marks.noForfeit) ? 10 : 0),

@@ -39,6 +39,10 @@ export function needClicks(cost: number, available: number) {
 }
 
 type TagState = { runner: { tags?: number }; mod?: (key: string) => number }
+// A constant ability can add tags without creating removable counters.
+export const tagCount = (g: TagState) => (g.runner.tags ?? 0) + (g.mod?.('additionalTags') ?? 0)
+export const needRemovableTag = (g: TagState) =>
+  g.runner.tags ? undefined : isTagged(g) ? msg('Remove 1 tag') : msg('The Runner must be tagged.')
 export const isTagged = (g: TagState) => (g.runner.tags ?? 0) > 0 || !!g.mod?.('additionalTags') || !!g.mod?.('alwaysTagged')
 export const needUntagged = (g: TagState) => isTagged(g) ? msg('The Runner must be untagged.') : undefined
 export const iceBreakRestriction = (g: TagState, rule: Definition['iceBreakRestriction']) =>
@@ -52,4 +56,11 @@ export const needPriority = msg('Requires priority in a paid ability window.')
 
 export function paidTiming(phase: string) {
   if (phase === 'closed' || phase === 'action-only') return needPriority
+}
+
+// CR 1.16.1b. A mandatory interruption makes damage unpayable as a cost.
+// Optional prevention does not interfere with payment.
+export function preventsDamageCost(g: Game, type: 'net' | 'core') {
+  return !!g.runner.identity.marks.preventDamage || !!g.mod('preventDamageCost') ||
+    (type === 'net' && !!g.mod('preventNetDamageCost'))
 }

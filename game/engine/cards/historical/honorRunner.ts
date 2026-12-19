@@ -24,7 +24,8 @@ const deliver = ask({ card: 'express_delivery', choose: 'card' },
   function* ({ g }, t) { if (t) g.move(t, 'hand'); g.shuffle(R) })
 const assault = stackSearch('planned_assault', ask({ card: 'planned_assault', choose: 'run-event' },
   ({ g, p }: CardContext) => g.pick(R, msg('Search your stack for a {0}', msg('Run event')),
-    g.runner.deck.filter(t => isRunEvent(t.card) && !def(t).playRestriction?.(g, t) && g.money(R, 'play', t) >= g.playCost(t)),
+    g.runner.deck.filter(t => isRunEvent(t.card) && !g.subtype(t, 'priority') &&
+      !def(t).playRestriction?.(g, t) && g.money(R, 'play', t) >= g.playCost(t, true)),
     true, p, { declineLabel: 'Shuffle only', emptyHint: msg('Run event') }),
   function* ({ g }, t) {
     if (t) g.move(t, 'other')

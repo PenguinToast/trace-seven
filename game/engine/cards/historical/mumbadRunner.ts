@@ -6,6 +6,8 @@ import {
   type Flow,
   type Game,
   type Piece,
+  abilityMode,
+  historicalModes,
   choosePrints,
   duringRun,
   registry,
@@ -13,14 +15,15 @@ import {
 import { ask, cardRule } from '../../effects.ts'
 import { preventDamage } from '../../actionTerms.ts'
 import { activated, needRun, needCounter, needOwnTurn, needUnused } from '../../activated.ts'
-import { cardName, catalogKey, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { subtypeName } from '../../gameplayMessages.ts'
 import * as L from '../../logMessages.ts'
 import { forfeit } from '../../agenda.ts'
 import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { R, C, searchAndInstall, defineInstall, needFirstAction } from '../shared/events.ts'
 import { click, gain, ice, ownerTurn, source } from '../shared/gateway.ts'
-import { both, derez, firstHQ, money, paid, pay, place, turn } from '../shared/rig.ts'
+import { derez, firstHQ, money, paid, pay, place, turn } from '../shared/rig.ts'
 import { bypass, replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { abilityDisplay } from '../shared/abilityDisplay.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -100,7 +103,7 @@ const pancha = ask(
       cardName(p),
       [
         { value: 'decline', ...labeled(msg('Decline')) },
-        ...types(g).map(value => ({ value, ...labeled(msg(catalogKey(value))) })),
+        ...types(g).map(value => ({ value, ...labeled(subtypeName(value)) })),
       ],
       p,
     ),
@@ -109,7 +112,7 @@ const pancha = ask(
       mark(g, p)
       const subtype = types(g)[i - 1]
       g.run!.flags['runType:' + subtype + ':' + t.uid] = 1
-      g.log(L.source(p, cardName(t), msg(catalogKey(subtype))))
+      g.log(L.source(p, cardName(t), subtypeName(subtype)))
     }
   },
 )
@@ -436,7 +439,13 @@ const change = ask(
   ({ g, p }: CardContext) => choosePrints(R, msg('Choose an identity'), identities(g), p),
   function* ({ g, p }, i) {
     g.removeFromGame(p)
+    const previous = g.runner.identity
     g.switchIdentity(identities(g)[i].id)
+    // Lingering effects belong to the Runner, even after Rebirth replaces their identity.
+    for (const [key, value] of Object.entries(previous.marks)) {
+      if (key.startsWith('burn:') || ['lostClicks', 'sifr', 'preventDamage', 'preventNextTag', 'shields'].includes(key))
+        g.runner.identity.marks[key] = value
+    }
   },
 )
 const guru = ask(
@@ -479,13 +488,17 @@ const fear = selectCards(
   },
 )
 const connections = (g: Game) => g.rig.filter(t => t.card.type === 'resource' && g.subtype(t, 'connection'))
+function priceRestriction(g: Game, p: Piece) {
+  g.flags.cannotAdvanceNext = 1
+  g.removeFromGame(p)
+}
 const price = ask(
   { card: 'the_price_of_freedom', choose: 'connection' },
   ({ g, p }: CardContext) => g.pick(R, msg('Trash'), connections(g), false, p, { purpose: 'trash' }),
   function* ({ g, p }, t) {
     if (t) {
-      g.removeFromGame(p)
-      g.flags.cannotAdvanceNext = 1
+      // Older games reached this decision after announcing the event.
+      if (p.marks.resolving) priceRestriction(g, p)
       return yield* g.trashAsCost(t)
     }
   },
@@ -581,9 +594,9 @@ export const mumbadRunner: Record<string, Definition> = {
     ),
   },
   chatterjee_university: {
-    abilities: both(
-      power,
-      click(msg('Install a program from your grip'), undefined, (g, p) => university({ g, p }), needGripInstall),
+    abilities: historicalModes(
+      abilityMode('power', power),
+      abilityMode('install', click(msg('Install a program from your grip'), undefined, (g, p) => university({ g, p }), needGripInstall)),
     ),
   },
   emp_device: {
@@ -641,15 +654,15 @@ export const mumbadRunner: Record<string, Definition> = {
     },
   },
   spy_camera: {
-    abilities: both(
-      click(msg('Apply order'), undefined, function* (g, p) {
+    abilities: historicalModes(
+      abilityMode('stack-order', click(msg('Apply order'), undefined, function* (g, p) {
         const cards = g.runner.deck.slice(0, copies(g, p))
         g.lookAtTop(R, cards)
         return yield* cameraOrder({ g, p, cards })
-      }),
-      paid({ cost: trash, effect: msg('Look at the top card of R&D') }, (g, p) =>
+      })),
+      abilityMode('look-rd', paid({ cost: trash, effect: msg('Look at the top card of R&D') }, (g, p) =>
         camera.resolve({ g, p }, g.trashAsCost(p)),
-      ),
+      )),
     ),
   },
   political_operative: {
@@ -685,8 +698,9 @@ export const mumbadRunner: Record<string, Definition> = {
   },
   salsette_slums: {
     nonTrashAccess: true,
+    paysAccessTrashCost: true,
     accessAbilities: (g, p, t) =>
-      t.card.trash != null && money(g, p) >= trashPrice(g, t) && !needUnused(g, p)
+      t.zone !== 'discard' && t.card.trash != null && money(g, p) >= trashPrice(g, t) && !needUnused(g, p)
         ? [
             {
               kind: 'choice',
@@ -728,6 +742,7 @@ export const mumbadRunner: Record<string, Definition> = {
   },
   the_noble_path: {
     play: (g, p) => noble.resolve({ g, p }, g.trashMany(g.runner.hand.slice(), R)),
+    mod: { preventDamageCost: (g, p) => +(duringRun(g) && source(g, p)) },
     when: { beforeDamage: (g, p) => duringRun(g) && source(g, p) },
     on: {
       beforeDamage: function* (g) {
@@ -761,9 +776,9 @@ export const mumbadRunner: Record<string, Definition> = {
     ]),
   },
   temple_of_the_liberated_mind: {
-    abilities: both(
-      power,
-      paid(
+    abilities: historicalModes(
+      abilityMode('power', power),
+      abilityMode('gain-click', paid(
         { cost: msg('{0} power', 1), effect: msg('Gain 1 click') },
         function* (g, p) {
           p.marks.spent = g.serial
@@ -774,7 +789,7 @@ export const mumbadRunner: Record<string, Definition> = {
           needOwnTurn(g, p) ??
           needCounter(p, 'power') ??
           (p.marks.spent === g.serial ? msg('Already used this turn.') : undefined),
-      ),
+      )),
     ),
   },
   rebirth: {
@@ -811,8 +826,9 @@ export const mumbadRunner: Record<string, Definition> = {
     }),
   },
   the_price_of_freedom: {
-    playRestriction: g => (connections(g).length ? undefined : unavailable),
-    play: (g, p) => price({ g, p }),
+    payExtraRestriction: g => (connections(g).length ? undefined : unavailable),
+    payExtra: (g, p) => price({ g, p }),
+    play: function* (g, p) { priceRestriction(g, p) },
   },
   rigged_results: {
     play: (g, p) => wager({ g, p }),

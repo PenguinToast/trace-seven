@@ -1,7 +1,8 @@
 import { stackSearch } from '../shared/stackSearch.ts'
 import {
   choosePrints,
-  combineAbilities,
+  abilityMode,
+  historicalModes,
   type CardContext,
   type Definition,
   type Effect,
@@ -77,7 +78,7 @@ const nextEvent = ask(
     g.pick(
       R,
       msg('Play an event'),
-      g.runner.hand.filter(t => g.canPlay(t)),
+      g.runner.hand.filter(t => !g.subtype(t, 'priority') && g.canPlay(t)),
       true,
       p,
     ),
@@ -484,9 +485,9 @@ export const sansanRunner: Record<string, Definition> = {
   },
   london_library: {
     hosts: { side: R, installed: true, accepts: t => t.type === 'program' && !t.subtypes.includes('virus') },
-    abilities: combineAbilities(
-      click(install, undefined, (g, p) => libraryAdd({ g, p }))!,
-      click(recover, undefined, (g, p) => libraryReturn({ g, p }))!,
+    abilities: historicalModes(
+      abilityMode('install-grip', click(install, undefined, (g, p) => libraryAdd({ g, p }))),
+      abilityMode('return', click(recover, undefined, (g, p) => libraryReturn({ g, p }))),
     ),
     when: { turnEnd: ownerTurn },
     on: { turnEnd: (g, p) => g.trashMany(g.hosted(p), R) },
@@ -660,15 +661,15 @@ export const sansanRunner: Record<string, Definition> = {
   fisk_investment_seminar: { playRestriction: needFirstAction, play: g => g.drawTogether(3) },
   bookmark: {
     hosts: { side: R, installed: false },
-    abilities: combineAbilities(
-      click(msg('Choose a card to host'), undefined, (g, p) => bookmark({ g, p }))!,
-      click(msg('Return hosted cards to your grip'), undefined, function* (g, p) {
+    abilities: historicalModes(
+      abilityMode('store', click(msg('Choose a card to host'), undefined, (g, p) => bookmark({ g, p }))!),
+      abilityMode('retrieve', click(msg('Return hosted cards to your grip'), undefined, function* (g, p) {
         retrieve(g, p)
-      })!,
-      paid({ effect: msg('Return hosted cards to your grip'), cost: trash }, function* (g, p) {
+      })!),
+      abilityMode('trash-retrieve', paid({ effect: msg('Return hosted cards to your grip'), cost: trash }, function* (g, p) {
         retrieve(g, p)
         return yield* g.trashAsCost(p)
-      })!,
+      })!),
     ),
   },
   davinci: {

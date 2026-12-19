@@ -71,6 +71,7 @@ export function combinedBreaker(type: string, fee: number): Definition {
   const amount = fee ? 2 : 'X'
   const terms = pumpTerms({ effect: joinMessages([msg('+{0} strength', amount), msg('Break up to {0}', amount)]), cost: msg('{0}₡', fee || 'X') })
   return {
+    ...breaker(type, 0, 0, 0, 0),
     discardTriggers: ['encounter'],
     when: { encounter: (g, p, t) => p.zone === 'discard' && !!t && g.subtype(t, type) && g.canInstall(p) },
     on: { encounter: (g, p) => heapInstall({ g, p }) },

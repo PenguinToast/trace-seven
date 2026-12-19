@@ -35,6 +35,23 @@ export const adv = (p: Piece, g?: Game) =>
 
 export const defenses = (g: Game) => g.servers.flatMap((s) => s.ice)
 
+// A subtype granted by Panchatantra or copied by Loki need not appear on
+// any installed ice. Check the current card, including changes and losses.
+export function iceSubtypes(g: Game, ice: Piece) {
+  const types = new Set(['barrier', 'sentry', 'code gate'])
+  // Mother Goddess can also see the subtypes of other rezzed ice.
+  for (const q of [ice, ...defenses(g).filter(q => q !== ice && q.rezzed)]) {
+    for (const type of q.card.subtypes) types.add(type)
+    for (const key of Object.keys(q.marks))
+      if (key.startsWith('gained:')) types.add(key.slice(7))
+  }
+  if (g.run) for (const [prefix, marks] of [['runType:', g.run.flags], ['type:', g.run.boosts]] as const) {
+    for (const key of Object.keys(marks))
+      if (key.startsWith(prefix)) types.add(key.slice(prefix.length, key.indexOf(':', prefix.length)))
+  }
+  return [...types].filter(type => g.subtype(ice, type))
+}
+
 // The effect chooses legal partners. Exchange their slots, leaving counters
 // and attachments on the pieces. Only server ice has two public board slots.
 export function swapIce(g: Game, first: Piece, second: Piece, side: 'runner' | 'corp') {

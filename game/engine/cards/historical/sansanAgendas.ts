@@ -1,3 +1,4 @@
+import { legacyRDSearch, searchToHQ } from '../shared/deck.ts'
 import { isTagged } from '../../requirements.ts'
 import { biotech } from './biotech.ts'
 import type { CardContext, Definition, Effect, Game, Piece } from '../../api.ts'
@@ -31,8 +32,8 @@ const explode = ask({card:'explode_a_palooza',choose:'access-payout'},
   ({g,p}: CardContext) => g.yes(C,{prompt:cardName(p),yes:msg('Gain {0}₡',5)},p),
   function* ({g,p},yes) {if(yes) g.gain(C,5,p)})
 const future = ask({card:'the_future_is_now',choose:'retrieve-from-deck'},
-  ({g,p}:CardContext) => g.pick(C,msg('Add to HQ'),g.corp.deck,true,p,{declineLabel:'Shuffle only'}),
-  function* ({g},t) { if(t) g.move(t,'hand'); g.shuffle(C) })
+  ({g,p}:CardContext) => g.pick(C,msg('Add to HQ'),g.corp.deck,legacyRDSearch(g),p,{declineLabel:'Shuffle only'}),
+  function* ({g},t) { searchToHQ(g, t ? [t] : [], false) })
 
 export const sansanAgendas: Record<string, Definition> = {
   jinteki_biotech_life_imagined: biotech,

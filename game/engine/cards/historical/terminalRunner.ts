@@ -239,7 +239,7 @@ const events = (g: Game) =>
       t.card.type === 'event' &&
       !g.subtype(t, 'priority') &&
       !(g as Match).heapLocked(t) &&
-      !playReason(g, t, { ...playQuote(g, t, 0), cost: 0, clicks: 0 }),
+      !playReason(g, t, { ...playQuote(g, t, 0), cost: 0, clicks: 0 }, true),
   )
 const replay = ask(
   { card: 'the_shadow_net', choose: 'event' },

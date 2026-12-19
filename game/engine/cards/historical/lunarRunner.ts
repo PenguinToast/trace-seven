@@ -82,6 +82,7 @@ const supply = ask({ card: 'the_supplier', choose: 'host-card' },
   function* ({ g, p }, t) { if (t) g.host(p, t, true) })
 const supplier = defineInstall('the_supplier', R, ({ g, p }: CardContext) => ({ source: p, cards: g.hosted(p), discount: 2 }))
 const tagged: Definition = {
+  staticTrigger: 'tag',
   install: function* (g, p) { if (isTagged(g)) return yield* g.trash(p) },
   when: { tag: g => isTagged(g) }, on: { tag: (g, p) => g.trash(p) },
 }
@@ -206,7 +207,7 @@ export const lunarRunner: Record<string, Definition> = {
     when: { install: (g, _p, t) => g.active === R && t?.marks.gripProgram === 1, runEnd: g => !g.run!.successful },
     on: { install: function* (g, p) { g.changeClicks(R, 1, p) }, runEnd: discard } },
   trade_in: {
-    playRestriction: g => g.rig.some(t => t.faceup && hardware(t)) ? undefined : msg('Trash 1 hardware'),
+    payExtraRestriction: g => g.rig.some(t => t.faceup && hardware(t)) ? undefined : msg('Trash 1 hardware'),
     payExtra: (g, p) => trade({ g, p }), play: function* (g, p) {
       g.gain(R, p.marks.trade || 0, p)
       return yield* exchange({ g, p })

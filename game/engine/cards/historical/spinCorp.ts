@@ -1,4 +1,4 @@
-import { combineAbilities, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { abilityMode, historicalModes, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import type { Match } from '../../match.ts'
 import { cardName, labeled, msg, opaque } from '../../messages.ts'
@@ -60,7 +60,7 @@ const diagnostics = cardRule('accelerated_diagnostics', function* ({ g, p, top, 
 }, { owns: child => child.mechanic === 'play' || child.choosing('variable-cost') })
 const chooseOperation = ask({ card: 'accelerated_diagnostics', choose: 'operation' },
   ({ g, p, top }: Look) => g.pick(C, msg('Play'), top.filter(t =>
-    t.card.type === 'operation' && !playReason(g, t, { ...playQuote(g, t, 0), clicks: 0 })), true, p, { fromTop: top, verb: 'Play' }),
+    t.card.type === 'operation' && !playReason(g, t, playQuote(g, t, 0), true)), true, p, { fromTop: top, verb: 'Play' }),
   function* ({ g, p, top }, t): Flow {
     if (!t) return yield* g.trashMany(top, C)
     const remaining = top.filter(q => q !== t)
@@ -140,10 +140,10 @@ export const spinCorp: Record<string, Definition> = {
   celebrity_gift: { play: (g, p) => celebrity({ g, p }) },
   jackson_howard: {
     smartStop: threatened, smartRez: threatened,
-    abilities: combineAbilities(
+    abilities: historicalModes(
       ability({ effect: msg('Draw {0} cards', 2) }, msg('Draw {0}', 2), 1, g => g.draw(C, 2)),
-      ability({ effect: msg('Shuffle up to {0} from Archives into R&D', 3), cost: msg('Remove from game') },
-        msg('Shuffle'), 0, function* (g, p) { g.removeFromGame(p); yield* jackson({ g, p }) }),
+      abilityMode('shuffle', ability({ effect: msg('Shuffle up to {0} from Archives into R&D', 3), cost: msg('Remove from game') },
+        msg('Shuffle'), 0, function* (g, p) { g.removeFromGame(p); yield* jackson({ g, p }) })),
     ),
   },
   invasion_of_privacy: {

@@ -100,7 +100,9 @@ function eventSources(g: Match, common: Piece[], event: string, retained?: Piece
     for (const side of sides)
       for (const p of g[side].discard)
         if (def(p).discardTriggers?.includes(event)) sources.push(p)
-  if (retained) sources.push(...retained)
+  // A persistent upgrade can also see its own removal. Both exceptions
+  // use the same snapshot, so match that source only once per occurrence.
+  if (retained) for (const p of retained) if (!sources.includes(p)) sources.push(p)
   return sources
 }
 
@@ -209,7 +211,7 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
       const p = sources[i]
       const d = def(p)
       const effect = d.on?.[e]
-      if (!effect || d.when?.[e]?.(g, p, t) === false) continue
+      if (!effect || e === d.staticTrigger || d.when?.[e]?.(g, p, t) === false) continue
       if (e === 'encounter' && t && (def(t).noBypass || g.mod('noBypass', t)) && (d.ai?.optional?.kind === 'bypass' || d.ai?.bypassIce)) continue
       if (programLocked(g, p) && d.paidPrevention && e === 'beforeDamage') continue
       if (e === 'beforeArchivesAccess' && t && declinedInArchives(g, p, t, e)) continue
@@ -221,14 +223,34 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
         seen.add(p)
       }
       const subject = batch && e === 'trash' && t ? t.snapshot() : t
-      queue.push(pending(p, e, subject, i < activeCount))
+      const split = e === 'turnStart' && !g.legacyChoices && d.splitTurnStart?.(g, p)
+      if (split) for (const trigger of split) queue.push(pending(p, trigger, subject, i < activeCount))
+      else queue.push(pending(p, e, subject, i < activeCount))
     }
   }
   // Strength can change without a paid ability (e.g. entering an encounter).
-  if (event !== 'weakHost') for (const p of common) {
-    if (p.host && def(p).when?.weakHost?.(g, p)) queue.push(pending(p, 'weakHost', p.host, true))
+  for (let i = 0; i < activeCount; i++) {
+    const p = common[i]
+    if (event !== 'weakHost' && p.host && def(p).when?.weakHost?.(g, p))
+      queue.push(pending(p, 'weakHost', p.host, true))
+    const trigger = staticCondition(g, p)
+    if (trigger && !queue.some(entry => entry.card === p && entry.intrinsic && entry.trigger === 'install'))
+      queue.push(pending(p, trigger, undefined, true))
   }
   return queue
+}
+
+// CR 9.6.7. Becoming tagged need not involve taking a tag. A static
+// condition can match again, but never while the ability is still pending.
+export function staticCondition(g: Match, p: Piece) {
+  const d = def(p), trigger = d.staticTrigger
+  if (!trigger || !d.on?.[trigger] || !d.when?.[trigger]?.(g, p)) return
+  const queued = (entry: Pending) => entry.card === p &&
+    (entry.trigger === trigger || entry.intrinsic && entry.trigger === 'install')
+  for (let step = g.resolving; step; step = step.parent) {
+    if (step.activeCard === p || step.remaining?.list.some(queued) || step.remaining?.opposing.some(queued)) return
+  }
+  return trigger
 }
 
 // CR 9.6.10. Zone changes replace marks. A derez also invalidates a
@@ -328,6 +350,7 @@ export type Resolving = {
   source?: string
   activeCard: Piece
   pending?: Pending[]
+  remaining?: Reactions
   turnOrder?: TurnOrder
   owner: Side
   event: string
@@ -470,6 +493,10 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
     g, event, batch: !!batch, learnOrder: event === 'turnStart' && !batch && !window.intrinsic,
     queue: matchReactions(g, window, delayed), changed: false,
   }
+  // Stored start orders identify each source by UID. Use occurrence-based
+  // scheduling when two independent abilities have the same UID.
+  if (matched.learnOrder && new Set(matched.queue.map(p => p.card)).size < matched.queue.length)
+    matched.learnOrder = false
   // CR 10.3.1a / 9.2.4e. Match before checking uniqueness or memory.
   // Nested removals may invalidate sources before either player gets priority.
   if (conflicts?.length) {
@@ -751,6 +778,7 @@ function enterReaction(data: Trigger, card: Piece, owner: Side) {
   g.resolving = {
     event: event === 'damage' ? 'trash' : event, owner, source: concealed ? undefined : card.id, activeCard: card,
     parent: g.resolving, pending: ordered ? list : undefined, turnOrder,
+    remaining: 'remaining' in data ? data.remaining : undefined,
   }
 }
 

@@ -55,7 +55,7 @@ const ares = selectCards('project_ares', ({ g, p }: CardContext) => ({
 })
 const assassinate = ask({ card: 'character_assassination', choose: 'resource' },
   ({ g, p }: CardContext) => g.pick(C, msg('Trash a resource'), g.rig.filter(t => t.faceup && t.card.type === 'resource'), false, p),
-  function* ({ g }, q) { if (q) return yield* g.trash(q) })
+  function* ({ g }, q) { if (q) return yield* g.trashMany([q], C, 'unpreventable') })
 
 const subtypes = ['sentry', 'code gate', 'barrier']
 const predict = ask({ card: 'unorthodox_predictions', choose: 'ice-subtype' },

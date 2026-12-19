@@ -311,7 +311,7 @@ export const reverieRunner: Record<string, Definition> = {
   },
   hot_pursuit: {
     play: runAt('hq'),
-    when: { success: source },
+    when: { success: (g, p) => source(g, p) && g.run!.server === 'hq' },
     on: {
       success: function* (g, p) {
         g.gain(R, 9, p)
@@ -454,7 +454,8 @@ export const reverieRunner: Record<string, Definition> = {
   watch_the_world_burn: {
     play: runOn('watch_the_world_burn', remote),
     when: {
-      access: (g, p, t) => source(g, p) && !!g.run?.successful && !g.run.flags.burned && t?.card.type !== 'agenda',
+      access: (g, p, t) => source(g, p) && !!g.run?.successful && !central(g.run.server) &&
+        !g.run.flags.burned && t?.card.type !== 'agenda',
     },
     on: {
       access: function* (g, _p, t) {

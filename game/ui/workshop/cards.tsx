@@ -4,7 +4,7 @@ import { catalogKey, formatMessage, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
-import { catalogOnly, printedInfluence, cardRestrictions, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
+import { catalogOnly, printedInfluence, outOfFaction, cardRestrictions, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
@@ -97,7 +97,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const max = copyLimit(id, card, deck.format)
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
   const effects = !warning && cardRestrictions(card, deck.format).map(translate).join(' · ')
-  const influence = card.faction !== id.faction && card.type !== 'identity' ? printedInfluence(card, deck.cards) : 0
+  const influence = outOfFaction(id, card) && card.type !== 'identity' ? printedInfluence(card, deck.cards) : 0
   const exemption = freeProgramCopy(id.id, card) ? ' · ' + t('First copy of each program costs no influence') : ''
   const perCopy = influence ? t('{0} influence per copy', { 0: influence }) + exemption : undefined
   const dots = influence > 0 && <span className="ws-faction ws-dots" title={perCopy}>

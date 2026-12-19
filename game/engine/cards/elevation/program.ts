@@ -34,7 +34,7 @@ export const programCards: Record<string, Definition> = {
     (g) => (iceIs(g.run?.source, 'event') && iceIs(g.run?.source, 'run') ? 1 : 3),
     2,
   ),
-  azimat: { recurring: 2, creditFor: (g, p, purpose) => purpose === 'trash' },
+  azimat: { recurring: 2, creditFor: (g, _p, purpose, t) => g.paysTrashCost(purpose, t) },
   chromatophores: {
     hostIce: true,
     installBefore: 'encounter',

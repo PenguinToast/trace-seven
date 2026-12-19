@@ -1,3 +1,4 @@
+import { setDerezzed } from '../../pieces.ts'
 import { publishRez } from '../../effects.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -189,7 +190,7 @@ const hakarlDerezTarget = ask({ card: 'hakarl_1_0', choose: 'card-to-derez-for-b
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      q.rezzed = false
+      setDerezzed(g, q, 'corp')
       const blocked = g.blockedIceSubtypes ??= new Set()
       blocked.add(bioroidLock.subtype)
       turnChoice(g, p, { rule: 'bioroidLock' })

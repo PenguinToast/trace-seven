@@ -11,7 +11,7 @@ import { cardName, labeled, msg } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
 import { paidTrap } from '../shared/assets.ts'
 import { link, psi } from '../shared/events.ts'
-import { arrow, bounce, breaker, core, defenses, eligible, end, eSub, grantSub, tag } from '../shared/ice.ts'
+import { arrow, bounce, breaker, core, eligible, end, eSub, grantSub, iceSubtypes, tag } from '../shared/ice.ts'
 import { selectCards } from '../shared/selection.ts'
 import { copySub } from './iceSanSan.ts'
 import { traced } from './traced.ts'
@@ -126,7 +126,7 @@ export const breakersMumbad: Record<string, Definition> = {
     breakTarget: (g, p, t) => g.run?.flags[p.uid] && !g.run.flags[p.uid + t.uid] ? msg('Breaking is prevented.') : undefined,
     breaker: { ...breaker('sentry', 1, 2, 2, 2).breaker!, onBreak: function*(g, p, t) { if (t) g.run!.flags[p.uid] = g.run!.flags[p.uid + t.uid] = 1 } },
   },
-  sadyojata: deva((g, t) => [...new Set(['barrier', 'sentry', 'code gate', ...defenses(g).flatMap(q => q.card.subtypes)])].filter(s => g.subtype(t, s)).length >= 3),
+  sadyojata: deva((g, t) => iceSubtypes(g, t).length >= 3),
   vamadeva: deva((g, t) => g.subs(t).length === 1),
   aghora: deva((_g, t) => (t.card.cost ?? 0) >= 5),
   brahman: { ...breaker('all', 1, 2, 2, 1), when: { encounterEnd: (g, p) => !!g.run?.subs.some(s => s.broken && s.by === p) }, on: { encounterEnd: (g, p) => returnStack({ g, p }) } },

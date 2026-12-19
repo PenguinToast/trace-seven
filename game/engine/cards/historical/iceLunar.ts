@@ -1,4 +1,4 @@
-import { isTagged } from '../../requirements.ts'
+import { isTagged, tagCount } from '../../requirements.ts'
 import { unusedMemory } from '../../memory.ts'
 import { activated, needCounter, needRun } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
@@ -109,7 +109,7 @@ export const iceLunar: Record<string, Definition> = {
   information_overload: {
     encounter: resolveTrace({ print: 'information_overload' }, 1),
     traces: { play: { consequenceMessage: msg('Give the Runner 1 tag.'), success: tag() } },
-    previewSubs: [trashOwn], printedSubs: () => [], subs: g => Array(g.runner.tags).fill(overload),
+    previewSubs: [trashOwn], printedSubs: () => [], subs: g => Array(tagCount(g)).fill(overload),
   },
   wendigo: { ...shift('code gate', 'barrier'), subs: [(g, p) => wendigo({ g, p })] },
   changeling: { ...shift('barrier', 'sentry'), subs: [end] },

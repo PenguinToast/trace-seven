@@ -8,7 +8,8 @@ import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, msg, serverName, type Message } from '../../messages.ts'
-import { choiceLabel, iceKinds, programRunEffects } from '../../gameplayMessages.ts'
+import { choiceLabel, programRunEffects, subtypeName } from '../../gameplayMessages.ts'
+import { cardPool } from '../../cardPool.ts'
 import { runAt, searchAndInstall } from '../shared/events.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
 import { runChoice } from '../../persistentChoices.ts'
@@ -257,18 +258,19 @@ const stargateTrashCardCard = ask({ card: 'stargate', choose: 'rd-card-to-trash'
 
 const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' },
   ({ g, p, target }: { g: Game; p: Piece; target: Piece }) => g.choose('runner', msg('Which subtype should {0} gain for this encounter?', cardName(target)),
-    iceKinds.map(type => {
+    cardPool(g).iceSubtypes.map(type => {
       const present = g.subtype(target, type)
       return { value: type, ...choiceLabel({ kind: 'iceType', type, present }),
-        ...(present && { terms: { effect: msg(type), detail: msg('already present') } }) }
+        ...(present && { terms: { effect: subtypeName(type), detail: msg('already present') } }) }
     }), p),
   function* ({ g, p, target }, i): Flow {
     const encounter = g.run!.boosts
-    encounter['type:' + iceKinds[i] + ':' + target.uid] = 1
-    runChoice(g, p, { card: target, rule: 'iceType', subtype: iceKinds[i] },
+    const subtype = cardPool(g).iceSubtypes[i]
+    encounter['type:' + subtype + ':' + target.uid] = 1
+    runChoice(g, p, { card: target, rule: 'iceType', subtype },
       { encounter })
     g.logBoard({ kind: 'subtype', uid: target.uid }, L.line('corp', 'ice', L.text('{card} gains {types} this encounter',
-      { card: L.card(target), types: L.msg(iceKinds[i]) }), L.card(p)))
+      { card: L.card(target), types: subtypeName(subtype) }), L.card(p)))
   })
 
 const afterimagePayConfirm = ask({ card: 'afterimage', choose: 'pay-stealth-to-bypass' },

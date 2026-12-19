@@ -116,7 +116,7 @@ export const creationCorp: Record<string, Definition> = {
     on: { fullBreak: (g, p) => efficiency.resolve({ g, p, t: p.host!, attach: false }, g.trash(p)) },
   },
   successful_demonstration: {
-    remembersRuns: true, playRestriction: g => g.flags.lastRuns > g.flags.lastSuccess ? undefined
+    remembersRuns: true, playRestriction: g => g.flags.lastRuns > (g.flags.lastSuccess || 0) + (g.flags.lastNeutralRuns || 0) ? undefined
       : msg('Requires an unsuccessful run last turn.'), ...opMoney(7),
   },
   awakening_center: {

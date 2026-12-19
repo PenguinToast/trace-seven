@@ -1,3 +1,4 @@
+import { needRemovableTag } from '../../requirements.ts'
 import { describeSub } from '../../encounterSubs.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { describe, gainCredits } from '../../actionTerms.ts'
@@ -6,7 +7,7 @@ import { ask, resolved, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
-import { C, R, actionChange, advance, defineRDOrder, defended, needTag, ice, defineInstall, cultivateSteps } from '../shared/events.ts'
+import { C, R, actionChange, advance, defineRDOrder, defended, ice, defineInstall, cultivateSteps } from '../shared/events.ts'
 
 export const operationCards: Record<string, Definition> = {
   caveat_emptor: {
@@ -35,7 +36,7 @@ export const operationCards: Record<string, Definition> = {
   },
   unleash: {
     ai: { tagTarget: 'ice' },
-    playRestriction: needTag,
+    payExtraRestriction: needRemovableTag,
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)
     },

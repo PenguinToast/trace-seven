@@ -6,6 +6,7 @@ import { registry } from '../../registry.ts'
 import { createRun } from '../../engine/state.ts'
 import { responseKey } from '../../engine/priority.ts'
 import { restoreReaction } from '../../engine/reactions.ts'
+import { ruleIndex } from '../../engine/ruleIndex.ts'
 
 test('a restored Saisentan bonus cannot trigger itself or suppress a different copy', () => {
   const g = fixture()
@@ -20,11 +21,14 @@ test('a restored Saisentan bonus cannot trigger itself or suppress a different c
     control: { g, side: 'corp', source: { card: first } },
   })
   assert.equal(g.resolving!.activeCard, first)
-  exercise(registry.saisentan.on!.trash(g, first))
+  exercise(g.controlled('corp', () => registry.saisentan.on!.trash(g, first), first))
   assert.equal(g.runner.hand.length, 5)
   run.ice = second
   exercise(registry.saisentan.encounter!(g, second))
-  exercise(g.damage(1, 'net', second))
+  // The second copy must be the source of the gained subroutine.
+  const gained = ruleIndex().subroutine(['project_kusanagi', 'net'])
+  assert.ok(gained)
+  exercise(g.fireSub(second, gained))
   assert.equal(g.runner.hand.length, 3)
 })
 

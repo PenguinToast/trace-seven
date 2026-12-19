@@ -244,6 +244,7 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
 export const sourcePiece = Symbol('sourcePiece')
 // Private rule identity, stripped alongside sourcePiece during projection.
 export const choiceValue = Symbol('choiceValue')
+export const grantedAbility = Symbol('grantedAbility')
 // Naming a public design is a rule distinction. A card-pick tile can
 // represent either a design or a specific copy and is purely visual.
 export const publicDesign = Symbol('publicDesign')
@@ -264,6 +265,7 @@ export type Option = Omit<Action, 'key'> & {
   breakSelected?: (subs: number[]) => Flow
   [sourcePiece]?: Piece
   [choiceValue]?: string | number
+  [grantedAbility]?: { value: string; mode?: string | number }
   [publicDesign]?: string
 }
 // A completed click action can matter even after the same offer disappears.
@@ -271,9 +273,19 @@ export type Option = Omit<Action, 'key'> & {
 export type TurnAction = { side: Side; mode?: string | number; label?: Message; help?: Message[] }
 export type PrintedAction = Omit<TurnAction, 'side'> & { side?: Side | 'both' }
 export type OfferAbility = (g: Game, p: Piece, side: Side, phase: string) => Option[]
+
+// The recipient remains the actor, but the granting copy distinguishes
+// otherwise identical abilities. Keep the original mode for resolution.
+export function grantAbility(g: Game, grantor: Piece, o: Option, kind: 'ability' | 'pump' | 'interface' = 'ability'): Option {
+  const mode = o[choiceValue]
+  const value = JSON.stringify(['grant', grantor.uid, kind, mode])
+  return { ...o, [grantedAbility]: { value, mode }, [choiceValue]: (g.cardPoolVersion ?? 4) < 5 ? mode : value }
+}
 export type CardWindow = { phase: string; rez?: boolean; score?: boolean }
 export type ModeRestriction = (mode?: string | number, kind?: UnavailableAction['kind']) => Message | undefined
 export type Abilities = OfferAbility & {
+  /** Number of independent printed abilities behind abilityOrder. */
+  abilityCount?: number
   turnActions?: PrintedAction[]
   unavailable: (g: Game, p: Piece, side: Side, phase: string, restrict?: ModeRestriction) => UnavailableAction[]
 }
@@ -284,7 +296,23 @@ export function combineAbilities(...offers: Abilities[]): Abilities {
   const combined: OfferAbility = (...args) => ordered(offer => offer(...args))
   const unavailable: Abilities['unavailable'] = (...args) => ordered(offer => offer.unavailable(...args))
   const turnActions = offers.flatMap(offer => offer.turnActions ?? [])
-  return Object.assign(combined, { unavailable, turnActions })
+  return Object.assign(combined, { unavailable, turnActions, abilityCount: offers.length })
+}
+
+// Some historical abilities were released without distinct choice values.
+// A previously unambiguous lone offer must still accept its signed answer.
+// Only use this for modes which had no rule value before pool 5.
+export function historicalModes(...offers: Abilities[]): Abilities {
+  const combined = combineAbilities(...offers)
+  const compatible: OfferAbility = (g, p, side, phase) => {
+    const options = combined(g, p, side, phase)
+    if ((g.cardPoolVersion ?? 4) < 5 && options.length === 1) {
+      const [option] = options
+      if (option.abilityMode && option[choiceValue] === option.abilityMode) delete option[choiceValue]
+    }
+    return options
+  }
+  return Object.assign(compatible, combined)
 }
 
 export function abilityMode(mode: string, offer: Abilities): Abilities {
@@ -675,6 +703,8 @@ export type Definition = {
   strengthReminder?: Message
   // The subtype and public reminder of a lasting lock on ice abilities.
   iceAbilityLock?: { subtype: string; effect: Message; label: Message }
+  // Alternative named triggers when one copy has independent start abilities.
+  splitTurnStart?: (g: Game, p: Piece) => string[] | undefined
   // Optional concise consequences for the deciding seat's order menu.
   orderText?: Record<string, Message | ((g: Game, p: Piece) => Message)>
   // Only consulted for legal plays. A false result never removes the play.
@@ -801,10 +831,11 @@ export type Definition = {
   discardTriggers?: string[]
   location?: (server: string) => boolean
   hostDiscount?: (g: Game, p: Piece, target: Piece) => number
+  refusedRun?: (g: Game, p: Piece) => void
   runRestriction?: (g: Game, p: Piece, server: string) => Message | undefined
   runCost?: (g: Game, p: Piece, server: string) => number
   runClicks?: (g: Game, p: Piece, server: string) => number
-  variableCost?: (g: Game, p: Piece, modifier: number) => {
+  variableCost?: (g: Game, p: Piece, modifier: number, waiveAdditional?: true) => {
     max: number; prompt: Message; purpose?: Action['pickPurpose']
   }
   payExtra?: Effect
@@ -824,6 +855,7 @@ export type Definition = {
   creditRewardIncome?: number
   empty?: Effect
   play?: Effect
+  payExtraRestriction?: (g: Game, p: Piece) => Message | undefined
   playRestriction?: (g: Game, p: Piece) => Message | undefined
   // The card remains legal if its effect currently lacks a useful target.
   playWarning?: (g: Game, p: Piece) => Message | undefined
@@ -857,6 +889,9 @@ export type Definition = {
   on?: Record<string, Effect>
   /** This trigger cannot match events caused by its own resolution. */
   nonrecursiveTrigger?: string
+  /** Test this static condition at each checkpoint, including between paid abilities. */
+  staticTrigger?: string
+  tracksRunnerDerez?: boolean
   mod?: Record<string, Value>
   discountPerProgram?: (program: Piece) => number
   cost?: Value
@@ -955,6 +990,7 @@ export type Definition = {
   couldReact?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   conditionalBreak?: true
   nonTrashAccess?: boolean
+  paysAccessTrashCost?: boolean
   payUnderTrashProhibition?: boolean
   // Only this optional ability can be declined across copies for one window.
   declineRest?: {
@@ -1076,6 +1112,7 @@ export interface Game {
   store(card: Piece, amount: number, action?: 'install' | 'rez' | 'click' | 'play' | 'run' | 'runStart'): number
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
+  paysTrashCost(purpose: string, target?: Piece, type?: string): boolean
   fund(side: Side, n: number, options?: FundingOptions): Flow
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool', receipt?: 'included'): void
   moveAdvancement(from: Piece, target: Piece, amount: number): void
@@ -1091,7 +1128,7 @@ export interface Game {
   trashAsCost(p: Piece): Flow
   trash(p: Piece, faceup?: boolean, receipt?: TrashReceipt): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side, context?: MoveContext): void
-  trashMany(cards: Piece[], actor?: TrashActor, mode?: 'cost' | 'faceup' | 'sabotage'): Flow
+  trashMany(cards: Piece[], actor?: TrashActor, mode?: 'cost' | 'faceup' | 'sabotage' | 'unpreventable'): Flow
   shuffle(side: Side, batch?: ShuffleBatch): void
   random(n: number): number
   install(p: Piece, server?: string, discount?: number, position?: number): Flow
@@ -1112,7 +1149,7 @@ export interface Game {
   fireSub(ice: Piece, sub: Subroutine): Flow
   play(p: Piece, removeAfter?: boolean): Flow
   canPlay(p: Piece): boolean
-  playCost(p: Piece): number
+  playCost(p: Piece, waiveAdditional?: true): number
   subs(ice: Piece): Subroutine[]
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
   jackOut(): Flow
@@ -1122,6 +1159,7 @@ export interface Game {
   forfeitReactions(p: Piece, side: Side, hosted: Piece[]): Flow
   successfulTrace(target: Piece, trace: import('./trace.ts').TraceResult): Flow
   observes(event: string, target?: Piece): boolean
+  deckIncludes(side: Side, accepts: (rule: Definition) => boolean): boolean
 }
 
 // Populated by registry.ts before any effects run. Keep pack imports acyclic.

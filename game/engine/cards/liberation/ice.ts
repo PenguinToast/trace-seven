@@ -1,4 +1,4 @@
-import { isTagged } from '../../requirements.ts'
+import { isTagged, tagCount } from '../../requirements.ts'
 import { activated } from '../../activated.ts'
 import { clickAmount, describe, termsOffer } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
@@ -155,7 +155,7 @@ export const iceCards: Record<string, Definition> = {
     ai: { stopPerTagAtThreat: knightThreat },
     when: { encounter: g => threat(g) >= knightThreat },
     encounter: function* (g, p) {
-      for (let i = 0; i < g.runner.tags; i++) grantSub(g, p, eSub)
+      for (let i = tagCount(g); i > 0; i--) grantSub(g, p, eSub)
     },
     subs: [tag(), tag()],
   },
@@ -235,7 +235,7 @@ export const iceCards: Record<string, Definition> = {
     strength: (g) => (isTagged(g) ? 2 : 0),
     subs: [
       risk({ credit: true }, function* (g) {
-        g.gain('corp', g.runner.tags)
+        g.gain('corp', tagCount(g))
       }),
       end,
     ],

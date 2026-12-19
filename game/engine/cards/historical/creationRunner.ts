@@ -51,7 +51,7 @@ const scavengeCost = ask({ card: 'scavenge', choose: 'installed-program' },
     return yield* g.trashAsCost(q)
   })
 const scavenge = defineInstall('scavenge', R, ({ g, p }: CardContext) => ({
-  cards: g.runner.hand.concat(g.runner.discard).filter(program), discount: p.marks.discount, source: p, optional: false,
+  cards: g.runner.hand.concat(g.runner.discard).filter(program), discount: p.marks.discount ?? 0, source: p, optional: false,
 }))
 const levy = cardRule('levy_ar_lab_access', function* ({ g, p }: CardContext) {
   if (p.zone === 'other') g.removeFromGame(p)
@@ -135,7 +135,7 @@ export const creationRunner: Record<string, Definition> = {
   },
   freelance_coding_contract: { play: (g, p) => contract({ g, p }) },
   scavenge: {
-    playRestriction: g => programs(g).length ? undefined : msg('Trash 1 installed program'),
+    payExtraRestriction: g => programs(g).length ? undefined : msg('Trash 1 installed program'),
     payExtra: (g, p) => scavengeCost({ g, p }), play: (g, p) => scavenge({ g, p }),
   },
   levy_ar_lab_access: { play: function* (g, p) {
@@ -169,7 +169,7 @@ export const creationRunner: Record<string, Definition> = {
     (purpose === 'ability' || purpose === 'stealth') && !!t && g.subtype(t, 'icebreaker') },
   chakana: { when: { success: g => g.run!.server === 'rd' }, on: { success: place(1, 'virus') },
     mod: { advancement: (g, p) => +(viruses(g, p) >= 3) } },
-  paricia: { recurring: 2, creditFor: (_g, _p, purpose, t) => purpose === 'trash' && t?.card.type === 'asset' },
+  paricia: { recurring: 2, creditFor: (g, _p, purpose, t) => g.paysTrashCost(purpose, t, 'asset') },
   sahasrara: { recurring: 2, creditFor: installFunds },
   professional_contacts: { abilities: click(msg('Gain {0}₡, then draw {1} cards', 1, 1), undefined,
     function* (g, p) { g.gain(R, 1, p); return yield* g.draw(R, 1) }) },

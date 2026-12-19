@@ -193,12 +193,15 @@ function runPrice(cost: number, clicks: number) {
   return !cost ? time : !clicks ? creditMessage(cost) : msg('{0} and {1}', creditMessage(cost), time)
 }
 
-const runDenied = reply(function* (): Flow {})
+const runDenied = reply(function* ({ g, source }: Denied): Flow {
+  def(source).refusedRun?.(g, source)
+})
 const confirmToll = reply(function* (toll: Toll, accepted: boolean): Flow {
   if (accepted) return yield* payToll(toll)
   const { g, site, cost, clicks } = toll
   const charges = runChargeSources(toll)
   g.logSelection('runner', runRefused(false, site, cost, clicks, g.attribution(undefined, charges)), charges)
+  if (toll.source) def(toll.source).refusedRun?.(g, toll.source)
 })
 
 const offerToll = ask({ choose: 'pay-run-toll' }, (toll: Toll) => {

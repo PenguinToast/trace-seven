@@ -117,10 +117,15 @@ test('Grappling Hook breaks only one of two subs and trashes Q-Coherence Chip wh
   const hook = add(g, 'grappling_hook'), virus = add(g, 'medium')
   exercise(g.play(add(g, 'mass_install')), d => pick(d, hook, virus))
   assert.equal(hook.zone, 'installed')
+  let rows: NonNullable<typeof g.run>['subs'] = []
   exercise(g.makeRun('hq'), d => {
-    if (d.phase === 'encounter-ice' && d.options.some(o => o.card === hook.uid)) return pick(d, hook)
+    if (!rows.length && d.phase === 'encounter-ice' && d.options.some(o => o.card === hook.uid)) {
+      rows = [...g.run!.subs]
+      return pick(d, hook)
+    }
     return pass(d)
   })
+  assert.equal(rows.filter(row => row.broken).length, 1)
   assert.equal(hook.zone, 'discard')
   assert.equal(chip.zone, 'discard')
   assert.equal(virus.zone, 'installed')

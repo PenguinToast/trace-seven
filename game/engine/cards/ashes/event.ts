@@ -107,7 +107,7 @@ export const eventCards: Record<string, Definition> = {
   },
   rejig: {
     interrupted: (_, child) => child.choice !== 'free-memory',
-    playRestriction: g => g.rig.some(hwProg) ? undefined : msg('Requires an installed program or piece of hardware.'),
+    payExtraRestriction: g => g.rig.some(hwProg) ? undefined : msg('Requires an installed program or piece of hardware.'),
     payExtra: function* (g, p) {
       return yield* rejigReturnCardTarget({ g, p })
     },
@@ -122,7 +122,7 @@ export const eventCards: Record<string, Definition> = {
       const drawn = Math.min(def(q).gripTrashDraw ?? 0, g.runner.deck.length, g.runnerDrawLimit())
       return g.runner.hand.length - 1 + drawn >= 3 + Number(p.zone === 'hand')
     },
-    playRestriction: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand') || trashDiscount(g, p)
+    payExtraRestriction: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand') || trashDiscount(g, p)
       ? undefined : msg('Requires 3 other cards in your grip.'),
     payExtra: function* (g, p) {
       yield* moshingTrash({ g, p })
@@ -247,7 +247,7 @@ const alwaysHaveABackupPlanRule = cardRule('always_have_a_backup_plan', function
     allows: child => child.running })
 
 const rejigInstall = defineInstall('rejig', R, ({ g, p }: CardContext) => ({
-  cards: g.runner.hand.filter(hwProg), discount: p.marks.discount, optional: false,
+  cards: g.runner.hand.filter(hwProg), discount: p.marks.discount ?? 0, optional: false,
 }))
 
 const moshingTrash = trashFromHand('moshing', () => ({ count: 3, hint: msg('Then gain 3₡ and draw 3 cards.') }))

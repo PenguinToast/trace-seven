@@ -1,3 +1,4 @@
+import { tagCount } from '../../requirements.ts'
 import { isTagged } from '../../requirements.ts'
 import { terminalCorp } from './terminalCorp.ts'
 import { redCorp } from './redCorp.ts'
@@ -19,9 +20,10 @@ import { ask, cardRule } from '../../effects.ts'
 import { cardAlias, cardName, labeled, msg, serverName, opaque } from '../../messages.ts'
 import { accessOrigin, printed } from '../../pieces.ts'
 import { ability, adv, atStart, paidTrap } from '../shared/assets.ts'
+import { searchToHQ } from '../shared/deck.ts'
 import { advanceRoot, encounterRez, endRunWindow, threatened } from '../shared/corpTiming.ts'
 import { advanceable, amounts, C, defineRDOrder, ice, link, needLastSteal, needLastSuccess, needTag, R, resolveTrace } from '../shared/events.ts'
-import { advance, all, count, forfeit, free, iceAt, paid } from '../shared/extras.ts'
+import { advance, agendaTarget, all, count, forfeit, free, iceAt, paid } from '../shared/extras.ts'
 import { campaignText, gain, ice as defenses, load, opMoney, take, takeByClick } from '../shared/gateway.ts'
 import { end, tag, swapIce } from '../shared/ice.ts'
 import { pickGroup, selectCards, shuffleIntoRD } from '../shared/selection.ts'
@@ -224,7 +226,7 @@ const core: Record<string, Definition> = {
   nbn_making_news: { recurring: 2, creditFor: (_g, _p, purpose) => purpose === 'trace' },
   astroscript_pilot_program: {
     score: count(1), smartStop: advanceRoot, abilities: paid({ effect: msg('Place 1 advancement counter') }, msg('Advance'),
-      (g, p) => advance(1, true)(g, p), g => all(g).some(advanceable) ? undefined : msg('No eligible cards')),
+      (g, p) => advance(1, true)(g, p), agendaTarget(g => all(g).some(advanceable), msg('No eligible cards'))),
   },
   breaking_news: {
     score: function* (g, p) { p.marks.scoredTurn = g.serial; return yield* g.tag(2, false, p) },
@@ -234,7 +236,7 @@ const core: Record<string, Definition> = {
   anonymous_tip: { ai: { refill: { draw: 3 } }, play: g => g.draw(C, 3) },
   closed_accounts: { playRestriction: needTag, play: function* (g, p) { g.gain(R, -g.runner.credits, p) } },
   psychographics: {
-    variableCost: (g, p, mod) => ({ max: Math.min(g.runner.tags, g.money(C, 'play', p) - mod), prompt: msg('Pay for how many advancements?') }),
+    variableCost: (g, p, mod) => ({ max: Math.min(tagCount(g), g.money(C, 'play', p) - mod), prompt: msg('Pay for how many advancements?') }),
     play: (g, p) => advance(p.marks.x, true)(g, p),
   },
   sea_source: {
@@ -289,8 +291,7 @@ const traceUpgrade = (print: string, base: number, result: TraceRule): Definitio
 const atlas = ask({ card: 'project_atlas', choose: 'search' },
   ({ g, p }: CardContext) => g.pick(C, msg('Search for a card to reveal'), g.corp.deck, false, p, { verb: 'To HQ' }),
   function* ({ g }, t): Flow {
-    if (t) { g.revealCards(C, [t]); g.move(t, 'hand') }
-    g.shuffle(C)
+    searchToHQ(g, t ? [t] : [], true)
   })
 
 const moveCount = ask({ card: 'trick_of_light', choose: 'counters' },
@@ -392,7 +393,7 @@ const genesis: Record<string, Definition> = {
       resolveTrace({ print: 'restructured_datapool' }, 2)),
   },
   project_atlas: { score: overadvance(1), abilities: paid({ effect: msg('Search for a card to reveal') }, msg('Search R&D?'),
-    (g, p) => atlas({ g, p }), g => g.corp.deck.length ? undefined : msg('No eligible cards')) },
+    (g, p) => atlas({ g, p }), agendaTarget(g => g.corp.deck.length > 0, msg('No eligible cards'))) },
   encryption_protocol: { mod: { trashCost: (_g, _p, t) => +(t?.zone === 'installed') } },
   jinteki_replicating_perfection: {
     runRestriction: (g, _p, server) => ['hq', 'rd', 'archives'].some(id => id === server || g.flags['ran:' + id])
@@ -430,7 +431,7 @@ const genesis: Record<string, Definition> = {
   freelancer: { playRestriction: needTag, play: (g, p) => freelancer({ g, p }) },
   project_vitruvius: {
     score: overadvance(1), abilities: paid({ effect: msg('Return an Archives card to HQ') }, msg('Add a card to HQ'),
-      (g, p) => recoverVitruvius(g, p), g => g.corp.discard.length ? undefined : msg('No eligible cards')),
+      (g, p) => recoverVitruvius(g, p), agendaTarget(g => g.corp.discard.length > 0, msg('No eligible cards'))),
   },
   edge_of_world: {
     when: { access: (_g, p) => p.zone === 'installed' }, access: paidTrap('edge_of_world', 3),

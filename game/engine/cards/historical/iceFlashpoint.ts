@@ -1,4 +1,4 @@
-import { isTagged } from '../../requirements.ts'
+import { isTagged, tagCount } from '../../requirements.ts'
 import { breakTargetReason, needStrength } from '../../breakRequirements.ts'
 import { activated } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
@@ -103,8 +103,8 @@ export const iceFlashpoint: Record<string, Definition> = {
   bulwark: { rez: g => g.badPublicity(1), encounter: when(aiInstalled, gain(2)), subs: [risk({ trash: true }, (g, p) => bulwark({ g, p })), gainThen(2, end), gainThen(2, end)] },
   ip_block: { encounter: when(aiInstalled, tag()), ...traced('ip_block', { base: 3, success: tag(), consequenceMessage: msg('Give the Runner 1 tag.') }, tagged) },
   thoth: {
-    encounter: tag(), ...traced('thoth', { base: 4, success: (g, p) => g.damage(g.runner.tags, 'net', p), consequenceMessage: msg('Deal {0} net damage', 'X') },
-      { base: 4, success: function*(g) { g.gain('runner', -Math.min(g.runner.credits, g.runner.tags)) }, consequenceMessage: L.text('Runner loses {credits}', { credits: msg('{0}₡', 'X') }) })
+    encounter: tag(), ...traced('thoth', { base: 4, success: (g, p) => g.damage(tagCount(g), 'net', p), consequenceMessage: msg('Deal {0} net damage', 'X') },
+      { base: 4, success: function*(g) { g.gain('runner', -Math.min(g.runner.credits, tagCount(g))) }, consequenceMessage: L.text('Runner loses {credits}', { credits: msg('{0}₡', 'X') }) })
   },
   mausolus: {
     advanceable: true, subs: [function*(g, p) { g.gain('corp', advanced(g, p) ? 3 : 1) },

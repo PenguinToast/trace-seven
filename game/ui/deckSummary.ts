@@ -1,4 +1,4 @@
-import { printedInfluence, freeProgramCopy, cards, type Card, type Deck } from '../catalog.ts'
+import { printedInfluence, outOfFaction, freeProgramCopy, cards, type Card, type Deck } from '../catalog.ts'
 
 export function deckSummary(deck: Deck, t: (key: string) => string = key => key): string {
   const plan = deck.plan?.trim()
@@ -10,7 +10,7 @@ export function deckSummary(deck: Deck, t: (key: string) => string = key => key)
     .map(([id, n]) => {
       const card = cards[id]
       const influence = printedInfluence(card, deck.cards)
-      const spent = identity?.limit != null && card.faction !== identity.faction ? (n - +freeProgramCopy(identity.id, card)) * influence : 0
+      const spent = identity?.limit != null && outOfFaction(identity, card) ? (n - +freeProgramCopy(identity.id, card)) * influence : 0
       return { card, n, influence, spent }
     })
   if (!entries.length) return t('This deck has no cards yet.')

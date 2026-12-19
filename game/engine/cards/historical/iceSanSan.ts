@@ -86,7 +86,7 @@ const monitor = ask({ card: 'clairvoyant_monitor', choose: 'advance-target' },
     g.endRun()
   })
 const forfeit = ask({ card: 'enforcer_1_0', choose: 'forfeit-agenda' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Forfeit an agenda'), g.corp.scored, false, p, { purpose: 'forfeit', verb: 'Forfeit' }),
+  ({ g, p }: CardContext) => g.pick('corp', msg('Forfeit an agenda'), g.corp.scored.filter(t => !t.marks.noForfeit), false, p, { purpose: 'forfeit', verb: 'Forfeit' }),
   function*(_data, card): Flow<{ kind: 'forfeit'; card: Piece }> { return publishRez({ kind: 'forfeit', card: card! }) })
 const consoleTarget = ask({ card: 'enforcer_1_0', choose: 'installed-console' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Trash 1 installed piece of hardware'), eligible(g, 'hardware').filter(q => g.subtype(q, 'console')), false, p, { purpose: 'trash' }),
@@ -129,7 +129,7 @@ export const iceSanSan: Record<string, Definition> = {
   quicksand: { encounter: function*(g, p) { addCounters(g, p, 'power') }, strength: (_g, p) => p.counters.power || 0, subs: [end] },
   enforcer_1_0: {
     iceBreakCost: -1,
-    rezRestriction: (g, _p, d) => d === Infinity || g.corp.scored.length ? undefined : msg('Forfeit an agenda'),
+    rezRestriction: (g, _p, d) => d === Infinity || g.corp.scored.some(t => !t.marks.noForfeit) ? undefined : msg('Forfeit an agenda'),
     additionalRezCost: (g, p) => forfeit({ g, p }),
     subs: [trashProgram, core(), risk({ trash: true }, (g, p) => consoleTarget({ g, p })), risk({ trash: true }, g => g.trashMany(eligible(g, 'resource').filter(q => g.subtype(q, 'virtual')), 'corp'))]
   },
@@ -168,7 +168,7 @@ export const breakersSanSan: Record<string, Definition> = {
     ...breaker('all', 0, 0, 0, 0), abilities: alternatives(
       customBreak('all', 1, g => needCards(g.runner.hand, msg('Grip')), grip, (g, p) => faustDiscard({ g, p, boost: false })),
       activated({ kind: 'pump', publicTerms: pump, need: g => needCards(g.runner.hand, msg('Grip')) },
-        (g, p, _s, phase) => [{ kind: 'ability', ...termsOffer(pump(g, p, phase)), dynamic: 'pump', exec: () => faustDiscard({ g, p, boost: true }) }]))
+        (g, p, _s, phase) => phase !== 'encounter-ice' && phase !== 'outside-pump' ? [] : [{ kind: 'ability', ...termsOffer(pump(g, p, phase)), dynamic: 'pump', exec: () => faustDiscard({ g, p, boost: true }) }]))
   },
   chameleon: {
     install: (g, p) => chooseIce({ g, p }), choice: (_g, p) => ({ effect: msg('Choose ice subtypes'), value: msg(types[p.marks.iceType || 0]) }),

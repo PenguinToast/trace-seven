@@ -72,7 +72,7 @@ import {
   clearIntent, deferredChoices, intentView, interruptIntent, openMovement, queueEarlyAnswer, queueMovement, withEarlyQuestion,
   type EarlyQuestion,
 } from './earlyChoice.ts'
-import { earlyQuestion, observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
+import { earlyQuestion, observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, staticCondition, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, planProgramInstall, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
@@ -83,7 +83,7 @@ import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
-import { accessOrigin, attachInstalled, prevented, def, printed, sub, action, modifierSources, trashDiscount } from './pieces.ts'
+import { immuneToTrash, accessOrigin, attachInstalled, prevented, def, printed, programLocked, sub, action, modifierSources, trashDiscount } from './pieces.ts'
 import { iceSubs, refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
 import {
@@ -94,7 +94,7 @@ import {
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './damageThreats.ts'
 import { capturePuzzleChoices } from './puzzleChoices.ts'
-import { queuedChoice, namedDesign, offerKey, pricedChoice, priorityOptions, publicMode, semanticIds, wireTerms } from './choices.ts'
+import { distinguishCombinedModes, queuedChoice, namedDesign, offerKey, pricedChoice, priorityOptions, publicMode, semanticIds, wireTerms } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 
 // Credentials are supplied only to the live engine and cannot be captured
@@ -664,6 +664,9 @@ export class Match implements Game {
         if (p.server === this.run.server) def(p).onRunClickLoss?.(this, p)
       }
     }
+    // Paying a click during a turn-start run also rules out priority cards (CR 1.11.4).
+    if (side === this.active && this.flags.actionPhase === 0 && receipt === 'included' && amount < 0)
+      this.flags.spentBeforeActions = 1
     if (side === 'runner' && this.active === side && receipt === 'included' && amount < 0 &&
         !this.flags.firstClickSpent && this.deckIncludes('corp', d => !!d.onFirstRunnerSpend)) {
       this.flags.firstClickSpent = 1
@@ -759,6 +762,15 @@ export class Match implements Game {
     return this.accessing?.piece === p && this.accessing.access.from !== accessOrigin(p)
   }
   accessDamage() { return !!this.incoming?.id && this.incoming.id === this.accessing?.piece.id }
+  // Paying a trash cost need not trash the accessed card (Salsette Slums).
+  // Credits restricted to actually trashing cards do not use this test.
+  paysTrashCost(purpose: string, target?: Piece, type?: string) {
+    if (purpose === 'ability' && target && def(target).paysAccessTrashCost && this.accessing) {
+      target = this.accessing.piece
+      purpose = 'trash'
+    }
+    return purpose === 'trash' && (!type || target?.card.type === type)
+  }
   blankRoot(p: Piece) {
     if (p.card.unique && (p.card.type === 'asset' || p.card.type === 'upgrade') && !sub(p, 'region') &&
         this.runner.other.some(t => t.marks.resolving && def(t).blanksUniqueRoot)) return true
@@ -1368,15 +1380,20 @@ export class Match implements Game {
   *trash(p: Piece, faceup = false, receipt?: TrashReceipt): Flow {
     return yield* this.trashBatch([p], undefined, faceup ? 'faceup' : undefined, receipt)
   }
-  *trashMany(cards: Piece[], actor?: TrashActor, mode?: 'cost' | 'faceup' | 'sabotage' | 'replace'): Flow {
+  *trashMany(cards: Piece[], actor?: TrashActor, mode?: 'cost' | 'faceup' | 'sabotage' | 'replace' | 'unpreventable'): Flow {
     return yield* this.trashBatch(cards, actor, mode)
   }
   private *trashBatch(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active,
-    mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef): Flow {
+    mode?: TrashMode | 'unpreventable', receipt?: TrashReceipt, damage?: EventRef): Flow {
     if (!cards.length) return
     // Attribution belongs to this instruction only. A prohibited trash
     // must leave the target untouched for later instructions.
     const direct = new Map(cards.map(p => [p, typeof actor === 'function' ? actor(p) : actor]))
+    if (mode === 'unpreventable') {
+      // Prohibitions and destination replacements still apply.
+      for (const [t, who] of direct) if (who === 'corp' && this.mod('corpCannotTrash', t)) direct.delete(t)
+      return yield* this.applyTrash(direct, undefined, receipt)
+    }
     if (mode !== 'damage' && mode !== 'cost' && mode !== 'replace' &&
         cards.some(p => p.owner === 'runner' && p.zone === 'installed'))
       return yield* this.offerRigProtection(direct, mode, receipt)
@@ -1448,7 +1465,7 @@ export class Match implements Game {
   private *applyTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef): Flow {
     if (!direct.size) return
     for (const [p, who] of direct) {
-      if (who !== 'game' && p.rezzed && def(p).immuneToTrash) {
+      if (who !== 'game' && immuneToTrash(p)) {
         direct.delete(p)
         continue
       }
@@ -1689,7 +1706,9 @@ export class Match implements Game {
   // CR 9.2.9. Pending conditional interrupts may resolve once. Paid
   // interrupts remain available if priority returns after the other side acts.
   private canPreventDamage(p: Piece) {
-    return def(p).on?.beforeDamage && def(p).when?.beforeDamage?.(this, p) !== false
+    const d = def(p)
+    return d.on?.beforeDamage && !(d.paidPrevention && programLocked(this, p)) &&
+      d.when?.beforeDamage?.(this, p) !== false
   }
   private *preventDamage(type: DamageType, corpMeat: boolean): Flow {
     if (this.runner.identity.marks.preventDamage) {
@@ -2164,8 +2183,9 @@ export class Match implements Game {
   *score(p: Piece): Flow {
     if (this.canScore(p)) return yield* this.agenda(p, 'corp')
   }
-  playCost(p: Piece): number {
-    return Math.max(0, (p.card.cost ?? 0) + playAdjustment(this, p))
+  playCost(p: Piece, waiveAdditional?: true): number {
+    const minimum = waiveAdditional ? 0 : this.mod('additionalPlayCost', p)
+    return Math.max(minimum, (p.card.cost ?? 0) + playAdjustment(this, p, undefined, waiveAdditional))
   }
   canPlay(p: Piece) {
     return !this.heapLocked(p) && isEventOrOperation(p) && !playReason(this, p)
@@ -2198,22 +2218,24 @@ export class Match implements Game {
       return yield* this.payOperation(data, quotePrice(0, []), 0)
     if (fixedCost !== undefined && !d.variableCost)
       return yield* this.payOperation(data, quotePrice(fixedCost, []))
-    const { adjustment, parts } = collectPrice(this, p, observe => playAdjustment(this, p, observe))
+    const minimum = waiveAdditional ? 0 : this.mod('additionalPlayCost', p)
+    const { adjustment, parts } = collectPrice(this, p, observe => playAdjustment(this, p, observe, waiveAdditional))
     if (d.variableCost) {
-      if (d.variableCost(this, p, adjustment).max <= 0) return yield* this.payOperation(data, quotePrice(0, parts), 0)
+      if (d.variableCost(this, p, adjustment, waiveAdditional).max <= 0) return yield* this.payOperation(data, quotePrice(0, parts, minimum), 0)
       return yield* Match.chooseVariableCost({ ...data, adjustment, parts })
     }
-    return yield* this.payOperation(data, quotePrice(p.card.cost ?? 0, parts))
+    return yield* this.payOperation(data, quotePrice(p.card.cost ?? 0, parts, minimum))
   }
   private static readonly variableAmount = reply(
     ({ adjustment, parts, ...data }: VariableCost, x: number) => {
       // Older pending choices can have only the committed adjustment.
-      const quote = parts ? quotePrice(x, parts) : quotePrice(Math.max(0, x + adjustment), [])
+      const minimum = data.waiveAdditional ? 0 : data.g.mod('additionalPlayCost', data.p)
+      const quote = parts ? quotePrice(x, parts, minimum) : quotePrice(Math.max(0, x + adjustment), [])
       return data.g.payOperation(data, quote, x)
     })
   private static readonly chooseVariableCost = ask({ choose: 'variable-cost' },
-    ({ g, p, adjustment }: VariableCost) => {
-      const { max, prompt, purpose } = def(p).variableCost!(g, p, adjustment)
+    ({ g, p, adjustment, waiveAdditional }: VariableCost) => {
+      const { max, prompt, purpose } = def(p).variableCost!(g, p, adjustment, waiveAdditional)
       return g.choose(p.owner, prompt, amounts(max), undefined, purpose)
     }, Match.variableAmount)
   private *payOperation(data: Operation & { origin: string }, price: Price, x?: number): Flow {
@@ -2544,7 +2566,7 @@ export class Match implements Game {
     if (this.run?.ended || this.run?.flags.redirectEncounter) return this.closeWindow(state)
     if (this.payments.pending)
       return yield* Match.priorityResolution.resolve({ state, run: this.run, interrupt: 'payment' }, this.payments.settle(this))
-    if (this.rig.some(p => p.host && def(p).when?.weakHost?.(this, p)))
+    if (this.rig.some(p => p.faceup && (p.host && def(p).when?.weakHost?.(this, p) || staticCondition(this, p))))
       return yield* Match.priorityResolution.resolve({ ...state, interrupt: 'weakHost' }, this.emit('weakHost'))
     return yield* this.offerPriority(state, this.run)
   }
@@ -2919,7 +2941,10 @@ export class Match implements Game {
       this.flags.lastResources = prev['install:resource'] || 0
       this.flags.lastStolenPoints = prev.stolenPoints || 0
     }
-    if (side === 'corp' && prev.runs && this.deckIncludes('corp', d => !!d.remembersRuns)) this.flags.lastRuns = prev.runs
+    if (side === 'corp' && prev.runs && this.deckIncludes('corp', d => !!d.remembersRuns)) {
+      this.flags.lastRuns = prev.runs
+      if (prev.neutralRuns) this.flags.lastNeutralRuns = prev.neutralRuns
+    }
     if (side === 'runner') for (const key of Object.keys(prev))
       if (key.startsWith('blockSubtype:')) this.flags[key] = prev[key]
     for (const site of this.servers) this.flags['lastSuccess:' + site.id] = prev['success:' + site.id] || 0
@@ -3020,6 +3045,7 @@ export class Match implements Game {
     }
     const cardWindow = paidActionWindow ? { ...priority, phase: 'action' } : clickWindow
     const decision: Decision = { side, phase: 'action', options, cardWindow, window: explicit ? undefined : 'response' }
+    if (paidActionWindow && this.cardPoolVersion < 5) distinguishCombinedModes(decision)
     // Both passes are already authorized here. An answer can finish the
     // action phase in the same step, before discards are calculated.
     if (this.turnWindowOptions && paidActionWindow && this[side].clicks === 0) {

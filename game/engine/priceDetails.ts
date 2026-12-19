@@ -18,13 +18,13 @@ export type MenuPrice = { cost: number; added: number; parts?: ModifierPart[] }
 
 // Use the receipt's applied adjustments whenever an external charge
 // needs explaining. Discounts alone leave the control uncluttered.
-export function menuPrice(g: Game, target: Piece, base: number, evaluate: (observe: ModifierObserver) => number, discount = 0): MenuPrice {
+export function menuPrice(g: Game, target: Piece, base: number, evaluate: (observe: ModifierObserver) => number, discount = 0, minimum = 0): MenuPrice {
   if (discount === Infinity) return { cost: 0, added: 0 }
   const { adjustment, parts, intrinsic } = collectPrice(g, target, evaluate)
   if (!parts.some(p => p.source !== intrinsic && p.amount > 0) && discount >= 0)
-    return { cost: Math.max(0, base + adjustment - discount), added: 0 }
+    return { cost: Math.max(minimum, base + adjustment - discount), added: 0 }
   if (discount) parts.push(grantedAdjustment(undefined, -discount))
-  const price = quotePrice(base, parts)
+  const price = quotePrice(base, parts, minimum)
   let added = 0
   for (const part of price.parts)
     if (part.source !== intrinsic && part.amount > 0) added += part.amount
@@ -85,7 +85,9 @@ export function collectPrice(g: Game, disclosed: Piece | undefined, evaluate: (o
 
 // Apply increases before reductions. Combine private contributions before
 // clipping so neither their count nor their order leaks through the receipt.
-export function quotePrice(base: number, parts: PricePart[]): Price {
+// Additional credit costs remain payable even if discounts exceed the
+// ordinary cost (CR 1.16.4–5). They are included among the positive parts.
+export function quotePrice(base: number, parts: PricePart[], minimum = 0): Price {
   if (!parts.length) return { base, paid: base, parts }
   const publicParts: PricePart[] = []
   let hidden = 0
@@ -97,7 +99,7 @@ export function quotePrice(base: number, parts: PricePart[]): Price {
   let paid = base + publicParts.reduce((sum, p) => sum + Math.max(0, p.amount), 0)
   const applied: PricePart[] = []
   for (const part of publicParts) {
-    const amount = Math.max(-paid, part.amount)
+    const amount = Math.max(minimum - paid, part.amount)
     if (amount < 0) paid += amount
     if (amount) applied.push(amount === part.amount ? part : { ...part, amount })
   }

@@ -1,3 +1,4 @@
+import { setDerezzed } from '../../pieces.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
@@ -126,7 +127,7 @@ const kompromatDerez = ask({ card: 'kompromat', choose: 'derez-ice-or-take-bad-p
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      q.rezzed = false
+      setDerezzed(g, q, 'corp')
       g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q) }), L.card(p)))
       yield* g.emit('derez', q)
     } else yield* g.badPublicity(1)

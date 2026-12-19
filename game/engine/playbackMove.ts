@@ -5,7 +5,7 @@ import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.t
 import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
 import { orderedFundingPlan } from './fundingPlan.ts'
-import { choiceAsMessage, declineRestMessage, iceKinds, isDeclineRestMode, pumpCounters, stealthChanges } from './gameplayMessages.ts'
+import { choiceAsMessage, declineRestMessage, iceKinds2026, isDeclineRestMode, pumpCounters, stealthChanges, subtypeName } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, recordedMessage, serverSlot, validMessageData, type Message } from './messages.ts'
 import { isPreferenceKey, parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
 import { serverZones } from './state.ts'
@@ -84,7 +84,7 @@ const facts = {
   trash: { ...cardAction, source }, steal: cardAction, leave: { actor, card: ref },
   install: { ...cardAction, server: optional(server), removed: optional(targets) },
   ability: { actor, source, target: optional(ref), mode: optional(mode), index: optional(count), ...cost },
-  subtypes: { actor, source, types: list(oneOf(...iceKinds)) },
+  subtypes: { actor, source, types: list(oneOf(...iceKinds2026)) },
   'stealth-pump': { actor, source, change: strength },
   'counter-pump': { actor, source, counter: oneOf(...pumpCounters) },
   break: { actor, breaker: source, ice: ref, subroutines: list(count), counterBoost: optional(counterCost), breakCounter: optional(counterCost), ...cost },
@@ -448,7 +448,7 @@ export function moveMessage(move: PlaybackMove): Message {
       move.removed && msg('Trash {0}', joinMessages(move.removed.map(name), ', ')), price, clicks)
     case 'ability': return parts(from, verb(move) ?? msg('Ability'),
       move.index === undefined ? undefined : msg('#{0}', move.index + 1), move.target && name(move.target), price, clicks)
-    case 'subtypes': return parts(from, joinMessages(move.types.map(type => msg(type)), ' + '))
+    case 'subtypes': return parts(from, joinMessages(move.types.map(subtypeName), ' + '))
     case 'stealth-pump': return parts(from, choiceAsMessage({ kind: 'stealth', change: move.change }))
     case 'counter-pump': return parts(from, choiceAsMessage({ kind: 'counterPump', type: move.counter }))
     case 'break': {

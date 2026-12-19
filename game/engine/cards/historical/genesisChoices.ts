@@ -1,5 +1,5 @@
 import { stackSearch } from '../shared/stackSearch.ts'
-import { type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { abilityMode, historicalModes, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { needHosted } from '../../activated.ts'
 import { needPayment } from '../../requirements.ts'
@@ -9,7 +9,7 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { R, hwProg } from '../shared/events.ts'
 import { expose } from '../shared/expose.ts'
 import { click, ice } from '../shared/gateway.ts'
-import { both, paid, pay } from '../shared/rig.ts'
+import { paid, pay } from '../shared/rig.ts'
 import { selectCards } from '../shared/selection.ts'
 
 type Target = CardContext & { t: Piece }
@@ -156,11 +156,11 @@ export const genesisChoices: Record<string, Definition> = {
     hosts: { side: R, installed: false, accepts: c => c.type === 'program' || c.type === 'hardware' },
     when: { turnStart: (g, p) => g.active === R && !!g.hosted(p).length },
     on: { turnStart: (g, p) => advanceWorkshop({ g, p }) },
-    abilities: both(
-      click(msg('Host'), undefined, (g, p) => hostWorkshop({ g, p })),
-      paid({ effect: msg('Spend {0} power counter', 1), cost: msg('{0}₡', 1) },
+    abilities: historicalModes(
+      abilityMode('host', click(msg('Host'), undefined, (g, p) => hostWorkshop({ g, p }))),
+      abilityMode('remove-power', paid({ effect: msg('Spend {0} power counter', 1), cost: msg('{0}₡', 1) },
         (g, p) => workshop.resolve({ g, p }, pay(g, p, 1)),
-        (g, p) => needHosted(g, p) ?? needPayment(g, R, 1, 'ability', p)),
+        (g, p) => needHosted(g, p) ?? needPayment(g, R, 1, 'ability', p))),
     ),
   },
   surge: { tracksVirus: true, playRestriction: g => surgeTargets(g).length ? undefined : msg('No eligible program'),

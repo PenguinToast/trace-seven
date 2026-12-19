@@ -211,11 +211,17 @@ test('NRDB 557 · Quetzal and D4v1d break a strong wall; Scrubbed reduces streng
   activate(g, wall)
   const normal = g.strength(wall)
   exercise(g.play(add(g, 'scrubbed')), pass)
+  let usedQuetzal = false
   for (const strength of [normal - 2, normal]) {
     exercise(g.makeRun('hq'), d => {
       if (d.phase === 'encounter-ice') {
         assert.equal(g.strength(wall), strength)
-        if (d.options.some(o => o.card === id.uid || o.card === david.uid)) return pick(d, id, david)
+        if (d.options.some(o => o.card === id.uid)) {
+          assert.equal(usedQuetzal, false, 'Quetzal is available only once per turn')
+          usedQuetzal = true
+          return pick(d, id)
+        }
+        if (d.options.some(o => o.card === david.uid)) return pick(d, david)
       }
       return pass(d)
     })

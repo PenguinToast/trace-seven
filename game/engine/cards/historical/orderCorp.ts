@@ -1,7 +1,8 @@
-import { combineAbilities, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { abilityMode, combineAbilities, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { canAdvance } from '../../pieces.ts'
+import { tagCount } from '../../requirements.ts'
 import { purge } from '../../purge.ts'
 import { ability, adv, atStart, cashOut, ice } from '../shared/assets.ts'
 import { threatened } from '../shared/corpTiming.ts'
@@ -70,8 +71,8 @@ export const orderCorp: Record<string, Definition> = {
   constellation_protocol: atStart((g, p) => fromIce({ g, p })),
   mark_yale: {
     agendaCounterIncome: 1,
-    abilities: combineAbilities(cashOut(0, () => 2)!, ability({ cost: msg('Spend 1 agenda counter'), effect: msg('Gain {0}₡', 2) },
-      msg('Gain {0}₡', 2), 0, (g, p) => yale({ g, p }), g => counters(g).length ? undefined : msg('No agenda counters'))),
+    abilities: combineAbilities(cashOut(0, () => 2)!, abilityMode('spend-counter', ability({ cost: msg('Spend 1 agenda counter'), effect: msg('Gain {0}₡', 2) },
+      msg('Gain {0}₡', 2), 0, (g, p) => yale({ g, p }), g => counters(g).length ? undefined : msg('No agenda counters')))),
   },
   space_camp: { revealFromRD: true, access: (g, p) => space({ g, p }) },
   the_board: {
@@ -84,7 +85,7 @@ export const orderCorp: Record<string, Definition> = {
     on: { install: (g, p) => clean({ g, p }) },
   },
   patch: { ...hosted('patch'), mod: { strength: (_g, p, t) => p.host === t ? 2 : 0 } },
-  traffic_accident: { playRestriction: g => g.runner.tags + g.mod('additionalTags') >= 2 ? undefined : msg('Requires 2 tags.'),
+  traffic_accident: { playRestriction: g => tagCount(g) >= 2 ? undefined : msg('Requires 2 tags.'),
     play: (g, p) => g.damage(2, 'meat', p) },
   the_twins: {
     smartRez: threatened, when: { passIce: (_g, p, t) => !!t?.rezzed && t.server === p.server },

@@ -7,7 +7,7 @@ import { programInstallTotals } from '../programInstall.ts'
 import { programMemory } from './memory.ts'
 import { iceHost, affordableInstall, affordableHosts, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
 import { noteInstall } from './turnHistory.ts'
-import { def, installsFaceup, trashDiscount } from './pieces.ts'
+import { immuneToTrash, def, installsFaceup, trashDiscount } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { grantedAdjustment, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 import { bag } from './state.ts'
@@ -125,7 +125,7 @@ const chooseSite = ask({ choose: 'install-destination' }, (data: CorpInstall) =>
 function* chooseReplacements(data: Replacements): Flow {
   const { p, site, replacing } = data
   const row = p.card.type === 'ice' ? site.ice : site.root
-  if (row.every(t => replacing.includes(t) || t.rezzed && def(t).immuneToTrash)) return yield* replaceCards(data)
+  if (row.every(t => replacing.includes(t) || immuneToTrash(t))) return yield* replaceCards(data)
   return yield* askReplacement(data)
 }
 
@@ -143,7 +143,7 @@ const askReplacement = ask({ choose: 'install-replacement' }, (data: Replacement
   return g.pick(
     'corp',
     required ? msg('Trash ice to afford this install') : msg('Trash an existing card before installing?'),
-    row.filter(t => !replacing.includes(t) && !(t.rezzed && def(t).immuneToTrash)),
+    row.filter(t => !replacing.includes(t) && !immuneToTrash(t)),
     !required,
     p,
     { purpose: 'replace' },

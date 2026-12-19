@@ -2,7 +2,7 @@ import { blockedBreaks } from '../../breakers.ts'
 import { activated } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
 import {
-  duringRun,
+  duringRun, grantAbility,
   type CardContext,
   type Definition,
   type Effect,
@@ -21,7 +21,7 @@ import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { def } from '../../pieces.ts'
-import { needPayment } from '../../requirements.ts'
+import { needPayment, isTagged, preventsDamageCost } from '../../requirements.ts'
 import { canRez, rezFee } from '../../rez.ts'
 import { amounts } from '../shared/events.ts'
 import { arrow, breaker, customBreak, defenses, end, gain, gainThen, loss, net, swapIce, when } from '../shared/ice.ts'
@@ -146,7 +146,7 @@ const swapOffer: Effect = (g, p) => swap({ g, p })
 const tagged = (s: Effect) =>
   arrow(
     risk({ ...s.subEffect, tag: true }, function* (g, p) {
-      if (g.runner.tags) yield* s(g, p)
+      if (isTagged(g)) yield* s(g, p)
       else yield* g.tag(1, false, p)
     }),
     child => child.tag || child.damage,
@@ -311,7 +311,7 @@ export const iceReverie: Record<string, Definition> = {
     subs: [
       arrow(
         risk({ end: 'conditional', damage: 2 }, function* (g, p) {
-          if (g.mod('preventNetDamageCost') || g.runner.hand.length < 2) g.endRun()
+          if (preventsDamageCost(g, 'net') || g.runner.hand.length < 2) g.endRun()
           else yield* damage({ g, p })
         }),
         child => child.choice === 'damage-or-end' || child.damage,
@@ -390,14 +390,15 @@ const copiedAbilities: OfferAbility = (g, p, side, phase) => {
     if (q === p || !q.faceup || !g.subtype(q, 'icebreaker')) continue
     const d = def(q)
     // The host, not the hosted program, pays, matches strength and breaks.
-    const options = d.abilities?.(g, p, side, phase) ?? []
+    const options = (d.abilities?.(g, p, side, phase) ?? []).map(o => grantAbility(g, q, o))
     for (const attachment of g.hosted(q))
-      options.push(...(def(attachment).grantHost?.(g, p, side, phase) ?? []))
+      for (const o of def(attachment).grantHost?.(g, p, side, phase) ?? [])
+        options.push(grantAbility(g, attachment, o))
     const b = d.breaker
     if (b) {
       const boost = printedPump(g, p, b, phase, b.pumpRun ? msg('this run') : undefined)
       if (boost && !boost.reason)
-        options.push({
+        options.push(grantAbility(g, q, {
           kind: 'ability',
           ...termsOffer(boost.terms),
           creditCost: boost.price,
@@ -406,7 +407,7 @@ const copiedAbilities: OfferAbility = (g, p, side, phase) => {
               { g, p, amount: boost.amount, retained: !!b.pumpRun },
               g.fund('runner', boost.price, { purpose: 'ability', target: p }),
             ),
-        })
+        }, 'pump'))
       const use = printedBreak(g, p, b, phase)
       if (use && !use.reason) {
         const price = use.price! - g.mod('breakFee', p) - (g.run?.flags.breakTax ?? 0)
@@ -417,7 +418,7 @@ const copiedAbilities: OfferAbility = (g, p, side, phase) => {
             () => undefined,
             price,
             () => g.fund('runner', price, { purpose: 'ability', target: p }),
-          )(g, p, side, phase),
+          )(g, p, side, phase).map(o => grantAbility(g, q, o, 'interface')),
         )
       }
     }

@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { abilityOffer, describe, gainCredits, preventDamage } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -88,9 +89,9 @@ export const operationCards: Record<string, Definition> = {
   },
   ip_enforcement: {
     ai: { tagTarget: 'stolenAgenda' },
-    variableCost: (g, p, mod) => ({
-      max: Math.min(g.runner.tags, g.money(C, 'play', p) - mod),
-      prompt: msg('Pay X credits and remove X tags'), purpose: 'recoverAgenda',
+    variableCost: (g, p, mod, waiveAdditional) => ({
+      max: Math.min(waiveAdditional ? Infinity : g.runner.tags, g.money(C, 'play', p) - mod),
+      prompt: waiveAdditional ? msg('spend how many credits?') : msg('Pay X credits and remove X tags'), purpose: 'recoverAgenda',
     }),
     payExtra: function* (g, p) {
       yield* g.removeTags(p.marks.x, p)
@@ -267,7 +268,7 @@ const ipEnforcementRule = cardRule('ip_enforcement', function* (state: IpEnforce
     }
     case 'install': {
       const { g, p, q } = state
-      if (g.runner.tags) g.placeAdvancement(q, 1, p)
+      if (isTagged(g)) g.placeAdvancement(q, 1, p)
       return
     }
   }

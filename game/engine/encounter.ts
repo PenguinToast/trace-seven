@@ -193,7 +193,7 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Encoun
   const standalone = encounter ? undefined : g.cascades.begin(ice, true)
   const resolution = encounter?.cascade ?? standalone
   const row = resolution?.resolve(s, instruction, entry, r?.ice === ice ? r.flags.noEtr : undefined)
-  const added = s.native === false || (!s.native && !!r?.subs.some(q => q === s))
+  const added = instruction !== s || s.native === false || (!s.native && !!r?.subs.some(q => q === s))
   const blocksSpend = ice.rezzed && !!def(ice).blocksSubSpending?.(g)
   const ability = g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, { row, blocksSpend, added, action })
   const arrow = row ? { row } : { instruction }

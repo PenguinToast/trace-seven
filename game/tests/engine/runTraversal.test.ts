@@ -173,10 +173,15 @@ test('Proprionegation can send the Runner back outside the ice on the same serve
   g.active = 'runner'
   const ice = install(g, 'palisade', 'archives')
   const redirect = scored(g, 'proprionegation', 1)
-  let approaches = 0
+  let approaches = 0, redirected = false
   exercise(g.makeRun('archives'), d => {
     if (d.window === 'approach-ice' && g.run?.ice === ice) approaches++
-    return d.window === 'approach-server' ? pick(d, redirect) : pass(d)
+    if (d.window === 'approach-server' && d.options.some(o => o.card === redirect.uid)) {
+      assert.equal(redirected, false, 'The one agenda counter must be spent')
+      redirected = true
+      return pick(d, redirect)
+    }
+    return pass(d)
   })
   assert.equal(approaches, 2)
   for (const seat of ['runner', 'corp', 'spectator'] as const) {

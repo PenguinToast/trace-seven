@@ -9,7 +9,7 @@ import { isTagged } from '../../requirements.ts'
 import { identityAbility } from '../shared/characters.ts'
 import { addCounters } from '../shared/counters.ts'
 import { C, R, psi } from '../shared/events.ts'
-import { derez, paid } from '../shared/extras.ts'
+import { agendaTarget, derez, paid } from '../shared/extras.ts'
 import { grantSub, net } from '../shared/ice.ts'
 
 const hopper = ask(
@@ -159,7 +159,7 @@ export const mumbadAgendas: Record<string, Definition> = {
   },
   project_kusanagi: {
     score: function* (g, p) {
-      addCounters(g, p, 'agenda', Math.max(0, p.counters.advancement - 2))
+      addCounters(g, p, 'agenda', Math.max(0, (p.marks.advanced ?? 0) - 2))
     },
     abilities: paid(
       { effect: msg('Do 1 net damage') },
@@ -177,7 +177,7 @@ export const mumbadAgendas: Record<string, Definition> = {
       { effect: msg('Rez') },
       msg('Rez'),
       (g, p) => activate({ g, p }),
-      g => (bioroids(g).length ? undefined : msg('No eligible ice')),
+      agendaTarget(g => bioroids(g).length > 0, msg('No eligible ice')),
     ),
     on: {
       turnEnd: function* (g, p) {

@@ -6,7 +6,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { agendaGainOrder, both, count, isCorp, once, paid } from '../shared/extras.ts'
+import { agendaGainOrder, agendaTarget, both, count, isCorp, once, paid } from '../shared/extras.ts'
 import { moveGrid } from '../shared/resources.ts'
 
 const gridTargets = (g: Game, p: Piece) =>
@@ -47,7 +47,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* lotusUpgrade({ g, p })
       },
-      g => grids(g).length ? undefined : msg('No rezzed upgrade can move.'),
+      agendaTarget(g => grids(g).length > 0, msg('No rezzed upgrade can move.')),
     ),
   },
   witch_hunt: {

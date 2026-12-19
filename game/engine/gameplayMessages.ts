@@ -1,4 +1,4 @@
-import { opaque, cardAlias, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
+import { opaque, cardAlias, catalogKey, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
 // Show the same consequence when starting a run and on its source ribbon.
 export const programRunEffects = {
@@ -21,10 +21,17 @@ export function declineRestMessage(mode: DeclineMode, title: Message) {
 
 // These domains also define the engine's menu order. Only public choices
 // belong here. The private value used to resolve a decision stays on Option.
-export const iceKinds = [
+export const iceKinds = Object.freeze([
   'barrier', 'code gate', 'sentry', 'bioroid', 'ap', 'destroyer',
   'observer', 'harmonic', 'mythic', 'trap', 'tracer',
-] as const
+] as const)
+// CR 2.16.6–7d. The first eleven remain the domain of older Pelangi
+// decisions (and their plain-text playback reader).
+export const iceKinds2026 = Object.freeze([
+  ...iceKinds, 'advertisement', 'ambush', 'deep net', 'deflector', 'expendable',
+  'grail', 'liability', 'morph', 'next', 'psi',
+] as const)
+export const subtypeName = (type: string) => msg(catalogKey(type === 'next' ? 'NEXT' : type))
 export const primaryIceKinds = ['barrier', 'sentry', 'code gate'] as const
 export const primaryIceSets = Array.from({ length: (1 << primaryIceKinds.length) - 1 },
   (_, i) => primaryIceKinds.filter((_, bit) => (1 + i) & (1 << bit)))
@@ -37,7 +44,7 @@ export const trashTypes = ['program', 'resource'] as const
 export type TrashType = typeof trashTypes[number]
 type IceKind = typeof iceKinds[number]
 export type ChoiceMessage =
-  | { kind: 'iceType'; type: IceKind; present: boolean }
+  | { kind: 'iceType'; type: typeof iceKinds2026[number]; present: boolean }
   | { kind: 'iceTypes'; types: readonly (typeof primaryIceKinds[number])[] }
   | { kind: 'stealth'; change: StealthChange }
   | { kind: 'counterPump'; type: PumpCounter }
@@ -49,7 +56,7 @@ export type ChoiceMessage =
 export function choiceAsMessage(message: ChoiceMessage): Message {
   switch (message.kind) {
     case 'iceType': {
-      const type = msg(message.type)
+      const type = subtypeName(message.type)
       return message.present ? msg('{0} · already present', type) : type
     }
     case 'iceTypes': return joinMessages(message.types.map(type => msg(type)), ' + ')

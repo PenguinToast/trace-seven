@@ -980,7 +980,7 @@ The production image uses `GAME_COMMIT_SHA` as the build ID. Local development h
 
 ## Rules and content
 
-The [card interaction audit](CARD_AUDIT.md) links each tested effect or modifier to a named test that fails without it. The [per-card results](bench/card-audit.csv) also show which controls were exercised on desktop and touch. The audit includes commands and the limits of each check.
+Run `npm run check:cards` to verify the [constructed card audit](CARD_AUDIT.md). The [outcome table](bench/constructed-outcomes.tsv) lists the named test for each measured rule across all 2,014 designs, including those without published rulings. The [earlier per-card results](bench/card-audit.csv) list the desktop and touch controls exercised in the original six-cycle review.
 
 [Card rules](engine/api.ts) implement costs, queries, effects, modifiers and triggers in TypeScript. The [registry](registry.ts) maps canonical card IDs to modules. The server, simulations and tests run the same rules.
 

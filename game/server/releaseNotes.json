@@ -1425,5 +1425,13 @@
     "changes": [
       "In Decks and Multiplayer, choose a current or earlier card pool for Standard, Startup or Eternal and a matching restriction list."
     ]
+  },
+  {
+    "id": "card-ability-fixes",
+    "title": "Card ability fixes",
+    "changes": [
+      "In Unlimited, cards that used to stall the game when several abilities were available now let you choose which one to use.",
+      "During play, card effects count additional tags, but you can spend or remove only tag counters."
+    ]
   }
 ]

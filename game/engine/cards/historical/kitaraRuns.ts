@@ -6,7 +6,7 @@ import { cardName, msg, labeled, joinMessages } from '../../messages.ts'
 import { counter, runner } from '../../logMessages.ts'
 import { needPayment } from '../../requirements.ts'
 import { central } from '../../state.ts'
-import { def } from '../../pieces.ts'
+import { immuneToTrash } from '../../pieces.ts'
 import { redirectRun } from '../../run.ts'
 import { abilityDisplay } from '../shared/abilityDisplay.ts'
 import { C, R, ability } from '../shared/assets.ts'
@@ -322,7 +322,7 @@ const weak = (g: Game, p: Piece) =>
   p.faceup &&
   !!p.host &&
   viruses(g, p) >= 5 &&
-  !(p.host.rezzed && def(p.host).immuneToTrash) &&
+  !immuneToTrash(p.host) &&
   !g.mod('cannotTrash', p.host) &&
   !g.mod('trashGrip', p.host)
 const grow = ask(
@@ -432,13 +432,16 @@ const pad = cardRule(
   ({ g, p }: CardContext) => g.trashMany([p], C),
   child => child.paying,
 )
+function scoreKasi(g: Game, p: Piece) {
+  if (p.counters.power >= 4) g.addToScore(p, R, 1)
+}
 const kasi = ask(
   { card: 'kasi_string', choose: 'power' },
   ({ g, p }: CardContext) => g.yes(R, msg('+{0}', counter(1, 'power')), p),
   function* ({ g, p }, yes) {
     if (yes) {
       addCounters(g, p, 'power')
-      if (p.counters.power >= 4) g.addToScore(p, R, 1)
+      scoreKasi(g, p)
     }
   },
 )
@@ -649,8 +652,12 @@ export const kitaraRuns: Record<string, Definition> = {
         g.flags.successfulRemoteEnds === 1 &&
         !!g.run.flags.completedBreach &&
         !g.run.flags.agendaTaken,
+      powerAdded: (_g, p, t) => t === p && p.counters.power >= 4,
     },
-    on: { runEnd: (g, p) => kasi({ g, p }) },
+    on: {
+      runEnd: (g, p) => kasi({ g, p }),
+      powerAdded: function* (g, p) { scoreKasi(g, p) },
+    },
   },
   mti_mwekundu_life_improved: {
     when: { approachServer: (g, p) => !needUnused(g, p) && g.corp.hand.some(t => t.card.type === 'ice') },

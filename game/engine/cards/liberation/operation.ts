@@ -1,3 +1,4 @@
+import { tagCount } from '../../requirements.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { setCounters } from '../shared/counters.ts'
 import { describe, gainCredits } from '../../actionTerms.ts'
@@ -13,7 +14,6 @@ import {
   advanceable,
   agenda,
   drawWarning,
-  hasTag,
   defineInstall,
   installHQ,
   defineModes,
@@ -29,7 +29,7 @@ const terminalTags = { kind: 'terminalTags', base: 2, extra: 2, cost: 5 } as con
 const mindscapingCap = 3
 const mindscapingDraw = 2
 const mindscapingCredits = 4
-const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, mindscapingCap)
+const mindscapingDamage = (g: Game) => Math.min(tagCount(g), mindscapingCap)
 
 function threatOffer(
   card: string, reason: keyof typeof threatBenefits, pay: (source: CardContext, payment: Flow) => Flow,
@@ -69,7 +69,7 @@ const mindscapingModes = defineModes('mindscaping', 'play', (g, p) => ({
   'deal-net-damage-per-tag-up-to-3': {
     during: child => child.damage,
     ...labeled(msg('Deal {0} net damage', mindscapingDamage(g))),
-    warning: () => g.runner.tags ? undefined : msg('No tags'),
+    warning: () => tagCount(g) ? undefined : msg('No tags'),
     effect: function* (g, p) {
       yield* g.damage(mindscapingDamage(g), 'net', p)
     },
@@ -163,7 +163,7 @@ const greasingThePalmRule = cardRule('greasing_the_palm', function* (state: Grea
     case 'install': {
       const { g, p } = state
       const q = state.installed ?? undefined
-      if (!q || !hasTag(g)) return
+      if (!q || !g.runner.tags) return
       return yield* removeTagConfirm({ g, p, q })
     }
     case 'remove-tag': {
@@ -425,5 +425,5 @@ const pivotSearch = defineSearch('pivot', C, ({ g }) => ({
 
 const greasingInstall = defineInstall('greasing_the_palm', C, ({ g }) => ({
   cards: g.corp.hand, prompt: msg('Install a card from HQ?'),
-  hint: hasTag(g) ? msg('Then you may remove 1 tag to place an advancement counter on it.') : undefined,
+  hint: g.runner.tags ? msg('Then you may remove 1 tag to place an advancement counter on it.') : undefined,
 }))

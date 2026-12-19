@@ -1,7 +1,7 @@
 import { stackSearch } from '../shared/stackSearch.ts'
 import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
-import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { abilityMode, duringRun, historicalModes, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { preventDamage } from '../../actionTerms.ts'
 import { needEncounter, needUnused } from '../../activated.ts'
@@ -10,7 +10,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
 import { defineRDOrder, needAllCentrals, R } from '../shared/events.ts'
 import { click, gain, load, source } from '../shared/gateway.ts'
-import { both, derez, money, paid, pay, place } from '../shared/rig.ts'
+import { derez, money, paid, pay, place } from '../shared/rig.ts'
 import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 
@@ -222,10 +222,10 @@ export const genesisRunner: Record<string, Definition> = {
   },
   kati_jones: {
     turnLimits: [turnLimit('Payout')],
-    abilities: both(
-      click(joinMessages([msg('Load'), msg('{0}₡', 3)]), undefined, load(3, 'click'), needUnused),
-      click(publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), creditGain: true })), undefined,
-        function* (g, p) { g.withdraw(p, p.counters.credit || 0) }, needUnused),
+    abilities: historicalModes(
+      abilityMode('load', click(joinMessages([msg('Load'), msg('{0}₡', 3)]), undefined, load(3, 'click'), needUnused)),
+      abilityMode('take', click(publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), creditGain: true })), undefined,
+        function* (g, p) { g.withdraw(p, p.counters.credit || 0) }, needUnused)),
     ),
   },
   retrieval_run: replacement('archives', retrieve),
