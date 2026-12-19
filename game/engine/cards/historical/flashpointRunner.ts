@@ -148,7 +148,7 @@ const contract = ask(
     g.choose(
       R,
       msg('Choose a server'),
-      g.servers.map(s => ({ value: s.id, ...labeled(serverName(s.label)) })),
+      g.servers.map(s => ({ value: s.id, mode: s.id, ...labeled(serverName(s.label)) })),
       p,
     ),
   function* ({ g, p }, i) {

@@ -206,3 +206,64 @@ test('Cataloguer needs one counter to order R&D and two more to take a pair thro
   assert.equal(estimate(2).win, 0)
   assert.ok(Math.abs(estimate(3).win - 4 / 10 * 3 / 9) < 1e-10)
 })
+
+test('Interfaces stack with run events and Medium grows on ordinary R&D runs', () => {
+  const { g, view } = board()
+  put(g, 'r_d_interface')
+  put(g, 'r_d_interface')
+  add(g, 'the_makers_eye')
+  g.runner.credits = 3
+  function width(event: boolean) {
+    const x = view({ the_makers_eye: 1, sure_gamble: 8 })
+    x.opponent!.held = [event ? 'the_makers_eye' : 'sure_gamble']
+    return centralExposure(x, 'rd').distinct
+  }
+  assert.equal(width(false), 3)
+  assert.equal(width(true), 5)
+  put(g, 'medium')
+  // Three build-up runs precede the deepest breach.
+  assert.equal(width(false), 6)
+  assert.equal(width(true), 8)
+})
+
+test('Inside Job gives just one breach and cannot bypass Guard or two stops', () => {
+  const { g, view } = board()
+  const ice = rez(g, 'maskirovka', 'hq')
+  add(g, 'inside_job')
+  g.runner.credits = 3
+  function win() {
+    const x = view({ inside_job: 1 })
+    x.opponent!.held = ['inside_job']
+    return centralExposure(x, 'hq').win
+  }
+  assert.equal(win(), 0.25)
+  ice.id = 'guard'
+  assert.equal(win(), 0)
+  ice.id = 'maskirovka'
+  rez(g, 'maskirovka', 'hq')
+  assert.equal(win(), 0)
+})
+
+test('Nerve Agent grows through Sneakdoor but protecting Archives cuts off the route', () => {
+  const { g, view } = board()
+  rez(g, 'maskirovka', 'hq')
+  put(g, 'sneakdoor_beta')
+  put(g, 'nerve_agent')
+  assert.equal(centralExposure(view(), 'hq').win, 1)
+  rez(g, 'maskirovka', 'archives')
+  assert.equal(centralExposure(view(), 'hq').win, 0)
+})
+
+test('Special Order requires a second setup click. Test Run installs directly', () => {
+  const { g, view } = board()
+  rez(g, 'palisade', 'hq')
+  add(g, 'sure_gamble')
+  g.runner.credits = 10
+  function win(id: string) {
+    const x = view({ [id]: 1, gauss: 1, sure_gamble: 7 })
+    x.opponent!.held = [id]
+    return centralExposure(x, 'hq').win
+  }
+  assert.equal(win('special_order'), 1 - 0.75 ** 2)
+  assert.equal(win('test_run'), 1 - 0.75 ** 3)
+})

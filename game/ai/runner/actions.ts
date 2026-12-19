@@ -164,6 +164,10 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     return counters(f, 'power') > 1
       ? plan(20, 'Gain two credits and leave a counter for Padma to recharge.')
       : skip
+  if (v.run && a.kind === 'ability' && f?.id === 'the_turning_wheel' &&
+      v.run.position === 0 && !cardHints[v.runSource?.id ?? '']?.skipsCentralAccess &&
+      (v.run.server === 'rd' || v.run.server === 'hq' && v.corp.hand.length >= 2))
+    return plan(8, 'Several accesses in one breach improve your chance of finding an agenda.')
   if (v.run) return duringRun(x, a, f)
   const r = v.runner, hand = r.hand.length, money = r.credits
   const id = f?.id ?? ''
@@ -194,6 +198,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     if (a.kind === 'play' && id === 'airbladex_jsrf_ed')
       return plan(1, 'AirbladeX will not prevent meat damage on the Corp turn.')
   }
+  if (a.kind === 'remove-tag' && has(v.rig, 'paparazzi')) return skip
   if (r.tags && (hard || facingBangun(v))) {
     const defense = openTagDefense(x, a) ?? defendTags(x, a, f, r.tags)
     if (defense) return defense

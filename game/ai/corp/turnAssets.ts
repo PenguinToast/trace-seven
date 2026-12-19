@@ -29,6 +29,8 @@ export function startIncome(x: Context, roots = x.roots) {
 // defense budget. Credits loaded onto an asset aren't spendable yet.
 export function immediateIncome(x: Context, f: Face) {
   if (!beforeTurn(x)) return 0
+  const payout = cardHints[f.id!]?.startPayout
+  if (payout) return f.rezzed ? Math.min(payout, counters(f, 'credit')) : payout
   const prediction = cardHints[f.id!]?.predictRDType
   if (prediction && x.rd?.[0]) return prediction
   switch (f.id) {
@@ -38,6 +40,8 @@ export function immediateIncome(x: Context, f: Face) {
     case 'refuge_campaign':
     case 'otto_campaign': return 2
     case 'bladderwort':
+    case 'pad_campaign':
+    case 'mental_health_clinic':
     case 'public_access_plaza': return 1
     case 'ubiquitous_vig': return counters(f)
     case 'idiosyncresis': return 3 * counters(f)

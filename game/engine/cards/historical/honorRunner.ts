@@ -73,8 +73,8 @@ const luck = ask({ card: 'push_your_luck', choose: 'secret-wager' },
   function* ({ g, p }, amount) { return yield* guess({ g, p, amount: amount >= 2 && g.mod('noSecretTwo') ? amount + 1 : amount }) })
 const test = ask({ card: 'security_testing', choose: 'server' },
   ({ g, p }: CardContext) => g.choose(R, msg('Choose a server'), [
-    { value: 'skip', ...labeled(msg('Decline')) },
-    ...g.servers.map(s => ({ value: s.id, ...labeled(serverName(s.label)) })),
+    { value: 'skip', mode: 'skip', ...labeled(msg('Decline')) },
+    ...g.servers.map(s => ({ value: s.id, mode: s.id, ...labeled(serverName(s.label)) })),
   ], p),
   function* ({ g, p }, i) {
     if (!i) return

@@ -86,8 +86,8 @@ export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?
     // tied to the visible rig and the event declared on this run.
     repeatHQ: hard ? opponent?.expectedExtraAccesses('hq') ?? 0 : 0,
     repeatRD: hard ? opponent?.expectedExtraAccesses('rd') ?? 0 : 0,
-    multiHQ: has(v.rig, 'docklands_pass') || hq > 1 || (finale && !!h?.systems?.runner.includes('switchboard')),
-    multiRD: has(v.rig, 'conduit') || rd > 1 || (finale && !!h?.systems?.runner.includes('index')) ||
+    multiHQ: has(v.rig, 'docklands_pass') || has(v.rig, 'nerve_agent') || hq > 1 || (finale && !!h?.systems?.runner.includes('switchboard')),
+    multiRD: has(v.rig, 'conduit') || has(v.rig, 'medium') || rd > 1 || (finale && !!h?.systems?.runner.includes('index')) ||
       v.rig.some(f => (f.id === 'devadatta_drone' || f.id === 'wake_implant_v2a_jrj') && !!f.counters?.power),
   }
 }

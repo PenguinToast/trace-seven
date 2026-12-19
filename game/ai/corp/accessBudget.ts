@@ -11,22 +11,32 @@ import { contestBank } from '../runEconomy.ts'
 export const extraCosts = Object.keys(cardHints).filter(id => cardHints[id]?.stealCost)
 
 export function installClicks(x: Context, id: string) {
+  if (id === 'special_order') return 2
   const { identity } = x.v.runner
   return identity.id === 'arissana_rocha_nahu_street_artist' && !identity.suppressed &&
     cards[id].type === 'program' ? 0 : 1
 }
 
+export const breakerSearch = (id: string) =>
+  id === 'special_order' || id === 'test_run' || cardHints[id]?.stackSearchCost !== undefined
+
+// Run events which change the ice to be crossed, once only.
+export const changesRoute = (id: string, v: View) =>
+  id === 'inside_job' || id === 'spear_phishing' || (id === 'blackmail' && !!v.corp.badPub)
+
 // The tutor is one possible grip card. Its target must still be
-// possible in the stack. The first-install discount is already
-// spent, and trashing the tutor frees its memory for the breaker.
+// possible in the stack. A program tutor consumes the first-install
+// discount and frees its memory when trashed. Test Run installs free.
 export function* stackBreakers(x: Context, id: string) {
   const o = x.opponent, fee = cardHints[id]?.stackSearchCost
-  if (fee === undefined || !o?.list || !x.v.runner.deck || !programFits(x.v, id)) return
-  const cost = programPrice(x.v, id) + fee
+  if (!breakerSearch(id) || !o?.list || !x.v.runner.deck || (fee !== undefined && !programFits(x.v, id))) return
+  const cost = fee === undefined ? cards[id].cost ?? 0 : programPrice(x.v, id) + fee
   for (const target in o.list) {
     if (!classes[target] || cardHints[target]?.stackSearchCost !== undefined ||
         o.possible(target) <= (o.held?.filter(t => t === target).length ?? 0)) continue
-    yield { target, total: cost + (cards[target].cost ?? 0) }
+    if (id === 'special_order' && !cards[target].subtypes.includes('icebreaker')) continue
+    const install = id === 'test_run' ? 0 : id === 'special_order' ? programPrice(x.v, target) : cards[target].cost ?? 0
+    yield { target, total: cost + install }
   }
 }
 
@@ -54,7 +64,7 @@ export function nextTurn(v: View) {
       via, credits, usable(id) {
         if (split && id === 'the_twinning') return false
         const hint = cardHints[id]?.access
-        const limited = hint?.once || hint?.cost || typeof hint?.cards === 'object'
+        const limited = hint?.once || hint?.cost || (typeof hint?.cards === 'object' && hint.when !== 'growing')
         return !limited || (!repeat && (split?.once !== false || !!hint?.server))
       },
     })
@@ -65,13 +75,13 @@ export function nextTurn(v: View) {
 // HQ samples without replacement within a breach. At the next breach
 // all retained cards can be seen again. Track the distribution of unique
 // positions, so two small agendas can win without counting either twice.
-export function hqSample(size: number, first: number, repeat: number, runs: number, power: number) {
+export function hqSample(size: number, first: number, repeat: number, runs: number, power: number, growth = 0) {
   let mass: number[] = []
   mass[Math.min(size, first)] = 1
   for (let i = 1; i < runs && mass[size] !== 1; i++) {
     const extra = Math.min(2, power)
     power -= extra
-    for (let j = 0; j < Math.min(size, repeat + extra); j++) {
+    for (let j = 0; j < Math.min(size, repeat + extra + i * growth); j++) {
       const next: number[] = []
       mass.forEach((p, k) => {
         const fresh = p * (size - k) / (size - j)

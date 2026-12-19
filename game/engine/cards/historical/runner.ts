@@ -1,3 +1,4 @@
+import { immuneToTrash } from '../../pieces.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { viruses } from '../shared/viruses.ts'
 import { access } from './access.ts'
@@ -181,7 +182,7 @@ const djinnSearch = search('djinn', 'virus')
 const djinnRule = cardRule('djinn', ({ g, p }: CardContext) => djinnSearch(g, p), child => child.paying)
 
 const weakHost = (g: Game, p: Piece) => p.faceup && !!p.host?.rezzed && g.strength(p.host) <= 0 &&
-  !g.mod('cannotTrash', p.host) && !g.mod('trashGrip', p.host)
+  !immuneToTrash(p.host) && !g.mod('cannotTrash', p.host) && !g.mod('trashGrip', p.host)
 
 const netShield = ask({ card: 'net_shield', choose: 'prevent-net' },
   ({ g, p }: CardContext) => g.yes(R, {

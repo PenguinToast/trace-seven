@@ -44,14 +44,15 @@ export function psiMix(rows: number[][]) {
 
 // Value the access still possible *after* paying the bid. Never assume a
 // hidden root is a particular agenda, even when its title is in the list.
-function access(x: Context, server: Server, credits: number): number | 'win' {
+export function contestAccess(x: Context, server: Server, credits: number): number | 'win' {
   const { v } = x, { corp: c, runner: r } = v
-  const source = v.psiBid?.uid
-  const site = cardHints[v.runSource?.id ?? '']?.alternateAccess?.breach === 'rd' ? x.server('rd')! : server
+  const source = v.psiBid?.uid ?? v.traceBid?.uid
+  const via = cardHints[v.runSource?.id ?? '']?.alternateAccess
+  const site = via?.from === server.id ? x.server(via.breach)! : server
   const roots = site.root.filter(t => t.uid !== source)
   const seen = site.id === 'archives' ? roots.concat(c.discard) : roots
   const budget = { hand: r.hand.length, credits, clicks: r.clicks, runCredits: 0, afterRun: 0 }
-  const affordable = (id: string, advances = 0) => !!paySteal(x, budget, id, stealFee(x, advances))
+  const affordable = (id: string, advances = 0) => !!paySteal(x, budget, id, stealFee(x, advances, site), site)
   let value = 0
   for (const f of seen) {
     if (isAgenda(f)) {
@@ -61,7 +62,7 @@ function access(x: Context, server: Server, credits: number): number | 'win' {
       value += c.points + (spec(f).points ?? 0) >= c.goal ? 20 : 4 * points
     } else if (roots.includes(f) && f.id && (spec(f).trash ?? Infinity) <= credits) value += 2
   }
-  if (credits < stealFee(x)) return value
+  if (credits < stealFee(x, 0, site)) return value
   if (remote(site) && roots.some(t => !t.id)) {
     const likely = x.agendaProbability(site)
     value += 1 + likely * (threat(v) >= 4 ? 18 : 8)
@@ -153,11 +154,47 @@ function coreSwing(x: Context) {
   return loss - Math.min(r.deck, reward.draw) - Math.min(c.deck + c.hand.length, reward.sabotage)
 }
 
+type Outcome = number | 'win' | 'flatline'
+type Stakes = { match: Outcome; differ: Outcome }
+
+// Several older contests have no run at all. Value the actual prize
+// (or damage) before considering the cost of the two sealed bids.
+function printedStakes(x: Context, id: string, credits: number): Stakes {
+  const { runner: r } = x.v, grip = r.hand.length
+  const loss = (n: number): Stakes => ({ match: 0, differ: -n })
+  const hit = (n: number): Outcome => n > grip ? 'flatline' : -2 * n
+  switch (id) {
+    case 'the_future_perfect': {
+      const budget = { hand: grip, credits, clicks: r.clicks, runCredits: 0, afterRun: 0 }
+      if (!paySteal(x, budget, id, stealFee(x), x.server(x.v.accessing?.from ?? x.v.run?.server))) return loss(0)
+      return { match: r.points + stealValue(id) >= r.goal ? 'win' : 12, differ: 0 }
+    }
+    case 'aiki': return { match: hit(2), differ: grip + Math.min(2, r.deck) < 2 ? 'flatline' : 0 }
+    case 'mganga': return { match: hit(1), differ: hit(2) }
+    case 'mamba': return { match: 0, differ: hit(1) }
+    case 'chetana':
+    case 'psychic_field': return loss(2 * grip)
+    case 'upayoga': return loss(Math.min(2, credits))
+    case 'akiko_nisei_head_case': return { match: x.v.corp.deck >= 2 ? 3 : 0, differ: 0 }
+    case 'voter_intimidation': return loss(x.v.rig.some(f => spec(f)?.type === 'resource') ? 5 : 0)
+    case 'dedicated_neural_net': return loss(x.v.corp.hand.length > 1 ? 4 : 0)
+    case 'cerebral_cast': return loss(3)
+    case 'marcus_batty':
+    case 'mind_game':
+    case 'bullfrog':
+    case 'clairvoyant_monitor': {
+      const server = x.server(x.v.run?.server)
+      return { match: server ? contestAccess(x, server, credits) : 0, differ: id === 'marcus_batty' ? -3 : 0 }
+    }
+    default: return loss(3)
+  }
+}
+
 export function psiBid(x: Context, roll?: number) {
   const { v } = x, { psiBid: bid, corp: c, runner: r } = v
   if (!bid || !x.skirmish) return
-  const effect = cardHints[bid.copiedFrom ?? bid.id]?.psi
-  if (!effect) return
+  const source = bid.copiedFrom ?? bid.id
+  const effect = cardHints[source]?.psi
   let choices = v.actions.filter((a): a is Action & { mode: number } => a.pickPurpose === 'psiBid' && typeof a.mode === 'number')
   if (!choices.length) return
   const funds = bid.available ?? { corp: c.credits, runner: r.credits + (v.run?.credits ?? 0) }
@@ -167,12 +204,12 @@ export function psiBid(x: Context, roll?: number) {
   const core = effect === 'coreInsteadOfNet' ? coreSwing(x) : undefined
   // Each entry is the Runner's payoff at that remaining budget. Keep
   // a certain win distinct from even a very valuable speculative access.
-  type Outcome = number | 'win' | 'flatline'
-  const stakes = [0, 1, 2].map<{ match: Outcome; differ: Outcome }>(n => {
+  const stakes = [0, 1, 2].map<Stakes>(n => {
     const credits = Math.max(0, funds.runner - n)
+    if (!effect) return printedStakes(x, source, credits)
     if (core !== undefined) return { match: 0, differ: -core }
     if (!site) return { match: 0, differ: 0 }
-    const prize = access(x, site, credits)
+    const prize = contestAccess(x, site, credits)
     if (effect === 'endRun') return { match: prize, differ: 0 }
     if (effect === 'accessOnlySource') {
       const trash = cards[bid.id].trash
@@ -183,7 +220,7 @@ export function psiBid(x: Context, roll?: number) {
     if (lethal) return { match: prize, differ: 'flatline' }
     // The Runner can abandon a redirect. Do not charge for both a
     // failed breach and the breaks the Runner could never afford.
-    const after = paid > credits ? 0 : access(x, site, credits - paid)
+    const after = paid > credits ? 0 : contestAccess(x, site, credits - paid)
     return { match: prize, differ: after === 'win' ? after : Math.max(0, after - tax) }
   })
   // Never gamble away a forced block to save a credit, or price the

@@ -1,6 +1,7 @@
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Server } from '../../types.ts'
+import { canPayHistoricalSteal } from '../historicalDamage.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
@@ -36,7 +37,7 @@ function cross(before: Price[], guard: ReturnType<typeof serverDefense>, badPub:
 function prizes(x: Context, site: Server) {
   const { v } = x, { runner, corp } = v
   const need = runner.goal - runner.points
-  const fee = stealFee(x, Math.max(0, ...site.root.filter(isAgenda).map(f => counters(f))))
+  const fee = stealFee(x, Math.max(0, ...site.root.filter(isAgenda).map(f => counters(f))), site)
   const seen = site.id === 'hq' ? corp.hand : site.id === 'archives' ? corp.discard : site.root
   const titles = extraCosts.filter(id => site.id === 'rd' ? v.decklist?.[id] || x.rd?.includes(id) : seen.some(f => f.id === id))
   // Price a paid steal on each server separately. On a fee-bearing
@@ -48,7 +49,7 @@ function prizes(x: Context, site: Server) {
       if (saved[draws]) return saved[draws]
       const odds = [1]
       for (let p = 1; p <= need; p++) {
-        const eligible = (card: string) => (!cardHints[card]?.stealCost || card === id) &&
+        const eligible = (card: string) => canPayHistoricalSteal(v, card, runner.hand.length) && (!cardHints[card]?.stealCost || card === id) &&
           ((!id && !fee) || stealValue(card, site.id === 'archives') >= p)
         const shifted = { ...v, runner: { ...runner, points: runner.goal - p } }
         odds[p] = agendaRisk(shifted, site, draws, undefined, eligible, x.rd)?.win ?? 0
@@ -106,9 +107,9 @@ function diveRoute(x: Context): Dive | undefined {
   }
   const need = runner.goal - runner.points
   const fee = stealFee(x)
-  const hand = fee ? [1] : prizes(x, hq)[0].tail(accessWidth(hq, 1, '', 0))
-  const archives = fee ? 0 : corp.discard.reduce((n, f) =>
-    n + (isAgenda(f) && !cardHints[f.id!]?.stealCost ? stealValue(f.id!, true) : 0), 0)
+  const hand = stealFee(x, 0, hq) ? [1] : prizes(x, hq)[0].tail(accessWidth(hq, 1, '', 0))
+  const archives = stealFee(x, 0, sites[2]) ? 0 : corp.discard.reduce((n, f) =>
+    n + (isAgenda(f) && canPayHistoricalSteal(v, f.id!, runner.hand.length) && !cardHints[f.id!]?.stealCost ? stealValue(f.id!, true) : 0), 0)
   const funds = publicRunCredits(v, hq) - bad
   const out = { chance, hit: 0, win: 0, split: 0 }
   for (const route of routes) for (const picks of [1, 2]) {
@@ -119,6 +120,7 @@ function diveRoute(x: Context): Dive | undefined {
     if (spare < 0 || bank[spare] < cost) continue
     const eligible = (id: string) => {
       const rule = cardHints[id]?.stealCost
+      if (!canPayHistoricalSteal(v, id, runner.hand.length - 1)) return false
       return !rule || (picks === 1 && (!rule.trashProgram || installedProgram(v)) &&
         bank[spare - (rule.clicks ?? 0)] >= cost + (rule.credits ?? 0))
     }
@@ -179,6 +181,9 @@ function pairedRuns(x: Context, sites: Server[], seen?: number[]) {
   const options = new Map(sites.map(s => [s, seen ? inspect : prizes(x, s)]))
   const program = Number(installedProgram(v))
   const cup = rig.find(f => f.hosted?.length && cardHints[f.id!]?.access?.cost)
+  const medium = rig.filter(f => f.id === 'medium').length
+  const nerve = rig.filter(f => f.id === 'nerve_agent').length
+  const wheel = rig.some(f => f.id === 'the_turning_wheel' && counters(f, 'power') >= 2)
   const conduit = rig.some(f => f.id === 'conduit')
   const wake = rig.some(f => f.id === 'wake_implant_v2a_jrj' && counters(f, 'power') < 3)
   const twin = rig.find(f => f.id === 'the_twinning')
@@ -195,7 +200,9 @@ function pairedRuns(x: Context, sites: Server[], seen?: number[]) {
     if (redirect && !baker) return
     const attack = baker?.setup ?? x
     const alt = cardHints[via]?.alternateAccess
-    const entry = alt ? v.servers.find(s => s.id === alt.from)! : baker && first === redirect ? baker.site : first
+    const from = alt && v.servers.find(s => s.id === alt.from)
+    const entry = from ? (alt.breach === 'hq' ? { ...from, root: first.root } : from)
+      : baker && first === redirect ? baker.site : first
     const finishAt = baker && last === redirect ? baker.site : last
     const pool = breakPool(attack)
     const guard = serverDefense(attack, entry, corp.credits, undefined, pool)
@@ -213,17 +220,18 @@ function pairedRuns(x: Context, sites: Server[], seen?: number[]) {
     if (!start.length) return
     const fundsA = publicRunCredits(attack.v, first) - bad
     const fundsB = publicRunCredits(attack.v, last) - bad
-    const more = last !== redirect && (last.id === 'hq' || (last.id === 'rd' && conduit))
-    const shared = limited && central(first) && central(last)
+    const more = last !== redirect && (last.id === 'hq' || (last.id === 'rd' && (conduit || medium)))
+    const shared = (limited || wheel) && central(first) && central(last)
     const cost = cup && (first.id === 'hq' || last.id === 'hq') ? cardHints[cup.id!]!.access!.cost! : 0
     const repeat = last.id === 'hq' ? accessWidth(last, 1, '', 0, true) : 0
 
     function width(site: Server, runs: number, pay: number, once: boolean, power: number) {
       if (!central(site)) return 1
-      const grow = site.id === 'rd' && conduit && site !== redirect && !alt
-      const bonus = site.id !== 'rd' ? 0 : alt && threat(v) >= (alt.threat ?? 0)
+      const direct = site.id === 'rd' && site !== redirect && !(alt && site === first)
+      const grow = direct && conduit
+      const bonus = site.id !== 'rd' ? 0 : alt && site === first && threat(v) >= (alt.threat ?? 0)
         ? alt.bonus : Number(wake && first.id === 'hq')
-      return accessWidth(site, 1 + bonus + (grow ? runs - 1 : 0), grow ? 'conduit' : '', pay, false, { once, power })
+      return accessWidth(site, 1 + bonus + (direct ? (Number(grow) + medium) * (runs - 1) : 0), grow ? 'conduit' : '', pay, false, { once, power })
     }
     function evaluate(a: Price, b: Price, runs: number, pay: number) {
       const spare = clicks - a.clicks - b.clicks
@@ -247,7 +255,7 @@ function pairedRuns(x: Context, sites: Server[], seen?: number[]) {
             const depth = width(first, buildup, pay, once !== last, used)
             const count = width(last, runs, pay, once !== first, Math.min(2, total - used))
             const sample = last.id === 'hq' && runs > 1
-              ? hqSample(corp.hand.length, count, repeat, runs, Math.max(0, total - used - 2)) : undefined
+              ? hqSample(corp.hand.length, count, repeat, runs, Math.max(0, total - used - 2), nerve) : undefined
             if (seen) {
               const rd = Math.min(corp.deck, first.id === 'rd' ? depth : count)
               const hq = sample ? sample.reduce((sum, p, k) => sum + p * k, 0)
@@ -283,10 +291,12 @@ function pairedRuns(x: Context, sites: Server[], seen?: number[]) {
     pair(first, last)
     if (baker && central(first)) pair(first, last, first)
     if (baker && central(last)) pair(first, last, last)
+    if (first.id === 'hq' && rig.some(f => f.id === 'sneakdoor_beta'))
+      pair(first, last, undefined, 1, 'sneakdoor_beta')
     if (seen && first.id === 'rd') {
       // The reverse order already covers one HQ run plus repeated
       // Conduit. Allow growth followed by repeated HQ as well.
-      if (conduit) for (let n = 2; n <= clicks - 2; n++) pair(first, last, undefined, n)
+      if (conduit || medium) for (let n = 2; n <= clicks - 2; n++) pair(first, last, undefined, n)
       for (const f of rig) if (cardHints[f.id!]?.alternateAccess?.breach === 'rd')
         pair(first, last, undefined, 1, f.id)
     }

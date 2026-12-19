@@ -159,16 +159,17 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   if (hard && x.strategy.shared && v.phase === 'action' && remote(s) &&
       s.ice.length >= 2 && !occupied && s.ice.length + cost > budget) return skip
   const redTeam = has(v.rig, 'red_team')
-  const via = x.opponent?.list && v.phase === 'action' && alternateAccesses(v, s)
-  if (via && cost + s.ice.length <= budget) {
-    const rd = x.server('rd')
-    const risk = rd && agendaRisk(v, rd, via, undefined, undefined, x.rd)
+  if (x.opponent?.list && v.phase === 'action' && cost + s.ice.length <= budget) for (const pile of ['rd', 'hq']) {
+    const via = alternateAccesses(v, s, v.corp.points, pile)
+    const target = x.server(pile)
+    if (!via || !target) continue
+    const risk = agendaRisk(v, target, via, undefined, undefined, x.rd)
     if (risk?.hit && (risk.win || via > 1)) {
       const before = scoringDefense(x, s, budget)
       const after = scoringDefense(x, { ...s, ice: s.ice.concat(f) }, budget - s.ice.length)
       if (!before.stop && before.tax <= v.runner.credits + 2 && (after.stop || after.tax >= before.tax + 2))
         return plan(10 + 2 * risk.win + Math.min(8, after.tax) * 0.15,
-          'Protect the route the Runner can use to breach R&D.')
+          pile === 'rd' ? 'Protect the route the Runner can use to breach R&D.' : 'Protect agendas in HQ from repeated random accesses.')
     }
   }
   if (x.opponent?.list && scoringRoom && (s.id === 'hq' || s.id === 'rd') && v.phase === 'action') {

@@ -56,6 +56,9 @@ export interface Memory {
   mirrorActions?: string[]
   wageActions?: Record<string, number>
   corpStyle?: CorpStyle
+  // Variable prices are chosen before play. The amount menu has no focus.
+  variableCost?: string
+  swapIce?: string
   usedTools?: string[]
   cannotScore?: boolean
   disguised?: boolean
@@ -164,6 +167,8 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
   }
   if (view.focus?.id === 'tsakhia_bankhar_gantulga' && a.pickPurpose === 'targetServer')
     m.bankhar = typeof a.mode === 'string' && a.mode !== 'decline' ? a.mode : undefined
+  if (view.focus?.id === 'temujin_contract' && typeof a.mode === 'string' && x.server(a.mode))
+    (m.marks ??= {})[view.focus.uid] = a.mode
   if (a.card && view.focus && a.pickPurpose === 'markIce') {
     m.marks ??= {}
     m.marks[view.focus.uid] = a.card
@@ -224,8 +229,13 @@ function rememberCorp(x: Context, a: Action, m: Memory) {
 // Observing the board and committing a chosen action are deliberately
 // separate. Scoring another candidate never spends a once-per-turn tool.
 export function rememberAction(x: Context, a: Action, m: Memory) {
+  if (a.kind === 'play' && a.creditCost === null) m.variableCost = a.id
+  else if (m.variableCost) delete m.variableCost
   if (x.opponent?.list) rememberCards(x.v, a, m)
   if (x.v.side === 'runner') rememberRunner(x, a, m)
+  // The second Seed Replacement menu focuses the selected ice, not the agenda.
+  if (x.v.focus?.id === 'mandatory_seed_replacement' && a.kind === 'select') m.swapIce = a.card
+  else if (m.swapIce) delete m.swapIce
   if (x.v.side === 'corp') rememberCorp(x, a, m)
   if (a.kind === 'score') m.success = true
 }

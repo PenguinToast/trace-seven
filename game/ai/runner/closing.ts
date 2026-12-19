@@ -20,7 +20,8 @@ function betterBreach(x: Context) {
 
 export function accessWidth(x: Context, s: Server, via: string, budget: StealBudget, free = false) {
   const alternate = cardHints[via]?.alternateAccess
-  if (alternate) return 1 + (threat(x.v) >= (alternate.threat ?? 0) ? alternate.bonus : 0)
+  if (alternate?.breach === 'hq') s = x.server('hq')!
+  else if (alternate) return 1 + (threat(x.v) >= (alternate.threat ?? 0) ? alternate.bonus : 0)
   return projectedAccesses(x.v, s, cardHints, 1, {
     via, credits: budget.credits,
     usable(id) {

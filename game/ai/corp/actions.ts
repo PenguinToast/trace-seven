@@ -5,6 +5,7 @@ import { iceEffects, iceFee, planBreak, removeIce } from '../encounters.ts'
 import { rezPrice, scoringDefense, serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
 import { advancedInstallPlay, coverDeferredScore } from './advancedInstall.ts'
+import { historicalAdvance, historicalAbility, historicalResource, historicalRez } from './historical.ts'
 import { corpInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
@@ -140,6 +141,13 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
         return plan(9, 'Reach three advancements on Pharos with a single click.')
       return skip
     case 'purge': {
+      // Purging trashes Clot even without a single virus counter. Wait
+      // until removing it would open a funded one-turn scoring attempt.
+      if (!installed && v.corp.hand.some(isAgenda) && v.rig.some(t => t.id === 'clot' && !t.suppressed)) {
+        const after = { ...x, v: { ...v, rig: v.rig.filter(t => t.id !== 'clot') } }
+        if (v.corp.hand.some(f => isAgenda(f) && [defaultServer, ...v.servers.filter(remote)]
+          .some(s => findScoringLine(after, s, f, true)))) return plan(9.5, acceleration)
+      }
       if (x.opponent?.list) return installed || a.emptyPurge ? skip : basicPurge(x)
       if (x.skirmish && !x.easy && !installed && !a.emptyPurge && money >= creditTarget(x) && reopensRemote(x))
         return plan(2, 'Deny more income and cheap runs than three clicks can buy.')
@@ -158,6 +166,8 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       // Don't turn a tag into a forced agenda discard.
       if (x.strategy.conserve && a.trashFromHQ && v.corp.hand.filter(t => !isAgenda(t)).length < a.trashFromHQ)
         return skip
+      const removal = historicalResource(x, f)
+      if (removal) return removal
       // A tag can close a repeatable path around the ice protecting
       // R&D. Check the server the Runner actually runs to get there.
       const via = x.opponent?.list && !f?.suppressed && cardHints[f?.id ?? '']?.alternateAccess
@@ -321,16 +331,16 @@ function advance(x: Context, f: Face): Plan {
       hard && v.servers.some((s) => remote(s) && s.ice.includes(f)) ? 5 : 2.6,
       'At three advancements Pharos becomes much more expensive to break.',
     )
-  return skip
+  return historicalAdvance(x, f) ?? skip
 }
 
 function rez(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
   const { v, hard } = x
   const type = spec(f).type
-  if (type === 'upgrade') return rezUpgrade(x, position, f)
+  if (type === 'upgrade') return historicalRez(x, f) ?? rezUpgrade(x, position, f)
   if (type === 'asset') {
     if (spec(f).unique && x.roots.some(t => t.id === f.id && t.rezzed)) return skip
-    return rezTurnAsset(x, f) ?? rezAsset(x, position, f)
+    return historicalRez(x, f) ?? rezTurnAsset(x, f) ?? rezAsset(x, position, f)
   }
   if (type !== 'ice' || v.phase !== 'approach-ice' || v.run?.ice !== f.uid) return skip
   if (hard && v.run.server === 'hq' && !v.corp.hand.some(isAgenda) && v.corp.credits < 6 &&
@@ -380,6 +390,8 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face): Pla
   const { corp: c, runner: r } = v
   const id = f.id
   const own = v.active === 'corp'
+  const historical = historicalAbility(x, a, f)
+  if (historical) return historical
   if (spec(f).type === 'asset') return turnAssetAbility(x, f) ?? assetAbility(x, position, a, f)
   if (spec(f).type === 'upgrade') return upgradeAbility(x, f)
   if (id === 'false_lead' && !own && r.clicks === 2 && (tags(x) > 0 || installed)) return plan(18, damage)

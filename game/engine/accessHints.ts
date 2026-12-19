@@ -5,8 +5,8 @@ import type { Face, Server, View } from '../types.ts'
 // resolve the card's rules, including optional costs and run-specific flags.
 export type AccessHint = {
   server?: 'hq' | 'rd'
-  cards: number | { counter: 'virus' | 'power'; max?: number }
-  when?: 'uniced' | 'marked' | 'tagged' | 'hosting' | 'source' | 'multiaccess'
+  cards: number | 'unusedMemory' | { counter: 'virus' | 'power'; max?: number; divisor?: number }
+  when?: 'uniced' | 'marked' | 'tagged' | 'hosting' | 'source' | 'multiaccess' | 'growing'
   once?: true
   cost?: number
   /** Public play costs and restrictions for events that start the run. */
@@ -31,15 +31,18 @@ export function projectedAccesses(
   for (const f of visible) {
     const hint = f.id && hints[f.id]?.access
     if (!hint || (hint.server && hint.server !== s.id)) continue
-    if (plan && (f.suppressed || !plan.usable(f.id!))) continue
+    if (f.suppressed || f.facedown || (plan && !plan.usable(f.id!))) continue
     if (hint.once && (live || plan) && f.turnLimits?.[0]?.used) continue
     if (hint.cost && (plan?.credits ?? v.runner.credits) < hint.cost) continue
     if (hint.when === 'uniced' && s.ice.length) continue
     if (hint.when === 'marked' && !s.marked) continue
     if (hint.when === 'tagged' && !v.runner.tags) continue
     if (hint.when === 'hosting' && !f.hosted?.length) continue
-    const n = typeof hint.cards === 'number' ? hint.cards :
-      Math.min(hint.cards.max ?? Infinity, f.counters?.[hint.cards.counter] ?? 0)
+    // Medium and Nerve Agent gain one counter on success and can
+    // then use all but one. Before success this is their current stock.
+    const n = hint.cards === 'unusedMemory' ? Math.min(4, Math.max(0, (v.runner.maxMemory ?? 4) - (v.runner.memory ?? 0))) :
+      typeof hint.cards === 'number' ? hint.cards :
+      Math.min(hint.cards.max ?? Infinity, Math.floor((f.counters?.[hint.cards.counter] ?? 0) / (hint.cards.divisor ?? 1)))
     // Only one card can start the run. Before it starts, consider the
     // strongest visible option. A declared event replaces that choice.
     if (hint.when === 'source') {

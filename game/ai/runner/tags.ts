@@ -28,6 +28,11 @@ export function openTagDefense(x: Context, a: Action): Plan | undefined {
   if (a.kind !== 'remove-tag' || !x.opponent?.list) return
   const { rig, runner: r } = x.v
   const tags = r.tags ?? 0
+  // Even a partial clear can switch off Boom! or reduce damage per tag.
+  if (tags > 1 && (x.opponent.possible('boom') || x.opponent.possible('high_profile_target') ||
+      x.opponent.possible('traffic_accident')) && tagDamage(x, tags) > r.hand.length &&
+      tagDamage(x, Math.max(1, tags - r.clicks)) <= r.hand.length)
+    return plan(17, 'Clear tags before the Corp can use them.')
   if (tagThreat(x, tags)) return
   // Partial payment leaves resources just as vulnerable. Give income
   // cards a chance to fund the whole clear before spending their cost.

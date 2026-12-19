@@ -1,3 +1,4 @@
+import { stealGrip } from '../historicalDamage.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Server } from '../../types.ts'
@@ -69,7 +70,7 @@ export function centralPrizes(x: Context, s: Server, via: string, budget: StealB
 
 function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: number, budget: StealBudget): Plan | undefined {
   const archives = site.id === 'archives', r = x.v.runner, need = r.goal - r.points
-  const paid = { ...budget }, fee = stealFee(x)
+  const paid = { ...budget }, fee = stealFee(x, 0, site)
   let points = 0, programs = -1, firstSteal = true, trash = 0, extraRuns = 0, bonus = 0
   for (const id of ids) {
     if (!id) break
@@ -87,7 +88,8 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
       count = 1
     }
     count--
-    if (!archives) paid.hand -= accessDamage(x, id)
+    const access = archives ? 0 : accessDamage(x, id)
+    paid.hand -= access
     if (paid.hand < 0) {
       if (extraRuns) break
       return plan(-50, 'Draw before the known damage on access.')
@@ -101,8 +103,8 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
       programs = 0
       visitRig(x.v, f => { if (spec(f)?.type === 'program') programs++ })
     }
-    const payment = paySteal(x, paid, id, fee)
-    const gripCost = has(site.root, 'daniela_jorge_inacio') ? 2 : 0
+    const payment = paySteal(x, paid, id, fee, site)
+    const gripCost = stealGrip(id, site) + (has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
     if (!payment || paid.hand < gripCost || (cost?.trashProgram && !programs)) {
       trash = Infinity
       continue
@@ -114,7 +116,7 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
     // A nonwinning steal must survive retaliation before any later
     // card can be accessed. A scored-or-stolen trigger fires only once.
     if (firstSteal) {
-      const single = exposedAgenda(x, site, { uid: '', id }, paid)
+      const single = exposedAgenda(x, site, { uid: '', id }, { ...paid, hand: paid.hand + access })
       if (!single) return plan(-50, 'Keep enough cards to survive the first steal.')
       bonus = Math.min(0, single.score - points)
     }
@@ -126,6 +128,8 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
     paid.runCredits = Math.max(0, paid.runCredits - fee - (cost?.credits ?? 0))
     firstSteal = false
   }
+  if (archives && paid.hand < x.v.corp.discard.filter(f => f.id === 'shock' || f.id === 'breached_dome').length)
+    return plan(-50, 'Draw before the known damage on access.')
   if (points) return {
     ...plan((archives ? 0 : 13) + points + bonus, 'Breach while you can still take the revealed agenda.'),
     prize: points,

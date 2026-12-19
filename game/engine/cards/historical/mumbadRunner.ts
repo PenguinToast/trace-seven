@@ -460,8 +460,8 @@ const wheel = ask(
       R,
       msg('Choose a server'),
       [
-        { value: 'hq', ...labeled(msg('HQ')) },
-        { value: 'rd', ...labeled(msg('R&D')) },
+        { value: 'hq', mode: 'hq', ...labeled(msg('HQ')) },
+        { value: 'rd', mode: 'rd', ...labeled(msg('R&D')) },
       ],
       p,
     ),

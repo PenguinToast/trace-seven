@@ -21,14 +21,14 @@ export function runnerStyle(v: View) {
   const owns = (...ids: string[]) => ids.some((id) => !!pool[id])
   const id = v.runner.identity.id || ''
   return {
-    tags: welcomesTags(id, owns),
+    tags: welcomesTags(id, owns) || owns('data_leak_reversal') && owns('paparazzi'),
     trash: owns('audrey_v2', 'solidarity_badge', 'gourmand', 'demolisher'),
-    stealth: owns('afterimage', 'corsair', 'mu_safecracker', 'penrose'),
-    sabotage: id === esa || owns('chastushka', 'marrow'),
+    stealth: owns('switchblade', 'dagger', 'refractor', 'afterimage', 'corsair', 'mu_safecracker', 'penrose'),
+    sabotage: id === 'noise_hacker_extraordinaire' || owns('data_leak_reversal', 'keyhole') || id === esa || owns('chastushka', 'marrow'),
     events: owns('debbie_downtown_moreira', 'swift', 'sang_kancil', 'aniccam'),
     deepDive: centralPayoffs.some(id => !!pool[id]),
     rd:
-      owns('conduit', 'stargate', 'finality', 'the_twinning', 'trick_shot') || id === padma,
+      owns('medium', 'r_d_interface', 'the_makers_eye', 'keyhole', 'conduit', 'stargate', 'finality', 'the_twinning', 'trick_shot') || id === padma,
   }
 }
 // The two anchored cards survive the redraw. Judge what the loose three
@@ -78,7 +78,7 @@ export function heistRedraw(v: View) {
 export function runnerRedraw(v: View) {
   const hand = v.runner.hand.map((f) => f.id || '')
   if (hand.some((id) => engineCards.has(id) || cashEvents.has(id))) return false
-  return !hand.some((id) => ['marjanah', 'the_price', 'steelskin_scarring', 'rigging_up'].includes(id))
+  return !hand.some((id) => ['diesel', 'ive_had_worse', 'modded', 'marjanah', 'the_price', 'steelskin_scarring', 'rigging_up'].includes(id))
 }
 
 // These priors use only our own list. A hint rendered from an old snapshot

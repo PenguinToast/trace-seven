@@ -107,16 +107,19 @@ function sample(size: number, draws: number, points: number[], need: number) {
   return { hit, win: wins / total }
 }
 
-// An alternate breach attacks this server's ice but accesses R&D.
+// An alternate breach attacks this server's ice but accesses a different pile.
 // It replaces the normal breach and doesn't stack with another run ability.
-export function alternateAccesses(v: View, s: Server, points = v.corp.points) {
+export function alternateAccesses(v: View, s: Server, points = v.corp.points, pile = 'rd') {
   let count = 0
   for (const f of v.rig) {
     const via = cardHints[f.id!]?.alternateAccess
-    if (!via || f.suppressed || f.facedown || via.from !== s.id) continue
+    if (!via || via.breach !== pile || f.suppressed || f.facedown || via.from !== s.id) continue
     if (v.run && v.runSource?.uid !== f.uid) continue
     const bonus = Math.max(points, v.runner.points) >= (via.threat ?? 0) ? via.bonus : 0
-    count = Math.max(count, 1 + bonus)
+    const hq = pile === 'hq' && v.servers.find(t => t.id === 'hq')
+    count = Math.max(count, hq ? projectedAccesses(v, hq, cardHints, 1, {
+      via: f.id!, credits: v.runner.credits, usable: () => true,
+    }) : 1 + bonus)
   }
   return count
 }

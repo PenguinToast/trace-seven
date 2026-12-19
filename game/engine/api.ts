@@ -510,11 +510,11 @@ export type CardHints = {
   access?: AccessHint
   /** Unrestricted server choice. Success income can pay steal costs, end income cannot. */
   runIncome?: { funding?: number; success?: number; after?: number; perIce?: number }
-  /** An installed run ability that breaches R&D through another central. */
-  alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd'; bonus: number; threat?: number; clicks: number; tags?: number }
+  /** An installed run ability that breaches HQ or R&D through another central. */
+  alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd' | 'hq'; bonus: number; threat?: number; clicks: number; tags?: number }
   /** Inspect up to this many cards from R&D for matching positive install costs, then access one. */
   matchCostLimit?: number
-  allCentrals?: 'access' | 'trash'
+  allCentrals?: 'access' | 'trash' | 'reward'
   /** Tags delivered outside the printed ice subroutines. */
   runTag?: 'rez' | 'encounter' | 'passWithoutDecoder'
   /** Encounter adds one end-the-run subroutine per tag at this threat level. */

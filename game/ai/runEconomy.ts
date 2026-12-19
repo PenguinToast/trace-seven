@@ -1,6 +1,22 @@
+import { historicalIds } from '../catalog.ts'
+import { projectedAccesses } from '../engine/accessHints.ts'
 import { cardHints } from '../registry.ts'
 import type { Server, View } from '../types.ts'
 import { counters, remote } from './shared.ts'
+
+// A second R&D breach overlaps the first. A fresh event, growing
+// virus or counters still available to spend can reach deeper.
+export function historicalAccess(v: View, s: Server, via: string, repeat: boolean) {
+  if (s.id !== 'rd' && s.id !== 'hq') return 0
+  const n = projectedAccesses(v, s, cardHints, 1, {
+    via, credits: v.runner.credits, usable(id) {
+      if (!historicalIds.has(id)) return false
+      const hint = cardHints[id]?.access
+      return !repeat || s.id === 'hq' || hint?.when === 'source' || typeof hint?.cards === 'object'
+    },
+  })
+  return Math.max(0, Math.min(n, s.id === 'rd' ? v.corp.deck : v.corp.hand.length) - 1)
+}
 
 export function afterRunIncome(id: string, s: Server) {
   const income = cardHints[id]?.runIncome

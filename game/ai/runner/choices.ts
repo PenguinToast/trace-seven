@@ -1,9 +1,12 @@
+import { breakerChoice } from './encounter.ts'
+import { stealGrip } from '../historicalDamage.ts'
 import { cardHints } from '../../registry.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { backupCards, expressCredits, salvageDiscount } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
+import { historicalChoice, lethalInstall } from './historical.ts'
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, planBreak, price, subDanger, supports } from '../encounters.ts'
 import { batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
@@ -17,7 +20,7 @@ import { saveForWinningRun } from './plans.ts'
 import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
 import { pinholePick } from './pinhole.ts'
 import { remoteDenial } from './denial.ts'
-import { afterSteal, ambushBuffer, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
+import { afterSteal, ambushBuffer, paySteal, stealFee, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -66,12 +69,13 @@ function accessChoice(x: Context, a: Action, source: string) {
   const { v } = x, r = v.runner
   const more = v.accessing && (v.accessing.total ?? 0) > v.accessing.index
   if (a.access === 'steal') {
-    if (x.opponent?.list && r.points + stealValue(source, v.accessing?.from === 'archives') < r.goal &&
+    if ((x.opponent?.list || stealGrip(source) || v.corp.identity.id === 'jinteki_personal_evolution') &&
+        r.points + stealValue(source, v.accessing?.from === 'archives') < r.goal &&
         v.actions.some(t => t.access === 'leave')) {
       const cash = a.poolAfter ?? r.credits - Math.max(0, (a.creditCost ?? 0) - (v.run?.credits ?? 0))
       const after = afterSteal(x, r.clicks - (cardHints[source]?.stealCost?.clicks ?? 0), cash)
       const site = x.server(v.accessing?.from)
-      const hand = r.hand.length - (site && has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
+      const hand = r.hand.length - stealGrip(source, site) - (site && has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
       const remaining = site && more ? upgradeDamage(x, site, after.clicks) : 0
       if (hand < stealDamage(x, source) + scoreDamage(x) + after.damage + remaining)
         return plan(-50, 'Decline the extra cost when stealing would flatline you.')
@@ -343,8 +347,11 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     )
   }
   if (!id || !cards[id] || cards[id].side !== 'runner') return
-  if (a.pickPurpose === 'install' && lethalCore(r, id, r.hand.some(t => t.uid === a.card)))
-    return plan(-200, 'Choose an install that leaves you enough cards to survive.')
+  if (a.pickPurpose === 'install') {
+    const fromGrip = r.hand.some(t => t.uid === a.card)
+    if (lethalCore(r, id, fromGrip) || lethalInstall(x, id, fromGrip))
+      return plan(-200, 'Choose an install that leaves you enough cards to survive.')
+  }
   if (x.opponent?.list && !r.clicks && x.m.success && a.pickPurpose === 'install' &&
       r.hand.some(t => t.uid === a.card) && cards[id].type === 'resource' &&
       v.actions.some(t => t.mode === 'decline')) {
@@ -463,6 +470,20 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     const decision = prepChoice(x, a, f?.id ?? a.id ?? '')
     if (decision) return decision
   }
+  if (v.focus?.id === 'film_critic' && a.answer !== undefined && v.accessing?.id) {
+    const { id, from } = v.accessing, site = x.server(from)
+    const rule = cardHints[id], wins = r.points + stealValue(id, from === 'archives') >= r.goal
+    const fee = stealFee(x, counters(site?.root.find(f => f.id === id)), site)
+    const payment = paySteal(x, { hand: r.hand.length, credits: r.credits,
+      runCredits: v.run?.credits ?? 0, clicks: r.clicks, afterRun: 0 }, id, fee, site)
+    const host = !payment || (id === 'the_future_perfect' && (!site || !remote(site))) ||
+      (!wins && (fee || stealGrip(id, site) || rule?.stealCost || rule?.stealDamage || rule?.stolenPoints ||
+        afterSteal(x, r.clicks, r.credits).damage || scoreDamage(x) ||
+        (x.opponent?.list && x.opponent.possible('punitive_counterstrike'))))
+    return plan(a.answer === !!host ? 12 : 0, host
+      ? 'Host the agenda to avoid the cost or consequences of stealing.'
+      : 'Steal the visible agenda.')
+  }
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
   if (v.run?.ice && a.subIndex !== undefined) {
     const sub = x.face(v.run.ice)?.subs?.[a.subIndex]
@@ -471,6 +492,8 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
       'Prioritize effects that block access, damage you or remove a program.',
     )
   }
+  const iceDecision = breakerChoice(x, a, f)
+  if (iceDecision) return iceDecision
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
   const hit = cardHints[source]?.successDamage
@@ -564,5 +587,5 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
       : r.hand.length < (x.hard ? 2 : 3)
     return plan(a.answer === leave ? 12 : 1, leave ? 'Jack out to protect your grip.' : 'Stay in the run.')
   }
-  return abilityChoice(x, a, source, id) ?? cardChoice(x, a, id, f)
+  return historicalChoice(x, a, source, id, f) ?? abilityChoice(x, a, source, id) ?? cardChoice(x, a, id, f)
 }

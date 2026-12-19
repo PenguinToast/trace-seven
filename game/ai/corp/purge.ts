@@ -70,9 +70,9 @@ function routeValue(x: Context, clear: (f: Face) => boolean, start: boolean, ban
     if (risk && !risk.hit) continue
     const next = after.v.servers[i]
     const through = run && !run.position
-    if (s.id === 'rd' && (through || !s.ice.some(f => !f.rezzed && hint(f)?.purgeOnRez && iceFee(x, f, s) <= bank))) {
-      const width = Math.min(x.v.corp.deck, centralAccesses(before.v, s))
-      extra = Math.max(0, width - centralAccesses(after.v, next))
+    if ((s.id === 'rd' || s.id === 'hq') && (through || !s.ice.some(f => !f.rezzed && hint(f)?.purgeOnRez && iceFee(x, f, s) <= bank))) {
+      const width = Math.min(s.id === 'hq' ? x.v.corp.hand.length : x.v.corp.deck, centralAccesses(before.v, s))
+      extra = Math.max(extra, width - centralAccesses(after.v, next))
     }
     if (!s.ice.length || through) continue
     const guard = scoringDefense(before, s, x.v.corp.credits)
@@ -182,7 +182,9 @@ export function basicPurge(x: Context) {
         return plan(12.5, 'Purge before a cheap multiaccess can win the game.')
     }
   }
-  if (extra >= 3 && value >= 6) return plan(extra >= 4 ? 10.6 : 7.6, 'Cut the extra accesses on R&D.')
+  if (extra >= 3 && value >= 6) return plan(extra >= 4 ? 10.6 : 7.6,
+    x.v.rig.some(f => f.id === 'nerve_agent' && count(f)) && x.v.corp.hand.some(isAgenda)
+      ? 'Protect agendas in HQ from repeated random accesses.' : 'Cut the extra accesses on R&D.')
   if (needsIce(x)) return skip
   if (protectsWin && !penalty) return plan(8.6, 'Prevent a winning steal before the Runner can cash out or get through.')
   if (income >= 4 && !penalty && c.credits < 8)

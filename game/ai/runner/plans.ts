@@ -137,7 +137,7 @@ export function prepareWin(x: Context, best: Pick): Pick {
     const fee = tutor && card ? action?.creditCost ?? spec(card).cost ?? 0 : 0
     const price = id ? (!tutor ? action?.installCost ?? action?.creditCost : undefined) ?? programPrice(v, id) : 0
     const damage = coreCost(id)
-    const freeInstall = tutor && (x.m.success || v.successfulRun) && (!search || r.credits >= price)
+    const freeInstall = tutor && (search ? v.focus?.id : card?.id) !== 'special_order' && (x.m.success || v.successfulRun) && (!search || r.credits >= price)
     const clicks = Number(!!card) + Number(!!tutor && !freeInstall)
     const installed: Face = { uid: card?.uid ?? '', id }
     if (cardHints[id]?.coreStrength) installed.strength = (cards[id].strength ?? 0) + sufferedCore(r) + damage

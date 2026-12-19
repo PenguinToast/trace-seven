@@ -3,9 +3,10 @@ import { cardHints } from '../registry.ts'
 import type { Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { counters, fracterOnly, strength, visitRig } from './shared.ts'
+import { limitedUses } from './specialBreakers.ts'
 
 type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; strength: number }
-export type BreakPool = { tools: Tool[]; grip: number; usedHost?: boolean; usedCrew?: string[] }
+export type BreakPool = { tools: Tool[]; limits?: Spend; grip: number; usedHost?: boolean; usedCrew?: string[] }
 export type Spend = Record<string, number>
 
 // On the Corp's turn a spent counter can return before the next
@@ -31,11 +32,18 @@ export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool 
     if (uses) tools.push({ uid: f.uid, rule, uses, target, strength: strength(f) })
   }
   visitRig(x.v, add)
-  return { tools, grip: Math.max(0, grip) }
+  const pool: BreakPool = { tools, grip: Math.max(0, grip) }
+  for (const b of x.breakers) {
+    const limit = limitedUses(x.v, b)
+    if (limit !== undefined) (pool.limits ??= {})[b.uid] = limit
+  }
+  return pool
 }
 
 export function spend(pool: BreakPool, used?: Spend, grip = 0) {
   pool.grip -= grip
+  if (used && pool.limits)
+    for (const uid in pool.limits) pool.limits[uid] -= used[uid] ?? 0
   if (used) for (const tool of pool.tools) tool.uses -= used[tool.uid] ?? 0
 }
 
@@ -44,6 +52,7 @@ export type Layer = {
   strength: number
   subs: number
   canWeakenOnEncounter: boolean
+  limited?: (subs: number, reduction: number) => Quote[]
   price: (subs: number, reduction: number) => number
 }
 export type Quote = { cost: number; used: Spend; grip: number }
@@ -57,6 +66,13 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
   // Count unconditional breaks first so a hosted break can unlock
   // a conditional one regardless of the rig's display order.
   eligible.sort((a, b) => Number(!!a.rule.afterBreak) - Number(!!b.rule.afterBreak))
+  function offer(cost: number, grip: number, used: Spend) {
+    if (grip > pool.grip) return
+    // Enumeration tries zero first. Discard allocations that spend a
+    // superset of the same resources for no additional saving.
+    if (!choices.some(c => c.cost <= cost && c.grip <= grip && Object.keys(c.used).every(k => c.used[k] <= (used[k] ?? 0))))
+      choices.push({ cost, grip, used: { ...used } })
+  }
   const broken = ice.subs?.some(s => s.broken)
   function visit(i: number, reduction: number, free: number, conditional: number) {
     if (i === eligible.length) {
@@ -68,11 +84,9 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
       for (const t of eligible) if (t.rule.gripPump && used[t.uid])
         grip += Math.ceil(Math.max(0, strength - reduction - t.strength) / t.rule.gripPump)
       if (grip > pool.grip) return
-      const cost = left ? price(left, reduction) : 0
-      // Enumeration tries zero first. Discard allocations that spend
-      // a superset of the same resources for no additional saving.
-      if (!choices.some(c => c.cost <= cost && c.grip <= grip && Object.keys(c.used).every(k => c.used[k] <= (used[k] ?? 0))))
-        choices.push({ cost, grip, used: { ...used } })
+      offer(left ? price(left, reduction) : 0, grip, used)
+      if (left && layer.limited) for (const q of layer.limited(left, reduction))
+        offer(q.cost, grip + q.grip, { ...used, ...q.used })
       return
     }
     const { uid, rule, uses } = eligible[i]
@@ -99,15 +113,16 @@ export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quo
   const affordable = menus[0].filter(c => c.cost <= credits)
   if (affordable.length) menus[0] = affordable
   type Route = { cost: number; grip: number; actions: number; choice: Quote }
+  const balances = [...pool.tools, ...Object.entries(pool.limits ?? {}).map(([uid, uses]) => ({ uid, uses }))]
   const memo = new Map<string, Route>()
-  function solve(i: number, balances: number[], cards: number) {
-    const key = i + ':' + cards + ':' + balances.join(',')
+  function solve(i: number, remaining: number[], cards: number) {
+    const key = i + ':' + cards + ':' + remaining.join(',')
     const cached = memo.get(key)
     if (cached) return cached
     let best: Route | undefined
     for (const choice of menus[i]) {
       if (choice.grip > cards) continue
-      const next = balances.map((n, k) => n - (choice.used[pool.tools[k].uid] ?? 0))
+      const next = remaining.map((n, k) => n - (choice.used[balances[k].uid] ?? 0))
       if (next.some(n => n < 0)) continue
       const inner = i + 1 < menus.length ? solve(i + 1, next, cards - choice.grip) : undefined
       const cost = choice.cost + (inner?.cost ?? 0)
@@ -121,5 +136,5 @@ export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quo
     memo.set(key, best!)
     return best!
   }
-  return solve(0, pool.tools.map(t => t.uses), pool.grip).choice
+  return solve(0, balances.map(t => t.uses), pool.grip).choice
 }

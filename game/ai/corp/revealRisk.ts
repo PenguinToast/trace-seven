@@ -6,7 +6,8 @@ import type { Context } from '../context.ts'
 import { contestBank, extraRunnerClicks, publicRunCredits } from '../runEconomy.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
 import { counters } from '../shared.ts'
-import { installClicks } from './accessBudget.ts'
+import { canPayHistoricalSteal, stealGrip } from '../historicalDamage.ts'
+import { breakerSearch, changesRoute, installClicks } from './accessBudget.ts'
 import { stealBuffer, tryContestInstall } from './contest.ts'
 import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
 
@@ -21,27 +22,25 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
   const cost = cardHints[agenda.id!]?.stealCost
   const rig = v.rig.filter(t => !t.suppressed && !t.facedown)
   const clicks = 3 - (cost?.clicks ?? 0) + extraRunnerClicks(rig)
-  const fee = (cost?.credits ?? 0) + stealFee(x, counters(agenda) + advances)
+  const fee = (cost?.credits ?? 0) + stealFee(x, counters(agenda) + advances, s)
   const extra = rig.reduce((n, t) => n + (cardHints[t.id!]?.extraBasicDraw ?? 0), 0)
   const held = opponent.held ?? []
   const unknown = Math.max(0, runner.hand.length - held.length)
   const bank = Array.from({ length: clicks + 1 }, (_, n) => contestBank(v, n))
   const samples = Array.from({ length: 1 + Math.min(3, clicks, runner.deck) }, (_, n) => ({
     clicks: n, drawn: n ? Math.min(runner.deck, n + extra) : 0,
-    solo: new Set<string>(), paired: new Set<string>(),
+    solo: new Set<string>(), paired: new Map<string, Set<string>>(),
   }))
   const possible = (id: string) => held.includes(id) || opponent.possible(id) > 0
-  // Overclock is the run event whose credits are available before
-  // passing ice. The event also discounts Sang Kancil's pump.
-  const event = 'overclock'
-  const events = possible(event) ? ['', event] : ['']
+  const events = ['', ...Object.keys(opponent.list).filter(id =>
+    (cardHints[id]?.runIncome?.funding || changesRoute(id, v)) && possible(id))]
   const publicGuard = held.length
     ? scoringDefense({ ...x, opponent: { ...opponent, held: undefined } }, s, budget) : guard
 
   function canPay(wall: Defense, spare: number, upfront: number, gain: number, grip = 0) {
     if (wall.stop) return false
     const { clickBreak, choice } = wall
-    const saving = wall.absorb && wall.absorb.grip + stealBuffer(x, agenda) <= grip ? wall.absorb.tax : 0
+    const saving = wall.absorb && wall.absorb.grip + stealGrip(agenda.id!) + stealBuffer(x, agenda) <= grip ? wall.absorb.tax : 0
     for (const b of clickBreak ? clickBreak.required ? [clickBreak] : [undefined, clickBreak] : [undefined]) {
       for (const gate of choice ? [0, choice.clicks] : [0]) {
         const cash = bank[spare - (b?.clicks ?? 0) - gate] ?? -Infinity
@@ -64,22 +63,28 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
       const upfront = price + (cards[via]?.cost ?? 0)
       const gain = publicRunCredits(alt.v, target) +
         (cardHints[via]?.runIncome?.funding ?? 0) + (refill?.credits ?? 0)
-      let wall = via && alt.breakers.some(t => t.id === 'sang_kancil') ? undefined : ordinary
+      let wall = via && (changesRoute(via, v) || alt.breakers.some(t => t.id === 'sang_kancil')) ? undefined : ordinary
       const need = [id, via].filter(t => t && !held.includes(t))
       for (const sample of samples) {
-        if (cardHints[id]?.stackSearchCost !== undefined && sample.drawn >= runner.deck) continue
+        if (breakerSearch(id) && sample.drawn >= runner.deck) continue
         const spare = clicks - setup - sample.clicks
         if (spare < 0 || bank[spare] < upfront || unknown + sample.drawn < need.length) continue
         const grip = runner.hand.length + sample.drawn - Number(!!id) - Number(!!via)
+        if (!canPayHistoricalSteal(alt.v, agenda.id!, grip)) continue
         if (!wall || gripPump)
           wall = serverDefense(alt, target, budget, undefined, breakPool(alt, grip), via)
         if (!via) ordinary = wall
         if (!canPay(wall, spare, upfront, gain, grip)) continue
-        blocked ??= blocksByClicks(alt, target, agenda, budget)
-        if (blocked) return false
+        if (!changesRoute(via, v)) {
+          blocked ??= blocksByClicks(alt, target, agenda, budget)
+          if (blocked) break
+        }
         if (!need.length) return true
         if (need.length === 1) sample.solo.add(need[0])
-        else sample.paired.add(id)
+        else {
+          if (!sample.paired.has(via)) sample.paired.set(via, new Set())
+          sample.paired.get(via)!.add(id)
+        }
       }
     }
     return false
@@ -98,7 +103,8 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
       damage += effect.damage
       return false
     })
-    if (subs.length && subs.length < inner.subs.length && damage <= runner.hand.length) {
+    if (subs.length && subs.length < inner.subs.length && damage <= runner.hand.length &&
+        canPayHistoricalSteal(v, agenda.id!, runner.hand.length - damage)) {
       const pool = breakPool(x, runner.hand.length - damage)
       const room = { ...s, ice: [{ ...inner, subs }, ...s.ice.slice(1)] }
       if (pool.tools.some(t => t.rule.kind === 'break' && (!t.target || t.target === inner.uid)) &&
@@ -125,12 +131,15 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
     }
     const single = count(solo)
     let chance = 1 - miss(single)
-    if (paired.size && !solo.has(event)) {
-      for (const id of solo) paired.delete(id)
-      const tools = count(paired), events = opponent.possible(event)
+    // Different event + tool combinations overlap. Use the largest
+    // single group as a lower bound without counting a hand twice.
+    for (const [event, ids] of paired) {
+      if (solo.has(event)) continue
+      for (const id of solo) ids.delete(id)
+      const tools = count(ids), events = opponent.possible(event)
       // Failing requires missing all singles and either every tool
       // or every event. Subtract their overlap only once.
-      chance = 1 - miss(single + tools) - miss(single + events) + miss(single + tools + events)
+      chance = Math.max(chance, 1 - miss(single + tools) - miss(single + events) + miss(single + tools + events))
     }
     // Different draw counts see overlapping hands. Use the best
     // affordable count, never add their probabilities together.

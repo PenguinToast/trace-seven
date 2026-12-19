@@ -1,3 +1,5 @@
+import { canPayHistoricalSteal, historicalMeat, meatBonus, meatShield, operationHit, stealGrip, stolenLastTurn } from '../historicalDamage.ts'
+import { traceBoostNeeded } from '../trace.ts'
 import { publicRunCredits } from '../runEconomy.ts'
 import { corpTraits } from '../traits.ts'
 import { immediateIncome } from '../corp/turnAssets.ts'
@@ -11,6 +13,12 @@ import { backupDraw, systemReady } from './systems.ts'
 import { bank, counters, firstAgendaDamage, has, isAgenda, left, plan, printedScoreDamage, remote, responsesCovered, spec, stealValue, threat, visitRig } from '../shared.ts'
 
 const fixed: Record<string, string> = {
+  account_siphon: 'hq', vamp: 'hq', escher: 'hq', feint: 'hq', wanton_destruction: 'hq',
+  cbi_raid: 'hq', information_sifting: 'hq', fear_the_masses: 'hq', rip_deal: 'hq',
+  embezzle: 'hq', diversion_of_funds: 'hq', hot_pursuit: 'hq',
+  indexing: 'rd', code_siphon: 'rd', showing_off: 'rd', data_breach: 'rd', mobius: 'rd',
+  retrieval_run: 'archives', immolation_script: 'archives', political_graffiti: 'archives',
+  glut_cipher: 'archives', divide_and_conquer: 'archives', reboot: 'archives',
   illumination: 'rd',
   joy_ride: 'rd',
   khusyuk: 'rd',
@@ -30,6 +38,9 @@ export function runTarget(id: string) {
 export function suitable(x: Context, id: string, s: Server) {
   const target = runTarget(id)
   if (target) return target === s.id
+  if (['marathon', 'singularity', 'because_i_can'].includes(id)) return remote(s)
+  if (id === 'high_stakes_job') return s.ice.some(ice => !ice.rezzed)
+  if (id === 'demolition_run' || id === 'severnius_stim_implant') return s.id === 'hq' || s.id === 'rd'
   if (id === 'red_team') return !remote(s) && !x.m.runs?.[s.id]
   if (id === 'hannah_wheels_pilintra') return remote(s)
   if (id === 's_dobrado') return !remote(s)
@@ -49,10 +60,14 @@ function eventRefund(v: View, via: string) {
 // By the target choice any refunds have resolved.
 export function runClicks(v: View, via: string) {
   if (v.phase !== 'action') return v.runner.clicks
-  return v.runner.clicks - (cardHints[via]?.alternateAccess?.clicks ?? 1) + eventRefund(v, via)
+  const clicks = via === 'early_bird' ? 0 :
+    ['running_interference', 'singularity', 'charlatan', 'diversion_of_funds'].includes(via) ? 2 : 1
+  return v.runner.clicks - (cardHints[via]?.alternateAccess?.clicks ?? clicks) + eventRefund(v, via)
 }
 
 export function bypassCount(v: View, via: string) {
+  if (via === 'inside_job') return 1
+  if (via === 'feint') return 2
   if (via !== 's_dobrado') return 0
   return threat(v) >= 4 && runClicks(v, via) > 0 ? 2 : 1
 }
@@ -61,7 +76,7 @@ export function centralBonus(x: Context, s: Server, via: string) {
   const { v, m } = x,
     rig = v.rig
   const alternate = cardHints[via]?.alternateAccess
-  const pile = x.opponent?.list && alternate ? alternate.breach : s.id
+  const pile = alternate && (x.opponent?.list || alternate.breach === 'hq') ? alternate.breach : s.id
   const redirect =
     via === 'maintenance_access' || (via === 'baker' && bank(v, 'mantle') + bank(v, 'trickster_taka') > 0)
   if (s.id === 'archives' && !redirect && !alternate) {
@@ -189,6 +204,11 @@ export function runBonus(x: Context, s: Server, id: string) {
 export function valuable(id: string) {
   const q = cards[id]
   if (!q) return 0
+  // A three-advance agenda can leave HQ and score in one turn on
+  // SanSan. Trashing it costs less than contesting every new remote.
+  if (id === 'sansan_city_grid') return 19
+  if (['jeeves_model_bioroids', 'ronin', 'dedicated_response_team',
+    'bio_ethics_association', 'estelle_moon', 'mumbad_city_hall'].includes(id)) return 12
   if (q.type === 'asset') {
     if (corpTraits.priorityAssets.has(id)) return 8
     if (corpTraits.swarmAssets.has(id) || corpTraits.utilityAssets.has(id)) return 5.7
@@ -200,10 +220,17 @@ export function valuable(id: string) {
 
 export const facingBangun = (v: View) => v.corp.identity.id === 'bangun_when_disaster_strikes'
 
-const traps = Object.keys(cardHints).filter(id => cardHints[id]?.accessDamage)
+const traps = new Set(['project_junebug', 'edge_of_world', ...Object.keys(cardHints).filter(id => cardHints[id]?.accessDamage)])
+const centralTraps = Object.keys(cardHints).filter(id => cardHints[id]?.accessDamage && !cardHints[id]!.accessDamage!.installedOnly)
 const damagingAgendas = Object.keys(cardHints).filter(id => cardHints[id]?.stealDamage)
 
 export function accessDamage(x: Context, id: string, installed?: Face) {
+  if (installed?.suppressed) return 0
+  if (id === 'project_junebug') return installed && x.v.corp.credits >= 1 ? 2 * counters(installed) : 0
+  if (id === 'edge_of_world' && installed && x.v.corp.credits >= 3) {
+    const core = x.v.servers.find(s => s.root.includes(installed))?.ice.length ?? 0
+    return core > x.v.runner.handSize ? Infinity : core
+  }
   const rule = cardHints[id]?.accessDamage
   if (!rule || x.v.corp.credits < rule.cost || (rule.installedOnly && !installed)) return 0
   const amount = rule.base + (rule.perAdvancement ? counters(installed) : 0)
@@ -225,6 +252,7 @@ export function stealDamage(x: Context, id: string) {
 // and first-steal assets. The same click cannot prevent two hits.
 export function afterSteal(x: Context, clicks: number, cash: number) {
   const id = x.v.corp.identity
+  if (id.id === 'jinteki_personal_evolution' && !id.suppressed) return { clicks, cash, damage: 1 }
   const cost = x.opponent?.list && !id.suppressed && cardHints[id.id!]?.eachSteal
   if (!cost) return { clicks, cash, damage: 0 }
   if (clicks >= cost.clicks && cash >= cost.credits)
@@ -276,7 +304,7 @@ export function ambushBuffer(x: Context, s?: Server, budget?: { clicks: number; 
   }
   const { clicks, credits } = budget ?? x.v.runner
   const upgrades = upgradeDamage(x, s, clicks)
-  const known = s.root.find(f => f.id && cardHints[f.id]?.accessDamage)
+  const known = s.root.find(f => f.id && traps.has(f.id))
   if (known) return upgrades + accessDamage(x, known.id!, known)
   if (facingBangun(x.v) && s.root.some(f => isAgenda(f) && !f.facedown)) return 2
   if (!x.opponent?.list && (x.opponent ? !x.opponent.threat('urtica_cipher')
@@ -295,6 +323,8 @@ export function ambushBuffer(x: Context, s?: Server, budget?: { clicks: number; 
   for (const f of s.root) if (!f.id) {
     if (!x.opponent?.list) damage = Math.max(damage, 2 + counters(f))
     else for (const id of traps) {
+      // City Works is always faceup. Edge of World cannot be advanced.
+      if (id === 'city_works_project' || (id === 'edge_of_world' && counters(f))) continue
       if (x.opponent.possible(id)) damage = Math.max(damage, accessDamage(x, id, f))
     }
   }
@@ -386,12 +416,12 @@ export function successHitRisk(x: Context, grip: number, cash: number, level = t
   })
 }
 
-export function lethalTagOperation(x: Context, grip: number, budget: number) {
+export function lethalTagOperation(x: Context, grip: number, budget: number, tags = 1) {
   const { opponent } = x
   return !!opponent?.list && tagOperations.some(id => {
-    const hit = cardHints[id]!.tagDamage!
-    return !hit.onScore && grip < (hit.perTag ? 1 : hit.max) && opponent.possible(id) &&
-      (cards[id].cost ?? 0) <= budget
+    if (!opponent.possible(id) || (cards[id].cost ?? 0) > budget) return false
+    const hit = operationHit(id, tags)
+    return !!hit && grip < hit + (historicalMeat.has(id) ? meatBonus(x.v) - meatShield(x.v) : 0)
   })
 }
 
@@ -403,6 +433,24 @@ export function responseRisk(x: Context, grip: number, credits: number, level = 
   if (opponent?.list && c.deck && c.hand.length && successTags.some(id =>
     credits < cardHints[id]!.avoidSuccessTag! && opponent.possible(id) &&
     lethalTagOperation(x, grip, c.credits + 1 - (cards[id].cost ?? 0)))) return true
+  if (opponent?.list && c.deck) {
+    const price = (base: number) =>
+      traceBoostNeeded({ ...x.v, run: undefined, runner: { ...x.v.runner, credits } }, base)
+    if (c.hand.length && opponent.possible('sea_source')) {
+      const bank = nextBank(x) - 2 - price(3)
+      if (lethalTagOperation(x, grip, bank + 1)) return true
+      if (c.hand.length >= 2 && bank >= 6 && opponent.possible('scorched_earth') >= 2 &&
+          grip + meatShield(x.v) < 8 + 2 * meatBonus(x.v)) return true
+    }
+    if (opponent.possible('neural_emp') && grip < Math.min(3, opponent.possible('neural_emp'),
+        c.hand.length + 1, Math.floor((nextBank(x) + 3) / 3))) return true
+    if (opponent.possible('punitive_counterstrike')) {
+      const points = stolenLastTurn(x.v)
+      const copies = Math.min(3, c.hand.length + 1, opponent.possible('punitive_counterstrike'),
+        Math.floor((nextBank(x) + 3) / (4 + price(5))))
+      if (points && copies * (points + meatBonus(x.v)) > grip + meatShield(x.v)) return true
+    }
+  }
   if (opponent?.list) return successHitRisk(x, grip, credits, level)
   return x.hard && successHits.some(id => {
     const hit = cardHints[id]!.successDamage!
@@ -460,10 +508,17 @@ export function tagDamage(x: Context, tags: number, lastChance = false) {
   for (const id of tagOperations) {
     const rule = cardHints[id]!.tagDamage!
     if (rule.onScore ? !canScoreNextTurn(x, id, tags) : !x.opponent.threat(id)) continue
-    const hit = rule.perTag ? Math.min(tags, rule.max) : rule.max
+    let hit = rule.onScore ? rule.max : operationHit(id, tags)
+    if (!hit) continue
+    if (historicalMeat.has(id)) {
+      const clicks = id === 'boom' ? 2 : 1
+      const copies = !x.opponent.list ? 1 : Math.min(Math.floor(3 / clicks), x.opponent.possible(id),
+        x.v.corp.hand.length + 1, Math.floor((nextBank(x) + 3) / ((cards[id].cost ?? 0) + clicks)))
+      hit = Math.max(0, copies * (hit + meatBonus(x.v)) - meatShield(x.v))
+    }
     damage = Math.max(damage, hit)
     // Mindscaping leaves even the last tag available to End of the Line.
-    if (x.opponent.list && rule.perTag && !rule.spendsTag && x.v.corp.hand.length && x.v.corp.deck)
+    if (x.opponent.list && rule.perTag && !historicalMeat.has(id) && !rule.spendsTag && x.v.corp.hand.length && x.v.corp.deck)
       for (const other of tagOperations) {
         const next = cardHints[other]!.tagDamage!
         if (next.spendsTag && x.opponent.possible(other) && (lastChance || located(x, id) || located(x, other)) &&
@@ -481,7 +536,7 @@ export function scoreDamage(x: Context) {
   return damage
 }
 
-const hitsOnScore = Object.keys(cardHints).filter(id => cardHints[id]?.scoreDamage || cardHints[id]?.tagDamage?.onScore)
+const hitsOnScore = ['philotic_entanglement', ...Object.keys(cardHints).filter(id => cardHints[id]?.scoreDamage || cardHints[id]?.tagDamage?.onScore)]
 const rigRemoval = Object.keys(cardHints).filter(id => cardHints[id]?.tagTarget === 'hardwareOrProgram')
 type ScoreExposure = { clean: number; tagged: number; future: number; limit: number }
 const scoreEstimates = new WeakMap<Context, ScoreExposure>()
@@ -496,8 +551,9 @@ export function scoreExposure(x: Context) {
   const risk: ScoreExposure = { clean: 0, tagged: 0, future: 0, limit: r.handSize }
   if (!x.opponent?.list) return risk
   const live = x.roots.filter(f => f.rezzed && firstAgendaDamage(f))
-  const hit = live.reduce((n, f) => n + firstAgendaDamage(f), 0)
-  const charged = live.reduce((n, f) => n + firstAgendaDamage(f, true), 0)
+  const identityHit = Number(c.identity.id === 'jinteki_personal_evolution' && !c.identity.suppressed)
+  const hit = live.reduce((n, f) => n + firstAgendaDamage(f), identityHit)
+  const charged = live.reduce((n, f) => n + firstAgendaDamage(f, true), identityHit)
   const candidates = hit ? Object.keys(x.opponent.list).filter(id => cards[id].type === 'agenda') : hitsOnScore
   for (const id of candidates) {
     if (!x.opponent.possible(id) && !has(x.roots, id)) continue
@@ -584,7 +640,7 @@ export function centralRisk(x: Context, s: Server, grip: number, via: string, bu
       if (remaining < stealDamage(x, id) + retaliation) return 'steal'
     }
     if (pointsLeft > 1 && remaining < retaliation) return 'steal'
-    if (!archives && traps.some(id => x.opponent!.possible(id) && remaining < accessDamage(x, id)))
+    if (!archives && centralTraps.some(id => x.opponent!.possible(id) && remaining < accessDamage(x, id)))
       return 'access'
     return
   }
@@ -607,17 +663,25 @@ export function magistrateCost(x: Context) {
 }
 
 // Before the next card is revealed, only reserve the fee common to all agendas.
-export function stealFee(x: Context, advancement = 0) {
+export function stealFee(x: Context, advancement = 0, site = x.server(x.v.accessing?.from ?? x.v.run?.server)) {
   const cordon = x.v.corp.other.some(f => f.id === 'napd_cordon' && f.otherZone === 'resolving')
-  return magistrateCost(x) + (cordon ? 4 + 2 * advancement : 0)
+  let fee = magistrateCost(x) + (cordon ? 4 + 2 * advancement : 0)
+  if (advancement && has(x.v.corp.scored, 'utopia_fragment')) fee += 2 * advancement
+  if (x.v.rig.some(f => f.id === 'the_source' && !f.facedown && !f.suppressed)) fee += 3
+  if (x.v.corp.other.some(f => f.id === 'predictive_algorithm' && f.otherZone === 'resolving')) fee += 2
+  for (const f of site?.root ?? [])
+    if (f.id === 'red_herrings' && f.rezzed && !f.suppressed) fee += 5
+  return fee
 }
 
 export type StealBudget = { hand: number; clicks: number; credits: number; runCredits: number; afterRun: number }
 
-export function paySteal(x: Context, budget: StealBudget, id: string, fee: number) {
+export function paySteal(x: Context, budget: StealBudget, id: string, fee: number, site?: Server) {
   const cost = cardHints[id]?.stealCost
   if (cost?.trashProgram && !installedProgram(x.v)) return
-  const clicks = budget.clicks - (cost?.clicks ?? 0)
+  if (budget.hand < stealGrip(id, site) || !canPayHistoricalSteal(x.v, id, budget.hand)) return
+  const boxes = site?.root.filter(f => f.id === 'strongbox' && f.rezzed && !f.suppressed).length ?? 0
+  const clicks = budget.clicks - (cost?.clicks ?? 0) - boxes
   const cash = budget.credits - Math.max(0, fee + (cost?.credits ?? 0) - budget.runCredits)
   if (clicks >= 0 && cash >= 0) return { clicks, cash }
 }
@@ -636,9 +700,10 @@ export function winningArchives(x: Context, s: Server, candidates: Face[], budge
 // steal. Tag cleanup and a potential Corp counterattack come afterwards.
 export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: StealBudget) {
   const { v } = x, { corp: c, runner: r } = v
-  const payment = paySteal(x, budget, agenda.id!, stealFee(x, counters(agenda)))
+  const payment = paySteal(x, budget, agenda.id!, stealFee(x, counters(agenda), s), s)
   if (!payment) return
-  let hand = budget.hand - ambushBuffer(x, s, budget) - (has(s.root, 'daniela_jorge_inacio') ? 2 : 0)
+  const access = remote(s) ? ambushBuffer(x, s, budget) : s.id !== 'archives' ? accessDamage(x, agenda.id!) : 0
+  let hand = budget.hand - access - stealGrip(agenda.id!, s) - (has(s.root, 'daniela_jorge_inacio') ? 2 : 0)
   if (hand < 0) return
 
   const points = stealValue(agenda.id!, s.id === 'archives')

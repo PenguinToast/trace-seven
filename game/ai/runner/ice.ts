@@ -1,5 +1,5 @@
 import { cards } from '../../catalog.ts'
-import { advanceable, cardHints, icePreview } from '../../registry.ts'
+import { advanceable, breakerRates, cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { breakCost, classes, iceFee, iceStrength, openIce, planBreak, supports } from '../encounters.ts'
@@ -38,7 +38,7 @@ export function saveBypass(x: Context, tool: Face) {
 // Estimate how often a facedown layer could be rezzed against a gap in
 // this rig. With a candidate breaker, count only gaps it would cover.
 // Actual installations need not be a random sample of the remaining ice.
-export function uncoveredIceShare(x: Context, rezBudget: number, breaker?: string) {
+export function uncoveredIceShare(x: Context, rezBudget: number, breaker?: string, site?: Server, layer?: Face) {
   const opponent = x.opponent
   if (!opponent?.list) return
   let total = 0, uncovered = 0
@@ -49,9 +49,17 @@ export function uncoveredIceShare(x: Context, rezBudget: number, breaker?: strin
     if (!copies) continue
     total += copies
     if ((card.cost ?? 0) > rezBudget) continue
-    const ice = { uid: '', id }
+    const ice = { uid: layer?.uid ?? '', id, hosted: layer?.hosted, counters: layer?.counters }
     if (breaker && !supports(breaker, ice)) continue
-    if (!x.breakers.some(b => supports(b.id!, ice))) uncovered += copies
+    // An installed AI or fixed-strength breaker often leaves gaps
+    // even among matching subtypes. Include this layer's public host
+    // and server while the identity itself remains hypothetical.
+    if (!x.breakers.some(b => {
+      if (!supports(b.id!, ice)) return false
+      const rates = breakerRates[b.id!]
+      return !!(rates?.boost && rates.batch && !rates.target && b.id !== 'eater') ||
+        Number.isFinite(breakCost(x, b, ice, site))
+    })) uncovered += copies
   }
   return total ? uncovered / total : 0
 }

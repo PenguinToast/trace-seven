@@ -19,8 +19,10 @@ function exit(v: View, a: Action) {
   if (v.phase !== 'choice' || a.earlyAnswer || v.reaction?.ordering) return
   if (a.kind === 'choice' && a.answer && a.pickPurpose === 'optional')
     return v.actions.find(t => t.kind === 'choice' && t.answer === false && t.pickPurpose === 'optional')
-  if (a.kind === 'select')
-    return v.actions.find(t => t.kind === 'choice' && t.mode === 'decline' && t.defaultDecline)
+  // Optional pickers with a custom finish label (including unlimited
+  // ice swaps) have the same legal decline, but aren't defaultDecline.
+  if (a.kind === 'select' || (a.kind === 'choice' && a.cardPick))
+    return v.actions.find(t => t.kind === 'choice' && (t.mode === 'decline' || t.mode === 'done'))
 }
 
 function balances(p: Player) {

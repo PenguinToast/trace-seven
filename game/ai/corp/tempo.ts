@@ -158,7 +158,12 @@ export function protectCentral(x: Context, best: Pick, evaluate: (a: Action, f: 
     const before = x.strategy.breach(site)
     const via = alternateAccesses(v, site, immediate ? points : c.points)
     const top = recycled.length ? undefined : x.rd
-    const alternate = rd && via ? agendaRisk(shuffled, rd, via, undefined, undefined, top) : undefined
+    let alternate = rd && via ? agendaRisk(shuffled, rd, via, undefined, undefined, top) : undefined
+    const hq = x.server('hq'), sneak = alternateAccesses(v, site, c.points, 'hq')
+    if (hq && sneak) {
+      const risk = agendaRisk(after, hq, sneak)
+      if (risk && risk.win > (alternate?.win ?? 0)) alternate = risk
+    }
     const ordinary = site.id === 'rd' && !reclaim && !recycled.length
       ? before : agendaRisk(site.id === 'rd' ? shuffled : after, site, centralAccesses(v, site), undefined, undefined, top)
     const risk = alternate && alternate.win > (ordinary?.win ?? 0) ? alternate : ordinary

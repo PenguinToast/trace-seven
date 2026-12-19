@@ -9,7 +9,8 @@ import { afterRunIncome, contestBank, publicRunCredits } from '../runEconomy.ts'
 import { firstAgendaDamage, isAgenda, left, plan, spec, stealValue } from '../shared.ts'
 import { engineCards } from '../traits.ts'
 import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
-import { installClicks, stackBreakers } from './accessBudget.ts'
+import { canPayHistoricalSteal, stealGrip } from '../historicalDamage.ts'
+import { breakerSearch, changesRoute, installClicks, stackBreakers } from './accessBudget.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
 import { programFits, programPrice } from '../runner/programs.ts'
@@ -31,17 +32,19 @@ function payableContest(x: Context, s: Server, f: Face, guard: Defense, clicks =
   if (guard.stop) return false
   const cost = cardHints[f.id!]?.stealCost
   if (cost?.trashProgram && !installedProgram(x.v)) return false
-  const spare = 3 - clicks - (cost?.clicks ?? 0)
-  const price = guard.tax + (cost?.credits ?? 0) + stealFee(x) - publicRunCredits(x.v, s)
+  const grip = x.v.runner.hand.length + drawn - Number(!drawn && !!(clicks || gain || fee))
+  const draws = Math.max(0, stealGrip(f.id!) - grip)
+  if (draws > x.v.runner.deck - drawn || !canPayHistoricalSteal(x.v, f.id!, grip + draws)) return false
+  const spare = 3 - clicks - (cost?.clicks ?? 0) - draws
+  const price = guard.tax + (cost?.credits ?? 0) + stealFee(x, f.counters?.advancement ?? 0, s) - publicRunCredits(x.v, s)
   function funded(available: number, price: number) {
     const bank = contestBank(x.v, available)
     if (bank >= fee && bank - fee + gain >= price) return true
     if (!guard.absorb) return false
     const r = x.v.runner
-    const grip = r.hand.length + drawn - Number(!drawn && !!(clicks || gain))
-    const draws = Math.max(0, guard.absorb.grip + stealBuffer(x, f) - grip)
-    if (draws > r.deck - drawn || draws > available) return false
-    const cash = contestBank(x.v, available - draws)
+    const extra = Math.max(0, guard.absorb.grip + stealBuffer(x, f) + stealGrip(f.id!) - grip - draws)
+    if (extra > r.deck - drawn - draws || extra > available) return false
+    const cash = contestBank(x.v, available - extra)
     const saving = Math.min(guard.absorb.tax, guard.tax - (guard.choice?.tax ?? 0) - guard.toll)
     return cash >= fee && cash - fee + gain >= price - saving
   }
@@ -58,6 +61,10 @@ function payableContest(x: Context, s: Server, f: Face, guard: Defense, clicks =
 // help on only one layer and money paid after the run cannot fund entry.
 function opensContest(x: Context, s: Server, f: Face, guard: Defense, budget: number, id: string) {
   const hint = cardHints[id], price = cards[id].cost ?? 0
+  if (changesRoute(id, x.v)) {
+    const route = serverDefense(x, s, budget, undefined, undefined, id)
+    return payableContest(x, s, f, route, 0, price)
+  }
   if (hint?.runIncome?.funding) return payableContest(x, s, f, guard, 0, price, hint.runIncome.funding)
   if (hint?.refill?.credits)
     return payableContest(x, s, f, guard, hint.refill.loseClick ? 2 : 1, price, hint.refill.credits)
@@ -72,10 +79,10 @@ function opensContest(x: Context, s: Server, f: Face, guard: Defense, budget: nu
 export function tryContestInstall(x: Context, s: Server, id: string,
   opens: (alt: Context, target: Server, fee: number) => boolean, bank?: number): boolean {
   const hint = cardHints[id], price = cards[id].cost ?? 0
-  if (hint?.stackSearchCost !== undefined) {
+  if (breakerSearch(id)) {
     const available = bank ?? contestBank(x.v, 3 - installClicks(x, id))
     for (const { target, total } of stackBreakers(x, id)) {
-      if (total <= available && tryContestInstall(x, s, target, (alt, room) => opens(alt, room, total), available))
+      if (total <= available && tryContestInstall(x, s, target, (alt, room) => opens(alt, room, total), id === 'test_run' ? Infinity : available))
         return true
     }
     return false
@@ -161,22 +168,24 @@ export function afterArchives(x: Context, site: Server, removed?: Face) {
   if (a.stop || b.stop) return
   let spare = 2, price = a.tax + b.tax - publicRunCredits(v, site), points = r.points
   let program = installedProgram(v)
-  const fee = stealFee(x)
+  const fee = stealFee(x, 0, archives)
+  let grip = r.hand.length
   for (const f of c.discard.filter(isAgenda)) {
     const cost = cardHints[f.id!]?.stealCost
-    if (cost?.trashProgram && !program) continue
+    if (!canPayHistoricalSteal(v, f.id!, grip) || (cost?.trashProgram && !program)) continue
     const clicks = spare - (cost?.clicks ?? 0), paid = price + fee + (cost?.credits ?? 0)
     if (contestBank(v, clicks) < paid) continue
     price = paid
     spare = clicks
     if (cost?.trashProgram) program = false
+    grip -= stealGrip(f.id!)
     points += stealValue(f.id!, true)
   }
   if (points === r.points || points >= r.goal) return
   return agendaRisk({ ...v, runner: { ...r, points } }, site, centralAccesses(v, site), removed, id => {
     const cost = cardHints[id]?.stealCost
-    return (!cost?.trashProgram || program) &&
-      contestBank(v, spare - (cost?.clicks ?? 0)) >= price + fee + (cost?.credits ?? 0)
+    return canPayHistoricalSteal(v, id, grip) && (!cost?.trashProgram || program) &&
+      contestBank(v, spare - (cost?.clicks ?? 0)) >= price + stealFee(x, 0, site) + (cost?.credits ?? 0)
   }, x.rd)
 }
 

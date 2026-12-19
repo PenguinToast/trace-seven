@@ -1,0 +1,159 @@
+import type { Action, TraceBid, View } from '../types.ts'
+import type { Context } from './context.ts'
+import { contestAccess } from './psi.ts'
+import { lethalTagDamage } from './corp/tactics.ts'
+import { price } from './encounters.ts'
+import { meatBonus, meatShield, stolenLastTurn } from './historicalDamage.ts'
+import { tagDamage } from './runner/targets.ts'
+import { counters, has, plan, spec, visitRig } from './shared.ts'
+
+const linkCards = new Set([
+  'access_to_globalsec', 'borrowed_satellite', 'cybertrooper_talut', 'dyson_mem_chip', 'forger',
+  'llds_memory_diamond', 'maxwell_james', 'polyhistor', 'rabbit_hole', 'reflection', 'security_nexus',
+  'sports_hopper', 'the_archivist', 'the_helpful_ai',
+])
+
+// Forecast only from installed, active cards. At the actual bid the menu
+// gives our exact limit and the trace supplies both modified strengths.
+function funds(v: View, before = false) {
+  const identity = v.runner.identity
+  let link = identity.id === 'hoshiko_shiro_untold_protagonist' && identity.face ? 1 : spec(identity)?.link ?? 0
+  let runner = v.run?.credits ?? 0
+  visitRig(v, f => {
+    if (f.suppressed || f.facedown) return
+    if (linkCards.has(f.id!)) link++
+    if (f.id === 'the_toolbox') link += 2
+    if (before && f.id === 'power_tap') runner++
+    if (f.id === 'compromised_employee' || (v.run && (f.id === 'ghost_runner' || f.id === 'mantle')))
+      runner += counters(f, 'credit')
+  })
+  const id = v.corp.identity
+  let corp = id.id === 'nbn_making_news' && !id.suppressed ? counters(id, 'credit') : 0
+  for (const s of v.servers) for (const f of s.root)
+    if (f.rezzed && !f.suppressed && (f.id === 'primary_transmission_dish' || f.id === 'net_police'))
+      corp += counters(f, 'credit')
+  return { link, runner, corp }
+}
+
+// Regular credits to reserve when planning a trace operation. A tie evades.
+export function traceBoostNeeded(v: View, base: number) {
+  const f = funds(v.run ? { ...v, run: undefined } : v, true)
+  return Math.max(0, f.link + v.runner.credits + f.runner + 1 - base - f.corp)
+}
+
+const repeat = new Set(['taurus', 'sagittarius', 'gemini', 'virgo'])
+const stops = new Set(['ash_2x3zb9cy', 'resistor', 'holmegaard', 'security_nexus', 'draco', 'tmi'])
+const tags = new Set([
+  'sea_source', 'virgo', 'hunter', 'gutenberg', 'shadow', 'turnpike', 'news_hound', 'ip_block',
+  'nbn_controlling_the_message', 'manhunt', 'citadel_sanctuary', 'restructured_datapool',
+  'information_overload', 'muckraker', 'searchlight', 'matrix_analyzer', 'bernice_mai', 'siu',
+])
+
+// Rough maximum in pool credits. Preserve the money for a steal and
+// distinguish a harmless tag from one that opens a damage finish.
+function stakes(x: Context, t: TraceBid, runnerCash: number) {
+  const { v } = x, { corp: c, runner: r } = v
+  const id = t.id
+  const row = x.face(t.uid)?.subs?.findLastIndex(s => s.fired)
+  if (id === 'punitive_counterstrike') {
+    const hit = stolenLastTurn(v) + meatBonus(v), shield = meatShield(v)
+    if (shield === Infinity) return 0
+    if (v.side === 'corp' || !hit || hit * (1 + c.clicks) > r.hand.length + shield) return Infinity
+    return 2 * hit
+  }
+  if (id === 'hard_hitting_news' || id === 'midseason_replacements')
+    return v.side === 'corp' || tagDamage(x, (r.tags ?? 0) + 4, true) > r.hand.length ? Infinity : 14
+  if (tags.has(id)) {
+    if (v.side === 'corp' && id === 'sea_source') return Infinity
+    if (v.side === 'runner' && (v.active === 'corp' || !r.clicks) &&
+        tagDamage(x, (r.tags ?? 0) + 1, true) > r.hand.length) return Infinity
+    return id === 'bernice_mai' ? 5 : (r.tagPrice ?? 2) + 1
+  }
+  if (id === 'caduceus' && row === 0) return 2
+  if ((id === 'viper' || id === 'uroboros') && row === 0) return r.clicks ? 1 : 0
+  const server = x.server(v.run?.server)
+  if (server && (stops.has(id) || id === 'caduceus' || id === 'viper' || id === 'uroboros')) {
+    const value = contestAccess(x, server, runnerCash)
+    const tag = id === 'draco' || id === 'security_nexus' ? 3 : 0
+    return value === 'win' ? Infinity : Math.min(18, value + tag)
+  }
+  if (id === 'another_day_another_paycheck') return Math.max(0, c.points + r.points - 1)
+  if (id === 'gemini') return r.hand.length < 1 + Number(t.base + (t.corp ?? 0) >= 5) ? Infinity : 2
+  if (id === 'thoth' && row === 1) return Math.min(r.credits, r.tags ?? 0)
+  if ((id === 'assassin' && row === 0) || id === 'shinobi' || id === 'flare' || id === 'thoth') {
+    const hits = id === 'thoth' ? r.tags ?? 0 : id === 'flare' ? 2 : id === 'shinobi' ? (row ?? 0) + 1 : 3
+    return r.hand.length < hits ? Infinity : 2 * hits + (id === 'flare' ? 4 : 0)
+  }
+  if (id === 'ichi_1_0' || id === 'ichi_2_0' || id === 'executive_functioning')
+    return r.hand.length ? 6 : Infinity
+  if (id === 'sagittarius' || id === 'taurus' || id === 'assassin') {
+    const type = id === 'taurus' ? 'hardware' : 'program'
+    let value = 0
+    visitRig(v, f => { if (spec(f)?.type === type) value = Math.max(value, 3 + (spec(f).cost ?? 0)) })
+    return value
+  }
+  return 4
+}
+
+export function traceBid(x: Context) {
+  const { v } = x, t = v.traceBid
+  if (!t || v.funding) return
+  const bids = v.actions.filter((a): a is Action & { mode: number } =>
+    a.kind === 'choice' && typeof a.mode === 'number' && a.mode >= 0)
+  if (!bids.length) return
+  const max = bids.reduce((n, a) => Math.max(n, a.mode), 0)
+  const f = funds(v)
+  let bid = 0
+  if (v.side === 'runner') {
+    const boost = t.corp ?? v.corp.credits + f.corp
+    // Under Surveillance Sweep, Quarantine returns half the Runner's
+    // payment to the Corp before its response.
+    const refunds = t.runnerFirst ? v.corp.scored.filter(g => g.id === 'net_quarantine' && !g.suppressed).length : 0
+    const evade = bids.find(a => t.link + a.mode >= t.base + boost + refunds * Math.floor(a.mode / 2))
+    if (evade) {
+      const pool = Math.max(0, evade.mode - f.runner)
+      if (pool <= stakes(x, t, v.runner.credits - pool)) bid = evade.mode
+    } else if (t.id === 'midseason_replacements' && !t.runnerFirst) {
+      // Partial resistance still reduces the number of tags.
+      bid = max
+    }
+  } else {
+    const resistance = t.link + (t.runner ?? v.runner.credits + f.runner)
+    const need = Math.max(0, resistance + 1 - t.base)
+    const value = stakes(x, t, v.runner.credits)
+    const cap = Math.min(max, f.corp + value)
+    if (need <= cap) bid = need
+    else if (t.runner === undefined && value > 0) bid = Math.min(max, f.corp)
+    // Strength five adds an effect even when the trace fails.
+    if (repeat.has(t.id) && value > 0 && max >= 5 - t.base && f.corp + 2 * value >= 5 - t.base)
+      bid = Math.max(bid, 5 - t.base)
+    if (t.id === 'midseason_replacements' && need <= cap) {
+      bid = midseasonBid(x, need, max, f.corp, t.base - resistance)
+    }
+  }
+  const action = bids.find(a => a.mode === bid) ?? bids[0]
+  return { action, ...plan(8, bid ? 'Spend enough to influence this trace.' : 'Keep your resources for the next window.') }
+}
+
+// Buy extra tags only after checking whether a smaller guaranteed
+// margin would leave enough money for a damage finish this turn.
+function midseasonBid(x: Context, need: number, max: number, recurring: number, margin: number) {
+  const { v } = x
+  const top = Math.max(need, Math.min(max, 5 - margin))
+  for (let n = need; n <= top && v.corp.clicks; n++) {
+    const after = { ...x, v: { ...v,
+      runner: { ...v.runner, tags: (v.runner.tags ?? 0) + n + margin },
+      corp: { ...v.corp, credits: v.corp.credits - Math.max(0, n - recurring) },
+    } }
+    if (v.corp.hand.some(f => lethalTagDamage(after, f, 'now'))) return n
+  }
+  return Math.max(need, Math.min(top, max - (has(v.corp.hand, 'scorched_earth') ? 3 : 0)))
+}
+
+export function nexus(x: Context) {
+  const { v } = x, ice = x.face(v.run?.ice), s = x.server(v.run?.server)
+  if (!ice || !s) return false
+  const f = funds(v, true)
+  const minimum = Math.max(0, 5 - f.link - f.runner)
+  return minimum <= v.runner.credits && price(x, ice, s) > minimum
+}

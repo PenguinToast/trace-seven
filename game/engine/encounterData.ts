@@ -33,7 +33,7 @@ export function printedCap(rule: PrintedCap, server?: string, advancement = 0) {
   return rule.limit
 }
 
-type IcePreview = { subs: SubEffect[]; clicks?: number; credits?: number; batch?: number; restriction?: Definition['iceBreakRestriction']; onRez?: true; printedCap?: PrintedCap; encounterLoss?: number }
+type IcePreview = { subs: SubEffect[]; clicks?: number; credits?: number; batch?: number; restriction?: Definition['iceBreakRestriction']; noAI?: true; noBypass?: true; onRez?: true; printedCap?: PrintedCap; encounterLoss?: number }
 type Rates = { target?: NonNullable<Definition['breaker']>['target']; cost?: number; batch?: number; boost?: number; fee?: number }
 
 const fixed = (rate: number | Value) => typeof rate === 'number' ? rate : undefined
@@ -51,6 +51,8 @@ export function encounterData(cards: Record<string, Card>, definitions: Record<s
         subs: effects.map(fx => fx.subEffect ?? {}),
         printedCap: typeof d.maxPrintedBreak === 'object' ? d.maxPrintedBreak : undefined,
         encounterLoss: d.encounter?.subEffect?.creditLoss,
+        ...(d.noAIBreak && { noAI: true }),
+        ...(d.noBypass && { noBypass: true }),
         ...(d.rez && { onRez: true }),
         batch: d.iceBreakCount, restriction: d.iceBreakRestriction,
         clicks: d.iceBreakCost && d.iceBreakCost < 0 ? -d.iceBreakCost : undefined,

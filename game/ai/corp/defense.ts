@@ -5,7 +5,7 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { programPrice } from '../runner/programs.ts'
-import { breakDrain, breakReserve, classes, encounterDrain, encounterInstallCost, heapSwapCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
+import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encounterFee, encounterInstallCost, heapSwapCost, heapEncounterCost, markedBypassCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
 import { contestBank, extraRunnerClicks } from '../runEconomy.ts'
 import { runFunding } from '../runner/targets.ts'
 import { counters, iceBlank, isAgenda, remote, spec, threat } from '../shared.ts'
@@ -26,10 +26,13 @@ type Passage = Quote & { loss?: number; early?: number }
 function passage(x: Context, ice: Face, s: Server, pool = breakPool(x), rezBudget = Infinity, via = ''): Passage {
   if (!tagOnPass(x, ice)) {
     const broken = planBreak(x, ice, s, via, pool, { rezBudget })
-    const bypass = x.opponent?.list ? hostedBypassCost(ice, s) : Infinity
+    if (encounterFee(ice)) broken.cost += encounterFee(ice)
+    const bypass = Math.min(markedBypassCost(x, ice, s), x.opponent?.list ? hostedBypassCost(ice, s) : Infinity)
     if (bypass < broken.cost) return { cost: bypass, used: {}, grip: 0 }
     const before = encounterDrain(ice)
     if (!Number.isFinite(broken.cost)) {
+      const heap = heapEncounterCost(x, ice, s)
+      if (Number.isFinite(heap)) return { cost: heap + encounterFee(ice), used: {}, grip: 0, loss: before + breakDrain(ice, s), early: before }
       // A layer with only pool losses can be passed without a breaker.
       const rows = iceEffects(ice, s)
       if (rows.length && rows.every(fx => fx?.creditLoss && Object.keys(fx).every(k => k === 'creditLoss' || k === 'credit')))
@@ -77,6 +80,10 @@ export function iceThreat(x: Context, f: Face, s: Server, cost?: number) {
   if (iceBlank(f) && (f.id === 'n_pot' || spec(f).subtypes.includes('bioroid')) &&
       iceEffects(f, s).some(fx => fx?.end)) return threat
   switch (f.id) {
+    case 'data_raven':
+      return iceBlank(f) ? Math.min(threat, 0.9) : (x.m.corpStyle?.punish ? 4 : 2.5)
+    case 'kakugo':
+      return iceBlank(f) ? threat : threat + 1
     case 'tithe':
       return 0.6
     case 'diviner':
@@ -130,6 +137,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
   let clickBreak: { clicks: number; tax: number; required: boolean } | undefined
   const contest = x.opponent?.list && x.v.active === 'corp' && !x.v.run && remote(s)
   const startingGrip = pool.grip
+  let encountered = false
   let damageTax = 0, hits = 0, doomTag = false
   let removal = 0
   let losses = 0, beforeLastPayment = 0, guaranteedLoss = 0
@@ -141,9 +149,15 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
   for (let i = s.ice.length - 1; i >= 0; i--) {
     const ice = s.ice[i]
     const fee = ice.rezzed ? 0 : x.opponent?.list ? iceFee(x, ice, s) : (spec(ice).cost ?? 0)
-    if (budget - paid < fee) continue
+    if (budget - paid < fee || (via === 'blackmail' && !ice.rezzed)) continue
     if (x.opponent?.list && !ice.rezzed && cardHints[ice.id!]?.purgeOnRez)
       for (const tool of pool.tools) if (tool.rule.counter === 'virus') tool.uses = 0
+    const skip = via === 'spear_phishing' ? i === 0 : via === 'inside_job' && !encountered
+    encountered = true
+    if (skip && !bypassBlocked(ice, s)) {
+      paid += fee
+      continue
+    }
     // A removal still costs the Corp the rez. Spend its counters only
     // once and leave the remaining layers and root defenses in place.
     if (ice === bypass) {

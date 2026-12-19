@@ -30,6 +30,8 @@
     "bench/routeReview.ts",
     "bench/runRetries.ts",
     "bench/archetypes.ts",
+    "bench/architectPool.ts",
+    "bench/historicalSkirmish.ts",
     "bench/scouting.ts",
     "bench/sweepWindows.ts",
     "story",

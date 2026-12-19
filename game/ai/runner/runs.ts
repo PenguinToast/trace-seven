@@ -1,5 +1,6 @@
 import type { Message } from '../../engine/messageFormat.ts'
-import { afterRunIncome } from '../runEconomy.ts'
+import { historicalIncome, historicalRun } from './historical.ts'
+import { afterRunIncome, historicalAccess } from '../runEconomy.ts'
 import { repeatsStop } from './retries.ts'
 import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
@@ -9,7 +10,7 @@ import type { Server, View } from '../../types.ts'
 import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
-import { breakDrain, breakReserve, classes, encounterDrain, iceEffects, iceFee, openIce, planBreak, poolDrain, whitespaceLoss } from '../encounters.ts'
+import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encounterFee, markedBypassCost, iceEffects, iceFee, openIce, planBreak, poolDrain, whitespaceLoss } from '../encounters.ts'
 import { decoderPassTag, fundedDecoder, opensRoute, risksHandLimit, risksPrograms, uncoveredIceShare } from './ice.ts'
 import { closingPressure, hqDensity } from './closing.ts'
 import { remoteDenial, risksDrafter } from './denial.ts'
@@ -50,7 +51,7 @@ function sweep(x: Context, s: Server, via: string, trashFee = 0) {
   const score = !ordinary && ((spare >= 0 && has(v.rig, 'jeitinho')) || (spare >= 1 && has(r.hand, 'jeitinho')))
   const payoff = spare >= 1 && r.hand.find(f => {
     const effect = cardHints[f.id!]?.allCentrals
-    if (effect === 'access') return true
+    if (effect === 'access' || effect === 'reward') return true
     return ordinary && effect === 'trash' && v.servers.reduce((n, site) => n + site.root.length + site.ice.length, 0) >= 2
   })
   if (!score && !payoff) return
@@ -77,6 +78,7 @@ function sweep(x: Context, s: Server, via: string, trashFee = 0) {
       if (!ice.rezzed) toll += 2
       else {
         const held = reserve - (event ? income : 0)
+        toll += encounterFee(ice)
         budget -= poolDrain(encounterDrain(ice), budget + held, funding, toll)
         const quote = planBreak(x, ice, site, event, pool)
         if (dive && x.opponent?.list && !Number.isFinite(quote.cost)) {
@@ -139,18 +141,20 @@ function targetValue(x: Context, s: Server, via: string) {
   }
   // Charge for the ice on the approached server, but value the pile
   // actually breached. A run through an empty HQ can still reach R&D.
-  const alternate = x.opponent?.list && cardHints[via]?.alternateAccess
+  const alternate = x.opponent?.list || via === 'sneakdoor_beta' ? cardHints[via]?.alternateAccess : undefined
   const pile = alternate?.breach ?? s.id
   const count = m.runs?.[s.id] ?? 0
   const freshTop = hard && pile === 'rd' && m.freshRD
-  const repeat = alternate ? m.freshRD === false
+  const repeat = alternate && pile === 'rd' ? m.freshRD === false
     : (x.opponent?.list && pile === 'rd' && m.freshRD === false) ||
       (count > 0 && (easy || m.reached?.[s.id]) && !freshTop)
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
   const sequence = sweep(x, s, via)
   const first = !Object.values(m.runs ?? {}).some(Boolean)
-  const extra = alternate ? (threat(v) >= (alternate.threat ?? 0) ? alternate.bonus : 0)
-    : extraAccesses(x, via) + (v.heist?.systems?.repeatTargets?.includes(s.id) ? afterimageAccess : 0)
+  const added = cardHints[via]?.skipsCentralAccess ? 0 : historicalAccess(v, alternate ? x.server(pile)! : s, via, !!repeat)
+  const payout = historicalIncome(x, s)
+  const extra = added + (alternate ? (threat(v) >= (alternate.threat ?? 0) ? alternate.bonus : 0)
+    : extraAccesses(x, via) + (v.heist?.systems?.repeatTargets?.includes(s.id) ? afterimageAccess : 0))
   const lone = remote(s) && s.root.length === 1 ? s.root[0] : undefined
   const hostile = v.heist?.systems && dangerousAssets.has(lone?.id ?? '')
   const asset = hard && v.heist?.job === 'hq' && (hostile || incomeAssets.has(lone?.id ?? '')) ? lone : undefined
@@ -189,9 +193,9 @@ function targetValue(x: Context, s: Server, via: string) {
     if (repeat) {
       // Conduit adds one fresh card each time. Ordinary R&D runs repeat the same card.
       if (!mission && pile === 'rd' && !extra && !(x.opponent?.list && (sequence || cardHints[via]?.matchCostLimit || pointsInReach(x, x.server('rd')!))) &&
-          !['trick_shot', 'finality', 'stargate'].includes(via))
+          !['trick_shot', 'finality', 'stargate', 'keyhole', 'indexing'].includes(via) && payout < 3)
         return
-      reward = pile === 'rd' ? 4.2 : reward - count * (hard ? 2.7 : 2.3)
+      reward = pile === 'rd' ? (extra || payout < 3 ? 4.2 : 0.4) : Math.max(payout >= 3 ? 1 : -Infinity, reward - count * (hard ? 2.7 : 2.3))
     }
     if (alternate) risk += alternate.clicks - 1
     if (pressure && !emptyHQ) {
@@ -212,7 +216,7 @@ function targetValue(x: Context, s: Server, via: string) {
     if (buildsWake) reason = 'Collect Switchboard credits and charge WAKE for a deeper R&D breach.'
     if (freshTop) reason = 'The top card left R&D. Breach again to see a fresh card.'
   } else if (s.id === 'archives') {
-    if (repeat && !mission && !(x.opponent?.list && c.discard.some(isAgenda))) return
+    if (repeat && !mission && payout < 3 && !(x.opponent?.list && c.discard.some(isAgenda))) return
     reward = ['maintenance_access', 'privileged_access'].includes(via) || cardHints[via]?.alternateAccess
       ? 0.4
       : c.discard.some(isAgenda)
@@ -329,7 +333,7 @@ function targetValue(x: Context, s: Server, via: string) {
   if (easy && !first) reward -= 3
   if (via === 'red_team') reward += 2.9
   if (via === 'bravado') reward += 5
-  reward += runBonus(x, s, via)
+  reward += runBonus(x, s, via) + historicalRun(x, s, via, !!repeat) + payout * (r.credits < 10 ? 1.35 : 0.65)
   if (!repeat) reward += centralBonus(x, s, via)
   if (hard && !(asset && hostile) && has(s.root, 'phat_gioan_baotixita')) reward += 8
   return { reward, reason, risk, grip, shield, atAccess, event, repeat, extra, charge, trashCost, unknown: unknown.length }
@@ -367,9 +371,13 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   const bypass = Math.min(s.ice.length, bypassCount(v, via))
   const pool = breakPool(x, target.grip)
   let usedBypass = false
-  if (bypass === 2) clicks--
-  for (let i = s.ice.length - 1 - bypass; i >= 0; i--) {
+  if (bypass === 2 && via === 's_dobrado') clicks--
+  for (let i = s.ice.length - 1; i >= 0; i--) {
     const layer = s.ice[i]
+    if (layer.id === 'kakugo' && layer.rezzed && !iceBlank(layer)) damage++
+    if ((i >= s.ice.length - bypass || (via === 'spear_phishing' && i === 0)) &&
+        !bypassBlocked(layer, s)) continue
+    if (via === 'blackmail' && !layer.rezzed) continue
     // A prior reveal identifies this physical copy. Price its public
     // print when the Corp can rez it, without assuming live abilities.
     const ice = layer.seenId && !layer.rezzed ? { ...layer, id: layer.seenId } : layer
@@ -390,7 +398,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
           // to this rig can't improve our chance of matching that class.
           const covered = v.turn === 1 && v.heist?.systems && v.heist.job === 'lab' && s.id === 'rd' &&
             i === 0 && x.breakers.some(f => classes[f.id!] === 'code gate')
-          const share = uncoveredIceShare(x, available)
+          const share = uncoveredIceShare(x, available, undefined, s, ice)
           if (risksPrograms(x, s, ice, available, budget - cost)) risk += 4
           const missing = share !== undefined ? 3 * share
             : covered || has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
@@ -402,6 +410,14 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       if (via === 'tread_lightly' && c.credits > 0) reward += 0.65
       continue
     }
+    // Femme bypasses the encounter ability as well as the rows.
+    const femme = markedBypassCost(x, ice, s)
+    if (femme <= budget - cost && femme <= planBreak(x, ice, s, via, pool).cost + encounterFee(ice)) {
+      cost += femme
+      continue
+    }
+    cost += encounterFee(ice)
+    if (ice.id === 'ip_block' && !iceBlank(ice) && x.breakers.some(b => spec(b).subtypes.includes('ai'))) tags++
     const before = poolDrain(encounterDrain(ice), budget - funding, funding, cost)
     budget -= before
     drained += before
@@ -539,7 +555,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
   let reason = target.reason
   // Account for income and draw on success. With clicks left there is
   // usually time to rebuild the grip or take credits after the run.
-  let income = via === 'red_team' ? 3 : cardHints[via]?.runIncome?.success ?? 0
+  let income = historicalIncome(x, s) + (via === 'red_team' ? 3 : cardHints[via]?.runIncome?.success ?? 0)
   if (hard && v.heist?.job === 'hq' && v.heist.systems) {
     const breach = systemRun(x, s, via, extra, clicks)
     income += breach.income
@@ -583,7 +599,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
     const available = budget.credits + budget.runCredits
     // Every agenda has this fee, even before its identity is known.
     // Keep income, replacement breaches and runs with other payoffs live.
-    if (blindAccess && !known && !installed && !income && !budget.afterRun && available < stealFee(x))
+    if (blindAccess && !known && !installed && !income && !budget.afterRun && available < stealFee(x, 0, s))
       risk += 5
     if (remote(s) && s.ice.every(f => f.rezzed) && s.root.length === 1 && s.root[0].id === 'magistrate_revontulet' &&
         s.root[0].rezzed && !s.root[0].suppressed && available >= target.trashCost &&
@@ -679,10 +695,10 @@ export function run(x: Context, s: Server, via = ''): Plan {
   return result
 }
 
-export function bestRun(x: Context, id: string) {
+export function bestRun(x: Context, id: string, targets?: readonly string[]) {
   let best = skip
   for (const s of x.v.servers) {
-    if (!suitable(x, id, s)) continue
+    if ((targets && !targets.includes(s.id)) || !suitable(x, id, s)) continue
     const proposal = run(x, s, id)
     if (proposal.score > best.score) best = proposal
   }

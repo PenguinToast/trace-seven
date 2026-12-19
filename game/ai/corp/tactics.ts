@@ -2,6 +2,9 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
+import { historicalOperation } from './historical.ts'
+import { historicalMeat, meatBonus, meatShield, operationHit, stolenLastTurn } from '../historicalDamage.ts'
+import { traceBoostNeeded } from '../trace.ts'
 import { remainingDeck } from '../remaining.ts'
 import { has, isAgenda, left, plan, type Plan, responsesCovered, skip, spec, threat } from '../shared.ts'
 import { buyTags, clearWindow } from './pressure.ts'
@@ -39,34 +42,39 @@ export function lethalResponse(x: Context) {
   if (!copies) return spire
 }
 
-export function tagDamage(id: string, count: number) {
-  const effect = cardHints[id]?.tagDamage
-  if (!count || !effect || effect.onScore) return 0
-  return effect.perTag ? Math.min(effect.max, count) : effect.max
-}
+export const tagDamage = operationHit
 
 // Search a normal turn of hits in either order. A paid mode prompt has
 // already consumed its click and credits. Never spend the same copy twice.
 export function lethalTagDamage(x: Context, first: Face, timing: 'now' | 'paid' | 'fund') {
   const { corp: c, runner: r } = x.v
   const depth = x.hard && x.strategy.shared ? 3 : 2
-  function finish(f: Face, count: number, grip: number, bank: number, clicks: number, used: string[]): boolean {
-    const hit = tagDamage(f.id!, count)
+  function finish(f: Face, count: number, grip: number, bank: number, clicks: number, used: string[], shield?: number): boolean {
+    let hit = tagDamage(f.id!, count)
     if (!hit) return false
     if (used.length || timing !== 'paid') {
-      clicks--
+      clicks -= spec(f).subtypes.includes('double') ? 2 : 1
       bank -= spec(f).cost ?? 0
     }
     // Only spare clicks can fund the line. Ask for a credit only when needed.
     if (clicks < 0 || bank + (timing === 'fund' ? clicks : 0) < 0) return false
+    if (historicalMeat.has(f.id!) || f.id === 'end_of_the_line') {
+      hit += meatBonus(x.v)
+      shield ??= meatShield(x.v)
+      const stopped = Math.min(hit, shield)
+      hit -= stopped
+      shield -= stopped
+    }
     if (hit > grip) return timing !== 'fund' || bank < 0
     if (!clicks || used.length + 1 >= depth) return false
     if (cardHints[f.id!]?.tagDamage?.spendsTag) count--
     return count > 0 && c.hand.some(t => t.uid !== f.uid && !used.includes(t.uid) &&
-      finish(t, count, grip - hit, bank, clicks, [...used, f.uid]))
+      finish(t, count, grip - hit, bank, clicks, [...used, f.uid], shield))
   }
   if (finish(first, tags(x), r.hand.length, c.credits, c.clicks, [])) return true
-  const hit = tagDamage(first.id!, tags(x))
+  const raw = tagDamage(first.id!, tags(x))
+  const hit = raw && (historicalMeat.has(first.id!) || first.id === 'end_of_the_line')
+    ? raw + meatBonus(x.v) - meatShield(x.v) : raw
   return x.hard && x.strategy.shared && timing !== 'fund' && hit > 0 && hit <= r.hand.length &&
     winsAfterHit(x, first, hit, timing === 'paid')
 }
@@ -184,7 +192,52 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
       return plan(10, 'Force the Runner to rebuild while another tag is likely.')
     return skip
   }
+  if (historicalMeat.has(id)) {
+    // Keep the combo together. Two hits separated by a Runner turn
+    // often just buy a few draws while the Runner clears the tag.
+    const hit = tagDamage(id, tags(x)) + meatBonus(v)
+    if (meatShield(v) === Infinity || !hit) return skip
+    return plan(r.deck && c.deck > 3 && r.handSize >= hit ? 1 : 10, damage)
+  }
   switch (id) {
+    case 'sea_source':
+    case 'midseason_replacements':
+    case 'hard_hitting_news':
+    case 'big_brother': {
+      const terminal = id === 'hard_hitting_news'
+      if (terminal && c.clicks > 1) return skip
+      const price = spec(f).cost ?? 0
+      const base = terminal ? 4 : id === 'sea_source' ? 3 : 6
+      const bid = id === 'big_brother' ? 0 : traceBoostNeeded(v, base)
+      const bank = money - price - bid
+      if (bank < 0) return skip
+      const added = terminal ? 4 : id === 'big_brother' ? 2 : 1
+      const follow = { ...x, v: { ...v, runner: { ...r, tags: tags(x) + added },
+        corp: { ...c, clicks: c.clicks - 1, credits: bank } } }
+      if (!terminal && c.clicks > 1 && c.hand.some(t => tagDamage(t.id!, tags(follow)) &&
+          lethalTagDamage(follow, t, 'now'))) return plan(78, damage)
+      if (terminal || id === 'midseason_replacements')
+        return plan(style?.punish || !tags(x) ? 13 : 4, 'A tag can enable a follow-up attack on the Runner or their rig.')
+      const payoff = c.clicks > 1 && c.hand.some(t => t.id === 'closed_accounts' && r.credits > 3)
+      return plan(payoff ? 12 : id === 'big_brother' && style?.punish ? 8 : 1,
+        'A tag can enable a follow-up attack on the Runner or their rig.')
+    }
+    case 'closed_accounts':
+      return r.credits ? plan(Math.min(14, 2 + r.credits), 'Drain the tagged Runner’s credits.') : skip
+    case 'neural_emp':
+    case 'punitive_counterstrike': {
+      const trace = id === 'punitive_counterstrike'
+      const points = trace ? stolenLastTurn(v) : 1
+      if (!points) return skip
+      const hit = points + (trace ? meatBonus(v) : 0)
+      const need = 1 + Math.floor((grip + (trace ? meatShield(v) : 0)) / hit)
+      const price = (spec(f).cost ?? 0) + (trace ? traceBoostNeeded(v, 5) : 0)
+      if (price > money) return skip
+      const copies = c.hand.filter(t => t.id === id).length
+      if (need <= Math.min(c.clicks, copies) && need * price <= money + c.clicks - need)
+        return plan(79, damage)
+      return plan(trace && hit >= 2 && price <= 4 && meatShield(v) < hit ? 6 : 0, damage)
+    }
     case 'end_of_the_line':
       return plan(10, damage)
     case 'mindscaping':
@@ -279,6 +332,8 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
     case 'neurospike':
       return plan(x.m.success ? 18 : -20, 'Use the agenda you just scored to deal net damage.')
     default:
+      const historical = historicalOperation(x, f, installed)
+      if (historical) return historical
       // It costs two credits and leaves HQ before counting the hand.
       if (id === 'your_digital_life' && c.hand.length < 5) return skip
       if (spec(f).subtypes.includes('transaction'))

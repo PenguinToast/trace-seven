@@ -1456,5 +1456,12 @@
       "In Decks and Multiplayer, House formats and Boxed sets are no longer options for new decks or rooms. Existing decks and games keep their rules.",
       "To play Open NSG, choose Standard with Vantage Point and No list. For Unlimited, choose Eternal with the same settings."
     ]
+  },
+  {
+    "id": "classic-skirmish-tactics",
+    "title": "Classic decks in Skirmish",
+    "changes": [
+      "In Skirmish, the bots use classic cards to score agendas in one turn or access more cards per run. Both sides now weigh how much to spend on traces."
+    ]
   }
 ]

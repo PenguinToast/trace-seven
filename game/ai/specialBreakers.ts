@@ -1,0 +1,83 @@
+import { cards } from '../catalog.ts'
+import type { Face, View } from '../types.ts'
+import { counters, spec, visitRig } from './shared.ts'
+
+export const heapBreakers = new Set(['paperclip', 'black_orchestra', 'mkultra'])
+export const disposableBypass = new Set(['abagnale', 'demara', 'lustig'])
+const dogs = new Set(['cerberus_lady_h1', 'cerberus_cuj_0_h3', 'cerberus_rex_h2'])
+const singleEncounter = new Set(['faerie', 'mongoose', 'deus_x', 'sharpshooter', 'spike', 'shiv', 'crowbar'])
+
+export const unusedMemory = (v: View, id: string) =>
+  Math.max(0, (v.runner.maxMemory ?? 4) - (v.runner.memory ?? 0) - (cards[id].memory ?? 0))
+
+// Number of payments still available from this copy. A hypothetical
+// installation has printed strength and no counters yet.
+export function limitedUses(v: View, b: Face) {
+  const id = b.id!, fresh = b.strength === undefined
+  if (dogs.has(id)) return fresh ? 4 : counters(b, 'power')
+  if (id === 'overmind') return fresh ? unusedMemory(v, id) : counters(b, 'power')
+  if (id === 'mammon') return counters(b, 'power')
+  if (id === 'god_of_war') return counters(b, 'virus')
+  if (id === 'crypsis') return counters(b, 'virus') + 1
+  if (singleEncounter.has(id)) return 1
+  if (id === 'faust') return v.runner.hand.length
+}
+
+export function usesNeeded(id: string, rows: number, gap: number) {
+  if (dogs.has(id)) return Math.ceil(rows / 2)
+  if (id === 'crypsis' || singleEncounter.has(id)) return 1
+  return id === 'faust' ? rows + Math.ceil(gap / 2) : rows
+}
+
+function stealth(v: View) {
+  let available = 0
+  visitRig(v, f => {
+    if (!f.suppressed && spec(f)?.subtypes.includes('stealth'))
+      available += counters(f, 'credit') + counters(f, 'recurring')
+  })
+  return available
+}
+
+// Prices for abilities that combine pumping and breaking or use a
+// different currency. Return undefined for ordinary printed rates.
+export function specialCost(v: View, b: Face, rows: number, gap: number) {
+  const id = b.id!
+  const limit = limitedUses(v, b)
+  if (limit !== undefined && usesNeeded(id, rows, gap) > limit) return Infinity
+  if (dogs.has(id)) return gap
+  switch (id) {
+    case 'paperclip': return Math.max(rows, gap)
+    case 'black_orchestra':
+    case 'mkultra': return 3 * (Math.max(0, Math.ceil(gap / 2) - 1) + Math.ceil(rows / 2))
+    case 'overmind': return gap
+    case 'god_of_war': return 2 * gap
+    case 'mammon': return 2 * Math.ceil(gap / 2)
+    case 'faust': return 0
+    case 'chameleon': return gap ? Infinity : rows
+    case 'study_guide': return 2 * gap + rows
+    case 'sharpshooter': return Math.ceil(gap / 2)
+    case 'deus_x': return gap ? Infinity : 0
+    case 'crowbar':
+    case 'spike':
+    case 'shiv': return gap || rows > 3 ? Infinity : 0
+    case 'flashbang': return gap + 6
+    case 'blackat': return gap * 2 + rows
+    case 'yusuf':
+    case 'musaazi': {
+      let virus = 0
+      visitRig(v, t => { virus += counters(t, 'virus') })
+      return virus >= rows + gap ? 0 : Infinity
+    }
+    case 'switchblade': return stealth(v) >= 1 + Math.ceil(gap / 7) ? 1 + Math.ceil(gap / 7) : Infinity
+    case 'dai_v': return stealth(v) >= 2 ? gap + 2 : Infinity
+    case 'fawkes': return gap && !stealth(v) ? Infinity : gap + rows
+    case 'blackstone':
+    case 'houdini':
+    case 'dagger':
+    case 'refractor': {
+      const pumps = Math.ceil(gap / (id === 'dagger' ? 5 : id === 'refractor' ? 3 : 4))
+      if (pumps && stealth(v) < pumps) return Infinity
+      return rows + pumps * (id === 'blackstone' ? 3 : id === 'houdini' ? 2 : 1)
+    }
+  }
+}

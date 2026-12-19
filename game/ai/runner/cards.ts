@@ -1,9 +1,10 @@
+import { historicalAbility, historicalEvent, historicalRig, lethalInstall, stacks } from './historical.ts'
 import { engineCards, runnerTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { classes, price, supports } from '../encounters.ts'
+import { breakCost, classes, price, supports } from '../encounters.ts'
 import { uncoveredIceShare } from './ice.ts'
 import { bestRun } from './runs.ts'
 import { centralPrizes } from './prizes.ts'
@@ -57,6 +58,8 @@ export function installValue(x: Context, id: string): number {
     return v.servers.some((s) => s.ice.some((t) => t.rezzed && !Number.isFinite(price(x, t, s)))) ? 7.5 : 3.2
   }
   if (q.subtypes.includes('companion')) return style.stealth && id === 'trickster_taka' ? 8 : 6.7
+  const historical = historicalRig(x, id)
+  if (historical !== undefined) return historical
   if (engineCards.has(id)) return id === 'cezve' && has(rig, id) ? 2 : 7.1
   if (
     style.tags &&
@@ -98,10 +101,14 @@ export function installValue(x: Context, id: string): number {
 }
 
 export function breakerValue(x: Context, id: string) {
-  if (!classes[id] || x.breakers.some((b) => classes[b.id!] === classes[id])) return -10
-  const missing = x.v.servers.some((s) =>
-    s.ice.some((ice) => ice.id && supports(id, ice) && !Number.isFinite(price(x, ice))),
-  )
+  if (!classes[id]) return -10
+  const duplicate = x.breakers.some(b => classes[b.id!] === classes[id])
+  // A fixed-strength or server-locked breaker leaves real gaps within
+  // its class. A second copy is useful only if it closes such a gap.
+  const candidate = { id, uid: '' }
+  const missing = x.v.servers.some(s => s.ice.some(ice => ice.id && supports(id, ice) &&
+    !Number.isFinite(price(x, ice, s)) && Number.isFinite(breakCost(x, candidate, ice, s))))
+  if (duplicate && !missing) return -10
   if (id === 'audrey_v2') return installValue(x, id)
   if (id === 'mayfly') return missing ? 4.3 : 1.2
   if (!missing) {
@@ -150,6 +157,7 @@ export function playValue(x: Context, a: Action, id: string): Plan {
   const { v, m, easy, hard } = x
   const { runner: r, rig } = v
   const hand = r.hand.length, money = r.credits
+  if (lethalInstall(x, id, true)) return plan(-200, 'Choose an install that leaves you enough cards to survive.')
   if (lethalCore(r, id, true)) return plan(-200, 'Draw first so you can survive the core damage.')
   if (delayCore(x, id)) return plan(-2, 'Save the core damage for a turn when it is worth losing hand size.')
   // Mag can draw into another card and keep the hardware install. Recheck
@@ -200,7 +208,7 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     return plan(hand <= 2 ? 7.5 : 5, 'Spend two clicks to refill your grip.')
   }
   if (
-    has(rig, id) &&
+    has(rig, id) && !stacks.has(id) &&
     !['daily_casts', 'fermenter', 'rezeki', 'gourmand', 'friend_of_a_friend', 'cezve'].includes(id)
   )
     return skip
@@ -310,7 +318,11 @@ export function playValue(x: Context, a: Action, id: string): Plan {
       if (hard && r.handSize < 5) return plan(6.8, 'Raise your hand limit to survive more damage.')
       return plan(1.9, 'Additional memory leaves room for a larger rig.')
     default:
-      if (cards[id]?.subtypes.includes('run')) return bestRun(x, id)
+      if (cards[id]?.subtypes.includes('run')) return bestRun(x, id, a.runTargets)
+      if (cards[id]?.type === 'event') {
+        const event = historicalEvent(x, id)
+        if (event) return event
+      }
       return installNow(x, id)
   }
 }
@@ -344,6 +356,8 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
   const { v } = x, r = v.runner
   const money = r.credits
   const id = f.id ?? ''
+  const historical = historicalAbility(x, a, f)
+  if (historical) return historical
   if (x.opponent?.list && cardHints[id]?.alternateAccess) return bestRun(x, id)
   const pile = cardHints[id]?.clickBreach
   // A click plus a counter can omit clickCost on the legal menu.

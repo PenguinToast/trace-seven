@@ -1,3 +1,5 @@
+import { traceBid } from './trace.ts'
+import { historicalPrevention } from './historicalDamage.ts'
 import { goal } from '../story/setup.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
@@ -13,6 +15,7 @@ import { runner } from './runner/actions.ts'
 import { prepareRemote, prepareWin, taoSwap } from './runner/plans.ts'
 import { has, isAgenda, plan, type Pick, type Plan, skip, spec } from './shared.ts'
 import { choice } from './choices.ts'
+import { repeatableSwap } from './iceSwap.ts'
 import { psiBid } from './psi.ts'
 import { varyPlay } from './variation.ts'
 import { drawFirst } from './sequencing.ts'
@@ -35,6 +38,8 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   // boosts that expire immediately. Keep Architect's movement choices stable.
   if (v.movementChoice && v.phase === 'movement' && !v.window && a.kind !== 'continue' && a.kind !== 'jack-out')
     return skip
+  const prevention = historicalPrevention(x, a)
+  if (prevention) return prevention
   const f = x.face(a.card) ?? (a.id ? { uid: '', id: a.id } : undefined)
   if (v.heist?.centralRuns?.length === 3 && v.runner.scored.filter(f => f.id === 'jeitinho').length === 2) {
     if (a.kind === 'play' && f?.id === 'jeitinho')
@@ -105,10 +110,16 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
 }
 
 export function rank(x: Context, scores?: Map<string, number>, roll?: number, review?: Judgment): Pick | undefined {
+  if (x.v.traceBid) {
+    const bid = traceBid(x)
+    if (bid) return record(review, 'trace', bid)
+  }
   if (x.v.psiBid) {
     const bid = psiBid(x, roll)
     if (bid) return record(review, 'psi', bid)
   }
+  const swap = repeatableSwap(x)
+  if (swap) return record(review, 'ice swap', swap)
   if (x.v.side === 'runner' && (x.v.focus?.id === 'tao_salonga_telepresence_magician' || x.v.focus?.id === 'sipa')) {
     const swap = taoSwap(x)
     if (swap) return record(review, 'ice swap', swap)

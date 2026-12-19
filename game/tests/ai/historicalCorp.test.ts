@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { Match } from '../../engine.ts'
+import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
+
+function turn(m: Match, clicks = 3) {
+  m.active = 'corp'
+  m.corp.clicks = clicks
+  play(m['actionPhase']('corp', m.corp), hardPilot(m, 'corp', { sure_gamble: 3 }))
+}
+
+test('The Corp chains AstroScript scores with Biotic Labor and then the agenda counter', () => {
+  const m = fixture()
+  m.corp.credits = 9
+  add(m, 'biotic_labor')
+  const astro = add(m, 'astroscript_pilot_program')
+  turn(m)
+  assert.ok(m.corp.scored.includes(astro))
+  assert.equal(astro.counters.agenda, 1)
+  const next = add(m, 'project_beale')
+  turn(m)
+  assert.ok(m.corp.scored.includes(next))
+  assert.equal(astro.counters.agenda, 0)
+})
+
+test('The Corp uses SanSan at its actual server and counts the discount once', () => {
+  for (const active of [false, true]) {
+    const m = fixture()
+    const grid = (active ? rez : put)(m, 'sansan_city_grid', 'new')
+    m.corp.credits = active ? 2 : 8
+    const agenda = add(m, 'project_atlas')
+    turn(m)
+    assert.ok(grid.rezzed)
+    assert.ok(m.corp.scored.includes(agenda))
+    assert.equal(m.corp.credits, 0)
+  }
+})
+
+test('Trick of Light funds a score from stored counters and Psychographics can overadvance Beale', () => {
+  const m = fixture()
+  const wall = put(m, 'ice_wall', 'rd')
+  wall.counters.advancement = 2
+  add(m, 'trick_of_light')
+  const atlas = add(m, 'project_atlas')
+  turn(m)
+  assert.ok(m.corp.scored.includes(atlas))
+  assert.equal(wall.counters.advancement ?? 0, 0)
+
+  const n = fixture()
+  n.runner.tags = 5
+  add(n, 'psychographics')
+  const beale = add(n, 'project_beale')
+  turn(n, 2)
+  assert.ok(n.corp.scored.includes(beale))
+  assert.equal(beale.counters.agenda, 1)
+})
+
+test('Jackson rescues agendas from Archives without drawing from a short R&D', () => {
+  const m = fixture()
+  const jackson = put(m, 'jackson_howard', 'new')
+  for (let i = 0; i < 3; i++) add(m, 'hedge_fund', 'discard')
+  const agenda = add(m, 'priority_requisition', 'discard')
+  m.corp.deck.splice(2)
+  turn(m, 0)
+  assert.ok(m.corp.deck.includes(agenda))
+  assert.notEqual(jackson.zone, 'installed')
+})
+
+test('A visible Clot stops the fast score until the Corp purges with Cyberdex', () => {
+  const m = fixture()
+  const clot = put(m, 'clot')
+  put(m, 'cyberdex_virus_suite', 'archives')
+  add(m, 'biotic_labor')
+  const agenda = add(m, 'project_vitruvius')
+  turn(m)
+  assert.equal(clot.zone, 'discard')
+  assert.ok(m.corp.scored.includes(agenda))
+})
+
+test('Mushin hides an ambush and leaves The Future Perfect protected in HQ', () => {
+  for (const bait of [true, false]) {
+    const m = fixture()
+    const agenda = add(m, 'the_future_perfect')
+    const mushin = add(m, 'mushin_no_shin')
+    const trap = bait && add(m, 'project_junebug')
+    turn(m, 2)
+    assert.equal(agenda.zone, 'hand')
+    if (trap) assert.equal(trap.counters.advancement, 3)
+    else assert.equal(mushin.zone, 'hand')
+  }
+})
+
+test('Melange stays hidden until three clicks can buy a payout', () => {
+  const m = fixture()
+  const melange = put(m, 'melange_mining_corp', 'new')
+  m.corp.credits = 2
+  turn(m, 2)
+  assert.equal(melange.rezzed, false)
+  const bank = m.corp.credits
+  turn(m)
+  assert.equal(melange.rezzed, true)
+  assert.equal(m.corp.credits, bank + 6)
+})
+
+test('Steal costs defend an agenda but stay hidden when a remote contains only the upgrade', () => {
+  for (const id of ['red_herrings', 'strongbox']) for (const agenda of [false, true]) {
+    const m = fixture()
+    const upgrade = put(m, id, 'new')
+    if (agenda) put(m, 'project_atlas', upgrade.server)
+    run(m, undefined, upgrade.server)
+    play(m.window('approach-server'), hardPilot(m, 'corp'))
+    assert.equal(upgrade.rezzed, agenda)
+  }
+})
+
+test('Posted Bounty keeps the point unless the tag buys a funded damage finish', () => {
+  for (const cash of [2, 3]) {
+    const g = fixture()
+    g.active = 'corp'
+    const bounty = put(g, 'posted_bounty', 'new')
+    bounty.counters.advancement = 3
+    add(g, 'scorched_earth')
+    add(g, 'diesel')
+    g.corp.clicks = 1
+    g.corp.credits = cash
+    play(g.score(bounty), hardPilot(g, 'corp'))
+    assert.equal(g.corp.scored.includes(bounty), cash === 2)
+    assert.equal(g.runner.tags, cash === 3 ? 1 : 0)
+  }
+})
+
+test('Hangeki targets a loaded ambush, and a Runner facing that list concedes a point to survive', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.flags.lastTrash = 1
+  put(g, 'pad_campaign', 'new')
+  const ambush = put(g, 'project_junebug', 'new')
+  ambush.counters.advancement = 2
+  add(g, 'diesel')
+  const attack = add(g, 'hangeki')
+  const corp = hardPilot(g, 'corp')
+  const runner = hardPilot(g, 'runner', { project_junebug: 1, pad_campaign: 1, hangeki: 1 })
+  play(g.play(attack), d => d.side === 'corp' ? corp(d) : runner(d))
+  assert.ok(g.runner.scored.includes(attack))
+  assert.equal(g.runner.hand.length, 1)
+})

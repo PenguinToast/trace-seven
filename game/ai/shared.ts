@@ -55,6 +55,7 @@ export function firstAgendaDamage(f: Face, afterCorpTurn = false) {
   return effect && !f.suppressed ? effect.base + Math.min(effect.maxPower, counters(f, 'power') + charge) : 0
 }
 export function printedScoreDamage(v: View, id: string, tags = v.runner.tags) {
+  if (id === 'philotic_entanglement') return v.runner.scored.length
   const hit = cardHints[id]?.scoreDamage, tagged = cardHints[id]?.tagDamage
   const copies = hit?.perRunnerCopy ? v.runner.scored.filter(f => f.id === id).length : 0
   return (hit?.base ?? 0) + copies + (tags && tagged?.onScore ? tagged.max : 0)

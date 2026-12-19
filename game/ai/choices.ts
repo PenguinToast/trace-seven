@@ -2,7 +2,9 @@ import { cardHints } from '../registry.ts'
 import { isDeclineRestMode } from '../engine/gameplayMessages.ts'
 import { optionalRun, runnerOptional } from './runner/optional.ts'
 import { corpOptional } from './corp/optional.ts'
-import { cards } from '../catalog.ts'
+import { cards, historicalIds } from '../catalog.ts'
+import { cashEvents, corpTraits, engineCards, runnerTraits } from './traits.ts'
+import { nexus } from './trace.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { corpChoice } from './corp/choices.ts'
@@ -11,6 +13,7 @@ import { missionChoice } from './runner/mission.ts'
 import { runnerChoice } from './runner/choices.ts'
 import { breakerValue } from './runner/cards.ts'
 import { run } from './runner/runs.ts'
+import { accessDamage, ambushBuffer } from './runner/targets.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, runServer, skip } from './shared.ts'
 
 function retain(x: Context, id: string) {
@@ -19,6 +22,12 @@ function retain(x: Context, id: string) {
   if (has(x.v.rig, id)) return 0
   if (x.hard && (id === 'retribution' || id === 'public_trail')) return 6
   if (classes[id]) return Math.max(1, breakerValue(x, id))
+  if (historicalIds.has(id)) {
+    const hint = cardHints[id]
+    if (engineCards.has(id) || cashEvents.has(id) || hint?.findBreaker || hint?.access ||
+        corpTraits.fastAdvance.has(id) || corpTraits.tagPayoff.has(id)) return 7
+    if (hint?.refill || runnerTraits.income.has(id) || corpTraits.income.has(id)) return 5
+  }
   if (
     [
       'sure_gamble',
@@ -52,8 +61,19 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   // a reveal or a toll on a run initiated by the same card.
   if (a.answer !== undefined && a.pickPurpose === 'accessLimit')
     return plan(a.answer ? -1 : 10, 'Decline an extra access that can’t lead to a steal or a trash.')
+  if (x.v.side === 'runner' && a.answer !== undefined && !a.pickPurpose && !x.v.accessing &&
+      x.v.corp.other.some(t => t.id === 'hangeki' && t.otherZone === 'resolving')) {
+    // The Corp chose this card. Only its counters may be public.
+    const target = x.face(x.v.focus?.uid)
+    const site = x.v.servers.find(s => target && s.root.includes(target))
+    const hit = target?.id ? accessDamage(x, target.id, target) : ambushBuffer(x, site)
+    if (hit > x.v.runner.hand.length)
+      return plan(a.answer ? -1 : 10, 'Decline this optional effect.')
+  }
   if (a.answer !== undefined && x.v.focus?.id) {
     const id = x.v.focus.id, hint = cardHints[id]
+    if (id === 'security_nexus' && x.v.side === 'runner')
+      return plan(a.answer === nexus(x) ? 8 : 0, 'Compare the cost of the trace with breaking this ice.')
     let value: Plan | undefined
     if (a.pickPurpose === 'run' && hint?.optionalRun && x.v.side === 'runner')
       value = optionalRun(x, id, hint.optionalRun)
@@ -62,6 +82,10 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
     if (value) return a.answer ? value : plan(0, value.reason)
   }
   if (x.v.side === 'corp') {
+    if (a.cardPick && a.id) {
+      const name = nameCard(x, a.id)
+      if (name) return name
+    }
     const result = corpChoice(x, a, f)
     if (result) return result
   }
@@ -128,6 +152,31 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   if (a.answer === false || a.mode === 'done') return plan(-0.5, 'Finish the selection.')
   if (a.answer) return { ...plan(5, 'Use the optional effect this card offers.'), genericYes: true }
   return plan(1, 'Resolve this effect to continue play.')
+}
+
+// These prompts offer the entire card pool, including cards absent
+// from the match. Only fixed Hard knows the registered opposing list.
+function nameCard(x: Context, id: string) {
+  const { v, opponent } = x, source = v.focus?.id
+  if (source === 'reclamation_order') {
+    const copies = v.corp.discard.filter(f => f.id === id).length
+    return plan(copies ? copies * retain(x, id) : 0, 'Keep agendas, income and tools you have no other copy of.')
+  }
+  if (source !== 'ark_lockdown' && source !== 'salems_hospitality' &&
+    source !== 'targeted_marketing' && source !== 'complete_image') return
+  if (cards[id]?.side !== 'runner' || cards[id].type === 'identity')
+    return plan(-20, 'Name a card the Runner is likely to hold or play.')
+  const tool = classes[id] || cardHints[id]?.access || cashEvents.has(id) || engineCards.has(id)
+  if (source === 'ark_lockdown') {
+    const copies = v.runner.discard.filter(f => f.id === id).length
+    return plan(copies ? copies + (tool ? 3 : 0) : 0, 'Remove a useful card from the heap.')
+  }
+  const held = opponent?.held?.includes(id) || has(v.runner.hand, id)
+  const copies = opponent?.list ? opponent.possible(id)
+    : id === 'sure_gamble' ? 3 : opponent?.seen[id] ? 2 : 0
+  const redundant = source === 'targeted_marketing' && has(v.rig, id)
+  return plan((held ? 10 : 0) + copies + (tool ? 0.5 : 0) - (redundant ? 2 : 0),
+    'Name a card the Runner is likely to hold or play.')
 }
 
 // Fallbacks shared by starter decks. Keep these below access and

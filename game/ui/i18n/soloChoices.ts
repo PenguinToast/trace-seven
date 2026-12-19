@@ -2,6 +2,26 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const soloChoices = messages({
+  'Classic decks in Skirmish': [
+    'Baralles clàssiques a Escaramussa', 'Klassische Decks im Gefecht', 'Mazos clásicos en Escaramuza',
+    'Decks classiques en Escarmouche', 'Mazzi classici in Schermaglia', '対AI戦で往年のデッキを使う',
+    'AI 대전의 클래식 덱', 'Klasyczne talie w Potyczce', 'Baralhos clássicos no Confronto',
+    'Классические колоды в «Схватке»', '人机对战中的经典牌组', '人機對戰中的經典牌組',
+  ],
+  'In Skirmish, the bots use classic cards to score agendas in one turn or access more cards per run. Both sides now weigh how much to spend on traces.': [
+    'A Escaramussa, els bots fan servir cartes clàssiques per puntuar plans en un torn o accedir a més cartes per incursió. Ara tots dos bàndols valoren quant gastar en els rastreigs.',
+    'Im Gefecht nutzen die Bots klassische Karten, um Agenden in einem Zug zu punkten oder pro Run auf mehr Karten zuzugreifen. Beide Seiten wägen jetzt ab, wie viel sie für Aufspürversuche ausgeben.',
+    'En Escaramuza, los bots usan cartas clásicas para puntuar planes en un turno o acceder a más cartas por incursión. Ahora ambos bandos valoran cuánto gastar en los rastreos.',
+    'En Escarmouche, les bots utilisent des cartes classiques pour finaliser des projets en un tour ou accéder à plus de cartes par piratage. Les deux camps évaluent désormais combien dépenser lors des traques.',
+    'In Schermaglia, i bot usano carte classiche per realizzare obiettivi in un turno o accedere a più carte per incursione. Ora entrambi valutano quanto spendere per i tracciamenti.',
+    '対AI戦では、AIが往年のカードを使い、1ターンで計画書を得点したり、1回のランでより多くのカードにアクセスしたりします。両陣営のAIがトレースに使うクレジットも判断します。',
+    'AI 대전에서 봇이 클래식 카드를 활용해 한 차례 안에 아젠다를 득점하거나 한 번의 런으로 더 많은 카드에 접근합니다. 이제 양쪽 모두 추적에 얼마나 쓸지 판단합니다.',
+    'W trybie Potyczka boty używają klasycznych kart, by punktować projekty w jednej turze lub uzyskać dostęp do większej liczby kart podczas jednego skoku. Obie strony oceniają teraz, ile wydać na namiar.',
+    'No Confronto, os bots usam cartas clássicas para pontuar agendas em um turno ou acessar mais cartas por corrida. Agora os dois lados avaliam quanto gastar nos rastreamentos.',
+    'В «Схватке» боты используют классические карты, чтобы засчитывать проекты за один ход или получать доступ к большему числу карт за один забег. Теперь обе стороны оценивают, сколько потратить на отслеживание.',
+    '在人机对战中，电脑会利用经典卡牌在一回合内用议案得分，或在一次潜袭中读取更多牌。双方现在都会权衡在追踪中花费多少信用点。',
+    '在人機對戰中，電腦會利用經典卡牌在一回合內用議案得分，或在一次潛襲中讀取更多牌。雙方現在都會權衡在追蹤中花費多少信用點。',
+  ],
   'Clinic kept {0}': [
     'La clínica va conservar {0}',
     'Die Klinik hat den {0} behalten',

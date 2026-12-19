@@ -3,6 +3,7 @@ import { inferQuestion } from './engine/publicQuestion.ts'
 import { installRules } from './engine/ruleIndex.ts'
 import { systemPrintings } from './heist/physical.ts'
 import { systemDefinition } from './heist/systemLimits.ts'
+import { historicalHints } from './engine/publicHistoricalHints.ts'
 import { encounterData } from './engine/encounterData.ts'
 import { hostingData } from './engine/hostingData.ts'
 import { ice, breakers } from './engine/cards/historical/ice.ts'
@@ -55,9 +56,10 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
   Object.entries(registry).flatMap(([id, d]) => {
     const route = d.breachPreview
     const skipsCentralAccess = route && !route.breach && route.single !== 'rd'
-    if (!d.ai && !skipsCentralAccess && !d.firstRunEventRefund) return []
+    const historical = historicalHints[id]
+    if (!historical && !d.ai && !skipsCentralAccess && !d.firstRunEventRefund) return []
     return [[id, {
-      ...d.ai,
+      ...historical, ...d.ai,
       ...(skipsCentralAccess && { skipsCentralAccess }),
       ...(d.firstRunEventRefund && { firstRunEventRefund: d.firstRunEventRefund }),
     }]]

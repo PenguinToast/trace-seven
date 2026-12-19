@@ -4,6 +4,46 @@ For the separate offline, two-sided neural player, see [Training and evaluating 
 
 Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
 
+## Historical decks
+
+The same pilots play the original faction decks, historical tournament lists and custom decks. They rank the options offered by the current rules engine. [Public card hints](engine/publicHistoricalHints.ts) and [breaker estimates](ai/specialBreakers.ts) let both seats plan for abilities even before the menu offers them.
+
+- The [Corp](ai/corp/historical.ts) can fund a score from HQ with extra clicks, stored advancement or a grid in the scoring server. It checks Clot, looks for lethal sequences after a tag or steal, and can shuffle exposed agendas out of Archives. The central defense forecast includes extra accesses, growing viruses, bypasses and runs on Archives that reach HQ.
+- The [Runner](ai/runner/historical.ts) can fetch a missing breaker, use a program from the heap during an encounter, choose where to collect run income and spend counters or grip cards across layers of ice. It weighs tag punishment, access damage, steal costs, hosting an agenda and trashing a scoring upgrade.
+- In a [trace](ai/trace.ts), a tie favors the Runner. Both sides consider the stakes and recurring credits. A reversed trace can even fund the Corp's reply. [Psi bids](ai/psi.ts) distinguish a blocked steal from damage, a redirect or an extra access. [Repeatable ice swaps](ai/iceSwap.ts) stop when no pair improves the placement.
+
+These are estimates. A card without a specific tactic uses general priorities for its type, printed effects and the purpose of the choice. The pilots can miss combinations that need several setup turns, misprice shared stealth or virus counters and decline unusual optional abilities. The depth and information limits below still apply.
+
+### Reproduce the checks
+
+Run these from `game/`.
+
+```sh
+./with-bun bun bench/architectPool.ts
+LEVEL=1 TRACE=1 ./with-bun bun bench/architectPool.ts '^(escher|mandatory_seed_replacement)$'
+./with-bun bun bench/historicalSkirmish.ts 2 archive-review
+CROSS_ERA=1 ./with-bun bun bench/historicalSkirmish.ts 1 archive-review
+```
+
+The [pool audit](bench/architectPool.ts) gives each constructed design a legal midgame position, directs the opening play, a run on its server and a rez when available, then checks both pilots' decisions for three player turns or until the game ends. It fails on missing plays, illegal picks, nonfinite scores or a stall. Use `LEVEL=0`, `1` or `2` for Easy, Medium or Hard. `GRADES=1` prints opening scores. The directed plays exercise cards the pilot might reasonably hold on that board. They do not measure strength or cover every branch of a card.
+
+The [match benchmark](bench/historicalSkirmish.ts) plays the seven original faction decks and [nine Worlds lists from 2014–16](bench/historicalWorlds.json) under the game's current rules and errata. Each tournament list includes its source URL. One round crosses nine Corps with seven Runners. Set `BASELINE` to the absolute path of an earlier checkout's `game/ai.ts` to replay each deal with both earlier pilots and with each side changed separately. Set `TRACE` to a printed seed to inspect decisions, or filter by `CORP`, `RUNNER` and `LEVEL=easy|medium|hard`.
+
+### Results on the historical lists
+
+All 136 identities and 1,878 other constructed designs passed the pool audit at each of the three fixed difficulties. The full games used Hard, two deals per pairing and the `archive-review` seeds. The earlier pilot came from `fb1b4310`. Both versions played under the same rules, including the fix for Parasite repeatedly trying to trash ice that cannot be trashed.
+
+Each cell gives **Corp wins / Runner wins** on the same 126 deals. All 504 games finished.
+
+| Corp pilot | Earlier Runner | Updated Runner |
+| --- | ---: | ---: |
+| Earlier | 102 / 24 | 58 / 68 |
+| Updated | 106 / 20 | 66 / 60 |
+
+The Runner gained wins with all seven lists against the earlier Corp. The Corp gains were smaller and varied by list. Replicating Perfection fell from 12 to 9 wins against the earlier Runner but rose from 8 to 10 against the updated Runner. The original Shaper deck won only 3 of 18 games against the updated Corp. With two deals per pairing, these results show where to inspect decisions and give little precision for individual matchups.
+
+`CROSS_ERA=1` pairs each historical Worlds deck with the opposite side of Worlds 2026 lists 02, 03 and 06 from the game library. All 108 games finished on one deal per pairing with the same four pilot combinations. Against an unchanged earlier opponent using a 2026 list, the historical Runners rose from 3 to 10 wins in 12 deals and the historical Corps from 9 to 11 in 15. With both pilots updated, the historical Runners won 8 of 12 and the historical Corps won 11 of 15.
+
 ## Which Skirmish tactics transfer
 
 Easy and higher Corp pilots reserve room for the mandatory draw when considering optional draws and filters. They limit how many agendas they put into Archives for a payoff and avoid sacrificing an agenda to trash a resource. Easy keeps its simpler install priorities.

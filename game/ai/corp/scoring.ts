@@ -33,13 +33,15 @@ const onBoard = (x: Context) => x.v.servers.reduce((sum, s) => sum + s.root.leng
 export function deferredScore(x: Context, f: Face) {
   return x.v.choices?.some(t => {
     const effect = cardHints[t.id]?.advancedInstall
-    return t.card === f.uid && effect?.from === 'hq' && effect.delayed
+    return t.card === f.uid && ((effect?.from === 'hq' && effect.delayed) ||
+      ['mushin_no_shin', 'pad_factory', 'dedication_ceremony', 'saraswati_mnemonics_endless_exploration'].includes(t.id))
   })
 }
 function scoringBlocked(x: Context, f: Face, install: boolean) {
   return (
     x.m.cannotScore || deferredScore(x, f) || unsafeArcology(x, f) ||
-    (f.id === 'vulnerability_audit' && (install || f.installedThisTurn)) ||
+    ((install || f.installedThisTurn) && (f.id === 'vulnerability_audit' ||
+      x.v.rig.some(t => t.id === 'clot' && !t.facedown && !t.suppressed))) ||
     (cardHints[f.id!]?.scoreTrashInstalled && onBoard(x) < (install ? 1 : 2))
   )
 }
@@ -58,7 +60,8 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
   if (clicks >= needed && bank >= Math.max(needed ? 1 : 0, needed - refund)) return basic
   const target = { agenda: f, server: s, install, fromHQ, needed }
   let best = install ? undefined : advanceRefund(x, f)
-  for (const p of [...c.hand, ...x.roots]) {
+  const scored = c.scored.filter(t => t.id === 'astroscript_pilot_program' || t.id === 'elective_upgrade')
+  for (const p of [...c.hand, ...x.roots, ...scored]) {
     if (m.usedTools?.includes(p.uid)) continue
     const t = accelerator(x, p, target)
     if (!t || (best && t.cost >= best.cost)) continue
@@ -146,6 +149,43 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
           corp.points + (spec(agenda).points ?? 0) >= corp.goal)
         return tool(1, 2, 1)
       return
+    case 'sansan_city_grid':
+      // The live requirement already includes a rezzed grid after installation.
+      return s.root.includes(p) && !p.suppressed && (install || !p.rezzed) ? tool(0, 1) : undefined
+    case 'calibration_testing':
+      return s.root.includes(p) && !p.suppressed ? tool(0, 1) : undefined
+    case 'astroscript_pilot_program':
+    case 'elective_upgrade':
+      if (!corp.scored.includes(p) || !counters(p, 'agenda') || p.suppressed) return
+      if (p.id === 'elective_upgrade')
+        return x.v.actions.some(a => a.card === p.uid && a.kind === 'ability') ? tool(-1, 0) : undefined
+      return tool(0, 1)
+    case 'shipment_from_sansan':
+      return tool(2, 2)
+    case 'shipment_from_kaguya':
+      return tool(1, 1)
+    case 'shipment_from_tennin':
+      return x.v.actions.some(a => a.card === p.uid && a.kind === 'play') ? tool(1, 2) : undefined
+    case 'psychographics': {
+      const n = Math.min(needed, runner.tags ?? 0)
+      return n ? tool(1, n, n) : undefined
+    }
+    case 'audacity': {
+      const discard = corp.hand.filter(t => t !== p && t.uid !== agenda.uid)
+      return discard.length >= 2 && (!discard.some(isAgenda) || corp.points + scoringPoints(x, agenda) >= corp.goal)
+        ? tool(1, 2) : undefined
+    }
+    case 'trick_of_light':
+    case 'red_planet_couriers': {
+      const stock = x.v.servers.flatMap(t => [...t.root, ...t.ice]).filter(t =>
+        !isAgenda(t) && !(install && s.root.includes(t) && spec(t).type === 'asset'))
+      const amount = p.id === 'trick_of_light' ? Math.min(2, Math.max(0, ...stock.map(t => counters(t))))
+        : stock.reduce((n, t) => n + counters(t), 0)
+      return amount ? tool(p.id === 'trick_of_light' ? 1 : 3, amount) : undefined
+    }
+    case 'game_changer':
+      return runner.scored.length > 1 ? tool(1 - runner.scored.length, 0) : undefined
+    case 'biotic_labor':
     case 'nanomanagement':
       return tool(-1, 0)
     case 'big_deal':
@@ -311,6 +351,15 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   if (!installed || !location) return
   const { corp: c, runner: r } = x.v
   const money = c.credits
+  // Spend surplus clicks only if the reward and the score fit this turn.
+  if (a.kind === 'advance' && f === installed && left(f) <= 0 &&
+      c.points + scoringPoints(x, f) < c.goal && !deferredScore(x, f)) {
+    const extra = counters(f) - (spec(f).advancement ?? 0)
+    const need = f.id === 'project_beale' ? 2 - (extra % 2) :
+      (f.id === 'project_atlas' || f.id === 'project_vitruvius') && extra < 1 ? 1 - extra : 0
+    if (need && c.clicks >= need && money >= need && x.v.actions.some(t => t.card === f.uid && t.kind === 'score'))
+      return plan(41, 'Finish scoring before the Runner gets a turn.')
+  }
   if (a.kind === 'advance' && f && isAgenda(f) && left(f) > 0 &&
       x.roots.some(t => t !== f && isAgenda(t)) && secondAgendaWin(x, f, false))
     return plan(39, 'Finish scoring before the Runner gets a turn.')
@@ -437,7 +486,8 @@ function relieveHQ(x: Context, f: Face, tax: number, reserve: number, advances: 
 export function scoringPoints(x: Context, f: Face) {
   const limit = cardHints[f.id!]?.drawForAgenda
   const bonus = !!limit && x.v.corp.hand.some(t => t.uid !== f.uid && isAgenda(t) && (spec(t).points ?? 0) <= limit)
-  return (spec(f).points ?? 0) + Number(bonus)
+  const beale = f.id === 'project_beale' ? Math.floor(Math.max(0, counters(f) - 3) / 2) : 0
+  return (spec(f).points ?? 0) + Number(bonus) + beale
 }
 
 // Count damage before prevention. A score can finish the game below the
@@ -449,6 +499,7 @@ export function lethalScore(x: Context, f: Face, budget: number) {
   let spare = onBoard(x) - Number(x.roots.some(t => t.uid === f.uid))
   if (hints?.scoreTrashInstalled && !spare) return false
   let damage = hints?.scoreTrashInstalled && !x.opponent?.list ? 0 : printedScoreDamage(x.v, f.id!)
+  if (x.v.corp.identity.id === 'jinteki_personal_evolution' && !x.v.corp.identity.suppressed) damage++
   if (!x.m.success) {
     let smallest = Infinity
     for (const asset of x.roots) {

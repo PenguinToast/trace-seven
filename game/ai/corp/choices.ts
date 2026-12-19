@@ -1,11 +1,12 @@
 import { corpTraits } from '../traits.ts'
 import { expendable, fireClearinghouse } from './turnAssets.ts'
-import { cards } from '../../catalog.ts'
+import { cards, historicalIds } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
 import { advancedInstallChoice, strandedInstall } from './advancedInstall.ts'
+import { historicalChoice, historicalResource } from './historical.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
 import { recyclingPlan } from './recyclePlan.ts'
@@ -71,8 +72,9 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (install) return install
   const recovery = regenesisChoice(x, a, f)
   if (recovery) return recovery
-  if (x.hard && x.v.focus?.id === 'retribution' && f?.id && spec(f).side === 'runner')
-    return retributionTarget(x, f)
+  if (x.hard && f?.id && spec(f).side === 'runner' &&
+      (x.v.focus?.id === 'retribution' || a.pickPurpose === 'trash' && historicalIds.has(x.v.focus?.id ?? '')))
+    return historicalResource(x, f) ?? retributionTarget(x, f)
   if (x.hard && x.strategy.planFromDeck && f?.id && x.v.corp.hand.includes(f) &&
       (a.discardCount || x.v.focus?.id === 'hansei_review' || a.pickPurpose === 'returnToDeck')) {
     // A card returned to R&D can come back with the missing piece.
@@ -87,7 +89,7 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (x.hard && x.strategy.planFromDeck && a.discardCount && f && isAgenda(f) &&
       !has(x.roots, 'regenesis')) {
     const capacity = x.roots.reduce((n, t) =>
-      t.rezzed && !t.suppressed ? Math.max(n, cardHints[t.id!]?.recycleArchives?.count ?? 0) : n, 0)
+      t.rezzed && !t.suppressed ? Math.max(n, t.id === 'jackson_howard' ? 3 : cardHints[t.id!]?.recycleArchives?.count ?? 0) : n, 0)
     // Turn-end discards stay in HQ until the complete group is chosen.
     // Count the commitments already missing from this menu.
     const c = x.v.corp
@@ -109,6 +111,7 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
       a.discardCount && x.opponent?.list && x.m.corpStyle?.horizontal))
     return plan(20 - keep(x, f), 'Keep scoring tools and agendas.')
   return (
+    historicalChoice(x, a, f) ??
     boardChoice(x, a, f) ??
     handChoice(x, a, f) ??
     effectMode(x, a) ??
@@ -122,6 +125,7 @@ function keep(x: Context, t: Face) {
   if (isAgenda(t)) return 20
   if (cardHints[id]?.protectedRemotePayoff === 'advancement') return 10
   if (spec(t).unique && has(x.roots, id)) return 0
+  if (corpTraits.fastAdvance.has(id) && historicalIds.has(id)) return 8
   if (['end_of_the_line', 'oppo_research', 'nanomanagement', 'the_holo_man'].includes(id)) return 8
   if (spec(t).subtypes.includes('transaction') || corpTraits.income.has(id)) return 6
   if (cardHints[id]?.recycleArchives) return 7
@@ -173,7 +177,7 @@ function retributionTarget(x: Context, f: Face): Plan {
   // Compare the public rig before and after losing this particular
   // breaker. A second copy or an alternate breaker can keep a route open.
   const without = { ...x, breakers: x.breakers.filter((b) => b.uid !== f.uid) }
-  let value = f.id === 'conduit' ? 8 : f.id === 'docklands_pass' ? 4 : (spec(f).cost ?? 0) / 3
+  let value = ['conduit', 'medium', 'r_d_interface', 'hq_interface', 'nerve_agent', 'clot'].includes(f.id!) ? 8 : f.id === 'docklands_pass' ? 4 : (spec(f).cost ?? 0) / 3
   if (without.breakers.length < x.breakers.length) {
     for (const server of v.servers) {
       const before = Math.min(10, protection(x, server, c.credits + 2))
@@ -521,7 +525,17 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
       return plan(6 - (spec(f).points ?? 0), protect)
     return skip
   }
-  if (a.pickPurpose === 'forfeit' && a.answer) return skip
+  if (a.pickPurpose === 'forfeit') {
+    if (a.answer && source === 'posted_bounty' && !v.runner.tags && c.points < c.goal) {
+      const tagged = { ...x, v: { ...v, runner: { ...v.runner, tags: 1 } } }
+      if (c.hand.some(t => lethalTagDamage(tagged, t, 'now'))) return plan(30, damage)
+    }
+    if (a.answer) return skip
+    // Once committed to a rez such as Archer, pay with the smallest
+    // agenda. Break ties by keeping unspent counters and ongoing effects.
+    if (f && c.scored.includes(f) && historicalIds.has(source ?? ''))
+      return plan(10 - (spec(f).points ?? 0) - (counters(f, 'agenda') || f.scoreEffect ? 0.5 : 0), protect)
+  }
   if (
     f?.id &&
     spec(f).side === 'corp' &&

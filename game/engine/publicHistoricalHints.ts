@@ -1,0 +1,43 @@
+import type { CardHints } from './api.ts'
+
+// Public estimates only. Actual choices, payments and breaches still
+// resolve in the card definitions. Keep this table serializable so hints
+// in the browser and both pilots on the server see the same facts.
+export const historicalHints: Partial<Record<string, CardHints>> = {
+  architect: { untrashable: true },
+  medium: { access: { server: 'rd', cards: { counter: 'virus' }, when: 'growing' } },
+  nerve_agent: { access: { server: 'hq', cards: { counter: 'virus' }, when: 'growing' } },
+  the_turning_wheel: { access: { cards: { counter: 'power', divisor: 2 } } },
+  deep_data_mining: { access: { server: 'rd', cards: 'unusedMemory', when: 'source' } },
+  nyashia: { access: { server: 'rd', cards: { counter: 'power', max: 1 } } },
+  exer: { access: { server: 'rd', cards: 1 } },
+  sneakdoor_beta: { alternateAccess: { from: 'archives', breach: 'hq', clicks: 1, bonus: 0 } },
+  amped_up: { selfCore: 1 },
+  skulljack: { selfCore: 1 },
+  brain_cage: { selfCore: 1, handLimit: 3 },
+  stimhack: { runIncome: { funding: 9 }, selfCore: 1 },
+  cold_read: { runIncome: { funding: 4 } },
+  dirty_laundry: { runIncome: { after: 5 } },
+  special_order: { findBreaker: true },
+  rachel_beckman: { extraClicks: { clicks: 1, coreDamage: 0 } },
+  notoriety: { allCentrals: 'reward' },
+  quest_completed: { allCentrals: 'reward' },
+  exploit: { allCentrals: 'reward' },
+  encore: { allCentrals: 'reward' },
+  diesel: { refill: { draw: 3 } },
+  ive_had_worse: { refill: { draw: 3 }, drawOnGripTrash: 3 },
+  quality_time: { refill: { draw: 5 } },
+  build_script: { refill: { draw: 2, credits: 1 } },
+  process_automation: { refill: { draw: 1, credits: 2 } },
+  obokata_protocol: { stealCost: {} },
+  degree_mill: { stealCost: {} },
+  prisec: { optional: { kind: 'ambush', cost: 2, base: 1, tags: 1 } },
+  city_works_project: { accessDamage: { cost: 0, base: 2, perAdvancement: true, installedOnly: true } },
+  gene_splicer: { accessDamage: { cost: 0, base: 0, perAdvancement: true, installedOnly: true } },
+  shock: { accessDamage: { cost: 0, base: 1 } },
+  breached_dome: { accessDamage: { cost: 0, base: 1 } },
+  high_profile_target: { tagDamage: { perTag: true, max: Number.MAX_SAFE_INTEGER } },
+  traffic_accident: { tagDamage: { max: 2 } },
+  show_of_force: { scoreDamage: { base: 2 } },
+  vulcan_coverup: { scoreDamage: { base: 2 } },
+}

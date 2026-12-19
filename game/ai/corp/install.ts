@@ -1,3 +1,4 @@
+import { historicalUpgrade } from './historical.ts'
 import { corpTraits } from '../traits.ts'
 import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
@@ -140,6 +141,8 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   // Even a duplicate unique asset can stay facedown and power both
   // operations. Prefer a different asset if it can fill the same room.
   const spare = has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)
+  if (id === 'jackson_howard' && !spare && !s.ice.length && (agendasInArchives(x) || c.hand.filter(isAgenda).length >= 2))
+    return plan(10, 'Keep agendas out of vulnerable servers and Archives.')
   if (spare && !(x.opponent?.list && x.strategy.expandRemotes && !s.root.length && s.ice.length)) return skip
   if (s.ice.length && !x.strategy.expandRemotes && !trap(f) &&
       (!cardHints[id]?.recycleArchives || (hard && c.hand.some(isAgenda) && !x.roots.some(isAgenda)))) return skip
@@ -174,6 +177,8 @@ export function seisPriority(x: Context, s: Server) {
 function installUpgrade(x: Context, s: Server, f: Face, occupied: boolean): Plan {
   const id = f.id!
   if (has(s.root, id) || (spec(f).unique && has(x.roots, id))) return skip
+  const historical = historicalUpgrade(x, s, f)
+  if (historical) return historical
   if (id === 'adrian_seis' && x.hard)
     return plan(seisPriority(x, s), 'Use Adrian Seis to deny access to agendas.')
   if (['the_holo_man', 'vladisibirsk_city_grid', 'hype_machine'].includes(id) && remote(s))
