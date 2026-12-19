@@ -132,7 +132,8 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     hash.update(JSON.stringify([actor, menu, index, board], (key, value) => {
       // The older board omitted strength sources and the newer ice
       // annotations. The full comparison above still checks those fields.
-      if (key === 'strengthSources' || key === 'creditLoss' || key === 'granted' && value === true) return undefined
+      if (key === 'strengthSources' || key === 'creditLoss'
+        || (key === 'granted' || key === 'endOnOddCost') && value === true) return undefined
       // Release 183 showed the free rez without the agenda that caused it.
       if (value?.key === '@join' && value.args[0]?.key === 'Corp rezzes {card} for {credits}') {
         const rez = value.args[0]
