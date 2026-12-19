@@ -20,6 +20,10 @@ export const gain = (n: number): Effect =>
     yield* g.gainFrom(p, n)
   })
 
+// Quote the scoring reward without marking it as a batchable payout.
+export const scoreCredits = (n: number, reward = gain) =>
+  ({ score: reward(n), orderText: { score: msg('Gain {0}₡.', n) } })
+
 export const count = (n: number): Effect =>
   orderAs('fixed', function* (g, p) {
     g.loadCounters(p, 'agenda', n - (p.counters.agenda ?? 0), 'score')

@@ -341,7 +341,6 @@ html:not(:lang(en)) :is(.hand, .icebank) .cardChip.activation {
 @media (max-width: 850px) {
   .table:not(.guided) .commands > :only-child {
     grid-column: 1 / -1;
-    justify-content: center;
   }
   .table:not(.guided) .focusCard img {
     height: 50px;

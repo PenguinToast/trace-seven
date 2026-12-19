@@ -616,6 +616,7 @@ export type PersistentChoice = {
 }
 // Display only. These controls have no key, targets or executable choice.
 export type UnavailableAction = {
+  access?: 'steal' | 'trash'
   kind?: 'play' | 'install' | 'advance' | 'rez' | 'score' | 'trash-resource' | 'break' | 'pump' | 'expend'
   abilityMode?: string
   abilityOrder?: number
@@ -703,7 +704,7 @@ export type View = {
     pending?: string[]
     // The deciding seat alone sees its saved and scheduled order.
     order?: { cards: string[]; previous: boolean; added: string[]; changed: string[]; missing: number }
-    queued?: { id: string; uid: string }[]
+    queued?: { id: string; uid: string; subject?: string }[]
   }
   effectChoices?: {
     step: number

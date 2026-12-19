@@ -8,7 +8,7 @@ import { richText } from '../shared.tsx'
 import { AbilityButton } from './AbilityButton.tsx'
 import type { TriggerEntry } from './TriggerQueue.tsx'
 import type { BoardControls } from './useTableControls.ts'
-import './turnOrder.css'
+import './triggerOrder.css'
 
 type Order = NonNullable<NonNullable<View['reaction']>['order']>
 const label = (e: TriggerEntry) => [e.name + (e.copy ? ' #' + e.copy : ''), e.place].filter(Boolean).join(' · ')
@@ -45,25 +45,24 @@ function rowAt(list: HTMLOListElement, _x: number, y: number) {
   return rows.length - 1
 }
 
-export function TurnOrder({ board, entries, order, children }: {
-  board: BoardControls; entries: TriggerEntry[]; order: Order; children?: ReactNode
+export function TriggerOrder({ board, entries, initial, order, children }: {
+  board: BoardControls; entries: TriggerEntry[]; initial: string[]; order: Order; children?: ReactNode
 }) {
   const { t } = useLanguage()
   const hint = useId()
-  // Keep only copy identities locally. Effects, prices and keys always
-  // come from the latest menu. A new decision resets this draft.
-  const [sequence, setSequence] = useState(order.cards)
+  // A new decision or a changed menu resets this draft.
+  const [sequence, setSequence] = useState(initial)
   const [picked, pick] = useState<number>()
   const moved = useRef<HTMLButtonElement>(undefined)
   const { list, drag, grab, guards } = useOrderDrag(rowAt, move, board.disabled, tap)
-  const sources = new Map(entries.map(e => [e.face.uid, e]))
-  const rows = sequence.map(uid => sources.get(uid)!)
+  const sources = new Map(entries.map(e => [e.a.key, e]))
+  const rows = sequence.map(key => sources.get(key)!)
   const changes = order.previous ? [
     order.added.length && t('{0} new', { 0: order.added.length }),
     order.changed.length && t('{0} changed', { 0: order.changed.length }),
     order.missing && t('{0} no longer pending', { 0: order.missing }),
   ].filter(Boolean).join(' · ') : ''
-  const repeat = order.previous && !changes && sequence.every((uid, i) => order.cards[i] === uid)
+  const repeat = order.previous && !changes && sequence.every((key, i) => initial[i] === key)
 
   function move(from: number, to: number) {
     pick(undefined)
@@ -88,13 +87,10 @@ export function TurnOrder({ board, entries, order, children }: {
       handle.parentElement!.animate([{ opacity: .5 }, {}], { duration: 170 }).id = 'boardMotion'
   }, [sequence])
 
-  return <section className="turnOrder" aria-label={t('Turn start order')}>
+  return <section className="triggerOrder" aria-label={t('Simultaneous abilities')}>
     {changes && <span>{changes}</span>}
-    <button className="primary" title={t('Only the order carries over. You’ll still make each choice.')}
-      onClick={() => {
-        const orderKeys = rows.map(e => e.a.key)
-        board.pressed(orderKeys[0], false, { orderKeys })
-      }}>
+    <button className="primary" title={t(repeat ? 'Only the order carries over. You’ll still make each choice.' : 'Resolve from top to bottom')}
+      onClick={() => board.pressed(sequence[0], false, { orderKeys: sequence })}>
       {repeat && <Glyph name="retry" />} {t(repeat ? 'Repeat last order' : 'Use shown order')}
     </button>
     {children}
@@ -111,7 +107,7 @@ export function TurnOrder({ board, entries, order, children }: {
         const { face } = entry
         const badge = order.added.includes(face.uid) ? 'New' : order.changed.includes(face.uid) ? 'Changed' : ''
         const source = label(entry)
-        return <li key={face.uid} data-drag={i === drag?.from || undefined}
+        return <li key={entry.a.key} data-drag={i === drag?.from || undefined}
           data-drop={i !== drag?.to || i === drag.from ? undefined : i < drag.from ? 'before' : 'after'}>
           <button className="triggerNumber" title={t(dragHint)} aria-describedby={hint}
             aria-label={picked !== undefined ? t('Move to {0}', { 0: '#' + (i + 1) })

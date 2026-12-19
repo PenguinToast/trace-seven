@@ -414,6 +414,15 @@ Checked bypass, skip and permanent removal options, multi-effect completion, dam
 
 After balancing Japanese names, checked the four-breaker grid at full and partial prices. At 768×1024 and 1280×720 the bounds of Propeller’s price text extended less than 2px into the portrait. Inspected both prices in screenshots from both browsers. The visible digits and symbols cleared the artwork. Some long translations still scroll. Language sweeps used projected positions and recorded commands. Physical devices, screen readers, every possible card interaction and independent translation review remain untested.
 
+### Simultaneous abilities, access costs and mixed ability rows
+
+Checked local engine decisions in the table across all 80 Chromium and WebKit configurations in [Responsive UI checks](#responsive-ui-checks), including every Duo size, short landscape, hinges, safe areas and both desktop pointer profiles. Used English and all 12 translations. These were browser emulations. Physical devices and screen readers were not tested.
+
+- Tested scoring, encounter and batch triggers. Moved numbers, submitted the displayed keys, and checked copy and target labels in every language. In English, dragged, tapped, moved with the keyboard, inspected the art, resolved individual triggers, skipped matching copies and stopped a plan during a nested choice. The inspector close timed out once on Chromium at 385 × 609. Both engines passed the repeated Duo check. Replayed successive turn starts at widths of 1440, 390 and 568.
+- Checked ten access cases on both hand settings. In English, opened cost explanations, dismissed them, left the card and paid through normal and alternate routes. Rechecked localized costs and tooltip bounds on short portrait, landscape and hinged screens using the server’s masked card IDs. Automatic tests cover privacy at HQ and R&D, restored orders, distinct targets, new triggers and separate payments.
+- Checked lone commands, selected abilities, full card inspection and install/expend decisions. Costs and warnings remain visible. Checked ten mixed menus across the 80 configurations and 12 additional mirrored layouts. Choices stayed reachable and kept their keys. Selecting subroutines updated the math without rearranging the breakers. Keyboard focus followed the same breaker when the menu rearranged. Different font metrics can change which offers pair up.
+- The regular rendered-panel check covers two scoring triggers, mixed payouts and an unaffordable steal. It checks order controls, access to the explanation and the legal move keys. Width, wrapping and touch behavior still need browser checks.
+
 ### Decision panels, prevention and turn-start payouts
 
 Reviewed 311 projected decision panels from the gameplay and UI tests for differences in button alignment and typography. A plain command keeps the same alignment in a tooltip and beside a shortcut. A warning such as **Jack out** and a primary command such as **Approach HQ** retain distinct emphasis. Card offers keep their own layout for the art, effect, cost and consequences.

@@ -360,9 +360,13 @@ function restoreOrder(data: Data) {
   for (const [key, source] of initial) expect(key === entry.read(source).uid, 'order source')
   list(entry).read(resolved)
   if (prior) list(entry).read(prior)
-  list(string).read(remaining)
+  // Earlier and current turn-start plans use source IDs. In other windows
+  // the references must point to matched effects, already checked on read.
+  if (initial.size || remaining.every(p => typeof p === 'string')) list(string).read(remaining)
+  else expect(remaining.every(p => p?.card instanceof Piece && typeof p.trigger === 'string' &&
+    typeof p.requiresActive === 'boolean'), 'ordered occurrences')
   expect(new Set(remaining).size === remaining.length, 'order sequence')
-  return Object.assign(new TurnOrder(new Map(), '', []), data)
+  return Object.assign(new TurnOrder(), data)
 }
 
 const controls = new Set([

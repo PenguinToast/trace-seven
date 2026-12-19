@@ -30,7 +30,7 @@ export function interchangeableSources(
 ): View['interchangeable'] {
   const first = d.options[0]
   if ((!first?.trigger && d.phase !== 'access') || d.options.length < 2 ||
-      d.turnOrder || !g.groupSources(d.side)) return
+      (d.turnOrder && first.trigger === 'turnStart') || !g.groupSources(d.side)) return
   const groups = new Map<string, number[]>()
   for (const [i, o] of d.options.entries()) {
     if (!o.trigger && !o.accessUid) continue

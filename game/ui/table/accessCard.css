@@ -81,7 +81,7 @@
   font: 16px/1.32 bar;
   overflow-wrap: anywhere;
 }
-.task[data-accessing] .commands > [data-access] {
+.task[data-accessing] .commands > :is([data-access], .blockedAccess) {
   justify-content: center;
   text-align: center;
   padding-inline: 7px;
@@ -90,7 +90,7 @@
   text-transform: none;
   letter-spacing: 0;
 }
-.table .task[data-accessing] .commands:has([data-access]:nth-child(2)) {
+.table .task[data-accessing] .commands:has([data-access]:nth-child(2), > .blockedAccess) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .task[data-accessing] .accessRoute {

@@ -34,7 +34,7 @@ async function campaigns(width) {
   const table = await runTable(g, width)
   const {corp, runner} = table
   const p = corp.p
-  const rows = p.locator('.turnOrder li')
+  const rows = p.locator('.triggerOrder li')
   try {
     assert.equal(await rows.count(), 7)
     const csr = button(corp, /^Move CSR Campaign /)
@@ -70,7 +70,7 @@ async function campaigns(width) {
     assert.equal(g.corp.hand.length, 1)
     assert.equal(nico.counters.credit, 3)
     assert.equal(await button(corp, 'Repeat last order').count(), 0)
-    assert.match(await p.locator('.turnOrder').innerText(), /1 new · 1 changed · 1 no longer pending/)
+    assert.match(await p.locator('.triggerOrder').innerText(), /1 new · 1 changed · 1 no longer pending/)
     assert.match(await rows.nth(2).innerText(), /\+3₡ · Trash this card · Draw 1 card/)
     await resolve(corp)
     await corp.click(button(corp, 'Stop order'))

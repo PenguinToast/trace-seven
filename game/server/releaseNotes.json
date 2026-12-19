@@ -1356,5 +1356,12 @@
       "After an ice encounter, expand the summary in the action panel to see what happened to each subroutine.",
       "At turn start, the Collect button shows which copies of a card pay out together."
     ]
+  },
+  {
+    "id": "simultaneous-abilities",
+    "title": "Simultaneous abilities",
+    "changes": [
+      "Whenever the game asks which ability resolves next, you can drag the numbers to set the order or tap an ability to resolve it now."
+    ]
   }
 ]

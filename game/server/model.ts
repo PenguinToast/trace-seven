@@ -266,9 +266,15 @@ export function privateBoard(v: View, s: Side): View {
     card: a.card && (aliases.get(a.card) ?? a.card),
     target: a.target && (aliases.get(a.target) ?? a.target),
   })
+  // A blocked access is keyed by the same copy as the decision focus.
+  // Never send the underlying HQ or R&D uid in the explanations map.
+  const maskReasons = (reasons: NonNullable<View['unavailable']>) =>
+    Object.fromEntries(Object.entries(reasons).map(([uid, actions]) => [aliases.get(uid) ?? uid, actions]))
   return {
     ...v, corp,
     focus: v.focus && { ...v.focus, uid: aliases.get(v.focus.uid) ?? v.focus.uid },
+    ...(v.unavailable && { unavailable: maskReasons(v.unavailable) }),
+    ...(v.nextUnavailable && { nextUnavailable: maskReasons(v.nextUnavailable) }),
     actions: v.actions.map(mask),
     ...(v.nextActions && { nextActions: v.nextActions.map(mask) }),
     responses: v.responses?.map(mask),

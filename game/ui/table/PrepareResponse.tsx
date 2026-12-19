@@ -1,3 +1,4 @@
+import { AbilityGrid } from './AbilityGrid.tsx'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useId, useLayoutEffect, useRef } from 'react'
@@ -91,13 +92,13 @@ export function PrepareResponse({ controls, view, offer, disabled, choose, keybo
         </button>)}
       </div>
       {shared && <ChoiceSource face={shared} copy={abilities[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
-      {!!abilities.length && <div className="abilityOffers">
+      {!!abilities.length && <AbilityGrid>
         {abilities.map(({ a, face, copy }) => <AbilityButton key={a.key}
           controls={controls} face={face} shared={!!shared} copy={copy}
           name={copy ? undefined : source(a)} terms={a.terms} verb={!a.terms ? richText(actionLabel(a)) : undefined}
           data-prepare={a.kind} aria-label={text(label(a))} aria-pressed={a.key === selected?.key}
           disabled={disabled} onClick={() => commit(a.key)} />)}
-      </div>}
+      </AbilityGrid>}
       {actions.filter(a => a.card && !printedAbility(a)).map(a => {
         const face = places.get(a.card!)?.face
         const image = face && art(face)

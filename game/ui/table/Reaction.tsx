@@ -135,10 +135,11 @@ export function QueuedOrder({ board }: { board: BoardControls }) {
   if (!queued?.length) return null
   const places = triggerPlaces(v)
   const locations = cardLocations(v)
-  const list = queued.map(({ id, uid }) =>
-    <b key={uid} data-preview={cards[id].art} {...board.preview.link(undefined, uid)}>
+  const list = queued.map(({ id, uid, subject }, i) =>
+    <b key={i} data-preview={cards[id].art} {...board.preview.link(undefined, uid)}>
       {identityName(title(locations.get(uid)?.face ?? { id }))}
       {places.has(uid) && ' · ' + translate(places.get(uid)!)}
+      {subject && ' · ' + title({ id: subject })}
     </b>)
   return <div className="reactionPath orderRemaining">
     {list.length === 1 ? <span>{t('Next ·')} {list[0]}</span> :
