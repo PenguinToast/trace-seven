@@ -90,7 +90,7 @@ pub struct Run {
     pub encounter: Option<crate::encounter::Encounter>,
     // The inner ice has left play, but its paid window can still be open.
     // Keep Konjin off the live board overlay until both players pass.
-    pub(crate) suspended_konjin: Option<(u32, Box<crate::encounter::Encounter>)>,
+    pub(crate) suspended_konjin: Option<crate::encounter::SuspendedEncounter>,
     // After a Baklan derez, the closed encounter still supplies settled
     // rows during movement. Never offer breaker actions from this snapshot.
     pub(crate) baklan_rows: Option<Box<(u32, crate::encounter::Encounter)>>,
@@ -166,7 +166,9 @@ pub struct Run {
 
 impl Run {
     pub(crate) fn projected_ice(&self) -> Option<u32> {
-        if self.access_encounter.is_some() {
+        if let Some(suspended) = &self.suspended_konjin {
+            Some(suspended.departed)
+        } else if self.access_encounter.is_some() {
             self.access_ice
         } else {
             self.approached_ice
@@ -180,7 +182,6 @@ impl Run {
         let (instance, slot) = self.archived_ice?;
         (!self.ended
             && self.encounter.is_none()
-            && self.suspended_konjin.is_none()
             && self.replacement_ice.is_none()
             && self.projected_ice() == Some(instance)
             && g.archives_public.get(slot) == Some(&true))

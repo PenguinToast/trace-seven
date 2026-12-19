@@ -12875,3 +12875,35 @@ games on each seed's 144 paired development openings in both seats
 against Hard, Medium, Guarded and Past. Report interval estimates
 within each seed, the spread across seeds and endpoint gains per
 training hour. Keep confirmation sealed.
+
+### E368 · Preserve the public ice link through an interrupted encounter
+
+E344 A uniform round 11, deal 88 exposed a single different input.
+Konjin forced a Flyswatter encounter, Crew trashed that physical
+copy, and the three Rising Tide pump actions still named the ice.
+At step 951 the expected address was 60. Rust encoded zero. An
+earlier copy already in Archives is a different target. The original
+winner, 669 choices, 346 forced passes and 1,015 steps all agreed.
+Keep the independently accepted 802-step recovery in the study.
+
+Give the suspended encounter its own departed installation reference.
+Use it ahead of the outer approach or access when recording the trash
+and projecting a visible Archives slot. Clear the link on resumption.
+Do not mark the outer ice as live during the displaced window. The
+extended Crew test failed on the old build and now covers both passes,
+a hidden slot, another copy and restoration of the outer encounter.
+
+From `game/` run `wsl.exe -d Ubuntu --exec python3 -B
+.neural/diagnostic-e368/repair-linux/replay.py` against the new Linux
+executable. It reproduced the complete independent digest for the
+original disputed tape and the accepted repair, plus the accepted
+and provisional control 12/397 lines. All 3,101 menus and tensors,
+3,105 states and 1,886 policy rows matched. The listener executable
+also matched these and the three E365 disputed lines over 5,843 steps.
+All 1,039 reaction scenarios passed over 74,802 steps. Formatting,
+Clippy with warnings denied, 1,112 ordinary and 1,115 listener tests
+passed.
+
+Keep E344 and the queued E367 under their original hashes. Their
+independent TypeScript checks still reject such differences before
+learning. Use the new binary in future packages.

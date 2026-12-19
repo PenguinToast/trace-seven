@@ -33,6 +33,14 @@ pub(crate) fn first_rows(count: u8) -> SubMask {
         .unwrap_or(0)
 }
 
+/// The inner ice has left play. Its paid window still refers to that
+/// installation until the interrupted encounter resumes.
+#[derive(Clone, Debug)]
+pub(crate) struct SuspendedEncounter {
+    pub(crate) departed: u32,
+    outer: Box<Encounter>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Encounter {
     pub site: Site,
@@ -2064,6 +2072,7 @@ fn trash_encountered(
     let site = current(g).site;
     let listeners = crate::run::trash::Listeners::collect(g, site)?;
     if let Some(Outer::Priority(mut outer)) = current_mut(g).outer.take() {
+        let departed = current(g).instance;
         // The run's position belongs to Konjin, not to the ice it
         // selected. Only an inner removal on the same route shortens it.
         let instance = outer.instance;
@@ -2075,8 +2084,8 @@ fn trash_encountered(
         }
         outer.bonus -= crate::rig::hosts::modifier(g, outer.site);
         let r = g.run.as_mut().unwrap();
-        // Live inputs fall back to the approached instance when the
-        // encounter slot is empty. The displaced window has no ice.
+        // Suppress the live board marker on the outer installation.
+        // The public action target follows the departing inner copy.
         r.approached_ice = None;
         if outer.site.0 == site.0 && site.2 < outer.site.2 {
             outer.site.2 -= 1;
@@ -2084,7 +2093,7 @@ fn trash_encountered(
                 return Err("Invalid Konjin position");
             }
         }
-        r.suspended_konjin = Some((instance, outer));
+        r.suspended_konjin = Some(SuspendedEncounter { departed, outer });
     }
     outer_install(g, site.0, &[site.2]);
     g.run.as_mut().unwrap().vacated = true;
@@ -2114,7 +2123,9 @@ fn after_displaced(g: &mut Game) -> Result<(), &'static str> {
     }
     g.side = Side::Runner;
     g.passed = false;
-    if let Some((instance, mut outer)) = g.run.as_mut().unwrap().suspended_konjin.take() {
+    if let Some(suspended) = g.run.as_mut().unwrap().suspended_konjin.take() {
+        let mut outer = suspended.outer;
+        let instance = outer.instance;
         if !g
             .servers
             .get(outer.site)
@@ -2125,6 +2136,7 @@ fn after_displaced(g: &mut Game) -> Result<(), &'static str> {
         outer.bonus += crate::rig::hosts::modifier(g, outer.site);
         let r = g.run.as_mut().unwrap();
         r.vacated = false;
+        r.archived_ice = None;
         r.approached_ice = Some(instance);
         r.encounter = Some(*outer);
         return priority(g);
@@ -2877,17 +2889,29 @@ mod tests {
             assert_eq!(g.run.as_ref().unwrap().server, "hq");
             if name == "flyswatter" {
                 let mut branch = g.clone();
+                // The other copy in Archives must never inherit the pump link.
+                branch.archive(id(name).unwrap(), true);
+                let slot = branch.archives_public.len();
                 select(&mut branch, |a| a.ability_mode == Some("trash"));
                 for side in [Side::Runner, Side::Corp] {
                     assert_eq!((branch.phase, branch.side), (Phase::EncounterIce, side));
                     let run = branch.run.as_ref().unwrap();
                     assert!(run.encounter.is_none() && run.approached_ice.is_none());
+                    assert_eq!(run.public_departed_ice(&branch), Some(slot));
+                    let mut hidden = branch.clone();
+                    hidden.archives_public[slot] = false;
+                    assert_eq!(
+                        hidden.run.as_ref().unwrap().public_departed_ice(&hidden),
+                        None
+                    );
                     pass(&mut branch);
                 }
                 assert_eq!(current(&branch).site, ("hq", true, 0));
                 let run = branch.run.as_ref().unwrap();
                 assert_eq!((run.position, run.passed_ice), (1, 0));
                 assert_eq!(run.approached_ice, Some(1));
+                assert_eq!(run.archived_ice, None);
+                assert_eq!(run.public_departed_ice(&branch), None);
                 assert!(branch.servers.sites[1].ice.is_empty());
                 fire(&mut branch);
                 assert_eq!(branch.phase, Phase::Movement);
