@@ -16,8 +16,10 @@
 @import './cards/tokens.css';
 @import './frame.css';
 @import './table/adaptive.css';
-@import './table/square.css';
-@import './table/handheld.css';
+/* Outside these layouts, skip their container rules entirely. Otherwise
+   each log entry can invalidate the whole desktop sidebar through :has(). */
+@import './table/square.css' (width <= 1080px);
+@import './table/handheld.css' (width <= 1080px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2);
 @import './releases.css';
 @import './home.css';
 @import './guides.css';

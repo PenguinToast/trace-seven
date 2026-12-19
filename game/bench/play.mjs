@@ -5,10 +5,11 @@
 // PERF_ACTION=damage or recap records the Corp view of an ambush.
 // PERF_ACTION=discard watches public discards on three consecutive Runner turns.
 // PERF_ACTION=encounter compares the first run and two repeats. Desktop keeps chat open.
+// PERF_ACTION=breaker prices a changing subset of Pharos with three offers, then pays.
 // PERF_ACTION=inspect compares opening and closing one card eight times in a match.
 // PERF_BUSY=1 uses eight defended servers and eight installed Runner cards.
 // PERF_PHONE=1 taps the controls in an emulated 390×844 portrait viewport.
-// These two switches apply to the runner, encounter and inspect presets.
+// These two switches apply to runner, encounter, breaker, inspect and discard.
 // PERF_INSTALL_MS=225 runs the first encounter just after a confirmed install.
 // PERF_INSTALL_RUN=2 or 3 moves that install before a repeat encounter.
 // PERF_END_MS=1280 includes the whole stop effect before the next run.
@@ -29,14 +30,14 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const prefix = 'play:'
 const stacks = !!process.env.PERF_STACKS
 const action = process.env.PERF_ACTION ?? 'runner'
-assert(['runner', 'encounter', 'inspect', 'payout', 'advance', 'damage', 'recap', 'discard'].includes(action), 'Unknown PERF_ACTION')
+assert(['runner', 'encounter', 'breaker', 'inspect', 'payout', 'advance', 'damage', 'recap', 'discard'].includes(action), 'Unknown PERF_ACTION')
 const gpuDetails = process.env.PERF_GPU === '1'
 const losses = action === 'damage' ? 1 : action === 'recap' ? 2 : 0
 const warmInput = process.env.PERF_WARM_INPUT === '1'
 const foreground = process.env.PERF_FOREGROUND === '1'
 const busy = process.env.PERF_BUSY === '1'
 const phone = process.env.PERF_PHONE === '1'
-assert(!(busy || phone) || ['runner', 'encounter', 'inspect', 'discard'].includes(action))
+assert(!(busy || phone) || ['runner', 'encounter', 'breaker', 'inspect', 'discard'].includes(action))
 const installMs = process.env.PERF_INSTALL_MS === undefined ? undefined : Number(process.env.PERF_INSTALL_MS)
 assert(installMs === undefined || action === 'encounter' && Number.isFinite(installMs) && installMs >= 0)
 const endMs = process.env.PERF_END_MS === undefined ? undefined : Number(process.env.PERF_END_MS)
@@ -91,8 +92,13 @@ function report(t, events, work) {
         result.mostDirty = Math.max(0, ...samples.map(e => e.args.beginData?.dirtyObjects ?? 0))
         result.longestLayoutMs = ms(Math.max(0, ...samples.map(e => e.dur ?? 0)))
       }
-      if (key === 'style') result.mostRestyled = Math.max(0, ...samples.map(e => e.args.elementCount ?? 0))
+      if (key === 'style') {
+        result.mostRestyled = Math.max(0, ...samples.map(e => e.args.elementCount ?? 0))
+        result.restyled = samples.reduce((sum, e) => sum + (e.args.elementCount ?? 0), 0)
+        result.restylesOver400 = samples.filter(e => e.args.elementCount > 400).length
+      }
     }
+    if (result.action.startsWith('Pick ')) result.gridRefits = main.filter(e => e.name === 'breaker-refit').length
     t.diagnostic(JSON.stringify(result))
   }
 }
@@ -134,19 +140,21 @@ async function fixture(server, t) {
     return { id, peer: corp, view }
   }
   const sites = ['hq', 'rd', 'archives', 'remote1']
-  const rig = ['cleaver', 'buzzsaw', 'docklands_pass']
+  const breaker = action === 'breaker'
+  const rig = breaker ? ['cleaver', 'cleaver', 'gauss'] : ['cleaver', 'buzzsaw', 'docklands_pass']
   if (busy) {
     sites.push('remote2', 'remote3', 'remote4', 'remote5')
     rig.push('carnivore', 'dzmz_optimizer', 't400_memory_diamond', 'verbal_plasticity', 'smartware_distributor')
   }
-  // Keep Palisade outermost on HQ and use at most three copies of each ice.
-  const ice = ['karuna', 'diviner', 'palisade', 'tithe', 'ping', 'whitespace', 'funhouse', 'ballista']
+  // Keep the encounter ice outermost on HQ and use at most three copies of each ice.
+  const outer = breaker ? 'pharos' : 'palisade'
+  const ice = ['karuna', 'diviner', outer, 'tithe', 'ping', 'whitespace', 'funhouse', 'ballista']
   const { id, corp, runner, move, view } = await choiceMatch(server, t, 'playbench', {
     corp: { credits: 20, hand: ['hedge_fund'], readyIce: 'hq' },
-    runner: { credits: 12, hand: ['daily_casts', 'sure_gamble', 'overclock', 'fermenter', 'mayfly'] },
+    runner: { credits: breaker ? 30 : 12, hand: ['daily_casts', 'sure_gamble', 'overclock', 'fermenter', 'mayfly'] },
     rig,
     servers: sites.map((id, i) => ({
-      id, ice: busy ? [0, 1, 2].map(step => ice[(i + step) % ice.length]) : ['palisade'],
+      id, ice: busy ? [0, 1, 2].map(step => ice[(i + step) % ice.length]) : [outer],
       root: i < 3 ? [] : [i % 2 ? 'regolith_mining_license' : 'spin_doctor'],
     })),
   })
@@ -340,10 +348,29 @@ test('Chrome gameplay frames and layout', async t => {
     }
   } else if (action === 'payout') await play('Regolith x3', card(page, 'Regolith'), 3)
   else if (action === 'advance') await play('Advance x3', card(page, 'Send a Message'), 3)
-  else if (action === 'encounter') {
+  else if (action === 'breaker') {
+    await play('Run HQ', page.locator('[data-central=hq] .node'))
+    const offers = page.locator('.breakConfirm')
+    assert.equal(await offers.count(), 3)
+    await page.locator('.task').evaluate(el => {
+      // Count entries into measurement mode, even if cleared within a commit.
+      new MutationObserver(records => {
+        for (const r of records) if (r.oldValue === null) performance.mark('breaker-refit')
+      }).observe(el, { subtree: true, attributeFilter: ['data-sizing'], attributeOldValue: true })
+    })
+    for (const [i, sub] of [0, 1, 0, 1, 1, 2].entries()) {
+      await mark('Pick ' + (i + 1))
+      await press(page.locator('[data-sub="' + sub + '"]'))
+      await gap(200)
+    }
+    assert.equal(await page.locator('.subRow[aria-pressed=true]').count(), 2)
+    await play('Pay to break two', offers.first())
+    const hq = (await view(peer)).servers.find(s => s.id === 'hq')
+    assert.deepEqual(hq.ice.at(-1).subs.map(s => !!s.broken), [false, true, true])
+  } else if (action === 'encounter') {
     for (let run = 1; run <= 3; run++) {
       if (installMs !== undefined && run === installRun) await play('Install', daily, 1, installMs)
-      await play('Run HQ ' + run, page.locator('[data-central=hq] .sitename'))
+      await play('Run HQ ' + run, page.locator('[data-central=hq] .node'))
       if (run === 3) break
       await mark('End run ' + run)
       await press(page.getByRole('button', { name: /Let Palisade/ }))
@@ -371,7 +398,7 @@ test('Chrome gameplay frames and layout', async t => {
       await play('Gain', credit)
       await play('Draw', page.locator('.basicCell[data-kind=draw]'))
       await play('Install', daily)
-      await play('Run HQ', page.locator('[data-central=hq] .sitename'))
+      await play('Run HQ', page.locator('[data-central=hq] .node'))
     }
   }
   await mark('End')

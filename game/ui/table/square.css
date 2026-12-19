@@ -62,11 +62,12 @@
       .inlineLog, .puzzleIntel { display: none; }
       .compactIntel, .compactLog { display: inline-flex; }
     }
-    /* Leave room for the shared card heading and wrapped effects.
-       Apply the scroll limit once, including the toolbar below them. */
-    &:not(.replay):has(.commands .abilityOffer[data-shared], .upfrontEffects) {
+    /* Let the desk scroll a shared heading and its choices together.
+       A :has() on the table here invalidates unrelated board cards
+       whenever a tally or log entry changes, even outside this layout. */
+    &:not(.replay) > .desk:has(.commands .abilityOffer[data-shared], .upfrontEffects) {
       --decision-limit: calc(var(--mat-height) * .62);
-      > .desk .task { max-height: none; padding: 6px 8px; }
+      .task { max-height: none; padding: 6px 8px; }
     }
     /* Bidding needs both the consequence and a live amount control,
        but no board targets. Scroll the explanation behind the buttons. */

@@ -200,8 +200,9 @@ function useBreakPrices(controls: BoardControls, actions: Action[], live?: numbe
   const entries = actions.map(a => {
     // Keep room for the full price as translated units wrap or a digit
     // disappears. The reserve is invisible and excluded from speech.
-    const original = n && a.abilityMode !== 'trash' && full.find(f => f.card === a.card)
-    return { a, ...source(a), ...quote(a, n), reserve: original ? quote(original, 0).amount : undefined }
+    const original = n && a.abilityMode !== 'trash' ? full.find(f => f.card === a.card) : undefined
+    return { a, ...source(a), ...quote(a, n), fullKey: original?.key ?? a.key,
+      reserve: original && quote(original, 0) }
   })
   return { entries, n, source, effect, verb: translate(effect), sharedKey: entries.some(e => e.payment) }
 }
@@ -253,27 +254,34 @@ export function BreakOffers({ actions, live, ...props }: ButtonProps & { actions
 }
 
 function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: ButtonProps & { prices: Prices }) {
-  const { text, label } = useLanguage()
+  const { text, label, locale } = useLanguage()
   const { n, verb, entries } = prices
   const extra = other.map(a => ({ a, ...prices.source(a) }))
   const offers = [...entries, ...extra]
   const sources = offers.map(e => e.face)
   const shared = sharedAbilitySource(heading ? [heading, ...sources] : sources)
+  const commonVerb = !shared && !other.length && entries.length >= 3
+  // Only these offers hide the changing verb and reserve a full price per
+  // copy. Reprice them in place. Extra modes still need their own sizing.
+  const reservedQuotes = commonVerb && entries.every(e => (n ? e.reserve : e)?.price != null) &&
+    new Set(entries.map(e => e.fullKey)).size === entries.length
+    ? JSON.stringify([locale, entries.map(e => [e.fullKey, e.name, (e.reserve ?? e).price, (e.reserve ?? e).payment])])
+    : undefined
   return <>
     {shared && shared.uid !== heading?.uid &&
       <ChoiceSource face={shared} copy={offers[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
-    <AbilityGrid className="breakOffers" aria-live="polite">
-      {entries.map(({ a, face, name, copy, amount, reserve, cost, price, math }) => {
+    <AbilityGrid className="breakOffers" reservedQuotes={reservedQuotes} aria-live="polite">
+      {entries.map(({ a, face, name, copy, amount, fullKey, reserve, cost, price, math }) => {
         return (
-          <AbilityButton key={a.key} controls={controls} face={face} copy={copy} shared={!!shared} verb={verb}
+          <AbilityButton key={reservedQuotes ? fullKey : a.key} controls={controls} face={face} copy={copy} shared={!!shared} verb={verb}
             price={<span className="quoteSlot">
-              <span>{amount}</span>{reserve && <span aria-hidden="true">{reserve}</span>}
+              <span>{amount}</span>{reserve && <span aria-hidden="true">{reserve.amount}</span>}
             </span>}
             className="breakConfirm" disabled={disabled}
             {...keyboard.button(entries.length === 1 && (n || a.gripBreak) ? 'break' : controls.runKey(a))}
             {...controls.control(a)} data-kind={a.kind}
             data-full-break={n ? undefined : a.card}
-            data-shared-break={!shared && !other.length && entries.length >= 3 || undefined}
+            data-shared-break={commonVerb || undefined}
             data-trash={cost?.key === 'Trash' || a.abilityMode === 'trash' || undefined}
             aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
             aria-description={math}

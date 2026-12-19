@@ -45,47 +45,54 @@ function fits(slot: HTMLElement) {
     use.scrollWidth <= use.clientWidth + 1
 }
 
-type Grid = { className?: string; fixed?: boolean; 'aria-live'?: 'polite' }
+type Grid = { className?: string; fixed?: boolean; reservedQuotes?: string; 'aria-live'?: 'polite' }
 
-export function AbilityGrid({ children, fixed, className = '', ...props }: Grid & { children: ReactNode }) {
+export function AbilityGrid({ children, fixed, reservedQuotes, className = '', ...props }: Grid & { children: ReactNode }) {
   const items = Children.toArray(children).filter(isValidElement)
   const attrs = { ...props, className: ('abilityOffers ' + className).trim() }
-  return items.length > 2 ? <MixedGrid items={items} fixed={fixed} {...attrs} /> : <div {...attrs}>{items}</div>
+  return items.length > 2
+    ? <MixedGrid items={items} fixed={fixed} reservedQuotes={reservedQuotes} {...attrs} />
+    : <div {...attrs}>{items}</div>
 }
 
-function MixedGrid({ items, fixed, ...props }: Grid & { items: ReactElement[] }) {
+function MixedGrid({ items, fixed, reservedQuotes, ...props }: Grid & { items: ReactElement[] }) {
   const ref = useRef<HTMLDivElement>(null)
   const [short, setShort] = useState('')
-  const keys = JSON.stringify(items.map(item => item.key))
+  const keys = reservedQuotes ?? JSON.stringify(items.map(item => item.key))
   useLayoutEffect(() => {
     const grid = ref.current!
     let width: number
     const measure = () => {
-      width = grid.clientWidth
-      if (!width) return
       const fit: number[] = []
-      grid.setAttribute('data-sizing', '')
-      for (const slot of grid.children as HTMLCollectionOf<HTMLElement>) {
-        fit[Number(slot.dataset.index)] = Number(fits(slot))
+      // The first render already uses the measurement track. Resize and
+      // content updates switch to it before *any* geometry reads.
+      const initial = grid.hasAttribute('data-sizing')
+      if (!initial) grid.setAttribute('data-sizing', '')
+      width = grid.clientWidth
+      if (width) {
+        for (const slot of grid.children as HTMLCollectionOf<HTMLElement>) {
+          fit[Number(slot.dataset.index)] = Number(fits(slot))
+        }
       }
-      grid.removeAttribute('data-sizing')
-      setShort(fit.join(''))
+      if (!initial) grid.removeAttribute('data-sizing')
+      if (width) setShort(fit.join(''))
     }
     measure()
     const stop = observeResize(() => { if (width !== grid.clientWidth) measure() }, grid)
-    // Ignore our own placement changes and button focus/disabled states.
-    const content = new MutationObserver(records => {
+    // A reserved quote's dimensions follow its full price, even as the
+    // selected amount changes. Other menus can gain new labels or warnings.
+    const content = reservedQuotes ? undefined : new MutationObserver(records => {
       if (records.some(r => r.target !== grid)) measure()
     })
-    content.observe(grid, { subtree: true, childList: true, characterData: true,
+    content?.observe(grid, { subtree: true, childList: true, characterData: true,
       attributeFilter: ['data-shared', 'data-shared-break'] })
     document.fonts.addEventListener('loadingdone', measure)
     return () => {
-      content.disconnect()
+      content?.disconnect()
       stop()
       document.fonts.removeEventListener('loadingdone', measure)
     }
-  }, [keys])
+  }, [keys, reservedQuotes])
 
   // Move a later compact choice next to its peer in the DOM too, so tab
   // order follows the grid. Preserve slots in a sequence of selected effects.
@@ -102,5 +109,5 @@ function MixedGrid({ items, fixed, ...props }: Grid & { items: ReactElement[] })
       cells.push(cell(i, true), cell(next, true))
     } else cells.push(cell(i))
   }
-  return <div ref={ref} {...props}>{cells}</div>
+  return <div ref={ref} data-sizing={!short || undefined} {...props}>{cells}</div>
 }
