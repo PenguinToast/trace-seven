@@ -15360,3 +15360,31 @@ experiment, test an independent teacher-free Corp at the same
 training age. Preassign the opponent schedule by seed before seeing
 its scores. Preserve the masked slots, own-policy data budget and
 all audits. Report both seats on new development openings.
+
+### E431 · Reclaim worker checkpoint space after a chained campaign
+
+E417 and E416 share the E417 outbox. Neither project can establish
+a full drain by examining only its own rows. Use `retire_sequence.py`
+with a trusted operator connection after E423 has taken the stream
+and deployed. The operator supplies the pinned predecessor, all
+members in order, the verified local reports, and a guard for the
+devices, lease, watchdog and spending limits. Acquire the completed
+attempts' locks and the shared outbox lock. Leave the successor and
+its outbox alone.
+
+Require a valid journal checksum, ordered receipts, exact plan,
+attempt and slot identity, and a terminal record for every job.
+Match each independent result with its campaign receipts, rehash
+each local archive, and check the latest R2 record, verified object
+ETag and size. Run the original directory and checkpoint checks in
+`retire_inputs.py`. Preview all plans before submitting any tokens.
+Revalidate all four archives on the commit pass. A changed stream,
+worker marker, backup or file identity stops cleanup. Each plan is
+a separate operation. After interruption inspect the surviving files
+and obtain new previews.
+
+For this pair, allow only 28 numbered duplicates in each of four
+finished directories. Keep updates 8 and 16, all receipts, the
+deployment bases and both sets of complete archives. Expected
+reclamation is about 3.5 GB. Confirm actual bytes from worker
+receipts after the handoff.
