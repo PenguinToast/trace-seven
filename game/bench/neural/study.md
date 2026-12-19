@@ -19456,3 +19456,46 @@ generation 4 contains two original disputes. The other one is a run
 phase difference at step 681 of Pairing A, lane 0, update 0023, deal
 314. The accepted replacement matches but the original still fails
 under E528. Preserve that case for separate verification.
+
+### E529 · Keep the interrupted run phase while ordering rez reactions
+
+At step 677 in E494 Pairing A, lane 0, update 0023, deal 314,
+Event Horizon left play during its encounter. Ob installed Anthill
+Excavation Contract. At step 681 the Corp could choose whether that
+card or Working Prototype reacted first. The game was still in the
+encounter. Rust inferred movement from the missing ice when the
+reaction order was pending. Both original outcomes were Corp wins in
+872 steps, yet the policy observations disagreed. The verifier
+correctly recovered the game before training.
+
+The existing Ob rez continuation carries the interrupted window.
+Consult it also for the ordering prompt, just as for the subsequent
+listeners. The regression checks both listener orders at both approach
+and encounter, listener effects and the return after resolution. With
+the old logic it reproduces the phase error.
+
+Run `bun bench/rust/recoveries.ts --conflict PATH/0023.json --exe SIM`
+on the verified job files. Also use the listener preloader and
+`trace` from `bench/rust/oracle.ts` with compact 9 on the original
+deal. Repeat with action 0 instead of 1 at step 681, then choose
+Continue when available and otherwise the first action. This second
+trajectory is a rule test only. Both previously failed at step 681.
+The new Windows listener build matched all 872 and 1,459 steps, with
+873 and 1,460 state and listener checks and 402 and 375 chance samples.
+Neither the taped play nor the scripted continuation estimates strength.
+
+The E529 Linux simulator
+`78131f88e410566848e42651b000d1c6e395e59350f53dd623c38fb4515fbd36`
+matched both original TypeScript games through terminal and both
+accepted replacements. For deal 176 the terminal check excludes
+the six invalid inputs past the win as described in E528. Replaying
+the same E484 generation 6 and E494 generation 4 snapshots matched
+118,800 accepted games across 96,647,438 steps including 51,075,034
+policy decisions. Two of the 49,680 original E494 trajectories needed
+recovery. The replay establishes parity on these tapes only. Keep the
+live comparison pinned to its original build.
+
+All 1,176 default Rust tests and 1,179 tests with listener auditing
+passed, along with formatting and all-feature Clippy. All 84 targeted
+Bun tests passed with upstream `11c045ee` in isolated merge tree
+`a2fa75af6a7ac9f65160c1c28d9d1e90fa75fe61`.

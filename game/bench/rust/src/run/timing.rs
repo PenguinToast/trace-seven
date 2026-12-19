@@ -93,10 +93,10 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::RigChoice if let Some(timing) = crate::rig::Stop::pending_window(g) => {
             timing.run_phase()
         }
-        // A rez listener may hand the decision to the Runner after the
-        // encountered ice has gone. The same Ob window still owns timing
-        // until both sides finish, even with no live encounter to inspect.
-        Phase::IceRez | Phase::RigChoice | Phase::Program
+        // Ordering and resolving the rez listeners share the Ob receipt.
+        // The paid window still owns timing after its ice has left play,
+        // even when a listener hands the decision to the other seat.
+        Phase::RootChoice | Phase::IceRez | Phase::RigChoice | Phase::Program
             if let Some(ob) = crate::reactions::ob_rez(g) =>
         {
             ob.run_phase()

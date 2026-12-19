@@ -2804,16 +2804,10 @@ mod tests {
         }
     }
 
-    fn ob_install_with_shelter(class_act: bool, timing: Phase) -> Game {
-        let mut g = approach(false);
+    fn ob_install_after_horizon(mut g: Game, timing: Phase) -> Game {
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
         let target = id("anthill_excavation_contract").unwrap();
         g.deal.corp.deck = vec![target, id("hedge_fund").unwrap()];
-        crate::rig::place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
-        if class_act {
-            crate::rig::place(&mut g, id("the_class_act").unwrap(), 0, None).unwrap();
-        }
-        g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 2];
         let mut ice = installed("event_horizon");
         ice.rezzed = true;
         g.servers.sites[1].ice[1] = ice;
@@ -2843,6 +2837,45 @@ mod tests {
         ] {
             g.apply(menu(&g).into_iter().find(select).unwrap()).unwrap();
         }
+        g
+    }
+
+    #[test]
+    fn ob_rez_order_keeps_the_paid_window_until_both_listeners_finish() {
+        for timing in [Phase::EncounterIce, Phase::ApproachIce] {
+            let mut g = approach(false);
+            let mut prototype = installed("working_prototype");
+            prototype.rezzed = true;
+            g.servers.sites.push(crate::servers::Server {
+                id: "remote8",
+                ice: vec![],
+                root: vec![prototype],
+            });
+            let g = ob_install_after_horizon(g, timing);
+            let run = g.run.as_ref().unwrap();
+            assert!(run.encounter.is_none());
+            assert_eq!(crate::run::run_phase(&g, run), timing.name());
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            for first in order {
+                assert_eq!(first.trigger, Some("rez"));
+                let mut branch = g.clone();
+                branch.apply(first).unwrap();
+                assert_eq!(branch.servers.get(("remote8", false, 0)).unwrap().power, 1);
+                assert_eq!(branch.servers.get(("remote1", false, 0)).unwrap().credit, 8);
+                assert!(branch.run.is_none() && !crate::reactions::resolving(&branch, "rez"));
+            }
+        }
+    }
+
+    fn ob_install_with_shelter(class_act: bool, timing: Phase) -> Game {
+        let mut g = approach(false);
+        crate::rig::place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        if class_act {
+            crate::rig::place(&mut g, id("the_class_act").unwrap(), 0, None).unwrap();
+        }
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 2];
+        let g = ob_install_after_horizon(g, timing);
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
         assert_eq!(crate::rig::choice_phase(&g), timing.name());
         assert!(g.run.is_some() && crate::reactions::current(&g, "install"));
