@@ -27,6 +27,17 @@ test('native reaction metadata matches the generated snapshot and every printed 
   }
 })
 
+test('identity blanking distinguishes deck construction from modifier-only abilities', () => {
+  const { emptyIdentities } = reactionRegistry()
+  assert.deepEqual(emptyIdentities, printed
+    .filter(p => p.type === 'identity' && Reflect.ownKeys(registry[p.id]).length === 0)
+    .map(p => p.id).sort())
+  assert.ok(emptyIdentities.includes('ampere_cybernetics_for_anyone'))
+  assert.ok(emptyIdentities.includes('nova_initiumia_catalyst_impetus'))
+  assert.ok(!emptyIdentities.includes('gamenet_where_dreams_are_real'))
+  assert.ok(!emptyIdentities.includes('virtual_intelligence_p_i_you_can_call_me_vic'))
+})
+
 test('source exceptions follow the event and exclude persistent modifiers', () => {
   const data = reactionRegistry()
   assert.deepEqual(data.persistent.tucana, ['score', 'steal'])

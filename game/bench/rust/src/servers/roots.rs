@@ -2923,6 +2923,34 @@ mod tests {
     }
 
     #[test]
+    fn direct_access_resumes_without_a_run_after_declining_or_missing_a_toll() {
+        for (credits, toll) in [(5, Some(false)), (2, None)] {
+            let mut table = remote(&["reduced_service"]);
+            answer(&mut table, |a| a.contribution == Some(2));
+            let mut g = test_game(Side::Runner, &["direct_access"], 4, credits);
+            g.identities = [
+                id(crate::identity::EARTH).unwrap(),
+                id("tao_salonga_telepresence_magician").unwrap(),
+            ];
+            g.servers = table.servers;
+            pick(&mut g, "play");
+            answer(&mut g, |a| a.mode == Some("remote1"));
+            answer(&mut g, |a| a.answer == toll);
+            assert!(g.run.is_none() && g.effect.direct);
+            assert_eq!(g.credits[1], credits - 1);
+            assert_eq!(crate::identity::corp(&g), "");
+            for shuffle in [false, true] {
+                let mut branch = g.clone();
+                answer(&mut branch, |a| a.answer == Some(shuffle));
+                assert_eq!(crate::identity::corp(&branch), crate::identity::EARTH);
+                let event = id("direct_access").unwrap();
+                assert_eq!(branch.deal.runner.deck.contains(&event), shuffle);
+                assert_eq!(branch.discard[1].contains(&event), !shuffle);
+            }
+        }
+    }
+
+    #[test]
     fn reduced_service_charges_the_selected_server_and_loses_power_only_on_central_success() {
         let mut g = remote(&["reduced_service"]);
         assert_eq!(options(&g).len(), 5);

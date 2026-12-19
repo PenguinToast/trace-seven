@@ -11,6 +11,7 @@ pub(crate) mod tao;
 pub(crate) mod top;
 pub(crate) const BANGUN: &str = "bangun_when_disaster_strikes";
 
+pub(crate) const GAMENET: &str = "gamenet_where_dreams_are_real";
 const PRAVDIVOST: &str = "pravdivost_consulting_political_solutions";
 const PRECISION: &str = "haas_bioroid_precision_design";
 pub(crate) const RESTORING: &str = "jinteki_restoring_humanity";
@@ -70,6 +71,50 @@ pub struct Abilities {
 impl Abilities {
     pub fn runner_used_this_turn(&self, serial: u32) -> bool {
         self.runner_used == Some(serial)
+    }
+}
+
+// Empty definitions have no live effects, even when deck construction
+// depends on the identity. Other identities need their listeners, costs,
+// modifiers and turn limits checked together before enabling blanking.
+pub(crate) fn can_blank(id: CardId) -> bool {
+    use crate::reactions::triggers;
+    let print = card(id);
+    if triggers(id).empty_identity {
+        return true;
+    }
+    match print.side {
+        Side::Corp => matches!(
+            print.id.as_str(),
+            "weyland_consortium_built_to_last"
+                | "leo_construction_labor_solutions"
+                | BANGUN
+                | EARTH
+                | HYOUBU
+                | mirror::ID
+                | "a_teia_ip_recovery"
+                | ISSUAQ
+                | "the_zwicky_group_invisible_hands"
+                | "editorial_division_ad_nihilum"
+                | "ob_superheavy_logistics_extract_export_excel"
+                | RESTORING
+                | "epiphany_analytica_nations_undivided"
+                | NUVEM
+                | NEBULA
+                | PRECISION
+                | "au_co_the_gold_standard_in_clones"
+                | REALITY
+                | "thule_subsea_safety_below"
+                | GAMENET
+        ),
+        Side::Runner => matches!(
+            print.id.as_str(),
+            ZAHYA
+                | "tao_salonga_telepresence_magician"
+                | MERCURY
+                | HOSHIKO
+                | "rene_loup_arcemont_party_animal"
+        ),
     }
 }
 

@@ -854,12 +854,7 @@ pub(crate) fn complete_end(g: &mut Game) -> Result<(), &'static str> {
         }
         return crate::reactions::resume(g);
     }
-    if g.resolving.is_some_and(|id| card(id).id == "direct_access") {
-        g.effect.direct = true;
-        g.phase = Phase::Effect;
-    } else {
-        crate::effects::finish(g);
-    }
+    crate::effects::after_run_attempt(g);
     Ok(())
 }
 

@@ -17714,3 +17714,128 @@ with simulated clocks passed the real snapshot packer and archive
 reader, with 101 files per device covering both copies of all 21,600
 historical game rows across devices. This establishes the evidence
 path only. No speedup or equivalence result from fresh games yet.
+
+### E489 · Restore Direct Access after a declined toll and handle empty identities
+
+The first E481 replay of both generation 6 E465 backups found one
+failing update. In mix-a lane 0, update 31, deal 29, Ampère faced
+Tāo. The original simulator matched the first 17 decisions and 42
+skipped passes but rejected Direct Access. The independent referee
+replaced the trajectory during training. Replaying the accepted line
+with both Bun reference modes gives the same Runner win after 774
+steps, 287 skipped passes and 487 encoded decisions.
+
+Generate `emptyIdentities` alongside the reaction registry. This
+admits the two starter identities and two deck construction identities
+with empty definitions. Looking only for listeners would wrongly admit
+modifiers and paid abilities. Keep the explicit checks on other prints.
+For GameNET apply the printed payment reward only with active text.
+Loup's existing access-trash handler consumes the first occurrence
+even when its reward is blank. A declined or unaffordable initial
+toll now follows the same event continuation as a finished run
+without creating a run. Keep both identities blank through the
+shuffle decision and restore them for either answer.
+
+Build the LF tree as in E478. Its source map SHA-256 is
+`9235024b43eea9b71704571b319b6af70c6e785934d09a898b5ff868b7d24e14`
+and the static Linux binary SHA-256 is
+`578c9aa9169b1a7d4f7a1afaa7640d3e05591870ce6e6366d5249b0634a31b7c`.
+The Windows build matched the original prefix and the full accepted
+digest. Ordinary and listener builds passed 1,154 and 1,157 tests
+respectively. The active and already pinned comparisons retain
+their original simulator.
+
+Before panel completion, copy the E465 generation 6 snapshots from
+both slots. Match each digest against its own campaign receipt. Use
+the new Linux binary and the E476 command with `--workers 7` and
+`--snapshot COPY`. Each job has all 80 training updates. Include both
+lanes and both seats. Generation 6 contains the E486 prefixes.
+
+| Job | Accepted games | Encoded decisions | Skipped passes | Voluntary decisions | Training seconds | Games/hour | PPO seconds/update |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| mix-a | 34,560 | 15,067,553 | 13,170,678 | 13,065,270 | 1,928.74 | 64,506 | 21.035 |
+| mix-b | 34,560 | 15,073,250 | 13,253,180 | 13,049,379 | 1,903.38 | 65,366 | 21.171 |
+
+All 56,564,661 steps matched the independent TypeScript receipts, including
+the exact observation and legal choice order. The original collectors
+disputed two games on A and one on B. They replayed three and two
+respectively. The revised simulator here replays the accepted tapes
+only. Comparing the original rejected choices is a separate test.
+
+Count the 432 verified games once per marker and require the same
+voluntary count in both passes. For each GPU take the last committed
+`wall_s` on the common uninterrupted segment. The rates include
+collection, verification, recovery, staging, learning and saves
+through that marker. They exclude final shutdown, result export and
+evaluation. Average both passes' summed elapsed time per update. With
+the same contention those passes alone exceed the 15.552 seconds
+available per 432 games at 100,000/hour. These measurements cannot
+determine the effect on win rate.
+
+### E490 · The 5% outcome mix did not improve Runner transfer consistently
+
+Both E465 devices finished without a restart. Recompute
+`mix_results.py ATTEMPT` and compare the full report to the verified
+proof. Read the generation 6 and terminal archives with
+`heads_replicates.read_archive` in extended curve mode. Within each
+job all earlier training members except the changing `window.json`
+matched byte for byte. These include all 80 markers, choice tapes and
+audits per GPU from E489. Final archive SHA-256 values were
+`98487c07587e782af7a0095625cc9fed4b1154989d398a538468776dac55d771`
+and `2b2f73fa79e17b4336571405345d2bd4b36d177129392c3ebf75e5311557a797`.
+
+The mix reversed the advantage sign on 987,415 of 4,829,563
+voluntary Runner choices on A and 964,844 of 4,815,251 on B.
+Unweighted RMS ratios were 1.015 and 1.014. The treatment ran in
+lane 1 on A and lane 0 on B. Each job generated 1,008 controls
+once and reused all of them four times. No panel hit a cap.
+The independent development grids used training seeds 659 and 661.
+Confirmation stays sealed.
+
+Each policy trained for 17,280 games per grid. At update 40, count
+wins and paired gains/losses across grids. Show mix minus control in
+percentage points with paired 95% intervals by opening for each grid.
+M+G combines Medium and Guarded, with two games per opening per arm.
+
+| Seat | Opponent | Games per arm | Control | Mix | Gains/losses | Grid A | Grid B |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 288 | 183 | 188 | 51/46 | −0.7 [−10.6, 9.2] | +4.2 [−4.9, 13.2] |
+| Corp | Guarded | 288 | 223 | 234 | 29/18 | +6.2 [−0.5, 13.0] | +1.4 [−5.0, 7.8] |
+| Corp | Past | 288 | 196 | 203 | 46/39 | −2.1 [−9.9, 5.8] | +6.9 [−2.8, 16.7] |
+| Corp | Hard | 288 | 110 | 125 | 50/35 | −0.7 [−9.0, 7.6] | +11.1 [1.8, 20.4] |
+| Corp | M+G | 576 | 406 | 422 | 80/64 | +2.8 [−3.4, 8.9] | +2.8 [−2.8, 8.4] |
+| Runner | Medium | 288 | 144 | 143 | 45/46 | −1.4 [−10.8, 8.1] | +0.7 [−8.3, 9.7] |
+| Runner | Guarded | 288 | 179 | 169 | 33/43 | +5.6 [−3.0, 14.1] | −12.5 [−20.4, −4.6] |
+| Runner | Past | 288 | 201 | 202 | 41/40 | −6.2 [−14.7, 2.2] | +6.9 [−1.8, 15.7] |
+| Runner | Hard | 288 | 87 | 94 | 50/43 | +2.1 [−7.9, 12.0] | +2.8 [−5.8, 11.4] |
+| Runner | M+G | 576 | 323 | 312 | 78/89 | +2.1 [−4.1, 8.3] | −5.9 [−11.9, 0.1] |
+
+| Seat | Opponent | Parent | Control 16 | Mix 16 | Control 40 | Mix 40 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | M+G | 354 | 401 | 399 | 406 | 422 |
+| Runner | M+G | 277 | 286 | 296 | 323 | 312 |
+| Corp | Hard | 86 | 108 | 111 | 110 | 125 |
+| Runner | Hard | 76 | 95 | 97 | 87 | 94 |
+
+Against Medium and Guarded the mix led by ten Runner wins at update
+16 but trailed by eleven at 40. The two final paired effects disagree
+in sign and both intervals include zero. Against Hard the Runner gained
+seven wins over control, with wide intervals on both grids. Corp gains
+against Hard came entirely from B. The extra credit reaches the policy,
+but the primary Runner comparison does not support changing the default.
+
+| GPU | Training seconds through exit | Accepted games/h | Sampled activity training | Panel seconds | Sampled activity panels | Seconds through panels |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,930.23 | 64,457 | 59.9% | 830.48 | 8.8% | 2,765.40 |
+| B | 1,904.91 | 65,313 | 57.6% | 807.54 | 8.1% | 2,716.67 |
+
+Count 69,120 accepted games and 26,114,649 voluntary choices across
+3,835.14 GPU-seconds. This gives 64,882 games per GPU-hour and 6,809
+choices per GPU-second, falling to 45,390 games per GPU-hour through
+the development panels. Activity measures sampled kernel time.
+The two policies overlap on each GPU. Allocating shared training time
+equally gives 0.266 GPU-hours per policy per grid. Relative to the
+parent, Runner M+G improved 8.0 points for control and 6.1 for mix,
+roughly 30 and 23 points per allocated GPU-hour over this interval.
+These are descriptive slopes over one short budget. E470 times
+training changes separately and E488 tests the evaluation schedule.

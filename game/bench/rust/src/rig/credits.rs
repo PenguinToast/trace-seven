@@ -9,7 +9,7 @@ use crate::reactions::Window;
 pub(crate) fn corp_demand(g: &mut Game, amount: i16) {
     if amount > 0
         && g.run.as_ref().is_some_and(|r| !r.ended)
-        && card(g.identities[0]).id == "gamenet_where_dreams_are_real"
+        && crate::identity::corp(g) == crate::identity::GAMENET
     {
         g.credits[0] += 1;
     }

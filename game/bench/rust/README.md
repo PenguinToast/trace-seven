@@ -53,6 +53,8 @@ Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, incl
 | A run stops inside an effect that still owes reactions | Keep `stop_requested` through the interrupted [pass](src/encounter/pass.rs) or success window. Enter run end once it drains. |
 | An install can create another install | Match the [parent](src/servers/installs.rs) first. Let the child finish both owners' reactions before resuming the parent. |
 | An operation rezzes a card | Transfer completion to [the rez window](src/effects/rez.rs). Resolve the original installation again after both owners return. |
+| An event blanks identities | Check [active text](src/identity.rs) for abilities and modifiers. Keep the registered prints, counters and first occurrences. The generated `emptyIdentities` field covers only definitions with no properties. Check all other effects before expanding `can_blank`. |
+| A run event continues after an attempt | Return through [after_run_attempt](src/effects.rs) on a declined or unaffordable toll too. Only an actual run emits run-end reactions. |
 | A hosted program blanks ice | Check the [host's current text](src/rig/hosts.rs) at match and resolution. Account for external bonuses separately from the host's text. |
 | A draw may be interrupted | Pass its completion function to [draw::then](src/rig/draw.rs) so both paths return to the same instruction. |
 | A card can prevent pending damage | Use [prevention priority](src/encounter/prevention.rs). Offer paid prevention again if the other player changes the amount. Match damage and trash reactions only for the resulting hit. |

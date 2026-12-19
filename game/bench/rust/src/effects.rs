@@ -873,6 +873,17 @@ pub(crate) fn manifold(
     Ok(())
 }
 
+// A run event's continuation also resolves when the run itself was
+// declined or unaffordable. Only a real run opens the run-end window.
+pub(crate) fn after_run_attempt(g: &mut Game) {
+    if g.resolving.is_some_and(|id| card(id).id == "direct_access") {
+        g.effect.direct = true;
+        g.phase = Phase::Effect;
+    } else {
+        finish(g);
+    }
+}
+
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if crate::reactions::current(g, "payment") {
         return crate::rig::credits::resolve_outside(g, a);
@@ -923,7 +934,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Ok(());
         }
         g.rig.fire_start = None;
-        finish(g);
+        after_run_attempt(g);
         return Ok(());
     }
     if let Some(id) = g.effect.expend {

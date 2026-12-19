@@ -37,6 +37,9 @@ export function reactionRegistry() {
   }
   return {
     count: ids.length,
+    // No in-game abilities to suppress. A modifier or paid ability can exist
+    // without a single listener, so inspect the entire registered definition.
+    emptyIdentities: ids.filter(id => cards[id].type === 'identity' && !Object.keys(registry[id]).length),
     access: ids.filter(id => registry[id].access),
     empty: ids.filter(id => registry[id].empty),
     install: ids.filter(id => registry[id].install),

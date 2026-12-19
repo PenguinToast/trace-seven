@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 #[serde(rename_all = "camelCase")]
 struct Rules {
     count: usize,
+    empty_identities: Vec<String>,
     access: Vec<String>,
     empty: Vec<String>,
     install: Vec<String>,
@@ -978,6 +979,7 @@ fn validate_local_sources(rules: &Rules, index: &mut [Triggers]) -> Result<(), S
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Triggers {
+    pub empty_identity: bool,
     pub persistent_listener: bool,
     pub run_start: Option<RunStart>,
     pub install: bool,
@@ -1043,6 +1045,7 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
             set(&mut index[catalog::id(id).expect("unregistered reaction source") as usize]);
         }
     };
+    mark(&rules.empty_identities, |t| t.empty_identity = true);
     mark(&rules.install, |t| t.install = true);
     mark(&rules.encounter, |t| t.encounter = true);
     mark(&rules.rez, |t| t.rez = true);

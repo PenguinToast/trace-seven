@@ -163,37 +163,8 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             g.effect.credits = 4;
             g.effect.pool_locked = true;
         }
-        "direct_access" => {
-            if !matches!(
-                card(g.identities[0]).id.as_str(),
-                "weyland_consortium_built_to_last"
-                    | "leo_construction_labor_solutions"
-                    | crate::identity::BANGUN
-                    | crate::identity::EARTH
-                    | crate::identity::HYOUBU
-                    | crate::identity::mirror::ID
-                    | "a_teia_ip_recovery"
-                    | crate::identity::ISSUAQ
-                    | "the_zwicky_group_invisible_hands"
-                    | "editorial_division_ad_nihilum"
-                    | "ob_superheavy_logistics_extract_export_excel"
-                    | "jinteki_restoring_humanity"
-                    | "epiphany_analytica_nations_undivided"
-                    | "nuvem_sa_law_of_the_land"
-                    | "nebula_talent_management_making_stars"
-                    | "haas_bioroid_precision_design"
-                    | "au_co_the_gold_standard_in_clones"
-                    | "nbn_reality_plus"
-                    | "thule_subsea_safety_below"
-            ) || !matches!(
-                card(g.identities[1]).id.as_str(),
-                "zahya_sadeghi_versatile_smuggler"
-                    | "tao_salonga_telepresence_magician"
-                    | "mercury_chrome_libertador"
-                    | "hoshiko_shiro_untold_protagonist"
-            ) {
-                return Err("Unsupported Direct Access identity blanking");
-            }
+        "direct_access" if !g.identities.into_iter().all(crate::identity::can_blank) => {
+            return Err("Unsupported Direct Access identity blanking");
         }
         "chain_reaction"
             if g.servers
@@ -911,6 +882,58 @@ mod tests {
         assert_eq!(g.samples.as_ref().unwrap(), &[2]);
         pick(&mut g, |a| a.mode == Some("hq"));
         assert!(g.run.is_some());
+    }
+
+    #[test]
+    fn direct_access_keeps_deck_rules_and_starter_identities_registered() {
+        for (corp, runner) in [
+            (
+                "ampere_cybernetics_for_anyone",
+                "tao_salonga_telepresence_magician",
+            ),
+            (
+                "ampere_cybernetics_for_anyone",
+                "nova_initiumia_catalyst_impetus",
+            ),
+            (
+                "the_syndicate_profit_over_principle",
+                "the_catalyst_convention_breaker",
+            ),
+        ] {
+            let mut g = test_game(Side::Runner, &["direct_access"], 4, 5);
+            let identities = [id(corp).unwrap(), id(runner).unwrap()];
+            g.identities = identities;
+            pick(&mut g, |a| a.kind == "play");
+            assert_eq!(g.identities, identities);
+            assert_eq!(crate::identity::corp(&g), "");
+            assert_eq!(crate::identity::text(&g, Side::Runner), "");
+            pick(&mut g, |a| a.mode == Some("archives"));
+            for _ in 0..12 {
+                if g.effect.direct {
+                    break;
+                }
+                pick(&mut g, |a| a.kind == "continue");
+            }
+            assert!(g.effect.direct);
+            pick(&mut g, |a| a.answer == Some(true));
+            assert_eq!(crate::identity::corp(&g), corp);
+            assert_eq!(crate::identity::text(&g, Side::Runner), runner);
+        }
+    }
+
+    #[test]
+    fn direct_access_suspends_gamenet_during_runner_credit_loss() {
+        let mut g = test_game(Side::Runner, &["direct_access"], 4, 5);
+        g.identities = [
+            id(crate::identity::GAMENET).unwrap(),
+            id("rene_loup_arcemont_party_animal").unwrap(),
+        ];
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.mode == Some("hq"));
+        let before = g.credits;
+        crate::rig::credits::corp_loss(&mut g, 1);
+        assert_eq!(g.credits, [before[0], before[1] - 1]);
+        assert!(crate::reactions::Source::active_identity(&g, Side::Runner).is_none());
     }
 
     #[test]
