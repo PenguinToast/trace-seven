@@ -17007,3 +17007,47 @@ frames. Require the frame deltas to match graph counters, and stop
 on out-of-memory fallback. CPU checks covered the routing and receipt
 logic, including retry and fresh rounds. Integrated CUDA equivalence
 and accepted throughput are open.
+
+### E470 · Compare accepted throughput on matched two-learner phases
+
+Repeat the first four E428 updates from each of its four independent
+Scratch trajectories. Each GPU trains both learners, alternating
+collection and PPO on the original duplex gates. Keep 384 game slots,
+432 games per update, independent streaming TS verification, recovery,
+two passes, the 245,760-game parent and the E459 simulator fixed.
+The first device runs stock, ordered actor, both and queued PPO. The
+second runs the reverse order. Compare each single change against
+stock before interpreting their combination.
+
+Run `integrated_plan.py` and `--check` from game/. The exact compact
+anchor is `scratch.pt` in the verified E428 A terminal archive,
+copied to `.neural/parent-e470/scratch.pt`. The schedule comes from
+the first four E428 workloads per learner under `.neural/replay-e453c`.
+The resulting 645-file dual package has launch SHA-256
+`889b170e012f9d42f3d77e98f84ce1234c989b450b86ac49070a1fae961cdb12`.
+
+Each phase starts fresh processes and records 3,456 accepted training
+games per GPU. Include startup, checks, overlap, retry, save and exit
+in its elapsed time. Exclude the subsequent evidence comparison.
+Consume all 27,648 training games as a benchmark. No weights are
+promoted. Repetitions of identical deals are not independent new
+strength evidence. Report each GPU and the ratio of total paired
+wall times. The opposite orders reduce order bias, but contention
+and short phase boundaries may still matter.
+
+Use `integrated_results.py ATTEMPT` for terminal readback. Require
+the same schedule, ordered choices, checked TS trajectories, behavior
+and rollout digests, both passes including padding and metrics, RNG,
+counts and every raw tensor store. A difference on either GPU withholds
+the paired speedup for that mode. Check the clock and frame deltas,
+the ordered learner and both new routes. Compare contemporary stock
+to historical E428 separately since the simulator changed. Do not
+interpret a byte match as authentication of checkpoint pickle metadata.
+
+The `--cpu-smoke WINDOWS_EXE` schedules use two updates of two games
+per learner, reversing stock and queued submission across devices.
+Both orders matched in the packaged rehearsal. Per arm the two pairs
+had 2,853 and 3,953 voluntary choices in 3,230 and 4,484 encoded
+steps. CPU uses 404 model and optimizer stores. All 16 archived GPU
+checkpoints used 401 because the four GRU parameters share one store.
+The GPU training routes still need a live comparison.
