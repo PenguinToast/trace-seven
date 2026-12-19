@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { cards, type Deck, validate } from '../catalog.ts'
 import { strategyTags } from './strategyTags.ts'
 import { loadPilot, skirmish } from './skirmish.ts'
+import { firstDifference } from './firstDifference.ts'
+import { SequenceEvidence } from './sequenceEvidence.ts'
 
 type List = Deck & { id: string; date: string }
 type Game = { seed: string; corp: List; runner: List }
@@ -116,6 +118,8 @@ function sample(dir: string) {
 async function play(file: string) {
   const { CORP_PILOT, RUNNER_PILOT, TRACE, RESUME } = process.env
   const pilots = { corp: await loadPilot(CORP_PILOT), runner: await loadPilot(RUNNER_PILOT) }
+  const alternate = process.env.SWAP_FIRST_CORP
+  const fork = alternate ? await firstDifference(pilots.corp, CORP_PILOT, alternate) : undefined
   const done = RESUME && new Set([...lines<{ seed: string }>(RESUME)].map(r => r.seed))
   let found = false
   for (const game of lines<Game>(file)) {
@@ -124,8 +128,10 @@ async function play(file: string) {
     found = true
     const ids = { seed, corp: corp.id, runner: runner.id }
     try {
-      const outcome = skirmish(seed, game, pilots, 'hard', !!TRACE)
-      console.log(JSON.stringify({ ...ids, ...outcome }))
+      const evidence = process.env.SEQUENCES === '1' ? new SequenceEvidence() : undefined
+      const branch = fork?.()
+      const outcome = skirmish(seed, game, branch ? { ...pilots, corp: branch.corp } : pilots, 'hard', !!TRACE, evidence)
+      console.log(JSON.stringify({ ...ids, ...outcome, ...branch?.evidence, evidence }))
     } catch (e) {
       console.error(seed, e)
       console.log(JSON.stringify({ ...ids, error: String(e) }))

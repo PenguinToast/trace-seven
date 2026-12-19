@@ -462,7 +462,7 @@ export const flashpointCorp: Record<string, Definition> = {
   boom: {
     playRestriction: g => (tagCount(g) >= 2 ? undefined : msg('Requires 2 tags.')),
     play: (g, p) => g.damage(7, 'meat', p),
-    ai: { tagDamage: { max: 7 } },
+    ai: { tagDamage: { max: 7, minimum: 2, type: 'meat' } },
   },
   door_to_door: {
     when: { turnStart: g => g.active === R },

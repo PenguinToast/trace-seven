@@ -146,7 +146,7 @@ export const sansanCorp: Record<string, Definition> = {
   valley_grid: { ...encounterRez('root', () => true), when: { fullBreak: (g, p) => g.run?.ice?.server === p.server },
     on: { fullBreak: function* (g) { g.flags.handSizePenalty = (g.flags.handSizePenalty || 0) + 1 } } },
   predictive_algorithm: { mod: { stealCost: () => 2 } },
-  capital_investors: { abilities: ability({ effect: msg('Gain {0}₡', 2) }, msg('Gain {0}₡', 2), 1, (g, p) => g.gainFrom(p, 2)) },
+  capital_investors: { ai: { economyAction: { clicks: 1, credits: 2 } }, abilities: ability({ effect: msg('Gain {0}₡', 2) }, msg('Gain {0}₡', 2), 1, (g, p) => g.gainFrom(p, 2)) },
   tech_startup: atStart((g, p) => startupYes({ g, p })),
   recruiting_trip: {
     variableCost: (g, p, adjustment, waiveAdditional) => {

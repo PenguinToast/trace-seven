@@ -1,13 +1,13 @@
 import { breakPool, type Quote, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
-import { cardHints } from '../../registry.ts'
-import type { Action, Face, Server } from '../../types.ts'
+import { cardHints, icePreview } from '../../registry.ts'
+import type { Action, Face, Server, SubEffect } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { programPrice } from '../runner/programs.ts'
-import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encounterFee, encounterInstallCost, firstEncounter, heapSwapCost, heapEncounterCost, markedBypassCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, openIce, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
+import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encounterFee, encounterInstallCost, firstEncounter, heapSwapCost, heapEncounterCost, markedBypassCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, iceTypes, openIce, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
 import { contestBank, extraRunnerClicks } from '../runEconomy.ts'
-import { runFunding } from '../runner/targets.ts'
+import { accessDamage, runFunding } from '../runner/targets.ts'
 import { counters, iceBlank, isAgenda, remote, spec, threat } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
@@ -17,20 +17,82 @@ export function rezPrice(a: Action, f?: Face) {
 
 export const trap = (p: Face) => !!spec(p)?.subtypes.includes('ambush')
 
+// Free rezzes from a card effect use the offered choices. On an
+// ordinary approach, the Corp must also afford non-credit costs.
+export function canPayForIce(x: Context, ice: Face, forfeits = 0) {
+  if (ice.rezzed) return true
+  const rule = cardHints[ice.id!]
+  if (rule?.forfeitToRez)
+    return x.v.corp.scored.filter(t => !cardHints[t.id!]?.noForfeit).length > forfeits
+  const type = rule?.derezToRez
+  return !type || x.v.servers.some(s => s.ice.some(t => t.rezzed && iceTypes(t).includes(type)))
+}
+
 function tagOnPass(x: Context, ice: Face) {
   return x.opponent?.list && x.m.corpStyle?.punish && !iceBlank(ice) && cardHints[ice.id!]?.runTag === 'passWithoutDecoder'
 }
 
 // Unlike an end-the-run, these traces can be ignored. Clearing a tag
 // matters much less once the Runner is floating several or can win now.
-const pureTags = new Set(['hunter', 'matrix_analyzer', 'gutenberg', 'data_raven', 'searchlight', 'shadow'])
+function softTagRow(row?: SubEffect) {
+  return row && Object.keys(row).every(k => k === 'tag' || k === 'credit')
+}
+
+// Keep hybrid ice out of the discount. A printed trace can have a
+// second effect, and another card may grant an actual stop.
+export function tagLayer(ice: Face) {
+  const id = ice.id!, print = icePreview[id]
+  if (!print || print.encounterLoss || cardHints[id]?.stopPerTagAtThreat || iceBlank(ice)) return false
+  const forced = cardHints[id]?.runTag === 'encounter'
+  if (!forced && !print.subs.some(row => row.tag)) return false
+  if (!print.subs.every(row => (forced || row.tag || row.credit) && softTagRow(row))) return false
+  return !ice.subs || ice.subs.every(t => !t.subEffect || softTagRow(t.subEffect))
+}
+
+export function tagStop(x: Context, s: Server, cash: number) {
+  return x.roots.some(f => cardHints[f.id!]?.spendTagToStopOtherServer && !s.root.includes(f) &&
+    !f.suppressed && (f.rezzed || cash >= (spec(f).cost ?? 0))) ||
+    s.ice.some(f => (cardHints[f.id!]?.stopPerTagAtThreat ?? Infinity) <= threat(x.v) &&
+      !iceBlank(f) && (f.rezzed || cash >= iceFee(x, f, s)))
+}
+
+// Which outer rezzes can wait when two defenses compete for cash?
+// Don't defer a lethal hit, a rez trigger or a break that spends a
+// limited resource the Runner may also need on the inner layer.
+export function canDefer(x: Context, ice: Face, s: Server, cash: number) {
+  const print = icePreview[ice.id!]
+  if (!print || print.onRez || print.encounterLoss || encounterFee(ice)) return false
+  if (tagLayer(ice)) return !tagStop(x, s, cash)
+  const rows = iceEffects(ice, s, x.v)
+  if (!rows.length) return false
+  if (rows.every(e => e?.damage && Object.keys(e).length === 1)) {
+    const hits = rows.reduce((n, e) => n + e!.damage!, 0)
+    const access = s.root.reduce((n, t) => n + accessDamage(x, t.id!, t), 0)
+    return hits + Math.max(1, access) < x.v.runner.hand.length && !x.m.corpStyle?.lethal
+  }
+  if (!rows.every(e => e?.end === 'run' && Object.keys(e).length === 1)) return false
+  const pass = planBreak(x, ice, s, x.v.runSource?.id)
+  return pass.cost <= Math.min(1, x.v.runner.credits) && !pass.grip && !Object.keys(pass.used).length
+}
+
+// Check each payable layer. A more expensive wall we cannot afford
+// shouldn't hide a cheaper stop we can still keep live.
+export function losesStop(x: Context, s: Server, layers: Face[], before: number, after: number) {
+  return layers.some(t => {
+    if (t.rezzed || !canPayForIce(x, t)) return false
+    const fee = iceFee(x, t, s)
+    return fee <= before && fee > after &&
+      iceEffects(t, s, x.v).some(row => row?.end === 'run' || row?.noSteal) && iceThreat(x, t, s) >= 3 &&
+      !installAnswer(x, s, t, x.v.runner.credits) && !canBypass(x, t, s)
+  })
+}
+
 function tagDeterrent(x: Context, ice: Face, alreadyTagged = false) {
-  if (!pureTags.has(ice.id!) || iceBlank(ice) ||
-      ice.subs?.some(t => t.subEffect?.end || t.subEffect?.damage || t.subEffect?.noSteal)) return
+  if (!tagLayer(ice)) return
   const r = x.v.runner
   if ((r.tags ?? 0) >= 2 || r.points + 3 >= r.goal || alreadyTagged) return 0.4
   if (r.tags || !x.m.corpStyle?.punish) return 1
-  return ice.id === 'data_raven' ? 3 : 2
+  return cardHints[ice.id!]?.runTag === 'encounter' ? 3 : 2
 }
 
 type Passage = Quote & { loss?: number; early?: number }
@@ -82,6 +144,7 @@ function approachBank(x: Context) {
 // that can be taken as damage is not a wall against a full grip.
 export function iceThreat(x: Context, f: Face, s: Server, cost?: number) {
   const r = x.v.runner
+  if (!canPayForIce(x, f)) return 0
   if (cost === undefined) {
     const quote = passage(x, f, s)
     cost = quote.cost
@@ -89,7 +152,7 @@ export function iceThreat(x: Context, f: Face, s: Server, cost?: number) {
   }
   const threat = Math.min(9, cost)
   const deterrent = tagDeterrent(x, f)
-  if (deterrent !== undefined) return f.id === 'data_raven' ? deterrent : Math.min(deterrent, threat)
+  if (deterrent !== undefined) return cardHints[f.id!]?.runTag === 'encounter' ? deterrent : Math.min(deterrent, threat)
   if (tagOnPass(x, f)) return threat
   if (iceBlank(f) && (f.id === 'n_pot' || spec(f).subtypes.includes('bioroid')) &&
       iceEffects(f, s).some(fx => fx?.end)) return threat
@@ -151,7 +214,8 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
   let clickBreak: { clicks: number; tax: number; required: boolean } | undefined
   const contest = x.opponent?.list && x.v.active === 'corp' && !x.v.run && remote(s)
   const startingGrip = pool.grip
-  let encountered = false
+  const bypassRule = cardHints[via]?.bypassDuringRun
+  let encountered = false, forfeits = 0
   let damageTax = 0, hits = 0, doomTag = false
   let removal = 0
   let losses = 0, beforeLastPayment = 0, guaranteedLoss = 0
@@ -161,12 +225,17 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     stop = false,
     tagged = false
   for (let i = s.ice.length - 1; i >= 0; i--) {
+    if (!canPayForIce(x, s.ice[i], forfeits)) continue
     const ice = encountered ? s.ice[i] : firstEncounter(x, s.ice[i])
     const fee = ice.rezzed ? 0 : x.opponent?.list ? iceFee(x, ice, s) : (spec(ice).cost ?? 0)
     if (budget - paid < fee || (via === 'blackmail' && !ice.rezzed)) continue
+    const skip = bypassRule === 'innermost' ? i === 0 : bypassRule === 'firstEncounter' && !encountered
+    if (!x.easy && fee && i && !skip && budget !== Infinity &&
+        losesStop(x, s, s.ice.slice(bypassRule === 'innermost' ? 1 : 0, i), budget - paid, budget - paid - fee) &&
+        canDefer(x, ice, s, budget - paid - fee)) continue
+    if (!ice.rezzed && cardHints[ice.id!]?.forfeitToRez) forfeits++
     if (x.opponent?.list && !ice.rezzed && cardHints[ice.id!]?.purgeOnRez)
       for (const tool of pool.tools) if (tool.rule.counter === 'virus') tool.uses = 0
-    const skip = via === 'spear_phishing' ? i === 0 : via === 'inside_job' && !encountered
     encountered = true
     if (skip && !bypassBlocked(ice, s)) {
       paid += fee
@@ -210,7 +279,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
       }
     }
     const tagPrice = tagDeterrent(x, ice, tagged)
-    if (tagPrice !== undefined && (ice.id === 'data_raven' || cost >= tagPrice)) {
+    if (tagPrice !== undefined && (cardHints[ice.id!]?.runTag === 'encounter' || cost >= tagPrice)) {
       // This route accepts the tag and saves its limited tools for
       // the inner ice. The tag can still fund a paid run stop.
       paid += fee
@@ -478,7 +547,7 @@ export function blocksByClicks(x: Context, s: Server, agenda: Face, budget: numb
   const bank = runner.credits + available - 1
   for (let i = s.ice.length - 1; i >= 0; i--) {
     const f = s.ice[i], fee = f.rezzed ? 0 : iceFee(x, f, s)
-    if (f.suppressed || fee > budget) continue
+    if (f.suppressed || fee > budget || !canPayForIce(x, f)) continue
     budget -= fee
     const clicks = bioroidClicks(x, s, f, bank)
     once += clicks?.single ?? 0

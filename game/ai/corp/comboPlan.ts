@@ -1,7 +1,7 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
-import { scoringBlocked, scoringPoints } from './scoring.ts'
+import { scoringPoints } from './scoring.ts'
 import { scoringDefense } from './defense.ts'
 import { acceleration, economy } from './tactics.ts'
 
@@ -19,81 +19,6 @@ const spaceIce = new Set(['asteroid_belt', 'nebula', 'orion', 'wormhole'])
 const retrieve = 'Retrieve the card most useful for your next score.'
 const bank = 'Bank the credits and keep the agenda in HQ for a score next turn.'
 const advance = 'Use this accelerator to finish the agenda before the Runner has another turn.'
-
-type Line = { fee: number; biotics: number; agendaClicks: number; basic: number }
-
-// Biotic creates one net click. Committee needs a click to activate and
-// forbids subsequent basic advances, but Shipment still *places* counters.
-// Enumerate payment counts instead of permutations of identical copies.
-function sequence(need: number, clicks: number, install: boolean, locked: boolean,
-    biotics: number, shipments: number, agendaClicks: number) {
-  if (need < 1 || clicks < 1) return
-  let best: Line | undefined
-  for (let s = 0; s <= Math.min(shipments, Math.ceil(need / 2)); s++) {
-    const basic = Math.max(0, need - 2 * s)
-    if (locked && basic) continue
-    for (let b = 0; b <= Math.min(biotics, need); b++) {
-      const spare = clicks + b - Number(install) - basic
-      const gain = Math.max(0, 2 * s - spare)
-      if (gain > agendaClicks || (gain && basic > 0 && spare < 1)) continue
-      const fee = 4 * b + basic
-      if (!best || fee < best.fee) best = { fee, biotics: b, agendaClicks: gain, basic }
-    }
-  }
-  return best
-}
-
-const menus = new WeakMap<Context, Map<Action, Plan>>()
-function schedules(x: Context) {
-  const { v, m } = x, { corp: c, actions } = v
-  const result = new Map<Action, Plan>()
-  const offer = (a: Action | undefined, score: number, reason: string) => {
-    if (a && (result.get(a)?.score ?? -Infinity) < score) result.set(a, plan(score, reason))
-  }
-  const play = (id: string) => actions.find(a => a.kind === 'play' && a.id === id && !a.secondary)
-  const committees = c.scored.filter(f => f.id === committee && !f.suppressed)
-  const reserve = committees.reduce((n, t) => n + counters(t, 'agenda'), 0)
-  const locked = committees.some(t => m.usedTools?.includes(t.uid))
-  const laborCount = c.hand.filter(f => f.id === labor).length
-  const shipments = c.hand.filter(f => f.id === ship).length
-  const extra = actions.find(a => a.kind === 'ability' && a.id === committee)
-  const agendas = x.roots.filter(isAgenda)
-  if (!agendas.length) agendas.push(...c.hand.filter(isAgenda))
-  for (const f of agendas) {
-    const install = c.hand.includes(f)
-    if (scoringBlocked(x, f, install)) continue
-    const place = actions.find(a => a.kind === 'play' && a.card === f.uid && a.server === 'new')
-    const add = actions.find(a => a.kind === 'advance' && a.card === f.uid)
-    const award = scoringPoints(x, f)
-    const win = award + c.points >= c.goal
-    const need = left(f)
-    const line = sequence(need, c.clicks, install, locked, laborCount, shipments, reserve)
-    // Spending CI's last credits also discards HQ at turn end. Never
-    // start that sequence for two points while another agenda is stranded.
-    const floor = install && !win && c.identity.id === imaging && !c.identity.suppressed && c.deck > 2
-      ? Math.min(12, Math.max(4, c.hand.length - 3)) : 0
-    const fresh = install && c.deck && !win ? sequence(need, 3, true, false, laborCount, shipments, reserve) : undefined
-    if (line && c.credits >= line.fee + floor && !(fresh && fresh.biotics < line.biotics)) {
-      // Avoid opening a server with a line that cannot start. Set up
-      // the click supply before spending the last click on the install.
-      const a = line.biotics ? play(labor) :
-        line.agendaClicks && !line.basic ? extra :
-        install ? place : line.basic ? add : play(ship)
-      offer(a, (win ? 47 : 29) + award + Number(f.id === committee && !reserve) - line.fee * 0.06, advance)
-      continue
-    }
-    if (!install || !c.deck) continue
-    const next = fresh || sequence(need, 3, true, false, laborCount, shipments, reserve)
-    if (next && (next.fee <= c.credits + c.clicks || floor)) {
-      // Bank now instead of installing early. A next-turn plan uses
-      // only the cards already held and surviving agenda counters.
-      if (next.fee + floor > c.credits)
-        offer(actions.find(a => a.kind === 'credit'), 8.3, bank)
-      for (const a of actions) if (a.kind === 'play' && a.card === f.uid) offer(a, 0, bank)
-    }
-  }
-  return result
-}
 
 function recycleValue(x: Context, id: string) {
   const { corp: c } = x.v
@@ -127,12 +52,7 @@ function archivePlan(x: Context, a: Action, f?: Face) {
 function ci(x: Context, a: Action, f?: Face) {
   const { v } = x, { corp: c, focus } = v
   const id = f?.id
-  if (v.phase === 'action' && c.clicks) {
-    let menu = menus.get(x)
-    if (!menu) menus.set(x, menu = schedules(x))
-    if (menu.has(a)) return menu.get(a)
-    if (id === committee && a.kind === 'ability') return skip
-  }
+  if (v.phase === 'action' && id === committee && a.kind === 'ability') return skip
   const recycled = archivePlan(x, a, f)
   if (recycled) return recycled
   if (c.identity.id !== imaging) return

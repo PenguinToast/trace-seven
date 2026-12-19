@@ -107,10 +107,8 @@ test('Keep both scored agendas until 24/7 can replay Breaking News and BOOM! in 
   assert.deepEqual(m.corp.scored.map(t => t.id), ['breaking_news'])
 })
 
-test('Use Melange to build a reserve before paying for SanSan and a scoring turn', () => {
+test('Use a mine to keep an expensive central ice funded and still pay for a score next turn', () => {
   const m = fixture('nbn_making_news')
-  m['lists'].corp = { ...m['lists'].corp, psychographics: 2, astroscript_pilot_program: 2,
-    melange_mining_corp: 2, tollbooth: 3, sansan_city_grid: 1 }
   const melange = put(m, 'melange_mining_corp', 'new')
   const grid = put(m, 'sansan_city_grid', 'new')
   put(m, 'tollbooth', 'rd')
@@ -124,30 +122,54 @@ test('Use Melange to build a reserve before paying for SanSan and a scoring turn
   assert.ok(m.corp.scored.includes(astro))
 })
 
-test('The Corp covers a flooded HQ with Tollbooth even when a tag-only layer is in place', () => {
-  const m = fixture('nbn_making_news')
-  m['lists'].corp = { psychographics: 2, astroscript_pilot_program: 2, melange_mining_corp: 2,
-    tollbooth: 3, priority_requisition: 3, matrix_analyzer: 3 }
-  const matrix = put(m, 'matrix_analyzer', 'hq')
-  const toll = add(m, 'tollbooth')
-  for (let i = 0; i < 3; i++) add(m, 'priority_requisition')
-  m.corp.credits = 7
-  turn(m)
-  assert.equal(toll.server, matrix.server)
-  assert.ok(m.corp.credits >= 8)
+test('Fund real protection for a flooded HQ even with a tag-only layer in place', () => {
+  for (const [trace, wall, cost] of [
+    ['matrix_analyzer', 'tollbooth', 8], ['gutenberg', 'wall_of_static', 3],
+  ] as const) {
+    const m = fixture('nbn_making_news')
+    const inner = put(m, trace, 'hq')
+    const stop = add(m, wall)
+    for (let i = 0; i < 3; i++) add(m, 'priority_requisition')
+    m.corp.credits = cost - 1
+    turn(m)
+    assert.equal(stop.server, inner.server)
+    assert.ok(m.corp.credits >= cost)
+  }
 })
 
-test('A diversion to R&D cannot make the scoring remote’s Tollbooth unaffordable', () => {
-  const m = fixture('nbn_making_news')
-  m['lists'].corp = { psychographics: 2, astroscript_pilot_program: 2, melange_mining_corp: 2,
-    tollbooth: 3, hunter: 2 }
-  const toll = put(m, 'tollbooth', 'new')
-  put(m, 'astroscript_pilot_program', toll.server!)
-  const hunter = put(m, 'hunter', 'rd')
-  m.corp.credits = 8
-  play(m.makeRun('rd'), hardPilot(m, 'corp'))
-  assert.equal(hunter.rezzed, false)
-  play(m.makeRun(toll.server!), hardPilot(m, 'corp'))
-  assert.equal(toll.rezzed, true)
-  assert.equal(m.runner.scored.length, 0)
+test('A diversion to R&D cannot strand a payable stop on the scoring remote', () => {
+  for (const [outer, wall, cost] of [
+    ['hunter', 'tollbooth', 8], ['gutenberg', 'enigma', 3],
+    ['neural_katana', 'tollbooth', 8], ['ice_wall', 'enigma', 3],
+  ] as const) {
+    const m = fixture('nbn_making_news')
+    const stop = put(m, wall, 'new')
+    put(m, 'project_beale', stop.server!)
+    const tooDear = put(m, 'janus_1_0', stop.server!)
+    const soft = put(m, outer, 'rd')
+    for (let i = 0; i < 5; i++) add(m, 'sure_gamble')
+    put(m, 'corroder')
+    m.corp.credits = cost
+    play(m.makeRun('rd'), hardPilot(m, 'corp'))
+    assert.equal(soft.rezzed, false, outer)
+    play(m.makeRun(stop.server!), hardPilot(m, 'corp'))
+    assert.equal(stop.rezzed, true)
+    assert.equal(tooDear.rezzed, false)
+    assert.equal(m.runner.scored.length, 0)
+  }
+})
+
+test('Either guaranteed transaction pays for a new central stop without sacrificing it to a cheaper layer', () => {
+  for (const id of ['hedge_fund', 'sweeps_week']) {
+    const m = fixture()
+    put(m, 'hunter', 'hq')
+    for (let i = 0; i < 5; i++) add(m, 'sure_gamble')
+    for (let i = 0; i < 3; i++) add(m, 'priority_requisition')
+    add(m, id)
+    const ice = add(m, 'tollbooth')
+    m.corp.credits = 5
+    turn(m, 2)
+    assert.equal(ice.server, 'hq')
+    assert.equal(m.corp.credits, 8)
+  }
 })

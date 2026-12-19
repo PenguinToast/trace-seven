@@ -4,6 +4,120 @@ For the separate offline, two-sided neural player, see [Training and evaluating 
 
 Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
 
+## Finding combinations in Hard Skirmish
+
+The pilot grades the legal menu, then [searches](ai/search.ts) for a better sequence. A move has a precondition, a change to the small projected state, an optional physical source that can be spent once, and an optional live offer. Only a live offer can start the sequence. Later moves can become affordable along the way. The search merges states with the same balances, timing and spent copies, and visits at most 256 states and eight steps per search. It stores no game-engine snapshot. Offline reviews show a forecast when the search changes the move or supplies a search target. The pilot commits one decision and evaluates the actual board again.
+
+- Both sides use [resource effects](ai/resources.ts). The [Corp](ai/corp/discovery.ts) can use the same [agenda steps](ai/corp/scoreSteps.ts) to get points or to trigger tags or damage before another attack. Spending a counter that forbids basic advancement changes which later actions are possible. It can keep an agenda in HQ and bank for a fast score next turn. The search replaces the separate Biotic Labor, Efficiency Committee and Shipment schedule.
+- The [Runner](ai/runner/discovery.ts) tests setups against the existing run and steal estimates. The rig, memory, grip, money and remaining clicks after setup must support the attack. It also looks for a way to clear dangerous tags when basic income alone is too slow. It distinguishes known points from a promising unrevealed remote or a blocked multiaccess route.
+- [Drawing or searching](ai/dig.ts) uses the same goals. Subtract accounted-for cards from the starting list, then test which remaining prints unlock a continuation **after paying for the draw**. If the count doesn't reconcile, skip this estimate. Weight the best usable result by the chance of finding it without replacement. Count known R&D positions separately and price a miss, including hand overflow. An eligible search can find a particular remaining print. Only its immediate target is kept in private seat memory, and only the matching legal prompt can use it. A speculative draw awards no agenda points.
+- [Funding ice](ai/corp/fundedDefense.ts) compares current offers against the cost of useful stops inside the attacked server and on a scoring remote. It considers the Runner's ways through, non-credit rez costs, and when an income payment arrives. No combination of cards in the decklist is required.
+
+New cards can join existing searches by exposing [single-card facts](engine/cards/README.md#planning-effects). Coverage depends on which effects we model. Tactical rules still handle unmodeled costs, variable targets, complex choices and longer strategies. A forecast can fail if a later prompt picks a different target, a hidden card interrupts the play or the Runner disrupts the next turn. Digging evaluates one missing print at a time, up to eight candidates per provider, two searches and three draws. It does not assume a particular hidden order or jointly value two unknown pieces. The action values used alongside those probabilities are heuristics. The Runner limits the number of route estimates, and projected plays may use printed costs until the live menu prices them.
+
+### RP opening decisions
+
+In these comparisons, A is the older pilot at `88e9a942`, B is the previous pilot at `ec47e124`, and C includes the effect search.
+
+In the earlier 62 public RP deals against Runner A, switching the Corp from A to B lost 11 wins and gained seven. In those 11 losses B conceded 24 steals from HQ, 14 from R&D, two from remotes and one from Archives. Ten first disagreements happened on turn one. Letting A pick just the first differing action, then returning control to B, recovered nine wins. All five cases of first ice switching from R&D to HQ were among them.
+
+The old schedule gave R&D a fixed preference. This undervalued repeated random samples from a small HQ and runs through Archives that breach HQ. The [replacement](ai/corp/glacierPlan.ts) estimates risk by pile, including the next R&D refresh. It also postpones support assets that would leave central ice unfunded and considers installing a spare layer before opening a two-turn scoring window. The central-run requirement is a fact on the identity.
+
+| Reused RP deals | Corp A | Corp B | Corp C |
+| --- | ---: | ---: | ---: |
+| Fixed Runner A | 47 | 43 | 51 |
+| Fixed Runner B | 40 | 44 | 42 |
+
+Against Runner A, C recovered eight of the 11 regressions and retained six of B's seven gains. In four recovered games, forcing just B's R&D placement instead of C's HQ placement reversed the result. Conversely, putting the first ice on R&D would have saved four of the five wins C lost to B. Two involved putting the ice on HQ and two involved playing an early Hedge Fund. A fixed preference for either central would miss real threats.
+
+To reproduce one counterfactual, use [the first differing decision](bench/firstDifference.ts). Each pilot keeps its own memory on the common prefix. The primary pilot remembers the substituted action, then resumes ordinary play. Omit `SWAP_FIRST_CORP` for the control.
+
+```sh
+TRACE=nrdb-04e6034a0badea4c6bad RUNNER_PILOT="$A" CORP_PILOT="$C" SWAP_FIRST_CORP="$B" \
+  ./with-bun bun bench/nrdbTour.ts play /tmp/tour/pool/sample.jsonl
+```
+
+In this deal C put Quandary on HQ and won 8–2. Changing just that decision to R&D produced a 5–7 loss. B put it on R&D and lost 5–9. Forcing B to put it on HQ produced an 8–2 win. These replays isolate a specific decision on the studied deals. The independent panels measure how often the overall policy helps on different deals.
+
+### Family holdout
+
+Use the [public archive preparation](#replaying-the-public-deck-tour) below, then run in `game/`. The [split](bench/nrdbHoldout.py) fixes the decks and shuffle seeds before candidate tuning. Use the same engine for all configurations. `A` refers to the pilot at `88e9a942`, `B` to `ec47e124`, and `C` to this update. The first letter selects the Corp. Set `A` and `B` to the corresponding absolute paths to `game/ai.ts`.
+
+```sh
+python3 -B bench/nrdbHoldout.py prepare /tmp/tour/pool /tmp/effects
+C="$PWD/ai.ts"
+series() {
+  SEQUENCES=1 CORP_PILOT="$3" RUNNER_PILOT="$4" ./with-bun bun bench/nrdbTour.ts play "/tmp/effects/$1.jsonl" > "/tmp/effects/$1-$2.jsonl"
+}
+series families BB "$B" "$B"
+series families BC "$B" "$C"
+series families CB "$C" "$B"
+series families CC "$C" "$C"
+for cohort in rp mn; do
+  series "$cohort" AA "$A" "$A"
+  series "$cohort" AB "$A" "$B"
+  series "$cohort" BA "$B" "$A"
+  series "$cohort" BB "$B" "$B"
+  series "$cohort" CA "$C" "$A"
+  series "$cohort" CB "$C" "$B"
+done
+python3 -B bench/nrdbHoldout.py report /tmp/effects
+```
+
+The balanced panel has 40 distinct deals in each of 25 matchups. The Corp families are NEXT ice, Oversight with expensive ice, current denial, net damage ambushes and agenda exchange. The Runner families are Security Testing, Prepaid events, Blackmail recursion, Nexus link and The Twinning. Lists with **any** of those tags are excluded from the new development panels. Assignment is unique even when a list has several tags. The panels exclude RP and Making News from the balanced Corp sample and give each 400 fresh deals against opponents published within one calendar year. All 3,600 confirmation decks are distinct and excluded from both development and the previous paired samples. None repeats its original tour matchup.
+
+This tests transfer across families held out of **this round of tuning**. The earlier public tour had already played the archive. The earlier 62 RP deals were used to investigate losses. Identities, individual cards and other tags can overlap between groups. The balanced panel includes cross-era matchups and is not weighted by publication frequency. A package label identifies cards in the list, not a guarantee about deck quality or play style.
+
+### Results on fresh shuffles
+
+These tables use the frozen candidate before the late-game correction below. Each row compares the same deals against a fixed pilot. Changes are percentage points with approximate paired 95% intervals. The intervals treat deals as independent and are unadjusted for multiple comparisons. Decks can share many cards.
+
+| Balanced panel | Fixed opponent | B wins | C wins | B → C |
+| --- | --- | ---: | ---: | ---: |
+| Corp | B | 566 | 591 | +2.5 [+0.6, +4.5] |
+| Corp | C | 567 | 593 | +2.6 [+0.7, +4.5] |
+| Runner | B | 434 | 433 | −0.1 [−0.8, +0.6] |
+| Runner | C | 409 | 407 | −0.2 [−0.8, +0.3] |
+
+Against B the Corp gained wins in all five families. Per 200 deals, Oversight gained ten, net damage ambushes nine, agenda exchange three, current denial two and NEXT ice one. Runner changes ranged from two fewer wins with Nexus to one more with Prepaid and The Twinning. The evidence of a gain is for the combined Corp changes. The Runner learned new plays without a measurable win-rate gain.
+
+| Public Corp lists | Runner | Completed pairs | Corp A wins | Corp B wins | Corp C wins | B → C |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Replicating Perfection | A | 399 | 316 | 322 | 332 | +2.5 [−1.5, +6.6] |
+| Replicating Perfection | B | 400 | 253 | 273 | 267 | −1.5 [−6.0, +2.9] |
+| Making News | A | 400 | 238 | 258 | 269 | +2.8 [−1.0, +6.6] |
+| Making News | B | 400 | 233 | 257 | 266 | +2.3 [−1.9, +6.5] |
+
+The earlier RP drop against Runner A did not repeat even for B. The new pilot gained against A and lost against B. The direction also varied on the historical RP list. Using `CORP=rp,original-nbn` with `bench/historicalSkirmish.ts 8 effects-confirm-1`, each Corp played 56 fresh deals per fixed Runner. On RP, B → C went 46 → 43 wins against A and 37 → 38 against B. On original NBN the corresponding counts were 27 → 34 and 23 → 29.
+
+For the Potential Unleashed grinder, `CLASSICS=only CORP=pu-grinder BASELINE="$B" ./with-bun bun bench/historicalSkirmish.ts 4 effects-pu-1` tested 44 deals against 11 Runner lists. Against B, the new Corp went from 35 to 37 wins and from 29 to 32 flatlines. Against Corp B, the new Runner went from nine to eight wins. With both new pilots, 31 flatlines and seven scores yielded 38 Corp wins. The Runner still struggles with this deck.
+
+### What the search changed
+
+`SEQUENCES=1` records [forecasts and subsequent events](bench/sequenceEvidence.ts) outside the pilot. It covers decisions changed by the search and prompts for which the search supplied a target. Several forecasts can precede one result. Finishing the forecast goal doesn't require following every step.
+
+Against B on the balanced panel, the Corp produced forecasts in 75 games. All 76 concrete same-turn score forecasts and eight next-turn ones reached the named score. Three of four concrete attacks flatlined. There were 45 speculative draws across 35 games. Five yielded a useful title, matching the sum of the estimated chances (5.00). In `sequence-v1-families-b9f3ec17ad9aaa4704b6` the Corp counted three usable agenda titles, with a combined hit chance of 22%. The highest-valued possibility was Accelerated Beta Test. It drew and scored Chronos Project. Against B with Making News, three of 59 draws hit (6.30 expected). None of the 38 speculative next-turn score forecasts there reached the named score. A good result when the piece is already held doesn't mean a draw to find it is worth a click.
+
+The Runner produced forecasts in 34 games. For 55 concrete access plans the target server saw 48 successful runs and 37 steals within the forecast windows. In `sequence-v1-families-08c8c8ecc98ad7fd3ba6` Special Order found Zu.13 Key Master and the Runner stole SDS Drone Deployment. The one speculative Runner draw found an answer and reached its server without a steal. The panel offers little evidence about the strength of the Runner's draw choices.
+
+For a control D, disable the `effect search` branch of [rank](ai/policy.ts) in a copy of C. Keep the revised defenses and other tactics. This does not reinstate the old score script. Replay each deal with a recorded forecast by the changed seat against B. The report accepts optional `families-DB.jsonl`, `families-BD.jsonl` and `mn-DB.jsonl` results and checks that the sets match. The selected subsets were small.
+
+| Selected deals | Search off | Search on | Change |
+| --- | ---: | ---: | ---: |
+| Balanced Corp | 54/75 | 56/75 | +2.7 [−7.7, +13.2] |
+| Balanced Runner | 17/34 | 18/34 | +2.9 [−14.0, +20.0] |
+| Making News Corp | 67/92 | 74/92 | +7.6 [−1.3, +17.0] |
+
+These replays show which outcomes the search could change. They don't establish a win-rate gain from search alone or from any one type of forecast.
+
+### Late-game correction
+
+The frozen candidate hit the 4,000-decision cap on `sequence-v1-rp-fcab86533b6bffe5d22b` against Runner A. The report explicitly excludes that deal for all three Corps in that row. Keep the failed result when reproducing this table. The newer code can finish the game.
+
+With the Runner's stack empty, the Corp kept three six-advance agendas in HQ while recycling income and waiting for a safer remote. Its normal two-turn forecast could never finish one. From turn 30, the existing longer scoring plan is now also available when the stack is empty, the Corp holds enough agenda points in HQ and remotes to win, and its bank covers all outstanding rezzes and the remaining advances with 20 credits to spare. No identity or recycling mechanism is required. In the retest the Corp scored on turn 32 and won 9–4 in 696 decisions. This is a repair on a seen example.
+
+We replayed all 123 public games with Corp C that hit the cap or reached turn 30. This covered every game in the main comparison that could have changed. All finished. One balanced deal flipped to a Corp win against both Runners. One RP deal against B flipped to a Runner win. With the correction the balanced Corp totals are 592 and 594, RP totals are 333/400 against A (B won 323) and 266/400 against B (B won 273). Making News totals are unchanged. Use the frozen results above to judge transfer. To reproduce them with the shipping code, omit only the `canRace(x, f)` disjunct from [glacierPlan](ai/corp/glacierPlan.ts) in the candidate copy.
+
 ## Planning across turns in Skirmish
 
 Architect works backward from a possible score or flatline. It estimates the clicks, credits, counters and Runner access windows needed to finish. It ranks legal actions again at each decision. Replanning matters if the Runner trashes a grid, clears tags, installs a breaker or leaves an agenda alone. The estimates cover particular sequences. They do not enumerate every future board or predict hidden draws.
@@ -15,7 +129,7 @@ Architect works backward from a possible score or flatline. It estimates the cli
 | [Potential Unleashed and damage](ai/corp/grinder.ts) | Compare the Runner's remaining stack and grip with available damage. Use the discard pile and [Chronos Protocol](ai/corp/chronos.ts) to deny recovery. The [Runner](ai/runner/grinder.ts) can protect a stack reset, conserve cards and contest repeatable damage. |
 | [Asset engines](ai/corp/assetPlan.ts) | Finance rezzes before searching, recycling and stacking scoring threats. Transfer counters from Mumbad Construction Co. when they fund a score. |
 | [Weyland](ai/corp/weylandPlan.ts) | Use Jemison forfeits, time Oberth rezzes, recover credits with Blue Sun and defend an Off the Grid server through HQ. |
-| [Fast scores and advancement](ai/corp/comboPlan.ts) | Bank enough to retain HQ in Cerebral Imaging. Schedule basic advances before using Efficiency Committee, then place counters with Shipment. Combine [Shutdown, Jackson and Diagnostics](ai/corp/diagnostics.ts) for a winning score when the list can supply enough Shipments. Use Atlas to find a missing piece and Red Planet Couriers to collect advances on ice. |
+| [Fast scores and advancement](ai/corp/scoreDiscovery.ts) | Protect credit-dependent hand capacity, schedule basic advances before effects that lock them, and place counters after the lock. Separate tactics cover [Shutdown, Jackson and Diagnostics](ai/corp/diagnostics.ts) and [collecting advances from ice](ai/corp/comboPlan.ts). |
 | [Runner engines](ai/runner/enginePlan.ts) | Choose targets for recursion, virus installs, selling to Aesop's, stealth and Data Leak Reversal. Plan Test Run into Scavenge, a Blackmail recovery or a [Caïssa move](ai/runner/caissa.ts). Coordinate [Apocalypse, DDoS and Hyperdriver](ai/runner/combos.ts). Spend credits on Personal Workshop before Nasir loses his pool and reload Overmind when it runs out. |
 | [Apex, Adam and Sunny](ai/runner/miniFactions.ts) | Distinguish facedown fuel from live copies, manage directives and build link for Nexus. The Runner can see which of its own copies is facedown. Opponents still cannot see its identity. |
 
@@ -36,6 +150,8 @@ CORP=rp,original-nbn ./with-bun bun bench/historicalSkirmish.ts 16 rp-followup-2
 Preparation checks current Unlimited legality after removing the separate identity slot. The public title is retained in the index and never affects play. The key hashes the identity and sorted card counts. The index records each duplicate's first publication, each rejected list's errors, and [overlapping card packages](bench/strategyTags.ts) for distinct playable decks. Untagged lists play too. Each side is sorted by UUID inside consecutive groups of 256 distinct publications. Lists are paired by position and the shorter side cycles. The two IDs determine the seed independently of sharding. This reaches every playable list but does not compare every possible opponent or guarantee contemporaneous opponents.
 
 Both benchmarks accept absolute paths `CORP_PILOT` and `RUNNER_PILOT` to a checkout's `ai.ts`. Use `TRACE` with a printed seed to inspect a game. In the public tour, `RESUME` names a results file whose seeds are skipped. Append to it with `>>`. A nonfinite choice, exception or game over 4,000 decisions records an error and makes the process exit unsuccessfully. Replay errors without `RESUME` after fixing them. Use `CLASSICS=1` to mix the [23 original test decks](bench/classicArchetypes.json) with the historical lists or `CLASSICS=only` to isolate them. These experiments do not change the in-game deck library, saves or replays.
+
+The following historical comparisons used the pilots through `ec47e124`. “Updated” in these tables refers to that earlier pilot.
 
 ### Why two earlier results fell
 

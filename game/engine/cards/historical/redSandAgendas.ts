@@ -208,6 +208,7 @@ export const redSandAgendas: Record<string, Definition> = {
   },
   brain_rewiring: { score: (g, p) => spend({ g, p }) },
   elective_upgrade: {
+    ai: { agendaAction: { clicks: 2, once: true } },
     score: function* (g, p) {
       addCounters(g, p, 'agenda', 2)
     },

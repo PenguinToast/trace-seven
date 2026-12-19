@@ -1,6 +1,6 @@
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { canEndRun, iceFee } from '../encounters.ts'
+import { cashGain } from './turnAssets.ts'
 import { meatBonus, meatShield } from '../historicalDamage.ts'
 import { replacementScore } from '../trace.ts'
 import { remainingDeck } from '../remaining.ts'
@@ -48,7 +48,6 @@ function prepare(x: Context) {
   }
   if (drain && c.clicks && c.credits && !tags && power) offer(ravens[0], 17, tag)
   if (drain && tags) offer(play('closed_accounts'), 18, 'Drain the tagged Runner’s credits.')
-  const credit = actions.find(a => a.kind === 'credit')
   const lethalBoom = has(c.hand, 'boom') && r.hand.length + meatShield(v) < 7 + meatBonus(v)
   const newsCycle = c.scored.length >= 2 && has(c.scored, 'breaking_news') && play('24_7_news_cycle')
   if (newsCycle && lethalBoom) {
@@ -56,10 +55,6 @@ function prepare(x: Context) {
     // temporary tags, so both clicks for the double must remain.
     if (tags + power < 2 && c.clicks >= 3 && c.credits >= 4) offer(newsCycle, 78, tag)
     else for (const a of actions) if (a.kind === 'play' && a.id === newsCycle.id) results.set(a, skip)
-  }
-  if (lethalBoom && (tags + power >= 2 || newsCycle) && c.credits < 4) {
-    const sweeps = r.hand.length >= 3 && play('sweeps_week')
-    offer(sweeps || credit, 24, 'Prepare enough damage to flatline the Runner on a tagged turn.')
   }
   const replacements = psycho && play('midseason_replacements')
   if (replacements) {
@@ -72,9 +67,16 @@ function prepare(x: Context) {
   const inHQ = c.hand.find(f => f.id === san)
   const gridRooms = v.servers.filter(s => remote(s) && has(s.root, san))
   const deployed = x.roots.find(isAgenda)
-  if (!(stock || inHQ || gridRooms.length || psycho && (tags || power))) return results
-  const income = play('hedge_fund') ?? credit
-  const lift = income?.id === 'hedge_fund' ? 4 : 1
+  const fundKill = lethalBoom && (tags + power >= 2 || newsCycle) && c.credits < 4
+  const canAccelerate = stock || inHQ || gridRooms.length || psycho && (tags || power)
+  if (!fundKill && !canAccelerate) return results
+  let income = actions.find(a => a.kind === 'credit'), lift = 1
+  for (const a of actions) {
+    const gain = cashGain(x, a)
+    if (gain > lift) { income = a; lift = gain }
+  }
+  if (fundKill) offer(income, 24, 'Prepare enough damage to flatline the Runner on a tagged turn.')
+  if (!canAccelerate) return results
   const candidates = deployed ? [deployed] : c.hand.filter(isAgenda)
   for (const agenda of candidates) {
     const install = !deployed
@@ -153,66 +155,9 @@ function prepare(x: Context) {
   return results
 }
 
-// The grid, AstroScript and Psychographics let agendas wait in HQ.
-// If the bank supports expensive ice, prevent repeat central steals
-// while building those lines. A tag alone does not stop the run.
-const tracing = (f: Face) => f.id === 'hunter' || f.id === 'matrix_analyzer' || f.id === 'data_raven'
-const blocking = (f: Face) => !!f.id && canEndRun(f.id)
-const scoringRoom = (s: Server) => remote(s) && !s.root.some(t => spec(t)?.type === 'asset')
-
-function protectFastAdvance(x: Context, a: Action, f?: Face) {
-  const { v } = x, { decklist, corp: c, runner: r } = v
-  if (!f || !decklist?.psychographics || !decklist[astro] || !decklist.melange_mining_corp || !decklist.tollbooth) return
-  if (v.run) {
-    if (a.kind !== 'rez' || !tracing(f)) return
-    if ((r.tags ?? 0) >= 3) return skip
-    // Keep an inner stop funded. A diversion to a central can also
-    // strand the ice protecting the agenda we just installed.
-    const needs = v.servers.filter(s => s.id === v.run?.server || s.root.some(isAgenda))
-    const reserve = Math.max(0, ...needs.flatMap(s => s.ice.filter(t => !t.rezzed && blocking(t))
-      .map(t => iceFee(x, t, s))))
-    if (c.credits >= reserve && c.credits - (a.creditCost ?? iceFee(x, f)) < reserve) return skip
-    return
-  }
-  // Mine below the cost of Tollbooth plus a turn of advances.
-  if (f.id === 'melange_mining_corp' && (a.kind === 'rez' || a.kind === 'ability') &&
-      c.clicks >= 3 && c.credits < 11 && !x.roots.some(isAgenda))
-    return plan(12, 'Use this card to get more out of each click.')
-  if (a.kind !== 'play') return
-  if (f.id === 'hedge_fund' && c.credits < 12)
-    return plan(20, 'Use this operation to fund ice and advancements.')
-  if (a.server === 'new' && (f.id === 'pad_campaign' || f.id === 'melange_mining_corp' && !has(x.roots, f.id)))
-    return plan(9, 'An economy asset turns this remote into a source of credits.')
-  if (f.id === 'sea_source' && !c.hand.some(t => tagDamage(t.id!, 2)) && (r.tags ||
-      !has(c.hand, 'closed_accounts') || c.credits < r.credits + 3)) return skip
-  const s = x.server(a.server)
-  if (a.server && tracing(f) && ((r.tags ?? 0) >= 2 || s?.ice.some(tracing) ||
-      s?.ice.length && f.id !== 'data_raven')) return skip
-  if (f.id === 'breaking_news' && c.points + 1 < c.goal && !x.server('rd')?.ice.length &&
-      c.hand.some(t => spec(t).type === 'ice')) return skip
-  // Open one scoring lane when the larger agendas cannot fast advance.
-  // A threatened central gets first call on the same ice and credits.
-  if (a.server && blocking(f) && (a.server === 'new' || s && scoringRoom(s)) &&
-      c.hand.some(t => isAgenda(t) && left(t) >= 3) && c.credits + c.clicks >= iceFee(x, f, s) + 2 &&
-      !v.servers.some(room => scoringRoom(room) && room.ice.some(blocking)))
-    return plan(12 + Number(f.id === 'tollbooth') + Number(!!s?.ice.length),
-      'Protect a remote before installing an agenda. Keep credits available to rez this ice.')
-  if (!s || (s.id !== 'rd' && s.id !== 'hq')) return
-  const flood = c.hand.filter(isAgenda).length
-  if (s.id === 'hq' && flood < 2) return
-  if (blocking(f) && !s.ice.some(blocking) && c.credits + c.clicks - 1 >= s.ice.length + iceFee(x, f, s))
-    return plan(16 + Number(f.id === 'tollbooth') + Number(s.id === 'hq' && (x.strategy.multiHQ || flood >= 3)),
-      s.id === 'rd' ? 'Force the Runner to deal with ice before seeing your next draw.'
-        : 'Protect agendas in HQ from repeated random accesses.')
-  if (f.id === 'red_herrings' && !has(s.root, f.id))
-    return plan(s.id === 'hq' ? 10 : 9, 'Keep agendas out of vulnerable servers and Archives.')
-}
-
 export function tagPlanning(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x, c = v.corp
-  if (x.easy) return
-  if (v.run) return protectFastAdvance(x, a, f)
-  if (v.active !== 'corp') return
+  if (x.easy || v.run || v.active !== 'corp') return
   if (a.discardCount && (f?.id === 'boom' || f?.id === '24_7_news_cycle') &&
       has(c.hand, 'boom') && has(c.scored, 'breaking_news') && c.hand.filter(t => t.id === f.id).length === 1)
     return plan(5, 'Keep enough damage for the next turn with two tags.')
@@ -226,17 +171,15 @@ export function tagPlanning(x: Context, a: Action, f?: Face): Plan | undefined {
     menu = prepare(x)
     menus.set(x, menu)
   }
-  const line = menu.get(a) ?? protectFastAdvance(x, a, f)
+  const line = menu.get(a)
   if (line) return line
-  if (v.decklist?.psychographics && v.decklist?.[astro]) {
-    if (a.kind === 'play' && f?.id === san && !x.server(a.server)?.ice.length) return skip
-    if (a.kind === 'play' && f?.id === 'ghost_branch' && !has(c.hand, 'trick_of_light') &&
-        !has(c.hand, 'mushin_no_shin') && !x.m.corpStyle?.swarm) return skip
-    // The opening HQ needs cover and the large agendas need income.
-    // Scoring one point on turn one leaves both centrals open and no
-    // click to exploit the temporary tags.
-    if (a.kind === 'play' && f?.id === 'breaking_news' && v.turn === 1 &&
-        c.hand.some(t => spec(t).type === 'ice') && !v.servers.some(s => s.ice.length)) return skip
+  if (a.kind === 'play') {
+    // Preserve a costly scoring tool when a bare remote would only
+    // give the Runner a trash. A known follow-up above takes priority.
+    if (f?.id === san && !x.server(a.server)?.ice.length && !x.m.corpStyle?.swarm &&
+        !c.hand.some(t => isAgenda(t) && left(t) <= 3)) return skip
+    if (f?.id === 'ghost_branch' && !has(c.hand, 'trick_of_light') &&
+        !has(c.hand, 'mushin_no_shin') && !x.m.corpStyle?.swarm && !x.server(a.server)?.ice.length) return skip
   }
   // Spending a large lead in tags needs both halves of the combo.
   // Dig only with room, enough cash and a confirmed remaining target.

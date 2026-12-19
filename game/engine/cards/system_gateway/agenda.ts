@@ -32,11 +32,11 @@ export const agendaCards: Record<string, Definition> = {
       return yield* longevitySerumRule.resolve({ g, p }, serumTrash({ g, p }))
     },
   },
-  tomorrows_headline: both(tag),
+  tomorrows_headline: { ...both(tag), ai: { giveTags: { base: 1 } } },
   above_the_law: { score: trashRunner('above_the_law', ['resource'], true) },
   offworld_office: scoreCredits(7, gain),
   orbital_superiority: {
-    ai: { tagDamage: { max: orbitalDamage, onScore: true } },
+    ai: { tagDamage: { max: orbitalDamage, onScore: true, type: 'meat' }, giveTags: { base: 1, ifUntagged: true } },
     score: function* (g, p) {
       if (isTagged(g)) yield* g.damage(orbitalDamage, 'meat', p)
       else yield* g.tag(1)

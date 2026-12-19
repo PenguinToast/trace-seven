@@ -1,3 +1,4 @@
+import { opClicks } from '../shared/gateway.ts'
 import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { isTagged } from '../../requirements.ts'
 import { pointValue } from '../../playerStats.ts'
@@ -69,11 +70,7 @@ const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 
 }))
 
 export const operationCards: Record<string, Definition> = {
-  nanomanagement: {
-    play: function* (g, p) {
-      g.changeClicks('corp', 2, p)
-    },
-  },
+  nanomanagement: opClicks(2),
   top_down_solutions: {
     play: function* (g) {
       return yield* topDownSolutionsRule.resolve({ action: 'draw', g }, g.draw(C, 2))

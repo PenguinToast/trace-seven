@@ -127,5 +127,5 @@ export const honorCorp: Record<string, Definition> = {
   },
   plan_b: { advanceable: true, access: (g, p) => plan({ g, p }) },
   diversified_portfolio: { play: (g, p) => g.gainFrom(p, g.servers.filter(s => remote(s) && s.root.length).length) },
-  fast_track: { play: (g, p) => track({ g, p }) },
+  fast_track: { ai: { searchToHand: { type: 'agenda' } }, play: (g, p) => track({ g, p }) },
 }

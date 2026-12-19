@@ -17,7 +17,7 @@ import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { defineInstall, R, C } from '../shared/events.ts'
 import { exposeChoice } from '../shared/expose.ts'
-import { central, click, gain, ice, ownerTurn, source, tag } from '../shared/gateway.ts'
+import { central, click, gain, ice, opMoney, ownerTurn, source, tag } from '../shared/gateway.ts'
 import { paid, pay, place, turn } from '../shared/rig.ts'
 import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -289,5 +289,5 @@ export const spinRunner: Record<string, Definition> = {
     abilities: paid({ ...gainCredits(2), cost: trash }, (g, p) => fall.resolve({ g, p }, g.trashAsCost(p))) },
   power_nap: { play: function* (g, p) { g.gain(R, 2 + g.runner.discard.filter(q => g.subtype(q, 'double')).length, p) } },
   paintbrush: { abilities: click(msg('Choose ice'), undefined, (g, p) => paint({ g, p })) },
-  lucky_find: { play: gain(9) },
+  lucky_find: opMoney(9),
 }

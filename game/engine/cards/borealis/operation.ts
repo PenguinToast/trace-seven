@@ -67,13 +67,14 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   distributed_tracing: {
+    ai: { giveTags: { base: 1 } },
     playRestriction: needLastSteal,
     play: function* (g) {
       yield* g.tag(1)
     },
   },
   hypoxia: {
-    ai: { tagDamage: { max: hypoxiaDamage } },
+    ai: { tagDamage: { max: hypoxiaDamage, type: 'core' } },
     playRestriction: needTag,
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < hypoxiaDamage },
     play: function* (g, p) {
@@ -92,14 +93,14 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   shipment_from_vladisibirsk: {
-    ai: { tagTarget: 'advanceAgenda' },
+    ai: { tagTarget: 'advanceAgenda', placeCounters: { amount: 4 } },
     playRestriction: g => tagCount(g) >= 2 ? undefined : msg('Play only if the Runner has at least 2 tags.'),
     play: function* (g, p) {
       return yield* shipAdvancements({ g, p, remaining: 4 })
     },
   },
   end_of_the_line: {
-    ai: { tagDamage: { max: endOfLineDamage, spendsTag: true } },
+    ai: { tagDamage: { max: endOfLineDamage, spendsTag: true, type: 'meat' } },
     payExtraRestriction: needRemovableTag,
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < endOfLineDamage },
     payExtra: function* (g, p) {

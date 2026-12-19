@@ -7,13 +7,28 @@ const starts = new Set(assetTriggers.turnStart)
 const ends = new Set(assetTriggers.turnEnd)
 const beforeTurn = ({ v }: Context) => v.active === 'corp' && v.phase === 'start-window'
 
+// Guaranteed net income on a legal one-click offer. Extra draws or a
+// terminal change which plays remain, so leave those to the sequence search.
+export function cashGain(x: Context, a: Action, f = x.face(a.card)): number {
+  if (a.kind === 'credit') return 1
+  if (!f || a.secondary || a.earlyAnswer || (a.clickCost ?? 1) !== 1) return 0
+  const hint = cardHints[f.id!]
+  const mine = hint?.economyAction
+  if (a.kind === 'ability' && mine?.clicks === 1)
+    return mine.fromCounters ? Math.min(mine.credits, counters(f, 'credit')) : mine.credits
+  if (a.kind !== 'play' || a.server || spec(f).type !== 'operation' ||
+      spec(f).subtypes.includes('terminal') || hint?.refill?.draw || hint?.refill?.loseClick) return 0
+  const paid = a.creditCost ?? spec(f).cost ?? 0
+  const gross = hint?.incomeFromGrip ? x.v.runner.hand.length : hint?.refill?.credits ?? 0
+  return Math.max(0, gross - paid)
+}
+
 // Funding shared by the single-agenda and multi-agenda forecasts.
 // Count a transaction once and remove it from the hand being sampled.
 export function bankAction(x: Context, a: Action, f?: Face): Context | undefined {
   const c = x.v.corp
-  const spend = a.kind === 'play' && f?.id === 'hedge_fund' ? f : undefined
-  const cash = spend ? 4 : a.kind === 'credit' ? 1 :
-    a.kind === 'ability' && f?.id === 'regolith_mining_license' ? Math.min(3, counters(f, 'credit')) : 0
+  const spend = a.kind === 'play' ? f ?? x.face(a.card) : undefined
+  const cash = cashGain(x, a, f)
   if (!cash) return
   const corp = { ...c, credits: c.credits + cash, clicks: c.clicks - 1,
     hand: spend ? c.hand.filter(t => t !== spend) : c.hand, discard: spend ? [...c.discard, spend] : c.discard }

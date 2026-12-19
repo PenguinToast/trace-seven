@@ -99,7 +99,7 @@ const awakenIce = ask({ card: 'awakening_center', choose: 'rez-hosted' },
 const awakened = (g: Game, p: Piece) => g.installed(C).find(t => p.marks['awakened:' + t.uid])
 
 export const creationCorp: Record<string, Definition> = {
-  cerebral_imaging_infinite_frontiers: { mod: { handSize: g => g.corp.credits - 5 } },
+  cerebral_imaging_infinite_frontiers: { ai: { handSizeFromCredits: true }, mod: { handSize: g => g.corp.credits - 5 } },
   custom_biotics_engineered_for_success: {}, // Deck construction only.
   next_design_guarding_the_net: { on: { setup: (g, p) => chooseIce({ g, p, remaining: 3 }) } },
   director_haas: { mod: { clicks: () => 1 }, trash: function* (g, p) {

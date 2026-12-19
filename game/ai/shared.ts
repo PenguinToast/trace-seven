@@ -15,7 +15,12 @@ export type Plan = {
   // An operation can commit cards other than the one named by the action.
   install?: { agenda: Face; cover?: Face; reclaim?: { cost: number; tool: string } }
 }
-export type Pick = Plan & { action: Action }
+export type Pick = Plan & {
+  action: Action
+  sequence?: string[]
+  tutor?: string
+  dig?: { probability: number; outs: string[]; draws: number }
+}
 // Analysis uses the canonical description. The hint panel can translate
 // parameterized reasons in the current language, even after a locale switch.
 export function plan(score: number, reason: string | Message): Plan {

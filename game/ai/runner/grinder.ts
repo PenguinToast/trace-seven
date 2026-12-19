@@ -59,6 +59,8 @@ function pressure(x: Context) {
   return p
 }
 
+export const availableDraws = (x: Context) => pressure(x).drawLimit
+
 // Reserve the last copy for the next shuffle. Recursion from the heap
 // and playing from grip have different click prices, but the same payoff.
 export function resetPriority(x: Context) {

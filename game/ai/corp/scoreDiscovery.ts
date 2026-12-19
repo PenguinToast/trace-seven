@@ -1,0 +1,83 @@
+import { cardHints } from '../../registry.ts'
+import type { Face } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { budget, resources } from '../resources.ts'
+import { search, type Budget, type Move } from '../search.ts'
+import { counters, isAgenda, left, plan, spec, type Pick } from '../shared.ts'
+import { scoringPoints } from './scoring.ts'
+import { type Progress, scoreSteps } from './scoreSteps.ts'
+
+type State = Budget & Progress
+
+// Construct a problem per agenda. There is no list of compatible pairs:
+// a click can pay for an operation, a counter can replace a click, and
+// effects that prohibit basic advancement still allow placing counters.
+function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], probe: boolean) {
+  const { actions, corp: c } = x.v
+  const installing = c.hand.includes(target), need = left(target)
+  if (need < 1) return
+  const points = scoringPoints(x, target), win = c.points + points >= c.goal
+  if (!win && best.score >= 27) return
+  const steps = scoreSteps<State>(x, target)
+  if (!steps) return
+  const { progress, moves } = steps
+  const start: State = { ...budget(x), ...progress }
+
+  // Compare an exposed install with banking in HQ for a fast score.
+  // Never predict a tag surviving, an unseen draw, or a conditional play
+  // after the Runner's reply. Only income can precede the turn boundary.
+  const expose = best.action.kind === 'play' && best.action.card === target.uid && best.score < 15
+  const bank = best.score < 3 && (best.action.kind === 'draw' || best.action.kind === 'credit')
+  const credit = actions.find(a => a.kind === 'credit')
+  const wait = installing && c.deck > 0 && (expose || bank || probe) && c.hand.length <= c.handSize &&
+    !cardHints[target.id!]?.advancement
+  if (wait) moves.push({ label: 'next turn', action: credit, step(s) {
+    if (s.next || s.installed || s.clicks && !credit || s.spent || s.drawn >= c.deck || s.grip > c.handSize ||
+        !probe && s.credits + s.clicks <= start.credits) return
+    return { ...s, next: true, credits: s.credits + s.clicks, locked: false, clicks: 3, grip: s.grip + 1, drawn: s.drawn + 1 }
+  } })
+  for (const move of income) {
+    const hint = cardHints[move.label]
+    if (!wait || !(hint?.conditionalPlay || hint?.incomeFromGrip)) moves.push(move)
+    else moves.push({ ...move, step: s => s.next ? undefined : move.step(s) })
+  }
+  const creditLimit = !c.identity.suppressed && cardHints[c.identity.id!]?.handSizeFromCredits
+  const line = search(start, moves, s => {
+    if (!s.installed || s.need > 0) return
+    if (!win && creditLimit && c.deck > 2 && s.credits + c.handSize - c.credits < Math.max(4, s.grip)) return
+    const cost = c.credits - s.credits + (start.grip + s.drawn - s.grip) + 2 * s.spent - 2 * s.clicks
+    return (s.next ? 14 : win ? 59 : 27 + points) - Math.max(-16, Math.min(24, cost)) / 32
+  }, probe ? 64 : undefined)
+  if (!line || !probe && !line.path.some(label => {
+    const hint = cardHints[label]
+    return hint?.placeCounters || hint?.agendaAction || hint?.gainClicks
+  })) return
+  return line
+}
+
+export function scoreDiscovery(x: Context, best: Pick, probe = false): Pick {
+  const c = x.v.corp
+  if (!c.clicks && !probe || best.action.kind === 'score' || best.score >= 45 || x.m.cannotScore) return best
+  const accelerates = (f: Face) => cardHints[f.id!]?.placeCounters || cardHints[f.id!]?.gainClicks
+  if (!probe && !c.hand.some(accelerates) &&
+      !c.scored.some(f => cardHints[f.id!]?.agendaAction && counters(f, 'agenda'))) return best
+  const installed = x.roots.filter(isAgenda)
+  // Until target selection is unambiguous, leave multi-agenda board
+  // decisions to the policy that also ranks the ensuing placement prompts.
+  if (installed.length > 1) return best
+  const targets = installed.length ? installed : c.hand.filter(isAgenda)
+  if (!targets.length) return best
+  const income = resources<State>(x)
+  let pick = best
+  const tried = new Set<string>()
+  for (const f of targets) {
+    if (tried.has(f.id!) || !spec(f).points) continue
+    tried.add(f.id!)
+    const line = scoreLine(x, f, best, income, probe)
+    if (!line || line.value <= pick.score) continue
+    pick = { action: line.action, sequence: [...line.path, 'score ' + f.id],
+      ...plan(line.value, line.state.next ? 'Keep the agenda in HQ for a score with a fresh set of clicks.'
+        : 'Finish scoring before the Runner gets a turn.') }
+  }
+  return pick.action === best.action ? best : pick
+}

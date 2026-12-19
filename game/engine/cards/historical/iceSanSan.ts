@@ -139,6 +139,7 @@ export const iceSanSan: Record<string, Definition> = {
   lockdown: { subs: [function*(g) { g.flags.noRunnerDraw = 1 }] },
   quicksand: { encounter: function*(g, p) { addCounters(g, p, 'power') }, strength: (_g, p) => p.counters.power || 0, subs: [end] },
   enforcer_1_0: {
+    ai: { forfeitToRez: true },
     iceBreakCost: -1,
     rezRestriction: (g, _p, d) => d === Infinity || g.corp.scored.some(t => !t.marks.noForfeit) ? undefined : msg('Forfeit an agenda'),
     additionalRezCost: (g, p) => forfeit({ g, p }),

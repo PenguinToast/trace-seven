@@ -543,6 +543,7 @@ export const redCorp: Record<string, Definition> = {
     traces: { play: { consequenceMessage: msg('Trash'), success: (g, p) => tracker({ g, p }) } },
   },
   shipment_from_tennin: {
+    ai: { placeCounters: { amount: 2 } },
     playRestriction: g =>
       g.turn < 2
         ? msg('Prevented this turn.')

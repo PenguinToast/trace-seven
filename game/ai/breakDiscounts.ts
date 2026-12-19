@@ -1,13 +1,18 @@
 import type { BreakDiscount } from '../engine/api.ts'
-import { cardHints } from '../registry.ts'
+import { cardHints, icePreview } from '../registry.ts'
 import type { Face } from '../types.ts'
 import type { Context } from './context.ts'
-import { counters, fracterOnly, strength, visitRig } from './shared.ts'
+import { counters, fracterOnly, iceBlank, strength, visitRig } from './shared.ts'
 import { limitedUses } from './specialBreakers.ts'
 
 type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; strength: number }
 export type BreakPool = { tools: Tool[]; limits?: Spend; grip: number; usedHost?: boolean; usedCrew?: string[] }
 export type Spend = Record<string, number>
+
+// A known host must be rezzed for the encounter. The counters on a
+// blanked program remain visible even though it cannot spend them.
+export const suppressesHosted = (ice: Face) =>
+  !!icePreview[ice.id ?? ice.seenId ?? '']?.suppressHosted && !iceBlank(ice)
 
 // On the Corp's turn a spent counter can return before the next
 // attack. Add it once per inventory, never again between two runs.
@@ -24,6 +29,7 @@ export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool 
   function add(f: Face, host?: Face) {
     const rule = cardHints[f.id!]?.discount
     if (!rule || f.facedown || f.suppressed || (rule.gripPump && !x.hard)) return
+    if (host && suppressesHosted(host)) return
     const target = rule.target === 'marked'
       ? x.v.choices?.find(c => c.source === f.uid)?.card ?? x.m.marks?.[f.uid]
       : host?.uid

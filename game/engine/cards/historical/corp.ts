@@ -27,7 +27,7 @@ import { advanceRoot, encounterRez, endRunWindow, threatened } from '../shared/c
 import { advanceable, amounts, C, defineRDOrder, ice, link, needLastSteal, needLastSuccess, needTag, R, resolveTrace } from '../shared/events.ts'
 import { advance, agendaTarget, all, count, forfeit, free, iceAt, paid } from '../shared/extras.ts'
 import { advancesToScore } from '../shared/amountSuggestions.ts'
-import { campaignText, gain, ice as defenses, load, opMoney, take, takeByClick } from '../shared/gateway.ts'
+import { campaignText, gain, ice as defenses, load, opClicks, opMoney, take, takeByClick } from '../shared/gateway.ts'
 import { end, tag, swapIce } from '../shared/ice.ts'
 import { pickGroup, selectCards, shuffleIntoRD } from '../shared/selection.ts'
 
@@ -179,7 +179,7 @@ const core: Record<string, Definition> = {
     ambush: (g, p) => secretary({ g, p }),
   },
   archived_memories: { play: toHQ('archived_memories', 'discard') },
-  biotic_labor: { play: function* (g, p) { g.changeClicks(C, 2, p) } },
+  biotic_labor: opClicks(2),
   shipment_from_mirrormorph: { play: (g, p) => installNext({ g, p, remaining: 3 }) },
   corporate_troubleshooter: {
     ...encounterRez('root', () => true),
@@ -188,7 +188,7 @@ const core: Record<string, Definition> = {
       (g, p) => boostPick({ g, p }), (g, p) => iceAt(g, p.server).some(rezzed) ? undefined : msg('No eligible ice')),
   },
   experiential_data: { ...encounterRez('root', () => true), mod: { strength: (_g, p, t) => +protects(p, t) } },
-  jinteki_personal_evolution: { on: { score: damage(1), steal: damage(1) } },
+  jinteki_personal_evolution: { ai: { scoreDamage: { base: 1 } }, on: { score: damage(1), steal: damage(1) } },
   nisei_mk_ii: {
     score: count(1), smartStop: endRunWindow,
     abilities: paid({ effect: msg('End the run') }, msg('End the run'), (g, p) => end(g, p), needRun),
@@ -217,6 +217,7 @@ const core: Record<string, Definition> = {
     } },
   },
   neural_emp: {
+    ai: { directDamage: { base: 1, type: 'net' } },
     remembersRuns: true, playRestriction: g => g.flags.lastRuns ? undefined : msg('The Runner must have run last turn.'),
     play: damage(1),
   },
@@ -231,10 +232,12 @@ const core: Record<string, Definition> = {
   },
   nbn_making_news: { recurring: 2, creditFor: (_g, _p, purpose) => purpose === 'trace' },
   astroscript_pilot_program: {
+    ai: { agendaAction: { advance: 1 } },
     score: count(1), smartStop: advanceRoot, abilities: paid({ effect: msg('Place 1 advancement counter') }, msg('Advance'),
       (g, p) => advance(1, true)(g, p), agendaTarget(g => all(g).some(advanceable), msg('No eligible cards'))),
   },
   breaking_news: {
+    ai: { giveTags: { base: 2 } },
     score: function* (g, p) { p.marks.scoredTurn = g.serial; return yield* g.tag(2, false, p) },
     when: { turnEnd: (g, p) => p.marks.scoredTurn === g.serial },
     on: { turnEnd: (g, p) => g.removeTags(2, p) },
@@ -242,6 +245,7 @@ const core: Record<string, Definition> = {
   anonymous_tip: { ai: { refill: { draw: 3 } }, play: g => g.draw(C, 3) },
   closed_accounts: { playRestriction: needTag, play: function* (g, p) { g.gain(R, -g.runner.credits, p) } },
   psychographics: {
+    ai: { placeCounters: { amount: 'payUpToTags' } },
     variableCost: (g, p, mod) => {
       const max = Math.min(tagCount(g), g.money(C, 'play', p) - mod)
       return { max, suggested: advancesToScore(g, max), prompt: msg('Pay for how many advancements?') }
@@ -249,6 +253,7 @@ const core: Record<string, Definition> = {
     play: (g, p) => advance(p.marks.x, true)(g, p),
   },
   sea_source: {
+    ai: { giveTags: { base: 1, trace: 3 } },
     playRestriction: needLastSuccess, traces: { play: { consequenceMessage: msg('Give {0} tag', 1), success: tag() } },
     play: resolveTrace({ print: 'sea_source' }, 3),
   },
@@ -260,7 +265,7 @@ const core: Record<string, Definition> = {
     smartRez: threatened, persistent: { mod: ['stealCost'] },
     mod: { stealCost: (_g, p, t) => t && accessOrigin(t) === p.server ? 5 : 0 },
   },
-  sansan_city_grid: { mod: { advancement: (_g, p, t) => t?.server === p.server ? -1 : 0 } },
+  sansan_city_grid: { ai: { localScoreDiscount: 1 }, mod: { advancement: (_g, p, t) => t?.server === p.server ? -1 : 0 } },
   weyland_consortium_building_a_better_world: {
     when: { played: (g, _p, t) => t?.card.type === 'operation' && g.subtype(t, 'transaction') }, on: { played: gain(1) },
   },
@@ -271,18 +276,20 @@ const core: Record<string, Definition> = {
       (g, p) => subcontractPick({ g, p }), g => defenses(g).some(rezzed) ? undefined : msg('No eligible ice')),
   },
   aggressive_negotiation: {
+    ai: { searchToHand: {} },
     playRestriction: g => g.flags.score ? undefined : msg('Score an agenda this turn first.'),
     play: toHQ('aggressive_negotiation', 'deck'),
   },
   beanstalk_royalties: opMoney(3),
-  scorched_earth: { playRestriction: needTag, ai: { tagDamage: { max: 4 } }, play: damage(4, 'meat') },
-  shipment_from_kaguya: { play: (g, p) => kaguya({ g, p }) },
+  scorched_earth: { playRestriction: needTag, ai: { tagDamage: { max: 4, type: 'meat' } }, play: damage(4, 'meat') },
+  shipment_from_kaguya: { ai: { placeCounters: { amount: 1 } }, play: (g, p) => kaguya({ g, p }) },
   research_station: { location: s => s === 'hq', mod: { handSize: () => 2 } },
   priority_requisition: { score: (g, p) => pickFreeRez({ g, p }) },
   private_security_force: {
+    ai: { directDamage: { base: 1, type: 'meat', requiresTag: true, repeatable: true } },
     abilities: ability({ effect: msg('Do 1 meat damage') }, msg('Do 1 meat damage'), 1, damage(1, 'meat'), needTag),
   },
-  melange_mining_corp: { abilities: ability({ effect: msg('Gain {0}₡', 7), creditGain: true }, msg('Gain {0}₡', 7), 3, gain(7)) },
+  melange_mining_corp: { ai: { economyAction: { clicks: 3, credits: 7 } }, abilities: ability({ effect: msg('Gain {0}₡', 7), creditGain: true }, msg('Gain {0}₡', 7), 3, gain(7)) },
   pad_campaign: { ...atStart(gain(1)), ai: { deferredIncome: true } },
 }
 
@@ -404,10 +411,11 @@ const genesis: Record<string, Definition> = {
     abilities: ability({ effect: msg('Trace {0}', 2), detail: traceTag.consequenceMessage }, msg('Trace {0}', 2), 1,
       resolveTrace({ print: 'restructured_datapool' }, 2)),
   },
-  project_atlas: { score: overadvance(1), abilities: paid({ effect: msg('Search for a card to reveal') }, msg('Search R&D?'),
+  project_atlas: { ai: { searchToHand: { ability: { clicks: 0, credits: 0 } } }, score: overadvance(1), abilities: paid({ effect: msg('Search for a card to reveal') }, msg('Search R&D?'),
     (g, p) => atlas({ g, p }), agendaTarget(g => g.corp.deck.length > 0, msg('No eligible cards'))) },
   encryption_protocol: { mod: { trashCost: (_g, _p, t) => +(t?.zone === 'installed') } },
   jinteki_replicating_perfection: {
+    ai: { requiresCentralRun: true },
     runRestriction: (g, _p, server) => ['hq', 'rd', 'archives'].some(id => id === server || g.flags['ran:' + id])
       ? undefined : msg('The first run each turn cannot be made against a remote server.'),
   },
@@ -416,7 +424,7 @@ const genesis: Record<string, Definition> = {
     stealFee: () => 2, ai: { stealCost: { credits: 2 }, accessDamage: { cost: 0, base: 2 } },
   },
   trick_of_light: { play: (g, p) => moveTo({ g, p }) },
-  big_brother: { playRestriction: needTag, play: tag(2) },
+  big_brother: { ai: { giveTags: { base: 2, requiresTag: true } }, playRestriction: needTag, play: tag(2) },
   chilo_city_grid: {
     ...encounterRez('root', () => true, threatened),
     when: { successfulTrace: onServer }, on: { successfulTrace: tag() },
@@ -452,7 +460,7 @@ const genesis: Record<string, Definition> = {
   sunset: { play: (g, p) => sunset({ g, p }) },
   marked_accounts: { ...atStart(take(1)), abilities: ability({ effect: msg('Place {0}₡', 3) }, msg('Place {0}₡', 3), 1, load(3, 'click')) },
   commercialization: { play: (g, p) => commercialization({ g, p }) },
-  private_contracts: { rez: load(14, 'rez'), abilities: takeByClick(2) },
+  private_contracts: { ai: { economyAction: { clicks: 1, credits: 2, fromCounters: true } }, rez: load(14, 'rez'), abilities: takeByClick(2) },
   green_level_clearance: {
     play: (g, p) => clearance.resolve({ g, p }, g.gainFrom(p, 3)), ai: { refill: { credits: 3, draw: 1 } },
   },
@@ -476,6 +484,7 @@ const genesis: Record<string, Definition> = {
   }),
   ruhr_valley: { runClicks: (_g, p, server) => +(server === p.server), smartRez: ({ window }) => window === 'end-window' },
   ronin: {
+    ai: { directDamage: { base: 3, type: 'net' } },
     advanceable: true, abilities: ability({ effect: msg('Deal {0} net damage', 3), cost: msg('Trash this card') }, msg('Net damage'),
       1, (g, p) => ronin.resolve({ g, p }, g.trash(p)), (_g, p) => needCounter(p, 'advancement', 4)),
   },

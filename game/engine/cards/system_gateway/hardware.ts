@@ -43,6 +43,7 @@ export const hardwareCards: Record<string, Definition> = {
     mod: { access: (g) => (g.run?.flags['breaching:hq'] && g.flags['breach:hq'] === 1 ? 1 : 0) },
   },
   pennyshaver: {
+    ai: { economyAction: { clicks: 1, credits: 1, takeAll: true } },
     mod: { mu },
     on: { success: load(1) },
     abilities: click(msg('Load 1 and take all credits'), msg('Cash out'), function* (g, p) {

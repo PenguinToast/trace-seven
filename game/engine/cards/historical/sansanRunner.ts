@@ -500,6 +500,7 @@ export const sansanRunner: Record<string, Definition> = {
     on: { turnEnd: (g, p) => g.trashMany(g.hosted(p), R) },
   },
   tyson_observatory: {
+    ai: { searchToHand: { type: 'hardware', ability: { clicks: 2, credits: 0 } } },
     abilities: twice(msg('Search your stack for a {0}', msg('Hardware')), (g, p) => tyson({ g, p })),
   },
   beach_party: {

@@ -67,6 +67,7 @@ export const agendas: Record<string, Definition> = {
   ...sansanAgendas, ...mumbadAgendas, ...redSandAgendas, ...kitaraAgendas,
   director_haas_pet_project: { score: (g, p) => project({ g, p, server: 'new', left: 3 }) },
   efficiency_committee: {
+    ai: { agendaAction: { clicks: 2, locksAdvance: true } },
     score: count(3),
     abilities: paid({ effect: msg('Gain [click][click].'), detail: msg('Cannot advance this turn.') },
       msg('Gain [click][click].'), function* (g, p) {

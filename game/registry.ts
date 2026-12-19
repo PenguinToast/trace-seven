@@ -51,15 +51,25 @@ export const { rezBluffs, discardEvents } = installRules()
 export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
-type PublicHints = CardHints & Pick<Definition, 'firstRunEventRefund'> & { skipsCentralAccess?: boolean }
+type PublicHints = CardHints & Pick<Definition, 'firstRunEventRefund' | 'extraPlayClicks'> & {
+  skipsCentralAccess?: boolean
+  conditionalPlay?: boolean
+  beforeTag?: boolean
+  beforeDamage?: boolean
+}
 export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntries(
   Object.entries(registry).flatMap(([id, d]) => {
     const route = d.breachPreview
     const skipsCentralAccess = route && !route.breach && route.single !== 'rd'
     const historical = historicalHints[id]
-    if (!historical && !d.ai && !skipsCentralAccess && !d.firstRunEventRefund) return []
+    const beforeTag = cards[id]?.side === 'runner' && !!d.on?.beforeTag
+    const beforeDamage = cards[id]?.side === 'runner' && !!d.on?.beforeDamage
+    if (!historical && !d.ai && !skipsCentralAccess && !d.firstRunEventRefund && !beforeTag && !beforeDamage) return []
     return [[id, {
       ...historical, ...d.ai,
+      ...(beforeTag && { beforeTag }), ...(beforeDamage && { beforeDamage }),
+      ...((d.playRestriction || d.payExtraRestriction) && { conditionalPlay: true }),
+      ...(d.extraPlayClicks && { extraPlayClicks: d.extraPlayClicks }),
       ...(skipsCentralAccess && { skipsCentralAccess }),
       ...(d.firstRunEventRefund && { firstRunEventRefund: d.firstRunEventRefund }),
     }]]
@@ -90,6 +100,15 @@ export const lockdowns: Record<string, Definition['lockdown']> = Object.fromEntr
 // Public triggers help both bots and browser hints recognize asset engines.
 const assetsOn = (event: 'turnStart' | 'turnEnd' | 'rez') =>
   Object.keys(registry).filter(id => cards[id].type === 'asset' && registry[id].on?.[event])
-export const assetTriggers = { turnStart: assetsOn('turnStart'), turnEnd: assetsOn('turnEnd'), rez: assetsOn('rez') }
+export const assetTriggers = {
+  turnStart: assetsOn('turnStart'), turnEnd: assetsOn('turnEnd'), rez: assetsOn('rez'),
+  // Engines that need another action before they pay off. Keep immediate
+  // effects and automatic turn income on their own timing paths.
+  action: Object.keys(registry).filter(id => {
+    const { rez, on, mod } = registry[id]
+    return cards[id].type === 'asset' && !rez && !on?.rez && !on?.turnStart && !on?.turnEnd &&
+      (on?.install || on?.score || on?.cardDrawn || on?.draw || mod?.jeeves)
+  }),
+}
 export const advanceable = new Set(Object.keys(registry).filter(id => registry[id].advanceable))
 export const supported = new Set(Object.keys(registry))

@@ -194,7 +194,7 @@ export function prepareRemote(x: Context, best: Pick) {
       ((v.mission || v.heist) && missionRun(x, s)),
   )
   if (x.skirmish) {
-    const perfection = v.corp.identity.id === 'jinteki_replicating_perfection' && !v.corp.identity.suppressed
+    const perfection = !!cardHints[v.corp.identity.id!]?.requiresCentralRun && !v.corp.identity.suppressed
     const blocked = targets.filter(s => remote(s) &&
       (perfection || s.root.some(t => t.id === 'off_the_grid' && t.rezzed && !t.suppressed)) &&
       !v.actions.some(a => a.kind === 'run' && a.server === s.id))

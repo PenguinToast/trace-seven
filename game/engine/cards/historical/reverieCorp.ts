@@ -448,6 +448,7 @@ export const reverieCorp: Record<string, Definition> = {
     },
   },
   game_changer: {
+    ai: { gainClicks: 'stolenAgendas' },
     removeAfterPlay: true,
     play: function* (g, p) {
       g.changeClicks(C, g.runner.scored.length, p)

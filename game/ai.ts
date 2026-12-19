@@ -8,6 +8,7 @@ import { observeDecision, rememberAction, type Difficulty, type Memory } from '.
 import { corpStyle } from './ai/decks.ts'
 import { evidence, record, type Judgment } from './ai/judgment.ts'
 import { rank } from './ai/policy.ts'
+import { tutorAnswer } from './ai/dig.ts'
 import { avoidOptionalLoop } from './ai/optionalVisits.ts'
 
 export type { Context } from './ai/context.ts'
@@ -32,9 +33,12 @@ export function decide(view: View, difficulty: Difficulty | number, memory: Memo
 }
 
 function select(x: Context, memory: Memory, roll?: number, review?: Judgment) {
-  const preferred = rank(x, undefined, roll, review)
+  const answer = tutorAnswer(x)
+  const preferred = answer ? record(review, 'search target', answer) : rank(x, undefined, roll, review)
   if (!preferred) throw Error('No legal decision for this seat')
   const selected = avoidOptionalLoop(x, preferred, memory)
+  if (selected.tutor && selected.action.card) memory.tutor = { source: selected.action.card, target: selected.tutor }
+  else if (memory.tutor && !x.v.funding) delete memory.tutor
   rememberAction(x, selected.action, memory)
   return record(review, 'optional loop', selected)
 }

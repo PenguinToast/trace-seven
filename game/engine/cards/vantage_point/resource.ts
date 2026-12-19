@@ -66,6 +66,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   word_on_the_street: {
+    ai: { noForfeit: true },
     scoreEffect: 'corp',
     when: {
       beforeScore: (g, p, t) => p.zone === 'installed' && t?.installed === g.serial,

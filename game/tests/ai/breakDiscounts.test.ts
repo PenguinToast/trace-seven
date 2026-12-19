@@ -76,6 +76,22 @@ test('Botulus opens Logjam for Poison Vial with no icebreaker or credits', () =>
   assert.equal(vial.counters.power, 2)
 })
 
+test('Magnet stops Botulus until Hush disables its host text', () => {
+  const { g, prize, server } = remote('magnet')
+  const bot = put(g, 'botulus')
+  bot.counters.virus = 1
+  checkDefense(g, server, 'blocked')
+  attack(g, server)
+  assert.ok(!g.runner.scored.includes(prize))
+  assert.equal(bot.counters.virus, 1)
+
+  put(g, 'hush')
+  checkDefense(g, server, 0)
+  attack(g, server)
+  assert.ok(g.runner.scored.includes(prize))
+  assert.equal(bot.counters.virus, 0)
+})
+
 test('Pay for one Gauss break, then use Poison Vial even when all three paid breaks are affordable', () => {
   const { g, prize, server } = remote('logjam')
   const vial = put(g, 'poison_vial')

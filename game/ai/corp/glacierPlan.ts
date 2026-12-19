@@ -1,14 +1,16 @@
 import type { Context } from '../context.ts'
+import { iceFee } from '../encounters.ts'
 import { traceBoostNeeded } from '../trace.ts'
-import { cardHints } from '../../registry.ts'
+import { assetTriggers, cardHints } from '../../registry.ts'
 import { contestBank, extraRunnerClicks, publicRunCredits } from '../runEconomy.ts'
 import { counters, has, isAgenda, left, plan, remote, skip, spec, type Plan } from '../shared.ts'
 import type { Face, Action, Server } from '../../types.ts'
-import { scoringDefense } from './defense.ts'
+import { alternateAccesses } from './agendaRisk.ts'
+import { centralExposure } from './centralAccess.ts'
+import { losesStop, scoringDefense } from './defense.ts'
 import { defaultServer, findScoringLine, lethalScore } from './scoring.ts'
-import { startIncome } from './turnAssets.ts'
+import { cashGain, startIncome } from './turnAssets.ts'
 
-const rp = 'jinteki_replicating_perfection'
 const caprice = 'caprice_nisei', ash = 'ash_2x3zb9cy'
 const guard = (f: Face) => !f.suppressed && (f.id === caprice || f.id === ash)
 const nisei = (x: Context) => x.v.corp.scored.reduce((n, f) =>
@@ -17,6 +19,15 @@ const fund = 'Ice only protects your agenda if you can pay its rez cost.'
 const defend = 'Protect a remote before installing an agenda. Keep credits available to rez this ice.'
 const finish = 'Keep the remote funded and finish this agenda on your next turn.'
 const cache = new WeakMap<Context, Map<Action, Plan>>()
+
+// Postpone a draw or scoring engine when its rez would leave the
+// central ice unfunded. It can still be rezzed at the start of next turn.
+const support = new Set(assetTriggers.action)
+function reserveIce(x: Context, price: number) {
+  const { corp: c, servers } = x.v
+  return price > 0 && servers.some(s => (s.id === 'rd' || s.id === 'hq' && c.hand.some(isAgenda)) &&
+    !s.ice.some(t => t.rezzed) && losesStop(x, s, s.ice, c.credits, c.credits - price))
+}
 
 // The first central run need only begin. Don't assume that the Runner
 // pays through its ice. A scored Nisei spent after passing the remote's
@@ -33,7 +44,10 @@ function protection(x: Context, s: Server, budget: number, steal: number, perfec
   // Missing breakers can appear before a run. A second layer or a
   // funded upgrade still improves such a server.
   const blocked = wall.stop || spare < attempts * required || wall.toll * attempts + steal > bank
-  let value = blocked ? 7 : Math.min(5, wall.tax) + Math.min(2, steal / 2)
+  // A solvent Runner can afford a one-time steal fee without even
+  // breaking damage subs. It matters most at the edge of their bank.
+  const tax = wall.tax + Math.min(2, steal / 2)
+  let value = blocked ? 7 : Math.min(wall.tax + steal < bank / 2 ? 4 : 5, tax)
   let cash = budget - wall.paid
   for (const id of [caprice, ash]) {
     const f = s.root.find(t => guard(t) && t.id === id)
@@ -51,10 +65,38 @@ function protection(x: Context, s: Server, budget: number, steal: number, perfec
   return value + Math.min(2, attempts - 1)
 }
 
+// Install, advance down to three, then finish next turn. A preparatory
+// install consumes one click and the price of extending the server.
+function scoreWindow(x: Context, site: Server, f: Face, perfection: boolean, prep?: number) {
+  const { v } = x, c = v.corp
+  const needed = left(f), points = spec(f).points ?? 0
+  const spare = c.clicks - Number(prep !== undefined) - 1 - (needed - 3)
+  if (spare < 0 || !site.ice.length) return
+  const wins = c.points + points >= c.goal
+  // Don't divert the first central wall if the Runner can still farm
+  // an unguarded R&D or steal other agendas left in HQ.
+  if (prep !== undefined && !wins && (!x.server('rd')?.ice.length ||
+      !x.server('hq')?.ice.length && c.hand.some(t => t !== f && isAgenda(t)))) return
+  const replacement = site.root.find(t => spec(t).type === 'asset')
+  if (replacement && !['sundew', 'mental_health_clinic', 'jackson_howard'].includes(replacement.id!)) return
+  // Only the surviving assets can fund the next three advances.
+  const roots = replacement ? x.roots.filter(t => t !== replacement) : x.roots
+  const payout = startIncome(x, roots)
+  const budget = c.credits - (prep ?? 0) + spare - needed + Math.min(3, payout)
+  const reserve = wins || c.deck <= 5 ? 0 :
+    Math.max(0, 4 - payout - Number(has(roots, 'sundew')))
+  if (budget < reserve) return
+  const value = protection(x, site, budget, cardHints[f.id!]?.stealCost?.credits ?? 0, perfection)
+  const loses = v.runner.points + points >= v.runner.goal
+  if (value < (loses || prep !== undefined ? 7 : 5)) return
+  const priority = wins ? 6 : f.id === 'nisei_mk_ii' ? 3 : points - 1
+  return 21 + priority + Math.min(10, value) * 0.2 - Number(!!replacement)
+}
+
 function schedule(x: Context, perfection: boolean) {
   const { v } = x, c = v.corp
   const menu = new Map<Action, Plan>()
-  const agendas = c.hand.filter(t => isAgenda(t) && left(t) >= 4 && left(t) <= 5)
+  const agendas = c.hand.filter(t => isAgenda(t) && left(t) >= (perfection ? 3 : 4) && left(t) <= 5)
   const installed = x.roots.find(isAgenda)
   const rooms = v.servers.filter(s => remote(s) && s.ice.length)
   const income = startIncome(x)
@@ -65,12 +107,23 @@ function schedule(x: Context, perfection: boolean) {
     if (a.secondary) continue
     const f = x.face(a.card), site = x.server(a.server) ?? defaultServer
     if (perfection && a.kind === 'play' && f && spec(f).type === 'ice' && !site.ice.length &&
-        (site.id === 'rd' || site.id === 'hq' && c.hand.some(isAgenda))) {
+        (site.id === 'rd' || c.hand.some(isAgenda) && (site.id === 'hq' ||
+          site.id === 'archives' && alternateAccesses(v, site, c.points, 'hq')))) {
       const wall = scoringDefense(x, { ...site, ice: [f] }, c.credits + c.clicks - 1)
       if (wall.tax >= 1 || wall.stop) {
+        // RP encourages central runs. Several breaches can sample a
+        // thin HQ while an unchanged R&D keeps showing the same card.
+        // Sneakdoor spends its run on Archives to reach that same HQ.
+        const pile = site.id === 'rd' ? 'rd' : 'hq'
+        const exposed = centralExposure(x, pile, f)
+        // The next mandatory draw refreshes the top of R&D.
+        const draw = pile === 'rd' && exposed.distinct ? exposed.hit / exposed.distinct : 0
+        const pressure = x.opponent?.list ? exposed.hit + exposed.win + draw :
+          Number(pile === 'hq' && c.hand.filter(isAgenda).length > 1)
         const weight = Number(wall.stop) + Math.min(5, wall.tax) * 0.3 - wall.paid * 0.25
-        menu.set(a, plan(18 + weight + Number(site.id === 'rd'),
-          site.id === 'rd' ? 'Force the Runner to deal with ice before seeing your next draw.' :
+        menu.set(a, plan(18 + weight + pressure,
+          site.id === 'archives' ? 'Guard Archives to cut off a route past the ice on HQ and R&D.' :
+          pile === 'rd' ? 'Force the Runner to deal with ice before seeing your next draw.' :
             'Protect agendas in HQ from repeated random accesses.'))
       }
       continue
@@ -86,39 +139,20 @@ function schedule(x: Context, perfection: boolean) {
     const { type } = spec(f)
     if (type === 'agenda' && agendas.includes(f) && remote(site) &&
         (perfection || site.root.some(guard) || nisei(x))) {
-      const needed = left(f)
-      const replacement = site.root.find(t => spec(t).type === 'asset')
-      if (replacement && !['sundew', 'mental_health_clinic', 'jackson_howard'].includes(replacement.id!)) continue
-      // Install, advance down to three, then finish next turn.
-      // Unused clicks can earn money. Don't budget the income of an
-      // asset replaced by this install, or assume any particular draw.
-      const spare = c.clicks - 1 - (needed - 3)
-      const payout = replacement ? startIncome(x, x.roots.filter(t => t !== replacement)) : income
-      const budget = c.credits + spare - needed + Math.min(3, payout)
-      // Leave money for the central ice and future bids. Spending
-      // down to zero invites several free accesses after a score.
-      const points = spec(f).points ?? 0
-      const wins = c.points + points >= c.goal
-      const reserve = wins || c.deck <= 5 ? 0 :
-        Math.max(0, 4 - payout - Number(has(x.roots, 'sundew')))
-      if (spare < 0 || budget < reserve || !site.ice.length) {
-        if (waitForProtection) menu.set(a, skip)
-        continue
-      }
-      const value = protection(x, site, budget, cardHints[f.id!]?.stealCost?.credits ?? 0, perfection)
-      const loses = v.runner.points + points >= v.runner.goal
-      if (value < (loses ? 7 : 5)) {
-        if (waitForProtection) menu.set(a, skip)
-        continue
-      }
-      const priority = wins ? 6 : f.id === 'nisei_mk_ii' ? 3 : points - 1
-      menu.set(a, plan(21 + priority + Math.min(10, value) * 0.2 - Number(!!replacement), finish))
+      if (findScoringLine(x, site, f, true)) continue
+      const score = scoreWindow(x, site, f, perfection)
+      if (score !== undefined) menu.set(a, plan(score, finish))
+      else if (waitForProtection && left(f) > 3) menu.set(a, skip)
     }
     if (!perfection) continue
     if (f.id === 'mental_health_clinic' && !site.root.length)
       menu.set(a, plan(c.credits < 9 ? 16 : 7, 'An economy asset turns this remote into a source of credits.'))
-    if (f.id === 'hedge_fund' || f.id === 'celebrity_gift' && c.hand.length >= 5)
-      menu.set(a, plan(c.credits < 12 ? 17 : 7, 'Use this operation to fund ice and advancements.'))
+    if (cashGain(x, a, f) >= 3 || f.id === 'celebrity_gift' && c.hand.length >= 5) {
+      // With an install click left, bank the transaction before choosing
+      // the ice. A double can reveal up to five cards before HQ thins.
+      const first = c.credits < 9 && c.clicks > (f.id === 'celebrity_gift' ? 2 : 1)
+      menu.set(a, plan(first ? 22 : c.credits < 12 ? 17 : 7, 'Use this operation to fund ice and advancements.'))
+    }
     if (f.id === 'sundew' && !site.root.length && c.credits >= 2)
       menu.set(a, plan((c.credits < 10 ? 17 : 7) + Number(!!site.ice.length),
         'An economy asset turns this remote into a source of credits.'))
@@ -133,9 +167,34 @@ function schedule(x: Context, perfection: boolean) {
     if (budget < 0) continue
     const before = protection(x, site, budget + price, 0, true)
     const after = protection(x, next, budget, 0, true)
-    if (after > before && after >= 3) menu.set(a, plan(12 + 0.4 * Math.min(10, after), defend))
+    if (after <= before || after < 3) continue
+    let priority = 12 + 0.4 * Math.min(10, after)
+    // A funded stop this click may open a two-turn score immediately.
+    // Don't spend the click on a small improvement to an adequate room.
+    if (after >= 7 && before < 7 && c.clicks > 1) for (const t of agendas) {
+      const score = scoreWindow(x, next, t, true, price)
+      if (score !== undefined) priority = Math.max(priority, score - 2)
+    }
+    menu.set(a, plan(priority, defend))
   }
   return menu
+}
+
+// With an empty stack the Runner can sit on the same rig indefinitely.
+// Contest the remaining points if every installed defense, the advances
+// and the usual late-game reserve are funded. Count the installed agenda
+// after it leaves HQ so the plan can continue over several turns.
+function canRace(x: Context, f: Face) {
+  const { v } = x, c = v.corp
+  let bank = c.credits - 20 - left(f)
+  if (v.runner.deck !== 0 || bank < 0) return false
+  const points = [...c.hand, ...x.roots].reduce((n, t) => n + (isAgenda(t) ? spec(t).points ?? 0 : 0), c.points)
+  if (points < c.goal) return false
+  for (const s of v.servers) {
+    for (const ice of s.ice) if (!ice.rezzed) bank -= iceFee(x, ice, s)
+    for (const t of s.root) if (!t.rezzed && !isAgenda(t)) bank -= spec(t).cost ?? 0
+  }
+  return bank >= 0
 }
 
 export function glacierPlan(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -145,7 +204,8 @@ export function glacierPlan(x: Context, a: Action, f?: Face): Plan | undefined {
   const campaign = v.turn >= 30 && c.deck <= 2 &&
     (has(x.roots, 'marilyn_campaign') || has(c.hand, 'marilyn_campaign'))
   if (v.side === 'corp' && v.turn >= 30 && f && isAgenda(f) &&
-      (campaign || c.scored.some(t => t.id === 'hades_fragment' && !t.suppressed))) {
+      (campaign || c.scored.some(t => t.id === 'hades_fragment' && !t.suppressed) ||
+        (a.kind === 'play' || a.kind === 'advance') && canRace(x, f))) {
     if (v.focus?.id === 'hades_fragment' && a.kind === 'select' && c.discard.includes(f))
       return plan(12 + (spec(f).points ?? 0), 'Recover the highest-value agenda from Archives.')
     const needed = left(f)
@@ -170,9 +230,25 @@ export function glacierPlan(x: Context, a: Action, f?: Face): Plan | undefined {
     }
   }
   if (x.easy || v.side !== 'corp') return
-  const perfection = c.identity.id === rp && !c.identity.suppressed
+  const perfection = !!cardHints[c.identity.id!]?.requiresCentralRun && !c.identity.suppressed
   if (!perfection && !x.roots.some(guard) && !nisei(x)) return
+  if (perfection && a.kind === 'rez' && f && support.has(f.id!) &&
+      reserveIce(x, a.creditCost ?? spec(f).cost ?? 0)) return skip
   if (v.run) {
+    // Caprice must rez before passing the last ice. If that ice can
+    // end the run by itself, keep enough for next turn's scoring clicks.
+    if (a.kind === 'rez' && f?.id === caprice && v.run.position === 1 && !v.runSource) {
+      const site = x.server(v.run.server)
+      const target = site?.root.find(isAgenda)
+      const ice = site?.ice[0]
+      if (site?.root.includes(f) && target && left(target) <= 3 && ice &&
+          (ice.rezzed || v.actions.some(t => t.kind === 'rez' && t.card === ice.uid))) {
+        const budget = c.credits - Math.max(0, 2 * left(target) - 3 - startIncome(x))
+        const last = { ...site, root: [], ice: site.ice.slice(0, 1) }
+        const wall = scoringDefense(x, last, c.credits)
+        if (wall.stop && wall.paid + (spec(f).cost ?? 0) > budget) return skip
+      }
+    }
     // Save the counter for the remote unless the central access itself
     // threatens the game. Caprice resolves before the final paid window.
     if (f?.id === 'nisei_mk_ii' && a.kind === 'ability' && v.window === 'approach-server') {
@@ -185,7 +261,7 @@ export function glacierPlan(x: Context, a: Action, f?: Face): Plan | undefined {
   }
   if (v.phase !== 'action' || v.active !== 'corp') return
   if (perfection && f?.id === 'jackson_howard' && a.kind === 'ability' && a.abilityMode !== 'shuffle' &&
-      c.hand.length >= c.handSize - 1 && c.hand.some(isAgenda)) return skip
+      c.hand.length >= c.handSize - Number(c.clicks <= 1) && c.hand.some(isAgenda)) return skip
   if (perfection && a.kind === 'credit' && c.credits < 9 && c.hand.some(isAgenda) &&
       v.servers.some(s => remote(s) && s.ice.length)) return plan(c.credits < 5 ? 8 : 5, fund)
   if (a.kind !== 'play' && a.kind !== 'advance') return

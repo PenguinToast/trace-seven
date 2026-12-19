@@ -39,6 +39,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   telework_contract: {
+    ai: { economyAction: { clicks: 1, credits: 3, fromCounters: true } },
     turnLimits: [turnLimit('Payout')],
     install: load(9, 'install'),
     abilities: takeByClick(3, needUnused),

@@ -299,7 +299,7 @@ export const ice: Record<string, Definition> = {
   neural_katana: { subs: [net(3)] },
   wall_of_thorns: { subs: [net(2), end] },
   data_raven: {
-    ai: { runTag: 'encounter' },
+    ai: { runTag: 'encounter', giveTags: { base: 1, power: true } },
     encounter: function* (g, p) {
       // A choice of effects, unlike Funhouse’s nested cost (CR 9.12.3).
       return yield* ravenEncounter({ g, p })
@@ -328,6 +328,7 @@ export const ice: Record<string, Definition> = {
     subs: [end],
   },
   archer: {
+    ai: { forfeitToRez: true },
     rezRestriction: (g, _p, discount) => discount === Infinity || g.corp.scored.some(t => !t.marks.noForfeit) ? undefined : msg('Forfeit an agenda'),
     additionalRezCost: (g, p) => archerCost({ g, p }),
     subs: [gain(2), trashProgram, trashProgram, end],

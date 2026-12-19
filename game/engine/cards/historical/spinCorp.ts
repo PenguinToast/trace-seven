@@ -180,7 +180,7 @@ export const spinCorp: Record<string, Definition> = {
     play: resolveTrace({ print: 'hellion_alpha_test' }, 2),
     traces: { play: { consequenceMessage: msg('Return a resource to the top of the stack'), success: (g, p) => hellion({ g, p }), failure: badPub } },
   },
-  shipment_from_sansan: { play: (g, p) => shipment({ g, p }) },
+  shipment_from_sansan: { ai: { placeCounters: { amount: 2 } }, play: (g, p) => shipment({ g, p }) },
   elizabeth_mills: {
     rez: function* (g) { g.removeBadPublicity(1) },
     abilities: ability({ effect: msg('Trash a resource'), cost: msg('Trash this card') }, msg('Trash'), 1, (g, p) => mills.resolve({ g, p }, g.trash(p))),

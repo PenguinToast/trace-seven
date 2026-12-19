@@ -21,7 +21,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   mutual_favor: {
-    ai: { findBreaker: true },
+    ai: { findBreaker: true, searchToHand: { subtype: 'icebreaker' } },
     play: function* (g, p) {
       return yield* mutualFavorBreaker({ g, p })
     },

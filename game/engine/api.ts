@@ -497,6 +497,10 @@ export type BreakDiscount = {
   gripPump?: number
 }
 export type CardHints = {
+  /** A remote run must follow a central run in the same turn, successful or not. */
+  requiresCentralRun?: true
+  /** Search the deck and add one matching card to hand. Ability costs exclude counters checked by the menu. */
+  searchToHand?: { type?: string; subtype?: string; ability?: { clicks: number; credits: number } }
   /** What a different bid buys, before paying for either secret bid. */
   psi?: 'endRun' | 'accessOnlySource' | 'repeatIce' | 'forceEncounter' | 'coreInsteadOfNet'
   /** Payoff for the first core damage this turn, if the Runner survives. */
@@ -562,16 +566,25 @@ export type CardHints = {
   trashThenRecycle?: number
   /** Variable advancement based on the Runner's visible state. */
   advancement?: 'grip' | 'discountPerTag'
-  /** Damage from one operation or scored agenda while tagged. Per-tag effects cap at max. */
-  tagDamage?: { max: number; perTag?: true; spendsTag?: true; onScore?: true }
+  /** Public prevention pool. Mixed prevention may also cover net or core. */
+  meatShield?: { amount: number | 'power' | 'all'; once?: true; mixed?: true }
+  scoredMeatBonus?: number
+  /** Damage while tagged. Per-tag effects cap at max. Omit type if the hit depends on a later choice. */
+  tagDamage?: { max: number; minimum?: number; perTag?: true; multiplier?: number; spendsTag?: true; onScore?: true; type?: DamageType }
+  /** Fixed hit from playing an operation or spending a click on an installed or scored card. */
+  directDamage?: { base: number; type: DamageType; requiresTag?: true; repeatable?: true }
+  /** Tags from playing or scoring this card, or from spending a power counter. */
+  giveTags?: { base: number; power?: true; trace?: number; requiresTag?: true; ifUntagged?: true }
   /** Credits to avoid a tag from an operation enabled by a successful run. */
   avoidSuccessTag?: number
   /** Damage after a successful run, once either side reaches the threat threshold. */
   successDamage?: { threat: number; damage: number; preventCost: number }
   /** Damage on scoring, or from an asset on the first score or steal each turn. */
-  scoreDamage?: { base: number; perRunnerCopy?: true }
+  scoreDamage?: { base: number; perRunnerCopy?: true; type?: DamageType }
   scoreTrashInstalled?: true
   firstAgendaDamage?: { base: number; maxPower: number; turnEndPower?: number }
+  /** Extra basic tag-removal cost from the front of the Corp identity. */
+  tagRemovalTax?: number
   /** One installed use removes one tag. Gains are net of the activation click. */
   clearTag?: 'startPower' | { clicks: number; credits: number }
   preventRunNetWithPower?: true
@@ -591,6 +604,21 @@ export type CardHints = {
   drawsOnIncome?: true
   /** Draw one card for each click left after playing this event. */
   drawRemainingClicks?: true
+  /** Clicks gained on resolution, before subtracting the cost to play. */
+  gainClicks?: number | 'stolenAgendas'
+  /** Single-target potential of an operation that places counters. */
+  placeCounters?: { amount: number | 'payUpToTags'; olderTarget?: true }
+  /** Reduction of advancement requirements in this server while rezzed. */
+  localScoreDiscount?: number
+  /** Effect of spending one scored agenda counter. */
+  agendaAction?: { advance?: number; clicks?: number; locksAdvance?: true; once?: true }
+  /** Pool income, draws or clicks from one installed card's activation. */
+  economyAction?: {
+    clicks: number; credits: number; draw?: number; gainClicks?: number; mode?: string
+    /** Limit the payout to stored credits, or add all stored credits to the payout. */
+    fromCounters?: true; takeAll?: true; storesOnInstall?: number
+    repeat?: true; trash?: true
+  }
   /** Immediate payout before any optional run. The extra click is lost only if still available. */
   refill?: { credits?: number; draw?: number; loseClick?: boolean }
   /** Even an ordinary basic draw closes this card's play window. */
@@ -620,6 +648,7 @@ export type CardHints = {
   /** Immediate core damage and a permanent hand-size increase on install. */
   selfCore?: number
   handLimit?: number
+  handSizeFromCredits?: true
   coreStrength?: true
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
@@ -637,7 +666,15 @@ export type CardHints = {
   untrashable?: true
   /** Active in the rig, as the current run source or rezzed in this server. */
   iceRezModifier?: { amount: number; subtype?: string }
+  /** Normal rez also costs one scored agenda. A free rez can bypass this. */
+  forfeitToRez?: true
+  noForfeit?: true
+  /** Normal rez requires derezzing an ice of this subtype. */
+  derezToRez?: string
   purgeOnRez?: true
+  bypassDuringRun?: 'firstEncounter' | 'innermost'
+  /** Operation pays the size of the Runner's grip. */
+  incomeFromGrip?: true
   /** Virus counters that change value before the Runner's first click. */
   virus?: { growth?: number; cashPerCounter?: number; derezAt?: number; weakensIce?: true; drawCost?: number }
   /** These effects fire only on a full purge, even with no counters. */

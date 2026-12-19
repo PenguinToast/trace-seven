@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { serverDefense } from '../../ai/corp/defense.ts'
+import { observeDecision } from '../../ai/memory.ts'
 import { cardAbilities } from '../../engine/actions.ts'
 import { choose, type Memory } from '../../ai.ts'
 import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
@@ -178,4 +180,38 @@ test('Hard saves the last three credits for the unbreakable inner ice guarding a
 test('A listed, searchable decoder makes the inner stop unreliable', () => {
   assert.deepEqual(defend('unity'), [true, false])
   assert.deepEqual(defend('unity', 3, true), [false, true])
+})
+
+test('A forfeit is needed before rezzing ice and the resulting defense survives that payment', () => {
+  for (const id of ['archer', 'enforcer_1_0']) {
+    const m = fixture()
+    const ice = put(m, id, 'new')
+    const quote = () => {
+      const x = observeDecision(m.project('corp'), 'hard', {}, { sure_gamble: 3 })
+      return serverDefense(x, x.server(ice.server!)!, m.corp.credits)
+    }
+    const other = add(m, 'word_on_the_street')
+    m.addToScore(other, 'corp')
+    other.marks.noForfeit = 1
+    assert.equal(quote().tax, 0)
+    const agenda = add(m, 'hostile_takeover')
+    m.addToScore(agenda, 'corp')
+    assert.ok(quote().tax > 0)
+    play(m.rez(ice))
+    assert.equal(m.corp.scored.length, 1)
+    assert.ok(quote().tax > 0)
+  }
+})
+
+test('A harmonic payment needs a rezzed card even when the Corp can easily pay the credit cost', () => {
+  const m = fixture()
+  const other = put(m, 'pulse', 'rd')
+  put(m, 'bloop', 'hq')
+  const cover = () => {
+    const x = observeDecision(m.project('corp'), 'hard', {}, { sure_gamble: 3 })
+    return serverDefense(x, x.server('hq')!, m.corp.credits)
+  }
+  assert.equal(cover().tax, 0)
+  play(m.rez(other))
+  assert.ok(cover().tax > 0)
 })

@@ -2,6 +2,34 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const soloChoices = messages({
+  'Card combinations in Hard Skirmish': [
+    'Combinacions de cartes a Escaramussa en mode Difícil',
+    'Kartenkombinationen im Gefecht auf „Schwer“',
+    'Combinaciones de cartas en Escaramuza en Difícil',
+    'Combinaisons de cartes en Escarmouche au niveau Difficile',
+    'Combinazioni di carte in Schermaglia a livello Difficile',
+    '対AI戦の上級でのカードの組み合わせ',
+    'AI 대전 어려움 난이도의 카드 조합',
+    'Kombinacje kart w Potyczce na trudnym poziomie',
+    'Combinações de cartas no Confronto em nível Difícil',
+    'Комбинации карт в «Схватке» на сложном уровне',
+    '困难人机对战中的卡牌组合',
+    '困難人機對戰中的卡牌組合',
+  ],
+  'In Hard Skirmish, the Corp finds new card combinations to score agendas or flatline the Runner. It also saves credits to rez ice. The Runner combines cards to get past ice and reach an agenda.': [
+    'A Escaramussa en mode Difícil, la Corp troba noves combinacions de cartes per puntuar plans o matar el Runner. També reserva crèdits per executar gel. El Runner combina cartes per superar el gel i arribar a un pla.',
+    'Im Gefecht auf „Schwer“ findet der Konzern neue Kartenkombinationen, um mit Agenden zu punkten oder beim Runner eine Flatline auszulösen. Außerdem legt er Credits zurück, um ICE zu laden. Der Runner kombiniert Karten, um am ICE vorbeizukommen und eine Agenda zu erreichen.',
+    'En Escaramuza en Difícil, la Corp encuentra nuevas combinaciones de cartas para puntuar planes o matar al Runner. También reserva créditos para ejecutar hielo. El Runner combina cartas para superar el hielo y llegar a un plan.',
+    'En Escarmouche au niveau Difficile, la Corpo trouve de nouvelles combinaisons de cartes pour finaliser des projets ou provoquer la mort clinique du Runner. Elle réserve aussi des crédits pour activer ses glaces. Le Runner combine des cartes pour franchir les glaces et atteindre un projet.',
+    'In Schermaglia a livello Difficile, la Corp trova nuove combinazioni di carte per riscuotere obiettivi o uccidere il Runner. Tiene anche da parte crediti per materializzare gli ICE. Il Runner combina le carte per superare gli ICE e raggiungere un obiettivo.',
+    '対AI戦の上級では、コーポがカードの新たな組み合わせを見つけ、計画書で得点したり、ランナーをフラットラインさせたりします。アイスをレゾするためのクレジットも残しておきます。ランナーはカードを組み合わせてアイスを突破し、計画書にたどり着きます。',
+    'AI 대전의 어려움 난이도에서 기업은 새로운 카드 조합을 찾아 아젠다로 득점하거나 러너를 플랫라인시킵니다. 아이스를 레즈할 크레딧도 남겨 둡니다. 러너는 카드를 조합해 아이스를 돌파하고 아젠다에 도달합니다.',
+    'W Potyczce na trudnym poziomie Korporacja znajduje nowe kombinacje kart, by zdobywać punkty za projekty lub wypalić Runnera. Odkłada też kredyty na aktywację lodu. Runner łączy karty, by pokonać lód i dotrzeć do projektu.',
+    'No Confronto em nível Difícil, a Corp encontra novas combinações de cartas para pontuar agendas ou apagar o Runner. Também reserva créditos para acionar gelo. O Runner combina cartas para passar pelo gelo e chegar a uma agenda.',
+    'В «Схватке» на сложном уровне Корпорация находит новые комбинации карт, чтобы засчитывать проекты или вызвать флэтлайн Раннера. Она также бережёт кредиты, чтобы развернуть лёд. Раннер комбинирует карты, чтобы пройти лёд и добраться до проекта.',
+    '在人机对战的困难难度下，公司会寻找新的卡牌组合来为议案计分或对潜袭者造成致命伤害，也会预留信用点来激活防火墙。潜袭者则会组合使用卡牌，突破防火墙，接触议案。',
+    '在人機對戰的困難難度下，公司會尋找新的卡牌組合來為議案計分或對潛襲者造成致命傷害，也會預留信用點來啟動防火牆。潛襲者則會組合使用卡牌，突破防火牆，接觸議案。',
+  ],
   'Planning ahead in Skirmish': [
     'Planificar a Escaramussa', 'Vorausplanen im Gefecht', 'Planificar en Escaramuza',
     'Anticiper en Escarmouche', 'Pianificare in Schermaglia', '対AI戦で先を読む',

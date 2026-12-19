@@ -2,7 +2,7 @@ import { nexusCost } from './trace.ts'
 import { cards } from '../catalog.ts'
 import { iceBreakRestriction } from '../engine/requirements.ts'
 import { printedCap } from '../engine/encounterData.ts'
-import { allocate, breakPool, type BreakPool, type Layer, type Quote, type Spend } from './breakDiscounts.ts'
+import { allocate, breakPool, suppressesHosted, type BreakPool, type Layer, type Quote, type Spend } from './breakDiscounts.ts'
 import { breakerRates, cardHints, icePreview } from '../registry.ts'
 import type { Face, Server, SubEffect, View } from '../types.ts'
 import type { Context } from './context.ts'
@@ -32,7 +32,7 @@ export function firstEncounter(x: Context, ice: Face) {
   return { ...ice, iceTypes: [...iceTypes(ice), 'code gate'] }
 }
 export function hostedBypassCost(ice: Face, s: Server) {
-  if (bypassBlocked(ice, s) || !ice.hosted?.some(t => t.id === 'physarum_entangler' && !t.suppressed) ||
+  if (bypassBlocked(ice, s) || !ice.hosted?.some(t => t.id === 'physarum_entangler' && !t.suppressed) || suppressesHosted(ice) ||
       iceTypes(ice).includes('barrier') || (!ice.rezzed && cardHints[ice.id!]?.purgeOnRez)) return Infinity
   return ice.subs?.length ?? iceEffects(ice, s).length
 }
@@ -303,9 +303,13 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   const fresh = b.strength === undefined
   const rates = breakerRates[id]
   if (rates?.target === 'marked' && !s?.marked) return Infinity
-  if (rates?.target === 'hostServer' && !fresh && !s?.ice.some(t => t.hosted?.includes(b))) return Infinity
+  if (rates?.target === 'hostServer' && !fresh) {
+    const host = s?.ice.find(t => t.hosted?.includes(b))
+    if (!host || ((host.rezzed || host.uid === ice.uid) && suppressesHosted(host))) return Infinity
+  }
   if (rates?.target === 'trojan' && !ice.hosted?.some(t => spec(t)?.subtypes.includes('trojan'))) return Infinity
   if (rates?.target === 'host' && !fresh && !ice.hosted?.some(t => t.uid === b.uid) && id !== 'ika') return Infinity
+  if (rates?.target === 'host' && suppressesHosted(ice)) return Infinity
   if (rates?.target === 'central' && s && remote(s)) return Infinity
   if (rates?.target === 'chosenServer' && s) {
     const chosen = v.choices?.find(t => t.source === b.uid)?.server
@@ -548,6 +552,7 @@ export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Serv
     }
     return best
   }
+  if ((id === 'botulus' || id === 'chromatophores') && suppressesHosted(ice)) return Infinity
   if (id === 'chromatophores')
     return setup + price(x, { ...ice, iceTypes: coreIce }, s)
   if (id === 'botulus' && !fracterOnly(ice) && breaksNeeded(ice, s) === 1) return setup
@@ -602,10 +607,11 @@ export function arissanaCost(x: Context, ice: Face, s?: Server) {
 export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool: BreakPool = breakPool(x)) {
   const { v } = x
   if (cardHints[ice.id!]?.untrashable && !iceBlank(ice)) return
-  const chisel = ice.hosted?.some(f => f.id === 'chisel')
+  const hosted = ice.hosted && !suppressesHosted(ice) ? ice.hosted : undefined
+  const chisel = hosted?.some(f => f.id === 'chisel' && !f.suppressed)
   const crew = budget < 2 ? [] : v.rig.filter(t => t.id === 'arruaceiras_crew' &&
     !t.suppressed && !t.facedown && !pool.usedCrew?.includes(t.uid))
-  const parasite = ice.hosted?.some(f => f.id === 'parasite' && !f.suppressed)
+  const parasite = hosted?.some(f => f.id === 'parasite' && !f.suppressed)
   if (chisel || parasite || crew.length) {
     // Chisel resolves as the encounter starts. Paid abilities are too late.
     let left = iceStrength(v, ice, s)

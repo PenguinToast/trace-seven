@@ -11,6 +11,7 @@ const avoidSuccessTag = 8
 
 export const operationCards: Record<string, Definition> = {
   seamless_launch: {
+    ai: { placeCounters: { amount: 2, olderTarget: true } },
     playWarning: g => [...g.installed('corp'), ...g.rig].some(t => t.installed !== g.serial)
       ? undefined : msg('No eligible installed card'),
     play: function* (g, p) {

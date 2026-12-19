@@ -54,6 +54,7 @@ export interface Memory {
   lostRooms?: string[]
   hqFlood?: { turn: number; count: number; points: number }
   lastPurge?: number
+  tutor?: { source: string; target: string }
   orderedDraw?: { source: string; cards: string[] }
   relocated?: boolean
   mirrorActions?: string[]
@@ -75,6 +76,7 @@ export interface Memory {
 
 function beginTurn(view: View, m: Memory) {
   m.turn = view.turn
+  delete m.tutor
   if (view.side === 'corp') {
     m.cannotScore = false
     m.installedHQ = false
@@ -255,7 +257,8 @@ function rememberCorp(x: Context, a: Action, m: Memory) {
   if (a.kind === 'score') m.disguised = false
   if (a.kind === 'score' && a.id === 'luminal_transubstantiation') m.cannotScore = true
   if (a.kind === 'play' && a.id === 'digital_rights_management') m.cannotScore = true
-  if (a.kind === 'ability' && a.card && ['the_holo_man', 'vladisibirsk_city_grid', 'efficiency_committee'].includes(a.id ?? '')) {
+  if (a.kind === 'ability' && a.card && (cardHints[a.id!]?.agendaAction?.locksAdvance ||
+      ['the_holo_man', 'vladisibirsk_city_grid'].includes(a.id ?? ''))) {
     m.usedTools ??= []
     m.usedTools.push(a.card)
   }

@@ -4,6 +4,7 @@ import type { Deck } from '../catalog.ts'
 import { Match } from '../engine.ts'
 import { policyRoll } from '../policyRoll.ts'
 import type { Side } from '../types.ts'
+import type { SequenceEvidence } from './sequenceEvidence.ts'
 
 export type Pilots = Record<Side, typeof decide>
 export async function loadPilot(path?: string): Promise<typeof decide> {
@@ -15,7 +16,8 @@ export async function loadPilot(path?: string): Promise<typeof decide> {
 
 // Use the server's seat projection, registered counts and seeded variation.
 // A paired game changes pilots without changing rules or initial shuffles.
-export function skirmish(seed: string, decks: Record<Side, Deck>, pilots: Pilots, level: Difficulty, trace = false) {
+export function skirmish(seed: string, decks: Record<Side, Deck>, pilots: Pilots, level: Difficulty,
+    trace = false, evidence?: SequenceEvidence) {
   const match = new Match(seed, decks.corp, decks.runner)
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
   const lineup = Object.entries(pilots).map(([seat, bot]) => seat + ' ' + (bot === decide ? 'current' : 'selected')).join(', ')
@@ -30,6 +32,7 @@ export function skirmish(seed: string, decks: Record<Side, Deck>, pilots: Pilots
       if (!Number.isFinite(pick.score)) throw Error('Nonfinite decision')
       if (trace) console.log(view.turn, seat, view.phase, view[seat].credits, pick.action.label, pick.reason)
       match.apply(seat, pick.action.key)
+      evidence?.observe(match, view, pick)
     }
   } catch (cause) {
     throw new Error(seed + ' (' + lineup + ') at decision ' + decisions, { cause })

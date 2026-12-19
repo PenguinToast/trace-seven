@@ -8,16 +8,17 @@ import { counters, plan, visitRig } from './shared.ts'
 // The current offer, when available, is authoritative for legality.
 export function operationHit(id: string, tags: number) {
   const rule = cardHints[id]?.tagDamage
-  if (!tags || !rule || rule.onScore) return 0
-  if (tags < 2 && (id === 'boom' || id === 'traffic_accident')) return 0
-  if (id === 'high_profile_target') return tags * 2
-  return rule.perTag ? Math.min(tags, rule.max) : rule.max
+  if (!rule || rule.onScore || tags < (rule.minimum ?? 1)) return 0
+  return rule.perTag ? Math.min(tags * (rule.multiplier ?? 1), rule.max) : rule.max
 }
 
-export const historicalMeat = new Set(['scorched_earth', 'boom', 'traffic_accident', 'high_profile_target'])
+export const historicalMeat = new Set(Object.keys(cardHints).filter(id => {
+  const hit = cardHints[id]?.tagDamage
+  return hit?.type === 'meat' && !hit.spendsTag && !hit.onScore
+}))
 
 export function meatBonus(v: View) {
-  return v.corp.scored.filter(f => !f.suppressed && f.id === 'the_cleaners').length
+  return v.corp.scored.reduce((n, f) => n + (f.suppressed ? 0 : cardHints[f.id!]?.scoredMeatBonus ?? 0), 0)
 }
 
 // A finite pool across a sequence of hits. Avoid assuming that the
@@ -26,15 +27,9 @@ export function meatShield(v: View) {
   let shield = 0
   visitRig(v, f => {
     if (f.suppressed || f.facedown) return
-    switch (f.id) {
-      case 'paparazzi': shield = Infinity; break
-      case 'plascrete_carapace':
-      case 'jarogniew_mercs': shield += counters(f, 'power'); break
-      case 'crash_space':
-      case 'on_the_lam': shield += 3; break
-      case 'biometric_spoofing': shield += 2; break
-      case 'muresh_bodysuit': if (!f.turnLimits?.[0]?.used) shield++; break
-    }
+    const rule = cardHints[f.id!]?.meatShield
+    if (!rule || rule.once && f.turnLimits?.[0]?.used) return
+    shield += rule.amount === 'all' ? Infinity : rule.amount === 'power' ? counters(f, 'power') : rule.amount
   })
   return shield
 }

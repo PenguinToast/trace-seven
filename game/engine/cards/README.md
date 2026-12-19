@@ -340,3 +340,18 @@ For a paid yes/no offer, describe the cost or benefit in `Definition.ai.optional
 For companion upkeep, share the cost, hosted credit threshold and start-of-turn gain through `optional` with kind `'upkeep'`. Keep click-paid self-tags distinct because the Runner can usually clear them. Use `drawOnGripTrash` for a card that draws when damage trashes it from the grip and `extraBasicDraw` for the first basic draw bonus on an installed card.
 
 For an agenda that deals damage when scored against a tagged Runner, add `onScore: true` to `tagDamage`. The Runner checks whether a known or plausible installation could score in three basic clicks, including money needed to advance it. Use `advancement: 'grip'` when the requirement equals the Runner’s hand size and `advancement: 'discountPerTag'` when every tag reduces the printed requirement by one. Keep the rule in the card’s own `requirement` function.
+
+### Planning effects
+
+The [Skirmish search](../../AI.md#finding-combinations-in-hard-skirmish) composes actions from public `CardHints` and the current seat's offers. Describe one effect and the conditions under which it applies. Keep the name of a possible partner and strategic scores out of the definition. Reuse the same amount as the rule. For example, `opClicks(2)` and `opMoney(9)` build both the operation and its estimate from one argument.
+
+| Fact | What the planner needs |
+| --- | --- |
+| `refill`, `gainClicks`, `incomeFromGrip` | Gross payout on resolution. The search checks the up-front price and click cost first. |
+| `economyAction` | Click cost and gross payout of one installed activation, with its mode, storage limit, repeatability or trash cost where applicable. |
+| `placeCounters`, `localScoreDiscount`, `agendaAction` | Maximum counters on **one** eligible target, whether it must predate this turn, a live server's requirement reduction or the benefit of spending one agenda counter. Mark basic advance locks and once-per-turn limits. |
+| `giveTags`, `tagDamage`, `directDamage`, `scoreDamage` | Timing, damage type, minimum tags, multipliers, caps and tags consumed. Omit the tag damage type when an unmodeled mode choice could give a different outcome. The search checks for prevention and counts a finite shield once across successive hits. |
+| `searchToHand` | Eligible type or subtype, and click and credit costs for an activated search. Only use this for a choice that puts the selected print in hand. |
+| `forfeitToRez`, `derezToRez`, `bypassDuringRun` | Costs or routes that can make an apparent end-the-run layer ineffective. |
+
+A new independent effect can use an existing goal without changing it. When the card adds a new kind of cost or changes a timing restriction, represent that condition in the projected state before crediting the reward. Keep hidden draws anonymous in a concrete line. Use the shared draw evaluator for a contingent line. Verify a legal sequence in the engine, a substitution with the same effect, and a boundary where it no longer works.

@@ -1553,5 +1553,12 @@
     "changes": [
       "Older cards now show complete abilities and flavor text in your language, including quotes unique to each printing."
     ]
+  },
+  {
+    "id": "hard-skirmish-card-combinations",
+    "title": "Card combinations in Hard Skirmish",
+    "changes": [
+      "In Hard Skirmish, the Corp finds new card combinations to score agendas or flatline the Runner. It also saves credits to rez ice. The Runner combines cards to get past ice and reach an agenda."
+    ]
   }
 ]

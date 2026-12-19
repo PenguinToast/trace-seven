@@ -1,3 +1,8 @@
+import { scoreDiscovery } from './corp/scoreDiscovery.ts'
+import { fundedDefense } from './corp/fundedDefense.ts'
+import { corpDiscovery } from './corp/discovery.ts'
+import { cardHints } from '../registry.ts'
+import { runnerDiscovery } from './runner/discovery.ts'
 import { traceBid } from './trace.ts'
 import { historicalPrevention } from './historicalDamage.ts'
 import { goal } from '../story/setup.ts'
@@ -55,7 +60,7 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   if (!v.mission && !v.heist) {
     const tactic = v.side === 'corp'
       ? diagnosticsScore(x, a, f) ?? tagPlanning(x, a, f) ?? grinder(x, a, f) ?? weylandPlan(x, a, f) ??
-        glacierPlan(x, a, f) ?? comboPlan(x, a, f) ?? assetPlan(x, a, f)
+        glacierPlan(x, a, f) ?? comboPlan(x, a, f) ?? assetPlan(x, a, f) ?? fundedDefense(x, a, f)
       : comboTurn(x, a, f) ?? caissaPlan(x, a, f) ?? miniFactions(x, a, f) ?? enginePlan(x, a, f)
     if (tactic) return tactic
   }
@@ -159,8 +164,19 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number, re
   record(review, 'menu', best)
   if (roll !== undefined && options && options.length > 1)
     best = record(review, 'variation', varyPlay(x, best, options, roll))
-  const prepared = x.v.side === 'corp' ? corpDecision(x, best, options, scorePlay, review)
+  let prepared = x.v.side === 'corp' ? corpDecision(x, best, options, scorePlay, review)
     : x.easy ? best : runnerDecision(x, best, options, review)
+  if (!x.easy && x.v.phase === 'action' && x.v.active === x.v.side && !x.v.run) {
+    if (x.hard && x.skirmish)
+      prepared = record(review, 'effect search', x.v.side === 'runner'
+        ? runnerDiscovery(x, prepared) : corpDiscovery(x, prepared))
+    // The short scorer also replaces the old scripted click-and-placement
+    // schedule used by Medium and hints. It needs no registered lists.
+    else if (x.v.side === 'corp' && !x.v.mission && !x.v.heist &&
+        (cardHints[x.v.corp.identity.id!]?.handSizeFromCredits ||
+          [...x.v.corp.scored, ...x.v.corp.hand].some(f => cardHints[f.id!]?.agendaAction?.locksAdvance)))
+      prepared = record(review, 'effect search', scoreDiscovery(x, prepared))
+  }
   if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
   return prepared
 }

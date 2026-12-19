@@ -246,6 +246,7 @@ export const runner: Record<string, Definition> = {
       if (t?.host && g.observes('weakHost')) return yield* g.emit('weakHost') } } },
   datasucker: virusWeakener(true),
   djinn: {
+    ai: { searchToHand: { type: 'program', subtype: 'virus', ability: { clicks: 1, credits: 1 } } },
     freeHostedMemory: true,
     hosts: { installed: true, side: R, accepts: t => t.type === 'program' && !t.subtypes.includes('icebreaker') },
     programHost: (g, p, t) => t.card.type === 'program' && !g.subtype(t, 'icebreaker') &&
@@ -282,7 +283,7 @@ export const runner: Record<string, Definition> = {
     when: { encounter: (g, p) => source(g, p) && encountersThisRun(g) === 1 },
     on: { encounter: function* (g, p) { bypass(g, p) } },
   },
-  special_order: { play: search('special_order', 'icebreaker') },
+  special_order: { ai: { searchToHand: { type: 'program', subtype: 'icebreaker' } }, play: search('special_order', 'icebreaker') },
   lemuria_codecracker: {
     abilities: click({ effect: msg('Expose'), cost: msg('{0}₡', 1) }, undefined, function* (g, p) {
       return yield* codecracker.resolve({ g, p }, g.fund(R, 1, { purpose: 'ability', target: p }))

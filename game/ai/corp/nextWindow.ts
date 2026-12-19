@@ -4,7 +4,7 @@ import type { Context } from '../context.ts'
 import { iceFee } from '../encounters.ts'
 import { isAgenda, left, type Pick, remote, spec, stealValue } from '../shared.ts'
 import { preparedRunner } from './accessBudget.ts'
-import { scoringDefense, serverDefense } from './defense.ts'
+import { canPayForIce, scoringDefense, serverDefense } from './defense.ts'
 import { withIce } from './hqCover.ts'
 import { drawSlot, pileValues, reply, windowExposure, type Reply } from './replyWindow.ts'
 import { revealRisk } from './revealRisk.ts'
@@ -34,6 +34,7 @@ function* preparations(x: Context, room: Server, options: Pick[]): Generator<Sta
     if (seen.has(key)) continue
     seen.add(key)
     if (a.kind === 'play' && (a.server === 'rd' || a.server === 'hq') && f && spec(f).type === 'ice') {
+      if (!canPayForIce(x, f)) continue
       const cover = fundedLayer(x, x.server(a.server)!, f)
       if (c.credits >= cover.cost) {
         const corp = { ...c, credits: c.credits - cover.cost, clicks: c.clicks - 1,

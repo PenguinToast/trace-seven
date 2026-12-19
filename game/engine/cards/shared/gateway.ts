@@ -89,6 +89,9 @@ export const load = (n: number, action?: 'install' | 'rez' | 'click'): Effect =>
     g.store(p, n, action)
   })
 
+export const opClicks = (n: number): Definition => ({
+  ai: { gainClicks: n }, play: function* (g, p) { g.changeClicks(p.owner, n, p) },
+})
 export const opMoney = (n: number): Definition => ({ ai: { refill: { credits: n } }, play: gain(n) })
 
 export function trashRunner(id: string, types: string[], optional = false): Effect {
