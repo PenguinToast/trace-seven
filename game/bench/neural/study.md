@@ -11956,3 +11956,128 @@ seat addresses and padded tensors match the Windows replay, with
 identical per-game referee digests and outcomes. This covers 1,728
 games and 1,359,688 steps. The paired 4090 comparison remains
 queued after E331 on the retained worker.
+
+### E343 · Resume interrupted Corp installations after reactions
+
+Reanimation Protocol and Tucana now retain the physical installation
+through the shared install reactions, including A Teia, then price
+the rez using current credits. Taking the Grid payout enabled a
+Karuna rez where drawing left it unrezzed. Mercia moves only the
+surviving original. Ablative Barrier can resume an installation
+during approach. Unmodeled additional costs and breach contexts
+remain guarded.
+
+Among 20 constructed Open games, 17ff78f7 matched two controls,
+stopped explicitly in ten and silently skipped eight Tucana menus.
+All 20 now match TypeScript through terminal, covering 9,387 menus
+and compact-9 tensors, 9,407 states and listener checks, and 2,001
+chance samples. Nine adjacent suites matched 196/196 prefixes and
+18,583 decisions. These cases probe known edges and cannot estimate
+population failure rates. The locked GPU comparisons retain their
+original engine.
+
+From `game/`, run `cargo test --offline --locked --manifest-path
+bench/rust/Cargo.toml --features listener-audit teia`. In the retained
+local evidence directory `bench/rust/target/e343`, compare
+`baseline.json` and `fixed.json`. Replay each `full/<case>.jsonl`
+using `audit.exe verify` or `before.exe verify`. To regenerate the
+cases from `game/`, run
+
+```
+bun --no-env-file --no-install --preload ./bench/rust/listener_preload.ts bench/rust/target/e343/probe.ts r r-skip r-central rg rg-draw rg-trash t t-central t-skip tg tg-draw tg-costly ts ts-skip tm m m-trash m-skip b b-skip
+```
+
+Use the same Bun flags on `known.ts` for the adjacent suites.
+Both modes passed formatting, Clippy with warnings denied and
+all 1,102 default and 1,105 listener-audit tests.
+
+### E344 · Test recurrent block sampling on matched development games
+
+Use `python -B bench/neural/sample_plan.py` from `game/` with the
+retained E322 inputs, then repeat with `--check`. The plan locks
+620 files. It retains the E322 policy inputs and simulator. Each
+of Scratch seeds 419 and 431 starts three independent runs from
+the same conversion. Use the usual fixed 3e-6 rate, 16 rounds of
+432 audited games and two PPO passes. Compare full coverage with
+E338 uniform and priority sampling, 41,472 training games in total.
+Reverse order on the second GPU. Uniform always runs second, so
+timing by position remains a possible confound.
+
+Require matching first rollout, recovery, credit, training deals
+and registered lists. Compare priority to uniform as well as both
+to full PPO. The evaluation uses the same four fixed controls within
+each seed, both seats and 144 development deals per opponent.
+Read the predetermined midpoint and endpoint at 3,456 and 6,912
+games. No confirmation data are involved. Use
+`python -B bench/neural/sample_replicates.py ATTEMPT --controller
+ATTEMPT/campaign.log --json` on terminal archives. Report all three
+paired contrasts, intervals within each seed, the range over seeds,
+Hard separately, and changes since direct conversion per 1,000 games
+and per full training hour at the endpoint.
+
+The sampled reader keeps the accepted action tapes as the source
+of total rows. It checks the population and the smaller selected
+subset separately. Selection receipts alone cannot reconstruct
+the draws. Sampled entropy, clipping and KL summarize selected rows.
+A CPU rehearsal ran the priority-first plan for two rounds of two
+games per arm, including all panels and ten recorded contrasts.
+Each sampled arm restored from the first ready marker and reproduced
+the second batch's actions, behavior, losses, sampling receipts and
+complete model and optimizer file byte for byte. Audit clocks vary.
+This checks restart mechanics only. Keep both full passes as default
+pending evidence on quality and cost.
+
+### E345 · Longer turn history did not consistently improve transfer
+
+Read E298 with `structure_replicates.py ATTEMPT --controller
+ATTEMPT/campaign.log --json --sensitivity --load`. G and H each used
+16,384 starts per arm. Counts combine two independent 144-opening
+development panels. No capped outcomes occurred.
+
+| Seat | Opponents | Games | GRU | Recent | Turn |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Medium and Guarded | 576 | 373 | 385 | 386 |
+| Corp | Past | 288 | 186 | 192 | 195 |
+| Corp | Hard | 288 | 127 | 117 | 122 |
+| Runner | Medium and Guarded | 576 | 316 | 337 | 311 |
+| Runner | Past | 288 | 192 | 190 | 198 |
+| Runner | Hard | 288 | 101 | 103 | 119 |
+
+Against Hard, Runner gained 6.25 points over GRU, with individual
+paired 95% intervals of −4.86 to +14.58 and −1.84 to +17.12.
+Against Medium, Guarded and Past combined, Runner gained one win
+over GRU and lost 18 relative to Recent. Corp gained 22 over GRU
+there and lost five against Hard. Keep the longer span experimental.
+
+The two devices averaged 34.98% and 33.90% activity over 1,848
+simultaneous training polls. Across 48 blocks, rollout used
+5,124 of 7,493 update seconds (68.4%) and PPO used 2,290 (30.6%).
+The 98,304 starts include 9,771 practice starts. Compare the
+throughput target on independently verified full games separately.
+
+### E346 · Sparse menu gradients reduce PPO cost on both devices
+
+Use E342's reader on the completed E300 attempt. Both GPUs ran
+both modes in opposite order. Each mode repeated the same 1,728
+verified games, 612,965 voluntary choices and two passes per update
+on each device, with no repairs. All four checkpoint hashes matched
+between modes and devices. These repetitions measure compute only.
+
+| Mode | GPU 0 games/h | GPU 1 games/h | Pooled games/GPU-hour | Choices/s | PPO s summed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No prefill | 42,262 | 46,181 | 44,135 | 4,349 | 118.88 |
+| Sparse menu | 47,779 | 43,841 | 45,725 | 4,506 | 106.58 |
+
+Total process time fell from 281.90 to 272.09 GPU-seconds.
+PPO fell 10.35%, but overall throughput improved only 3.60%.
+The warm comparison excluding first updates was 47,599 to
+49,691 games/GPU-hour. Collection used 110.50 and 110.14 seconds
+in aggregate. Host variation across the two slots was substantial.
+
+Mean training activity actually fell from 49.74% to 46.59%
+(126 polls per mode). Native collection averaged 30.00% and
+31.62% on 34 and 39 polls. PPO averaged 84.93% and 82.64% on
+40 and 36. Shortening a busy phase can reduce average activity.
+Use verified throughput and repeat with the faster verifier before
+changing the default. The version-specific sparse kernel remains
+an opt-in experiment.

@@ -111,7 +111,7 @@ def receipts(controller, attempt, *, study=None):
             if len(fields) >= 2 and fields[0] in study.seeds and fields[1] == 'completed':
                 name = fields[0]
                 require(len(fields) == 6 and name not in result and int(fields[2]) > 0
-                        and int(fields[3]) in (0, 2 * study.rounds) and re.fullmatch('[0-9a-f]{64}', fields[4]),
+                        and int(fields[3]) in (0, len(study.arms) * study.rounds) and re.fullmatch('[0-9a-f]{64}', fields[4]),
                         'Duplicate or incomplete terminal receipt for ' + name)
                 result[name] = fields[4]
     require(result.keys() == study.seeds.keys(), 'Missing terminal receipts for the requested attempt')

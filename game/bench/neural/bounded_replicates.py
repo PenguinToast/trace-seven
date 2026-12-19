@@ -23,7 +23,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_handoff
 import heads_replicates as heads
-from dual_pair_report import checked_round, same_time
+from dual_pair_report import checked_rollout, checked_round, same_time
 from dual_report import digest, require
 from link_replicates import LINKS, REGISTRATIONS, points, profile
 from scorecard import FINAL, SIDES
@@ -73,6 +73,16 @@ BOOST = heads.Study(
 BOOST_WORKLOADS = {'boost-a': '97871330f44bf64ea53ebf2b040710146c691ff2567292c76b64906b5a9ab747',
                    'boost-b': 'b99d677a4946f2f1bf09ff6f9bcde325b26608af4e440aa06736603c1cb56dfe'}
 BOOST_REGISTRATIONS = '808c1fa536f15d2668d319e6a16a65ebf4e904793d2c80b7da94757f24f89130'
+SAMPLE = heads.Study(
+    'cloud-sample-e344', 'sample', {'sample-a': 419, 'sample-b': 431}, 16, BOOST.exe,
+    {'control': {}, 'uniform': {'block_sample': 'uniform'}, 'priority': {'block_sample': 'priority'}},
+    '309be0c9f9fa54c002868728db62bba6b2f1969bf0b3da94275c8cfa0aa03d1f',
+    'cf239bbc9c1a4b7be6263702bddff6df1b6cf553f1dc6ac883aba13822c2cbc2', BOOST.reference)
+SAMPLE_WORKLOADS = {
+    'sample-a': 'cbf562987db7d496372957360ef20cf642db8f6ba8f543eec8a1cd304c3cb133',
+    'sample-b': '8d231f7619a5f5bc77639f73da87ebdd64f6e4ce0750d7fad3af22d5ed12bc73',
+}
+SAMPLE_REGISTRATIONS = 'e567650ea3632df4468a9bb7dc435327ca389ffb94204bc7c5f471b80a1cec6f'
 CREDIT_STUDIES = (FOCUS, PAIRED, PAIRED_FIXED, PAIRED_286, BOOST)
 PAIRED_WORKLOADS = {'paired-a': 'e56042e5c4de3846840bd393eaef203301609332421f0e896c0b30676937d710',
                     'paired-b': 'ae3ec959d5731f7e2fc3563ee2d5348b678096d0951c25222d8434ef415a2bef'}
@@ -85,15 +95,17 @@ def training_inputs(job, pins, files, hashes, protocol):
     queue, exp = (json.loads(files[k + '.json']) for k in ('queue', 'experiment'))
     order = list(protocol.arms) if name == next(iter(protocol.seeds)) else list(reversed(protocol.arms))
     flags = {'bounded': 'bounded_order', 'focus': 'decision_critic_order', 'paired': 'paired_actor_order',
-             'boost': 'boost_order'}
+             'boost': 'boost_order', 'sample': 'sample_order'}
     require(protocol.key in flags and name in protocol.seeds, 'Unexpected actor or critic protocol')
     flag = flags[protocol.key]
     inputs = {k: argv[argv.index('--' + k) + 1] for k in ('scratch', 'past', 'exe')}
     frozen = {k: pins[path] for k, path in inputs.items()}
     initial, workload = hashes['scratch.pt'], hashes['workload.json']
-    if protocol.key == 'boost':
-        require(workload == BOOST_WORKLOADS[name] and argv.count('--boost-order') == 1
-                and argv[argv.index('--boost-order')+1] == order[0]+'-first'
+    if protocol.key in ('boost', 'sample'):
+        schedules = BOOST_WORKLOADS if protocol.key == 'boost' else SAMPLE_WORKLOADS
+        option = '--' + protocol.key + '-order'
+        require(workload == schedules[name] and argv.count(option) == 1
+                and argv[argv.index(option)+1] == order[0]+'-first'
                 and argv.count('--overlap-credit') == 1, name + ' changed conversion schedule')
     if protocol.key == 'focus':
         require(workload == FOCUS_WORKLOADS[name], name + ' changed training schedule')
@@ -130,7 +142,7 @@ def provenance(job, pins, files, hashes, *, protocol=None):
     checkpoints = dict(full=queue['parent'], direct=initial,
                        **{a: hashes[f'{a}/{n-1:04d}.pt'] for a in order})
     require(study['initial'] == initial and study['lane'] == 'scratch' and study['workload'] == workload
-            and study['checkpoints'] == checkpoints and len(set(checkpoints.values()) | {queue['past']}) == 5
+            and study['checkpoints'] == checkpoints and len(set(checkpoints.values()) | {queue['past']}) == 3 + len(order)
             and study['treatments'] == protocol.arms and list(study['treatments']) == order
             and study['performance'].keys() == protocol.arms.keys()
             and {k for k in hashes if k.endswith('.ready.json')} ==
@@ -148,7 +160,7 @@ def worker(queue, hashes, arm, seed, *, protocol=None):
                     batch=1024, seed=seed, epochs=2, resident=True, device='cuda', persistent_audit=True,
                     overlap_credit=True, catalogue_padding=True, defer_hashes=True, packed_rollout=True,
                     current_links=True, bf16=True, cuda_graphs=True, compact_graphs=True)
-    if protocol.key == 'boost':
+    if protocol.key in ('boost', 'sample'):
         settings['ppo_no_prefill'] = True
     settings.update(protocol.arms[arm])
     if protocol.key == 'paired':
@@ -260,7 +272,7 @@ def paired_digest(update, arm, epochs):
 
 
 def check_boost_timer(timer, arm, i, protocol):
-    if protocol.key != 'boost':
+    if protocol.key not in ('boost', 'sample'):
         return
     fast = i < protocol.arms[arm].get('conversion_rounds', 0)
     require(timer.get('effective_lr') == (1e-5 if fast else 3e-6)
@@ -268,7 +280,7 @@ def check_boost_timer(timer, arm, i, protocol):
 
 
 def raw_behavior(protocol, update, arm, epochs):
-    if protocol.key == 'boost':
+    if protocol.key in ('boost', 'sample'):
         require(arm in protocol.arms and not {'decision_critic', 'paired_actor'} & update.keys(),
                 'Unexpected conversion treatment')
         return standard_digest(update, 'control')
@@ -283,7 +295,7 @@ def raw_behavior(protocol, update, arm, epochs):
 def first_round(proof, update, raw, recovery, schedule, protocol):
     opening = dict(proof, behavior=raw, decisions=update['decisions'], recovery=recovery)
     opening.pop('epochs')
-    if protocol.key in ('focus', 'paired', 'boost'):
+    if protocol.key in ('focus', 'paired', 'boost', 'sample'):
         opening['schedule'] = schedule
     if protocol.key == 'paired':
         opening['population'] = {seat: {k: update['paired_actor'][seat][k] for k in ('rows', 'decisions', 'prior')}
@@ -335,6 +347,10 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
     protocol = protocol or BOUNDED
     identity, settings = worker(queue, hashes, arm, seed, protocol=protocol)
     require(json.loads(files[arm+'/args.json']) == settings, arm + ' training settings')
+    mode = protocol.arms[arm].get('block_sample')
+    if mode is not None:
+        from sample_epochs import check_sample_epochs, validate_sample_passes
+        require(protocol == SAMPLE and mode == arm, 'Unexpected sampled worker')
     logs, counts, second, segments = [], [], [], set()
     wall = 0.
     for i, spec in enumerate(rounds):
@@ -351,7 +367,12 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
         update, = [r for r in row['log'] if 'iteration' in r]
         verified, = [r for r in row['log'] if 'verified' in r]
         epochs = [r['ppo'] for r in row['log'] if 'ppo' in r]
-        stats, proof = checked_round(files, key, spec, update, verified, epochs)
+        if mode is None:
+            stats, proof = checked_round(files, key, spec, update, verified, epochs)
+        else:
+            stats, proof, rows = checked_rollout(files, key, spec, update, verified)
+            validate_sample_passes(epochs, mode, steps=rows, choices=stats['decisions'])
+            proof['epochs'] = epochs
         extra = set()
         if stats['replayed'] > stats['disputed']:
             extra.update(('.provisional.json', '.retry.json'))
@@ -371,7 +392,7 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
         counts.append(stats)
         second.append(dict(iteration=i, **{k: epochs[1][k] for k in ('choices', 'behavior_kl', 'clip_fraction', 'entropy')}))
     recorded = [json.loads(line) for line in files[arm+'.log'].splitlines()]
-    updates, times = check_epochs(logs, 2)
+    updates, times = check_epochs(logs, 2) if mode is None else check_sample_epochs(logs, mode)
     stats = cost(perf, updates, times, 2)
     require(logs == [r for r in recorded if set(r) != {'arena'}] and perf['timing_segments'] == len(segments)
             and perf['epoch2'] == second and all(perf[k] == sum(r[k] for r in counts) for k in counts[0])
@@ -379,6 +400,9 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
             and same_time(perf['decisions_s'], stats['decisions_per_second'])
             and all(same_time(perf[k], sum(r[k] for r in logs if 'verified' in r))
                     for k in ('native_s', 'audit_s', 'recovery_s')), arm + ' inconsistent metrics')
+    if protocol == SAMPLE:
+        stats['coverage'] = [dict(steps=e['steps'], choices=e['choices'], receipt=e.get('block_sample'))
+                             for e in (r['ppo'] for r in logs if 'ppo' in r)]
     if arm == 'bounded':
         stats['actor'] = [r['robust_actor'] for r in updates]
     if protocol == FOCUS and arm == 'focused' and queue['args'][0] == '.neural/focus-a':

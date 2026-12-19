@@ -52,7 +52,7 @@ def jobs(base):
 def assemble(root, overlay, base, manifest):
     members(SOURCE, base, manifest, overlay=overlay, replace=set(PINS) | {PAIRED_286.exe})
     for name, pin in PINS.items():
-        if name in VERIFIER or name == PREFIX + 'native.py':
+        if name in VERIFIER or name in (PREFIX + 'native.py', PREFIX + 'native_trial.py'):
             # E322 predates the optional registration transport. Recreate
             # its original reader even after the local trainer advances.
             rev = 'd817edb2' if name in VERIFIER else '8815c05f'

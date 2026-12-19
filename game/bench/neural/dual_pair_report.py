@@ -105,6 +105,14 @@ def registrations(root, plan, args):
 
 
 def checked_round(files, key, spec, update, verified, epochs):
+    stats, proof, rows = checked_rollout(files, key, spec, update, verified)
+    require(all(e['steps'] == rows and e['choices'] == update['decisions'] and 'block_sample' not in e
+                for e in epochs), key + ' invalid training evidence')
+    return stats, dict(proof, epochs=epochs)
+
+
+def checked_rollout(files, key, spec, update, verified):
+    '''Bind a complete rollout to the independent referee before checking learner coverage.'''
     # Preserve insertion order down to card keys, since it affects physical shuffles.
     require(json.dumps(json.loads(files[key + '.json'])) == json.dumps(spec), key + ' changed ordered inputs')
     raw = files[key + '.choices.json']
@@ -128,14 +136,13 @@ def checked_round(files, key, spec, update, verified, epochs):
             and update['corp_wins'] == sum(c['winner'] == 'corp' for c in checked)
             and update['forced_passes'] == sum(c['passes'] for c in checked)
             and all(re.fullmatch('[0-9a-f]{64}', update[k]) for k in ('behavior_sha256', 'rollout_sha256'))
-            and 0 < update['decisions'] <= rows
-            and all(e['steps'] == rows and e['choices'] == update['decisions'] for e in epochs),
+            and 0 < update['decisions'] <= rows,
             key + ' invalid training evidence')
     stats = dict(steps=sum(c['steps'] for c in checked), replayed=len(audit['replayed']),
                  disputed=len(audit['disputed']), decisions=update['decisions'])
     parity = dict(actions=digest(raw), checked=checked, replayed=audit['replayed'], disputed=audit['disputed'],
-                  rollout=update['rollout_sha256'], behavior=update['behavior_sha256'], epochs=epochs)
-    return stats, parity
+                  rollout=update['rollout_sha256'], behavior=update['behavior_sha256'])
+    return stats, parity, rows
 
 
 def rates(times, decisions, wall=None):
