@@ -3,7 +3,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useId, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { cardReadings, type Note, type Reading } from '../../story/cardReadings.ts'
-import { translatedPrinting, useCardArt } from '../cards/artwork.ts'
+import { translatedPrinting } from '../cards/artwork.ts'
 import { CardPrint } from '../cards/CardPrint.tsx'
 import { fullArt } from '../cards/cardArt.ts'
 import { LessonContent, LessonText } from './LessonText.tsx'
@@ -24,7 +24,7 @@ const conduitRun: Record<Exclude<Locale, 'en'>, [number, number, number]> = {
 
 function readingBoxes(note: Note, art: string, locale: Locale): Note['boxes'] {
   if (locale === 'en') return note.boxes
-  // Match the actual printing, since an equipped alternate art can win.
+  // The illustrated lesson uses its annotated stock print even when the table uses a different frame.
   if (art !== translatedPrinting(locale, cards.sure_gamble.code) &&
       art !== translatedPrinting(locale, cards.conduit.code)) return note.boxes
   const { sure_gamble, conduit } = cardReadings
@@ -74,10 +74,9 @@ export function MarkedArt({ cardId, note, targets, children }: {
   cardId: Reading['card']; note: Note; targets?: ReactNode; children?: ReactNode
 }) {
   const mask = useId()
-  const cardArt = useCardArt()
   const card = cards[cardId]
   const { locale } = useLanguage()
-  const art = cardArt(card.art)
+  const art = translatedPrinting(locale, card.code) ?? card.art
   const boxes = readingBoxes(note, art, locale)
   return (
     <span className="readingArt" data-type={card.type}>
@@ -100,9 +99,8 @@ export function MarkedArt({ cardId, note, targets, children }: {
 
 export function CardReading({ lesson }: { lesson: Reading }) {
   const { card: localize, locale, t } = useLanguage()
-  const cardArt = useCardArt()
   const card = cards[lesson.card]
-  const art = fullArt(cardArt(card.art))
+  const art = fullArt(translatedPrinting(locale, card.code) ?? card.art)
   const parts = Object.entries(cardReadings[lesson.card])
   const [selected, select] = useState<string>(lesson.part)
   const [current, note] = parts.find(([key]) => key === selected) ?? parts[0]

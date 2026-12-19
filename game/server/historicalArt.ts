@@ -4,23 +4,30 @@ import { cards, type Card, factions } from '../catalog.ts'
 import corrected from '../data/historicalOverprints.json' with { type: 'json' }
 import hd from '../data/historicalHD.json' with { type: 'json' }
 import plates from '../data/historicalPaper.json' with { type: 'json' }
+import reprintPlates from '../data/reprintPaper.json' with { type: 'json' }
+import sources from '../data/reprintSources.json' with { type: 'json' }
 import captions from '../data/historicalCaptions.json' with { type: 'json' }
+import copyCaptions from '../data/copyCaptions.json' with { type: 'json' }
 import { historicalPrint } from '../historicalPrints.ts'
 import { printedEmphasis } from '../ui/cards/printedEmphasis.ts'
 import { common } from '../ui/i18n/common.ts'
+import { cardLanguage } from '../ui/i18n/cards.ts'
 import { translated } from '../ui/i18n/messages.ts'
 import { checkoutMediaPath } from './mediaManifest.ts'
 import { corpFrame } from './corpPrintFrame.ts'
 import { runnerFrame } from './runnerPrintFrame.ts'
+import { reprintFrame } from './reprintFrame.ts'
 import { overprint, xml } from './printFrame.ts'
 
 const byCode = new Map(Object.values(cards).map(c => [c.code, c]))
+type Caption = Partial<Record<Locale | 'en', string>>
+const reprints: Record<string, { id: string; art: string; large?: string; stockCaption?: boolean; flavor?: Caption }> = sources
 type Locale = typeof translated[number]
 const packs = new Map<Locale, Record<string, string>>()
 const corrections: Record<string, string[]> = corrected
-const flavor: Record<string, Partial<Record<Locale | 'en', string>>> = captions
+const flavor: Record<string, Caption> = { ...captions, ...copyCaptions }
 const papers = new Map<string, string>()
-for (const [codes, webp] of plates) {
+for (const [codes, webp] of [...plates, ...reprintPlates]) {
   for (const code of codes.split(' ')) {
     if (papers.has(code)) throw Error('Multiple historical paper plates: ' + code)
     papers.set(code, webp)
@@ -44,11 +51,16 @@ function printLabels(locale: Locale | 'en', code: string, c: Card) {
     if (!value) throw Error('Missing printed type: ' + locale + ' ' + s)
     return value
   }
-  const field = (s: 'title' | 'text') => !pack ? c[s] : pack['local/' + code + '/' + s] ?? pack['print/' + code + '/' + s]
+  // Reprinted designs can have a modern stock face. Use the inspector's
+  // current translations and errata, regardless of the pictured edition.
+  const localized = pack && reprints[code] && cardLanguage(locale,
+    key => pack[key] ?? key.split('\n').map(line => pack[line] ?? line).join('\n')).card(c)
+  const field = (s: 'title' | 'text') => !pack ? c[s] : localized?.[s] ?? pack['local/' + code + '/' + s] ?? pack['print/' + code + '/' + s]
   const title = field('title')
   let rules = field('text') ?? ''
   if (locale === 'en') {
-    const spans = emphasis[c.id + '/' + (code.split('/')[1] ?? '0')] ?? []
+    const face = reprints[code] ? '0' : code.split('/')[1] ?? '0'
+    const spans = emphasis[c.id + '/' + face] ?? []
     for (let i = spans.length - 1; i >= 0; i--) {
       const [start, length, tag] = spans[i]
       rules = rules.slice(0, start) + '<' + tag + '>' + rules.slice(start, start + length)
@@ -81,7 +93,9 @@ function scan(art: string, code: string, large: boolean) {
           createHash('sha256').update(bytes).digest('hex') !== ref.hd)
         throw Error('Incorrect historical enlargement: ' + code)
     }
-    const mime = large ? 'webp' : 'jpeg'
+    if (reprints[code] && !path.includes('/' + createHash('sha256').update(bytes).digest('hex') + '.'))
+      throw Error('Incorrect reprint scan: ' + code)
+    const mime = path.endsWith('.webp') ? 'webp' : 'jpeg'
     last = { path, image: 'data:image/' + mime + ';base64,' + bytes.toString('base64') }
   }
   return last.image
@@ -94,14 +108,15 @@ export function historicalArt(path: string) {
   const locale = match[1] === 'en' ? 'en' : translated.find(l => l === match[1]), code = match[2]
   if (!locale || historicalPrint(locale, code, large) !== path) return
   const [base, reverse] = code.split('/')
-  const design = byCode.get(base)!
-  const c = reverse ? { ...design, ...design.faces[Number(reverse) - 1] } : design
-  const frame = c.side === 'runner' ? runnerFrame(c, code) : corpFrame(c, code)
+  const reprint = reprints[code]
+  const design = reprint ? cards[reprint.id] : byCode.get(base)!
+  const c = !reprint && reverse ? { ...design, ...design.faces[Number(reverse) - 1] } : design
+  const frame = reprint ? reprintFrame(c, code) : c.side === 'runner' ? runnerFrame(c, code) : corpFrame(c, code)
   const { title, type, prose } = printLabels(locale, code, c)
   const paint: Parameters<typeof overprint>[0] = []
   const changes = new Set(corrections[code])
-  if (large || locale !== 'en') {
-    if (large || title !== c.title) changes.add('title')
+  if (large || locale !== 'en' || reprint) {
+    if (large || title !== c.title || reprint) changes.add('title')
     changes.add('type')
     changes.add('rules')
   }
@@ -112,17 +127,19 @@ export function historicalArt(path: string) {
     if (frame.subtitle) paint.push(['subtitle', frame.subtitle, split < 0 ? '' : title.slice(split + 1).trim()])
   }
   if (changes.delete('type')) paint.push(['type', frame.type, type])
-  if (changes.delete('rules')) paint.push(['rules', frame.rules, prose, flavor[code]?.[locale]])
+  const caption = reprint?.stockCaption ? flavor[design.code] : reprint?.flavor ?? flavor[code]
+  if (changes.delete('rules')) paint.push(['rules', frame.rules, prose, caption?.[locale]])
   if (frame.credit) paint.push(['credit', frame.credit, frame.credit.name])
   if (changes.size) throw Error('Missing overprint region: ' + code + ' ' + [...changes].join(', '))
   const paper = papers.get(code)
   if (!paper) throw Error('Missing historical paper plate: ' + code)
   // Never crop, substitute a stock layout, or guess an unknown frame. Even
   // cards with corrected text keep their original art, badges and attribution.
-  const dimensions = large ? 'width="750" height="1050"' : 'width="300" height="419"'
+  const dimensions = large || reprint ? 'width="750" height="1050"' : 'width="300" height="419"'
+  const image = scan(reprint?.large ?? reprint?.art ?? c.art, code, large)
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 419" preserveAspectRatio="none" ' +
     dimensions + ' xml:lang="' +
     locale + '" lang="' + locale + '"><title>' + xml(title) + '</title>' +
-    '<image width="300" height="419" preserveAspectRatio="none" href="' + scan(c.art, code, large) + '"/>' +
+    '<image width="300" height="419" preserveAspectRatio="none" href="' + image + '"/>' +
     (paint.length ? overprint(paint, paper) : '') + '</svg>'
 }

@@ -107,24 +107,31 @@ test('Guest styles and animations transfer only after an account claims exactly 
   assert.equal(guestSignup().data.cardStyles, undefined)
   const cardStyles = { unlocked: ['overdrive_probe'], equipped: ['overdrive_probe'] }
   local.set('cardStyles', JSON.stringify(cardStyles))
+  const printings = { sure_gamble: '01050' }
+  local.set('printings', JSON.stringify(printings))
   const cardAnimations = { hedge_fund: 'Vault lock' } as const
   local.set('cardAnimations', JSON.stringify({ ...cardAnimations, sure_gamble: 'Vault lock', deck: 'private' }))
   const submitted = guestSignup()
   assert.deepEqual(submitted.data.cardStyles, cardStyles)
+  assert.deepEqual(submitted.data.printings, printings)
   assert.deepEqual(submitted.data.cardAnimations, cardAnimations)
-  const account = { user: 'Player', accountId: 'new', version: 1, data: { cardStyles, cardAnimations } }
+  const account = { user: 'Player', accountId: 'new', version: 1, data: { cardStyles, cardAnimations, printings } }
   assert.deepEqual(moveGuestSaves({ ...account, data: {} }, submitted), { retainedGuestData: true })
   assert.deepEqual(guestSignup().data.cardStyles, cardStyles)
+  assert.deepEqual(guestSignup().data.printings, printings)
   assert.deepEqual(guestSignup().data.cardAnimations, cardAnimations)
   const edited = { ...cardStyles, equipped: [] }
   local.set('cardStyles', JSON.stringify(edited))
   local.set('cardAnimations', '{}')
+  local.set('printings', '{}')
   moveGuestSaves(account, submitted)
   assert.deepEqual(guestSignup().data.cardStyles, edited)
   assert.deepEqual(guestSignup().data.cardAnimations, {})
-  moveGuestSaves({ ...account, data: { cardStyles: edited, cardAnimations: {} } }, guestSignup())
+  assert.deepEqual(guestSignup().data.printings, {})
+  moveGuestSaves({ ...account, data: { cardStyles: edited, cardAnimations: {}, printings: {} } }, guestSignup())
   assert.equal(local.get('cardStyles'), null)
   assert.equal(local.get('cardAnimations'), null)
+  assert.equal(local.get('printings'), null)
 })
 
 test('guest bootstrap serializes first visits across tabs before opening their connections', async t => {

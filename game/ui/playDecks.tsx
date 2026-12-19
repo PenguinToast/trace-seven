@@ -1,3 +1,4 @@
+import { DeckArtwork } from './cards/artwork.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { opaque } from '../engine/messageFormat.ts'
 import { type NativeDisabled } from './disabled.ts'
@@ -79,7 +80,7 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
     // A row near the bottom can expand below the visible part of the list.
     if (row?.expanded) preview.current?.scrollIntoView({ block: 'nearest' })
   }, [row?.expanded])
-  return <div ref={preview} className="deckPreview" data-faction={card.faction}>
+  return <DeckArtwork format={deck.format}><div data-art-deck={deck.format} ref={preview} className="deckPreview" data-faction={card.faction}>
     <div className="deckTitle">
       <IdentityArt card={card} inspect={() => inspect(card.id)} />
       {row ? <>
@@ -123,7 +124,7 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
     {detail && <Modal close={() => inspect('')} label={localize(cards[detail]).title} wide>
       <Details card={cards[detail]} />
     </Modal>}
-  </div>
+  </div></DeckArtwork>
 }
 
 type Choices = {

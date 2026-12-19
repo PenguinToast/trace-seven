@@ -45,6 +45,8 @@ export type CardBack = typeof cardBacks[number]
 export const defaultCardBack = cardBacks[0]
 export const isCardBack = (value: unknown): value is CardBack => cardBacks.some(back => back === value)
 export type TableBacks = Record<Side, CardBack>
+// Public edition IDs only. A viewer's illustration pins never travel with a table.
+export type DeckFormats = Record<Side, string>
 export type TableAnimations = Partial<Record<Side, CardAnimations>>
 
 // Old and future recordings may omit designs or name ones we don't know.
@@ -70,6 +72,7 @@ export function validRecordedAt(value: number | undefined) {
   return value === undefined || (Number.isSafeInteger(value) && value >= 0 && Number.isFinite(new Date(value).getTime()))
 }
 export type PlaybackTape = {
+  deckFormats?: DeckFormats
   /** Finished seat stats response only. Never persisted or exported. */
   opponentClicks?: BasicClicks
   formatVersion: typeof playbackVersion
@@ -82,6 +85,7 @@ export type PlaybackTape = {
   steps: { board: unknown; move: PlaybackMove; recordedAt?: number }[]
 }
 export type Tape = {
+  deckFormats?: DeckFormats
   // Populated in memory for v3 playback. Never sent to older clients.
   moves?: PlaybackMove[]
   /** Epoch milliseconds by playback index. Older positions may be undated. */
@@ -186,6 +190,7 @@ export type RoomInfo = {
   match?: string
 }
 export type Brief = {
+  deckFormats?: DeckFormats
   id: string
   room?: string
   title: string

@@ -1,6 +1,7 @@
 import { cards, historicalIds, workshopCards, type Card } from '../../catalog.ts'
 import { formerSystemTitles, heistCards } from '../../heist/physical.ts'
 import translations from '../../data/translations.json' with { type: 'json' }
+import previousRules from '../../data/earlierRules.json' with { type: 'json' }
 import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import { identityName, nameKey, titleOverride } from '../cards/names.ts'
@@ -76,7 +77,7 @@ for (const [id, title] of formerSystemTitles) {
 
 // These printings predate the explicit installed-card conditions on
 // Cerebral Overwriter and Colossus and the two-click threshold on False Lead.
-const earlierRules = new Set(['cerebral_overwriter', 'colossus', 'false_lead'])
+const earlierRules = new Set(previousRules)
 
 // Localize the visible printing only. IDs, action strings, deck serialization
 // and the underlying catalog used by the rules and replay engine stay intact.

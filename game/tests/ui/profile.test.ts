@@ -10,6 +10,16 @@ import { reconcile } from '../../ui/profile.ts'
 const corp = library['spar-hb']
 const runner = library['spar-anarch']
 
+test('Returning a card to its pool art preserves independent printing edits from the other device', () => {
+  const base = { user: 'player', version: 1, data: { printings: { sure_gamble: '01050' } } }
+  const remote = { ...base, version: 2, data: { printings: { sure_gamble: '30030', hedge_fund: '01110' } } }
+  const data = { printings: { diesel: '01034' } }
+  const merged = reconcile({ base, data }, remote)
+  assert.deepEqual(merged.conflicts, [])
+  assert.deepEqual(merged.data.printings, { diesel: '01034', hedge_fund: '01110' })
+  assert.deepEqual(reconcile({ base, data: {} }, remote).data.printings, remote.data.printings)
+})
+
 test('Simultaneous setup choices in different modes merge without changing or blocking the saved decks', () => {
   const current = { current: 'standard' } as const
   const exact = { exact: 'standard' }

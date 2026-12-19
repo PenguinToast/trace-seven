@@ -9,6 +9,7 @@ export type PrintField = {
   align?: 'left' | 'center' | 'right'
   rotate?: -90 | 90
   smallCaps?: boolean
+  reversed?: boolean // White text on dark title strips.
 }
 export type PrintFrame = {
   title: PrintField
@@ -199,7 +200,7 @@ export function overprint(fields: [string, PrintField, string, string?][], paper
     const [x, y, w, h] = field.box
     const mask = field.mask ?? ('M' + x + ' ' + y + 'h' + w + 'v' + h + 'h-' + w + 'Z')
     cutouts.push('<path d="' + mask + '"/>')
-    ink.push('<g data-field="' + name + '" color="#171412">' +
+    ink.push('<g data-field="' + name + '" color="' + (field.reversed ? '#fff' : '#171412') + '">' +
       typeset(value, field, name, symbols, flavor) + '</g>')
   }
   return '<defs>' + Array.from(symbols, glyph).join('') +

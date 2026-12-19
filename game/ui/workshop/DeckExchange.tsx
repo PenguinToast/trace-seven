@@ -1,7 +1,7 @@
 import { formatLabel } from '../formatLabel.ts'
 import { pending, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useCardArt } from '../cards/artwork.ts'
+import { usePoolArtwork } from '../cards/artwork.ts'
 import { secondaryIdentity } from '../cards/names.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, deckStats, validate, type Deck } from '../../catalog.ts'
@@ -24,7 +24,7 @@ const tooLarge = 'Choose a single deck under 256 KB.'
 const message = (e: unknown) => e instanceof AmbiguousCard ? e : e instanceof Error ? errorMessage(e) : 'Couldn’t read this deck.'
 
 function Summary({ deck, showFormat, issues = validate(deck).length }: { deck: Deck; showFormat?: boolean; issues?: number }) {
-  const cardArt = useCardArt()
+  const cardArt = usePoolArtwork(deck.format, deck.format)
   const { t, card, quantity } = useLanguage()
   const identity = card(cards[deck.identity])
   const subtitle = secondaryIdentity(deck.name, identity.title, cards[deck.identity].title)

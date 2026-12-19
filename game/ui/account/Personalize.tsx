@@ -1,6 +1,8 @@
+import { editPrintings, type PrintingEdits } from '../../poolPrintings.ts'
+import { PrintGallery, printHelp } from '../cards/PrintPicker.tsx'
 import { display } from '../i18n/slots.ts'
 import { visibleLimit } from '../disabled.ts'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { banners, characterPortraits, corpPortraits, illustrations, isCharacterPortrait, isIllustration,
   isLocationMat, locationThumb, playmats, portraitCards, runnerPortraits,
   type Appearance, type LocationMat, type Playmat, type ProfileArt } from '../../appearance.ts'
@@ -11,7 +13,7 @@ import { AnimationPicker, animationHelp, animationSummary } from '../cards/Anima
 import { animatedCards } from '../../cardAnimations.ts'
 import { BackGallery, cardBackHelp } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
-import { useCardArt } from '../cards/artwork.ts'
+import { ArtworkContext, useCardArt } from '../cards/artwork.ts'
 import { identityName } from '../cards/names.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { Glyph } from '../icons.tsx'
@@ -186,18 +188,20 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
   </section>
 }
 
-const visibility: Record<keyof Appearance, string> = {
+type CategoryId = keyof Appearance | 'printings'
+const visibility: Record<CategoryId, string> = {
   portrait: 'Players and spectators can see your portrait in multiplayer rooms and live games.',
   banner: 'Anyone who can open your profile sees this artwork.',
   cardBack: cardBackHelp,
+  printings: printHelp,
   playmat: 'Only you see this playmat on the game board, whether you play Corp or Runner.',
   cardAnimations: animationHelp,
 }
 
-type Category = readonly [keyof Appearance, string, string, ReactNode]
+type Category = readonly [CategoryId, string, string, ReactNode]
 
 function Categories({ options, tab, pick }: {
-  options: readonly Category[]; tab: keyof Appearance; pick: (tab: keyof Appearance) => void
+  options: readonly Category[]; tab: CategoryId; pick: (tab: CategoryId) => void
 }) {
   const { t } = useLanguage()
   const [choosing, choose] = useState(false)
@@ -249,16 +253,23 @@ function Categories({ options, tab, pick }: {
 export function Personalize({ name, profile, nav }: { name: string; profile: PlayerProfile; nav: Navigation }) {
   const { t } = useLanguage()
   const portraitLabel = usePortraitLabel()
-  const [tab, setTab] = useState<keyof Appearance>('portrait')
+  const [tab, setTab] = useState<CategoryId>('portrait')
   const [side, setSide] = useState<Side>('runner')
   // Only write edited fields. Other settings can change in another tab while this editor is open.
   const [edits, set] = useState<Partial<Appearance>>({})
   const patch = (change: Partial<Appearance>) => set(prev => ({ ...prev, ...change }))
   const saved = { ...profile.art, cardBack: profile.cardBack, cardAnimations: profile.cardAnimations, playmat: profile.playmat }
   const design = { ...saved, ...edits, cardAnimations: { ...saved.cardAnimations, ...edits.cardAnimations } }
-  const changed = (Object.keys(edits) as (keyof Appearance)[]).some(k => k === 'cardAnimations'
+  const [printEdits, changePrints] = useState<PrintingEdits>({})
+  const art = useCardArt()
+  const printings = useMemo(() => editPrintings(profile.printings, printEdits), [profile.printings, printEdits])
+  const preview = useMemo(() => art.withPrintings?.(printings) ?? art, [art, printings])
+  const count = Object.keys(printings).length
+  const changedPrints = Object.keys(printEdits).some(id => printings[id] !== profile.printings[id])
+  const changedAppearance = (Object.keys(edits) as (keyof Appearance)[]).some(k => k === 'cardAnimations'
     ? animatedCards.some(id => design.cardAnimations[id] !== saved.cardAnimations[id])
     : design[k] !== saved[k])
+  const changed = changedPrints || changedAppearance
   const [pending, prompt] = useState<() => void>()
   const { confirmLeave } = nav
   useLayoutEffect(() => {
@@ -272,7 +283,8 @@ export function Personalize({ name, profile, nav }: { name: string; profile: Pla
     }
   }, [changed, confirmLeave])
   function finish(save: boolean) {
-    if (save && changed) profile.setAppearance(edits)
+    if (save && changedAppearance) profile.setAppearance(edits)
+    if (save && changedPrints) profile.setPrintings(printEdits)
     confirmLeave.current = undefined
     if (pending) pending()
     else nav.leaveProfileTab()
@@ -282,9 +294,11 @@ export function Personalize({ name, profile, nav }: { name: string; profile: Pla
     ['banner', t('Banner'), t(design.banner), <span className="pcMatThumb" style={playmatStyle(design.banner, true)} />],
     ['cardBack', t('Card back'), t(design.cardBack), <Sleeve side={side} back={design.cardBack} />],
     ['playmat', t('Playmat'), t(design.playmat), <span className="pcMatThumb" style={playmatStyle(design.playmat, true)} />],
+    ['printings', t('Card art'), count ? t('Pinned') + ' · ' + count : t('Follow card pool'),
+      <span className="pcPlayThumb"><Glyph name="deck" /></span>],
     ['cardAnimations', t('Card animations'), t(animationSummary(design.cardAnimations)), <span className="pcPlayThumb"><Glyph name="play" /></span>],
   ] as const
-  return <section className="pcArtEditor" aria-label={t('Personalize')}>
+  return <ArtworkContext.Provider value={preview}><section className="pcArtEditor" aria-label={t('Personalize')}>
     <Categories options={options} tab={tab} pick={setTab} />
     {tab === 'portrait' || tab === 'banner' ? <div className="pcProfileLayout">
       <div className="pcProfilePreview">
@@ -295,7 +309,9 @@ export function Personalize({ name, profile, nav }: { name: string; profile: Pla
           ? <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
           : <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />}
       </div>
-    </div> : tab === 'cardAnimations' ? <AnimationPicker rewards={profile.rewards} current={design.cardAnimations} side={side}
+    </div> : tab === 'printings' ? <PrintGallery printings={printings}
+      setPrintings={change => changePrints(prev => ({ ...prev, ...change }))} />
+    : tab === 'cardAnimations' ? <AnimationPicker rewards={profile.rewards} current={design.cardAnimations} side={side}
       select={change => patch({ cardAnimations: { ...edits.cardAnimations, ...change } })} /> : <div className="pcTableLayout">
       <TablePreview side={side} pick={setSide} design={design} />
       <div className="pcGalleries" key={tab}>
@@ -320,5 +336,5 @@ export function Personalize({ name, profile, nav }: { name: string; profile: Pla
         <button className="bare" onClick={() => finish(false)}>{t('Discard changes')}</button>
       </div>
     </Modal>}
-  </section>
+  </section></ArtworkContext.Provider>
 }

@@ -1,3 +1,4 @@
+import { ArtworkContext, usePoolArtwork, useCardArt } from '../cards/artwork.ts'
 import { Unavailable } from '../cards/Unavailable.tsx'
 import { memo, useContext, useEffect, useInsertionEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { prepareRunTrails } from './trailCanvas.ts'
@@ -36,7 +37,9 @@ const Seats = memo(Players)
 const Mat = memo(Arena)
 
 export function Table(match: TableProps) {
-  const table = <TableView {...match} />
+  const formats = match.review?.playback?.tape.deckFormats ?? match.snap.brief.deckFormats
+  const art = usePoolArtwork(formats?.corp, formats?.runner)
+  const table = <ArtworkContext.Provider value={art}><TableView {...match} /></ArtworkContext.Provider>
   return useContext(TablePreferences) ? table : <TablePreferencesProvider>{table}</TablePreferencesProvider>
 }
 
@@ -49,6 +52,7 @@ function TableView(match: TableProps) {
   const language = useLanguage()
   useInsertionEffect(() => bindMotionText(language), [language])
   const { t } = language
+  const art = useCardArt()
   const controls = useTableControls(match)
   const keyboard = useTableShortcuts(match, controls)
   const gameTip = useGameTip(match, controls, keyboard)
@@ -81,6 +85,7 @@ function TableView(match: TableProps) {
   }, [b.id])
   return <Unavailable.Provider value={!review && !board.editor ? v.unavailable : undefined}>
     <div
+      data-art-corp={art.corp} data-art-runner={art.runner}
       ref={motion.table}
       style={{
         '--opponent-row-inset': opponent?.rowInset ?? '0px',

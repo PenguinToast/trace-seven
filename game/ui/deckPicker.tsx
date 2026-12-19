@@ -1,3 +1,4 @@
+import { DeckArtwork } from './cards/artwork.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import type { Language } from './i18n/translator.ts'
@@ -54,7 +55,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
   const mention = cardMentions(Object.keys(d.cards), set, language)
   const preset = guideKey && library[guideKey]
   return (
-    <div className={'deck-list ' + d.side}>
+    <DeckArtwork format={d.format}><div data-art-deck={d.format} className={'deck-list ' + d.side}>
       {tier && <small>{t(sparringLabels[tier])} · {t(faction(d))}</small>}
       <h2>{preset ? t(catalogKey(d.name)) : d.name}</h2>
       {d.plan && <p>{mention(deckPlan(d.plan, language))}</p>}
@@ -82,7 +83,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
           <Details card={cards[info]} />
         </Modal>
       )}
-    </div>
+    </div></DeckArtwork>
   )
 }
 

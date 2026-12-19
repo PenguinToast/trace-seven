@@ -1528,5 +1528,13 @@
       "In Skirmish, the Corp bot saves credits and counters across turns to protect its next score. The Runner bot recycles discarded cards to survive repeated damage.",
       "At the table, Runners can distinguish their facedown cards from active copies when choosing which one to trash."
     ]
+  },
+  {
+    "id": "card-pool-artwork",
+    "title": "Card art",
+    "changes": [
+      "Decks and matches now show artwork from the selected card pool. The rules text stays current.",
+      "Open a card or visit Personalize to choose the printing you see in every format."
+    ]
   }
 ]

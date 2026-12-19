@@ -44,7 +44,7 @@ function importedMove(tape: Tape, i: number): PlaybackMove {
   return { kind: 'legacy', actor: tape.views[i - 1].decision, message }
 }
 
-type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'cardBacks' | 'cardAnimations'>
+type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'deckFormats' | 'cardBacks' | 'cardAnimations'>
 
 export function playbackWriter(header: Header, tooLarge = () => new Error('Replay exceeds 32 MiB.')) {
   return writer(header, tooLarge, board => utf8.encode(boardJSON(board)).byteLength)
@@ -56,9 +56,9 @@ export function archivePlaybackWriter(header: Header, tooLarge: () => Error) {
 }
 
 // Request boards lazily so timing-only revisions cost no projection work.
-function writer({ version, perspective, branch, cardBacks, cardAnimations }: Header, tooLarge: () => Error, size: (board: Board) => number) {
+function writer({ version, perspective, branch, deckFormats, cardBacks, cardAnimations }: Header, tooLarge: () => Error, size: (board: Board) => number) {
   const tape: PlaybackTape = { formatVersion: playbackVersion, version, perspective, branch, cardBacks,
-    cardAnimations: tableAnimations(cardAnimations), steps: [] }
+    deckFormats, cardAnimations: tableAnimations(cardAnimations), steps: [] }
   let previous: Board | undefined
   // Leave space for the RPC envelope and optional report cursor.
   let bytes = 1024 + utf8.encode(JSON.stringify(tape)).byteLength
@@ -105,12 +105,14 @@ export function scopedMessage(move: PlaybackMove): Message {
 // Adapt a read-only recording to the board renderer. The file validator
 // bounds nested trees before restoreView visits any hosted cards.
 export function restorePlayback(file: PlaybackTape, validateBoard: (board: unknown, index: number) => void = checkStoredBoard): Tape {
-  const { formatVersion, version, perspective, branch, cardBacks, reportedMove, steps } = file
+  const { formatVersion, version, perspective, branch, deckFormats, cardBacks, reportedMove, steps } = file
   if (formatVersion !== playbackVersion || !object(file) || 'views' in file || 'moves' in file || 'decisions' in file || 'decisionMessages' in file ||
       typeof version !== 'string' || version.length > 8192 || !['corp', 'runner', 'omni'].includes(perspective) ||
       !Number.isSafeInteger(branch) || branch < 0 || branch > 1_000_000 ||
       !Array.isArray(steps) || !steps.length || steps.length > 30_000 ||
       (reportedMove !== undefined && (!Number.isSafeInteger(reportedMove) || reportedMove < 0 || reportedMove >= steps.length)) ||
+      (deckFormats !== undefined && (!object(deckFormats) ||
+        ![deckFormats.corp, deckFormats.runner].every(id => typeof id === 'string' && id.length <= 256))) ||
       (file.cardAnimations !== undefined && !object(file.cardAnimations)) ||
       (cardBacks !== undefined && (!object(cardBacks) || !isCardBack(cardBacks.corp) || !isCardBack(cardBacks.runner))))
     throw Error('This file is missing a valid replay header.')
@@ -157,6 +159,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
   return { formatVersion: replayFormatVersion, version, perspective, branch,
     ...(steps.some(step => step.recordedAt !== undefined) && { recordedAt: steps.map(step => step.recordedAt ?? null) }),
     ...(opponentClicks && { opponentClicks: { basicDraw: opponentClicks.basicDraw, basicCredit: opponentClicks.basicCredit } }),
+    deckFormats: deckFormats && { corp: deckFormats.corp, runner: deckFormats.runner },
     cardAnimations: tableAnimations(file.cardAnimations),
     cardBacks: cardBacks && { corp: cardBacks.corp, runner: cardBacks.runner },
     ...(reportedMove !== undefined && { reportedMove }), moves, views, decisionMessages, decisions: decisionMessages.map(english) }

@@ -211,6 +211,11 @@ export function seat(m: Match | Room, o: string) {
 function seatBack(s: Seat) {
   return isCardBack(s.cardBack) ? s.cardBack : defaultCardBack
 }
+export function deckFormats(m: Match) {
+  const corp = m.seats.corp.deck?.format
+  const runner = m.seats.runner.deck?.format
+  return corp && runner ? { corp, runner } : m.deckFormats
+}
 export function matchCosmetics(m: Match) {
   const { corp, runner } = m.seats
   return {
@@ -391,6 +396,7 @@ export function brief(m: Match, s: Side): Brief {
     winner,
     winCondition: m.winCondition,
     reason: m.reason,
+    deckFormats: deckFormats(m),
     identities: m.seats.corp.deck && m.seats.runner.deck ? {
       corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,
     } : m.identities,

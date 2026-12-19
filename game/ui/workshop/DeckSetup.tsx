@@ -1,3 +1,4 @@
+import { DeckArtwork } from '../cards/artwork.ts'
 import { visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
@@ -57,7 +58,7 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
   }
 
   return (
-    <Modal label={title} close={close}>
+    <DeckArtwork format={format}><Modal label={title} close={close}>
       <div className={'deckSetup ' + side} data-fixed={fixed || undefined}>
         <header>
           <h2>{title}</h2>
@@ -97,6 +98,6 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
       {detail && <Modal close={() => inspect(false)} label={printed} wide>
         <Details card={card}><LegalityBadge card={card} format={format} /></Details>
       </Modal>}
-    </Modal>
+    </Modal></DeckArtwork>
   )
 }

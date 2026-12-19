@@ -1,3 +1,4 @@
+import { DeckArtwork } from '../cards/artwork.ts'
 import { formatLabel } from '../formatLabel.ts'
 import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -104,8 +105,8 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
           return !!entries.length && <section key={group}>
             <h3>{t(headings[group])}</h3>
             {entries.map(({ id, deck, name, identity, subtitle, needsEdits }) =>
-              <div key={id} className={'ws-library-row ' + deck.side}>
-                {identity && <IdentityArt card={identity} inspect={() => inspect(identity.id)} />}
+              <div key={id} data-art-deck={deck.format} className={'ws-library-row ' + deck.side}>
+                {identity && <DeckArtwork format={deck.format}><IdentityArt card={identity} inspect={() => inspect(id)} /></DeckArtwork>}
                 <button className="ws-load" onClick={() => load(id)} aria-current={selected === id || undefined}
                   aria-label={[name, t(sideName(deck.side)), subtitle, formatLabel(deck.format, t), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
                   <span>
@@ -129,9 +130,9 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
         {feedback.id && all[feedback.id] && feedback.id !== selected &&
           <button className="bare" onClick={() => load(feedback.id!)}>{t('Open')} <Glyph name="arrow" /></button>}
       </div>}
-      {detail && <Modal close={() => inspect('')} label={card(cards[detail]).title} wide>
-        <Details card={cards[detail]} />
-      </Modal>}
+      {all[detail] && <DeckArtwork format={all[detail].format}><Modal close={() => inspect('')} label={card(cards[all[detail].identity]).title} wide>
+        <Details card={cards[all[detail].identity]} />
+      </Modal></DeckArtwork>}
     </div>
   </Modal>
 }

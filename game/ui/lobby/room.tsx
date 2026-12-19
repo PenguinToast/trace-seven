@@ -1,3 +1,4 @@
+import { DeckArtwork } from '../cards/artwork.ts'
 import { display } from '../i18n/slots.ts'
 import { pending } from '../disabled.ts'
 import { useEffect, useState } from 'react'
@@ -177,7 +178,7 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
       : t('Your opponent is offline. Ready will start the match.')
     : ''
 
-  return <main className="mp mpRoom sheet">
+  return <DeckArtwork format={r.format}><main data-art-deck={r.format} className="mp mpRoom sheet">
     <section className="mpLead">
       <header className="mpBanner">
         <div className="mpAccess">
@@ -271,5 +272,5 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
         <button disabled={disabled} onClick={() => { confirmClose(false); void send('leave') }}>{t('Close room')}</button>
       </div>
     </Modal>}
-  </main>
+  </main></DeckArtwork>
 }

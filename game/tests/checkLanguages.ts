@@ -13,7 +13,8 @@ import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
 import { literalCardNames } from '../ui/i18n/cards.ts'
 import { shortClauses } from '../ui/i18n/abilityShort.ts'
 import { glossaryEntry, lessonTerms, type Term } from '../ui/table/lessonTerms.ts'
-import { cards, factions } from '../catalog.ts'
+import { cards, factions, setNames } from '../catalog.ts'
+import { cardPrintings } from '../poolPrintings.ts'
 import { heistCards } from '../heist/physical.ts'
 import { systems } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
@@ -29,6 +30,12 @@ const standalone = new Set<string>([
   ...Object.values(factions), ...Object.values(corpPlans).map(p => p.title), ...Object.values(systems).map(s => s.name),
 ])
 const problems: string[] = []
+// Reprint products can lack a stock card or rotation named after them.
+for (const prints of Object.values(cardPrintings)) for (const print of prints!) {
+  const name = setNames[print.set]
+  if (name) keys.set(name, 'card printing ' + print.code)
+  else problems.push('Missing set name for printing ' + print.code)
+}
 const attributes = new Set(['title', 'aria-label', 'aria-description', 'placeholder', 'alt'])
 const literals = new Set(['Trace Seven', 'Second', 'Shift', 'Enter', 'Esc'])
 

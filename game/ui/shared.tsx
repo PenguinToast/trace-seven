@@ -3,8 +3,8 @@ import { visibleLimit } from './disabled.ts'
 import { UnavailableDetails } from './cards/Unavailable.tsx'
 import { LocaleSettings, useLanguage } from './i18n/language.tsx'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { catalogOnly, cards, historicalIds, setNames, type Card } from '../catalog.ts'
-import { prettify } from './cards/labels.ts'
+import { catalogOnly, cards, historicalIds, type Card } from '../catalog.ts'
+import { DetailsPrint, hasPrintChoices, PrintZoom } from './cards/PrintPicker.tsx'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
 import { AbilityLimitDetails } from './cards/AbilityLimits.tsx'
@@ -61,6 +61,7 @@ export function Modal({
   menu?: boolean
 }) {
   const { t } = useLanguage()
+  const art = useCardArt()
   const nestedMenu = useContext(Menu)
   const ref = useRef<HTMLDialogElement>(null)
   const dismiss = () => dismissMenu(ref.current, close)
@@ -85,6 +86,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      data-art-corp={art.corp} data-art-runner={art.runner}
       data-menu={menu || nestedMenu || undefined}
       aria-label={label}
       className={wide ? 'wide' : ''}
@@ -234,15 +236,13 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
   const system = c?.set === 'heist'
   return (
     <div className={system ? 'details systemDetails' : 'details'}>
-      {c && !multiple && art && (!system && art !== c.art && (locale !== 'en' || historicalIds.has(c.id)) ? <>
+      {c && !multiple && art && (!system && (hasPrintChoices(c) || art !== c.art && (locale !== 'en' || historicalIds.has(c.id))) ? <>
         <button type="button" className="bare translatedPrint" aria-haspopup="dialog"
           aria-label={t('View full card') + ' · ' + localized?.title} onClick={() => enlarge(true)}>
-          <CardPrint art={art} alt={localized?.title} />
+          <CardPrint art={art} alt={localized?.title} reveal={hasPrintChoices(c)} />
           <Glyph name="launch" />
         </button>
-        {zoom && <Modal close={() => enlarge(false)} label={localized?.title}>
-          <CardPrint className="printZoom" art={art} alt={localized?.title} />
-        </Modal>}
+        {zoom && <PrintZoom card={c} art={art} close={() => enlarge(false)} />}
       </> : <CardPrint art={art} alt={localized?.title} />)}
       <div>
         <small>{c ? <>{statText(t(catalogKey(c.type)), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
@@ -270,11 +270,8 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
             {t('NetrunnerDB rulings')} · {t('English')} ↗
           </a>
         )}
-        {c && !system && (
-          <small>
-            {supported.has(c.id) && !catalogOnly(c) ? t('Playable') : t('Catalog only')} · {t(catalogKey(setNames[c.set] ?? prettify(c.set)))} · {c.artist}
-          </small>
-        )}
+        {c && !system && <DetailsPrint key={c.id} card={c}
+          status={supported.has(c.id) && !catalogOnly(c) ? t('Playable') : t('Catalog only')} />}
       </div>
     </div>
   )

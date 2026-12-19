@@ -3,7 +3,7 @@ import { opaque } from '../engine/messageFormat.ts'
 import { pending as waiting, visibleLimit } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
-import { useCardArt } from './cards/artwork.ts'
+import { ArtworkContext, usePoolArtwork } from './cards/artwork.ts'
 import { IdentityImage } from './cards/IdentityRules.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -36,7 +36,6 @@ export function Editor({ all, put, play, room }: {
   play: (k: string) => void
   room?: WorkshopRoom
 }) {
-  const cardArt = useCardArt()
   const { t, card: localize, translate, diagnostic } = useLanguage()
   const byTitle = useTitleOrder()
   const draft = useDeckDraft(all, put, t, room)
@@ -47,6 +46,7 @@ export function Editor({ all, put, play, room }: {
   const mounted = useRef(false)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const { deck, key, dirty, conflict, edit, setCount } = draft
+  const cardArt = usePoolArtwork(deck.format, deck.format)
   const [info, inspect] = useState<CardSelection>()
   const [dialog, open] = useState('')
   const [focusField, setFocusField] = useState(false)
@@ -195,7 +195,7 @@ export function Editor({ all, put, play, room }: {
     </section>
   </Modal>
   const blocked = errors.length ? translate(errors[0]) : room?.blocked ? t(room.blocked) : undefined
-  return <section className={'editor page ' + deck.side} data-pane={pane} inert={sending} aria-busy={sending || undefined}>
+  return <ArtworkContext.Provider value={cardArt}><section data-art-deck={deck.format} className={'editor page ' + deck.side} data-pane={pane} inert={sending} aria-busy={sending || undefined}>
     <ChoiceGroup value={pane} className="workshop-nav segments" role="group" aria-label={t('Deck workshop')}>
       <button aria-pressed={pane === 'deck'} onClick={activateDeck}>
         <Glyph name="deck" /> {t('My deck')} · {deckStats(deck).size}
@@ -292,5 +292,5 @@ export function Editor({ all, put, play, room }: {
       </div>
     </Modal>}
     {info && <CardBrowser selection={info} actions={actions} counts={deck.cards} close={() => inspect(undefined)} />}
-  </section>
+  </section></ArtworkContext.Provider>
 }

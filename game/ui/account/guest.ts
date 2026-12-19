@@ -1,4 +1,4 @@
-import { campaignKey, guestHeist, guestCardBack, guestCardAnimations, guestCardStyles, guestPlaymat, guestTips, type Session } from '../profile.ts'
+import { campaignKey, guestHeist, guestCardBack, guestCardAnimations, guestCardStyles, guestPlaymat, guestPrintings, guestTips, type Session } from '../profile.ts'
 import { accountStorageKey, guestToken, local, sameJson, stored, tab, uid } from '../storage.ts'
 import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
@@ -6,12 +6,13 @@ import { guestChoices } from '../useRuleChoices.ts'
 
 export function guestSignup(save?: Save) {
   const heist = guestHeist(), cardStyles = guestCardStyles(), seenTips = guestTips()
-  const playmat = guestPlaymat(), cardAnimations = guestCardAnimations()
+  const playmat = guestPlaymat(), cardAnimations = guestCardAnimations(), printings = guestPrintings()
   const { deckChoice, skirmishChoice } = guestChoices()
   return {
     token: guestToken(),
     data: { ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
       ...(heist && { heist }), custom: stored<Library>('custom', {}), campaign: stored(campaignKey, save),
+      ...(printings && { printings }),
       ...(cardAnimations && { cardAnimations }), cardBack: guestCardBack(), ...(playmat && { playmat }), ...(cardStyles && { cardStyles }), ...(seenTips.length && { seenTips }) },
     draft: local.get('draft'),
     'chapter-loadout': local.get('chapter-loadout'),
@@ -55,6 +56,10 @@ export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof g
   }
   if (data.cardStyles && sameJson(guestCardStyles(), data.cardStyles)) {
     if (sameJson(account.data.cardStyles, data.cardStyles)) clear('cardStyles')
+    else retainedGuestData = true
+  }
+  if (data.printings && sameJson(guestPrintings(), data.printings)) {
+    if (sameJson(account.data.printings, data.printings)) clear('printings')
     else retainedGuestData = true
   }
   if (submitted.nickname !== null && local.get('nickname') === submitted.nickname) clear('nickname')

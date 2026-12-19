@@ -14,6 +14,7 @@ import { isPlaymat, profileArt, type Appearance } from '../appearance.ts'
 import { seenTips, type GameTipId } from '../gameTips.ts'
 import { cards, type Deck } from '../catalog.ts'
 import { emptyCardStyles, grantStyles, mergeStyles, validCardStyles, type CardStyles } from '../cardStyles.ts'
+import { editPrintings, mergePrintings, validPrintings, type PrintingEdits, type Printings } from '../poolPrintings.ts'
 import { getChapter } from '../story/index.ts'
 import { contactIds, network } from '../heist/contacts.ts'
 import { emptyCollection, upgradeCollection, validCollection, type Collection } from '../heist/model.ts'
@@ -21,7 +22,10 @@ import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = Partial<Appearance> & SetupPreferences & { seenTips?: GameTipId[]; heist?: Collection; custom?: Library; campaign?: Save; cardStyles?: CardStyles; autoShareReplay?: boolean }
+type Data = Partial<Appearance> & SetupPreferences & {
+  seenTips?: GameTipId[]; heist?: Collection; custom?: Library; campaign?: Save
+  cardStyles?: CardStyles; printings?: Printings; autoShareReplay?: boolean
+}
 type Profile = { user: string; version: number; data: Data }
 export type SessionIdentity = { user: string; accountId: string } | { user: null }
 export type Session = (
@@ -61,6 +65,12 @@ export function guestCardStyles() {
   return validCardStyles(styles) ? styles : undefined
 }
 
+const automaticArt: Printings = {}
+export function guestPrintings() {
+  const choices = stored<unknown>('printings', null)
+  return validPrintings(choices) ? choices : undefined
+}
+
 // Guests may have either the original ID list or a history with a retired
 // per-match limit. Only the IDs carry over, including at signup.
 export function guestTips() {
@@ -89,6 +99,7 @@ async function claimTip(session: Session, id: GameTipId, match?: string) {
 function pendingData(data: Data) {
   data = { ...data, ...setupPreferences(data) }
   if (data.cardAnimations) data = { ...data, cardAnimations: sanitizeCardAnimations(data.cardAnimations) }
+  if (!validPrintings(data.printings)) delete data.printings
   return data.cardStyles === undefined || validCardStyles(data.cardStyles) ? data : { ...data, cardStyles: undefined }
 }
 
@@ -200,6 +211,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   // the whole field did not change any selection.
   const before = base.data.cardStyles ?? emptyCardStyles
   const cardStyles = mergeStyles(before, data.cardStyles ?? before, remote.data.cardStyles ?? before)
+  const printings = mergePrintings(base.data.printings, data.printings, remote.data.printings)
   const heist = merge(base.data.heist, data.heist ?? base.data.heist, remote.data.heist, c =>
     c ? [t('Heist {0}', { 0: c.attempts }), c.unlocked.map(id => card(cards[id]).title).join(', '),
       ...contactIds.filter(id => c.favors?.[id] !== undefined)
@@ -214,6 +226,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
     ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
     ...(cardAnimations && { cardAnimations }),
+    ...(printings && { printings }),
     ...(portrait && { portrait }), ...(banner && { banner }), ...(playmat && { playmat }),
     ...(tips.length && { seenTips: tips }),
     ...(autoShareReplay !== undefined && { autoShareReplay }),
@@ -227,7 +240,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
       return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial),
-        cardStyles: guestCardStyles(), seenTips: guestTips(), ...guestChoices() } }
+        cardStyles: guestCardStyles(), printings: guestPrintings(), seenTips: guestTips(), ...guestChoices() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
       return { data: pendingData(local.data), remote: session,
@@ -319,6 +332,16 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     const before = data.cardStyles ?? emptyCardStyles
     editStyles(current => user ? mergeStyles(before, styles, current) : grantStyles(current, styles.unlocked))
   }
+  const setPrintings = useCallback((edits: PrintingEdits) => {
+    const guest = !user ? editPrintings(guestPrintings(), edits) : undefined
+    if (guest && !local.set('printings', JSON.stringify(guest)))
+      conn.report('Browser storage unavailable. Guest card styles may reset when you leave.')
+    report('')
+    set(s => {
+      const printings = guest ?? editPrintings(s.data.printings, edits)
+      return same(s.data.printings ?? automaticArt, printings) ? s : { ...s, data: { ...s.data, printings } }
+    })
+  }, [user, conn.report])
   function setHeist(heist: Collection, unlocks: string[] = []) {
     if (!user) {
       const saved = guestHeist()
@@ -343,6 +366,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
       if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
       if (e.key === 'cardStyles' || e.key === null) change({ cardStyles: guestCardStyles() })
+      if (e.key === 'printings' || e.key === null) change({ printings: guestPrintings() })
       if (e.key === 'tipHistory' || e.key === 'seenTips' || e.key === null) change({ seenTips: guestTips() })
     }
     window.addEventListener('storage', refresh)
@@ -379,13 +403,14 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
       send(true)
       try {
         const confirmArtwork = !!(data.portrait || data.banner || data.playmat)
-        const result = await request<{ version: number; autoShareReplay?: boolean | null; artworkSaved?: boolean; cardAnimationsSaved?: boolean }>('profile', {
+        const result = await request<{ version: number; autoShareReplay?: boolean | null; artworkSaved?: boolean; cardAnimationsSaved?: boolean; printingsSaved?: boolean }>('profile', {
           user, ...(session.user !== null && { accountId: session.accountId }), version: base.version, data, confirmArtwork,
         })
         // An older server may acknowledge the profile but ignore this setting.
         if (data.autoShareReplay !== undefined && result.autoShareReplay !== data.autoShareReplay)
           throw Error('The server could not confirm replay sharing. Retry sync before finishing your game.')
-        if ((confirmArtwork && !result.artworkSaved) || (data.cardAnimations && !result.cardAnimationsSaved))
+        if ((confirmArtwork && !result.artworkSaved) || (data.cardAnimations && !result.cardAnimationsSaved)
+          || (data.printings && !result.printingsSaved))
           throw Error('The server could not save your artwork. Retry sync.')
         set((s) => ({ ...s, base: { user: base.user, version: result.version, data } }))
       } catch (e: any) {
@@ -437,6 +462,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     art: profileArt(data),
     playmat: isPlaymat(data.playmat) ? data.playmat : 'Default' as const,
     cardStyles,
+    printings: data.printings ?? automaticArt, setPrintings,
     heist: data.heist ? upgradeCollection(data.heist) : emptyCollection,
     setHeist,
     setCardStyles,

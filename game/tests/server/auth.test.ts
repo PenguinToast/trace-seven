@@ -33,6 +33,20 @@ test('Profile writes preserve earned styles while allowing a return to the origi
   ]) assert.throws(() => serializeProfile({ cardStyles }, initial), /Invalid card styles/)
 })
 
+test('A printing belongs to one card, grants no rewards and can be reset independently of earned styles', () => {
+  const id = 'overdrive_switchboard'
+  const cardStyles = { unlocked: [id], equipped: [id] }
+  const art = { sure_gamble: '01050', matryoshka: '33094/5' }
+  const initial = serializeProfile({ cardStyles, printings: art }, undefined, [id])
+  assert.deepEqual(JSON.parse(initial).printings, art)
+  assert.deepEqual(JSON.parse(serializeProfile({ printings: {} }, initial)), { cardStyles, printings: {} })
+  for (const printings of [
+    null, [], { hedge_fund: '01050' }, { sure_gamble: id }, { sure_gamble: '/custom.webp' },
+    { sure_gamble: 1050 }, { sure_gamble: null }, { matryoshka: '33094/6' }, JSON.parse('{"__proto__":"01050"}'),
+  ]) assert.throws(() => serializeProfile({ printings }, initial), /Unknown profile artwork/)
+  assert.throws(() => serializeProfile({ printings: { sure_gamble: '01050' }, cardStyles }), /Invalid card styles/)
+})
+
 const data = {
   custom: { ['d'.repeat(64)]: { ...decks['starter-runner'], cards: { cleaver: 1 } } },
   campaign: { id: 'shift', number: 3, phase: 'opening', line: 1, flags: { contact: 'iara' } },
@@ -203,6 +217,7 @@ test(
     await db.query("INSERT INTO player_rewards VALUES ($1,'bull_run'),($1,'triple_lock')", [digest(token)])
     const updates = ['Koi', 'Orbit'].map((cardBack, i) => ({
       ...data, cardBack, cardAnimations: { hedge_fund: i ? 'Bull market' : 'Vault lock' },
+      printings: { sure_gamble: i ? '01050' : '30030' },
       campaign: { ...data.campaign, line: 2 + i },
     }))
     const save = (cookie: string, version: number, data: object) =>
@@ -210,13 +225,14 @@ test(
     const results = await Promise.all([save(one.cookie, 1, updates[0]), save(two.cookie, 1, updates[1])])
     assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
     assert.equal(results.find(r => r.status === 200)!.value.cardAnimationsSaved, true)
+    assert.equal(results.find(r => r.status === 200)!.value.printingsSaved, true)
     const accepted = updates[results.findIndex((r) => r.status === 200)]
     const conflict = results.find((r) => r.status === 409)!.value
     assert.deepEqual(conflict.data, accepted)
     assert.equal(conflict.version, 2)
     assert.equal((await save(one.cookie, 2, accepted)).value.version, 2)
     // A tab without a card back picker cannot erase the other device's choice.
-    assert.equal((await save(one.cookie, 2, { ...accepted, cardBack: undefined, cardAnimations: undefined })).value.version, 2)
+    assert.equal((await save(one.cookie, 2, { ...accepted, cardBack: undefined, cardAnimations: undefined, printings: undefined })).value.version, 2)
     assert.equal((await save(one.cookie, 2, { ...accepted, cardBack: '/custom.webp' })).status, 400)
     assert.equal((await save(one.cookie, 2, { campaign: { ...data.campaign, number: 0 } })).status, 400)
     const custom = { ['d'.repeat(64)]: { ...decks['starter-runner'], identity: 'cleaver' } }

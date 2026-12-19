@@ -224,7 +224,7 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
 @container playercard (min-width: 491px) {
   .pcArtEditor:has(.animationPanel) { height: auto; max-height: calc(var(--pc-height, 100dvh) - var(--nav) - var(--safe-bottom) - 8px); }
 }
-@container playercard (width < 44rem) {
+@container playercard (width < 51rem) {
   .pcToolbar .pcCategory { display: none; }
   .pcCompact { display: flex; }
 }

@@ -2,7 +2,7 @@ import { pack } from './languagePack.ts'
 import { historicalPrint } from '../../historicalPrints.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cards } from '../../catalog.ts'
+import { cards, historicalIds } from '../../catalog.ts'
 import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
@@ -121,7 +121,7 @@ test('Each translated face has one title source and preserves costs and symbols 
       for (const [i, face] of [card, ...card.faces].entries()) {
         const key = card.code + (i ? '/' + i : '')
         const generated = historicalPrint(locale, key)
-        if (generated) {
+        if (generated && historicalIds.has(card.id)) {
           const field = (name: string) => language.catalog['local/' + key + '/' + name] ?? language.catalog['print/' + key + '/' + name]
           assert.equal(art(face.art), generated)
           assert.equal(fullArt(generated), historicalPrint(locale, key, true))
@@ -132,7 +132,8 @@ test('Each translated face has one title source and preserves costs and symbols 
           continue
         }
         assert.ok(stock[key], locale + ' ' + key)
-        assert.equal(art(face.art), stock[key])
+        assert.equal(art(face.art), generated ?? stock[key])
+        if (generated) assert.equal(local.text, language.rules(face.text))
         const title = i ? local.faces[i - 1].title : local.title
         const supplied = titles[locale]?.[key]
         const sources = [sheets[locale][key], publisher[locale][key]?.title, supplied].filter(Boolean)

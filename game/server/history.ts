@@ -13,7 +13,7 @@ import { decisionCaption } from './decisionCaptions.ts'
 import { archiveLogs } from './archiveLogs.ts'
 import { canViewReplay, maxReplayBytes, replayFormatVersion, rival, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { Side, Frame, View } from '../types.ts'
-import { brief, canRewindFree, checkSeatView, matchCosmetics, privateBoard, scopedPoint, seatView, withoutPlans, type Match } from './model.ts'
+import { brief, deckFormats, canRewindFree, checkSeatView, matchCosmetics, privateBoard, scopedPoint, seatView, withoutPlans, type Match } from './model.ts'
 import type { Recording } from './recording.ts'
 import { afterRevision, timelineReader, type Decision } from './timeline.ts'
 import { check, Invalid } from './validation.ts'
@@ -141,7 +141,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
   async function playbackRecording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[], reported?: number,
     bookmark?: LegacyBookmark, clicks?: ReturnType<typeof basicClickCounter>) {
     check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
-    const writer = archivePlaybackWriter({ version: m.version, perspective, branch: m.branch, ...matchCosmetics(m) },
+    const writer = archivePlaybackWriter({ deckFormats: deckFormats(m), version: m.version, perspective, branch: m.branch, ...matchCosmetics(m) },
       () => new Invalid('Replay exceeds 32 MiB. Open the final board or match log instead.'))
     const target = bookmark && path[Math.min(bookmark.move, path.length - 1)]
     const readBoard = archiveProjection(perspective)

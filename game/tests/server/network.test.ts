@@ -306,6 +306,8 @@ test(
     const file = await openReplay(await a.send('replay', { ...playback, compression: 'gzip' }))
     assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(await (await file.gzip!()).arrayBuffer())).toString()), current)
     assert.equal(current.formatVersion, playbackVersion)
+    assert.deepEqual(current.deckFormats, { corp: 'starter', runner: 'starter' })
+    assert.deepEqual(file.tape.deckFormats, current.deckFormats)
     assert.deepEqual(file.tape.views.map(v => v.log), recorded.views.map((v: Snapshot['view']) => v.log))
     assert(!('views' in current || 'decisions' in current || 'decisionMessages' in current))
     assert.doesNotMatch(JSON.stringify(current), /"(actions|promptMessage|wireKey|pause|stops|menu|route|deckOrder|input|manualWindows)":/)

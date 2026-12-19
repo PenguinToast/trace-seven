@@ -9,11 +9,20 @@ import { join } from 'node:path'
 import { cards, historicalIds } from '../catalog.ts'
 import { runnerFrame } from '../server/runnerPrintFrame.ts'
 import { corpFrame } from '../server/corpPrintFrame.ts'
+import { reprintFrame } from '../server/reprintFrame.ts'
+import sources from './reprintSources.json' with { type: 'json' }
 import { checkoutMediaPath } from '../server/mediaManifest.ts'
 
 const width = 300, height = 419
 const groups = new Map()
-for (const id of historicalIds) {
+const reprints = process.argv.includes('--reprints')
+if (reprints) for (const [code, {id, art}] of Object.entries(sources)) {
+  const c = cards[id], frame = reprintFrame(c, code)
+  const key = [code.slice(0, 2), c.type, c.faction, frame.title.box[1]].join('/')
+  if (!groups.has(key)) groups.set(key, [])
+  groups.get(key).push({ code, frame, art })
+}
+else for (const id of historicalIds) {
   const c = cards[id]
   if (!c) continue
   for (const [i, face] of [c, ...c.faces].entries()) {
@@ -129,12 +138,18 @@ for (const group of groups.values()) {
   const paper = new Uint8ClampedArray(3 * width * height).fill(255)
   for (const name of ['title','subtitle','type','rules','credit']) {
     const fields = group.map(c => c.frame[name]).filter(Boolean)
-    if (fields.length) panel(paper, scans, bounds(fields))
+    if (!fields.length) continue
+    const box = bounds(fields)
+    if (fields[0].reversed) {
+      const [x, top, right, bottom] = box
+      for (let y = top; y < bottom; y++) paper.fill(39, 3 * (width * y + x), 3 * (width * y + right))
+    } else panel(paper, scans, box)
   }
   const ppm = Buffer.concat([Buffer.from('P6\n300 419\n255\n'), Buffer.from(paper)])
   writeFileSync(file, ppm)
   const webp = execFileSync('cwebp', ['-quiet', '-q', '92', file, '-o', '-'], { timeout: 30000 })
   plates.push([group.map(c => c.code).join(' '), webp.toString('base64')])
 }
-writeFileSync(new URL('./historicalPaper.json', import.meta.url), '[\n' + plates.map(p => JSON.stringify(p)).join(',\n') + '\n]\n')
+writeFileSync(new URL(reprints ? './reprintPaper.json' : './historicalPaper.json', import.meta.url),
+  '[\n' + plates.map(p => JSON.stringify(p)).join(',\n') + '\n]\n')
 console.log(plates.length, 'historical paper plates')

@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { playbackBoard } from '../engine/playbackBoard.ts'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
 import type { View } from '../types.ts'
-import { matchCosmetics, matchViewing, publicFullViewing, seatView, type Head, type Match, type Seat } from './model.ts'
+import { deckFormats, matchCosmetics, matchViewing, publicFullViewing, seatView, type Head, type Match, type Seat } from './model.ts'
 import { spectatorChatEnabled } from './chat.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
@@ -67,6 +67,7 @@ export function observerSnapshot(m: Match, head: Head, view: View): Snapshot {
     view: readOnly(view),
     undo: false,
     brief: {
+      deckFormats: deckFormats(m),
       id: m.id, title: m.title, at: m.at, revision: m.revision, branch: m.branch,
       side: view.side, winner: view.winner, winCondition: view.winCondition, reason: view.reason,
       shared: false, share: false, rematch: false,

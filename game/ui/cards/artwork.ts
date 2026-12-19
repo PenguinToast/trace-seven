@@ -1,51 +1,92 @@
-import { createContext, useContext } from 'react'
-import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
+import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react'
 import type { Locale } from '../i18n/messages.ts'
-import { cards } from '../../catalog.ts'
+import { cards, type Card } from '../../catalog.ts'
 import { styleCatalog } from '../../cardStyles.ts'
-import { rememberPrintSizes } from './cardArt.ts'
-import { historicalImages } from '../../historicalPrints.ts'
+import { cardPrintings, type Printings } from '../../poolPrintings.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
+import { selectedPrint, printArt, translatedPrinting } from './printings.ts'
+import { fullArt } from './cardArt.ts'
 
-export type Artwork = (art: string) => string
+export { translatedPrinting } from './printings.ts'
+export type Artwork = ((art: string) => string) & {
+  forFormats?: (corp?: string, runner?: string) => Artwork
+  withPrintings?: (choices: Printings) => Artwork
+  corp?: string
+  runner?: string
+}
+type ScopedArtwork = Artwork & Required<Pick<Artwork, 'forFormats' | 'withPrintings'>>
 export const originalArt: Artwork = art => art
 export const ArtworkContext = createContext(originalArt)
 export const useCardArt = () => useContext(ArtworkContext)
+export const useArtFormat = (card: Card) => useCardArt()[card.side]
 
-// Resolve a player's art once per selection, after the game has decided
-// which faces are visible. Each view can use its own resolver.
-const localized: Partial<Record<Locale, Record<string, string>>> = translatedArt
-export function translatedPrinting(locale: Locale, code: string) {
-  const pair = historicalImages(locale, code)
-  if (pair) {
-    rememberPrintSizes(pair[0], pair[1])
-    return pair[0]
-  }
-  // The English stock printing is the original image on the card. Every
-  // other language must have its own printing, including reverse faces.
-  if (locale === 'en') return
-  const printing = localized[locale]?.[code]
-  if (!printing) throw Error('Missing card printing: ' + locale + ' ' + code)
-  return printing
+export function usePoolArtwork(corp?: string, runner?: string) {
+  const art = useCardArt()
+  return useMemo(() => art.corp === corp && art.runner === runner ? art :
+    art.forFormats?.(corp, runner) ?? art, [art, corp, runner])
 }
 
-export function artworkFor(equipped: string[], motion = false, locale: Locale = 'en'): Artwork {
+export function DeckArtwork({ format, children }: { format: string; children: ReactNode }) {
+  return createElement(ArtworkContext.Provider, { value: usePoolArtwork(format, format) }, children)
+}
+
+// The document-level hover / long-press preview gets raw paths from log
+// entries and card mentions. Read the same scope as the rendered cards.
+export function previewArt(art: Artwork, el: HTMLElement, thumb: string) {
+  if (el.hasAttribute('data-printing')) return thumb
+  const scope = el.closest<HTMLElement>('[data-art-corp], [data-art-runner], [data-art-deck]')?.dataset
+  if (!scope || !art.forFormats) return art(thumb)
+  return art.forFormats(scope.artCorp ?? scope.artDeck, scope.artRunner ?? scope.artDeck)(thumb)
+}
+
+const reprints = new Map<string, Card>()
+for (const id of Object.keys(cardPrintings)) {
+  const card = cards[id]
+  reprints.set(card.art, card)
+  reprints.set(fullArt(card.art), card)
+}
+
+// Only visible art paths enter the resolver. Every deck shares the stock
+// lookup and viewer preferences. Resolve reprints lazily in each scope.
+export function artworkFor(equipped: string[], motion = false, locale: Locale = 'en', choices: Printings = {}): ScopedArtwork {
   const images = new Map<string, string>()
   for (const c of Object.values(cards)) {
-    const front = translatedPrinting(locale, c.code)
-    if (front) images.set(c.art, front)
+    if (!cardPrintings[c.id]) {
+      const front = translatedPrinting(locale, c.code)
+      if (front) images.set(c.art, front)
+    }
     for (const [i, face] of c.faces.entries()) {
       const path = translatedPrinting(locale, c.code + '/' + (i + 1))
       if (path) images.set(face.art, path)
     }
   }
-  // An explicitly equipped alternate printing wins over localized stock.
   for (const id of equipped) {
     for (const print of styleCatalog.get(id)?.prints ?? []) {
-      const card = cards[print.card]
-      const face = print.face ? card?.faces[print.face - 1] : card
+      const c = cards[print.card]
+      const face = print.face ? c?.faces[print.face - 1] : c
       if (face) images.set(face.art, mediaUrl(motion && print.motion ? print.motion : print.art))
     }
   }
-  return art => images.get(art) ?? art
+  function scoped(choices: Printings, corp?: string, runner?: string): ScopedArtwork {
+    const cache = new Map<string, string>()
+    const resolve = (art: string) => {
+      const known = images.get(art) ?? cache.get(art)
+      if (known) return known
+      const c = reprints.get(art)
+      if (!c) return art
+      const { code } = selectedPrint(c, c.side === 'corp' ? corp : runner, choices[c.id])
+      const image = printArt(code, locale)
+      cache.set(c.art, image)
+      if (art === c.art) return image
+      const full = fullArt(image)
+      cache.set(art, full)
+      return full
+    }
+    return Object.assign(resolve, {
+      corp, runner,
+      forFormats: (corp?: string, runner?: string) => scoped(choices, corp, runner),
+      withPrintings: (pins: Printings) => scoped(pins, corp, runner),
+    })
+  }
+  return scoped(choices)
 }

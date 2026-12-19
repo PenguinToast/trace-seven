@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { isHoverMove } from '../device.ts'
 import type { Language } from '../i18n/translator.ts'
 import { cardSurface, fullArt, previewTranslation, rememberCardPrint, showLoadedPrint } from './cardArt.ts'
-import { useCardArt } from './artwork.ts'
+import { previewArt, useCardArt } from './artwork.ts'
 import { systemPrintingForArt } from './systemArt.ts'
 import { systemPreview } from './SystemRules.tsx'
 import { counterIcon } from './CardTokens.tsx'
@@ -253,7 +253,7 @@ export function CardPreview() {
           img.alt = ''
           img.draggable = false
           img.className = 'hoverArt'
-          const art = el.hasAttribute('data-printing') ? thumb : cardArt(thumb)
+          const art = previewArt(cardArt, el, thumb)
           img.decoding = 'async'
           img.src = fullArt(art)
           showLoadedPrint(img)

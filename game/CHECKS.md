@@ -574,6 +574,15 @@ These were browser simulations. Long prompts, crowded boards and secondary tools
 
 Repeated the Japanese two-effect decision in 128 walks across the regular matrix after giving the three central servers the vacant space above the hand. At all six square and near-square sizes, verified all three names and all four choices were visible with either hand, then checked the board returned to full width. Tried 12 more paired-effect choices in Chromium with and without a remote. Boards with remotes keep the full row. The rebuilt scripts and styles matched the local server.
 
+## Pool artwork and print selection · December 19, 2026
+
+- The printing tests checked every eligible design against 93 archived pools with and without their lists. They exercised independent Corp and Runner formats, mixed decks, explicit pins (including the usual printing), invalid codes and hidden cards in 13 languages. Profile and network tests covered guest transfer, per-card sync, older clients and preservation of both format IDs in exported playback.
+- Compared the index with the supplied archive and rendered all 3,234 added or corrected localized faces. Reviewed original frame masks, numeric badges, names, rules and captions. Each of Matryoshka’s six versions has a distinct localized caption. Historical flavor text is omitted where no matching translation is available. Many scanned illustrations are only 300 pixels wide.
+- Exercised the shared inspector, zoom, changing a choice and returning to **Follow card pool** across the 80 configurations below in all 13 languages. Repeated for six versions of one printing. Tested Personalize search in both languages, the pinned filter, every gallery row’s bounds, save, cancel, the unsaved changes prompt and independent guest tabs. Ran 160 additional pointer, touch and keyboard walks with rotating languages. Checked rotation, focus restoration, entry animations and reduced motion.
+- Used component fixtures for the full matrix. The gallery geometry sweep suppressed image downloads. Checked loaded images separately on desktop, portrait, short landscape and square layouts. In both browsers a built Skirmish with different pools showed Core Sure Gamble in the hand, hover preview, inspector and replay. Pinning Gateway survived a reload. Clearing the pin restored Core. Also verified the workshop and the staged animation preview with a signed-in test player.
+
+The checks used emulated screens and input devices. Physical devices and screen readers were not tested. Short windows may scroll for longer lists. The original printing remains fixed in annotated lesson diagrams. Replay files without edition IDs default to the catalog printing.
+
 ## Responsive UI checks
 
 Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.

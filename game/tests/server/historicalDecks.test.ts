@@ -65,5 +65,6 @@ test('An MWL room starts with the announced edition even if both decks were buil
   const info = await runner.send('inspect', { room })
   assert.equal(info.format, format)
   assert.ok(info.match)
-  await session(info.match).watch(runner)
+  const { brief } = await session(info.match).watch(runner)
+  assert.deepEqual(brief.deckFormats, { corp: format, runner: format })
 })

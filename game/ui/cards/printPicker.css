@@ -1,0 +1,106 @@
+.printCredit { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; margin-top: 8px; }
+.printCredit small { flex: 1 1 170px; }
+.printCredit button.choosePrint { min-height: 40px; padding: 4px; color: var(--mint); font: 1rem cond; }
+.choosePrint .glyph { width: 18px; height: 18px; }
+
+dialog[open]:has(> div > .printPicker) { width: min(752px, 96vw); container: print-picker / inline-size; }
+dialog[open]:has(> div > .printPicker[data-count='2']) { width: min(536px, 96vw); }
+.printPicker { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.printPicker header { display: flex; align-items: center; gap: 6px; padding-right: 36px; }
+.printPicker h2 { margin: 0; font: 1.55rem/1.14 cond; text-transform: none; }
+.printPicker .settingsHelp { flex: none; }
+.printPicker :is(.printAuto, .printUse), .pcPrintResults button {
+  min-width: 0; white-space: normal; text-transform: none; letter-spacing: 0;
+  font: 1.12rem/1.2 cond; overflow-wrap: anywhere;
+}
+.printPicker .printAuto {
+  display: flex; justify-content: start; gap: 10px; min-height: 44px; text-align: start; padding: 6px 12px;
+}
+.printAuto small { font: 1rem/1.2 cond; color: var(--dim); }
+.printAuto .glyph { margin-left: auto; flex: none; }
+.printPicker [aria-pressed=true] { border-color: var(--mint); color: var(--mint); background-color: #133138; }
+.printOptions { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0,1fr)); }
+.printPicker[data-count='2'] .printOptions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.printTile { position: relative; min-width: 0; }
+.printPicker .printUse {
+  width: 100%; height: 100%; padding: 6px 6px 10px; gap: 5px;
+  display: flex; flex-direction: column; justify-content: start; text-align: center;
+}
+.printUse img {
+  width: min(100%, 40dvh); aspect-ratio: 5/7; background: #07171f; border-radius: 5%;
+  object-fit: contain; margin-bottom: 4px;
+}
+@container print-picker (min-width: 436px) {
+  @media (min-height: 501px) {
+    .printPicker[data-count='4'] .printUse img { width: min(100%, max(116px, calc(33dvh - 141px))); }
+  }
+}
+.printVariant { display: block; text-align: center; padding: 0 36px; font: 1.15rem cond; }
+.printVariant + .printZoom { margin-top: 10px; }
+.printPicker .printInspect {
+  position: absolute; top: 1px; right: 1px; width: 44px; height: 44px; border: 0;
+  padding: 0; cursor: zoom-in; background: transparent;
+}
+.printInspect .glyph, .printUse > .glyph {
+  width: 34px; height: 34px; padding: 7px; border-radius: 50%; color: white;
+  background: #081520e6; box-shadow: 0 1px 3px #0006;
+}
+.printUse > .glyph { position: absolute; top: 6px; left: 6px; color: #09232c; background: var(--mint); }
+.printTile small, .pcPrint small { display: block; font: .9rem/1.2 bar; color: var(--dim); }
+
+@container print-picker (max-width: 435px) {
+  .printPicker, .printOptions { gap: 7px; }
+  .printPicker[data-count] .printOptions { grid-template-columns: minmax(0,1fr); }
+  .printPicker .printUse {
+    display: grid; grid-template-columns: min(35%, 92px) minmax(0,1fr); grid-template-rows: 1fr auto;
+    gap: 4px 12px; padding: 6px; text-align: start;
+  }
+  .printUse img { grid-row: 1 / 3; margin: 0; width: 100%; }
+  .printUse > span { align-self: end; }
+  .printUse small, .printUse:not(:has(small)) > span { align-self: start; padding-bottom: 42px; }
+  .printPicker .printInspect { top: auto; bottom: 1px; }
+  .printUse > .glyph { top: auto; left: auto; bottom: 6px; right: 48px; }
+}
+.pcPrintGallery { grid-area: gallery; display: grid; grid-template-rows: auto minmax(0,1fr); min-height: 0; }
+.pcPrintSearch { display: flex; min-width: 0; padding: 10px var(--pc-pad); align-items: stretch; gap: 6px; }
+.pcPrintSearch .ws-search { min-width: 0; flex: 1; margin: 0; }
+.pcPrintSearch > button { padding: 4px 9px; font: 1rem cond; max-width: 42%; }
+.pcPrintSearch [aria-pressed=true] { color: var(--mint); border-color: var(--mint); }
+.pcPrintResults {
+  display: grid; grid-auto-rows: max-content; gap: 6px; align-content: start; overflow: auto; padding: 0 var(--pc-pad) 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px,100%),1fr)); scrollbar-color: var(--line) transparent;
+}
+.pcPrintResults .pcPrint { display: flex; align-items: center; gap: 10px; text-align: start; padding: 5px 8px 5px 5px; }
+.pcPrintThumb { width: 54px; height: 38px; flex: none; overflow: hidden; border-radius: 3px; }
+.pcPrintThumb img { width: 142%; height: 100%; max-width: none; margin-inline: -21%; object-fit: cover; object-position: center 18%; }
+.pcPrintThumb[data-type=ice] img { object-position: center 85%; }
+.pcPrint small { margin-top: 3px; }
+.pcPrint .glyph { margin-left: auto; width: 17px; height: 17px; flex: none; opacity: .7; }
+.pcPrint[data-pinned] :is(small, .glyph) { color: var(--mint); opacity: 1; }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  html:not(.still) .printUse img { transition: transform 140ms ease-out; }
+  html:not(.still) .printUse:is(:focus-visible,:hover) img { transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.still) .pcPrintThumb img[data-ready] { animation: artArrives .22s ease-out; }
+  html:not(.still) .details img[data-print-ready] { animation: printReveal .2s ease-out; }
+}
+@keyframes printReveal { from { opacity: .6; transform: scale(.98); } }
+.printAuto small, .printTile small, .pcPrint small { text-transform: none; letter-spacing: normal; }
+@container print-picker (max-width: 315px) {
+  .printPicker h2 { font-size: 1.25rem; }
+  .printPicker .printAuto { display: grid; grid-template-columns: 1fr auto; gap: 0 4px; }
+  .printAuto small { grid-row: 2; }
+  .printAuto .glyph { grid-area: 1 / 2 / 3; }
+  .printPicker .printUse { grid-template-columns: 76px minmax(0,1fr); font-size: 1.04rem; }
+}
+@media (max-height: 500px), (vertical-viewport-segments: 2) {
+  @container print-picker (min-width: 436px) {
+    .printPicker { gap: 6px; }
+    .printPicker h2 { font-size: 1.24rem; }
+    .printPicker .printUse { padding: 5px 5px 7px; gap: 2px; font-size: 1rem; }
+    .printUse img { width: 100%; height: min(24dvh, 115px); object-fit: cover; object-position: 50% 18%; border-radius: 3px; }
+    .printPicker[data-type=ice] .printUse img { object-position: center 85%; }
+  }
+}

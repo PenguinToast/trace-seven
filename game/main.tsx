@@ -1,3 +1,4 @@
+import { PrintChoices } from './ui/cards/PrintPicker.tsx'
 import { LanguageProvider, useLanguage } from './ui/i18n/language.tsx'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo, useState } from 'react'
@@ -45,16 +46,18 @@ function App({ account }: { account: SessionControl }) {
   const profile = useProfile(account, conn, language)
   const nav = useNavigation(conn, profile)
   useHostActivity(conn)
-  const { cardStyles, heist } = profile
+  const { cardStyles, heist, printings, setPrintings } = profile
+  const choices = useMemo(() => ({ printings, setPrintings }), [printings, setPrintings])
   const { animateArt } = useMotionPreferences()
   const { locale } = language
-  const artwork = useMemo(() => artworkFor(cardStyles.equipped, animateArt, locale), [cardStyles.equipped, animateArt, locale])
+  const stock = useMemo(() => artworkFor(cardStyles.equipped, animateArt, locale), [cardStyles.equipped, animateArt, locale])
+  const artwork = useMemo(() => stock.withPrintings(printings), [stock, printings])
   useEffect(() => {
     if (!heist.attempts) return
     const next = grantStyles(cardStyles, pastOverdrive(nav.games, heist.attempts))
     if (next !== cardStyles) profile.setCardStyles(next)
   }, [nav.games, heist.attempts, cardStyles])
-  return <ArtworkContext.Provider value={artwork}>
+  return <PrintChoices.Provider value={choices}><ArtworkContext.Provider value={artwork}>
     <CardPreview />
     {conn.user && <RoomJoinNotice conn={conn} nav={nav} />}
     <ChatEvents.Provider value={conn.chatEvents}>
@@ -64,7 +67,7 @@ function App({ account }: { account: SessionControl }) {
         </RuleChoices.Provider>
       </BrowserUpdates>
     </ChatEvents.Provider>
-  </ArtworkContext.Provider>
+  </ArtworkContext.Provider></PrintChoices.Provider>
 }
 
 function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 'conn' | 'profile' | 'nav'>) {
