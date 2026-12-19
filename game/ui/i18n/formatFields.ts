@@ -1,6 +1,62 @@
 import { messages } from './messages.ts'
 
 export const formatFields = messages({
+  "Ready-made decks for earlier formats": [
+    "Baralles a punt per als formats anteriors",
+    "Spielfertige Decks für frühere Formate",
+    "Mazos listos para jugar en formatos anteriores",
+    "Des decks prêts à jouer pour les anciens formats",
+    "Mazzi pronti per i formati del passato",
+    "過去のフォーマットですぐに遊べるデッキ",
+    "이전 형식에서 바로 쓸 수 있는 덱",
+    "Gotowe talie do dawnych formatów",
+    "Baralhos prontos para formatos anteriores",
+    "Готовые колоды для прежних форматов",
+    "往期赛制的预组牌组",
+    "往期賽制的預組牌組"
+  ],
+  "In Skirmish, play either side under any historical ruleset without importing decks. Try Standard tournament decks from 2017–2020.": [
+    "A Escaramussa, pots jugar com a Corporació o Runner amb qualsevol reglament anterior sense importar baralles. Prova les baralles de tornejos de Standard del 2017 al 2020.",
+    "Im Gefecht kannst du mit jedem früheren Regelwerk beide Seiten spielen, ohne Decks zu importieren. Probiere Standard-Turnierdecks aus den Jahren 2017 bis 2020 aus.",
+    "En Escaramuza, puedes jugar como Corporación o Runner con cualquier reglamento anterior sin importar mazos. Prueba los mazos de torneos de Standard de 2017 a 2020.",
+    "En Escarmouche, jouez dans le camp de votre choix avec n’importe quelle ancienne version des règles sans importer de decks. Essayez les decks des tournois Standard de 2017 à 2020.",
+    "In Schermaglia puoi giocare come Corp o Runner con qualsiasi regolamento del passato senza importare mazzi. Prova i mazzi dei tornei Standard dal 2017 al 2020.",
+    "対AI戦では、過去のどのルールを選んでも、デッキをインポートせずにコーポでもランナーでも遊べます。2017～2020年のスタンダードの大会で使われたデッキを試してみましょう。",
+    "AI 대전에서 과거의 어떤 규칙을 선택해도 덱을 가져오지 않고 기업이나 러너로 플레이할 수 있습니다. 2017년부터 2020년까지 스탠다드 대회에서 쓰인 덱을 사용해 보세요.",
+    "W Potyczce możesz grać po dowolnej stronie według każdego z dawnych zestawów zasad bez importowania talii. Wypróbuj talie z turniejów w formacie Standard z lat 2017–2020.",
+    "No Confronto, você pode jogar como Corp ou Runner com qualquer conjunto de regras anterior sem importar baralhos. Experimente os baralhos de torneios de Standard de 2017 a 2020.",
+    "В «Схватке» можно играть за любую сторону по любому из прежних наборов правил без импорта колод. Попробуйте турнирные колоды формата Стандарт 2017–2020 годов.",
+    "在人机对战中，无论选择哪一套往期规则，都能直接扮演公司或潜袭者，无需导入牌组。试试2017至2020年的标准赛制比赛牌组。",
+    "在人機對戰中，無論選擇哪一套往期規則，都能直接扮演公司或潛襲者，無需匯入牌組。試試2017至2020年的標準賽制比賽牌組。"
+  ],
+  "In Eternal Skirmish, play with or against Beyoken’s sparring decks.": [
+    "A Escaramussa en format Eternal, pots fer servir les baralles d’entrenament de Beyoken o jugar-hi en contra.",
+    "Im Gefecht im Format Eternal kannst du mit oder gegen Beyokens Trainingsdecks spielen.",
+    "En Escaramuza con el formato Eternal, juega con los mazos de entrenamiento de Beyoken o enfréntate a ellos.",
+    "En Escarmouche au format Eternal, jouez avec les decks d’entraînement de Beyoken ou affrontez-les.",
+    "In Schermaglia nel formato Eternal puoi usare i mazzi di allenamento di Beyoken o affrontarli.",
+    "エターナルの対AI戦では、Beyokenの練習用デッキを自分や対戦相手のデッキに選べます。",
+    "이터널 AI 대전에서 Beyoken의 연습 덱을 직접 쓰거나 상대 덱으로 선택할 수 있습니다.",
+    "W Potyczce w formacie Eternal zagraj taliami treningowymi Beyokena lub zmierz się z nimi.",
+    "No Confronto em formato Eternal, jogue com os baralhos de treino de Beyoken ou enfrente-os.",
+    "В «Схватке» в формате Eternal можно играть тренировочными колодами Beyoken или против них.",
+    "在永恒赛制的人机对战中，你可以自己使用 Beyoken 的练习牌组，也可以让对手使用。",
+    "在永恆賽制的人機對戰中，你可以自己使用 Beyoken 的練習牌組，也可以讓對手使用。"
+  ],
+  "Historical Standard": [
+    "Standard històric",
+    "Früheres Standard",
+    "Standard histórico",
+    "Anciens decks Standard",
+    "Standard del passato",
+    "過去のスタンダード",
+    "과거 스탠다드",
+    "Dawny Standard",
+    "Standard histórico",
+    "Прежний Стандарт",
+    "往期标准赛制",
+    "往期標準賽制"
+  ],
   'Starter games require the exact NSG list. To customize it, change format and choose a faction identity.': [
     'Les partides inicials requereixen la llista exacta de NSG. Per personalitzar-la, canvia de format i tria una identitat de facció.',
     'Für Einführungsspiele brauchst du die unveränderte NSG-Deckliste. Zum Anpassen wechsle das Format und wähle eine Fraktionsidentität.',

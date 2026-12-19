@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { deckIssues } from '../../catalog.ts'
-import { canPair, editionDecks, library } from '../../lists.ts'
-import { defaultChoice } from '../../ruleChoice.ts'
-import { practicePair, practiceRules, practiceSets } from '../../ui/practiceRules.ts'
+import { cards, deckIssues, formatId } from '../../catalog.ts'
+import { historyPools } from '../../formatHistory.ts'
+import { canPair, editionDecks, historicalMatchups, library, sparringSets } from '../../lists.ts'
+import { chosenFormat, defaultChoice } from '../../ruleChoice.ts'
+import { initialPracticePair, practicePair, practiceRules, practiceSeats, practiceSets } from '../../ui/practiceRules.ts'
 
 const format = 'history:standard-terminal_directive_cards:napd_mwl_1_2'
 const exact = { exact: format }
@@ -41,4 +42,57 @@ test('A workshop test preserves its own rules even without a legal same-format o
   assert.equal(practiceRules({ saved, modern }, 'saved', defaultChoice), null)
   assert.equal(practiceRules({ ...library, boxed: { ...modern, format: 'core' } }, 'boxed', exact), null)
   assert.deepEqual(practiceRules(library, 'boosted-corp', exact), { exact: 'boosted' })
+})
+
+test('historical Standard offers a matched pair across rotations, MWLs, bans and No list', () => {
+  let pair = initialPracticePair(library, defaultChoice)
+  for (const pool of historyPools) {
+    if (pool.family !== 'standard' || pool.date < '2017-10-01' || pool.date > '2020-12-18') continue
+    for (const list of ['', ...pool.lists]) {
+      const format = formatId(pool, list)
+      pair = practicePair(library, pair, { exact: format })
+      assert(historicalMatchups.some(m => m.pools.includes(pool.id) &&
+        m.runner === pair.key && m.corp === pair.enemy), format)
+      for (const id of [pair.key, pair.enemy])
+        assert.deepEqual(deckIssues({ ...library[id], format }), [], format)
+    }
+  }
+})
+
+test('Uprising switches tournament pairs at the ban list but keeps a legal saved deck', () => {
+  const mwl = { exact: 'history:standard-uprising:standard_mwl_3_4_b' }
+  const ban = { exact: 'history:standard-uprising:standard_ban_list_20_09' }
+  const before = initialPracticePair(library, mwl)
+  const after = practicePair(library, before, ban)
+  assert.notEqual(before.key, after.key)
+  assert.notEqual(before.enemy, after.enemy)
+  assert.deepEqual(practicePair(library, after, mwl), before)
+  const saved = { ...library[before.key] }
+  assert.equal(practicePair({ ...library, saved }, { ...before, key: 'saved' }, ban).key, 'saved')
+})
+
+test('Eternal sparring covers each main faction under every archived Eternal list', () => {
+  const factions = (decks: typeof library) => Object.values(decks).map(d => cards[d.identity].faction).sort()
+  assert.deepEqual(factions(sparringSets.eternal), factions(sparringSets.faction))
+  for (const pool of historyPools.filter(p => p.family === 'eternal')) {
+    for (const list of ['', ...pool.lists]) {
+      const format = formatId(pool, list)
+      assert.deepEqual(practiceSets(format), ['eternal'], format)
+    }
+  }
+})
+
+test('Eternal replaces modern sparring by faction without replacing saved decks', () => {
+  const choice = { current: 'eternal' } as const
+  const before = { side: 'corp', key: 'adv-nbn', enemy: 'adv-shaper' } as const
+  const after = practicePair(library, before, choice)
+  assert(sparringSets.eternal[after.key] && sparringSets.eternal[after.enemy])
+  const { lists, bots } = practiceSeats(library, after, chosenFormat(choice))
+  assert(!lists[before.key] && !bots['spar-shaper'])
+  assert.deepEqual(practicePair(library, after, defaultChoice),
+    { side: 'corp', key: 'spar-nbn', enemy: 'spar-shaper' })
+  const all = { ...library, saved: { ...library['spar-nbn'] } }
+  const mixed = practicePair(all, { ...before, key: 'saved' }, choice)
+  assert.deepEqual(mixed, { ...after, key: 'saved' })
+  assert(practiceSeats(all, mixed, chosenFormat(choice)).lists.saved)
 })

@@ -41,6 +41,26 @@ A design qualifies if any of its printings was in the selected pool. Use any art
 
 Play uses the current game engine, timing rules and card text. The archive covers deck construction. It cannot reproduce every historical erratum, local event date or experimental tournament. Boxed sets and teaching decks keep their own rules. The separate tournament formats Snapshot and Random Access Memories are outside this archive.
 
+### Ready-made Skirmish matchups
+
+Every selectable pool and list has legal presets for both seats. From Revised Core through Salvaged Memories, Skirmish suggests these [Standard tournament pairs](data/historicalStandard.json). Switching editions moves an intact pair together. If you mix decks or bring a saved deck, each legal selection stays in place. Open either deck name and choose **Historical Standard** to see the other eligible lists. For **Eternal**, try [Beyoken’s seven sparring decks](SPARRING.md#eternal-sparring).
+
+These are suggested opponents, with links to the original NetrunnerDB publications and their publishers. The [AI tour](AI.md) supplied the identities and card counts. Only the display names and saved edition changed. Each row covers the listed updates where offered. **No list** uses the same pair, with the 2020 Worlds pair for Uprising.
+
+| Pool and list | Corp | Runner | Try this as Runner |
+| --- | --- | --- | --- |
+| Revised Core through Sovereign Sight · MWL 2.0 | [Stinson CI](https://netrunnerdb.com/en/decklist/7c54fc80-5de7-4372-8f15-cd94d3035123) (chaosjuggler) | [Laguna Hayley](https://netrunnerdb.com/en/decklist/7a533a74-68c0-4d74-8a53-0e424123e7c0) (chaosjuggler) | Clot can stop a score from HQ. |
+| Down the White Nile through The Devil and the Dragon · MWL 2.0 or 2.1 | [Temples NEH](https://netrunnerdb.com/en/decklist/538cf6e1-1828-40f0-a39f-00117392a005) (Yukon) | [RNG Key Adam](https://netrunnerdb.com/en/decklist/bacfab60-09dc-4227-ad5b-fac11bb6f3d4) (Yukon) | Look at the top of R&D with Find the Truth before naming a number. |
+| Whispers in Nalubaale through Kampala Ascendent · MWL 2.1 | [Palana Scarcity](https://netrunnerdb.com/en/decklist/bfa403e3-d4a9-42ff-970c-d45e87cdb014) (RotomAppliance) | [419 Nexus](https://netrunnerdb.com/en/decklist/0d0a9427-da76-4755-81d1-9f687ad938d1) (SeIverin) | Use Security Nexus to bypass expensive ice. |
+| Reign and Reverie · MWL 2.1 or 2.2 | [Trust the Process CtM](https://netrunnerdb.com/en/decklist/27b844d9-9efb-4e3c-b875-7c905446e657) (Nemamiah) | [Gooseberry MaxX](https://netrunnerdb.com/en/decklist/9aebe754-16bd-4cd2-93ac-a5183712e615) (Nemamiah) | Trash assets without letting the Corp turn tags into an agenda swap. |
+| System Core 2019 · MWL 3.0 or 3.1 | [Super MWL Tree (Mti)](https://netrunnerdb.com/en/decklist/72c48286-91df-4a28-ac51-d9a2ba5ef34f) (RotomAppliance) | [Scamshop 419](https://netrunnerdb.com/en/decklist/7911fe42-a147-471f-8347-157c1665c90c) (RotomAppliance) | Keep credits for ice Mti can install during a run. |
+| Downfall through Magnum Opus Reprint · MWL 3.1–3.3 | [EigenHarpoon Blue Sun](https://netrunnerdb.com/en/decklist/84103d58-eb11-4302-80dd-9a9b256241d0) (Drago) | [Papercut Val](https://netrunnerdb.com/en/decklist/af260ec8-b82c-46d3-ab37-ee033a58488e) (AngelVerve) | Break every subroutine on ice rezzed with Oversight AI before Blue Sun can return it to HQ. |
+| Uprising Booster Pack · MWL 3.4 | [Asa](https://netrunnerdb.com/en/decklist/5bf3eb4c-87e0-4800-abe7-f6b475d9cf5a) (Pinsel) | [Trash Panda Freedom](https://netrunnerdb.com/en/decklist/2260285e-7a0d-434e-933b-a2c87dd0037f) (JackMade) | Spend virus counters to trash the Corp’s scoring tools. |
+| Uprising · MWL 3.4 or 3.4b | [Daansgebak RP](https://netrunnerdb.com/en/decklist/2c4797ea-f22e-4729-95d7-21c6dff8727f) (percomis) | [OK, BOOMERang Geist](https://netrunnerdb.com/en/decklist/9680cbe2-bb19-4733-87d2-ecfc5e0a3f5d) (Pinsel) | Run a central first, then use disposable breakers to reach a remote. |
+| Uprising through Salvaged Memories · Ban List 20.06 or 20.09 | [Sportsmetal](https://netrunnerdb.com/en/decklist/e8c1d85b-137c-49ac-a512-79007e99a7d0) (Limes) | [Imp-pressive Hoshiko](https://netrunnerdb.com/en/decklist/1f69c1b3-a9eb-4af9-b41c-97b3087b96ee) (Limes) | Use Imp on combo pieces before Sportsmetal gains extra clicks. |
+
+Skirmish checks both decks against the selected pool and list before recommending a pair. For example, the 2020 Worlds Runner uses Labor Rights and Paperclip, two distinct restricted designs under MWL 3.4b. The [20.06 ban list](https://nullsignal.games/blog/ban2006/) permits them together. The [server regression test](tests/server/skirmishPresets.test.ts) enumerates the supported editions and starts each pairing on both sides using only built-in decks.
+
 ### What counts against a limit?
 
 - [NAPD MWL 1.0 and 1.1](https://images-cdn.fantasyflightgames.com/filer_public/fa/f6/faf65295-b264-4547-a014-d0da3cbb1e25/adn_tournament_regulations_v111_text_version.pdf#page=16) lower the identity’s influence limit for each listed copy, down to a minimum of 1. [MWL 1.2](https://images-cdn.fantasyflightgames.com/filer_public/c1/06/c1067a80-de92-4c82-bc44-5a90d0cca316/adn_mwl_v12.pdf) adds universal influence for each listed copy, even in faction and in addition to ordinary influence.

@@ -130,6 +130,8 @@ RUN bun test --no-env-file --no-install --isolate --timeout 30000 ./tests/server
     ./tests/server/tracing.test.ts
 # Integration clients decode recordings and compute the browser's scorecard.
 COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts game/ui/table/matchStats.ts ./ui/table/
+# Start Skirmish with the same preset selection as the browser.
+COPY --link game/ui/practiceRules.ts ./ui/
 # Keep Node and npm ws private to the integration clients.
 COPY --link --from=base /usr/local/bin/node ./tests/server/node
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/

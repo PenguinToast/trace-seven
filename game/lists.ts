@@ -7,23 +7,41 @@ import archetypes from './data/archetypes.json' with { type: 'json' }
 import sparringCorp from './data/sparringCorp.json' with { type: 'json' }
 import sparringRunner from './data/sparringRunner.json' with { type: 'json' }
 import advancedSparring from './data/advancedSparring.json' with { type: 'json' }
+import eternalSparring from './data/eternalSparring.json' with { type: 'json' }
+import historicalStandard from './data/historicalStandard.json' with { type: 'json' }
 
 type Guides = Record<string, Deck & { opening: string; watch: string; counter: string }>
-export const sparringSets: Record<'faction' | 'advanced', Guides> = {
+export const sparringSets: { faction: Guides; advanced: Guides; eternal: Record<string, Deck> } = {
   faction: Object.assign(Object.create(null), sparringCorp, sparringRunner),
   advanced: Object.assign(Object.create(null), advancedSparring),
+  eternal: Object.assign(Object.create(null), eternalSparring),
 }
-export const sparring: Guides = Object.assign(Object.create(null), ...Object.values(sparringSets))
+export const sparring: Guides = Object.assign(Object.create(null), sparringSets.faction, sparringSets.advanced)
+
+export type SparringSet = keyof typeof sparringSets
+export function sparringSet(id: string): SparringSet | undefined {
+  return (Object.keys(sparringSets) as SparringSet[]).find(set => sparringSets[set][id])
+}
 
 // Keep the original twelve pairings as the default for historical benchmarks.
 export function sparringPool(set = 'faction') {
-  if (set === 'faction' || set === 'advanced') return sparringSets[set]
-  throw Error('Set SPARRING_SET to faction or advanced.')
+  if (set === 'faction' || set === 'advanced' || set === 'eternal') return sparringSets[set]
+  throw Error('Set SPARRING_SET to faction, advanced or eternal.')
 }
 // Coaching belongs to the preset. Saved copies and room submissions are ordinary decks.
 const sparringDecks = Object.fromEntries(
   Object.entries(sparring).map(([key, { opening, watch, counter, ...deck }]) => [key, deck]),
 )
+// Keep the publication IDs and matchup recommendations outside submitted decks.
+export const historicalDecks: Record<string, Deck> = Object.create(null)
+export const historicalMatchups = Object.entries(historicalStandard).map(([format, { pools, corp, runner }]) => {
+  function add(side: Deck['side'], { nrdb, name, identity, cards }: typeof corp | typeof runner) {
+    const key = 'nrdb' + nrdb
+    historicalDecks[key] = { name, side, format, identity, cards }
+    return key
+  }
+  return { pools, corp: add('corp', corp), runner: add('runner', runner) }
+})
 export const library: Record<string, Deck> = Object.assign(
   Object.create(null),
   decks,
@@ -32,6 +50,8 @@ export const library: Record<string, Deck> = Object.assign(
   archetypes,
   worlds,
   originals,
+  historicalDecks,
+  sparringSets.eternal,
 )
 export const bots = library
 

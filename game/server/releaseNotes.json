@@ -1498,5 +1498,13 @@
       "New decks and rooms remember your format. Current rules follow updates, while custom rules and existing decks and games stay fixed.",
       "In Skirmish, you can check both decks against one format or play each under its own rules."
     ]
+  },
+  {
+    "id": "historical-skirmish-decks",
+    "title": "Ready-made decks for earlier formats",
+    "changes": [
+      "In Skirmish, play either side under any historical ruleset without importing decks. Try Standard tournament decks from 2017–2020.",
+      "In Eternal Skirmish, play with or against Beyoken’s sparring decks."
+    ]
   }
 ]

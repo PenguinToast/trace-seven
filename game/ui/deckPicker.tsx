@@ -9,21 +9,20 @@ import { cardMentions } from './cards/cardMentions.tsx'
 import { useId, useState } from 'react'
 import { cards, deckStats, fixedList, type Deck } from '../catalog.ts'
 import worlds from '../data/worlds.json' with { type: 'json' }
-import { library, sparring, sparringSets } from '../lists.ts'
+import { historicalDecks, library, sparring, sparringSet } from '../lists.ts'
 import { Glyph } from './icons.tsx'
 import { FormatLabel } from './formatRules.tsx'
 import { Details, Modal } from './shared.tsx'
 import { Readout } from './table/Readout.tsx'
 
 export type Library = Record<string, Deck>
-export type SparringSet = keyof typeof sparringSets
-export const sparringLabels = { faction: 'Faction sparring', advanced: 'Advanced sparring' } as const
-export function sparringSet(id: string): SparringSet | undefined {
-  return sparringSets.advanced[id] ? 'advanced' : sparringSets.faction[id] ? 'faction' : undefined
-}
+export const sparringLabels = {
+  faction: 'Faction sparring', advanced: 'Advanced sparring', eternal: 'Faction sparring',
+} as const
 
 export const deckGroups = {
-  saved: 'Saved', ...sparringLabels, worlds: 'Worlds', teaching: 'Teaching', other: 'Other',
+  saved: 'Saved', faction: sparringLabels.faction, advanced: sparringLabels.advanced, worlds: 'Worlds', historical: 'Historical Standard',
+  teaching: 'Teaching', other: 'Other',
 } as const
 export type DeckGroup = keyof typeof deckGroups
 export const deckGroupOrder = Object.keys(deckGroups) as DeckGroup[]
@@ -31,8 +30,10 @@ export const deckGroupOrder = Object.keys(deckGroups) as DeckGroup[]
 export function deckGroup(id: string): DeckGroup {
   if (!library[id]) return 'saved'
   if (Object.hasOwn(worlds, id)) return 'worlds'
+  if (historicalDecks[id]) return 'historical'
   if (fixedList(library[id].format)) return 'teaching'
-  return sparringSet(id) ?? 'other'
+  const set = sparringSet(id)
+  return set === 'eternal' ? 'faction' : set ?? 'other'
 }
 
 export { factions } from './cards/labels.ts'

@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Historical Skirmish presets · December 19, 2026
+
+- Verified 25 NetrunnerDB publication IDs, sides, identities and card counts against the AI tour archive and the published lists. The [rotation and list manifest](data/formatHistory.py) passed its archive check. Nine tournament pairs cover the 36 previously empty Standard editions, including 14 without a list. Beyoken’s seven decks pass all 39 Eternal editions.
+- The [Skirmish regression](tests/server/skirmishPresets.test.ts) made 386 successful starts on disposable PostgreSQL schemas. It used the browser’s initial selection, side swap and submission without saved decks, then checked the stored seats and editions. Included 136 Standard editions, 15 Startup, 39 Eternal, two teaching games and each deck’s own rules.
+- Sampled 12 deals on Medium and 12 on Hard for each suggested Standard matchup with the local AI during development. All 216 games finished and both sides won games in every pairing. All 12 Eternal matchups finished two deals each on Medium. Small self-play samples helped choose the Standard pairings. They do not measure human balance.
+- In Chromium and WebKit, empty guests passed all 80 [responsive layouts](#responsive-ui-checks), including short landscape phones, iPhone Duo cover and inner screens, hinges and mixed input. Tested four Standard pools, both deck groups and seats, list inspection, selection, all seven Eternal faction buttons, seat swaps and match starts as Corp in Standard and Runner in Eternal. Also checked workshop search, loading and Test. Signed-in German accounts passed at 320 × 568 and 568 × 320 in both engines.
+- Measured visible titles separately from their larger touch targets. Stacked folds could scroll controls clear of the hinge. Retried timeouts and interrupted server starts during concurrent edits. Four Chromium workshop cases ran separately from Skirmish. Physical devices, screen readers and full games in the browser were outside this check.
+- Repeated all 80 layouts and the German signed-in cases after consolidating Eternal under **Faction sparring**. Both modern shortcuts preserved the chosen factions on entering Eternal. Checked the single shortcut, both seat browsers, workshop search for Beyoken, returning to Standard and starting on either side. One Chromium Duo cover timed out and passed on retry.
+- Verified the production build, 61 focused tests and `npm run check` on an isolated copy of the committed source plus the preset changes. This included Docker packaging and all 12 language packs.
+
 ## One format menu · December 19, 2026
 
 - Checked rooms and the workshop, then Skirmish, in Chromium and WebKit across all 80 [responsive configurations](#responsive-ui-checks) and 13 languages. Each sweep covered 1,040 combinations. Rechecked 182 narrow and landscape menus after adjusting Japanese wrapping, 221 narrow and hinged Skirmish cases after fixing French and Russian overflow, and both stacked folds in all 13 languages after moving controls clear of the seam.

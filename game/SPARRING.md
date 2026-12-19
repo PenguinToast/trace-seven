@@ -20,6 +20,15 @@ Use **All decks** to play across sets, for instance to defend against a mid-run 
 | NBN | Prime Time · Epiphany Analytica | Arrange R&D with Federal Fundraising. Install Kingmaking from R&D with your identity, then give it three counters with The Holo Man. Score it and add a 1-pointer from HQ. |
 | Weyland | Controlled Demolition · Bangun | Install an agenda faceup. A Runner who accesses it takes meat damage and a tag. If you score instead, use Malapert Data Vault to find the missing piece of a tag-and-damage combo. |
 
+## Eternal sparring
+
+Choose **Eternal** in Skirmish. **Faction sparring** switches to Beyoken’s decks and keeps your chosen factions. Pick a faction for each seat, inspect the lists and switch sides to try the same matchup. You can also find the decks in the workshop or select one in any room where it is legal.
+
+Beyoken published these teaching decks in January 2018, before Eternal began. The [bundled lists](data/eternalSparring.json) preserve every identity and card count and use Eternal 26.03 as their saved edition. All seven pass every archived Eternal pool and list, including the early MWLs and the later points limits. They have deck summaries in place of written opening guides.
+
+- **Corp** · [Architects of Tomorrow](https://netrunnerdb.com/en/decklist/3a3e98b7-9aeb-4b86-b82c-58d255e4e443), [Personal Evolution](https://netrunnerdb.com/en/decklist/f1c24200-3f4f-425d-acfb-185da3663bf4), [Controlling the Message](https://netrunnerdb.com/en/decklist/dcbffbf7-eb45-43fd-98cd-501c956a2c78), [Building a Better World](https://netrunnerdb.com/en/decklist/9c3ebdcf-3a99-473e-87a8-061bea9a5cea)
+- **Runner** · [Alice Merchant](https://netrunnerdb.com/en/decklist/4050bcea-d383-4aaa-aa5c-0317a1c5076c), [Leela Patel](https://netrunnerdb.com/en/decklist/eb96f868-68d6-41d9-876f-60c429debf8d), [Hayley Kaplan](https://netrunnerdb.com/en/decklist/bdae6ae9-29cc-4834-8e20-970a305aa48a)
+
 ## Paired pilot and deck check
 
 The target is a competitive game in each of the twelve matchups in each set, measured first with both seats on Architect. The mean gap is the average absolute difference between a pairing’s Corp win rate and 50%. All three difficulties play identical lists. These numbers describe self-play. They do not measure human balance.
