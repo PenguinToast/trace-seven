@@ -10,6 +10,13 @@
 - Repeated all 80 layouts and the German signed-in cases after consolidating Eternal under **Faction sparring**. Both modern shortcuts preserved the chosen factions on entering Eternal. Checked the single shortcut, both seat browsers, workshop search for Beyoken, returning to Standard and starting on either side. One Chromium Duo cover timed out and passed on retry.
 - Verified the production build, 61 focused tests and `npm run check` on an isolated copy of the committed source plus the preset changes. This included Docker packaging and all 12 language packs.
 
+## Format dropdown · December 19, 2026
+
+- In Chromium and WebKit, exercised the shared dropdown across 80 [browser configurations](#responsive-ui-checks) × 13 languages (1,040 cases). Covered new rooms, workshop creation, imports, edits to historical and original boxed decks, and Skirmish. Checked option hit targets, safe-area bounds, active choices and keyboard focus. The menu stayed on one pane in all 52 folded cases. Long original deck format labels may wrap. None of the three current format names broke across lines.
+- Checked click, tap, arrows, Home, End, Escape, Tab, outside dismissal, return focus, rotation and the Other rules dialog. The matrix simulated room creation and match replies. Device emulation leaves physical folds, platform select sheets and screen readers untested.
+- Also used the built app with PostgreSQL in desktop Chromium and phone WebKit. Checked all current formats, cancelled and applied per-deck rules, returned from each seat's workshop, launched a historical match, rematched with the same edition and recovered the previous preference after testing a deck. Escape left the parent editor open.
+- Rechecked the final menu width in 351 combinations. Tested pointer or touch on all three surfaces across 80 configurations, rotating languages. Four Chromium input runs timed out and passed on retry with images omitted.
+
 ## One format menu · December 19, 2026
 
 - Checked rooms and the workshop, then Skirmish, in Chromium and WebKit across all 80 [responsive configurations](#responsive-ui-checks) and 13 languages. Each sweep covered 1,040 combinations. Rechecked 182 narrow and landscape menus after adjusting Japanese wrapping, 221 narrow and hinged Skirmish cases after fixing French and Russian overflow, and both stacked folds in all 13 languages after moving controls clear of the seam.

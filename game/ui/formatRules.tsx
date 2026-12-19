@@ -10,6 +10,7 @@ import { catalogKey } from './i18n/messages.ts'
 import { display } from './i18n/slots.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Glyph } from './icons.tsx'
+import { useDropdown } from './useDropdown.ts'
 import { Select } from './Select.tsx'
 import type { DeckSeat } from './deckDraft.ts'
 import { sideName } from './playerName.ts'
@@ -57,15 +58,16 @@ const PoolOptions = memo(function PoolOptions({ family }: { family: HistoryFamil
 })
 
 type EditionFields = {
-  format: string
-  onChange: (format: string) => void
+  format: string | null
+  allowOwn?: boolean
+  onChange: (format: string | null) => void
   includeFixed?: boolean
   original?: string
 }
 
-function OtherRules({ format, original, includeFixed, onChange }: EditionFields) {
+function OtherRules({ format, original, includeFixed, allowOwn, onChange }: EditionFields) {
   const { t } = useLanguage()
-  const spec = formatSpec(format)
+  const spec = format ? formatSpec(format) : undefined
   const family = spec?.pool.family ?? format
   // Keep an existing boxed deck's exact pool available while editing it.
   const box = [format, original].find(id => id === 'system_gateway' || id === 'core')
@@ -80,12 +82,14 @@ function OtherRules({ format, original, includeFixed, onChange }: EditionFields)
   const free = t('No list') + (pool && !pool.lists.includes('') ? ' · ' + t('Custom') : '')
   return <div className="formatFields">
     <div className="formatGrid" data-pool={!!pool || undefined}>
-      <Field name="family" label={t('Format')} value={family} text={familyLabel(family, t)}
+      <Field name="family" label={t('Format')} value={family ?? 'own'}
+        text={family ? familyLabel(family, t) : t('Each deck’s own format')}
         change={key => {
           const tournament = tournamentFamilies.find(f => f === key)
-          onChange(tournament ? latest(tournament) : key)
+          onChange(tournament ? latest(tournament) : key === 'own' ? null : key)
         }}>
         {options(tournamentFamilies)}
+        {allowOwn && <option value="own">{t('Each deck’s own format')}</option>}
         {box && options([box])}
         {presets.length > 0 && <optgroup label={t('Preset decks')}>{options(presets)}</optgroup>}
       </Field>
@@ -106,7 +110,7 @@ function OtherRules({ format, original, includeFixed, onChange }: EditionFields)
           <span>{t('Restrictions')}</span><span className="formatNone">{t('No list')}</span>
         </div>}
       </>}
-      <FormatInfo format={format} />
+      {format && <FormatInfo format={format} />}
     </div>
   </div>
 }
@@ -119,72 +123,78 @@ type Picker = Pick<EditionFields, 'original' | 'includeFixed'> & (
 export function FormatPicker(props: Picker) {
   const { t } = useLanguage()
   const label = useId()
-  const [open, show] = useState(false)
+  const dropdown = useDropdown()
+  // Undefined closes the editor. Null is Skirmish's per-deck selection.
+  const [draft, edit] = useState<string | null>()
   const { choice, original } = props
   const format = choice && chosenFormat(choice)
   const spec = format ? formatSpec(format) : undefined
   const mode = !choice ? 'own' : original ? 'exact' : 'current' in choice ? 'current' : 'custom'
   const name = format ? familyLabel(spec?.pool.family ?? format, t) : t('Each deck’s own format')
-  const status = !format ? '' : fixedList(format) ? t('Preset decks') : mode === 'current' ? t('Current rules')
-    : mode === 'custom' ? t('Custom') : ''
+  const status = !format ? '' : fixedList(format) ? t('Preset decks') : mode === 'current' ? t('Current rules') : t('Pinned')
+  const other = t('Other rules')
+  const cancel = () => edit(undefined)
   return <div className="formatFields">
     <span id={label} className="formatCaption">{t('Format')}</span>
     <div className="formatSummary">
-      <button type="button" className="formatTrigger" data-mode={mode} aria-haspopup="dialog"
-        aria-labelledby={label + ' ' + label + '-value'} aria-expanded={open}
-        onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
+      <button type="button" className="formatTrigger" data-mode={mode} {...dropdown.trigger}
+        aria-labelledby={label + ' ' + label + '-value'}>
         <span id={label + '-value'}><strong>{name}</strong>{status && <span className="formatStatus"><span aria-hidden="true"> · </span>{status}</span>}
           {spec && <span className="formatVersion">{poolLabel(spec.pool, t)} · {listLabel(spec.list, t)}</span>}
         </span><Glyph name="chevron" />
       </button>
       {format && <FormatInfo format={format} />}
     </div>
-    {open && createPortal(<FormatMenu {...props} close={() => show(false)} />, document.body)}
+    {dropdown.open && <div className="formatMenu" {...dropdown.menu} aria-labelledby={label}>
+      <CurrentFormats selected={mode === 'current' ? spec?.pool.family : undefined}
+        choose={current => { dropdown.close(); props.onChange({ current }) }} />
+      <button type="button" className="formatOther" role="menuitem" tabIndex={-1} aria-haspopup="dialog"
+        aria-current={mode !== 'current' || undefined}
+        onClick={() => { dropdown.close(); edit(format) }}>
+        <Glyph name={mode === 'current' ? 'settings' : 'check'} />
+        <span>{other}{mode !== 'current' &&
+          <span className="formatVersion">{name}{spec && ' · ' + status}</span>}</span><Glyph name="chevron" />
+      </button>
+    </div>}
+    {draft !== undefined && createPortal(<Modal label={other} close={cancel}>
+      <div className="formatAdvanced">
+        <h2>{other}</h2>
+        <OtherRules format={draft} original={original} includeFixed={props.includeFixed} allowOwn={props.allowOwn} onChange={edit} />
+        <div className="formatActions">
+          <button type="button" className="formatCancel" onClick={cancel}>{t('Cancel')}</button>
+          <button type="button" className="primary" onClick={() => {
+            if (draft !== null) props.onChange({ exact: draft })
+            else if (props.allowOwn) props.onChange(null)
+            cancel()
+          }}>
+            {t(original || !draft || fixedList(draft) ? 'Apply changes' : 'Pin these rules')}
+          </button>
+        </div>
+      </div>
+    </Modal>, document.body)}
   </div>
 }
 
-function FormatMenu(props: Picker & { close: () => void }) {
+function CurrentFormats({ selected, choose }: { selected?: HistoryFamily; choose: (family: HistoryFamily) => void }) {
   const { t } = useLanguage()
-  const { choice, original, close } = props
-  const [draft, edit] = useState<string>()
-  const format = choice && chosenFormat(choice)
+  const heading = useId()
   const current = tournamentFamilies.map(f => ({ f, ...formatSpec(latest(f))! }))
   const samePool = current.every(x => x.pool.name === current[0].pool.name)
-  const selected = choice && ('current' in choice ? choice.current
-    : original ? current.find(x => latest(x.f) === format)?.f : undefined)
-  const apply = (next: RuleChoice) => { props.onChange(next); close() }
-  const title = t(draft ? 'Other rules' : 'Current formats')
-  return <Modal label={title} close={close}>
-    {draft ? <div className="formatAdvanced">
-      <h2>{title}</h2>
-      <OtherRules format={draft} original={original} includeFixed={props.includeFixed} onChange={edit} />
-      <div className="formatActions">
-        <button type="button" className="formatCancel" onClick={close}>{t('Cancel')}</button>
-        <button type="button" className="primary" onClick={() => apply({ exact: draft })}>
-          {t(original || fixedList(draft) ? 'Apply changes' : 'Pin these rules')}
-        </button>
-      </div>
-    </div> : <div className="formatMenu">
-      <h2>{title}{samePool && <span className="formatVersion">{poolLabel(current[0].pool, t)}</span>}</h2>
-      <div className="formatOptions">
-        {current.map(({ f, pool, list }) => <button type="button" key={f} data-family={f}
-          aria-pressed={selected === f} onClick={() => apply({ current: f })}>
-          <span className="formatCheck">{selected === f && <Glyph name="check" />}</span>
-          <strong>{familyLabel(f, t)}</strong>
-          <span className="formatVersion">{!samePool && poolLabel(pool, t) + ' · '}
-            {list && t(listKinds[list.kind]) + ' '}{listLabel(list, t)}</span>
-        </button>)}
-      </div>
-      {props.allowOwn && <button type="button" className="bare formatOwn" aria-pressed={!choice}
-        onClick={() => { props.onChange(null); close() }}>
-        {!choice && <Glyph name="check" />}{t('Each deck’s own format')}
-      </button>}
-      <button type="button" className="bare formatOther" onClick={() => edit(format || latest('standard'))}>
-        <span>{t('Other rules')}{format && !selected &&
-          <span className="formatVersion">{formatLabel(format, t)}</span>}</span><Glyph name="chevron" />
-      </button>
-    </div>}
-  </Modal>
+  return <>
+    <div className="formatHeading" id={heading}>
+      <strong>{t('Current formats')}</strong>
+      {samePool && <span>{poolLabel(current[0].pool, t)}</span>}
+    </div>
+    <div className="formatOptions" role="group" aria-labelledby={heading}>
+      {current.map(({ f, pool, list }) => <button type="button" key={f} data-family={f}
+        role="menuitemradio" tabIndex={-1} aria-checked={selected === f} onClick={() => choose(f)}>
+        <span className="formatCheck">{selected === f && <Glyph name="check" />}</span>
+        <strong>{familyLabel(f, t)}</strong>
+        <span className="formatVersion">{!samePool && poolLabel(pool, t) + ' · '}
+          {list && t(listKinds[list.kind]) + ' '}{listLabel(list, t)}</span>
+      </button>)}
+    </div>
+  </>
 }
 
 export function FormatLabel({ format }: { format: string }) {

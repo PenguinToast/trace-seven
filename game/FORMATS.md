@@ -19,7 +19,7 @@ The format menu remembers the last successful setup separately for standalone de
 
 Selecting a current format makes future setups follow that family’s newest pool and regular list. **Pin these rules** saves the exact edition, even if it matches today’s rules. Old room preferences also retain their edition until you choose a current format. The [preference](ruleChoice.ts) resolves to an exact format ID for the deck, room or match. No update automatically changes a saved deck, room, game or replay.
 
-Skirmish applies the chosen rules to both seats without editing saved decks. Select **Each deck’s own format** to play across editions. **Test** from the workshop uses the selected deck’s edition when a legal opponent is available and otherwise lets each deck use its saved rules. A test leaves the usual Skirmish preference alone unless you explicitly change the rules.
+Skirmish applies the chosen rules to both seats without editing saved decks. To play across editions, open **Other rules** at the bottom of the format dropdown, select **Each deck’s own format** and apply the change. Cancel leaves the previous rules untouched. **Test** from the workshop uses the selected deck’s edition when a legal opponent is available and otherwise lets each deck use its saved rules. A test leaves the usual Skirmish preference alone unless you explicitly change the rules.
 
 Older decks and rooms may use System Gateway alone (`system_gateway`) or Gateway + Elevation (`core`). Both retain their original pool with no tournament bans or Startup agenda cap. You can keep the original edition when editing these decks. Neither pool is offered for new decks or rooms.
 
