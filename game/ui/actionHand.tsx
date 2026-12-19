@@ -22,9 +22,9 @@ export function ActionHandSettings() {
   const [hand, set] = useContext(Preference)
   return <>
     <span className="settingName">
-      <label htmlFor="action-hand">{t('Square screens')}</label>
-      <SettingsHelp id="action-hand" label={t('Square screens')}
-        help={t('On a flat, nearly square screen, place actions near this hand. Cards and text keep their reading order.')} />
+      <label htmlFor="action-hand">{t('Preferred hand')}</label>
+      <SettingsHelp id="action-hand" label={t('Preferred hand')}
+        help={t('On nearly square screens, actions sit near this hand. In matches this also applies to phones in landscape and unfolded Duo screens. Cards and text keep their order.')} />
     </span>
     <Select id="action-hand" value={hand} aria-describedby="action-hand-note"
       onChange={e => set(e.target.value as Hand)}>

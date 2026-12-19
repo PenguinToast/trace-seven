@@ -1,0 +1,154 @@
+/* On a narrow inner display, keep the toolbar on one line. On a
+   taller one, size the fan to its width so six cards fit before panning. */
+@container style(--flat-square: yes) {
+  .screen.tablePage > .table:not(.replay, [data-viewing]) {
+    @media (width < 660px) { --desk-width: 264px; }
+    @media (aspect-ratio < 4/5) {
+      &:not(:has(.discardHand)) { --fan-space: max(146px, var(--usable-width) * .27); }
+    }
+  }
+}
+
+/* Short phones need the whole column for a long decision. Let a short
+   prompt sit by the tools instead of sending the thumb up to the top. */
+@media (orientation: landscape) and (500px <= width <= 1080px) and (height < 560px) {
+  @container style(--continuous: yes) {
+    .screen.tablePage > .table:not(.replay, [data-viewing]) {
+      > .desk { align-self: end; }
+      /* Give translated prompts and the tool row more width on small
+         phones if 320px remains for the three centrals and gutters. */
+      &:not([data-lesson], [data-intro-board], [data-independent]) {
+        --desk-width: clamp(229px, var(--usable-width) - 320px, max(264px, var(--usable-width) * .32));
+      }
+    }
+
+    [data-action-hand=left] .screen.tablePage > .table:not(.replay, [data-viewing]) {
+      grid-template-columns: var(--desk-width) minmax(0, 1fr);
+      grid-template-areas: 'desk players' 'desk arena';
+      &[data-reading] { grid-template-areas: 'desk players' 'desk reader' 'desk arena'; }
+      /* Incoming messages stay over the board, clear of the controls. */
+      .chatPreview, .logNotice {
+        left: calc(var(--safe-left) + var(--desk-width) + 2 * var(--gutter));
+        right: calc(var(--safe-right) + 8px);
+      }
+    }
+  }
+}
+
+/* On a wide inner screen, keeping both seats above the actions gives
+   the board the full height. A real hinge sets its own column widths. */
+@media (width <= 1080px) and (560px <= height <= 780px) and (aspect-ratio > 5/4) {
+  @container style(--continuous: yes) {
+    .tablePage { --book-table: yes; }
+    .screen.tablePage > .table:not(.replay, [data-viewing]) {
+      --desk-width: clamp(334px, var(--usable-width) * .40, 408px);
+      grid-template-columns: minmax(0, 1fr) var(--desk-width);
+    }
+    [data-action-hand=left] .screen.tablePage > .table:not(.replay, [data-viewing]) {
+      grid-template-columns: var(--desk-width) minmax(0, 1fr);
+    }
+  }
+}
+/* Keep the physical column widths and gap from adaptive.css even on
+   an off-center fold. Only the contents swap when changing hands. */
+@media (horizontal-viewport-segments: 2) {
+  :root { --book-table: yes; }
+}
+@container style(--book-table: yes) {
+  .screen.tablePage > .table:not(.replay, [data-viewing]) {
+    grid-template-areas: 'arena players' 'arena desk';
+    grid-template-rows: auto minmax(0, 1fr);
+    &[data-reading] { grid-template-areas: 'reader players' 'arena desk'; }
+    .desk:not(:has(.chatRail)) {
+      --action-anchor: bottom;
+      .task { margin-top: auto; }
+      .tools { margin-top: 0; }
+    }
+    /* Use spare height for recent moves. The full log button also
+       works when a long decision needs the whole pane. */
+    .desk[data-log-mode=inline] {
+      .compactLog { display: inline-flex; }
+      .inlineLog {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0px;
+        min-height: 0;
+        container-type: size;
+        > .tape { display: none; }
+        @container (min-height: 120px) {
+          > .tape { display: flex; max-height: calc(100% - 6px); }
+        }
+      }
+    }
+    .tools > button, .commands > button:not(.abilityInspect) { min-height: 44px; }
+  }
+  [data-action-hand=left] .screen.tablePage > .table:not(.replay, [data-viewing]) {
+    grid-template-areas: 'players arena' 'desk arena';
+    &[data-reading] { grid-template-areas: 'players reader' 'desk arena'; }
+    .logNotice, .chatPreview {
+      left: max(var(--right-pane-start) + 8px, var(--safe-left) + var(--desk-width) + 2 * var(--gutter));
+      right: calc(var(--safe-right) + 8px);
+    }
+  }
+}
+
+/* On a tabletop fold the upper display is for the board. Below the
+   crease, the hand and player details share one column. Reserve the
+   other for the decision and tools, with the full log a tap away. */
+@media (vertical-viewport-segments: 2) and (min-width: 620px) and (min-height: 720px) {
+  .screen.tablePage > .table:not(.replay, [data-viewing]) {
+    --desk-width: calc((var(--usable-width) - 2 * var(--gutter)) * .48);
+    --lower-height: calc(env(viewport-segment-height 0 1) - var(--bottom));
+    --fan-space: min(210px, var(--lower-height) * .42);
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) var(--desk-width);
+    grid-template-rows: minmax(0, 1fr) calc(var(--lower-height) + var(--crease));
+    grid-template-areas: 'arena arena' 'players desk';
+    > .players {
+      align-self: start;
+      margin-top: var(--crease);
+      max-height: calc(var(--lower-height) - var(--fan-space));
+    }
+    /* Make room for objective progress when both players' piles open. */
+    &:has(.players[data-expanded] .objectiveTrack) {
+      --fan-space: min(210px, var(--lower-height) * .32);
+    }
+    &:not(:has(.arena .hand)) { --fan-space: 0px; }
+    > .arena { position: static; }
+    &[data-intro-board] .arena { container: none; display: flex; }
+    &[data-intro-board] .arena .sites { --card-size: var(--h); }
+    > .arena .hand {
+      position: absolute;
+      left: var(--gutter);
+      bottom: var(--bottom);
+      width: calc(100% - var(--desk-width) - 3 * var(--gutter));
+      height: var(--fan-space);
+    }
+    > .desk:has(.task) {
+      --action-anchor: bottom;
+      display: flex;
+      .task { margin-top: auto; align-self: stretch; }
+      .basicActions { align-self: stretch; }
+      .tools { margin-top: 0; gap: 3px; }
+      .inlineLog, .puzzleIntel { display: none; }
+      .compactLog, .compactIntel { display: inline-flex; }
+    }
+    .tools > button, .commands > button:not(.abilityInspect) { min-height: 44px; }
+    @container tools (max-width: 336px) {
+      .historyTools { flex-basis: 62px; }
+      .pauseTools { flex-basis: 66px; }
+      .pauseTools > button:first-child:not([data-keycap]) svg { display: block; }
+      .pauseTools > button:first-child > span { display: none; }
+    }
+    &[data-reading] {
+      grid-template-rows: auto minmax(0, 1fr) calc(var(--lower-height) + var(--crease));
+      grid-template-areas: 'reader reader' 'arena arena' 'players desk';
+    }
+  }
+  [data-action-hand=left] .screen.tablePage > .table:not(.replay, [data-viewing]) {
+    grid-template-columns: var(--desk-width) minmax(0, 1fr);
+    grid-template-areas: 'arena arena' 'desk players';
+    &[data-reading] { grid-template-areas: 'reader reader' 'arena arena' 'desk players'; }
+    .arena .hand { left: auto; right: var(--gutter); }
+  }
+}
