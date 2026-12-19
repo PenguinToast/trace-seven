@@ -15,6 +15,41 @@ import stream_follow as follow
 from stream_follow import d
 
 
+class HandoffSpaceTest(unittest.TestCase):
+    def setUp(self):
+        self.queue = SimpleNamespace(check=MagicMock(), pending_bytes=2_000_000_000)
+        self.schedule = SimpleNamespace(queue=self.queue)
+        self.guard = MagicMock()
+        self.read = self.enterContext(patch.object(d, 'execute'))
+        self.sleep = self.enterContext(patch.object(follow.time, 'sleep'))
+
+    def test_drain_can_free_enough_without_a_controller_restart(self):
+        self.read.side_effect = ['11000000000', '11999999999', '12000000000']
+        follow.wait_for_space(None, self.guard, self.schedule)
+        self.assertEqual(self.sleep.call_count, 2)
+        self.assertGreaterEqual(self.guard.call_count, 3)
+
+    def test_never_admit_on_an_estimate_or_wait_after_the_last_upload(self):
+        self.read.return_value = '11999999999'
+        self.sleep.side_effect = lambda _: setattr(self.queue, 'pending_bytes', 0)
+        with self.assertRaisesRegex(RuntimeError, 'Insufficient space'):
+            follow.wait_for_space(None, self.guard, self.schedule)
+        self.sleep.assert_called_once()
+        self.read.side_effect = ['11999999999', '12000000000']
+        follow.wait_for_space(None, self.guard, self.schedule)
+        self.sleep.assert_called_once()
+
+    def test_lease_loss_or_upload_failure_during_wait_blocks_deployment(self):
+        self.read.side_effect = ['11000000000', '13000000000']
+        self.queue.check.side_effect = [None, RuntimeError('failed upload')]
+        with self.assertRaisesRegex(RuntimeError, 'failed upload'):
+            follow.wait_for_space(None, self.guard, self.schedule)
+        self.guard.side_effect = RuntimeError('lease')
+        with self.assertRaisesRegex(RuntimeError, 'lease'):
+            follow.wait_for_space(None, self.guard, self.schedule)
+        self.assertEqual(self.read.call_count, 2)
+
+
 class FollowTest(unittest.TestCase):
     def setUp(self):
         stack = self.enterContext(ExitStack())

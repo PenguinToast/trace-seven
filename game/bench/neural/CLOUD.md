@@ -1145,6 +1145,13 @@ job's terminal receipt and a matching local archive. Use a separate
 handoff after verification when a new plan needs a previous plan's
 outputs.
 
+Before staging a fresh deployment the controller requires 12 GB free
+on the worker. If immutable snapshots are still uploading in this
+campaign, it waits for actual space, checking the lease, uploader
+and filesystem every five seconds. With nothing pending it rechecks
+once and stops if the threshold is still unmet. Keep the active
+claim, reclaim verified duplicates and reattach the same sequence.
+
 In a paired sequence, a mismatch can end a disposable
 E254, E255 or E276 replay as a negative result. Both lanes must contain
 only a single recognized timing script with no declared outputs.
@@ -1227,10 +1234,22 @@ their ETags and sizes. Inspect the counts and bytes.
 To apply, repeat with `commit=preview['token']`. This repeats the
 checks, including terminal status and inactivity on the worker.
 Only matching intermediate numbered weight files in each slot can
-be removed. Keep the worker midpoints, endpoints, E398 update 16,
+be removed. Keep the worker midpoints, endpoints, E398 and E428 update 16,
 inputs, receipts, all local archives and all R2 generations. Missing
 copies after interruption require a new preview. Never resume the
 retired workspace. Use an intact recovery archive if needed.
+
+For a completed `--then` chain with a deployed single-plan successor
+on the original worker, use `retire_sequence.retire`. Pass the prior
+attempt, the full ordered list of (attempt, protocol, store, validated
+report path), successor (attempt, launch hash), pinned devices and
+the operator's lease and device check. Use absolute paths. This helper
+expects reports with two named repeats. It locks all completed attempts
+and their shared outbox and checks every receipt before previewing
+either deployment. Inspect each plan's expected file count, missing
+count and bytes. On the second call pass the complete mapping of
+launch hashes to preview tokens as `commit`. Recheck the surviving
+copies after any interruption, since removals are per deployment.
 
 ### Reclaim deployed benchmark inputs
 

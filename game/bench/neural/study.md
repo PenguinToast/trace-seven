@@ -15454,3 +15454,26 @@ panels into spare capacity while checking contention. A static
 rescheduling bound cannot predict how resource sharing changes
 stage times. Compare accepted throughput, elapsed time to verified
 scores and strength together.
+
+### E434 · Recheck actual space as pending snapshots drain
+
+E417 finished while its update 32 and terminal snapshots were in
+flight. E416's initial space check failed before writing any staging
+marker. Both E417 terminal archives completed. On the same supervised
+lease, recheck E392 and E398 against both local and R2 receipts.
+Retire only matching input copies in their completed deployment
+directories, keeping the shared delta bases and every output. The
+worker verified 618,910,604 and 618,858,470 bytes removed respectively.
+Free space measured 16,884,846,592 bytes after the second cleanup
+and concurrent snapshot drain. Reattach the identical two-plan
+sequence. Both E416 jobs started with zero prior markers. Neither
+E417 job repeated.
+
+For subsequent chained campaigns, keep the 12 GB admission check
+and let the independent uploader make progress while space is low.
+Require a fresh filesystem measurement, continuing stream ownership
+and a healthy upload queue. If uploads finish and space remains
+insufficient, fail before staging as before. Exercise the wait,
+last-receipt race, persistent shortage, upload failure and lease
+loss using fixtures. The actual handoff used manual reattachment.
+The automatic retry has only been exercised with the fake worker.

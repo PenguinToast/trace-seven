@@ -26,6 +26,36 @@ def check(condition, message):
         raise RuntimeError(message)
 
 
+def wait_for_space(ssh, guard, schedule):
+    """A chained handoff can coincide with several immutable snapshots.
+
+    Let the independent uploader finish while the operator still owns
+    the stream. Only measured free bytes can admit the next deployment.
+    """
+    minimum = 12 * 10**9
+    waiting = False
+    while True:
+        guard()
+        free = int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1'))
+        if waiting or free < minimum:
+            schedule.queue.check()
+        if free >= minimum:
+            guard()
+            return
+        pending = schedule.queue.pending_bytes
+        if not pending:
+            # The final upload may have completed during the df round trip.
+            guard()
+            check(int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1')) >= minimum,
+                  'Insufficient space for outputs and pending snapshots')
+            guard()
+            return
+        if not waiting:
+            print('Waiting for snapshot space', free, 'free bytes,', pending, 'pending', flush=True)
+            waiting = True
+        time.sleep(5)
+
+
 def _layout(root, key):
     groups, signature, payload = d.plan(root)
     check(key == signature and len(groups) == 2 and all(groups), 'Expected two pinned, nonempty lanes')
@@ -278,8 +308,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=()):
                 for lane in plan:
                     d.execute(ssh, f'cd {lane[0].directory} && printf %s {checks} | sha256sum -c --quiet -')
                 return True
-            check(int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1')) >= 12 * 10**9,
-                  'Insufficient space for outputs and pending snapshots')
+            wait_for_space(ssh, guard, schedule)
             staging = folder / 'staging.json'
             retry = staging.is_file()
             if retry:
@@ -332,8 +361,9 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=()):
                 if attempt == 3 or not d.lease.transport_error(exc):
                     raise
 
-    records = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
-                       poll=10, period=420, paired=bool(then)).run()
+    schedule = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
+                        poll=10, period=420, paired=bool(then))
+    records = schedule.run()
     guard()
     d.lease.check(vast, receipt, lease)
     with session() as ssh:
