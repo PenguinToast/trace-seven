@@ -17197,3 +17197,31 @@ Compare the last child exit, actual panel overlaps, container throttling
 and complete row hashes. Historical cache IDs depend on the runtime
 path. Fresh IDs must agree across both arms, with all cached outcomes
 checked. Live GPU timing and equivalence are pending.
+
+### E475 · Restore the two late Scratch parents and rehearse both rate pairs
+
+From game/ with Bun on PATH, run `python -IB bench/neural/warm_plan.py`
+once and repeat with `--check`. The E472 parents are separate authenticated
+inputs. The input archive contains 634 files and 134,501,512 bytes.
+The two-device launch digest is
+`8bc57ba744bd7f9fa9da75539efe7a7627305404d692d539d8b4a43c0abc173c`.
+Each pair shares its first rollout and initial AdamW state. The lower
+rate applies only during the optimizer step. Each checkpoint preserves
+the original group rate for consistent restart. The rate treatment
+and cumulative optimizer age are recorded separately in every marker.
+
+The CPU pilots used the real E428 checkpoints and short workloads.
+The first pair had 784 decisions per arm and the second had 796.
+Within each pair both rates agreed on the first accepted actions.
+Across four updates in each of the four lanes the final optimizer
+ages reached 15,126 and 15,536 respectively. Sparse recovery after
+five and six commits omitted one and two superseded checkpoints.
+Both restarts reproduced the uninterrupted retained checkpoint bytes
+and all five development panels per device. These pilots test recovery
+and treatment assignment. They are too small for strength conclusions.
+
+Run `python -IB bench/neural/warm_results.py ATTEMPT` after both
+terminal receipts. Report the lower rate minus the baseline separately
+for each development grid, seat and opponent at 6,912 and 17,280 new
+games per arm. The full schedule is 69,120 accepted games. The parents,
+the held-out Past rival and the confirmation deals remain separate.

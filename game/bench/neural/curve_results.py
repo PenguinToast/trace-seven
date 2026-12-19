@@ -44,6 +44,9 @@ def study_for(root):
     import ordered_curve_results
     if root.name == ordered_curve_results.PROTOCOL.root:
         return ordered_curve_results.PROTOCOL
+    if root.name == 'cloud-warm-e475':
+        import warm_results
+        return warm_results.protocol()
     if root.name == 'cloud-mix-e465':
         import mix_results
         return mix_results.protocol()
@@ -127,18 +130,31 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             and queue['simulator'] == pins[spec.exe] == plan.SIM
             and set(study['performance']) == set(LANES) and len(cache) == len(FINAL),
             'Changed queue, learner, simulator or evaluation references')
+    warm = spec.root == 'cloud-warm-e475'
+    if warm:
+        require(matched and omitted is not None and args[args.index('--scratch')+1] == f'.neural/study/{name}/parent.pt'
+                and queue['parent'] == hashes['scratch.pt'] == plan.PARENTS[name], 'Wrong warm input')
     runs, openings = {}, {}
     for i, seed in enumerate(seeds):
         lane, label = LANES[i], f'{name}-{0 if matched else i}'
         rounds = schedule(files[lane+'-workload.json'], label, plan, spec)
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
                                         protocol=spec, seeds=plan.SEEDS, omitted=omitted, matched=matched)
+        if warm:
+            # Includes ordered TS checks and repair hashes, excludes both
+            # optimization passes and all worker timestamps.
+            if i == 0:
+                before_update = first
+            else:
+                require(first == before_update, 'Unmatched opening credit, audit, actions or recovery')
         openings[lane] = {k: first[k] for k in ('rollout', 'actions', 'behavior')}
     # A distinct commitment for every update, including any retired weights.
     commitments = set() if omitted is None else set(omitted.values())
     commitments.update(hashes[f'{a}/{i:04d}.pt'] for a in LANES for i in range(spec.rounds)
                        if omitted is None or f'{a}/{i:04d}.pt' not in omitted)
-    require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']}) == len(LANES)*spec.rounds+3,
+    # A warm start retains its parent's optimizer and exact checkpoint bytes.
+    require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']})
+            == len(LANES)*spec.rounds + (2 if warm else 3),
             'Repeated checkpoint or frozen reference')
     totals = timing(study, files, runs)
     hits = {label: _hits(files, label, first='direct') for label in PATHS}

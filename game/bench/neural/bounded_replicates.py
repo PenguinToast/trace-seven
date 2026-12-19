@@ -283,7 +283,15 @@ def paired_digest(update, arm, epochs):
     return raw
 
 
-def check_boost_timer(timer, arm, i, protocol):
+def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
+    if protocol.root == 'cloud-warm-e475':
+        import warm_rate
+        assignment = warm_rate.assignment(seed, arm, workload)
+        require(protocol.key == 'sample' and protocol.arms[arm] == {}
+                and timer.get('warm_rate') == assignment and timer.get('effective_lr') == assignment['rate']
+                and timer.get('ppo_no_prefill') is True, 'Unexpected warm parent or effective rate')
+        return
+    require('warm_rate' not in timer, 'Unexpected warm start')
     if protocol.key not in ('boost', 'sample', 'horizon', 'encoder'):
         return
     fast = i < protocol.arms[arm].get('conversion_rounds', 0)
@@ -454,7 +462,7 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, wo
         if i == 0:
             opening = first_round(proof, update, raw, recovery, hashes[key+'.json'], protocol)
         timer = logs[-1]
-        check_boost_timer(timer, arm, i, protocol)
+        check_boost_timer(timer, arm, i, protocol, seed=seed, workload=identity['workload'])
         require(wall < row['wall_s'] <= perf['wall_s'] and valid_credit(timer, stats, protocol)
                 and all(math.isfinite(e[k]) for e in epochs for k in
                         ('behavior_kl', 'clip_fraction', 'entropy', 'value_mse', 'change_loss', 'policy_loss')),
