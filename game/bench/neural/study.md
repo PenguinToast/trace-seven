@@ -20324,3 +20324,49 @@ Guarded, Past and Hard. Each device shares one development grid across
 its two seeds. Each model uses both implementations, so the playing
 results measure the entire continuation. Only the clocks compare
 implementations.
+
+### E547 · Does the chosen move predict the next two-choice value change?
+
+E531 measured how useful the later value estimate was once observed.
+Here the model only sees features available at the initial decision.
+Use `delta_probe.py` with the pinned E428 A parent, E509 replay binary
+and E510 scores in a fresh `.neural/delta-e547` directory. CPU FP32
+replay checked both 432-game transcripts. The readout sample uses 54
+ordinary games from each learner with disjoint registration indices.
+The maximum discrepancy from the original values and selected action
+probabilities on those games was below 0.00000124. Preserve forced
+decisions in the recurrent history and score voluntary choices only.
+
+Predict frozen value two voluntary decisions later for the same seat,
+minus current value. Fit on one learner and test on the other in both
+directions. Pad the training target with the final outcome when fewer
+than two decisions remain. Exclude those positions from the primary
+test. Compare ridge regressions on current value and context, adding
+the policy-weighted mean of legal move features, then adding the
+selected move's deviation from that mean. The shuffled control uses
+a random legal move including the original as a possibility. Scale
+features within each training fold. Use the current value plus the
+predicted change to estimate the final outcome.
+
+| Seat | Test choices | State MSE | Menu MSE | Chosen MSE | Shuffled MSE | State Brier | Chosen Brier |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 10,855 | .012061 | .012327 | .012664 | .012721 | .186108 | .186359 |
+| Runner | 25,427 | .008203 | .008290 | .008321 | .008370 | .168945 | .168980 |
+
+With ridge penalty 0.1, the change in mean squared error from state
+to chosen was +.000604 [+.000413, +.000805] for Corp and +.000118
+[+.000065, +.000178] for Runner. The Runner forecast improved slightly
+against the shuffled control. Outcome Brier changes were +.000250
+[−.000274, +.000806] and +.000035 [−.000200, +.000292]. Intervals
+use 4,000 whole-game draws within each test lane, weighted by choice
+count, conditional on the fits. These are development games.
+
+The post hoc checks at penalties 1 and 10 reuse these same games.
+At 10 the chosen forecast narrowly improved delta error over the menu
+by .000016 and .000005. The outcome Brier changes against state were
+−.000014 and −.000010 with both intervals crossing zero. The apparent
+benefit depends on regularization. Keep `action_delta.py` as an
+offline prototype. It labels whole games before recurrent slicing,
+masks forced and lesson rows, and permits detached and shared gradients
+with separate clipping and optimizer state. Leave it out of the GPU
+schedule. This probe did not train a new policy or measure win rate.
