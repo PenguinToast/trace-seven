@@ -20577,3 +20577,94 @@ across 56,439,454 steps, including 30,088,366 ordered policy frames
 and 26,351,088 forced passes. This is CPU verification of recorded
 actions. It adds no training games and says nothing about rejected
 paths or playing strength. Existing studies keep their pinned binary.
+
+### E551 · Interleaving PPO batches did not improve transfer
+
+E521 started four Scratch learners at the E428 parent. At each
+seed the two arms agreed on the entire first rollout, its referee
+evidence, credit, shuffle and both proposed optimizer orders.
+Interleaving moved 10,090 of 15,124 eligible batches on A (66.7%)
+and 10,175 of 15,198 on B (66.9%). Both controls used the original
+order throughout. Check the two final receipts with
+`order_results.py ATTEMPT`. All 69,120 games were accepted.
+The TypeScript referee replaced one game in each treatment before
+PPO. On A the referee disputed deal 88 in update index 18 of
+lane 1. On B the simulator requested recovery for deal 389 in
+update index 3 of lane 0. Use only their replacements.
+
+The table gives wins in original / interleaved order, then games
+gained/lost by interleaving at update 40. The last two columns
+give percentage point changes and paired 95% intervals within each
+144-opening development grid. Transfer includes Medium, Guarded
+and Past. Overlapping aggregates share games. No games hit the cap.
+
+| Seat | Rival | Games | Parent | Update 16 | Update 40 | G/L | Seed 733 | Seed 739 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 288 | 161 | 174 / 184 | 186 / 166 | 40/60 | −7.6 [−16.9, 1.6] | −6.2 [−16.1, 3.6] |
+| Corp | Guarded | 288 | 195 | 223 / 229 | 227 / 222 | 26/31 | −2.8 [−10.2, 4.7] | −0.7 [−7.8, 6.4] |
+| Corp | Past | 288 | 159 | 198 / 191 | 199 / 208 | 43/34 | 0.0 [−8.2, 8.2] | +6.2 [−2.4, 14.9] |
+| Corp | Transfer | 864 | 515 | 595 / 604 | 612 / 596 | 109/125 | −3.5 [−8.5, 1.5] | −0.2 [−5.4, 4.9] |
+| Corp | Medium+Guarded | 576 | 356 | 397 / 413 | 413 / 388 | 66/91 | −5.2 [−11.7, 1.3] | −3.5 [−9.3, 2.4] |
+| Corp | Hard | 288 | 98 | 114 / 121 | 122 / 120 | 46/48 | −4.9 [−13.4, 3.6] | +3.5 [−6.6, 13.6] |
+| Runner | Medium | 288 | 129 | 133 / 114 | 137 / 130 | 39/46 | −13.9 [−23.1, −4.7] | +9.0 [0.9, 17.2] |
+| Runner | Guarded | 288 | 155 | 146 / 171 | 171 / 167 | 35/39 | −9.0 [−17.4, −0.6] | +6.2 [−1.8, 14.3] |
+| Runner | Past | 288 | 195 | 203 / 206 | 204 / 196 | 32/40 | −0.7 [−9.0, 7.6] | −4.9 [−12.9, 3.2] |
+| Runner | Transfer | 864 | 479 | 482 / 491 | 512 / 493 | 106/125 | −7.9 [−13.1, −2.6] | +3.5 [−1.3, 8.2] |
+| Runner | Medium+Guarded | 576 | 284 | 279 / 285 | 308 / 297 | 74/85 | −11.5 [−17.8, −5.1] | +7.6 [2.0, 13.3] |
+| Runner | Hard | 288 | 82 | 85 / 91 | 87 / 92 | 38/33 | +3.5 [−5.0, 12.0] | 0.0 [−7.7, 7.7] |
+
+At update 16 each seat gained nine transfer wins. By update 40
+Corp had lost 16 and Runner 19. The Runner comparison on Medium
+and Guarded changed sign across seeds. Hard alone gained five
+Runner wins and lost two Corp wins. Keep the original optimizer
+order. These are short forks from an earlier parent. They do not
+estimate the current best policy or establish a universal penalty
+for interleaving. Keep confirmation sealed.
+
+**Training cost and progress**
+
+| GPU | Training s | Accepted games/h | Voluntary decisions/s | Training activity | Panel activity | Through panels activity | Through panels s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,945.87 | 63,939 | 6,679 | 58.17% | 8.38% | 43.21% | 2,779.59 |
+| B | 1,921.13 | 64,762 | 6,791 | 55.38% | 7.87% | 40.63% | 2,785.40 |
+
+The two concurrent GPUs processed 26,042,396 voluntary decisions,
+averaging 64,348 accepted games per GPU-hour through training and
+44,714 through evaluation. Clocks exclude setup and final transfer.
+PPO alone averaged 21.43 and 21.45 seconds per 432-game update.
+At 100,000 games per hour the whole update has 15.55 seconds.
+The warm panels reused 8,064 controls. The ten panels still played
+11,520 candidate games. A and B sent 536,475,251 and 537,044,175
+snapshot bytes respectively.
+
+Each fork trained on 17,280 games. Split the shared device time
+equally across simultaneous learners for a descriptive average
+of 0.2685 GPU-hours per fork. Gains below are percentage points
+from the parent in original / interleaved order over that interval.
+Rates are sensitive to the parent and evaluation draws.
+
+| Seat | Rival | Per 1,000 games | Per training GPU-hour |
+| --- | --- | ---: | ---: |
+| Corp | Transfer | 0.650 / 0.543 | 41.81 / 34.91 |
+| Corp | Hard | 0.482 / 0.442 | 31.03 / 28.45 |
+| Runner | Transfer | 0.221 / 0.094 | 14.22 / 6.03 |
+| Runner | Hard | 0.100 / 0.201 | 6.46 / 12.93 |
+
+**Check for duplicated play across studies**
+
+Run `matched_play.py E521_ATTEMPT --against E513_ATTEMPT`. Verify
+the scheduled registrations and the committed replacement evidence.
+Compare every accepted referee digest, outcome, step and forced-pass
+count across all seats, jobs, updates and deal indices. The digests
+cover the entire sequence of policy frames and answers. All 69,120
+E521 trajectories differed from every E513 trajectory by this measure.
+E521 had 67,737 distinct games and E513 had 67,819.
+
+Within E521, 864 pairs deliberately played the same opening update.
+After that, 250 and 269 pairs played identically (519 of 33,696 or
+1.54%). The median common prefix among diverging pairs was 10 and
+9 choices. The 30,088,366 frames in E550 include single-option
+decisions. Only 26,042,396 involved a voluntary choice. Reuse of
+situations, decks and partial games remains possible. Fixed-work
+speed comparisons deliberately repeat games and do not add to a
+policy's training count.
