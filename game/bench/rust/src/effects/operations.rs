@@ -1223,27 +1223,19 @@ fn reanimate(g: &mut Game, answer: i16) -> Result<(), &'static str> {
     let Some(discount) = servers::funding::split(g, depth as i16, 10, answer)? else {
         return Ok(());
     };
-    g.discard[0].remove(i);
-    g.reactions
-        .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
-    g.servers.installed_count += 1;
-    g.servers.sites[s].ice.push(servers::Installed {
-        instance: g.servers.installed_count,
-        faceup_agenda: false,
-        id,
-        rezzed: false,
-        advancement: 0,
-        credit: 0,
-        power: 0,
-        extra: Default::default(),
-        serial: g.serial,
-        seen: true,
-    });
+    g.effect.archive = None;
+    g.effect.server = None;
+    servers::split_install(g, servers::SplitRez::Reanimation(10 - discount))
+}
+
+pub(crate) fn reanimated(
+    g: &mut Game,
+    site: servers::Site,
+    fee: Option<i16>,
+) -> Result<(), &'static str> {
     // The install always stands. If the remaining discount cannot cover
     // the rez, the printed ability reveals only the new copy instead.
-    let vovo = servers::roots::vovo_discount(g, g.servers.sites[s].id, true);
-    let site = (server, true, depth);
-    let Some(cost) = servers::ice_fee(g, id, discount - 10 - vovo) else {
+    let Some(cost) = fee else {
         rez::reveal(g, site);
         return Ok(());
     };

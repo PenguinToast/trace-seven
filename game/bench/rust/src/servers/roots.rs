@@ -4094,6 +4094,37 @@ mod tests {
     }
 
     #[test]
+    fn mercia_moves_after_teia_only_if_the_same_upgrade_survives() {
+        let mut g = remote(&["mercia_b4ll4rd", "palisade", "regolith_mining_license"]);
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        g.phase = Phase::Action;
+        g.clicks[0] = 0;
+        pick(&mut g, "end-turn");
+        answer(&mut g, |a| a.hand == Some(0));
+        answer(&mut g, |a| a.server == Some("new"));
+        assert_eq!(g.phase, Phase::Teia);
+        answer(&mut g, |a| a.hand == Some(0));
+        for trash in [true, false] {
+            let mut b = g.clone();
+            answer(&mut b, |a| {
+                if trash {
+                    a.site.is_some()
+                } else {
+                    a.mode == Some("decline")
+                }
+            });
+            assert_eq!(
+                b.servers.sites[3].root[0].id,
+                id("regolith_mining_license").unwrap()
+            );
+            assert_eq!(b.servers.sites[4].root.is_empty(), trash);
+            if !trash {
+                assert_eq!(b.servers.sites[4].root[0].id, id("mercia_b4ll4rd").unwrap());
+            }
+        }
+    }
+
+    #[test]
     fn mercia_discount_is_recomputed_after_selecting_replacements() {
         let mut g = remote(&["mercia_b4ll4rd", "palisade"]);
         let mut ice = g.servers.sites[3].root[0].clone();

@@ -1220,16 +1220,17 @@ pub(crate) fn swap_phase(g: &Game) -> Option<Phase> {
 }
 
 pub(crate) fn install_parent(g: &Game) -> Option<crate::servers::AfterInstall> {
-    let frame = g
-        .reactions
+    // A Teia's bonus resumes the enclosing installation. Its replacement
+    // and listener choices still belong to that original timing point.
+    g.reactions
         .0
         .iter()
         .rev()
-        .find(|f| f.window.event == "install")?;
-    match frame.window.after {
-        Continuation::Install(parent) => Some(parent),
-        _ => None,
-    }
+        .find_map(|f| match f.window.after {
+            Continuation::Install(crate::servers::AfterInstall::Bonus) => None,
+            Continuation::Install(parent) => Some(parent),
+            _ => None,
+        })
 }
 
 pub(crate) fn ob_trash(g: &Game) -> Option<crate::identity::ob::Offer> {

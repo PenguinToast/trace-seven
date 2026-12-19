@@ -290,30 +290,10 @@ impl Search {
                 let Some(discount) = servers::funding::split(g, depth, 3, answer)? else {
                     return Ok(());
                 };
-                g.effect.recovered = None;
-                let s = g.servers.sites.iter_mut().find(|s| s.id == dest).unwrap();
-                g.servers.installed_count += 1;
-                s.ice.push(Installed {
-                    instance: g.servers.installed_count,
-                    faceup_agenda: false,
-                    id,
-                    rezzed: false,
-                    advancement: 0,
-                    credit: 0,
-                    power: 0,
-                    extra: Default::default(),
-                    serial: g.serial,
-                    seen: true,
-                });
-                let site = (dest, true, depth as usize);
-                let vovo = roots::vovo_discount(g, dest, true);
-                if let Some(fee) = servers::ice_fee(g, id, discount - 3 - vovo) {
-                    g.credits[0] -= fee;
-                    return rez(g, site, id);
-                }
-                // Only the installed copy that failed to rez is revealed.
-                crate::identity::reveal(g);
-                return finish(g);
+                // End the search now. A bonus installation must not inherit
+                // this discount while the agenda is paused.
+                g.identity.agendas.research = None;
+                return servers::split_install(g, servers::SplitRez::Tucana(3 - discount));
             }
         };
         g.identity.agendas.research = Some(self);
@@ -321,15 +301,25 @@ impl Search {
     }
 }
 
+pub(crate) fn tucana_installed(
+    g: &mut Game,
+    site: Site,
+    fee: Option<i16>,
+) -> Result<(), &'static str> {
+    let ice = g.servers.get_mut(site).ok_or("Missing Tucana ice")?;
+    ice.seen = true;
+    let id = ice.id;
+    let Some(fee) = fee else {
+        crate::identity::reveal(g);
+        return finish(g);
+    };
+    g.credits[0] -= fee;
+    rez(g, site, id)
+}
+
 fn rez(g: &mut Game, site: Site, id: CardId) -> Result<(), &'static str> {
-    // The copy, payment and destination are committed. Retire the search
-    // before a child can interrupt it, but keep the parent agenda (including
-    // its original access/score phase) until all rez reactions have finished.
-    g.identity
-        .agendas
-        .research
-        .take()
-        .ok_or("Missing install-and-rez search")?;
+    // The search has ended, but keep the parent agenda (and original
+    // access/score phase) until all rez reactions have finished.
     let after = roots::rez::AfterRez::Install;
     if site.1 {
         servers::check_ice_rez(g, id)?;
@@ -361,6 +351,11 @@ pub(super) fn installed(g: &mut Game, instance: std::num::NonZeroU32) -> Result<
         return finish(g);
     };
     let id = g.servers.get(site).unwrap().id;
+    g.identity
+        .agendas
+        .research
+        .take()
+        .ok_or("Missing install-and-rez search")?;
     g.phase = Phase::Agenda;
     rez(g, site, id)
 }
@@ -421,6 +416,34 @@ mod tests {
         let stolen = tucana_destination(g, dest);
         choose(g, |a| a.contribution == Some(0));
         stolen
+    }
+
+    #[test]
+    fn teia_and_grid_resolve_before_tucana_checks_the_rez_price() {
+        let mut g = board(&["tucana", "tranquility_home_grid"], "karuna");
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        g.identities[1] = id("zahya_sadeghi_versatile_smuggler").unwrap();
+        g.servers.sites[4].root[0].rezzed = true;
+        g.deal.corp.hand = vec![id("regolith_mining_license").unwrap()];
+        g.deal.corp.deck.push(id("hedge_fund").unwrap());
+        g.serial += 1; // Grid's own install was on the preceding Corp turn.
+        g.credits[0] = 0;
+        let stolen = tucana_search(&mut g, "remote1");
+        assert_eq!(g.phase, Phase::Teia);
+        let ice = ("remote1", true, 0);
+        assert!(!g.servers.get(ice).unwrap().seen);
+        choose(&mut g, |a| a.hand == Some(0));
+        choose(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.phase, Phase::RootChoice);
+        assert!(!g.servers.get(ice).unwrap().rezzed);
+        for gain in [true, false] {
+            let mut b = g.clone();
+            choose(&mut b, |a| a.first_option == Some(gain));
+            assert_eq!(b.servers.get(ice).unwrap().rezzed, gain);
+            assert!(b.servers.get(ice).unwrap().seen);
+            assert_eq!(b.credits[0], i16::from(gain));
+            assert_eq!(b.run.as_ref().unwrap().stolen_focus, Some(stolen));
+        }
     }
 
     #[test]

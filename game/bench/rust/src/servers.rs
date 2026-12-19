@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 pub(crate) mod funding;
 mod installs;
-pub(crate) use installs::AfterInstall;
+pub(crate) use installs::{AfterInstall, SplitRez};
 pub(crate) mod roots;
 
 pub type Site = (&'static str, bool, usize);
@@ -253,6 +253,7 @@ enum Caller {
     Teia,
     Epiphany,
     Mercia(Site),
+    Split(SplitRez),
     Warm(roots::turn::warm::SourceCard),
     Vaporframe { on_trash: bool },
 }
@@ -1065,8 +1066,8 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
     if reanimation && (!ice || !matches!(origin, Origin::Archives(_))) {
         return Err("Invalid Reanimation Protocol target");
     }
-    if mercia && (!ice || card(g.identities[0]).id == "a_teia_ip_recovery") {
-        return Err("Unsupported Mercia install trigger");
+    if mercia && !ice {
+        return Err("Invalid Mercia install target");
     }
     let discount = if matches!(origin, Origin::SetAside)
         && g.resolving
@@ -1100,7 +1101,11 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
-    if (barrier || reanimation) && card(g.identities[0]).id == "a_teia_ip_recovery" && site >= 3 {
+    if barrier
+        && crate::approach::barrier::install_parent(g).is_none()
+        && card(g.identities[0]).id == "a_teia_ip_recovery"
+        && site >= 3
+    {
         return Err("Unsupported A Teia installation during another effect");
     }
     if dest == "new" {
@@ -1278,15 +1283,14 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         }
         row.remove(i);
     }
-    // Reanimation divides the discount only after replacements are trashed.
-    // Keep the incoming ice in Archives until the split has been chosen.
+    // Split the discount only after replacements have committed. Retain
+    // the physical source and destination through funding, just as for
+    // Eminent Domain. A paid split resumes placement, never replacement.
     if pending.split_discount > 0 {
         if pending.split_discount == 5 {
-            // Keep the source in HQ until payment. Only the placement part
-            // remains, so do not trash or rebase these same copies twice.
             pending.trash.clear();
-            g.servers.pending = Some(pending);
         }
+        g.servers.pending = Some(pending);
         g.phase = Phase::Effect;
         return Ok(());
     }
@@ -1377,22 +1381,16 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
     });
     let server = s.id;
     let placed = (server, pending.ice, row.len() - 1);
-    if let Caller::Mercia(site) = pending.caller {
-        if server != site.0 {
-            // Removing the last card in the original remote may shift the
-            // destination, so find it by its stable server name.
-            let upgrade = g.servers.remove_root(site, true);
-            g.servers
-                .sites
-                .iter_mut()
-                .find(|s| s.id == server)
-                .unwrap()
-                .root
-                .push(upgrade);
-        }
-        return crate::reactions::resume(g);
-    }
     let after = match pending.caller {
+        Caller::Mercia(site) => Some(AfterInstall::Mercia(
+            std::num::NonZeroU32::new(g.servers.get(site).ok_or("Missing Mercia")?.instance)
+                .ok_or("Missing Mercia instance")?,
+            std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing Mercia ice")?,
+        )),
+        Caller::Split(next) => Some(AfterInstall::Split(
+            next,
+            std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing split ice")?,
+        )),
         Caller::Agenda(parent) => Some(AfterInstall::Agenda(
             parent,
             std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing agenda install")?,
@@ -1612,6 +1610,24 @@ pub(crate) fn eminent_install(g: &mut Game) -> Result<(), &'static str> {
     p.split_discount = 0;
     p.free = true;
     finish(g, p)
+}
+
+pub(crate) fn split_install(g: &mut Game, next: SplitRez) -> Result<(), &'static str> {
+    let mut p = g
+        .servers
+        .pending
+        .take()
+        .ok_or("Missing split installation")?;
+    let source = match (next, p.split_discount, p.origin) {
+        (SplitRez::Reanimation(_), 10, Origin::Archives(i)) => g.discard[0].get(i).copied(),
+        (SplitRez::Tucana(_), 3, Origin::SetAside) => g.effect.recovered,
+        _ => return Err("Invalid split installation"),
+    };
+    if !p.ice || source != Some(p.id) {
+        return Err("Stale split installation");
+    }
+    p.caller = Caller::Split(next);
+    place(g, p)
 }
 
 pub(crate) fn teia_eligible(id: CardId, server: &str) -> bool {

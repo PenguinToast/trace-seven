@@ -131,7 +131,10 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
     }
     // A Corp installation inside a subroutine keeps the encounter open
     // through ordering and intrinsic prompts, including a facedown reveal.
-    if (matches!(g.phase, Phase::Identity | Phase::RootChoice) || crate::reactions::ordering(g))
+    if (matches!(
+        g.phase,
+        Phase::Identity | Phase::RootChoice | Phase::Teia | Phase::Replace
+    ) || crate::reactions::ordering(g))
         && crate::reactions::current(g, "install")
         && let Some(parent) = crate::reactions::install_parent(g)
     {

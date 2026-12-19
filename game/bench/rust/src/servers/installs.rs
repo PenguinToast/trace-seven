@@ -3,8 +3,17 @@
 //! belongs to the moment its ability fires, after any earlier Grid draw.
 use super::*;
 use crate::reactions::{Install, InstallZone, on_install, triggers};
+use std::num::NonZeroU32;
 
 type Result = std::result::Result<(), &'static str>;
+
+/// Reserve the unused discount, not a price. A nested install can change
+/// both the available credits and the modifiers before the rez.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SplitRez {
+    Reanimation(i16),
+    Tucana(i16),
+}
 
 /// Resolve the Runner's installation listeners before the next instruction.
 /// An Ob search can itself interrupt a run or a simultaneous trash order.
@@ -12,6 +21,8 @@ type Result = std::result::Result<(), &'static str>;
 pub(crate) enum AfterInstall {
     Action,
     Bonus,
+    Split(SplitRez, NonZeroU32),
+    Mercia(NonZeroU32, NonZeroU32),
     Agenda(crate::corp::agendas::Placement, std::num::NonZeroU32),
     Swap(AfterSwap),
     Operation(std::num::NonZeroU32),
@@ -37,11 +48,14 @@ impl AfterInstall {
         match self {
             Self::Action
             | Self::Bonus
+            | Self::Mercia(..)
             | Self::Agenda(..)
             | Self::Operation(_)
             | Self::Eminent(_)
             | Self::Chain(..) => Phase::Response,
             Self::Approach => Phase::ApproachIce,
+            Self::Split(SplitRez::Reanimation(_), _) => Phase::Effect,
+            Self::Split(SplitRez::Tucana(_), _) => Phase::Agenda,
             Self::Swap(next) => next.phase(),
             Self::Encounter => Phase::EncounterIce,
             Self::Rez(parent) => parent,
@@ -58,7 +72,7 @@ impl AfterInstall {
             Self::Synapse(resume) => resume.run_phase(),
             // Within a run an agenda placement interrupts access. Response
             // is the internal return phase, not a run timing point.
-            Self::Agenda(..) | Self::Vaporframe => "breach",
+            Self::Agenda(..) | Self::Vaporframe | Self::Split(SplitRez::Tucana(_), _) => "breach",
             _ => self.phase().name(),
         }
     }
@@ -69,6 +83,38 @@ impl AfterInstall {
         match self {
             Self::Action | Self::Approach => Ok(()),
             Self::Bonus | Self::Vaporframe => reactions::resume(g),
+            Self::Split(parent, target) => {
+                let site = reactions::installed_site(g, target).ok_or("Lost split installation")?;
+                let id = g.servers.get(site).unwrap().id;
+                let (SplitRez::Reanimation(remaining) | SplitRez::Tucana(remaining)) = parent;
+                let vovo = roots::vovo_discount(g, site.0, true);
+                let fee = ice_fee(g, id, -remaining - vovo);
+                match parent {
+                    SplitRez::Reanimation(_) => {
+                        crate::effects::operations::reanimated(g, site, fee)
+                    }
+                    SplitRez::Tucana(_) => {
+                        crate::corp::agendas::research::tucana_installed(g, site, fee)
+                    }
+                }
+            }
+            Self::Mercia(source, target) => {
+                // A Teia can replace Mercia itself in the other remote.
+                if let Some(site) = reactions::installed_site(g, source)
+                    && let Some((server, _, _)) = reactions::installed_site(g, target)
+                    && site.0 != server
+                {
+                    let upgrade = g.servers.remove_root(site, true);
+                    g.servers
+                        .sites
+                        .iter_mut()
+                        .find(|s| s.id == server)
+                        .ok_or("Lost Mercia destination")?
+                        .root
+                        .push(upgrade);
+                }
+                reactions::resume(g)
+            }
             Self::Warm(source, target) => roots::turn::warm::complete(g, source, target),
             Self::Agenda(parent, instance) => parent.resume(g, instance),
             Self::Swap(next) => next.resume(g),

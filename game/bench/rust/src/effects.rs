@@ -1594,6 +1594,28 @@ mod tests {
     }
 
     #[test]
+    fn reanimation_rezzes_the_reserved_copy_after_teia_installs_a_duplicate() {
+        let mut g = test_game(Side::Corp, &["reanimation_protocol", "palisade"], 3, 2);
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        g.archive(id("palisade").unwrap(), true);
+        play_first(&mut g);
+        pick(&mut g, |a| a.archives == Some(0));
+        pick(&mut g, |a| a.server == Some("new"));
+        pick(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.phase, Phase::Teia);
+        assert_eq!(g.bad_pub, 0);
+        let first = ("remote1", true, 0);
+        assert!(!g.servers.get(first).unwrap().rezzed);
+        assert!(g.discard[0].is_empty());
+        pick(&mut g, |a| a.hand == Some(0));
+        assert!(g.servers.get(first).unwrap().rezzed);
+        assert!(!g.servers.get(("remote2", true, 0)).unwrap().rezzed);
+        assert_eq!(g.bad_pub, 1);
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.resolving.is_none());
+    }
+
+    #[test]
     fn reanimation_charges_split_discount_and_removes_the_selected_copy() {
         let mut g = test_game(Side::Corp, &["reanimation_protocol"], 2, 6);
         let ice = id("tocsin").unwrap();
