@@ -4,12 +4,50 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { randomChoice, trace, withListeners } from './oracle.ts'
 import type { PreventionCounts } from './listener_trace.ts'
+import { ACCESS_PROFILE, CORP_PROFILE, CURRENT_PROFILE } from './tensor.ts'
 
 type Row = ReturnType<typeof trace> extends Generator<infer T> ? T : never
-type Options = { verify?: string; index?: number; quiet?: boolean; listeners?: boolean; onMatch?: (rows: Row[]) => void }
+type Options = {
+  verify?: string; index?: number; quiet?: boolean; listeners?: boolean; currentLinks?: boolean
+  onTrace?: (rows: Row[]) => void
+  onMatch?: (rows: Row[]) => void
+}
 
 type Alternative = {
   event: string; pair: string; first: string; seed: string; step: number; replay: () => Row[]
+}
+
+function replaySpec(game: Extract<Row, { type: 'game' }>, limit: number, profile = game.tensorProfile) {
+  const { seed, index, mode, listeners } = game
+  if (!seed.endsWith('/' + index) || !game.tensors ||
+      (profile !== CORP_PROFILE && profile !== ACCESS_PROFILE && profile !== CURRENT_PROFILE))
+    throw Error('Invalid reaction replay header')
+  return { index, seed: seed.slice(0, seed.lastIndexOf('/')), mode, limit, listeners,
+    tensors: true, liveIce: true, subroutines: true, captions: true, runHistory: true,
+    corpText: profile === CORP_PROFILE, accessLinks: profile !== CORP_PROFILE, currentLinks: profile === CURRENT_PROFILE }
+}
+
+// Regenerate each seat's history from the opening. The referee rows are
+// comparison evidence only. The encoder sees the usual acting projection.
+export function replayCurrent(rows: Row[]) {
+  const game = rows[0]
+  if (game?.type !== 'game') throw Error('Missing reaction replay header')
+  const spec = replaySpec(game, rows.length - 2, CURRENT_PROFILE)
+  let cursor = 0
+  const replay = Array.from(trace([game.corp, game.runner], spec, () => {
+    const row = rows[++cursor]
+    if (row?.type !== 'step') throw Error('Missing reaction decision')
+    return row.choice
+  }))
+  if (replay.length !== rows.length) throw Error('Changed reaction length for ' + game.seed)
+  for (const [i, row] of replay.entries()) {
+    const before = rows[i]
+    const expected = before.type === 'game' ? { ...before, tensorProfile: CURRENT_PROFILE }
+      : before.type === 'step' && row.type === 'step' && game.tensorProfile !== CURRENT_PROFILE
+        ? { ...before, tensor: row.tensor } : before
+    if (!isDeepStrictEqual(expected, row)) throw Error('Changed reaction trace at ' + game.seed + ' row ' + i)
+  }
+  return replay
 }
 
 // Keep the registered lists and earlier choices, never a clone of referee
@@ -17,9 +55,9 @@ type Alternative = {
 // through the decision menu. The new choice is the only allowed difference.
 function alternative(rows: Row[], at: number, pick: number, event: string, pair: string, first: string): Alternative {
   const game = rows[0], menu = rows[at + 1]
-  if (game.type !== 'game' || menu.type !== 'step' || menu.step !== at ||
-      !game.seed.endsWith('/' + game.index)) throw Error('Expected a complete reaction prefix')
-  const { seed, index, corp, runner } = game
+  if (game.type !== 'game' || menu.type !== 'step' || menu.step !== at) throw Error('Expected a complete reaction prefix')
+  const { seed, corp, runner } = game
+  const spec = replaySpec(game, at + 1 + 24)
   const choices = rows.slice(1, at + 1).map(r => {
     if (r.type !== 'step') throw Error('Missing prefix decision')
     return r.choice
@@ -30,8 +68,6 @@ function alternative(rows: Row[], at: number, pick: number, event: string, pair:
     event, pair, first, seed, step: at,
     replay() {
       let cursor = 0
-      const spec = { index, seed: seed.slice(0, seed.lastIndexOf('/')), mode: 'policy' as const,
-        limit: at + 1 + 24, tensors: true, liveIce: true, subroutines: true, captions: true, runHistory: true, corpText: true }
       const branch = Array.from(trace([corp, runner], spec, v => {
         const step = cursor++
         return step < at ? choices[step] : step === at ? pick : randomChoice(seed, step, v.actions)
@@ -123,12 +159,13 @@ export function listenerCounts(rows: Row[]) {
 }
 
 export function reactionCases<P extends object>(cases: readonly P[], probe: (plan: P) => Row[], canFinish = false) {
-  return ({ verify, index: only, quiet, listeners, onMatch }: Options) => {
+  return ({ verify, index: only, quiet, listeners, currentLinks, onTrace, onMatch }: Options) => {
     if (!cases.length || (only !== undefined && !cases[only])) throw Error('Unknown or empty reaction case')
     let matched = 0, total = 0, decisions = 0
     for (const [index, plan] of cases.entries()) {
       if (only !== undefined && index !== only) continue
-      const rows = listeners ? withListeners(() => probe(plan)) : probe(plan)
+      const original = listeners ? withListeners(() => probe(plan)) : probe(plan)
+      const rows = currentLinks ? replayCurrent(original) : original
       const steps = rows.length - 2, end = rows.at(-1)
       if (steps < 1 || rows[0]?.type !== 'game' || !rows[0].tensors ||
           end?.type !== 'end' || end.step !== steps || (!canFinish && !end.truncated)) {
@@ -137,8 +174,23 @@ export function reactionCases<P extends object>(cases: readonly P[], probe: (pla
       const counts = listeners ? listenerCounts(rows) : undefined
       const input = rows.map(row => JSON.stringify(row) + '\n').join('')
       if (!verify) { process.stdout.write(input); continue }
+      onTrace?.(rows)
+      total++
+      decisions += steps
       const result = spawnSync(verify, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
       if (result.error) throw result.error
+      // An unresolved address aborts the Rust encoder before it can return
+      // a JSON report. Fail this case, but let the sweep find other gaps.
+      if (currentLinks && !result.stdout && result.status === 1) {
+        const line = result.stderr.match(/Oracle line (\d+): /)
+        const row = line && rows[Number(line[1]) - 1]
+        const focus = row?.type === 'step' && row.view.focus
+        console.log(JSON.stringify({ index, ...plan, steps, seed: rows[0].seed, matched: false, first: result.stderr.trim(),
+          ...(row?.type === 'step' && { step: row.step, side: row.side, phase: row.phase }),
+          ...(focus && 'id' in focus && { focus: focus.id }) }))
+        process.exitCode = 1
+        continue
+      }
       if (!result.stdout) throw Error('Verifier failed: ' + result.stderr)
       // A matching prefix exits 1 too. Require a complete tensor and menu comparison.
       const r = JSON.parse(result.stdout), terminal = !end.truncated
@@ -152,14 +204,14 @@ export function reactionCases<P extends object>(cases: readonly P[], probe: (pla
       if (!ok) process.exitCode = 1
       else onMatch?.(rows)
       matched += Number(ok)
-      total++
-      decisions += steps
     }
     return { matched, total, decisions }
   }
 }
 
 export function runCases(check: (options: Options) => void) {
-  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' }, listeners: { type: 'boolean' } } })
-  check({ verify: values.verify, listeners: values.listeners, index: values.case === undefined ? undefined : Number(values.case) })
+  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' },
+    listeners: { type: 'boolean' }, 'current-links': { type: 'boolean' } } })
+  check({ verify: values.verify, listeners: values.listeners, currentLinks: values['current-links'],
+    index: values.case === undefined ? undefined : Number(values.case) })
 }

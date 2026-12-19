@@ -14,8 +14,8 @@ pub(super) struct Proposal {
     links: Vec<Link>,
 }
 
-fn detached_prompt(g: &Game, visible: CardId) -> bool {
-    match source(g, visible) {
+fn detached_prompt(g: &Game, origin: Option<Source>) -> bool {
+    match origin {
         Some(Source::Deck) => true,
         // An explicit R&D reveal or access can give either player a prompt.
         // Never read the slot itself, or infer the visible print from the deck.
@@ -34,6 +34,33 @@ fn detached_prompt(g: &Game, visible: CardId) -> bool {
     }
 }
 
+fn detached_face(g: &Game, id: CardId) -> Option<Face> {
+    let mut f = face(Some(id), 18);
+    f[15] = 1;
+    let origin = source(g, id);
+    if let Some(Source::RetainedGrid(i)) = origin {
+        // A pending listener can outlive its public Archives address.
+        // Use only its own revealed snapshot, even with identical copies
+        // in play. The physical card may already be hidden again.
+        let grid = g.run.as_ref()?.persistent.get(i)?;
+        let p = &grid.copy;
+        if grid.archive.is_some() || !p.rezzed || p.id != id {
+            return None;
+        }
+        f[5] = 1;
+        f[7] = p.advancement as i16;
+        f[8] = p.credit as i16;
+        f[9] = p.power as i16;
+        f[10] = p.extra.virus.unwrap_or(0) as i16;
+    } else {
+        if !detached_prompt(g, origin) {
+            return None;
+        }
+        f[22] = i16::from(crate::servers::requirement(g, id).unwrap_or_default());
+    }
+    Some(f)
+}
+
 fn tuple(row: &Choice) -> Link {
     [row[0], row[2], row[3], row[24], row[25]]
 }
@@ -50,13 +77,8 @@ pub(super) fn predict(
         return Err("Misaligned joint projection");
     }
     let extra = seen
-        .filter(|&id| physical.is_none() && detached_prompt(g, id))
-        .map(|id| {
-            let mut f = face(Some(id), 18);
-            f[15] = 1;
-            f[22] = i16::from(crate::servers::requirement(g, id).unwrap_or_default());
-            f
-        });
+        .filter(|_| physical.is_none())
+        .and_then(|id| detached_face(g, id));
     // A new facedown Archives card or a reinstalled root can still have a
     // public physical address while the Runner is prompted. Keep that row
     // anonymous even when the synthetic access face contains a print.
@@ -629,6 +651,6 @@ mod tests {
         assert_eq!(p.links, [[seen as i16, 2, 1, 2, 0]]);
         assert_eq!(p.extra.unwrap()[22], 4);
         g.run.as_mut().unwrap().server = "archives";
-        assert!(!detached_prompt(&g, seen));
+        assert!(detached_face(&g, seen).is_none());
     }
 }

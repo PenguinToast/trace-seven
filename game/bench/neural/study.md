@@ -15151,3 +15151,32 @@ prior pins and results.
 Only one in seven eligible Runner seats directly faces the clone.
 The matched comparison is within E423. New seeds, simulator and
 inference batches preclude a paired comparison with E392.
+
+### E424 · Check every reaction with the training representation
+
+Before this check, the listener suite mixed several generations of
+policy inputs. A change to a prompt link could escape detection even
+when each fixture still verified its own profile. Use the same legal
+registrations, seed, chance outcomes and choice indices. Reconstruct
+each player's history from the opening in TypeScript. Fail on any
+difference outside the requested tensor change. Derive alternate
+branches from the original profile and listener settings. Count only
+verified branches toward order and listener coverage.
+
+On E420 the original suite passed but the compact 9 run failed in
+one of 1,053 cases. In `steal_order_probe.ts --case 92`, step 42,
+The Basalt Spire has already returned Tucana to HQ. The pending
+steal ability still uses its public, rezzed snapshot. Both answers
+point to the detached prompt in zone 18. Neither points into HQ.
+Resolve from the selected frame and its persistent source index,
+without matching a card by title or revealing a hidden slot.
+
+The original and compact 9 runs now both pass all 1,053 cases with
+75,480 decisions, including 66 alternate orders with 7,573 decisions.
+The compact 9 run checked 76,533 listener records across 2,671 windows.
+All 369 registrations fired. Run the commands in the Rust README with
+a listener-audit build. The static Linux training build, SHA-256
+`42e5f1f6fcb3fb9da43ffebbe16b44d438593761d13401a45d0a59ea9e8291c5`,
+repeated the entire E421 fixed-choice check. All 69,120 games matched
+over 56,706,958 steps. Keep the live referee. This check establishes
+replay parity on existing trajectories only.

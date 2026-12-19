@@ -25,6 +25,9 @@ pub(crate) enum Source {
     Rig(usize),
     Hq(usize),
     Archive(usize),
+    /// The listener still owns its public pre-trash face after the card
+    /// leaves Archives. This is a run snapshot, never a hand index.
+    RetainedGrid(usize),
     Heap(usize),
     Score(usize),
     RunnerScore(usize),

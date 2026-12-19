@@ -1374,6 +1374,20 @@ bun --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --mode rando
 bun --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --listeners --verify EXE
 ```
 
+For the training profile, repeat the listener suite with compact 9.
+The harness replays the original choices from the opening, checks the
+chance tape and every non-tensor field, then compares the ordered
+actions, input bytes and listeners with Rust. Alternate orders inherit
+the same profile. A failed comparison still exits nonzero and does
+not count toward coverage. To check a single retained prompt, use
+the second command. Both answers should link to a detached public
+snapshot after the corresponding upgrade returns to HQ.
+
+```sh
+bun --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --listeners --current-links --verify EXE
+bun --preload ./bench/rust/listener_preload.ts bench/rust/steal_order_probe.ts --case 92 --listeners --current-links --verify EXE
+```
+
 The following accepted trajectories caught regressions that short
 scenarios missed. Replay with `policy_probe.ts --workload ROUND.json
 --choices ROUND.choices.json --deal INDEX` and send the output to

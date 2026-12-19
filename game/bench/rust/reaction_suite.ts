@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { registrationCoverage, type PreventionCounts } from './listener_trace.ts'
+import { CURRENT_PROFILE } from './tensor.ts'
 import { check as action } from './action_probe107.ts'
 import { check as corp } from './corp_probe112.ts'
 import { check as credits } from './credits_probe112.ts'
@@ -62,17 +63,23 @@ const suites = {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { verify: { type: 'string' }, listeners: { type: 'boolean' } } })
+  const { values } = parseArgs({ options: { verify: { type: 'string' }, listeners: { type: 'boolean' },
+    'current-links': { type: 'boolean' } } })
   if (!values.verify) throw Error('Expected --verify EXE')
-  const orders = orderCoverage(true)
-  let windows = 0, checked = 0
+  // Discover branches from the TS menus even if compact 9 cannot encode
+  // one of them. Only successful Rust comparisons count toward coverage.
+  const branches = orderCoverage(true)
+  const orders = values['current-links'] ? orderCoverage() : branches
+  let windows = 0, checked = 0, matchedSteps = 0
   const byEvent: Record<string, { matched: number; fired: number }> = {}
   const byPrint: typeof byEvent = {}
   const prevention: PreventionCounts = { windows: 0, eligible: {}, invoked: {} }
   const options = {
-    verify: values.verify, quiet: true, listeners: values.listeners,
+    verify: values.verify, quiet: true, listeners: values.listeners, currentLinks: values['current-links'],
+    onTrace: values['current-links'] ? branches.onMatch : undefined,
     onMatch(rows: Parameters<typeof orders.onMatch>[0]) {
       orders.onMatch(rows)
+      matchedSteps += rows.length - 2
       if (!values.listeners) return
       const counts = listenerCounts(rows)
       windows += counts.windows
@@ -103,11 +110,11 @@ if (import.meta.main) {
     failures += result.total - result.matched
   }
   // A different order can expose a new pair in the following 24 steps.
-  // Each successful replay consumes a previously unseen first choice for
-  // a pair of prints. Stop on disagreement instead of retrying that branch.
+  // Each branch consumes a previously unseen first choice for a pair of
+  // prints. The original suite stops on disagreement.
   let extra = 0, extraMatched = 0, extraSteps = 0
-  while (!failures) {
-    const alternatives = orders.alternatives()
+  while (!failures || options.currentLinks) {
+    const alternatives = branches.alternatives()
     if (!alternatives.length) break
     const check = reactionCases(alternatives, plan => plan.replay(), true)
     const result = check(options)
@@ -134,5 +141,6 @@ if (import.meta.main) {
       process.exitCode = 1
     }
   }
-  console.log(JSON.stringify({ cases, steps, failures, runStartOrderPairs: orders.pairs('runStart') }))
+  console.log(JSON.stringify({ cases, steps, failures, ...(options.currentLinks && { tensorProfile: CURRENT_PROFILE, matchedSteps }),
+    runStartOrderPairs: orders.pairs('runStart') }))
 }

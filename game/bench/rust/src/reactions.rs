@@ -1525,13 +1525,10 @@ pub(crate) fn running_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         Origin::Hq(i) if g.side.is_corp() => Some(Focus::Hq(i)),
         Origin::CorpScore(i) => Some(Focus::Score(i)),
         Origin::RunnerScore(i) | Origin::RetainedScore(i) => Some(Focus::RunnerScore(i)),
-        Origin::Persistent(i) => g
-            .run
-            .as_ref()?
-            .persistent
-            .get(i)?
-            .archive
-            .map(Focus::Archive),
+        Origin::Persistent(i) => {
+            let grid = g.run.as_ref()?.persistent.get(i)?;
+            Some(grid.archive.map_or(Focus::RetainedGrid(i), Focus::Archive))
+        }
         _ => None,
     }
 }
