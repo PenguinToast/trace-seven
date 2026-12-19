@@ -629,7 +629,7 @@ mod tests {
         // Trash the newly used host first in the batch. Only the older
         // host's copy (now slot 3) should be offered in Archives.
         let mut batch = g.clone();
-        crate::rig::lose_programs_to_corp(&mut batch, vec![1, 0]).unwrap();
+        crate::rig::lose_batch_to_corp(&mut batch, vec![1, 0]);
         assert_eq!(&batch.discard[0][2..], &[hedge; 2]);
         assert_eq!(batch.run.unwrap().remaining, [0, 1, 3]);
 

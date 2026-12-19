@@ -14066,3 +14066,24 @@ pilots. The smoke cannot establish the eight-update effect or CUDA
 speed. The real pair is queued after E388. For complete terminal
 receipts run `python -B bench/neural/lagged_results.py ATTEMPT`
 with `TRACE7_SCORE_WSL=Ubuntu-24.04` on this Windows operator.
+
+### E393 · Handle simultaneous Corp trash in the shared rig removal path
+
+E383 I, recent update 14, deal 279 asked Game Over to trash hardware
+when the Runner had no credits. The existing native guard supported
+a subset of programs. Match the TS batch order for a whole set of
+physical targets. Move direct targets first, then process the hosts
+breadth first. At each host handle installed children before held
+cards. Update modifiers once, preserve Corp attribution, and only
+then renumber the survivors. Memory replacement uses the same
+movement path. Retain the separate unsupported guard if subsequent
+loss of memory forces an unresolved overflow.
+
+The failed prefix with a diagnostic continuation (413 steps total)
+and the independent 837-step accepted retry agree with TS over
+1,250 ordered menus and tensors and 1,252 listener snapshots. The
+accepted retry chose a draw instead of the failing line. The
+diagnostic contributes no additional training games. All 1,098
+listener-audit library tests passed, including a saved middle card,
+the three unsaved hardware targets and held contents in host order.
+Keep pinned comparisons on their original builds.

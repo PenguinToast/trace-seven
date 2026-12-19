@@ -137,15 +137,14 @@ impl State {
             .map_or(&[], |(_, cards)| cards)
     }
 
-    fn take(&mut self, i: usize) -> Vec<CardId> {
+    pub(super) fn take(&mut self, i: usize) -> Vec<CardId> {
         self.held
             .iter()
             .position(|(slot, _)| *slot == i)
             .map_or_else(Vec::new, |at| self.held.swap_remove(at).1)
     }
 
-    pub(super) fn remove(&mut self, i: usize) -> Vec<CardId> {
-        let removed = self.take(i);
+    pub(super) fn remove(&mut self, i: usize) {
         self.links.retain_mut(|(host, child)| {
             if *host == i || *child == i {
                 return false;
@@ -160,7 +159,6 @@ impl State {
         for (slot, _) in &mut self.held {
             *slot -= usize::from(*slot > i);
         }
-        removed
     }
 
     pub(crate) fn project_held(&self, rig: &mut Value, public: bool) {
@@ -1370,6 +1368,55 @@ mod tests {
         assert_eq!(g.deal.runner.hand, [id("muse").unwrap()]);
         assert_eq!(g.discard[RUNNER], [id("conduit").unwrap()]);
         assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn game_over_trashes_hardware_in_order_and_spares_the_paid_copy() {
+        let mut g = test_game(Side::Corp, &["game_over"], 3, 15);
+        let targets = ["devil_charm", "bling", "borrowed_goods"].map(|name| id(name).unwrap());
+        for target in targets {
+            place_paid(&mut g, target, 0, None).unwrap();
+        }
+        g.rig.stole = true;
+        g.credits[RUNNER] = 0;
+        install_first(&mut g);
+        let mut spare = g.clone();
+        spare.credits[RUNNER] = 3;
+        pick(&mut spare, |a| a.mode == Some("hardware"));
+        pick(&mut spare, |a| a.rig == Some(1));
+        assert_eq!(spare.credits[RUNNER], 0);
+        assert_eq!(spare.rig.pieces.len(), 1);
+        assert_eq!(spare.rig.pieces[0].id, targets[1]);
+        assert_eq!(spare.discard[RUNNER], [targets[0], targets[2]]);
+        pick(&mut g, |a| a.mode == Some("hardware"));
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.discard[RUNNER], targets);
+        for branch in [g, spare] {
+            assert_eq!(branch.rig.trashed_own, None);
+            assert_eq!(branch.rig.trashed_program, None);
+            assert_eq!((branch.bad_pub, branch.phase), (1, Phase::Response));
+        }
+    }
+
+    #[test]
+    fn game_over_loses_held_cards_in_host_order_after_all_direct_targets() {
+        let mut g = test_game(Side::Corp, &["game_over"], 3, 15);
+        for name in ["bling", "madani"] {
+            place_paid(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        g.rig.bling.push(id("sure_gamble").unwrap());
+        g.rig.madani.push(id("cleaver").unwrap());
+        g.rig.stole = true;
+        g.credits[RUNNER] = 0;
+        install_first(&mut g);
+        pick(&mut g, |a| a.mode == Some("hardware"));
+        assert_eq!(
+            g.discard[RUNNER],
+            ["bling", "madani", "sure_gamble", "cleaver"].map(|name| id(name).unwrap())
+        );
+        assert!(g.rig.bling.is_empty() && g.rig.madani.is_empty());
+        assert_eq!(g.rig.first_event_trash, Some(g.serial));
+        assert_eq!(g.rig.trashed_program, None);
     }
 
     #[test]

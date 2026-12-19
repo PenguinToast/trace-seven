@@ -93,7 +93,7 @@ pub(crate) fn corp_trash_batch(g: &mut Game, targets: &[usize]) -> Result<(), &'
     match targets {
         [] => return Ok(()),
         [i] => crate::rig::lose_to_corp(g, *i),
-        _ => crate::rig::lose_programs_to_corp(g, targets.to_vec())?,
+        _ => crate::rig::lose_batch_to_corp(g, targets.to_vec()),
     }
     if hit && let Some(site) = faction_trash(g) {
         crate::reactions::immediate(g, "trash", g.servers.get(site).unwrap().id);

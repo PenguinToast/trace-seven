@@ -1229,37 +1229,37 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
 // Only explicit targets count toward the memory requirement. Their
 // hosted descendants follow the chosen cards into the heap, once each.
 fn trash_programs(g: &mut Game, selected: &mut Vec<usize>) {
-    append_children(g, selected);
-    remove_programs(g, selected);
+    remove_batch(g, selected);
 }
 
-fn append_children(g: &Game, selected: &mut Vec<usize>) {
+// Match.trashBatch starts with every direct target and extends that set
+// in host order. For each host, installed children precede held cards.
+// Keep the original slots intact until all destinations have been written.
+fn remove_batch(g: &mut Game, selected: &mut Vec<usize>) {
+    for &i in selected.iter() {
+        remove_modifier(g, i);
+        trash_destination(g, i);
+    }
     let mut k = 0;
     while k < selected.len() {
-        for child in g.rig.nested.children(selected[k]) {
+        let i = selected[k];
+        let start = selected.len();
+        for child in g.rig.nested.children(i) {
             if !selected.contains(&child) {
                 selected.push(child);
             }
         }
-        k += 1;
-    }
-}
-
-fn remove_programs(g: &mut Game, selected: &mut [usize]) {
-    for &i in selected.iter() {
-        // A replacement during an encounter and mandatory memory cleanup
-        // both remove the entire set, including hosted descendants. Account
-        // for each strength modifier once, before slots are renumbered.
-        remove_modifier(g, i);
-        if let Some(id) = g.rig.pieces[i].cupellation.take() {
-            release_hosted(g, std::iter::once(id), hosted_this_breach(g, i));
+        for &child in &selected[start..] {
+            remove_modifier(g, child);
+            trash_destination(g, child);
         }
-        trash_destination(g, i);
+        release_contents(g, i);
+        k += 1;
     }
     selected.sort_unstable();
     g.rig.nested.unlink_batch(selected);
     for &i in selected.iter().rev() {
-        remove_source(g, i);
+        detach(g, i);
     }
 }
 
@@ -2806,27 +2806,10 @@ pub(crate) fn lose_to_corp(g: &mut Game, i: usize) {
 
 /// Move the direct targets before their hosted descendants. This uses the
 /// same batch ordering as a memory replacement, but never a Runner cost.
-pub(crate) fn lose_programs_to_corp(
-    g: &mut Game,
-    mut slots: Vec<usize>,
-) -> Result<(), &'static str> {
-    append_children(g, &mut slots);
-    for &i in &slots {
-        let p = &g.rig.pieces[i];
-        if card(p.id).kind != Kind::Program
-            || p.copies != 0
-            || !p.extra_hosts.is_empty()
-            || !g.rig.nested.held(i).is_empty()
-        {
-            // Detached contents handled by remove_source would otherwise
-            // enter the heap in reverse slot order, after the descendants.
-            return Err("Unsupported simultaneous Corp trash targets");
-        }
-    }
+pub(crate) fn lose_batch_to_corp(g: &mut Game, mut slots: Vec<usize>) {
     let own = g.rig.trashed_own;
-    remove_programs(g, &mut slots);
+    remove_batch(g, &mut slots);
     g.rig.trashed_own = own;
-    Ok(())
 }
 
 fn forced_trash(g: &mut Game, i: usize) {
@@ -2873,7 +2856,21 @@ fn hosted_this_breach(g: &Game, i: usize) -> bool {
         .is_some_and(|r| r.hosted_from_archives.contains(&i))
 }
 
-fn release_hosted(g: &mut Game, children: impl Iterator<Item = CardId>, visited: bool) {
+// Keep uninstalled contents in their host's order. They do not consume
+// memory or count as trashed installed programs.
+fn release_contents(g: &mut Game, i: usize) {
+    let visited = hosted_this_breach(g, i);
+    let p = &mut g.rig.pieces[i];
+    let named = match card(p.id).id.as_str() {
+        "madani" => std::mem::take(&mut g.rig.madani),
+        "bling" => std::mem::take(&mut g.rig.bling),
+        _ => Vec::new(),
+    };
+    let children = std::iter::repeat_n(p.id, usize::from(std::mem::take(&mut p.copies)))
+        .chain(g.rig.nested.take(i))
+        .chain(std::mem::take(&mut p.extra_hosts))
+        .chain(p.cupellation.take())
+        .chain(named);
     let first = g.discard[0].len();
     for child in children {
         if card(child).side.is_corp() {
@@ -2899,7 +2896,11 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         forced_trash(g, child);
         i -= usize::from(child < i);
     }
-    let visited = hosted_this_breach(g, i);
+    release_contents(g, i);
+    detach(g, i)
+}
+
+fn detach(g: &mut Game, i: usize) -> CardId {
     if let Some(r) = &mut g.run {
         if i < r.displaced_boosts.len() {
             r.displaced_boosts.remove(i);
@@ -2924,31 +2925,10 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         r.retained_boost = 0;
     }
     adjust_encounter(g, piece.id, -1);
-    g.discard[RUNNER].extend(std::iter::repeat_n(piece.id, usize::from(piece.copies)));
-    // Trash the uninstalled cards still held by the departing host.
-    // A paid shuffle detaches them before paying the host's trash cost.
-    for held in g.rig.nested.remove(i) {
-        g.discard[RUNNER].push(held);
-        if card(held).kind == Kind::Event {
-            event_trashed(g);
-        }
-    }
-    release_hosted(
-        g,
-        piece.extra_hosts.into_iter().chain(piece.cupellation),
-        visited,
-    );
+    g.rig.nested.remove(i);
     let id = piece.id;
     if card(id).id == resources::BANKHAR {
         g.rig.bankhar = None;
-    }
-    if card(id).id == "madani" {
-        g.discard[RUNNER].append(&mut g.rig.madani);
-    } else if card(id).id == "bling" {
-        if g.rig.bling.iter().any(|&id| card(id).kind == Kind::Event) {
-            event_trashed(g);
-        }
-        g.discard[RUNNER].append(&mut g.rig.bling);
     }
     // Later choices must refer to the same physical copies.
     let remaining = |source: usize| (source != i).then(|| source - usize::from(source > i));
