@@ -56,8 +56,35 @@ def selection(folder, receipt, key, instance):
     return dict(lease=d.digest(receipt), plan=key, attempt=folder.name, project=root.name)
 
 
-def predecessor(folder, receipt, instance, earlier):
-    """Ignore idle tickets until the requested earlier attempt has actually claimed one."""
+def _require_head(earlier, prior):
+    """Only the first attempt in a --then campaign can publish a claim."""
+    path = earlier / 'sequence.json'
+    check(not path.is_symlink(), 'Unexpected predecessor sequence symlink')
+    if not path.exists():
+        return
+    entries = json.loads(path.read_bytes())
+    check(isinstance(entries, list) and len(entries) > 1 and all(
+        isinstance(e, dict) and isinstance(e.get('identity'), dict)
+        and e['identity'].get('lease') == prior['lease'] for e in entries),
+        'Invalid predecessor sequence')
+    matches = [i for i, entry in enumerate(entries) if
+               (entry['identity'].get('project'), entry['identity'].get('attempt')) ==
+               (prior['project'], prior['attempt'])]
+    check(len(matches) == 1 and entries[matches[0]].get('sha256') == prior['sha256']
+          and entries[matches[0]]['identity'].get('plan') == prior['plan'],
+          'Predecessor selection does not match its sequence')
+    if matches[0] != 0:
+        head = entries[0]['identity']
+        check(re.fullmatch(r'cloud-[a-z0-9-]+', str(head.get('project')))
+              and re.fullmatch(r'attempt-[0-9a-f]{32}', str(head.get('attempt'))),
+              'Invalid predecessor sequence head')
+        first = earlier.parent.parent / head['project'] / head['attempt']
+        raise RuntimeError(f'{earlier} is a --then member without its own claim. '
+                           f'Use the campaign head --after {first} and a fresh attempt if already pinned.')
+
+
+def predecessor(folder, receipt, instance, earlier, *, require_head=True):
+    """Internal staging and --then links follow adjacent plans, not claims."""
     pin = earlier / 'selection.json'
     check(earlier.parent != folder.parent and not pin.is_symlink(), 'Expected another queued experiment')
     raw = pin.read_bytes()
@@ -67,7 +94,10 @@ def predecessor(folder, receipt, instance, earlier):
     prior.pop('after', None)
     expected = selection(earlier, receipt, prior['plan'], instance)
     check(expected == prior, 'Different predecessor selection or lease')
-    return dict(expected, sha256=sha256(raw).hexdigest())
+    result = dict(expected, sha256=sha256(raw).hexdigest())
+    if require_head:
+        _require_head(earlier, result)
+    return result
 
 
 def wait_turn(folder, receipt, instance, earlier):
@@ -75,6 +105,8 @@ def wait_turn(folder, receipt, instance, earlier):
     claimed = earlier / 'claimed.json'
     print('Waiting for prior claim', earlier.name, flush=True)
     while not claimed.exists():
+        # selection.json may have appeared before the campaign was bound.
+        _require_head(earlier, prior)
         check(d.lease.available(receipt, json.loads(receipt.read_bytes()))
               and d.digest(receipt) == prior['lease'] and receipt.with_suffix('.project').is_file()
               and not any(receipt.with_suffix(s).exists() for s in ('.repair', '.interrupted')),
@@ -91,7 +123,7 @@ def staging_bases(folder, receipt, instance, after):
     if not after:
         return bases
     prior = json.loads((folder / 'selection.json').read_bytes())['after']
-    check(prior == predecessor(folder, receipt, instance, after), 'Prior inputs changed')
+    check(prior == predecessor(folder, receipt, instance, after, require_head=False), 'Prior inputs changed')
     while True:
         bases.append((after.parent, prior['plan']))
         if len(bases) >= 4:
@@ -110,7 +142,7 @@ def staging_bases(folder, receipt, instance, after):
         if (candidate.resolve() != candidate or not (candidate / 'selection.json').is_file()
                 or not (candidate.parent / 'inputs.tar.gz').is_file()):
             break
-        check(prior == predecessor(after, receipt, instance, candidate), 'Earlier input plan changed')
+        check(prior == predecessor(after, receipt, instance, candidate, require_head=False), 'Earlier input plan changed')
         after = candidate
     return bases
 
@@ -131,7 +163,7 @@ def pin_sequence(plans, receipt, instance, *, write):
     for target, signature, previous in plans:
         identity = selection(target, receipt, signature, instance)
         if previous:
-            identity['after'] = predecessor(target, receipt, instance, previous)
+            identity['after'] = predecessor(target, receipt, instance, previous, require_head=target == head)
         pin = target / 'selection.json'
         check(not pin.is_symlink(), 'Unexpected selection symlink')
         if pin.exists():
@@ -318,7 +350,7 @@ if __name__ == '__main__':
     parser.add_argument('--plan', required=True)
     parser.add_argument('--instance', required=True, type=int)
     parser.add_argument('--ssm-tools', required=True, type=Path)
-    parser.add_argument('--after', type=Path, help='Consume only the handoff from this queued attempt directory')
+    parser.add_argument('--after', type=Path, help='Consume the handoff from this attempt (campaign head for --then)')
     parser.add_argument('--then', nargs=2, action='append', default=[], metavar=('ATTEMPT', 'SHA'),
                         help='Run another independent dual plan after both prior lanes freeze, sharing the outbox')
     parser.add_argument('--run', action='store_true', help='Wait for a clean handoff and run. Default validates only.')

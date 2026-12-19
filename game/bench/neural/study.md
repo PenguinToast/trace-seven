@@ -10646,3 +10646,131 @@ Freeze through verified receipt took 54.97 and 55.79 seconds. Both
 subsequent comparison jobs started before those uploads completed.
 The first E254 timing job preceded the last E253 receipt by 12 s.
 Keep checkpoint upload and verification off the GPU scheduling path.
+
+### E303 · Partial PPO graphs leave most of the cost intact
+
+Run `graph_results.py ATTEMPT` over E255. Both E217 captures
+reproduced their model, AdamW, metrics and FP32 probe. Each row
+is the average of two warm repetitions per device, including
+setup for a new round. The two devices used different 432-game
+batches and the full two-pass schedule.
+
+| Configuration | GPU 0 s | GPU 1 s | Mean s |
+| --- | ---: | ---: | ---: |
+| Catalogue padding | 16.242 | 17.098 | 16.670 |
+| Shared cast | 16.214 | 16.733 | 16.474 |
+| Middle graph | 16.571 | 17.244 | 16.907 |
+| Readout graph | 16.580 | 16.975 | 16.777 |
+| Both graphs | 16.618 | 17.027 | 16.823 |
+
+Even removing setup entirely brings the two graphs to 16.469 s,
+a 1.2% reduction. The entire allowance for a round at 100k/h
+is 15.552 s. Preserve the simple implementation and address
+the larger costs of simulation, verification and training.
+
+### E304 · Interleave independent learners on a single GPU
+
+Run `memory_phases.py ATTEMPT --verified ATTEMPT/with-load-e301.json`
+on E253. Verify archived blocks and use both GPUs' training windows.
+The 65,536 scheduled completions include 6,500 exercises. Across
+5,036.30 device seconds the pooled rate was 46,846/h and 1,809
+voluntary choices/s. Rollout and credit took 3,348.64 s (66.5%),
+resident staging and two PPO passes 1,555.95 s (30.9%). Even free
+learning would leave about 67,800 games per device hour.
+
+| Phase while both train | GPU 0 polls | GPU 0 active | GPU 1 polls | GPU 1 active |
+| --- | ---: | ---: | ---: | ---: |
+| Rollout | 703 | 14.2% | 694 | 13.0% |
+| PPO | 249 | 87.6% | 260 | 87.2% |
+| All training | 1,216 | 34.7% | 1,216 | 34.3% |
+
+The full row includes setup, boundaries and unassigned polls.
+Both devices were collecting on 615 interior polls (1,165.68 s),
+using 23.26 CPU equivalents, versus 2.25 during 171 simultaneous
+PPO polls (279.96 s). Only 33 interior polls saw a mixed pair.
+Device activity measures time with a running kernel. It cannot
+measure achieved FLOPs or predict the cost of concurrent workloads.
+
+Build and verify with `phase_plan.py` and `phase_plan.py --check`.
+The only new file over the 599 E253 inputs is the timing driver.
+Replay the first two 1,024-game updates of the GRU controls for
+seeds 367 and 373 on each device. Compare serial training to
+alternating collection E0, F0, E1, F1. Start an independent rollout
+as the previous rollout enters learning. Permit at most one rollout
+and one learner per device. Require each seed to finish both passes
+and save its own update before collecting again. Retain the same
+full TS simulation, two-seat assignments, teacher-free weights,
+frozen league and 613 prints. Both modes use a 44% per-process
+CUDA allocator limit. The overlapping jobs also release unused
+cached blocks after each update. Count that overhead.
+
+Run serial first on GPU 0, overlap first on GPU 1. Use
+`phase_results.py ATTEMPT` after both terminal receipts. Require
+original rollout hashes, deal schedules, CUDA graph events, PPO
+metrics and final tensor storage. Compare both saves including
+metadata across modes and devices. Charge both Python launches,
+all waits and saves. Treat repeated games exclusively as timing
+data. No training checkpoint is promoted by this study.
+
+On CPU, run the packaged driver with `--cpu-smoke` and `--order`
+set to each of `serial-first` and `overlap-first`. At four games
+per update the paired clocks were 39.550 → 27.034 s and
+38.074 → 24.718 s. Both orders produced the same evidence.
+These tiny CPU checks exercise the barriers and equivalence gates.
+
+### E305 · Compact actor transfers and a joint zone lookup
+
+Use `actor_results.py ATTEMPT` on E268 and `zone_results.py ATTEMPT`
+on E274. The two 432-game actor captures covered 176,688 and
+183,615 policy rows. Both matched all required signatures. Compact
+transfer reduced input traffic from 2,009.81 to 718.00 MB and
+2,108.64 to 763.68 MB. Packing grew by 68 and 54 ms. The warm
+actor clocks moved from 5.259 to 5.191 s on GPU 0 and 4.760 to
+4.783 s on GPU 1. The joint zone lookup also matched exactly,
+taking 17.449 vs 17.488 s and 18.375 vs 18.275 s for two-pass
+learning. Neither change saved time consistently. Retain the
+original paths.
+
+### E306 · Reject changed projection signatures and repair the handoff
+
+E276 rejected the first comparison on both 4090s in opposite
+orders. Graph and fallback counts passed. At least one of the
+behavior and history digest, upload volume or readback volume
+differed. The first completed mode alone was logged on each
+device. No timing qualifies. Keep the unmodified actor. Retain
+the two failed logs separately and use the paired rejection rules
+in [CLOUD.md](CLOUD.md). No job generated weights.
+
+The original independent successor referenced the last step of
+a two-plan sequence. Only the first attempt can return the lease.
+Validate the campaign head on admission and during the wait.
+Replace unclaimed waiting attempts only after confirming process
+ownership and that they have no work. Preserve every plan digest,
+the original owner and all evidence. E304 now follows that owner,
+then E286, E289, E298 and E300, with the same spending guards.
+
+### E307 · Cache immutable registration bytes in the independent verifier
+
+Cache the two lists separately for each seat and game, using the
+first complete TS projection and a frozen registration identity.
+Recompute the live board, action order and history at each step.
+Restore absolute host, server, actor and target addresses including
+the prior action. Hash every byte of the complete original wire
+format. The verifier receives no cached input from Rust.
+
+Compare the pre-change and new auditors locally with Bun on the
+E272 segment-a and E195c Scratch first schedules. Select the first
+144 deals in stride-19 order modulo 432. Interleave the two paths,
+reverse the lead each game and repetition, exclude six warmup
+games per repetition. Each pass checked 228,451 steps and 119,222
+policy choices across 288 games. All digests, winners and counts
+matched their archived receipts.
+
+| Two repetitions | Previous s | Cached s | Throughput change |
+| --- | ---: | ---: | ---: |
+| Compact 6 | 35.079 | 33.314 | +5.3% |
+| Compact 9 | 43.461 | 40.394 | +7.6% |
+| Pooled | 78.539 | 73.708 | +6.6% |
+
+435 of 576 paired timings improved. Only single-worker verification
+was measured. Existing frozen payloads keep their original referee.

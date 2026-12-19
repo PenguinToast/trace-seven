@@ -392,8 +392,42 @@ export function auditObservation(v: View, opponent: List, previous: readonly num
   return { ...row, historyActions: base.actions }
 }
 
-export function words({ state, board, actions }: ReturnType<typeof compact>) {
-  const b = board.length, a = actions.length
+/** One per seat and transcript. Only the immutable, handle-free registrations
+ * can be packed once. Derive them from the first complete acting projection,
+ * never from the native actor or a previous deal. Reproject every live row. */
+export function auditPacker(opponent: List, profile: PolicyProfile, history?: RunHistory) {
+  const fixed = Object.freeze({ ...opponent }), empty = Object.freeze({})
+  let cached: { side: View['side']; list: List; prefix: Int16Array } | undefined
+  return (v: View, previous: readonly number[] | undefined, choice: number) => {
+    const prefix = cached?.side === v.side && cached.list === v.decklist ? cached.prefix : undefined
+    const row = prefix
+      ? auditObservation({ ...v, decklist: empty }, empty, previous, profile, history)
+      : auditObservation(v, fixed, previous, profile, history)
+    const packed = pack(row, prefix)
+    if (!prefix && v.decklist && Object.isFrozen(v.decklist)) {
+      const size = Object.keys(v.decklist).length + Object.keys(fixed).length
+      if (row.board.findIndex(b => b[1] === 3) !== size) throw Error('Unexpected registration layout')
+      const start = 4 + dimensions.state
+      cached = { side: v.side, list: v.decklist, prefix: packed.slice(start, start + size * dimensions.board) }
+    }
+    // Keep the original compact-8 choice for history even when the wire
+    // carries compact-9 links. Restore its addresses independently as well.
+    const selected = (row.historyActions ?? row.actions)[choice]
+    if (prefix) {
+      if (selected[2]) selected[2] += prefix.length / dimensions.board
+      if (selected[3]) selected[3] += prefix.length / dimensions.board
+    }
+    return { packed, selected }
+  }
+}
+
+export function words(row: ReturnType<typeof compact>) {
+  return pack(row)
+}
+
+function pack({ state, board, actions }: ReturnType<typeof compact>, prefix?: Int16Array) {
+  const offset = (prefix?.length ?? 0) / dimensions.board
+  const b = board.length + offset, a = actions.length
   if (!b || !a || b > 0x7fff || a > 0x7fff) throw Error('Invalid policy row counts')
   const data = new Int16Array(4 + dimensions.state + b * (dimensions.board + 1) + a * dimensions.actions)
   data[0] = b
@@ -411,8 +445,28 @@ export function words({ state, board, actions }: ReturnType<typeof compact>) {
     }
   }
   write(state, dimensions.state)
-  for (let i = 0; i < b; i++) write(board[i], dimensions.board)
-  for (let i = 0; i < a; i++) write(actions[i], dimensions.actions)
+  if (prefix) {
+    data.set(prefix, next)
+    next += prefix.length
+  }
+  // Only host/server and source/target columns hold absolute addresses.
+  // Zero means absent. Server number, position and history stay unchanged.
+  for (const row of board) {
+    const start = next
+    write(row, dimensions.board)
+    if (offset) {
+      if (row[20]) data[start + 20] += offset
+      if (row[21]) data[start + 21] += offset
+    }
+  }
+  for (const row of actions) {
+    const start = next
+    write(row, dimensions.actions)
+    if (offset) {
+      if (row[2]) data[start + 2] += offset
+      if (row[3]) data[start + 3] += offset
+    }
+  }
   data.fill(-1, next) // One unknown label per board row.
   return data
 }

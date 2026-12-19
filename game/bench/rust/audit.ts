@@ -10,7 +10,7 @@ import { type Deck, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Side, View } from '../../types.ts'
-import { RunHistory, auditObservation, policyObservation, forcedPasses, words, POLICY_LIMIT, validProfile,
+import { RunHistory, auditPacker, policyObservation, forcedPasses, words, POLICY_LIMIT, validProfile,
   type PolicyProfile } from './tensor.ts'
 
 export type Workload = PolicyProfile & {
@@ -50,15 +50,21 @@ function prepare(spec: Workload, mode: 'audit' | 'reference') {
       throw Error('Invalid audit registration pair')
   }
 
-  // The benchmark can run the original independent projections with the
-  // same validation, transcript, packing and hash. Never set from a workload.
-  const project = mode === 'reference' ? policyObservation : auditObservation
   return (deal: number) => {
     const [corp, runner] = spec.pairs[deal % spec.pairs.length]
     const game = new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, timing, 'headless')
     const previous: Partial<Record<Side, number[]>> = {}
     const history = spec.run_history ? new RunHistory() : undefined
+    // The uncached benchmark path cannot be selected by a workload.
+    function packer(opponent: Deck['cards']) {
+      if (mode === 'audit') return auditPacker(opponent, spec, history)
+      return (v: View, prior: readonly number[] | undefined, choice: number) => {
+        const row = policyObservation(v, opponent, prior, spec, history)
+        return { packed: words(row), selected: (row.historyActions ?? row.actions)[choice] }
+      }
+    }
+    const project = { corp: packer(runner.cards), runner: packer(corp.cards) }
     const hash = createHash('sha256')
     const word = Buffer.allocUnsafe(4)
     let steps = 0, passes = 0, view: View | undefined
@@ -70,15 +76,14 @@ function prepare(spec: Workload, mode: 'audit' | 'reference') {
         if (!Number.isSafeInteger(choice) || choice < 0) throw Error('Invalid audit choice for deal ' + deal)
         if (choice >= v.actions.length)
           throw new TranscriptMismatch('Invalid audit choice for deal ' + deal + ' at step ' + steps, steps)
-        const row = project(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec, history)
-        const packed = words(row)
+        const { packed, selected } = project[side](v, previous[side], choice)
         const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
         word.writeUInt32LE(bytes.length)
         hash.update(word)
         hash.update(bigEndian ? bytes.swap16() : bytes)
         word.writeUInt32LE(choice)
         hash.update(word)
-        previous[side] = (row.historyActions ?? row.actions)[choice]
+        previous[side] = selected
         game.apply(side, v.actions[choice].key)
         steps++
         if (spec.forced_passes) {

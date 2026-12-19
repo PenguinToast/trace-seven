@@ -166,6 +166,21 @@ class StreamTests(unittest.TestCase):
                 stream.collect_rejection(None, job, budget)
             self.assertEqual(path.read_bytes(), b'other attempt')
 
+    def test_slots_rejects_only_a_change_in_its_verified_signature(self):
+        job = self.job
+        job.spec.update(args=['.neural/time-a-source/bench/neural/slots_worker.py'], outputs=[])
+        job.archive._records = Mock(return_value=[])
+        for message in ['Unexpected graph replay or fallback', 'Changed behavior, histories or traffic']:
+            raw = f'RuntimeError: {message}\n'.encode()
+            digest = sha256(raw).hexdigest()
+            data = f'{digest}  reports/{job.name}.log\n{b64encode(raw).decode()}'
+            with patch.object(stream.d, 'execute', return_value=data):
+                if message.startswith('Unexpected'):
+                    with self.assertRaisesRegex(RuntimeError, 'Unrecognized or corrupted'):
+                        stream.collect_rejection(None, job, Mock())
+                else:
+                    self.assertEqual(stream.collect_rejection(None, job, Mock()), digest)
+
     @staticmethod
     def item(ssh, job, step, previous, terminal):
         payload = f'{job.name}-{step}'.encode()

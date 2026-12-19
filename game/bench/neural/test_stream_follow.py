@@ -304,6 +304,70 @@ class FollowTest(unittest.TestCase):
         d.lease._save_marker(attempt / 'selection.json', dict(prior, after={'older': True}))
         return attempt
 
+    def campaign(self):
+        members = []
+        keys = {self.root: self.key}
+        for letter in 'cde':
+            folder = self.root.parent / ('cloud-' + letter) / ('attempt-' + letter*32)
+            folder.mkdir(parents=True)
+            keys[folder.parent] = letter*64
+            members.append((folder, keys[folder.parent]))
+        self.plan_mock.side_effect = lambda root: (self.plan, keys[root], [self.receipt])
+        return follow.sequence(*members[0], None, members[1:])
+
+    def test_after_rejects_nonhead_before_pinning_and_accepts_the_campaign_claim(self):
+        plans = self.campaign()
+        (head, key, _), (middle, mid_key, _), (tail, _, _) = plans
+        pin = follow.pin_sequence(plans, self.receipt, 77, write=True)
+        with patch.object(follow.time, 'sleep', side_effect=AssertionError('unexpected wait')):
+            for member in (middle, tail):
+                with self.assertRaises(RuntimeError) as error:
+                    follow.run(*self.call, after=member)
+                self.assertIn('--after ' + str(head), str(error.exception))
+        self.assertFalse((self.folder / 'selection.json').exists())
+        self.assertTrue(self.idle.exists())
+        self.schedule.assert_not_called()
+        # Within the group the third plan still stages from the second.
+        self.assertEqual(follow.pin_sequence(plans, self.receipt, 77, write=False), pin)
+        (head.parent / 'inputs.tar.gz').write_bytes(b'input')
+        self.assertEqual(follow.staging_bases(tail, self.receipt, 77, middle),
+                         [(middle.parent, mid_key), (head.parent, key)])
+        d.lease.claim(None, head.parent, self.receipt, key, head, gpus=2)
+        d.lease._save_marker(self.idle, self.ticket)
+        follow.run(*self.call, after=head)
+        self.assertTrue((self.folder / 'claimed.json').is_file())
+        self.assertEqual(self.stage.call_args.kwargs['bases'], [(head.parent, key)])
+
+    def test_campaign_bound_during_wait_stops_a_nonhead_follower(self):
+        plans = self.campaign()
+        head, tail = plans[0][0], plans[-1][0]
+        # Simulate the interval between publishing selections and sequence.json.
+        for plan in plans:
+            follow.pin_sequence([plan], self.receipt, 77, write=True)
+        def bind(delay):
+            self.assertEqual(delay, 5)
+            self.assertFalse((tail / 'sequence.json').exists(), 'kept waiting for an impossible claim')
+            follow.pin_sequence(plans, self.receipt, 77, write=True)
+        with patch.object(follow.time, 'sleep', side_effect=bind) as wait:
+            with self.assertRaises(RuntimeError) as error:
+                follow.run(*self.call, after=tail)
+        wait.assert_called_once()
+        self.assertIn('--after ' + str(head), str(error.exception))
+        self.assertTrue(self.idle.exists())
+        self.assertFalse((self.folder / 'claimed.json').exists())
+        self.assertEqual(json.loads((self.folder / 'selection.json').read_bytes())['after']['attempt'], tail.name)
+        self.schedule.assert_not_called()
+
+    def test_after_checks_the_original_selection_digest_in_the_sequence(self):
+        plans = self.campaign()
+        follow.pin_sequence(plans, self.receipt, 77, write=True)
+        head = plans[0][0]
+        # Even an equivalent JSON spelling is a different pinned selection.
+        with (head / 'selection.json').open('ab') as out:
+            out.write(b' ')
+        with self.assertRaisesRegex(RuntimeError, 'does not match its sequence'):
+            follow.predecessor(self.folder, self.receipt, 77, head)
+
     def test_ordered_queue_skips_first_ticket_and_waits_for_predecessor_to_finish(self):
         prior = self.earlier()
         def progress(delay):

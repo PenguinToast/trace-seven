@@ -1087,7 +1087,13 @@ one. Keep one live operator. The first attempt owns the claim and
 `outbox/` for the sequence. Each attempt has a matching `sequence.json`,
 its own `campaign.log`, GPU telemetry, archives and separate R2 keys.
 Point a later independent controller's `--after` to **FIRST**, the
-owner. It waits through the final drain. If the machine is lost,
+owner. It waits through the final drain. The operator checks this
+before pinning and again while waiting in case a sequence forms
+later. A non-owner cannot publish a claim. If a waiting attempt has
+already pinned the wrong member, retain its journal, check it never
+claimed the lease and create a fresh attempt after the named head.
+Leave the original sequence and its adjacent staging links intact.
+If the machine is lost,
 reconcile the first outbox with the mapping of jobs for every plan.
 
 Both lanes must finish and journal their terminal snapshots before
@@ -1101,11 +1107,11 @@ job's terminal receipt and a matching local archive. Use a separate
 handoff after verification when a new plan needs a previous plan's
 outputs.
 
-In a paired sequence, a numerical mismatch can end a disposable
-E254 or E255 replay as a negative result. Both lanes must contain
+In a paired sequence, a mismatch can end a disposable
+E254, E255 or E276 replay as a negative result. Both lanes must contain
 only a single recognized timing script with no declared outputs.
 Require exit code 1, a cleared activity marker, the exact script's
-precision error at the end of its log and no prior recovery record
+comparison error at the end of its log and no prior recovery record
 or pending freeze. Verify the remote SHA-256 and retain the log as
 `JOB.failed.log` in the attempt. The controller records `rejected`
 in `campaign.log`. Never issue a completion receipt for that job

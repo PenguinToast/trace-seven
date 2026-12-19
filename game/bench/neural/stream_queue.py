@@ -63,6 +63,8 @@ REPLAY_ERRORS = {
         b'RuntimeError: Changed parameters, moments, metrics or FP32 probe',
     '.neural/time-a-source/bench/neural/partial_graph.py':
         b'RuntimeError: Graph changed PPO metrics, model, AdamW or FP32 probe',
+    '.neural/time-a-source/bench/neural/slots_worker.py':
+        b'RuntimeError: Changed behavior, histories or traffic',
 }
 
 

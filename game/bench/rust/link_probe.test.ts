@@ -6,7 +6,7 @@ import { decisionView } from '../../tests/ai/pilot.ts'
 import { fixture, put } from '../../tests/rulings/rigCases.ts'
 import type { Action, View } from '../../types.ts'
 import { inspectLinks, linkedObservation } from './link_probe.ts'
-import { RunHistory, auditObservation, policyMagic, policyObservation, words } from './tensor.ts'
+import { RunHistory, auditObservation, auditPacker, policyMagic, policyObservation, words } from './tensor.ts'
 
 const opponent = decks['starter-corp'].cards
 const option = (terms: Partial<Action>): Action => ({ key: 'ignored', label: 'Ignored', kind: 'choice', ...terms })
@@ -191,4 +191,36 @@ test('Compact 9 audit preserves focus transitions, original choice history and p
   // Nothing cached from the earlier menu may legitimize a duplicate handle.
   v.rig.push({ uid: 'child', id: 'cleaver' })
   assert.throws(() => auditObservation(v, opponent, previous, profile, audit), /Duplicate projected handle/)
+})
+
+test('Cached registrations leave live host, subroutine, access and history links byte-exact', () => {
+  const profile = { live_ice: true, subroutines: true, captions: true, run_history: true,
+    access_links: true, current_links: true }
+  const v = position(), reference = new RunHistory()
+  const pack = auditPacker(opponent, profile, new RunHistory())
+  let previous: number[] | undefined
+  function compare() {
+    const expected = policyObservation(v, opponent, previous, profile, reference)
+    const { packed, selected } = pack(v, previous, 0)
+    assert.deepEqual(packed, words(expected))
+    assert.deepEqual(selected, expected.historyActions![0])
+    previous = selected
+  }
+  assert.ok(v.decklist && Object.isFrozen(v.decklist))
+  v.actions = [option({ kind: 'credit' })]
+  compare()
+  v.servers[0].ice = [{ uid: 'ice', id: 'palisade', rezzed: true,
+    subs: [{ label: 'End the run', broken: false, fired: false }] }]
+  v.actions = [option({ card: 'child', server: 'rd' }), option({ target: 'b' })]
+  compare()
+  v.phase = 'access'
+  v.focus = { uid: 'detached', id: 'spin_doctor' }
+  v.accessing = { id: 'spin_doctor', from: 'rd', index: 1 }
+  v.actions = [option({ access: 'leave' })]
+  compare()
+  // The same number of rows does not make a different registration reusable.
+  v.decklist = Object.freeze({ ...v.decklist, sure_gamble: (v.decklist.sure_gamble ?? 0) + 1 })
+  compare()
+  v.rig.push({ uid: 'child', id: 'cleaver' })
+  assert.throws(() => pack(v, previous, 0), /Duplicate projected handle/)
 })
