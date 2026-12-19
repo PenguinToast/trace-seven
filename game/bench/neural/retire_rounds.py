@@ -100,7 +100,10 @@ def _retire_window(ssh, attempt, spec, store, groups, commit):
     import tail_results
     import window_results
 
-    reader = {'cloud-window-e449': window_results, 'cloud-tail-e455': tail_results}.get(spec.root)
+    import mix_results
+
+    reader = {'cloud-window-e449': window_results, 'cloud-tail-e455': tail_results,
+              'cloud-mix-e465': mix_results}.get(spec.root)
     require(reader is not None and spec == reader.protocol(), 'Unknown sparse retirement protocol')
     outbox = attempt/'outbox'
     journal = outbox/'uploads.json'
@@ -144,7 +147,7 @@ def retire(ssh, attempt, spec, store, *, commit=None):
             (commit is None or re.fullmatch('[a-f0-9]{64}', commit)), 'Invalid attempt or preview')
     groups, launch, _ = d.plan(root)
     require(launch == spec.launch and [len(lane) for lane in groups] == [1, 1], 'Changed dual deployment')
-    if spec.root in ('cloud-window-e449', 'cloud-tail-e455') or any(
+    if spec.root in ('cloud-window-e449', 'cloud-tail-e455', 'cloud-mix-e465') or any(
             '--window-curve' in job['args'] for (_, job), in groups):
         return _retire_window(ssh, attempt, spec, store, groups, commit)
     terminal = receipts(attempt/'campaign.log', attempt, study=spec)

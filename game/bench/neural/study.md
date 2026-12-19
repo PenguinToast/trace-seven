@@ -16856,3 +16856,60 @@ must always match. Both `--cpu-smoke WINDOWS_EXE` rehearsals passed
 layout and archive checks including all six FP32 sentinels per tape.
 States, weights and upstream gradients are synthetic. These timings
 cannot establish a change in accepted games per GPU-hour.
+
+### E465 · Test a small terminal contribution to Runner policy updates
+
+At the baseline decay of 0.8, the coefficient on the final outcome
+is 0.01153 with 20 later voluntary choices and 1.77 × 10⁻⁸ with 80.
+Keep the original critic and test one actor change. For each voluntary
+Runner decision compute
+
+`A′ = 0.905 × (0.95 × A + 0.05 × (result − V_old))`.
+
+Start with the stored FP32 advantage. Mix in double precision, then
+round to FP32. Keep Corp, forced rows, critic targets, entropy,
+sampling, two PPO passes, rewards and all observations unchanged.
+Do not combine with E455 exploration. Both arms record the same
+hypothetical calculation before updating. Preserve the original
+behavior digest and separately check the consumed PPO inputs after
+speculative or recovered collection.
+
+**Calibration.** Run `actor_mix_probe.py` on the five pinned tapes.
+Fit the scale on E273 rotation 0 to preserve RMS weighted by the
+squared norm of the chosen log probability's gradient with respect
+to the logits. Freeze it before inspecting rotation 1. Bootstrap
+whole games 2,500 times with seed 88. On the second 432 games the
+weighted RMS ratio was 1.00036 [0.98766, 1.01427], cosine 0.93831.
+Signs changed for 18,128 of 106,116 decisions (17.08% [16.22, 18.02]).
+They contributed 0.963% of squared magnitude before and 1.287%
+after. The share with at least 80 later choices rose from 36.74%
+to 40.89%. At 2.5% and 10% outcome weight with the same multiplier
+the RMS ratios were 0.938 and 1.193. Three E351 rotations without
+logit scores gave unweighted ratios 0.983, 1.018 and 1.007. These
+diagnostics omit cancellation between steps and do not predict wins.
+
+**Matched development test.** Start four independent teacher-free
+Scratch runs at 245,760 games with compact 9 and forced passes.
+Use the E428 recipe and E459 simulator. Match seed 659 on GPU 0
+(treatment in lane 1) and 661 on GPU 1 (treatment in lane 0).
+Cover all 613 prints. Each arm receives 40 updates of 432 accepted
+games per seed, 69,120 total. Reuse the same deals in each pair
+and require identical opening choices, audits, rollout, ordinary
+PPO inputs and hypothetical statistics. After the first update
+allow the policies to diverge. Keep all independent TS checks.
+
+Compare changes from the common parent and mix minus control at
+updates 16 and 40. Primary comparison is Runner wins over Medium
+and Guarded at 40 in each 144-opening grid. Report individual
+opponents, gains, losses, caps and paired 95% intervals by opening.
+Check Corp and Past for regressions, report Hard separately and
+compare progress per game and GPU-hour. Require replication before
+promoting a default. No confirmation openings.
+
+From game/ run `mix_plan.py` then `--check`. Launch SHA-256 is
+`cae7a9ad2887804a5a6cb743c256f40e577ed9962a293fa416827c32a56d4978`.
+Use `window_rehearsal.py FRESH --mix --slot 0 --counts 5 --exe EXE`
+and repeat with slot 1 and count 6 using the E459 Windows release.
+Both CPU pilots restored their prefixes, finished three and two
+updates and matched uninterrupted terminal checks and five small
+panels per device. Use `mix_results.py ATTEMPT` on the dual archives.

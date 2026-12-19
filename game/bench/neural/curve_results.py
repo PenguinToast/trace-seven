@@ -44,6 +44,9 @@ def study_for(root):
     import ordered_curve_results
     if root.name == ordered_curve_results.PROTOCOL.root:
         return ordered_curve_results.PROTOCOL
+    if root.name == 'cloud-mix-e465':
+        import mix_results
+        return mix_results.protocol()
     if root.name == 'cloud-tail-e455':
         import tail_results
         return tail_results.protocol()

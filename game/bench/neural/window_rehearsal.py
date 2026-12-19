@@ -36,7 +36,8 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
     for src in payload[2:]:
         prior.copy(src, target/src.name)
     job = reference['jobs'][slot]
-    driver = 'queue_window_curve.py' if plan is window_plan else 'queue_tail.py'
+    driver = {'window_plan': 'queue_window_curve.py', 'tail_plan': 'queue_tail.py',
+              'mix_plan': 'queue_mix.py'}[plan.__name__]
     require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
             'Unexpected sparse training command')
     job['args'][-1] = str(exe)
@@ -138,10 +139,14 @@ if __name__ == '__main__':
     p.add_argument('directory', type=Path)
     p.add_argument('--exe', type=Path, required=True)
     p.add_argument('--counts', type=int, nargs='+', choices=range(1, 9), default=[5, 6, 8])
-    p.add_argument('--tail', action='store_true', help='Use E455 matched exploration and its control')
+    group = p.add_mutually_exclusive_group()
+    group.add_argument('--mix', action='store_true', help='Use E465 matched credit and its control')
+    group.add_argument('--tail', action='store_true', help='Use E455 matched exploration and its control')
     p.add_argument('--slot', type=int, choices=(0, 1), default=0)
     args = p.parse_args()
-    if args.tail:
+    if args.mix:
+        import mix_plan as plan
+    elif args.tail:
         import tail_plan as plan
     else:
         plan = window_plan
