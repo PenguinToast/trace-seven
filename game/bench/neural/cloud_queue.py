@@ -123,9 +123,16 @@ def harness_for(job):
     if args[0].endswith('/native_trial.py') and any(
             flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order',
                                       '--bounded-order', '--decision-critic-order', '--paired-actor-order',
-                                      '--boost-order', '--sample-order', '--horizon-order', '--duplex')):
+                                      '--boost-order', '--sample-order', '--horizon-order', '--duplex',
+                                      '--panel-pair')):
         if not job['outputs'] or args[1] != job['outputs'][0]:
             raise ValueError('Expected the training directory first for native checkpoints')
+        if '--panel-pair' in args:
+            if (len(args) != 10 or args[2::2] != ['--panel-pair', '--scratch', '--past', '--exe']
+                    or args[3] not in ('serial-first', 'overlap-first')
+                    or job['outputs'] != [args[1], args[1] + '-controls']):
+                raise ValueError('Expected a matched reference panel and learner')
+            return 'queue_panel_pair.py'
         if '--duplex' in args:
             if args[2:3] != ['--duplex'] or job['outputs'] != [args[1]]:
                 raise ValueError('Expected two children in one native trial directory')
@@ -354,6 +361,10 @@ def plan_inputs(root):
     harnesses = {harness_for(job) for job in plan['jobs']}
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_panel_pair.py' in harnesses:
+        harnesses.update(('queue_duplex.py', 'queue_horizon.py'))
+        payload.extend(here / name for name in ('queue_panel_pair.py', 'panel_overlap_clock.py',
+                                               'panel_pair_proof.py'))
     if 'queue_cycle.py' in harnesses:
         harnesses.add('queue_duplex.py')
     if 'queue_rate_halves.py' in harnesses:

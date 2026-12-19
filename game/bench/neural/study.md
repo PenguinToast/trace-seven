@@ -13327,3 +13327,64 @@ had committed in either job. Keep this time in the campaign clock
 and separate from training throughput. Test scheduling immutable
 reference evaluations alongside learning with independent CPU
 budgets before changing any locked comparisons.
+
+### E379 · Time a fixed reference panel during audited learning
+
+E344's two checked terminal archives contain 2,760.30 device seconds
+of training and 2,597.32 of evaluation. Evaluation used 48.5% of
+that combined time. Interior device polls averaged 44.69% activity
+during training (1,357 samples) and 8.72% during panels (1,267).
+Of the panel time, 18,432 candidate games took 2,412.41 seconds,
+2,016 cold controls took 143.73 seconds and 14,112 references
+came from cache. The two immutable opening panels accounted for
+386.56 and 377.17 seconds on the respective devices. Their combined
+share of the campaign is an optimistic bound on savings from
+overlapping just those panels. Keep the midpoint holdback intact.
+
+Build from game/ with `python -B bench/neural/panel_pair_plan.py`,
+then verify with `--check`. This reuses E367's exact 629 inputs.
+Run `queue_panel_pair.py` from the recorded jobs, in separate
+workspaces. For CPU recovery checks append `--smoke` and supply
+the compatible local simulator via the existing `--exe` argument.
+The two devices reverse the schedule order. A uses seed 491 and
+B uses 499. Each device compares a warm compact development panel
+followed by four updates with the same two workloads in parallel.
+Both modes start new processes, reserve the same CUDA allocator
+fractions (78% learner and 15% evaluator), and use the same 12
+audit and 12 evaluation workers, 384 training slots, 144 openings
+and two PPO epochs. The full reference populates the controls.
+Each subsequent panel replays all 1,152 challenger games and
+requires 1,008 control hits, including the frozen Past controls.
+No confirmation data or new Imitation learner is involved.
+
+Count 1,728 unique accepted games per device and 1,728 timing
+repeats. Require identical ordered registrations, repairs, TS
+receipts, choices, behavior and rollout digests, PPO records, RNG
+states, checkpoint bytes and direct panel rows. Evaluate the shared
+endpoint once. Compare the two complete child-process schedules
+in `study.json`, including startup and final exit. The separate
+full and endpoint panels are outside that ratio. Report learner
+rates separately and include all panels for total research cost.
+After recovery preserve committed updates, rerun evaluations and
+withhold the timing result. Neither a resumed pair nor a fast panel
+alone establishes an acceleration in sustained learning.
+
+CPU checks on two 2-game updates per mode reproduced all four
+checkpoints per seed. A repeated 1,598 voluntary decisions and B
+2,157. Serial and concurrent schedules took 45.50 and 25.04 seconds
+on A and 43.24 and 26.79 seconds on B. A second run from the final
+bundled files measured 1.33× on A. B restored after one update and
+returned no speed estimate. All eight checkpoint files matched
+the originals. These small CPU runs establish correctness only.
+
+For context, the first 16 updates in each E367 lane reached the
+second verified backup. Each contributed 6,912 accepted games.
+The control and scaled arms took 465.77 and 460.76 learner seconds,
+including recovery, verification, two PPO passes, saves and the
+marker overhead through the final update. That is 53,424 and
+54,005 games/hour and 5,306 and 5,390 voluntary decisions/second.
+Each recovered one game with no disputed result. The new reader
+also passed on those real recovery records. PPO alone took 256.43
+and 255.38 seconds per device. At this workload the 100,000 target
+allows 248.83 seconds for the entire block. Improving evaluation
+scheduling alone cannot reach it.
