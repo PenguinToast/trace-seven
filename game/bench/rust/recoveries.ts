@@ -1,4 +1,4 @@
-/** Recheck accepted replacement games against a new Rust binary.
+/** Recheck original and accepted replacement games against a new Rust binary.
  * A recovered game can pass today even if the original, now illegal,
  * provisional choices cannot be played again. Never patch those choices. */
 import assert from 'node:assert/strict'
@@ -80,35 +80,65 @@ export function continuation(work: Parameters<typeof replay>[0], deal: number, p
   return choices
 }
 
+type Disagreement = {
+  referee: Audit['checked'][number]
+  native: { i: number; steps: number; forced_passes: number; winner: string }
+  digest: string
+}
+
+// Only a complete original with a terminal TS receipt is comparable here.
+// Never substitute the accepted receipt, even when the two outcomes agree.
+export function originalReceipt(deal: number, choices: number[], conflict: Disagreement) {
+  const { native, referee, digest } = conflict
+  assert(native.i === deal && referee.deal === deal && referee.winner, 'Missing original terminal evidence')
+  assert(/^[a-f0-9]{64}$/.test(digest) && /^[a-f0-9]{64}$/.test(referee.digest))
+  for (const [steps, passes] of [[native.steps, native.forced_passes], [referee.steps, referee.passes]]) {
+    assert(Number.isSafeInteger(passes) && passes >= 0 && steps === choices.length + passes && steps <= POLICY_LIMIT,
+      'Original action count disagrees with receipt')
+  }
+  assert(digest !== referee.digest || native.steps !== referee.steps || native.winner !== referee.winner,
+    'Missing original disagreement')
+  return referee
+}
+
 // Accept an extracted update from a verified archive. The ready marker
 // binds every input to this update, including the original retry ordinals.
-async function retired(path: string, exe: string) {
-  assert(/\d{4}\.json$/.test(path), 'Expected a numbered workload')
+async function review(path: string, exe: string, disputed: boolean) {
+  assert(/^\d{4}\.json$/.test(basename(path)), 'Expected a numbered workload')
   const stem = path.slice(0, -5), marker = read(stem + '.ready.json')
   function bound(tag: string) {
     const raw = readFileSync(stem + tag)
-    const key = tag === '.retry.json' ? basename(stem) + tag : tag
+    const key = ['.retry.json', '.referee.json'].includes(tag) ? basename(stem) + tag : tag
     assert.equal(createHash('sha256').update(raw).digest('hex'), marker.files[key], 'Changed ' + key)
     return JSON.parse(raw.toString('utf8'))
   }
   const work = bound('.json'), audit: Audit = bound('.audit.json')
-  const original: number[][] = bound('.provisional.json'), accepted: number[][] = bound('.choices.json')
-  const retry = bound('.retry.json')
-  const items = recoveries(audit, retry.ordinals, audit.disputed, work.games).filter(x => !x.disputed)
+  const original: number[][] = bound(disputed ? '.disputed.json' : '.provisional.json')
+  const accepted: number[][] = bound('.choices.json')
+  function subset(tag: string): number[] {
+    const retry = bound(tag)
+    assert.equal(retry.seed, work.seed)
+    assert.deepEqual(retry.pairs, retry.ordinals.map((i: number) => work.pairs[i]))
+    return retry.ordinals
+  }
+  const conflicts: Record<number, Disagreement> = disputed ? bound('.disputes.json') : {}
+  const ids = disputed ? Object.keys(conflicts).map(Number) : audit.disputed
+  if (disputed) assert.deepEqual(subset('.referee.json'), ids)
+  const retries = !disputed || audit.replayed.length > ids.length ? subset('.retry.json') : []
+  const items = recoveries(audit, retries, ids, work.games).filter(x => x.disputed === disputed)
   assert(items.length && original.length === work.games && accepted.length === work.games)
-  assert.equal(retry.seed, work.seed)
-  assert.deepEqual(retry.pairs, retry.ordinals.map((i: number) => work.pairs[i]))
   const reference = auditor(work, 'reference'), fast = auditor(work)
   for (const { deal } of items) {
     const prefix = original[deal]
-    const partial = reference({ deal, choices: prefix, complete: false })
-    assert.equal(partial.winner, null, 'Retired game already terminal')
-    const extended = continuation(work, deal, prefix)
-    for (const [kind, choices] of [['continued', extended], ['accepted', accepted[deal]]] as const) {
+    const partial = disputed ? undefined : reference({ deal, choices: prefix, complete: false })
+    if (partial) assert.equal(partial.winner, null, 'Retired game already terminal')
+    const first = disputed ? prefix : continuation(work, deal, prefix)
+    for (const [kind, choices] of [[disputed ? 'original' : 'continued', first], ['accepted', accepted[deal]]] as const) {
       const request = { deal, choices, complete: true }
       const evidence = reference(request)
       assert.deepEqual(fast(request), evidence)
       if (kind === 'accepted') assert.deepEqual(evidence, audit.checked[deal])
+      if (kind === 'original') assert.deepEqual(evidence, originalReceipt(deal, prefix, conflicts[deal]))
       const tapes = accepted.slice()
       tapes[deal] = choices
       const result = await verify(exe, replay(work, tapes, deal), evidence.steps)
@@ -151,10 +181,12 @@ async function run(folder: string, exe: string, onlyDisputes: boolean) {
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: {
-    lane: { type: 'string' }, retired: { type: 'string' }, exe: { type: 'string' }, disputed: { type: 'boolean' },
+    lane: { type: 'string' }, retired: { type: 'string' }, conflict: { type: 'string' },
+    exe: { type: 'string' }, disputed: { type: 'boolean' },
   } })
-  if (!values.exe || !!values.lane === !!values.retired || (values.retired && values.disputed))
-    throw Error('Use --exe BINARY with --lane DIRECTORY [--disputed] or --retired UPDATE.json')
-  if (values.retired) await retired(values.retired, values.exe)
-  else await run(values.lane!, values.exe, !!values.disputed)
+  if (!values.exe || [values.lane, values.retired, values.conflict].filter(Boolean).length !== 1 ||
+      (!values.lane && values.disputed))
+    throw Error('Use --exe BINARY with --lane DIRECTORY [--disputed], --retired UPDATE.json or --conflict UPDATE.json')
+  if (values.lane) await run(values.lane, values.exe, !!values.disputed)
+  else await review(values.conflict || values.retired!, values.exe, !!values.conflict)
 }

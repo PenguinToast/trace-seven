@@ -2511,6 +2511,44 @@ mod tests {
     }
 
     #[test]
+    fn payment_listener_and_damage_keep_the_approach_window_until_search_resumes() {
+        let mut g = before_run("pharos", &["sure_gamble"; 4]);
+        let mut grid = g.servers.sites[0].ice[0].clone();
+        grid.id = id("shackleton_grid").unwrap();
+        grid.instance = 2;
+        g.servers.sites[0].root.push(grid);
+        let program = id("self_modifying_code").unwrap();
+        crate::rig::place(&mut g, program, 0, None).unwrap();
+        g.deal.runner.deck = vec![program];
+        g.bad_pub = 1;
+        g.credits[1] = 1;
+        select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::ApproachIce);
+        select(&mut g, |a| a.kind == "ability" && a.id == Some(program));
+        let timing = |g: &Game| crate::run::run_phase(g, g.run.as_ref().unwrap());
+        assert_eq!((g.side, timing(&g)), (Side::Corp, "approach-ice"));
+        let mut lethal = g.clone();
+        lethal.deal.runner.hand.pop();
+        select(&mut lethal, |a| a.answer == Some(true));
+        assert_eq!(
+            (lethal.reason, timing(&lethal)),
+            (Some("flatline"), "approach-ice")
+        );
+        for accept in [true, false] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.answer == Some(accept));
+            assert_eq!(branch.deal.runner.hand.len(), if accept { 0 } else { 4 });
+            assert_eq!(
+                (branch.side, timing(&branch)),
+                (Side::Runner, "approach-ice")
+            );
+            assert_eq!(branch.discard[1].last(), Some(&program));
+        }
+    }
+
+    #[test]
     fn thunderbolt_trashes_the_selected_muse_then_its_installed_child() {
         let mut g = before_run("tithe", &["muse", "propeller", "sure_gamble"]);
         let pick = |g: &mut Game, test: fn(&Action) -> bool| {

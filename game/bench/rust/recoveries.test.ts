@@ -2,7 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { auditor } from './audit.ts'
 import { schedule } from './policy_probe.ts'
-import { continuation, recoveries } from './recoveries.ts'
+import { continuation, originalReceipt, recoveries } from './recoveries.ts'
+
+test('an observation-only dispute must keep its own complete original receipt', () => {
+  const referee = { deal: 7, steps: 6, passes: 4, winner: 'corp' as const, digest: '1'.repeat(64) }
+  const native = { i: 7, steps: 6, forced_passes: 4, winner: 'corp' }
+  const conflict = { referee, native, digest: '2'.repeat(64) }
+  const choices = [1, 0]
+  assert.equal(originalReceipt(7, choices, conflict), referee)
+  assert.throws(() => originalReceipt(7, choices, { ...conflict, digest: referee.digest }), /Missing original disagreement/)
+  assert.throws(() => originalReceipt(7, [1], conflict), /action count/)
+  assert.throws(() => originalReceipt(8, choices, conflict), /terminal evidence/)
+  assert.throws(() => originalReceipt(7, choices, { ...conflict, referee: { ...referee, winner: null } }),
+    /terminal evidence/)
+})
 
 test('a retirement replay preserves the complete chosen prefix and refuses an illegal answer', () => {
   const work = { ...schedule('check-retired', 1), live_ice: true, subroutines: true, captions: true,

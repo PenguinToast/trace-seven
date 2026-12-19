@@ -18612,3 +18612,62 @@ update 6, deal 145. The original collector and verifier had agreed on
 input digest. Test the original trajectory separately. The replay
 does not establish parity on the discarded trace or the speed of
 live training.
+
+### E509 · Preserve the paid ability's timing through its listeners
+
+In E484 B, lane 1, update 6, deal 145, Self-modifying Code spent a
+bad publicity credit approaching HQ ice. Shackleton Grid interrupted
+it. While choosing how to react, Rust showed success. TypeScript
+still showed approach-ice. Both played 1,806 steps to a Corp win.
+A result-only check would miss the changed observation.
+
+Use the saved activation phase during both listener ordering and
+listener choices. Keep that phase through the damage, then resume
+the program search. Exercise accepting, declining and lethal damage.
+Rust passed 1,165 ordinary and 1,168 listener-audit tests.
+
+Extract the numbered JSON files from the verified E508 backup.
+From game/ run the following with the E508 and E509 builds.
+
+    bun bench/rust/recoveries.ts --conflict PATH/0006.json --exe SIM
+
+The new check verifies the original and replacement independently.
+E508 failed at step 1,114 of the original, but passed the replacement.
+E509 matched the TypeScript reference and cached audit on both.
+Also repeat the E496 `--retired` check. Its deterministic continuation
+and accepted game still matched all 1,407 and 415 steps respectively.
+
+Build as in E478 with `d7a5dc7c` plus the changes in reactions.rs,
+rig/credits.rs and encounter.rs. Normalized source map SHA-256
+`993aff135867594140d57a851c6aa49ac3d6556512ce0f6e99cdd19fe89145e1`.
+Static Linux binary SHA-256
+`6898505fb746a793377365048743b5087bfec4e008ca4199f569ec30899d9952`.
+Use E496's `replay-policy` method with the original seed, registrations
+and ordinal. The digest includes each frame's length, bytes and choice.
+
+| Linux replay | Choices | Passes | SHA-256 |
+| --- | ---: | ---: | --- |
+| E508 original | 1,193 | 613 | `91055b1cfe57b8e36229fd9d25b008029d4919f4b8665256510e3971c59deda9` |
+| E509 original | 1,193 | 613 | `96715896dd66c3525d0981cb58486b91be3f9d8eab62f13f4eb1460a2378648b` |
+| E509 replacement | 749 | 512 | `6bfea39c60547f7183bcf4b304de0139d8646dcca434c4e78024a97ad9275280` |
+
+Repeat E508's Linux regression on the E475 snapshots and both E484
+third backups. SHA-256 of the latter two archives
+`07cb5f88961a0d8094018762a6d94a60368751727580bd781d87bca2305c24d8`
+and
+`cd68eb6582e7adfdd4895e3b03130fe3c026bf608dcc7fa8b276c17d5677b091`.
+All 38 previous update markers matched. Count the overlapping games
+once. All 100,656 accepted games matched, including 44,448,201
+encoded decisions and 38,524,696 skipped Continues. The separate
+original replay above is excluded from the accepted total.
+
+| E484 backup | Updates | Games | Matched steps | Voluntary decisions | Seconds to marker | Games/hour |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 36 | 15,552 | 12,400,052 | 5,644,337 | 897.78 | 62,362 |
+| B | 37 | 15,984 | 12,783,005 | 5,813,260 | 921.32 | 62,457 |
+
+The one disagreement cost 2.72 seconds in recovery on the collector.
+These partial rates describe the existing experiment up to its last
+saved training markers. The paired study retains its pinned binaries.
+The new build ran offline on CPU. No strength conclusion or GPU
+speedup follows from this replay.

@@ -608,6 +608,26 @@ Exercise both perspectives with `node --experimental-strip-types bench/rust/orac
 
 ### Replaying recovered games
 
+For a single verified compact 9 update, extract the numbered JSON
+files together, including the ready marker, into an isolated directory.
+From `game/` run the command that matches the failure.
+
+    bun bench/rust/recoveries.ts --conflict PATH/0006.json --exe EXE
+    bun bench/rust/recoveries.ts --retired PATH/0007.json --exe EXE
+
+Use `--conflict` when both engines reached a terminal and disagreed on
+observations, steps or the result. The check requires the original
+referee receipt and the separate accepted receipt. It verifies the
+saved inputs against the marker, replays each transcript through both
+TypeScript observation paths and compares Rust at every step, including
+automatic passes. Original choices that no longer form a complete TS
+game fail this check. Inspect their first divergence separately.
+
+Use `--retired` for an unfinished native game. Keep the exact prefix
+and extend it in TypeScript with Continue or the first legal choice.
+Only use that extension for diagnosis. Both commands also check the
+accepted replacement. Neither writes trajectories or updates weights.
+
 From `game/`, run `bun bench/rust/recoveries.ts --lane .neural/native-b/scratch --exe EXE` and repeat for Imitation. Add `--disputed` for games that originally finished in Rust but disagreed with TypeScript. The full set also contains games explicitly declined by the old binary. Check the recorded deal sets, replay each **accepted** choice sequence in TypeScript and require the original digest, result, step and automatic pass counts. Then compare the current binary with the expanded trace, including all automatic passes. Each line reports either success or the first unsupported operation or divergence. The final line sums coverage. A nonzero exit means at least one case remains unresolved or the evidence itself was invalid. Keep the original failed choices too. A corrected earlier menu can change the meaning of later indices.
 
 The second training batch exposed interactions outside the earlier replay corpus. The corrections cover original rez restrictions and trigger order for Ob, Yákov and Laboratory, including no-target effects. Keep current encounter strength and hosted effects in sync after installation, bypass or trash. Preserve priority through the last click, damage, a tag removal, a shuffle and a delayed draw. Distinguish physical copies in Vera, the breached server from the attacked one in Perfect Recall, and the first and second Read-Write Share effects. Further simultaneous triggers and nested abilities can still require TypeScript. All of these changes apply to the offline simulator.

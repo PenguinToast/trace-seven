@@ -1277,12 +1277,16 @@ pub(crate) fn rez_tag_phase(g: &Game) -> Option<&'static str> {
 
 pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
     let f = g.reactions.0.last()?;
+    // Payment owns the paid window through both listener ordering and
+    // the listener's own choices, until the activation actually resumes.
+    if let Continuation::Activation(paid) = f.window.after {
+        return Some(paid.phase);
+    }
     if !matches!(f.state, FrameState::Selecting) {
         return None;
     }
     match f.window.after {
         Continuation::Restore { parent, .. } => Some(parent),
-        Continuation::Activation(paid) => Some(paid.phase),
         _ => f.window.interrupted.map(|(phase, _)| phase),
     }
 }
