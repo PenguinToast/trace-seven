@@ -1307,5 +1307,13 @@
     "changes": [
       "At the table, cards now split differently when trashed by net damage, meat damage or sabotage. One cut crosses a fan of face-down cards."
     ]
+  },
+  {
+    "id": "flat-foldable-controls",
+    "title": "Square screens",
+    "changes": [
+      "On foldables opened flat to a nearly square screen, the board now spans the top and actions sit at the lower right. Choose Left hand in Settings → Square screens to move them to the lower left.",
+      "On square screens, the main play button on Home and the larger buttons for adding or removing cards in Deck workshop now sit on the side you choose in Settings."
+    ]
   }
 ]

@@ -1,7 +1,7 @@
 import type { Side, View } from '../../types.ts'
 import { rival } from '../../protocol.ts'
 import { settledCenter } from './glide.ts'
-import { midX, visibleBox } from './motionElements.ts'
+import { dockedHandBounds, midX, visibleBox } from './motionElements.ts'
 import { planSleeves } from './sleeveMotion.ts'
 import { paintedPose, smallCard } from './cardPose.ts'
 import { trackFlight } from './motionLifecycle.ts'
@@ -139,8 +139,9 @@ export function rememberHandCard(card: HTMLElement, mat: DOMRect, positions: Map
 export function rememberHands(table: Element, view: View, positions: Map<string, DOMRect>) {
   // A scrolling mat can recenter the lower hand as rows enter and leave.
   const mat = table.querySelector('.arena')!.getBoundingClientRect()
+  const near = dockedHandBounds(table.querySelector('.hand')) ?? mat
   for (const card of table.querySelectorAll<HTMLElement>('.hand [data-uid]'))
-    rememberHandCard(card, mat, positions)
+    rememberHandCard(card, near, positions)
 
   // Only a projected, visible face gets an individual origin. Preserve a
   // single anonymous origin even when the final sleeve leaves the board.

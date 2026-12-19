@@ -171,8 +171,7 @@
 
 /* Share the rows between seats so a long identity or a counter
    doesn't misalign the two scores or credit pools. */
-@media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
-       (max-height: 650px), (vertical-viewport-segments: 2) {
+@container style(--compact-table: yes) {
   .tablePage .table { --h: clamp(81px, min(12dvh, 22vw), 100px); }
   .tablePage .table .players { row-gap: 0; }
   .tablePage .players .pilot {

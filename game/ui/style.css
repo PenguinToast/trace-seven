@@ -16,6 +16,7 @@
 @import './cards/tokens.css';
 @import './frame.css';
 @import './table/adaptive.css';
+@import './table/square.css';
 @import './releases.css';
 @import './home.css';
 @import './guides.css';

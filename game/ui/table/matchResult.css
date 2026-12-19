@@ -70,6 +70,12 @@
 .actionBreak { width: 100%; }
 .resultActions .actionBreak ~ button, .resultTalk:not([data-retry]) > button:not(.chatButton, .incoming) { order: 2; }
 .resultActions:not([data-expanded]) .resultTalk:not([data-retry]) > button:not(.chatButton, .incoming) { display: none; }
+/* Keep Rematch or the next lesson near the chosen hand without
+   reversing the review controls or the scores above them. */
+@container style(--flat-square: yes) {
+  .table .matchEnd .resultActions > .primary { margin-inline-start: auto; }
+  [data-action-hand=left] .table .matchEnd .resultActions > .primary { order: -1; margin-inline: 0 auto; }
+}
 @container stats (max-width: 700px) {
   .table .matchEnd .resultActions { gap: 5px; padding: 8px; }
   .table .matchEnd .resultActions button, .table .matchEnd .resultActions .primary {
@@ -167,9 +173,13 @@
   text-wrap: balance;
 }
 
-/* The cut follows the screen's long axis. On taller displays, the scene
-   enters from the top and stays above the running result and its controls. */
+/* Keep the illustration above the result and its controls as a flat
+   inner screen rotates through square. Use the same axis for the reveal. */
+.table { --stack-result: var(--flat-square, no); }
 @media (orientation: portrait) {
+  .table { --stack-result: yes; }
+}
+@container style(--stack-result: yes) {
   .table .matchEnd[data-result-style=crosscut] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: clamp(84px, 16dvh, 172px) minmax(0, 1fr);
@@ -187,11 +197,14 @@
     align-self: start;
     width: min(100%, 878px);
   }
-}
-@media (max-width: 700px) and (orientation: portrait) {
-  .table .matchEnd[data-result-style=handshake] {
-    --end-gutter: 6px;
-    align-items: end;
+  @media (max-width: 700px) {
+    .table .matchEnd[data-result-style=handshake] {
+      --end-gutter: 6px;
+      align-items: end;
+    }
+  }
+  .table .matchEnd[data-expandable][data-result-style=crosscut] {
+    grid-template-rows: clamp(100px, 25dvh, 360px) minmax(0, 1fr);
   }
 }
 @media (max-height: 540px), (vertical-viewport-segments: 2) {
@@ -203,7 +216,7 @@
 /* Leave the story illustration or the last lesson board in view. These
    results open one section at a time, keeping the same width when opened. */
 .table .matchEnd[data-expandable] > .panel { width: min(100%, 520px); }
-@media (orientation: landscape) {
+@container style(--stack-result: no) {
   .table .matchEnd[data-result-style=crosscut] { padding-right: var(--safe-right, 0px); }
   .table .matchEnd[data-expandable][data-result-style=crosscut] {
     grid-template-columns: minmax(0, 1fr) minmax(min(345px, 100%), 49%);
@@ -211,11 +224,6 @@
   .table .matchEnd[data-expandable][data-result-style=crosscut] > .panel { width: min(96%, 560px); }
   .table .matchEnd[data-expandable][data-result-style=handshake] { justify-items: end; }
   .matchEnd[data-expandable][data-result-style=handshake]::before { background: #04101b70; }
-}
-@media (orientation: portrait) {
-  .table .matchEnd[data-expandable][data-result-style=crosscut] {
-    grid-template-rows: clamp(100px, 25dvh, 360px) minmax(0, 1fr);
-  }
 }
 /* The final board or illustration occupies the first pane. Keep the entire
    result, including its scrollable receipt and sticky buttons, in the other. */
@@ -291,13 +299,15 @@
   0%, 42% { opacity: 0; translate: 0 12px; }
   80%, 100% { opacity: 1; translate: none; }
 }
-@media (max-width: 690px) and (orientation: portrait) and (prefers-reduced-motion: no-preference) {
-  html:not(.still) .table .matchEnd[data-entering][data-result-style=handshake] > .panel {
-    animation-name: endBottomDock;
+@media (prefers-reduced-motion: no-preference) {
+  @container style(--stack-result: yes) {
+    @media (max-width: 690px) {
+      html:not(.still) .table .matchEnd[data-entering][data-result-style=handshake] > .panel {
+        animation-name: endBottomDock;
+      }
+    }
+    html:not(.still) .matchEnd[data-entering] .resultScene { animation-name: endTopSplit; }
   }
-}
-@media (orientation: portrait) and (prefers-reduced-motion: no-preference) {
-  html:not(.still) .matchEnd[data-entering] .resultScene { animation-name: endTopSplit; }
 }
 @keyframes endBottomDock {
   0%, 27% { opacity: 0; clip-path: inset(100% 0 0); }

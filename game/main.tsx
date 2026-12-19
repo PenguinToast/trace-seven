@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo, useState } from 'react'
 import { MotionPreferences, useMotionPreferences } from './ui/motionPreferences.tsx'
 import { OpponentHandProvider } from './ui/opponentHandPreference.tsx'
+import { ActionHandProvider } from './ui/actionHand.tsx'
 import { artworkFor, ArtworkContext } from './ui/cards/artwork.ts'
 import { grantStyles } from './cardStyles.ts'
 import { pastOverdrive } from './heist/overdrive.ts'
@@ -168,7 +169,9 @@ createRoot(document.querySelector('#root')!).render(
   <LanguageProvider>
     <MotionPreferences>
       <OpponentHandProvider>
-        <Accounts>{(account) => <App account={account} />}</Accounts>
+        <ActionHandProvider>
+          <Accounts>{(account) => <App account={account} />}</Accounts>
+        </ActionHandProvider>
       </OpponentHandProvider>
     </MotionPreferences>
   </LanguageProvider>,

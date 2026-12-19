@@ -62,6 +62,12 @@ export function boardFlash(target: Element, { color, style = 'wash', ms, delay =
   return move
 }
 
+// A pinned hand is outside the mat's scrollport. Its own edges clip
+// arrivals and departures, even when the board above it has scrolled.
+export function dockedHandBounds(hand: Element | null) {
+  if (hand && getComputedStyle(hand).position === 'absolute') return hand.getBoundingClientRect()
+}
+
 // On small boards either end can be in a scrolled-away part of the
 // rig, server or decision panel. Never draw a line to a different card.
 export function visibleBox(el: Element | null | undefined, box = el?.getBoundingClientRect()) {
@@ -74,7 +80,8 @@ export function visibleBox(el: Element | null | undefined, box = el?.getBounding
     // A desktop fan can occupy the gap in the navigation bar, beyond
     // the mat's top edge. On scrolling mats keep the usual clip test.
     if (parent?.matches('.arena') && el.closest('.table[data-hand-grid] .opponentHand')) continue
-    if (parent && !inside(parent.getBoundingClientRect())) return
+    const dock = parent?.matches('.arena') ? dockedHandBounds(el.closest('.hand')) : undefined
+    if (parent && !inside(dock ?? parent.getBoundingClientRect())) return
   }
   return box
 }

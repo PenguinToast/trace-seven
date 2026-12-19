@@ -1,6 +1,6 @@
 /* Keep a stable stage for the actors. Only the transcript scrolls when a
    long line or readout needs more room than the space above Continue. */
-@media (orientation: portrait), (max-width: 850px), (max-height: 700px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+@media (orientation: portrait), (max-aspect-ratio: 5/4) and (max-width: 1080px), (max-width: 850px), (max-height: 700px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
   .story {
     --reading-inset: clamp(12px, 4vw, 24px);
     --gutter: clamp(8px, 2dvh, 24px);
@@ -141,18 +141,19 @@
     min-height: 42px;
   }
 }
-@media (orientation: portrait) and (min-height: 776px) {
+@media (orientation: portrait) and (min-height: 776px),
+       (max-aspect-ratio: 5/4) and (max-width: 1080px) and (min-height: 776px) {
   /* Leave room for a six-line reply below the previous speaker. */
   .scene-reader { height: min(54%, 420px); }
   /* Blend the art into the reserved previous-line strip. */
   .story:has(.scene-reader) .storyArt { margin-bottom: -2rem; }
 }
-@media (orientation: portrait) and (max-height: 640px) {
+@media (max-aspect-ratio: 5/4) and (max-height: 640px) {
   .scene-reader {
     height: 54%;
   }
 }
-@media (orientation: landscape) and (max-height: 700px), (horizontal-viewport-segments: 2) {
+@media (aspect-ratio > 5/4) and (max-height: 700px), (horizontal-viewport-segments: 2) {
   .story {
     --reading-inset: clamp(12px, 2vw, 24px);
     display: grid;
@@ -223,7 +224,7 @@
   }
 }
 /* The journal still contains the previous line and the chapter recap. */
-@media (orientation: portrait) and (max-height: 775px), (max-height: 459px), (vertical-viewport-segments: 2) and (max-height: 850px) {
+@media (max-aspect-ratio: 5/4) and (max-height: 775px), (max-height: 459px), (vertical-viewport-segments: 2) and (max-height: 850px) {
   .scene-reader { --context-height: 0px; }
   .story .dialogue { padding-block: 8px; }
   .story .dialogue p { line-height: 1.32; }
@@ -296,5 +297,17 @@
   .dialogue .row small,
   .dialogue .portrait {
     display: none;
+  }
+}
+
+/* Move only the action. The transcript and previous-line controls keep
+   their reading order, and Skip stays away from repeated Continue taps. */
+@container style(--flat-square: yes) {
+  .story .speechAuto { min-width: 50px; }
+  .story .briefingActions .primary { order: 1; }
+  [data-action-hand=left] .story {
+    .briefingActions .primary { order: 0; }
+    .dialogue .primary { order: -1; margin-inline: 0 auto; }
+    .dialogue [data-more] + .readMore { right: auto; left: 0; }
   }
 }

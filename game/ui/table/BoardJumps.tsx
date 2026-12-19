@@ -25,6 +25,7 @@ export function TurnJump({ row, hasHand, canRun, onTip }: {
     const names = canRun || onTip ? [...servers.querySelectorAll(canRun ? '.sitename[data-action]' : '.sitename')] : []
     const crossings = onTip && hand && names.length ? trackCrossings(arena, onTip) : undefined
     const visible = new Set<Element>()
+    // The table also contains a pinned fan outside the scrolling arena.
     const observer = new IntersectionObserver(entries => {
       for (const e of entries) {
         if (e.intersectionRatio >= .5) visible.add(e.target)
@@ -34,7 +35,7 @@ export function TurnJump({ row, hasHand, canRun, onTip }: {
       const jump = canRun && names.length && !atServers ? 'servers' : hand && !atHand ? 'hand' : undefined
       setJump(jump)
       crossings?.observe(atHand ? 'hand' : atServers ? 'servers' : undefined, jump)
-    }, { root: arena, threshold: .5 })
+    }, { root: arena.parentElement, threshold: .5 })
     for (const name of names) observer.observe(name)
     if (hand) observer.observe(hand)
     if (!names.length && !hand) setJump(undefined)

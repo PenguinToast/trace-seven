@@ -237,7 +237,10 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       // Leave deliberate pans and manual scrolling alone. If the hand was
       // at the edge, keep it there as the panel grows or shrinks. During
       // an interrupted slide the old transform can still extend scrollHeight.
-      const mobile = !row.closest('[data-lesson], .replay, [data-viewing]') && getComputedStyle(arena).overflowY === 'auto'
+      // A pinned fan doesn't travel with the mat or need a pan to its edge.
+      const hand = arena.querySelector(':scope > .hand')
+      const pinned = hand && getComputedStyle(hand).position === 'absolute'
+      const mobile = !pinned && !row.closest('[data-lesson], .replay, [data-viewing]') && getComputedStyle(arena).overflowY === 'auto'
       const bottom = mobile ? matBottom(arena) : arena.scrollHeight - arena.clientHeight
       if (mobile) clampPan(arena, bottom)
       // If the whole mat fit before a lockdown, keep the Runner's
@@ -258,7 +261,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
           if (width) next.sites.set(el, layout(el, corp, width))
         }
         for (const part of arena.querySelectorAll<HTMLElement>(':scope > *')) {
-          if (!part.offsetHeight) continue
+          if ((pinned && part === hand) || !part.offsetHeight) continue
           // Reveals and new prompts can move the mat without resizing
           // a server. Follow the fan's auto margin. CardRows already
           // covers the vertical movement inside the rig when hosting.
