@@ -1,4 +1,4 @@
-"""Verify E209, E243 or E280 terminal archives offline without loading worker code or checkpoints.
+"""Verify E209, E243, E280 or E322 terminal archives offline without loading worker code or checkpoints.
 
 From game/ run python -B bench/neural/bounded_replicates.py .neural/cloud-bounded-e209/attempt-...
     --controller PATH/TO/dual.log [--json]
@@ -64,7 +64,16 @@ PAIRED_286 = heads.Study(
     'fec94dbb650906892dd5c62811292062f41e7d3ab8434c69b4aba2029ff0e1ee',
     '12ed3aaa89e84a6f0395747545f985da82951337e3476adf7e3d255736b4928b',
     PAIRED.reference)
-CREDIT_STUDIES = (FOCUS, PAIRED, PAIRED_FIXED, PAIRED_286)
+BOOST = heads.Study(
+    'cloud-boost-e322', 'boost', {'boost-a': 389, 'boost-b': 397}, 32, '.neural/progress-e320',
+    {'control': {}, 'boost': {'conversion_rounds': 16}},
+    'aecb6989983954b49af7143d849aca31e8a5f586af26685acdac54acfc67ad79',
+    '7b48e96147e98a466949c1514e46dd9316e6964066e2b0b2a9b193c09a10b629',
+    'd86b31dffd169ec91f6ab51687c01a4f806d1bbd850986095a6801390e562300')
+BOOST_WORKLOADS = {'boost-a': '97871330f44bf64ea53ebf2b040710146c691ff2567292c76b64906b5a9ab747',
+                   'boost-b': 'b99d677a4946f2f1bf09ff6f9bcde325b26608af4e440aa06736603c1cb56dfe'}
+BOOST_REGISTRATIONS = '808c1fa536f15d2668d319e6a16a65ebf4e904793d2c80b7da94757f24f89130'
+CREDIT_STUDIES = (FOCUS, PAIRED, PAIRED_FIXED, PAIRED_286, BOOST)
 PAIRED_WORKLOADS = {'paired-a': 'e56042e5c4de3846840bd393eaef203301609332421f0e896c0b30676937d710',
                     'paired-b': 'ae3ec959d5731f7e2fc3563ee2d5348b678096d0951c25222d8434ef415a2bef'}
 PROFILE = profile('current')
@@ -75,12 +84,17 @@ def training_inputs(job, pins, files, hashes, protocol):
     name, argv = job['name'], job['args']
     queue, exp = (json.loads(files[k + '.json']) for k in ('queue', 'experiment'))
     order = list(protocol.arms) if name == next(iter(protocol.seeds)) else list(reversed(protocol.arms))
-    flags = {'bounded': 'bounded_order', 'focus': 'decision_critic_order', 'paired': 'paired_actor_order'}
+    flags = {'bounded': 'bounded_order', 'focus': 'decision_critic_order', 'paired': 'paired_actor_order',
+             'boost': 'boost_order'}
     require(protocol.key in flags and name in protocol.seeds, 'Unexpected actor or critic protocol')
     flag = flags[protocol.key]
     inputs = {k: argv[argv.index('--' + k) + 1] for k in ('scratch', 'past', 'exe')}
     frozen = {k: pins[path] for k, path in inputs.items()}
     initial, workload = hashes['scratch.pt'], hashes['workload.json']
+    if protocol.key == 'boost':
+        require(workload == BOOST_WORKLOADS[name] and argv.count('--boost-order') == 1
+                and argv[argv.index('--boost-order')+1] == order[0]+'-first'
+                and argv.count('--overlap-credit') == 1, name + ' changed conversion schedule')
     if protocol.key == 'focus':
         require(workload == FOCUS_WORKLOADS[name], name + ' changed training schedule')
     if protocol.key == 'paired':
@@ -133,7 +147,10 @@ def worker(queue, hashes, arm, seed, *, protocol=None):
                     parallel=384, iterations=protocol.rounds, lr=3e-6, kl_penalty=.2, entropy=.003, length=16,
                     batch=1024, seed=seed, epochs=2, resident=True, device='cuda', persistent_audit=True,
                     overlap_credit=True, catalogue_padding=True, defer_hashes=True, packed_rollout=True,
-                    current_links=True, bf16=True, cuda_graphs=True, compact_graphs=True, **protocol.arms[arm])
+                    current_links=True, bf16=True, cuda_graphs=True, compact_graphs=True)
+    if protocol.key == 'boost':
+        settings['ppo_no_prefill'] = True
+    settings.update(protocol.arms[arm])
     if protocol.key == 'paired':
         del settings['overlap_credit']
     cmd = [root+'/workload.json', root+'/'+arm]
@@ -242,7 +259,19 @@ def paired_digest(update, arm, epochs):
     return raw
 
 
+def check_boost_timer(timer, arm, i, protocol):
+    if protocol.key != 'boost':
+        return
+    fast = i < protocol.arms[arm].get('conversion_rounds', 0)
+    require(timer.get('effective_lr') == (1e-5 if fast else 3e-6)
+            and timer.get('ppo_no_prefill') is True, 'Unexpected conversion rate or memory prefill')
+
+
 def raw_behavior(protocol, update, arm, epochs):
+    if protocol.key == 'boost':
+        require(arm in protocol.arms and not {'decision_critic', 'paired_actor'} & update.keys(),
+                'Unexpected conversion treatment')
+        return standard_digest(update, 'control')
     if protocol.key == 'paired':
         return paired_digest(update, arm, epochs)
     if protocol.key == 'focus':
@@ -254,7 +283,7 @@ def raw_behavior(protocol, update, arm, epochs):
 def first_round(proof, update, raw, recovery, schedule, protocol):
     opening = dict(proof, behavior=raw, decisions=update['decisions'], recovery=recovery)
     opening.pop('epochs')
-    if protocol.key in ('focus', 'paired'):
+    if protocol.key in ('focus', 'paired', 'boost'):
         opening['schedule'] = schedule
     if protocol.key == 'paired':
         opening['population'] = {seat: {k: update['paired_actor'][seat][k] for k in ('rows', 'decisions', 'prior')}
@@ -333,6 +362,7 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
         if i == 0:
             opening = first_round(proof, update, raw, recovery, hashes[key+'.json'], protocol)
         timer = logs[-1]
+        check_boost_timer(timer, arm, i, protocol)
         require(wall < row['wall_s'] <= perf['wall_s'] and valid_credit(timer, stats, protocol)
                 and all(math.isfinite(e[k]) for e in epochs for k in
                         ('behavior_kl', 'clip_fraction', 'entropy', 'value_mse', 'change_loss', 'policy_loss')),
@@ -375,14 +405,16 @@ def critic_summary(rows):
                 other_brier=mean('other_brier', lambda r: r['rows']-r['quiet']) if n > q else None)
 
 
-def panels(files, cache, study, args, past, *, protocol=None):
+def panels(files, cache, study, args, past, *, protocol=None, midpoints=None):
     protocol = protocol or BOUNDED
     require(len(cache) == len(FINAL), 'Expected four shared control caches')
     evaluated = {}
-    for arm, sha in study['checkpoints'].items():
+    for arm, sha in (study['checkpoints'] | (midpoints or {})).items():
         name = arm+'-after' if arm in protocol.arms else arm
         path = args['scratch'] if arm == 'full' else args['directory'] + '/' + (
             'scratch.pt' if arm == 'direct' else f'{arm}/{protocol.rounds-1:04d}.pt')
+        if midpoints and arm in midpoints:
+            path = f"{args['directory']}/{arm.removesuffix('-mid')}/{protocol.rounds//2-1:04d}.pt"
         cmd = ['--pool', 'dev', '--checkpoint', path, '--games', '144', '--deals', args['deals'],
                '--workers', '12', '--parallel', '144', '--baseline', 'hard', '--runtime', 'bun',
                '--groups', '1', '--control-cache', args['control_cache'], '--temperature', '0.6',
@@ -412,21 +444,34 @@ def results(evaluated, runs, order, recorded, *, protocol=None):
                    **heads.efficiency(games, runs, seat, rival, protocol))
 
 
+def registration_pin(protocol):
+    return BOOST_REGISTRATIONS if protocol.key == 'boost' else REGISTRATIONS
+
+
 def trial(attempt, job, pins, sha, *, protocol=None):
     protocol = protocol or BOUNDED
     name, cache = job['name'], {}
-    files, hashes = heads.read_archive(attempt / (name+'.tar.gz'), job, sha, cache_hashes=cache)
+    files, hashes = heads.read_archive(attempt / (name+'.tar.gz'), job, sha, cache_hashes=cache,
+                                     extended=protocol.key == 'boost')
     queue, study, args, order = provenance(job, pins, files, hashes, protocol=protocol)
     rounds = heads.workload(files['workload.json'], name, protocol, links='current')
     ordered = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
-    require(digest(ordered) == REGISTRATIONS, 'Changed registration order')
+    require(digest(ordered) == registration_pin(protocol), 'Changed registration order')
     runs, opening = {}, {}
     for arm in order:
         runs[arm], opening[arm] = training(files, hashes, queue, arm, study['performance'][arm],
                                            rounds, args['training_seed'], protocol=protocol)
     require(opening['control'] == opening[protocol.treatment], 'Unmatched initial rollout, recovery or standard credit')
-    evaluated = panels(files, cache, study, args, queue['past'], protocol=protocol)
-    return dict(name=name, seed=args['training_seed'], deals=args['deals'], archive=sha, device=queue['device'],
+    extra = {}
+    if protocol.key == 'boost':
+        mid = {a+'-mid': hashes[f'{a}/{protocol.rounds//2-1:04d}.pt'] for a in order}
+        require(len(set(mid.values()) | set(study['checkpoints'].values()) | {queue['past']}) == 7,
+                'Repeated conversion checkpoint')
+        evaluated = panels(files, cache, study, args, queue['past'], protocol=protocol, midpoints=mid)
+        extra = dict(midpoints=mid, curve=heads.rate_curve(evaluated, treatment='boost'))
+    else:
+        evaluated = panels(files, cache, study, args, queue['past'], protocol=protocol)
+    return dict(**extra, name=name, seed=args['training_seed'], deals=args['deals'], archive=sha, device=queue['device'],
                 order=order, checkpoints=study['checkpoints'], workload=study['workload'], past=queue['past'],
                 controls=evaluated['full'][0]['controls'], training=runs,
                 opening={k: opening['control'][k] for k in ('rollout', 'behavior', 'actions')},
@@ -448,7 +493,7 @@ def report(attempt, controller):
     for x, y in zip(a['rows'], b['rows'], strict=True):
         values = x['pp'], y['pp']
         summary.append(dict(seat=x['seat'], opponent=x['opponent'], mean_pp=fmean(values), range_pp=sorted(values)))
-    return dict(repeats=[a, b], registrations=REGISTRATIONS, summary=summary)
+    return dict(repeats=[a, b], registrations=registration_pin(protocol), summary=summary)
 
 
 def display(result):
@@ -463,6 +508,8 @@ def display(result):
             print(f"  {arm:7} {stats['games']} games, {stats['games_per_hour']:,.0f}/h,"
                   f" {stats['replayed']} recovered, {stats['disputed']} disputed")
         for seat in SIDES:
+            if arm_name == 'boost':
+                continue
             if arm_name == 'joint':
                 for arm in ('control', 'joint'):
                     row = run['training'][arm]['by_seat'][seat]

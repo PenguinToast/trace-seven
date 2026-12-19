@@ -23,7 +23,8 @@ MARGIN = .05
 
 
 def trial_lanes(args):
-    if any(getattr(args, k, None) for k in ('link_order', 'bounded_order', 'decision_critic_order', 'paired_actor_order')):
+    if any(getattr(args, k, None) for k in ('link_order', 'bounded_order', 'decision_critic_order',
+                                             'paired_actor_order', 'boost_order')):
         return ('scratch',)
     lane = (args.study or args.adapt or args.reuse
             or getattr(args, 'catalogue', None) or getattr(args, 'rate', None)
@@ -33,6 +34,9 @@ def trial_lanes(args):
 
 def learning_arms(args):
     """Training treatments in comparison order, excluding equivalent scheduling mirrors."""
+    if getattr(args, 'boost_order', None):
+        arms = {'control': {}, 'boost': {'conversion_rounds': args.iterations // 2}}
+        return dict(reversed(arms.items())) if args.boost_order == 'boost-first' else arms
     if getattr(args, 'paired_actor_order', None):
         arms = {name: {'paired_actor': name} for name in ('control', 'joint')}
         return dict(reversed(arms.items())) if args.paired_actor_order == 'joint-first' else arms
@@ -221,6 +225,18 @@ def rate_diagnostics(folder, saved, state, rate, count, attention_rate=None):
     return [dict(iteration=i, **{key: e[key] for key in keys}) for i, e in enumerate(epochs[1::2])]
 
 
+def check_conversion(folder, saved, meta, count, switch):
+    """Check both halves independently of the optimizer's saved base rate."""
+    if any(s.get('conversion_rounds') != switch or s.get('ppo_no_prefill') is not True
+           for s in (saved, meta)):
+        raise ValueError('Missing conversion settings')
+    timers = [row for row in records(folder) if 'total_s' in row]
+    if len(timers) != count or any(
+            row.get('effective_lr') != (1e-5 if i < (switch or 0) else 3e-6)
+            or row.get('ppo_no_prefill') is not True for i, row in enumerate(timers)):
+        raise ValueError('Unexpected conversion learning rate or prefill')
+
+
 def check_decision_credit(folder, focused):
     """Check that both epochs used the same population as the frozen weights."""
     logs = records(folder)
@@ -299,7 +315,9 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     mirrors = catalogue and getattr(args, 'persistent_audit', False)
     focus = getattr(args, 'decision_critic_order', None)
     paired = getattr(args, 'paired_actor_order', None)
-    ordered = 'joint' if paired else 'focused' if focus else 'bounded' if getattr(args, 'bounded_order', None) else None
+    boost = getattr(args, 'boost_order', None)
+    ordered = ('boost' if boost else 'joint' if paired else 'focused' if focus else
+               'bounded' if getattr(args, 'bounded_order', None) else None)
     tracked = ordered or getattr(args, 'rate', None) or getattr(args, 'heads', None)
     settings_by_arm = {}
     opening_counts = {}
@@ -361,6 +379,11 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
         if tracked:
             if saved['seed'] != getattr(args, 'training_seed', 17):
                 raise ValueError('Changed training seed')
+            if boost:
+                if (lane != 'scratch' or arm != 'v9-pass' or meta['source'] != str(initial)
+                        or any(s['profile'] != ARMS[arm] for s in (saved, meta))):
+                    raise ValueError('Wrong conversion profile or parent')
+                check_conversion(folder, saved, meta, len(rounds), treatment.get('conversion_rounds'))
             if paired:
                 if (lane != 'scratch' or arm != 'v9-pass' or meta['source'] != str(initial)
                         or not saved['stream_audit'] or not saved['audit_workers'] or saved.get('overlap_credit')
@@ -395,7 +418,8 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             if len(settings_by_arm) == 2:
                 if settings_by_arm[ordered] != dict(settings_by_arm['control'], **arms[ordered]):
                     raise ValueError('Unrelated learning or sampling settings changed')
-                check_prefix(root / ordered, root / 'control', 1, identical_updates=False, standard_credit=True)
+                check_prefix(root / ordered, root / 'control', 1, identical_updates=False,
+                             standard_credit=not boost)
                 if paired and opening_counts[ordered] != opening_counts['control']:
                     raise ValueError('Changed opening seat populations or prior forecasts')
         elif name == 'control':
@@ -540,7 +564,8 @@ def run(args):
     if paired_links:
         arm = 'paired-links'
     if paired_links or args.adapt or any(getattr(args, mode, None) for mode in (
-            'rate', 'heads', 'uncertainty_gae', 'bounded_order', 'decision_critic_order', 'paired_actor_order')):
+            'rate', 'heads', 'uncertainty_gae', 'bounded_order', 'decision_critic_order', 'paired_actor_order',
+            'boost_order')):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -607,6 +632,8 @@ def run(args):
             opts.append('--run-history')
         if args.device == 'cuda':
             opts.extend(['--bf16', '--cuda-graphs', '--compact-graphs'])
+        if getattr(args, 'boost_order', None):
+            opts.append('--ppo-no-prefill')
         env = dict(os.environ, TRACE7_POLICY_THREADS=str(args.threads))
         def launch(output, command, workload):
             verify()
@@ -722,6 +749,8 @@ def arguments(argv=None):
     p.add_argument('--catalogue-padding', action='store_true', default=argparse.SUPPRESS,
                    help='Skip padding gradients in both PPO passes of every training arm')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--boost-order', choices=('control-first', 'boost-first'), default=argparse.SUPPRESS,
+                            help='Test a higher learning rate during the first half of compact Scratch training')
     comparison.add_argument('--paired-actor-order', choices=('control-first', 'joint-first'), default=argparse.SUPPRESS,
                             help='Compare ordinary and joint-forecast actor credit on compact 9 Scratch')
     comparison.add_argument('--decision-critic-order', choices=('control-first', 'focused-first'), default=argparse.SUPPRESS,
@@ -776,6 +805,10 @@ def arguments(argv=None):
     args = p.parse_args(argv)
     if getattr(args, 'catalogue_padding', False) and getattr(args, 'catalogue', None):
         p.error('Keep the dense versus embedding catalogue comparison unchanged')
+    if getattr(args, 'boost_order', None):
+        if (args.imitation or args.iterations % 2 or not getattr(args, 'current_links', False)
+                or not getattr(args, 'catalogue_padding', False) or not getattr(args, 'training_seed', None)):
+            p.error('Conversion pairs require even rounds, current links, catalogue padding and a Scratch seed')
     if getattr(args, 'link_order', None):
         if (args.imitation or args.corp_text or args.run_history or not getattr(args, 'training_seed', None)
                 or getattr(args, 'current_links', False) or getattr(args, 'access_links', False)):

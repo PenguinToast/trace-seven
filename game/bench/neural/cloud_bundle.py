@@ -31,8 +31,8 @@ ASSETS = {'data/' + name + '.json' for name in (
     'advancedSparring archetypes banLists belief cards challengers decks openBelief '
     'sparringCorp sparringRunner worlds').split()} | {
         'bench/worlds2026/swiss.json', 'bench/rust/preview.json', 'bench/rust/reactions_registry.json'}
-TRAINER = set(('arena board_layout collect hazard inference learning milestones model native native_audit '
-               'native_cohorts native_forward native_resume latent_fork relation_fork relations recent turn_memory '
+TRAINER = set(('arena benchmark_prefill board_layout collect hazard inference learning milestones model native native_audit '
+               'native_cohorts native_forward native_resume native_schedule latent_fork relation_fork relations recent turn_memory '
                'paired_actor resident robust_actor routes styles wire workers').split())
 CARGO = ('bench/rust/Cargo.lock', 'bench/rust/Cargo.toml')
 

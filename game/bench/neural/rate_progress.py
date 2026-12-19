@@ -117,7 +117,7 @@ def worker(queue, hashes, arm, seed, *, protocol=RATE):
 
 
 def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
-    ordered = protocol.key in ('focus', 'paired')
+    ordered = protocol.key in ('focus', 'paired', 'boost')
     recipe = critic.worker if ordered else worker
     identity, settings = recipe(queue, hashes, arm, seed, protocol=protocol)
     require(json.loads(files[arm+'/args.json']) == settings, arm + ' worker settings')
@@ -137,6 +137,7 @@ def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
         verified, = [r for r in log if 'verified' in r]
         epochs = [r['ppo'] for r in log if 'ppo' in r]
         t = log[-1]
+        critic.check_boost_timer(t, arm, i, protocol)
         counts, proof = checked_round(files, key, spec, update, verified, epochs)
         extras = set()
         if counts['replayed'] > counts['disputed']:
@@ -188,7 +189,7 @@ def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
 def trial(path, job, pins, receipt, *, protocol=RATE, transcripts=None):
     name, argv = job['name'], job['args']
     longer = protocol == heads.RATE_LONG
-    files, hashes = heads.read_archive(path, job, receipt['sha256'], extended=longer)
+    files, hashes = heads.read_archive(path, job, receipt['sha256'], extended=longer or protocol.key == 'boost')
     if longer:
         require(argv[-1] == '--rate-halves' and hashes['workload.json'] == heads.LONG_WORKLOADS[name],
                 name + ' changed extended workload or scoring schedule')
@@ -199,7 +200,7 @@ def trial(path, job, pins, receipt, *, protocol=RATE, transcripts=None):
         counts = committed(hashes, receipt['count'], protocol=protocol, order=order)
         rounds = heads.workload(files['workload.json'], name, protocol, links='current')
         ordered = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
-        require(digest(ordered) == critic.REGISTRATIONS, 'Changed registration order')
+        require(digest(ordered) == critic.registration_pin(protocol), 'Changed registration order')
     else:
         counts = committed(hashes, receipt['count'], protocol=protocol)
         queue, exp = (json.loads(files[k+'.json']) for k in ('queue', 'experiment'))

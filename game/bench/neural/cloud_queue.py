@@ -122,7 +122,8 @@ def harness_for(job):
     args = job['args']
     if args[0].endswith('/native_trial.py') and any(
             flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order',
-                                      '--bounded-order', '--decision-critic-order', '--paired-actor-order')):
+                                      '--bounded-order', '--decision-critic-order', '--paired-actor-order',
+                                      '--boost-order')):
         if not job['outputs'] or args[1] != job['outputs'][0]:
             raise ValueError('Expected the training directory first for native checkpoints')
         if '--rate-halves' in args:
@@ -131,6 +132,8 @@ def harness_for(job):
             return 'queue_rate_halves.py'
         if '--paired-actor-order' in args:
             return 'queue_paired.py'
+        if '--boost-order' in args:
+            return 'queue_boost.py'
         if '--decision-critic-order' in args:
             return 'queue_focus.py'
         if '--bounded-order' in args:
@@ -342,8 +345,11 @@ def plan_inputs(root):
     if 'queue_rate_halves.py' in harnesses:
         harnesses.add('queue_rate.py')
     if harnesses.intersection({'queue_catalogue.py', 'queue_rate.py', 'queue_uncertainty.py', 'queue_heads.py',
-                               'queue_links.py', 'queue_robust.py', 'queue_focus.py', 'queue_paired.py'}):
+                               'queue_links.py', 'queue_robust.py', 'queue_focus.py', 'queue_paired.py',
+                               'queue_boost.py'}):
         payload.append(here / 'queue_catalogue.py')
+    if 'queue_boost.py' in harnesses:
+        payload.append(here / 'queue_boost.py')
     if 'queue_rate.py' in harnesses:
         payload.append(here / 'queue_rate.py')
     if 'queue_rate_halves.py' in harnesses:

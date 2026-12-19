@@ -418,14 +418,25 @@ pub(crate) fn installed_site(g: &Game, instance: NonZeroU32) -> Option<Site> {
 #[derive(Clone, Copy, Debug)]
 enum Subject {
     Label(TriggerSubject),
-    Installed(NonZeroU32),
+    // A grouped occurrence can be published after uniqueness moved
+    // the target to Archives. Keep the private installation identity
+    // separate from its current public label.
+    Installed {
+        instance: NonZeroU32,
+        archive: Option<usize>,
+    },
 }
 
 impl Subject {
     fn public(self, g: &Game) -> Option<TriggerSubject> {
         match self {
             Self::Label(label) => Some(label),
-            Self::Installed(instance) => {
+            Self::Installed {
+                archive: Some(slot),
+                ..
+            } => (g.archives_public.get(slot) == Some(&true))
+                .then_some(TriggerSubject::Archive(slot)),
+            Self::Installed { instance, .. } => {
                 let site = installed_site(g, instance)?;
                 let p = g.servers.get(site)?;
                 (p.rezzed || p.faceup()).then_some(TriggerSubject::Server(site))
@@ -459,7 +470,7 @@ impl Pending {
                 .any(|(i, p)| i != index && p.source == self.source)
         {
             a.trigger_subject = subject.public(g);
-            if matches!(subject, Subject::Installed(_)) {
+            if matches!(subject, Subject::Installed { .. }) {
                 // Like the engine's private choiceValue, disambiguate
                 // otherwise identical options (e.g. two derezzed targets).
                 // stack_slot is an unencoded private selection index. Only
@@ -715,13 +726,24 @@ impl Window {
             .get(target)
             .and_then(|p| NonZeroU32::new(p.instance))
             .ok_or("Missing installed reaction target")?;
+        self.push_installation(source, event, instance, None, run);
+        Ok(())
+    }
+
+    pub(crate) fn push_installation(
+        &mut self,
+        source: Source,
+        event: &'static str,
+        instance: NonZeroU32,
+        archive: Option<usize>,
+        run: Handler,
+    ) {
         self.pending.push(Pending {
             source,
             event,
-            subject: Some(Subject::Installed(instance)),
+            subject: Some(Subject::Installed { instance, archive }),
             run,
         });
-        Ok(())
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -1107,6 +1129,9 @@ impl Stack {
                 if let Some(Subject::Label(TriggerSubject::Archive(i))) = p.subject {
                     p.subject = rebase(i).map(|i| Subject::Label(TriggerSubject::Archive(i)));
                 }
+                if let Some(Subject::Installed { archive, .. }) = &mut p.subject {
+                    *archive = archive.and_then(rebase);
+                }
             }
             if let FrameState::Resolving(s) | FrameState::WaitingForEffect(s, _) = &mut frame.state
                 && let Some(Target::Archives(i)) = s.target
@@ -1427,7 +1452,7 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
     frame.state = FrameState::Resolving(Selection {
         origin: p.source.origin,
         target: match p.subject {
-            Some(Subject::Installed(instance)) => Some(Target::Installed(instance)),
+            Some(Subject::Installed { instance, .. }) => Some(Target::Installed(instance)),
             _ => None,
         },
     });
@@ -1444,6 +1469,16 @@ pub(crate) fn running_delayed_heap(g: &Game) -> Option<usize> {
         Origin::DelayedHeap(slot) => slot,
         _ => None,
     }
+}
+
+pub(crate) fn running_archive(g: &Game) -> Option<usize> {
+    let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
+        return None;
+    };
+    let Origin::Archives(i) = s.origin else {
+        return None;
+    };
+    Some(i)
 }
 
 /// After a child instruction, identify the original installation even
@@ -1519,12 +1554,16 @@ pub(crate) fn agenda_source(g: &Game) -> Option<crate::tensor::focus::Source> {
 
 /// Selected occurrence of the current frame only, even after a child
 /// instruction has moved or derezzed the installation.
-pub(crate) fn target_site(g: &Game) -> Option<Site> {
+pub(crate) fn target_instance(g: &Game) -> Option<NonZeroU32> {
     let frame = g.reactions.0.last()?;
     let Target::Installed(instance) = frame.state.selection()?.target? else {
         return None;
     };
-    installed_site(g, instance)
+    Some(instance)
+}
+
+pub(crate) fn target_site(g: &Game) -> Option<Site> {
+    installed_site(g, target_instance(g)?)
 }
 
 /// A resolving listener can reveal its target after ordering. Keep the

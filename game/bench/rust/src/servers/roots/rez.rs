@@ -1,7 +1,6 @@
 //! Match the entire published group in occurrence order, then in board
 //! order. Only the reaction stack may resume a suspended caller.
 use super::*;
-use crate::game::TriggerSubject;
 use crate::reactions::{self, Handler, Rez, RezSource, Source, Window, on_rez, triggers};
 use std::num::NonZeroU32;
 
@@ -141,7 +140,11 @@ pub(crate) fn single(g: &mut Game, site: Site, after: AfterRez) -> Result {
 #[derive(Clone, Copy)]
 enum Target {
     Live(Site),
-    Retired(usize),
+    Retired {
+        instance: NonZeroU32,
+        archive: usize,
+        intrinsic: bool,
+    },
 }
 
 // rezFreeGroup reveals in pick order, including immediate uniqueness
@@ -162,7 +165,11 @@ pub(super) fn laboratory(g: &mut Game, sites: [Option<Site>; 2]) -> Result {
     let Some(two) = two else {
         return single(g, first, AfterRez::Priority);
     };
-    crate::servers::retire_ice(g, first)?;
+    let first = crate::servers::retire_ice(g, first)?;
+    // rezFreeGroup records the first piece's printed ability at reveal,
+    // before a second uniqueness check can remove it and its hosted cards.
+    let first_id = g.servers.get(first).unwrap().id;
+    let printed = triggers(first_id).rez && !crate::rig::hosts::suppressed(g, first);
     let second = reactions::installed_site(g, two).ok_or("Missing second Laboratory ice")?;
     // Only this second uniqueness check can retire the first installation.
     // Keep the actual Archives slot, including any earlier replacement.
@@ -171,7 +178,15 @@ pub(super) fn laboratory(g: &mut Game, sites: [Option<Site>; 2]) -> Result {
     let second = crate::servers::retire_ice(g, second)?;
     let target = match reactions::installed_site(g, one) {
         Some(site) => Target::Live(site),
-        None if g.archives_public.get(archive) == Some(&true) => Target::Retired(archive),
+        None if g.archives_public.get(archive) == Some(&true)
+            && g.discard[0].get(archive) == Some(&first_id) =>
+        {
+            Target::Retired {
+                instance: one,
+                archive,
+                intrinsic: printed,
+            }
+        }
         None => return Err("Missing first Laboratory ice"),
     };
     ice(g, &[target, Target::Live(second)], AfterRez::Priority)
@@ -187,7 +202,7 @@ fn ice(g: &mut Game, targets: &[Target], after: AfterRez) -> Result {
                 g.servers.get(site).ok_or("Missing ice at publication")?.id,
                 Some(site),
             ),
-            Target::Retired(i) => (g.discard[0][i], None),
+            Target::Retired { archive, .. } => (g.discard[0][archive], None),
         };
         let suppressed = site.is_some_and(|s| crate::rig::hosts::suppressed(g, s));
         // A priority payment outside approach can still owe liability.
@@ -211,22 +226,34 @@ fn ice(g: &mut Game, targets: &[Target], after: AfterRez) -> Result {
             } else {
                 crate::approach::on_rez(g, site)?;
             }
-        } else if triggers(id).rez {
-            return Err("Unsupported intrinsic rez of a retired Laboratory target");
+        } else if let Target::Retired {
+            archive,
+            intrinsic: true,
+            ..
+        } = target
+        {
+            if card(id).id != "lycian_multi_munition" {
+                return Err("Unsupported printed rez instruction in Archives");
+            }
+            w.push(
+                Source::archive(g, archive)?,
+                "rez",
+                crate::approach::retired_rez,
+            );
         }
         let harmonic = card(id).subtypes.iter().any(|s| s == "harmonic");
         let mut observe = |source, rule| match target {
             Target::Live(site) => {
                 w.push_installed(g, source, "rez", site, listener(rule, harmonic))
             }
-            Target::Retired(i) => {
-                if rule == Rez::Brasilia {
-                    return Err("Unsupported Brasilia boost on retired ice");
-                }
-                w.push_for(
+            Target::Retired {
+                instance, archive, ..
+            } => {
+                w.push_installation(
                     source,
                     "rez",
-                    Some(TriggerSubject::Archive(i)),
+                    instance,
+                    Some(archive),
                     listener(rule, harmonic),
                 );
                 Ok(())

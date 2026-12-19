@@ -136,7 +136,7 @@ pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         // Ob has its own return path, including outside of a run. Otherwise
         // both optional costs use the same checked parent as other ice prompts.
-        if crate::reactions::ob_rez(g).is_none() && interrupt_instruction(g, site)? {
+        if crate::reactions::ob_rez(g).is_none() && interrupt_instruction(g, Some(site))? {
             return Ok(());
         }
         let message = g.phase == Phase::Agenda

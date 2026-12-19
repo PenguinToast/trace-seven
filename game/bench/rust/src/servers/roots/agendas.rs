@@ -407,6 +407,109 @@ mod tests {
     }
 
     #[test]
+    fn laboratory_retired_subtypes_keep_their_own_prompt_and_never_change_the_survivor() {
+        for archived_first in [false, true] {
+            let mut g = ready("lightning_laboratory", "lycian_multi_munition", false);
+            let mut p = g.servers.sites[0].ice[0].clone();
+            p.instance = 2;
+            g.servers.sites[0].ice.push(p);
+            g.identity.agendas.lab.push((0, None));
+            play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            play(&mut g, |a| a.answer == Some(true));
+            play(&mut g, |a| a.site == Some(("hq", true, 1)));
+            play(&mut g, |a| a.kind == "select");
+            play(&mut g, |a| a.archives.is_some() == archived_first);
+            for archived in [archived_first, !archived_first] {
+                use crate::tensor::focus::Source;
+                assert_eq!(
+                    matches!(
+                        crate::approach::rez_focus_source(&g),
+                        Some(Source::Archive(0))
+                    ),
+                    archived
+                );
+                let mut choices = vec![];
+                g.actions(&mut choices);
+                assert_eq!(choices.len(), 7);
+                play(&mut g, |a| a.ice_type == Some(if archived { 2 } else { 4 }));
+            }
+            let survivor = &g.servers.sites[0].ice[0];
+            assert_eq!((survivor.instance, survivor.extra.lycian_types), (1, 4));
+            assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+            assert!(!crate::reactions::resolving(&g, "rez"));
+        }
+    }
+
+    #[test]
+    fn laboratory_records_hush_at_reveal_even_when_uniqueness_trashes_its_host() {
+        for hushed in [0, 1] {
+            let mut g = ready("lightning_laboratory", "lycian_multi_munition", false);
+            let mut p = g.servers.sites[0].ice[0].clone();
+            p.instance = 2;
+            g.servers.sites[0].ice.push(p);
+            let hush = id("hush").unwrap();
+            crate::rig::place(&mut g, hush, 0, Some(("hq", true, hushed))).unwrap();
+            g.identity.agendas.lab.push((0, None));
+            play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            play(&mut g, |a| a.answer == Some(true));
+            for i in [0, 1] {
+                play(&mut g, |a| a.site == Some(("hq", true, i)));
+            }
+            // Only the unsuppressed occurrence was collected.
+            assert_eq!(g.discard[1].contains(&hush), hushed == 0);
+            play(&mut g, |a| a.ice_type == Some(7));
+            assert_eq!(
+                g.servers.sites[0].ice[0].extra.lycian_types,
+                if hushed == 0 { 7 } else { 0 }
+            );
+            assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        }
+    }
+
+    #[test]
+    fn brasilia_can_derez_the_live_namesake_to_boost_only_the_retired_piece() {
+        let mut g = ready("lightning_laboratory", "lycian_multi_munition", false);
+        let mut p = g.servers.sites[0].ice[0].clone();
+        p.instance = 2;
+        g.servers.sites[0].ice.push(p.clone());
+        p.instance = 3;
+        p.id = id("brasilia_government_grid").unwrap();
+        p.rezzed = true;
+        g.servers.sites[0].root.push(p);
+        g.identity.agendas.lab.push((0, None));
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        play(&mut g, |a| a.site == Some(("hq", true, 0)));
+        play(&mut g, |a| a.kind == "select");
+        let mut order = vec![];
+        g.actions(&mut order);
+        assert_eq!(order.len(), 4);
+        assert_eq!(order[0].archives, Some(0));
+        assert_eq!(order[1].trigger_subject, Some(TriggerSubject::Archive(0)));
+        assert_eq!(order[2].site, Some(("hq", true, 0)));
+        assert_eq!(
+            order[3].trigger_subject,
+            Some(TriggerSubject::Server(("hq", true, 0)))
+        );
+        g.apply(order[1]).unwrap();
+        play(&mut g, |a| {
+            a.kind == "select" && a.site == Some(("hq", true, 0))
+        });
+        assert_eq!(g.run.as_ref().unwrap().boosted_ice, [1; 3]);
+        assert!(!g.servers.sites[0].ice[0].rezzed);
+        // Only the still-active Grid and the retired intrinsic remain.
+        let mut rest = vec![];
+        g.actions(&mut rest);
+        assert_eq!(rest.len(), 2);
+        assert_eq!(rest[0].archives, Some(0));
+        assert_eq!(rest[1].site, Some(("hq", false, 0)));
+        g.apply(rest[0]).unwrap();
+        play(&mut g, |a| a.ice_type == Some(7));
+        assert_eq!(g.servers.sites[0].ice[0].extra.lycian_types, 0);
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+    }
+
+    #[test]
     fn laboratory_ping_keeps_initiation_and_resumes_remaining_rez_listeners() {
         let mut g = ready("lightning_laboratory", "ping", false);
         g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();

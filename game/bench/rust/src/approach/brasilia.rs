@@ -15,8 +15,11 @@ pub(super) fn prompt(g: &Game) -> Option<State> {
 
 pub(crate) fn boost(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let grid = a.site.ok_or("Missing Brasilia Grid")?;
-    let site = reactions::target_site(g).ok_or("Missing Brasilia rez target")?;
-    let ice = g.servers.get(site).ok_or("Missing Brasilia ice")?.instance;
+    // The rezzed piece need not still be installed. A surviving namesake
+    // is a legal payment and never inherits the retired piece's bonus.
+    let ice = reactions::target_instance(g)
+        .ok_or("Missing Brasilia rez target")?
+        .get();
     let state = State { grid, ice };
     let run = g.run.as_ref().ok_or("Missing Brasilia run")?;
     if run.brasilia.is_some() {

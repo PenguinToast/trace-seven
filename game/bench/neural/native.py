@@ -478,6 +478,13 @@ def _check_recent(args):
                          '--checkpoint with --resumable or an existing --resume')
 
 
+def _schedule(args):
+    if hasattr(args, 'conversion_rounds') or hasattr(args, 'ppo_no_prefill'):
+        import native_schedule
+        native_schedule.validate(args)
+        return native_schedule
+
+
 def run(args):
     _check_robust_actor(args)
     _check_recent(args)
@@ -501,6 +508,7 @@ def run(args):
 
 
 def _train(args, audit_session):
+    schedule = _schedule(args)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
     torch.use_deterministic_algorithms(True)
@@ -544,6 +552,11 @@ def _train(args, audit_session):
         model, state = boundary.read(args, spec, rounds)
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
+        for key in ('conversion_rounds', 'ppo_no_prefill'):
+            if (key in state['metadata']) != hasattr(args, key) or (
+                    hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
+                                            or state['metadata'][key] != getattr(args, key))):
+                raise ValueError('Changed PPO schedule metadata')
         layout_options(args, model.config)
         teacher_free = state['metadata']['teacher_free']
     else:
@@ -551,6 +564,10 @@ def _train(args, audit_session):
     mechanics_weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT)
     check_mechanics_weight(mechanics_weight, model)
     treatment = {} if mechanics_weight == DEFAULT_MECHANICS_WEIGHT else dict(mechanics_weight=mechanics_weight)
+    if schedule:
+        if not teacher_free or model.config.get('action_attention') or model.config.get('relation_attention'):
+            raise ValueError('PPO schedule requires ordinary teacher-free Scratch')
+        treatment.update({k: vars(args)[k] for k in ('conversion_rounds', 'ppo_no_prefill') if hasattr(args, k)})
     if hasattr(args, 'recent_seed'):
         if model.config.get('relation_attention') != 'recent' or not teacher_free:
             raise ValueError('Missing teacher-free Recent architecture')
@@ -796,13 +813,15 @@ def _train(args, audit_session):
 
         staged = phase_end()
         epochs = [staged]
+        timing = schedule.settings(args, i) if schedule else {}
         # Only the differentiable PPO path changes. Rollouts, referee retries
         # and saved inference models must keep the dense catalogue lookup.
         if lookup != 'dense':
             model.configure_indexing(lookup)
         try:
             for _ in range(args.epochs):
-                metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
+                with schedule.epoch_scope(opt, **timing) if schedule else nullcontext():
+                    metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
                 if queued:
                     check_queued_state(model, opt)
                 print(json.dumps(dict(ppo=metrics)), flush=True)
@@ -825,7 +844,7 @@ def _train(args, audit_session):
         print(json.dumps(dict(total_s=total, decisions_s=decisions/total, games_s=len(results)/total,
                               rollout_s=elapsed, credit_s=credited-start-elapsed, staging_s=staged-credited,
                               epochs_s=[b-a for a,b in zip(epochs, epochs[1:])], save_s=end-epochs[-1],
-                              driver_cpu_s=process_time()-cpu_start, **overlap_info,
+                              driver_cpu_s=process_time()-cpu_start, **overlap_info, **timing,
                               peak_MiB=torch.cuda.max_memory_allocated(device)//2**20 if device.type=='cuda' else 0)),
               flush=True)
 
@@ -911,6 +930,10 @@ def arguments(argv=None):
     p.add_argument('--depth', type=int, default=2)
     add_layout_options(p)
     p.add_argument('--lr', type=float, default=1e-4)
+    p.add_argument('--conversion-rounds', type=int, default=argparse.SUPPRESS,
+                   help='Use 1e-5 for the first N audited Scratch rounds, then --lr 3e-6')
+    p.add_argument('--ppo-no-prefill', action='store_true', default=argparse.SUPPRESS,
+                   help='Skip deterministic allocation fill only inside the two PPO epochs')
     p.add_argument('--action-attention-lr', type=float,
                    help='Enable direct action attention and use this learning rate on its parameters')
     p.add_argument('--recent-seed', type=int, default=argparse.SUPPRESS,
@@ -936,6 +959,7 @@ def arguments(argv=None):
     try:
         _check_robust_actor(opt)
         _check_recent(opt)
+        _schedule(opt)
     except ValueError as error:
         p.error(str(error))
     if getattr(opt, 'current_links', False):

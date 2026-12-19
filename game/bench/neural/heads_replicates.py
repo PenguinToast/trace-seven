@@ -355,10 +355,10 @@ def efficiency(panels, training, seat, group, study=HEADS):
     return dict(hard_control=before['hard_wins'], since_direct=rates, families=sensitivity)
 
 
-def rate_curve(panels):
+def rate_curve(panels, treatment='higher'):
     """Keep endpoint, parent and within-arm gains paired on each opening."""
-    pairs = [('control-mid', 'higher-mid'), ('control', 'higher')]
-    for arm in ('control', 'higher'):
+    pairs = [('control-mid', treatment+'-mid'), ('control', treatment)]
+    for arm in ('control', treatment):
         pairs.extend([('full', arm + '-mid'), ('full', arm), (arm + '-mid', arm)])
     return [dict(before=a, after=b, rows=list(compare(panels[a], panels[b], field=True)))
             for a, b in pairs]

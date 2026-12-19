@@ -36,7 +36,7 @@ class CloudBundleTests(unittest.TestCase):
         files = sources(LOCAL_BUN if LOCAL_BUN.is_file() else 'bun')
         names = set(files)
         for name in ('bench/neural/native.py', 'bench/neural/native_resume.py', 'bench/neural/native_audit.py',
-                     'bench/neural/robust_actor.py', 'bench/neural/turn_memory.py',
+                     'bench/neural/benchmark_prefill.py', 'bench/neural/robust_actor.py', 'bench/neural/turn_memory.py', 'bench/neural/native_schedule.py',
                      'bench/neural/native_forward.py', 'bench/neural/native_cohorts.py', 'bench/neural/resident.py',
                      'bench/neural/board_layout.py', 'bench/neural/latent_fork.py',
                      'bench/neural/relation_fork.py', 'bench/neural/relations.py',

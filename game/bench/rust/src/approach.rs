@@ -94,14 +94,16 @@ pub(crate) fn grant(g: &mut Game, instance: u32) -> Result<(), &'static str> {
 
 // The active rez occurrence owns the return, including the side to which
 // priority belongs. A child may interrupt a single rez or a whole group.
-fn interrupt_instruction(g: &mut Game, site: Site) -> Result<bool, &'static str> {
+fn interrupt_instruction(g: &mut Game, site: Option<Site>) -> Result<bool, &'static str> {
     let Some(parent) = crate::reactions::interrupt_parent(g, "rez") else {
         return Ok(false);
     };
     let supported = match parent {
         Phase::Initiation => {
             g.side == Side::Runner
-                && g.run.as_ref().is_some_and(|r| r.server == site.0)
+                && g.run
+                    .as_ref()
+                    .is_some_and(|r| site.is_none_or(|s| r.server == s.0))
                 && crate::reactions::resolving(g, "runStart")
         }
         Phase::Trigger => {
@@ -121,14 +123,38 @@ fn interrupt_instruction(g: &mut Game, site: Site) -> Result<bool, &'static str>
         return Err("Overlapping ice rez prompts");
     }
     g.servers.rez_resume = Some(parent);
-    g.servers.rez_offer = Some(site);
+    g.servers.rez_offer = site;
     g.phase = Phase::IceRez;
     g.side = Side::Corp;
     Ok(true)
 }
 
+// Uniqueness moved the first Laboratory pick to Archives before its
+// printed rez instruction was published. Its source stays on the frame.
+pub(crate) fn retired_rez(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let slot = a.archives.ok_or("Missing retired ice source")?;
+    if g.phase != Phase::Initiation
+        || crate::reactions::running_archive(g) != Some(slot)
+        || g.archives_public.get(slot) != Some(&true)
+        || !interrupt_instruction(g, None)?
+    {
+        return Err("Invalid retired ice rez");
+    }
+    Ok(())
+}
+
+fn retired_source(g: &Game) -> Option<usize> {
+    if g.servers.rez_offer.is_none()
+        && g.servers.rez_resume == Some(Phase::Initiation)
+        && crate::reactions::current(g, "rez")
+    {
+        return crate::reactions::running_archive(g);
+    }
+    None
+}
+
 fn open_ice_prompt(g: &mut Game, site: Site, direct_agenda: bool) -> Result<(), &'static str> {
-    if interrupt_instruction(g, site)? {
+    if interrupt_instruction(g, Some(site))? {
         return Ok(());
     }
     // Only direct agenda and ordinary approach calls own an unframed answer.
@@ -292,7 +318,10 @@ pub(crate) fn rez_focus_source(g: &Game) -> Option<crate::tensor::focus::Source>
     if g.servers.mic.is_some() {
         return g.reactions.paid_source();
     }
-    g.servers.rez_offer.map(Source::Site)
+    g.servers
+        .rez_offer
+        .map(Source::Site)
+        .or_else(|| retired_source(g).map(Source::Archive))
 }
 
 pub(crate) fn rez_focus(g: &Game) -> Value {
@@ -315,6 +344,9 @@ pub(crate) fn rez_focus(g: &Game) -> Value {
     }
     if g.servers.mic.is_some() {
         return serde_json::json!({"id":"m_i_c"});
+    }
+    if let Some(slot) = retired_source(g) {
+        return serde_json::json!({"id":card(g.discard[0][slot]).id});
     }
     let site = g.servers.rez_offer.unwrap();
     let mut face = g
@@ -379,6 +411,20 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
         }));
         return;
     }
+    if retired_source(g).is_some()
+        || g.servers
+            .rez_offer
+            .is_some_and(|s| card(g.servers.get(s).unwrap().id).id == "lycian_multi_munition")
+    {
+        // Manual order uses all nonempty subsets of barrier, sentry,
+        // code gate. Internally the two latter flags are reversed.
+        out.extend([1, 4, 5, 2, 3, 6, 7].map(|mask| Action {
+            kind: "choice",
+            ice_type: Some(mask),
+            ..Default::default()
+        }));
+        return;
+    }
     let site = g.servers.rez_offer.unwrap();
     if card(g.servers.get(site).unwrap().id).id == "biawak" {
         let price = approach_price(g, site).unwrap();
@@ -397,16 +443,6 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
         return barrier::options(g, site, out);
     }
     if harmonic::options(g, &card(g.servers.get(site).unwrap().id).id, out) {
-        return;
-    }
-    if card(g.servers.get(site).unwrap().id).id == "lycian_multi_munition" {
-        // Manual order uses all nonempty subsets of barrier, sentry,
-        // code gate. Internally the two latter flags are reversed.
-        out.extend([1, 4, 5, 2, 3, 6, 7].map(|mask| Action {
-            kind: "choice",
-            ice_type: Some(mask),
-            ..Default::default()
-        }));
         return;
     }
     if liability(g, site) {
@@ -520,6 +556,14 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return Ok(());
     }
+    if let Some(mask) = a.ice_type {
+        // Marks on a retired piece are not active in Archives and do not
+        // survive a move. Never set them on another installation.
+        if let Some(site) = g.servers.rez_offer {
+            g.servers.get_mut(site).unwrap().extra.lycian_types = mask;
+        }
+        return finish_ice_prompt(g);
+    }
     let site = g.servers.rez_offer.unwrap();
     if card(g.servers.get(site).unwrap().id).id == "biawak" {
         let cost = approach_price(g, site).ok_or("Missing Biawak quote")?;
@@ -542,10 +586,6 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "wave" | "bloop"
     ) {
         return harmonic::resolve(g, site, a);
-    }
-    if let Some(mask) = a.ice_type {
-        g.servers.get_mut(site).unwrap().extra.lycian_types = mask;
-        return finish_ice_prompt(g);
     }
     if liability(g, site) {
         g.servers.rez_offer = None;

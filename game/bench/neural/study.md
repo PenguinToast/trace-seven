@@ -11242,3 +11242,154 @@ The last E309 freeze preceded the first E310 launch by 34.00 seconds.
 Publication began during that handoff and the small timing receipts
 finished before launch. This checks the grouped handoff. It does
 not measure transfer overlap with a gigabyte training archive.
+
+### E319 · Faster independent verification in full Rust training
+
+Read both E310 terminal archives with `python -B bench/neural/dual_pair_report.py
+ATTEMPT --controller ATTEMPT/campaign.log --json --load`. Each process
+accepted 4 × 432 compact-9 games, 612,965 voluntary decisions, no
+disputes or replacements. Both orders reproduced the archived training
+trajectory. Both arms kept the same PPO allocation settings. The only
+intervention was the E308 TypeScript verifier with cached registrations
+and the shortcut for a sole Continue.
+
+| 4090 | First arm | Games/h, original → E308 | Decisions/s | Residual audit seconds | Native rollout seconds |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0 | Original | 41,868 → 43,161 | 4,125 → 4,253 | 9.15 → 0.40 | 66.13 → 69.54 |
+| 1 | E308 | 41,845 → 43,281 | 4,123 → 4,265 | 13.72 → 1.37 | 60.21 → 65.53 |
+
+Pooling device time, residual wait fell 92.3%. Full process throughput
+rose **3.26%** from 41,857 to 43,221 games/h per GPU. Process time
+includes startup, verification, credit, staging, both PPO passes and
+saves. Evaluation and publication are separate. Warm rates rose
+45,328 → 46,139 and 44,848 → 46,826. Mean device activity was 48.5%
+and 46.0% over 137 joint polls. Both peaks were 14,354 MiB. Most of
+the old verifier work already overlapped the actor. The primary rollout
+also took longer in both treatment processes. Favor the new verifier
+for the next matched study, with no inference about playing strength.
+
+### E320 · Preserve reaction identity when an ice leaves play
+
+Lightning Laboratory can rez two unique copies before opening the
+reaction window. Uniqueness can move the first to Archives. Keep its
+installation identity for the pending occurrence. Give the public
+menu an Archives label only for a visible card and rebase its slot
+when Archives changes. Preserve the Lycian Multi-Munition subtype
+choice, including all seven options, and the Brasília Grid window
+even when the surviving copy can be derezzed. Check Hush and
+interrupted resolution in the same sequences.
+
+E315 stopped on ten intrinsic prompts and four Grid cases. All 14
+legal games now agree with TypeScript through 20,937 decisions,
+ordered menus and tensors and 20,951 listener states. The six earlier
+games and two prefixes also agree. Six additional Cloud Eater cases
+still reach the explicit guard. Keep those separate under
+`.neural/pending-unique-e320/cloud/` for a follow-up. The other
+trace inputs and logs are in the parent directory.
+
+Both Linux builds passed the differential cases. SHA-256 pins follow.
+
+- Manifest `dd15f60be546d8e51683a8224fa0d38db61629f7467c83006a8e82b55b581df1`
+- Training `0449ecddb7bad7d537b58ed43b6718003db99f3cf8a4b771148a0c005d03e479`
+- Listener `24cb386d3e58f6bf841c0b125f9ab952b9d5fb5a1c9ab0d49ba39bd5928e2682`
+
+Repeat the E315 Windows fixed-answer check using the new executable.
+All 27,648 accepted E286 games, 22,003,840 steps and 11,470,250
+policy rows matched again. This regression set contains the accepted
+repairs and cannot establish coverage on unseen games. Both Rust
+suites passed (1,090 and 1,093 tests), as did formatting and Clippy.
+
+### E321 · Pack messages by destination for the learner
+
+From `game/`, run the following on CPU, then repeat with iteration 1.
+
+```sh
+python -IB bench/neural/inbox_bench.py .neural/native-c2/scratch --iteration 0 --device cpu --exe .neural/progress-e112b.exe --runtime ABSOLUTE_BUN --audit-workers 1 --games 4 --repeat 2
+```
+
+Compact each destination's incoming routes in original order, preserve
+zero rows and use a matching backward operation. The two full native C2
+archives gave 864 verified games including three repairs and 360,303
+rows. Selectors retained 28.83% and 30.28% of route slots. They used
+49.9 and 54.4 MB with 0.493 and 0.547 s of host work per update before
+transfer. All 12 small CPU comparisons agreed on two epochs of metrics,
+model, fresh or restored AdamW state and FP32 probe. Example warm
+times fell 9.421 → 8.856 and 9.158 → 8.572 seconds. Small runs varied.
+
+Six real layouts also agreed over 34,124,544 random payload elements
+per precision (FP32 and BF16) including the E254 CPU layout. That
+earlier approach passed CPU checks and failed on CUDA. Require exact
+CUDA values and gradients first. Demand more than 1.4–1.5 ms saved
+per minibatch to pay for staging alone before a full leased trial.
+
+### E322 · Front-load learning after conversion to compact observations
+
+The faster constant rate gained 13, 15, 14, 10 and 7 Runner wins on
+Medium and Guarded at the compact-6 midpoint across E116, E230 and
+E264 (726 vs 667 of 1,440, +4.10 points). On the two longer runs
+the arms tied at 288/576 after 13,824 games. E316's compact-9
+Runner went 288 → 258 → 273 from full parent through conversion to
+trained control against Medium and Guarded, but 172 → 162 → 193
+against Past. Test whether a faster start followed by the ordinary
+rate helps recover independent transfer. This pair cannot distinguish
+the switch from a constant higher rate at the endpoint.
+
+Use `python -B bench/neural/boost_plan.py --check` to validate the
+618-file package derived from E286. Both arms start from the same
+teacher-free 245,760-game Scratch parent and use E320, E308, the same
+613 registrations, two PPO epochs and deterministic algorithms.
+Disable allocation fill only inside each epoch and restore it before
+the next rollout. Use seeds 389 and 397 with reversed arm order and
+matched deals within each pair. Run 32 × 432 games per arm per seed,
+55,296 in total.
+
+| Arm | Updates 1–16 | Updates 17–32 |
+| --- | ---: | ---: |
+| Control | 0.000003 | 0.000003 |
+| Boost | 0.000010 | 0.000003 |
+
+Use the global round after a restart. Apply the rate after lazy AdamW
+restore and reset the nominal rate on epoch exit. Read each round's
+`timing.effective_lr`, since the arm header records the base rate.
+Two CPU pilots on the old and new simulator and referee pairs swapped
+arm order on seed 389 and used two updates of two games. Actions,
+credit, PPO and checkpoint tensor storage agreed across pilots
+(582/794 decisions control, 582/538 boost). The interrupted schedule
+fixture also recovered the same checkpoints, metrics and choices on
+both sides of the switch. These checks do not pass the 432-game
+evidence gate.
+
+Commit both endpoints before scoring their pinned midpoints. Compare
+the full and directly converted models and both arms after 16 and 32
+rounds, on 144 matched development openings per seat per rival per
+seed with cached independent controls. Use `rate_progress.py` for
+accepted updates and `bounded_replicates.py ATTEMPT --controller
+ATTEMPT/campaign.log --json` for the final paired curve. Prioritize
+Medium and Guarded by seat, check for regressions on both sides,
+and report Past and Hard separately. Include the cost of conversion
+and wall time. Keep confirmation sealed.
+
+### E323 · Segmented catalogue gradients save less time across the whole process
+
+Use the E319 report command on both completed E289 archives. Each
+arm again matched the E269/E288 trajectory through four updates,
+1,728 accepted games and 612,965 voluntary decisions with no repairs
+or disputes. Both arms already skip allocation fill during PPO.
+Add the segmented catalogue gradient in the treatment only.
+
+| 4090 | First arm | Process games/h | PPO seconds | Staging seconds | Warm games/h |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0 | Control | 40,161 → 40,349 | 57.50 → 52.76 | 4.99 → 6.24 | 42,940 → 43,086 |
+| 1 | Combined | 39,822 → 41,074 | 56.79 → 52.13 | 5.07 → 6.78 | 42,760 → 43,729 |
+
+PPO ran 1.09× as fast on both devices. Including staging, that
+became 1.059× and 1.050× across updates and 1.037× and 1.018× warm.
+Pooling process time gives 39,991 → 40,708 games/h per GPU (+1.79%).
+Mean device activity was 42.6% and 42.8%. Keep the simpler PPO path
+for E322. E319 and E323 used separate runs. Their gains cannot be
+added. Neither reaches 100,000 accepted games/h per GPU.
+
+Both E289 jobs began 7–13 seconds before the last E310 backup
+receipts. Both E298 memory jobs began 5–7 seconds before the last
+E289 receipt. The queue moved on while publication finished.
+These were small benchmark archives.
