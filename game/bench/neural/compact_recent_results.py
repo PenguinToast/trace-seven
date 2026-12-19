@@ -22,14 +22,14 @@ PROTOCOL = replace(plan.HORIZON, root=plan.TARGET.name, key='recent', exe=plan.E
 CHECKPOINTS = (8, 16, 32)
 
 
-def training(files, hashes, queue, study, order, specs, seed):
+def training(files, hashes, queue, study, order, specs, seed, protocol=PROTOCOL, checkpoints=CHECKPOINTS):
     require(tuple(study['performance']) == order and type(study['resumed']) is bool,
             'Changed training order or missing restart status')
     runs, opening, clocks = {}, {}, {}
     seen = {hashes['scratch.pt'], queue['parent'], queue['past']}
     for arm in order:
         perf = study['performance'][arm]
-        stats, first = bounded.training(files, hashes, queue, arm, perf, specs, seed, protocol=PROTOCOL)
+        stats, first = bounded.training(files, hashes, queue, arm, perf, specs, seed, protocol=protocol)
         runs[arm], opening[arm] = stats, first
         keys = [f'{arm}/{i:04d}' for i in range(len(specs))]
         for ext in ('.pt', '.ready.json'):
@@ -43,48 +43,55 @@ def training(files, hashes, queue, study, order, specs, seed):
             sha = hashes[key+'.pt']
             require(sha not in seen, key+' repeated weights')
             seen.add(sha)
-            if n in CHECKPOINTS:
+            if n in checkpoints:
                 clocks[arm][n] = row['wall_s']
-        require(clocks[arm][PROTOCOL.rounds] == stats['wall_s'] and
+        require(clocks[arm][protocol.rounds] == stats['wall_s'] and
                 (study['resumed'] or stats['segments'] == 1), arm+' inconsistent wall time')
-    # Only the GRU state is shared. The augmented recurrent history must hash separately.
-    require(opening['recent'] == opening['control'], 'Changed shared behavior, actions or audit')
+    require(opening[protocol.treatment] == opening['control'], 'Changed shared behavior, actions or audit')
     return runs, clocks, {k: opening['control'][k] for k in ('rollout', 'actions', 'behavior', 'decisions')}
 
 
-def compare(panels, n, recorded, clocks, resumed):
+def compare(panels, n, recorded, clocks, resumed, protocol=PROTOCOL):
     direct = panels['direct']
-    arms = {a: panels[f'{a}-{n}'] for a in PROTOCOL.arms}
+    name = protocol.treatment
+    arms = {a: panels[f'{a}-{n}'] for a in protocol.arms}
     expected = {a: list(heads.compare(direct, p)) for a, p in arms.items()}
-    expected['paired'] = list(heads.compare(arms['control'], arms['recent']))
+    expected['paired'] = list(heads.compare(arms['control'], arms[name]))
     require(expected == recorded, 'Inconsistent paired games or reported change')
     gains = {a: list(heads.compare(direct, p, field=True)) for a, p in arms.items()}
-    for i, diff in enumerate(heads.compare(arms['control'], arms['recent'], field=True)):
+    for i, diff in enumerate(heads.compare(arms['control'], arms[name], field=True)):
         hourly = None if resumed else {a: 360000 * rows[i]['delta'] / clocks[a][n] for a, rows in gains.items()}
         yield dict(rounds=n, starts=n*432, seat=diff['seat'], opponent=diff['opponent'], games=diff['games'],
-                   initial=gains['control'][i]['before'], control=diff['before'], recent=diff['after'],
+                   initial=gains['control'][i]['before'], control=diff['before'], **{name: diff['after']},
                    **points(diff), change_from_initial_pp_per_training_hour=hourly)
 
 
-def trial(attempt, job, sha, slot, pins):
+def trial(attempt, job, sha, slot, pins, *, experiment=plan, protocol=PROTOCOL, checkpoints=CHECKPOINTS,
+          scripts=None, check_arm=None):
     name, cache = job['name'], {}
-    seed, order = plan.PAIRS[name]
+    seed, order = experiment.PAIRS[name]
     files, hashes = heads.read_archive(attempt/(name+'.tar.gz'), job, sha, cache_hashes=cache, extended=True)
     queue, exp, study = (json.loads(files[k+'.json']) for k in ('queue', 'experiment', 'study'))
-    specs = inputs(name, slot, job['args'], queue, exp, files, hashes, pins, seed, order, PROTOCOL, plan.WORKLOADS)
+    code = {} if scripts is None else dict(worker=scripts['native.py'], trial=scripts['native_trial.py'])
+    specs = inputs(name, slot, job['args'], queue, exp, files, hashes, pins, seed, order,
+                   protocol, experiment.WORKLOADS, **code)
     registrations = json.dumps([r['pairs'] for r in specs], separators=(',', ':')).encode()
-    require(digest(registrations) == plan.REGISTRATIONS and len(cache) == len(FINAL)
-            and set(study['changes']) == set(map(str, CHECKPOINTS)), 'Changed registrations, cache or panels')
-    runs, clocks, first = training(files, hashes, queue, study, order, specs, seed)
+    require(digest(registrations) == experiment.REGISTRATIONS and len(cache) == len(FINAL)
+            and set(study['changes']) == set(map(str, checkpoints)), 'Changed registrations, cache or panels')
+    runs, clocks, first = training(files, hashes, queue, study, order, specs, seed, protocol, checkpoints)
+    if check_arm:
+        for arm in order:
+            check_arm(arm, study['performance'][arm], runs[arm], files, protocol)
     paths = {'direct': 'scratch.pt'}
-    paths.update({f'{arm}-{n}': f'{arm}/{n-1:04d}.pt' for arm in order for n in CHECKPOINTS})
+    paths.update({f'{arm}-{n}': f'{arm}/{n-1:04d}.pt' for arm in order for n in checkpoints})
     hits = {label: _hits(files, label, first='direct') for label in paths}
-    panels = {label: checked_panel(files, cache, queue, label, queue['args'][0]+'/'+path, hashes[path], PROTOCOL)
+    panels = {label: checked_panel(files, cache, queue, label, queue['args'][0]+'/'+path, hashes[path], protocol)
               for label, path in paths.items()}
     deals = panels['direct'][1]
     require(len(deals) == len({tuple(d.families) for d in deals}) == 144
             and all(len({d.families[i] for d in deals}) == 12 for i in (0, 1)), 'Incomplete family grid')
-    rows = [r for n in CHECKPOINTS for r in compare(panels, n, study['changes'][str(n)], clocks, study['resumed'])]
+    rows = [r for n in checkpoints for r in compare(
+        panels, n, study['changes'][str(n)], clocks, study['resumed'], protocol)]
     return dict(name=name, seed=seed, order=order, archive=sha, resumed=study['resumed'], training=runs,
                 opening=first, seconds=clocks, rows=rows, controls=panels['direct'][0]['controls'], hits=hits,
                 capped={k: sum(len(d.capped) for d in games) for k, (_, games) in panels.items()},

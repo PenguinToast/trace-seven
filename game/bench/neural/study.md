@@ -14867,3 +14867,43 @@ omit fixed weights from optimizer groups. Verify a complete restore,
 an unchanged frozen subset and movement of trainable parameters. This
 changes gradients and their joint clipping norm. Compare playing
 strength as well as speed before considering adoption.
+
+Use `encoder_plan.py` from game/ with Bun 1.4.4 and the E413 source
+package. Build with `python -B bench/neural/encoder_plan.py` and
+verify with `--check`. The only worker argument difference within a
+pair is the freeze. Start from the same 245,760-game teacher-free
+Scratch parent, fresh optimizer, compact 9 and two PPO passes.
+Use seeds 577 and 587 with opposite arm order. Each arm has 16
+updates of 432 games, all 613 prints per update. Require identical
+opening behavior and audit before the first update. Measure the
+original model and both arms after 8 and 16 updates on 144 development
+openings per seed. Pair within seed, seat and opponent. Report Hard
+separately, Medium plus Guarded for transfer, and Past separately.
+Compare gains per training hour as well as at fixed game count.
+
+The CPU rehearsals used E411, two games per update, two updates per
+arm, both orders and five panels per order. The E414 Linux build
+reproduced all 16 games, 10,506 steps and 6,031 policy rows. All 12
+encoder tensors changed in the controls and stayed fixed in the
+treatments. The optimizer advanced in every arm and restart reproduced
+the next checkpoint byte for byte. After the real jobs finish, use
+`python -B bench/neural/encoder_results.py ATTEMPT` to check the
+worker evidence against the actual padded minibatch counts and
+compare paired results. Suppress timing ratios on resumed pairs.
+
+### E417 · Use the repaired simulator in the E413 comparison
+
+Run E417 once in place of E413. Preserve the original package and
+its verifier. From game/ build with
+`python -B bench/neural/history_release.py` and recheck with
+`--check`. A direct comparison of the two plans found 630 identical
+inputs plus the replaced simulator. Only its path changes in worker
+arguments. The seeds, deal schedules, registrations, order, TS
+referee, controls and training code are identical. The E413 reader
+selects the E417 pins from the attempt directory and validates the
+launch and simulator digests. Do not pool these as independent runs.
+
+On the retained dual worker the order is E398, E406, E417, E416.
+The last two use a shared upload queue. Each comparison still needs
+both terminal archives and its own control receipts before scoring.
+Neither study uses confirmation deals.

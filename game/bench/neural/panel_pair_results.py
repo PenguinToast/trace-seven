@@ -169,10 +169,10 @@ def _load(path, slot, r):
 
 
 def inputs(name, slot, args, queue, exp, files, hashes, pins, seed, order, protocol, workloads,
-           *, worker=SCRIPTS['native.py']):
+           *, worker=SCRIPTS['native.py'], trial=SCRIPTS['native_trial.py']):
     require(name == list(protocol.seeds)[slot] and queue['args'] == args[1:] and '4090' in queue['device']
             and queue['worker'] == worker == pins[args[0].replace('native_trial.py','native.py')]
-            and queue['trial'] == SCRIPTS['native_trial.py'] == pins[args[0]]
+            and queue['trial'] == trial == pins[args[0]]
             and queue['parent'] == pins[args[args.index('--scratch')+1]]
             and queue['past'] == pins[args[args.index('--past')+1]]
             and queue['simulator'] == pins[protocol.exe], 'Wrong queue, trainer, device or references')

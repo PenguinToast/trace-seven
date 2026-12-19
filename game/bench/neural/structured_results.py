@@ -1,4 +1,4 @@
-"""E413. Compare compact 10 to compact 9 before and after Scratch training.
+"""E413 and E417. Compare compact 10 to compact 9 before and after Scratch training.
 
 Read only local operator receipts and archive contents, never model objects.
 From game/ run python -B bench/neural/structured_results.py ATTEMPT.
@@ -27,7 +27,10 @@ def protocol(plan):
 
 
 def report(attempt):
-    import structured_plan as plan
+    if attempt.parent.name == 'cloud-history-e417':
+        import history_release as plan
+    else:
+        import structured_plan as plan
     study = protocol(plan)
     jobs, pins = heads.plan(attempt.parent, study=study)
     require([j['name'] for j in jobs] == list(study.seeds)

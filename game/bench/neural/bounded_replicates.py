@@ -167,7 +167,7 @@ def worker(queue, hashes, arm, seed, *, protocol=None, workload=None):
                     batch=1024, seed=seed, epochs=2, resident=True, device='cuda', persistent_audit=True,
                     overlap_credit=True, catalogue_padding=True, defer_hashes=True, packed_rollout=True,
                     current_links=True, bf16=True, cuda_graphs=True, compact_graphs=True)
-    if protocol.key in ('boost', 'sample', 'horizon'):
+    if protocol.key in ('boost', 'sample', 'horizon', 'encoder'):
         settings['ppo_no_prefill'] = True
     settings.update(protocol.arms[arm])
     if protocol.key == 'paired':
@@ -284,7 +284,7 @@ def paired_digest(update, arm, epochs):
 
 
 def check_boost_timer(timer, arm, i, protocol):
-    if protocol.key not in ('boost', 'sample', 'horizon'):
+    if protocol.key not in ('boost', 'sample', 'horizon', 'encoder'):
         return
     fast = i < protocol.arms[arm].get('conversion_rounds', 0)
     require(timer.get('effective_lr') == (1e-5 if fast else 3e-6)
@@ -315,6 +315,10 @@ def horizon_digest(update, options, epochs):
 
 
 def raw_behavior(protocol, update, arm, epochs):
+    if protocol.key == 'encoder':
+        require(arm in protocol.arms and not {'runner_critic', 'decision_critic', 'uncertainty_gae',
+                'paired_actor', 'rotation'} & update.keys(), 'Unexpected encoder credit change')
+        return standard_digest(update, 'control')
     if protocol.key == 'recent':
         require(arm in protocol.arms and not {'runner_critic', 'decision_critic', 'uncertainty_gae',
                 'paired_actor', 'robust_actor'} & update.keys(), 'Unexpected treatment in memory study')
@@ -341,7 +345,7 @@ def raw_behavior(protocol, update, arm, epochs):
 def first_round(proof, update, raw, recovery, schedule, protocol):
     opening = dict(proof, behavior=raw, decisions=update['decisions'], recovery=recovery)
     opening.pop('epochs')
-    if protocol.key in ('focus', 'paired', 'boost', 'sample', 'horizon', 'recent'):
+    if protocol.key in ('focus', 'paired', 'boost', 'sample', 'horizon', 'recent', 'encoder'):
         opening['schedule'] = schedule
     if protocol.key == 'paired':
         opening['population'] = {seat: {k: update['paired_actor'][seat][k] for k in ('rows', 'decisions', 'prior')}

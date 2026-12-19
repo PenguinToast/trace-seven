@@ -4,6 +4,7 @@ From game/ with Bun 1.4.4 in PATH, run python -B bench/neural/structured_plan.py
 to assemble locally, or --check to revalidate without changing either plan.
 """
 import argparse
+from dataclasses import dataclass
 import io
 import json
 import os
@@ -43,7 +44,20 @@ PLAN = 'bb25bcfe009f02181ce0f0c1675bc24b161958b64266c49a0cf80630f0ca67d6'
 LAUNCH = '891c9a8f278ba72cf24758ce6de8d03beb5878828858797c2806b368bb844057'
 
 
-def jobs(source):
+@dataclass(frozen=True)
+class Release:
+    target: Path
+    binary: Path
+    exe: str
+    simulator: str
+    manifest: str
+    launch: str
+
+
+ORIGINAL = Release(TARGET, BINARY, EXE, SIM, PLAN, LAUNCH)
+
+
+def jobs(source, release=ORIGINAL):
     result = []
     for spec, (name, seed), order in zip(source, SEEDS.items(), ORDERS, strict=True):
         root = '.neural/' + name
@@ -51,7 +65,7 @@ def jobs(source):
         require(args[2] == '--horizon-order' and args[4] == '--current-links'
                 and args[args.index('--iterations')+1] == str(ROUNDS), 'Unexpected E367 arguments')
         args[1:5] = [root, '--run-order', order]
-        for flag, value in (('exe', EXE), ('seed', name), ('deals', 'runs-402-dev-' + name[-1]),
+        for flag, value in (('exe', release.exe), ('seed', name), ('deals', 'runs-402-dev-' + name[-1]),
                             ('training-seed', str(seed)), ('control-cache', root+'-controls')):
             args[args.index('--'+flag)+1] = value
         result.append(dict(name=name, args=args, outputs=[root, root+'-controls']))
@@ -94,9 +108,9 @@ def schedules(tree):
                     'Missing print or changed round')
 
 
-def verify(root, base, expected, tree):
+def verify(root, base, expected, tree, release=ORIGINAL):
     plan, groups, actual = read_plan(root)
-    queue = jobs(base['jobs'])
+    queue = jobs(base['jobs'], release)
     require(plan == dict(base, inputs=plan['inputs'], jobs=queue)
             and groups == [[j['name']] for j in queue] and actual == expected
             and (root/'jobs.json').read_bytes() == windows_json(plan)
@@ -111,13 +125,15 @@ def verify(root, base, expected, tree):
                                               'queue_structured.py', 'lanes.json', 'gpu_load.py'],
             'Changed recovery harness')
     key = fingerprint([plan, groups, actual])
-    result = dict(plan=key, launch=launch, inputs=plan['inputs'], files=len(actual), reference=reference, simulator=SIM)
-    require((key, launch, reference) == (PLAN, LAUNCH, REFERENCE), 'Unexpected pins '+str(result))
+    result = dict(plan=key, launch=launch, inputs=plan['inputs'], files=len(actual), reference=reference,
+                  simulator=release.simulator)
+    require((key, launch, reference) == (release.manifest, release.launch, REFERENCE), 'Unexpected pins '+str(result))
     return result
 
 
-def build(check=False):
-    require(Path.cwd() == HERE.parents[1] and all(p.resolve() == p.absolute() for p in (SOURCE, TARGET, BINARY)),
+def build(check=False, *, release=ORIGINAL):
+    target = release.target
+    require(Path.cwd() == HERE.parents[1] and all(p.resolve() == p.absolute() for p in (SOURCE, target, release.binary)),
             'Expected local plans from game/')
     base, groups, files = read_plan(SOURCE)
     require(fingerprint([base, groups, files]) == HORIZON.manifest and dual_queue.plan(SOURCE)[1] == HORIZON.launch
@@ -125,33 +141,34 @@ def build(check=False):
             == {'bun': files['bun'], HORIZON.exe: files[HORIZON.exe], SCRATCH: ORIGINS[SCRATCH], **EVAL},
             'Changed E367 source or parents')
     scripts = sources(files)
-    expected = {k: digest(v) for k, v in scripts.items()} | ORIGINS | EVAL | {'bun': files['bun'], EXE: SIM}
-    if not check and os.path.lexists(TARGET):
-        raise FileExistsError(TARGET)
-    with tempfile.TemporaryDirectory(dir=TARGET.parent.resolve()) as tmp:
+    expected = {k: digest(v) for k, v in scripts.items()} | ORIGINS | EVAL | {
+        'bun': files['bun'], release.exe: release.simulator}
+    if not check and os.path.lexists(target):
+        raise FileExistsError(target)
+    with tempfile.TemporaryDirectory(dir=target.parent.resolve()) as tmp:
         if check:
-            return verify(TARGET, base, expected, Path(tmp))
-        root = Path(tmp)/TARGET.name
+            return verify(target, base, expected, Path(tmp), release)
+        root = Path(tmp)/target.name
         overlay = root/'overlay'
         members(SOURCE, base, files, overlay=overlay, replace={HORIZON.exe, *scripts})
         # transfer_runs verifies *both* neutral evaluation copies from the
         # originals. Only the teacher-free Scratch parameters enter training.
         require(Path(PAST).resolve(strict=True) == Path(PAST).absolute(), 'Expected local Past checkpoint')
         scripts[PAST] = Path(PAST).read_bytes()
-        scripts[EXE] = BINARY.read_bytes()
+        scripts[release.exe] = release.binary.read_bytes()
         for name, data in scripts.items():
             require(digest(data) == expected[name], 'Changed ' + name)
             file = overlay/name
             file.parent.mkdir(parents=True, exist_ok=True)
             with file.open('xb') as out:
                 out.write(data)
-        queue = jobs(base['jobs'])
+        queue = jobs(base['jobs'], release)
         cloud_queue.build(root, [dict(j, inputs=[j['args'][0]]) for j in queue], expected, overlay/'bun')
         (root/'lanes.json').write_bytes(windows_json([[j['name']] for j in queue]))
         (root/'jobs.json').write_bytes(windows_json(read_plan(root)[0]))
         overlay.rename(Path(tmp)/'assembled')
-        result = verify(root, base, expected, Path(tmp)/'check')
-        root.rename(TARGET)
+        result = verify(root, base, expected, Path(tmp)/'check', release)
+        root.rename(target)
         return result
 
 
