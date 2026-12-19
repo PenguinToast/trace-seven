@@ -300,10 +300,7 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
 }
 
 fn shuffle(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
-    if let Some(samples) = &mut g.samples {
-        samples.extend((2..=g.deal.corp.deck.len()).rev());
-    }
-    g.deal.shuffle(true);
+    crate::run::shuffle_rd(g);
     if offer.held.is_none() {
         return resume(g, offer);
     }
@@ -332,6 +329,9 @@ pub(super) fn apply(g: &mut Game, mut offer: Offer, a: Action) -> Result<(), &'s
             return Err("Invalid Ob target");
         }
         offer.held = Some(g.deal.corp.deck.remove(i));
+        if let Some(r) = &mut g.run {
+            r.leave_rd(i);
+        }
     } else if a.mode != Some("decline") {
         return Err("Missing Ob target");
     }

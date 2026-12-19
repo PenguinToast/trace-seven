@@ -93,6 +93,14 @@ pub(crate) fn from_rd(
         return Err("Missing card to trash from R&D");
     }
     let id = g.deal.corp.deck.remove(slot);
+    if let Some(r) = &mut g.run {
+        use crate::run::AccessLocation;
+        r.move_access(
+            AccessLocation::Rd(slot),
+            AccessLocation::Archives(g.discard[0].len()),
+        );
+        r.leave_rd(slot);
+    }
     g.archive(id, faceup);
     Listeners::default().removed(g, id, Window::new("trash", Phase::Trigger, finish))
 }

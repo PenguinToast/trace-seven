@@ -468,16 +468,7 @@ pub(crate) fn recycle(g: &mut Game, a: Action) -> Result {
         _ => return Err("Invalid recycle target"),
     };
     g.deal.corp.deck.insert(0, id);
-    if let Some(samples) = &mut g.samples {
-        samples.extend((2..=g.deal.corp.deck.len()).rev());
-    }
-    let tracked = g.run.as_mut().and_then(|r| match &mut r.moved_access {
-        Some(AccessLocation::Rd(i)) => Some(i),
-        _ => None,
-    });
-    g.deal
-        .chance
-        .shuffle_tracking(&mut g.deal.corp.deck, tracked);
+    crate::run::shuffle_rd(g);
     Ok(())
 }
 

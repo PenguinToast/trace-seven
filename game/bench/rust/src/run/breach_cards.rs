@@ -587,6 +587,65 @@ mod tests {
     }
 
     #[test]
+    fn ganked_encounter_draw_or_shuffle_tracks_the_interrupted_card_and_the_next_access() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        for (i, name) in ["sleipnir", "mycoweb"].iter().enumerate() {
+            let mut ice = unrezzed_ice(name);
+            ice.instance += i as u32;
+            ice.rezzed = true;
+            g.servers.sites[i].ice.push(ice);
+        }
+        g.deal.corp.hand.clear();
+        begin(&mut g, &["hedge_fund", "ganked", "palisade"]);
+        pick(&mut g, |a| a.access == Some("leave"));
+        pick(&mut g, |a| a.site == Some(("rd", true, 0)));
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.id == id("sleipnir").ok());
+        let mut draw = g.clone();
+        pick(&mut draw, |a| a.contribution == Some(0));
+        pick(&mut draw, |a| a.answer == Some(true));
+        assert_eq!(draw.deal.corp.hand, [id("hedge_fund").unwrap()]);
+        let r = draw.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total, r.slot), (3, 3, Some(0)));
+        assert_eq!(r.focused(&draw), id("palisade").ok());
+
+        pick(&mut g, |a| a.contribution == Some(1));
+        let ganked = id("ganked").unwrap();
+        let palisade = id("palisade").unwrap();
+        for (offset, slot) in [(0, 1), (2, 0), (5, 2)] {
+            let mut branch = g.clone();
+            branch.deal.chance = crate::deal::Chance::new("rig-rulings");
+            for _ in 0..offset {
+                branch.deal.chance.random(2);
+            }
+            branch.samples = Some(vec![]);
+            pick(&mut branch, |a| a.archives == Some(0));
+            let r = branch.run.as_ref().unwrap();
+            assert_eq!((r.index, r.total, r.slot), (2, 3, Some(slot)));
+            assert_eq!(r.focused(&branch), Some(ganked));
+            assert_eq!(branch.samples.as_deref(), Some(&[3, 2][..]));
+            for action in ["leave", "trash"] {
+                let mut resumed = branch.clone();
+                pick(&mut resumed, |a| a.access == Some(action));
+                let expected = match (slot, action) {
+                    (0, "leave") => {
+                        // The shuffled copy can be visited again under its new UID.
+                        pick(&mut resumed, |a| a.mode == Some("decline"));
+                        ganked
+                    }
+                    (2, _) => id("hedge_fund").unwrap(),
+                    _ => palisade,
+                };
+                let r = resumed.run.as_ref().unwrap();
+                assert_eq!((r.index, r.total, r.slot), (3, 3, Some(0)));
+                assert_eq!(r.focused(&resumed), Some(expected));
+            }
+        }
+    }
+
+    #[test]
     fn ganked_offers_only_local_rezzed_ice_and_resumes_the_next_rd_access() {
         let mut corp = test_game(Side::Corp, &["virtual_service_agent"], 3, 8);
         let play = menu(&corp)
@@ -1682,6 +1741,27 @@ mod tests {
         let run = g.run.as_ref().unwrap();
         assert_eq!((run.index, run.total), (2, 2));
         assert_eq!(run.visible_access(&g), id("palisade").ok());
+    }
+
+    #[test]
+    fn wave_search_after_prior_access_restarts_at_the_shuffled_top_of_rd() {
+        let mut g = rd(&["hedge_fund", "send_a_message", "palisade"]);
+        let ice = id("palisade").unwrap();
+        g.servers.sites[1].ice.push(unrezzed_ice("wave"));
+        pick(&mut g, |a| a.access == Some("leave"));
+        pick(&mut g, |a| a.access == Some("steal"));
+        choose(&mut g, 0);
+        let mut declined = g.clone();
+        pick(&mut declined, |a| a.answer == Some(false));
+        assert_eq!(declined.run.as_ref().unwrap().focused(&declined), Some(ice));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.id == Some(ice));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total), (3, 3));
+        assert_eq!(r.focused(&g), id("hedge_fund").ok());
+        assert_eq!(g.deal.corp.hand.last(), Some(&ice));
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert!(g.run.is_none());
     }
 
     #[test]

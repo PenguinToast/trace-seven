@@ -1321,6 +1321,9 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
     match pending.origin {
         Origin::Rd(slot) => {
             g.deal.corp.deck.remove(slot);
+            if let Some(run) = &mut g.run {
+                run.leave_rd(slot);
+            }
             g.phase = Phase::Response;
             // Shared placement queues the printed reveal with the other
             // listeners after all replacement and funding choices are done.

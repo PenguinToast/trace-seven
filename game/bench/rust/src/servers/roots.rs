@@ -384,15 +384,12 @@ pub(crate) fn reaction_income(g: &mut Game, n: i16) -> Result<(), &'static str> 
 }
 
 fn draw(g: &mut Game, n: usize) {
-    if g.deal.draw(true, n).is_err() {
-        if let Some(run) = &mut g.run
-            && g.phase.window().is_some()
-        {
-            run.lost_in_window = Some(g.phase.name());
-        }
-        g.winner = Some(Side::Runner);
-        g.phase = Phase::Finished;
-        g.reason = Some("exhaustion");
+    let phase = g.phase;
+    if !crate::effects::draw_corp(g, n)
+        && let Some(run) = &mut g.run
+        && phase.window().is_some()
+    {
+        run.lost_in_window = Some(phase.name());
     }
 }
 
@@ -1937,6 +1934,10 @@ fn shuffle(g: &mut Game, p: Prompt, second: Option<usize>) -> Result<(), &'stati
     }
     let mut agendas = 0;
     for i in selected(p.first, second) {
+        if let Some(r) = &mut g.run {
+            use crate::run::AccessLocation;
+            r.move_access(AccessLocation::Archives(i), AccessLocation::Rd(0));
+        }
         let id = g.discard[0].remove(i);
         g.reactions
             .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
@@ -1945,10 +1946,7 @@ fn shuffle(g: &mut Game, p: Prompt, second: Option<usize>) -> Result<(), &'stati
         }
         g.deal.corp.deck.insert(0, id);
     }
-    if let Some(samples) = &mut g.samples {
-        samples.extend((2..=g.deal.corp.deck.len()).rev());
-    }
-    g.deal.shuffle(true);
+    crate::run::shuffle_rd(g);
     if moon && agendas > 0 && (installed(g).next().is_some() || !g.rig.pieces.is_empty()) {
         Prompt {
             step: Step::Advance(agendas),
@@ -2288,17 +2286,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if a.first_option == Some(true) {
                 g.credits[0] += 2;
             } else {
-                let hand = g.deal.corp.hand.len();
                 draw(g, 1);
-                // A Grid can draw during any installation. Rebase the
-                // remaining central accesses, regardless of the caller.
-                if g.winner.is_none()
-                    && !g.effect.aside_access
-                    && let Some(run) = &mut g.run
-                    && run.in_breach()
-                {
-                    run.central_draw(hand..g.deal.corp.hand.len(), g.deal.corp.deck.len());
-                }
             }
             if g.winner.is_none() {
                 match after {

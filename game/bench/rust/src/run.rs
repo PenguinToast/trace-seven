@@ -156,9 +156,9 @@ pub struct Run {
     removed_daniela: Option<&'static str>,
     pub(crate) roots: Vec<usize>,
     pub(crate) central: usize,
-    // Unused HQ accesses beyond the current number of unvisited cards.
-    // A recovery or draw during this breach may make them available.
-    deferred_hq: usize,
+    // Opportunities beyond the current unvisited pool. A card entering
+    // HQ or a shuffle of R&D can make them available during this breach.
+    deferred_central: usize,
     pub(crate) broke: bool,
     hidden: Vec<usize>,
     // Visibility follows physical copies independently of the remaining
@@ -360,8 +360,7 @@ impl Run {
         self.accessed_hq.retain_mut(|(i, _)| rebase(i));
         if !self.hidden.is_empty() {
             self.hidden.retain_mut(rebase);
-            self.deferred_hq += self.central.saturating_sub(self.hidden.len());
-            self.central = self.central.min(self.hidden.len());
+            self.recount_hidden();
         }
         if !self.root
             && let Some(i) = &mut self.slot
@@ -381,6 +380,51 @@ impl Run {
     /// a partial candidate list or cap the pending central allowance.
     fn accessing_pile(&self, server: &str) -> bool {
         self.index > 0 && !self.ended && self.other_root.is_none() && self.access_server() == server
+    }
+
+    fn recount_hidden(&mut self) {
+        let remaining = self.central + self.deferred_central;
+        self.central = remaining.min(self.hidden.len());
+        self.deferred_central = remaining - self.central;
+    }
+
+    /// Slots are physical copies. A move out of R&D removes a slot while a
+    /// move into R&D (even from the same pile) gives the moved card a fresh
+    /// UID. Unmoved cards retain their visited status, regardless of print.
+    fn rebase_rd(&mut self, remap: impl Fn(usize) -> Option<usize>, fresh: std::ops::Range<usize>) {
+        if let Some(AccessLocation::Rd(i)) = self.moved_access {
+            self.moved_access = remap(i).map(AccessLocation::Rd);
+        }
+        if !self.accessing_pile("rd") || self.central + self.deferred_central == 0 {
+            return;
+        }
+        self.hidden.retain_mut(|i| {
+            let Some(pos) = remap(*i) else {
+                return false;
+            };
+            *i = pos;
+            !fresh.contains(i)
+        });
+        if !fresh.is_empty() {
+            self.hidden.extend(fresh);
+            self.hidden.sort_unstable();
+        }
+        self.recount_hidden();
+    }
+
+    pub(crate) fn leave_rd(&mut self, slot: usize) {
+        self.rebase_rd(|i| (i != slot).then_some(i - usize::from(i > slot)), 0..0);
+    }
+
+    pub(crate) fn reorder_rd(&mut self, order: &[usize]) {
+        self.rebase_rd(
+            |i| Some(order.iter().position(|&old| old == i).unwrap_or(i)),
+            0..order.len(),
+        );
+    }
+
+    pub(crate) fn bottom_rd(&mut self, len: usize) {
+        self.rebase_rd(|i| Some(i.checked_sub(1).unwrap_or(len - 1)), len - 1..len);
     }
 
     pub(crate) fn add_archives(&mut self, slots: std::ops::Range<usize>) {
@@ -408,29 +452,18 @@ impl Run {
     /// An interrupted access keeps its original piece even when a card moves
     /// between piles. Match the departing slot *before* rebasing that pile.
     pub(crate) fn move_access(&mut self, from: AccessLocation, to: AccessLocation) {
+        if let AccessLocation::Rd(pos) = to {
+            self.rebase_rd(|i| Some(i + usize::from(i >= pos)), pos..pos + 1);
+        }
         if self.moved_access == Some(from) {
             self.moved_access = Some(to);
-        } else if let Some(AccessLocation::Rd(slot)) = &mut self.moved_access
-            && let AccessLocation::Rd(pos) = to
-            && pos <= *slot
-        {
-            *slot += 1;
         }
     }
 
-    /// Accesses count opportunities, not a snapshot of the original top cards.
-    /// Return true if the draw also moved the card being accessed out of R&D.
-    pub(crate) fn central_draw(&mut self, added: std::ops::Range<usize>, left: usize) -> bool {
-        if !self.accessing_pile("rd") {
-            self.add_hidden_hq(added);
-            return false;
-        }
-        let n = added.len();
-        let first = self.hidden.first().copied().unwrap_or(0).saturating_sub(n);
-        self.hidden.clear();
-        self.hidden.extend(first..(first + self.central).min(left));
-        self.central = self.hidden.len();
-        if !self.root
+    pub(crate) fn leave_top_rd(&mut self, n: usize) -> bool {
+        self.rebase_rd(|i| i.checked_sub(n), 0..0);
+        if self.accessing_pile("rd")
+            && !self.root
             && let Some(i) = self.slot
         {
             self.slot = i.checked_sub(n);
@@ -438,6 +471,19 @@ impl Run {
         }
         false
     }
+
+    /// Return true if the draw also moved the card being accessed out of R&D.
+    pub(crate) fn central_draw(&mut self, added: std::ops::Range<usize>) -> bool {
+        if let Some(AccessLocation::Rd(i)) = self.moved_access
+            && i < added.len()
+        {
+            self.moved_access = Some(AccessLocation::Hq(added.start + i));
+        }
+        let moved = self.leave_top_rd(added.len());
+        self.add_hidden_hq(added);
+        moved
+    }
+
     pub fn focused(&self, g: &Game) -> Option<CardId> {
         if let Some((id, _)) = crate::reactions::access_trash(g) {
             return Some(id);
@@ -922,6 +968,44 @@ pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'st
     breach_cards::on_access(g, id)
 }
 
+/// Match.shuffle gives every R&D card a fresh UID. Prior visits no longer
+/// exclude any slot, but a suspended encounter follows its physical card
+/// through the same swaps. The original access total lasts until next().
+pub(crate) fn shuffle_rd(g: &mut Game) {
+    let deck = &mut g.deal.corp.deck;
+    if let Some(samples) = &mut g.samples {
+        samples.extend((2..=deck.len()).rev());
+    }
+    let tracked = g.run.as_mut().and_then(|r| {
+        if r.accessing_pile("rd") && !g.effect.aside_access {
+            r.hidden.clear();
+            if r.central + r.deferred_central > 0 {
+                r.hidden.extend(0..deck.len());
+                r.recount_hidden();
+            }
+        }
+        match &mut r.moved_access {
+            Some(AccessLocation::Rd(i)) => Some(i),
+            _ => None,
+        }
+    });
+    g.deal.chance.shuffle_tracking(deck, tracked);
+}
+
+/// A search that started shuffles even if no eligible card was taken.
+pub(crate) fn search_rd_to_hq(g: &mut Game, slot: Option<usize>) {
+    if let Some(i) = slot {
+        let hq = g.deal.corp.hand.len();
+        g.deal.corp.hand.push(g.deal.corp.deck.remove(i));
+        if let Some(r) = &mut g.run {
+            r.move_access(AccessLocation::Rd(i), AccessLocation::Hq(hq));
+            r.leave_rd(i);
+            r.add_hidden_hq(hq..hq + 1);
+        }
+    }
+    shuffle_rd(g);
+}
+
 /// Match the access generator's zone check after the encounter. If the same
 /// piece came back, the original decision resumes without replaying its
 /// on-access effects. Installed is one zone even across different servers.
@@ -967,12 +1051,10 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
         finish(g);
         return Ok(());
     }
-    if r.deferred_hq > 0 {
+    if r.deferred_central > 0 {
         // The current access keeps its original total through its reactions.
         // Recount only as the next access is offered.
-        let remaining = r.central + r.deferred_hq;
-        r.central = remaining.min(r.hidden.len());
-        r.deferred_hq = remaining - r.central;
+        r.recount_hidden();
     }
     // Filter the next choice, not the underlying access allowance. Even
     // when only Flagship is currently legal, hosting it can reopen the rest.
@@ -1250,12 +1332,23 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
     }
     let mut flipped = 0;
     r.hidden.clear();
-    r.deferred_hq = 0;
+    r.deferred_central = 0;
     r.accessed_hq.clear();
     r.hosted_from_archives.clear();
     match r.access_server() {
         "hq" => r.hidden.extend(0..g.deal.corp.hand.len()),
-        "rd" => r.hidden.extend(0..g.deal.corp.deck.len().min(n)),
+        // Keep every unvisited slot when later cards can be reached after
+        // an intervening draw, insertion or reorder. A lone access has no
+        // later candidates to track.
+        "rd" if n > 0 => {
+            let len = g.deal.corp.deck.len();
+            let count = if n == 1 && r.roots.is_empty() {
+                len.min(1)
+            } else {
+                len
+            };
+            r.hidden.extend(0..count);
+        }
         "archives" => {
             flipped = g.archives_public.iter().filter(|&&public| !public).count();
             g.archives_public.fill(true);
@@ -1274,8 +1367,8 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
             r.roots.clear();
         }
     }
-    if r.access_server() == "hq" && r.adrian != Some(true) {
-        r.deferred_hq = n - r.central;
+    if matches!(r.access_server(), "hq" | "rd") && r.adrian != Some(true) {
+        r.deferred_central = n - r.central;
     }
     if r.flagship.is_some() {
         r.total = 0;
@@ -1494,10 +1587,9 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
             Ok(g.deal.corp.hand.remove(i))
         }
         "rd" => {
-            for j in &mut r.hidden {
-                *j -= usize::from(*j > i);
-            }
-            Ok(g.deal.corp.deck.remove(i))
+            let id = g.deal.corp.deck.remove(i);
+            r.leave_rd(i);
+            Ok(id)
         }
         _ => {
             g.reactions
@@ -2347,6 +2439,78 @@ mod tests {
     }
 
     #[test]
+    fn theft_search_uses_the_breached_pile_and_recounts_after_the_search() {
+        let witch = id("witch_hunt").unwrap();
+        let trail = id("public_trail").unwrap();
+        for (server, target) in [("rd", "rd"), ("archives", "rd"), ("hq", "rd"), ("hq", "hq")] {
+            let mut g = test_game(Side::Runner, &[], 4, 10);
+            g.identities[0] = id("editorial_division_ad_nihilum").unwrap();
+            g.deal.corp.hand.clear();
+            g.deal.corp.deck = vec![trail];
+            if target == "rd" {
+                g.deal.corp.deck.insert(0, witch);
+            } else {
+                g.deal.corp.hand = vec![witch; 2];
+            }
+            g.run = Some(Run {
+                server,
+                breach_server: (server != target).then_some(target),
+                successful: true,
+                central: 2,
+                ..Default::default()
+            });
+            begin_access(&mut g).unwrap();
+            pick(&mut g, |a| a.access == Some("steal"));
+            pick(&mut g, |a| a.answer == Some(true));
+            assert_eq!(g.run.as_ref().unwrap().total, 2);
+            g.samples = Some(vec![]);
+            pick(&mut g, |a| a.id == Some(trail));
+            assert!(g.deal.corp.deck.is_empty());
+            assert_eq!(g.deal.corp.hand.last(), Some(&trail));
+            if target == "rd" {
+                assert!(g.run.is_none());
+                assert!(g.samples.unwrap().is_empty());
+            } else {
+                let r = g.run.as_ref().unwrap();
+                assert_eq!((r.index, r.total), (2, 2));
+                assert_eq!(g.deal.corp.hand, [witch, trail]);
+                // Both the remaining copy and the new arrival are eligible.
+                assert_eq!(g.samples.unwrap(), [2]);
+            }
+        }
+    }
+
+    #[test]
+    fn shuffle_without_a_search_target_reopens_rd_only_with_an_unused_access() {
+        let hedge = id("hedge_fund").unwrap();
+        for allowance in [2, 3] {
+            let mut g = test_game(Side::Runner, &[], 4, 10);
+            g.identities[0] = id("editorial_division_ad_nihilum").unwrap();
+            g.deal.corp.deck = vec![hedge, id("witch_hunt").unwrap()];
+            g.run = Some(Run {
+                server: "rd",
+                successful: true,
+                central: allowance,
+                ..Default::default()
+            });
+            begin_access(&mut g).unwrap();
+            pick(&mut g, |a| a.access == Some("leave"));
+            pick(&mut g, |a| a.access == Some("steal"));
+            assert_eq!(g.run.as_ref().unwrap().total, 2);
+            let mut declined = g.clone();
+            pick(&mut declined, |a| a.answer == Some(false));
+            assert!(declined.run.is_none());
+            pick(&mut g, |a| a.answer == Some(true));
+            if allowance == 3 {
+                let r = g.run.as_ref().unwrap();
+                assert_eq!((r.index, r.total, r.focused(&g)), (3, 3, Some(hedge)));
+                pick(&mut g, |a| a.access == Some("leave"));
+            }
+            assert!(g.run.is_none());
+        }
+    }
+
+    #[test]
     fn hq_changes_before_the_breach_do_not_spend_accesses() {
         let mut g = test_game(Side::Runner, &[], 4, 10);
         g.identities[1] = id("ryo_phoenix_ono_out_of_the_ashes").unwrap();
@@ -2386,7 +2550,7 @@ mod tests {
         };
         // Only one card remains after a draw. Another instruction adds
         // a card back to R&D before the first access.
-        assert!(!r.central_draw(0..1, 1));
+        assert!(!r.central_draw(0..1));
         g.run = Some(r);
         g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 2];
         begin_access(&mut g).unwrap();
@@ -2637,16 +2801,17 @@ mod tests {
             let ice = id("ping").unwrap();
             g.deal.corp.deck = vec![ice; 5];
             g.deal.corp.deck[slot] = trap;
+            g.credits[0] = 4;
             g.run = Some(Run {
                 server: "rd",
-                index: slot + 1,
-                total: slot + 2,
-                central: 1,
-                hidden: vec![slot + 1],
-                slot: Some(slot),
+                central: slot + 2,
                 ..Default::default()
             });
-            breach_cards::tags(&mut g, 1).unwrap();
+            begin_access(&mut g).unwrap();
+            for _ in 0..slot {
+                pick(&mut g, |a| a.access == Some("leave"));
+            }
+            pick(&mut g, |a| a.answer == Some(true));
             pick(&mut g, |a| a.mode == Some("draw"));
             if slot == 2 {
                 assert_eq!(g.run.as_ref().unwrap().focused(&g), Some(trap));

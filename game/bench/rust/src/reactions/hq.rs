@@ -44,10 +44,21 @@ fn batch(g: &mut Game, slots: &[usize], public: bool, from_rd: usize, finish: Fi
     // Rebase the breach from the actual batch, before trash listeners can
     // move a card. This covers ordinary HQ trash as well as sabotage.
     if let Some(run) = &mut g.run {
+        use crate::run::AccessLocation;
+        if let Some(AccessLocation::Hq(i)) = run.moved_access
+            && let Some(j) = slots.iter().position(|&s| s == i)
+        {
+            run.moved_access = Some(AccessLocation::Archives(first + j));
+        }
+        if let Some(AccessLocation::Rd(i)) = run.moved_access
+            && i < from_rd
+        {
+            run.moved_access = Some(AccessLocation::Archives(first + slots.len() + i));
+        }
         run.leave_hq(slots);
         run.add_archives(first..g.discard[0].len());
-        if from_rd > 0 && run.access_server() == "rd" {
-            run.central_draw(0..from_rd, g.deal.corp.deck.len());
+        if from_rd > 0 {
+            run.leave_top_rd(from_rd);
         }
     }
     let mut window = Window::new("trash", g.phase, finish);

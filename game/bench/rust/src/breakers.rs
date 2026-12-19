@@ -1015,10 +1015,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.rig.pending_break = None;
                 g.side = Side::Runner;
                 g.phase = Phase::EncounterIce;
-                if corp && g.deal.draw(true, 1).is_err() {
-                    g.phase = Phase::Finished;
-                    g.winner = Some(Side::Runner);
-                    g.reason = Some("exhaustion");
+                if corp && !crate::effects::draw_corp(g, 1) {
                     return Ok(());
                 }
                 if runner {

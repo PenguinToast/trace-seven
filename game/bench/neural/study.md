@@ -18339,3 +18339,234 @@ existing sampler, audit hashes or historical rivals. Keep each
 scripted rival pinned to its own source. In particular the historical
 Guarded player reads English choice text, so invariance of the neural
 encoder does not establish invariance of that evaluation opponent.
+
+### E502 · Does registration add anything beyond a learned opening value?
+
+Use `python -B bench/neural/opening_values.py .neural/linux-e496`
+from game/ with Bun on PATH, CPU Torch and one BLAS thread. Verify
+the two E475 generation-six seals, stored workloads, assignments and
+receipts. Use the control on each device and exclude the two lessons
+each round. Freeze each original E428 parent. Run both first seat
+decisions in TS, replaying only the recorded Corp keep or mulligan
+before projecting for Runner. Encode each seat separately with a zero
+initial recurrent state and both registrations. Do not give a model
+the other seat's prediction or hand. Recompute in FP32 on the CPU.
+These predictions are from the parent throughout the study, not the
+changing BF16 policy that generated the trajectories.
+
+For each seat regress the signed result on its own value with a fitted
+intercept. Then add the E492 identity forecast and finally the E500
+card forecast. Fit on the opposite parent’s first 16 training rotations
+and score on the last 24 here. The two jobs repeat the registration
+sequence. These are different openings and training policies, with
+overlapping decks. Both E500 and the calibration use training games
+only. The Brier loss counts 10,320 outcomes per grid. Use 2,500
+paired rotation resamples conditional on the fitted models.
+
+| Test | Seat | Raw | Calibrated | Add identities | Also add cards | Last change and 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| A | Corp | .197868 | .197835 | .197822 | .197695 | −.000127 [−.000321, .000063] |
+| A | Runner | .199297 | .199318 | .199296 | .199111 | −.000185 [−.000429, .000062] |
+| B | Corp | .198670 | .198466 | .198790 | .198843 | +.000053 [−.000144, .000229] |
+| B | Runner | .198704 | .198929 | .199417 | .199613 | +.000196 [−.000037, .000417] |
+
+Adding the card forecast changed the loss by less than .0002 on all
+four comparisons, with opposite signs between parents. This is weak
+evidence for adding the forecast to the existing critic. It still
+predicts difficulty before dealing, which is useful for E504. Leave
+the policy, value targets and rewards unchanged.
+
+### E503 · Combine two board lookups with the projected board features
+
+The two E470 combined arms allocated 641,515,376 board slots across
+16 updates, including padding in both PPO passes. At width 192 an
+FP32 read or write across the mean update is 30.79 GB. Avoiding
+three intermediate writes and reads would remove 184.76 GB of
+nominal traffic per update. This arithmetic does not measure DRAM
+traffic, cache reuse or elapsed time.
+
+`gather_sum.py` injects one optional board branch into the frozen
+E470 model. Keep the original linear layer, dimensions, sentinel IDs
+and LayerNorm. Read the catalogue and zone rows, add them in FP32,
+then add the projected piece fields in FP32 and store once. The CUDA
+path validates the indices and masks unsafe loads. Preserve the
+catalogue bag reduction, padded zone gradient and projection dtype
+in backward. Keep moves, the dense fallback and actor unchanged.
+Use only within an ordered PPO pass.
+
+Run `python -B bench/neural/gather_sum.py` for the CPU checks. Both
+FP32 and BF16 matched bitwise over six cases with 17,520 slots and
+their derivatives. Test both link routes with the pinned model. The
+four precision and routing combinations each matched 104 outputs
+and gradients. Compile each Triton 3.5.1 variant for SM89, one warp,
+using the signatures in `_launcher`. The two offline compilations
+produced 10,088 and 9,576 byte binaries (BF16 and FP32), with seven
+pointer parameters, a count and two hidden pointer parameters.
+Neither used scratch or shared memory. Verify on actual hardware
+before interpreting E505 timings.
+
+### E504 · Preserve every identity pairing when matching by registered cards
+
+Run `python -B bench/neural/registration_pairing.py` from game/ with
+one BLAS thread. Fit E500 using 13,760 early E449 A games. Add each
+list’s within-identity card effect to its signed own-seat identity
+rating in millionths. Freeze the 1,518-entry table with SHA-256
+`270cc4e100524e07e25a1cf64c52b0f365fdb8b1cad1bef7fe6887488d993f8f`.
+
+Rehearse both E449 B schedules without their results. Use the E492
+slots and format restrictions. Keep the opening, two lessons, fixed
+random half and each rotation's registrations. For any original
+format and pair of identities missing from the fixed slots, also
+pin the first occurrence. This fixes 116 and 102 extra positions
+respectively. Apply the same restriction to both new arms.
+
+| Seed | Schedule | Missing identity pairings | Mean distance from 50% in pp | Favorite above 80% | Within 40–60% |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Both | Original | 0 | 16.49 | 2,370 | 5,882 |
+| 641 | E492 | 81 | 14.96 | 1,805 | 6,563 |
+| 641 | Protected identity | 0 | 14.99 | 1,808 | 6,521 |
+| 641 | Protected lists | 0 | 14.06 | 1,362 | 7,033 |
+| 643 | E492 | 77 | 14.91 | 1,771 | 6,626 |
+| 643 | Protected identity | 0 | 14.93 | 1,766 | 6,621 |
+| 643 | Protected lists | 0 | 13.99 | 1,322 | 7,183 |
+
+Count 17,200 nonlesson games per schedule. The candidate retains all
+885 original format and identity pairings. Exact deck pairs increase
+from 17,108 to 17,175 and 17,166. Exposure to distinct opposing
+identities per deck falls. Summing over lists, Corp moves from 7,956
+to 7,301 and 7,306, Runner from 7,565 to 6,817 and 6,822. Every list
+was seen during fitting. On 10,268 common late positions per seed
+where none of the four arms uses a fitted pair, the list forecasts
+average 14.08 and 14.00 points from even. The protected identity
+forecasts average 15.01 and 14.97.
+
+The same E500 forecaster selected and assessed these schedules. Only
+claim predicted balance. Keep E494 intact and compare protected
+identity versus protected list pairing separately before adoption.
+
+### E505 · Test fused board sums through two verified PPO passes
+
+Use `gather_plan.py` and `--check` with E470's complete sealed inputs,
+then `--cpu-smoke WINDOWS_E459`. E503 is the only model change. One
+GPU runs ordinary then fused, the other reverses them. Each timed
+arm gets new processes, the same Scratch checkpoint, two learners
+and four 432-game updates each. Keep queued PPO, both passes,
+ordered CUDA collection and independent TS verification fixed.
+Use `gather_results.py ATTEMPT` after both archives arrive. Suppress
+speed ratios if trajectories, behavior, tensors or optimizer evidence
+differ between arms or from E470's combined implementation. Compare
+learner, PPO and device wall clocks separately. No promotion.
+
+The 654-file launch has SHA-256
+`b244b49156f6ac7d2873a24ba4dd99f384e9636903870ae88aaf0b05fb5c762d`.
+Perform the kernel test and full gradient comparison before either
+arm in a disposable process. Use E487 deal 402 of b0-0013, with
+30 and 32 concurrent writers. Both CPU pilots passed 1,031 checks
+per precision including before-clip gradients and post-step AdamW
+state. This covers 631 observations and 198,400 allocated board slots
+over both passes. The two short training arms agreed on each pilot
+with 2,853 and 3,953 voluntary decisions per arm respectively.
+The fused implementation covered 10 and 14 backward calls. No
+repairs or disputes. This tests the CPU implementation and package.
+The GPU experiment repeats the checks on the actual compiled kernel
+before measuring through saves and exit. The operator queued E505 after verified E498
+results on the same worker, with the original traffic and spending
+checks.
+
+### E506 · Halving the late learning rate did not reliably improve transfer
+
+E475 finished on both GPUs without a restart. Run
+`warm_results.py ATTEMPT`, compare the complete verified proof and
+use `curve_activity.py` and `curve_traffic.py` on that proof.
+The terminal archives have SHA-256
+`761448a4431ab012d594be4c21ec3457d3b19675d5e42dccbeebbe32c9b0dfbd`
+and
+`120b2d9502646d50067fb0a55f3a4bb731be17a3fcd4111cc8b29ceef7097dea`.
+Using `heads_replicates.read_archive` with extended curve checks,
+all generation-six training members matched the final archives
+except the updated `window.json`. That binds the 160 updates used
+in E499 and E502 to the final results. Each grid used 1,008 fresh
+controls once, with four complete reuses and no capped games.
+
+Use E428 lane 0 from each independent job as the parent. Both
+control and treatment inherit the same AdamW state within a pair.
+Train for 17,280 additional games per arm on each development grid,
+seeds 673 and 677. Compare 1.5e−6 minus 3e−6 at update 40. The
+lower rate ran in lane 1 on A and lane 0 on B. Counts combine both
+grids. Show paired differences and 95% intervals in percentage points
+within each grid. Transfer pools Medium, Guarded and Past. M+G
+excludes Past. These rows overlap.
+
+| Seat | Opponent | Games per arm | Standard | Lower | Gains/losses | A | B |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 288 | 189 | 175 | 42/56 | −8.3 [−17.9, 1.2] | −1.4 [−10.8, 8.1] |
+| Corp | Guarded | 288 | 224 | 234 | 30/20 | −2.1 [−9.2, 5.0] | +9.0 [2.6, 15.4] |
+| Corp | Past | 288 | 200 | 205 | 43/38 | +0.7 [−8.3, 9.7] | +2.8 [−5.6, 11.2] |
+| Corp | Transfer | 864 | 613 | 614 | 115/114 | −3.2 [−8.2, 1.8] | +3.5 [−0.9, 7.8] |
+| Corp | Hard | 288 | 118 | 109 | 44/53 | −0.7 [−9.9, 8.5] | −5.6 [−15.4, 4.3] |
+| Corp | M+G | 576 | 413 | 409 | 72/76 | −5.2 [−11.7, 1.3] | +3.8 [−1.6, 9.2] |
+| Runner | Medium | 288 | 153 | 150 | 49/52 | +0.7 [−9.2, 10.6] | −2.8 [−12.2, 6.7] |
+| Runner | Guarded | 288 | 159 | 168 | 45/36 | +1.4 [−6.1, 8.9] | +4.9 [−4.9, 14.6] |
+| Runner | Past | 288 | 212 | 203 | 31/40 | −1.4 [−9.1, 6.3] | −4.9 [−13.4, 3.6] |
+| Runner | Transfer | 864 | 524 | 521 | 125/128 | +0.2 [−4.7, 5.2] | −0.9 [−6.1, 4.2] |
+| Runner | Hard | 288 | 93 | 90 | 41/44 | +1.4 [−7.5, 10.2] | −3.5 [−12.4, 5.5] |
+| Runner | M+G | 576 | 312 | 318 | 94/88 | +1.0 [−5.1, 7.2] | +1.0 [−5.6, 7.7] |
+
+| Seat | Opponent | Parent | Standard 16 | Lower 16 | Standard 40 | Lower 40 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | M+G | 420 | 400 | 419 | 413 | 409 |
+| Runner | M+G | 296 | 340 | 299 | 312 | 318 |
+| Corp | Hard | 123 | 131 | 134 | 118 | 109 |
+| Runner | Hard | 93 | 87 | 92 | 93 | 90 |
+
+The lower rate gained one Corp win and lost three Runner wins across
+the three transfer rivals. Both seats won fewer games against Hard
+at the endpoint. The early Runner lead for the standard rate against
+Medium and Guarded shrank and reversed. Keep the standard rate.
+Neither continuation shows a reliable late improvement across seats
+and opponents. Leave confirmation sealed.
+
+| GPU | Training seconds | Accepted games/h | Voluntary decisions/s | Activity during training | Panel seconds | Activity during panels |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,982.71 | 62,750 | 6,745 | 58.8% | 839.07 | 8.4% |
+| B | 2,007.42 | 61,978 | 6,800 | 55.8% | 840.25 | 7.9% |
+
+Through child exit, the training timer covers 69,120 accepted games,
+27,024,119 voluntary decisions and 3,990.13 GPU seconds, or 62,362
+games per GPU hour. The small difference from E499 is the interval
+from the last marker to exit. The mean collection and learner gates
+per update were 22.26 and 24.30 seconds on A, 21.71 and 24.66 on B.
+They overlap across learners. Including the five panels on each GPU
+brings the rate through evaluation to 43,816 per GPU hour. The activity
+samples measure kernel activity only. Snapshot transfer including
+intermediate generations totalled 533,553,244 and 534,155,770 bytes.
+Retain the separate controls and rollout verification while reducing
+both stages and measuring evaluation overlap.
+
+### E507 · Rebase central access candidates through pile changes
+
+Use the breached pile, including replacements, when a search, draw or
+reorder interrupts access. Track unvisited physical slots separately
+from the remaining access allowance. Moving a card gives it a new
+zone identity. A shuffle refreshes all R&D visits, but an interrupted
+encounter still follows its physical card through the same random
+swaps. Recount opportunities on the next access. Route searches for
+Editorial Division and Wave through the same helper.
+
+Direct TS checks included stealing Witch Hunt, adding a card to HQ
+with more accesses pending, emptying R&D during a redirected breach,
+and a search with nothing taken. In the latter case shuffling after
+Hedge Fund and Witch Hunt permits a third access to Hedge Fund.
+Declining the search ends after two. Also exercise each position of
+an interrupted Ganked! during a shuffle, leaving and trashing it, and
+an encounter that draws before further R&D accesses. Both native
+suites passed, 1,161 ordinary and 1,164 with the listener audit.
+
+Build as in E478 from `a2cc7991` with the fourteen Rust changes.
+The normalized 133-file map SHA-256 is
+`f16f337f41e21f24d1a6c218a054fea676f8fcc9fc3d077d27cd5d19dfe3735d`.
+The static Linux binary SHA-256 is
+`b10abdf1243d93a4efcd5efef49f3080eae573fdcaa3e3acae110ac9a67192ba`.
+Repeating E499 on both E475 generation-six snapshots matched all
+69,120 accepted trajectories and 57,789,840 steps. This replay
+checks regressions. The direct fixtures exercise the new paths.

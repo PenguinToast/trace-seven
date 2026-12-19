@@ -117,26 +117,7 @@ impl Pending {
         // Saying no to the search leaves R&D alone. Starting a search
         // always shuffles, even when there are no targets or no card is taken.
         if self.selecting || a.answer == Some(true) {
-            if g.run.as_ref().is_some_and(|r| {
-                matches!(self.resume, Resume::Steal(_))
-                    && (r.server == "rd" && r.central > 0
-                        || r.server == "hq" && r.central > 0 && a.stack_slot.is_some())
-            }) {
-                return Err("Unsupported Editorial Division search during central multiaccess");
-            }
-            if let Some(i) = a.stack_slot {
-                let next = g.deal.corp.hand.len();
-                g.deal.corp.hand.push(g.deal.corp.deck.remove(i));
-                if let Some(r) = &mut g.run
-                    && matches!(self.resume, Resume::Steal(_))
-                {
-                    r.add_hidden_hq(next..next + 1);
-                }
-            }
-            if let Some(samples) = &mut g.samples {
-                samples.extend((2..=g.deal.corp.deck.len()).rev());
-            }
-            g.deal.shuffle(true);
+            crate::run::search_rd_to_hq(g, a.stack_slot);
         }
         g.identity.editorial = None;
         match self.resume {

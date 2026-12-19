@@ -831,7 +831,13 @@ pub(crate) fn shuffle_stack(g: &mut Game) {
 }
 
 pub(crate) fn draw_corp(g: &mut Game, count: usize) -> bool {
+    let hand = g.deal.corp.hand.len();
     if g.deal.draw(true, count).is_ok() {
+        if !g.effect.aside_access
+            && let Some(r) = &mut g.run
+        {
+            r.central_draw(hand..g.deal.corp.hand.len());
+        }
         return true;
     }
     g.winner = Some(Side::Runner);

@@ -1022,7 +1022,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 if let Some(r) = &mut g.run
                     && !g.effect.aside_access
                     && (g.identity.access_reality || r.stolen_focus.is_some())
-                    && r.central_draw(hand..g.deal.corp.hand.len(), g.deal.corp.deck.len())
+                    && r.central_draw(hand..g.deal.corp.hand.len())
                 {
                     g.identity.access_reality = false;
                     g.identity.moved_tag = Some(MovedTag(source));

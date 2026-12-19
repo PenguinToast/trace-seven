@@ -102,31 +102,10 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
         }
     }
     if std::mem::take(&mut g.servers.wave_search) {
-        let agenda = g.phase == Phase::Agenda || g.servers.rez_resume == Some(Phase::Agenda);
-        if agenda
-            && g.run
-                .as_ref()
-                .is_some_and(|r| r.access_server() == "rd" && r.central > 0 && r.index > 1)
-        {
-            return Err("Unsupported Wave shuffle after prior R&D accesses");
-        }
-        if let Some(index) = a.stack_slot {
+        if a.stack_slot.is_some() {
             crate::identity::reveal(g);
-            let hq = g.deal.corp.hand.len();
-            g.deal.corp.hand.push(g.deal.corp.deck.remove(index));
-            if agenda && let Some(r) = &mut g.run {
-                r.add_hidden_hq(hq..hq + 1);
-                if r.access_server() == "rd" {
-                    let prior = r.central;
-                    r.central_draw(0..0, g.deal.corp.deck.len());
-                    r.total = r.total.saturating_sub(prior - r.central);
-                }
-            }
         }
-        if let Some(samples) = &mut g.samples {
-            samples.extend((2..=g.deal.corp.deck.len()).rev());
-        }
-        g.deal.shuffle(true);
+        crate::run::search_rd_to_hq(g, a.stack_slot);
     }
     // The old direct Send a Message choice is answered by the agenda.
     // Queued choices return to their frame after the entire search.

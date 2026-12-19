@@ -1153,6 +1153,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             order[n - 1] = (0..n).find(|k| !order[..n - 1].contains(k)).unwrap();
             let top = order.map(|slot| g.deal.corp.deck[slot]);
             g.deal.corp.deck[..n].copy_from_slice(&top[..n]);
+            g.run.as_mut().unwrap().reorder_rd(&order[..n]);
         }
         Pending::RemoveHeap => {
             let id = crate::rig::remove_heap(g, a.heap.unwrap());
@@ -1183,10 +1184,15 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Pending::InspectTop => {
             if a.answer == Some(true) {
                 g.deal.corp.deck.rotate_left(1);
+                g.run.as_mut().unwrap().bottom_rd(g.deal.corp.deck.len());
             }
         }
         Pending::ReturnToDeck => {
             if let Some(i) = a.hand {
+                use crate::run::AccessLocation;
+                let run = g.run.as_mut().unwrap();
+                run.move_access(AccessLocation::Hq(i), AccessLocation::Rd(0));
+                run.leave_hq(&[i]);
                 g.deal.corp.deck.insert(0, g.deal.corp.hand.remove(i));
             }
         }
@@ -1509,10 +1515,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 current_mut(g).bonus += n as i16;
             }
             ("empiricist", 0) => {
-                if g.deal.draw(true, 1).is_err() {
-                    g.phase = Phase::Finished;
-                    g.winner = Some(Side::Runner);
-                    g.reason = Some("exhaustion");
+                if !crate::effects::draw_corp(g, 1) {
                     return Ok(());
                 }
                 return ask(g, Pending::ReturnToDeck);
