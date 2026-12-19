@@ -21250,3 +21250,34 @@ Later policy and value targets can differ even on identical play.
 Do not deduplicate the on-policy trajectories. E542 reserves the
 largest block for longer continuations, 414,720 new games. No
 strength conclusion follows from these partial training counts.
+
+### E567 · Finish Runner events after a first-draw interruption
+
+The recovery in E566 was peer-b lane 0, update 11, deal 382. When
+the Corp revealed Superconducting Hub to Chrysopoeian Skimming, the
+Runner regained a click. The Class Act needed a choice before the
+draw. E552 stopped after 971 checked tensors with an unsupported
+interrupt. Route both remaining direct draws at the end of Runner
+events through the shared draw and event completion. Skimming grants
+the click once. Ashen Epilogue removes the event after the Runner
+chooses the card to put back. Keep the event in resolution meanwhile.
+
+Reproduce with `bun --preload ./bench/rust/listener_preload.ts
+bench/rust/recoveries.ts --listeners --exe LISTENER --retired PATH/0011.json`
+using the lane's original
+workload, choices, provisional, retry and audit files together.
+The debug listener SHA-256 was
+`783c079dc23158e0a15d311637be2eacacb9514b456120d7f761121d9f191a0d`.
+It passed the original 521 choices and diagnostic continuation to
+a 1,564-step Runner win and the independently accepted 1,240-step
+Corp win. All 2,804 menus and tensors and 2,806 state and listener
+checks agreed. Only the accepted replacement counts toward training.
+The diagnostic suffix uses a different policy.
+
+Use `oracle.ts` with the Bun listener preload, `--mode random --limit
+6000 --current-links --listeners`, and seed `e567-fresh-POOL`. Run
+32-game shards on varied indices 0–270 (last shard 15) and standard
+indices 0–95. Piping the traces into `LISTENER verify -` completed
+all 367 games with zero stops, tensor differences or rule failures
+over 168,054 varied and 64,294 standard steps. These games are
+parity tests only. Keep the original builds for the sealed queue.

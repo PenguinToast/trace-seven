@@ -2452,3 +2452,11 @@ with a simulator built using `--features listener-audit`.
 
 See E453 in the [training study](../neural/study.md) for the two
 observed failures, replacement games and replay scope.
+
+Runner events ending in a draw use `rig::economy::finish`. Apply
+any refund or stack removal once before entering that continuation.
+The Class Act can suspend the draw. Keep the event in resolution
+until the selection and draw complete, then send it to its normal
+destination. See E567 in the [training study](../neural/study.md)
+for the interrupted Skimming choice, Ashen Epilogue cleanup and
+full-game comparisons.

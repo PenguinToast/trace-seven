@@ -126,8 +126,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             shuffle_stack(g);
             let n = g.deal.runner.deck.len().min(5);
             g.servers.removed.extend(g.deal.runner.deck.drain(..n));
-            g.deal.draw(false, 5)?;
-            finish(g);
+            return rig::economy::finish(g, 0, 5);
         }
         "in_the_groove" => {
             // finish puts this particular event into the heap. A later copy
@@ -806,7 +805,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "chrysopoeian_skimming" if a.hand.is_some() => {
             g.clicks[1] += 1;
-            g.deal.draw(false, 1)?;
+            return rig::economy::finish(g, 0, 1);
         }
         "katorga_breakout" => {
             let i = a.heap.ok_or("Missing heap recovery target")?;
@@ -866,6 +865,54 @@ mod tests {
             .find(|a| legal(a))
             .unwrap_or_else(|| panic!("No matching {:?} action among {actions:?}", g.phase));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn skimming_reveal_refunds_once_then_waits_for_the_runners_first_draw() {
+        let mut g = test_game(Side::Runner, &["chrysopoeian_skimming"], 4, 5);
+        rig::place(&mut g, id("the_class_act").unwrap(), 0, None).unwrap();
+        let event = g.deal.runner.hand[0];
+        let agenda = id("superconducting_hub").unwrap();
+        let [bottom, drawn] = ["hermes", "sure_gamble"].map(|name| id(name).unwrap());
+        g.deal.corp.hand = vec![agenda];
+        g.deal.runner.deck = vec![bottom, drawn];
+        pick(&mut g, |a| a.kind == "play");
+        assert_eq!((g.side, g.clicks[1]), (Side::Corp, 3));
+        let mut decline = g.clone();
+        pick(&mut decline, |a| a.mode == Some("decline"));
+        assert_eq!(decline.clicks[1], 3);
+        assert!(!decline.deal.runner_drawn);
+        assert_eq!(decline.discard[1], [event]);
+
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert_eq!((g.clicks[1], g.resolving), (4, Some(event)));
+        assert!(g.discard[1].is_empty() && g.deal.runner.hand.is_empty());
+        pick(&mut g, |a| a.deck_position == Some(1));
+        assert_eq!(g.deal.corp.hand, [agenda]);
+        assert_eq!(g.deal.runner.hand, [drawn]);
+        assert_eq!(g.deal.runner.deck, [bottom]);
+        assert_eq!((g.clicks[1], g.resolving), (4, None));
+        assert_eq!(g.discard[1], [event]);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));
+    }
+
+    #[test]
+    fn epilogue_removes_the_event_only_after_the_interrupted_draw() {
+        let mut g = test_game(Side::Runner, &["ashen_epilogue"], 4, 10);
+        rig::place(&mut g, id("the_class_act").unwrap(), 0, None).unwrap();
+        let event = g.deal.runner.hand[0];
+        pick(&mut g, |a| a.kind == "play");
+        assert_eq!(g.servers.removed.len(), 5);
+        assert_eq!(g.resolving, Some(event));
+        assert!(g.deal.runner.hand.is_empty());
+        let deck = g.deal.runner.deck.clone();
+        pick(&mut g, |a| a.deck_position == Some(1));
+        assert_eq!(g.deal.runner.hand, deck[1..6]);
+        assert_eq!(g.deal.runner.deck.last(), deck.first());
+        assert_eq!(g.servers.removed.len(), 6);
+        assert_eq!(g.servers.removed.last(), Some(&event));
+        assert!(g.discard[1].is_empty() && g.resolving.is_none());
     }
 
     #[test]
