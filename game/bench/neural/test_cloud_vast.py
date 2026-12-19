@@ -21,6 +21,118 @@ class Clock:
         self.now += seconds
 
 
+class ProjectWatchdogTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.enterContext(patch.object(v, 'time', self.clock))
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.receipt = Path(tmp) / '.neural' / 'queue' / ('attempt-' + 'f' * 32) / 'lease.json'
+        self.receipt.parent.mkdir(parents=True)
+        self.lease = dict(id=73, label='trace7-neural-' + 'a' * 32, observed=True,
+                          market='on-demand', rate=.8, hourly_limit=.8, submitted=90,
+                          gpu='RTX 4090', gpus=2, deadline=700)
+        self.project = self.receipt.with_suffix('.project')
+        self.item = dict(id=73, label=self.lease['label'], is_bid=False, actual_status='running',
+                         gpu_name='RTX 4090', num_gpus=2, cpu_ram=48000, cpu_cores_effective=32, dph_total=.8)
+        v._write(self.receipt, self.lease)
+        v._write(self.project, dict(lease=self.lease, until=700))
+        self.api = object.__new__(v.Vast)
+        self.api.http = Mock()
+
+    def inventory(self, **change):
+        result = Mock(status_code=200)
+        result.json.return_value = dict(instances=[dict(self.item, **change)])
+        return result
+
+    def test_restart_waits_for_positive_health_before_renewal(self):
+        import requests
+        # More failures than a normal GET can absorb, then a healthy read,
+        # then a definitive price change requiring immediate shutdown.
+        snapshots = []
+        replies = iter([requests.ConnectionError(), requests.Timeout(),
+                        Mock(status_code=429, headers={'Retry-After': '35'}),
+                        Mock(status_code=502, headers={}), Mock(status_code=503, headers={}),
+                        self.inventory(), self.inventory(dph_total=.9)])
+
+        def request(method, *args, **kwargs):
+            snapshots.append((method, self.clock.now, v.project_deadline(self.receipt, self.lease)))
+            reply = next(replies)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        self.api.http.request.side_effect = request
+        with patch.object(v, 'release') as release:
+            v.watchdog(self.api, self.receipt)
+        release.assert_called_once_with(self.api, self.receipt)
+        self.assertEqual([m for m, _, _ in snapshots], ['GET'] * 7)
+        self.assertGreaterEqual(snapshots[3][1] - snapshots[2][1], 35)
+        self.assertEqual([end for _, _, end in snapshots[:-1]], [700] * 6)
+        self.assertEqual(snapshots[-1][2], snapshots[-2][1] + 360 * 60)
+        self.assertLessEqual(json.loads(self.project.read_bytes())['reserved_24h'], v.DAILY_LIMIT)
+        self.assertIsNone(v._watch_deadline.get())
+
+    def test_retry_after_cannot_push_out_expiry_or_override_release(self):
+        self.clock.now = 687
+        self.api.http.request.return_value = Mock(status_code=429, headers={'Retry-After': '90'})
+        with patch.object(v, 'release') as release, patch.object(v, 'renew') as renew:
+            v.watchdog(self.api, self.receipt)
+            release.assert_called_once()
+            renew.assert_not_called()
+        self.assertEqual(self.clock.now, 700)
+        self.api.http.request.assert_called_once()
+        self.assertLessEqual(sum(self.api.http.request.call_args.kwargs['timeout']), 13)
+
+        def closing(*args, **kwargs):
+            self.receipt.with_suffix('.closing').touch()
+            return Mock(status_code=503, headers={})
+
+        self.clock.now = 100
+        self.api.http.request.side_effect = closing
+        with patch.object(v, 'release') as release:
+            v.watchdog(self.api, self.receipt)
+            release.assert_called_once()
+        self.assertEqual(self.clock.now, 100)
+
+    def test_ssl_auth_and_incomplete_inventory_fail_closed(self):
+        import requests
+        partial = self.inventory()
+        partial.json.return_value['next_token'] = 'more'
+        for reply in (requests.exceptions.SSLError(), Mock(status_code=403), partial,
+                      self.inventory(actual_status='offline'), self.inventory(label='renamed')):
+            with self.subTest(reply=reply), patch.object(v, 'release') as release:
+                self.api.http.request.side_effect = [reply]
+                v.watchdog(self.api, self.receipt)
+                release.assert_called_once()
+                self.assertEqual(self.clock.now, 100)
+                self.assertEqual(v.project_deadline(self.receipt, self.lease), 700)
+
+    def test_late_positive_inventory_after_suspend_cannot_renew(self):
+        def delayed(*args, **kwargs):
+            self.clock.now = 701
+            return self.inventory()
+
+        self.api.http.request.side_effect = delayed
+        with patch.object(v, 'release') as release, patch.object(v, 'renew') as renew:
+            v.watchdog(self.api, self.receipt)
+            renew.assert_not_called()
+            release.assert_called_once()
+        self.assertEqual(self.clock.now, 701)
+        self.assertEqual(v.project_deadline(self.receipt, self.lease), 700)
+
+    def test_expired_known_project_retries_release_after_submission_grace(self):
+        self.clock.now = 700
+        provider = Mock()
+        provider.instances.side_effect = [RuntimeError('offline')] * 20 + [[self.item], [], []]
+        with patch.object(v, 'renew') as renew:
+            v.watchdog(provider, self.receipt)
+            renew.assert_not_called()
+        self.assertGreater(self.clock.now, 700 + v.SUBMISSION_GRACE)
+        provider.call.assert_called_once_with('DELETE', 'instances/73', {})
+        self.assertTrue(self.receipt.with_suffix('.closing').exists())
+        self.assertTrue(self.receipt.with_suffix('.closed').is_file())
+
+
 class ReconnectTests(unittest.TestCase):
     direct = ('8.8.8.8', 10222)
     relay = ('ssh12.vast.ai', 31234)

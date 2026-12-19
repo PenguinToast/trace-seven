@@ -1,9 +1,11 @@
 # Restartable GPU development
 
 Run from `game/`. The trusted local controller rents **one worker**
-with one or two verified RTX 4090s or 5090s, deploys audited experiments,
-copies each finished update back through SSH, and writes private R2 recovery
-points. A subsequent invocation can continue on a different worker.
+with one or two verified RTX 4090s or 5090s and deploys audited experiments.
+Streaming campaigns upload frozen snapshots directly to private R2
+storage. The operator reads back and verifies each recovery point.
+The original bounded controller copies updates back through SSH.
+A subsequent invocation can continue on a different worker.
 Each new rental has a time allocation and hourly ceiling. For ongoing
 research, use [one ongoing worker](#one-ongoing-worker) to keep the
 same contract across queues. Bounded runs still stop at their deadline.
@@ -196,6 +198,18 @@ to reserve six more hours from the current time, then three hours, one
 hour or 15 minutes if necessary. Without room to extend, it retains the
 existing stop time. An expired lease cannot renew. This is a rolling
 local estimate subject to the [budget limits](#budget-and-the-migrated-comparison-queue).
+
+For an observed project contract, a timeout, transient connection
+failure, throttle or retryable server response during an inventory
+read leaves the current deadline in force. The watchdog checks expiry
+and explicit release while waiting to retry. Only a successful health
+and terms check can extend the lease. An invalid identity, incomplete
+inventory, failed TLS check or changed terms still triggers cleanup.
+Once closing, the watchdog keeps reconciling the observed contract
+until it confirms release, even if the provider outage lasts beyond
+the initial submission grace period. This needs a running operator
+and eventual provider connectivity. Billing can continue during an
+outage.
 
 * `lease.idle` means a healthy worker is ready for the next queue. The new
   controller consumes that handoff once and checks the pinned SSH host.
@@ -1164,6 +1178,11 @@ An ambiguous sampler start requires inspection. After deployment the
 controller checks both device assignments and payload hashes before
 following the original jobs. Snapshot journals live under
 `ATTEMPT/outbox`. Never delete a launch marker or discard a journal.
+After an operator reboot, restore the original watchdog first and
+check its lock. Reattach with the same head and complete `--then`
+list. Keep all local packages, terminal archives and deployed inputs
+until the entire chain drains. Recovery checks earlier plans even
+when their own jobs have finished.
 
 The operator drains uploads and checks local terminal bytes before
 returning the original idle ticket with `unhold_stream(return_idle=True)`.

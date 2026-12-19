@@ -25,10 +25,18 @@ IMAGE_SECONDS = 60 * 60
 OFFLINE_SECONDS = 10 * 60
 SSH_SECONDS = 5 * 60
 REPORT_SECONDS = 10 * 60
+_watch_deadline = ContextVar('watch_deadline', default=None)
 
 
 class Rejected(RuntimeError):
     """Explicit provider rejection of a new rental, distinct from lost replies."""
+
+
+class _InventoryUnavailable(RuntimeError):
+    """Only a transient project watchdog read. No verified contract status."""
+
+    def __init__(self, retry_after):
+        self.retry_after = retry_after
 
 
 def _bid(offer, cushion):
@@ -112,11 +120,24 @@ class Vast:
         # GET is idempotent. In particular a throttled inventory should
         # neither tear down a healthy job nor replay a rental request.
         import requests
+        # A project watchdog retries at the outer loop so it keeps checking
+        # expiry and explicit release even during a long provider outage.
+        until = _watch_deadline.get() if method == 'GET' and path == 'instances' else None
+        timeout = (10, 35)
+        if until is not None:
+            left = until - time.time()
+            if left < 1:
+                raise _InventoryUnavailable(10)
+            timeout = (min(10, left / 3), min(35, left * 2 / 3))
         for attempt in range(5):
             try:
                 r = self.http.request(method, f'https://console.vast.ai/api/v{version}/{path}/',
-                                      json=body, timeout=(10, 35), allow_redirects=False)
-            except (requests.Timeout, requests.ConnectionError):
+                                      json=body, timeout=timeout, allow_redirects=False)
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                if until is not None:
+                    if isinstance(exc, requests.exceptions.SSLError):
+                        raise
+                    raise _InventoryUnavailable(15) from exc
                 if method != 'GET' or attempt == 4:
                     raise
                 time.sleep(8 * (attempt + 1))
@@ -127,7 +148,10 @@ class Vast:
             if not retry or attempt == 4:
                 break
             delay = str(r.headers.get('Retry-After', ''))
-            time.sleep(min(90, max(15 * (attempt + 1), int(delay) if delay.isdigit() else 0)))
+            seconds = min(90, max(15 * (attempt + 1), int(delay) if delay.isdigit() else 0))
+            if until is not None:
+                raise _InventoryUnavailable(seconds)
+            time.sleep(seconds)
         renting = method == 'PUT' and path.startswith('asks/')
         if renting and 400 <= r.status_code < 500 and r.status_code not in (408, 409, 425, 429, 499):
             raise Rejected(f'Vast rejected rental HTTP {r.status_code}')
@@ -344,19 +368,27 @@ def _supervise(vast, receipt):
                 or not lease.get('id') and now >= lease.get('submitted', deadline) + SUBMISSION_GRACE)
         if not stop and lease.get('id') and now >= next_check:
             try:
-                item = _observe(vast, lease, receipt)
+                ongoing = receipt.with_suffix('.project').is_file() and lease.get('observed') is True
+                token = _watch_deadline.set(deadline if ongoing else None)
+                try:
+                    item = _observe(vast, lease, receipt)
+                finally:
+                    _watch_deadline.reset(token)
                 if item:
                     _check_terms(item, lease)
-                ongoing = receipt.with_suffix('.project').exists()
                 if (ongoing or receipt.with_suffix('.repair').exists()) and (
                         not item or item.get('actual_status') != 'running'):
                     stop = True
-                elif ongoing:
+                elif ongoing and time.time() < deadline:
                     deadline = renew(receipt, lease, time.time())
                 next_check = now + 90
+            except _InventoryUnavailable as exc:
+                print('inventory unavailable, keeping existing deadline', deadline, flush=True)
+                next_check = time.time() + exc.retry_after
             except Exception as exc:
                 print('cannot verify rental', type(exc).__name__, flush=True)
                 stop = True
+            stop = stop or time.time() >= deadline or receipt.with_suffix('.closing').exists()
         if stop:
             try:
                 release(vast, receipt)
@@ -365,9 +397,13 @@ def _supervise(vast, receipt):
                 # An ambiguous PUT can take longer than the initial release
                 # polling window to appear. Keep watching the unique label.
                 print(exc, flush=True)
-                if time.time() >= deadline + SUBMISSION_GRACE:
+                # A known billed contract needs continued release attempts.
+                # .closing forbids handoff or renewal while we reconcile.
+                known_project = (lease.get('observed') is True and lease.get('id')
+                                 and receipt.with_suffix('.project').is_file())
+                if time.time() >= deadline + SUBMISSION_GRACE and not known_project:
                     raise
-        time.sleep(10)
+        time.sleep(10 if stop else min(10, max(0, deadline - time.time())))
 
 
 def _reserve(folder, lease, *, overlap=None):
