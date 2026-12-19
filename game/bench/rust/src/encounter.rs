@@ -1112,12 +1112,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 current_mut(g).sorocaban_spent = true;
             }
             let i = a.rig.unwrap();
-            if card(current(g).ice).id == "anvil" {
-                // Anvil instructs the Runner to trash their own card.
-                crate::rig::runner_trash(g, i);
-            } else {
-                crate::servers::roots::corp_trash(g, i)?;
-            }
+            crate::servers::roots::corp_trash(g, i)?;
             if card(current(g).ice).id == "tyr" {
                 g.credits[0] += 3;
             }
@@ -1452,13 +1447,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             ("akhet", 0) => {
                 g.credits[0] += 1;
                 return ask(g, Pending::Advance(current(g).site, row::Advance::Any));
-            }
-            ("anvil", 1) => {
-                if !g.rig.pieces.is_empty() {
-                    ask(g, Pending::TrashAny)?;
-                    g.side = Side::Runner;
-                    return Ok(());
-                }
             }
             ("ezam", 0) => {
                 if !g.deal.corp.deck.is_empty() {
@@ -2283,7 +2271,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 {
                     return ask(g, Pending::Colossus(a.rig));
                 }
-                crate::servers::roots::corp_trash(g, slot)?;
+                target.trash(g, slot)?;
                 return finish_printed(g);
             }
         }
@@ -5644,6 +5632,37 @@ mod tests {
         assert_eq!(g.discard[0], [bran]);
         assert_eq!(g.deal.corp.hand, [hq]);
         assert!(g.servers.sites[0].ice.is_empty());
+    }
+
+    #[test]
+    fn nanisivik_anvil_assigns_the_trash_to_the_runner_and_resumes_with_an_empty_rig() {
+        for rig in [&[][..], &["boi_tata", "t400_memory_diamond"][..]] {
+            let mut g = equipped("palisade", rig);
+            let mut grid = g.servers.sites[0].ice.pop().unwrap();
+            grid.id = id("nanisivik_grid").unwrap();
+            g.servers.sites[0].root.push(grid);
+            g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+            g.archive(id("anvil").unwrap(), false);
+            let mut g = begin(g);
+            for _ in 0..3 {
+                pass(&mut g);
+            }
+            select(&mut g, |a| a.archives == Some(0));
+            select(&mut g, |a| a.contribution == Some(1));
+            if !rig.is_empty() {
+                assert_eq!((g.side, g.phase), (Side::Runner, Phase::RootChoice));
+                assert_eq!(g.servers.prompt.unwrap().focus(&g)["id"], "anvil");
+                assert_eq!(menu(&g).len(), 2);
+                let boi = id("boi_tata").unwrap();
+                assert_eq!(crate::rig::programs::interface(&g, boi).unwrap().fee, 2);
+                select(&mut g, |a| a.rig == Some(1) && a.purpose == Some("trash"));
+                // A Corp trash would not discount Boi-Tatá.
+                assert_eq!(crate::rig::programs::interface(&g, boi).unwrap().fee, 1);
+                assert_eq!(g.discard[1], [id("t400_memory_diamond").unwrap()]);
+            }
+            let run = g.run.as_ref().unwrap();
+            assert!(run.fired_subroutine && run.successful);
+        }
     }
 
     #[test]

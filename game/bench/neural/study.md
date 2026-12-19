@@ -12538,3 +12538,32 @@ followed 79.14 s later on the retained worker. For future independent
 experiments group compatible plans with `--then` so the next pair can
 start once both archives are frozen. Keep already pinned comparisons
 intact. Keep training and end-to-end costs separate.
+
+### E358 · Reuse printed instructions outside the original encounter
+
+Audit the nine E322 recoveries with E356 and the Rust listener build.
+Unleash now resolves Diviner and Karunā through the ordinary net damage
+and reaction path. Without a run there is no end-run or jack-out
+follow-up. Anvil's instruction owns the choosing seat and who trashes
+the card in an encounter, through Unleash or when fired from Archives.
+A Runner trash still counts for cards such as Boi-Tatá. No printed
+effects are inferred from the wording of a prompt.
+
+Reproduce locally from `game/` with `python -B .neural/e358-rules/read.py`
+and `bun --no-env-file --no-install --preload ./bench/rust/listener_preload.ts
+.neural/e358-rules/more.ts .neural/e358-rules/audit.exe`. The referee
+reproduced all nine accepted records and three disputed records.
+The new Rust binary matched eight accepted trajectories (7,990 steps)
+and four of the six extended provisional lines (2,872 steps). A legal
+suffix after a stop tests the fix. Only accepted trajectories count
+as evidence for the original training data.
+
+The unresolved accepted case was B control 6/42, Calvin trashed by
+Charm Offensive. The original Game Over multiple-target stop and
+three original disputes (Crew target, Event Horizon movement position,
+Seraph in Archives) require separate work. Preserve all original audit
+records. Both Rust configurations passed tests and Clippy, 1,108
+ordinary tests and 1,111 with listener auditing. The five existing
+probe suites matched all 57 cases and 3,256 steps. Twelve focused
+replays completed over 10,398 steps and five intentional prefixes
+matched all 276 steps. Do not change the queued simulator binaries.

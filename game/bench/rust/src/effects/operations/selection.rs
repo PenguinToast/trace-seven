@@ -24,7 +24,7 @@ impl UnleashRow {
         if let Some(arrow) = row::Arrow::printed(name, index) {
             return Some(Self::Immediate(arrow));
         }
-        if let Some(packet) = row::Packet::printed(name, index) {
+        if let Some(packet) = row::Packet::outside_run(name, index) {
             return Some(Self::Packet(packet));
         }
         match row::Prompt::printed(name, index) {
@@ -629,6 +629,9 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
         }
         "unleash" => {
+            if g.run.is_some() {
+                return Err("Unsupported Unleash during a run");
+            }
             if let Some(target) = g.effect.unleash_trash.take() {
                 match target.answer(a)? {
                     row::TrashAction::End => {}
@@ -636,7 +639,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                         g.effect.unleash_trash = Some(next);
                         return Ok(());
                     }
-                    row::TrashAction::Target(slot) => row::standalone_trash(g, slot)?,
+                    row::TrashAction::Target(slot) => target.standalone(g, slot)?,
                 }
             } else if g.effect.mode == Some("advance") {
                 row::Advance::Optional.resolve(g, a)?;
@@ -655,8 +658,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 let id = g.servers.get(site).unwrap().id;
                 let c = card(id);
                 // Only supported printed instructions may fire outside a run.
-                if g.run.is_some()
-                    || c.unique
+                if c.unique
                     || c.printed.rows == 0
                     || (0..c.printed.rows).any(|i| UnleashRow::printed(&c.id, i).is_none())
                 {
@@ -685,6 +687,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                         // also does nothing. Never synthesize an encounter.
                         if target.targets(g).next().is_some() {
                             g.effect.unleash_trash = Some(target);
+                            g.side = target.side();
                             return Ok(());
                         }
                     }
@@ -866,6 +869,22 @@ mod tests {
     }
 
     #[test]
+    fn unleashed_anvil_returns_to_corp_after_the_runner_chooses_what_to_trash() {
+        let mut g = unleashed("anvil");
+        let mut runner = test_game(Side::Runner, &["marjanah"], 4, 10);
+        choose(&mut runner, |a| a.kind == "play");
+        g.rig = runner.rig;
+        choose(&mut g, |a| a.contribution == Some(1));
+        assert_eq!((g.phase, g.side), (Phase::Effect, Side::Runner));
+        assert_eq!(crate::effects::focus(&g)["id"], "anvil");
+        choose(&mut g, |a| a.rig == Some(0) && a.purpose == Some("trash"));
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        assert_eq!(g.discard[1], [id("marjanah").unwrap()]);
+        assert_eq!(g.discard[0], [id("unleash").unwrap()]);
+        assert!(g.run.is_none());
+    }
+
+    #[test]
     fn unleashed_ballista_waits_for_a_program_without_starting_a_run() {
         let mut g = unleashed("ballista");
         let mut runner = test_game(Side::Runner, &["t400_memory_diamond", "marjanah"], 4, 10);
@@ -940,6 +959,39 @@ mod tests {
         assert_eq!(g.discard[1], [id("strike_fund").unwrap()]);
         assert_eq!(g.discard[0], [id("unleash").unwrap()]);
         assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn unleash_skips_only_the_run_followup_after_diviner_or_karuna_damage() {
+        for (ice, index, damage) in [("diviner", 0, 1), ("karuna", 0, 2), ("karuna", 1, 2)] {
+            let mut g = unleashed(ice);
+            // Lose Strike Fund exactly once, regardless of damage order.
+            if damage == 2 {
+                g.deal.runner.hand.push(id("sure_gamble").unwrap());
+            }
+            let before = g.credits[1];
+            choose(&mut g, |a| a.contribution == Some(index));
+            assert_eq!((g.phase, g.side), (Phase::Damage, Side::Runner));
+            assert_eq!(g.resolving, id("unleash").ok());
+            assert_eq!(g.discard[1].len(), damage);
+            choose(&mut g, |a| a.answer == Some(true));
+            assert_eq!(g.credits[1], before + 2);
+            assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+            assert_eq!(g.discard[0], [id("unleash").unwrap()]);
+            assert!(g.run.is_none() && g.resolving.is_none());
+        }
+    }
+
+    #[test]
+    fn unleashed_karuna_may_be_declined_or_flatline_before_any_jack_out() {
+        let mut g = unleashed("karuna");
+        let mut decline = g.clone();
+        choose(&mut decline, |a| a.mode == Some("decline"));
+        assert_eq!(decline.phase, Phase::Response);
+        assert_eq!(decline.deal.runner.hand, [id("strike_fund").unwrap()]);
+        choose(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.winner, Some(Side::Corp));
         assert!(g.run.is_none());
     }
 

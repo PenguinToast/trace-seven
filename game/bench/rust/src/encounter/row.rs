@@ -156,6 +156,18 @@ pub(crate) enum Packet {
 }
 
 impl Packet {
+    /// Without a run, Diviner's conditional end-run request is inert and
+    /// Karunā skips the optional jack-out. Both still deal ordinary net
+    /// damage, including prevention and reactions. Keep these first rows
+    /// out of `printed`: even detached ice can fire during a run.
+    pub(crate) fn outside_run(name: &str, row: u8) -> Option<Self> {
+        match (name, row) {
+            ("diviner", 0) => Some(Self::Net(1)),
+            ("karuna", 0) => Some(Self::Net(2)),
+            _ => Self::printed(name, row),
+        }
+    }
+
     pub(crate) fn printed(name: &str, row: u8) -> Option<Self> {
         Some(match (name, row) {
             (
@@ -196,6 +208,7 @@ impl Packet {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Trash {
     Any,
+    RunnerAny,
     Program,
     ProgramOrEnd,
     Hardware,
@@ -210,6 +223,33 @@ pub(crate) enum TrashAction {
 }
 
 impl Trash {
+    /// The instruction determines who chooses and trashes the card, even
+    /// if the source has left play or a different ice fired its row.
+    pub(crate) fn side(self) -> Side {
+        match self {
+            Self::RunnerAny => Side::Runner,
+            _ => Side::Corp,
+        }
+    }
+
+    pub(super) fn trash(self, g: &mut Game, slot: usize) -> Result {
+        match self.side() {
+            Side::Runner => {
+                crate::rig::runner_trash(g, slot);
+                Ok(())
+            }
+            Side::Corp => crate::servers::roots::corp_trash(g, slot),
+        }
+    }
+
+    pub(crate) fn standalone(self, g: &mut Game, slot: usize) -> Result {
+        self.trash(g, slot)?;
+        if g.rig.memory() > g.rig.max_memory() {
+            return Err("Unsupported memory review after standalone ice trash");
+        }
+        Ok(())
+    }
+
     pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
         if matches!(self, Self::ProgramOrEnd) {
             out.extend(["end", "trash"].map(|mode| Action {
@@ -239,7 +279,7 @@ impl Trash {
         g.rig.pieces.iter().enumerate().filter_map(move |(i, p)| {
             let kind = card(p.id).kind;
             let legal = match self {
-                Self::Any => true,
+                Self::Any | Self::RunnerAny => true,
                 Self::Program | Self::ProgramOrEnd => kind == Kind::Program,
                 Self::Hardware => kind == Kind::Hardware,
                 Self::NonSpecialist => {
@@ -261,14 +301,6 @@ impl Trash {
     }
 }
 
-pub(crate) fn standalone_trash(g: &mut Game, slot: usize) -> Result {
-    crate::servers::roots::corp_trash(g, slot)?;
-    if g.rig.memory() > g.rig.max_memory() {
-        return Err("Unsupported memory review after standalone ice trash");
-    }
-    Ok(())
-}
-
 /// These prompts can use either an installed ice or a detached public face.
 /// Losing the physical card while paying Zato cannot erase the chosen row.
 #[derive(Clone, Copy, Debug)]
@@ -287,6 +319,7 @@ impl Prompt {
         Some(match (name, i) {
             ("bran_1_0", 0) => Self::InstallInward,
             ("syailendra", 0) => Self::Advance,
+            ("anvil", 1) => Self::Trash(Trash::RunnerAny),
             ("ballista", 0) => Self::Trash(Trash::ProgramOrEnd),
             ("bumi_1_0", 0) | ("stavka", 0 | 1) | ("bloop", 1 | 2) => Self::Trash(Trash::Program),
             ("hagen", 0) | ("hammer", 2) => Self::Trash(Trash::NonSpecialist),
@@ -537,6 +570,7 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
             }
             Prompt::Trash(target) if target.targets(g).next().is_some() => {
                 ask(g, Pending::Trash(site, target))?;
+                g.side = target.side();
             }
             Prompt::Trash(Trash::ProgramOrEnd) => stop(g, site).attempt(g)?,
             Prompt::Trash(_) => return Ok(false),

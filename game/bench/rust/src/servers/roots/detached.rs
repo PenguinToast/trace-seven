@@ -116,6 +116,7 @@ impl Choice {
         }
         .open(g);
         g.side = match self {
+            Self::Trash(target) => target.side(),
             Self::Horizon(_) | Self::Funding => Side::Runner,
             Self::Trace(bid) => bid.side(),
             _ => Side::Corp,
@@ -196,7 +197,7 @@ impl Choice {
                     Self::Trash(next).open(g, p.id, p.resume);
                     return Ok(());
                 }
-                row::TrashAction::Target(slot) => row::standalone_trash(g, slot)?,
+                row::TrashAction::Target(slot) => target.standalone(g, slot)?,
             },
         }
         finish(g, p.resume)
