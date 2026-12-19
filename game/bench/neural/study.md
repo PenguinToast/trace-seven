@@ -15417,3 +15417,40 @@ This covers 59,671 of the 59,844 voluntary menus with at least one
 moved option. It does not establish invariance for arbitrary shuffles
 of anonymous alternatives, policy sampling with a reordered cumulative
 distribution, or encoders beyond those measured here.
+
+### E433 · Where E398 training time goes
+
+From game/ run `python -B bench/neural/curve_activity.py ATTEMPT VERIFIED_JSON`
+with the original E398 attempt and the E422 local report. The same
+reader accepts the E428 report after verification. Match monitor IDs
+to deployment order, rehash each terminal archive and recheck the
+coordinator timers against every checkpoint. Classify two-second
+samples by the half-open interval containing the timestamp. Intervals
+with both learners active count once. The learner gate covers staging,
+both passes and saving. Collection includes verification and credit.
+
+| Active phases | A seconds | B seconds | A kernel activity | B kernel activity |
+| --- | ---: | ---: | ---: | ---: |
+| Collector alone | 27.90 | 28.50 | 21.0% | 16.8% |
+| Learner alone | 394.53 | 423.88 | 80.2% | 75.8% |
+| Both | 1,658.98 | 1,599.80 | 71.9% | 70.8% |
+| Outside both in training | 4.43 | 4.19 | 2.0% | 0.0% |
+| Development panels | 825.71 | 799.41 | 8.4% | 7.8% |
+
+Only 29 samples fell in collection alone. Device counters include
+their own averaging window. Excluding observations within one second
+of phase boundaries gives 73.4% and 72.5% activity during overlap.
+The panel means remain 8.4% and 7.8%. Panels account for about 56%
+of estimated inactive time through the end of evaluation. Including
+panels reduces 60,072 accepted games per GPU-hour to 43,079.
+
+The gates overlapped for 78.67% of training, with 19.76% in the
+learner alone. With unchanged stage times even perfect overlap would
+allow at most 61,030 games per GPU-hour on this workload. Collection
+alone limits that calculation to 75,058 if learning were free. To
+reach 100,000 each stage must average at most 15.55 seconds for 432
+games. Prioritize reducing both stage times and moving independent
+panels into spare capacity while checking contention. A static
+rescheduling bound cannot predict how resource sharing changes
+stage times. Compare accepted throughput, elapsed time to verified
+scores and strength together.
