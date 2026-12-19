@@ -185,6 +185,9 @@ def batches(attempt, exe):
     if spec.root == 'cloud-pairing-e494':
         import pairing_results
         readers[spec.root] = pairing_results
+    if spec.root == 'cloud-order-e521':
+        import order_results
+        readers[spec.root] = order_results
     if spec.root == 'cloud-trace-e513':
         import trace_results
         readers[spec.root] = trace_results

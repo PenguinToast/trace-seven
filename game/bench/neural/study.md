@@ -19159,3 +19159,46 @@ speed ratios on any trajectory or training drift across arms or
 against E470. The CPU rehearsal exercises packaging, gates and
 comparison logic only. It cannot validate CUDA membership, predict
 throughput or establish a playing strength gain.
+
+### E521 · Does interleaving whole optimizer batches improve transfer?
+
+Start two teacher-free pairs from the 245,760-game E428 parent.
+Keep its frozen compact 9 code and game oracle, E518 simulator,
+both ordered PPO passes, 64 blocks of length 16, losses, credit,
+update budget and evaluation opponents fixed. Use seed 733 with
+treatment in lane 1 on A and 739 with treatment in lane 0 on B.
+Within each pair share training deals and development openings.
+Compare interleaved minus original after 16 and 40 updates of 432
+games per learner, 69,120 total. Check each seat and each seed on
+Medium, Guarded and Past, with Hard separate. Report paired opening
+intervals and gains per GPU hour. Keep confirmation closed.
+
+Build `order_plan.py` with Bun on PATH and repeat with `--check`.
+The 635 files have launch SHA-256
+`4fed1a297b181b3cd879b063a176175327209bae310d92c6a47421acf94bac0b`.
+Compute both schedules in both arms without consuming random numbers.
+Check each block's membership once, count the voluntary decisions
+by seat, and record the actual sequence of completed optimizer
+batches. Recompute both proposals from counts with an independent
+implementation. Compare the original shuffles, both proposals, RNG
+state, actions, credit, recovery and audit on the first update before
+drawing conclusions. Use `order_results.py ATTEMPT` on the operator.
+The E465 and E513 packages still reproduce after generalizing the
+builder to patch the learner. Retirement is limited to verified
+predecessors after independent readback and backup verification.
+
+With E518 Windows build
+`91c332cdc5fa019fad669e640447b2292cb69a69fdacd472423ba7465a4187c5` use
+`window_rehearsal.py DIRECTORY --exe EXE --order --slot 0 --counts 5`
+and repeat with slot 1, count 6. Both pairs matched their initial
+shuffle and opening commitments. Dropping one and two old weights
+respectively gave the same restored results as uninterrupted runs
+through all five development panels on each device. Two-game pilot
+batches were too small for interleaving.
+
+Repeat E519 with `--dry-order` to exercise both arms and both
+passes at real sizes, including the fixed partial tails. Across
+E428, 902/1,380 batches changed positions, with 1,194,104 voluntary
+decision exposures across the two passes. On E398, 885/1,378 moved
+with 1,190,300 exposures. These checks replay schedules without
+taking optimizer steps. Playing strength and cost remain open.

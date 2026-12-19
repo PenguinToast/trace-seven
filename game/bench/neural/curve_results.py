@@ -56,6 +56,9 @@ def study_for(root):
     if root.name == 'cloud-mix-e465':
         import mix_results
         return mix_results.protocol()
+    if root.name == 'cloud-order-e521':
+        import order_results
+        return order_results.protocol()
     if root.name == 'cloud-trace-e513':
         import trace_results
         return trace_results.protocol()
@@ -157,7 +160,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
         rounds = schedules[i] if pairing else schedule(files[lane+'-workload.json'], label, plan, spec)
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
                                         protocol=spec, seeds=plan.SEEDS, omitted=omitted, matched=matched)
-        if warm or spec.root == 'cloud-soft-e484' or pairing:
+        if warm or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
             # Includes ordered TS checks and repair hashes, excludes both
             # optimization passes and all worker timestamps.
             if i == 0:

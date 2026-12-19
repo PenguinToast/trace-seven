@@ -1,4 +1,4 @@
-"""Build paired Runner actor-credit experiments from the sealed E428 package."""
+"""Build paired single-factor experiments from the sealed E428 package."""
 import json
 import os
 from pathlib import Path
@@ -69,9 +69,10 @@ def build(study, check=False):
     del expected[prior.EXE]
     expected[study.EXE] = study.SIM
     expected.update({prior.PREFIX+k: v for k, v in study.SCRIPTS.items()})
-    credit = (HERE/credit_name).read_bytes().replace(b'\r\n', b'\n')
-    require(digest(credit) == study.SCRIPTS[credit_name] and digest(study.BINARY.read_bytes()) == study.SIM,
-            'Changed committed credit or simulator')
+    extras = {name: (HERE/name).read_bytes().replace(b'\r\n', b'\n')
+              for name in (credit_name, *getattr(study, 'EXTRAS', ()))}
+    require(all(prior.PREFIX+k not in files and digest(v) == study.SCRIPTS[k] for k, v in extras.items())
+            and digest(study.BINARY.read_bytes()) == study.SIM, 'Changed experiment module or simulator')
     with tempfile.TemporaryDirectory(dir=study.TARGET.parent.resolve()) as tmp:
         root, overlay, extracted = (Path(tmp)/k for k in (study.TARGET.name, 'worker', 'check'))
         if check:
@@ -80,9 +81,11 @@ def build(study, check=False):
         if os.path.lexists(study.TARGET):
             raise FileExistsError(study.TARGET)
         members(SOURCE, plan, files, overlay=overlay, replace={prior.EXE})
-        path = overlay/prior.PREFIX/'native.py'
+        path = overlay/prior.PREFIX/getattr(study, 'PATCH', 'native.py')
         path.write_bytes(study.CREDIT.inject(path.read_bytes()))
-        for name, data in ((prior.PREFIX+credit_name, credit), (study.EXE, study.BINARY.read_bytes())):
+        additions = {prior.PREFIX+k: v for k, v in extras.items()}
+        additions[study.EXE] = study.BINARY.read_bytes()
+        for name, data in additions.items():
             with (overlay/name).open('xb') as out:
                 out.write(data)
         queue = [dict(j, inputs=[j['args'][0]]) for j in jobs(study, plan['jobs'])]

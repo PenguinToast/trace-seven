@@ -181,7 +181,38 @@ def aggregate(lanes):
     return out
 
 
-def study(exe):
+def dry_order(rows, marker, ordered):
+    """E521. Exercise both schedule receipts on real batches, without applying gradients."""
+    from copy import deepcopy
+    import order_overlay
+
+    logs = [deepcopy(marker['log']) for _ in range(2)]
+    result = dict(batches=0, moved=0, choices=0)
+    for epoch, (groups, ref) in enumerate(unpack(rows, marker)):
+        by_seat = {s.game*2+int(s.rows[0][4]): s for group in groups for s, _ in group}
+        sequences = [by_seat[i] for i in range(864)]
+        proofs = []
+        for i, log in enumerate(logs):
+            schedule = order_overlay.Pass(sequences, groups, bool(i), epoch)
+            for group in schedule.groups:
+                schedule.observe(group)
+            proof = schedule.finish(ref)
+            log[-3+epoch]['ppo']['seat_order'] = proof
+            proofs.append(proof)
+        a, b = proofs
+        require(a['used_sha256'] == b['baseline_sha256'] and a['interleaved_sha256'] == b['used_sha256']
+                and a['used_sha256'] != b['used_sha256'] and a['membership_sha256'] == b['membership_sha256']
+                and a['moved'] == b['moved'], 'Unmatched schedules on archived rows')
+        for key in result:
+            result[key] += b[key]
+    if ordered:
+        # Only E428 already had ordered GPU coverage receipts.
+        require(order_overlay.check(logs[0], False, games=432) == order_overlay.check(logs[1], True, games=432),
+                'Wrong opening commitments')
+    return result
+
+
+def study(exe, dry=False):
     require(sha256(exe.read_bytes()).hexdigest() ==
             '6a782369f8063b4752c4b1abb6be57384061e376b85d322647a0a10256bead72', 'Expected E509')
     report = {}
@@ -190,13 +221,15 @@ def study(exe):
         for suffix in ('a', 'b'):
             job = name+'-'+suffix
             for rows, marker in collect(job, exe, Path('.neural')):
-                lanes.append(analyze(rows, marker))
+                lanes.append(dry_order(rows, marker, name == 'ppo-428') if dry else analyze(rows, marker))
         require(len(lanes) == 4, 'Incomplete training lanes')
-        report[name] = aggregate(lanes)
+        report[name] = {k: sum(lane[k] for lane in lanes) for k in lanes[0]} if dry else aggregate(lanes)
     return report
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--exe', type=Path, required=True)
-    print(json.dumps(study(parser.parse_args().exe), indent=2, allow_nan=False))
+    parser.add_argument('--dry-order', action='store_true', help='Verify E521 batch ordering on both shuffles')
+    args = parser.parse_args()
+    print(json.dumps(study(args.exe, args.dry_order), indent=2, allow_nan=False))

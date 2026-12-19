@@ -449,6 +449,15 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, wo
         if stats['disputed']:
             extra.update(('.disputed.json', '.disputes.json', '.referee.json'))
         require(recovery.keys() == extra, key + ' incomplete or stale recovery evidence')
+        if protocol.root == 'cloud-order-e521':
+            import order_overlay
+            import queue_order
+            job = Path(queue['args'][0]).name
+            require(protocol.key == 'sample' and arm in ('lane0', 'lane1') and job in queue_order.TREATMENT,
+                    'Unexpected batch ordering job')
+            order_overlay.check(row['log'], arm == f'lane{queue_order.TREATMENT[job]}', games=432)
+        else:
+            require(all('seat_order' not in e for e in epochs), 'Unexpected batch order treatment')
         if protocol.root in ('cloud-mix-e465', 'cloud-trace-e513'):
             if protocol.root == 'cloud-trace-e513':
                 from runner_trace import check
