@@ -407,6 +407,8 @@ Reviewed live play on continuous and segmented screens alongside the grouped car
 
 These were browser simulations. Long prompts, crowded boards and secondary tools on 320px-tall phones may require scrolling. Physical reach, native pickers, screen readers and every card or lesson branch remain unverified.
 
+Repeated the Japanese two-effect decision in 128 walks across the regular matrix after giving the three central servers the vacant space above the hand. At all six square and near-square sizes, verified all three names and all four choices were visible with either hand, then checked the board returned to full width. Tried 12 more paired-effect choices in Chromium with and without a remote. Boards with remotes keep the full row. The rebuilt scripts and styles matched the local server.
+
 ## Responsive UI checks
 
 Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.
