@@ -5,7 +5,7 @@ import type { View } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
-import type { AgendaMoment } from './matchStats.ts'
+import { momentAt, pointAction, pointsLabel, type AgendaMoment } from './matchStats.ts'
 import { Readout } from './Readout.tsx'
 import { replayMove } from './ReplayMoves.tsx'
 import { useCreditZoom, type TimelinePosition } from './useCreditZoom.ts'
@@ -26,7 +26,7 @@ function balances(views: View[]) {
   return { ceiling, lines }
 }
 
-// Nearby awards get separate lanes. If even one lane is crowded, move
+// Nearby flags get separate lanes. If even one lane is crowded, move
 // the label just enough to fit and keep its stem on the exact decision.
 function flags(agendas: AgendaMoment[], width: number, last: number, start: number, end: number) {
   const gap = 34, capacity = 1 + Math.floor(width / gap)
@@ -45,8 +45,6 @@ function flags(agendas: AgendaMoment[], width: number, last: number, start: numb
   return { pins, height: rows * 28 }
 }
 
-const pointsLabel = (n: number | undefined) => n === undefined ? '◆' : (n > 0 ? '+' : '') + n
-
 export function CreditTimeline({ tape, agendas, position, choose, replay, puzzle }: {
   tape: Tape; agendas: AgendaMoment[]; puzzle: boolean
   position?: TimelinePosition; choose: (position: TimelinePosition) => void; replay: (step: number) => void
@@ -56,7 +54,7 @@ export function CreditTimeline({ tape, agendas, position, choose, replay, puzzle
   const { views } = tape
   const last = views.length - 1
   const p = position ?? { step: last, start: 0, end: last }
-  const { step, start, end, award = agendas.findLast(a => a.step === step) } = p
+  const { step, start, end, award = momentAt(agendas, step) } = p
   const { plot, scale, events, zoomed, reset, range, seek, key } = useCreditZoom(p, last, agendas, choose)
   const [width, measure] = useState(240)
   useLayoutEffect(() => {
@@ -75,12 +73,13 @@ export function CreditTimeline({ tape, agendas, position, choose, replay, puzzle
   const view = views[step], move = replayMove(tape, step, puzzle ? view.side : undefined)
   const moveName = (n: number) => t('Move {n}', { n })
   const stamp = [translate(move.groupMessage), move.actor && t(sideName(move.actor)), moveName(step)].filter(Boolean).join(' · ')
-  const flagLabel = (a: AgendaMoment) => [puzzle ? moveName(a.step) : t('Turn') + ' ' + a.turn, t(a.side === 'corp' ? 'Scored' : 'Stolen'),
-    title({ id: a.id }), a.points !== undefined ? pointsLabel(a.points) : ''].filter(Boolean).join(' · ')
+  const flagLabel = (a: AgendaMoment) => [!puzzle && t('Turn') + ' ' + a.turn, moveName(a.step),
+    t(sideName(a.side)), t(pointAction[a.kind]), a.id ? title({ id: a.id }) : a.sources && translate(a.sources),
+    a.points !== undefined && pointsLabel(a.points)].filter(Boolean).join(' · ')
   const pools = sides.map(s => t(sideName(s)) + ' ' + translate(creditMessage(view[s].credits)))
-  const hint = t('Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.') +
+  const hint = t('Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the point change.') +
     ' ' + t('Drag across the axis to zoom in.')
-  const keys = t('Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.')
+  const keys = t('Use the arrow keys to select a move. Hold Shift to jump between flags. Press + or − to zoom and 0 to reset.')
   const lo = Math.ceil(start), hi = Math.floor(end)
   const ticks = hi === lo ? [lo] : width >= 300 && hi - lo >= 5 ? [lo, Math.round((lo + hi) / 2), hi] : [lo, hi]
   const axis = (i: number) => !i ? t('Opening') : puzzle || zoomed || !views[i].turn ? moveName(i) : t('Turn') + ' ' + views[i].turn

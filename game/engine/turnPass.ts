@@ -19,9 +19,105 @@ export function forgetTurn(key: string) {
 const rootPrice = Math.max(...Object.values(cards)
   .filter(c => c.type === 'asset' || c.type === 'upgrade').map(c => c.cost ?? 0))
 
-// This is a quote for the *first* paid opportunity, before refills, triggers
-// and the mandatory draw. Only the private game state stores the fingerprint.
-export function turnPassQuote(g: Game, side: Side, options: Option[], stackChanges: number, stringify = stableJSON) {
+// A smaller offer is still covered. Fingerprint each opportunity separately
+// so losing a play, target, or source of funds doesn't renew the others.
+function opportunities(g: Game, side: Side, options: Option[], stackChanges: number) {
+  const offers = new Set<string>()
+  function include(...facts: unknown[]) {
+    offers.add(createHash('sha256').update(stableJSON(facts)).digest('base64url'))
+  }
+  const decision = { side, phase: 'start-window', window: 'start-window' as const, options }
+  const active = g.activeCards()
+  let installs = false
+  let beforeDraw = false
+  for (const o of options) {
+    if (o.kind === 'continue' || o.kind === 'rez' || o.kind === 'score' || o.secondary) continue
+    const p = o[sourcePiece]
+    const d = p && def(p)
+    if (p && d?.smartStop && !d.smartStop({ game: g, source: p, window: 'start-window', option: o })) continue
+    const install = d?.responseInstall
+    installs ||= !!install
+    beforeDraw ||= !install && side === 'runner' && g.active === 'runner'
+    const choices = p && typeof install === 'function' ? install(g, p) : undefined
+    const key = pricedChoice(decision, o)
+    include('play', key, p?.marks.used, p?.counters, !!choices?.costWaived,
+      // Drawing or shuffling doesn't add a target to a search of the whole stack.
+      install === 'top' ? stackChanges : undefined,
+      p && d?.emergencyGain?.(g, p), d?.carryFromStart && g.runner.clicks)
+    // Keeping a heap install declines the ability at this cost, even
+    // with different programs to install or trash. Hosted offers still
+    // depend on the cards available on that specific host.
+    for (const target of choices?.targets ?? []) {
+      if (target.card.type === 'program' && (g.runner.discard.includes(target) || g.rig.includes(target))) continue
+      include('install', key, target.uid)
+    }
+    if (p && d?.changesTurnStartAdvancements && g.active === 'corp')
+      for (const target of active)
+        if (def(target).usesAdvancementsAtTurnStart && d.changesTurnStartAdvancements(g, p, target))
+          include('advance', key, target.uid, target.counters.advancement)
+  }
+
+  // A paid setup before an imminent draw can depend on the top card or
+  // which cards can be put back from the heap. Installs are covered above.
+  if (beforeDraw && active.some(p => def(p).readsStackAtTurnStart?.(g, p))) {
+    include('stack', stackChanges)
+    for (const target of g.runner.discard) include('heap', target.uid)
+  }
+  for (const p of active) {
+    const d = def(p)
+    if (side === 'runner' && g.active === 'corp' && d.threatensTurnStartDamage?.(g, p))
+      include('damage', p.uid, p.counters, g.runner.hand.length)
+    if (g.active === 'runner' && (d.purgeBefore?.['start-window']?.(g, p) ||
+        side === 'runner' && d.chargeBefore?.(g, p, 'start-window')))
+      include('trigger', p.uid, p.counters)
+    if (installs && d.installCostResets) include('discount', p.uid, d.installCostResets(g, p))
+  }
+  if (side === 'corp') {
+    // A hidden agenda must produce exactly the same pause as an asset.
+    // Track the public slots and payment thresholds, never the legal menu
+    // of rezzes/scores, which depends on private card identities.
+    const slots = g.servers.flatMap(s => s.root.filter(p => !p.rezzed))
+    for (const p of slots) {
+      const advancement = p.counters.advancement || 0
+      include('root', p.server, p.uid, p.installed, p.faceup, advancement,
+        p.marks.noScoreRez === g.serial, p.marks.noScore === g.serial)
+      if (g.active === 'corp' && advancement >= g.runner.hand.length) include('grip', p.uid)
+    }
+    if (slots.length) {
+      for (let price = 1; price <= Math.min(rootPrice, g.corp.credits); price++) include('rez', price)
+      if (g.corp.hand.length >= 3) include('pay-hq')
+      if (g.corp.scored.some(p => !p.marks.noForfeit)) include('forfeit')
+      if (g.active === 'corp') {
+        if (g.installed('corp').length > 1) include('trash-installed')
+        include('score', !!g.flags.noScore, g.runner.tags, g.runner.core, g.corp.badPub)
+      }
+      for (const p of active) {
+        const d = def(p)
+        if (d.mod?.rezCost || p.owner === 'corp' && (d.fundsRez || d.creditFor))
+          include('funding', p.uid, p.counters, d.mod?.rezCost && Math.max(g.corp.points, g.runner.points) >= 4)
+      }
+    }
+    if (g.active === 'corp' && !g.corp.deck.length) include('empty-rd')
+  }
+  return offers
+}
+
+export function turnPassQuote(g: Game, side: Side, options: Option[], stackChanges: number) {
+  return '2/' + [...opportunities(g, side, options, stackChanges)].sort().join('/')
+}
+
+export function coversTurnPass(saved: string, g: Game, side: Side, options: Option[], stackChanges: number) {
+  if (!saved.startsWith('2/'))
+    return saved === legacyQuote(g, side, options, stackChanges, stableJSON) ||
+      saved === legacyQuote(g, side, options, stackChanges, JSON.stringify)
+  const declined = new Set(saved.slice(2).split('/'))
+  for (const offer of opportunities(g, side, options, stackChanges)) if (!declined.has(offer)) return false
+  return true
+}
+
+// Existing matches can carry either the original insertion-order fingerprint
+// or the canonical one. Honor their narrower authorization until renewed.
+function legacyQuote(g: Game, side: Side, options: Option[], stackChanges: number, stringify: typeof stableJSON) {
   const decision = { side, phase: 'start-window', window: 'start-window' as const, options }
   const menu = options.flatMap(o => {
     // Score and rez can be absent from a legal menu for private reasons.

@@ -5,7 +5,7 @@ import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { replayFormatVersion, type Tape } from '../../protocol.ts'
 import type { BoardEvent, Cascade, ResourceChange, View } from '../../types.ts'
-import { matchStats } from '../../ui/table/matchStats.ts'
+import { matchStats, momentAt } from '../../ui/table/matchStats.ts'
 import { fixture } from '../rulings/corpRulingsHelpers.ts'
 
 function tape(views: View[], perspective: Tape['perspective'] = 'omni', moves?: PlaybackMove[]): Tape {
@@ -126,7 +126,10 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   assert.deepEqual([stats.runs, stats.successfulRuns, stats.fired, stats.broken], [1, 1, 1, 1])
   assert.deepEqual(stats.runner, { spent: 5, nonPool: 3, draws: 0, plays: 1, installs: 0, agendas: 1 })
   assert.equal(stats.corp.installs, 1)
-  assert.deepEqual(stats.agendas, [{ step: 4, turn: 1, side: 'runner', id: 'offworld_office', points: 2, server: 'HQ' }])
+  assert.deepEqual(stats.agendas, [
+    { step: 4, turn: 1, side: 'runner', kind: 'steal', id: 'offworld_office', points: 2, server: 'HQ' },
+    { step: 4, turn: 1, side: 'runner', kind: 'addToScore', id: 'offworld_office', points: 2, server: undefined },
+  ])
   const repeated = [...views.slice(0, 4), { ...views[3], resources: undefined }, views[4]]
   assert.equal(matchStats(tape(repeated))!.fired, 1, 'a repeated completed cascade must not fire twice')
 
@@ -136,4 +139,35 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   assert.deepEqual(older.agendas, stats.agendas)
   assert.equal(matchStats(tape(views.slice(0, -1))), undefined)
   assert.equal(matchStats(tape([views[0], views[2], views[1], views[4]])), undefined)
+})
+
+test('score flags keep each signed receipt at its playback move, including delayed points and forfeits', () => {
+  const start = { ...fixture().project('runner'), turn: 1, eventCount: 0, events: [], log: [], statChanges: [] }
+  const views: View[] = [start]
+  function next(events: BoardEvent[], patch: Partial<View> = {}) {
+    const v = views.at(-1)!
+    views.push({ ...v, events: [...v.events!, ...events].slice(-3), eventCount: v.eventCount! + events.length,
+      statChanges: [], ...patch })
+  }
+  const penalty: BoardEvent = { at: 100, kind: 'addToScore', side: 'runner', id: 'nightmare_archive', uid: 'a', points: -1 }
+  next([{ at: 98, kind: 'score', side: 'corp', id: 'megaprix_qualifier', points: 1 },
+    { at: 99, kind: 'turn', side: 'runner', turn: 2 }, penalty], { turn: 2 })
+  next([{ ...penalty, uid: 'b' }], { statChanges: [
+    { stat: 'points', side: 'corp', from: 1, to: 2, cause: { kind: 'card', id: 'megaprix_qualifier' } },
+    { stat: 'goal', side: 'corp', from: 7, to: 6, cause: { kind: 'hidden' } },
+  ] })
+  next([{ at: 101, kind: 'forfeit', side: 'corp', id: 'megaprix_qualifier', points: -2 }])
+  const steal: BoardEvent = { at: 200, kind: 'steal', side: 'runner', id: 'offworld_office', points: 2 }
+  next([steal, { ...steal }], { winner: 'runner', agendaWin: { source: steal.id, previous: 0, event: 7 },
+    statChanges: [{ stat: 'points', side: 'corp', from: 0, to: 1, cause: { kind: 'hidden' } }] })
+  const { corp, runner, agendas } = matchStats(tape(views, 'runner'))!
+  assert.deepEqual([corp.agendas, runner.agendas], [1, 2])
+  assert.deepEqual(agendas.map(a => [a.step, a.turn, a.kind, a.points]), [
+    [1, 1, 'score', 1], [1, 2, 'addToScore', -1], [2, 2, 'addToScore', -1],
+    [2, 2, 'points', 1], [3, 2, 'forfeit', -2], [4, 2, 'steal', 2], [4, 2, 'steal', 2], [4, 2, 'points', 1],
+  ])
+  assert.equal(agendas[3].id, 'megaprix_qualifier')
+  assert.equal(agendas[7].id, undefined)
+  assert.deepEqual(agendas.filter(a => a.decisive), [agendas[6]])
+  assert.equal(momentAt(agendas, 4), agendas[6])
 })

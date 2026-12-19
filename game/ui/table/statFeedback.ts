@@ -1,6 +1,5 @@
 import { captionOrdinal } from '../../engine/recordedLinks.ts'
-import { cards, printedFace } from '../../catalog.ts'
-import { cardName, joinMessages as join, labeled, msg, type Message } from '../../engine/messages.ts'
+import { joinMessages as join, labeled, msg, statSource, type Message } from '../../engine/messages.ts'
 import type { Face, StatChange, View } from '../../types.ts'
 import { agendaPointMessage } from './agendaFeedback.ts'
 import type { BoardChange } from './boardChanges.ts'
@@ -63,17 +62,6 @@ export function statLabel(stat: Exclude<StatChange['stat'], 'iceTypes' | 'subrou
     case 'points': return agendaPointMessage(to - from)
     case 'goal': return msg(to === 1 ? '{0} point to win' : '{0} points to win', to)
   }
-}
-
-export function statSource({ cause, uid }: StatChange) {
-  const sources = cause.kind === 'sources' ? cause.sources :
-    cause.kind === 'card' || cause.kind === 'hidden' ? [cause] : []
-  const via = sources.flatMap(source => {
-    if (source.kind === 'hidden') return [msg('Card ability')]
-    if (sources.length === 1 && uid && source.uid === uid) return []
-    return [cardName(printedFace(cards[source.id], source.face))]
-  })
-  return via.length ? join(via, ' + ') : undefined
 }
 
 // Only an explicit ordinal attaches a change to an action. Source names

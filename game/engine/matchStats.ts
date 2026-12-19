@@ -24,7 +24,7 @@ export type TotalsState = EventCursor & {
   clicks: Readonly<Partial<Record<Side, BasicClicks>>>
   details?: Details
 }
-type Award = Extract<BoardEvent, { kind: 'score' | 'steal' }>
+export type ScoreEvent = Extract<BoardEvent, { kind: 'score' | 'steal' | 'addToScore' | 'forfeit' }>
 const seat = (): SeatTotals => ({ spent: 0, nonPool: 0, draws: 0, installs: 0, plays: 0, agendas: 0 })
 const zeroClicks = Object.freeze({ basicDraw: 0, basicCredit: 0 })
 
@@ -39,7 +39,7 @@ function countClicks(previous: TotalsState | undefined, move: PlaybackMove | und
 }
 
 // Once a receipt or part of the event window is missing the branch cannot
-// provide complete totals. Replay jumps still use visible awards.
+// provide complete totals. Replay jumps still use visible score events.
 function receiptTotals(previous: TotalsState | undefined, view: StatsView): Details | undefined {
   const start = previous ?? (view.eventCount === undefined ? { logCount: 0 } : { eventCount: 0 })
   if (!view.receipts || !coversEvents(view, start)) return
@@ -50,13 +50,13 @@ function receiptTotals(previous: TotalsState | undefined, view: StatsView): Deta
 
 // Leave the previous counters intact until the new decision commits.
 export function advanceTotals(previous: TotalsState | undefined, view: StatsView, move: PlaybackMove | undefined,
-  award?: (event: Award, turn: number) => void): TotalsState {
+  onScoreEvent?: (event: ScoreEvent, turn: number) => void): TotalsState {
   if (previous && move?.kind === 'preference') return previous
   const { turn } = view
   const state: TotalsState = { ...eventCursor(view), turn, clicks: countClicks(previous, move) }
   const totals = receiptTotals(previous, view)
   if (totals) state.details = totals
-  if (!totals && !award) return state
+  if (!totals && !onScoreEvent) return state
   const events = previous ? eventsSince(view, previous) : view.events ?? []
   // The final mulligan and first mandatory draw can share one move.
   let eventTurn = turn
@@ -72,8 +72,8 @@ export function advanceTotals(previous: TotalsState | undefined, view: StatsView
     if (legacyBoundary !== undefined) eventTurn = e.at < legacyBoundary ? previous?.turn ?? 0 : turn
     if ((e.kind === 'score' && e.side === 'corp') || (e.kind === 'steal' && e.side === 'runner')) {
       if (totals) totals[e.side].agendas++
-      award?.(e, eventTurn)
-    }
+      onScoreEvent?.(e, eventTurn)
+    } else if (e.kind === 'addToScore' || e.kind === 'forfeit') onScoreEvent?.(e, eventTurn)
     if (!totals) continue
     if (e.kind === 'draw' && eventTurn > 0) totals[e.side].draws += e.count
     if (e.kind === 'install') totals[e.side].installs++
