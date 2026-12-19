@@ -41,7 +41,7 @@ def game(rows, side):
     return np.stack([terms[mask].sum(0) for mask in (phase == 2, phase == 6, (phase != 2) & (phase != 6))])
 
 
-def load(folder, jobs):
+def load(folder, jobs, *, measure=game):
     lanes = []
     for job, archive in jobs.items():
         path = folder/f'{job}-1.npz'
@@ -57,7 +57,7 @@ def load(folder, jobs):
                 ids, counts = np.unique(rows[:, 0], return_counts=True)
                 require(np.array_equal(ids, np.arange(GAMES)), 'Expected all ordinary games')
                 ordered = rows[rows[:, 0].argsort(kind='stable')]
-                lanes.append([[game(group, side) for side in (0, 1)]
+                lanes.append([[measure(group, side) for side in (0, 1)]
                               for group in np.split(ordered, counts.cumsum()[:-1])])
     return np.array(lanes)
 

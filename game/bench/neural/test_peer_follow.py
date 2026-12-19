@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cloud_queue
+import baseline_plan
 import group_plan
 import input_delta
 import lean_plan
@@ -80,16 +81,20 @@ class PeerAdmission(unittest.TestCase):
             run.assert_called_once_with(folder, receipt, group_plan.LAUNCH, 123, args[-1],
                                         after=after, quoted=True, retire_window=previous)
 
-    def test_phase_requires_both_terminal_group_archives_and_verified_updates(self):
-        root, launch, proof = peer_follow.predecessor('phase')
-        self.assertEqual((root, launch, proof), (group_plan.TARGET, group_plan.LAUNCH, 'group.verified.json'))
+    def test_both_grouped_terminals_required_before_next_launch(self):
+        self._grouped_terminals('phase', group_plan, 'group')
+        self._grouped_terminals('baseline', phase_weight_plan, 'phase')
+
+    def _grouped_terminals(self, study, plan, name_prefix):
+        root, launch, proof = peer_follow.predecessor(study)
+        self.assertEqual((root, launch, proof), (plan.TARGET, plan.LAUNCH, name_prefix+'.verified.json'))
         with TemporaryDirectory() as tmp:
             attempt = Path(tmp).resolve()/root.name/'example'
             attempt.mkdir(parents=True)
-            self.assertFalse(peer_follow.signed_off('phase', attempt, proof))
+            self.assertFalse(peer_follow.signed_off(study, attempt, proof))
             log = [f'dual plan {root.name} {launch}', 'attempt example']
             devices = []
-            for slot, name in enumerate(('group-a', 'group-b')):
+            for slot, name in enumerate((name_prefix+'-a', name_prefix+'-b')):
                 archive = attempt/(name+'.tar.gz')
                 archive.write_bytes(name.encode())
                 sha = peer_follow.follow.d.digest(archive)
@@ -101,24 +106,25 @@ class PeerAdmission(unittest.TestCase):
             campaign = attempt/'campaign.log'
             campaign.write_text('\n'.join(log[:-1]))
             with self.assertRaisesRegex(ValueError, 'Missing terminal receipts'):
-                peer_follow.signed_off('phase', attempt, proof)
+                peer_follow.signed_off(study, attempt, proof)
             campaign.write_text('\n'.join(log))
-            self.assertTrue(peer_follow.signed_off('phase', attempt, proof))
+            self.assertTrue(peer_follow.signed_off(study, attempt, proof))
             devices[0]['training']['lane1']['updates'] -= 1
             (attempt/proof).write_text(json.dumps(report))
             with self.assertRaises(RuntimeError):
-                peer_follow.signed_off('phase', attempt, proof)
+                peer_follow.signed_off(study, attempt, proof)
             devices[0]['training']['lane1']['updates'] += 1
             (attempt/proof).write_text(json.dumps(report))
             archive.write_bytes(b'changed')
             with self.assertRaises(RuntimeError):
-                peer_follow.signed_off('phase', attempt, proof)
+                peer_follow.signed_off(study, attempt, proof)
 
     def test_grouped_forks_validate_sparse_snapshots(self):
         import window_archive
         a, b = group_plan.jobs()
         phase = phase_weight_plan.jobs()[0]
-        for job, driver in [(a, 'queue_group.py'), (phase, 'queue_phase.py')]:
+        baseline = baseline_plan.jobs()[0]
+        for job, driver in [(a, 'queue_group.py'), (phase, 'queue_phase.py'), (baseline, 'queue_baseline.py')]:
             self.assertEqual(cloud_queue.harness_for(job), driver)
             with patch.object(window_archive, 'validate', return_value={'count': 80}) as verify:
                 self.assertEqual(cloud_queue.window_manifest(Path('snapshot'), job, True)[0], 80)

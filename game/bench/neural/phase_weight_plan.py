@@ -22,52 +22,60 @@ PLAN = '9456d594634b2de1bd4f0954bc06f704b9f8627eacafc9ac520bb6086c6686a8'
 LAUNCH = '0feac5a379d88e41ee906942f9ce1d791fb6f4b8b7b8e32381ce693c053ef8b0'
 
 
-def hooks(native, warm):
+FIELD, ENABLED, LABEL = 'phase_weights', 'phase_weight', 'phase'
+
+
+def hooks(native, warm, study=None):
     """Keep the sealed warm restore and insert one adjustment after adjudication."""
     require(digest(native) == source.SCRIPTS['native.py'] and digest(warm) == source.SCRIPTS['warm_rate.py'],
             'Changed E549 workers')
+    study = study or sys.modules[__name__]
+    module = study.adapter.__name__
+    field = study.FIELD
     text = native.decode()
     for old, new in [
         ('        # Stage only the final, credited batch after all repairs and audits.',
-         '        from phase_actor import adjust\n'
-         "        phase_weights = adjust(sequences, len(results), decisions, warm['phase_weight'])"),
-        ('dict(warm_rate=warm, effective_entropy=', 'dict(warm_rate=warm, phase_weights=phase_weights, effective_entropy='),
+         f'        from {module} import adjust\n'
+         f"        {field} = adjust(sequences, len(results), decisions, warm['{study.ENABLED}'])"),
+        ('dict(warm_rate=warm, effective_entropy=', f'dict(warm_rate=warm, {field}={field}, effective_entropy='),
     ]:
         require(text.count(old) == 1, 'Changed E549 phase hook')
         text = text.replace(old, new)
     shared = warm.decode()
     header = shared[shared.index('from copy import'):shared.index('from span_parents import')]
     body = shared[shared.index('def stage('):shared.index('def inject(')]
-    content = (header + 'from phase_actor import SEEDS, PARENTS, TREATMENT, assignment, require, verify\n'
+    content = (header + f'from {module} import SEEDS, PARENTS, TREATMENT, assignment, require, verify\n'
                + shared[shared.index('\nPROFILE ='):shared.index('SEEDS = ')] + '\n\n'
-               + body.rstrip().replace(' entropy ', ' phase ') + '\n')
+               + body.rstrip().replace(' entropy ', f' {study.LABEL} ') + '\n')
     scripts = {'native.py': text.encode(), 'warm_rate.py': content.encode(),
-               'phase_actor.py': Path(adapter.__file__).read_bytes().replace(b'\r\n', b'\n')}
+               module+'.py': Path(study.adapter.__file__).read_bytes().replace(b'\r\n', b'\n')}
     for name, data in scripts.items():
         compile(data, name, 'exec')
     return scripts
 
 
-def jobs():
-    return [job([PREFIX+'native_trial.py', '.neural/'+name, '--window-curve', '40',
-                 '--scratch', parent_file(name), '--past', PAST, '--exe', EXE]) for name in SEEDS]
+def jobs(study=None):
+    study = study or sys.modules[__name__]
+    return [study.job([PREFIX+'native_trial.py', '.neural/'+name, '--window-curve', '40',
+                 '--scratch', parent_file(name), '--past', PAST, '--exe', EXE]) for name in study.SEEDS]
 
 
-def overlay(folder):
+def overlay(folder, study=None):
+    study = study or sys.modules[__name__]
     base, lanes, files = read_plan(source.TARGET)
     require(fingerprint([base, lanes, files]) == source.PLAN and dual_queue.plan(source.TARGET)[1] == source.LAUNCH
             and files[source.EXE] == source.SIM and files[PAST] == PAST_SHA, 'Changed E549 package')
     members(source.TARGET, base, files, overlay=folder)
     expected = files.copy()
-    for initial, name in zip(source.SEEDS, SEEDS, strict=True):
+    for initial, name in zip(source.SEEDS, study.SEEDS, strict=True):
         old, new = parent_file(initial), parent_file(name)
-        require(new not in files and files[old] == PARENTS[name] == adapter.PARENTS[name]['checkpoint'],
+        require(new not in files and files[old] == study.PARENTS[name] == study.adapter.PARENTS[name]['checkpoint'],
                 'Unexpected E475 weights')
         (folder/new).parent.mkdir()
         (folder/old).rename(folder/new)
         expected[new] = expected.pop(old)
     src = folder/PREFIX
-    for name, data in hooks((src/'native.py').read_bytes(), (src/'warm_rate.py').read_bytes()).items():
+    for name, data in hooks((src/'native.py').read_bytes(), (src/'warm_rate.py').read_bytes(), study).items():
         (src/name).write_bytes(data)
         expected[PREFIX+name] = digest(data)
     data = Path('.neural/linux-e552/trace7-sim').read_bytes()
@@ -76,7 +84,7 @@ def overlay(folder):
     del expected[source.EXE]
     (folder/EXE).write_bytes(data)
     expected[EXE] = SIM
-    require(all(expected[PREFIX+k] == v for k, v in SCRIPTS.items()), 'Changed phase scripts')
+    require(all(expected[PREFIX+k] == v for k, v in study.SCRIPTS.items()), 'Changed paired actor scripts')
     return base, expected
 
 

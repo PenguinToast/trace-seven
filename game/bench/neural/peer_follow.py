@@ -1,4 +1,4 @@
-"""Run one E541 pair, E542, E546, E549 or E556 after its pinned predecessor on the retained lease.
+"""Run one E541 pair, E542, E546, E549, E556 or E565 after its pinned predecessor on the retained lease.
 
 The operator starts one process per group. Use --run only after CPU recovery
 has passed. This launcher cannot create, switch, renew or end a rental.
@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'baseline':
+        import phase_weight_plan
+        return phase_weight_plan.TARGET, phase_weight_plan.LAUNCH, 'phase.verified.json'
     if group == 'phase':
         import group_plan
         return group_plan.TARGET, group_plan.LAUNCH, 'group.verified.json'
@@ -60,7 +63,7 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group in ('switch', 'group', 'phase'):
+    if group in ('switch', 'group', 'phase', 'baseline'):
         import heads_replicates
         if group == 'switch':
             import span_results as reader
@@ -68,12 +71,15 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         elif group == 'group':
             import switch_results as reader
             ages = (16, 40)
-        else:
+        elif group == 'phase':
             import group_results as reader
+            ages = (16, 40)
+        else:
+            import phase_weight_results as reader
             ages = (16, 40)
         spec = reader.protocol()
         terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
-        counts = 'games_per_arm' if group == 'phase' else 'games_per_seed'
+        counts = 'games_per_arm' if group in ('phase', 'baseline') else 'games_per_seed'
         check(data[counts] == {str(n): n*432 for n in ages}
               and [item['job'] for item in data['devices']] == list(spec.seeds)
               and all(item['archive'] == terminal[item['job']]
@@ -138,7 +144,11 @@ def waiting_files(folder, identity):
 def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
     check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
-    if group == 'phase':
+    if group == 'baseline':
+        import baseline_plan as plan
+        import baseline_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'phase':
         import phase_weight_plan as plan
         import phase_weight_results as reader
         protocol, build = reader.protocol, plan.build
@@ -212,10 +222,10 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         follow.pin_sequence(sequence, receipt, instance, write=False)
         # E532 has no training weights. E542 retires superseded weights online.
         follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
-                   retire_window=previous if group in ('cd', 'span', 'group', 'phase') else None)
+                   retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline') else None)
 
     result = reader.report(folder)
-    prefix = group if group in ('switch', 'span', 'group', 'phase') else 'peer'
+    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
@@ -230,7 +240,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

@@ -25,6 +25,20 @@ class MatchedPlayTest(unittest.TestCase):
         self.assertEqual(compare(self.files, 2, 2), dict(opening=2, later=2, identical=1, same_winner=2,
                                                         median_equal_choices_before_divergence=1))
 
+    def test_peer_repair_checks_full_rollout_and_only_learner_epochs(self):
+        from test_peer_results import child
+        case = child(0)
+        files, seed, spec = case['files'], case['seed'], case['rounds'][0]
+        stem = 'lane0/0000'
+        recovered(files, stem, spec, peer_seed=seed)
+        with self.assertRaisesRegex(ValueError, 'invalid training evidence'):
+            recovered(files, stem, spec)
+        marker = json.loads(files[stem+'.ready.json'])
+        marker['log'][-3]['ppo']['steps'] = 864
+        files[stem+'.ready.json'] = json.dumps(marker)
+        with self.assertRaises(ValueError):
+            recovered(files, stem, spec, peer_seed=seed)
+
     def test_cross_study_counts_all_current_matches_once_even_if_repeated_previously(self):
         records = Counter()
         compare(self.files, 2, 2, records=records)

@@ -149,7 +149,7 @@ def window_manifest(path, job, terminal=None):
     if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
                                 'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
                                 'queue_peer.py', 'queue_span.py', 'queue_switch.py', 'queue_group.py',
-                                'queue_phase.py'):
+                                'queue_phase.py', 'queue_baseline.py'):
         raise ValueError('Invalid sparse recovery job')
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
@@ -228,14 +228,16 @@ def harness_for(job):
                 if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
                         or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
                     raise ValueError('Expected a matched reference panel and learner')
-                if flag == '--window-curve' and (args[1].startswith(('.neural/group-', '.neural/phase-')) or
-                                                job.get('name') in ('group-a', 'group-b', 'phase-a', 'phase-b')):
-                    name = job.get('name')
-                    if (name not in ('group-a', 'group-b', 'phase-a', 'phase-b') or args[1] != '.neural/'+name
+                families = ('group', 'phase', 'baseline')
+                matched = tuple(f'{family}-{arm}' for family in families for arm in ('a', 'b'))
+                prefixes = tuple(f'.neural/{family}-' for family in families)
+                name = job.get('name')
+                if flag == '--window-curve' and (args[1].startswith(prefixes) or name in matched):
+                    if (name not in matched or args[1] != '.neural/'+name
                             or args[5] != f'.neural/study/{name}/parent.pt'
                             or args[7] != '.neural/long-d/horizon-past.pt'):
                         raise ValueError('Mismatched grouped fork')
-                    return 'queue_phase.py' if name.startswith('phase-') else 'queue_group.py'
+                    return 'queue_'+name.split('-')[0]+'.py'
                 if flag == '--window-curve' and (args[1].startswith('.neural/switch-') or
                                                 job.get('name') in ('switch-a', 'switch-b')):
                     name = job.get('name')
@@ -533,11 +535,12 @@ def plan_inputs(root):
     if 'queue_switch.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.append(here / 'queue_switch.py')
-    if 'queue_phase.py' in harnesses:
-        if harnesses != {'queue_phase.py'} or any(j['args'][-1] != '.neural/progress-e552' for j in plan['jobs']):
-            raise ValueError('Expected E552 for both phase jobs')
+    if {'queue_phase.py', 'queue_baseline.py'} & harnesses:
+        if len(harnesses) != 1 or any(j['args'][-1] != '.neural/progress-e552' for j in plan['jobs']):
+            raise ValueError('Expected E552 for both matched jobs')
+        worker, = harnesses
         harnesses.add('queue_warm.py')
-        payload.extend(here / name for name in ('queue_phase.py', 'group_panels.py'))
+        payload.extend(here / name for name in (worker, 'group_panels.py'))
     elif 'queue_group.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.extend(here / name for name in ('queue_group.py', 'group_panels.py'))

@@ -66,6 +66,9 @@ def study_for(root):
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
+    if root.name == group_clock.BASELINE:
+        import baseline_results
+        return baseline_results.protocol()
     if root.name == group_clock.PHASE:
         import phase_weight_results
         return phase_weight_results.protocol()

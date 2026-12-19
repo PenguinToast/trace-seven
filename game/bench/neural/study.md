@@ -21042,3 +21042,211 @@ Their three markers covered 1,296 audited games with no replacements
 or disputes. Both lanes of the B opening agreed on the original
 rollout and behavior. The first A snapshot contained only lane 0.
 Neither this partial coverage nor the cache is an endpoint result.
+
+### E561 · How much noise does a sampled KL penalty add?
+
+From game/ run `python -B bench/neural/binary_noise.py .neural/update-e510`
+with NumPy. Reuse the pinned E510/E516 tables. They contain the
+chosen action's probability, the centered logit change and full-menu
+KL. For a binary choice reconstruct the new probability as the old
+probability times exp(centered change − KL). Verify the resulting
+two-option divergence against the original full-menu value. Preserve
+larger menus when assigning .8 actor credit and exclude forced rows.
+
+Let p and q be the old and new probabilities of option one. The exact
+derivative of D(old || new) against its logit is q − p. The sampled
+estimator has that same mean over draws at p, conditional on a fixed
+new policy. Its derivative equals (q − p)(1 − q)/p on option one and
+(q − p)q/(1 − p) otherwise. Its conditional variance is
+(q − p)²(1 − p − q)² / (p(1 − p)). Multiply gradients by .2. Compare
+their effect alongside clipped PPO and the .003 entropy bonus.
+
+Use the other lane's update as the independent policy displacement.
+The 4,000 bootstrap samples jointly resample whole deal indices across
+the eight lanes sharing the registration schedule. Intervals condition
+on the fitted updates. The two coordinates of a binary logit gradient
+have opposite signs and equal magnitude, so either gives the same
+energy ratio.
+
+| Measure | Corp | Runner |
+| --- | ---: | ---: |
+| Binary / voluntary choices | 140,699 / 343,538 | 425,668 / 843,031 |
+| Expected sampled / exact penalty second moment | 3.218 [3.113, 3.329] | 5.104 [4.907, 5.310] |
+| Observed sampled / exact penalty second moment | 3.206 | 5.067 |
+| Combined actor logit squared norm change | −0.73% [−0.98, −0.49] | −3.28% [−3.78, −2.80] |
+| Sign flips on binary decisions | 7.58% | 11.31% |
+| Old squared norm share on flipped decisions | 0.010% | 0.084% |
+
+At half the logit change the combined squared norm changes were
++0.01% and −0.75%. With the fitted update from those very games,
+they were +0.31% and −2.50%. Conditional independence does not
+hold for that last check. These are reconstructed gradient components
+before aggregation and optimization. The BF16 collector and actual
+minibatch sequence can differ. The large sign-flip count is mostly
+very small terms. Keep this as a candidate pending stronger evidence.
+
+### E562 · Parse packed frames once on the host
+
+In the offline `frame_layout.py` prototype, validate each packed
+observation once, derive the recurrent slot and both padding lengths,
+and retain immutable observation bytes. Take a private writable copy
+for PPO after submission. Preserve the auditable header, hash order
+and per-seat random stream. Scope this path to a single packed
+net/net worker with full links and automatic forced passes. Keep
+mixed-policy dispatch and TypeScript recovery on the standard path.
+
+Use CPU Torch with a single thread. From game/ run
+`python -B bench/neural/frame_layout_bench.py --exe SIM --pairs 2`
+with these arguments under `.neural/warm-e495/`, in order,
+`a0/0008.json b1/0007.json a1/0008.json b0/0008.json`.
+The Windows simulator SHA-256 was
+`22a4915a9aa78fc641d6a388eadad75d67960b5f274c9002d01fb112251c76cf`.
+The four records in `.neural/frame-layout-e562.jsonl` hash to
+`07e0fee3cfe3d6407a297d7505f1fd3ad0281355a56fc300963896a3efb0f2a1`.
+
+All 1,728 games, 1,424,754 rule steps, 5,248 nonempty frames and
+771,088 observation rows agreed. The checks include 8,322,379,360
+staged bytes, slots, synthetic draws, retained rows, choices, outcomes
+and original TypeScript digests. B1 deal 212 used its accepted
+replacement tape. Normalize the two AB/BA pairs per frame to one pass.
+
+| Host work | Ordinary s | Layout s | Change |
+| --- | ---: | ---: | ---: |
+| Decode through staging | 3.361 | 2.416 | −28.1% |
+| Deferred hash and copies | 3.039 | 3.338 | +9.8% |
+| Combined | 6.400 | 5.753 | −10.1% |
+
+Savings were 9.72% in first position and 10.49% in second. This
+removes about .162 seconds per 432 games from these measured sections.
+Simulator, pipe, GPU work, score processing and sending are outside
+the timer. This is a small part of an update. Leave the active
+collectors unchanged.
+
+### E563 · Compute the binary KL exactly without storing the full behavior menu
+
+`binary_kl.inject` checks the E549 learner SHA-256
+`59d051d132b32e4b7ab4e4f98623aa9a080b1cb3487d23be28a9f06d92aa962c`.
+The optional private learner hashes to
+`4b30c44c88413d108997637633d165f6ac317ed4180f9d6deca36b8de512c714`.
+The adapter uses the frozen log probability and its complementary
+mass from negative expm1. Read both current log probabilities
+directly for voluntary binary menus. Preserve the original sampled
+term on larger menus, masking of forced rows and the sampled
+behavior KL report in both arms. No new target enters the network.
+
+CPU tests check both answer orientations, zero and tiny masses,
+width one, mixed padded lengths and the sealed learner's entire
+objective against a dense gradient. Eager and compiled CPU results
+matched on six batches of 1,024 rows at widths 1, 2 and 23 in FP32
+and BF16. CUDA graphs and playing strength remain untested. E561
+does not warrant changing the default or adding a GPU run now.
+
+### E564 · Use the previous voluntary forecast to reduce actor variance
+
+Run `python -B bench/neural/lagged_baseline.py` with NumPy and one
+BLAS thread. Add .25 × (current value − previous value) to the
+ordinary actor advantage, with zero correction at each seat's first
+voluntary choice. Both values precede the current action. For a fixed
+history the correction is constant across legal options. Its expected
+on-policy score contribution is therefore zero, since the gradient
+of the sum of action probabilities is zero. This identity precedes
+rounding, clipping, minibatching and optimization. Future bootstraps
+and critic targets remain unchanged.
+
+Apply the fixed correction to each seat for diagnosis. Center the
+whole-game projected gradients per lane, including each of 2,500
+paired game resamples. Project on the independent sibling update.
+The coefficient followed an exploratory fit on these games. Treat
+the intervals as conditional on this choice.
+
+| Seat and cohort | Chosen-logit squared norm change | Variance of game projections | Mean projection change ×1,000 |
+| --- | ---: | ---: | ---: |
+| Runner E510 | −6.01% [−6.82, −5.29] | −6.00% [−8.71, −3.35] | −.00028 [−.00303, .00259] |
+| Runner E516 | −6.17% [−6.95, −5.44] | −5.52% [−8.64, −2.21] | −.00301 [−.00607, .00012] |
+
+All eight Runner lanes showed lower projected variance. Corp changes
+were −1.22% [−3.01, .49] and +.12% [−1.44, 1.60]. E273's two
+whole-menu samples gave Runner squared norm changes of −5.85% and
+−6.87%. E547's linear readout, which overlaps E510, showed a change
+of −8.40% [−12.09, −4.33] in Runner game covariance trace and
++.47% [−1.25, 2.84] in Corp. Cross-fitted Runner outcome projection
+changed by +1.15 [−3.23, 5.68]. A lower variance need not improve
+play. Test only Runner on independent fresh deals.
+
+### E565 · Does a less noisy Runner advantage improve play?
+
+Queue two matched pairs behind E556 using seeds 857 and 859. Both
+lanes of each pair start at the same standard-rate E475 Scratch
+endpoint and AdamW state. A changes lane 1, B changes lane 0.
+Both retain open registrations, E552 Rust, full TypeScript checks
+and replacement of disputed games, .003 entropy, .2 KL penalty,
+3e−6 learning rate and two ordered PPO passes.
+
+In each game take the Runner's own pre-action values in order on
+voluntary decisions. After ordinary credit and before recurrent
+slicing, add .25 times the difference between this and the preceding
+forecast to the actor advantage. Use zero for the first one. Keep
+Corp, forced actions, returns, critic targets, rewards, policy inputs
+and available choices unchanged. Evaluate both alternatives on each
+lane and bind the selected digest to the assignment. On the E564
+archive this reproduced all 843,031 Runner advantages from the
+reference calculation, with 63,119 changes in sign versus ordinary
+credit. All 343,538 Corp choices retained their original credit.
+
+Use 40 × 432 games in each of four arms, 69,120 total. Adding the
+two fresh workload digests to E560 gives 18 distinct streams across
+the queue, 656,640 scheduled deal positions and 829,440 planned
+training games after matching. These are budgets. Measure paired
+development wins at 16 and 40 updates by seat, family and opponent.
+Keep Hard separate from Medium, Guarded and Past. Compare gains per
+game and per GPU-hour, including the development panels separately.
+Neither the variance result nor the play of an unfinished pair
+decides promotion. Leave confirmation sealed.
+
+Check the 636-file inputs with `python -IB bench/neural/baseline_plan.py --check`.
+Plan `54e0d2e279b7f7ee43cd700a875facf78a5c89b230e846dc3f7eb58bf7426331`
+and launch `2e52532b6f554f2c437d03060fb8e8406113d85893e5f5908713f0f97c381ef2`
+use the common E556 packaging and panel schedule. Both E549 and
+E556 reproduced their sealed hashes with the shared operator.
+Read completed results with `baseline_results.py ATTEMPT`.
+
+Rehearse with `window_rehearsal.py .neural/FRESH --baseline --exe
+WINDOWS_ACTOR --slot 0 --counts 5` and a different directory for
+slot 1 with count 6. Using the E556 Windows actor, restoring five
+and six markers omitted one and two older checkpoints respectively.
+Both runs recovered exactly through the five panels per pair and
+all 16 credit receipts covering 12,940 voluntary choices. These
+small CPU exercises contribute zero training games to the study.
+
+### E566 · Check whether the current league is reusing games
+
+Read the operator's published E541 snapshots without playing any games.
+From game/ run `python -IB bench/neural/matched_play.py PEER_ATTEMPT
+--peer-window --against ORDER_ATTEMPT`. The earlier argument can be
+E521 or E513. Require the snapshot digest and alternating restore
+manifest, the registered workload, both-seat referee coverage and
+the learner-only PPO counts. For recovered games read the accepted
+choices. Count only updates with both arms present, keeping a trailing
+unpaired batch separate. Report the archive digest with the count
+as later publications replace the local snapshot.
+
+Third backups A `acd858c92106` and B `a23088e3d4ea` covered 35 and
+36 updates across their lanes, or 30,672 accepted training games.
+Set aside 432 games on A awaiting the other lane. Both deliberate
+opening checks matched all 432 pairs from the same weights.
+
+| Seed | Later pairs | Identical games | Same winner | Median common choices before divergence | Replacements |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 743 | 6,912 | 369 | 4,884 | 17 | 0 |
+| 751 | 7,344 | 367 | 5,208 | 18 | 1 |
+
+After the opening, 736 of 14,256 pairs (5.16%) matched on choices
+and the complete referee transcript. A and B shared zero transcripts.
+Of the 30,240 games in complete pairs, 28,640 distinct transcripts
+covered 13,570,266 choice frames counting both arms. None appeared
+in the 69,120 E513 games or 69,120 E521 games. This tests exact
+play, not similar positions, shared registrations or deck diversity.
+Later policy and value targets can differ even on identical play.
+Do not deduplicate the on-policy trajectories. E542 reserves the
+largest block for longer continuations, 414,720 new games. No
+strength conclusion follows from these partial training counts.

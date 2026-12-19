@@ -22,10 +22,10 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 
 | Question | Existing evidence | Decision or next readout |
 | --- | --- | --- |
-| Are we replaying the same training games? | E545 and E551 compare the complete referee transcripts. E513 and E521 shared zero across studies. | Match the first update within a pair. Preserve later differences in behavior and credit even when actions agree. |
+| Are we replaying the same training games? | E545, E551 and E566 compare referee transcripts. No game in the 30,240-game E541 sample appeared in E513 or E521. | Match the first update within a pair. Preserve later differences in behavior and credit even when actions agree. |
 | Can changes to displayed choices affect training? | E495, E515, E523, E526 and E540 check policy inputs and seat history under changed projections. | Use the typed state and history. Test any new input with the same projection checks. |
 | Which changes helped learning? | E506, E535, E544 and E551 tested rate, pairing, credit horizon and batch order. None consistently improved transfer across both seats. | Keep the ordinary settings for the controls. Report each seat and independent rival alongside Hard. |
-| Where is the next strength evidence? | E541 varies opponent diversity. E542 tracks four long continuations. E549 changes the entropy bonus. E556 reweights actor credit by phase. | Read the original terminal receipts and paired panels before deciding which directions to scale. |
+| Where is the next strength evidence? | E541 varies opponent diversity. E542 tracks four long continuations. E549 changes the entropy bonus. E556 reweights actor credit by phase. E565 changes the Runner baseline using the previous value estimate. | Read the original terminal receipts and paired panels before deciding which directions to scale. |
 | How fast is verified training? | E551 reached 64,348 games per GPU-hour through saves, 44,714 including panels. E546 tests the faster training path on fresh games. | Target 100,000 per GPU-hour with both passes. Count recovery and verification. Compare progress per game and hour. |
 | Which throughput tests already ran? | E536, E539, E553, E557 and E559 tested routing, fused board lookups, CUDA MPS, shared casts and projected card caching. | Fixed-work comparisons reuse deals. Keep their counts separate from playing strength. See E558 for scheduling delay and E560 for the workload inventory. |
 

@@ -1163,6 +1163,11 @@ upload lock. The operator rechecks the selection against the predecessor,
 lease and sealed plan, then checks file identity under the exclusive
 lock. A claimed or staged attempt requires ordinary recovery. E556
 uses `peer_follow.py phase` and requires both verified E549 terminals.
+E565 uses `peer_follow.py baseline` after both E556 terminals. Check
+`baseline_plan.py --check` before staging. Read the original attempt
+with `baseline_results.py ATTEMPT` after completion. Keep both arm
+digests for every update to verify the selected Runner advantage,
+including across sparse checkpoint restores.
 
 To move a large input transfer off the critical path of a later
 independent run, first check the three consecutive attempt directories.

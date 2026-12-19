@@ -12,7 +12,8 @@ import duplex_clock
 
 ROOT = 'cloud-group-e549'
 PHASE = 'cloud-phase-e556'
-ROOTS = (ROOT, PHASE)
+BASELINE = 'cloud-baseline-e565'
+ROOTS = (ROOT, PHASE, BASELINE)
 NAMES = ('direct', 'lane0-40', 'lane1-40', 'lane0-16', 'lane1-16')
 STAMPS = ('launch', 'start', 'end', 'exit')
 FIELDS = {'name', *STAMPS, *('unix_'+s for s in STAMPS)}

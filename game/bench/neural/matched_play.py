@@ -1,6 +1,7 @@
-"""E545. Measure repeated play on matched training deals using only terminal evidence."""
+"""Measure repeated play on matched deals from verified archives, without rerunning games."""
 import argparse
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -10,11 +11,11 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curve_results
 from dual_report import digest, require
-from dual_pair_report import checked_round
+from dual_pair_report import checked_rollout, checked_round
 import heads_replicates as heads
 
 
-def recovered(files, stem, spec):
+def recovered(files, stem, spec, *, peer_seed=None):
     """Bind recovered games to the final training marker. Never count provisional choices."""
     marker = json.loads(files[stem+'.ready.json'])
     for suffix in ('.json', '.choices.json', '.audit.json'):
@@ -24,10 +25,17 @@ def recovered(files, stem, spec):
     audit, = [r for r in log if 'verified' in r]
     epochs = [r['ppo'] for r in log if 'ppo' in r]
     require(len(epochs) == 2, 'Incomplete PPO')
-    checked_round(files, stem, spec, update, audit, epochs)
+    if peer_seed is None:
+        checked_round(files, stem, spec, update, audit, epochs)
+    else:
+        # Check both seats before checking learner-only PPO exposure.
+        from peer_results import checked_peer
+        lane, step = stem.split('/')
+        _, proof, rows = checked_rollout(files, stem, spec, update, audit)
+        checked_peer(marker, peer_seed, lane, int(step), proof['checked'], rows, games=432)
 
 
-def compare(files, rounds, games, *, records=None, schedule=None):
+def compare(files, rounds, games, *, records=None, schedule=None, peer_seed=None):
     """Compare the same deal in the two lanes. Matching winners alone says little."""
     require(files['lane0-workload.json'] == files['lane1-workload.json'], 'Different training deals')
     prefixes = []
@@ -38,9 +46,9 @@ def compare(files, rounds, games, *, records=None, schedule=None):
             moves = json.loads(files[stem+'.choices.json'])
             audit = json.loads(files[stem+'.audit.json'])
             rows = sorted(audit['checked'], key=lambda r: r['deal'])
-            if audit['replayed'] or audit['disputed']:
+            if peer_seed is not None or audit['replayed'] or audit['disputed']:
                 require(schedule is not None, 'Recovered games require a verified schedule')
-                recovered(files, stem, schedule[update])
+                recovered(files, stem, schedule[update], peer_seed=peer_seed)
                 summary['replaced'] += len(audit['replayed'])
             require(len(moves) == games and [r['deal'] for r in rows] == list(range(games)),
                     'Expected full audit')
@@ -102,10 +110,49 @@ def overlap(current, previous):
                 seen_before_frames=sum(current[k]*(k[2]-k[3]) for k in shared))
 
 
-def against(attempt, previous):
+def peer_window(attempt, *, records=None):
+    """Count only complete update pairs from the latest published E541 snapshots."""
+    from bounded_replicates import PEER_GROUPS
+    import peer_plan
+    import window_archive
+    require(attempt.parent.name in PEER_GROUPS, 'Expected an E541 attempt')
+    plan = peer_plan.study(PEER_GROUPS[attempt.parent.name])
+    study = curve_results.study_for(attempt.parent)
+    jobs, _ = heads.plan(attempt.parent, study=study)
+    log = (attempt/'campaign.log').read_text().splitlines()
+    previous = Counter()
+    result = {}
+    for job in jobs:
+        name = job['name']
+        path = attempt/(name+'.tar.gz')
+        manifest = window_archive.validate(path, job)
+        count = manifest['count']
+        require(count >= 2, 'No complete pair yet')
+        with path.open('rb') as source:
+            sha = hashlib.file_digest(source, 'sha256').hexdigest()
+        # Publication can race the reader. Only use a published generation and
+        # require the same bytes, including its validated manifest, on readback.
+        prefix = name+(' completed ' if manifest['terminal'] else ' backed up ')
+        require(any(line.removeprefix(prefix).split()[1:3] == [str(count), sha] for line in log
+                    if line.startswith(prefix)), 'Unpublished snapshot')
+        files, _ = heads.read_archive(path, job, sha, extended=True, curve=True)
+        require(files['window.json'] == window_archive.encode(manifest), 'Snapshot changed while reading')
+        schedule = curve_results.schedule(files['lane0-workload.json'], name+'-0', plan, study)
+        current = Counter()
+        paired = compare(files, count//2, 432, records=current, schedule=schedule, peer_seed=plan.SEEDS[name][0])
+        result[name] = dict(sha256=sha, markers=count, unpaired_games=432*(count % 2),
+                            paired=paired, overlap=overlap(current, previous))
+        previous.update(current)
+        del schedule, files
+    if records is not None:
+        records.update(previous)
+    return result
+
+
+def against(attempt, previous, *, reader=report):
     require(attempt.parent.name != previous.parent.name, 'Use two different studies')
     current, prior = Counter(), Counter()
-    paired = report(attempt, records=current)
+    paired = reader(attempt, records=current)
     report(previous, records=prior)
     return dict(paired=paired, overlap=overlap(current, prior))
 
@@ -114,6 +161,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--against', type=Path, help='Earlier study to compare across all seats, deals and updates')
+    parser.add_argument('--peer-window', action='store_true', help='Compare complete E541 pairs in current backups')
     args = parser.parse_args()
-    result = against(args.attempt, args.against) if args.against else report(args.attempt)
+    reader = peer_window if args.peer_window else report
+    result = against(args.attempt, args.against, reader=reader) if args.against else reader(args.attempt)
     print(json.dumps(result, allow_nan=False))
