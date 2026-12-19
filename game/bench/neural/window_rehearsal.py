@@ -39,7 +39,7 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
     driver = {'window_plan': 'queue_window_curve.py', 'tail_plan': 'queue_tail.py',
               'mix_plan': 'queue_mix.py', 'warm_plan': 'queue_warm.py', 'soft_plan': 'queue_soft.py',
               'pairing_plan': 'queue_pairing.py', 'trace_plan': 'queue_trace.py',
-              'order_plan': 'queue_order.py'}[plan.__name__]
+              'order_plan': 'queue_order.py', 'peer_plan': 'queue_peer.py'}[plan.__name__]
     require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
             'Unexpected sparse training command')
     job['args'][-1] = str(exe)
@@ -113,6 +113,35 @@ def restore(path, target, job, doc):
     return pin
 
 
+def compare(full, resumed, job):
+    if cloud_queue.harness_for(job) == 'queue_peer.py':
+        # The referee retains both seats. A frozen seat does not contribute
+        # observations to either optimizer pass, including after restore.
+        import peer_results
+        import queue_peer
+        import checkpoint_window
+        root = Path(job['outputs'][0])
+        count = json.loads((resumed/root/'window.json').read_bytes())['count']
+        job_sha = sha256(archive.encode(job)).hexdigest()
+        record = checkpoint_window.committed(full/root, count, rounds=4, mid=1)
+        record.update(version=2, job_sha256=job_sha, terminal=False)
+        review = checkpoint_window.reviewer(resumed/root, sha256(archive.encode(record)).hexdigest(),
+                                            rounds=4, mid=1, job_sha256=job_sha)
+        require(peer_results.smoke(full/root) == peer_results.smoke(resumed/root, review=review),
+                'Changed learner or peer exposure on restart')
+        with queue_peer.round_proof():
+            return prior.compare(full, resumed, job=job)
+    return prior.compare(full, resumed, job=job)
+
+
+def verify_recovery(full, resumed, job, final):
+    result = compare(full, resumed, job)
+    path, after = pack(resumed, job, True, 8)
+    require(after['initial'] == final['initial'] and after['omitted'] == final['omitted'],
+            'Changed final weight commitments')
+    return dict(result, terminal_bytes=path.stat().st_size)
+
+
 def rehearsal(folder, exe, counts, *, plan=window_plan, slot=0):
     require(folder.parent == Path('.neural') and folder.absolute() == folder.resolve()
             and Path.cwd() == HERE.parents[1], 'Expected fresh directory in game/.neural')
@@ -128,12 +157,8 @@ def rehearsal(folder, exe, counts, *, plan=window_plan, slot=0):
         resumed = folder/f'resumed-{count}'
         require(deploy(resumed, exe, plan=plan, slot=slot) == job, 'Changed replay inputs')
         run(resumed, job, restore(saved, resumed, job, doc))
-        result = prior.compare(full, resumed, job=job)
-        _, after = pack(resumed, job, True, 8)
-        require(after['initial'] == final['initial'] and after['omitted'] == final['omitted'],
-                'Changed final weight commitments')
-        print(json.dumps(dict(result, partial_bytes=saved.stat().st_size,
-                              terminal_bytes=(resumed/'snapshot.tar.gz').stat().st_size)), flush=True)
+        result = verify_recovery(full, resumed, job, final)
+        print(json.dumps(dict(result, partial_bytes=saved.stat().st_size)), flush=True)
 
 
 if __name__ == '__main__':
@@ -144,6 +169,7 @@ if __name__ == '__main__':
     group = p.add_mutually_exclusive_group()
     group.add_argument('--pairing', action='store_true', help='Use E494 paired and ordinary registrations')
     group.add_argument('--warm', action='store_true', help='Use E475 parents with the restricted weights reader')
+    group.add_argument('--peer', choices=('ab', 'cd'), help='Use the E541 fixed and rotating Scratch peers')
     group.add_argument('--soft', action='store_true', help='Use E484 matched critic losses')
     group.add_argument('--order', action='store_true', help='Use E521 seat interleaving')
     group.add_argument('--trace', action='store_true', help='Use E513 matched Runner credit traces')
@@ -155,6 +181,10 @@ if __name__ == '__main__':
         import pairing_plan as plan
     elif args.warm:
         import warm_plan as plan
+        os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
+    elif args.peer:
+        import peer_plan
+        plan = peer_plan.study(args.peer)
         os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     elif args.order:
         import order_plan as plan

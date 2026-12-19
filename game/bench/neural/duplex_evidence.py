@@ -74,7 +74,12 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     workloads = {f'{job}-{j}': hashes[f'lane{j}-workload.json'] for j in range(2)}
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
-    if protocol.root == 'cloud-warm-e475':
+    if protocol.root in bounded.PEER_GROUPS:
+        from peer_league import NAMES, PARENT, SEEDS as PEER_SEEDS
+        require(matched and job in NAMES and job[-1] in bounded.PEER_GROUPS[protocol.root]
+                and seed == PEER_SEEDS[NAMES.index(job)] and expected['initial'] == expected['parent'] == PARENT,
+                'Wrong peer job or warm parent')
+    elif protocol.root == 'cloud-warm-e475':
         import warm_rate
         require(matched and seed in warm_rate.PARENTS
                 and expected['initial'] == expected['parent'] == warm_rate.PARENTS[seed]['checkpoint'],

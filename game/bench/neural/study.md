@@ -19977,3 +19977,98 @@ against ordinary credit were 7,158/109,849 on A (calculated only)
 and 6,898/108,387 on B (applied). These are different training
 seeds. The other lane of each pair and the development panels
 are required to estimate the effect on playing strength.
+
+### E541 · Queue the four Scratch pairs with sparse recovery
+
+E538 tested the opponent assignment on CPU. This study carries the
+experiment through the normal two-GPU worker, the recovery archives,
+paired development games and independent analysis. The question is
+whether varying the opponent within a learner helps it improve over
+its parent and generalize better than a single fixed opponent.
+
+Each seed starts both arms from the same E428 A0 weights and AdamW
+state. Preserve the standard 3e−6 rate and two ordered passes.
+E534 supplies the Rust trajectories. The pinned E475 TypeScript
+referee checks both complete seats before any peer decisions are
+removed. Keep both registrations, all printed cards and the
+held-out Past rival. The latter is available only to evaluation.
+Reserve 40 updates of 432 games per arm and seed. That gives 17,280
+games per learner and 138,240 across eight learners. This measures
+diversity at a fixed peer fraction. Both conditions play peers.
+
+| Package | Job | Seed | Fixed peer | Rotating lane | First cycle |
+| --- | --- | ---: | ---: | ---: | --- |
+| AB | peer-a | 743 | 0 | 1 | 0, 1, 2, 3 |
+| AB | peer-b | 751 | 1 | 0 | 1, 2, 3, 0 |
+| CD | peer-c | 757 | 2 | 1 | 2, 3, 0, 1 |
+| CD | peer-d | 761 | 3 | 0 | 3, 0, 1, 2 |
+
+Use `peer_sources.py` to stage the E449 peers as in E538. From
+`game/` with Bun available, build with `python -IB bench/neural/peer_plan.py ab`
+and repeat for `cd`. Add `--check` to validate an existing package.
+Both archives have 644 files. Plan and launch hashes live in
+`peer_plan.py`. Worker digests include the masked learning proof.
+Only the four named peer inputs are added to both permitted path sets.
+
+For a CPU recovery exercise use the training Python, Bun, CPU packing
+libraries and the E459 Windows binary. Use fresh directories.
+
+```sh
+python -IB bench/neural/window_rehearsal.py .neural/pilot-e541-a --exe EXE --peer ab --slot 0 --counts 5
+python -IB bench/neural/window_rehearsal.py .neural/pilot-e541-d --exe EXE --peer cd --slot 1 --counts 6
+```
+
+Both controllers ran four eight-game updates per lane. All 128 games
+passed the referee. The matched first updates agreed on the sampled
+moves, audits, behavior digests, RNG and PPO. Across both pilots,
+42,072 voluntary decisions belonged to learners and 7,408 to peers.
+The original comparison reader assumed the learner trained on both
+seats and failed on the retained evidence. Apply the same peer
+accounting to ordinary and sparse reads. Bind the sparse review
+to the manifest independently derived from the complete run.
+Use `peer_results.py JOB_DIRECTORY --smoke` on the complete pilot.
+
+| Pilot | Restored updates | Prior weights omitted | New updates | New rows per pass | Partial bytes | Terminal bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 5 | 1 | 3 | 10,571 | 143,221,381 | 143,325,253 |
+| D | 6 | 2 | 2 | 6,511 | 143,235,336 | 143,317,999 |
+
+The corrected reader accepted both saved restarts. Every retained
+checkpoint, omitted weight commitment, ordered training result and
+all five panels per pilot matched the uninterrupted run. These small
+CPU panels are recovery tests. They give no playing-strength estimate.
+
+Queue AB after E532 and CD after AB with separate `peer_follow.py`
+claims on the retained project lease. The command validates by default.
+It only starts with `--run`. The earlier probe contributes no training
+data. A negative speed result can still hand over the GPUs after
+independent validation of its two completed archives. Require the
+usual watchdog, project limits, over 65 minutes remaining and 1.75 GB
+of conservative rolling transfer headroom per group. The regular
+watchdog can extend a healthy contract within the budget. No new
+rental is created. Before staging CD the existing retirement procedure
+independently verifies both AB local and R2 archives. Preserve the
+initial state, updates 16, 20 and 40, and all receipts on the worker.
+
+```sh
+python -B bench/neural/peer_follow.py ab AB_ATTEMPT --after E532_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+python -B bench/neural/peer_follow.py cd CD_ATTEMPT --after AB_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+python -IB bench/neural/peer_results.py AB_ATTEMPT --other CD_ATTEMPT
+```
+
+The second selection requires the first to be queued. Use all four
+development grids before choosing a direction. Only their combination
+balances peer exposure by registration, update and seat. Report
+the fixed and rotating deltas from their common parent, matched
+gains and losses, paired intervals within each grid, Hard separately
+from Medium, Guarded and Past, and movement per 10,000 training games.
+Endpoint gain per GPU-hour charges the entire shared training clock
+to each pair. The two simultaneous learners have no separately
+observable device cost. Omit time ratios after a restart.
+Confirmation remains sealed.
+
+E540 closed the prompt compatibility question for the tested engine.
+Another E513 snapshot replay agreed on 16,416 accepted games and
+6,725,764 observations including the earlier prefix. Reopen this
+diagnostic on a relevant change or a discrepancy. Continue the
+independent TypeScript audit for every new training trajectory.

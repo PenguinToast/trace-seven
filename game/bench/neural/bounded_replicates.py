@@ -30,6 +30,9 @@ from scorecard import FINAL, SIDES
 from selfplay_cost import check_epochs, cost
 
 
+PEER_GROUPS = {'cloud-peer-ab-e541': 'ab', 'cloud-peer-cd-e541': 'cd'}
+
+
 # The registration rotation and the Linux control fingerprint are identical to E208.
 BOUNDED = heads.Study(
     'cloud-bounded-e209', 'bounded', {'bounded-a': 283, 'bounded-b': 293}, 16, '.neural/progress-e205',
@@ -284,6 +287,13 @@ def paired_digest(update, arm, epochs):
 
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
+    if protocol.root in PEER_GROUPS:
+        from peer_results import assignment
+        require(protocol.key == 'sample' and protocol.arms[arm] == {}
+                and timer.get('warm_rate') == assignment(seed, arm, workload)
+                and timer.get('effective_lr') == 3e-6 and timer.get('ppo_no_prefill') is True,
+                'Unexpected peer parent or effective rate')
+        return
     if protocol.root == 'cloud-warm-e475':
         import warm_rate
         assignment = warm_rate.assignment(seed, arm, workload)
@@ -437,7 +447,12 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, wo
         update, = [r for r in row['log'] if 'iteration' in r]
         verified, = [r for r in row['log'] if 'verified' in r]
         epochs = [r['ppo'] for r in row['log'] if 'ppo' in r]
-        if mode is None:
+        if protocol.root in PEER_GROUPS:
+            from peer_results import checked_peer
+            require(mode is None and spec['games'] == 432, 'Unexpected peer sampling or population')
+            stats, proof, rows = checked_rollout(files, key, spec, update, verified)
+            proof.update(checked_peer(row, seed, arm, i, proof['checked'], rows, games=432))
+        elif mode is None:
             stats, proof = checked_round(files, key, spec, update, verified, epochs)
         else:
             stats, proof, rows = checked_rollout(files, key, spec, update, verified)

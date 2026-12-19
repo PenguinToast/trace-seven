@@ -1,0 +1,143 @@
+"""Run one E541 dual pair after its pinned predecessor on the retained lease.
+
+The operator starts one process per group. Use --run only after CPU recovery
+has passed. This launcher cannot create, switch, renew or end a rental.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cloud_traffic
+import lean_plan
+import peer_plan
+import peer_results
+import stream_follow as follow
+from stream_follow import check
+
+
+def predecessor(group):
+    if group == 'ab':
+        return lean_plan.TARGET, lean_plan.LAUNCH, 'lean.verified.json'
+    check(group == 'cd', 'Unknown group')
+    earlier = peer_plan.study('ab')
+    return earlier.TARGET, earlier.LAUNCH, 'peer.verified.json'
+
+
+def room(receipt):
+    """Conservative admission. The actual uploader books each transfer separately."""
+    ledger = receipt.with_suffix('.traffic.json')
+    check(ledger.is_file() and not ledger.is_symlink(), 'Missing transfer history')
+    budget = cloud_traffic.TransferBudget(receipt)
+    return budget.max_bytes - budget.reserve(0)
+
+
+def signed_off(group, earlier, filename, *, recover_probe=False):
+    path = earlier/filename
+    if not path.exists():
+        if group == 'ab' and recover_probe:
+            # E532 publishes a positive result only for a numerically exact
+            # replay. Verify its two closed archives independently if that
+            # result is absent. Neither the kernel nor its output feeds E541.
+            import lean_results
+            data = lean_results.report(earlier)
+            check(data['pins']['launch'] == lean_plan.LAUNCH and len(data['devices']) == 2,
+                  'Incomplete predecessor benchmark')
+            print('Verified independent benchmark handoff, exact:', data['exact'], flush=True)
+            return True
+        return False
+    check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
+    data = json.loads(path.read_bytes())
+    if group == 'ab':
+        check(data['exact'] is True and data['pins']['launch'] == lean_plan.LAUNCH,
+              'Previous benchmark did not reproduce its control')
+    else:
+        check(group == 'cd' and [d['job'] for d in data['devices']] == ['peer-a', 'peer-b']
+              and data['balanced'] is False and data['games_per_arm']['40'] == 34560,
+              'Expected both finished E541 AB pairs')
+        # The two-phase retirement reader validates the actual local and R2
+        # terminal files again under the exclusive successor claim.
+    return True
+
+
+def save(target, value):
+    tmp = target.with_suffix('.partial')
+    with tmp.open('x') as out:
+        json.dump(value, out, allow_nan=False)
+        out.flush()
+        os.fsync(out.fileno())
+    tmp.rename(target)
+
+
+def launch(group, folder, after, receipt, instance, tools, *, run=False):
+    folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
+    plan = peer_plan.study(group)
+    expected, previous, proof = predecessor(group)
+    lease = json.loads(receipt.read_bytes())
+    d = follow.d
+
+    def safe():
+        check(lease['id'] == instance and lease['gpus'] == 2 and d.v.DAILY_LIMIT == 30
+              and d.lease.available(receipt, lease) and d.v.watching(receipt)
+              and not any(receipt.with_suffix(s).exists() for s in
+                          ('.repair', '.interrupted', '.closing', '.closed'))
+              and json.loads(receipt.read_bytes()) == lease, 'Unexpected or unavailable worker')
+
+    safe()
+    check(not os.path.lexists(folder) and folder.parent == plan.TARGET.resolve()
+          and after.resolve(strict=True) == after and receipt.resolve(strict=True) == receipt
+          and after.parent == expected.resolve() and plan.LAUNCH == peer_results.protocol(group).launch
+          and follow.predecessor(folder, receipt, instance, after)['plan'] == previous, 'Wrong project or plans')
+    follow.selection(folder, receipt, plan.LAUNCH, instance)
+    check(peer_plan.build(group, check=True)['launch'] == plan.LAUNCH, 'Changed E541 package')
+    sequence = follow.sequence(folder, plan.LAUNCH, after, ())
+    print('Verified', group, 'raw transfer headroom', room(receipt), flush=True)
+    if not run:
+        return
+    folder.mkdir()
+    with follow._claim(folder):
+        follow.pin_sequence(sequence, receipt, instance, write=True)
+        follow.wait_turn(folder, receipt, instance, after)
+        d.queue.wait_for_idle(receipt, folder.parent)
+        print('Waiting for prior evidence and sufficient lease and bandwidth', flush=True)
+        deadline = time.monotonic()+90
+        while True:
+            safe()
+            check(receipt.with_suffix('.idle').is_file() and not os.path.lexists(receipt.with_suffix('.stream')),
+                  'Lost handoff')
+            if (d.v.project_deadline(receipt, lease) > time.time()+3900 and room(receipt) >= 1_750_000_000
+                    and signed_off(group, after, proof, recover_probe=time.monotonic() >= deadline)):
+                break
+            time.sleep(20)
+        follow.pin_sequence(sequence, receipt, instance, write=False)
+        # Only AB owns retireable window weights. The E532 probe has none.
+        follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
+                   retire_window=previous if group == 'cd' else None)
+
+    result = peer_results.report(folder)
+    save(folder/'peer.verified.json', result)
+    if group == 'cd':
+        devices = peer_results.report(after)['devices'] + result['devices']
+        save(folder/'peer.combined.json', peer_results.summarize(devices, ('ab', 'cd')))
+    print('Verified', group, result['pooled'], flush=True)
+    if result['pooled']:
+        import curve_activity
+        import curve_traffic
+        save(folder/'peer.activity.json', curve_activity.report(folder, result))
+        save(folder/'peer.traffic.json', curve_traffic.report(folder, result))
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('group', choices=('ab', 'cd'))
+    p.add_argument('folder', type=Path)
+    p.add_argument('--after', type=Path, required=True)
+    p.add_argument('--receipt', type=Path, required=True)
+    p.add_argument('--instance', type=int, required=True)
+    p.add_argument('--ssm-tools', type=Path, required=True)
+    p.add_argument('--run', action='store_true')
+    a = p.parse_args()
+    launch(a.group, a.folder, a.after, a.receipt, a.instance, a.ssm_tools, run=a.run)

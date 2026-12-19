@@ -70,6 +70,7 @@ def build(root, jobs, extra, bun):
                     file = bun
                 elif not safe(name) or not (
                     re.fullmatch(r'\.neural/[\w-]+-source/[\w./-]+\.(?:ts|py|json)', name) or
+                    re.fullmatch(r'\.neural/peers-e538/peer-[0-3]\.pt', name) or
                     re.fullmatch(r'\.neural/(?:long-[def]|study|native-b|native-c2)/[\w./-]+\.(?:pt|json|jsonl)', name)
                     or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so') or exe):
                     raise ValueError('Disallowed file: ' + name)
@@ -137,7 +138,8 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 def window_manifest(path, job, terminal=None):
     import window_archive
     if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
-                                'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py'):
+                                'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
+                                'queue_peer.py'):
         raise ValueError('Invalid sparse recovery job')
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
@@ -210,6 +212,13 @@ def harness_for(job):
                             or args[7] != '.neural/long-d/horizon-past.pt'):
                         raise ValueError('Mismatched warm fork or opponent')
                     return 'queue_warm.py'
+                if flag == '--window-curve' and args[1].startswith('.neural/peer-'):
+                    name = Path(args[1]).name
+                    if (not re.fullmatch(r'\.neural/peer-[abcd]', args[1]) or job.get('name') != name
+                            or args[5] != f'.neural/study/{name}/parent.pt'
+                            or args[7] != '.neural/long-d/horizon-past.pt'):
+                        raise ValueError('Mismatched peer fork or opponent')
+                    return 'queue_peer.py'
                 if flag == '--window-curve' and args[1] in ('.neural/pairing-a', '.neural/pairing-b'):
                     if job.get('name') != Path(args[1]).name:
                         raise ValueError('Mismatched deck pairing job')
@@ -480,6 +489,9 @@ def plan_inputs(root):
     if 'queue_pairing.py' in harnesses:
         harnesses.add('queue_window_curve.py')
         payload.extend(here / name for name in ('queue_pairing.py', 'pairing_settings.py', 'pairing_probe.py'))
+    if 'queue_peer.py' in harnesses:
+        harnesses.add('queue_warm.py')
+        payload.append(here / 'queue_peer.py')
     if 'queue_warm.py' in harnesses:
         harnesses.add('queue_tail.py')
         payload.append(here / 'queue_warm.py')

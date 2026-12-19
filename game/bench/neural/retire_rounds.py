@@ -101,6 +101,12 @@ def window_reader(root):
     import soft_results
     import warm_results
 
+    if root in ('cloud-peer-ab-e541', 'cloud-peer-cd-e541'):
+        from functools import partial
+        from types import SimpleNamespace
+        import peer_results
+        return SimpleNamespace(protocol=partial(peer_results.protocol, peer_results.PEER_GROUPS[root]),
+                               report=peer_results.report)
     if root == 'cloud-trace-e513':
         import trace_results
         return trace_results

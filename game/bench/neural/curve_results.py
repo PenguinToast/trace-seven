@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bounded_replicates import PEER_GROUPS
 from dual_report import digest, require
 import duplex_clock
 from duplex_evidence import verify_lane
@@ -47,6 +48,9 @@ def study_for(root):
     if root.name == 'cloud-warm-e475':
         import warm_results
         return warm_results.protocol()
+    if root.name in PEER_GROUPS:
+        import peer_results
+        return peer_results.protocol(PEER_GROUPS[root.name])
     if root.name == 'cloud-soft-e484':
         import soft_results
         return soft_results.protocol()
@@ -142,7 +146,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             and queue['simulator'] == pins[spec.exe] == plan.SIM
             and set(study['performance']) == set(LANES) and len(cache) == len(FINAL),
             'Changed queue, learner, simulator or evaluation references')
-    warm = spec.root == 'cloud-warm-e475'
+    warm = spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
     if warm:
         require(matched and omitted is not None and args[args.index('--scratch')+1] == f'.neural/study/{name}/parent.pt'
                 and queue['parent'] == hashes['scratch.pt'] == plan.PARENTS[name], 'Wrong warm input')
