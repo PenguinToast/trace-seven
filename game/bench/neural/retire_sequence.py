@@ -44,6 +44,74 @@ def _file(path):
     return path.read_bytes()
 
 
+def linear_inputs(receipt, token, devices, chain):
+    """Bind closed, individually claimed attempts to one already deployed successor.
+
+    Caller supplies oldest first, including the active attempt last. No discovery,
+    skipped links, --then campaigns or retiring a workspace needed for reattachment.
+    Stage deltas read only a shared inputs.tar.gz from the four preceding plans.
+    """
+    require(len(chain) >= 2 and len({p.parent for p, _ in chain}) == len(chain)
+            and len({key for _, key in chain}) == len(chain)
+            and Path(token['claimed']) == chain[-1][0]/'claimed.json', 'Wrong active successor')
+    lease = sha256(_file(receipt)).hexdigest()
+    prior = None
+    for folder, key in chain:
+        require(folder.parent.parent == receipt.parent.parent.parent
+                and not (folder/'sequence.json').exists() and not (folder/'sequence.json').is_symlink(),
+                'Expected an individual project attempt')
+        raw = _file(folder/'selection.json')
+        selection = json.loads(raw)
+        previous = selection.pop('after', None)
+        require(selection == dict(project=folder.parent.name, attempt=folder.name, plan=key, lease=lease)
+                and (prior is None or previous == prior), 'Changed predecessor or selection')
+        require(json.loads(_file(folder/'deployed.json')) ==
+                dict(key=key, devices=devices, attempt=folder.name), 'Changed deployment')
+        prior = dict(selection, sha256=sha256(raw).hexdigest())
+    return [(folder, key, len(chain)-1-i > 4) for i, (folder, key) in enumerate(chain[:-1])]
+
+
+def closed_inputs(ssh, folder, launch, store, *, seed, guard, preview=None):
+    """Retire only the requested verified duplicates. The caller saves the preview."""
+    guard()
+    with ExitStack() as locks:
+        outbox = folder/'outbox'
+        for root in (folder, outbox):
+            _file(root/'uploads.lock')
+            locks.enter_context(snapshot._claim(root))
+        require(_file(folder/'load.jsonl'), 'Missing completed monitor')
+        journal = _file(outbox/'uploads.json')
+        groups = jobs_for(folder.parent, launch, folder, store)
+        require([len(g) for g in groups] == [1, 1], 'Expected two dedicated lanes')
+        jobs = {(launch, job.name): job for job, in groups}
+        completed = [line.split() for line in _file(folder/'campaign.log').decode().splitlines()
+                     if ' completed ' in line]
+        require(len(jobs) == len(completed) == 2 and all(len(row) == 6 and row[1] == 'completed'
+                for row in completed), 'Expected two terminal receipts')
+        terminal = {(launch, row[0]): row[4] for row in completed}
+        drained(journal, jobs, terminal)
+        for key, job in jobs.items():
+            path = folder/(job.name+'.tar.gz')
+            require(path.resolve(strict=True) == path.absolute() and d.digest(path) == terminal[key],
+                    'Changed terminal archive')
+            _verified(job.archive, path, terminal[key])
+
+        def dispatch(pin=None):
+            command = retire_inputs.make(folder.parent, launch, seed=seed, commit=pin)
+            guard()
+            require(_file(outbox/'uploads.json') == journal, 'Backup journal changed')
+            return retire_inputs._execute(ssh, command, launch, seed, pin)
+
+        current = dispatch()
+        if preview is None:
+            return current
+        require(preview == current and current['total_bytes'] > 0, 'Changed or empty input preview')
+        result = dispatch(current['token'])
+        require(result == dict(current, committed=True) and dispatch()['total_bytes'] == 0,
+                'Incomplete input retirement')
+        return result
+
+
 def _plan_jobs(entries):
     jobs, terminal = {}, {}
     for folder, spec, store, report in entries:

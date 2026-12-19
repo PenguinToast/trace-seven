@@ -103,26 +103,40 @@ class MakerTests(Package):
 
     def test_pinned_replays_require_original_assignment_arguments_and_outputs(self):
         import eval_plan
+        import gather_plan
+        import guard_plan
         import integrated_plan
-        for study in (integrated_plan, eval_plan):
+        import join_retry_plan
+        import lean_plan
+        import mps_plan
+        for study in (integrated_plan, eval_plan, guard_plan, gather_plan, mps_plan, join_retry_plan, lean_plan):
             root = self.root/study.TARGET.name
             jobs, lanes = study.jobs()
             self.assertTrue(r._pinned_pair(root, study.LAUNCH, dict(jobs=jobs), lanes, {}))
             with self.assertRaisesRegex(ValueError, 'Changed replay'):
                 r._pinned_pair(root, '0'*64, dict(jobs=jobs), lanes, {})
             changes = [dict(name='unrelated'), dict(args=jobs[1]['args']),
-                       dict(args=[jobs[0]['args'][0].replace('queue_integrated', 'queue_join'),
+                       dict(args=[Path(jobs[0]['args'][0]).with_name('queue_unknown.py').as_posix(),
                                   '--slot', '0']),
                        dict(outputs=[] if jobs[0]['outputs'] else ['.neural/result'])]
             if study is eval_plan:
                 changes += [dict(args=study.jobs('paired-first')[0][0]['args']),
                             dict(outputs=['.neural/eval-b'])]
             for fields in changes:
-                with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, 'Changed replay'):
+                with self.subTest(root=root.name, fields=fields), self.assertRaisesRegex(ValueError, 'Changed replay'):
                     changed = [dict(jobs[0], **fields), jobs[1]]
                     r._pinned_pair(root, study.LAUNCH, dict(jobs=changed), lanes, {})
             with self.assertRaisesRegex(ValueError, 'Changed replay'):
                 r._pinned_pair(root, study.LAUNCH, dict(jobs=jobs), lanes[::-1], {})
+
+    def test_join_retry_does_not_admit_the_failed_deployment(self):
+        import join_plan
+        import join_retry_plan
+        jobs, lanes = join_plan.jobs()
+        self.assertEqual(jobs[0]['args'], join_retry_plan.jobs()[0][0]['args'])
+        self.assertFalse(r._pinned_pair(join_plan.TARGET, join_plan.LAUNCH, dict(jobs=jobs), lanes, {}))
+        with self.assertRaisesRegex(ValueError, 'Changed replay'):
+            r._pinned_pair(join_retry_plan.TARGET, join_retry_plan.LAUNCH, dict(jobs=jobs), lanes, {})
 
     def test_archived_pairs_require_full_manifest_and_original_launch(self):
         import horizon_spec

@@ -17,12 +17,22 @@ import segment_plan
 
 
 def _pinned_pair(root, launch, plan, lanes, files):
-    # E470 logs the comparison. E488 also exports panels and cache evidence
-    # to its two declared outputs. Accept only the original complete pairs.
+    # Accept only the original complete pairs. E525 shares its script name
+    # with the failed E491 attempt, which must remain ineligible.
     if root.name == 'cloud-integrated-e470':
         import integrated_plan as study
     elif root.name == 'cloud-eval-e488':
         import eval_plan as study
+    elif root.name == 'cloud-guard-e498':
+        import guard_plan as study
+    elif root.name == 'cloud-gather-e505':
+        import gather_plan as study
+    elif root.name == 'cloud-mps-e520':
+        import mps_plan as study
+    elif root.name == 'cloud-join-e525':
+        import join_retry_plan as study
+    elif root.name == 'cloud-lean-e532':
+        import lean_plan as study
     else:
         # Earlier plans have no jobs() builder. Bind the entire manifest
         # to the independent reader, including cache and output paths.

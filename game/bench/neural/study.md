@@ -20139,3 +20139,40 @@ requires a verified predecessor, at least 8.5 GB of rolling transfer
 headroom, more than 3,900 seconds remaining and a five-hour project
 budget check. The existing watchdog retains control of renewal. The
 414,720 games are planned work until verified receipts arrive.
+
+### E543 · Reclaim closed inputs before the longer runs
+
+The two peer packages are larger than the earlier trials. At the end
+of E513 training there were 11.28 GB free, below the 12 GB preflight
+for a new deployment. Retiring intermediate weights at handoff helps
+but still leaves duplicate inputs from each completed trial.
+
+Recheck the original terminal archives against the local campaign,
+drained outbox and R2 receipts and payload metadata. Verify the
+deployment, host, devices, signed-off jobs and lease. Compare the
+preview with a fresh worker inventory and require a zero-byte
+readback after applying the same token. Leave the older linked
+deployment E348 alone. The E498, E505, E520, E525 and E532
+benchmarks now require the exact original jobs and launch digest.
+E491 remains excluded.
+
+| Closed inputs | Bytes removed |
+| --- | ---: |
+| Shared input packages beyond staging range, E475, E484 and E488 | 325,578,562 |
+| E494 lane copies | 619,189,348 |
+| E498 lane copies | 442,477,928 |
+| E505 lane copies | 440,493,178 |
+| Total across 3,859 files | 1,827,739,016 |
+
+All six readbacks passed. Worker free space was 13,096,022,016
+bytes. Keep the results, logs, controls, tapes, checkpoints and
+local packages. No R2 recovery data changed.
+
+At E541 AB deployment, check the five preceding single-plan
+claims from E513 through E532 in queue order. At E541 CD,
+check the completed AB pair. The two waiters are pinned to
+those handoffs. Require each independent report, keep the four
+recent shared staging archives, and exclude the active job.
+Do not count future deletions before readback. See
+[reclaim deployed inputs](CLOUD.md#reclaim-deployed-benchmark-inputs)
+for the linear chain and shared journal procedures.

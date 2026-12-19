@@ -1276,6 +1276,26 @@ Keep `seed=False` for packages used by later input deltas. Only set
 with identical settings and `commit=preview['token']`. This keeps
 dispatch evidence, outputs, local inputs, logs and R2 recovery files.
 
+For a series of separate, single-plan claims, pass the absolute
+`(attempt, launch)` pairs oldest first to
+`retire_sequence.linear_inputs(receipt, token, devices, chain)`.
+Include the **currently deployed successor** last. Check its live
+claim, SSH host, devices, lease, watchdog and transfer allowance
+throughout. The helper binds adjacent selections by digest, excludes
+the successor and returns a seed flag per predecessor. The four most
+recent staging bases keep their shared input archives. The caller must
+also preserve any base explicitly reused outside this chain.
+
+For each eligible pair with a completed independent report, preview
+`retire_sequence.closed_inputs(ssh, folder, launch, store, seed=seed,
+guard=check)`. Use that project's Scratch store. Save and check the
+preview, then repeat with `preview=preview` to apply exactly that
+inventory. Both calls lock the original attempt and outbox and check
+their terminal records against local and R2 evidence. The second call
+requires a matching preview and a zero-byte readback. Keep the
+completed receipts locally. For shared outboxes use the sequence
+procedure above.
+
 ### Return a retained worker to the queue
 
 The operator drains uploads and checks local terminal bytes before

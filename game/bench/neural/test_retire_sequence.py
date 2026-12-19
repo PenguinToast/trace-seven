@@ -64,6 +64,72 @@ class SequenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'shared journal'):
             drained(_encode(data), self.jobs, self.terminal)
 
+    def test_only_ancestors_and_never_the_four_recent_staging_bases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            receipt = base/'lease'/'attempt'/'lease.json'
+            receipt.parent.mkdir(parents=True)
+            receipt.write_bytes(b'lease')
+            chain, after = [], None
+            for i in range(6):
+                root = base/f'cloud-{i}'/'attempt'
+                root.mkdir(parents=True)
+                key = str(i)*64
+                chain.append((root, key))
+                doc = dict(project=root.parent.name, attempt=root.name, plan=key,
+                           lease=sha256(receipt.read_bytes()).hexdigest())
+                raw = _encode(dict(doc, after=after))
+                (root/'selection.json').write_bytes(raw)
+                after = dict(doc, sha256=sha256(raw).hexdigest())
+                (root/'deployed.json').write_bytes(_encode(dict(devices=[0, 1], attempt=root.name, key=key)))
+            token = dict(claimed=str(root/'claimed.json'))
+            selected = retire.linear_inputs(receipt, token, [0, 1], chain)
+            self.assertEqual(selected, [(p, k, i == 0) for i, (p, k) in enumerate(chain[:-1])])
+            for bad in (chain[:-1], chain[:2]+chain[3:], chain[1:]+chain[:1], chain+chain):
+                with self.assertRaises(ValueError):
+                    retire.linear_inputs(receipt, token, [0, 1], bad)
+            with self.assertRaisesRegex(ValueError, 'deployment'):
+                retire.linear_inputs(receipt, token, [1, 0], chain)
+            changed = chain[2][0]/'selection.json'
+            changed.write_bytes(changed.read_bytes()+b' ')
+            with self.assertRaisesRegex(ValueError, 'predecessor'):
+                retire.linear_inputs(receipt, token, [0, 1], chain)
+
+    def test_closed_pair_rechecks_preview_and_requires_empty_readback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()/'study-0'/('attempt-'+'0'*32)
+            (folder/'outbox').mkdir(parents=True)
+            (folder/'uploads.lock').touch()
+            (folder/'outbox/uploads.lock').touch()
+            (folder/'load.jsonl').write_text('{}')
+            (folder/'outbox/uploads.json').write_bytes(encode(self.rows[:4]))
+            jobs = [j for (k, _), j in self.jobs.items() if k == '0'*64]
+            (folder/'campaign.log').write_text(''.join(
+                f'{j.name} completed 2 2 {self.terminal[j.key,j.name]} 0\n' for j in jobs))
+            for j in jobs:
+                (folder/(j.name+'.tar.gz')).write_bytes(self.terminal[j.key,j.name].encode())
+            preview = dict(committed=False, total_bytes=10, token='a'*64)
+            done = dict(preview, committed=True)
+            def apply():
+                return retire.closed_inputs(None, folder, '0'*64, None, guard=lambda: None,
+                                            seed=False, preview=preview)
+            with patch.object(retire, 'jobs_for', return_value=[[j] for j in jobs]), \
+                    patch.object(retire, '_verified'), \
+                    patch.object(retire.d, 'digest', side_effect=lambda path: path.read_text()), \
+                    patch.object(retire.retire_inputs, 'make'), \
+                    patch.object(retire.retire_inputs, '_execute') as dispatch:
+                dispatch.side_effect = [dict(preview, token='b'*64)]
+                with self.assertRaisesRegex(ValueError, 'preview'):
+                    apply()
+                dispatch.side_effect = [preview, done, preview]
+                with self.assertRaisesRegex(ValueError, 'Incomplete'):
+                    apply()
+                dispatch.side_effect = [preview, done, dict(preview, total_bytes=0)]
+                self.assertEqual(apply(), done)
+                (folder/'outbox/uploads.json').write_bytes(encode(self.rows[:3]))
+                with self.assertRaisesRegex(ValueError, 'Incomplete'):
+                    apply()
+
     def test_no_dispatch_under_changed_stream_or_held_controller_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
