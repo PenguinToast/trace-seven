@@ -18,6 +18,8 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 
 ## Active card abilities
 
+Keep both answers attached to the card asking the question, even when declining is the first or only legal answer. The [action panel](../../ui/table/abilitySources.ts) finds their source together and uses the [shared ability button](../../ui/table/AbilityButton.tsx). Use the standard Yes and No messages for a simple confirmation. If either answer has an unexpected consequence, label both outcomes. Keep passes, completion, targets and payments separate from the card’s effects. Use the structured cost and detail fields for a short price and a visible warning. Keep the full text available through inspection.
+
 The [game entry point](../../engine.ts) loads the packs through [registry.ts](../../registry.ts). Core mechanics read installed definitions and [shared indexes](../ruleIndex.ts). Keep print IDs, printed wording and exceptions in the card modules. Pack assembly installs those indexes once, after the last Heist definition. Resolve a printed reference when it is needed. Never capture the registry in a module-level lookup before assembly. The core must load without importing a pack.
 
 A player can move to another server at any decision. Register a choice and its answer together with [`ask`](../effects.ts). The offer builder may read the game and project legal options. It must be safe to call repeatedly. Only the answer may mutate the game. Return a final action with `return yield* action`.

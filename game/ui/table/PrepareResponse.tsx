@@ -9,7 +9,7 @@ import { useFaceArt } from './presentation.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import { AbilityButton, readSource } from './AbilityButton.tsx'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
-import { printedAbility, sharedAbilitySource } from './encounterOffers.ts'
+import { printedAbility, sharedAbilitySource } from './abilitySources.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './prepareResponse.css'
 

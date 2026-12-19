@@ -397,6 +397,16 @@ Tapping an effect on tagged Planogram committed both in the chosen order by defa
 
 Most language checks rendered game projections and recorded commands. Also exercised emulated taps, mouse and keyboard input, and applied moves in live prevention and hosted-card sequences. Physical devices, screen readers, every possible card combination and human translation review remain untested.
 
+### Answers to card prompts and written ability costs
+
+Inspected 125 distinct combinations of question source and answer modes in the engine, ruling and UI tests. Conduit, optional draws, bypasses and named penalties keep their answers together. Finishing a multi-effect choice stays separate. The Conduit and Malandragem regressions exercise both taking and declining offers and check the resulting counters.
+
+Checked ten decisions across the 80 Chromium and WebKit configurations below, plus both hands on the six square sizes in both browsers. All 13 languages passed the layout checks. Included access replacement, optional draws, an early answer, damage prevention from ice and an asset, both seats of a penalty choice and two cases where only declining was legal. Verified equal, centered Yes and No buttons, full rows for named outcomes and the explicit lethal warning. In English, inspected the heading without answering, clicked or tapped the decline and dispatched the affirmative answer. In Chromium, Conduit's panel went from 199px to 153px at 390×844 in English and from 256px to 206px at 660×660 in Japanese.
+
+Checked bypass, skip and permanent removal options, multi-effect completion, damage payments, duplicate payouts, breaker quotes and a mid-run install across the layouts and languages. In the 1440×900 English encounter, Arissana’s button went from 159px to 92px. It also fit in 92px below two breakers. The install cost and trash condition remained visible. Checked inspection, Escape, resizing and dispatch. With 5₡ available, opening the program picker spent nothing. Gauss instead spent the quoted 2₡ for strength and 1₡ to break.
+
+After balancing Japanese names, checked the four-breaker grid at full and partial prices. At 768×1024 and 1280×720 the bounds of Propeller’s price text extended less than 2px into the portrait. Inspected both prices in screenshots from both browsers. The visible digits and symbols cleared the artwork. Some long translations still scroll. Language sweeps used projected positions and recorded commands. Physical devices, screen readers, every possible card interaction and independent translation review remain untested.
+
 ### Landscape and unfolded Duo matches
 
 Reviewed live play on continuous and segmented screens alongside the grouped card choices from `b5bcbae7`. Kept that change's decision height rules. The choice of hand now also positions live controls on landscape phones and larger inner screens. In the Japanese example on the 951×585 book fold and 669×867 tabletop fold, the board gained 143 CSS pixels of visible height. On the tall continuous Duo a six-card hand fits without sideways scrolling.

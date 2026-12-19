@@ -15,7 +15,8 @@ import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan, type AccessCopy } from './AccessCard.tsx'
 import { AbilityButton, CopyBadge, readSource } from './AbilityButton.tsx'
-import { abilitySource, encounterOffers, printedAbility, sharedAbilitySource } from './encounterOffers.ts'
+import { encounterOffers } from './encounterOffers.ts'
+import { panelAbilitySources, printedAbility, sharedAbilitySource, simpleConfirmation } from './abilitySources.ts'
 import { UpfrontEffects, upfrontPair } from './UpfrontEffects.tsx'
 import { DamageChoices, pricedPrevention } from './DamageChoices.tsx'
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
@@ -36,7 +37,7 @@ import { sourceChoices } from './duplicateGroups.ts'
 import { IdentitySignature } from './IdentitySignature.tsx'
 import { ChoiceOffer } from './ChoiceOffer.tsx'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
-import { identityName, titleMessage } from '../cards/names.ts'
+import { compactName, identityName, titleMessage } from '../cards/names.ts'
 import { movementDestination } from './runWindows.ts'
 import { cardLocations, sourceDetails, zoneLabel } from './choiceLabels.ts'
 import { quickAbility } from './cardIntent.ts'
@@ -254,7 +255,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const { shown, counts } = sourceChoices(list, !chosen && !guide && !advice ? v.interchangeable : undefined)
   const queue = ordering && !chosen && !guide && list.length >= (v.reaction?.order || counts?.size ? 2 : 3) &&
     pending.every(a => a.id && a.card) && new Set(pending.map(a => a.card)).size === pending.length
-  const locations = ordering || chosen || list.some(a => abilitySource(v, a)) ? cardLocations(v) : undefined
+  const origins = panelAbilitySources(v, list)
+  const locations = ordering || chosen || origins.size ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
     ? cardMenu(v, shown, chosen) : undefined
@@ -275,7 +277,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const heading = signature || ((compactSource || cardHeading || chosen) && focus) || undefined
   const sources = commandsShown.flatMap(a => {
     if (panelOffers.includes(a)) return []
-    const f = abilitySource(v, a)
+    const f = origins.get(a)
     return f ? [f] : []
   })
   const shared = !ordering && !prevention && !access && !guide && !opponentMove && !counts?.size &&
@@ -343,13 +345,13 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     const fires = a.kind === 'continue' && priority?.fires
     const help = actionHelp(language, a)
     const caution = !!a.playWarning && !help?.warning
-    const origin = abilitySource(v, a)
+    const origin = origins.get(a)
     if (origin) {
       const spot = locations?.get(origin.uid)
       const face = spot?.face.id === origin.id ? spot!.face : origin
       const count = counts?.get(a)
       const number = count ? undefined : copy?.number ?? spot?.copy
-      const sourceName = cards[face.id!]?.type === 'identity' ? identityName(title(face)) : title(face)
+      const sourceName = compactName(face, title(face))
       const name = description && !number ? label : sourceName + (count ? ' ×' + count : '')
       const spokenName = name + (number ? ' #' + number : '')
       const terms = a.terms
@@ -367,6 +369,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         detail={details && richText(details)}
         {...control(a)} {...keyboard.button(controls.board.runKey(a) ?? actionShortcut(a))}
         {...here(guide?.action === a.key)}
+        data-skip={isDeclineRestMode(a.mode) || undefined}
         data-kind={a.kind} data-access={a.access} data-access-tool={!!tool || undefined}
         data-trash={terms?.cue === 'trash' || terms?.cue === 'remove' || undefined}
         data-caution={caution || undefined}
@@ -393,6 +396,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         {...control(a)}
         {...keyboard.button(fires ? 'fire' : controls.board.runKey(a) ?? actionShortcut(a))}
         data-kind={a.kind}
+        data-completion={a.mode === 'done' || undefined}
         data-gain={plainAnswers && option?.creditGain || undefined}
         data-skip={isDeclineRestMode(a.mode) || undefined}
         data-caution={caution || undefined}
@@ -726,7 +730,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           data-effects={!!effects || undefined}
           data-order={ordering || undefined}
           data-repeat={!!repeated || undefined}
-          data-pair={!ordering && !effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
+          data-confirmation={!!sharedFace && !repeated && simpleConfirmation(commandsShown) || undefined}
+          data-pair={!ordering && !effects && list.length === 2 && list.every(a => a.kind === 'choice' && !origins.has(a)) || undefined}>
           {retryEncounter && <button onClick={() => pressed('undo')}>
             <Glyph name="undo" /> {t('Retry this encounter')}
           </button>}

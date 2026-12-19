@@ -4,7 +4,46 @@ import { labeled, msg } from '../../engine/messages.ts'
 import { board, cardMenu } from '../../ui/table/board.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
 import { upfrontPair } from '../../ui/table/upfrontPair.ts'
+import { panelAbilitySources, simpleConfirmation } from '../../ui/table/abilitySources.ts'
 import { add, fixture, identity, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+test('Conduit owns both answers after a successful run, but only Yes places a counter', () => {
+  for (const yes of [false, true]) {
+    const g = fixture()
+    g.active = 'runner'
+    const source = install(g, 'conduit')
+    add(g, 'hedge_fund', 'deck')
+    start(g)
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    step(g, 'continue')
+    g.apply('runner', g.project('runner').actions.find(a => a.access === 'leave')!.key)
+    const v = g.project('runner')
+    const sources = panelAbilitySources(v, v.actions)
+    assert(simpleConfirmation(v.actions))
+    for (const a of v.actions) assert.equal(sources.get(a)?.uid, source.uid)
+    g.apply('runner', v.actions.find(a => a.answer === yes)!.key)
+    assert.equal(source.counters.virus ?? 0, Number(yes))
+  }
+})
+
+test('A bypass and its decline stay on the same program even when declining skips several copies', () => {
+  for (const copies of [1, 2]) {
+    const g = fixture()
+    g.active = 'runner'
+    const source = install(g, 'malandragem')
+    if (copies > 1) install(g, source.id)
+    live(g, 'palisade', 'rd')
+    start(g)
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    const v = g.project('runner')
+    const sources = panelAbilitySources(v, v.actions)
+    assert.deepEqual(v.actions.map(a => a.mode), copies === 1 ? ['decline', 'spend'] : ['spend', 'skip-encounter'])
+    assert(!simpleConfirmation(v.actions))
+    for (const a of v.actions) assert.equal(sources.get(a)?.uid, source.uid)
+    g.apply('runner', v.actions.find(a => a.mode !== 'spend')!.key)
+    assert.equal(source.counters.power, 2)
+  }
+})
 
 test('Planogram commits the chosen count and first effect, even through an optional draw', () => {
   function planogram(tags: number) {

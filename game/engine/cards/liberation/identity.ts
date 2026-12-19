@@ -79,8 +79,8 @@ export const identityCards: Record<string, Definition> = {
       'arissana_rocha_nahu_street_artist',
       { caption: 'Install a program', clickCost: 0, oncePerTurn: true },
       describe('Install a program during the run · Only trojans stay', {
-        effect: msg('Install a program from your grip'), cue: 'install', cost: msg('Pay the program’s install cost.'),
-        detail: msg('When that run ends, trash that program if it is not a trojan'),
+        effect: msg('Install a program from your grip'), cue: 'install', cost: msg('Install cost'),
+        detail: msg('Trash at run end unless it’s a trojan'),
       }),
       function* (g, p) {
         return yield* arissanaRochaNahuStreetArtistTarget({ g, p })
