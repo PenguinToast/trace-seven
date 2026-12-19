@@ -253,7 +253,25 @@ def acquire(folder, receipt, key, instance, tools, *, after=None, then=()):
     return vast, stores, data, token
 
 
-def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False):
+def retirement_plan(after, then, launch):
+    """Only an explicitly pinned, separate, completed predecessor can be retired."""
+    if launch is None:
+        return None
+    import retire_rounds
+    check(after is not None and not then and not (after/'sequence.json').exists(),
+          'Window retirement requires one independent predecessor')
+    spec = retire_rounds.window_reader(after.parent.name).protocol()
+    check(spec.launch == launch and after.resolve(strict=True) == after
+          and not (after/'selection.json').is_symlink()
+          and json.loads((after/'selection.json').read_bytes())['plan'] == launch,
+          'Different predecessor window')
+    return spec
+
+
+def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False, retire_window=None):
+    cleanup = retirement_plan(after, then, retire_window)
+    check(cleanup is None or not (folder/'claimed.json').exists(),
+          'Only a fresh successor may retire the predecessor. Inspect any prior intent before resuming.')
     order = sequence(folder, key, after, then)
     vast, stores, original, token = acquire(folder, receipt, key, instance, tools, after=after, then=then)
     lease, host = original['lease'], original['host']
@@ -312,6 +330,27 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 for lane in plan:
                     d.execute(ssh, f'cd {lane[0].directory} && printf %s {checks} | sha256sum -c --quiet -')
                 return True
+            if cleanup is not None:
+                # The successor owns the stream but has not staged any inputs.
+                # Recover space here so admission never waits on a later job.
+                import retire_rounds
+                def check_owner():
+                    guard()
+                    check(d.v.watching(receipt) and time.time()+420 < d.v.project_deadline(receipt, lease)
+                          and ssh.get_transport().get_remote_server_key().fingerprint == host
+                          and d.devices(ssh, lease['gpu']) == devices
+                          and predecessor(folder, receipt, instance, after)['plan'] == cleanup.launch
+                          and pin_sequence(order, receipt, instance, write=False) == token['campaign'],
+                          'Changed contract, worker or predecessor during retirement')
+                    d.lease.check(vast, receipt, lease)
+                    guard()
+
+                check(not (folder/'staging.json').exists(), 'Do not retry retirement while restaging')
+                budget.reserve(524288)
+                secret, = d.credentials(tools, ['r2-checkpoints'])
+                archive = d.archives(cleanup.root, secret)['scratch']
+                size = retire_rounds.handoff(ssh, after, cleanup, archive, devices, check_owner)
+                print('Retired verified predecessor intermediates', cleanup.launch, size, flush=True)
             wait_for_space(ssh, guard, schedule)
             staging = folder / 'staging.json'
             retry = staging.is_file()
@@ -387,6 +426,8 @@ if __name__ == '__main__':
     parser.add_argument('--after', type=Path, help='Consume the handoff from this attempt (campaign head for --then)')
     parser.add_argument('--then', nargs=2, action='append', default=[], metavar=('ATTEMPT', 'SHA'),
                         help='Run another independent dual plan after both prior lanes freeze, sharing the outbox')
+    parser.add_argument('--retire-window', metavar='PRIOR_SHA',
+                        help='After handoff, irreversibly retire the prior window\'s unscored weights before staging')
     parser.add_argument('--quoted-bandwidth', action='store_true',
                         help='Use verified per-contract rates for new reservations under the same dollar cap')
     parser.add_argument('--run', action='store_true', help='Wait for a clean handoff and run. Default validates only.')
@@ -398,6 +439,7 @@ if __name__ == '__main__':
     if after:
         predecessor(target, path, args.instance, after)
     then = [(Path(p).resolve(), k) for p, k in args.then]
+    retirement_plan(after, then, args.retire_window)
     order = sequence(target, args.plan, after, then)
     for extra, signature in then:
         selection(extra, path, signature, args.instance)
@@ -408,4 +450,4 @@ if __name__ == '__main__':
                 attempt.mkdir(exist_ok=True)
                 locks.enter_context(_claim(attempt))
             run(target, path, args.plan, args.instance, args.ssm_tools, after=after, then=then,
-                quoted=args.quoted_bandwidth)
+                quoted=args.quoted_bandwidth, retire_window=args.retire_window)

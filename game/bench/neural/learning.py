@@ -460,7 +460,9 @@ def runner_exploration(state, actions, logp, active, num_kinds):
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
            slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
            *, backward_only=False, change_indices=CHANGES, mechanics_weight=DEFAULT_MECHANICS_WEIGHT,
-           critic_share=1., memory_credit=None, draw=None):
+           critic_share=1., memory_credit=None, draw=None, critic_loss=None):
+    if critic_loss is not None and (critic_loss != 'soft' or not rl or optimizer is None or draw is not None):
+        raise ValueError('Soft critic loss requires ordinary PPO training')
     if draw is not None and (not rl or runner_barrier or beliefs is not False or hazard is not None
                              or detached or backward_only or critic_share != 1. or memory_credit):
         raise ValueError('Sampled blocks require ordinary PPO without optional objectives')
@@ -493,6 +495,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         slots['board'] += n * board.size(1)
         slots['actions'] += n * actions.size(1)
     weighted = targets.size(1) == 5
+    if weighted and critic_loss is not None:
+        raise ValueError('Cannot mix soft critic loss and critic weighting')
     if draw is not None and weighted:
         raise ValueError('Cannot mix sampled PPO and critic weighting')
     y, valid, old_logp, advantage = (targets[:, :4] if weighted else targets).unbind(1)
@@ -512,6 +516,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                          **(dict(link_bounds=link_bounds) if link_bounds is not None else {}),
                          **(dict(memory_credit=memory_credit) if memory_credit is not None else {}),
                          **(dict(registered=prefix) if prefix else {}),
+                         **(dict(return_value_logit=True) if critic_loss is not None else {}),
                          **(dict(critic_share=critic_share) if critic_share != 1. else {}))
             logits, value, belief, _ = output[:4]
         if following:
@@ -533,9 +538,14 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             clipped = (((ratio - 1.).abs() > .2) * active).sum()
             surrogate = torch.minimum(ratio * advantage, ratio.clamp(.8, 1.2) * advantage)
             policy = -((surrogate + bonus * entropy) * active).sum() / choices
-            # Keep value_mse comparable. Only the trained value objective
-            # uses the optional fifth target column. Padding has no loss.
+            # Leave value_mse unweighted and on the original signed scale.
             objective = (error * targets[:, 4]).sum() / valid.sum() if weighted else critic
+            if critic_loss == 'soft':
+                # tanh(z) = 2*sigmoid(2z)-1. Preserve the .95 lambda target,
+                # replacing only the squared loss. Freeze the pre-tanh RMS
+                # match (.81 on the first E273 training rotation) across seats.
+                bce = F.binary_cross_entropy_with_logits(2 * output[-1], (1 + y) * .5, reduction='none')
+                objective = 2 * .81 * (bce * valid).sum() / valid.sum()
             loss = policy + .25 * objective + kl_penalty * drift / choices
             if runner_barrier:
                 barrier, stats = runner_exploration(state, actions, logp, active, net.kind.num_embeddings)
@@ -650,6 +660,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
                           runner_barrier=coefficient, exploration=exploration, mechanics_weight=mechanics_weight,
                           critic_share=getattr(args, 'critic_share', 1.) if rl else 1.,
                           backward_only=queued, change_indices=indices, memory_credit=getattr(args, 'memory_credit', None),
+                          **(dict(critic_loss=args.critic_loss) if hasattr(args, 'critic_loss') else {}),
                           **(dict(draw=draw) if sampler is not None else {}))
         if queued:
             # Keep clipping and AdamW in order on the same stream. Only the

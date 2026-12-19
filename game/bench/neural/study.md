@@ -17436,3 +17436,202 @@ Rerun the E480 history comparison on all twelve blocks, applying
 the fix to both the working tree and the isolated upstream merge.
 Both trees passed the shortcut tests. Every compact 10 and 11 hash
 still agreed on all 432 games, including both seats' memory.
+
+### E482 · Bounded exploration did not reliably improve transfer
+
+From game/ run `python -IB bench/neural/tail_results.py ATTEMPT`.
+The fresh E455 report agreed with the terminal readback, including
+the original 37-commit interruption boundary and E477 repair. The
+SHA-256 digests of the two verified terminal archives are
+`4528bfa2fc8cbac4ffd0999a952a9409c41923c35b1dc6dccd5a5a0cebb41b62` and
+`0894e94765342e2a3442f7218f31fa7f20aaae1f2221b34cde7c72f1ae3b4307`.
+The repair prevents a pooled throughput estimate. The baseline
+also required one disputed game to be replayed on A at update 29.
+
+Each learner received 17,280 accepted games. Within each grid the
+variants shared the initial weights, training seed, registrations
+and deals. The tail policy ran during training only. A used seed
+647 and B used 653. They reversed lane order and used different
+development deals for the same 144 list pairs, crossing twelve
+Corp families with twelve Runner families.
+
+Counts below combine both grids at update 40. Gains and losses
+count games where a win changed hands. The last two columns are
+paired percentage-point changes and 95% intervals within each grid,
+clustered by opening. M+G combines Medium and Guarded on the same
+openings. The comparisons had no capped games.
+
+| Seat | Opponent | Games per arm | Ordinary | Tail | Gains/losses | Grid A | Grid B |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 288 | 186 | 191 | 48/43 | +2.1 [−6.9, 11.0] | +1.4 [−8.1, 10.8] |
+| Corp | Guarded | 288 | 229 | 230 | 28/27 | −0.7 [−7.8, 6.4] | +1.4 [−5.8, 8.6] |
+| Corp | Past | 288 | 196 | 185 | 34/45 | −7.6 [−16.7, 1.4] | 0.0 [−8.0, 8.0] |
+| Corp | Hard | 288 | 120 | 114 | 46/52 | −1.4 [−10.6, 7.9] | −2.8 [−12.6, 7.1] |
+| Corp | M+G | 576 | 415 | 421 | 76/70 | +0.7 [−4.7, 6.1] | +1.4 [−4.6, 7.3] |
+| Runner | Medium | 288 | 139 | 151 | 48/36 | +1.4 [−7.2, 10.0] | +6.9 [−2.0, 15.9] |
+| Runner | Guarded | 288 | 160 | 159 | 26/27 | +4.2 [−2.8, 11.1] | −4.9 [−11.9, 2.2] |
+| Runner | Past | 288 | 207 | 209 | 37/35 | −1.4 [−10.0, 7.2] | +2.8 [−4.9, 10.5] |
+| Runner | Hard | 288 | 105 | 99 | 36/42 | −2.8 [−11.2, 5.6] | −1.4 [−10.0, 7.2] |
+| Runner | M+G | 576 | 299 | 310 | 74/63 | +2.8 [−2.6, 8.1] | +1.0 [−4.6, 6.7] |
+
+At update 16 (6,912 accepted games per arm per grid), ordinary
+and tail Runner won 289 and 273 M+G games. The paired gaps were
+−3.5 [−9.6, 2.7] and −2.1 [−8.0, 3.9] points. By update 40
+their improvements were 10 and 37 wins. Part of the apparent
+advantage came from starting behind. The change in the gap was
++6.25 [−1.35, 13.85] on A and +3.13 [−4.91, 11.16] on B when
+differencing the same openings across ages first. Against Hard,
+Runner went from 99 vs 90 to 105 vs 99. Corp at 16 had 381 vs
+383 M+G wins and 100 vs 99 against Hard.
+
+Keep ordinary sampling. All 48 same-age paired intervals included
+zero and neither seat improved against Hard at the endpoint.
+The intervals condition on each training seed. Confirmation stays
+sealed.
+
+### E483 · Reject the sparse projection implementation on both devices
+
+A second `projection_cuda_results.py ATTEMPT` read reproduced the
+E464 report. Times sum the two passes for each tape. Cold takes the
+first dense and sparse measurement per pass, warm averages subsequent
+repetitions in both orders. The work includes selector construction
+and transfers with synthetic inputs on real layouts.
+
+| GPU | Tape | BF16 batches | Cold dense / sparse (s) | Warm dense / sparse (s) | Exact outputs | Exact input gradients |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | A0 update 0 | 346 | 0.929 / 1.621 | 0.776 / 1.608 | 73 | 14 |
+| 1 | B1 update 0 | 346 | 0.767 / 1.737 | 0.758 / 1.571 | 81 | 21 |
+| 0 | B0 update 13, fallback | 378 | 3.071 / 3.071 | 3.071 / 3.070 | 378 | 378 |
+| 1 | B0 update 13, fallback | 378 | 3.036 / 3.037 | 3.036 / 3.036 | 378 | 378 |
+
+On the two sparse tapes neither send nor receive weights had exact
+gradients on any of 692 BF16 batches. Maximum relative L2 error
+was 0.003315. All twelve FP32 sentinels matched in forward and
+input gradients, but none matched either weight gradient. Both runs
+of the same fallback tape passed every comparison. The measured
+sparse path took about 2.07 times the dense time after warmup.
+Retain dense projection. No end-to-end speed or playing strength
+estimate follows from this microbenchmark.
+
+### E484 · Change how the critic learns from confident errors
+
+For a signed critic target y, current value v = tanh(z), and selected
+seat logit z, the ordinary mean squared error has derivative
+2(v − y)(1 − v²) with respect to z. Confident errors can have
+small gradients. Test the following replacement for that term.
+
+    2 × 0.81 × BCEWithLogits(2z, (1 + y) / 2)
+
+Its derivative is 2 × 0.81 × (v − y). Both losses target the same
+conditional mean. Use the actual logit before tanh, cast to FP32
+for the loss. Inverting a rounded ±1 would lose information.
+Preserve signed MSE in reports, the 0.25 critic coefficient,
+both credit clocks (actor 0.8, critic 0.95), forced observations,
+masking, optimizer and the two PPO passes. There is no new input
+to the player and no logit readout at inference.
+
+**Forecast check.** Run `python -B bench/neural/critic_probe.py`
+from game/ with NumPy. Across five SHA-256 pinned recordings, the
+probe covered 2,160 games and 726,203 actual observations. E273
+rotation 0 gave a derivative RMS match at 0.81137. Fix 0.81 before
+looking at the other rotations. Each estimate below compares the
+two derivatives on exactly the same rows. Brier measures the
+original win forecasts against the terminal result.
+
+| Development recording | Rows | Log loss / MSE derivative RMS | Baseline Brier |
+| --- | ---: | ---: | ---: |
+| E273 both seats 0, calibration | 168,526 | 0.998 | 0.1880 |
+| E273 both seats 1 | 170,112 | 0.989 | 0.1770 |
+| E351 Runner 0 | 117,929 | 0.991 | 0.1803 |
+| E351 Runner 8 | 131,692 | 0.968 | 0.1552 |
+| E351 Runner 15 | 137,944 | 1.012 | 0.1505 |
+
+In E273 rotation 1 the RMS ratio was 0.988 for Corp and 0.991 for
+Runner. The combined paired interval was [0.965, 1.015] using
+2,500 game bootstrap samples with seed 95. Weighting games equally
+gave 0.955. The 1,598 forecasts with |v| ≥ 0.8 that picked the wrong
+winner received 0.56% of squared derivatives under MSE and
+6.48% with log loss. The ratios by remaining own voluntary choices
+were 1.020 for 0–19, 0.961 for 20–79 and 0.953 for 80 or more.
+Watch for weaker early-game calibration. These calculations exclude
+gradient cancellation, clipping and optimizer effects.
+
+**Paired training.** Use the E428 teacher-free Scratch transfer at
+245,760 games, compact 9, the E481 simulator and the frozen E428
+referee. Run `python -IB bench/neural/soft_plan.py` and repeat with
+`--check`. The overlay checks the original scripts, the source of
+each change and the resulting worker bytes. Launch SHA-256 is
+`fce9e120c201edefc7e43a12f2b7dbcd8871f3c48a9e4bbd2b112856b5336e65`.
+
+Add `--critic-loss soft` only to the second learner on GPU 0
+(seed 683) and first on GPU 1 (seed 691). Each pair shares its
+seed, initial policy, chance schedule and opening grid. Each learner
+gets 40 updates of 432 independently accepted games. Bind the flag
+to the command, configuration, checkpoint metadata and every restored
+marker. Require an unreduced log loss and its backward hook for
+each treatment minibatch, zero on controls. Retain the independent
+ordered PPO coverage check and match the entire opening evidence
+through credit, before optimization.
+
+With the CPU training Python, Bun and packing libraries, use
+`window_rehearsal.py DIRECTORY --exe WINDOWS_SIM --soft --slot 0 --counts 5 8`
+and a fresh directory with `--slot 1 --counts 6`. Both orientations
+passed. The three restarts omitted one, four and two prior weights
+respectively. They matched the uninterrupted checkpoints and all
+five evaluation panels. In both pairs the initial choices, checked
+TS outcomes and behavior digest agreed. The first optimization step
+changed the resulting weights. These small pilots test recovery only.
+
+Use `soft_results.py ATTEMPT` after both terminal receipts. Compare
+learning through updates 16 and 40 on Medium and Guarded in both
+seats. Report paired effects on each grid, Hard and Past separately,
+and accepted throughput. Look for replicated transfer without a
+seat regression before increasing the training budget. Keep the
+confirmation suite sealed.
+
+### E485 · Reclaim closed training windows before the next deployment
+
+A successor can need the previous worker's disk space before its
+first job can start. When following one completed sparse study with
+a fresh independent attempt, pass `--after PRIOR_ATTEMPT` and
+`--retire-window PRIOR_LAUNCH_SHA` to `stream_follow.py` only when
+the unscored intermediate checkpoints may be permanently removed.
+The default retains everything. The switch excludes multi-plan
+sequences, retries and unrelated studies.
+
+After the new owner acquires the watched lease, verify the previous
+deployment on the same devices. Lock the previous journals and run
+the study reader, verify both terminal archives locally, read both
+R2 payloads back and preview the exact files. Repeat these checks
+before committing the same preview token. Record the intent before
+the worker command. Inspect any incomplete intent manually. Reattach
+an existing claim without the retirement option. Staging still
+requires 12 GB of measured free space.
+
+Only 74 unscored weights per device qualify. Keep the initial
+weights and updates 16, 20 and 40 in each lane, all decision and audit
+records, markers and shared input bases. The earlier supervised
+E455 cleanup during E465 freed 4,631,546,336 bytes of such weights
+and 619,037,978 bytes of duplicate inputs. Removing E464 duplicate
+inputs freed another 343,904,136 bytes after independent receipt
+and backup checks. No further rental was required.
+
+### E486 · Replay the in-progress Runner study through the new encoder
+
+Repeat the E480 snapshot check with the E481 binary on immutable
+copies of generation 3 from each E465 job. Use the same seven CPU
+workers for each job. The operator checked the campaign receipts
+and hashes before replay.
+
+| Backup | Updates | Accepted games | Encoded decisions | Skipped passes |
+| --- | ---: | ---: | ---: | ---: |
+| mix-a | 37 | 15,984 | 6,709,346 | 6,054,093 |
+| mix-b | 38 | 16,416 | 6,897,201 | 6,240,895 |
+
+Every ordered frame, choice and outcome matched the independent
+TS receipts on these additional 25,901,535 steps. With the E455
+terminal replay this covers 101,520 accepted games, 82,323,824
+steps and 43,621,272 encoded decisions under the revised simulator.
+These are accepted tapes. They cannot establish a rate of rejected
+provisional trajectories or prove coverage of every legal menu.
+The E465 snapshots are partial and provide no scoring panels.

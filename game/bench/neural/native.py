@@ -547,6 +547,19 @@ def _check_recent(args):
                          '--checkpoint with --resumable or an existing --resume')
 
 
+def _check_critic_loss(args):
+    if not hasattr(args, 'critic_loss'):
+        return
+    if (args.critic_loss != 'soft' or not getattr(args, 'current_links', False) or not args.forced_passes
+            or args.epochs != 2 or not args.stream_audit or args.audit_workers <= 0 or args.reference
+            or not args.resident or not getattr(args, 'ppo_no_prefill', False) or args.pump_gae
+            or args.action_attention_lr is not None or any(hasattr(args, k) for k in (
+                'structured_runs', 'linked_choices', 'recent_seed', 'paired_actor', 'decision_critic',
+                'uncertainty_gae', 'robust_actor', 'queued_ppo', 'conversion_rounds', 'block_sample',
+                'runner_critic', 'freeze_board'))):
+        raise ValueError('Soft critic loss requires two audited compact 9 PPO passes with ordinary credit')
+
+
 def _check_runner_critic(args):
     if not hasattr(args, 'runner_critic'):
         return
@@ -601,6 +614,7 @@ def run(args):
             or not getattr(args, 'current_links', False) or not args.forced_passes
             or not args.audit_workers or args.reference or args.epochs != 2):
         raise ValueError('Board freezing requires a compact parent, independent audits and two PPO passes')
+    _check_critic_loss(args)
     _check_runner_critic(args)
     _check_block_sample(args)
     _check_robust_actor(args)
@@ -685,7 +699,7 @@ def _train(args, audit_session):
         model, state = boundary.read(args, spec, rounds)
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
-        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'runner_critic', 'freeze_board'):
+        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic', 'freeze_board'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -701,6 +715,10 @@ def _train(args, audit_session):
         if not teacher_free or model.config.get('action_attention') or model.config.get('relation_attention'):
             raise ValueError('PPO schedule requires ordinary teacher-free Scratch')
         treatment.update({k: vars(args)[k] for k in ('conversion_rounds', 'ppo_no_prefill') if hasattr(args, k)})
+    if hasattr(args, 'critic_loss'):
+        if teacher_free is not True:
+            raise ValueError('Soft critic loss requires teacher-free Scratch')
+        treatment['critic_loss'] = args.critic_loss
     runner_critic = getattr(args, 'runner_critic', None)
     if runner_critic is not None:
         if teacher_free is not True:
@@ -1122,6 +1140,8 @@ def arguments(argv=None):
                         help='Spread padding across detached copies of catalogue row zero during PPO')
     p.add_argument('--pack-readout', action='store_true',
                    help='run the final policy feed-forward layers on legal moves only (requires --resident)')
+    p.add_argument('--critic-loss', choices=('soft',), default=argparse.SUPPRESS,
+                   help='Fit the ordinary signed value targets with calibrated soft-label log loss')
     p.add_argument('--runner-critic', nargs=2, type=float, metavar=('LAMBDA', 'WEIGHT'), default=argparse.SUPPRESS,
                    help='Set Runner critic horizon and loss weight, preserving actor and Corp credit')
     p.add_argument('--block-sample', choices=('priority', 'uniform'), default=argparse.SUPPRESS,
@@ -1136,6 +1156,7 @@ def arguments(argv=None):
         opt.current_links = True
     try:
         _check_structured(opt)
+        _check_critic_loss(opt)
         _check_runner_critic(opt)
         _check_block_sample(opt)
         _check_robust_actor(opt)

@@ -93,19 +93,27 @@ def _window_targets(path, job, device):
     return targets, protected
 
 
+def window_reader(root):
+    """Only these pinned protocols support omission of unscored weights."""
+    import tail_results
+    import window_results
+    import mix_results
+    import soft_results
+    import warm_results
+
+    reader = {'cloud-window-e449': window_results, 'cloud-tail-e455': tail_results,
+              'cloud-mix-e465': mix_results, 'cloud-warm-e475': warm_results,
+              'cloud-soft-e484': soft_results}.get(root)
+    require(reader is not None, 'Unknown sparse retirement protocol')
+    return reader
+
+
 def _retire_window(ssh, attempt, spec, store, groups, commit):
     """Require the full independent study reader on both preview and commit."""
     import async_snapshot
     import retire_sequence
-    import tail_results
-    import window_results
-
-    import mix_results
-    import warm_results
-
-    reader = {'cloud-window-e449': window_results, 'cloud-tail-e455': tail_results,
-              'cloud-mix-e465': mix_results, 'cloud-warm-e475': warm_results}.get(spec.root)
-    require(reader is not None and spec == reader.protocol(), 'Unknown sparse retirement protocol')
+    reader = window_reader(spec.root)
+    require(spec == reader.protocol(), 'Unknown sparse retirement protocol')
     outbox = attempt/'outbox'
     journal = outbox/'uploads.json'
     for folder in (attempt, outbox):
@@ -138,6 +146,60 @@ def _retire_window(ssh, attempt, spec, store, groups, commit):
         return retire_inputs._execute(ssh, command, spec.launch, False, commit)
 
 
+def handoff(ssh, attempt, spec, store, devices, guard):
+    """After exclusive successor claim, reclaim a closed 2×80 window before staging.
+
+    Both calls to retire revalidate the locked local and R2 archives. Check
+    the lease again at dispatch, after those potentially long readbacks.
+    Require manual review of an interrupted commit, even on a fresh claim.
+    """
+    import os
+    require(spec == window_reader(attempt.parent.name).protocol(), 'Wrong handoff protocol')
+    intent = attempt/'retire-window.intent.json'
+    done = attempt/'retire-window.done.json'
+    expected = dict(key=spec.launch, devices=devices, attempt=attempt.name)
+
+    def record(path, row):
+        with path.open('x', encoding='utf8') as out:
+            json.dump(row, out, allow_nan=False)
+            out.flush()
+            os.fsync(out.fileno())
+
+    def check():
+        guard()
+        path = attempt/'deployed.json'
+        require(len(devices) == len(set(devices)) == 2 and path.resolve(strict=True) == path
+                and json.loads(path.read_bytes()) == expected, 'Previous worker does not match')
+        require(not any(os.path.lexists(p) for p in (intent, done)), 'Inspect previous retirement')
+
+    class Dispatch:
+        def __init__(self, preview=None):
+            self.preview = preview
+            self.checked = False
+
+        def get_transport(self):
+            if not self.checked:
+                check()
+                if self.preview is not None:
+                    record(intent, self.preview)
+                self.checked = True
+            return ssh.get_transport()
+
+    check()
+    preview = retire(Dispatch(), attempt, spec, store)
+    require(preview['launch'] == spec.launch and preview['seed'] is False and preview['committed'] is False
+            and set(preview['slots']) == {'0', '1'}
+            and all(s['files'] == 74 and s['missing'] == 0 and 74*29_000_000 < s['bytes'] < 74*33_000_000
+                    for s in preview['slots'].values())
+            and preview['total_bytes'] == sum(s['bytes'] for s in preview['slots'].values()),
+            'Unexpected intermediate weight set')
+    check()
+    result = retire(Dispatch(preview), attempt, spec, store, commit=preview['token'])
+    require(intent.is_file() and result == dict(preview, committed=True), 'Retirement differs from preview')
+    record(done, result)
+    return result['total_bytes']
+
+
 def retire(ssh, attempt, spec, store, *, commit=None):
     """Preview or recheck a preview. Refuse chained, unverified or in-flight work."""
     attempt = Path(attempt)
@@ -148,7 +210,7 @@ def retire(ssh, attempt, spec, store, *, commit=None):
             (commit is None or re.fullmatch('[a-f0-9]{64}', commit)), 'Invalid attempt or preview')
     groups, launch, _ = d.plan(root)
     require(launch == spec.launch and [len(lane) for lane in groups] == [1, 1], 'Changed dual deployment')
-    if spec.root in ('cloud-window-e449', 'cloud-tail-e455', 'cloud-mix-e465', 'cloud-warm-e475') or any(
+    if spec.root in ('cloud-window-e449', 'cloud-tail-e455', 'cloud-mix-e465', 'cloud-warm-e475', 'cloud-soft-e484') or any(
             '--window-curve' in job['args'] for (_, job), in groups):
         return _retire_window(ssh, attempt, spec, store, groups, commit)
     terminal = receipts(attempt/'campaign.log', attempt, study=spec)

@@ -72,9 +72,18 @@ def detail(files, panels, *, slot):
 
 
 def summarize(devices):
+    return matched_summary(devices, plan.SEEDS,
+                           'Opening behavior is the original unmodified PPO input digest. Each comparison is mix '
+                           'minus control. Paired intervals cluster by opening within each grid. Development only. '
+                           'Training excludes panels and restarted clocks. RMS compares voluntary Runner advantages '
+                           'before and after the transform on the same trajectories, hypothetical for controls.')
+
+
+def matched_summary(devices, seeds, note):
+    """Summarize two opposite-order pairs with matched rollouts before the first update."""
     a, b = devices
-    require(all((d['slot'], d['job'], d['seeds']) == (i, name, plan.SEEDS[name])
-                for i, (d, name) in enumerate(zip(devices, plan.SEEDS, strict=True)))
+    require(all((d['slot'], d['job'], d['seeds']) == (i, name, seeds[name])
+                for i, (d, name) in enumerate(zip(devices, seeds, strict=True)))
             and a['initial'] == b['initial']
             and len({v for d in devices for key in ('midpoints', 'endpoints') for v in d[key].values()}) == 8
             and all(d['openings']['lane0'] == d['openings']['lane1'] for d in devices)
@@ -96,10 +105,7 @@ def summarize(devices):
         summary.append(dict(update=x['update'], seat=x['seat'], opponent=x['opponent'],
                             by_grid_pp=[x['pp'], y['pp']], mean_pp=(x['pp']+y['pp'])/2))
     return dict(devices=devices, pooled=pooled, summary=summary, games_per_arm={'16': 6912, '40': 17280},
-                note='Opening behavior is the original unmodified PPO input digest. Each comparison is mix '
-                     'minus control. Paired intervals cluster by opening within each grid. Development only. '
-                     'Training excludes panels and restarted clocks. RMS compares voluntary Runner advantages '
-                     'before and after the transform on the same trajectories, hypothetical for controls.')
+                note=note)
 
 
 def report(attempt, controller=None):

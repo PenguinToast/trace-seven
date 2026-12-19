@@ -47,6 +47,9 @@ def study_for(root):
     if root.name == 'cloud-warm-e475':
         import warm_results
         return warm_results.protocol()
+    if root.name == 'cloud-soft-e484':
+        import soft_results
+        return soft_results.protocol()
     if root.name == 'cloud-mix-e465':
         import mix_results
         return mix_results.protocol()
@@ -140,7 +143,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
         rounds = schedule(files[lane+'-workload.json'], label, plan, spec)
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
                                         protocol=spec, seeds=plan.SEEDS, omitted=omitted, matched=matched)
-        if warm:
+        if warm or spec.root == 'cloud-soft-e484':
             # Includes ordered TS checks and repair hashes, excludes both
             # optimization passes and all worker timestamps.
             if i == 0:

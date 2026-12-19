@@ -130,7 +130,8 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
     # terminal archive retains just the scored checkpoints.
     require(not curve or (extended and job['name'] in ('curve-a', 'curve-b', 'ppo-428-a', 'ppo-428-b',
                                                        'window-a', 'window-b', 'tail-a', 'tail-b',
-                                                       'mix-a', 'mix-b', 'warm-a', 'warm-b')),
+                                                       'mix-a', 'mix-b', 'warm-a', 'warm-b',
+                                                       'soft-a', 'soft-b')),
             'Unexpected curve archive')
     archive_limit = (3072 if curve else 2560 if extended else 1280) << 20
     remaining = (320 if curve else 256 if extended else 128) << 20

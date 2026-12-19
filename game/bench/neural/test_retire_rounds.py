@@ -83,6 +83,55 @@ class WindowRetirement(unittest.TestCase):
     def preview(self):
         retire.retire(None, self.attempt, self.spec, self.store)
 
+    def test_handoff_requires_specific_prior_plan_and_rechecks_owner_at_dispatch(self):
+        from unittest.mock import Mock
+        import stream_follow
+        self.prepare()
+        pin = self.attempt/'selection.json'
+        pin.write_text(json.dumps(dict(plan=self.spec.launch)))
+        select = stream_follow.retirement_plan
+        self.assertIsNone(select(None, (), None))
+        self.assertEqual(select(self.attempt, (), self.spec.launch), self.spec)
+        for prior, then, launch in ((None, (), self.spec.launch), (self.attempt, [1], self.spec.launch),
+                                    (self.attempt, (), 'e'*64)):
+            with self.assertRaises(RuntimeError):
+                select(prior, then, launch)
+        slots = {str(i): dict(files=74, bytes=74*31_000_000, missing=0) for i in (0, 1)}
+        preview = dict(launch=self.spec.launch, seed=False, committed=False, token='a'*64, slots=slots,
+                       total_bytes=148*31_000_000)
+        guard, ssh = Mock(), Mock()
+        intent = self.attempt/'retire-window.intent.json'
+        done = self.attempt/'retire-window.done.json'
+
+        def reply(client, command, launch, seed, commit):
+            if commit:
+                self.assertEqual(commit, preview['token'])
+            client.get_transport()
+            self.assertEqual(intent.exists(), commit is not None)
+            return dict(preview, committed=commit is not None)
+
+        self.dispatch.side_effect = reply
+        def run(devices):
+            return retire.handoff(ssh, self.attempt, self.spec, self.store, devices, guard)
+
+        with self.assertRaises(ValueError):
+            run(['b', 'a'])
+        self.dispatch.assert_not_called()
+        slots['1']['missing'] = 1
+        with self.assertRaises(ValueError):
+            run(['a', 'b'])
+        slots['1']['missing'] = 0
+        guard.side_effect = [None, None, None, RuntimeError('lost lease')]
+        with self.assertRaisesRegex(RuntimeError, 'lost lease'):
+            run(['a', 'b'])
+        self.assertFalse(intent.exists())
+        guard.side_effect = None
+        self.assertEqual(run(['a', 'b']), preview['total_bytes'])
+        self.assertEqual(json.loads(intent.read_bytes()), preview)
+        self.assertEqual(json.loads(done.read_bytes()), dict(preview, committed=True))
+        with self.assertRaisesRegex(ValueError, 'previous retirement'):
+            run(['a', 'b'])
+
     def test_only_unscored_intermediates_are_candidates(self):
         self.prepare()
         self.preview()

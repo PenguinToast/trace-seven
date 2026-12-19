@@ -460,10 +460,12 @@ class Policy(nn.Module):
 
     def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False,
                 *, compute_belief=True, readout_layout=None, critic_share=1., registered=0, board_layout=None,
-                link_bounds=None, memory_credit=None):
+                link_bounds=None, memory_credit=None, return_value_logit=False):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         training = self.training and torch.is_grad_enabled()
+        if return_value_logit and not training:
+            raise ValueError('Raw value logits are for training only')
         if memory_credit is not None and (
                 not training or memory_credit not in ('detached', 'connected') or hidden.ndim != 2
                 or hidden.size(1) != self.width or not len(hidden) or state.ndim != 2 or state.size(1) != STATE
@@ -663,20 +665,30 @@ class Policy(nn.Module):
             critic_input = detached + critic_share * (critic_input - detached)
         if self.value_context is not None:
             critic_input = self.value_context(critic_input)
-        value = self.value(critic_input).gather(1, side).squeeze(1).float()
+        if return_value_logit:
+            # Preserve the ordinary forward value, even in autocast. Inverting
+            # a rounded +/-1 prediction would lose the gradient at saturation.
+            project, activate, read, squash = self.value
+            raw = read(activate(project(critic_input)))
+            value_logit = raw.gather(1, side).squeeze(1).float()
+            value = squash(raw).gather(1, side).squeeze(1).float()
+        else:
+            value = self.value(critic_input).gather(1, side).squeeze(1).float()
         belief = None
         if compute_belief:
             features = pieces + context[:, None]
             belief = self.belief(features.detach() if detach_belief else features).squeeze(2).float()
         prediction = logits.masked_fill(~legal, -torch.inf), value, belief, final[0].float()
         if selected is None:
-            return prediction
+            return (*prediction, value_logit) if return_value_logit else prediction
         # Training only. The recorded action indexes a finished representation.
         # It can never alter the policy, value, beliefs or recurrent state.
         chosen = (readout[torch.arange(n, device=state.device), selected] if readout_layout is None else
                   readout.index_select(0, readout_layout[1] + selected))
         output = (*prediction, self.effects(chosen).float())
-        return (*output, chosen) if return_chosen else output
+        if return_chosen:
+            output = (*output, chosen)
+        return (*output, value_logit) if return_value_logit else output
 
 
 def _check_relation(spec, config, metadata):

@@ -173,13 +173,15 @@ def batches(attempt, exe):
     import mix_results
     import ordered_curve_results
     import tail_results
+    import soft_results
     import warm_results
     import window_results
 
     spec = base.study_for(attempt.parent)
     reader = {'cloud-curve-e398': base, 'cloud-ordered-curve-e428': ordered_curve_results,
               'cloud-window-e449': window_results, 'cloud-tail-e455': tail_results,
-              'cloud-mix-e465': mix_results, 'cloud-warm-e475': warm_results}[spec.root]
+              'cloud-mix-e465': mix_results, 'cloud-warm-e475': warm_results,
+              'cloud-soft-e484': soft_results}[spec.root]
     devices = reader.report(attempt)['devices']
     jobs, _ = heads.plan(attempt.parent, study=spec)
     tasks = []
