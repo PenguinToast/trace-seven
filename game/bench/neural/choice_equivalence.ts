@@ -201,7 +201,8 @@ function main() {
   const read = (suffix: string) => JSON.parse(readFileSync(path.slice(0, -5) + suffix + '.json', 'utf8'))
   const spec: Workload = read('')
   const verify = auditor(spec, 'reference')
-  if (!spec.current_links || !spec.forced_passes) throw Error('Expected compact 9 pass')
+  if (!spec.current_links || !spec.forced_passes || spec.structured_runs || spec.linked_choices)
+    throw Error('Expected compact 9 pass')
   const games = Number(values.games), start = Number(values.start), stride = Number(values.stride)
   const noisy = Number(values.perturb)
   if (![games, start, stride, noisy].every(Number.isSafeInteger) || start < 0 || start >= spec.games ||

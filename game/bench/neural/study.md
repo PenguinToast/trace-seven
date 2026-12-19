@@ -17299,3 +17299,55 @@ The terminal reader checks that marker, its predecessor, primary
 actions, the logged repair receipt and the restart boundary of both
 learners. Exclude this restarted pair from timing comparisons. Full
 training and development outcomes require both terminal archives.
+
+### E478 · Check the combined simulator for future comparisons
+
+Build the static training binary from the 133 LF-normalized inputs at
+`3e09bbe0693ff4102e085fc04cc2e88237e0b50f` with the E476 toolchain.
+The source file map hashes to
+`dccf7777b0306680bcfe1065a34eca6b53772e94a1b967bac0ebf54b075bc14f`.
+Executable `9a1be02b02b5a3e41ca262102cf4eecf3503a9634a433db72c10647f3b6097ae`
+passed both original E476 cases, their two accepted replacements,
+the E477 failed batch prefix and the full TS continuation. Repeating
+the E476 command with seven workers reproduced all 69,120 accepted
+games, 56,672,907 steps and 30,020,197 decisions in 92.72 seconds.
+Local CPU load and file caching varied. Do not infer a training
+speedup from these replay times.
+
+An independent readback of the E477 live commit verified the logged
+receipt and all 432 games, with zero TS replacements. Keep the
+already queued jobs on their original builds.
+
+### E479 · Check structured histories when the presentation changes
+
+Compare research `3e09bbe0` with the isolated merge tree
+`192464f37df7cac5100c4de803b2bff2c6e2514f` including upstream
+`11c045ee`. Copy the same probe into each tree. With Bun 1.4.4,
+run `bun bench/neural/history_equivalence.ts TAPE 16 7 17` for the
+three E468 tapes. Also run it with `1 INDEX 1` for E393 update 30,
+indices 13, 150 and 340. These three additional games contain all
+three known changes to the selected ordinal on that rotation.
+
+Verify the compact 9 receipts before replaying the games through
+compact 10 and 11 separately. At every step including forced passes,
+give the alternate structured observer only new Runner events and
+the independent event count. Discard caption coordinates. Remove
+projected events and rendered logs from the alternate seat view,
+perturb the presentation, and permute choices while retaining the
+order of unresolved groups. Remap the selected option and compare
+the board, state, action rows and both seats' remembered actions.
+Include the complete memory rows in the cross-revision hashes.
+
+| Sample | Decisions | Skipped Continues | Changed selection index | Changed run features vs 9 | Changed choice ordinals vs 9 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| E468, 48 games | 20,680 | 19,392 | 17,760 | 754 | 0 |
+| E393, 3 targeted games | 1,580 | 1,329 | 1,190 | 18 | 3 |
+
+The two revisions agreed on every hash. Both profiles agreed with
+their own perturbed streams. In 42,981 steps the observer dropped
+old events 42,930 times and received an empty increment 29,252 times.
+It counted 1,119 run starts and 717 successes. Missing or rewound
+event counts and gaps in the typed history fail the check.
+This covers encoding and memory. Sampling a reordered cumulative
+distribution can still change a seeded play. Keep profile and
+runtime boundaries in the control cache.

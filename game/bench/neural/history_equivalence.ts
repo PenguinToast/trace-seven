@@ -1,0 +1,129 @@
+/** Compare compact 10 and 11 on an independently verified compact 9 tape.
+ * bun bench/neural/history_equivalence.ts WORKLOAD.json [games start stride]
+ * Keep actual Runner events. Remove the projected history and every old
+ * event from the alternate observer, including on skipped Continues. */
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { Match } from '../../engine.ts'
+import type { Side, View } from '../../types.ts'
+import { auditor, type Workload } from '../rust/audit.ts'
+import { forcedPasses, policyObservation, RunHistory, validProfile, type PolicyProfile } from '../rust/tensor.ts'
+import { perturb } from './choice_equivalence.ts'
+import { partition, permutation } from './choice_order.ts'
+
+type Source = Parameters<RunHistory['afterStep']>[0]
+
+export class HistoryPair extends RunHistory {
+  readonly delta = new RunHistory(true)
+  private cursor = 0
+  steps = 0
+  empty = 0
+  trimmed = 0
+  starts = 0
+  successes = 0
+
+  constructor() { super(true) }
+
+  override afterStep(game: Source) {
+    const { eventCount, events } = game.transcript.eventWindow('runner')
+    assert(eventCount !== undefined, 'Missing Runner event count')
+    const n = eventCount - this.cursor
+    assert(Number.isSafeInteger(n) && n >= 0 && n <= events.length, 'Missing Runner events')
+    const recent = events.slice(events.length - n).map(e => ({ ...e, at: 0, offset: undefined }))
+    super.afterStep(game)
+    this.delta.afterStep({ transcript: { eventWindow(side) {
+      assert.equal(side, 'runner')
+      return { events: recent, eventCount }
+    } } })
+    this.cursor = eventCount
+    this.steps++
+    this.empty += +(n === 0)
+    this.trimmed += +(n < events.length)
+    for (const e of recent) {
+      this.starts += +(e.kind === 'run' && !!e.start)
+      this.successes += +(e.kind === 'successfulRun')
+    }
+  }
+}
+
+function observer(profile: PolicyProfile, history = new RunHistory()) {
+  const prior: Partial<Record<Side, number[]>> = {}
+  return (view: View, list: Record<string, number>, pick: number) => {
+    const row = policyObservation(view, list, prior[view.side], profile, history)
+    assert(row.historyActions?.[pick])
+    prior[view.side] = row.historyActions[pick]
+    return row
+  }
+}
+
+function compare(path: string, games = 16, start = 7, stride = 17) {
+  assert(path.endsWith('.json'))
+  const read = (suffix: string) => JSON.parse(readFileSync(path.slice(0, -5) + suffix + '.json', 'utf8'))
+  const spec: Workload = read('')
+  assert(validProfile(spec) && spec.current_links && spec.forced_passes && !spec.structured_runs && !spec.linked_choices)
+  assert([games, start, stride].every(Number.isSafeInteger) && games > 0 && games <= spec.games &&
+    start >= 0 && start < spec.games && stride > 0 && stride <= spec.games)
+  const choices: number[][] = read('.choices'), checks = read('.audit').checked
+  const verify = auditor(spec, 'reference')
+  const profiles = [{ ...spec, structured_runs: true }, { ...spec, linked_choices: true }]
+  const digests = profiles.map(() => createHash('sha256'))
+  const stats = { games, decisions: 0, passes: 0, empty: 0, trimmed: 0, starts: 0, successes: 0,
+    moved: [0, 0], movedSelected: [0, 0], serverChanges: 0, ordinalChanges: 0 }
+  const sampled = new Set<number>()
+  for (let i = 0; i < games; i++) {
+    const deal = (start + i * stride) % spec.games
+    assert(!sampled.has(deal), 'Repeated deal')
+    sampled.add(deal)
+    const tape = choices[deal]
+    const receipt = verify({ deal, choices: tape, complete: true })
+    assert.deepEqual(receipt, checks[deal])
+    const [corp, runner] = spec.pairs[deal % spec.pairs.length]
+    const game = new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
+      corp.format === runner.format ? corp.format : undefined,
+      { corp: { manualWindows: true }, runner: { manualWindows: true } }, 'headless')
+    const histories = new HistoryPair()
+    const baseline = observer(spec)
+    const normal = [observer(profiles[0], histories), observer(profiles[1])]
+    const alternate = [observer(profiles[0], histories.delta), observer(profiles[1])]
+    let next: View | undefined
+    for (const choice of tape) {
+      const side = game.actingSeat, v: View = next ?? game.project(side)
+      const list = side === 'corp' ? runner.cards : corp.cards
+      const clean = baseline(v, list, choice), changed = perturb(v)
+      for (const [k, project] of normal.entries()) {
+        const row = project(v, list, choice)
+        const memory = row.historyActions!
+        // Compact 10 ranks unresolved answers before linking. Compact 11
+        // ranks after linking. Keep the printed order only within ties.
+        const groups = partition(v.actions, k === 0 ? memory : row.actions)
+        const order = permutation(v.actions.length, groups)
+        const pick = order.indexOf(choice)
+        const moved = alternate[k]({ ...changed, events: undefined, actions: order.map(j => changed.actions[j]) }, list, pick)
+        const at = 'profile ' + (10 + k) + ', deal ' + deal + ', step ' + histories.steps
+        assert.deepEqual(moved.state, row.state, at)
+        assert.deepEqual(moved.board, row.board, at)
+        assert.deepEqual(moved.actions, order.map(j => row.actions[j]), at)
+        assert.deepEqual(moved.historyActions, order.map(j => memory[j]), at)
+        digests[k].update(JSON.stringify([deal, histories.steps, side, choice, row.state, row.board, row.actions, memory]) + '\n')
+        stats.moved[k] += +order.some((j, index) => j !== index)
+        stats.movedSelected[k] += +(pick !== choice)
+        if (k === 0) stats.serverChanges += +row.board.some((r, index) => r[1] === 14 &&
+          (r[16] !== clean.board[index][16] || r[17] !== clean.board[index][17]))
+        else stats.ordinalChanges += +memory.some((a, j) => a[21] !== clean.historyActions![j][21])
+      }
+      game.apply(side, v.actions[choice].key)
+      histories.afterStep(game)
+      const skip = forcedPasses(game, histories.steps, true, histories)
+      next = skip.view
+      stats.passes += skip.passes
+    }
+    assert.equal(histories.steps, receipt.steps)
+    assert.equal(game.winner, receipt.winner)
+    stats.decisions += tape.length
+    for (const key of ['trimmed', 'empty', 'starts', 'successes'] as const) stats[key] += histories[key]
+  }
+  return { ...stats, compact10: digests[0].digest('hex'), compact11: digests[1].digest('hex') }
+}
+
+if (import.meta.main) console.log(JSON.stringify(compare(process.argv[2], ...process.argv.slice(3).map(Number))))
