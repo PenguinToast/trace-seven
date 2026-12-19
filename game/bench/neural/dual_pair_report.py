@@ -178,6 +178,7 @@ COMBINED_ORDERS = {'no-prefill-first': ('no-prefill', 'combined'), 'combined-fir
 LEARNER_REFERENCE = '1234a88e4b7dc9fdff657231d899ec6d801b6d551c8a2a616dd6058f6b754d7d'
 LEARNER_LABELS = {'padding_over_segment': 'Padding/segment',
                   'padding_over_no_prefill': 'Padding/no-prefill',
+                  'no_prefill_over_early': 'No-prefill/early',
                   'no_prefill_over_socket': 'Pipe/socket',
                   'no_prefill_over_referee': 'E248/E308 referee',
                   'no_prefill_over_menu': 'No-prefill/menu',
@@ -198,9 +199,12 @@ def check_referee(result, mode, manifest):
 
 
 def learner_bench(args):
-    require(sum(args.count(flag) for flag in ('--socket-order', '--referee-order', '--menu-order', '--combined-order',
-                                             '--prefill-order', '--segment-order')) <= 1,
+    require(sum(args.count(flag) for flag in ('--early-order', '--socket-order', '--referee-order', '--menu-order',
+                                             '--combined-order', '--prefill-order', '--segment-order')) <= 1,
             'Mixed learner treatments')
+    if '--early-order' in args:
+        import early_bench
+        return early_bench
     if '--socket-order' in args:
         import socket_bench
         return socket_bench
@@ -344,8 +348,13 @@ def report(attempt, controller, *, load=False):
     menu = any('--menu-order' in j['args'] for j in plan['jobs'])
     referee = any('--referee-order' in j['args'] for j in plan['jobs'])
     socket = any('--socket-order' in j['args'] for j in plan['jobs'])
-    learner = segment or prefill or combined or menu or referee or socket
-    if socket:
+    early = any('--early-order' in j['args'] for j in plan['jobs'])
+    learner = segment or prefill or combined or menu or referee or socket or early
+    if early:
+        from menu_plan import EARLY_LAUNCH, EARLY_ORDERS, EARLY_PLAN
+        prefix, flag, orders = 'early', '--early-order', EARLY_ORDERS
+        expected, launch = ('cloud-early-e341', EARLY_PLAN), EARLY_LAUNCH
+    elif socket:
         from menu_plan import SOCKET_LAUNCH, SOCKET_ORDERS, SOCKET_PLAN
         prefix, flag, orders = 'socket', '--socket-order', SOCKET_ORDERS
         expected, launch = ('cloud-socket-e331', SOCKET_PLAN), SOCKET_LAUNCH
@@ -427,11 +436,11 @@ def report(attempt, controller, *, load=False):
             if load:
                 from native_load import capture
                 clocks.append(capture(files, stamps, slot, i, result))
-            if socket or referee:
-                check_referee(result, 'referee' if socket else mode, inputs[2])
+            if early or socket or referee:
+                check_referee(result, 'referee' if early or socket else mode, inputs[2])
             arms.append(result)
         if learner:
-            control_mode = 'no-prefill' if combined or menu or referee or socket else 'padding'
+            control_mode = 'no-prefill' if combined or menu or referee or socket or early else 'padding'
             first = arms[0]['mode'] == control_mode
         else:
             first = pair in ('dense-first', 'serial-first', 'stock-first')
@@ -454,7 +463,7 @@ def report(attempt, controller, *, load=False):
         ratios['ppo'] = control['iterations']['ppo_s'] / treatment['iterations']['ppo_s']
         expected = dict(wall_s=ratios['process'], iterations_s=ratios['iterations'], ppo_s=ratios['ppo'])
         if learner:
-            metric = ('no_prefill_over_socket' if socket else
+            metric = ('no_prefill_over_early' if early else 'no_prefill_over_socket' if socket else
                       'no_prefill_over_referee' if referee else 'no_prefill_over_menu' if menu else
                       'no_prefill_over_combined' if combined else
                       'padding_over_no_prefill' if prefill else 'padding_over_segment')

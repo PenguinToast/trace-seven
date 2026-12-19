@@ -27,15 +27,16 @@ class MenuPlanTest(unittest.TestCase):
         self.rounds = [dict(games=1, parallel=1, pairs=[[{}, {}]], seed=str(i)) for i in range(2)]
         self.workload.write_text(json.dumps(dict(rounds=self.rounds)))
 
-    def trial(self, order, corrupt=None, *, referee=False, socket=False):
+    def trial(self, order, corrupt=None, *, referee=False, socket=False, early=False):
         output = self.workload.parent / (corrupt or order)
+        label = 'early' if early else 'socket' if socket else 'referee' if referee else 'menu'
+        worker = 'menu_pointer.py' if label == 'menu' else f'{label}_bench.py'
         args = self.harness.arguments([str(self.workload), str(output), '--lane', 'scratch',
                                        '--exe', __file__, '--checkpoint', __file__, '--parallel', '1',
-                                       '--seed', '53', '--catalogue-padding',
-                                       '--socket-order' if socket else '--referee-order' if referee else '--menu-order', order])
+                                       '--seed', '53', '--catalogue-padding', f'--{label}-order', order])
 
         def launch(cmd, *, stdout, **kwargs):
-            self.assertEqual(Path(cmd[3]).name, 'socket_bench.py' if socket else 'referee_bench.py' if referee else 'menu_pointer.py')
+            self.assertEqual(Path(cmd[3]).name, worker)
             self.assertIn('--overlap-credit', cmd)
             self.assertIn('--catalogue-padding', cmd)
             mode, folder = cmd[4], Path(cmd[6])
@@ -46,7 +47,7 @@ class MenuPlanTest(unittest.TestCase):
 
             save('args.json', dict(output=str(folder), catalogue_padding=True, overlap_credit=True))
             for i, spec in enumerate(self.rounds):
-                change = corrupt if i == 0 and mode in ('menu', 'referee', 'socket') else None
+                change = corrupt if i == 0 and mode == label else None
                 key = f'{i:04}'
                 save(key + '.json', dict(spec, forced_passes=True, captions=True, run_history=True))
                 save(key + '.choices.json', [[int(change == 'choices')]])
@@ -55,16 +56,37 @@ class MenuPlanTest(unittest.TestCase):
                                                replayed=[], disputed=[], native_s=1., recovery_s=0., audit_s=0.))
                 arena = dict.fromkeys(TIMERS, 0.)
                 arena.update(batches=1, neural_steps=1, readback_bytes=4, upload_bytes=16)
+                if early:
+                    arena['read_s'] = .5
+                    if mode == 'early' and change != 'absent':
+                        arena.update(early_frames=1, early_submit_s=(i+1)/8, early_pack_s=(i+1)/16)
+                        if change == 'frame_count':
+                            arena['early_frames'] = 2
+                        elif change == 'overpacked':
+                            arena['early_pack_s'] = .2
+                        elif change == 'late':
+                            arena['early_submit_s'] = .5002
+                        elif change == 'nonfinite':
+                            arena['early_pack_s'] = float('nan')
+                        elif change == 'negative':
+                            arena['early_pack_s'] = -.01
+                    if mode == 'no-prefill' and i == 0 and corrupt == 'control_key':
+                        arena['early_frames'] = 0
                 meter = Meter()
                 meter.observe((1, 3, 2), arena, 16, 0)
                 rows = [dict(arena=arena), dict(actor=meter.result('stock')),
                         dict(iteration=i, teacher_free=True, games=1, decisions=1, corp_wins=1,
                              behavior_sha256='b'*64, rollout_sha256='a'*64)]
+                if change == 'repair':
+                    # A TS retry has no primary actor record of its own.
+                    rows.insert(2, dict(arena=arena.copy()))
                 if socket and change != 'absent':
                     size = (1 << 20) if mode == 'socket' else 0
                     rows.insert(0, dict(shadow_transport=mode, round=i, requested=size, effective=2*size))
-                if referee or socket:
-                    fast = (mode == 'referee' or socket) and change != 'swap'
+                if referee or socket or early:
+                    fast = (mode == 'referee' or socket or early) and change != 'swap'
+                    if early and mode == 'no-prefill' and corrupt == 'slow_control':
+                        fast = False
                     rows.insert(0, dict(referee='audit_fast.ts' if fast else 'audit.ts',
                                         script_sha256=('a' if fast else 'b')*64))
                 for _ in range(2):
@@ -130,6 +152,28 @@ class MenuPlanTest(unittest.TestCase):
         for corrupt in ('absent', 'swap', 'choices', 'checkpoint'):
             with self.subTest(corrupt=corrupt), self.assertRaises(ValueError):
                 self.trial('socket-first', corrupt, socket=True)
+            self.assertFalse((self.workload.parent / corrupt / 'comparison.json').exists())
+
+    def test_early_submission_covers_every_primary_frame_only_on_treatment(self):
+        old = prefill_plan.scripts()[menu_plan.PREFIX + 'submission_bench.py']
+        exec(compile(menu_plan.harness(old, early=True), self.harness.__file__, 'exec'), vars(self.harness))
+        self.assertEqual(menu_plan.EARLY_ORDERS, {'no-prefill-first': ('no-prefill', 'early'),
+                                                  'early-first': ('early', 'no-prefill')})
+        for order, modes in menu_plan.EARLY_ORDERS.items():
+            report = self.trial(order, early=True)
+            self.assertEqual(tuple(r['mode'] for r in report['runs']), modes)
+            self.assertEqual(report['no_prefill_over_early']['ppo_s'], 1.)
+            for row in report['runs']:
+                self.assertEqual(row['referee_sha256'], 'a'*64)
+                self.assertEqual(row['referee_calls'], len(self.rounds))
+                totals = row['early_frames'], row['early_submit_s'], row['early_pack_s']
+                self.assertEqual(totals, (2, 3/8, 3/16) if row['mode'] == 'early' else (0, 0., 0.))
+        # A bad first primary must fail even when the second is valid and
+        # the combined timings alone would still fall inside the totals.
+        for corrupt in ('absent', 'frame_count', 'control_key', 'repair', 'overpacked', 'late', 'nonfinite', 'negative',
+                        'swap', 'slow_control', 'choices', 'checkpoint'):
+            with self.subTest(corrupt=corrupt), self.assertRaises(ValueError):
+                self.trial('early-first', corrupt, early=True)
             self.assertFalse((self.workload.parent / corrupt / 'comparison.json').exists())
 
     def test_drift_in_any_earlier_update_prevents_paired_result(self):

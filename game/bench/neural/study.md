@@ -11690,3 +11690,233 @@ Some local checks ran concurrently. These are fixed-action CPU
 replays. Reuse helped Linux pipes but added 9.6% to total socket
 time. Keep the original full rows for E331. Spend the next GPU
 comparison on the socket alone and leave list reuse disabled.
+
+### E334 · Share the first Corp reveal across effects
+
+Use Hyoubu's turn history for searches, installed cards, grip
+reveals and Expend payments. A blanked first reveal consumes that
+occurrence. A declined or empty reveal does not. Expend pays its
+cost before gaining the credit. Tucana attempts to rez before
+revealing the installed ice if that attempt fails.
+
+The 19 selected legal Open games under `bench/rust/target/e334/full`
+include both choices of optional searches, an identity blanked by
+Direct Access and three distinct Expend effects. The baseline finished
+4, stopped at guards on 9 and disagreed on credits in 6. With the
+repair all 19 matched the independent TypeScript games through
+terminal, including 8,781 menus and compact-9 tensors, 8,800 states
+and listener boundaries and 2,154 chance samples. This selected
+suite says little about the frequency in self-play. Additional
+Tucana costs and Wave shuffles during earlier R&D accesses retain
+their existing restrictions.
+
+Both Rust test configurations passed, 1,099 default and 1,102 with
+listener audit. Both passed Clippy with tests and denied warnings.
+To repeat locally, use the listener preload with the E334
+`complete.ts` cases, then run the listener build's `verify` on
+each resulting JSONL. Existing GPU packages retain their original
+executables.
+
+### E335 · Recheck Runner transfer by opposing family
+
+Use the local CPU scripts `read.py`, `compact.py` and `holdout.py`
+under `.neural/generalization-e335` on the verified GRU controls.
+These use only development panels. Across A–H, after 4,096 games
+Runner went from 1,289 to 1,265 wins against Medium and Guarded
+in 2,304 games. The eight paired seed differences average −1.04
+percentage points [−4.46, +2.38] at 95%.
+
+For E–H, at the parent and each 4,096-game interval, the same
+count was 639, 648, 616, 620 and 626 of 1,152. At the endpoint
+161 new wins offset 174 lost wins. Dropping any one own or
+opposing family still gives −2.37 to −0.38 points. Grouping the
+openings into thirds by opposing family difficulty measured only
+at the A–D parent, E–H went from 144, 218, 277 to 153, 207, 266
+of 384 from hardest to easiest. Of 171 early gains, 86 survived
+through the endpoint. In 446 openings the outcome flipped at least
+twice. The common parent, stochastic outcomes and exploratory splits
+preclude a claim of forgetting.
+
+### E336 · Count distinct matchups before changing rotation
+
+Generate E322's `boost-a` and `boost-b` schedules with Bun and
+`bench/rust/policy_probe.ts --seed SEED --rounds 32 --shards 1 --shard 0`.
+The registration pairs are identical across seeds. Training and
+chance draws differ. Group by identity and sorted card lists using
+`.neural/matchup-e336/coverage.py`. Within each round keep 161
+Standard, 269 Open and two lesson starts. As a counterfactual
+shuffle only the Runner lists within each format and round.
+
+In 5,152 Standard games the schedule had 5,152 distinct list
+pairs versus 4,609 shuffled, and 425 versus 386 identity pairs.
+For 8,608 Open games the counts were 8,603 versus 8,400 and
+434 versus 439. This gives no strong reason to prefer that
+shuffle. The experiment measures variety, without training.
+
+### E337 · Compare seat-specific critic horizons
+
+Replay the 288 E195c games at indices [144, 432) of permutation
+17 with the CPU scripts `probe.py` and `summary.py` under
+`.neural/horizon-e337`. Check the original TypeScript trajectories
+and frozen FP32 behavior. Keep actor lambda at .8 for both seats
+and Corp critic lambda at .95. The 29,241 Corp and 69,013 Runner
+voluntary decisions imply different elapsed times per decision.
+At a common game instant the average remaining horizons suggest
+a Runner critic lambda of .98078 [.97926, .98215].
+
+Using .98 in place of .95 reduced the mean absolute difference in
+terminal coefficients from .16536 to .12742. The paired change
+was −.03795 [−.05097, −.02470] in a 5,000-draw game bootstrap,
+improving 214 of 288 games. This raised Runner critic target MSE
+against frozen predictions from .04227 to .09234 and pre-tanh
+critic derivative RMS by a factor of 1.489 [1.470, 1.508].
+These are output derivatives. They cannot establish a gain in
+strength or a network gradient norm. Isolate this from changes
+to actor credit or training speed.
+
+### E338 · Spend the same number of updates on fewer recurrent blocks
+
+[Ataraxos](https://arxiv.org/pdf/2511.07312) describes filtering on
+advantage magnitude. Here the aim is to reduce the work per update
+while preserving the original full-minibatch gradient in expectation
+before gradient clipping. Keep full self-play, replay, repair, credit,
+resident staging, original shuffle, shape buckets, minibatch count and
+two epochs. Leave full PPO as the default.
+
+In `native.py`, use the compact-9-pass Scratch recipe with streamed
+audits and `--block-sample uniform` or `--block-sample priority`.
+Compute the Euclidean norm over each block's chosen-logit proxy
+`A(1-p)` for voluntary actions and critic output derivative
+`.5(V-y)(1-V²)` for all rows. Use the original behavior throughout.
+Pair high with low scores within each full minibatch. Choose one
+whole block uniformly or in proportion to score, bounding either
+probability to [.2, .8]. Keep the odd middle block. Draw afresh
+per pass with a separate stream keyed by training seed, iteration
+and epoch. Preserve hidden states and following-state targets.
+Weight all losses by inverse inclusion probability and use the original
+full-batch denominators. Clipping, parameter drift and AdamW can
+still change the learning trajectory.
+
+Report the actual steps and choices seen by each pass. The nested
+`block_sample` receipt binds the complete population, selected
+blocks, order and weights. Do not use the full-coverage study
+readers for partial-epoch results. The exhaustive CPU gradient
+test includes padding, forced actions, entropy, KL and mechanics.
+
+From `game/`, with CPU PyTorch and Bun on PATH, run
+`python -IB bench/neural/block_probe.py .neural/coverage-e195c/scratch`.
+Rebuild the 432 archived games and FP32 behavior. Estimate the
+variance for the final policy projection by integrating over both
+alternatives within each pair. Average over 32 separate partitions
+per seat in groups of 64 recurrent blocks of length 16.
+
+| Seat | Steps | Voluntary | Blocks | Priority / uniform error variance | Expected voluntary coverage |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 49,576 | 43,468 | 3,303 | .391 | 49.8% |
+| Runner | 118,950 | 104,796 | 7,639 | .429 | 49.9% |
+
+For positions with at least 80 voluntary decisions left, coverage
+fell to 42.0% and 48.0%. For the last ten it was 53.9% and 55.5%.
+This proxy omits the rest of the network, real mixed-seat batch
+shapes, other losses, optimization and subsequent updates.
+
+The local `.neural/block-e338/pilot.py` test compared two four-game
+updates per arm. All 24 games passed independent verification with
+no replacements. The opening 1,499 choices and behavior matched.
+Full PPO saw 1,679 rows twice, uniform saw 858 and 837, priority
+870 and 870. Repeating priority's second update after restoring
+the first reproduced the final weights, optimizer and metadata
+exactly. Measure GPU time and matched development strength before
+using either mode for further training.
+
+### E339 · Compare recent memory on four longer development runs
+
+Run `python -IB .neural/turn-e298/progress-g-h/pooled339.py` with
+NumPy. Recheck paired E–H archives after 16,384 games, including
+E301. Each seat and rival has 576 fresh development games across
+the four seeds. Compare Recent with the GRU control on identical
+openings and schedules. Intervals use four paired differences
+and Student's t with three degrees of freedom.
+
+| Seat and rivals | GRU wins | Recent wins | Change in points [95% interval] |
+| --- | ---: | ---: | ---: |
+| Corp Hard | 242 | 238 | −0.69 [−17.26, +15.87] |
+| Corp Medium and Guarded | 793 | 786 | −0.61 [−5.70, +4.48] |
+| Corp Medium, Guarded and Past | 1,170 | 1,172 | +0.12 [−3.62, +3.85] |
+| Runner Hard | 192 | 207 | +2.60 [−4.29, +9.50] |
+| Runner Medium and Guarded | 626 | 668 | +3.65 [+2.05, +5.24] |
+| Runner Medium, Guarded and Past | 1,001 | 1,059 | +3.36 [−1.07, +7.78] |
+
+Runner gained 10, 11, 14 and 7 wins on Medium and Guarded across
+E–H. Against Medium, Guarded and Past individually the four seeds
+added 18, 24 and 16 wins. Corp gained 8, lost 15 and gained 9.
+These exploratory intervals have no multiplicity correction.
+No evidence here establishes gains on both seats against Hard.
+The Turn comparison and the independent confirmation remain separate.
+
+### E340 · Submit the complete actor batch before Python row decoding
+
+Rechecking E301's four terminal archives with `training_phases.py`
+puts 1,906 of 2,432 joint training device polls inside an identifiable
+phase after trimming two seconds at boundaries. Across both GPUs,
+activity averaged 13.64% in rollout (1,397 polls) and 87.41% in
+learning (509). Of the sampled inactive fraction within those
+classified polls, 94.96% came from rollout. These are whole-device
+activity samples. They do not measure SM occupancy or FLOPs.
+E319's separate Rust evidence also places the gap in collection.
+During 41 simultaneous collection polls, GPU 0 and 1 averaged
+27.68% and 25.71% versus 86.39% and 86.76% during 38 PPO polls.
+
+Build `bench/rust/frame_pack.rs` as described in `frame_pack.py`.
+Use `--early-frame PATH` with a trusted local library for a single
+packed Rust shadow stream with streaming verification. Once the
+whole body is present, validate and pack it in Rust. Issue inference
+before Python finishes decoding the rows. Check the exact deal, seat,
+pilot and bytes of every row in order before accepting the result.
+Use the same single batch, pre-action history, policy draws, hashing
+and TypeScript checks. Keep ordinary recovery. Abort on any
+disagreement. The host library path stays outside portable state.
+
+The arena reports launch and packing time inside `read_s`.
+`early_pack_s` is included in `early_submit_s`, which also covers
+enqueueing the model. On CPU this includes actual inference.
+Use end-to-end time to compare the two modes.
+
+Run `python -IB .neural/early-e340b/pilot.py` with CPU PyTorch and
+Bun on PATH. On two four-game compact-9 updates the 2,701 voluntary
+choices, behavior, referee evidence apart from timings, PPO and both
+complete checkpoint states matched. No recoveries. On these tiny
+synchronous batches the two collection times summed to 4.70 versus
+5.23 seconds. CPU cannot overlap the model this way.
+
+### E341 · Measure early launch on both 4090s
+
+From `game/` on Ubuntu under WSL build the packer with
+`rustc --edition 2024 --crate-type cdylib -O -C codegen-units=1 --out-dir .neural/linux-e341 bench/rust/frame_pack.rs`.
+Use Rust 1.97.1. Run `python -B bench/neural/menu_plan.py --early`
+and repeat with `--check`. The plan pins the Linux library, both
+orders, E288 actor inputs and E310 faster TypeScript verifier.
+Only the primary treatment uses early launch. Both modes count
+CUDA graph captures since the previous dispatch so an earlier
+capture cannot disappear from the measurements.
+
+Run `.neural/early-e340b/preflight.py` locally with CPU PyTorch,
+`frame_pack.dll` and the E272 segment A tapes. All 1,728 games
+matched the archived TypeScript digests and outcomes. Both packers
+agreed byte for byte on all 5,869 batches, 694,124 policy rows and
+7,647,482,856 padded bytes including seat addresses. The Rust packing
+calls took 0.943 s and Python packing took 1.443 s across this
+single Windows sweep. Both ran on the same frames in fixed order
+under other local load. This excludes GPU execution and cannot
+predict an end-to-end saving.
+
+The packaged CPU preflight (`.neural/early-e340b/paired.py`) used E312's tiny workload in both
+orders. All four processes agreed on 1,293 voluntary choices in
+four games with both PPO passes. Each treatment launched all 1,089
+batches early. On the retained worker run four rounds of 432 games
+per arm in opposite orders on the two devices, after E331.
+Use `dual_pair_report.py ATTEMPT --controller ATTEMPT/campaign.log --json --load`
+to check identical work and report throughput. Bind the active
+referee, transfer counts, graph activity, decisions, metrics and
+checkpoint state before interpreting differences. Do not use this
+timing repetition as playing-strength evidence.

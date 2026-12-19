@@ -460,7 +460,10 @@ def runner_exploration(state, actions, logp, active, num_kinds):
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
            slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
            *, backward_only=False, change_indices=CHANGES, mechanics_weight=DEFAULT_MECHANICS_WEIGHT,
-           critic_share=1., memory_credit=None):
+           critic_share=1., memory_credit=None, draw=None):
+    if draw is not None and (not rl or runner_barrier or beliefs is not False or hazard is not None
+                             or detached or backward_only or critic_share != 1. or memory_credit):
+        raise ValueError('Sampled blocks require ordinary PPO without optional objectives')
     if memory_credit is not None and (memory_credit not in ('detached', 'connected') or optimizer is None
                                       or type(length) is not int or length != 32):
         raise ValueError('Memory credit requires detached or connected training on 32 steps per history')
@@ -490,6 +493,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         slots['board'] += n * board.size(1)
         slots['actions'] += n * actions.size(1)
     weighted = targets.size(1) == 5
+    if draw is not None and weighted:
+        raise ValueError('Cannot mix sampled PPO and critic weighting')
     y, valid, old_logp, advantage = (targets[:, :4] if weighted else targets).unbind(1)
     active = valid * (actions[:, :, 1].count_nonzero(dim=1) > 1)
     choices = active.sum().clamp_min(1)
@@ -512,7 +517,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         if following:
             delta = (after - state)[:, change_indices].float().asinh()
             error = F.smooth_l1_loss(output[4], delta, reduction='none').mean(1)
-            effect_loss = (error * valid_effects).sum() / valid_effects.sum().clamp_min(1)
+            effect_errors = error * valid_effects
+            effect_loss = effect_errors.sum() / valid_effects.sum().clamp_min(1)
         logp = logits.log_softmax(1)
         selected = logp.gather(1, answer[:, None]).squeeze(1)
         error = (value - y).square() * valid
@@ -522,7 +528,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         if rl:
             log_ratio = selected - old_logp
             ratio = log_ratio.exp()
-            drift = ((ratio - 1. - log_ratio) * active).sum()
+            divergences = (ratio - 1. - log_ratio) * active
+            drift = divergences.sum()
             clipped = (((ratio - 1.).abs() > .2) * active).sum()
             surrogate = torch.minimum(ratio * advantage, ratio.clamp(.8, 1.2) * advantage)
             policy = -((surrogate + bonus * entropy) * active).sum() / choices
@@ -556,7 +563,21 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                 accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
         # Keep reporting the unweighted prediction error even when disabled.
         # Omit the term at zero so AdamW leaves the unused head untouched.
-        if mechanics_weight:
+        if draw is not None:
+            # The optimizer estimates the original *full* minibatch objective.
+            # Keep diagnostics on the actual sampled rows and report their
+            # coverage separately. Self-normalizing here would introduce bias.
+            if (np.shape(draw.weights) != (len(blocks),) or draw.steps < 1
+                    or not 0 <= draw.choices <= draw.steps or not 0 <= draw.following <= draw.steps
+                    or not np.isfinite(draw.weights).all() or (draw.weights < 1).any()):
+                raise ValueError('Invalid block selection')
+            w = torch.from_numpy(draw.weights).to(device, non_blocking=True).repeat_interleave(length)
+            policy_rows = -(surrogate + bonus * entropy) * active + kl_penalty * divergences
+            loss = (w * policy_rows).sum() / max(1, draw.choices)
+            loss = loss + .25 * (w * error).sum() / draw.steps
+            if following and mechanics_weight:
+                loss = loss + mechanics_weight * (w * effect_errors).sum() / max(1, draw.following)
+        elif mechanics_weight:
             loss = loss + mechanics_weight * effect_loss
         if outcomes is not None:
             outcome_loss = hazard.loss(output[5], outcomes)
@@ -587,7 +608,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         return torch.cat([totals.detach(), accuracy])
 
 
-def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=None):
+def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=None, *, sampler=None):
     mode = getattr(args, 'belief_mode', None)
     if mode is None:
         mode = 'shared' if not rl or getattr(args, 'beliefs', False) else 'none'
@@ -616,13 +637,20 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         chunks = resident.chunks
         indices = torch.as_tensor(CHANGES, device=net.device)
         norms = []
+    if sampler is not None and (resident is None or queued or not rl or mode != 'none'
+                                or args.length != sampler.population.length):
+        raise ValueError('Expected ordinary resident PPO blocks')
     for i, chunk in enumerate(chunks, 1):
+        draw = None
+        if sampler is not None:
+            chunk, draw = sampler.select(chunk)
         metrics += update(net, optimizer, chunk, args.length, rl, amp,
                           args.entropy if rl else 0., args.kl_penalty if rl else 0., beliefs=mode != 'none',
                           slots=allocation, detached=mode == 'detached', hazard=hazard, resident=resident,
                           runner_barrier=coefficient, exploration=exploration, mechanics_weight=mechanics_weight,
                           critic_share=getattr(args, 'critic_share', 1.) if rl else 1.,
-                          backward_only=queued, change_indices=indices, memory_credit=getattr(args, 'memory_credit', None))
+                          backward_only=queued, change_indices=indices, memory_credit=getattr(args, 'memory_credit', None),
+                          **(dict(draw=draw) if sampler is not None else {}))
         if queued:
             # Keep clipping and AdamW in order on the same stream. Only the
             # host check is delayed. On failure the worker must exit.
@@ -641,10 +669,17 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         raise ValueError('No multi-option decisions')
     result = dict(steps=int(steps), choices=int(count), policy_loss=round(policy/count, 5),
                   value_mse=round(critic/steps, 5), entropy=round(entropy/count, 5))
+    if sampler is not None:
+        result['block_sample'] = sampler.receipt(int(steps), int(count))
     if allocation is not None:
         # Count real entries on the CPU without synchronizing each GPU batch.
-        live = dict(steps=int(steps), board=sum(int(r[0]) for s in sequences for r in s.rows),
-                    actions=sum(int(r[1]) for s in sequences for r in s.rows))
+        chunks = (s.rows for s in sequences) if sampler is None else sampler.selected_rows(sequences)
+        board = actions = 0
+        for rows in chunks:
+            for r in rows:
+                board += int(r[0])
+                actions += int(r[1])
+        live = dict(steps=int(steps), board=board, actions=actions)
         result['padding'] = {k: dict(live=live[k], allocated=n, multiple=round(n / live[k], 3))
                              for k, n in allocation.items()}
     if exploration is not None:

@@ -55,6 +55,7 @@ class Driver:
             self.registrations = Registrations()
             self.wire_offset = MAGIC_OFFSET
         self.keep_frame = keep_frame
+        self.on_frame = None
         self.frame = None
         self.on_complete = on_complete
         self.chunks = chunks
@@ -123,6 +124,10 @@ class Driver:
             results.append(dict(i=deal, winner=SEATS[side] if side < 2 else None, steps=steps))
             if self.forced_passes:
                 results[-1]['forced_passes'] = passes
+        if n and self.on_frame is not None:
+            if not self.shadow or self.registrations is not None:
+                raise ValueError('Early inference needs a complete primary shadow frame')
+            self.on_frame(bytes(header), buf)
         seen, pending, deferred = set(), [], []
         for _ in range(n):
             if offset + ROW.size > size:
@@ -493,6 +498,19 @@ def _check_recent(args):
                          '--checkpoint with --resumable or an existing --resume')
 
 
+def _check_block_sample(args):
+    if not hasattr(args, 'block_sample'):
+        return
+    if (args.block_sample not in ('priority', 'uniform') or not getattr(args, 'current_links', False)
+            or not getattr(args, 'forced_passes', False)
+            or args.epochs != 2 or not args.resident or args.audit_workers <= 0 or args.reference
+            or not args.stream_audit or args.seed < 0 or args.batch < 2 * args.length or args.pump_gae
+            or args.action_attention_lr is not None or any(hasattr(args, k) for k in (
+                'queued_ppo', 'conversion_rounds', 'recent_seed', 'uncertainty_gae',
+                'robust_actor', 'decision_critic', 'paired_actor'))):
+        raise ValueError('Block sampling requires two streamed, audited compact 9 PPO epochs with ordinary credit')
+
+
 def _schedule(args):
     if hasattr(args, 'conversion_rounds') or hasattr(args, 'ppo_no_prefill'):
         import native_schedule
@@ -501,6 +519,7 @@ def _schedule(args):
 
 
 def run(args):
+    _check_block_sample(args)
     _check_robust_actor(args)
     _check_recent(args)
     if getattr(args, 'current_links', False) and args.epochs and not (args.reference or args.audit_workers):
@@ -541,6 +560,11 @@ def _train(args, audit_session):
     pinned_readback = getattr(args, 'pinned_readback', False)
     split = getattr(args, 'split_cohorts', False)
     pipeline = getattr(args, 'pipeline', False)
+    early = getattr(args, 'early_frame', None)
+    if early is not None and (split or not packed_rollout or args.reference or not args.audit_workers
+                              or not args.stream_audit or not args.forced_passes or not captions
+                              or os.environ.get('TRACE7_WIRE_LISTS') == '1'):
+        raise ValueError('Early inference requires a packed single shadow driver with streaming verification')
     if split and not (packed_rollout and not args.reference and args.audit_workers and args.stream_audit):
         raise ValueError('Split cohorts require packed native self-play and the live referee')
     if pipeline and not (split and pinned_readback):
@@ -567,7 +591,7 @@ def _train(args, audit_session):
         model, state = boundary.read(args, spec, rounds)
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
-        for key in ('conversion_rounds', 'ppo_no_prefill'):
+        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -583,6 +607,10 @@ def _train(args, audit_session):
         if not teacher_free or model.config.get('action_attention') or model.config.get('relation_attention'):
             raise ValueError('PPO schedule requires ordinary teacher-free Scratch')
         treatment.update({k: vars(args)[k] for k in ('conversion_rounds', 'ppo_no_prefill') if hasattr(args, k)})
+    if hasattr(args, 'block_sample'):
+        if not teacher_free or model.config.get('action_attention') or model.config.get('relation_attention'):
+            raise ValueError('Block sampling requires ordinary teacher-free Scratch')
+        treatment['block_sample'] = args.block_sample
     if hasattr(args, 'recent_seed'):
         if model.config.get('relation_attention') != 'recent' or not teacher_free:
             raise ValueError('Missing teacher-free Recent architecture')
@@ -697,7 +725,8 @@ def _train(args, audit_session):
                                          simulator=sim, graphs=graphs, packed_rollout=packed_rollout,
                                          record_menu=uncertainty or focus,
                                          record_order=paired_actor is not None,
-                                         pinned_readback=pinned_readback, pipeline=pipeline)
+                                         pinned_readback=pinned_readback, pipeline=pipeline,
+                                         **({'early_frame': early} if early is not None else {}))
             choices = file.with_suffix('.choices.json')
             choices.write_text(json.dumps(sim.trace), encoding='utf8')
             if args.audit_workers:
@@ -826,6 +855,10 @@ def _train(args, audit_session):
                 torch.cuda.synchronize(device)
             return perf_counter()
 
+        population = None
+        if hasattr(args, 'block_sample'):
+            from ppo_blocks import Population
+            population = Population(sequences, args.length)
         staged = phase_end()
         epochs = [staged]
         timing = schedule.settings(args, i) if schedule else {}
@@ -834,9 +867,11 @@ def _train(args, audit_session):
         if lookup != 'dense':
             model.configure_indexing(lookup)
         try:
-            for _ in range(args.epochs):
+            for pass_index in range(args.epochs):
+                options = {} if population is None else dict(
+                    sampler=population.sampler(args.block_sample, args.seed, i, pass_index))
                 with schedule.epoch_scope(opt, **timing) if schedule else nullcontext():
-                    metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
+                    metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident, **options)
                 if queued:
                     check_queued_state(model, opt)
                 print(json.dumps(dict(ppo=metrics)), flush=True)
@@ -844,7 +879,7 @@ def _train(args, audit_session):
         finally:
             if lookup != 'dense':
                 model.configure_indexing('dense')
-        del resident
+        del resident, population
         if args.epochs:
             extra = {}
             if boundary:
@@ -874,6 +909,8 @@ def arguments(argv=None):
     mode.add_argument('--reference', action='store_true')
     mode.add_argument('--audit-workers', type=int, default=0,
                       help='Use the provisional mixed-deck simulator and require TS verification of every game')
+    p.add_argument('--early-frame', type=Path, default=argparse.SUPPRESS, metavar='LIBRARY',
+                   help='Stage primary Rust batches before Python decoding with a trusted frame_pack build')
     p.add_argument('--stream-audit', action='store_true',
                    help='Start verifying each complete deal during rollout. Requires --audit-workers')
     p.add_argument('--overlap-credit', action='store_true', default=argparse.SUPPRESS,
@@ -965,6 +1002,8 @@ def arguments(argv=None):
                         help='Spread padding across detached copies of catalogue row zero during PPO')
     p.add_argument('--pack-readout', action='store_true',
                    help='run the final policy feed-forward layers on legal moves only (requires --resident)')
+    p.add_argument('--block-sample', choices=('priority', 'uniform'), default=argparse.SUPPRESS,
+                   help='Select one intact recurrent block per pair in each audited minibatch')
     p.add_argument('--entropy', type=float, default=.005)
     p.add_argument('--kl-penalty', type=float, default=0.)
     p.add_argument('--mechanics-weight', type=float, default=DEFAULT_MECHANICS_WEIGHT,
@@ -972,6 +1011,7 @@ def arguments(argv=None):
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args(argv)
     try:
+        _check_block_sample(opt)
         _check_robust_actor(opt)
         _check_recent(opt)
         _schedule(opt)

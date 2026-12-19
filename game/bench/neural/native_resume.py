@@ -20,7 +20,7 @@ VERSION = 1
 PORTABLE = {'workload', 'output', 'exe', 'runtime', 'checkpoint', 'transfer',
             'resumable', 'resume', 'resume_sha256', 'audit_workers',
             'device', 'bf16', 'cuda_graphs', 'compact_graphs', 'persistent_audit', 'audit_chunk',
-            'staggered_audit', 'overlap_credit'}
+            'staggered_audit', 'overlap_credit', 'early_frame'}
 
 
 def _digest(value):

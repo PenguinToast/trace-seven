@@ -311,8 +311,11 @@ def pilot_profiles(config, jobs, networks):
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
          schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False,
-         pinned_readback=False, pipeline=False, record_order=False) -> tuple[list[dict], list[Trajectory]]:
+         pinned_readback=False, pipeline=False, record_order=False, early_frame=None) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
+    if early_frame is not None and (not packed_rollout or config.get('workers', 1) != 1
+                                    or not getattr(simulator, 'shadow', False) or pipeline):
+        raise ValueError('Early inference requires a single packed shadow simulator')
     if pinned_readback and not packed_rollout:
         raise ValueError('Pinned readback requires packed rollouts')
     if record_menu and not (record and sample):
@@ -409,7 +412,12 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             raise ValueError('Packed rollouts require sampled manual self-play with one matching compact v5+ policy')
         # Driver IDs are unique within this call. A recovery call gets a
         # fresh table indexed by subset-local IDs. Its RNG keys remain global.
-        memory = Forward(networks['net'], graphs['net'] if graphs else None, len(jobs), optimized=True)
+        if early_frame is None:
+            memory = Forward(networks['net'], graphs['net'] if graphs else None, len(jobs), optimized=True)
+        else:
+            from early_frame import EarlyFrame
+            memory = EarlyFrame(networks['net'], graphs['net'] if graphs else None, len(jobs),
+                                early_frame, config.get('bf16', False))
         if pinned_readback:
             readback = _Readback(networks['net'].device)
             stats['readback_wait_s'] = 0.
@@ -430,6 +438,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         # Prefetch while the GPU works. Fixed cohorts keep the next batch
         # independent of which OS pipe happens to finish first.
         sim = stack.enter_context(simulator(command, config, jobs, pool))
+        if early_frame is not None:
+            sim.on_frame = memory.start
         drain = sim.drain_hashes if packed_rollout and getattr(sim, 'defer_hashes', False) else None
         if drain is not None or pinned_readback:
             stats['overlap_work_s'] = 0.
@@ -506,6 +516,11 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups
+        if early_frame is not None:
+            if memory.pending is not None or memory.frames != stats['batches'] or not memory.frames:
+                raise ValueError('Incomplete early inference')
+            # Both durations are subsets of read_s, including launch but not the blocking readback.
+            stats.update(early_frames=memory.frames, early_pack_s=memory.pack_s, early_submit_s=memory.submit_s)
         if pipeline and delayed is not None:
             raise RuntimeError('Incomplete pipelined rollout')
         if schedule is not None:
