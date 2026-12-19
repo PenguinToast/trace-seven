@@ -12774,3 +12774,38 @@ after both Tao orders and the Ob decline. Require its single legal
 leave action. Formatting, Clippy with warnings denied, 1,112 ordinary
 and 1,115 listener tests passed. This closes the observed cases only.
 Continue auditing new deployments against the independent referee.
+
+### E366 · Verify the first live repeated R2 uploads
+
+Read E344's second published receipts, local archive SHA-256 values,
+ready markers and campaign ranges. For each job independently compare
+the cumulative hashes of both verified generations at 8 MiB boundaries.
+The copied range count matched the entire common prefix. The remaining
+range numbers each appeared once, through the final partial range.
+
+| Job | Ready updates | Final bytes | Copied in R2 | Worker payload | Freeze to receipt |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1 → 15 | 443,570,069 | 33,554,432 | 410,015,637 | 74.9 s |
+| B | 2 → 16 | 472,314,251 | 58,720,256 | 413,593,995 | 75.7 s |
+
+Together these two uploads saved 88 MiB of worker traffic (10.07%).
+The arms had added 28 new updates since the small starting snapshots.
+Do not extrapolate the E361 terminal projection to periodic generations.
+The two uploads overlap, and both receipts include full operator
+readback. No timing advantage is inferred without a matched control.
+
+Through these verified markers, count the uninterrupted worker
+`wall_s` through each last update, including training startup,
+independent audit, recovery, both passes and saves. Exclude panels,
+archiving and process exit. Read only committed records. The active
+log can contain part of a later iteration.
+
+| Arm | Games | Voluntary decisions | Seconds | Games/GPU-hour | Decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A control | 6,480 | 2,338,117 | 479.14 | 48,687 | 4,880 |
+| B priority | 6,912 | 2,527,974 | 413.14 | 60,229 | 6,119 |
+
+There was one recovered game in A and no disputes in either prefix.
+The seeds, work per pass and lengths differ. These clocks are an
+operational check only. Wait for both orders and both evaluation
+points to assess learning quality.
