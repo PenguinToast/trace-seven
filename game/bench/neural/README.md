@@ -22,12 +22,12 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 
 | Question | Existing evidence | Decision or next readout |
 | --- | --- | --- |
-| Are we replaying the same training games? | E545, E551 and E566 compare referee transcripts. No game in the 30,240-game E541 sample appeared in E513 or E521. | Match the first update within a pair. Preserve later differences in behavior and credit even when actions agree. |
+| Are we replaying the same training games? | E575 found 67,445 distinct transcripts in the 69,120 games of E541 A/B. None appeared in 138,240 earlier games. | Pair opening conditions deliberately. Keep later on-policy samples even when actions agree. |
 | Can changes to displayed choices affect training? | E495, E515, E523, E526 and E540 check policy inputs and seat history under changed projections. | Use the typed state and history. Test any new input with the same projection checks. |
-| Which changes helped learning? | E506, E535, E544 and E551 tested rate, pairing, credit horizon and batch order. None consistently improved transfer across both seats. | Keep the ordinary settings for the controls. Report each seat and independent rival alongside Hard. |
-| Where is the next strength evidence? | E541 varies opponent diversity. E542 tracks four long continuations. E549 changes the entropy bonus. E556 reweights actor credit by phase. E565 changes the Runner baseline using the previous value estimate. | Read the original terminal receipts and paired panels before deciding which directions to scale. |
-| How fast is verified training? | E551 reached 64,348 games per GPU-hour through saves, 44,714 including panels. E546 tests the faster training path on fresh games. | Target 100,000 per GPU-hour with both passes. Count recovery and verification. Compare progress per game and hour. |
-| Which throughput tests already ran? | E536, E539, E553, E557 and E559 tested routing, fused board lookups, CUDA MPS, shared casts and projected card caching. | Fixed-work comparisons reuse deals. Keep their counts separate from playing strength. See E558 for scheduling delay and E560 for the workload inventory. |
+| Which changes helped learning? | E506, E535, E544 and E551 found no consistent two-seat gain. In E570 a colder sampler improved Runner transfer by 5.09 points but lost six games against Hard. | Keep temperature .6 for comparisons. E572 and E574 did not justify GPU forks. |
+| Where is the next strength evidence? | E576 covers the first two E541 grids. Only all four grids balance peer exposure. E542 tracks four long continuations. | Read the combined E541 result, then E542. E549 changes entropy, E556 phase weighting and E565 the Runner baseline. |
+| How fast is verified training? | E541 A/B averaged 61,745 games per GPU-hour through saves and 43,779 including panels. E546 tests the faster path on fresh games. | Target 100,000 per GPU-hour with both passes. Count recovery and verification. E549 tests concurrent panels. |
+| Which throughput tests already ran? | E536, E539, E553, E557 and E559 tested routing, fused board lookups, CUDA MPS, shared casts and projected card caching. | E573 prepares a comparison of separate processes with two streams in one process. Its CPU rehearsal contributes zero games. CUDA timing remains open. |
 
 ## First run
 

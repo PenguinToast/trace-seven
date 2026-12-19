@@ -21376,3 +21376,274 @@ further recoveries. The backups covered 61,344 verified games in
 total. A reached 30,240 games in 1,779.84 seconds (61,164/h), B
 31,104 in 1,817.74 seconds (61,600/h) using E568's partial clock.
 Keep these separate from terminal performance and strength results.
+
+### E570 · Does sampling more conservatively improve transfer?
+
+Freeze the two E475 standard-rate Scratch endpoints. The E565 input
+archive supplies `baseline-{a,b}/parent.pt` and the reserved Past.
+Verify against `span_parents.PARENTS` and `queue_warm.PAST_SHA`.
+Use `choice-e570-a-dev` and `choice-e570-b-dev` for two independent
+development grids. Pair the same 144 deals within each grid, with
+each of the 12 × 12 family pairs represented once. A plays at .6
+then .3, B at .3 then .6. Only the challenger's sampling changes.
+Use CPU FP32, one thread per BLAS library, hidden CUDA and the
+normal packing libraries. No search, teaching or learning.
+
+From game/ use a fresh `ROOT`. Replace `P` with a or b and `T`
+with 0.6 or 0.3 in this command, keeping controls separate by parent.
+
+```text
+python -B bench/neural/panel.py ROOT/P-T --checkpoint ROOT/P.pt --past ROOT/past.pt --games 144 --parallel 144 --workers 6 --runtime bun --manual --sample --deterministic --binary --headless --profile --compact --deals choice-e570-P-dev --control-cache ROOT/P-controls --temperature T
+python -IB bench/neural/choice_temperature.py ROOT
+```
+
+All 4,608 challenger games played. The two warm panels reused all
+2,016 reference games. Zero step caps. Cold / warm times summed
+over opponents were 523 / 399 seconds on A and 533 / 385 on B.
+Both used reference `09d1b8555bda`. The paired intervals cluster
+opponents within each deal and condition on the two frozen parents.
+Changes are in percentage points. Hard control plays the same seat
+and opponent. Hard against itself supplies the side baseline.
+
+| Seat | Opponent | Games | .6 wins | .3 wins | Hard control | Gained / lost | Change [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Medium | 288 | 187 | 194 | 217 | 42 / 35 | +2.43 [−3.54, +8.41] |
+| Corp | Guarded | 288 | 241 | 232 | 254 | 17 / 26 | −3.12 [−7.58, +1.33] |
+| Corp | Past | 288 | 205 | 198 | 224 | 41 / 48 | −2.43 [−8.86, +3.99] |
+| Corp | Transfer | 864 | 633 | 624 | 695 | 100 / 109 | −1.04 [−4.39, +2.30] |
+| Corp | Hard | 288 | 115 | 117 | 174 | 44 / 42 | +.69 [−5.63, +7.02] |
+| Runner | Medium | 288 | 141 | 156 | 174 | 52 / 37 | +5.21 [−1.19, +11.61] |
+| Runner | Guarded | 288 | 157 | 172 | 207 | 37 / 22 | +5.21 [+.01, +10.41] |
+| Runner | Past | 288 | 207 | 221 | 221 | 41 / 27 | +4.86 [−.73, +10.45] |
+| Runner | Transfer | 864 | 505 | 549 | 602 | 130 / 86 | +5.09 [+1.70, +8.49] |
+| Runner | Hard | 288 | 90 | 84 | 114 | 30 / 36 | −2.08 [−7.62, +3.45] |
+
+Runner transfer improved in 10 of 12 own families and 10 of 12
+opposing families. Omitting any one left +3.66 to +6.31 points.
+The effect varied by parent. A added 37 wins (+8.56 points),
+B added seven (+1.62). Runner lost six Hard games on A and broke
+even on B. Corp added one Hard win on each grid and changed by
++2 and −11 wins on transfer. Retain .6 as the common reference.
+A Runner-only readout on independently improved policies would
+need fresh deals and a check against Hard. Keep confirmation sealed.
+
+### E571 · Where might a colder sampler change the result?
+
+From game/ run `python -B bench/neural/binary_temperature.py
+.neural/update-e510`. The E510 and E516 archives give 3,440 games.
+On each binary menu independently, consider a small probability ε
+of switching from the temperature 1 behavior to a new sampler.
+Compare the derivatives at zero for .3 versus .6, in win percentage
+points per unit ε. Score the sampled move with
+`(q.3(a) − q.6(a)) / p(a)` and multiply by the signed outcome minus
+the pre-action value. Sum within game and multiply by 50. No latent
+card, future observation or outcome enters the sampler.
+
+Use 4,000 paired resamples of the 430 registration positions, keeping
+learners together. Intervals condition on these learners. Reconstructions
+use FP32 for a BF16 collector, so the reference probability can differ.
+Retain all voluntary menus when computing the ordinary .8 credit.
+
+| Contrast | Corp | Runner |
+| --- | ---: | ---: |
+| Binary decisions | 140,699 | 425,668 |
+| E510 terminal | +1.23 [−.49, +3.02] | −.40 [−1.71, +.87] |
+| E516 terminal | +1.61 [−.06, +3.36] | +1.23 [−.12, +2.62] |
+| Combined terminal | +1.42 [+.23, +2.63] | +.42 [−.55, +1.33] |
+| Without value subtraction | +1.25 [−.10, +2.63] | −.03 [−1.24, +1.19] |
+| Ordinary actor credit | +.54 [+.29, +.80] | +.57 [+.40, +.73] |
+
+On the 53,571 Corp menus where neither choice had .9 probability,
+the contribution to the pooled terminal estimate was +1.29
+[+.13, +2.49]. On the remaining menus it was +.13 [−.06, +.31].
+Runner gave +.39 [−.56, +1.30] on 43,224 less confident menus and
++.02 [−.21, +.25] on the rest. The estimate describes a small
+intervention around temperature 1. E570 separately measures the
+whole-game effect with different policies and all menu sizes.
+
+### E572 · Does the chosen move improve forecasts of future states and wins?
+
+Run `python -B bench/neural/latent_forecast.py` on E547's two frozen
+54-game captures. Train on one lane and test on the other, then swap.
+Predict changes in the 192 context coordinates with ridge penalty .1.
+Use current context, value and expected menu readout, then add the
+centered readout of the chosen move. A uniform legal draw is an extra
+control. Scale squared errors by each coordinate's training variance.
+Hold the fits fixed over 4,000 whole-game resamples. Exclude tails that
+cannot reach the specified horizon.
+
+| After two more voluntary choices by this seat | Corp | Runner |
+| --- | ---: | ---: |
+| Eligible choices | 10,855 | 25,427 |
+| State error with menu | .621734 | .570620 |
+| Change with chosen move | −.001508 [−.002787, −.000287] | −.007804 [−.009222, −.006143] |
+| Change versus uniform draw | −.009558 | −.008921 |
+| Change against menu across phases | −.002551 | −.011792 |
+| Terminal Brier change against menu | +.000049 [−.000084, +.000179] | +.000057 [−.000009, +.000138] |
+
+State errors fell by .048680 and .040905 after one choice and rose
+by .010229 and .002322 after eight. Applying the original nonlinear
+critic to forecasts raised squared error against its actual two-choice
+value by .000069 and .000026. The value of an average state can differ
+from the average future value. There is a short-term predictive signal,
+with no evidence here that it helps forecast wins. Hold off on allocating
+GPU time to this particular auxiliary loss.
+
+### E573 · Separate GPU context contention from the cost of overlap
+
+E537 observed slower PPO during inference, E553 found no gain from
+MPS and E558 measured relatively little host scheduler wait. Compare
+a CUDA context per process with a shared context using a separate
+stream, thread and model per role. In each configuration measure
+a serial actor then learner and the same two stages in parallel.
+Counterbalance serial / parallel / parallel / serial, then reverse
+the order while swapping roles. Compare the median of the joint
+windows, including any start skew. Record actual overlap and the
+two component times. A shorter interval in this test still requires
+a separate end-to-end audited training comparison.
+
+Use two distinct E428 opening tapes on each GPU. Reconstruct each
+actor from the independently checked trajectories, preserving the
+order, recurrent memory, choice streams and packed histories.
+The actor includes host preparation, sampling and deferred hashes.
+Capture all graphs ahead of overlap. Fail on OOM, recapture, a
+different dispatch route or any change to the sampled actions,
+behavior, rollout or referee evidence. Stage a separate rollout
+for the learner. Reset the parent and AdamW state before each
+two-pass update. Check the archived shuffle, both PPO reports,
+ordered coverage and all 401 CUDA parameter and optimizer stores.
+A barrier keeps rechecking the tapes and output outside both clocks.
+Simulation, credit, staging, audit and save costs are excluded here.
+
+From game/ use the E470 package, E453c transcripts and a compatible
+simulator. Prepare a new, ignored directory once, then use the
+153-file subset (16,817,912 bytes) with a pinned manifest. Supply
+the normal packing libraries. A CPU command follows.
+
+```text
+python -IB bench/neural/stream_fixture.py .neural/probe-e573
+python -IB bench/neural/stream_trial.py --inputs .neural/probe-e573 --exe .neural/phase-e556/trace7-sim.exe
+```
+
+On the matched worker expose one GPU per command. Add
+`--cuda split --pair a` or `--cuda shared --pair a` with the
+Linux simulator, then run both with `--reverse`. E470 supplies the
+Linux executable `.neural/progress-e459`, SHA-256
+`2296c4bc7dec6e2eccee0839484f624833cb5275fff93721d9ada8f3d1d050a9`.
+Keep this and the three scripts outside the input tree. Use pair b
+and the opposite process order on the other device. Preserve the
+comparisons already in the queue. Record worker image and device
+alongside each report. Do not add any of this work to accepted games.
+
+The CPU rehearsal reconstructed all 432 A0 games and 170,384 rows.
+The dispatch census found 1,079 frames including seven dynamic ones.
+Using synthetic behavior and initial histories for six games, both
+fresh starts reproduced all 2,544 observations, 2,266 voluntary
+choices, three minibatches per pass, optimizer state and shuffle.
+CPU store digest `3d9945900bec`. CUDA replay and timing remain open.
+
+### E574 · Does the direction of whole-game noise matter?
+
+From game/ run `python -B bench/neural/game_covariance.py` with
+single-threaded BLAS. On the two E547 lanes sum the ordinary .8
+actor gradients of a linear residual readout within each game.
+Mix the sample covariance equally with an isotropic matrix of
+the same trace, solve against the mean, and normalize. Compare
+with the normalized ordinary direction on the other 54 games.
+Measure 1,000 times the terminal projection per choice. Swap lanes
+and refit in each of 4,000 paired whole-game resamples.
+
+| Seat | Choices | Ordinary | Adjusted | Gain and paired 95% interval | Gain by test lane |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Corp | 11,071 | +46.31 | −4.34 | −50.64 [−85.33, +9.61] | −87.40, −19.59 |
+| Runner | 25,643 | −15.92 | −5.22 | +10.70 [−11.81, +26.89] | +9.31, +11.83 |
+
+Require a positive adjusted score and gain in each lane and a
+positive pooled lower bound before testing this on GPU. Neither
+seat passed. Runner's adjusted scores remained negative on both
+lanes. This proxy leaves the full optimizer and win rates untested.
+
+### E575 · How much of the completed E541 A/B training block repeated?
+
+Use E566's `matched_play.peer_window` on the sixth published
+snapshots A `7a8fb5197ec1` and B `2622c5a9de43`. Combine E513
+and E521 with `matched_play.report` into a second counter and
+compare by `matched_play.overlap`. Only authenticated replay
+records are read. Use the terminal archives for strength.
+
+| Seed | Opening checks | Later pairs | Identical later | Same later winner | Median shared prefix when different |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 743 | 432 | 16,848 | 413 | 11,717 | 11 |
+| 751 | 432 | 16,848 | 398 | 11,786 | 12 |
+
+The 69,120 games contained 67,445 distinct transcripts across
+31,191,404 frames. After the two deliberate opening checks,
+811 of 33,696 pairs (2.41%) matched completely. A and B shared
+zero transcripts. None occurred in the 138,240 earlier games.
+The actors still revisit familiar positions and registrations.
+Retain every accepted on-policy sample.
+
+E569's incremental check used the fifth snapshot cursors and the
+same listener. It checked only the 10 new markers on A and eight
+on B. Neither added a recovery. Each full stream needed one
+replacement. The sixth snapshots contain 11,806,655 and 11,791,346
+learner decisions respectively. Frozen peer choices do not enter PPO.
+
+### E576 · First two E541 grids and the cost of measuring them
+
+Read `peer.verified.json`, `peer.activity.json` and
+`peer.traffic.json` for E541 A/B after terminal R2 receipts
+A `16111eafbe1f` and B `2880092c0096`. Reproduce with
+`peer_results.py ATTEMPT`, then `curve_activity.py ATTEMPT VERIFIED`
+and `curve_phases.py ATTEMPT VERIFIED`. Use the scripts in
+`bench/neural` from game/. The two new seeds are 743 and 751.
+Each fork trained for 17,280 games from the same teacher-free
+parent. All ten panels played their full set of challengers, and
+all eight warm panels reused their 1,008 controls. Zero caps.
+The frozen training peers remain separate from Past.
+
+| Seat | Opponent | Games | Parent | Fixed | Rotating | Hard control |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Medium | 288 | 191 | 182 | 185 | 222 |
+| Corp | Guarded | 288 | 220 | 226 | 228 | 252 |
+| Corp | Past | 288 | 198 | 195 | 204 | 214 |
+| Corp | Transfer | 864 | 609 | 603 | 617 | 688 |
+| Corp | Hard | 288 | 110 | 122 | 116 | 175 |
+| Runner | Medium | 288 | 154 | 148 | 140 | 166 |
+| Runner | Guarded | 288 | 172 | 170 | 166 | 199 |
+| Runner | Past | 288 | 203 | 206 | 211 | 235 |
+| Runner | Transfer | 864 | 529 | 524 | 517 | 600 |
+| Runner | Hard | 288 | 102 | 102 | 107 | 113 |
+
+At update 16, rotating minus fixed was −35 Corp and −5 Runner
+transfer wins. At update 40 this was +14 and −7. On Hard at
+update 40, Corp lost four and two wins by grid. Runner lost
+three on A and gained eight on B. All four within-grid Hard
+intervals include zero. No exposure-balanced estimate is possible
+until C/D. Read `peer.combined.json` when all four seeds finish.
+
+| GPU | Training seconds | Games/h | Training activity | Panel activity | Games/h through panels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 2,021.32 | 61,552 | 58.51% | 8.28% | 43,535 |
+| B | 2,008.67 | 61,939 | 56.00% | 7.60% | 44,026 |
+
+Training includes recovery, independent verification, both passes
+and saves. The 160 updates averaged 61,745 accepted games per
+GPU-hour and 5,856 voluntary learner decisions per GPU-second.
+The 3,338,575 voluntary decisions by frozen opponents are excluded
+from PPO. The full clock from training start through the last
+panel gives 43,779 accepted training games per GPU-hour. Evaluation
+and the intervening gaps consumed 29.10% of that time. Deployment
+and backup handoff are outside those clocks.
+
+The collector and learner were active together for 3,708.64 of
+4,030.00 GPU-seconds. Two-second device samples during overlap
+averaged 61.81% and 59.94% GPU activity. These counters describe
+kernel activity. They do not measure achieved compute throughput.
+Mean collection excluding gate wait took 21.01 seconds, including
+.47 seconds at the end of the audit and .03 seconds on recovery.
+Credit took 4.02 seconds on this two-policy workload. Staging excluding
+wait averaged 2.23 seconds. PPO took 9.18 and 11.79 seconds for
+the two passes. Timers overlap. Test simultaneous GPU execution
+in E573 and the already scheduled concurrent panels in E549 before
+changing the training or evaluation protocol.
