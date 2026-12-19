@@ -12597,3 +12597,30 @@ the test namespace is empty after cleanup. Exercise missing, damaged,
 interrupted and unacknowledged parts with the worker and async tests.
 E344 is the first live deployment. Older frozen packages and
 in-flight archives keep their original restore path.
+
+### E362 · Two actor scheduling trials on the same two devices
+
+Read the E331 and E341 terminal archives with
+`python -B bench/neural/dual_pair_report.py ATTEMPT --controller
+ATTEMPT/campaign.log --json --load` from `game/`. Each device
+played the same four rounds of 432 compact-6 games under each mode.
+All 694,124 voluntary decisions, independent referee evidence,
+action tapes, PPO passes and training tensors matched the paired
+reference. Do not count repetitions as new learning or infer strength.
+
+| Treatment | GPU | Reference → trial games/h | Reference → trial activity | Actor time, s |
+| --- | --- | ---: | ---: | ---: |
+| E331 socket | 0 | 44,128 → 44,654 | 49.18% → 50.14% | 64.24 → 68.02 |
+| E331 socket | 1 | 44,685 → 45,082 | 47.98% → 48.89% | 61.05 → 65.47 |
+| E341 early launch | 0 | 44,518 → 44,647 | 49.33% → 52.76% | 64.83 → 64.67 |
+| E341 early launch | 1 | 44,273 → 45,555 | 48.92% → 50.12% | 62.85 → 60.61 |
+
+Pool equal games over the two device clocks per mode. Throughput rose
+1.04% with sockets and 1.58% with early launch. Socket residual audit
+wait fell from 1.42 to 0.43 s and 2.01 to 0.51 s while actor time rose.
+Early launch moved time across the measurement boundary. Reported
+inference fell from 25.59 to 13.43 s and 25.11 to 12.50 s while receive
+rose from 20.94 to 39.27 s and 20.11 to 36.95 s. Neither single pair
+establishes a repeatable improvement. Retain the original actor.
+Prioritize measuring independent learning streams under overlap and
+reducing the cost of both PPO passes.
