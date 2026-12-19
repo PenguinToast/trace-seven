@@ -5,6 +5,7 @@ import { breakerRestrictions } from './breakerRestrictions.ts'
 import { playRestrictions } from './playRestrictions.ts'
 import { requirements } from './requirements.ts'
 import { abilityTerms } from './abilityTerms.ts'
+import { abilityShort } from './abilityShort.ts'
 import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
@@ -15,6 +16,7 @@ const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
   ...abilityTerms,
+  ...abilityShort,
   ...triggerOrder,
   ...tableActions,
   'After a player chooses which faceup cards to keep, the table shows both players which cards were removed from the game.': [

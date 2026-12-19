@@ -3,6 +3,7 @@ import { basicTerms, installTerms, trashResourceTerms, type ActionTerms } from '
 import { serverName, type Message } from '../../engine/messages.ts'
 import type { Action, UnavailableAction, View } from '../../types.ts'
 import type { IconName } from '../icons.tsx'
+import { buttonTerms } from './buttonTerms.ts'
 
 export type ActionCaption = { verb: Message; cost?: Message; detail?: Message; icon?: IconName; creditGain?: boolean }
 
@@ -11,7 +12,8 @@ const icons = {
   run: 'launch', host: 'deck', install: 'download', weaken: 'minus', move: 'arrow',
 } satisfies Record<NonNullable<ActionTerms['cue']>, IconName>
 
-export function termsCaption({ effect, cost, detail, cue, creditGain }: ActionTerms, kind?: UnavailableAction['kind']): ActionCaption {
+export function termsCaption(terms: ActionTerms, kind?: UnavailableAction['kind']): ActionCaption {
+  const { effect, cost, detail, cue, creditGain } = buttonTerms(terms)
   const icon = cue ? icons[cue] : kind === 'score' ? 'points' : kind === 'rez' ? 'bolt' : kind === 'advance' ? 'plus' : undefined
   return { verb: effect, cost, detail, icon, creditGain }
 }

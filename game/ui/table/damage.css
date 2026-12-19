@@ -236,3 +236,12 @@
   .task:has(.incomingDamage) .iceStats { display: none; }
   .table .task .commands[data-prevention] button { min-height: 40px; padding: 3px 1px; }
 }
+
+.abilityPrice > strong[data-gain] { color: var(--mint); }
+.damageQuestion { flex: 1; min-width: 0; }
+.damageQuestion > span { display: inline-block; }
+.table .desk .leaveDamage {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 3px 10px; width: 100%; min-height: 44px; margin-top: 5px;
+  overflow-wrap: anywhere;
+}

@@ -4,6 +4,9 @@ import { UnavailableButton } from '../cards/Unavailable.tsx'
 import { compactName, titleMessage } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
+import { richText } from '../richText.tsx'
+import type { ActionTerms } from '../../engine/actionTerms.ts'
+import { buttonTerms } from './buttonTerms.ts'
 import { useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './abilities.css'
@@ -17,12 +20,19 @@ export function CopyBadge({ copy }: { copy?: number }) {
   return copy ? <span className="abilityCopy" aria-hidden="true">#{copy}</span> : null
 }
 
-export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, blocked, className = '', ...button }:
+export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, terms, blocked, className = '', ...button }:
   ComponentProps<'button'> & {
-    controls: BoardControls; face: Face; name?: string; verb: ReactNode; price?: ReactNode; detail?: ReactNode
+    controls: BoardControls; face: Face; name?: string; price?: ReactNode; detail?: ReactNode
     blocked?: UnavailableAction; copy?: number; shared?: boolean
-  }) {
-  const { title, t } = useLanguage()
+  } & ({ terms: ActionTerms; verb?: ReactNode } | { terms?: ActionTerms; verb: ReactNode })) {
+  const { title, t, translate } = useLanguage()
+  if (terms) {
+    const short = buttonTerms(terms)
+    verb ??= richText(translate(short.effect))
+    if (short.cost) price ??= <strong>{richText(translate(short.cost))}</strong>
+    if (short.prevention?.gain) price ??= <strong data-gain>{richText(translate(short.prevention.gain))}</strong>
+    if (short.detail) detail ??= richText(translate(short.detail))
+  }
   const full = title(face)
   const label = !name || name === full ? compactName(face, full) : name
   const source = (name ?? full) + (copy ? ' #' + copy : '')

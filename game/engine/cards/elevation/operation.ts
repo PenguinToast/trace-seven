@@ -1,5 +1,5 @@
 import { choiceLabels } from '../modeLabels.ts'
-import { abilityOffer, describe, gainCredits } from '../../actionTerms.ts'
+import { abilityOffer, describe, gainCredits, preventDamage } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -304,6 +304,7 @@ const biggerPictureRule = cardRule('bigger_picture', function* ({ g, p, tagsRemo
 const measuredResponsePreventConfirm = ask({ card: 'measured_response', choose: 'pay-to-prevent-meat-damage' },
   ({ g, p }: CardContext) => g.yes(R, {
     prompt: msg('Prevent 4 meat damage? You have {0} in grip.', g.runner.hand.length),
+    yesTerms: preventDamage(successDamage.damage, { cost: msg('{0}₡', preventionCost), avoids: 'meat' }),
     yes: msg('Pay {0}₡', preventionCost), no: g.runner.hand.length < successDamage.damage ? msg('Take 4 · flatline') : msg('Take {0}', successDamage.damage),
   }, p),
   function* ({ g, p }, pay): Flow {

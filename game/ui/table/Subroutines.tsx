@@ -252,11 +252,12 @@ export function BreakOffers({ actions, live, ...props }: ButtonProps & { actions
 }
 
 function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: ButtonProps & { prices: Prices }) {
-  const { text, translate, label } = useLanguage()
+  const { text, label } = useLanguage()
   const { n, verb, entries } = prices
   const extra = other.map(a => ({ a, ...prices.source(a) }))
   const offers = [...entries, ...extra]
-  const shared = sharedAbilitySource(offers.map(e => e.face))
+  const sources = offers.map(e => e.face)
+  const shared = sharedAbilitySource(heading ? [heading, ...sources] : sources)
   return <>
     {shared && shared.uid !== heading?.uid &&
       <ChoiceSource face={shared} copy={offers[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
@@ -291,9 +292,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: 
           cue: undefined, detail: undefined,
         } : undefined)
         return <AbilityButton key={a.key} controls={controls} face={face} copy={copy} shared={!!shared}
-          verb={richText(terms ? translate(terms.effect) : label(a))}
-          price={terms?.cost && <strong>{richText(translate(terms.cost))}</strong>}
-          detail={terms?.detail && richText(translate(terms.detail))}
+          terms={terms} verb={!terms ? richText(label(a)) : undefined}
           className="runAbility" data-run-ability={face.uid} data-kind={a.kind} {...controls.control(a)}
           data-trash={terms?.cue === 'trash' || a.abilityMode === 'trash' || undefined}
           disabled={!!n || (disabled && controls.repeatOffer !== a)}

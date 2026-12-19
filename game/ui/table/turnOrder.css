@@ -39,6 +39,7 @@
 .turnOrder .triggerNumber svg { width: 16px; height: 16px; }
 .table .turnOrder li .triggerNumber[aria-pressed=true] { border-color: var(--c); }
 .turnOrder mark { background: #ffe698; color: #152435; padding: 0 3px; }
+.resolveTrigger [data-self-trash] { color: #ffb58e; }
 @container (min-width: 211px) {
   .resolveTrigger .abilityLabel { grid-column: 1/-1; }
 }

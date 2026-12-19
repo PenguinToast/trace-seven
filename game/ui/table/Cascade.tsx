@@ -1,9 +1,9 @@
 import { damage } from '../../engine/logMessages.ts'
 import { english, joinMessages, msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
-import type { Cascade, CascadeEffect, View } from '../../types.ts'
+import type { Cascade, CascadeEffect, Face, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { SubroutineNumber } from './Subroutines.tsx'
 import { displayKeywords } from './keywordText.tsx'
@@ -28,33 +28,43 @@ function outcome(effect: CascadeEffect) {
 
 const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' }
 
-function CascadeRows({ cascade: c, named: showName, runContinues }: { cascade: Cascade; named?: boolean; runContinues?: boolean }) {
+function CascadeRows({ cascade: c, named: showName, runContinues, id, read, folded }: {
+  cascade: Cascade; named?: boolean; runContinues?: boolean
+  id?: string; read?: (face: Face) => void; folded?: boolean
+}) {
   const language = useLanguage()
   const { card: localize, t, locale, translate } = language
   const art = useCardArt()
   const card = localize(cards[c.ice.id])
-  return <div data-cascade={c.seq}>
+  return <div data-cascade={c.seq} id={id}>
     {c.rows.map(({ status, label, labelMessage, effects, prevented }, i) => {
       const stop = prevented?.some(p => p.kind === 'endRun')
       const instruction = translate(labelMessage ?? msg('@legacy', label))
       const results = effects?.length && joinMessages(effects.map(outcome))
       const result = results ? displayKeywords(translate(results), undefined, language, english(results))
         : t(prevented?.length && status === 'fired' ? 'Prevented' : statuses[status])
-      return <div key={i} data-status={status} data-prevented={prevented?.length || undefined}>
+      // Keep each row's sweep anchor at its original instruction index.
+      return <div key={i} data-status={status} data-prevented={prevented?.length || undefined}
+        hidden={folded && !results && !prevented?.length}>
         <i aria-hidden="true" />
-        <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />
-        <span className="subText">
+        {(!folded || c.rows.length > 1) && <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />}
+        {!folded && <span className="subText">
           {showName && <b data-preview={art(card.art)}>{card.title} · </b>}
           {displayKeywords(instruction, undefined, language, label, false, stop ? glossaryEntry('End the run') : undefined)}
-        </span>
-        <strong>{result}</strong>
+        </span>}
+        {(!folded || !!results) && <strong>{result}</strong>}
         {prevented?.map((p, j) => {
           const source = cards[p.source]
           const detail = p.kind === 'damage'
             ? locale === 'en' ? english(damage(p.amount, p.type)) + ' prevented'
               : translate(named('Prevented {damage}', { damage: damage(p.amount, p.type) }))
             : runContinues && c.complete ? t('Run continues')
-            : effects?.length || status !== 'fired' ? t('Stop prevented') : undefined
+            : folded || effects?.length || status !== 'fired' ? t('Stop prevented') : undefined
+          if (read) return <button key={j} className="bare cascadePrevention" aria-haspopup="dialog"
+            data-preview={art(source.art)} onClick={() => read({ uid: '', id: p.source })}>
+            <span className="reportArt"><img alt="" src={art(source.art)} /></span>
+            <span>{detail}<b>{localize(source).title}</b></span>
+          </button>
           return <span className="preventionSource" key={j}>
             <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{localize(source).title}</b>
             {detail && <span>{detail}</span>}
@@ -65,13 +75,20 @@ function CascadeRows({ cascade: c, named: showName, runContinues }: { cascade: C
   </div>
 }
 
-export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideHeading }: {
+export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideHeading, read }: {
   hideHeading?: boolean
   cascade: Cascade; inspect?: () => void; alsoFired?: Cascade[]; runContinues?: boolean
+  read?: (face: Face) => void
 }) {
   const { card: localize, t } = useLanguage()
   const card = localize(cards[c.ice.id])
   const preview = useCardArt()(card.art)
+  const id = useId()
+  const [expanded, expand] = useState(false)
+  // Only shorten a finished encounter in the decision panel. Leave live,
+  // standalone and nested instructions and the match log in full.
+  const collapsible = read && !hideHeading && c.complete && !c.standalone && !alsoFired?.length &&
+    c.rows.length > 0 && c.rows.every(r => r.status !== 'resolving' && r.status !== 'live')
   const summary = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const el = summary.current!
@@ -81,18 +98,29 @@ export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideH
     return observeResize(() => {
       el.toggleAttribute('data-fits', el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)
     }, el, ...el.children)
-  }, [c.seq, alsoFired?.length])
+  }, [c.seq, alsoFired?.length, collapsible, hideHeading])
   const fired = c.rows.flatMap((r, i) => r.status === 'fired' ? ['#' + (i + 1)] : [])
   const recap = c.complete && !c.standalone && fired.length ? t('Fired') + ' ' + fired.join(' → ') : ''
-  return <section ref={summary} className="cascade" aria-label={card.title + ' · ' + t('Subroutines')}>
-    {!hideHeading && <header>
+  const folded = collapsible && !expanded
+  return <section ref={summary} className="cascade" data-folded={folded || undefined}
+    aria-label={card.title + ' · ' + t('Subroutines')}>
+    {collapsible ? <header className="cascadeReport">
+      <button className="bare cascadeIce" data-preview={preview} aria-label={t('Inspect') + ' ' + card.title}
+        aria-haspopup="dialog" onClick={inspect ?? (() => read(c.ice))}>
+        <span className="reportArt"><img alt="" src={preview} /></span>{card.title}
+      </button>
+      <button className="bare cascadeToggle" aria-expanded={expanded} aria-controls={id}
+        onClick={() => expand(!expanded)}>
+        {recap || t('Resolved')} <Glyph name="chevron" />
+      </button>
+    </header> : !hideHeading && <header>
       {inspect
         ? <button className="bare" data-preview={preview} onClick={inspect}>{card.title} <Glyph name="launch" /></button>
         : <span data-preview={preview}>{card.title}</span>}
       <small>{recap || t(c.complete ? 'Resolved' : 'Resolving')}</small>
     </header>}
     {alsoFired?.map(other => <CascadeRows key={other.seq} cascade={other} named />)}
-    <CascadeRows cascade={c} runContinues={runContinues} />
+    <CascadeRows cascade={c} id={id} runContinues={runContinues} folded={folded} read={collapsible ? read : undefined} />
   </section>
 }
 

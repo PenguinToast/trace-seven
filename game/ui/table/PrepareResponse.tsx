@@ -94,9 +94,7 @@ export function PrepareResponse({ controls, view, offer, disabled, choose, keybo
       {!!abilities.length && <div className="abilityOffers">
         {abilities.map(({ a, face, copy }) => <AbilityButton key={a.key}
           controls={controls} face={face} shared={!!shared} copy={copy}
-          name={copy ? undefined : source(a)} verb={richText(a.terms ? translate(a.terms.effect) : actionLabel(a))}
-          price={a.terms?.cost && <strong>{richText(translate(a.terms.cost))}</strong>}
-          detail={a.terms?.detail && richText(translate(a.terms.detail))}
+          name={copy ? undefined : source(a)} terms={a.terms} verb={!a.terms ? richText(actionLabel(a)) : undefined}
           data-prepare={a.kind} aria-label={text(label(a))} aria-pressed={a.key === selected?.key}
           disabled={disabled} onClick={() => commit(a.key)} />)}
       </div>}

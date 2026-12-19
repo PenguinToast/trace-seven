@@ -8,7 +8,7 @@ import { removeSelf } from '../shared/abilityRules.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { campaignOrder, load, ownerTurn, take, takeByClick } from '../shared/gateway.ts'
+import { campaignOrder, campaignText, load, ownerTurn, take, takeByClick } from '../shared/gateway.ts'
 
 const recycleArchives = { count: 2, drawOnRez: 2 }
 const recycleOffer = termsOffer({
@@ -20,8 +20,7 @@ const urtica = { base: 2, cost: 0, installedOnly: true, perAdvancement: true } a
 export const assetCards: Record<string, Definition> = {
   nico_campaign: {
     ai: { deferredIncome: true },
-    orderText: { turnStart: (_g, p) => p.counters.credit > 3
-      ? msg('Take 3₡.') : msg('Take the last {0}₡, trash Nico and draw 1.', p.counters.credit) },
+    orderText: campaignText(3, msg('Draw 1 card')),
     rez: load(9, 'rez'),
     when: { turnStart: ownerTurn },
     on: {

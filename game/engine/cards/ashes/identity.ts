@@ -72,6 +72,7 @@ export const identityCards: Record<string, Definition> = {
   },
   hoshiko_shiro_untold_protagonist: {
     reverseIdentity: { link: 1, subtypes: ['digital'] },
+    orderText: { turnStart: msg('Draw 1, then lose 1₡') },
     readsStackAtTurnStart: (g, p) => !!p.marks.face,
     when: { turnStart: (g, p) => own(g, p) && !!p.marks.face, turnEnd: own },
     on: {

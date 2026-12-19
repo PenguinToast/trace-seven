@@ -901,7 +901,7 @@ export class Match implements Game {
       this.payments.note('usedHardware')
   }
   yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Offer<boolean> {
-    const { prompt, yes = msg('Yes'), no = msg('No'), repeatDuringBreak } =
+    const { prompt, yes = msg('Yes'), yesTerms, no = msg('No'), repeatDuringBreak } =
       'prompt' in question ? question : { prompt: question }
     // Only the effect knows whether later payments offer the same response.
     const declined = repeatDuringBreak && focus
@@ -911,7 +911,7 @@ export class Match implements Game {
       side, phase: 'choice', focus,
       ...promptFields(declined ? msg('{0} ({1} skips repeats during this break.)', prompt, no) : prompt),
       options: [
-        { kind: 'choice', ...labeled(yes), answer: true, pickPurpose, [choiceValue]: 'yes' },
+        { kind: 'choice', ...labeled(yes), ...(yesTerms && { terms: yesTerms }), answer: true, pickPurpose, [choiceValue]: 'yes' },
         { kind: 'choice', ...labeled(no), answer: false, pickPurpose, [choiceValue]: 'no' },
       ],
     }), index => {

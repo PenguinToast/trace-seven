@@ -8,6 +8,7 @@ import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
 import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
 import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
+import { shortClauses } from '../ui/i18n/abilityShort.ts'
 import { glossaryEntry, lessonTerms, type Term } from '../ui/table/lessonTerms.ts'
 import { cards } from '../catalog.ts'
 import { heistCards } from '../heist/physical.ts'
@@ -112,6 +113,10 @@ for (const [name, lesson] of Object.entries(lessons))
       if (key) keys.set(key, 'lesson · ' + name)
 for (const { id, title, changes } of releaseNotes)
   for (const key of [title, ...changes]) keys.set(key, 'server/releaseNotes.json · ' + id)
+for (const [full, short] of shortClauses) {
+  if (placeholders(full) !== placeholders(short)) problems.push('Ability button changes a slot · ' + full)
+  keys.set(short, 'ui/i18n/abilityShort.ts · ' + full)
+}
 
 // Some prints use ordinary nouns for the Runner's hand. Accept those and
 // case endings in prose without making "hand" a Runner-only glossary link.

@@ -2,6 +2,7 @@ import { eventNumber } from '../../engine/eventWindow.ts'
 import { UnavailableButton, UnavailableDetails, unavailableKey, useUnavailable } from '../cards/Unavailable.tsx'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { english, msg } from '../../engine/messages.ts'
+import { damage } from '../../engine/logMessages.ts'
 import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
@@ -15,10 +16,11 @@ import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan, type AccessCopy } from './AccessCard.tsx'
 import { AbilityButton, CopyBadge, readSource } from './AbilityButton.tsx'
-import { encounterOffers } from './encounterOffers.ts'
+import { buttonTerms } from './buttonTerms.ts'
+import { encounterOffers, preventionMenu } from './encounterOffers.ts'
 import { panelAbilitySources, printedAbility, sharedAbilitySource, simpleConfirmation } from './abilitySources.ts'
 import { UpfrontEffects, upfrontPair } from './UpfrontEffects.tsx'
-import { DamageChoices, pricedPrevention } from './DamageChoices.tsx'
+import { DamageChoices } from './DamageChoices.tsx'
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { InlinePrice } from './BreakPayment.tsx'
@@ -56,7 +58,7 @@ import { OpponentStatus } from './OpponentStatus.tsx'
 import { ChoiceNotice, earlyChoiceHelp, movementHelp } from './PriorityChoice.tsx'
 import { CardOption } from './CardOption.tsx'
 import { PrepareResponse } from './PrepareResponse.tsx'
-import { KeptPasses, PendingAction, PlanningHeader, TurnShortcuts } from './TurnShortcuts.tsx'
+import { KeptPasses, PendingAction, PlanningHeader, useTurnShortcut } from './TurnShortcuts.tsx'
 import { Glyph } from '../icons.tsx'
 import { useBoardReferences } from './useBoardReferences.ts'
 import { useRunTether } from './runTether.ts'
@@ -169,6 +171,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const moving = !!movement && onMove && isMovementDecision(v)
   const early = livePlayer && !instruction && !chosen && v.earlyChoice
   const decidingEarly = !!early && onMove && !!earlyChoicePass(v)
+  // A visible shortcut gives the player a second choice even if the
+  // engine has offered only one command. Count what we actually render.
+  const shortcut = useTurnShortcut(controls.board, keyboard, !!onMove && !decidingEarly && !review && !scripted && !instruction)
   // The practice picker sends a complete break plan. The raw ability on
   // an inspected breaker would open a separate target prompt instead.
   const commands = instruction?.practice && chosen
@@ -234,8 +239,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       : <LessonContent references={references} localizeNames source={english(tip)}>{translate(tip)}</LessonContent>
   }</p>
   const coach = !chosen && !advice && coaching
-  const prevention = incoming && !guide && !instruction && !review && onMove && focus?.id && pricedPrevention(list)
-  const damageIce = prevention && cascade && !cascade.complete && cascade.ice.id === incoming.source &&
+  const prevention = !chosen && !guide && !instruction && !review && onMove && focus?.id && preventionMenu(list, v.incomingDamage)
+  const damageIce = prevention && incoming && cascade && !cascade.complete && cascade.ice.id === incoming.source &&
     cascade.rows.some(r => r.status === 'resolving') ? cascade.ice : undefined
   const firing = damageIce && encountered?.uid === damageIce.uid && cascade && !cascade.standalone
     ? encountered.subs?.[cascade.rows.findIndex(r => r.status === 'resolving')] : undefined
@@ -256,7 +261,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const queue = ordering && !chosen && !guide && list.length >= (v.reaction?.order || counts?.size ? 2 : 3) &&
     pending.every(a => a.id && a.card) && new Set(pending.map(a => a.card)).size === pending.length
   const origins = panelAbilitySources(v, list)
-  const locations = ordering || chosen || origins.size ? cardLocations(v) : undefined
+  const locations = ordering || chosen || origins.size || prevention ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
     ? cardMenu(v, shown, chosen) : undefined
@@ -354,7 +359,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       const sourceName = compactName(face, title(face))
       const name = description && !number ? label : sourceName + (count ? ' ×' + count : '')
       const spokenName = name + (number ? ' #' + number : '')
-      const terms = a.terms
+      const terms = a.terms && buttonTerms(a.terms)
       const effect = description || (tool && route ? route.detail : payment ? t('Break all') :
         custom || option?.verb || (terms ? translate(terms.effect) : printedAbility(a) ? language.label(a) : label))
       const cost = option?.cost ?? (terms?.cost && translate(terms.cost))
@@ -387,7 +392,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
             : option ? '' : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
-              (!offer && !hasCue && !choosingSite && list.length === 1 && !a.emptyPurge && !(basicTurn && offers?.credit)) ||
+              (!offer && !hasCue && !choosingSite && list.length === 1 && !a.emptyPurge &&
+                !shortcut && !(basicTurn && offers?.credit)) ||
               (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
             ? 'primary'
             : ''
@@ -431,6 +437,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />
   )
   const resolution = cascade && <IceCascade key={cascade.seq} cascade={cascade}
+    read={face => readSource(controls.board, face)}
     runContinues={!!v.run?.preventedStop && !!v.run.traversal && v.run.phase !== 'run-end' && !v.winner}
     alsoFired={v.cascades?.filter(c => c !== cascade && c.standalone && c.complete)}
     hideHeading={!!damageIce}
@@ -494,7 +501,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
-          ) : prevention ? (damageIce && <ChoiceSource face={damageIce} onBoard suffix={" · " + t("Resolving")} inspect={() => readSource(controls.board, damageIce)} />)
+          ) : prevention ? (damageIce
+            ? <ChoiceSource face={damageIce} onBoard suffix={" · " + t("Resolving")} inspect={() => readSource(controls.board, damageIce)} />
+            : !incoming && <small className="damageQuestion">{translate(damage(prevention.hit.amount, prevention.hit.type))} · <span>{v.runner.hand.length} {t('in grip')}</span></small>)
           : inlineHeader ? (
             <div className="inlineIce">
               <ChoiceSource face={inlineHeader} onBoard inspect={() => readSource(controls.board, inlineHeader)} />
@@ -718,7 +727,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           </div>
         )}
         {((basicTurn && !instruction) || damageIce) && resolution}
-        {prevention && <DamageChoices board={controls.board} actions={list} source={focus}
+        {prevention && <DamageChoices board={controls.board} menu={prevention} source={focus} copy={locations?.get(focus.uid)?.copy}
           oddEnds={!!firing?.subEffect?.endOnOddCost} />}
         {sharedFace && !heading && <ChoiceSource face={sharedFace} copy={locations?.get(sharedFace.uid)?.copy}
           onBoard inspect={() => readSource(controls.board, sharedFace)} />}
@@ -758,9 +767,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
             'reason' in a ? (!a.kind || ['break', 'pump', 'expend'].includes(a.kind)
               ? <AbilityButton key={unavailableKey(chosen!, a, i)} controls={controls.board} face={chosen!} blocked={a}
                   shared={heading?.uid === chosen!.uid} copy={headingCopy}
-                  verb={richText(translate(a.terms.effect))}
-                  price={a.terms.cost && <strong>{richText(translate(a.terms.cost))}</strong>}
-                  detail={a.terms.detail && richText(translate(a.terms.detail))} />
+                  terms={a.terms} />
               : <UnavailableButton key={unavailableKey(chosen!, a, i)} action={a} />) :
             'taken' in a ? <ResolvedEffect key={a.mode} row={a} /> :
             panelOffers.includes(a) ? null : a.kind === 'select' && !a.trigger && a.id && !chosen ? (
@@ -792,7 +799,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               {passDestination && <span className="passDestination" id={passDestinationId}>{translate(passDestination)}</span>}
             </Readout>
           )}
-          {onMove && !decidingEarly && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}
+          {shortcut}
           {!guide && (!selecting || !!fullBreaks.length) && !!menu.extra.length && (
             <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
               {t(more ? 'Fewer options' : 'More options')}

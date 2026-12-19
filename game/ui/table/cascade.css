@@ -108,3 +108,62 @@
   grid-template-columns: 1.3em minmax(0, 1fr);
 }
 .task .cascade:not(:has(header)) [data-status=resolving]:not([data-prevented]) > strong { display: none; }
+
+.cascade .cascadeReport { gap: 2px; padding: 0; }
+.table .task .cascade :where(.cascadeReport button, .cascadePrevention).bare {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px;
+  font: 1em/1.12 cond;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-align: left;
+}
+.table .task .cascadeReport .cascadeIce.bare {
+  flex: 1 1 auto;
+  justify-content: start;
+  color: #ffc185;
+}
+.cascade .reportArt {
+  width: 36px;
+  height: 32px;
+  flex: none;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.cascade .reportArt img {
+  width: 155%;
+  max-width: none;
+  height: 100%;
+  margin-left: -27%;
+  object-fit: cover;
+  object-position: center 85%;
+}
+.table .task .cascadeReport .cascadeToggle.bare {
+  max-width: 48%;
+  min-width: 44px;
+  justify-content: end;
+  text-align: right;
+  word-break: keep-all;
+  color: #c5dfe0;
+  font-size: .9em;
+}
+.cascadeToggle .glyph { flex: none; rotate: 90deg; }
+.cascadeToggle[aria-expanded=true] .glyph { rotate: -90deg; }
+.table .task .cascade .cascadePrevention.bare {
+  position: relative;
+  grid-column: 1/-1;
+  justify-content: start;
+  color: var(--ink);
+}
+.cascade .cascadePrevention img { object-position: center 20%; }
+.cascadePrevention b { display: block; color: #e2fffa; font: .9em cond; }
+.cascade[data-folded] [data-status] { grid-template-columns: minmax(0, 1fr); }
+.cascade[data-folded] [data-status][hidden] { display: none; }
+.cascade[data-folded] [data-status]:has(.subNumber) { grid-template-columns: 1.3em minmax(0, 1fr); }
+.cascade[data-folded] [data-status] > strong { text-align: left; }
+.table .task .cascade[data-folded] .subNumber ~ .cascadePrevention.bare { grid-column: 2; }

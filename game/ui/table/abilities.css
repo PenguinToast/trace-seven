@@ -69,11 +69,6 @@
 @media (max-height: 640px) {
   .table .desk .abilityOffer .abilityUse { min-height: 48px; padding-block: 2px; }
 }
-.table .desk .leaveDamage {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-  gap: 3px 10px; width: 100%; min-height: 44px; margin-top: 5px; text-align: left;
-  font: 1rem/1.15 cond; overflow-wrap: anywhere;
-}
 .table .desk .task .commands > :is(.abilityOffer, [data-ability-tip]) { grid-column: 1 / -1; flex: 1 1 100%; }
 .table .desk .task .commands:has(> :nth-child(3 of .abilityOffer, [data-ability-tip], .modeResolved)) {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));

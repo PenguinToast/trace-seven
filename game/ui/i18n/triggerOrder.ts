@@ -1,6 +1,11 @@
 import { messages } from './messages.ts'
 
 export const triggerOrder = messages({
+  'Collect {0}₡ first': [
+    'Cobra primer {0}₡', 'Zuerst {0}₡ nehmen', 'Cobrar {0}₡ primero', 'Prendre {0}₡ en premier',
+    'Prima incassa {0}₡', '先に{0}₡を受け取る', '먼저 {0}₡ 받기', 'Najpierw pobierz {0}₡',
+    'Receber {0}₡ primeiro', 'Сначала получить {0}₡', '先领取{0}₡', '先領取{0}₡',
+  ],
   'One effect': [
     'Un efecte', 'Ein Effekt', 'Un efecto', 'Un effet', 'Un effetto', '効果1つ',
     '효과 하나', 'Jeden efekt', 'Um efeito', 'Один эффект', '一项效果', '一項效果',

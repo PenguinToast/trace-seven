@@ -414,6 +414,19 @@ Checked bypass, skip and permanent removal options, multi-effect completion, dam
 
 After balancing Japanese names, checked the four-breaker grid at full and partial prices. At 768×1024 and 1280×720 the bounds of Propeller’s price text extended less than 2px into the portrait. Inspected both prices in screenshots from both browsers. The visible digits and symbols cleared the artwork. Some long translations still scroll. Language sweeps used projected positions and recorded commands. Physical devices, screen readers, every possible card interaction and independent translation review remain untested.
 
+### Decision panels, prevention and turn-start payouts
+
+Reviewed 311 projected decision panels from the gameplay and UI tests for differences in button alignment and typography. A plain command keeps the same alignment in a tooltip and beside a shortcut. A warning such as **Jack out** and a primary command such as **Approach HQ** retain distinct emphasis. Card offers keep their own layout for the art, effect, cost and consequences.
+
+- Walked 669 definitions and sampled 146 offers across all 117 cards with printed activations. The shorter clauses affected 86 cards. Checked those offers in 13 languages at seven widths from 100px to 354px in Chromium and WebKit. No horizontal clipping or missing arguments. A few labels needed one more line at some widths.
+- Across the 80 responsive configurations below, including short landscape phones, every iPhone Duo layout, segmented screens, safe areas and mixed inputs, checked active, prepared and unavailable offers. Tested selecting a mid-run install, reading the card, paying, and breaking with the boost and break amounts visible. An inspected card supplies its own heading even for one activation.
+- Checked eight turn and movement decisions in all 80 configurations, with an extra pass for the other hand on square screens. Tested **Start turn** and **Keep my pass** by tap and shortcut. Only the latter saved a pass. Tested canceling it, planning and canceling an action, ending the turn, continuing and jacking out. Rechecked nine profiles after using the visible shortcut to decide whether a command stands alone.
+- Checked both seats at damage decisions. Tested using or declining Prāna Condenser and AirbladeX on the same hit, spending the final counter, and paying or taking damage from Mr. Hendrik and Measured Response. The gameplay checks compare the offers with the resulting balances, card zones and damage. Tested full, partial and lethal damage and the run-ending risk with hidden cards. Only the Runner gets a prediction from the contents of the grip.
+- Expanded completed ice, inspected its source and prevention, continued the run and checked the full match log. In the 264px Runner panel, the example fell from 331px to 221px high in English and from 432px to 243px in Japanese. Live and nested subroutines stay open.
+- Tested ordering by tap, drag and keyboard, collecting fixed payouts and resolving a single trigger. Two copies of Daily Casts paid out together while a third copy that would trash itself stayed in the queue. Also exercised the 16-ability sequence.
+
+All 13 languages were included in the layout checks. Input checks used emulated touch, mouse and keyboard. These runs do not cover physical devices, screen readers, native-speaker review or every possible board state.
+
 ### Landscape and unfolded Duo matches
 
 Reviewed live play on continuous and segmented screens alongside the grouped card choices from `b5bcbae7`. Kept that change's decision height rules. The choice of hand now also positions live controls on landscape phones and larger inner screens. In the Japanese example on the 951×585 book fold and 669×867 tabletop fold, the board gained 143 CSS pixels of visible height. On the tall continuous Duo a six-card hand fits without sideways scrolling.
