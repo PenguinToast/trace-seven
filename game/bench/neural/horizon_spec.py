@@ -1,5 +1,10 @@
-"""Immutable protocol for the teacher-free E367 Runner critic comparison."""
+"""Immutable identifiers for the E219 and E367 Scratch horizon studies."""
 from heads_replicates import Study
+
+# Also checked by the operator, which has no training dependencies.
+LONG_QUEUE = 'cloud-horizon-e219'
+LONG_LAUNCH = '85a1b722a25a9ec4389f8f7898d056ad3103d2e3c2e30a9b3fac1f62ff099183'
+LONG_PLAN = 'ce12173a9eba42dc996b926afb2fb31beb91346661d5d92b016e00ef95729043'
 
 HORIZON = Study(
     'cloud-horizon-e367', 'horizon', {'horizon-g': 479, 'horizon-h': 487}, 16, '.neural/progress-e367',

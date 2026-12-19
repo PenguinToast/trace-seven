@@ -45,6 +45,7 @@ from critic_throughput import _block
 from curve import difference, family_effects
 from dual_report import require
 from fork_curve import panel, read, rollouts
+from horizon_spec import LONG_LAUNCH, LONG_PLAN, LONG_QUEUE
 from latent_replicates import GROUPS, check_log, results
 from scale import arguments, assignments, schedule, stats
 from scorecard import SIDES, evaluate, paired
@@ -56,11 +57,8 @@ PLAN = '4cac5c452164ad98f7e7c81e02a06bd682d25a785793fc4f17064934b8ab5adf'
 REFERENCE = '1cafec5f943f433d6c4a35e613bca7f97868f9083e94f3ef54825b90a2fc1b67'
 SOURCE = '64b7b129465c2a86b1f4e50cc25d7d67d733295bf204aab656879e9239422197'
 SEEDS = {'horizon-a': 163, 'horizon-b': 167}
-LONG_QUEUE = 'cloud-horizon-e219'
 QUEUES = {
-    LONG_QUEUE: ('85a1b722a25a9ec4389f8f7898d056ad3103d2e3c2e30a9b3fac1f62ff099183',
-                 'ce12173a9eba42dc996b926afb2fb31beb91346661d5d92b016e00ef95729043',
-                 {'horizon-e': 307, 'horizon-f': 311}),
+    LONG_QUEUE: (LONG_LAUNCH, LONG_PLAN, {'horizon-e': 307, 'horizon-f': 311}),
     QUEUE: (LAUNCH, PLAN, SEEDS),
     'cloud-horizon-e181': ('a4f2f67edb09142df74c9bd7de9f0740e7c57f7922c8fbb16f5ce81f84d21b73',
                            '06683127f03e38809b0747035b20081a90534b61096338de10e4420240779f3e',

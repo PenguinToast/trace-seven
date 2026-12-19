@@ -101,6 +101,75 @@ class MakerTests(Package):
         with self.assertRaisesRegex(ValueError, 'native dual'):
             r.make(self.root, r.d.plan(self.root)[1])
 
+    def test_pinned_replays_require_original_assignment_arguments_and_outputs(self):
+        import eval_plan
+        import integrated_plan
+        for study in (integrated_plan, eval_plan):
+            root = self.root/study.TARGET.name
+            jobs, lanes = study.jobs()
+            self.assertTrue(r._pinned_pair(root, study.LAUNCH, dict(jobs=jobs), lanes, {}))
+            with self.assertRaisesRegex(ValueError, 'Changed replay'):
+                r._pinned_pair(root, '0'*64, dict(jobs=jobs), lanes, {})
+            changes = [dict(name='unrelated'), dict(args=jobs[1]['args']),
+                       dict(args=[jobs[0]['args'][0].replace('queue_integrated', 'queue_join'),
+                                  '--slot', '0']),
+                       dict(outputs=[] if jobs[0]['outputs'] else ['.neural/result'])]
+            if study is eval_plan:
+                changes += [dict(args=study.jobs('paired-first')[0][0]['args']),
+                            dict(outputs=['.neural/eval-b'])]
+            for fields in changes:
+                with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, 'Changed replay'):
+                    changed = [dict(jobs[0], **fields), jobs[1]]
+                    r._pinned_pair(root, study.LAUNCH, dict(jobs=changed), lanes, {})
+            with self.assertRaisesRegex(ValueError, 'Changed replay'):
+                r._pinned_pair(root, study.LAUNCH, dict(jobs=jobs), lanes[::-1], {})
+
+    def test_archived_pairs_require_full_manifest_and_original_launch(self):
+        import horizon_spec
+        from index_replicates import STUDIES, fingerprint
+        plan, lanes, files = r.segment_plan.read_plan(self.root)
+        pin = fingerprint([plan, lanes, files])
+        for name in ('cloud-catalogue-e200', 'cloud-clock-e217', 'cloud-horizon-e219'):
+            root = self.root/name
+            with self.subTest(name=name), patch.dict(STUDIES, {name: (pin, self.key)}), \
+                    patch.multiple(horizon_spec, LONG_LAUNCH=self.key, LONG_PLAN=pin):
+                self.assertTrue(r._pinned_pair(root, self.key, plan, lanes, files))
+                for args in [('0'*64, plan, lanes, files), (self.key, plan, lanes[::-1], files),
+                             (self.key, dict(plan, jobs=[]), lanes, files),
+                             (self.key, plan, lanes, dict(files, bun='0'*64))]:
+                    with self.assertRaisesRegex(ValueError, 'Changed archived'):
+                        r._pinned_pair(root, *args)
+        self.assertFalse(r._pinned_pair(self.root/'cloud-join-e491', self.key, plan, lanes, files))
+
+    def test_pinned_inputs_exclude_evidence_and_refuse_either_panel_output(self):
+        import eval_plan
+        import integrated_plan
+        for study, extra in ((integrated_plan, '.neural/study/integrated-e470/scratch.pt'),
+                             (eval_plan, '.neural/bounded-ab-source/bench/neural/controls.py')):
+            root = self.root/study.TARGET.name
+            jobs, lanes = study.jobs()
+            script = jobs[0]['args'][0]
+            for name in (script, extra):
+                path = root/'overlay'/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'{}')
+            r.d.queue.build(root, [dict(j, inputs=[script, extra]) for j in jobs], [], self.root/'overlay/bun')
+            (root/'lanes.json').write_text(json.dumps(lanes))
+            key = r.d.plan(root)[1]
+            with self.assertRaisesRegex(ValueError, 'Changed replay'):
+                r.make(root, key)
+            with patch.object(study, 'LAUNCH', key):
+                self.assertEqual(set(r._inputs(root, key)[1]), {'bun', script})
+                # The packager already refuses panel results. Test the
+                # independent overlap guard even if packaging changes.
+                for job in jobs:
+                    for output in job['outputs']:
+                        def overlap(folder, plan, files):
+                            files[output+'/report.json'] = '0'*64
+                        with patch.object(r.segment_plan, 'members', side_effect=overlap), \
+                                self.assertRaisesRegex(ValueError, 'overlaps'):
+                            r.make(root, key)
+
     def test_retiring_benchmarks_keeps_output_and_dispatch_evidence(self):
         source = '.neural/actor-a-source/'
         script = source+'bench/neural/submission_bench.py'
@@ -109,7 +178,8 @@ class MakerTests(Package):
         timeline = '.neural/long-f/scratch-245760.dispatch.jsonl'
         ordered = source+'bench/neural/ordered_trial.py'
         replay = '.neural/bounded-ab-source/bench/neural/actor_cuda.py'
-        names = [script, timing, ordered, workload, timeline, replay]
+        join = '.neural/bounded-ab-source/bench/neural/queue_join.py'
+        names = [script, timing, ordered, workload, timeline, replay, join]
         target = self.root/'bench'
         for name in names:
             path = target/'overlay'/name
@@ -135,6 +205,9 @@ class MakerTests(Package):
         self.assertIn(timing, allowed())
         jobs[0]['args'] = [ordered, '--order', 'control-first']
         self.assertIn(ordered, allowed())
+        jobs[0]['args'] = [join, '--slot', '0']
+        with self.assertRaisesRegex(ValueError, 'native dual'):
+            allowed()
         jobs[0]['args'] = [replay, '--slot', '1']
         self.assertIn(replay, allowed())
         self.assertNotIn(timeline, allowed())

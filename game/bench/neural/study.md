@@ -19371,3 +19371,40 @@ The finer permutation in this diagnostic left 288 tied slots across
 physical copies. Equal input rows on an identical move tape cannot
 guarantee that a seeded draw from a reordered menu picks the same copy.
 No dispatch order, scripted rival or ongoing job changed.
+
+### E527 · Free space before staging without discarding study results
+
+At 18 committed updates per device in E494 the worker had 10.6 GB
+available. A later job needs 12 GB free to stage. Reclaim only verified
+copies from closed jobs. Keep the four prior staging bases for each of
+E494 and E498. Keep all terminal studies, results, logs and local input
+packages. Work on the same authenticated worker, under the existing
+project lease and traffic budget.
+
+For E470 and E488 require the exact dual launch and both ordered job
+definitions including outputs. For E200, E217 and E219 require the
+independent reader's launch and hash of the complete manifest, lane
+order and inputs. E219's published identifiers live in `horizon_spec.py`
+so the operator can verify them without importing a training runtime.
+E491 stays ineligible. The existing input allowlist and protection
+against result and control cache overlap still apply to every job.
+
+Use `retire_inputs.retire` in preview mode after checking the deployment,
+completed terminal receipts and local archive hashes against R2 records
+and current object metadata. Verify the drained journal under its locks
+where present. The five older jobs predate the journal. Require their
+unique completed deployment on the same two devices, exact attempt,
+successful exits and both independent archives. Recheck the preview
+token and each worker file before removal. Preview again afterward and
+require zero remaining eligible bytes.
+
+| Closed studies | Duplicate files removed | Bytes reclaimed |
+| --- | ---: | ---: |
+| E423, E428, E442, E449, E455, E464, E465, E470, E475, E484, E488 | 5,104 | 3,478,422,309 |
+| E199b, E200, E209, E217, E219 | 6,041 | 3,772,317,782 |
+
+All 16 readbacks passed. The worker had 15.90 GB available afterward.
+The E498 waiter also requests the existing sparse retirement at
+handoff. It must first verify both E494 terminal archives locally and
+in R2. Preserve the starting weights and updates 16, 20 and 40 per
+lane. No projected space from this future action is counted above.

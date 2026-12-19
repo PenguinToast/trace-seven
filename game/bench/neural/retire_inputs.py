@@ -16,6 +16,32 @@ import dual_queue as d
 import segment_plan
 
 
+def _pinned_pair(root, launch, plan, lanes, files):
+    # E470 logs the comparison. E488 also exports panels and cache evidence
+    # to its two declared outputs. Accept only the original complete pairs.
+    if root.name == 'cloud-integrated-e470':
+        import integrated_plan as study
+    elif root.name == 'cloud-eval-e488':
+        import eval_plan as study
+    else:
+        # Earlier plans have no jobs() builder. Bind the entire manifest
+        # to the independent reader, including cache and output paths.
+        from horizon_spec import LONG_LAUNCH, LONG_PLAN, LONG_QUEUE
+        from index_replicates import STUDIES, fingerprint
+        if root.name in ('cloud-catalogue-e200', 'cloud-clock-e217'):
+            manifest, expected = STUDIES[root.name]
+        elif root.name == LONG_QUEUE:
+            manifest, expected = LONG_PLAN, LONG_LAUNCH
+        else:
+            return False
+        if launch != expected or fingerprint([plan, lanes, files]) != manifest:
+            raise ValueError('Changed archived launch or manifest')
+        return True
+    if launch != study.LAUNCH or (plan['jobs'], lanes) != study.jobs():
+        raise ValueError('Changed replay launch, jobs or lanes')
+    return True
+
+
 def _inputs(root, launch):
     paths = [root / p for p in ('jobs.json', 'lanes.json', 'files.json', 'inputs.tar.gz')]
     if any(not p.is_file() or p.resolve(strict=True) != p.absolute() for p in paths):
@@ -33,6 +59,7 @@ def _inputs(root, launch):
            for s, t in zip(stamps, (p.stat() for p in paths))):
         raise ValueError('Local package changed during verification')
     outputs, sources = set(), set()
+    pinned = _pinned_pair(root, launch, plan, lanes, files)
     for job in plan['jobs']:
         args = job['args']
         # The submission benchmarks take a workload before the result path.
@@ -56,7 +83,7 @@ def _inputs(root, launch):
                   and args[0] in ('.neural/bounded-ab-source/bench/neural/actor_cuda.py',
                                   '.neural/bounded-ab-source/bench/neural/queue_projection.py')
                   and args[2] in ('0', '1'))
-        if args[0] not in files or not (ordinary or submission or timing or replay):
+        if args[0] not in files or not (ordinary or submission or timing or replay or pinned):
             raise ValueError('Expected native dual jobs or recognized benchmarks')
         sources.add(args[0].split('/bench/')[0])
         outputs.update(job['outputs'])
