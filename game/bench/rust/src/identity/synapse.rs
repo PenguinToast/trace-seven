@@ -398,6 +398,57 @@ mod tests {
     }
 
     #[test]
+    fn valentina_removal_keeps_the_success_window_through_both_sides_installs() {
+        let mut g = test_game(
+            Side::Runner,
+            &["transfer_of_wealth", "valentina_ferreira_carvalho"],
+            4,
+            5,
+        );
+        g.identities = [
+            id(SYNAPSE).unwrap(),
+            id("sebastiao_souza_pessoa_activist_organizer").unwrap(),
+        ];
+        g.points[1] = 3;
+        g.credits[0] = 2;
+        g.deal.corp.hand = vec![id("daily_quest").unwrap(), id("hedge_fund").unwrap()];
+        let shelter = id("lago_paranoa_shelter").unwrap();
+        crate::rig::place(&mut g, shelter, 0, None).unwrap();
+        let phase = |g: &Game| crate::tensor::run_phase(g, g.run.as_ref().unwrap());
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        for _ in 0..7 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!((phase(&g), g.tags), ("success", 1));
+        pick(&mut g, |a| a.first_option == Some(false));
+        // Valentina has paid once. Transfer of Wealth still owes 4 credits.
+        assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 0));
+        assert_eq!((phase(&g), g.credits), ("success", [0, 6]));
+        for install in [false, true] {
+            let mut branch = g.clone();
+            if install {
+                pick(&mut branch, |a| a.hand == Some(0));
+                assert_eq!(phase(&branch), "success");
+                pick(&mut branch, |a| a.server == Some("new"));
+                assert!(branch.servers.get(("remote1", false, 0)).unwrap().seen);
+                assert_eq!(crate::rig::focus_id(&branch), Some(shelter));
+                assert_eq!((phase(&branch), branch.credits[1]), ("success", 6));
+                pick(&mut branch, |a| a.answer == Some(false));
+            } else {
+                pick(&mut branch, |a| a.mode == Some("decline"));
+            }
+            assert_eq!((branch.phase, branch.side), (Phase::Access, Side::Runner));
+            assert_eq!((phase(&branch), branch.credits[1]), ("breach", 10));
+            assert!(crate::rig::install_phase(&branch).is_none());
+            assert!(!reactions::resolving(&branch, "removeTag"));
+            pick(&mut branch, |a| a.access == Some("leave"));
+            assert!(branch.run.is_none());
+            assert_eq!(branch.discard[1], [id("transfer_of_wealth").unwrap()]);
+        }
+    }
+
+    #[test]
     fn runner_removal_can_replace_an_encountered_ice_without_encountering_its_replacement() {
         let mut g = test_game(Side::Corp, &["tithe", "palisade"], 3, 10);
         pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));

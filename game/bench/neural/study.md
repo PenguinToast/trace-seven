@@ -14620,3 +14620,20 @@ operations (E309, E310, E289, E300, E383, E388, E331 and E341) freed
 check and were left alone. A separate filesystem read showed 17.75 GB
 available after cleanup. Preserve the recent delta bases and every
 training output. See [reclaim deployed inputs](CLOUD.md#reclaim-deployed-benchmark-inputs).
+
+### E410 · Resume a tag removal inside a successful-run installation
+
+E392 A's remaining replay came from the older arm at update 21, deal
+135. During Transfer of Wealth on HQ, the Runner gained a tag and
+Sebastião installed Valentina. Her tag removal offered Synapse a
+Corp install. Rust previously rejected this at step 638. For the
+removal response use the suspended install's phase only when it
+matches the saved timing. Resume both installation frames before
+payout and breach. Check declining the response and installing
+through Shelter, including the single payout and the run ending.
+
+TS matched the accepted 1,070-step game, a 1,415-step continuation
+of all 241 original decisions and four other choices through terminal
+states. Together the six branches cover 6,953 steps and 2,609
+decisions. Check the listener windows, menus and compact observations
+as well as the final outcome. Keep the original accepted games intact.

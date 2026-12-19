@@ -46,6 +46,9 @@ pub(crate) fn run_phase(g: &Game) -> Option<&'static str> {
     let removal = g.rig.untag.as_ref()?;
     match removal.resume {
         Resume::Window(_) | Resume::Hardware(_) | Resume::Bahia => Some(removal.phase()),
+        // Valentina removes a tag inside her own install. A nested Corp
+        // install must retain that Runner frame until both sides finish.
+        Resume::Valentina(phase) => super::install_phase(g).filter(|&p| p == phase),
         _ => None,
     }
 }
