@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { choose } from '../../ai.ts'
-import { nextSkill } from '../../ai/adaptive.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
-import { adaptiveLevel } from '../../protocol.ts'
-import { practiceOpponentList, skirmishBot } from '../../server/solo.ts'
+import { legacyAdaptiveLevel } from '../../protocol.ts'
+import { limits } from '../../server/limits.ts'
+import { practiceOpponentList, skirmishBot, soloRematch } from '../../server/solo.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { seatView, snapshot } from '../../server/model.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
 import { testDB } from './testServer.ts'
@@ -22,54 +20,52 @@ test('Only the fixed Hard practice opponent gets the other registered list', () 
   }
   assert.equal(practiceOpponentList(match, 'runner'), match.seats.corp.deck.cards)
   assert.equal(practiceOpponentList(match, 'corp'), undefined)
-  assert.equal(skirmishBot({ ...match, level: adaptiveLevel }, 'runner'), true)
+  assert.equal(skirmishBot({ ...match, level: legacyAdaptiveLevel }, 'runner'), true)
   for (const other of [{ chapter: 1 }, { lesson: 'firstRun' as const }, { puzzle: 'p' }, { room: 'r' }])
     assert.equal(skirmishBot({ ...match, ...other }, 'runner'), false)
-  for (const other of [{ level: 0 }, { level: 1 }, { level: adaptiveLevel }, { chapter: 1 }, { puzzle: 'p' }, { room: 'r' }])
+  for (const other of [{ level: 0 }, { level: 1 }, { level: legacyAdaptiveLevel }, { chapter: 1 }, { puzzle: 'p' }, { room: 'r' }])
     assert.equal(practiceOpponentList({ ...match, ...other }, 'runner'), undefined)
 })
 
-test('Adaptive saves separate seat memories and learns only from an eligible finish on the same side', async t => {
+test('legacy games resume on Medium and a rewind unwraps the old bot checkpoint', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
-  const store = matchStore(db)
-  function start(human: Side, level = Number(adaptiveLevel)) {
-    const seat = (s: Side) => ({ owner: s === human ? 'user' : 'AI', ready: true, name: s, deck: decks['starter-' + s] })
-    return store.create({ corp: seat('corp'), runner: seat('runner') }, 'Practice', { level, seed: 'adaptive-seat' })
-  }
-  const m = await start('runner')
-  const playerMemory = {}
-  let checkpoint
-  while (!m.winner && m.head < 1000) {
-    const { frame } = await store.head(m)
-    const side = frame.corp.decision
-    const v = { ...seatView(frame, side), decklist: m.seats[side].deck!.cards }
-    const key = side === 'corp'
-      ? choose(v, m.adaptive!.tier, m.memory)
-      : choose(v, 'hard', playerMemory)
-    await store.move(m, side, key)
-    if (!checkpoint && m.adaptive!.observer.runs && Object.keys(m.adaptive!.observer.runs).length)
-      checkpoint = await store.get('matches', m.id)
-  }
-  assert.ok(checkpoint && m.adaptive && m.winner && m.adaptiveFinished)
-  assert.ok(m.memory.corpStyle)
-  assert.equal(m.adaptive.observer.corpStyle, undefined)
-  const wire = snapshot(m, 'runner', await store.head(m))
-  assert.equal(wire.botTier, m.adaptive.tier)
-  assert.ok(!('memory' in wire.brief) && !('adaptive' in wire.brief))
-  assert.equal((await start('runner', 1)).adaptive, undefined)
-  assert.equal((await start('corp')).initialSkill, undefined)
-  const rematch = await start('runner')
-  assert.deepEqual(rematch.initialSkill, nextSkill(m.adaptive, m.winner === 'runner', 'runner'))
-  await store.move(rematch, 'runner', 'concede')
-  assert.ok(!rematch.adaptiveFinished)
+  const first = matchStore(db)
+  const m = await first.create({
+    corp: { owner: 'user', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'AI', name: 'Adaptive', ready: true, deck: decks['starter-runner'] },
+  }, 'Skirmish · Adaptive', { level: 1 })
+  m.memory = { seen: { palisade: 1 } }
+  await first.move(m, 'corp', 'hold')
+  const adaptive = { tier: 2, observer: { seen: { palisade: 2 } } }
+  const legacy = { ...m, level: legacyAdaptiveLevel, adaptive }
+  await first.save(legacy)
+  await db.query('UPDATE decisions SET memory=$2 WHERE id=$1 AND rev=1',
+    [m.id, JSON.stringify({ bot: m.memory, adaptive })])
 
-  const restarted = matchStore(db)
-  const saved = await restarted.get('matches', m.id)
-  await restarted.requestRewind(saved, 'runner', checkpoint.head)
-  assert.deepEqual(saved.memory, checkpoint.memory)
-  assert.deepEqual(saved.adaptive, checkpoint.adaptive)
-  assert.equal((await start('runner')).initialSkill, undefined)
+  const store = matchStore(db)
+  const live = await store.get('matches', m.id)
+  assert.equal(live.level, 1)
+  assert.equal(live.seats.runner.name, 'Operator')
+  assert.equal(practiceOpponentList(live, 'runner'), undefined)
+  assert.equal((await store.archive.openGames('user', true))[0].level, 1)
+  await store.move(live, 'corp', 'concede')
+  // Completed legacy games retain their original identity until reopened.
+  await store.save({ ...legacy, ...live, level: legacy.level, title: legacy.title, seats: legacy.seats })
+  const finished = await store.get('matches', m.id)
+  const rematch = await soloRematch(store, limits(db), finished, 'corp', finished.seats.corp, {})
+  assert.equal(rematch.match.level, 1)
+  assert.equal(rematch.match.seats.runner.name, 'Operator')
+  assert.equal(finished.level, legacyAdaptiveLevel)
+  assert.equal(finished.winner, 'runner')
+  assert.equal(finished.seats.runner.name, 'Adaptive')
+  await store.requestRewind(finished, 'corp', 1)
+  assert.equal(finished.level, 1)
+  assert.equal(finished.winner, undefined)
+  assert.deepEqual(finished.memory, m.memory)
+  assert.ok(!('adaptive' in finished))
+  await store.move(finished, 'corp', 'funding')
+  assert.deepEqual((await store.get('matches', m.id)).memory, m.memory)
 })
 
 test('unchanged AI checkpoints use one direct reference on the current branch, including after a restart', async t => {

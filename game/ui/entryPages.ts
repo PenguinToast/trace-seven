@@ -31,7 +31,7 @@ export const guideCopy = {
   },
   skirmish: {
     title: 'Play Netrunner against AI',
-    description: 'Pick a deck and a side. Choose a difficulty or let the AI adapt as you play.',
+    description: 'Choose your deck, side and difficulty to play against the AI.',
     action: 'Set up a skirmish', href: pagePath({ page: 'practice' }),
   },
   multiplayer: {

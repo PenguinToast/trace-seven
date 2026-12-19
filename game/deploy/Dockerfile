@@ -96,7 +96,7 @@ COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/ui/i18n/messages.ts game/ui/i18n/lobby.ts ./ui/i18n/
 # New shared modules belong in the runtime automatically. Leave out the
 # browser catalog and standalone simulation and analysis tools.
-COPY --link --exclude=browserPrintings.ts --exclude=adaptiveEval.ts --exclude=fuzz.ts --exclude=league.ts \
+COPY --link --exclude=browserPrintings.ts --exclude=fuzz.ts --exclude=league.ts \
     --exclude=metrics.ts --exclude=policyEval.ts --exclude=selfplay.ts game/package.json game/*.ts ./
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
     /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json \

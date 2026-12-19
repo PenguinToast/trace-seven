@@ -314,7 +314,7 @@ The newest Heist raid marks the current attempt. When an open raid expires, the 
 
 Cleanup runs at startup and daily. It rechecks each match under a row lock and removes steps and decisions on **all branches**, private decks, the deal seed, chat, community puzzle snapshots and any room still attached to that match. A reused room is left alone. An expired unfinished match keeps a summary for each seat with the original open deadline, identities, last score, turn and no winner. The summary also preserves earned puzzle credit and marks an expired Heist attempt as abandoned. Guest expiry removes the summary. A later pass can retry a locked record. Physical deletion may lag the deadline. Backups and downloaded files have their own lifetimes. No database migration or operator-managed cron job is required.
 
-For a registered player, a finished match keeps its seats, identities, start date, mode, winner, reason, turn, score, cosmetics and progression metadata, including lesson and puzzle completion and Adaptive difficulty. Expired results with saved totals open a summary in Match history. Each seat receives only its own scorecard. Discarded recordings cannot supply missing totals. Agenda flags, credit timelines and the board expire with the recording.
+For a registered player, a finished match keeps its seats, identities, start date, mode, winner, reason, turn, score, cosmetics and progression metadata, including lesson and puzzle completion. Expired results with saved totals open a summary in Match history. Each seat receives only its own scorecard. Discarded recordings cannot supply missing totals. Agenda flags, credit timelines and the board expire with the recording.
 
 ## Match limits and history
 

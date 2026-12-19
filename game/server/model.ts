@@ -4,11 +4,11 @@ import { compactAction, restoreAction } from '../engine/recordedMessages.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
-import type { Adaptation, Skill } from '../ai/adaptive.ts'
+import { skirmishTitle } from '../matchSearch.ts'
 import type { Action, Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { canPrepare } from '../engine/timing.ts'
 import type { CardAnimations } from '../cardAnimations.ts'
-import { seatAnimations, tableAnimations, defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
+import { seatAnimations, tableAnimations, defaultCardBack, isCardBack, difficulty, isSkirmish, legacyAdaptiveLevel, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
 import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
@@ -101,9 +101,6 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   version: string
   cardPoolVersion?: number
   memory: Memory
-  adaptive?: Adaptation
-  initialSkill?: Skill
-  adaptiveFinished?: number
   allowSpectatorChat?: boolean
   messages?: ChatMessage[]
   pendingTiming?: import('../engine/api.ts').PendingTiming
@@ -138,8 +135,24 @@ export function storedMatch(m: Match) {
   }
 }
 
+// Preserve completed results. When an old game resumes, Medium keeps the
+// same decklist visibility the bot had before Adaptive was retired.
+export function resumeSoloDifficulty(m: Match) {
+  if (m.level !== legacyAdaptiveLevel || m.winner || openExpired(m) || !isSolo(m)) return
+  const side = m.seats.corp.owner === 'AI' ? 'corp' : 'runner'
+  m.level = 1
+  // A rematch can share seat objects with the original result.
+  m.seats = { ...m.seats, [side]: { ...m.seats[side], name: difficulty[m.level] } }
+  if (isSkirmish(m)) m.title = skirmishTitle(m.level)
+  const legacy = m as Match & { adaptive?: unknown; initialSkill?: unknown; adaptiveFinished?: number }
+  delete legacy.adaptive
+  delete legacy.initialSkill
+  delete legacy.adaptiveFinished
+}
+
 export function parseStoredMatch(data: string): Match {
   const match: Match = JSON.parse(data)
+  resumeSoloDifficulty(match)
   const { nextAction, rewind } = match
   if (nextAction) nextAction.action = restoreAction(nextAction.action)
   if (rewind) {
@@ -602,7 +615,6 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     rewards: m.rewards?.[s],
     pendingAchievements: pending?.length ? pending.map(goal => goal.id) : undefined,
     ...matchCosmetics(m),
-    botTier: m.adaptive?.tier,
     ...matchViewing(m),
     spectatorNames: m.spectators ? viewers : undefined,
     canCloseViewing: m.spectators ? !m.listed || !!m.publicSeats : undefined,

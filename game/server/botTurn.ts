@@ -26,10 +26,9 @@ function plan({ match, head, side }: BotTurn, metrics?: BotContext['metrics']) {
     if (scripted) return { key: scripted.key, plan: scripted.plan, memory }
     const started = performance.now()
     try {
-      const tier = match.adaptive?.tier ?? match.level!
       const practice = skirmishBot(match, side)
       const roll = practice ? policyRoll(match.seed, view, head.decisionNumber) : undefined
-      const key = choose(view, tier, memory, practiceOpponentList(match, side), practice, roll)
+      const key = choose(view, match.level!, memory, practiceOpponentList(match, side), practice, roll)
       return { key, memory }
     } finally {
       metrics?.thought(match, side, performance.now() - started)

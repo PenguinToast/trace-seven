@@ -72,8 +72,6 @@ function historyOnly(m: Match): Match {
     scorecards: savedScorecards(m),
     seats: { corp: player(m.seats.corp), runner: player(m.seats.runner) },
     head: -1, seed: '', memory: {}, shares: [], votes: [],
-    adaptiveFinished: m.adaptiveFinished,
-    adaptive: m.adaptiveFinished && m.adaptive ? { ...m.adaptive, observer: {} } : undefined,
   }
 }
 

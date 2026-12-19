@@ -4,7 +4,7 @@ import { campaignId, currentGames, guestExpired, matchPageSize, openExpired, rep
 import { normalize } from '../searchText.ts'
 import { lobbyGames } from './lobbyGames.ts'
 import { guestActive, visibleMatch } from './matchSummary.ts'
-import { brief, isSolo, savedScorecards, seat, type Match } from './model.ts'
+import { brief, isSolo, resumeSoloDifficulty, savedScorecards, seat, type Match } from './model.ts'
 
 type Stamp = { id: string; xmin: string }
 export type CardGame = { game: Brief; solo: boolean; opponentKey: string; totals?: Brief['totals'] }
@@ -71,6 +71,7 @@ export function matchArchive(db: Client) {
       )
       for (const { id, xmin, data } of batch.rows) {
         const m: Match = JSON.parse(data)
+        resumeSoloDifficulty(m)
         const side = seat(m, owner)
         if (!side) continue
         const game = brief(m, side)

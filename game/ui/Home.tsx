@@ -17,7 +17,7 @@ import { course } from '../story/course.ts'
 import type { SessionFrame } from './Frame.tsx'
 import { DiscordLink } from './DiscordLink.tsx'
 import { HomeBackdrop } from './HomeBackdrop.tsx'
-import { Connecting } from './entryPages.ts'
+import { Connecting, guideCopy } from './entryPages.ts'
 import { HomeScreenTip } from './HomeScreenTip.tsx'
 import { skillName } from './deckPicker.tsx'
 import { heistNext } from './heist.tsx'
@@ -83,7 +83,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
     case 'practice': {
       const setup = { label: 'Set up game', run: () => nav.go('practice') }
       if (!skirmish) return {
-        title: 'Skirmish', description: t('Choose your deck and play either side against the AI. Set the difficulty or let it adapt to you.'),
+        title: 'Skirmish', description: t(guideCopy.skirmish.description),
         action: setup,
       }
       const seat = t(sideName(skirmish.side)) + ' · ' + t(skillName(skirmish.level ?? 1)) + ' ' + t('AI')

@@ -5957,7 +5957,7 @@ Type checking, the voice check, the build and all 947 isolated Bun AI, engine an
 
 ## Adaptive opponents and advanced sparring balance
 
-Started an Adaptive Skirmish and reloaded the live table in Chromium at 1440 × 900, 390 × 844, 320 × 568 and 568 × 320 with a disposable PostgreSQL schema. The current level stayed visible. [Decision tests](tests/ai/adaptive.test.ts) and [server tests](tests/server/adaptive.test.ts) cover adjustment, side-specific learning and rewind.
+Started an Adaptive Skirmish and reloaded the live table in Chromium at 1440 × 900, 390 × 844, 320 × 568 and 568 × 320 with a disposable PostgreSQL schema. The current level stayed visible. [Decision tests](https://github.com/PenguinToast/trace-seven/blob/11c045eef836ec4e8db4e7fd97fc89ebd10143de/game/tests/ai/adaptive.test.ts) and [server tests](https://github.com/PenguinToast/trace-seven/blob/11c045eef836ec4e8db4e7fd97fc89ebd10143de/game/tests/server/adaptive.test.ts) cover adjustment, side-specific learning and rewind.
 
 Type checking, the campaign voice check, the build, all 1,138 application tests and 946 isolated Bun AI, engine and ruling tests passed. The build reports 859 covered rulings and five documented exceptions. See [opponent evaluations](ADAPTIVE.md) and [deck comparisons](SPARRING.md) for the self-play results.
 

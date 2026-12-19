@@ -50,7 +50,7 @@ Easy and higher Corp pilots reserve room for the mandatory draw when considering
 
 At Medium depth and above, the Corp checks its own income and advancement payoffs before opening more remotes. It can prepare a payout, use a click refund or plan a protected score with Mitosis or Kakurenbo. Medium sees the rig and its own deck. Only fixed Hard can check for an unplayed breaker in the opposing list. Medium Runner budgets for known trash and steal costs, checks for a winning Archives run and remembers a missed card after limited access. Easy Runner keeps its previous policy.
 
-[Adaptive](ADAPTIVE.md) uses the tactics for its current depth. Intro and Intro+ keep their original priorities. The server checks the match type separately from the difficulty so the new Skirmish rules stay out of campaign games, lessons, puzzles, heists, human hints and the skill observer.
+The server checks match type separately from difficulty. Skirmish rules stay out of campaign games, lessons, puzzles, Heists and human hints.
 
 ### Avoiding repeated failures
 
@@ -90,7 +90,7 @@ Skirmish and offline practice share [one private sample](policyRoll.ts) for each
 
 An extra priority pass, a stop or hold, a funding prompt and a reissued menu all preserve the draw. Captions and event counts have no influence on it. An actual response can change the board, legal plays or information available to the pilot, which can change its evaluation. Rewinding or restoring the same position preserves the turn counts. Older positions without a psi count start at zero for the rest of that turn. Switching to this sampler can change future choices. Recorded moves and the engine’s random draws for cards, accesses and damage stay untouched.
 
-Hints, the skill observer and games outside Skirmish get no random sample. For [paired practice games](bench/worlds2026/psi-losses.md), use the same `AI_SALT` across pilots or leave it unset. Change it between experiments to vary decisions on the same deal.
+Hints and games outside Skirmish get no random sample. For [paired practice games](bench/worlds2026/psi-losses.md), use the same `AI_SALT` across pilots or leave it unset. Change it between experiments to vary decisions on the same deal.
 
 ## Hard play under pressure
 
@@ -299,7 +299,7 @@ The Runner prioritizes a breaker for an exposed stop. When preparing for unknown
 
 At every difficulty the Runner trashes Trickster Taka when asked to take an upkeep tag. This choice comes after the last chance to clear the tag with a basic action. The Corp can play damage operations or even trash the companion before the Runner spends those credits. Clearing the tag next turn also costs a click and two credits. The choice follows the card’s `optional` upkeep hint with a tag cost and leaves the normal spending of hosted credits during runs unchanged.
 
-With no registered list, Hard scouting remembers the most copies seen together, so repeated accesses to one card do not inflate the count. Minimum observed imports bound remaining influence from above. The estimate also applies faction and copy limits and requires a relevant reveal or faction evidence before taking precautions. Adaptive uses this fallback at Hard strength. Missions and Heists skip ordinary scouting.
+With no registered list, Hard scouting remembers the most copies seen together, so repeated accesses to one card do not inflate the count. Minimum observed imports bound remaining influence from above. The estimate also applies faction and copy limits and requires a relevant reveal or faction evidence before taking precautions. Missions and Heists skip ordinary scouting.
 
 During a multi-card breach the Runner reserves public steal fees before spending credits on optional trashing. Deep Dive and visible Archives steals use the value of the agenda when stolen, including Project Vacheron’s immediate points from Archives. The Runner can take a winning agenda before spending a limited payment on another card.
 
@@ -593,7 +593,7 @@ RECOVERY=enriched ./with-bun bun league.ts evaluate tempo-mill 80 \
 
 ### Comparing lower difficulties
 
-These [matched trials](CHECKS.md#scoring-opportunity-costs-and-skirmish-difficulty--december-7-2026) keep the opposite seat at the previous fixed Hard. Adaptive starts each deal at Medium and observes the opposing pilot's actions. Each version uses the same skill estimator. Only the fixed Hard seat receives a registered opponent list.
+These [matched trials](CHECKS.md#scoring-opportunity-costs-and-skirmish-difficulty--december-7-2026) keep the opposite seat at the previous fixed Hard. Only the fixed Hard seat receives a registered opponent list.
 
 ```sh
 previous=$(mktemp -d)
@@ -601,11 +601,10 @@ git -C .. archive ca2040b3 game ':!game/public' | tar -x -C "$previous"
 export BASELINE="$previous/game/ai.ts" CORP_REVIEW=1
 EXTRA_SCORING=1 ./with-bun bun league.ts evaluate levels 2 \
   baseline-easy,baseline easy,baseline baseline-medium,baseline medium,baseline \
-  baseline-adaptive,baseline adaptive,baseline baseline,baseline > "$previous/levels.jsonl"
+  baseline,baseline > "$previous/levels.jsonl"
 EXTRA_SCORING=1 PERTURB=both ./with-bun bun league.ts evaluate levels-mix 2 \
   baseline-easy,baseline easy,baseline baseline-medium,baseline medium,baseline > "$previous/levels-mix.jsonl"
-./with-bun bun league.ts evaluate access-check 2 baseline,baseline-medium baseline,medium \
-  baseline,baseline-adaptive baseline,adaptive > "$previous/access-check.jsonl"
+./with-bun bun league.ts evaluate access-check 2 baseline,baseline-medium baseline,medium > "$previous/access-check.jsonl"
 PERTURB=both ./with-bun bun league.ts evaluate access-mix 2 \
   baseline,baseline-medium baseline,medium > "$previous/access-mix.jsonl"
 ```
@@ -700,8 +699,6 @@ The Corp reserves its scoring remote when Spin Doctor can go elsewhere and an ag
 
 ## What changes with the deck
 
-[Adaptive](ADAPTIVE.md) adds half steps between the three fixed levels and two easier approaches to Corp play. A separate observer reviews the human seat’s decisions. The opponent receives a tier and plays from its own seat as usual.
-
 The Corp looks for a way to score this turn, a remote it can defend next turn, or a damage win. It checks the costs of the plan, including clicks, once-per-turn discounts and credits reserved to rez ice. Asset-heavy lists can place a short agenda among fresh, unadvanced assets in several remotes. The Corp varies the agenda’s position using its private hand order. It avoids making that bluff for a game-winning steal or after getting caught. It can also change its plan when the Runner checks several remotes, or when a better acceleration or damage line is available.
 
 The Runner estimates break costs and tries preparatory plays before attacking. It can use manual breaker abilities, pursue repeated accesses, exploit sabotage, and budget for stealth credits, tags and damage. It remembers the individual root cards it accessed. A limited or redirected breach does not give it knowledge of the whole server.
@@ -710,7 +707,7 @@ The Runner estimates break costs and tries preparatory plays before attacking. I
 
 ## When the Corp rezzes
 
-Keeping a card facedown protects its identity and leaves the rez credits available for ice. If the Runner trashes it before it pays out, the Corp has spent nothing on the rez. All difficulties, including Adaptive, use this principle.
+Keeping a card facedown protects its identity and leaves the rez credits available for ice. If the Runner trashes it before it pays out, the Corp has spent nothing on the rez. All difficulties use this principle.
 
 - [Turn effects](ai/corp/turnAssets.ts) use the registry's turn triggers. Nico Campaign can wait through the Runner's entire turn. The Corp's **Before turn begins** window (5.6.1b) is still in time to take the first 3 credits. The legal menu checks whether the Corp can pay the 2 credits now. The ice budget accounts for the imminent payout. Loading credits onto a card alone does not fund a defense.
 - [Other assets](ai/corp/rezAssets.ts) wait for a usable click, an impending breach, or a selected play they can improve. Access ambushes can work facedown. A click-based scoring tool can wait until after payouts and the mandatory draw.
@@ -932,7 +929,7 @@ Architect's [scoring search](ai/corp/scoring.ts) considers spending a click on N
 
 For IP Enforcement, Architect checks the credits and tags it would spend to recover a particular stolen agenda. It counts the bonus advancement if a tag remains, adjusts Freedom of Information's requirement and checks whether it can score that turn. B-1001 waits until the Runner has passed the ice and conserves tags on runs against HQ or Archives when those servers hold no agendas. This can miss a valuable run effect or a breach redirected to another server. Event Horizon can also stop a breach after the ice has taxed the Runner. [Decision tests](tests/ai/worldsCorp.test.ts) follow these lines through actual runs and scores. Apprentice can finish a score with a single advancement operation or a rezzed upgrade. Multi-operation scoring plans remain a strength of Architect. All levels account for visible lethal damage on Bangun agendas. Operator also takes more care to preserve its grip against Jinteki.
 
-During development we replayed 70 shuffles per pairing against the same Architect Runner from `5966ae1` and the original decklists. Each row covers 210 games against the three Runners in its set. These trials informed the changes. They are separate from the [final evaluations](ADAPTIVE.md).
+During development we replayed 70 shuffles per pairing against the same Architect Runner from `5966ae1` and the original decklists. Each row covers 210 games against the three Runners in its set. These trials informed the changes.
 
 | Corp | Earlier wins | Revised wins | What changed in play |
 | --- | ---: | ---: | --- |

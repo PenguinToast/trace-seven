@@ -6,7 +6,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
 import { decks } from '../../catalog.ts'
-import { adaptiveLevel } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { createTelemetry } from '../../server/telemetry.ts'
@@ -84,7 +83,7 @@ test('public HTTP and guest commands export reproduction keys only on failures a
     CREATE CONSTRAINT TRIGGER delay_commit AFTER INSERT ON matches
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION delay_commit()`)
   const match = await player.send('solo', {
-    side: 'corp', level: adaptiveLevel, deck: decks['starter-corp'], enemy: decks['starter-runner'],
+    side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'],
   })
   await game.db.query('DROP TRIGGER delay_commit ON matches')
   const owner = (await game.db.query('SELECT c FROM matches WHERE id=$1', [match])).rows[0].c
@@ -275,7 +274,7 @@ test('only committed decisions and the first result count across a rollback and 
   const start = () => store.create({
     corp: { name: 'AI', owner: 'AI', ready: true, deck: { ...decks['starter-corp'], cards: { offworld_office: 15 } } },
     runner: { name: 'Player', owner: 'player', ready: true, deck: decks['starter-runner'] },
-  }, 'Practice', { seed: 'trace7', level: adaptiveLevel })
+  }, 'Practice', { seed: 'trace7', level: 1 })
   await assert.rejects(store.write(async () => {
     const m = await start()
     await store.move(m, 'runner', 'concede')
@@ -348,7 +347,7 @@ test('only committed decisions and the first result count across a rollback and 
   assert.deepEqual(recorded('matches_started'), [{ mode, count: 1 }])
   assert.deepEqual(recorded('rewinds'), [{ mode, count: 1 }])
   assert.deepEqual(recorded('matches_finished'), [{
-    mode, difficulty: 'adaptive', ai_side: 'corp', winner: 'runner', finish: 'played', count: 1,
+    mode, difficulty: 'medium', ai_side: 'corp', winner: 'runner', finish: 'played', count: 1,
   }])
   assert.deepEqual(recorded('match_endings'), [{ mode, reason: 'points', count: 1 }])
   assert.deepEqual(recorded('matchups'), [{

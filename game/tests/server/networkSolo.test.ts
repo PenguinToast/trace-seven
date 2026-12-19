@@ -5,7 +5,7 @@ import { localServer, peerSeat, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
-import { adaptiveLevel, campaignId, movePrefix, playbackVersion, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
+import { legacyAdaptiveLevel, campaignId, movePrefix, playbackVersion, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
 import { restorePlayback } from '../../engine/playback.ts'
 import { matchStats } from '../../ui/table/matchStats.ts'
 
@@ -572,9 +572,11 @@ test(
     const selected = JSON.parse(String(data[0].data)).seats.runner.deck
     assert.deepEqual(selected.cards, runner.cards)
     assert.equal(selected.name, runner.name)
-    for (const level of [0, 2, adaptiveLevel]) {
+    for (const level of [0, 2, legacyAdaptiveLevel]) {
       const id = await a.send('solo', { ...request, enemy: runner, level })
-      assert.deepEqual((await session(id).watch(a)).opponentDecklist, runner.cards)
+      const view = await session(id).watch(a)
+      assert.deepEqual(view.opponentDecklist, runner.cards)
+      assert.equal(view.brief.level, level === legacyAdaptiveLevel ? 1 : level)
     }
     const worlds = await a.send('solo', { side: 'runner', deck: runner, level: 1, enemy: 'nrdb92415' })
     assert.deepEqual((await session(worlds).watch(a)).opponentDecklist, library.nrdb92415.cards)

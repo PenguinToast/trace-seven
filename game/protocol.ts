@@ -31,9 +31,10 @@ export const maxPasswordLength = 128
 export const sides: Side[] = ['corp', 'runner']
 export const rival = (s: Side): Side => (s === 'runner' ? 'corp' : 'runner')
 export const levels = ['easy', 'medium', 'hard'] as const
-export const adaptiveLevel = levels.length
+// Older results and recordings still use the fourth opponent name.
+export const legacyAdaptiveLevel = 3
 export const difficulty = ['Apprentice', 'Operator', 'Architect', 'Adaptive'] as const
-export const skillLabels = ['Easy', 'Medium', 'Hard', 'Auto'] as const
+export const skillLabels = ['Easy', 'Medium', 'Hard'] as const
 export type ReleaseNotes = { title: string; changes: string[] }
 export type Release = { number: number; commit: string; notes: ReleaseNotes; firstLive?: number }
 export type ReleaseInfo = { live: Release; earlier: Release[]; started: number; browser?: string }
@@ -345,7 +346,6 @@ export type Snapshot = {
   cardAnimations?: TableAnimations
   /** Current account artwork on live multiplayer boards. Never part of a recording. */
   portraits?: Partial<Record<Side, string>>
-  botTier?: number
   spectator?: Record<Side, string>
   spectatorNames?: string[]
   perspective?: Perspective

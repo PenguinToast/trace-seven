@@ -19,7 +19,7 @@ import { Replays } from '../campaign/speech.tsx'
 import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
 import { ReportButton } from '../BugReport.tsx'
-import { adaptiveSkill, playerName } from '../playerName.ts'
+import { playerName } from '../playerName.ts'
 import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Scorecard, ScoreHeader } from './Scorecard.tsx'
@@ -164,9 +164,6 @@ export function MatchResult({
             {t('vs')} <bdi>{playerName(b.opponent)}</bdi>
             {snap.viewing && <RoomTitle snap={snap} offline={!online} />}
           </div>}
-          {snap.botTier !== undefined && <p className="resultOpponent">
-            {t('Adaptive · Finished on')} {t(catalogKey(adaptiveSkill(snap.botTier)))}
-          </p>}
           {outcome && (
             <div className="resolution" data-voice={outcome.speaker}>
               {!autoplay ? (

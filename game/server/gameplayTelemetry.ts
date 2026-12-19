@@ -8,9 +8,8 @@ import type { Side, View } from '../types.ts'
 import type { Match } from './model.ts'
 import { seedHistogram } from './histogram.ts'
 
-const soloDifficulties = [...levels, 'adaptive']
 const modes = {
-  skirmish: soloDifficulties, campaign: soloDifficulties, lesson: levels,
+  skirmish: levels, campaign: levels, lesson: levels,
   heist: levels, puzzle: ['hard'], multiplayer: ['none'],
 }
 const reasons = ['points', 'flatline', 'exhaustion', 'concession', 'mission', 'puzzle', 'alternate'] as const
@@ -23,7 +22,7 @@ export type RestoreOutcome = (typeof restores)[number]
 const modeOf = (m: Match): keyof typeof modes =>
   m.room ? 'multiplayer' : m.puzzle ? 'puzzle' : m.lesson || m.runId === 'lessons' ? 'lesson'
     : m.heist ? 'heist' : m.chapter ? 'campaign' : 'skirmish'
-const difficultyOf = (m: Match) => soloDifficulties[m.level ?? -1] ?? 'none'
+const difficultyOf = (m: Match) => levels[m.level ?? -1] ?? 'none'
 const actorOf = (m: Match, side: Side) => m.seats[side].owner === 'AI' ? 'ai' : 'human'
 function reasonOf(reason?: WinCondition): typeof reasons[number] | typeof heistReasons[number] {
   switch (reason) {
@@ -82,7 +81,6 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
     advice: { explicitBucketBoundaries: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1] },
   })
   seedHistogram(commits)
-  const adaptive = meter.createCounter('trace7_adaptive_decisions_total')
   const duration = meter.createHistogram('trace7_match_duration_seconds', {
     description: 'Wall time from deal to first finish, including time away from the table.', unit: 's',
     advice: { explicitBucketBoundaries: [30, 60, 120, 300, 600, 900, 1800, 2700, 3600, 7200, 21600, 86400] },
@@ -125,13 +123,11 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
     }
   }
   for (const side of sides) {
-    for (const difficulty of soloDifficulties) {
+    for (const difficulty of levels) {
       errors.add(0, { difficulty, side })
       seedHistogram(think, { difficulty, side })
       attempts.add(0, { difficulty, side })
     }
-    for (let tier = side === 'corp' ? -1 : 0; tier <= 2; tier += 0.5)
-      adaptive.add(0, { side, tier: String(tier) })
   }
 
   function firstResult(m: Match, view: View) {
@@ -183,7 +179,6 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
     thought(m: Match, side: Side, ms: number) {
       attempts.add(1, { difficulty: difficultyOf(m), side })
       think.record(ms / 1000, { difficulty: difficultyOf(m), side })
-      if (m.adaptive) adaptive.add(1, { side, tier: String(m.adaptive.tier) })
     },
     aiError(m: Match, side: Side) { errors.add(1, { difficulty: difficultyOf(m), side }) },
   }

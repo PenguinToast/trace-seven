@@ -1506,5 +1506,12 @@
       "In Skirmish, play either side under any historical ruleset without importing decks. Try Standard tournament decks from 2017–2020.",
       "In Eternal Skirmish, play with or against Beyoken’s sparring decks."
     ]
+  },
+  {
+    "id": "fixed-solo-difficulty",
+    "title": "Fixed difficulty in solo play",
+    "changes": [
+      "Adaptive difficulty is no longer available in solo play. Unfinished games and saved settings that used it switch to Medium."
+    ]
   }
 ]

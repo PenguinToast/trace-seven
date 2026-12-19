@@ -69,7 +69,7 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   const metrics = batch.scopeMetrics.flatMap(scope => scope.metrics)
   // An idle pod reports zero game counters without fabricating latency samples.
   const baseline = metrics.find(metric => metric.descriptor.name === 'trace7_matches_finished_total')
-  assert.ok(baseline?.dataPoints.some(point => point.attributes.difficulty === 'adaptive'))
+  assert.ok(baseline?.dataPoints.some(point => point.attributes.difficulty === 'medium'))
   assert.ok(baseline?.dataPoints.every(point => point.value === 0))
   const matches = metrics.find(metric => metric.descriptor.name === 'trace7_match_duration_seconds')
   assert.ok(matches?.dataPointType === DataPointType.HISTOGRAM && matches.dataPoints.every(p => !p.value.count))

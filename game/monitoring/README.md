@@ -224,9 +224,8 @@ Every five minutes after cleanup, each instrumented game replica still reads dat
 | Faction win rate | Corp wins divided by non-conceded finishes with both factions known. Skirmish pools difficulties and AI seats. Multiplayer has its own rows. |
 | Decisions and runs | Committed choices and run outcomes, including branches later rewound. Multiple choices can belong to a single click action. Remotes share one category. |
 | Match time and rounds | Wall time through first finish, including time offline, and Corp turns begun. Both include concessions. |
-| AI workload | `trace7_ai_attempts_total` counts unscripted choices, including attempts that never commit. The separate think-time histogram excludes Adaptive's evaluation of the human, pacing, queue wait and storage. Pauses can also come from quota or database failures. |
+| AI workload | `trace7_ai_attempts_total` counts unscripted choices, including attempts that never commit. The separate think-time histogram excludes pacing, queue wait and storage. Pauses can also come from quota or database failures. |
 | First endings | Heist distinguishes project scored, job complete, bonus secured and lockdown. Older builds grouped these under alternate. |
-| Adaptive tiers | Number of decisions at each effective tier. Higher is stronger. A long game can contribute more decisions and span multiple tiers. |
 
 Production win rates reflect the people, decks and formats actually played. Player skill, repeated games by one player, rewinds, early concessions and small samples can all affect them. Use controlled self-play to investigate a suspected imbalance.
 

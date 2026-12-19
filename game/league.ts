@@ -1,8 +1,6 @@
 /** Offline self-play. Hard gets the opposing starting list in addition to
  * its seat view. Only the label collector and evaluator see hidden cards. */
 import { resolve } from 'node:path'
-import { observePlayer, startAdaptive, startOpponentTurn } from './ai/adaptive.ts'
-import { rival } from './protocol.ts'
 import { remoteReview } from './bench/remoteReview.ts'
 import { corpReview } from './bench/corpReview.ts'
 import { runnerReview } from './bench/runnerReview.ts'
@@ -140,8 +138,7 @@ type OptionalChoice = {
   turn: number; side: Side; focus?: string; prompt?: string; answer: boolean; genericYes: boolean
 }
 
-function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck, roll?: number, tier?: number, optional?: OptionalChoice[]) {
-  if (tier !== undefined) return (name === 'adaptive' ? choose : baseline!)(v, tier, memory, undefined, true, roll)
+function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck, roll?: number, optional?: OptionalChoice[]) {
   if (name === 'baseline-easy' || name === 'baseline-medium')
     return baseline!(v, name === 'baseline-easy' ? 'easy' : 'medium', memory, undefined, true, roll)
   if (name === 'mix' || name === 'baseline-mix')
@@ -168,7 +165,6 @@ function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: 
     })
   return selected.action.key
 }
-const isAdaptive = (name: string) => name === 'adaptive' || name === 'baseline-adaptive'
 let errors = 0
 for (const c of corp)
   for (const r of runner)
@@ -179,12 +175,6 @@ for (const c of corp)
         rightDeck = unfamiliar(library[r], seed, swaps)
       for (const variant of styles) {
         const [left, right] = variant.split(',')
-        // Both versions start with fresh skill. Only the played actions of
-        // the other seat reach the observer. The pilot receives a tier.
-        const adaptive = {
-          corp: isAdaptive(left) ? startAdaptive(undefined, 'runner') : undefined,
-          runner: isAdaptive(right) ? startAdaptive(undefined, 'corp') : undefined,
-        }
         const g = new Match(seed, leftDeck, rightDeck)
         const optional: OptionalChoice[] | undefined = !collect && process.env.OPTIONAL_REVIEW === '1' ? [] : undefined
         const remotes = !collect && process.env.REMOTE_REVIEW === '1' ? remoteReview(rightDeck.cards) : undefined
@@ -240,7 +230,6 @@ for (const c of corp)
               mem[v.side],
               opposing,
               roll,
-              adaptive[v.side]?.tier,
               optional,
             )
             const a = v.actions.find((a) => a.key === key)!
@@ -248,11 +237,7 @@ for (const c of corp)
             tail.push(v.phase + ' ' + a.label)
             if (tail.length > 10) tail.shift()
             if (process.env.TRACE === seed) console.error(v.turn, v.side, v.phase, v.prompt ?? '', a.label)
-            const observer = adaptive[rival(v.side)]
-            if (observer) observePlayer(observer, v, key)
             g.apply(v.side, key)
-            const next = adaptive[g.active]
-            if (next && g.active !== v.active) startOpponentTurn(next, rival(g.active))
             remotes?.action(v, a, g, mem.corp)
             review?.action(v, a, g)
             rig?.action(v, a, g)
@@ -295,7 +280,6 @@ for (const c of corp)
                     variant,
                     swaps: swaps.length ? swaps : undefined,
                     winner: g.winner,
-                    corpTier: adaptive.corp?.tier, runnerTier: adaptive.runner?.tier,
                     remotes: remotes?.finish(),
                     review: review?.finish(g),
                     runnerReview: rig?.stats,

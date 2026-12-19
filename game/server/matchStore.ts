@@ -20,7 +20,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Frame, Side, View } from '../types.ts'
 import { version } from '../version.ts'
 import {
-  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, isWatchInvite, lessonStep, liveTiming, parseStoredMatch, privateBoard, rewindContext,
+  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, isWatchInvite, lessonStep, liveTiming, parseStoredMatch, resumeSoloDifficulty, privateBoard, rewindContext,
   type RoomProfile, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
@@ -41,7 +41,6 @@ import { saveMatch, type MatchRow } from './saveMatch.ts'
 import { pipeline } from './pipeline.ts'
 import { gameCommit } from './gameCommit.ts'
 import type { AuthorizedWrite, Receipt } from './receipts.ts'
-import { initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
 import { annotateCommand, annotateStep, traceMatch, traceStep, traceSync, tracingActive } from './tracing.ts'
 
@@ -464,7 +463,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // Only new anonymous solo games opt in. Older saves keep their existing lifetime.
     const player = seats.corp.owner === 'AI' ? seats.runner : seats.corp
     if (isSolo(m) && player.account === false) m.guestExpiresAt = m.at + guestLifetime
-    await initializeAdaptive(m, db)
+    resumeSoloDifficulty(m)
     // Only the opening reads account preferences. The engine snapshots
     // capture them at each decision, including the first rewind target.
     const timing: InitialTiming = {}
@@ -548,7 +547,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       check(rows[0]?.memory_rev == null || rows[0].memory != null, 'This AI checkpoint is unavailable.')
       // Initial deals and pre-index saves lack observations. Forget them
       // instead of carrying information from the abandoned line forward.
-      restoreCheckpoint(m, rows[0]?.memory)
+      const memory = rows[0]?.memory ? JSON.parse(rows[0].memory) : {}
+      // Older Adaptive checkpoints wrapped the bot and human observer.
+      m.memory = memory.adaptive ? memory.bot : memory
     }
     // The target frame may itself contain a prepared response. Clear it
     // on the new branch without changing the recorded position.
@@ -575,6 +576,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       delete m.replayRevealed
     }
     summarize(m, game)
+    resumeSoloDifficulty(m)
     if (m.room) m.lastRewind = { by, count, branch: m.branch, turn: game.turn }
     botErrors.delete(m.id)
     await save(m)
@@ -724,7 +726,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       if (cancelPlan || (!preference && next !== 'waiting'))
         delete m.nextAction
       delete m.pendingTiming
-      trackAdaptive(m, before, key, plan, game.active, game.winCondition)
       if (guided) {
         if (key !== step?.key && !step?.alternatives?.includes(key)) m.unguided = true
         else if (step?.practice && (

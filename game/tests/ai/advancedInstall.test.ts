@@ -130,7 +130,7 @@ test('Mitosis saves the spare ice when an existing remote can already score on t
   assert.equal(op.zone, 'hand')
 })
 
-test('Medium and Adaptive can recover a winning agenda without seeing the opposing list', () => {
+test('Medium can recover a winning agenda without seeing the opposing list', () => {
   for (const [level, skirmish] of [['medium', true], [1.5, true], [2, true], ['easy', true], ['medium', false]] as const) {
     const g = fixture()
     const target = add(g, 'elivagar_bifurcation', 'discard')

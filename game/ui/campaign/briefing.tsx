@@ -5,7 +5,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import { cards, fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
-import { adaptiveLevel, campaignId, type Brief } from '../../protocol.ts'
+import { campaignId, legacyAdaptiveLevel, type Brief } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import { InspectDeck, Level, filterDecks, skillName, type Library } from '../deckPicker.tsx'
 import { ChangeDeck } from '../playDecks.tsx'
@@ -78,8 +78,8 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
   // Keep the original loadout key across script revisions.
   const run = campaignId + '.1-' + save.id + '-'
   const group = run + number
-  const adaptive = options.level === adaptiveLevel && options.key?.startsWith(run)
-  const { deck, level } = options.key === group ? options : { deck: '', level: adaptive ? adaptiveLevel : -1 }
+  const { deck, level: preferred } = options.key === group ? options : { deck: '', level: -1 }
+  const level = preferred === legacyAdaptiveLevel ? 1 : preferred
   const setLevel = (level: number) => prefs({ key: group, level, deck })
   const pick = (deck: string) => prefs({ key: group, level, deck })
   const fixed = fixedList(decks[chapter.deck].format)

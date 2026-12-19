@@ -9,7 +9,7 @@ import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { skirmishTitle } from '../matchSearch.ts'
-import { adaptiveLevel, campaignId, difficulty, isSkirmish, levels, rival, sides } from '../protocol.ts'
+import { legacyAdaptiveLevel, campaignId, difficulty, isSkirmish, levels, rival, sides } from '../protocol.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
@@ -176,9 +176,10 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
   if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle, p.puzzleKey)
 
-  const { level, chapter } = p
-  check(typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= adaptiveLevel)
-  check(level !== adaptiveLevel || p.runId !== 'lessons')
+  const { chapter } = p
+  // A tab opened before retirement may still request Adaptive.
+  const level = p.level === legacyAdaptiveLevel && p.runId !== 'lessons' ? 1 : p.level
+  check(typeof level === 'number' && Number.isInteger(level) && level >= 0 && level < levels.length)
   check(chapter === undefined || (typeof chapter === 'number' && Number.isInteger(chapter) && chapter >= 1 && chapter <= chapterCount))
   let side = selectSide(p.side)
   let deck = p.deck

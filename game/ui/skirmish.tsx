@@ -5,7 +5,7 @@ import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useMemo, useState } from 'react'
 import { deckIssues } from '../catalog.ts'
 import { sparringSet, sparringSets } from '../lists.ts'
-import { adaptiveLevel, sides, rival } from '../protocol.ts'
+import { levels, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { faction, Level, sparringLabels, type Library } from './deckPicker.tsx'
 import type { Navigation } from './navigation.ts'
@@ -48,7 +48,7 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
   const unavailable = !deck ? missing(key) : !bot ? missing(against)
     : issues[0].length ? translate(issues[0][0]) : issues[1].length ? translate(issues[1][0]) : ''
   const [preferred, setLevel] = useStored('skirmish-level', 1)
-  const level = Number.isInteger(preferred) && preferred >= 0 && preferred <= adaptiveLevel ? preferred : 1
+  const level = Number.isInteger(preferred) && preferred >= 0 && preferred < levels.length ? preferred : 1
   const sets = useMemo(() => practiceSets(format), [format])
   const spar = sets.find(set => set === sparringSet(key) && set === sparringSet(against))
   function editSeat(seat: Side) {

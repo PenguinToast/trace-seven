@@ -1,6 +1,5 @@
 import type { Client } from 'pg'
 import type { Side, View } from '../types.ts'
-import { checkpoint } from './adaptive.ts'
 import { storedMatch, type Match } from './model.ts'
 import { traceStep } from './tracing.ts'
 
@@ -42,7 +41,7 @@ export async function saveMatch(db: Client, m: Match, position?: Position) {
   if (position) {
     values.push(m.head, position.parent, position.side ?? null, position.frame)
     const move = position.decision
-    if (move) values.push(move.turn, move.phase, checkpoint(m))
+    if (move) values.push(move.turn, move.phase, m.room ? null : JSON.stringify(m.memory))
     const save = position.parent < 0 ? upsert : update
     sql = `WITH saved AS (${save} RETURNING id, xmin::text, ctid::text),
       ${step}${move ? ', ' + decision : ''} SELECT * FROM saved`

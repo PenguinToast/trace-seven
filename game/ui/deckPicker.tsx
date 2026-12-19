@@ -2,7 +2,7 @@ import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import type { Language } from './i18n/translator.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
-import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
+import { difficulty, legacyAdaptiveLevel, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { factionName } from './cards/labels.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
@@ -13,7 +13,6 @@ import { historicalDecks, library, sparring, sparringSet } from '../lists.ts'
 import { Glyph } from './icons.tsx'
 import { FormatLabel } from './formatRules.tsx'
 import { Details, Modal } from './shared.tsx'
-import { Readout } from './table/Readout.tsx'
 
 export type Library = Record<string, Deck>
 export const sparringLabels = {
@@ -107,7 +106,7 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
   )
 }
 
-export const skillName = (i: number) => i === adaptiveLevel ? difficulty[i] : skillLabels[i]
+export const skillName = (i: number) => i === legacyAdaptiveLevel ? difficulty[i] : skillLabels[i]
 const plans = ['Apprentice reacts', 'Operator sets up plays', 'Architect plans ahead'] as const
 
 export function Level({ value, change, skirmish }: { value: number; change: (n: number) => void; skirmish?: boolean }) {
@@ -117,19 +116,13 @@ export function Level({ value, change, skirmish }: { value: number; change: (n: 
     <div className="skillHeading">
       <strong id={id}>{t('Opponent skill')}</strong>
       <span role="status">
-        {value === adaptiveLevel
-          ? <Readout className="bare skillHelp" label={t('How Adaptive works')}
-              aria-label={t('Adjusts to your moves. How Adaptive works')}
-              help="Your first game on each side starts at Medium. Your moves can change the difficulty between turns. A + marks a half step up. Adaptive Skirmish results shape your starting level for Corp and Runner separately. The opponent can’t see your hidden cards.">
-              {t('Adjusts to your moves')} <Glyph name="info" />
-            </Readout>
-          : t(skirmish && value === 2 ? 'Knows your decklist' : plans[value])}
+        {t(skirmish && value === 2 ? 'Knows your decklist' : plans[value])}
       </span>
     </div>
     <ChoiceGroup value={value} className="skillOptions" role="radiogroup" aria-labelledby={id}>
-      {difficulty.map((name, i) => <label key={name}>
+      {skillLabels.map((name, i) => <label key={name}>
         <input type="radio" name={id} value={i} checked={value === i} onChange={() => change(i)} />
-        {t(skillName(i))}
+        {t(name)}
       </label>)}
     </ChoiceGroup>
   </div>

@@ -179,18 +179,6 @@ export const shell = messages({
   ],
 
   // Game setup and ongoing games
-  'Choose your deck and play either side against the AI. Set the difficulty or let it adapt to you.': [
-    'Tria la baralla i el bàndol per jugar contra la IA. Fixa la dificultat o deixa que s’adapti al teu nivell.',
-    'Wähle Deck und Seite für eine Partie gegen die KI. Lege die Stärke fest oder lass sie sich anpassen.',
-    'Elige mazo y bando para jugar contra la IA. Fija la dificultad o deja que se adapte a ti.',
-    'Choisissez votre deck et votre camp pour affronter l’IA. Réglez la difficulté ou laissez l’IA s’adapter à vous.',
-    'Scegli il mazzo e da che parte giocare contro l’IA. Imposta la difficoltà o lascia che si adatti a te.',
-    'デッキと陣営を選んでAIと対戦。難易度は自分で選ぶことも、自動調整に任せることもできます。', '덱과 진영을 골라 AI와 대결하세요. 난이도는 직접 정하거나 자동으로 조절할 수 있습니다.',
-    'Wybierz talię i stronę, by zagrać z SI. Ustaw poziom trudności lub pozwól SI go dopasować.',
-    'Escolha o baralho e o lado para enfrentar a IA. Defina a dificuldade ou deixe a IA se adaptar a você.',
-    'Выберите колоду и сторону для игры против ИИ. Задайте сложность или позвольте ИИ подстроиться.',
-    '选择牌组和阵营，与电脑对战。你可以设定难度，也可以让电脑自动调整。', '選擇牌組和陣營，與電腦對戰。你可以設定難度，也可以讓電腦自動調整。',
-  ],
   'Set up game': [
     'Configura la partida', 'Spiel einrichten', 'Configurar partida', 'Préparer la partie', 'Configura partita',
     '対戦設定', '게임 설정', 'Ustawienia gry', 'Configurar partida', 'Настроить игру', '设置对局', '設定對局',
