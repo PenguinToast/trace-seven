@@ -16555,3 +16555,38 @@ minibatches per pass, respectively. Controls recorded zero calls.
 Resuming without one and two superseded checkpoint files reproduced
 three and two remaining updates and all five small panels per device.
 The smoke runs establish execution and recovery only.
+
+### E456 · Skip empty projections in the board encoder
+
+The first 74 E428 updates averaged 22.21 seconds in two PPO passes.
+A single device at 100,000 starts/h has 15.552 seconds for each
+432-game update including all its other work. The E406 change sped
+up routing. Test whether to skip the two dense projections on the
+many pieces that carry no message.
+
+From game/ use `python -IB bench/neural/sparse_projection.py ROUND.json --exe SIM`.
+Take the authenticated E428 round zero from A0 and B1 plus B0 round
+0013 and its prior marker for the restored shuffle. Replay all
+1,296 games against the archived TS results. Reconstruct both passes
+and require their slot counts, batch counts and final shuffles.
+Time the first, middle and last minibatches of each pass with
+synthetic inputs, weights and derivatives on those real link
+layouts. Include selection, gathering, delivery, restoration of
+the original addresses, layer normalization and backward. Keep
+the dense operation on the entire round if a single address
+exceeds the fan-in limit. Exercise zero gradients for empty groups.
+
+| Tape | Board slots | Rows sent | Rows received | CPU FP32 dense → sparse, s |
+| --- | ---: | ---: | ---: | ---: |
+| A0 0000 | 586,880 | 65,154 | 35,654 | 1.250 → 0.733 |
+| B1 0000 | 606,720 | 49,281 | 27,471 | 1.262 → 0.759 |
+| B0 0013, dense fallback | 575,040 | 575,040 | 575,040 | 1.250 → 1.223 |
+
+These are sums of six paired medians per tape on one CPU thread.
+On the two ordinary rounds 9.59% of slots needed a send and 5.29%
+a receive. BF16 results and all gradients matched byte for byte on
+these twelve samples. FP32 showed small differences with worst
+relative L2 error 7.47e−7. The fallback matched exactly in both
+precisions. CPU BF16 is emulated on this host. Run the same inputs
+with `--device cuda` before considering integration. CUDA overhead
+and training quality remain open. Keep production training unchanged.
