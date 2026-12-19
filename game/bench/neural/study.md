@@ -14318,3 +14318,44 @@ measurement does not establish a sustained improvement. The
 less than either the 348.65 seconds spent learning or the 317.67
 seconds in rollout even if overlap were perfect. Further gains must
 address both phases.
+
+### E400 · Check the same public run transitions in both engines
+
+For E397's same three rotations, collect the Runner's audience-filtered
+typed events after every step. Emit the original destination of each
+run start and actual destination of each successful outcome. Include
+the one-based engine step, including forced passes, and preserve
+multiple events on a single step. In Rust instrument the rules at the
+initiation and success transitions under `listener-audit` only. Replay
+the original registrations, seed and ordered choices. Reject a changed
+event, step, server, outcome, extra or missing choice, repeated seed
+or incomplete population.
+
+From game/ use E397's command with `--games 432` and add
+`--trace .neural/runs.jsonl` for a new create-only trace. In a shell
+with stdin redirection run
+`cargo run --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit --example run_evidence -- 1296 < .neural/runs.jsonl`.
+The three files concatenated in E397 order had SHA-256
+`1a3904646fc2aacaa6f552e476f04a6188f1f7607a87e19fad1efb3892dc8aab`.
+All 1,296 games agreed over 1,086,919 applied steps, 586,083 recorded
+choices and 500,836 forced passes. Each of 49,249 run events agreed
+at the exact step. The 81 redirects did not count as new starts.
+
+| Public destination | Starts | Successful outcomes |
+|---|---:|---:|
+| HQ | 8,195 | 5,681 |
+| R&D | 10,135 | 7,338 |
+| Archives | 4,326 | 3,780 |
+| Remote | 5,942 | 3,852 |
+| Total | 28,598 | 20,651 |
+
+Of 375,385 voluntary Runner menus, the compact count differed from
+typed starts on 8,981 (2.39%). Including forced passes cut this to
+334. Of 72,335 action menus outside a run, 3,676 differed, falling to
+85. Neither approximation captured the reached flag after a public
+success in 1,596 menus. There were 97 event-window gaps when checking
+only encoded Runner rows. No per-step gap occurred. This supports
+using the original transitions for future features while retaining
+compact 9 for historical checkpoints. These games were already
+counted in E394. Neither the policy nor the training binary receives
+an event tape.

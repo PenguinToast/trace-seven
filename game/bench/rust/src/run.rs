@@ -607,6 +607,10 @@ fn start(
         _ => 0,
     };
     g.rig.note_run(server);
+    #[cfg(feature = "listener-audit")]
+    if let Some(events) = &mut g.run_events {
+        events.push(("start", server));
+    }
     g.run = Some(Run {
         server,
         position,
@@ -962,6 +966,10 @@ fn reach_server(g: &mut Game) -> Result<(), &'static str> {
     }
     r.central = 1;
     r.successful = true;
+    #[cfg(feature = "listener-audit")]
+    if let Some(events) = &mut g.run_events {
+        events.push(("success", server));
+    }
     let mut window = crate::reactions::Window::new("success", Phase::Trigger, after_success);
     crate::rig::success(g, server, &mut window)?;
     crate::servers::roots::success(g, server, &mut window)?;

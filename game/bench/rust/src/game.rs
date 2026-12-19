@@ -231,6 +231,9 @@ pub struct Game {
     pub(crate) reactions: crate::reactions::Stack,
     #[cfg(feature = "listener-audit")]
     pub(crate) listener_tape: Option<Vec<String>>,
+    /// Public run events in resolution order, drained after each applied action.
+    #[cfg(feature = "listener-audit")]
+    pub run_events: Option<Vec<(&'static str, &'static str)>>,
     selected: Vec<usize>,
 }
 
@@ -261,6 +264,8 @@ impl Game {
             reactions: Default::default(),
             #[cfg(feature = "listener-audit")]
             listener_tape: None,
+            #[cfg(feature = "listener-audit")]
+            run_events: None,
             selected: Vec::new(),
             rig: Default::default(),
             servers: Default::default(),

@@ -1,8 +1,9 @@
 /** Development tapes only. Compare compact 9 Runner memory to public events.
  * bun bench/neural/run_evidence.ts --games 16 --stride 17 --start replayed WORKLOAD.json ...
  * Each workload needs its own .choices.json and .audit.json siblings.
+ * Optional --trace FILE writes a fresh JSONL replay set after all checks.
  * Never attach this observer to a policy, update or training label. */
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { isDeepStrictEqual as equal, parseArgs } from 'node:util'
 import { Match } from '../../engine.ts'
 import { coversEvents, eventCursor, eventsSince, type EventCursor } from '../../engine/eventWindow.ts'
@@ -19,8 +20,11 @@ export class RunEvidence {
   starts = 0
   redirects = 0
   successes = 0
+  readonly events: [step: number, kind: 'start' | 'success', server: string][] = []
 
-  observe(window: { eventCount?: number; events: BoardEvent[] }) {
+  // Supply the one-based engine step for a trace, even for compulsory
+  // passes. Several events can share one step. Keep the seat's order.
+  observe(window: { eventCount?: number; events: BoardEvent[] }, step?: number) {
     if (window.eventCount === undefined || !coversEvents(window, this.cursor))
       throw Error('Incomplete Runner event history')
     for (const e of eventsSince(window, this.cursor)) {
@@ -32,12 +36,14 @@ export class RunEvidence {
         const site = e.start.server
         this.visits.set(site, (this.visits.get(site) ?? 0) + 1)
         this.starts++
+        if (step !== undefined) this.events.push([step, 'start', site])
       }
       if (e.kind === 'run' && e.redirect) this.redirects++
       if (e.kind === 'successfulRun') {
         if (e.outcome?.kind !== 'success') throw Error('Missing successful run outcome')
         this.reached.add(e.outcome.server)
         this.successes++
+        if (step !== undefined) this.events.push([step, 'success', e.outcome.server])
       }
     }
     this.cursor = eventCursor(window)
@@ -87,11 +93,12 @@ function count(total: ReturnType<typeof counts>, before: ReturnType<typeof count
 function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
     games: { type: 'string', default: '1' }, stride: { type: 'string', default: '1' },
-    start: { type: 'string', default: '0' },
+    start: { type: 'string', default: '0' }, trace: { type: 'string' },
   } })
   if (!positionals.length || new Set(positionals).size !== positionals.length ||
       positionals.some(p => !p.endsWith('.json'))) throw Error('Expected distinct workload paths')
   const games = Number(values.games), stride = Number(values.stride)
+  const trace: string[] = []
   const result = { games: 0, steps: 0, runnerRows: 0, runnerPasses: 0, voluntary: 0, actions: 0,
     starts: 0, redirects: 0, successes: 0, gapsAtRunnerRows: 0, compact9: counts(), includingPasses: counts() }
   for (const path of positionals) {
@@ -110,7 +117,8 @@ function main() {
       const tape = choices[deal], receipt = verify({ deal, choices: tape, complete: true })
       if (!equal(receipt, audit.checked[deal])) throw Error('Receipt mismatch at deal ' + deal)
       const [corp, runner] = spec.pairs[deal % spec.pairs.length]
-      const game = new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
+      const seed = spec.seed + '/' + deal
+      const game = new Match(seed, corp, runner, undefined, undefined, false,
         corp.format === runner.format ? corp.format : undefined,
         { corp: { manualWindows: true }, runner: { manualWindows: true } }, 'headless')
       const facts = new RunEvidence(), history = new RunHistory(), all = new RunHistory()
@@ -141,11 +149,14 @@ function main() {
           }
         }
         game.apply(side, v.actions[choice].key)
-        facts.observe(game.transcript.eventWindow('runner'))
         steps++
+        facts.observe(game.transcript.eventWindow('runner'), values.trace === undefined ? undefined : steps)
       }
       if (index !== tape.length || game.winner !== receipt.winner || steps !== receipt.steps)
         throw Error('Replay drift at deal ' + deal)
+      if (values.trace !== undefined) trace.push(JSON.stringify({
+        seed, corp, runner, steps, winner: game.winner, choices: tape, events: facts.events,
+      }))
       result.games++
       result.steps += steps
       result.starts += facts.starts
@@ -153,6 +164,7 @@ function main() {
       result.redirects += facts.redirects
     }
   }
+  if (values.trace !== undefined) writeFileSync(values.trace, trace.join('\n') + '\n', { flag: 'wx' })
   console.log(JSON.stringify(result, null, 2))
 }
 
