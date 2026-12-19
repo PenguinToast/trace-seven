@@ -1,6 +1,6 @@
 import { needUnused, needCounter } from '../../activated.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { describe } from '../../actionTerms.ts'
+import { describe, preventDamage } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { describeSub } from '../../encounterSubs.ts'
 import * as L from '../../logMessages.ts'
@@ -279,11 +279,14 @@ const hendrikPaymentConfirm = ask({ card: 'mr_hendrik', choose: 'pay-to-deal-cor
   })
 
 const hendrikPreventConfirm = ask({ card: 'mr_hendrik', choose: 'lose-clicks-to-prevent-core-damage' },
-  ({ g, p }: CardContext) => g.yes(R, {
-    prompt: msg('Lose all remaining clicks to prevent 1 core damage?'),
-    yes: g.runner.clicks === 1 ? msg('Lose {0} click', 1) : msg('Lose {0} clicks', g.runner.clicks),
-    no: g.runner.hand.length ? msg('Take 1 core damage') : msg('Take 1 · flatline'),
-  }, p),
+  ({ g, p }: CardContext) => {
+    const cost = g.runner.clicks === 1 ? msg('Lose {0} click', 1) : msg('Lose {0} clicks', g.runner.clicks)
+    return g.yes(R, {
+      prompt: msg('Lose all remaining clicks to prevent 1 core damage?'),
+      yes: cost, yesTerms: preventDamage(hendrik.base, { cost, avoids: 'core' }),
+      no: g.runner.hand.length ? msg('Take 1 core damage') : msg('Take 1 · flatline'),
+    }, p)
+  },
   function* ({ g, p }, prevent): Flow {
     if (prevent) {
       g.changeClicks('runner', -g.runner.clicks, p)

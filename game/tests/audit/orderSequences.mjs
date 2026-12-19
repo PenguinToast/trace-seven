@@ -71,7 +71,7 @@ async function campaigns(width) {
     assert.equal(nico.counters.credit, 3)
     assert.equal(await button(corp, 'Repeat last order').count(), 0)
     assert.match(await p.locator('.turnOrder').innerText(), /1 new · 1 changed · 1 no longer pending/)
-    assert.match(await rows.nth(2).innerText(), /trash Nico and draw 1/)
+    assert.match(await rows.nth(2).innerText(), /\+3₡ · Trash this card · Draw 1 card/)
     await resolve(corp)
     await corp.click(button(corp, 'Stop order'))
     await corp.pick(a => a.answer === false)

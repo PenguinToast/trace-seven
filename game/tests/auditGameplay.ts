@@ -30,6 +30,7 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { promoteView } = await import('../engine/promoteReplay.ts')
   const { validMessage } = await import('../engine/legacyMessages.ts')
   const { summarizeChanges } = await import('../ui/table/changeSummary.ts')
+  const { preventionMenu } = await import('../ui/table/encounterOffers.ts')
   const { checkOwners } = await import('./audit/receiptChecks.ts')
   const { translated } = await import('../ui/i18n/messages.ts')
   const { language } = await import('../ui/i18n/translator.ts')
@@ -67,12 +68,18 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
     // A freshly produced view must already be complete and round-trip
     // through the exact validator used for imported recordings.
     assert.equal(promoteView(view, true, check), false, 'Live view needed legacy promotion')
+    if (view.actions.some(a => a.terms?.prevention || a.pickPurpose === 'preventDamage')) {
+      const menu = preventionMenu(view.actions, view.incomingDamage)
+      assert.ok(menu && view.focus?.id, 'Incomplete prevention choice')
+      for (const { terms } of menu.offers) assert.ok(terms.prevention, 'Missing prevention terms')
+    }
     for (const offers of [view.actions, view.responses, view.nextActions]) {
       for (const { terms } of offers ?? []) {
         if (!terms) continue
         check(terms.effect)
         if (terms.cost) check(terms.cost)
         if (terms.detail) check(terms.detail)
+        if (terms.prevention?.gain) check(terms.prevention.gain)
       }
     }
     for (const action of view.actions) {

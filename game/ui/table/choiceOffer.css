@@ -24,6 +24,8 @@
 }
 .offerCard .offerFace {
   display: flex;
+  justify-content: flex-start;
+  text-align: start;
   padding: 0;
   gap: 0;
   border: 0;

@@ -11,10 +11,10 @@ import './turnShortcuts.css'
 
 type Props = { board: BoardControls; keyboard: TableShortcuts }
 
-export function TurnShortcuts({ board, keyboard }: Props) {
+export function useTurnShortcut(board: BoardControls, keyboard: TableShortcuts, enabled: boolean) {
   const { t } = useLanguage()
   const { chosen, disabled, v, actions, planning, togglePlan, pressed } = board
-  if (chosen || planning) return null
+  if (!enabled || chosen || planning) return null
   if (togglePlan) return (
     <Readout className="planNext" label={t('Plan next action')} aria-haspopup={false} preferAbove
       {...keyboard.button('prepare')} disabled={disabled} open={togglePlan}

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { View } from '../../types.ts'
 import { pickMotion } from '../cards/pickMotion.ts'
 import { dragHint, useOrderDrag } from '../cards/useOrderDrag.ts'
@@ -16,14 +16,24 @@ const label = (e: TriggerEntry) => [e.name + (e.copy ? ' #' + e.copy : ''), e.pl
 export function TriggerAbility({ board, entry, badge, shared }: {
   board: BoardControls; entry: TriggerEntry; badge?: string; shared?: boolean
 }) {
-  const { t, text } = useLanguage()
+  const { t, text, translate } = useLanguage()
   const source = label(entry)
   const { a, face, detail } = entry
+  // Highlight only the self-trash clause, never the credit or bonus.
+  const parts = a.triggerMessage?.key === '@join' && a.triggerMessage.args
+  const clauses = parts && Object.values(parts).filter(p => typeof p === 'object')
+  const effect = parts && clauses && clauses.some(p => p.key === 'Trash this card')
+    ? clauses.map((p, i) => <span key={i}>
+        {i > 0 && String(parts.separator)}
+        <span data-self-trash={p.key === 'Trash this card' || undefined}>{richText(translate(p))}</span>
+      </span>)
+    : richText(detail)
   return <AbilityButton controls={board} face={face} name={[entry.name, entry.place].filter(Boolean).join(' · ')} copy={entry.copy}
     {...board.control(a)} data-kind={a.kind} className="resolveTrigger"
+    data-income={a.triggerIncome || undefined}
     data-printed-rule={!shared && !a.triggerIncome && !a.triggerMessage && !a.triggerText || undefined}
     aria-label={text(t('Resolve') + ' ' + source)} aria-description={text(detail)}
-    verb={shared ? t('Resolve') : richText(detail)}
+    verb={shared ? t('Resolve') : effect}
     detail={badge && <mark>{t(badge)}</mark>} onClick={() => board.pressed(a.key)} />
 }
 
@@ -35,8 +45,8 @@ function rowAt(list: HTMLOListElement, _x: number, y: number) {
   return rows.length - 1
 }
 
-export function TurnOrder({ board, entries, order }: {
-  board: BoardControls; entries: TriggerEntry[]; order: Order
+export function TurnOrder({ board, entries, order, children }: {
+  board: BoardControls; entries: TriggerEntry[]; order: Order; children?: ReactNode
 }) {
   const { t } = useLanguage()
   const hint = useId()
@@ -80,7 +90,15 @@ export function TurnOrder({ board, entries, order }: {
 
   return <section className="turnOrder" aria-label={t('Turn start order')}>
     {changes && <span>{changes}</span>}
-    <small id={hint} role="status">{picked === undefined
+    <button className="primary" title={t('Only the order carries over. You’ll still make each choice.')}
+      onClick={() => {
+        const orderKeys = rows.map(e => e.a.key)
+        board.pressed(orderKeys[0], false, { orderKeys })
+      }}>
+      {repeat && <Glyph name="retry" />} {t(repeat ? 'Repeat last order' : 'Use shown order')}
+    </button>
+    {children}
+    <small id={hint} role="status" hidden={picked === undefined}>{picked === undefined
       ? t('Drag or tap numbers to reorder.')
       : t('Choose a position for {0}.', { 0: label(rows[picked]) })}</small>
     <ol ref={list} {...guards} aria-label={t('Resolve from top to bottom')} onKeyDown={e => {
@@ -113,12 +131,5 @@ export function TurnOrder({ board, entries, order }: {
         </li>
       })}
     </ol>
-    <button className="primary" title={t('Only the order carries over. You’ll still make each choice.')}
-      onClick={() => {
-        const orderKeys = rows.map(e => e.a.key)
-        board.pressed(orderKeys[0], false, { orderKeys })
-      }}>
-      {repeat && <Glyph name="retry" />} {t(repeat ? 'Repeat last order' : 'Use shown order')}
-    </button>
   </section>
 }

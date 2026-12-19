@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { InvalidPick, planPicks } from '../../engine/groupPick.ts'
 import { add, fixture, label, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
 test('CR 9.9.5a · Shred applies only to the first imminent Corp stop, even if Lucky Charm prevents it', () => {
@@ -61,6 +62,36 @@ test('Daily Casts keeps its rig copy labels across an unrelated install and pays
   flow.next(step.value.options.indexOf(payouts[1]))
   assert.equal(first.counters.credit, 8)
   assert.equal(second.counters.credit, 2)
+})
+
+test('Collect skips the expiring Daily Casts copy and leaves Hoshiko pending', () => {
+  const g = fixture(undefined, 'hoshiko_shiro_untold_protagonist')
+  const first = put(g, 'daily_casts')
+  const last = put(g, 'daily_casts')
+  const third = put(g, 'daily_casts')
+  last.counters.credit = 2
+  g.runner.identity.marks.face = 1
+  g.runner.credits = 0
+  const flow = g.emit('turnStart')
+  const start = flow.next()
+  assert.ok(!start.done)
+  const d = start.value
+  const income = d.options.filter(a => a.triggerIncome)
+  assert.deepEqual(income.map(a => a.card), [first.uid, third.uid])
+  const expiring = d.options.find(a => a.card === last.uid)!
+  assert.match(expiring.triggerText!, /Trash this card/)
+  assert.throws(() => planPicks(d, [...income, expiring]), InvalidPick)
+  const pick = planPicks(d, income)
+  const second = flow.next(pick(d, 0))
+  assert.ok(!second.done)
+  const rest = flow.next(pick(second.value, 1))
+  assert.ok(!rest.done)
+  assert.equal(g.runner.credits, 4)
+  assert.deepEqual(rest.value.options.map(a => a.card), [g.runner.identity.uid, last.uid])
+  assert.equal(pick(rest.value, 2), -1)
+  assert.equal(flow.next(0).done, true)
+  assert.equal(g.runner.credits, 5)
+  assert.equal(last.zone, 'discard')
 })
 
 test('Hoshiko and Rezeki resolve together unless drawing first would save a credit', () => {

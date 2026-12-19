@@ -2,10 +2,10 @@ import { publicQuote } from '../shared/abilityDisplay.ts'
 import { needUnused } from '../../activated.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { labeled, msg } from '../../messages.ts'
+import { joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
-import { clickAmount, termsOffer } from '../../actionTerms.ts'
+import { clickAmount, preventDamage, termsOffer } from '../../actionTerms.ts'
 import { drawCards, income, spendCounters, trashSelf } from '../shared/abilityRules.ts'
 import { drawMode, defineModes, firstMode } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
@@ -232,16 +232,18 @@ const removeBadPublicityConfirm = ask({ card: 'roughneck_repair_squad', choose: 
     if (accepted) g.removeBadPublicity(publicity)
   })
 
+const pranaCredits = 3
+const pranaPrevention = preventDamage(1, { gain: joinMessages([msg('Gain {0}₡', pranaCredits), msg('{0} power', '+1')]) })
 const pranaPreventConfirm = ask({ card: 'prana_condenser', choose: 'prevent-net-damage' },
   ({ g, p }: CardContext) => g.yes(C, {
-    prompt: msg('Prevent {0} to gain {1}₡ and add {2} power counter?', 1, 3, 1),
-    yes: msg('Prevent {0}', 1), no: msg('Decline'),
+    prompt: msg('Prevent {0} to gain {1}₡ and add {2} power counter?', 1, pranaCredits, 1),
+    yes: pranaPrevention.effect, yesTerms: pranaPrevention, no: msg('Decline'),
   }, p),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     g.flags['damage:net']--
     addCounters(g, p, 'power')
-    g.gain(C, 3)
+    g.gain(C, pranaCredits)
   })
 
 const vaporframeInstallServer = ask({ card: 'vaporframe_fabricator', choose: 'install-server' },

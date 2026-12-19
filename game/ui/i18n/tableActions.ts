@@ -1,6 +1,11 @@
 import { messages } from './messages.ts'
 
 export const tableActions = messages({
+  'Leave {damage}': [
+    'No evitar {damage}', '{damage} zulassen', 'No evitar {damage}', 'Ne pas prévenir {damage}',
+    'Non prevenire {damage}', '{damage}を防がない', '{damage} 방지 안 함', 'Nie zapobiegaj · {damage}',
+    'Não evitar {damage}', 'Не предотвращать · {damage}', '不防止{damage}', '不防止{damage}',
+  ],
   'New row': [
     'Fila nova', 'Neue Reihe', 'Nueva fila', 'Nouvelle rangée', 'Nuova fila', '新しい行',
     '새 줄', 'Nowy rząd', 'Nova fila', 'Новый ряд', '新建一行', '新增一列',
@@ -22,6 +27,40 @@ export const tableActions = messages({
     'Pode encerrar a corrida', 'Забег может завершиться', '可能结束潜袭', '可能結束潛襲',
   ],
   // Release notes
+  'Encounters and payouts': [
+    'Enfrontaments i cobraments', 'Begegnungen und Auszahlungen', 'Encuentros y cobros',
+    'Rencontres et gains de crédits', 'Incontri e incassi', 'エンカウントとクレジットの受け取り',
+    '대면과 크레딧 받기', 'Interakcje z lodem i wypłaty', 'Encontros e recebimentos',
+    'Встречи и выплаты', '遭遇与收益', '遭遇與收益',
+  ],
+  'After an ice encounter, expand the summary in the action panel to see what happened to each subroutine.': [
+    'Després d’un enfrontament amb un gel, desplega el resum al tauler d’accions per veure què ha passat amb cada subrutina.',
+    'Klappe nach der Begegnung mit einem Ice die Übersicht im Aktionsfeld auf, um zu sehen, was mit jeder Subroutine passiert ist.',
+    'Tras un encuentro con un hielo, despliega el resumen del panel de acciones para ver qué pasó con cada subrutina.',
+    'Après une rencontre avec une glace, dépliez le résumé dans le panneau d’actions pour voir le résultat de chaque routine.',
+    'Dopo un incontro con un ghiaccio, espandi il riepilogo nel pannello delle azioni per vedere l’esito di ogni subroutine.',
+    'アイスとのエンカウント後、アクションパネルの概要を開くと、各サブルーチンの結果を確認できます。',
+    '아이스와 대면한 뒤 행동 패널에서 요약을 펼치면 각 서브루틴의 결과를 볼 수 있습니다.',
+    'Po interakcji z lodem rozwiń podsumowanie w panelu akcji, aby sprawdzić, co stało się z każdym poleceniem.',
+    'Após um encontro com um gelo, expanda o resumo no painel de ações para ver o que aconteceu com cada sub-rotina.',
+    'После встречи со льдом разверните сводку на панели действий, чтобы узнать, что произошло с каждой подпрограммой.',
+    '遭遇防火墙后，展开行动面板中的摘要，即可查看每条子进程的结果。',
+    '遭遇防火牆後，展開行動面板中的摘要，即可查看每條子進程的結果。',
+  ],
+  'At turn start, the Collect button shows which copies of a card pay out together.': [
+    'A l’inici del torn, el botó de cobrament indica de quines còpies d’una carta pots cobrar els crèdits alhora.',
+    'Zu Beginn des Zuges zeigt die Schaltfläche zum Nehmen von Credits, von welchen Exemplaren einer Karte du sie gemeinsam erhältst.',
+    'Al inicio del turno, el botón de cobro indica de qué copias de una carta puedes cobrar los créditos a la vez.',
+    'En début de tour, le bouton de collecte indique de quels exemplaires d’une carte vous pouvez prendre les crédits en une fois.',
+    'All’inizio del turno, il pulsante per incassare indica da quali copie di una carta puoi ricevere i crediti in una volta sola.',
+    'ターン開始時、クレジットの受け取りボタンに、同名カードのどれからまとめて受け取れるかが表示されます。',
+    '턴 시작 시 크레딧 받기 버튼에서 같은 이름의 카드 중 어느 카드의 크레딧을 한꺼번에 받는지 확인할 수 있습니다.',
+    'Na początku tury przycisk pobierania kredytów pokazuje, z których kopii karty możesz je pobrać jednocześnie.',
+    'No início do turno, o botão de receber créditos indica de quais cópias de uma carta você pode recebê-los de uma só vez.',
+    'В начале хода кнопка получения кредитов показывает, с каких копий карты вы получите их за один раз.',
+    '回合开始时，领取按钮会标明可以一起领取哪几张同名卡牌的信用点。',
+    '回合開始時，領取按鈕會標明可以一起領取哪幾張同名卡牌的信用點。',
+  ],
   'Card choices': [
     'Opcions de les cartes', 'Kartenoptionen', 'Opciones de las cartas', 'Choix des effets',
     'Opzioni delle carte', 'カードの効果選択', '카드 효과 선택', 'Wybór efektów kart',

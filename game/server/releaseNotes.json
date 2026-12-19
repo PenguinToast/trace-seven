@@ -1348,5 +1348,13 @@
     "changes": [
       "The game no longer freezes if the attacked remote server disappears as the Runner chooses whether to continue or jack out."
     ]
+  },
+  {
+    "id": "encounters-and-payouts",
+    "title": "Encounters and payouts",
+    "changes": [
+      "After an ice encounter, expand the summary in the action panel to see what happened to each subroutine.",
+      "At turn start, the Collect button shows which copies of a card pay out together."
+    ]
   }
 ]

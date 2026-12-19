@@ -94,7 +94,7 @@ test('Roughneck spends the quoted clicks even when the Corp declines to remove b
   const clicks = g.corp.clicks
   g.apply('corp', play.key)
   assert.equal(clicks - g.corp.clicks, 3)
-  assert.equal(option?.cost, `Spend ${clicks - g.corp.clicks}[click]`)
+  assert.equal(option?.cost, `${clicks - g.corp.clicks}[click]`)
   g.apply('corp', g.project('corp').actions.find(a => a.answer === false)!.key)
   assert.equal(g.corp.badPub, 1)
 })
@@ -134,11 +134,11 @@ test('Working Prototype quotes the payment and return it can resolve, even with 
     assert.ok(option)
     assert.equal(option.detail, target === 'faceup'
       ? 'Put an installed resource on top of the Runner’s stack.' : 'No installed resource to return')
-    assert.equal(play.label, [option.cost, option.verb, option.detail].join(' · '))
+    assert.equal(play.label, ['Spend 1[click] + 5 power counters', option.verb, option.detail].join(' · '))
     const { credits, clicks } = g.corp
     g.apply('corp', play.key)
     assert.equal(option.verb, `Gain ${g.corp.credits - credits}₡`)
-    assert.equal(option.cost, `Spend ${clicks - g.corp.clicks}[click] + ${5 - source.counters.power} power counters`)
+    assert.equal(option.cost, `${clicks - g.corp.clicks}[click] + ${5 - source.counters.power} power`)
     assert.equal(g.project('corp').phase, 'action')
     if (target === 'faceup') assert.equal(g.runner.deck[0], resource)
     if (target === 'facedown') assert.equal(resource!.zone, 'installed')

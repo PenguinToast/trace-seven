@@ -72,15 +72,27 @@
 .triggerCount small { color: var(--c); font-weight: 400; letter-spacing: 0; }
 .triggerQueue, .triggerPayouts { display: grid; gap: 6px; min-width: 0; }
 .triggerQueue { grid-template-columns: minmax(0, 1fr); }
-.triggerPayouts { border: 1px solid var(--line); padding: 5px; background: #60dcc00d; }
+.triggerPayouts { grid-template-columns: minmax(0, 1fr); }
 .triggerPayouts > div:first-child { display: flex; gap: 2px; }
-.triggerPayouts > span { font: .95rem/1.15 cond; color: var(--dim); }
 .table .triggerPayouts > div:first-child > button {
   display: block;
   padding-inline: 4px;
   text-align: center;
 }
-.triggerPayouts [data-collect] { color: #92f2dd; flex: 1; }
+.table .triggerPayouts > div:first-child > button[data-collect] {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+  gap: 2px 8px; color: #92f2dd; flex: 1; min-width: 0; min-height: 44px;
+  font: 1.03rem/1.17 cond; white-space: normal; overflow-wrap: anywhere;
+}
+.table .triggerPayouts [data-collect] small {
+  font: .94rem/1.16 cond; color: #c5dfe0; letter-spacing: 0; text-transform: none;
+}
+.table .desk .triggerQueue:has([data-collect]:is(:hover,:focus-visible)) .resolveTrigger[data-income] {
+  background: #20544f; border-color: var(--mint); box-shadow: inset 3px 0 var(--mint);
+}
+.triggerQueue:has([data-collect]:is(:hover,:focus-visible)) .resolveTrigger[data-income] + .abilityInspect .abilityCopy {
+  color: #071a29; background: var(--mint);
+}
 .triggerPayouts [aria-expanded] { flex-shrink: 0; }
 .triggerPayouts [aria-expanded] svg { width: .85em; height: .85em; }
 .triggerPayouts [aria-expanded=true] svg { transform: rotate(90deg); }

@@ -115,7 +115,6 @@
 .commands button:is([data-kind=credit], [data-kind=draw]) {
   gap: 6px;
   padding-inline: 5px;
-  justify-content: center;
 }
 .commands button:is([data-kind=credit], [data-kind=draw]) svg {
   width: 16px;
@@ -136,22 +135,17 @@
 .table .cardWrap:has([data-hint]) {
   z-index: 7;
 }
-.commands button {
+/* A command keeps its alignment in a tooltip wrapper or alongside a
+   shortcut. Only structured rows (cards, payments, etc.) lay out columns. */
+.commands button, .task .leaveDamage {
   min-height: 40px;
-  justify-content: flex-start;
-  text-align: left;
-}
-.commands button.primary,
-.commands > button:is([data-kind=choice], .modeResolved) {
   justify-content: center;
   text-align: center;
 }
-.commands > button:is([data-kind=choice], .modeResolved) { text-wrap: balance; }
+.commands > button, .commands .actionWithTip > button, .task .leaveDamage { text-wrap: balance; }
 .table .commands > [data-kind=rez]:nth-of-type(odd):has(+ .passOnApproach),
 .table .commands .passOnApproach {
   grid-column: 1 / -1;
-  justify-content: center;
-  text-align: center;
 }
 .table .commands .passOnApproach {
   flex-direction: column;
@@ -197,8 +191,6 @@
   overflow-wrap: anywhere;
 }
 .table .commands[data-moving] > :is([data-kind=continue], [data-kind=jack-out], .passOnApproach) {
-  justify-content: center;
-  text-align: center;
   min-width: 0;
   padding-inline: 5px;
   font-size: 1rem;

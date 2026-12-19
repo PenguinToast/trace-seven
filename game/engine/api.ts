@@ -318,6 +318,7 @@ export function hintFields(message?: Message) {
 export type Question = Message | {
   prompt: Message
   yes?: Message
+  yesTerms?: Action['terms']
   no?: Message
   /** Identifies equivalent opportunities within one automatic break, scoped to the source card. */
   repeatDuringBreak?: string
