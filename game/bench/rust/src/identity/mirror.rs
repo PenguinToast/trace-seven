@@ -4,7 +4,7 @@ use crate::catalog::{Kind, Side, card};
 use crate::game::{Action, Game, Phase};
 use crate::reactions::{self, ActionListener, Source, Window, triggers};
 
-pub(super) const ID: &str = "mirrormorph_endless_iteration";
+pub(crate) const ID: &str = "mirrormorph_endless_iteration";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Class {

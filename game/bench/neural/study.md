@@ -14971,3 +14971,36 @@ Its accepted replacement took 1,046. The other primary and replacement
 took 2,161 and 669. An alternate ice selection also matched for 1,476
 steps. All 1,053 cases in the listener suite matched for 75,480
 decisions. Keep the original accepted games and locked worker builds intact.
+
+### E420 · Check the other two E398 recoveries in the first A learner
+
+Read only the committed training markers and their hash-matched
+workloads, primary and replacement choices and TS audit records.
+Use the original game indices, seeds, lists and both seats. Replay
+each incomplete tape through its exact recorded prefix and then
+complete it with a deterministic sequence of legal choices from TS.
+Only the original independently checked replacement went into PPO.
+
+- Update 34, deal 69. The run succeeds on Archives. Pinhole Threading
+  accesses Ganked! on R&D. Its encounter uses the ice protecting R&D
+  while the route stays at position zero on Archives. After the
+  encounter, finish the single access without opening a second breach.
+  The 423 primary choices span 744 steps through the rejected choice.
+  The continued game took 1,306 steps and the replacement 1,012.
+- Update 39, deal 334. Direct Access rejected Mirrormorph before
+  the Runner could choose a server. Mirrormorph's action listener
+  already uses the active identity and its tracker counts Corp
+  actions. Enable this existing path and check both texts stay blank
+  through the final choice, with both restored after either answer.
+  The 28 primary choices span 94 steps. The continued game took 495
+  steps and the replacement 1,042.
+
+Together E419 and E420 matched all eight TS traces through terminal
+over 9,316 steps. Two more Pinhole branches matched through terminal,
+declining the encounter (1,168 steps) and resolving a subroutine that
+costs a credit and lets play continue (1,332 steps). The full listener
+suite matched 75,480 decisions in 1,053 cases. The 69,120 accepted
+E398 starts contained three
+native retirements and one digest dispute. No blanket exemption from
+TS verification follows from this coverage. These are development
+traces and the pinned training packages retain their original builds.

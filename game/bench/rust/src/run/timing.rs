@@ -35,7 +35,9 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
     {
         return parent.run_phase();
     }
-    if run.other_root.is_some()
+    // Pinhole Threading holds success through the access and any trash
+    // costs. A forced encounter temporarily owns timing once it begins.
+    if (run.other_root.is_some() && run.access_ice.is_none())
         || g.effect.aside_access
         || g.servers.prompt.is_some_and(|p| p.successful())
     {

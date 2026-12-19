@@ -256,13 +256,10 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     };
     let r = g.run.as_ref().unwrap();
-    if r.outside_run
-        || r.standalone
-        || r.other_root.is_some()
-        || g.effect.aside_access
-        || r.encounter.is_some()
-    {
-        return Err("Unsupported Ganked encounter outside an ordinary breach");
+    // A Pinhole Threading access still belongs to the live run. Its target
+    // and this upgrade are both on access_server(), independent of the route.
+    if r.outside_run || r.standalone || g.effect.aside_access || r.encounter.is_some() {
+        return Err("Unsupported Ganked encounter outside a run or during another encounter");
     }
     if !r.root {
         let id = super::remove_accessed(g, false)?;
@@ -619,6 +616,46 @@ mod tests {
         assert_eq!(r.focused(&g), id("hedge_fund").ok());
         // The credit loss fires but the encounter never passes this ice.
         assert_eq!((g.credits[1], g.tags), (4, 0));
+    }
+
+    #[test]
+    fn ganked_during_pinhole_encounters_the_other_servers_ice_without_a_second_breach() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        let mut ice = unrezzed_ice("virtual_service_agent");
+        ice.rezzed = true;
+        g.servers.sites[1].ice.push(ice);
+        let mut source = unrezzed_ice("ganked");
+        source.instance += 1;
+        g.servers.installed_count = source.instance;
+        g.servers.sites[1].root.push(source);
+        g.resolving = id("pinhole_threading").ok();
+        g.run = Some(Run {
+            server: "archives",
+            successful: true,
+            ..Run::default()
+        });
+        let mut targets = vec![];
+        crate::run::pinhole_targets(&g, &mut targets);
+        crate::run::pinhole_select(&mut g, targets[0]).unwrap();
+        assert_eq!(
+            crate::run::run_phase(&g, g.run.as_ref().unwrap()),
+            "success"
+        );
+        pick(&mut g, |a| a.site == Some(("rd", true, 0)));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(crate::run::run_phase(&g, r), "encounter-ice");
+        assert_eq!(
+            (r.server, r.position, r.access_server()),
+            ("archives", 0, "rd")
+        );
+        assert_eq!(r.visible_access(&g), id("ganked").ok());
+        assert_eq!((r.index, r.total), (1, 0));
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        assert_eq!(g.credits[1], 4);
+        assert!(g.run.is_none());
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
     }
 
     #[test]

@@ -171,6 +171,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     | crate::identity::BANGUN
                     | crate::identity::EARTH
                     | crate::identity::HYOUBU
+                    | crate::identity::mirror::ID
                     | "a_teia_ip_recovery"
                     | crate::identity::ISSUAQ
                     | "the_zwicky_group_invisible_hands"
@@ -940,6 +941,34 @@ mod tests {
             assert_eq!(branch.identity.power, 2);
             assert_eq!(branch.goal(Side::Corp), 5);
             assert_eq!(branch.goal(Side::Runner), 7);
+        }
+    }
+
+    #[test]
+    fn direct_access_keeps_both_identities_blank_through_the_return_choice() {
+        let mut g = test_game(Side::Runner, &["direct_access"], 4, 5);
+        let mirror = crate::identity::mirror::ID;
+        let mercury = "mercury_chrome_libertador";
+        g.identities = [id(mirror).unwrap(), id(mercury).unwrap()];
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap(), id("whitespace").unwrap()];
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.mode == Some("hq"));
+        // Mercury would otherwise offer a second access on this breach.
+        for _ in 0..12 {
+            if g.phase == Phase::Access {
+                break;
+            }
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert_eq!(crate::identity::corp(&g), "");
+        assert_eq!(crate::identity::text(&g, Side::Runner), "");
+        for answer in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(answer));
+            assert_eq!(crate::identity::corp(&branch), mirror);
+            assert_eq!(crate::identity::text(&branch, Side::Runner), mercury);
+            assert!(!branch.effect.direct);
         }
     }
 
