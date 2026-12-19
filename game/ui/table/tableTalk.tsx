@@ -123,7 +123,7 @@ export function useChatDock() {
     const compact = matchMedia('(max-width: 1080px), (max-height: 559px), (orientation: portrait), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
     // Smaller phones only have the log dialog. Skip building an
     // invisible second history on each move. CSS fits it on larger mats.
-    const inline = matchMedia('(min-width: 680px) and (min-height: 651px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
+    const inline = matchMedia('(min-width: 680px) and (min-height: 651px), (min-height: 560px) and (aspect-ratio > 5/4), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
     const hover = matchMedia('(hover: hover)')
     const update = () => setLayout(compact.matches ? (inline.matches ? 'inline' : 'compact') : hover.matches ? 'chat' : 'log')
     update()

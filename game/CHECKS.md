@@ -397,6 +397,16 @@ Tapping an effect on tagged Planogram committed both in the chosen order by defa
 
 Most language checks rendered game projections and recorded commands. Also exercised emulated taps, mouse and keyboard input, and applied moves in live prevention and hosted-card sequences. Physical devices, screen readers, every possible card combination and human translation review remain untested.
 
+### Landscape and unfolded Duo matches
+
+Reviewed live play on continuous and segmented screens alongside the grouped card choices from `b5bcbae7`. Kept that change's decision height rules. The choice of hand now also positions live controls on landscape phones and larger inner screens. In the Japanese example on the 951×585 book fold and 669×867 tabletop fold, the board gained 143 CSS pixels of visible height. On the tall continuous Duo a six-card hand fits without sideways scrolling.
+
+- Across the 80 configurations and eight additional inner sizes, 320 seat walkthroughs passed. Used the keyboard to choose ice, installed into a new server, gained a credit and ran HQ. Resized through the cover screen with an install pending. Repeated 60 affected seat checks after adjusting widths. Tried the picker, its help, rotation, reload and both highlights across the regular matrix. Checked translated settings and instructions in all 12 languages on sample sizes.
+- Walked through Japanese Red Level Clearance, source inspection, hand jumps and basic actions in 76 short landscape cases. At 594×368 in WebKit, the decision needed 79 fewer pixels of scrolling. At 600×600, a second toolbar row clipped the last choice in WebKit. After giving the controls 16 more pixels of width, the heading and all four choices fit in both browsers. Repeated the Japanese decision on six reported folds with both hands. Also tested expanded player details, objectives, opening the full log, trace bids, inspecting ice and discards. Rechecked hinges after screenshot capture reset an emulated display feature.
+- Tried guided lessons on short phones, continuous inner screens and reported hinges. Checked both hands on off-center 30px hinges. On the rebuilt client, opened the log from recent moves, gained a credit and tapped HQ outside Run. The build, language checks and release history passed. Verified the local server returns the rebuilt scripts and styles.
+
+These were browser simulations. Long prompts, crowded boards and secondary tools on 320px-tall phones may require scrolling. Physical reach, native pickers, screen readers and every card or lesson branch remain unverified.
+
 ## Responsive UI checks
 
 Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.
@@ -414,7 +424,7 @@ For every UI change, walk through **each affected interaction** in Chromium and 
 | Chromium display features | Side by side at 1114×720 and stacked at 720×1114 with a 34px hinge. Repeat with a zero-width fold at 951×585 and 669×867. |
 | Chromium safe areas | 47px on both sides and 21px at the bottom at 844×390, 667×320 and 933×392. 47px at the top and 34px at the bottom at 390×844. |
 
-For continuous square screens, try both **Square screens** settings. Resize a phone to the inner screen and back with a decision or dialog open. At 660×660 and 660×659 check that the main action stays on the chosen side. Include horizontal scrolling, long labels, keyboard focus and a crowded board. A reported hinge takes precedence over the hand preference.
+Try both **Preferred hand** settings in square, landscape and unfolded Duo matches. Resize from the cover to the inner screen and back with a decision or dialog open. Check that actions stay in the chosen corner at 660×660 and 660×659. Include horizontal scrolling, keyboard focus, a crowded board and a translated decision with long labels. At 594×368, 600×600 and 951×585, check the source, first and last choices together. With a reported fold, check both hands without moving anything across the hinge. Verify that recent moves yield space to a long decision and that the full log still opens.
 
 Use the [shared Playwright runner](tests/audit/responsive.mjs) for new walkthroughs. The [replay example](tests/audit/replaySharing.mjs) checks the sharing dialog, rotation, move links, guest access, reload and revocation. Run it from the game directory with Playwright, Chromium and WebKit installed. For external installations set `PLAYWRIGHT_MODULE` to the module entry point and `CHROMIUM` and `WEBKIT` to the corresponding executables.
 
