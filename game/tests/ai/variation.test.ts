@@ -3,8 +3,11 @@ import test from 'node:test'
 import { choose } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { varyPlay } from '../../ai/variation.ts'
+import { decks } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
 import * as L from '../../engine/logMessages.ts'
 import { policyRoll } from '../../policyRoll.ts'
+import { start, step } from '../rulings/corpRulingsHelpers.ts'
 import { add, fixture, put } from '../rulings/rigCases.ts'
 
 function option(server: string, score: number, id?: string, card?: string) {
@@ -78,4 +81,44 @@ test('Extra events, private captions and a reissued menu preserve the sampled ru
   assert.notEqual(after.count, before.count)
   assert.equal(after.roll, before.roll)
   assert.equal(after.server, before.server)
+})
+
+test('Manual windows, a hold and a response stop cannot reroll the Corp’s choice of central to protect', () => {
+  const seed = 'offers2'
+  function sample(g: Match) {
+    const v = g.project('corp')
+    const roll = policyRoll(seed, v, g.decisionNumber)
+    assert.ok(roll !== undefined)
+    const key = choose(v, 'hard', {}, undefined, true, roll)
+    const { kind, id, server } = v.actions.find(a => a.key === key)!
+    return { key, choice: { roll, kind, id, server } }
+  }
+  const smart = new Match(seed, decks['starter-corp'], decks['starter-runner'])
+  start(smart)
+  const v = smart.project('corp')
+  const target = (roll: number) => {
+    const key = choose(v, 'hard', {}, undefined, true, roll)
+    return v.actions.find(a => a.key === key)!.server
+  }
+  assert.notEqual(target(0), target(0.99))
+  const first = sample(smart)
+  smart.apply('corp', first.key)
+  const second = sample(smart)
+  assert.notEqual(first.choice.roll, second.choice.roll)
+
+  for (const control of ['windows', 'hold', 'stop/response/always']) {
+    const g = new Match(seed, decks['starter-corp'], decks['starter-runner'])
+    start(g)
+    const stale = sample(g).key
+    const seat = control === 'windows' ? 'corp' : 'runner'
+    g.apply(seat, control)
+    assert.equal(g.project(seat).phase, 'response')
+    step(g, 'continue')
+    const current = sample(g)
+    assert.deepEqual(current.choice, first.choice)
+    assert.throws(() => g.apply('corp', stale))
+    g.apply('corp', current.key)
+    if (control !== 'hold') step(g, 'continue')
+    assert.deepEqual(sample(g).choice, second.choice)
+  }
 })

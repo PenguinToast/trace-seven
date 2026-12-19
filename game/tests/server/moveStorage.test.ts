@@ -13,7 +13,7 @@ const seats = () => ({
   runner: { owner: 'player', name: 'Runner', ready: true, deck: decks['starter-runner'] },
 })
 
-test('The same bot decision keeps its private roll across cold recovery and replaying a move after rewind', async t => {
+test('Timing controls, cold recovery and rewinding the same play preserve the private bot roll', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
   let store = matchStore(db)
@@ -35,13 +35,32 @@ test('The same bot decision keeps its private roll across cold recovery and repl
   await keep('runner')
   const original = m.head
   const roll = await sample()
+  // Solo timing changes replace the live menu and advance the recording.
+  // An extra priority pass should leave the bot facing the same choice.
+  await store.move(m, 'runner', 'funding')
+  assert.equal(await sample(), roll)
+  await store.move(m, 'runner', 'funding')
+  await store.move(m, 'runner', 'hold')
+  const response = (await store.head(m)).frame.runner
+  assert.equal(response.phase, 'response')
+  await store.move(m, 'runner', response.actions.find(a => a.kind === 'continue')!.key)
+  assert.equal(await sample(), roll)
+  assert(m.head > original)
+  const credit = async () => {
+    const v = (await store.head(m)).frame.corp
+    await store.move(m, 'corp', v.actions.find(a => a.kind === 'credit')!.key)
+    return sample()
+  }
+  const next = await credit()
+  assert.notEqual(next, roll)
   store = matchStore(db)
   m = await store.get('matches', m.id)
-  assert.equal(await sample(), roll)
+  assert.equal(await sample(), next)
   await store.requestRewind(m, 'runner', target)
   await keep('runner')
   assert(m.head > original)
   assert.equal(await sample(), roll)
+  assert.equal(await credit(), next)
   await store.move(m, 'runner', 'concede')
   assert.doesNotMatch(JSON.stringify(await store.playback(m, 'runner', 'runner')), /"decisionNumber"/)
 })
