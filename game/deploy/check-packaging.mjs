@@ -17,6 +17,13 @@ function* sources(dir = '.') {
 // The game uses explicit relative paths. Type-only declarations don't
 // load a module, but side effects and re-exports do. JSON and CSS are leaves.
 const imports = new Map()
+const script = /\.[cm]?[jt]sx?$/
+
+function moduleURL(node) {
+  return node && ts.isPropertyAccessExpression(node) && node.name.text === 'url' &&
+    ts.isMetaProperty(node.expression) && node.expression.keywordToken === ts.SyntaxKind.ImportKeyword
+}
+
 function dependencies(file) {
   if (imports.has(file)) return imports.get(file)
   const edges = new Set()
@@ -31,13 +38,18 @@ function dependencies(file) {
   function visit(node) {
     if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) add(node.moduleSpecifier)
     else if (ts.isExportDeclaration(node) && !node.isTypeOnly) add(node.moduleSpecifier)
-    else if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node.arguments[0], true)
-      else if (ts.isIdentifier(node.expression) && node.expression.text === 'require') add(node.arguments[0])
+    else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+      const [spec, base] = node.arguments ?? []
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(spec, true)
+      else if (ts.isIdentifier(node.expression) && node.expression.text === 'require') add(spec)
+      // register(path, import.meta.url) and new URL(path, import.meta.url)
+      // can start loaders and workers with their own dependency graphs.
+      // Non-script URLs can refer to generated or bind-mounted assets.
+      else if (moduleURL(base) && ts.isStringLiteralLike(spec) && script.test(spec.text)) add(spec)
     }
     ts.forEachChild(node, visit)
   }
-  if (/\.[cm]?[jt]sx?$/.test(file)) visit(ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest))
+  if (script.test(file)) visit(ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest))
   imports.set(file, edges)
   return edges
 }
