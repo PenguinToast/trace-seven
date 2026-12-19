@@ -95,14 +95,21 @@ def training_inputs(job, pins, files, hashes, protocol):
     queue, exp = (json.loads(files[k + '.json']) for k in ('queue', 'experiment'))
     order = list(protocol.arms) if name == next(iter(protocol.seeds)) else list(reversed(protocol.arms))
     flags = {'bounded': 'bounded_order', 'focus': 'decision_critic_order', 'paired': 'paired_actor_order',
-             'boost': 'boost_order', 'sample': 'sample_order'}
+             'boost': 'boost_order', 'sample': 'sample_order', 'horizon': 'horizon_order'}
     require(protocol.key in flags and name in protocol.seeds, 'Unexpected actor or critic protocol')
     flag = flags[protocol.key]
     inputs = {k: argv[argv.index('--' + k) + 1] for k in ('scratch', 'past', 'exe')}
     frozen = {k: pins[path] for k, path in inputs.items()}
     initial, workload = hashes['scratch.pt'], hashes['workload.json']
-    if protocol.key in ('boost', 'sample'):
-        schedules = BOOST_WORKLOADS if protocol.key == 'boost' else SAMPLE_WORKLOADS
+    if protocol.key in ('boost', 'sample', 'horizon'):
+        if protocol.key == 'horizon':
+            from horizon_inputs import ORIGINS, PAST, REFERENCES, SCRATCH
+            from horizon_spec import HORIZON_WORKLOADS as schedules
+            require(inputs == dict(scratch=REFERENCES[SCRATCH], past=REFERENCES[PAST], exe=protocol.exe)
+                    and pins.get(SCRATCH) == ORIGINS[SCRATCH] and ORIGINS[SCRATCH] not in frozen.values(),
+                    'Expected original Scratch for transfer and separate Horizon evaluation references')
+        else:
+            schedules = BOOST_WORKLOADS if protocol.key == 'boost' else SAMPLE_WORKLOADS
         option = '--' + protocol.key + '-order'
         require(workload == schedules[name] and argv.count(option) == 1
                 and argv[argv.index(option)+1] == order[0]+'-first'
@@ -160,7 +167,7 @@ def worker(queue, hashes, arm, seed, *, protocol=None, workload=None):
                     batch=1024, seed=seed, epochs=2, resident=True, device='cuda', persistent_audit=True,
                     overlap_credit=True, catalogue_padding=True, defer_hashes=True, packed_rollout=True,
                     current_links=True, bf16=True, cuda_graphs=True, compact_graphs=True)
-    if protocol.key in ('boost', 'sample'):
+    if protocol.key in ('boost', 'sample', 'horizon'):
         settings['ppo_no_prefill'] = True
     settings.update(protocol.arms[arm])
     if protocol.key == 'paired':
@@ -169,7 +176,9 @@ def worker(queue, hashes, arm, seed, *, protocol=None, workload=None):
     cmd = [root+'/'+workload, root+'/'+arm]
     for key, value in settings.items():
         cmd.append('--' + key.replace('_', '-'))
-        if value is not True:
+        if key == 'runner_critic':
+            cmd.extend(map(str, value))
+        elif value is not True:
             cmd.append(str(value))
     identity = dict(args=cmd, worker=queue['worker'], torch=queue['torch'], experiment=hashes['experiment.json'],
                     initial=hashes['scratch.pt'], workload=hashes[workload])
@@ -273,14 +282,39 @@ def paired_digest(update, arm, epochs):
 
 
 def check_boost_timer(timer, arm, i, protocol):
-    if protocol.key not in ('boost', 'sample'):
+    if protocol.key not in ('boost', 'sample', 'horizon'):
         return
     fast = i < protocol.arms[arm].get('conversion_rounds', 0)
     require(timer.get('effective_lr') == (1e-5 if fast else 3e-6)
             and timer.get('ppo_no_prefill') is True, 'Unexpected conversion rate or memory prefill')
 
 
+def horizon_digest(update, options, epochs):
+    """The baseline includes unmodified actor credit and .95 returns, without weights.
+    Even the .95 control's actual digest adds an explicit vector of ones."""
+    info = update.get('runner_critic')
+    baseline, actual = (update.get(k) for k in ('baseline_behavior_sha256', 'behavior_sha256'))
+    require(isinstance(info, dict) and set(info) == {'value_lambda', 'weight', 'rows', 'decisions', 'changed'}
+            and all(type(info[k]) is float for k in ('value_lambda', 'weight'))
+            and [info['value_lambda'], info['weight']] == options
+            and not {'decision_critic', 'paired_actor', 'robust_actor', 'uncertainty_gae'} & update.keys()
+            and all(isinstance(h, str) and re.fullmatch('[0-9a-f]{64}', h) for h in (baseline, actual))
+            and baseline != actual, 'Invalid Runner critic treatment or credit digest')
+    n, d, changed = (info[k] for k in ('rows', 'decisions', 'changed'))
+    games = update['games']
+    # Every seat's last row still has the terminal target for either lambda.
+    require(all(type(v) is int for v in (n, d, changed, games, update['decisions']))
+            and len(epochs) == 2 and epochs[0]['steps'] == epochs[1]['steps']
+            and games <= n <= epochs[0]['steps'] - games
+            and 0 <= d <= n and 0 <= update['decisions'] - d <= epochs[0]['steps'] - n
+            and 0 <= changed <= n - games and bool(changed) == (options[0] == .98),
+            'Invalid Runner critic population or changed target count')
+    return baseline
+
+
 def raw_behavior(protocol, update, arm, epochs):
+    if protocol.key == 'horizon':
+        return horizon_digest(update, protocol.arms[arm]['runner_critic'], epochs)
     if protocol.key in ('boost', 'sample'):
         require(arm in protocol.arms and not {'decision_critic', 'paired_actor'} & update.keys(),
                 'Unexpected conversion treatment')
@@ -296,7 +330,7 @@ def raw_behavior(protocol, update, arm, epochs):
 def first_round(proof, update, raw, recovery, schedule, protocol):
     opening = dict(proof, behavior=raw, decisions=update['decisions'], recovery=recovery)
     opening.pop('epochs')
-    if protocol.key in ('focus', 'paired', 'boost', 'sample'):
+    if protocol.key in ('focus', 'paired', 'boost', 'sample', 'horizon'):
         opening['schedule'] = schedule
     if protocol.key == 'paired':
         opening['population'] = {seat: {k: update['paired_actor'][seat][k] for k in ('rows', 'decisions', 'prior')}
@@ -401,9 +435,12 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, wo
             and same_time(perf['decisions_s'], stats['decisions_per_second'])
             and all(same_time(perf[k], sum(r[k] for r in logs if 'verified' in r))
                     for k in ('native_s', 'audit_s', 'recovery_s')), arm + ' inconsistent metrics')
-    if protocol == SAMPLE:
+    if protocol == SAMPLE or protocol.key == 'horizon':
         stats['coverage'] = [dict(steps=e['steps'], choices=e['choices'], receipt=e.get('block_sample'))
                              for e in (r['ppo'] for r in logs if 'ppo' in r)]
+    if protocol.key == 'horizon':
+        stats['runner_critic'] = [dict(u['runner_critic'], behavior_sha256=u['behavior_sha256'],
+                                       baseline_behavior_sha256=u['baseline_behavior_sha256']) for u in updates]
     if arm == 'bounded':
         stats['actor'] = [r['robust_actor'] for r in updates]
     if protocol == FOCUS and arm == 'focused' and queue['args'][0] == '.neural/focus-a':

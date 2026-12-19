@@ -43,7 +43,10 @@ def scripts():
     for name, pin in SCRIPTS.items():
         path = HERE / name
         require(path.resolve(strict=True) == path and path.is_file(), 'Unexpected study source')
-        if name == 'native.py':
+        if name == 'native_trial.py':
+            # E367 added an independent Runner horizon protocol.
+            data = subprocess.check_output(['git', 'show', '4df156ec:game/bench/neural/native_trial.py'], cwd=HERE)
+        elif name == 'native.py':
             # Freeze the original E344 worker before the Runner horizon option.
             data = subprocess.check_output(['git', 'show', 'e470c5cd:game/bench/neural/native.py'], cwd=HERE)
         else:

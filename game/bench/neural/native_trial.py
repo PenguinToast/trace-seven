@@ -20,11 +20,12 @@ from scorecard import SIDES
 
 RATES = {'scratch': 3e-6, 'imitation': 6e-6}
 MARGIN = .05
+_HORIZON_QUEUE = False
 
 
 def trial_lanes(args):
     if any(getattr(args, k, None) for k in ('link_order', 'bounded_order', 'decision_critic_order',
-                                             'paired_actor_order', 'boost_order', 'sample_order')):
+                                             'paired_actor_order', 'boost_order', 'sample_order', 'horizon_order')):
         return ('scratch',)
     lane = (args.study or args.adapt or args.reuse
             or getattr(args, 'catalogue', None) or getattr(args, 'rate', None)
@@ -34,6 +35,10 @@ def trial_lanes(args):
 
 def learning_arms(args):
     """Training treatments in comparison order, excluding equivalent scheduling mirrors."""
+    if getattr(args, 'horizon_order', None):
+        arms = {'control': {'runner_critic': [.95, 1.]}, 'longer': {'runner_critic': [.98, 1.]},
+                'scaled': {'runner_critic': [.98, .66]}}
+        return dict(reversed(arms.items())) if args.horizon_order == 'scaled-first' else arms
     if getattr(args, 'sample_order', None):
         arms = {'control': {}, 'uniform': {'block_sample': 'uniform'}, 'priority': {'block_sample': 'priority'}}
         return dict(reversed(arms.items())) if args.sample_order == 'priority-first' else arms
@@ -75,8 +80,8 @@ def registration_rounds(raw, args, cards):
             raise ValueError('Expected full-pool registration rounds')
         if spec['seed'] == args.deals:
             raise ValueError('Development and training chance streams overlap')
-        if getattr(args, 'sample_order', None) and spec['games'] != 432:
-            raise ValueError('Expected 432 registrations per block sampling round')
+        if (getattr(args, 'sample_order', None) or getattr(args, 'horizon_order', None)) and spec['games'] != 432:
+            raise ValueError('Expected 432 registrations per three-arm round')
         if args.smoke:
             spec.update(games=2, parallel=2, pairs=[spec['pairs'][0], spec['pairs'][-1]])
     if args.smoke:
@@ -166,12 +171,14 @@ def signature(rows, *, standard_credit=False):
             for r in rows if 'iteration' in r]
 
 
-def check_prefix(left, right, n, *, identical_updates, standard_credit=False):
+def check_prefix(left, right, n, *, identical_updates, standard_credit=False, baseline_control=False):
     """Learning forks share only round zero's data. Scheduling changes must also reproduce all updates."""
-    if standard_credit and identical_updates:
+    if (standard_credit and identical_updates) or (baseline_control and not standard_credit):
         raise ValueError('Update parity requires actual actor credit')
     a = signature(records(left), standard_credit=standard_credit)[:n]
-    b = signature(records(right))[:n]
+    # E367 control also uses explicit value weights, so compare the original
+    # unweighted .95 returns on both sides of that fork.
+    b = signature(records(right), standard_credit=baseline_control)[:n]
     if len(a) != n or a != b:
         raise ValueError('Rollout or PPO input mismatch')
     for i in range(n):
@@ -246,6 +253,34 @@ def check_conversion(folder, saved, meta, count, switch):
             row.get('effective_lr') != (1e-5 if i < (switch or 0) else 3e-6)
             or row.get('ppo_no_prefill') is not True for i, row in enumerate(timers)):
         raise ValueError('Unexpected conversion learning rate or prefill')
+
+
+def check_horizon(folder, options):
+    """Verify the Runner target swap separately from the common actor credit."""
+    logs = records(folder)
+    epochs = [r['ppo'] for r in logs if 'ppo' in r]
+    opening = None
+    for i, row in enumerate(r for r in logs if 'iteration' in r):
+        data = row.get('runner_critic')
+        hashes = [row.get(k) for k in ('behavior_sha256', 'baseline_behavior_sha256', 'rollout_sha256')]
+        if (not isinstance(data, dict) or set(data) != {'value_lambda', 'weight', 'rows', 'decisions', 'changed'}
+                or [data['value_lambda'], data['weight']] != options
+                or any(type(v) is not float for v in (data['value_lambda'], data['weight']))
+                or any(not isinstance(v, str) or not re.fullmatch('[0-9a-f]{64}', v) for v in hashes)
+                or hashes[0] == hashes[1]):
+            raise ValueError('Missing Runner critic horizon evidence')
+        n, decisions, changed = (data[k] for k in ('rows', 'decisions', 'changed'))
+        steps = [e['steps'] for e in epochs[2*i:2*i+2]]
+        if (any(type(v) is not int for v in (n, decisions, changed))
+                or len(steps) != 2 or steps[0] != steps[1] or not row['games'] <= n <= steps[0]-row['games']
+                or not 0 <= decisions <= n or not 0 <= row['decisions']-decisions <= steps[0]-n
+                or not 0 <= changed <= n or bool(changed) != (options[0] == .98)):
+            raise ValueError('Runner critic counts or PPO population mismatch')
+        if i == 0:
+            opening = ((n, decisions, steps[0]), changed, hashes[0])
+    if opening is None:
+        raise ValueError('Missing Runner critic updates')
+    return opening
 
 
 def check_decision_credit(folder, focused):
@@ -328,7 +363,9 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     paired = getattr(args, 'paired_actor_order', None)
     boost = getattr(args, 'boost_order', None)
     sample = getattr(args, 'sample_order', None)
-    ordered = ('priority' if sample else 'boost' if boost else 'joint' if paired else 'focused' if focus else
+    horizon = getattr(args, 'horizon_order', None)
+    ordered = ('scaled' if horizon else 'priority' if sample else 'boost' if boost else
+               'joint' if paired else 'focused' if focus else
                'bounded' if getattr(args, 'bounded_order', None) else None)
     tracked = ordered or getattr(args, 'rate', None) or getattr(args, 'heads', None)
     settings_by_arm = {}
@@ -352,6 +389,8 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             flag = '--'+k.replace('_', '-')
             if v is True:
                 command.append(flag)
+            elif k == 'runner_critic':
+                command.extend([flag, *v])
             elif flag in command:
                 command[command.index(flag)+1] = v
             else:
@@ -385,6 +424,9 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                 or meta.get('catalogue_embedding') is not treatment.get('catalogue_embedding')
                 or any(('block_sample' in s) != ('block_sample' in treatment)
                        or s.get('block_sample') != treatment.get('block_sample') for s in (saved, meta))
+                or any(('runner_critic' in s) != bool(horizon)
+                       or s.get('runner_critic') != treatment.get('runner_critic')
+                       or any(type(v) is not float for v in s.get('runner_critic', ())) for s in (saved, meta))
                 or meta.get('catalogue_padding') is not getattr(args, 'catalogue_padding', None)
                 or bool(model.config.get('action_attention')) != ('action_attention_lr' in treatment)
                 or not all(torch.isfinite(p).all() for p in model.parameters())
@@ -393,11 +435,13 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
         if tracked:
             if saved['seed'] != getattr(args, 'training_seed', 17):
                 raise ValueError('Changed training seed')
-            if boost or sample:
+            if boost or sample or horizon:
                 if (lane != 'scratch' or arm != 'v9-pass' or meta['source'] != str(initial)
                         or any(s['profile'] != ARMS[arm] for s in (saved, meta))):
                     raise ValueError('Wrong conversion profile or parent')
                 check_conversion(folder, saved, meta, len(rounds), treatment.get('conversion_rounds'))
+            if horizon:
+                opening_counts[name] = check_horizon(folder, treatment['runner_critic'])
             if paired:
                 if (lane != 'scratch' or arm != 'v9-pass' or meta['source'] != str(initial)
                         or not saved['stream_audit'] or not saved['audit_workers'] or saved.get('overlap_credit')
@@ -436,7 +480,11 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                     if settings_by_arm[label] != dict(settings_by_arm['control'], **options):
                         raise ValueError('Unrelated learning or sampling settings changed')
                     check_prefix(root / label, root / 'control', 1, identical_updates=False,
-                                 standard_credit=not (boost or sample))
+                                 standard_credit=not (boost or sample), baseline_control=bool(horizon))
+                if horizon and (len({r[0] for r in opening_counts.values()}) != 1
+                                or opening_counts['longer'][1] != opening_counts['scaled'][1]
+                                or len({r[2] for r in opening_counts.values()}) != 3):
+                    raise ValueError('Unmatched opening Runner populations or critic inputs')
                 if paired and opening_counts[ordered] != opening_counts['control']:
                     raise ValueError('Changed opening seat populations or prior forecasts')
         elif name == 'control':
@@ -484,8 +532,12 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             print(json.dumps(changes[-1], allow_nan=False), flush=True)
         print(json.dumps(dict(arm=name, **stats[name])), flush=True)
     if ordered:
-        pairs = ([('control', 'uniform'), ('control', 'priority'), ('uniform', 'priority')]
-                 if sample else [('control', ordered)])
+        if horizon:
+            pairs = [('control', 'longer'), ('control', 'scaled'), ('longer', 'scaled')]
+        elif sample:
+            pairs = [('control', 'uniform'), ('control', 'priority'), ('uniform', 'priority')]
+        else:
+            pairs = [('control', ordered)]
         for before, after in pairs:
             changes.append(dict(before=before, treatment=after,
                                 rows=list(contrast(panels[before], panels[after]))))
@@ -568,6 +620,10 @@ def link_forks(args, base, opts, rounds, launch, verify, plan):
 
 
 def run(args):
+    # The full E367 parent is an evaluation-only reference. The pinned queue
+    # adapter transfers the original teacher-free weights to compact 9.
+    if getattr(args, 'horizon_order', None) and not _HORIZON_QUEUE:
+        raise ValueError('Use queue_horizon.py for the original Scratch transfer')
     torch.set_num_threads(2)
     root = args.directory
     lanes = trial_lanes(args)
@@ -585,7 +641,7 @@ def run(args):
         arm = 'paired-links'
     if paired_links or args.adapt or any(getattr(args, mode, None) for mode in (
             'rate', 'heads', 'uncertainty_gae', 'bounded_order', 'decision_critic_order', 'paired_actor_order',
-            'boost_order', 'sample_order')):
+            'boost_order', 'sample_order', 'horizon_order')):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -652,7 +708,7 @@ def run(args):
             opts.append('--run-history')
         if args.device == 'cuda':
             opts.extend(['--bf16', '--cuda-graphs', '--compact-graphs'])
-        if getattr(args, 'boost_order', None) or getattr(args, 'sample_order', None):
+        if any(getattr(args, k, None) for k in ('boost_order', 'sample_order', 'horizon_order')):
             opts.append('--ppo-no-prefill')
         env = dict(os.environ, TRACE7_POLICY_THREADS=str(args.threads))
         def launch(output, command, workload):
@@ -769,6 +825,8 @@ def arguments(argv=None):
     p.add_argument('--catalogue-padding', action='store_true', default=argparse.SUPPRESS,
                    help='Skip padding gradients in both PPO passes of every training arm')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--horizon-order', choices=('control-first', 'scaled-first'), default=argparse.SUPPRESS,
+                            help='Compare Runner critic horizon and loss weight on compact 9 Scratch')
     comparison.add_argument('--sample-order', choices=('control-first', 'priority-first'), default=argparse.SUPPRESS,
                             help='Compare ordinary, uniform and priority block sampling on compact 9 Scratch')
     comparison.add_argument('--boost-order', choices=('control-first', 'boost-first'), default=argparse.SUPPRESS,
@@ -827,13 +885,13 @@ def arguments(argv=None):
     args = p.parse_args(argv)
     if getattr(args, 'catalogue_padding', False) and getattr(args, 'catalogue', None):
         p.error('Keep the dense versus embedding catalogue comparison unchanged')
-    if getattr(args, 'sample_order', None):
+    if getattr(args, 'sample_order', None) or getattr(args, 'horizon_order', None):
         if (args.imitation or args.iterations != (2 if args.smoke else 16)
                 or args.pinned_readback or args.split_cohorts or args.pipeline
                 or not all(getattr(args, key, None) for key in (
                     'training_seed', 'current_links', 'catalogue_padding', 'overlap_credit',
                     'persistent_audit', 'packed_rollout', 'defer_hashes'))):
-            p.error('Block sampling requires the audited compact 9 Scratch recipe for 16 rounds (2 with --smoke)')
+            p.error('Three-arm trials require the audited compact 9 Scratch recipe for 16 rounds (2 with --smoke)')
     if getattr(args, 'boost_order', None):
         if (args.imitation or args.iterations % 2 or not getattr(args, 'current_links', False)
                 or not getattr(args, 'catalogue_padding', False) or not getattr(args, 'training_seed', None)):

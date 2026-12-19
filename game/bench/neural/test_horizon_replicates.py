@@ -1,4 +1,5 @@
-"""Exercise both continuous learner schedules and their interleaved measurements."""
+"""Verify continuous learner schedules and E367's matched Runner critic comparison."""
+from copy import deepcopy
 from hashlib import sha256
 import io
 import json
@@ -11,9 +12,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import horizon_replicates as h
+import bounded_replicates as bounded
+import sample_replicates as native
 from controls import control_checksum
+from horizon_spec import HORIZON
 from scorecard import FINAL
 from test_dual_pair_report import write_tar
+from test_sample_replicates import panel as native_panel
 from test_scorecard import fixtures
 from test_structure_replicates import PINS
 
@@ -323,6 +328,83 @@ class HorizonTest(unittest.TestCase):
         self.data[self.prefix + '/scratch-251904.json']['past_sha256'] = hashes[h.START]
         with self.assertRaisesRegex(ValueError, 'opponent'):
             h.trial(self.attempt, self.seed, write_tar(self.path, self.data), PINS)
+
+
+class NativeHorizonTests(unittest.TestCase):
+    def test_pinned_commands_and_runner_targets(self):
+        name, seed = list(HORIZON.seeds.items())[-1]
+        queue = dict(args=['.neural/'+name], torch='test', worker='worker')
+        hashes = {'scratch.pt': 'parent', 'workload.json': 'work', 'experiment.json': 'plan'}
+        epochs = [dict(steps=2000, choices=1600)] * 2
+        for arm, horizon, weight in [('control', .95, 1.), ('longer', .98, 1.), ('scaled', .98, .66)]:
+            identity, config = bounded.worker(queue, hashes, arm, seed, protocol=HORIZON)
+            self.assertEqual(identity['args'][-4:], ['--ppo-no-prefill', '--runner-critic', str(horizon), str(weight)])
+            self.assertEqual(config['runner_critic'], [horizon, weight])
+            self.assertNotIn('block_sample', config)
+            info = dict(value_lambda=horizon, weight=weight, rows=1200, decisions=900,
+                        changed=0 if arm == 'control' else 768)
+            u = dict(games=432, decisions=1600, behavior_sha256='e'*64, baseline_behavior_sha256='f'*64,
+                     runner_critic=info)
+            self.assertEqual(bounded.raw_behavior(HORIZON, u, arm, epochs), 'f'*64)
+            for changes in [dict(changed=769), dict(rows=1569), dict(decisions=799), dict(weight=True),
+                            dict(value_lambda=.97), dict(changed=1 if arm == 'control' else 0)]:
+                with self.subTest(arm=arm, changes=changes), self.assertRaises(ValueError):
+                    bounded.raw_behavior(HORIZON, dict(u, runner_critic=dict(info, **changes)), arm, epochs)
+            for bad in [dict(baseline_behavior_sha256='e'*64), dict(robust_actor={})]:
+                with self.assertRaises(ValueError):
+                    bounded.raw_behavior(HORIZON, dict(u, **bad), arm, epochs)
+
+    def test_match_opening_and_both_passes_without_matching_later_trajectories(self):
+        runs, openings = {}, {}
+        for i, arm in enumerate(HORIZON.arms):
+            openings[arm] = dict(behavior='a'*64, actions='same', schedule='same', recovery={})
+            proof = dict(behavior_sha256=str(i)*64, baseline_behavior_sha256='a'*64, rows=1200,
+                         decisions=900, changed=0 if arm == 'control' else 700)
+            later = dict(proof, rows=1200+i, baseline_behavior_sha256='b'*64)
+            runs[arm] = dict(games=6912, decisions=1600*16,
+                             runner_critic=[proof] + [later]*15,
+                             coverage=[dict(steps=2000, choices=1600, receipt=None) for _ in range(32)])
+        h.critic_coverage(runs, openings)
+        self.assertEqual(runs['scaled']['runner_targets']['changed'], 11200)
+        self.assertEqual(runs['control']['ppo_work']['choices'], 51200)
+        for mutate in [
+                lambda r, o: o['control'].update(behavior='different'),
+                lambda r, o: o['longer'].update(recovery={'disputed': 'different'}),
+                lambda r, o: r['scaled']['runner_critic'][0].update(changed=699),
+                lambda r, o: r['scaled']['runner_critic'][0].update(behavior_sha256='1'*64),
+                lambda r, o: r['longer']['runner_critic'][0].update(decisions=901),
+                lambda r, o: r['scaled']['coverage'][1].update(steps=1999),
+                lambda r, o: r['control']['coverage'][-1].update(receipt={}),
+                lambda r, o: r['longer']['coverage'].pop()]:
+            trial, first = deepcopy((runs, openings))
+            mutate(trial, first)
+            with self.assertRaises(ValueError):
+                h.critic_coverage(trial, first)
+
+    def test_reversed_order_keeps_both_critic_contrasts_and_separate_hard_panel(self):
+        order = ['scaled', 'longer', 'control']
+        runs = {arm: dict(games=6912, wall_s=1800) for arm in order}
+        panels = {k: native_panel('base') for k in ['direct', 'full', *order, *(a+'-mid' for a in order)]}
+        panels['scaled'] = native_panel('priority')  # One extra Runner win against each transfer rival.
+        pairs = [('full', 'direct'), *((a, b) for b in order for a in ('full', 'direct')),
+                 ('control', 'longer'), ('control', 'scaled'), ('longer', 'scaled')]
+        recorded = [dict(before=a, treatment=b, rows=list(native.heads.compare(panels[a], panels[b])))
+                    for a, b in pairs]
+        def read_rows():
+            return {(r['at_games'], r['seat'], r['opponent']): r for r in
+                    native.results(panels, runs, order, recorded, protocol=HORIZON)}
+
+        rows = read_rows()
+        self.assertEqual(len(rows), 24)
+        end = rows[6912, 'runner', 'transfer']
+        self.assertAlmostEqual(end['differences']['longer-scaled']['pp'], 100/144)
+        self.assertIsNotNone(end['differences']['control-scaled']['paired95_pp'])
+        self.assertAlmostEqual(end['since_direct']['scaled']['pp_per_training_hour'], 200/144)
+        self.assertEqual(rows[6912, 'runner', 'hard']['differences']['control-scaled']['pp'], 0)
+        self.assertNotIn('pp_per_training_hour', rows[3456, 'runner', 'transfer']['since_direct']['scaled'])
+        panels['longer-mid'][1][0].winners['hard', 'hard'] = 'runner'
+        with self.assertRaises(ValueError):
+            read_rows()
 
 
 if __name__ == '__main__':

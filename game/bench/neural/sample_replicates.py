@@ -1,5 +1,6 @@
 """Verify E344's matched full and sampled Scratch PPO runs from terminal receipts."""
 import argparse
+from itertools import combinations
 import json
 from pathlib import Path
 from statistics import fmean
@@ -12,7 +13,7 @@ from link_replicates import points
 from scorecard import FINAL, TRANSFER, paired
 
 
-PAIRS = (('control', 'uniform'), ('control', 'priority'), ('uniform', 'priority'))
+PAIRS = tuple(combinations(SAMPLE.arms, 2))
 
 
 def coverage(runs, openings):
@@ -53,8 +54,10 @@ def coverage(runs, openings):
                 'Changed opening minibatches')
 
 
-def results(evaluated, runs, order, recorded):
-    pairs = [('full', 'direct'), *((a, b) for b in order for a in ('full', 'direct')), *PAIRS]
+def results(evaluated, runs, order, recorded, *, protocol=SAMPLE):
+    # Execution is reversed for the second seed. Contrasts stay in design order.
+    contrasts = tuple(combinations(protocol.arms, 2))
+    pairs = [('full', 'direct'), *((a, b) for b in order for a in ('full', 'direct')), *contrasts]
     expected = [dict(before=a, treatment=b, rows=list(heads.compare(evaluated[a], evaluated[b]))) for a, b in pairs]
     require(expected == recorded, 'Changed development contrasts')
     deals = evaluated['direct'][1]
@@ -62,9 +65,9 @@ def results(evaluated, runs, order, recorded):
             and all(len({d.families[j] for d in deals}) == 12 for j in (0, 1)),
             'Expected a complete development family grid')
     for suffix in ('-mid', ''):
-        panels = {arm: evaluated[arm+suffix] for arm in SAMPLE.arms}
+        panels = {arm: evaluated[arm+suffix] for arm in protocol.arms}
         gains = {arm: list(heads.compare(evaluated['direct'], p, field=True)) for arm, p in panels.items()}
-        differences = {a+'-'+b: list(heads.compare(panels[a], panels[b], field=True)) for a, b in PAIRS}
+        differences = {a+'-'+b: list(heads.compare(panels[a], panels[b], field=True)) for a, b in contrasts}
         for i, base in enumerate(gains['control']):
             seat, group = base['seat'], base['opponent']
             rivals = TRANSFER if group == 'transfer' else tuple(group.split('+'))
@@ -85,34 +88,35 @@ def results(evaluated, runs, order, recorded):
                        differences={pair: points(rows[i]) for pair, rows in differences.items()})
 
 
-def trial(attempt, job, pins, sha):
+def trial(attempt, job, pins, sha, *, protocol=SAMPLE, registrations=SAMPLE_REGISTRATIONS, check=coverage):
     name, cache = job['name'], {}
     files, hashes = heads.read_archive(attempt / (name+'.tar.gz'), job, sha, cache_hashes=cache, extended=True)
-    queue, study, args, order = bounded.provenance(job, pins, files, hashes, protocol=SAMPLE)
-    rounds = heads.workload(files['workload.json'], name, SAMPLE, links='current')
+    queue, study, args, order = bounded.provenance(job, pins, files, hashes, protocol=protocol)
+    rounds = heads.workload(files['workload.json'], name, protocol, links='current')
     ordered = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
-    require(digest(ordered) == SAMPLE_REGISTRATIONS, 'Changed registration order')
+    require(digest(ordered) == registrations, 'Changed registration order')
     runs, openings = {}, {}
     for arm in order:
         runs[arm], openings[arm] = bounded.training(files, hashes, queue, arm, study['performance'][arm],
-                                                    rounds, args['training_seed'], protocol=SAMPLE)
-    coverage(runs, openings)
-    mid = {a+'-mid': hashes[f'{a}/{SAMPLE.rounds//2-1:04d}.pt'] for a in order}
+                                                    rounds, args['training_seed'], protocol=protocol)
+    check(runs, openings)
+    mid = {a+'-mid': hashes[f'{a}/{protocol.rounds//2-1:04d}.pt'] for a in order}
     require(len(set(mid.values()) | set(study['checkpoints'].values()) | {queue['past']}) == 9,
-            'Repeated sampling checkpoint')
-    evaluated = bounded.panels(files, cache, study, args, queue['past'], protocol=SAMPLE, midpoints=mid)
+            'Repeated training checkpoint')
+    evaluated = bounded.panels(files, cache, study, args, queue['past'], protocol=protocol, midpoints=mid)
     return dict(name=name, seed=args['training_seed'], deals=args['deals'], archive=sha, device=queue['device'],
                 order=order, checkpoints=study['checkpoints'], midpoints=mid, workload=study['workload'],
                 past=queue['past'], controls=evaluated['full'][0]['controls'], training=runs,
                 opening={k: openings['control'][k] for k in ('rollout', 'behavior', 'actions')},
                 capped_nonwins={k: sum(len(d.capped) for d in games) for k, (_, games) in evaluated.items()},
-                rows=list(results(evaluated, runs, order, study['comparisons'])))
+                rows=list(results(evaluated, runs, order, study['comparisons'], protocol=protocol)))
 
 
-def report(attempt, controller):
-    jobs, pins = heads.plan(attempt.parent, study=SAMPLE)
-    hashes = heads.receipts(controller, attempt, study=SAMPLE)
-    a, b = [trial(attempt, j, pins, hashes[j['name']]) for j in jobs]
+def report(attempt, controller, *, protocol=SAMPLE, registrations=SAMPLE_REGISTRATIONS, check=coverage):
+    jobs, pins = heads.plan(attempt.parent, study=protocol)
+    hashes = heads.receipts(controller, attempt, study=protocol)
+    a, b = [trial(attempt, j, pins, hashes[j['name']], protocol=protocol, registrations=registrations,
+                  check=check) for j in jobs]
     require(all(a['checkpoints'][k] == b['checkpoints'][k] for k in ('full', 'direct'))
             and a['past'] == b['past'] and a['order'] == b['order'][::-1]
             and a['workload'] != b['workload'] and a['opening']['rollout'] != b['opening']['rollout']
@@ -125,7 +129,18 @@ def report(attempt, controller):
         for pair in x['differences']:
             values = [r['differences'][pair]['pp'] for r in (x, y)]
             summary.append(dict(**meta, pair=pair, mean_pp=fmean(values), range_pp=sorted(values)))
-    return dict(repeats=[a, b], registrations=SAMPLE_REGISTRATIONS, summary=summary)
+    return dict(repeats=[a, b], registrations=registrations, summary=summary)
+
+
+def show(data):
+    for run in data['repeats']:
+        for arm, train in run['training'].items():
+            print(run['name'], arm, round(train['games_per_hour']), 'games/h',
+                  round(train['decisions_per_second']), 'decisions/s',
+                  f"{train['ppo_work']['choice_fraction']:.1%} of two full passes")
+    for row in data['summary']:
+        print(row['at_games'], row['seat'], row['opponent'], row['pair'],
+              f"{row['mean_pp']:+.2f} pp", [round(v, 2) for v in row['range_pp']])
 
 
 def main():
@@ -138,14 +153,7 @@ def main():
     if args.json:
         print(json.dumps(data, allow_nan=False))
         return
-    for run in data['repeats']:
-        for arm, train in run['training'].items():
-            print(run['name'], arm, round(train['games_per_hour']), 'games/h',
-                  round(train['decisions_per_second']), 'decisions/s',
-                  f"{train['ppo_work']['choice_fraction']:.1%} of two full passes")
-    for row in data['summary']:
-        print(row['at_games'], row['seat'], row['opponent'], row['pair'],
-              f"{row['mean_pp']:+.2f} pp", [round(v, 2) for v in row['range_pp']])
+    show(data)
 
 
 if __name__ == '__main__':

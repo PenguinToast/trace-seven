@@ -12809,3 +12809,69 @@ There was one recovered game in A and no disputes in either prefix.
 The seeds, work per pass and lengths differ. These clocks are an
 operational check only. Wait for both orders and both evaluation
 points to assess learning quality.
+
+### E367 · Compare Runner value horizons on the structured engine
+
+Build from `game/` with the research PyTorch interpreter, Bun and
+`python -B bench/neural/horizon_plan.py`. Recheck with `--check` and
+`python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e367 --preflight`.
+The 629-file package takes the E344 source allowlist, adds the new
+dependencies, reads Git objects at 4df156ec and replaces the trial
+and initialization scripts. Keep the five previous launches pinned.
+This is a fresh development comparison with E356 semantics and E365
+rules. Never pool its controls or evaluation wins with old panels.
+
+Build the Linux x86-64 musl simulator and Windows rehearsal executable
+with the sources at 0948bbd2. The local reproduction files are in
+`.neural/linux-e367/` with `prep.py`, `build.ps1`, `windows.ps1`,
+`ts.ts` and `check.py`. Use Bun for the TypeScript oracle and run
+the checker under Windows and WSL. On the 20 expanded lines both
+builds agreed over 17,498 steps, 17,518 states and 9,708 policy rows.
+Two original disputed tapes needed legal continuations after 603
+of 772 and 276 of 355 original choices. Include the replacements
+only in the expanded lines. Separately, on Linux the archived E202
+rounds 0–1 and E141 round 0 reproduced the E320 wire evidence across
+1,296 games, 1,018,799 steps and 512,824 policy rows. The Linux
+binary SHA-256 is
+`e7771ac08da3f36fc74e482207a601d5148971fd85ce6ee39dace20114002c92`.
+
+Use the verified E356 compact-9 forced-pass equivalence for training.
+Take all 104 tensors from the original teacher-free Scratch 245,760
+parent and initialize a fresh optimizer. For the two full evaluation
+references, start from the historical Scratch and reserved Past
+weights and neutralize only the changed direct inputs. Zero state
+columns 44–45 and action columns 18, 22 and 23 (option projection
+columns 14, 18 and 19). Keep shared projections and previous-action
+weights unchanged. These are new opponents or baselines. Neither copy
+initializes training. Leave the original files intact and omit the
+historical Past checkpoint from the package. Local repeated preparation
+reproduced both references and the compact initialization byte for byte.
+
+Run G and H on seeds 479 and 487 in opposite arm orders. Each arm
+plays 16 updates of 432 games with both registrations, 384 slots,
+12 audit workers and two complete PPO passes. The ordered registrations
+cover all 613 prints every round. Compare the three E353 Runner
+treatments, ordinary (.95, 1), longer (.98, 1) and scaled (.98, .66).
+Keep actor credit and Corp value decay fixed. Compare matched opening
+actions and unmodified credit before the first update. Check the
+changed Runner return counts against the pinned trainer. The arrays
+themselves are not archived. Count 41,472 new training games if both
+orders complete.
+
+For rehearsal unpack into an empty directory with the three queue
+scripts, substitute the Windows binary for the Linux path and use
+`--smoke --device cpu` with iterations, workers, games, parallel and
+slots each set to two, and threads set to one. Under both orders all
+24 games were independently verified without recovery. Both copies
+retained all training tensors and ran eight panels each. First update
+trajectories and baseline credit matched within each seed. Increasing
+the decay changed 714 of 717 opening Runner rows in G and 755 of 758
+in H in both treatments. These tiny games only check execution.
+
+Queued after E364 on the existing two devices. When both receipts are
+terminal, use `python -B bench/neural/horizon_replicates.py ATTEMPT
+--controller ATTEMPT/campaign.log --json`. Compare 3,456 and 6,912
+games on each seed's 144 paired development openings in both seats
+against Hard, Medium, Guarded and Past. Report interval estimates
+within each seed, the spread across seeds and endpoint gains per
+training hour. Keep confirmation sealed.

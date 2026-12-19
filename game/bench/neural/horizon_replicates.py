@@ -1,4 +1,4 @@
-"""Verify one frozen pair of continuous E149, E181 or E219 Scratch runs.
+"""Verify continuous E149, E181 or E219 Scratch runs or the E367 native critic study.
 
 From game/:
   python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149 --preflight
@@ -6,6 +6,14 @@ From game/:
 Use cloud-horizon-e181 for seeds C and D, cloud-horizon-e219 for E and F. Each queue has its own launch,
 manifest, lane order and training seeds, with identical frozen inputs.
 
+For E367 use cloud-horizon-e367/attempt-... --controller LOG --json. Require
+both terminal receipts. Opening behavior is the ordinary unweighted digest.
+The actual weighted hashes and Runner target counts come from the pinned
+worker. The returns are not saved individually. Paired intervals are within
+each seed. The range across seeds is descriptive. Only endpoint gains have
+training-hour denominators, excluding evaluation and archive transfers.
+
+For the older continuous trajectories:
 Each point is paired with that seed's own evaluation of the shared parent.
 In JSON, adjacent rows additionally compare each point with the immediately
 preceding panel and use only that interval's training seconds. Families
@@ -63,6 +71,7 @@ END = 262144
 PANELS = tuple(range(START, END + 1, 4096))
 PARENT = PurePosixPath('.neural/long-f')
 RIVAL = '.neural/long-d/imitation-049152.pt'
+NATIVE_QUEUE = 'cloud-horizon-e367'
 
 
 def boundaries(seed):
@@ -117,6 +126,18 @@ def frozen(root):
 
 
 def preflight(root):
+    if root.name == NATIVE_QUEUE:
+        import heads_replicates as heads
+        from horizon_inputs import ORIGINS, PAST, REFERENCES, SCRATCH
+        from horizon_spec import HORIZON, HORIZON_REGISTRATIONS, HORIZON_WORKLOADS
+        jobs, pins = heads.plan(root, study=HORIZON)
+        require([j['name'] for j in jobs] == list(HORIZON.seeds) and pins.get(SCRATCH) == ORIGINS[SCRATCH],
+                'Wrong native Horizon jobs or training parent')
+        return dict(launch=HORIZON.launch, simulator=pins[HORIZON.exe], seeds=HORIZON.seeds,
+                    training_parent=pins[SCRATCH],
+                    evaluation_references=dict(full=pins[REFERENCES[SCRATCH]], past=pins[REFERENCES[PAST]]),
+                    arms=HORIZON.arms, expected_workloads=HORIZON_WORKLOADS,
+                    registrations=HORIZON_REGISTRATIONS, rounds=HORIZON.rounds)
     launch, seeds, pins = frozen(root)
     lanes = {}
     for seed in seeds:
@@ -299,7 +320,46 @@ def trial(attempt, seed, sha, pins, *, halves=False):
     return result
 
 
+def critic_coverage(runs, openings):
+    """Compare only the common opening. Separate PPO policies may diverge thereafter."""
+    from horizon_spec import HORIZON
+    require(runs.keys() == openings.keys() == HORIZON.arms.keys()
+            and all(value == openings['control'] for value in openings.values()),
+            'Unmatched opening rollout, repairs, schedule or unweighted behavior')
+    first = {}
+    for arm, stats in runs.items():
+        passes = stats['coverage']
+        critics = stats['runner_critic']
+        require(len(passes) == 2 * len(critics) == 2 * HORIZON.rounds
+                and stats['games'] == 432 * HORIZON.rounds
+                and all(p['receipt'] is None for p in passes)
+                and passes[::2] == passes[1::2]
+                and sum(p['choices'] for p in passes) == 2 * stats['decisions'],
+                'Expected two complete PPO passes per accepted round')
+        steps = sum(p['steps'] for p in passes)
+        stats['ppo_work'] = dict(steps=steps, choices=2 * stats['decisions'], population_steps=steps,
+                                 population_choices=2 * stats['decisions'], step_fraction=1., choice_fraction=1.)
+        stats['runner_targets'] = {k: sum(r[k] for r in critics) for k in ('rows', 'decisions', 'changed')}
+        first[arm] = critics[0]
+    require(len({(r['rows'], r['decisions']) for r in first.values()}) == 1
+            and first['control']['changed'] == 0
+            and first['longer']['changed'] == first['scaled']['changed'] > 0
+            and all(r['baseline_behavior_sha256'] == openings['control']['behavior'] for r in first.values())
+            and len({r['behavior_sha256'] for r in first.values()} | {openings['control']['behavior']}) == 4,
+            'Inconsistent opening Runner population, targets or weighted credit')
+
+
 def report(attempt, controller, *, partial=False, halves=False):
+    if attempt.parent.name == NATIVE_QUEUE:
+        import sample_replicates
+        from horizon_inputs import ORIGINS, SCRATCH
+        from horizon_spec import HORIZON, HORIZON_REGISTRATIONS
+        require(not partial and not halves, 'Native Horizon requires complete receipts and both panels')
+        data = sample_replicates.report(attempt, controller, protocol=HORIZON,
+                                       registrations=HORIZON_REGISTRATIONS, check=critic_coverage)
+        first = data['repeats'][0]
+        return dict(data, training_parent=ORIGINS[SCRATCH],
+                    evaluation_references=dict(full=first['checkpoints']['full'], past=first['past']))
     launch, seeds, pins = frozen(attempt.parent)
     slots = {s + '-scratch-base': i for i, s in enumerate(seeds)}
     blocks = (boundaries(next(iter(seeds)))[-1] - START) // BLOCK
@@ -333,6 +393,10 @@ def main():
     data = report(args.path, args.controller, partial=args.partial, halves=args.halves)
     if args.json:
         print(json.dumps(data, allow_nan=False))
+        return
+    if args.path.parent.name == NATIVE_QUEUE:
+        from sample_replicates import show
+        show(data)
         return
     print('Complete' if data['complete'] else 'Partial. Completed trajectories only.')
     for t in data['trials']:
