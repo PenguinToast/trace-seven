@@ -124,17 +124,20 @@ def harness_for(job):
             flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order',
                                       '--bounded-order', '--decision-critic-order', '--paired-actor-order',
                                       '--boost-order', '--sample-order', '--horizon-order', '--duplex',
-                                      '--panel-pair', '--compact-recent')):
+                                      '--panel-pair', '--compact-recent', '--rotation-order')):
         if not job['outputs'] or args[1] != job['outputs'][0]:
             raise ValueError('Expected the training directory first for native checkpoints')
-        if '--panel-pair' in args or '--compact-recent' in args:
-            recent = '--compact-recent' in args
-            flag = '--compact-recent' if recent else '--panel-pair'
-            orders = ('control-first', 'recent-first') if recent else ('serial-first', 'overlap-first')
-            if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
-                    or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
-                raise ValueError('Expected a matched reference panel and learner')
-            return 'queue_compact_recent.py' if recent else 'queue_panel_pair.py'
+        pairs = {
+            '--panel-pair': ('queue_panel_pair.py', ('serial-first', 'overlap-first')),
+            '--compact-recent': ('queue_compact_recent.py', ('control-first', 'recent-first')),
+            '--rotation-order': ('queue_lagged.py', ('control-first', 'older-first')),
+        }
+        for flag, (driver, orders) in pairs.items():
+            if flag in args:
+                if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
+                        or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
+                    raise ValueError('Expected a matched reference panel and learner')
+                return driver
         if '--duplex' in args:
             if args[2:3] != ['--duplex'] or job['outputs'] != [args[1]]:
                 raise ValueError('Expected two children in one native trial directory')
@@ -363,6 +366,9 @@ def plan_inputs(root):
     harnesses = {harness_for(job) for job in plan['jobs']}
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_lagged.py' in harnesses:
+        harnesses.add('queue_compact_recent.py')
+        payload.extend((here / 'queue_lagged.py', here / 'lagged_proof.py'))
     if 'queue_compact_recent.py' in harnesses:
         harnesses.add('queue_panel_pair.py')
         payload.extend((here / 'queue_compact_recent.py', here / 'recent_worker.py'))

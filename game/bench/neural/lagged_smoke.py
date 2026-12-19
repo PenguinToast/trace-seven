@@ -118,16 +118,6 @@ def evidence(root, label, i):
                 rotation=info, decisions=update['decisions'], checkpoint=receipt['files']['.pt'])
 
 
-def same(a, b):
-    if isinstance(a, torch.Tensor):
-        return torch.equal(a, b)
-    if isinstance(a, dict):
-        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
-    if isinstance(a, (list, tuple)):
-        return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b, strict=True))
-    return a == b
-
-
 def smoke(pilot, output):
     output.mkdir()
     directory, restored = output/'continuous', output/'restored'
@@ -147,7 +137,7 @@ def smoke(pilot, output):
     for field in ('audit', 'choices', 'learning', 'rng', 'behavior', 'rollout'):
         require(a[0][field] == b[0][field], 'Changed matched first update')
     left, right = (torch.load(root/k/'0000.pt', map_location='cpu', weights_only=True) for k in arms)
-    require(all(same(left[k], right[k]) for k in ('model', 'optimizer')), 'Unmatched learner')
+    require(all(lagged_trial.same(left[k], right[k]) for k in ('model', 'optimizer')), 'Unmatched learner')
     return dict(decisions={k: [r['decisions'] for r in v] for k, v in arms.items()},
                 restart=a[1]['checkpoint'], changed_deals=[
                     i for i, (x, y) in enumerate(zip(a[1]['choices'], b[1]['choices'], strict=True)) if x != y])

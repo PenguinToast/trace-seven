@@ -93,6 +93,16 @@ class Opponent:
         return batch
 
 
+def same(a, b):
+    if isinstance(a, torch.Tensor):
+        return torch.equal(a, b)
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b, strict=True))
+    return a == b
+
+
 def inject(data):
     """Assemble only the isolated pilot. The historical worker remains untouched."""
     if sha256(data).hexdigest() != WORKER:

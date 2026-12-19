@@ -14010,3 +14010,59 @@ checkpoint mismatch message must be present. Keep the original
 failure log and digest. A CUDA preflight failure, unrecognized
 exception, missing receipt or failure of a learner still stops
 the queue.
+
+### E392 · Compare a current rival with an eight-update rival
+
+E391 established the seat filter. Launch two independent development
+rotations from the teacher-free 245,760-game Scratch checkpoint.
+A uses seed 521 and control first. B uses 523 and the older rival
+first. The control freezes a copy at each update. The treatment uses
+the most recent verified weights available eight updates earlier,
+clamped to the parent. Use the same 324 ordinary games plus 54 per
+frozen seat, giving 756 learner sequences per update in either arm.
+Require a common first update including actions, both full and masked
+behavior hashes, model, AdamW, PPO reports and RNG. Use fresh AdamW at
+3e-6, two PPO passes, 384 slots and 12 streaming referees. Disable
+speculative credit and skip prefill. Each of 32 rotations per arm
+covers all 613 training prints. Count 55,296 planned starts. Matched
+first updates are repeated by design. No teacher, Hard strategy or
+reserved Past weights participate in training.
+
+Use the frozen E367 TS reference and the E385 native binary. The
+registration fingerprint is the same as E383. Check each seat's
+complete accepted trajectory before excluding the rival contributions.
+The operator can recheck all receipt hashes and counts without loading
+a checkpoint. The worker checks tensor equality at the common opening.
+On restored runs omit comparative timings.
+
+Per seed use 144 new development openings covering the 12 by 12 family
+grid. Evaluate both seats against Hard, Medium, Guarded and Past on
+the initial policy and each arm after 16 and 32 updates. Each panel
+has 1,152 challenger games and 1,008 reference games, with all warm
+references loaded from the seed's own cache. Compare both arms per
+opponent and seat, including independent Medium plus Guarded and
+transfer with Past. Compare paired intervals within each seed, gains
+per hour, and learner decisions. Do not pool all openings as if they
+were independent training replicates. Leave confirmation closed.
+
+After a first committed update, overlap the initial panel with the
+first learner. Pair the first verified endpoint with the other
+learner. Cap the two CUDA allocators at 80% and 13%. Defer the panel
+until training exits if resuming or the first update exceeds 16,384
+MiB. One panel at a time owns the cache. The second endpoint and
+both midpoints follow training. Keep training metrics and replay
+diagnostics separate on failures and resumes. Overlap measures time
+inside both child processes. E389 supplies the scheduling comparison.
+
+From game/ build with `python -B bench/neural/lagged_plan.py`, then
+revalidate with `--check`. All 632 members and the three preceding
+packages and launchers checked. On CPU the two-round smoke used eight
+distinct deals per update and two openings per panel. The matched
+openings had 2,441 and 2,639 learner decisions. An uninterrupted A
+and a restarted B (three of four updates already saved, no cached
+panels) matched all eight checkpoint byte hashes, referee rows,
+actions, PPO evidence, RNG and ten sampled panels against fresh
+pilots. The smoke cannot establish the eight-update effect or CUDA
+speed. The real pair is queued after E388. For complete terminal
+receipts run `python -B bench/neural/lagged_results.py ATTEMPT`
+with `TRACE7_SCORE_WSL=Ubuntu-24.04` on this Windows operator.
