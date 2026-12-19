@@ -47,9 +47,16 @@ def _inputs(root, launch):
             (args[0] == '.neural/recent-source/bench/neural/phase_bench.py'
              and args[2] in ('serial-first', 'overlap-first')) or
             (args[0] in ('.neural/actor-a-source/bench/neural/bag_trial.py',
+                         '.neural/actor-a-source/bench/neural/link_trial.py',
+                         '.neural/actor-a-source/bench/neural/board_trial.py',
+                         '.neural/actor-a-source/bench/neural/overlap_menu.py',
                          '.neural/actor-a-source/bench/neural/ordered_trial.py')
              and args[2] in ('control-first', 'menu-first'))))
-        if args[0] not in files or not (ordinary or submission or timing):
+        replay = (not job['outputs'] and len(args) == 3 and args[1] == '--slot'
+                  and args[0] in ('.neural/bounded-ab-source/bench/neural/actor_cuda.py',
+                                  '.neural/bounded-ab-source/bench/neural/queue_projection.py')
+                  and args[2] in ('0', '1'))
+        if args[0] not in files or not (ordinary or submission or timing or replay):
             raise ValueError('Expected native dual jobs or recognized benchmarks')
         sources.add(args[0].split('/bench/')[0])
         outputs.update(job['outputs'])

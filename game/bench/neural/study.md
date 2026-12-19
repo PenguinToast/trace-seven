@@ -16913,3 +16913,26 @@ and repeat with slot 1 and count 6 using the E459 Windows release.
 Both CPU pilots restored their prefixes, finished three and two
 updates and matched uninterrupted terminal checks and five small
 panels per device. Use `mix_results.py ATTEMPT` on the dual archives.
+
+### E466 · Reclaim inactive deployment inputs between dual runs
+
+Recognize the link, board and menu comparisons and both replay
+launchers in `retire_inputs.py`. Require the exact source path,
+mode or slot and empty result list for a timing job. Keep the
+input hash check, active marker refusal, directory locks and
+single-link requirement for each file. Preview and commit must
+agree. Match original deployments to the same lease and devices,
+recheck both local terminal archives, verified R2 object metadata
+and the drained journal under lock, including both members of a
+shared sequence. Preserve staging bases used by the queue.
+
+| Inactive copies | Released bytes |
+| --- | ---: |
+| E442, E406, E388, E364, E355, E349, E398, E392 | 1,709,871,901 |
+| E383 | 115,729,580 |
+| E417, E416, E372b | 947,322,807 |
+
+The worker had 14,943,870,976 bytes available after the last pass,
+with E449 still writing. The shared E348/E372 and E367/E379 archives
+remain untouched. E372b contributed only its independent lane copies.
+The total includes no training outputs. Keep the 12 GB handoff guard.

@@ -108,7 +108,8 @@ class MakerTests(Package):
         workload = source+'workload.json'
         timeline = '.neural/long-f/scratch-245760.dispatch.jsonl'
         ordered = source+'bench/neural/ordered_trial.py'
-        names = [script, timing, ordered, workload, timeline]
+        replay = '.neural/bounded-ab-source/bench/neural/actor_cuda.py'
+        names = [script, timing, ordered, workload, timeline, replay]
         target = self.root/'bench'
         for name in names:
             path = target/'overlay'/name
@@ -134,6 +135,16 @@ class MakerTests(Package):
         self.assertIn(timing, allowed())
         jobs[0]['args'] = [ordered, '--order', 'control-first']
         self.assertIn(ordered, allowed())
+        jobs[0]['args'] = [replay, '--slot', '1']
+        self.assertIn(replay, allowed())
+        self.assertNotIn(timeline, allowed())
+        jobs[0]['args'][-1] = '2'
+        with self.assertRaises(ValueError):
+            allowed()
+        jobs[0].update(args=[replay, '--slot', '1'], outputs=['.neural/job-a'])
+        with self.assertRaises(ValueError):
+            allowed()
+        jobs[0].update(args=[ordered, '--order', 'control-first'], outputs=[])
         self.assertNotIn(timeline, allowed())
         jobs[0]['outputs'] = ['.neural/job-a']
         with self.assertRaises(ValueError):
