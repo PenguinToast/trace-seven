@@ -14716,3 +14716,50 @@ Starts include paired openings. Policy rows include menus with only
 one option. The 87.43 s local replay with six processes excludes
 inference, learning and fresh TS verification. This checks the recorded
 paths only. Leave the binaries pinned for the ongoing comparisons.
+
+### E412 · Results of the E392 rival rotations
+
+Both terminal archives passed `lagged_results.py`. B resumed with the
+E403 repair for older update 13 only. Report B as a repaired replication
+and exclude its timing. Each seed used its own 144 development openings
+in both seats. The eight warm panels reused all 1,008 controls each.
+No evaluation games reached the cap. Confirmation remains sealed.
+
+Endpoint wins after 13,824 starts per arm. Each triple gives the
+initial policy, the current rival arm and the older rival arm.
+Intervals are paired 95% intervals in percentage points for older
+minus current on that seed's openings.
+
+| Seed | Seat | Hard /144 | Difference [95%] | Medium + Guarded /288 | Difference [95%] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 521 | Corp | 37 / 56 / 52 | −2.8 [−10.7, 5.2] | 182 / 197 / 184 | −4.5 [−10.4, 1.4] |
+| 521 | Runner | 42 / 50 / 54 | +2.8 [−6.1, 11.6] | 145 / 158 / 165 | +2.4 [−4.1, 9.0] |
+| 523 repaired | Corp | 36 / 48 / 57 | +6.2 [−2.9, 15.4] | 172 / 214 / 204 | −3.5 [−9.0, 2.0] |
+| 523 repaired | Runner | 35 / 41 / 37 | −2.8 [−11.2, 5.6] | 142 / 145 / 159 | +4.9 [−0.9, 10.6] |
+
+The two endpoint contrasts agree in sign on Medium and Guarded
+separately. Their combined mean shift was −3.99 points for Corp and
++3.65 for Runner. At 16 updates it was +2.60 and −1.56 respectively.
+Adding Past to the endpoint comparison gives −2.43 and +3.59.
+The Hard contrasts reverse between seeds for both seats. Keep the
+eight-update rival experimental. Two seeds provide little evidence
+about variation between training runs.
+
+A completed 27,648 starts at 46,045 games/h inside training and
+37,619 games/h through its last panel. Mean device activity during
+the two training windows (including concurrent evaluation) was
+49.8% and 55.2%. The three remaining evaluation windows averaged
+8.3–8.6%. Across the full campaign's 2,152 samples, including the
+B interruption and separate benchmarks, GPU activity averaged
+33.3% and 26.4%. These aggregate measurements mix phases and jobs.
+The last B snapshot took 134 s from frozen to verified. Use a shared
+outbox for future independent plans known at admission so the next
+pair can start while a terminal snapshot drains.
+
+The retained worker started E398 on GPU 0 and GPU 1 within 85 s of
+that receipt. Both first snapshots verified in R2 during training.
+After the handoff, recheck both E392 terminal archives, the R2 objects,
+worker exits and every duplicate digest with `retire_rounds.py`.
+The bounded retirement removed 120 intermediate worker copies
+(3,755,323,200 bytes). Keep both full archives, per-arm midpoints
+and endpoints. The separate filesystem read showed 20.10 GB free.
