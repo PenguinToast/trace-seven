@@ -373,6 +373,14 @@ Clicking or tapping Run, clicking or tapping the open area of HQ and pressing En
 
 Tried both hands at the six flat sizes. The plain English tab measured 41×24 CSS pixels with 13px text. Checked paid runs, cost and warning tips, prohibited runs and card inspection. Opening help or inspecting ice did not start a run. Input was emulated.
 
+### Shared ability buttons, match controls and board gestures
+
+Checked the table with English and all 12 language packs at the 80 browser and input configurations below. The 1,040 combinations covered the Match or Menu entry point, Settings, server and rig labels, ability layout, boost math, partial breaks, damage warnings and turn order. Checked both hands on square screens. Narrow Japanese choices needed the full width below the title and art. Reserving space for the full break price kept translated tiles in place when the selection changed.
+
+In English, exercised inspection without spending, selecting and clearing subroutines, paying with a specific copy, inspecting ice and server names, running from the rest of the server, and moving rig cards and groups to existing and new rows with a live preview. Tried dragging, tapping and keyboard reordering, resolving one trigger, using and repeating the displayed order, stopping for a choice and scrolling long lists. Checked Match and Settings navigation, focus and shortcuts without sending reports or conceding. The Chromium drag checks included emulated touch. WebKit drags used a mouse.
+
+Separate checks covered prepared responses, card modes and multiple access tools with different counters. Checked early answers, optional draws and rapid inputs on desktop, portrait and short landscape phones. The localized table checks used game projections and recorded command keys. Selected interaction checks also applied moves in real matches. Coverage is representative of ability types. Physical devices, screen readers, every card combination and a human translation review remain untested.
+
 ## Responsive UI checks
 
 Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.

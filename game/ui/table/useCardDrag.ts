@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { paneBounds } from '../paneBounds.ts'
 import type { BoardControls } from './useTableControls.ts'
 import { rememberBoard } from './focus.ts'
-import { rigDrag, rigKeys } from './rigDrag.ts'
+import { rigDrag, rigKeys, type RigPreview } from './rigDrag.ts'
 import './drag.css'
 
 // A plain mouse wheel can browse a wide row on a fixed mat. Keep native
@@ -73,7 +73,7 @@ function pan(el: HTMLElement, p: PointerEvent, horizontal: boolean, limit?: DOMR
 
 // One pointer path for mouse, pen and touch. Capture only after movement
 // so that ordinary clicks, scrolling and held card previews stay native.
-export function useCardDrag(controls: BoardControls) {
+export function useCardDrag(controls: BoardControls, arrange: (preview?: RigPreview) => void) {
   const active = useRef<(() => void) | undefined>(undefined)
   const press = useRef<{ start: PointerEvent; button: Element | null } | null>(null)
   const consumed = useRef(false)
@@ -102,12 +102,12 @@ export function useCardDrag(controls: BoardControls) {
     consumed.current = false
     const target = e.target as HTMLElement
     press.current = { start: e.nativeEvent, button: target.closest('button') }
-    const origin = target.closest<HTMLElement>('.face')
+    const origin = target.closest<HTMLElement>('.face, .rigLabel')
     if (!origin || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return
-    const reorder = rigDrag(origin, controls.orderRig)
+    const reorder = rigDrag(origin, controls.orderRig, arrange)
     const playable = !disabled && origin.hasAttribute('data-draggable')
     if (!reorder && !playable) return
-    const uid = origin.dataset.uid!
+    const uid = reorder?.uid ?? origin.dataset.uid!
     const face = v[v.side].hand.find(f => f.uid === uid) ?? v.rig.find(f => f.uid === uid)
     const art = origin.querySelector<HTMLImageElement>('img.cardart')
     if (!face || (!art && !reorder)) return
@@ -172,7 +172,8 @@ export function useCardDrag(controls: BoardControls) {
       const rigAim = rig && (reorder || rig.querySelector('[data-program-target]')) && point.clientY >= rig.getBoundingClientRect().top
       const zone = row?.querySelector('[data-drop]') && !rigAim ? row : rig
       const across = zone?.querySelector('.sites [data-drop], [data-rig-host], [data-program-target]') && pan(zone, point, true)
-      const vertical = pan(mat, point, false, zone?.getBoundingClientRect()) || (zone && pan(zone, point, false))
+      const newRow = rig?.querySelector('.rigNewRow[data-landing]')
+      const vertical = !newRow && (pan(mat, point, false, zone?.getBoundingClientRect()) || (zone && pan(zone, point, false)))
       aim(point)
       frame = across || vertical ? requestAnimationFrame(track) : 0
     }
@@ -211,7 +212,7 @@ export function useCardDrag(controls: BoardControls) {
           if (reorder) {
             // Leave vertical swipes to the mat. Once a sideways drag starts
             // it can cross rows. Run cards also keep their upward gesture.
-            if ((!playable || dy > 0) && Math.abs(dy) > Math.abs(dx)) return finish()
+            if (!reorder.header && (!playable || dy > 0) && Math.abs(dy) > Math.abs(dx)) return finish()
           } else if (handFits) {
             if (dy >= threshold) return finish()
             if (dy > -threshold) return
@@ -219,11 +220,12 @@ export function useCardDrag(controls: BoardControls) {
         }
         restore = rememberBoard(mat.closest<HTMLElement>('.table')!)
         mat.setPointerCapture(p.pointerId)
-        image = (art ?? origin.querySelector('.cardback')!).cloneNode(true) as HTMLElement
+        image = (art ?? (reorder?.header ? origin : origin.querySelector('.cardback')!)).cloneNode(true) as HTMLElement
+        image.removeAttribute('tabindex')
         image.classList.remove('cardart')
         image.classList.add('dragFace', reorder ? 'runner' : v.side)
         image.setAttribute('aria-hidden', 'true')
-        image.style.width = Math.min(80, art?.clientWidth ?? origin.clientWidth) + 'px'
+        if (!reorder?.header) image.style.width = Math.min(80, art?.clientWidth ?? origin.clientWidth) + 'px'
         document.body.append(image)
         mat.dataset.dragActive = ''
         origin.dataset.dragging = ''

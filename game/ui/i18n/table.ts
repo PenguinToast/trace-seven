@@ -1,3 +1,5 @@
+import { tableActions } from './tableActions.ts'
+import { triggerOrder } from './triggerOrder.ts'
 import { abilityRestrictions } from './abilityRestrictions.ts'
 import { breakerRestrictions } from './breakerRestrictions.ts'
 import { playRestrictions } from './playRestrictions.ts'
@@ -13,6 +15,8 @@ const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
   ...abilityTerms,
+  ...triggerOrder,
+  ...tableActions,
   'After a player chooses which faceup cards to keep, the table shows both players which cards were removed from the game.': [
     'Quan un jugador tria quines cartes boca amunt vol conservar, tots dos jugadors veuen a la taula quines cartes s’han retirat del joc.',
     'Sobald feststeht, welche der offenen Karten behalten werden, sehen beide Spieler auf dem Tisch, welche Karten aus dem Spiel entfernt wurden.',

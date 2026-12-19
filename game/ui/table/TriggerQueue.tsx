@@ -7,10 +7,9 @@ import type { BoardControls } from './useTableControls.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
 import { identityName } from '../cards/names.ts'
-import { TurnOrder } from './TurnOrder.tsx'
+import { TriggerAbility, TurnOrder } from './TurnOrder.tsx'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
-import { useFaceArt } from './presentation.ts'
 
 export type TriggerEntry = { a: Action; face: Face; name: string; detail: string; place: string }
 
@@ -35,9 +34,8 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
   label: (a: Action) => string
 }) {
   const language = useLanguage()
-  const { title: display, translate, t, text } = language
-  const faceArt = useFaceArt()
-  const { v, pressed, select, control, preview } = board
+  const { title: display, translate, t } = language
+  const { v, pressed, control } = board
   const [show, setShow] = useState(false)
   const sites = triggerPlaces(v)
   const copies = v.actions.some(a => isDeclineRestMode(a.mode)) ? rigCopies(v.rig) : undefined
@@ -63,26 +61,10 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
     const detail = a.triggerIncome ? '' : group[0].detail
     const many = group.length > 1
     return <div className="triggerGroup" key={JSON.stringify([a.id, name, detail])}>
-      {many && <div className="triggerCaption">
-        <b>{name}</b>{detail && <span>{richText(detail)}</span>}
-      </div>}
+      {many && detail && <div className="triggerCaption">{richText(detail)}</div>}
       <div className={many ? 'triggerCopies' : ''}>
-        {group.map(({ a, face, place, detail: effect }) => {
-          const source = [name, place].filter(Boolean).join(' · ')
-          return <div key={a.card} className="candidate" {...preview.link(undefined, a.card)}>
-            <button {...control(a)} data-kind={a.kind} data-preview={faceArt(face)}
-              aria-label={text(t('Resolve') + ' ' + source)} aria-description={text(effect)}
-              onClick={() => pressed(a.key)}>
-              <span className="reactionOption">
-                <strong>{many ? place || name : name}{!many && place && <em> · {place}</em>}</strong>
-                {effect && (!many || a.triggerIncome) && <span>{richText(effect)}</span>}
-              </span>
-            </button>
-            <button aria-label={t('Inspect') + ' ' + source} title={t('Inspect') + ' ' + source} onClick={() => select(face)}>
-              <Glyph name="info" />
-            </button>
-          </div>
-        })}
+        {group.map(entry => <TriggerAbility key={entry.a.card} board={board} entry={entry}
+          shared={many && !!detail} />)}
       </div>
     </div>
   }
@@ -90,20 +72,25 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
   const combine = payouts.length >= 2
   const income = groups(payouts)
   const total = payouts.reduce((sum, e) => sum + e.a.triggerIncome!, 0)
+  const order = v.reaction?.order
+  const sequence = new Set(order?.cards)
+  const complete = order && sequence.size === order.cards.length && sequence.size === entries.length &&
+    entries.every(e => sequence.has(e.face.uid))
   return <div className="triggerQueue">
-    {v.reaction?.order && <TurnOrder key={board.decisionId} entries={entries} order={v.reaction.order} board={board} />}
     {combine && <section aria-label={t('Credit payouts')} className="triggerPayouts">
       <div>
         <button data-collect onClick={() => pressed(payouts[0].a.key, false, { pickKeys: payouts.map(e => e.a.key) })}>
           {richText(translate(msg('Collect {0}₡', total)))} · {payouts.length} {t('payouts')}
         </button>
-        <button data-hint={!show && payouts.some(e => control(e.a)['data-hint']) || undefined} aria-expanded={show} onClick={() => setShow(!show)}>
+        {!complete && <button data-hint={!show && payouts.some(e => control(e.a)['data-hint']) || undefined} aria-expanded={show} onClick={() => setShow(!show)}>
           {show ? t('Hide') : t('Pick one')} <Glyph name="chevron" />
-        </button>
+        </button>}
       </div>
-      {show ? income.map(renderGroup) :
+      {show && !complete ? income.map(renderGroup) :
         <span>{income.map(g => g[0].name + (g.length > 1 ? ' ×' + g.length : '')).join(' · ')}</span>}
     </section>}
-    {groups(combine ? entries.filter(e => !e.a.triggerIncome) : entries).map(renderGroup)}
+    {complete
+      ? <TurnOrder key={JSON.stringify([board.decisionId, order.cards])} entries={entries} order={order} board={board} />
+      : groups(combine ? entries.filter(e => !e.a.triggerIncome) : entries).map(renderGroup)}
   </div>
 }

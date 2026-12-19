@@ -423,6 +423,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       ? breaks > 0 && (!!manual || (diff > 0 && b && !breakTargetReason(g, p, b)))
       : preferred && !preferred.targetReason
     const valid = canTarget && charges > 0 && (!counterBoost || p.counters[counterBoost.type] >= counterBoost.count)
+    let hasFull = false
     let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined
     if (valid && Number.isFinite(times) && money >= times * pumpCost + breakCost) {
       const quick = function* (subs?: number[]): Flow {
@@ -466,6 +467,8 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
           full.counterBoost = counterBoost
           appendLabel(full, counter(counterBoost.count, counterBoost.type), ' + ')
         }
+        hasFull = true
+        if (manual) manual.fullBreakActivation = true
         opts.push(full)
       }
     }
@@ -479,6 +482,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
           return yield* breaker.resolve({ kind: 'single', g, p, ice, per, price }, cost)
         }), price),
         ...(!alternate && selective),
+        ...(!alternate && hasFull && { fullBreakActivation: true as const }),
         terms, breakCount: per, secondary: left === 1 && left <= max, [choiceValue]: 'break',
       })
     }

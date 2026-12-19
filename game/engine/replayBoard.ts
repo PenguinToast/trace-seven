@@ -65,7 +65,7 @@ function shape(fields: Record<string, Rule>): Rule {
 const subEffect = shape({
   replacement: opt(text),
   end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool),
-  damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), returnToGrip: opt(bool),
+  endOnOddCost: opt(bool), damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), returnToGrip: opt(bool),
   selfTrash: opt(bool), credit: opt(bool), creditLoss: opt(count),
 })
 const faces = list((v, budget) => face(v, budget))
@@ -126,7 +126,7 @@ const action = shape({
   mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
   abilityIndex: opt(integer), deckPosition: opt(count), pickByTitle: opt(bool),
-  breakQuote: opt(shape(breakQuote)),
+  fullBreakActivation: opt(bool), breakQuote: opt(shape(breakQuote)),
   gripPump: opt(ordinal), gripBreak: opt(shape({ ...breakQuote, cards: ordinal })),
   serverInstall: opt(shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,

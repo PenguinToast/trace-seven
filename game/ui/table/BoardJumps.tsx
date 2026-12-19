@@ -22,7 +22,7 @@ export function TurnJump({ row, hasHand, canRun, onTip }: {
     const hand = hasHand && arena.querySelector('.hand')
     // A row of identical Run tabs can remain onscreen after the names
     // scroll away. Any readable target counts, even after a sideways pan.
-    const names = canRun || onTip ? [...servers.querySelectorAll(canRun ? '.sitename[data-action]' : '.sitename')] : []
+    const names = canRun || onTip ? [...servers.querySelectorAll(canRun ? '.site.reachable .sitename' : '.sitename')] : []
     const crossings = onTip && hand && names.length ? trackCrossings(arena, onTip) : undefined
     const visible = new Set<Element>()
     // The table also contains a pinned fan outside the scrolling arena.
@@ -46,7 +46,7 @@ export function TurnJump({ row, hasHand, canRun, onTip }: {
   return <button className="bare runnerJump" aria-label={run ? t('Show servers to run') : t('Show hand')}
     onClick={e => {
       const target = row.current?.parentElement?.querySelector<HTMLElement>(
-        run ? '.sitename[data-action]' : '.hand .face',
+        run ? '.site.reachable .sitename' : '.hand .face',
       )
       if (!target || !e.detail) return focusTarget(target)
       followPlay(target)

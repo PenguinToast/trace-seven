@@ -48,8 +48,8 @@ export function ActionTip({ help }: { help: ActionHelp }) {
   </Readout>
 }
 
-export function ActionWithTip({ help, children }: { help: ActionHelp; children: ReactNode }) {
-  return <div className={help.warning ? 'actionWithTip warnedRun' : 'actionWithTip'}>
+export function ActionWithTip({ help, children, ability }: { help: ActionHelp; children: ReactNode; ability?: boolean }) {
+  return <div data-ability-tip={ability} className={help.warning ? 'actionWithTip warnedRun' : 'actionWithTip'}>
     {children}
     <ActionTip help={help} />
   </div>

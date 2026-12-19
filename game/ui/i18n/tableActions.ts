@@ -1,0 +1,67 @@
+import { messages } from './messages.ts'
+
+export const tableActions = messages({
+  'New row': [
+    'Fila nova', 'Neue Reihe', 'Nueva fila', 'Nouvelle rangée', 'Nuova fila', '新しい行',
+    '새 줄', 'Nowy rząd', 'Nova fila', 'Новый ряд', '新建一行', '新增一列',
+  ],
+  'Flatline if unprevented': [
+    'Mort si no s’evita', 'Ohne Verhinderung tödlich', 'Muerte si no se evita', 'Mort si non prévenu',
+    'Letale se non prevenuto', '防がなければフラットライン', '방지하지 않으면 플랫라인',
+    'Bez zapobiegania śmierć', 'Letal se não for evitado', 'Без предотвращения — смерть', '不防止则脑死亡', '不防止則腦死亡',
+  ],
+  'Ends the run if unprevented': [
+    'Si no s’evita, acaba la incursió', 'Ohne Verhinderung endet der Run', 'Si no se evita, termina la incursión',
+    'Sans prévention, le piratage prend fin', 'Se non prevenuto, termina l’incursione', '防がなければラン終了',
+    '방지하지 않으면 런 종료', 'Bez zapobiegania włamanie się skończy', 'Sem prevenção, a corrida termina',
+    'Без предотвращения забег завершится', '不防止则结束潜袭', '不防止則結束潛襲',
+  ],
+  'May end the run': [
+    'Pot acabar la incursió', 'Kann den Run beenden', 'Puede terminar la incursión', 'Peut arrêter le piratage',
+    'Può terminare l’incursione', 'ランが終了する可能性あり', '런이 종료될 수 있음', 'Może zakończyć włamanie',
+    'Pode encerrar a corrida', 'Забег может завершиться', '可能结束潜袭', '可能結束潛襲',
+  ],
+  // Release notes
+  "In the action panel, tap an ability’s art to read the card. At turn start, drag abilities into order or tap one to resolve it.": [
+    "Al tauler d’accions, toca la il·lustració d’una habilitat per llegir la carta. A l’inici del torn, arrossega les habilitats per ordenar-les o toca’n una per resoldre-la.",
+    "Tippe im Aktionsfeld auf das Bild einer Fähigkeit, um die Karte zu lesen. Ziehe Fähigkeiten zu Zugbeginn in die gewünschte Reihenfolge oder tippe eine an, um sie abzuhandeln.",
+    "En el panel de acciones, toca la ilustración de una habilidad para leer la carta. Al inicio del turno, arrastra las habilidades para ordenarlas o toca una para resolverla.",
+    "Dans le panneau d’actions, touchez l’illustration d’une capacité pour lire la carte. En début de tour, faites glisser les capacités pour les ordonner ou touchez-en une pour la résoudre.",
+    "Nel pannello delle azioni, tocca l’illustrazione di una capacità per leggere la carta. A inizio turno, trascina le capacità per ordinarle o toccane una per risolverla.",
+    "アクションパネルで能力の絵をタップするとカードを読めます。ターン開始時は能力をドラッグして並べ替えたり、タップして個別に解決したりできます。",
+    "행동 패널에서 능력의 그림을 탭하여 카드를 읽으세요. 턴이 시작될 때 능력을 드래그해서 순서를 바꾸거나 하나를 탭해 해결할 수 있습니다.",
+    "W panelu akcji dotknij ilustracji zdolności, by przeczytać kartę. Na początku tury przeciągnij zdolności, by ustalić kolejność, lub dotknij jednej, by ją rozpatrzyć.",
+    "No painel de ações, toque na imagem da habilidade para ler a carta. No início do turno, arraste as habilidades para ordená-las ou toque em uma para resolvê-la.",
+    "На панели действий нажмите на иллюстрацию способности, чтобы прочитать карту. В начале хода перетащите способности в нужном порядке или нажмите на одну, чтобы разыграть её.",
+    "在行动面板中点按能力的插图可查看卡牌。回合开始时，可拖动能力调整顺序，或点按一项能力进行结算。",
+    "在行動面板中點按能力的插圖可查看卡牌。回合開始時，可拖曳能力調整順序，或點按一項能力進行結算。",
+  ],
+  "As Runner, tap a server name or ice to inspect it. Tap the rest of the server to run. Drag rig cards or whole groups onto a new row.": [
+    "Com a Runner, toca el nom del servidor o el gel per inspeccionar-lo. Toca la resta del servidor per fer-hi una incursió. Arrossega cartes o grups de l’equip a una fila nova.",
+    "Tippe als Runner auf den Servernamen oder ein Ice, um es anzusehen. Tippe auf den restlichen Server, um einen Run zu starten. Ziehe Karten oder ganze Gruppen im Rig in eine neue Reihe.",
+    "Como Runner, toca el nombre del servidor o el hielo para inspeccionarlo. Toca el resto del servidor para realizar una incursión. Arrastra cartas o grupos del equipo a una fila nueva.",
+    "En tant que Runner, touchez le nom du serveur ou une glace pour l’examiner. Touchez le reste du serveur pour le pirater. Glissez des cartes ou des groupes entiers de l’équipement sur une nouvelle rangée.",
+    "Come Runner, tocca il nome del server o un ghiaccio per esaminarlo. Tocca il resto del server per un’incursione. Trascina carte o interi gruppi dell’attrezzatura su una nuova fila.",
+    "ランナーはサーバー名やアイスをタップして詳細を確認し、サーバーのほかの部分をタップしてランできます。リグのカードやグループ全体を新しい行にドラッグできます。",
+    "러너는 서버 이름이나 아이스를 탭해 살펴보고 서버의 나머지 부분을 탭해 런할 수 있습니다. 리그의 카드나 그룹 전체를 새 줄로 드래그하세요.",
+    "Jako Runner dotknij nazwy serwera lub lodu, aby go obejrzeć. Dotknij reszty serwera, by rozpocząć włamanie. Przeciągaj karty lub całe grupy wyposażenia do nowego rzędu.",
+    "Como Runner, toque no nome do servidor ou no gelo para inspecioná-lo. Toque no restante do servidor para correr. Arraste cartas ou grupos inteiros do equipamento para uma nova fila.",
+    "Играя за раннера, нажмите на название сервера или лёд для осмотра. Нажмите на остальную часть сервера, чтобы начать забег. Карты или целые группы оборудования можно перетащить в новый ряд.",
+    "作为潜袭者，点按服务器名称或防火墙可查看详情，点按服务器其余部分可发起潜袭。可将装备区的卡牌或整组卡牌拖到新的一行。",
+    "作為潛襲者，點按伺服器名稱或防火牆可查看詳情，點按伺服器其餘部分可發起潛襲。可將裝備區的卡牌或整組卡牌拖曳到新的一列。",
+  ],
+  "Open Match in the desktop header or Menu on mobile. One-click play, grouping and shortcuts are in Settings → Table.": [
+    "Obre Partida a la capçalera de l’ordinador o Menú al mòbil. El joc amb un clic, l’agrupació i les dreceres són a Configuració → Taula.",
+    "Öffne Partie oben am Desktop oder Menü auf dem Handy. Ein-Klick-Aktionen, Gruppierung und Tastenkürzel findest du unter Einstellungen → Spieltisch.",
+    "Abre Partida en la cabecera del ordenador o Menú en el móvil. El juego con un clic, la agrupación y los atajos están en Ajustes → Mesa.",
+    "Ouvrez Partie en haut sur ordinateur ou Menu sur mobile. Le jeu en un clic, le regroupement et les raccourcis sont dans Paramètres → Table.",
+    "Apri Partita in alto sul computer o Menu sul cellulare. Gioco con un clic, raggruppamento e scorciatoie sono in Impostazioni → Tavolo.",
+    "PCでは上部の「対戦」、モバイルでは「メニュー」を開きます。ワンクリック操作、グループ化、ショートカットは「設定 → テーブル」にあります。",
+    "데스크톱에서는 상단의 대전, 모바일에서는 메뉴를 여세요. 원클릭 플레이, 그룹 설정, 단축키는 설정 → 테이블에 있습니다.",
+    "Na komputerze otwórz „Partia” u góry, a na telefonie Menu. Gra jednym kliknięciem, grupowanie i skróty są w Ustawienia → Stół.",
+    "Abra Partida no topo do computador ou Menu no celular. Jogadas com um clique, agrupamento e atalhos ficam em Configurações → Mesa.",
+    "На компьютере откройте «Партия» вверху, на телефоне — «Меню». Игра в один клик, группировка и горячие клавиши находятся в «Настройки → Стол».",
+    "在电脑上打开顶部的“对局”，在手机上打开“菜单”。一键操作、分组和快捷键位于“设置 → 牌桌”。",
+    "在電腦上開啟頂部的「對局」，在手機上開啟「選單」。一鍵操作、分組和快捷鍵位於「設定 → 牌桌」。",
+  ],
+})

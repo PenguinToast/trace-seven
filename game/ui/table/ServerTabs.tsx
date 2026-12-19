@@ -6,7 +6,7 @@ import { Glyph } from '../icons.tsx'
 import { ActionReason, ActionTip, type ActionHelp } from './ActionReason.tsx'
 import { installFollowup, runDestination } from './board.ts'
 import type { installIntent } from './installIntent.ts'
-import { priceLabel } from './presentation.ts'
+import { here, priceLabel } from './presentation.ts'
 import { Readout } from './Readout.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
@@ -48,6 +48,7 @@ export function serverStatus(run: View['run'], id: string): Status | undefined {
 type Props = {
   controls: BoardControls
   name: string
+  run?: { label: string; confirm: boolean; guided: boolean }
   dest?: Action
   help?: ActionHelp
   prohibited?: Message
@@ -58,8 +59,9 @@ type Props = {
 }
 
 // The section handles primary clicks and drops. Its name button provides
-// the same action to keyboard users. Tooltip taps never select the site.
-export function ServerTabs({ controls, name, dest, install, pile, status, compact, help, prohibited }: Props) {
+// non-run actions to keyboard users. During runs the title opens the
+// inspector and the tab owns the shortcut. Tooltip taps never select the site.
+export function ServerTabs({ controls, name, dest, run, install, pile, status, compact, help, prohibited }: Props) {
   const { t, translate } = useLanguage()
   const { chooseInstall, choosingArchives, v } = controls
   if (dest && install) {
@@ -90,10 +92,13 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
       <span><Glyph name="up" /> {t('Run')}</span>
     </Readout>
   </div>
-  if (dest && help) return <div className="siteEdge">
-    <span className="siteVerb siteWithTip">
-      <span aria-hidden="true">{help.warning ? t('Run') : destinationLabel(dest, t, compact)}</span>
-      <span onClick={e => e.stopPropagation()}><ActionTip help={help} /></span>
+  if (dest && run) return <div className="siteEdge">
+    <span className={'siteVerb' + (help ? ' siteWithTip' : '')}>
+      <button className="bare siteRun" {...controls.control(dest)} {...here(run.guided)}
+        aria-label={run.label} aria-description={help?.description} aria-haspopup={run.confirm ? 'dialog' : undefined}>
+        {help?.warning ? t('Run') : destinationLabel(dest, t, compact)}
+      </button>
+      {help && <span onClick={e => e.stopPropagation()}><ActionTip help={help} /></span>}
     </span>
   </div>
   if (!dest && !pile && !status) return null

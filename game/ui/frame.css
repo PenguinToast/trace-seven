@@ -102,7 +102,16 @@
 
 /* Fold navigation into the match controls only while those controls
    are available. Results and replays still need the app bar. */
-.tools .playMenu { display: none; }
+.tableHeader { flex: none; }
+.tableHeader:empty, .tools .playMenu { display: none; }
+nav .matchOptions.bare { gap: 4px; min-height: 42px; padding: 4px 8px; color: var(--mint); font: 1.1rem cond; }
+nav .matchOptions svg { width: 14px; rotate: 90deg; }
+.settingsSections { display: flex; margin: 14px 0; gap: 4px; }
+.settingsSections button { flex: 1; }
+.settingsSections [aria-pressed=true] { color: var(--mint); border-color: var(--mint); }
+.tablePreferences > label > input { flex: none; }
+.tablePreferences > button { margin-top: 12px; width: 100%; }
+.tablePreferences > button svg { width: 20px; color: var(--mint); }
 @container style(--compact-table: yes) {
   .tablePage:has(> .table > .desk:not([inert]) > .tools:not([hidden]) > .playMenu) {
     --nav: var(--safe-top);
@@ -111,10 +120,9 @@
   /* A profile conflict can open an account dialog inside the bar. */
   .tablePage > nav:has(~ .table > .desk:not([inert]) > .tools:not([hidden]) > .playMenu) {
     display: contents;
-    > :is(.bare, .context, .signal, .boardJumps, .grow) { display: none; }
+    > :is(.bare, .context, .signal, .boardJumps, .grow, .tableHeader) { display: none; }
   }
   .tablePage > .table > .desk:not([inert]) > .tools:not([hidden]):has(> .playMenu) {
-    .matchOptions { display: none; }
     .playMenu { display: inline-flex; position: relative; }
   }
   .playMenu[title]::after {

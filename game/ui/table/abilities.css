@@ -1,0 +1,84 @@
+.abilityOffers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin-top: 4px; }
+/* Fixed tracks keep repriced offers under the pointer. */
+.abilityOffers:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.abilityOffer { position: relative; display: grid; min-width: 0; container-type: inline-size; }
+.table .desk .abilityOffer .abilityUse {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(56%);
+  text-align: left;
+  align-items: center;
+  align-content: center;
+  gap: 2px 6px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 5px 9px 5px 54px;
+  background: linear-gradient(105deg, #17413f, #102f35);
+  border: 1px solid #53baac;
+  color: #f1fffc;
+  font: 1rem/1.1 cond;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.table .desk .abilityOffer .abilityUse:hover:not(:disabled) { background: #20544f; border-color: var(--mint); }
+.abilityLabel { display: grid; gap: 2px; }
+.abilityLabel b { color: var(--mint); font: 1.05em/1.08 cond; }
+.abilityLabel > span { color: #c5dfe0; font-size: .92em; }
+.abilityPrice { text-align: right; color: #ffda8e; font-variant-numeric: tabular-nums; }
+.abilityPrice strong { font: 1.12em/1.05 cond; }
+.abilityNote { grid-column: 1/-1; font-size: .92em; }
+.abilityUse[data-trash] .abilityPrice, .abilityNote, .damageRisk { color: #ffb58e; }
+.table .desk .abilityInspect.bare {
+  position: absolute; top: 50%; left: 5px; translate: 0 -50%;
+  display: grid; place-items: center;
+  width: 44px; height: 44px; min-height: 0; padding: 0;
+  background: #10202d; border: 1px solid #659d9e; border-radius: 5px;
+  overflow: hidden; color: white;
+}
+.abilityInspect img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; object-position: 50% 24%; }
+.abilityInspect svg.glyph { position: absolute; bottom: 0; right: 0; width: 17px; height: 17px; padding: 2px; background: #061420df; border-radius: 4px 0 0; }
+.table .desk .abilityInspect:hover { border-color: white; }
+.table .desk .abilityUse[data-keycap]::before { position: absolute; inset: 0 auto auto 0; translate: none; }
+.abilityOffers:has(> :nth-child(3)) .abilityUse[data-shared-break] .abilityLabel > span { display: none; }
+@container (max-width: 210px) {
+  .table .desk .abilityOffer .abilityUse { grid-template-columns: minmax(0, 1fr); padding-right: 4px; }
+  .abilityPrice { text-align: left; }
+  .breakSum .breakMath > span { margin-inline: .07em; }
+}
+@container (max-width: 142px) {
+  .table .desk .abilityOffer .abilityUse { grid-template-columns: 40px minmax(0, 1fr); padding: 4px; gap: 2px; }
+  .abilityLabel { grid-column: 2; min-height: 38px; align-content: center; }
+  .abilityUse:has(.modeLabel) .abilityLabel { display: contents; }
+  .abilityUse:has(.modeLabel) .abilityLabel b { grid-column: 2; min-height: 38px; align-content: center; }
+  .abilityUse:has(.modeLabel) .abilityLabel > span { grid-column: 1 / -1; }
+  .abilityPrice { grid-column: 1 / -1; text-align: center; }
+  .table .desk .abilityInspect.bare { width: 36px; height: 36px; top: 5px; translate: none; }
+}
+@media (max-height: 640px) {
+  .table .desk .abilityOffer .abilityUse { min-height: 48px; padding-block: 2px; }
+}
+.table .desk .leaveDamage {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 3px 10px; width: 100%; min-height: 44px; margin-top: 5px; text-align: left;
+  font: 1rem/1.15 cond; overflow-wrap: anywhere;
+}
+.table .desk .task .commands > :is(.abilityOffer, [data-ability-tip]) { grid-column: 1 / -1; flex: 1 1 100%; }
+.table .desk .task .commands:has(> :nth-child(3 of .abilityOffer, [data-ability-tip], .modeResolved)) {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.table .desk .task .commands:has(> :nth-child(3 of .abilityOffer, [data-ability-tip], .modeResolved)) > :is(.abilityOffer, [data-ability-tip], .modeResolved) {
+  grid-column: auto;
+}
+/* Keep the warning or surcharge popover clear of the price. */
+.table .desk [data-ability-tip] .abilityUse { padding-bottom: 30px; }
+.table .desk [data-ability-tip] > button[popovertarget] { top: auto; bottom: 0; height: 30px; }
+.table .desk .abilityOffer .abilityUse[aria-disabled=true] {
+  background: #162430; border-color: #48616d; cursor: help;
+}
+.table .desk .abilityUse[aria-disabled=true] :is(b, strong) { color: var(--dim); }
+@container (max-width: 114px) {
+  .table .desk .abilityOffer .abilityUse { grid-template-columns: 32px minmax(0, 1fr); }
+  .table .desk .abilityInspect.bare { width: 32px; height: 36px; left: 3px; }
+  .abilityLabel b { font-size: .91rem; }
+}
+.table .desk .abilityUse[aria-pressed=true] { outline: 2px solid var(--mint); outline-offset: -3px; }
+.abilityLabel:lang(ja) { line-break: anywhere; text-spacing-trim: space-all; }

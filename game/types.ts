@@ -31,6 +31,7 @@ export type SubEffect = Readonly<{
   // Exact public replacement in this window, before any prevention.
   replacement?: string
   end?: 'run' | 'unless' | 'conditional'
+  endOnOddCost?: true
   noSteal?: true
   damage?: number
   damagePerTag?: true
@@ -212,6 +213,8 @@ export type Action = {
   poolAfter?: number // guaranteed pool balance immediately after this payment
   trashFromHQ?: number // additional cards the Corp must trash to remove this resource
   breakCount?: number
+  // This printed activation also powers this copy's offered full break.
+  fullBreakActivation?: true
   abilityMode?: string
   // Live presentation order within a copy. Never identifies a choice.
   abilityOrder?: number

@@ -65,7 +65,8 @@ function CascadeRows({ cascade: c, named: showName, runContinues }: { cascade: C
   </div>
 }
 
-export function IceCascade({ cascade: c, inspect, alsoFired, runContinues }: {
+export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideHeading }: {
+  hideHeading?: boolean
   cascade: Cascade; inspect?: () => void; alsoFired?: Cascade[]; runContinues?: boolean
 }) {
   const { card: localize, t } = useLanguage()
@@ -84,12 +85,12 @@ export function IceCascade({ cascade: c, inspect, alsoFired, runContinues }: {
   const fired = c.rows.flatMap((r, i) => r.status === 'fired' ? ['#' + (i + 1)] : [])
   const recap = c.complete && !c.standalone && fired.length ? t('Fired') + ' ' + fired.join(' → ') : ''
   return <section ref={summary} className="cascade" aria-label={card.title + ' · ' + t('Subroutines')}>
-    <header>
+    {!hideHeading && <header>
       {inspect
         ? <button className="bare" data-preview={preview} onClick={inspect}>{card.title} <Glyph name="launch" /></button>
         : <span data-preview={preview}>{card.title}</span>}
       <small>{recap || t(c.complete ? 'Resolved' : 'Resolving')}</small>
-    </header>
+    </header>}
     {alsoFired?.map(other => <CascadeRows key={other.seq} cascade={other} named />)}
     <CascadeRows cascade={c} runContinues={runContinues} />
   </section>

@@ -1315,5 +1315,14 @@
       "On foldables opened flat to a nearly square screen, the board now spans the top and actions sit at the lower right. Choose Left hand in Settings → Square screens to move them to the lower left.",
       "On square screens, the main play button on Home and the larger buttons for adding or removing cards in Deck workshop now sit on the side you choose in Settings."
     ]
+  },
+  {
+    "id": "table-ability-controls",
+    "title": "Match controls",
+    "changes": [
+      "In the action panel, tap an ability’s art to read the card. At turn start, drag abilities into order or tap one to resolve it.",
+      "As Runner, tap a server name or ice to inspect it. Tap the rest of the server to run. Drag rig cards or whole groups onto a new row.",
+      "Open Match in the desktop header or Menu on mobile. One-click play, grouping and shortcuts are in Settings → Table."
+    ]
   }
 ]

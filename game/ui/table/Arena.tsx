@@ -1,7 +1,7 @@
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
-import { createContext, useContext, useMemo, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { bonusTargets } from './raidGoals.ts'
 import { isHoverMove } from '../device.ts'
 import { Glyph } from '../icons.tsx'
@@ -14,7 +14,8 @@ import { TurnRibbon } from './TurnRibbon.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import { useShallowStable } from './useTableEvents.ts'
-import { rigSections } from './rigOrder.ts'
+import type { RigPreview } from './rigDrag.ts'
+import { rigRows } from './rigOrder.ts'
 import { typeLabel } from '../cards/labels.ts'
 import type { Action } from '../../types.ts'
 import { installIntent } from './installIntent.ts'
@@ -54,6 +55,10 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
     control, pressed, inspect, playAt,
   } = controls
   const side = v.side
+  function aimRun(e: React.SyntheticEvent<HTMLElement>) {
+    if ((e.target as Element).closest('.sitename, .icebank .cardWrap')) preview.clear()
+    else preview.show(e)
+  }
   const hosts = hostDrop(play, controls.taught)?.iceHosts
   const goals = v.heist?.systems && v.actions.some(a => a.mode === 'push')
     ? bonusTargets(v.heist) : v.heist?.targets
@@ -81,7 +86,8 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
         {sites.map(({ item: s, index, size }) => {
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)
-          const help = dest && runDestination(dest) ? actionHelp(language, dest) : undefined
+          const run = dest && runDestination(dest)
+          const help = run ? actionHelp(language, dest) : undefined
           const prohibited = !dest ? v.prohibitedRuns?.[s.id] : undefined
           const confirm = !!dest && !!runConfirmation(dest, controls.actions.length)
           const install = installIntent(v, dest)
@@ -111,7 +117,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             if (depth === progress.iceAhead) return 'current'
             if (depth > progress.iceAhead) return 'behind'
           }
-          const showDeck = s.id === 'rd' && (side === 'corp' || !!v.corp.deckOrder)
+          const showDeck = s.id === 'rd'
           const inspectSite = () => {
             if (editor) {
               if (s.id === 'hq' || s.id === 'rd' || s.id === 'archives') return editor.zone(s.id)
@@ -120,7 +126,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             if (showDeck) return v.corp.deckOrder ? inspect(drawOrder('R&D', v.corp.deckOrder)) : controls.open('rd')
             inspect({
               title: s.label,
-              faces: [...s.root, ...s.ice, ...(publicZone || [])],
+              faces: run && publicZone ? publicZone : [...s.root, ...s.ice, ...(publicZone || [])],
               discard: archives ? 'corp' : undefined,
             })
           }
@@ -129,6 +135,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             <section
               key={s.id}
               data-site={s.id}
+              data-run-site={run || undefined}
               data-run-warning={help?.warning || undefined}
               data-run-prohibited={!!prohibited || undefined}
               data-lockdown={affected || undefined}
@@ -149,6 +156,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 (guide?.server === s.id ? 'aimed' : '')
               }
               {...preview.link(dest && s.id)}
+              {...(run && !drag && { onPointerEnter: undefined, onPointerOver: aimRun, onFocus: aimRun })}
               onClick={(e) => {
                 e.stopPropagation()
                 if (e.detail > 1 && !installFollowup(e.detail, dest, controls.chosen)) return
@@ -159,27 +167,28 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               {s.marked && <ServerMark />}
               <button
                 className="bare sitename"
-                {...control(dest)}
+                {...control(run ? undefined : dest)}
+                onClick={run ? e => { e.stopPropagation(); inspectSite() } : undefined}
                 data-discard={archives && !dest ? 'corp' : undefined}
-                aria-haspopup={!dest || install?.dialog || confirm ? 'dialog' : undefined}
+                aria-haspopup={run || !dest || install?.dialog || confirm ? 'dialog' : undefined}
                 aria-details={affected ? 'lockdown-effect' : undefined}
-                {...here(guide?.server === s.id || (available && guidedPile === 'corp'))}
+                {...here((!run && guide?.server === s.id) || (available && guidedPile === 'corp'))}
                 aria-label={
-                  dest
+                  dest && !run
                     ? runHint ?? (dest.kind === 'choice' ? t('Select') + ' ' : '') + text(actionLabel(dest))
                     : available
                     ? translate(msg('Open Archives, {0} available', menu.piles.corp.size))
                     : editor ? t('Edit') + ' ' + name : t('Inspect {0}', { 0: name })
                 }
-                aria-description={[help?.description, installHint, group?.note, status && translate(status.label), contents,
+                aria-description={[installHint, group?.note, status && translate(status.label), contents,
                   t('{n} ice', { n: s.ice.length }), s.marked && t('Runner mark'), missionTarget && t('Part of your goal')].filter(Boolean).join(' · ')}
               >
                 {missionTarget && <i className="objectivePin" aria-hidden="true" />}
                 <span>{name}</span>
-                <small title={showDeck && !dest ? t('Inspect cards left in R&D') : contents}>{count}</small>
+                <small title={showDeck && side === 'corp' && !dest ? t('Inspect cards left in R&D') : contents}>{count}</small>
                 {status?.role && <span className="runStamp" aria-hidden="true">{translate(status.label)}</span>}
-                {dest?.kind === 'run' && <span className="runOffer" aria-hidden="true">{destinationLabel(dest, t)}</span>}
               </button>
+              {dest?.kind === 'run' && <span className="runOffer" aria-hidden="true">{destinationLabel(dest, t)}</span>}
               {!!s.root.length && <ChoiceBadge group={group} controls={controls} />}
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>
                 {s.root.length ? (
@@ -201,7 +210,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     const host = hosts?.includes(f.uid)
                     return <div key={f.uid} data-run-ice={iceState(i)}
                       data-ice-host={host ? f.uid : undefined} data-drop={host ? play?.key : undefined}>
-                      <BoardCard face={f} controls={controls} destination={destination} />
+                      <BoardCard face={f} controls={controls} destination={run ? undefined : destination} inspectIce={run} />
                     </div>
                   })
                 ) : (
@@ -213,6 +222,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
               <ServerTabs controls={controls} name={s.label} dest={dest} install={install} compact={size > 1}
+                run={run ? { label: runHint ?? text(actionLabel(dest)), confirm, guided: guide?.server === s.id } : undefined}
                 pile={available} status={status} help={help} prohibited={prohibited} />
               {affected && <i className="lockdownPin" aria-hidden />}
               <span className="siteFrame" aria-hidden="true" />
@@ -279,44 +289,57 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
     if (chosen) return { chosen, menu: board(v, actions, chosen, !!taught, live.menu) }
   }, [v, drag, actions, taught, live.menu])
   const controls = selection ? { ...live, ...selection } : live
-  const dragControls = useCardDrag(controls)
+  const [arranging, arrange] = useState<RigPreview>()
+  const dragControls = useCardDrag(controls, arrange)
   const side = v.side
   const play = playDrop(v, actions, drag)
   const hostPlay = hostDrop(play, taught)
   const programPlay = controls.memoryControls && play?.programTargets?.length ? play : undefined
   const copies = useMemo(() => rigCopies(v.rig), [v.rig])
   const { groupRig, rigOrder, stackCopies, payCards, links } = controls
-  const sections = useMemo(() => rigSections(v.rig, groupRig, rigOrder).map(([type, faces]) => ({
+  const settledRows = useMemo(() => rigRows(v.rig, groupRig, rigOrder), [v.rig, groupRig, rigOrder])
+  const arrangement = useMemo(() => arranging?.rows ? rigRows(v.rig, groupRig, rigOrder, arranging.rows) : settledRows,
+    [arranging?.rows, settledRows, v.rig, groupRig, rigOrder])
+  const rows = useMemo(() => arrangement.map(row => row.map(([type, faces]) => ({
     type, stacks: copyGroups(faces, f => stackCopies && !payCards.has(f.uid) && !links.groups.has(f.uid) ? copyKey(f) : undefined),
-  })), [v.rig, groupRig, rigOrder, stackCopies, payCards, links])
+  }))), [arrangement, stackCopies, payCards, links])
+  const reorder = !intro && rows.flatMap(row => row.flatMap(section => section.stacks)).length > 1
   const servers = useShallowStable(serverControls(controls))
   const corp = useMemo(() => <Servers controls={servers} intro={intro} play={play} />, [servers, intro, play])
   const { lockdown } = controls
   const warning = lockdown && <LockdownPlate key={lockdown.face.uid} lockdown={lockdown} warning />
   const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (
-    <div className="rig" data-dense={!intro && v.rig.length > 6 || undefined}>
+    <div className="rig" data-dense={!intro && (v.rig.length > 6 || settledRows.length > 1) || undefined}
+      data-arranging={!!arranging || undefined} data-rows={rows.length > 1 || undefined}>
       {side === 'runner' && play && <PlayTarget action={play} />}
       {v.rig.length ? (
         <div className="rigGroups" style={{ '--rig-count': v.rig.length } as CSSProperties}>
-          {sections.map(({ type, stacks }) => {
-            const label = type === 'all' ? t('Runner rig') : type === 'facedown' ? t('Facedown')
-              : type === 'program' ? t('Programs') : type === 'resource' ? t('Resources') : typeLabel(type, t)
-            return <div key={type} className="rigGroup" data-type={type} role="group" aria-label={label}>
-              {!intro && type !== 'all' && <span aria-hidden="true">{label}</span>}
-              <div className="rigCards" data-reorder={!intro && stacks.length > 1 ? type : undefined}>
-                {stacks.map(stack => (
-                  <div className="rigStack" key={stack[0].uid}>
-                    {stack.map((item, index) => (
-                      <BoardCard key={item.uid} face={item} controls={controls} owner="runner" rigDrop={hostPlay}
-                        programDrop={programPlay?.programTargets?.includes(item.uid) ? programPlay : undefined}
-                        copyNumber={copies.get(item.uid)}
-                        stack={stack.length > 1 ? index === stack.length - 1 ? 'front' : 'strip' : undefined} />
-                    ))}
-                  </div>
-                ))}
+          {rows.map((sections, index) => <div className="rigRow" key={index}>
+            {sections.map(({ type, stacks }, position) => {
+              const label = type === 'all' ? t('Runner rig') : type === 'facedown' ? t('Facedown')
+                : type === 'program' ? t('Programs') : type === 'resource' ? t('Resources') : typeLabel(type, t)
+              const occurrence = sections.slice(0, position).filter(g => g.type === type).length
+              return <div key={type + occurrence} className="rigGroup" data-type={type} role="group" aria-label={label}>
+                {!intro && type !== 'all' && <span className="rigLabel" tabIndex={reorder ? 0 : undefined}
+                  aria-keyshortcuts={reorder ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined}>{label}</span>}
+                <div className="rigCards" data-reorder={reorder ? type : undefined}>
+                  {stacks.map(stack => (
+                    <div className="rigStack" key={stack[0].uid}
+                      data-moving={arranging?.moving.includes(stack[0].uid) || undefined}
+                      data-insert={arranging?.rows && arranging.moving.includes(stack[0].uid) || undefined}>
+                      {stack.map((item, index) => (
+                        <BoardCard key={item.uid} face={item} controls={controls} owner="runner" rigDrop={hostPlay}
+                          programDrop={programPlay?.programTargets?.includes(item.uid) ? programPlay : undefined}
+                          copyNumber={copies.get(item.uid)}
+                          stack={stack.length > 1 ? index === stack.length - 1 ? 'front' : 'strip' : undefined} />
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          })}
+            })}
+          </div>)}
+          <span className="rigNewRow" data-landing={arranging?.newRow || undefined} aria-hidden="true">＋ {t('New row')}</span>
         </div>
       ) : (
         controls.editor

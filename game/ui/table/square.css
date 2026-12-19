@@ -57,7 +57,7 @@
       --action-anchor: bottom;
       .chatPreview, .logNotice { right: calc(var(--safe-right) + 8px); }
       .tools { margin-top: 0; }
-      .tools button, .commands button { min-height: 44px; }
+      .tools button, .commands button:not(.abilityInspect) { min-height: 44px; }
       .task { min-height: 0; }
       .inlineLog, .puzzleIntel { display: none; }
       .compactIntel, .compactLog { display: inline-flex; }

@@ -20,8 +20,8 @@
   gap: 2px;
 }
 .table.corp .siteEdge { inset: -1px -1px auto; }
-/* The protruding label bubbles clicks and drops to the server. The name
-   is still the primary keyboard target. */
+/* The tab bubbles clicks and drops to the server. Run shortcuts focus
+   the tab, leaving the name available for inspection. */
 .siteEdge .siteVerb, .siteEdge .manageInstall {
   display: grid;
   place-items: center;
@@ -80,26 +80,18 @@
 /* On short mats the run tab can be below the visible ice. Show the
    basic run and its price at the title end as well. */
 @media (max-height: 430px), (orientation: portrait) and (max-height: 620px) {
-  .table.runner .sites .site:not([data-copy-group]) .sitename.bare:has(.runOffer) {
-    display: grid;
-    grid-template-columns: auto auto;
-    gap: 0 2px;
-    padding-block: 1px;
-    font-size: 14px;
-    line-height: 1;
-  }
   .site:not([data-copy-group]) .runOffer {
     display: block;
-    grid-column: 1 / -1;
+    padding: 3px 4px;
     color: var(--mint);
     text-transform: none;
     font: 13px/1 cond;
-    text-align: left;
+    text-align: center;
   }
   .runOffer .glyph { font-size: .86em; }
 }
 .site:is(.aimed, [data-aimed], .target, .pileReady) .siteVerb,
-.site.reachable:focus-within .siteVerb {
+.site.reachable:not([data-run-site]):focus-within .siteVerb {
   color: #051723;
   background: var(--c);
 }
@@ -119,7 +111,22 @@
 }
 .sitePrice { white-space: nowrap; }
 /* Leave a separate tap target even when the verb is short. */
-.siteWithTip > [aria-hidden] {
+.table .site .siteRun.bare {
+  display: block;
+  color: inherit;
+  padding: 0;
+  background: none;
+  position: relative;
+  font: inherit;
+  min-height: 18px;
+}
+.table .site .siteRun[data-keycap]::before {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  translate: -50%;
+}
+.table .site .siteWithTip .siteRun.bare {
   min-width: 32px;
   min-height: 24px;
   align-content: center;

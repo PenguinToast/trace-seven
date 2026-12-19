@@ -34,3 +34,12 @@ export function TotalPrice({ payment }: { payment: BreakPayment }) {
   return <>{paymentTotal(payment).map((value, i) =>
     <Fragment key={i}>{i > 0 && ' + '}<Amount value={value} /></Fragment>)}</>
 }
+
+export function InlinePrice({ payment }: { payment: BreakPayment }) {
+  if (typeof payment.boost !== 'number' || typeof payment.breaks !== 'number')
+    return <strong className="boostFirst"><TotalPrice payment={payment} /></strong>
+  return <span className="breakSum">
+    <span className="breakMath">{payment.boost}<span>+</span>{payment.breaks}<span>=</span></span>
+    <strong><TotalPrice payment={payment} /></strong>
+  </span>
+}
