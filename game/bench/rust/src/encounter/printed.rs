@@ -46,6 +46,14 @@ fn other_ice(g: &Game) -> impl Iterator<Item = Action> + '_ {
     })
 }
 
+fn offer_encounter(g: &mut Game) -> Result<(), &'static str> {
+    if other_ice(g).next().is_some() {
+        ask(g, Pending::Printed(Prompt::OtherIce))
+    } else {
+        priority(g)
+    }
+}
+
 impl Prompt {
     pub(super) fn options(self, g: &Game, out: &mut Vec<Action>) {
         let choice = Action {
@@ -147,13 +155,12 @@ impl Prompt {
                 Some("net") if take(g, 3, false, Side::Runner, Resume::Fired)? => return Ok(()),
                 _ => (),
             },
-            Self::Psi(mut bid) => match bid.commit(g, a)? {
-                None => return runner(g, Self::Psi(bid)),
-                Some(true) if other_ice(g).next().is_some() => {
-                    return ask(g, Pending::Printed(Self::OtherIce));
-                }
-                Some(_) => return priority(g),
-            },
+            Self::Psi(mut bid) => {
+                let Some(paid) = bid.commit(g, a)? else {
+                    return runner(g, Self::Psi(bid));
+                };
+                return paid.then(g, Phase::EncounterChoice, priority, offer_encounter);
+            }
             Self::Mycoweb(s) => {
                 if s.choose(g, a)? {
                     return Ok(());

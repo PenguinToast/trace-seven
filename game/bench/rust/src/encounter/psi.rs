@@ -11,6 +11,26 @@ pub(crate) enum Bid {
     Funding(i16, i16),
 }
 
+/// The bids themselves can be discarded as soon as payment commits.
+/// Choose the continuation now, but never run it before the spend window.
+pub(crate) struct Committed {
+    pub(crate) different: bool,
+    pub(crate) receipts: credits::Receipts,
+}
+
+impl Committed {
+    pub(crate) fn then(
+        self,
+        g: &mut Game,
+        phase: Phase,
+        matched: fn(&mut Game) -> Result<(), &'static str>,
+        differed: fn(&mut Game) -> Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
+        self.receipts
+            .then(g, phase, if self.different { differed } else { matched })
+    }
+}
+
 impl Bid {
     pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
         let choice = Action {
@@ -44,8 +64,12 @@ impl Bid {
         }
     }
 
-    /// Returns Some(true) for a mismatch and None while waiting for a decision.
-    pub(crate) fn commit(&mut self, g: &mut Game, a: Action) -> Result<Option<bool>, &'static str> {
+    /// None means a second bid or another funding choice is still due.
+    pub(crate) fn commit(
+        &mut self,
+        g: &mut Game,
+        a: Action,
+    ) -> Result<Option<Committed>, &'static str> {
         let n = a.contribution.ok_or("Missing psi amount")?;
         self.commit_amount(g, n)
     }
@@ -54,21 +78,7 @@ impl Bid {
         &mut self,
         g: &mut Game,
         n: i16,
-    ) -> Result<Option<bool>, &'static str> {
-        let Some((different, receipts)) = self.allocate(g, n)? else {
-            return Ok(None);
-        };
-        receipts.synchronous()?;
-        Ok(Some(different))
-    }
-
-    /// Once funded, a psi game must settle all spend triggers before
-    /// revealing the result. Never reopen either bid on a payment response.
-    pub(crate) fn allocate(
-        &mut self,
-        g: &mut Game,
-        n: i16,
-    ) -> Result<Option<(bool, credits::Receipts)>, &'static str> {
+    ) -> Result<Option<Committed>, &'static str> {
         let (corp, runner, payment) = match *self {
             Self::Corp => {
                 *self = Self::Runner(n);
@@ -80,11 +90,13 @@ impl Bid {
             }
             Self::Funding(corp, runner) => (corp, runner, Some(n)),
         };
-        let Some(receipts) = credits::allocate(g, credits::Purpose::Other, runner, payment)? else {
+        let Some(receipts) = credits::allocate_toll(g, runner, payment)? else {
             *self = Self::Funding(corp, runner);
             return Ok(None);
         };
-        credits::corp_demand(g, runner);
-        Ok(Some((corp != runner, receipts)))
+        Ok(Some(Committed {
+            different: corp != runner,
+            receipts,
+        }))
     }
 }

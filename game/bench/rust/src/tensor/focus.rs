@@ -93,7 +93,12 @@ fn source(g: &Game, visible: CardId) -> Option<Source> {
             if crate::reactions::current(g, "payment") {
                 return crate::breakers::focus_source(g);
             }
-            if g.effect.psi.is_none() && g.run.as_ref().is_none_or(|r| r.slot.is_none()) {
+            // An operation's sealed bid has no focus. Its funding menu
+            // belongs to the actual account, never the lockdown itself.
+            if g.effect.psi.is_some() {
+                return crate::rig::credits::focus_source(g, None);
+            }
+            if g.run.as_ref().is_none_or(|r| r.slot.is_none()) {
                 let target = if g.effect.sync {
                     Some(Source::Lockdown)
                 } else if crate::reactions::current(g, "breach") {
@@ -480,6 +485,33 @@ mod tests {
         g.actions(&mut menu);
         e.encode(g, &[], &menu, None, &mut vec![]);
         e
+    }
+
+    #[test]
+    fn operation_psi_funding_tracks_the_event_then_each_physical_account() {
+        use crate::encounter::psi::Bid;
+        let mut g = test_game(Side::Runner, &[], 4, 5);
+        let event = id("overclock").unwrap();
+        let account = id("cezve").unwrap();
+        for _ in 0..2 {
+            crate::rig::place(&mut g, account, 2, None).unwrap();
+        }
+        g.resolving = Some(event);
+        let run = g.run.insert(Default::default());
+        run.server = "hq";
+        run.credits = 5;
+        g.phase = Phase::Effect;
+        g.delayed.lockdown = id("hyoubu_precog_manifold").ok();
+        let mut bid = Bid::Runner(0);
+        for (n, visible, expected) in [
+            (1, event, Source::Playing),
+            (0, account, Source::Rig(0)),
+            (0, account, Source::Rig(1)),
+        ] {
+            assert!(bid.commit_amount(&mut g, n).unwrap().is_none());
+            g.effect.psi = Some(bid);
+            assert_eq!(source(&g, visible), Some(expected));
+        }
     }
 
     #[test]

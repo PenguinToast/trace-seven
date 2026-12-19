@@ -3337,6 +3337,86 @@ mod tests {
     }
 
     #[test]
+    fn konjin_resolves_the_paid_psi_before_offering_a_nested_encounter() {
+        let mut g = with_grid("konjin", &["sure_gamble"; 4]);
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.instance = 3;
+        inner.id = id("palisade").unwrap();
+        g.servers.sites[1].ice.push(inner);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        g.bad_pub = 1;
+        let mut g = begin(g);
+        g.credits = [3, 5];
+        for corp in [0, 1] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.contribution == Some(corp));
+            assert_eq!(branch.credits, [3, 5]);
+            select(&mut branch, |a| a.contribution == Some(1));
+            assert_eq!(branch.credits, [3 - corp, 5]);
+            select(&mut branch, |a| a.contribution == Some(1));
+            assert_eq!(branch.credits, [4 - corp, 5]);
+            assert_eq!(branch.run.as_ref().unwrap().credits, 0);
+            assert_eq!(focus(&branch)["id"], "shackleton_grid");
+            let mut lethal = branch.clone();
+            lethal.deal.runner.hand.pop();
+            select(&mut lethal, |a| a.answer == Some(true));
+            assert_eq!(lethal.reason, Some("flatline"));
+            assert_eq!(lethal.run.as_ref().unwrap().encounters, 1);
+            for accept in [false, true] {
+                let mut result = branch.clone();
+                select(&mut result, |a| a.answer == Some(accept));
+                assert_eq!(result.deal.runner.hand.len(), if accept { 0 } else { 4 });
+                if corp == 0 {
+                    assert_eq!(result.side, Side::Corp);
+                    select(&mut result, |a| a.site == Some(("rd", true, 0)));
+                    assert_eq!(current(&result).ice, id("palisade").unwrap());
+                } else {
+                    assert_eq!(current(&result).ice, id("konjin").unwrap());
+                }
+                assert_eq!(
+                    (result.phase, result.side),
+                    (Phase::EncounterIce, Side::Runner)
+                );
+                assert_eq!(result.credits, [4 - corp, 5]);
+            }
+        }
+    }
+
+    #[test]
+    fn manifold_holds_success_until_the_spend_listener_finishes() {
+        let mut g = with_grid("palisade", &["sure_gamble"; 4]);
+        g.servers.sites[0].ice.clear();
+        g.delayed.lockdown = id("hyoubu_precog_manifold").ok();
+        g.delayed.manifold = Some("hq");
+        g.bad_pub = 1;
+        g.credits = [3, 5];
+        select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        for _ in 0..7 {
+            pass(&mut g);
+        }
+        for corp in [0, 1] {
+            let mut branch = g.clone();
+            for amount in [corp, 1, 1] {
+                select(&mut branch, |a| a.contribution == Some(amount));
+            }
+            let run = branch.run.as_ref().unwrap();
+            assert_eq!(crate::run::run_phase(&branch, run), "success");
+            assert!(run.successful && !run.stop_requested && !run.breached_target);
+            assert_eq!(crate::effects::focus(&branch)["id"], "shackleton_grid");
+            assert!(branch.effect.psi.is_none() && branch.rig.funding.is_none());
+            select(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(branch.deal.runner.hand.len(), 0);
+            assert_eq!(branch.credits, [3 - corp, 5]);
+            if corp == 0 {
+                assert!(branch.run.is_none() && branch.success);
+            } else {
+                assert_eq!(branch.phase, Phase::SelectAccess);
+                assert!(branch.run.unwrap().breached_target);
+            }
+        }
+    }
+
+    #[test]
     fn konjin_keeps_the_corp_bid_sealed_until_both_sides_commit() {
         let g = encounter("konjin", &[]);
         assert_eq!(current(&g).count, 0);

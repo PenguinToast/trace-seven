@@ -84,8 +84,7 @@ impl State {
         let site = p.site.unwrap();
         match self {
             Self::Bid(mut bid) => {
-                let n = a.contribution.ok_or("Missing psi amount")?;
-                let Some((different, receipts)) = bid.allocate(g, n)? else {
+                let Some(paid) = bid.commit(g, a)? else {
                     p.step = Step::Contest(Self::Bid(bid));
                     p.open(g);
                     g.side = Side::Runner;
@@ -93,7 +92,7 @@ impl State {
                 };
                 // Keep the contest and its original timing while either
                 // seat resolves the payment. A flatline cancels the result.
-                return p.settle(g, receipts, AfterPayment::Psi(different));
+                return p.settle(g, paid.receipts, AfterPayment::Psi(paid.different));
             }
             Self::Trash if a.answer == Some(true) => {
                 let position = g.servers.iter().find(|s| s.id == site.0).unwrap().ice.len();

@@ -19202,3 +19202,33 @@ E428, 902/1,380 batches changed positions, with 1,194,104 voluntary
 decision exposures across the two passes. On E398, 885/1,378 moved
 with 1,190,300 exposures. These checks replay schedules without
 taking optimizer steps. Playing strength and cost remain open.
+
+### E522 · Resume paid psi bids and distinguish physical funding sources
+
+Use the same payment path for encounter, operation, scoring and server
+psi. Charge once, store the outcome, resolve spend listeners, then
+continue only if the match has not already ended. The payment prompt
+identifies the actual event or account providing credits. A closed
+bid does not reveal a new focus.
+
+On E518, Konjin stopped on an Overclock bid at step 33 and Hyoubu
+Precog Manifold could not resolve the funding source at step 37.
+Compare matched and differing bids with both answers to Shackleton.
+Add a forced encounter off R&D, and spend from Penumbral Toolkit
+to trigger The Twinning before Shackleton with both a continued breach
+and a flatline. Together with the E518 six, 18 complete TypeScript
+comparisons matched 21,720 steps, menus and tensors plus 21,738
+states and listener checks. See `.neural/central-review/e522`.
+Scoring psi has Rust tests only in this comparison. Konjin forcing
+ice protected by Zato City Grid remains explicitly unsupported.
+
+The default and listener-audit suites passed 1,173 and 1,176 tests.
+Formatting and all-feature Clippy passed. All 133 normalized inputs
+matched the worktree. Source map
+`c542c7b241c76a8ef745a270fcf5ac4a9aa2a68b82d9992770291a67e8374a50`
+produced Linux build
+`65bbd0f8468c1f137e3d6c4ccc377f0d654b6bd76c1650e8d336479523349370`.
+Using `curve_replay.py` on the E484 terminal archives with seven
+workers reproduced 69,120 previously accepted games and all 56,521,374
+rule steps in 88.58 s. The replay checks the same population as E518.
+The queued experiments keep their original binaries.

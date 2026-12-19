@@ -932,6 +932,19 @@ pub(crate) fn after_kimberlite(g: &mut Game, id: CardId) -> Result<(), &'static 
     super::finish_agenda(g)
 }
 
+fn psi_damage(g: &mut Game, different: bool) -> Result<(), &'static str> {
+    if !crate::encounter::take(
+        g,
+        1,
+        different,
+        Side::Corp,
+        crate::encounter::Resume::Score(g.phase),
+    )? {
+        return crate::identity::after_score(g);
+    }
+    Ok(())
+}
+
 pub(super) fn resolve(
     g: &mut Game,
     a: Action,
@@ -958,19 +971,16 @@ pub(super) fn resolve(
         return s.answer(g, a);
     }
     if let Some(mut bid) = g.identity.agendas.psi.take() {
-        if let Some(different) = bid.commit(g, a)? {
+        if let Some(paid) = bid.commit(g, a)? {
             g.phase = resume;
             g.side = Side::Corp;
             g.servers.agenda = None;
-            if !crate::encounter::take(
+            return paid.then(
                 g,
-                1,
-                different,
-                Side::Corp,
-                crate::encounter::Resume::Score(resume),
-            )? {
-                return crate::identity::after_score(g);
-            }
+                Phase::Effect,
+                |g| psi_damage(g, false),
+                |g| psi_damage(g, true),
+            );
         } else {
             g.identity.agendas.psi = Some(bid);
             g.side = Side::Runner;
