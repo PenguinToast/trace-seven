@@ -29,7 +29,7 @@ function eventBeat(e: BoardEvent): Beat | undefined {
     case 'look': return e.revealed ? { cue: 'access' } : undefined
     case 'psi': return { cue: e.corp === e.runner ? 'traceEvade' : 'traceHit' }
     case 'trace': return { cue: e.success ? 'traceHit' : 'traceEvade' }
-    case 'aside': case 'order': case 'turn': return
+    case 'aside': case 'order': case 'turn': case 'effect': return
     default: return { cue: e.kind }
   }
 }

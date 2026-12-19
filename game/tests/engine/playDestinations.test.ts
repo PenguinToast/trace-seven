@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as L from '../../engine/logMessages.ts'
+import { eventNumber } from '../../engine/eventWindow.ts'
 import { boardEvents, eventCaption, newLogLines } from '../../logEvents.ts'
 import { add, exercise, fixture, live, pass, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
@@ -19,14 +20,17 @@ test('Petty Cash goes to Archives from HQ and leaves the game when replayed from
       const events = boardEvents(before[seat], v)
       assert.equal(v.corp.credits, before[seat].corp.credits + 2)
       assert.equal(v.corp.clicks, before[seat].corp.clicks - (zone === 'hand' ? 1 : 0))
-      assert.deepEqual(events.map(e => e.kind), ['play', 'resolve'])
-      const [play, end] = events
+      const movements = events.filter(e => e.kind !== 'effect')
+      assert.deepEqual(movements.map(e => e.kind), ['play', 'resolve'])
+      const [play, end] = movements
+      const gain = events.find(e => e.kind === 'effect' && e.type === 'gain')!
+      assert.deepEqual(gain.action, play.action)
       assert.ok(play.kind === 'play' && end.kind === 'resolve')
       assert.equal(play.zone, zone)
       assert.equal(play.uid, played.uid)
       assert.equal(end.uid, play.uid)
       assert.equal(end.destination, zone === 'hand' ? 'discard' : 'removed')
-      assert.deepEqual(end.cause, { kind: 'card', id: played.id, uid: played.uid, playAt: play.at })
+      assert.deepEqual(end.cause, { kind: 'card', id: played.id, uid: played.uid, playEvent: eventNumber(v, play) })
       assert.equal(eventCaption(v, end), undefined)
       const playLog = ['corp plays Petty Cash', 'corp gains 5 credits · Petty Cash']
       assert.deepEqual(newLogLines(before[seat], v), zone === 'hand' ? playLog : [

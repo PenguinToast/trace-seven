@@ -13,6 +13,18 @@ export function eventOrdinal(events: readonly BoardEvent[], index: number, count
   return count === undefined ? events[index].at : count - events.length + index + 1
 }
 
+// Only a retained event in this branch and audience is addressable.
+export function eventByNumber(view: Window, ordinal?: number): BoardEvent | undefined {
+  if (ordinal === undefined || view.eventCount === undefined || !view.events) return
+  return view.events[view.events.length - 1 - (view.eventCount - ordinal)]
+}
+
+export function eventNumber(view: Window, event: BoardEvent): number | undefined {
+  if (view.eventCount === undefined || !view.events) return
+  const index = view.events.indexOf(event)
+  if (index >= 0) return eventOrdinal(view.events, index, view.eventCount)
+}
+
 export function eventCursor(view: Window): EventCursor {
   if (view.eventCount !== undefined) return { eventCount: view.eventCount }
   const last = view.events?.at(-1)

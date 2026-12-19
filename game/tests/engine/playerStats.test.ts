@@ -1,3 +1,4 @@
+import { eventNumber } from '../../engine/eventWindow.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Match } from '../../engine.ts'
@@ -22,12 +23,15 @@ test('Marrow’s bonuses and core damage each belong to their own entry even aft
   for (const g of [game, reopen(game)]) {
     assert.notEqual(g.project('corp').logCount, g.project('runner').logCount)
     for (const seat of ['corp', 'runner', 'omni', 'spectator'] as const) {
-      const { events, statChanges } = g.project(seat)
-      const install = { kind: 'entry', at: events!.find(e => e.kind === 'install')!.at }
-      const damage = { kind: 'entry', at: events!.find(e => e.kind === 'damage')!.at }
+      const view = g.project(seat)
+      const { events, statChanges } = view
+      const install = { kind: 'event', event: eventNumber(view, events!.find(e => e.kind === 'install')!) }
+      const hit = events!.find(e => e.kind === 'damage')!
+      assert.equal(hit.action?.id, 'marrow')
+      const damage = { kind: 'event', event: eventNumber(view, hit) }
       assert.deepEqual(statChanges!.filter(c => c.stat === 'handSize'), [
         { side: 'runner', stat: 'handSize', from: 5, to: 8, cause: install },
-        { side: 'runner', stat: 'handSize', from: 8, to: 7, cause: damage },
+        { side: 'runner', stat: 'handSize', from: 8, to: 7, cause: damage, action: hit.action },
       ])
       assert.deepEqual(statChanges!.find(c => c.stat === 'maxMemory'),
         { side: 'runner', stat: 'maxMemory', from: 4, to: 5, cause: install })

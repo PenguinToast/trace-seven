@@ -7,6 +7,8 @@ import { systemIds } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
 import { cards } from '../catalog.ts'
 import { recordedToken as token, validCardAction, validEffectCause } from './effectCause.ts'
+import { eventByNumber } from './eventWindow.ts'
+import { effectTypes } from '../types.ts'
 import { trashOwner } from './recordedLinks.ts'
 import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
@@ -146,7 +148,7 @@ const event = (fields: Record<string, Rule>) => shape({
   kind: token, at: count, offset: opt(count), cause: opt(validEffectCause), action: opt(validCardAction),
   ...(fields.source && { via: fields.sourceUid ? via('card', 'copy') : via('card') }), ...fields,
 })
-// Only an event's source can borrow its caption's exact card copy.
+// Only an event's source can borrow its disclosed cause's exact card copy.
 // The live run, targets and all expanded records require both fields.
 function withSourceCopy(build: typeof shape, fields: Record<string, Rule>): Rule {
   const explicit = build({ ...fields, id: card, uid: token })
@@ -157,11 +159,12 @@ const sourcePiece = withSourceCopy(shape, {})
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
 const simple = event({ side })
 const transferShape = event({ side, id: opt(card), source: opt(card), handUid: opt(token), from: oneOf('hand', 'deck', 'discard', 'aside'),
-  destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true), revealAt: opt(ordinal) })
+  destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true), revealAt: opt(ordinal), revealEvent: opt(ordinal) })
 const transfer: Rule = (v, budget) => object(v) && transferShape(v, budget) &&
   (v.id === undefined || (v.side === 'runner' && v.from === 'hand' && v.destination === 'discard'))
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
 const events = {
+  effect: event({ type: oneOf(...effectTypes) }),
   score: award, steal: award, mulligan: simple,
   addToScore: event({ side, id: card, uid: token, from: opt(token), points: integer }),
   reveal: event({ side, source: opt(card), ids: opt(list(card)), from: opt(oneOf('deck', 'hand', 'discard', 'installed', 'aside')) }),
@@ -171,7 +174,7 @@ const events = {
   purge: event({ side, clickCost: opt(clickCost), removed: opt(list(shape({ uid: token, amount: count }))) }),
   iceSwap: event({ side, first: token, second: token }),
   play: event({ ...movement, id: card, grantedBy: opt(validCardAction), clickCost: opt(clickCost) }),
-  resolve: event({ side, id: card, uid: token, owner: opt(ordinal), destination: oneOf('discard', 'removed') }),
+  resolve: event({ side, id: card, uid: token, owner: opt(ordinal), ownerEvent: opt(ordinal), destination: oneOf('discard', 'removed') }),
   forfeit: event({ side, id: card, uid: opt(token), points: opt(integer) }),
   remove: event({ ...movement, from: opt(token) }),
   trash: event({ ...movement, from: opt(token), removed: opt(bool), facedown: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
@@ -207,7 +210,7 @@ const balance = shape({ kind: token, side, before: integer, after: integer })
 const resourceReasons = {
   unannounced: true, bank: true, movement: true, payment: true, legacy: true,
 } satisfies Record<Extract<ResourceChange['owner'], string>, true>
-const receipt = (fields: Record<string, Rule>) => shape({ kind: token, at: ordinal, action: opt(validCardAction), ...fields })
+const receipt = (fields: Record<string, Rule>) => shape({ kind: token, at: count, event: opt(ordinal), action: opt(validCardAction), ...fields })
 const slotReceipt = receipt({ uid: token })
 const boardReceipt = byKind({
   price: receipt({ base: count, paid: count,
@@ -231,7 +234,7 @@ const statChange = byKind({
   mission: stat(missionState, v => v === undefined), iceTypes: stat(list(text)), subroutines: stat(list(validMessageData)),
 } satisfies Record<StatChange['stat'], Rule>, 'stat')
 const cascade = shape({
-  seq: count, ice: piece, complete: bool, standalone: opt(bool), owner: opt(v => ordinal(v) || v === 'legacy'),
+  event: opt(ordinal), action: opt(validCardAction), seq: count, ice: piece, complete: bool, standalone: opt(bool), owner: opt(v => ordinal(v) || v === 'legacy'),
   rows: list(shape({
     label: caption, labelMessage: opt(object), status: oneOf('live', 'broken', 'resolving', 'fired', 'skipped'),
     prevented: opt(list(byKind({
@@ -315,7 +318,7 @@ const viewShape = shape({
   resources: opt(list(shape({
     owner: opt(v => ordinal(v) || (typeof v === 'string' && Object.hasOwn(resourceReasons, v))),
     cause: opt(validEffectCause), action: opt(validCardAction),
-    activation: opt(oneOf('boost', 'break', 'refund', 'credit', 'system')), fundingAt: opt(ordinal),
+    activation: opt(oneOf('boost', 'break', 'refund', 'credit', 'system')), fundingAt: opt(ordinal), fundingEvent: opt(ordinal),
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer, source: caption,
     sourceId: opt(card), sourceUid: opt(token), bank: opt(text), sourceMessage: opt(object), bankMessage: opt(object),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
@@ -323,8 +326,8 @@ const viewShape = shape({
   } satisfies Fields<ResourceChange> & { via: Rule }))),
   clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
-  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer, at: opt(ordinal), deepDive: opt(v => v === 1 || v === 2) })),
-  resultAction: opt(validCardAction), failedDraw: opt(count), winner: opt(side), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),
+  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer, at: opt(ordinal), event: opt(ordinal), deepDive: opt(v => v === 1 || v === 2) })),
+  resultCause: opt(validEffectCause), resultAction: opt(validCardAction), failedDraw: opt(count), winner: opt(side), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),
   flatline: opt(byKind({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
@@ -333,8 +336,9 @@ const viewShape = shape({
 
 // The event tail and caption window expire independently. Older recordings
 // carry a captioned event's cause only on its line.
-function validCauses({ logMessages, logCount, eventCount, events, resources, statChanges, boardReceipts,
-  agendaWin, winner, resultAction, side, corp, runner }: View) {
+function validCauses(v: View) {
+  const { logMessages, logCount, eventCount, events, resources, statChanges, boardReceipts,
+    cascades, agendaWin, winner, resultAction, resultCause, side, corp, runner } = v
   const end = logCount ?? 0
   const start = end - (logMessages?.length ?? 0)
   const size = events?.length ?? 0
@@ -346,20 +350,48 @@ function validCauses({ logMessages, logCount, eventCount, events, resources, sta
     if (eventCount === size && at > start) return false
     return !first || at < first.at || (at === first.at && !!first.offset)
   }
-  if (agendaWin?.at !== undefined) {
+  // An ordinal within the count but outside the retained suffix has
+  // expired. Its source cannot be recovered from a neighboring caption.
+  const last = eventCount ?? 0
+  if (agendaWin?.event !== undefined) {
+    if (!winner || agendaWin.event > last || (agendaWin.at ?? 0) > end) return false
+    if (resultCause?.kind === 'event' && resultCause.event !== agendaWin.event) return false
+    const e = eventByNumber(v, agendaWin.event)
+    if (e && ((e.kind !== 'score' && e.kind !== 'steal') || e.side !== winner || e.id !== agendaWin.source))
+      return false
+  } else if (agendaWin?.at !== undefined) {
     if (!winner || agendaWin.at > end) return false
     const clipped = eventCount !== undefined && expired(agendaWin.at)
     if (!clipped && !events?.some(e => e.at === agendaWin.at && (e.kind === 'score' || e.kind === 'steal') &&
         e.side === winner && e.id === agendaWin.source)) return false
   }
-  const linked = (cause: EffectCause, through: number): boolean => {
+  const linked = (cause: EffectCause, through: number, throughEvent = last): boolean => {
+    if (cause.kind === 'event') return cause.event <= throughEvent
     if (cause.kind === 'entry') return cause.at <= through
-    if (cause.kind === 'sources') return cause.sources.every(source => linked(source, through))
-    if (cause.kind !== 'card' || cause.playAt === undefined) return true
+    if (cause.kind === 'sources') return cause.sources.every(source => linked(source, through, throughEvent))
+    if (cause.kind !== 'card') return true
+    if (cause.playEvent !== undefined) {
+      if (cause.playEvent > throughEvent || (cause.playAt !== undefined && cause.playAt > through)) return false
+      const e = eventByNumber(v, cause.playEvent)
+      return !e || (e.kind === 'play' && e.id === cause.id && e.uid === cause.uid)
+    }
+    if (cause.playAt === undefined) return true
     // The owner may have expired. If still visible it must be the
     // announced play of this copy, not an adjacent private action.
     return cause.playAt <= through && (expired(cause.playAt) || !!events?.some(e =>
       e.at === cause.playAt && e.kind === 'play' && e.id === cause.id && e.uid === cause.uid))
+  }
+  const eventLinks = (e: BoardEvent, i: number) => {
+    const before = last - size + i
+    if (e.kind === 'effect' && eventCount === undefined) return false
+    if (e.kind === 'resolve' && e.ownerEvent !== undefined && e.ownerEvent > before) return false
+    if (e.kind === 'transfer' && e.revealEvent !== undefined) {
+      if (!e.revealed || e.revealEvent > before) return false
+      const reveal = eventByNumber(v, e.revealEvent)
+      if (reveal && (reveal.kind !== 'reveal' || reveal.ids?.length !== 1)) return false
+    }
+    return !e.cause || ((!!e.offset || eventCount !== undefined) && e.at <= end &&
+      linked(e.cause, e.offset ? e.at : e.at - 1, before))
   }
   // A public action can outlast every caption in this window. Its key
   // always names one invocation, never a handle in either private hand.
@@ -373,22 +405,30 @@ function validCauses({ logMessages, logCount, eventCount, events, resources, sta
     seen.set(action.key, action)
     return !corp.hand.some(c => c.uid === action.uid) && !runner.hand.some(c => c.uid === action.uid)
   }
-  return (!resultAction || (!!winner && consistent(resultAction))) &&
+  return (!resultAction || (!!winner && consistent(resultAction, resultCause))) &&
+    (!resultCause || (!!winner && linked(resultCause, end))) &&
     !logMessages?.some(({ cause, action }, i) =>
       (action !== undefined && (!validCardAction(action) || !consistent(action, cause))) ||
       (cause !== undefined && (!validEffectCause(cause) || !linked(cause, start + i)))) &&
-    !events?.some(e => !consistent(e.action, e.cause) ||
+    !events?.some((e, i) => !eventLinks(e, i) || !consistent(e.action, e.cause) ||
       (e.kind === 'look' && ((e.side !== side && !(corp.deckOrder && runner.deckOrder)) ||
         e.ids.some(id => cards[id]?.side !== e.deck))) ||
       (e.kind === 'play' && e.grantedBy && (!e.action || e.cause?.kind === 'hidden' ||
         e.grantedBy.key === e.action.key || !consistent(e.grantedBy))) ||
-      (e.action && e.kind === 'play' && (e.action.kind !== 'play' || e.action.id !== e.id || e.action.uid !== e.uid)) ||
-      (e.cause && ((!e.offset && eventCount === undefined) || e.at > end ||
-        !linked(e.cause, e.offset ? e.at : e.at - 1)))) &&
-    !boardReceipts?.some(({ action }) => !consistent(action)) &&
+      (e.action && e.kind === 'play' && (e.action.kind !== 'play' || e.action.id !== e.id || e.action.uid !== e.uid))) &&
+    !boardReceipts?.some(r => (!r.at && !r.event) || (r.event ?? 0) > last || !consistent(r.action)) &&
+    !cascades?.some(c => (c.event ?? 0) > last || !consistent(c.action)) &&
     !statChanges?.some(({ cause, action }) => !consistent(action, cause) || !linked(cause, end)) &&
-    !resources?.some(({ cause, owner, action }) => !consistent(action, cause) ||
-      (cause && (typeof owner === 'number' || !linked(cause, end))))
+    !resources?.some(({ cause, owner, action, fundingEvent }) => {
+      if (!consistent(action, cause) || (fundingEvent ?? 0) > last) return true
+      const funding = eventByNumber(v, fundingEvent)
+      if (funding && (funding.kind !== 'effect' || funding.type !== 'funding')) return true
+      if (!cause) return false
+      // A resumed payment can still name an unnumbered, pre-upgrade owner.
+      if (typeof owner === 'number' && cause.kind !== 'event' && !(cause.kind === 'entry' && cause.at === owner))
+        return true
+      return !linked(cause, end)
+    })
 }
 
 // A resumed instruction may belong to a line before the rolling window.
@@ -397,21 +437,21 @@ export const view: Rule = (value, budget) => {
   if (!viewShape(value, budget) || !validCauses(value as View)) return false
   const { receipts, logCount, resources, cascades, boardReceipts, events } = value as View
   const visible = (at: number) => logCount !== undefined && at <= logCount
-  const owned = ({ owner }: { owner?: string | number }) =>
-    typeof owner === 'number' ? visible(owner) : owner !== undefined || !receipts
+  const owned = (owner: string | number | undefined, numbered: boolean) =>
+    typeof owner === 'number' ? visible(owner) : owner !== undefined || numbered || !receipts
   return (!receipts || logCount !== undefined) &&
     !events?.some(e => {
       if (e.kind === 'transfer' && e.revealAt !== undefined) return !e.revealed || e.revealAt > e.at || !visible(e.revealAt)
       if (e.kind === 'resolve' && e.owner !== undefined) return !e.offset || e.owner > e.at || !visible(e.owner)
       if (e.kind === 'trash') {
-        const owner = budget.format === replayFormatVersion ? e.owner : trashOwner(value as View, e)
-        return owner === undefined ? e.role !== undefined : !e.role || owner >= e.at || !visible(e.at)
+        const owner = budget.format === replayFormatVersion || e.cause?.kind === 'event' ? e.owner : trashOwner(value as View, e)
+        return owner === undefined ? !!e.role && e.cause?.kind !== 'event' : !e.role || owner >= e.at || !visible(e.at)
       }
       if (e.kind === 'run' && e.boost?.paymentAt !== undefined) return e.boost.paymentAt > e.at || !visible(e.boost.paymentAt)
       return false
     }) &&
-    !resources?.some(r => !owned(r) || (r.fundingAt !== undefined && !visible(r.fundingAt))) &&
-    !cascades?.some(c => !owned(c)) && !boardReceipts?.some(r =>
+    !resources?.some(r => !owned(r.owner, r.cause?.kind === 'event') || (r.fundingAt !== undefined && !visible(r.fundingAt))) &&
+    !cascades?.some(c => !owned(c.owner, !!c.event)) && !boardReceipts?.some(r =>
       !visible(r.at) || (r.kind === 'transfer' && (r.eventAt < r.at || !visible(r.eventAt))))
 }
 

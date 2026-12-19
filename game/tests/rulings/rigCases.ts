@@ -20,8 +20,8 @@ export function play<T>(flow: Flow<T>, answer: Answer = next): T {
 }
 export { add }
 let uid = 0
-export function fixture(corp?: string, runner?: string) {
-  const m = new Match('rig-rulings', decks['starter-corp'], decks['starter-runner'])
+export function fixture(corp?: string, runner?: string, spectators = false) {
+  const m = new Match('rig-rulings', decks['starter-corp'], decks['starter-runner'], undefined, undefined, spectators)
   m.turn = 1
   m.serial = 2
   m.active = 'runner'

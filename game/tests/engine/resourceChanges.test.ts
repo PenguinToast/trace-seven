@@ -1,3 +1,4 @@
+import { eventByNumber, eventNumber } from '../../engine/eventWindow.ts'
 import { cardAlias, cardName, joinMessages, msg } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { Match } from '../../engine.ts'
@@ -24,7 +25,13 @@ function at(view: View, line: string, first = false) {
 // Verify the accounting fields independently of the routing metadata.
 function ledger(view: View) {
   return view.resources!.map(({ action, ...change }) => {
-    if (action && change.sourceId) assert.equal(action.id, change.sourceId)
+    if (typeof change.owner === 'number') {
+      assert.ok(change.cause?.kind === 'event')
+      const event = eventByNumber(view, change.cause.event)!
+      assert.equal(event.at, change.owner)
+      if (event.action) assert.deepEqual(action, event.action)
+      delete change.cause
+    }
     return change
   })
 }
@@ -225,7 +232,7 @@ test('Hedge Fund reports both the cost and payout to both seats, once', () => {
   assert.deepEqual(payout.log.filter(line => line.includes('gains 9 credits')), ['corp gains 9 credits · Hedge Fund'])
   step(g, 'credit')
   const credit = g.project('runner')
-  assert.deepEqual(credit.resources, [
+  assert.deepEqual(ledger(credit), [
     { owner: at(credit, 'corp gains 1 credit'), activation: 'credit', side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit') },
   ])
   assert.deepEqual(reopen(g).project('runner').resources, credit.resources)
@@ -244,7 +251,7 @@ test('Paying Funhouse from three accounts identifies the ice, the bank and GameN
     g.apply('runner', g.project('runner').actions.find(a => a.label === label)!.key)
   choose('Run R&D')
   const opened = g.project('runner')
-  assert.deepEqual(opened.resources, [
+  assert.deepEqual(ledger(opened), [
     { owner: at(opened, 'Runner runs R&D'), side: 'runner', kind: 'runCredits', amount: 1, source: 'Bad publicity', sourceMessage: msg('Bad publicity') },
   ])
   choose('Take 1 tag')
@@ -395,7 +402,7 @@ test('The install fee for a second ice does not identify it, even when it came f
     ])
   }
   const own = g.project('corp')
-  assert.deepEqual(own.resources, [
+  assert.deepEqual(ledger(own), [
     { owner: at(own, 'Corp installs ice protecting R&D'), side: 'corp', kind: 'credits', reason: 'paid', amount: -1, source: ice.card.title, sourceMessage: cardName(ice), sourceId: ice.id },
   ])
 })
@@ -423,7 +430,7 @@ test('A Synapse interrupt before rez hides the ice paying the tag and credit cos
     assert.equal(ice.rezzed, false)
     const view = g.project('corp')
     assert.equal(view.focus!.id, p.corp.identity)
-    const own = view.resources!
+    const own = ledger(view)
     const card = { kind: 'card', id: ice.id }
     assert.deepEqual(own, [
       { owner: 'payment', side: 'corp', kind: 'credits', reason: 'paid', amount: -5, cause: card, source: ice.card.title, sourceMessage: cardName(ice), sourceId: ice.id },
@@ -434,7 +441,7 @@ test('A Synapse interrupt before rez hides the ice paying the tag and credit cos
     for (const seat of ['runner', 'spectator'] as const) {
       const before = g.project(seat)
       assert.deepEqual(before.logMessages!.at(-1)!.cause, hidden)
-      assert.deepEqual(before.resources, own.map(({ sourceId, cause, ...e }) =>
+      assert.deepEqual(ledger(before), own.map(({ sourceId, cause, ...e }) =>
         ({ ...e, source: 'Rez', sourceMessage: msg('Rez'), ...(cause && { cause: hidden }) })))
     }
     choose(g, a => a.mode === 'decline')
@@ -465,7 +472,7 @@ test('Paying a steal cost before a Shackleton interrupt keeps the R&D access pri
     assert.equal(agenda.zone, 'deck')
     const view = g.project('runner')
     const paid = at(view, 'runner pays 5 credits to steal · Bellona · 1 from run credits · 4 from pool')
-    const own = view.resources!
+    const own = ledger(view)
     assert.deepEqual(own, [
       { owner: paid, side: 'runner', kind: 'runCredits', reason: 'paid', amount: -1, source: agenda.card.title, sourceMessage: cardName(agenda), sourceId: agenda.id },
       { owner: paid, side: 'runner', kind: 'credits', reason: 'paid', amount: -4, source: agenda.card.title, sourceMessage: cardName(agenda), sourceId: agenda.id },
@@ -473,13 +480,21 @@ test('Paying a steal cost before a Shackleton interrupt keeps the R&D access pri
     const corp = g.project('corp')
     const publicCost = at(corp, 'runner pays 5 credits on access · 1 from run credits · 4 from pool')
     assert.notEqual(publicCost, paid)
-    assert.deepEqual(corp.resources, own.map(({ sourceId, ...e }) => ({
+    assert.deepEqual(ledger(corp), own.map(({ sourceId, ...e }) => ({
       ...e, owner: publicCost, source: 'Access', sourceMessage: msg('Access'),
     })))
     const seats = ['runner', 'corp', 'spectator', 'omni'] as const
     for (const seat of seats) {
       const detail = seat === 'runner' || seat === 'omni' ? 'to steal · Bellona' : 'on access'
-      const { log, logMessages } = g.project(seat)
+      const perspective = g.project(seat)
+      const { log, logMessages } = perspective
+      const [a, b] = perspective.resources!
+      assert.deepEqual(a.cause, b.cause)
+      assert.ok(a.cause?.kind === 'event')
+      const payment = eventByNumber(perspective, a.cause.event)
+      assert.ok(payment?.kind === 'effect' && payment.type === 'payment')
+      assert.equal(payment.action, undefined)
+      assert.deepEqual(payment.cause, detail === 'on access' ? { kind: 'hidden' } : { kind: 'card', id: agenda.id })
       assert.ok(log.includes('runner pays 5 credits ' + detail + ' · 1 from run credits · 4 from pool'))
       if (detail === 'on access') assert.doesNotMatch(JSON.stringify(logMessages), /bellona|steal/i)
       assert.deepEqual(logMessages!.at(-1)!.cause, detail === 'on access'
@@ -552,8 +567,8 @@ test('Hearts and Minds distinguishes a hidden donor from its own bonus placement
   const transferred = view.boardReceipts!.filter(r => r.kind === 'counter' && r.counter === 'advancement')
   assert.equal(transferred[0].action?.id, 'hearts_and_minds')
   assert.deepEqual(transferred.filter(r => r.at === transferred[0].at), [
-    { kind: 'counter', uid: target.uid, counter: 'advancement', amount: 1, at: transferred[0].at, action: transferred[0].action },
-    { kind: 'counter', uid: donor.uid, counter: 'advancement', amount: -1, at: transferred[0].at, action: transferred[0].action },
+    { kind: 'counter', uid: target.uid, counter: 'advancement', amount: 1, at: transferred[0].at, event: transferred[0].event, action: transferred[0].action },
+    { kind: 'counter', uid: donor.uid, counter: 'advancement', amount: -1, at: transferred[0].at, event: transferred[0].event, action: transferred[0].action },
   ])
   assert.ok(!JSON.stringify(view.logMessages).includes(donor.id))
 })
@@ -572,7 +587,7 @@ test('clearing virus counters on unrezzed ice identifies the operation without d
     for (const seat of ['runner', 'spectator'] as const) {
       const view = g.project(seat)
       assert.deepEqual(view.boardReceipts, [
-        { kind: 'counter', uid: ice.uid, counter: 'virus', amount: -2, at: view.logCount!, action: view.events!.findLast(e => e.kind === 'play')!.action },
+        { kind: 'counter', uid: ice.uid, counter: 'virus', amount: -2, at: view.logCount!, event: eventNumber(view, view.events!.findLast(e => e.kind === 'effect')!), action: view.events!.findLast(e => e.kind === 'play')!.action },
       ])
       const playAt = view.events!.find(e => e.kind === 'play' && e.uid === op.uid)!.at
       assert.deepEqual(view.logMessages!.at(-1)!.cause, { kind: 'card', id: op.id, uid: op.uid, playAt })
@@ -600,7 +615,7 @@ test('The Nihilist charges the chosen copy at each selection even across a cold 
       for (const seat of ['runner', 'corp'] as const) {
         const view = g.project(seat)
         assert.deepEqual(view.boardReceipts, [
-          { kind: 'counter', uid: donor.uid, counter: 'virus', amount: -1, at: view.logCount!, action: first[seat].logMessages!.at(-1)!.action },
+          { kind: 'counter', uid: donor.uid, counter: 'virus', amount: -1, at: view.logCount!, event: view.eventCount!, action: first[seat].events!.at(-1)!.action },
         ])
         assert.deepEqual(view.logMessages!.at(-1)!.cause, { kind: 'card', id: g.rig[0].id, uid: g.rig[0].uid })
       }
@@ -621,7 +636,7 @@ test('Botulus pays once before the subroutine picker and does not pay again when
   for (const g of [game, reopen(game)]) {
     const paid = g.project('runner')
     assert.deepEqual(paid.boardReceipts, [
-      { kind: 'counter', uid: card.uid, counter: 'virus', amount: -1, at: paid.logCount!, action: paid.logMessages!.at(-1)!.action },
+      { kind: 'counter', uid: card.uid, counter: 'virus', amount: -1, at: paid.logCount!, event: paid.eventCount!, action: paid.events!.at(-1)!.action },
     ])
     step(g, 'choice')
     const after = g.project('runner')
@@ -641,9 +656,51 @@ test('Propeller links each strength boost to exactly one spent power counter', (
   step(g, 'dynamic-ability', g.rig[0])
   const view = g.project('runner')
   const payments = view.boardReceipts!.flatMap(r => r.kind === 'counter' && r.uid === g.rig[0].uid && r.amount === -1
-    ? [{ kind: 'entry', at: r.at }] : [])
+    ? [{ kind: 'event', event: r.event }] : [])
   assert.equal(payments.length, 2)
-  assert.notEqual(payments[0].at, payments[1].at)
+  assert.notEqual(payments[0].event, payments[1].event)
   const boosts = view.events!.filter(e => e.kind === 'run' && e.boost?.source === g.rig[0].uid)
   assert.deepEqual(boosts.map(e => e.cause), payments)
+})
+
+test('A single full break keeps identical boosts and separately funded breaks distinct from the refund', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  live(g, 'karuna', 'rd')
+  const breaker = install(g, 'bukhgalter')
+  const bank = install(g, 'cezve')
+  const toolkit = install(g, 'penumbral_toolkit')
+  start(g)
+  g.runner.credits = 0
+  choose(g, a => a.kind === 'run' && a.server === 'rd')
+  g.lookAtTop('runner', g.runner.deck.slice(0, 1))
+  g.log(L.runner(L.msg('Pass priority')), 'runner')
+  choose(g, a => a.dynamic === 'auto-pump-and-break')
+  for (const viewer of ['corp', 'runner', 'omni', 'spectator'] as const) {
+    const v = g.project(viewer)
+    const changes = v.resources!
+    assert.deepEqual(changes.map(c => [c.bankUid, c.amount]),
+      [[bank.uid, -1], [bank.uid, -1], [toolkit.uid, -1], [toolkit.uid, -1], [undefined, 2]])
+    const seen = new Set<number>()
+    for (const change of changes) {
+      assert.ok(change.cause?.kind === 'event')
+      const n = change.cause.event, event = eventByNumber(v, n)!
+      seen.add(n)
+      assert.equal(change.action?.uid, breaker.uid)
+      assert.deepEqual(change.action, event.action)
+      if (change.bankUid === toolkit.uid) {
+        assert.ok(event.kind === 'run' && event.break)
+        assert.ok(change.fundingEvent && change.fundingEvent < n)
+        seen.add(change.fundingEvent)
+        const funding = eventByNumber(v, change.fundingEvent)!
+        assert.ok(funding.kind === 'effect' && funding.type === 'funding')
+        assert.deepEqual(funding.action, event.action)
+      } else {
+        assert.ok(event.kind === 'effect' && event.type === (change.amount > 0 ? 'gain' : 'payment'))
+        assert.equal(change.fundingEvent, undefined)
+      }
+    }
+    assert.equal(seen.size, 7)
+    assert.equal(new Set(changes.map(c => c.action!.key)).size, 5)
+  }
 })

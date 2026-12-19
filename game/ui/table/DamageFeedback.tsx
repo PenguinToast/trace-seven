@@ -1,3 +1,4 @@
+import { eventNumber } from '../../engine/eventWindow.ts'
 import { damage } from '../../engine/logMessages.ts'
 import { msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -11,6 +12,7 @@ import './damage.css'
 
 type HitEvent = Extract<BoardEvent, { kind: 'damage' }>
 type Impact = {
+  ordinal: number
   revision: number
   hits: HitEvent[]
   visible: boolean
@@ -23,14 +25,15 @@ type Impact = {
 // with CSS animations disabled. No animation ever gates a game command.
 export function useDamageCue() {
   const [impact, set] = useState<Impact>()
-  function show(revision: number, recent: HitEvent[], illustrate: boolean) {
+  function show(view: View, revision: number, recent: HitEvent[], illustrate: boolean) {
     // Keep a fixed reading interval after the motion. Freeze the fade and
     // removal together, even if the player changes speed during a hit.
     const factor = duration(1)
     const lifetime = 2000 + duration(1200)
     const hits = impact?.visible ? [...impact.hits, ...recent] : recent
     const losses = illustrate && recent.some(h => h.lost.length) ? gripLosses(hits) : undefined
-    set({ revision, visible: true, factor, lifetime, hits, losses })
+    const last = recent.at(-1)!
+    set({ ordinal: eventNumber(view, last) ?? last.at, revision, visible: true, factor, lifetime, hits, losses })
     return losses
   }
   useEffect(() => {
@@ -63,7 +66,7 @@ export function IncomingDamage({ threat, grip, source }: {
   </div>
 }
 
-function Hit({ hits, losses }: Impact) {
+function Hit({ hits, losses, ordinal }: Impact) {
   const language = useLanguage()
   const { t, card, translate } = language
   const last = hits.at(-1)!
@@ -78,7 +81,7 @@ function Hit({ hits, losses }: Impact) {
   const lost = losses ? [] : burst.flatMap(h => h.lost.map(loss => card(cards[loss.id]).title))
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
-    <div className="hitLabel" data-hit-at={last.at}>
+    <div className="hitLabel" data-hit-ordinal={ordinal}>
       <span>{last.source ? card(cards[last.source]).title : t('Runner hit')}</span>
       <strong>{translate(damage(amount, last.type))}{burst.length > 1 && ' · ' + translate(msg('{0} hits', burst.length))}</strong>
     </div>

@@ -26,7 +26,7 @@ test('A hidden increase and reduction disclose only their combined effect after 
   for (const [base, paid, hidden] of [[4, 2, -3], [1, 0, -2]]) {
     const price = quotePrice(base, parts)
     assert.equal(price.paid, paid)
-    recordPrice(g, g.log(L.corp(msg('Rez'))), price)
+    recordPrice(g, g.effect('board', L.corp(msg('Rez'))), price)
     const receipt = g.project('runner').boardReceipts!.findLast(r => r.kind === 'price')!
     const quote = menuPrice(g, add(g, 'vertigo'), base, observeCost)
     assert.equal(quote.added, 1)

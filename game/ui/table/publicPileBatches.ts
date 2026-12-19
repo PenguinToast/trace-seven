@@ -1,5 +1,6 @@
 import { cardReference, requiresCardId } from '../../catalog.ts'
 import { namedCard, type Message } from '../../engine/logMessages.ts'
+import { receiptKey } from '../../engine/recordedLinks.ts'
 import { eventMessage } from '../../logEvents.ts'
 import type { BoardEvent, CardCause, Side, View } from '../../types.ts'
 
@@ -45,6 +46,9 @@ function setAside(m: Message | undefined) {
   return ids
 }
 
+const trashLink = (e: Extract<BoardEvent, { kind: 'trash' }>) =>
+  receiptKey(e.cause?.kind === 'event' ? e.cause.event : undefined, e.owner)
+
 // Preserve occurrences, even if a reaction has already installed a copy
 // or returned it to a hidden deck by the time this snapshot reaches us.
 export function publicPileBatches(events: readonly BoardEvent[], view: View) {
@@ -76,11 +80,11 @@ export function publicPileBatches(events: readonly BoardEvent[], view: View) {
     const fromAside = e.kind === 'remove' && e.zone === 'aside'
     const prev = events[index - 1], last = groups.at(-1)
     if (last && last.events.at(-1) === prev && prev.kind === e.kind &&
-        prev.action?.key === e.action?.key && (e.action || e.at <= prev.at + 1) &&
+        prev.action?.key === e.action?.key && (e.action || view.eventCount !== undefined || e.at <= prev.at + 1) &&
         last.side === e.side && last.destination === destination && destination !== 'reveal' &&
         last.fromAside === fromAside && last.source?.id === source?.id &&
         last.source?.uid === source?.uid && last.source?.face === source?.face &&
-        !(prev.kind === 'trash' && e.kind === 'trash' && (prev.owner !== e.owner || prev.role !== e.role))) {
+        !(prev.kind === 'trash' && e.kind === 'trash' && (trashLink(prev) !== trashLink(e) || prev.role !== e.role))) {
       last.ids.push(...ids)
       last.events.push(e)
     } else groups.push({ side: e.side, destination, source, fromAside, ids: [...ids], events: [e] })

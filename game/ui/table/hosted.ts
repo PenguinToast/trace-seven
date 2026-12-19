@@ -21,7 +21,7 @@ function roots(view: View) {
 // Both the log and the flight use the last destination of the physical
 // copy. A position-only change can show a landing, but has no log owner.
 export function hostChanges(before: View, after: View, events: BoardEvent[], consecutive: boolean) {
-  const arrivals = new Map<string, { root: Face; face: Face; at?: number }>()
+  const arrivals = new Map<string, { root: Face; face: Face; at?: number; event?: number }>()
   const moves = hostMoves(before, after, events)
   const recorded = recordedMotion(after, consecutive)
   if (recorded && !moves.size) return arrivals
@@ -29,7 +29,7 @@ export function hostChanges(before: View, after: View, events: BoardEvent[], con
     hostedRows(root).map(({ face, parent }) => [face.uid, parent.uid] as const)))
   for (const root of roots(after)) for (const { face, parent } of hostedRows(root)) {
     const move = moves.get(face.uid)
-    if (move?.host === parent.uid) arrivals.set(face.uid, { root, face, at: move.at })
+    if (move?.host === parent.uid) arrivals.set(face.uid, { root, face, at: move.at, event: move.event })
     else if (previous && previous.get(face.uid) !== parent.uid) arrivals.set(face.uid, { root, face })
   }
   return arrivals

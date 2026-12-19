@@ -4,7 +4,7 @@ import { cardName, joinMessages, msg, named, type Message } from '../../engine/m
 import { moveMessage, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { CounterCost, View } from '../../types.ts'
-import { boostOwner } from '../../engine/recordedLinks.ts'
+import { boostKey, breakKeys, paymentKey, receiptKey } from '../../engine/recordedLinks.ts'
 import { splitPrice, totalPrice, type BreakPayment } from './breakPayment.ts'
 import { runSourceFace } from './runReminder.ts'
 
@@ -30,18 +30,19 @@ export function replayBreak(move: Break, before: View, after: View):
   { message: Message; receipt?: BreakCaption } {
   const { breaker, ice, credits, clicks, breakCounter, counterBoost } = move
   const fallback = () => ({ message: moveMessage({ ...move, credits: credits || undefined }) })
-  if (!breaker || !('id' in breaker) || !('id' in ice) || before.logCount === undefined ||
+  if (!breaker || !('id' in breaker) || !('id' in ice) ||
       !breaker.uid || !ice.uid || ice.uid !== before.run?.ice) return fallback()
   const events = boardEvents(before, after)
-  const boosts = new Set<number>(), breaks = new Set<number>()
+  const boosts = new Set<string>(), breaks = new Set<string>()
   const pending = new Set(move.subroutines)
   if (!pending.size || pending.size !== move.subroutines.length) return fallback()
-  let pumps = 0
+  let pumps = 0, trashed = false
   for (const e of events) {
+    if (e.kind === 'trash' && e.uid === breaker.uid && !breaks.size) trashed = true
     if (e.kind !== 'run') continue
     if (e.boost) {
       if (e.boost.source !== breaker.uid || e.boost.ice !== ice.uid || breaks.size) return fallback()
-      const owner = boostOwner(e)
+      const owner = boostKey(e)
       if (owner) boosts.add(owner)
       pumps++
     }
@@ -49,7 +50,7 @@ export function replayBreak(move: Break, before: View, after: View):
       if (e.break.source.uid !== breaker.uid || e.break.ice.uid !== ice.uid ||
           e.break.source.id !== breaker.id || e.break.ice.id !== ice.id) return fallback()
       for (const i of e.break.indices) if (!pending.delete(i)) return fallback()
-      breaks.add(e.at)
+      for (const key of breakKeys(after, e)) breaks.add(key)
     }
   }
   if (pending.size || !breaks.size) return fallback()
@@ -57,16 +58,19 @@ export function replayBreak(move: Break, before: View, after: View):
   let boost = 0, cost = 0
   for (const d of after.resources ?? []) {
     if (d.side !== 'runner' || d.reason !== 'paid' || d.amount >= 0 || d.sourceId !== breaker.id ||
-        typeof d.owner !== 'number' || d.owner <= before.logCount || (d.sourceUid && d.sourceUid !== breaker.uid)) continue
-    if (breaks.has(d.owner)) cost -= d.amount
-    else if (boosts.has(d.owner)) boost -= d.amount
+        (d.sourceUid && d.sourceUid !== breaker.uid)) continue
+    if (d.cause?.kind !== 'event' && (typeof d.owner !== 'number' || d.owner <= (before.logCount ?? 0))) continue
+    const owner = paymentKey(d)
+    if (!owner) continue
+    if (breaks.has(owner)) cost -= d.amount
+    else if (boosts.has(owner)) boost -= d.amount
   }
   const pieces = breaker.uid === ice.uid ? [ice] : [breaker, ice]
   const names = joinMessages(pieces.map(f => cardName(printedFace(cards[f.id], f.face))))
   const indices = rowNumbers(move.subroutines)
   const spent: CounterCost[] = []
   for (const d of after.boardReceipts ?? []) {
-    if (d.kind === 'counter' && d.uid === breaker.uid && breaks.has(d.at) && d.amount < 0 &&
+    if (d.kind === 'counter' && d.uid === breaker.uid && breaks.has(receiptKey(d.event, d.at) ?? '') && d.amount < 0 &&
         (d.counter === 'power' || d.counter === 'virus')) spent.push({ type: d.counter, count: -d.amount })
   }
   if (!boosts.size && !counterBoost) {
@@ -77,7 +81,7 @@ export function replayBreak(move: Break, before: View, after: View):
     if (price) parts.push(msg('{0}₡', price))
     if (clicks) parts.push(named(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks }))
     const counters = breakCounter ? [breakCounter] : spent
-    if (!counters.length && events.some(e => e.kind === 'trash' && e.uid === breaker.uid && e.at < Math.min(...breaks)))
+    if (!counters.length && trashed)
       parts.push(msg('Trash'))
     let flip: Message | undefined
     if (breaker.id === 'matryoshka') {

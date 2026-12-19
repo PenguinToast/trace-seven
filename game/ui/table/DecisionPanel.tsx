@@ -1,3 +1,4 @@
+import { eventNumber } from '../../engine/eventWindow.ts'
 import { UnavailableButton, UnavailableDetails, unavailableKey, useUnavailable } from '../cards/Unavailable.tsx'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { english, msg } from '../../engine/messages.ts'
@@ -523,7 +524,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
-        {result && !chosen && <PsiResult key={result.at} event={result}
+        {result && !chosen && <PsiResult key={eventNumber(v, result) ?? result.at} event={result}
           nextChoice={!psi && v.phase === 'choice' && focus?.uid === result.uid && !!v.prompt} />}
         {incoming && <IncomingDamage threat={incoming} grip={v.runner.hand.length}
           source={incoming.source && prose(cards[incoming.source].title, true)} />}

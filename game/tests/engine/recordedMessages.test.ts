@@ -228,6 +228,87 @@ test('counted events keep their own disclosures when either captions or earlier 
   }
 })
 
+test('replay links identify the exact play and winning award even with no captions', () => {
+  const play = { kind: 'play', side: 'runner', at: 0, id: 'deep_dive' } as const
+  const cause = { kind: 'card', id: play.id, uid: 'copy2', playEvent: 12 } as const
+  const original = {
+    ...fixture().frame().runner, logCount: 0, log: [], logMessages: [], eventCount: 14,
+    events: [
+      { ...play, uid: 'copy1' }, { ...play, uid: 'copy2' },
+      { kind: 'effect', at: 0, type: 'payment', cause },
+      { kind: 'steal', at: 0, side: 'runner', id: 'offworld_office', cause: { kind: 'event', event: 13 } },
+    ],
+    boardReceipts: [{ kind: 'clickCost', side: 'runner', amount: -1, event: 12, at: 0 }],
+    agendaWin: { source: 'offworld_office', previous: 5, event: 14 },
+    winner: 'runner', resultCause: { kind: 'event', event: 14 },
+  } satisfies import('../../types.ts').View
+  const board = { ...packBoard(original), actions: [] }
+  for (const events of [board.events!, board.events!.slice(2), []]) {
+    const tail = { ...board, events }
+    checkStoredBoard(tail)
+    assert.ok(view(tail, positionBudget(playbackVersion)))
+    const read = restoreView(structuredClone(tail))
+    assert.deepEqual(read.events, events)
+    assert.deepEqual(read.agendaWin, original.agendaWin)
+    assert.deepEqual(read.resultCause, original.resultCause)
+  }
+  const patchCause = (cause: unknown) => ({ events: board.events!.map(e => e.kind === 'effect' ? { ...e, cause } : e) })
+  for (const patch of [
+    { eventCount: undefined }, { winner: 'corp' }, { agendaWin: { ...original.agendaWin, event: 13 } },
+    { resultCause: { kind: 'event', event: 13 } }, { resultCause: { kind: 'event', event: 15 } },
+    { boardReceipts: [{ ...original.boardReceipts[0], event: 15 }] },
+    patchCause({ kind: 'event', event: 0 }), patchCause({ kind: 'event', event: 13 }),
+    patchCause({ kind: 'event', event: 14 }), patchCause({ ...cause, playEvent: 11 }),
+    patchCause({ ...cause, uid: undefined }), patchCause({ kind: 'hidden', playEvent: 12 }),
+    patchCause({ kind: 'sources', sources: [{ ...cause, playEvent: 14 }, { kind: 'hidden' }] }),
+  ]) {
+    const invalid = { ...board, ...patch }
+    assert.throws(() => checkStoredBoard(invalid))
+    assert.equal(view(invalid, positionBudget(playbackVersion)), false)
+  }
+})
+
+test('event-owned payments cannot borrow a visible caption when their real source is clipped or hidden', () => {
+  const cause = { kind: 'card', id: 'cezve', uid: 'rig1' } as const
+  const caption = { ...event(msg('Cost')), cause }
+  const original = {
+    ...fixture().frame().runner, log: [caption.raw], logMessages: [caption], logCount: 1, eventCount: 4,
+    events: [{ kind: 'effect', type: 'payment', at: 1, cause }],
+    resources: [{
+      kind: 'credits', side: 'runner', amount: -1, owner: 1, cause: { kind: 'event', event: 4 }, fundingEvent: 3,
+      sourceId: cause.id, source: 'Cezve', sourceMessage: cardAlias('Cezve'),
+    }],
+  } satisfies import('../../types.ts').View
+  const compact = { ...packBoard(original), actions: [] }
+  assert.equal(compact.resources![0].sourceId, undefined)
+  const noCaption = restoreView({ ...structuredClone(compact), logMessages: [] })
+  assert.equal(noCaption.resources![0].sourceUid, undefined)
+  assert.deepEqual(noCaption.resources, original.resources)
+  const clipped = { ...packBoard({ ...original, events: [] }), actions: [] }
+  checkStoredBoard(clipped)
+  assert.equal(clipped.resources![0].sourceId, cause.id)
+  assert.throws(() => restoreView({ ...structuredClone(compact), events: [] }), /source link/)
+  const hidden = { ...original.events[0], cause: { kind: 'hidden' } } as const
+  assert.throws(() => restoreView({ ...structuredClone(compact), events: [hidden] }), /source link/)
+  // A public run can pay an anonymous access fee. Its invocation is
+  // independent of the fee's owner and never supplies the hidden print.
+  const action = { kind: 'play', key: 'public-run-key', id: 'jailbreak', uid: 'run1' } as const
+  const fee = { ...original.resources[0], action, sourceId: undefined, source: 'Access', sourceMessage: msg('Access') }
+  const anonymous = { ...packBoard({ ...original, events: [hidden], resources: [fee] }), actions: [] }
+  checkStoredBoard(anonymous)
+  const read = restoreView(structuredClone(anonymous)).resources![0]
+  assert.deepEqual(read.action, action)
+  assert.equal(read.sourceId, undefined)
+  assert.equal(read.sourceUid, undefined)
+  assert.throws(() => restoreView({ ...structuredClone(anonymous),
+    resources: [{ ...anonymous.resources![0], via: 'copy' }] }), /source link/)
+  for (const fundingEvent of [4, 5]) {
+    const invalid = { ...compact, resources: [{ ...compact.resources![0], fundingEvent }] }
+    assert.throws(() => checkStoredBoard(invalid))
+    assert.equal(view(invalid, positionBudget(playbackVersion)), false)
+  }
+})
+
 test('a joint cost discloses individual public copies but at most one anonymous source', () => {
   const known = { kind: 'card', id: 'fransofia_ward', uid: 'copy1' } as const
   const hidden = { kind: 'hidden' } as const

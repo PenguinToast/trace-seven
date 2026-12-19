@@ -55,6 +55,12 @@ test('Earlier Undertow replays use the linked winning steal in that viewer’s l
     assert.equal(finaleFor({ ...win, agendaWin, logMessages }, { runner }), undefined)
   }
   assert.equal(finaleFor({ ...win, agendaWin, logMessages: [] }, { runner }), undefined)
+  // Finishing an old, still-resolving play can link a new steal without
+  // an action key. Its event supersedes even a conflicting old caption.
+  const event = { kind: 'steal', side: 'runner', id: win.agendaWin.source, points: 2, at: 0, cause } as const
+  const linked = { ...win, eventCount: 7, agendaWin: { ...win.agendaWin, event: 7 } }
+  assert.equal(finaleFor({ ...linked, events: [event], logMessages: [] }, { runner }), 'deep_dive')
+  assert.equal(finaleFor({ ...linked, events: [{ ...event, cause: undefined }] }, { runner }), undefined)
 })
 
 test('Older replays with a Deep Dive count keep Undertow on either winning access', () => {

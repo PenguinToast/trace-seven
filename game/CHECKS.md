@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Payments and dependent effects · December 18, 2026
+
+- The [match audit](tests/audit/logGames.ts) checked 45,470 decisions from 176 games and two targeted decisions, with 174 decks and four perspectives. It verified 181,880 board projections, 239,032 details and 549 breaks. All 31 event types, ten board detail types and five resource types appeared.
+- Tested repeated and split payments, two separate charges from one instruction, a bank emptied and trashed during payment, nested plays, hidden fees, clipped parents and suspended choices. Changed or removed captions when checking replay, feedback and rewards. Cold recovery caught an object shared between a breach and its granting play. Capturing the action by value preserved the same key at all 393 decisions of the failing game.
+- All 3,313 tests passed across runs. One bug report in the full run compared different checkout versions during an edit. The unchanged test passed with 199 others on the final engine. An extra run began before generated assets were available in a temporary copy. File serving there rejected symbolic links, and some account tests timed out under load. The UI bundled in isolation. Concurrent changes elsewhere in the shared checkout advanced its engine version during the local build. All 84 frozen recovery checks passed against the original expected outcomes. Read-only preflight found 24 unchanged local positions, 55 eligible for menu refresh and none blocked. The build, save contracts, translations and release history passed. Port 4310 returned the built JavaScript, CSS and manifest byte for byte.
+- Both seats passed Deep Dive’s two steals and win, Orbital Superiority’s tag, damage and flatline, and Skip and Escape across 80 background Chromium and WebKit configurations. Languages rotated by size. Retried three Chromium timing failures at 660×660, 568×320 and 932×430. All passed on retry.
+- With captions removed, checked paid boosts, breaks, repeated HQ steals and one hosted arrival per card across the 80 configurations and 12 extra left-handed square runs. Included short landscape, every Duo layout, rotation during access and duplicate snapshots. Offscreen flights can be skipped. Later refinements to standalone payments and firing instructions were checked in automated tests. The browser sweep used a local board harness and covered representative plays. Physical devices, screen readers, listening and every language at every size were outside the sweep.
+
 ## Independent event history · December 18, 2026
 
 All 3,308 tests passed with gameplay auditing and three workers. An earlier run crossed a minute boundary between two lobby timestamps in the private spectator test. The full rerun passed with that test unchanged.

@@ -17,6 +17,11 @@ test('A tag receipt belongs to the resolving subroutine only on the matching pub
   ] }
   assert.equal(subroutineReceipt([cascade], [row]), row)
   assert.equal(subroutineReceipt([{ ...cascade, ice: { ...ice, uid: 'inner' } }], [row]), undefined)
+  const action = { kind: 'subroutine', key: 'one', ...ice } as const
+  const modern = { ...cascade, action }
+  const balance = { ...row, deltas: [{ ...row.deltas[0], action }] }
+  assert.equal(subroutineReceipt([modern], [balance]), balance)
+  assert.equal(subroutineReceipt([{ ...modern, action: { ...action, key: 'two' } }], [balance]), undefined)
   cascade.rows[0].status = 'fired'
   cascade.rows.push({ status: 'resolving', label: 'End the run.' })
   assert.equal(subroutineReceipt([cascade], [row]), undefined)
@@ -363,4 +368,14 @@ test('A fresh perspective or an earlier replay decision drops private draw detai
   const publicDraw: ChangeStep = { ...draw, mode: 'history', rows: [{ ...draw.rows[0], faces: undefined }] }
   assert.deepEqual(changeHistory([draw], publicDraw), [publicDraw])
   assert.deepEqual(changeHistory([draw], { step: 1, turn: 1, mode: 'replay', rows: [] }), [])
+})
+
+test('Independent costs of a firing instruction stay separate until claimed by an outcome', () => {
+  const v = fixture().project('runner')
+  const debit = { kind: 'credits', amount: -1, reason: 'paid', side: 'runner', source: 'F2P',
+    owner: 'payment', sourceId: 'f2p', sourceMessage: cardAlias('F2P'), cause: { kind: 'event', event: 1 } } as const
+  const { rows } = summarizeChanges(undefined, { ...v, eventCount: 1, events: [{ kind: 'run', side: 'corp', at: 1 }],
+    resources: [debit, { ...debit }] })
+  assert.deepEqual(rows.filter(r => r.deltas.length).map(r => [r.standalone, r.deltas.length]),
+    [['payment', 1], ['payment', 1]])
 })

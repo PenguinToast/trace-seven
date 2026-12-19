@@ -1,3 +1,4 @@
+import { eventByNumber, eventNumber } from './eventWindow.ts'
 import type { BoardEvent, EffectCause, ResourceChange, View } from '../types.ts'
 
 // Earlier withdrawals recorded the debited account as their source.
@@ -7,7 +8,7 @@ export function resourceBank(change: Pick<ResourceChange, 'kind' | 'amount' | 'r
   return change.bankUid ?? (change.amount < 0 && !change.reason ? change.sourceUid : undefined)
 }
 
-type Window = Pick<View, 'logMessages' | 'logCount' | 'eventCount'>
+type Window = Pick<View, 'logMessages' | 'logCount' | 'eventCount' | 'events'>
 
 // Only the explicitly owned caption in this viewer's window is usable.
 // A silent event has its own cause even when it shares a caption's cursor.
@@ -17,11 +18,24 @@ export function captionCause(view: Window, at: number) {
     return logMessages[at - logCount + logMessages.length - 1]?.cause
 }
 
-// Match the source print and its specific play, even after the play
-// itself has left the rolling log. An activated ability has no playAt.
-export function playOwner(view: Window, at: number, id: string) {
-  const cause = captionCause(view, at)
-  return cause?.kind === 'card' && cause.id === id ? cause.playAt : undefined
+// A semantic owner can outlive its caption. Only a retained, captioned
+// event can supply an ordinal for display in the log.
+export function captionOrdinal(view: Window, ordinal?: number) {
+  const e = eventByNumber(view, ordinal)
+  return e && !e.offset ? e.at : undefined
+}
+
+// Resolving events in older saves can finish without an action key.
+// A decisive event, when supplied, takes precedence over any old caption.
+export function winningStealCause(view: Window & Pick<View, 'resultCause' | 'agendaWin'>) {
+  const win = view.agendaWin
+  if (!win) return
+  const ordinal = win.event ?? (view.resultCause?.kind === 'event' ? view.resultCause.event : undefined)
+  if (ordinal !== undefined) {
+    const e = eventByNumber(view, ordinal)
+    return e?.kind === 'steal' && e.id === win.source ? e.cause : undefined
+  }
+  if (win.at !== undefined) return captionCause(view, win.at)
 }
 
 // Counted events have their own lifetime. A migrated row without a cause
@@ -31,6 +45,7 @@ function eventCause(view: Window, e: BoardEvent) {
 }
 
 export function trashOwner(view: Window, e: Extract<BoardEvent, { kind: 'trash' }>) {
+  if (e.role && e.cause?.kind === 'event') return captionOrdinal(view, e.cause.event) ?? e.owner
   if (e.owner !== undefined || !e.role) return e.owner
   const cause = eventCause(view, e)
   if (cause?.kind === 'entry') return cause.at
@@ -42,17 +57,40 @@ export function boostOwner(e: Extract<BoardEvent, { kind: 'run' }>) {
   return e.boost?.paymentAt ?? (e.cause ? undefined : e.at)
 }
 
+// Event numbers and legacy caption numbers occupy separate namespaces.
+export function receiptKey(event?: number, caption?: number) {
+  return event !== undefined ? 'e' + event : caption ? 'c' + caption : undefined
+}
+
+export function paymentKey(r: ResourceChange) {
+  // Standalone charges may share the firing instruction as a cause.
+  // That does not make them accounts of one combined payment.
+  if (typeof r.owner === 'string') return
+  return receiptKey(r.cause?.kind === 'event' ? r.cause.event : undefined,
+    typeof r.owner === 'number' ? r.owner : undefined)
+}
+
+export function boostKey(e: Extract<BoardEvent, { kind: 'run' }>) {
+  return e.cause?.kind === 'event' ? receiptKey(e.cause.event) : receiptKey(undefined, boostOwner(e))
+}
+
+// The previous counted format has event numbers but its payments still
+// refer to captions. The debit chooses which namespace to look up.
+export function breakKeys(view: Window, e: BoardEvent) {
+  return [receiptKey(eventNumber(view, e)), receiptKey(undefined, e.at)].filter(k => k !== undefined)
+}
+
 // Earlier frames put some movement links in a separate receipt. Never
 // treat a silent event's cursor, on its own, as the owner of the move.
 export function movementOwner(view: View, e: BoardEvent, since: number) {
   const facts = view.boardReceipts
   if (e.kind === 'resolve')
-    return e.owner ?? facts?.findLast(r => r.kind === 'resolve' && r.uid === e.uid)?.at
+    return captionOrdinal(view, e.ownerEvent) ?? e.owner ?? facts?.findLast(r => r.kind === 'resolve' && r.uid === e.uid)?.at
   if (e.kind === 'transfer' && e.revealed)
-    return e.revealAt ?? facts?.find(r => r.kind === 'transfer' && r.side === e.side &&
+    return captionOrdinal(view, e.revealEvent) ?? e.revealAt ?? facts?.find(r => r.kind === 'transfer' && r.side === e.side &&
       r.eventAt === e.at && r.offset === e.offset)?.at
   if (e.kind === 'return')
-    return facts?.find(r => r.kind === 'move' && r.uid === e.uid && r.at > since)?.at
+    return facts?.find(r => r.kind === 'move' && r.uid === e.uid && (r.event !== undefined || r.at > since))?.at
 }
 
 type Source = {
@@ -118,7 +156,10 @@ export function recordedLinks(view: View, mode: 'compact' | 'expand') {
     }
   }
   for (const r of view.resources ?? []) {
-    const cause = typeof r.owner === 'number' ? captionCause(view, r.owner) : r.cause
+    // Only older, caption-owned receipts can borrow a caption's source.
+    // A clipped event leaves its payment's explicit disclosure intact.
+    const cause = r.cause?.kind === 'event' ? eventByNumber(view, r.cause.event)?.cause
+      : r.cause ?? (typeof r.owner === 'number' && !r.fundingEvent ? captionCause(view, r.owner) : undefined)
     sourceLink(r, 'sourceId', cause, write)
   }
 }

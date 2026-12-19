@@ -1,6 +1,6 @@
 import { cardOrigin, ruleOrigin, type ActionOrigin } from './logOrigin.ts'
 import { clearIceIntent, clearIntent, commitIntent } from './earlyChoice.ts'
-import type { LogRef } from './transcript.ts'
+import type { EventRef } from './transcript.ts'
 import { reply, ask, domainQuestion, mechanic } from './effects.ts'
 import { creditMessage, labeled, msg, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -46,7 +46,7 @@ export function redirectRun(g: Game, server: string, position: 'inside' | 'outsi
 // Preserve the actual stopping point before a forced encounter unwinds
 // or a run-end ability moves the ice. Success has already been reported
 // if an effect ends a successful run before the breach.
-export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack', fired?: LogRef, action?: CardAction) {
+export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack', fired?: EventRef, action?: CardAction) {
   if (r.flags.offRun || r.successful || r.flags.reportedStop) return
   const source = cause !== 'jack' && publicCard(cause) ? cause : undefined
   const kind = cause === 'jack' ? 'jack' : source?.card.type === 'ice' ? 'ice' : 'stop'
@@ -251,7 +251,7 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   return yield* runTiming.resolve({ g, previousRun, site, event: 'runStart' }, g.emit('runStart', source))
 }
 
-function ending(g: Match, r: Run, entry: LogRef) {
+function ending(g: Match, r: Run, entry: EventRef) {
   if (r.source) {
     g.resources.anchor(r.source, 'expire', entry)
     g.transcript.resolving(entry, r.source)
@@ -268,7 +268,7 @@ export function* finishRun({ g, previousRun }: Running): Flow {
   r.flags.remainingCredits = r.credits
   if (!r.successful && r.ended) reportRunStop(g, r) // Also covers a vanished server.
   else {
-    const entry = g.transcript.from(L.run(L.msg(r.successful ? 'Run ends · successful' : 'Run ends')), runOutcomeOrigin(r))
+    const entry = g.effect('runEnd', L.run(L.msg(r.successful ? 'Run ends · successful' : 'Run ends')), runOutcomeOrigin(r))
     ending(g, r, entry)
   }
   g.resources.expire(r)

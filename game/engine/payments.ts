@@ -86,7 +86,7 @@ function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece |
   if (typeof receipt === 'object') return change.announce(receipt.at, receipt.activation)
   const { name } = change
   if (name) {
-    const entry = g.transcript.from(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))), change.origin)
+    const entry = g.effect('gain', L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))), change.origin)
     g.transcript.resolving(entry, g.resources.publicOrigin(typeof source === 'object' ? source : undefined))
     return change.announce(entry, receipt)
   }
@@ -477,7 +477,7 @@ export class Payments {
         const card = L.card(source)
         if (receipt) funds.push(L.text('{n} from {card}', { n: used, card }))
         else {
-          const entry = g.log({ ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),
+          const entry = g.effect('funding', { ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),
             raw: 'Spent ' + used + ' from ' + L.english(card) })
           announcedBank(entry)
         }
@@ -493,7 +493,7 @@ export class Payments {
       const origin = g.resources.logOrigin(cause)
       const owner = (payment.purpose === 'steal' || purpose === 'trash') && g.privateAccess
         ? g.transcript.accessPayment(entry(L.text('Runner pays {credits} on access', { credits })), entry(paid, 'runner'), origin)
-        : g.transcript.from(entry(paid), origin)
+        : g.effect('payment', entry(paid), origin)
       charge.announce(owner, typeof reason === 'object')
       if ('clicks' in payment && payment.clicks) g.transcript.detail(owner, { kind: 'clicks', side, amount: -payment.clicks })
     } else {
