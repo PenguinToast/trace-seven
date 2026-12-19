@@ -21647,3 +21647,14 @@ wait averaged 2.23 seconds. PPO took 9.18 and 11.79 seconds for
 the two passes. Timers overlap. Test simultaneous GPU execution
 in E573 and the already scheduled concurrent panels in E549 before
 changing the training or evaluation protocol.
+
+### E577 · Follow only new recovery cases as the two jobs publish
+
+Use `watch_recoveries.py` as described in [CLOUD.md](CLOUD.md).
+The first receipts of E541 C/D, `12094dc1eb5f` and `a309a52ad8a6`,
+each covered one update. The local watcher checked both prefixes
+against the E569 listener. Neither contained a recovery. Repeated
+polls retain each job's cursor and skip unchanged publications.
+A terminal archive with the same marker count still has to match
+the preceding cursor. Recheck the experiment as a whole with the
+original terminal verifier. The diagnostic grants no training credit.

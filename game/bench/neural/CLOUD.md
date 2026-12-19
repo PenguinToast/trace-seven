@@ -1187,6 +1187,28 @@ can fail the archive digest check. Wait for the receipt and retry.
 The result covers recovery cases. Always use the study's terminal
 verifier for the full training and strength report.
 
+For an active two-job campaign, follow the local publications in
+one process. Direct the output to a fresh file under an ignored
+directory, separate from the controller's attempt folder.
+
+```sh
+python -IB bench/neural/watch_recoveries.py ATTEMPT --exe LISTENER --sha256 PIN --minutes 90 > .neural/FRESH.jsonl
+```
+
+The watcher reads complete publication lines every 15 seconds. It
+checks each job's latest published archive with the same verifier
+and remembers the last passing cursor for that job in memory.
+Unchanged receipts cost a log read. When both terminal archives pass
+it prints `{"both_terminal": true}`. At the polling deadline it
+finishes any review in progress and reports whether both were seen.
+Omit `--minutes` to inspect available receipts once.
+
+On failure inspect the JSONL case rows and stderr. The watcher exits
+without advancing the cursor for the failed prefix. To resume one job
+supply its last successful cursor to `curve_recoveries.py --after`.
+A new watcher starts from the beginning of the latest archive. It needs
+no cloud credentials and cannot change training, backup or teardown.
+
 To move a large input transfer off the critical path of a later
 independent run, first check the three consecutive attempt directories.
 
