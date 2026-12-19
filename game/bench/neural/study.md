@@ -14801,3 +14801,39 @@ order produced five panels and eight contrasts. Restoring A's
 structured worker from the first update reproduced the second
 checkpoint, choices, referee outcomes, PPO metrics and RNG state.
 Timing fields varied. These checks establish no playing advantage.
+
+### E415 · How much CPU staging could overlap the previous learner?
+
+From game/ with Torch and psutil use
+`python -IB bench/neural/host_stage_probe.py .neural/shackleton-e393/0030.json --exe EXE --repeat 2`.
+Replay the 432 accepted games against stored TS digests, including
+one repaired game. Use synthetic behavior values for this CPU timing
+test. Construct the real credit and resident arrays, hash all ten
+tensors with dtype and strides, then check the 199 gathers in each
+of two shuffled passes. Use a fresh process and one Torch thread per
+measurement, reversing order for the second pair.
+
+All four runs matched over 362,508 steps and 196,450 policy rows.
+The stock median was 0.960 s after the gate. E374 took 0.895 s before
+it and 0.00010 s after it. Resident memory at the open gate rose by
+1.22 GiB. Peak working set through gathers was 3.43 GiB in both arms.
+This estimates movable CPU work. It excludes wait time, transfer to
+the device, optimization and independent replay during collection.
+Retain ordinary staging pending a full timing comparison.
+
+### E416 · Freeze the shared board encoder during adaptation
+
+Add `--freeze-board` to the audited two-pass native trainer only
+when starting from a teacher-free compact 9 or 10 policy already on
+the requested inputs. Hold card identity and text, zone, board fields,
+input normalization and local link messages fixed. Card lookup and
+input normalization are shared with the action encoder. Keep the
+action-specific projections, attention, recurrent state and policy,
+value and mechanics heads trainable. Both seats still see both lists.
+
+Reapply the same freeze before constructing AdamW on restart.
+Record the treatment in both the recipe and checkpoint metadata and
+omit fixed weights from optimizer groups. Verify a complete restore,
+an unchanged frozen subset and movement of trainable parameters. This
+changes gradients and their joint clipping norm. Compare playing
+strength as well as speed before considering adoption.

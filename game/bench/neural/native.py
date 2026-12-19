@@ -324,6 +324,9 @@ def initialize(args, spec, device):
     if state['config'].get('route_features'):
         raise ValueError('Visible ICE features currently require the full observation profile')
     model.spec = spec
+    if getattr(args, 'freeze_board', False) and (
+            version != spec or state['metadata'].get('profile') != spec['profile']):
+        raise ValueError('Freeze the board only after transfer to the requested profile')
     if hasattr(args, 'recent_seed'):
         if not ancestry or version != spec or state['metadata'].get('profile') != spec['profile']:
             raise ValueError('Recent requires a teacher-free parent already on the requested compact profile')
@@ -362,16 +365,28 @@ def schedules(source, iterations, parallel=None):
     return rounds
 
 
+# The catalogue and input norm are shared with moves. The phase and
+# previous-action transformations, attention and recurrent state still train.
+BOARD_ENCODER = ('design', 'text', 'zone', 'piece', 'input_norm', 'send', 'receive', 'local_norm')
+
+
+def freeze_board_encoder(model):
+    if not model.linked:
+        raise ValueError('Expected a linked board encoder')
+    for name in BOARD_ENCODER:
+        getattr(model, name).requires_grad_(False)
+
+
 def native_optimizer(model, rate, attention_rate=None):
     """A newly inserted residual can learn faster without raising the base policy rate."""
-    groups = model.parameters()
+    groups = [p for p in model.parameters() if p.requires_grad]
     if attention_rate is not None:
         if not math.isfinite(attention_rate) or attention_rate <= 0:
             raise ValueError('Action attention requires a positive finite learning rate')
         model.enable_action_attention()
         extra = list(model.action_attention.parameters())
         ids = {id(p) for p in extra}
-        groups = [dict(params=[p for p in model.parameters() if id(p) not in ids]),
+        groups = [dict(params=[p for p in groups if id(p) not in ids]),
                   dict(params=extra, lr=attention_rate)]
     return torch.optim.AdamW(groups, lr=rate, fused=model.device.type == 'cuda')
 
@@ -571,6 +586,11 @@ def _check_structured(args):
 
 def run(args):
     _check_structured(args)
+    if getattr(args, 'freeze_board', False) and (
+            not (args.checkpoint or getattr(args, 'resume', None)) or args.transfer
+            or not getattr(args, 'current_links', False) or not args.forced_passes
+            or not args.audit_workers or args.reference or args.epochs != 2):
+        raise ValueError('Board freezing requires a compact parent, independent audits and two PPO passes')
     _check_runner_critic(args)
     _check_block_sample(args)
     _check_robust_actor(args)
@@ -650,7 +670,7 @@ def _train(args, audit_session):
         model, state = boundary.read(args, spec, rounds)
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
-        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'runner_critic'):
+        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'runner_critic', 'freeze_board'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -680,6 +700,14 @@ def _train(args, audit_session):
             raise ValueError('Missing teacher-free Recent architecture')
         treatment['recent_seed'] = args.recent_seed
     attention_rate = getattr(args, 'action_attention_lr', None)
+    if getattr(args, 'freeze_board', False):
+        if (teacher_free is not True or model.config.get('relation_attention')
+                or model.config.get('action_attention') or attention_rate is not None):
+            raise ValueError('Board freezing requires ordinary teacher-free Scratch')
+        # requires_grad is absent from the state dict. Reapply before AdamW
+        # is constructed so resume checks the exact trainable parameter order.
+        freeze_board_encoder(model)
+        treatment['freeze_board'] = True
     opt = native_optimizer(model, args.lr, attention_rate)
     if attention_rate is not None:
         treatment['action_attention_lr'] = attention_rate
@@ -1015,6 +1043,8 @@ def arguments(argv=None):
                    help='Use compact 9 with current projected references and compact 8 history')
     p.add_argument('--structured-runs', action='store_true', default=argparse.SUPPRESS,
                    help='Use compact 10 with current links and exact Runner server history. Requires --forced-passes')
+    p.add_argument('--freeze-board', action='store_true', default=argparse.SUPPRESS,
+                   help='Hold the transferred card, board and link encoders fixed during both PPO passes')
     p.add_argument('--run-history', action='store_true',
                    help='Use compact v6 with observed Runner history, including the v5 features')
     p.add_argument('--captions', action='store_true',

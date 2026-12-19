@@ -141,6 +141,40 @@ class NativeResumeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             native.initialize(self.args('relabel', '--checkpoint', checkpoint, '--transfer'), self.spec, 'cpu')
 
+    def test_frozen_board_is_excluded_from_adamw_and_stays_frozen_after_restart(self):
+        self.spec = dict(SPEC, profile='manual-compact-9-pass')
+        parent = self.folder / 'scratch.pt'
+        model = native.Policy(self.spec, width=16, depth=2, mechanics=True)
+        flags = ['--current-links', '--freeze-board']
+        args = self.args('frozen', *flags, '--checkpoint', parent, '--resumable')
+        for teacher_free in (False, True):
+            native.save(parent, model, native.native_optimizer(model, .001), 1,
+                        profile=self.spec['profile'], teacher_free=teacher_free)
+            if not teacher_free:
+                with self.assertRaisesRegex(ValueError, 'teacher-free'):
+                    self.simulate(args)
+        self.simulate(args)
+        opening = args.output/'0000.pt'
+        restart = ['--resume', opening, '--resume-sha256', digest(opening)]
+        restored = self.args('restored', *flags, *restart)
+        self.simulate(restored)
+        a, b = [torch.load(out/'0002.pt', map_location='cpu', weights_only=True)
+                for out in (args.output, restored.output)]
+        self.assert_identical(a, b)
+        self.assertTrue(a['metadata']['freeze_board'])
+        trainable, = a['metadata']['resume']['parameter_names']
+        frozen = {name for name, _ in model.named_parameters()} - set(trainable)
+        self.assertEqual({name.split('.')[0] for name in frozen}, {
+            'design', 'text', 'zone', 'piece', 'input_norm', 'send', 'receive', 'local_norm'})
+        for name in frozen:
+            self.assert_identical(model.state_dict()[name], a['model'][name])
+        for name in ('queries', 'history.weight_ih_l0', 'policy.1.weight', 'value.0.weight'):
+            self.assertFalse(torch.equal(model.state_dict()[name], a['model'][name]), name)
+        with self.assertRaisesRegex(ValueError, 'recipe'):
+            self.simulate(self.args('unfreeze', '--current-links', *restart))
+        with self.assertRaisesRegex(ValueError, 'compact parent'):
+            self.simulate(self.args('empty', *flags))
+
     def test_recent_scratch_only_fork_is_neutral_and_resumes_learned_memory(self):
         parent = self.folder / 'parent.pt'
         model = native.Policy(self.spec, width=16, depth=2, mechanics=True)
