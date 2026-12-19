@@ -117,13 +117,18 @@ def run(target, exe, full=None, count=5):
         subprocess.run(cmd, cwd=target, stdout=out, stderr=err, env=env, check=True)
 
 
-def compare(full, resumed):
+def compare(full, resumed, *, job=None):
     """Check every new committed update, excluding wall times, and all panel rows."""
     import panel_pair_proof as proof
-    full, resumed = full/JOB, resumed/JOB
+    root = JOB if job is None else Path(job['outputs'][0])
+    full, resumed = full/root, resumed/root
     manifest = read(resumed/'window.json')
     count = manifest['count']
-    require(manifest == window.committed(full, count, rounds=4, mid=1), 'Changed original commitments')
+    expected = window.committed(full, count, rounds=4, mid=1)
+    if job is not None:
+        from window_archive import encode
+        expected.update(version=2, job_sha256=sha256(encode(job)).hexdigest(), terminal=False)
+    require(manifest == expected, 'Changed original commitments')
     require(all(digest(full/k) == digest(resumed/k) for k in INITIAL), 'Changed inputs')
     steps = 0
     for i in range(8):

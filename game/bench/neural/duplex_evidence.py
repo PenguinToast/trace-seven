@@ -60,7 +60,7 @@ def _recovery(files, key, spec, verified):
         after = before
 
 
-def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROTOCOL, seeds=SEEDS):
+def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROTOCOL, seeds=SEEDS, omitted=None):
     """Validate original updates against one lane's own schedule and receipts.
 
     Pass the normalized rounds from heads_replicates.workload(..., links='current').
@@ -85,10 +85,16 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
             and json.dumps(bounded.heads.workload(raw, name, protocol, links='current')) == json.dumps(rounds),
             arm+' wrong training workload')
     keys = [f'{arm}/{i:04d}' for i in range(protocol.rounds)]
+    retired = set() if omitted is None else set(omitted)
+    if omitted is not None:
+        require(queue['args'][1:3] == ['--window-curve', '40'] and protocol.rounds == 40
+                and retired == {f'lane{j}/{i:04d}.pt' for j in (0, 1) for i in range(40) if i not in (15, 39)},
+                'Unexpected retired checkpoint set')
     for suffix in ('.ready.json', '.pt'):
         require({k for k in hashes if k.startswith(arm+'/') and k.endswith(suffix)}
-                == {k+suffix for k in keys}, arm+' incomplete or stale training artifacts')
-    require(len({hashes[k+'.pt'] for k in keys} | {hashes['scratch.pt']}) == len(keys)+1,
+                == {k+suffix for k in keys} - retired, arm+' incomplete or stale training artifacts')
+    measured = [hashes[k+'.pt'] for k in keys if k+'.pt' not in retired]
+    require(len(set(measured) | {hashes['scratch.pt']}) == len(measured)+1,
             arm+' repeated checkpoint')
     wall = 0.
     segments = []
@@ -125,4 +131,4 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
         _recovery(files, key, spec, verify)
     require(perf['wall_s'] == wall and 'epoch2' in perf, arm+' wrong endpoint clock or missing second pass')
     return bounded.training(files, hashes, queue, arm, perf, rounds, seed,
-                            protocol=protocol, workload=workload)
+                            protocol=protocol, workload=workload, omitted=omitted)

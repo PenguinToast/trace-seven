@@ -100,6 +100,21 @@ class SequenceTest(unittest.TestCase):
                 send.assert_not_called()
                 self.assertEqual(set(retire.retire(*args)), set(keys[:2]))
                 self.assertEqual([call.args[2] for call in send.call_args_list], keys[:2])
+                send.reset_mock()
+                pins = {key: str(i)*64 for i, key in enumerate(keys[:2])}
+                with patch.object(retire.retire_inputs, 'make', side_effect=['left', 'right']) as inputs:
+                    retire.retire(*args, inputs_only=True, commit=pins)
+                    self.assertEqual([c.args for c in inputs.call_args_list],
+                                     [(a.parent, keys[0]), (b.parent, keys[1])])
+                    self.assertEqual([c.kwargs for c in inputs.call_args_list],
+                                     [dict(seed=False, commit=pin) for pin in pins.values()])
+                    self.assertEqual([c.args[1] for c in send.call_args_list], ['left', 'right'])
+                send.reset_mock()
+                with patch.object(retire.retire_inputs, 'make',
+                                  side_effect=lambda *a, **kw: (entries[0][0]/'outbox/uploads.json').write_text('bad')):
+                    with self.assertRaisesRegex(ValueError, 'journal changed'):
+                        retire.retire(*args, inputs_only=True, commit=pins)
+                send.assert_not_called()
 
 
 if __name__ == '__main__':

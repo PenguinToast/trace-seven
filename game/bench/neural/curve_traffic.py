@@ -69,8 +69,17 @@ class Parts:
 
 def measure(path, job, device, items):
     counts = [i['metadata']['count'] for i in items]
-    require(1 <= len(counts) <= 81 and counts[-1] == 80
+    require(1 <= len(counts) <= 81 and counts[-1] == 80 and all(type(n) is int and 1 <= n <= 80 for n in counts)
             and all(a < b for a, b in zip(counts[:-2], counts[1:-1])), 'Unexpected checkpoint order')
+    if '--window-curve' in job['args']:
+        import window_results
+        require(path.stat().st_size == items[-1]['size'], 'Changed terminal archive size')
+        files, hashes = heads.read_archive(path, job, device['archive'], extended=True, curve=True)
+        omitted = window_results.terminal(path, job, files, hashes)
+        measured = {key: hashes[key] for key in curve_results.PATHS.values()}
+        require(device['window'] == dict(omitted_commitments=omitted, measured=measured,
+                                         manifest=hashes['window.json']), 'Changed window report')
+        return dict(counts=counts, observed_terminal=items[-1]['size'], retained=sorted(measured))
     selections = [retain(n) for n in counts]
     prefix = job['outputs'][0]+'/'
     files, hashes = heads.read_archive(path, job, device['archive'], extended=True, curve=True)
@@ -124,10 +133,7 @@ def measure(path, job, device, items):
 
 
 def report(attempt, verified):
-    import curve_plan
-    import ordered_curve_results
-    spec = (curve_results.protocol(curve_plan) if attempt.parent.name == curve_plan.TARGET.name
-            else ordered_curve_results.PROTOCOL)
+    spec = curve_results.study_for(attempt.parent)
     jobs, _ = heads.plan(attempt.parent, study=spec)
     log = attempt/'campaign.log'
     terminal = heads.receipts(log, attempt, study=spec)

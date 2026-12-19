@@ -393,8 +393,11 @@ def focus_recovery(files, key):
     return evidence
 
 
-def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, workload=None):
+def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, workload=None, omitted=None):
     protocol = protocol or BOUNDED
+    if omitted is not None:
+        require(queue['args'][1:3] == ['--window-curve', '40'] and protocol.rounds == len(rounds) == 40
+                and arm in ('lane0', 'lane1'), 'Unexpected checkpoint omissions')
     identity, settings = worker(queue, hashes, arm, seed, protocol=protocol, workload=workload)
     require(json.loads(files[arm+'/args.json']) == settings, arm + ' training settings')
     mode = protocol.arms[arm].get('block_sample')
@@ -406,11 +409,20 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, wo
     for i, spec in enumerate(rounds):
         key = f'{arm}/{i:04d}'
         row = json.loads(files[key+'.ready.json'])
-        expected = check_handoff._files(hashes, key)
+        recorded = row['files'].copy()
+        if omitted is not None and key+'.pt' in omitted:
+            # E449 binds the historical digest to the original marker. It
+            # cannot attest the bytes of a retired optimizer checkpoint.
+            require(key+'.pt' not in hashes and recorded.pop('.pt', None) == omitted[key+'.pt'],
+                    key+' retired checkpoint commitment mismatch')
+            expected = {k: hashes[key+k] for k in check_handoff.REQUIRED if k != '.pt'}
+            require(digest(b'') not in expected.values(), key+' empty round evidence')
+        else:
+            expected = check_handoff._files(hashes, key)
         recovery = {k: hashes[key+k] for k in (*check_handoff.OPTIONAL, *check_handoff.REPAIRS) if key+k in hashes}
         expected.update({(f'{i:04d}' if k in check_handoff.REPAIRS else '') + k: v for k, v in recovery.items()})
         expected['args.json'] = hashes[arm+'/args.json']
-        require(row['identity'] == identity and row['files'] == expected, key + ' commit mismatch')
+        require(row['identity'] == identity and recorded == expected, key + ' commit mismatch')
         check_handoff._resume(row, key, i, 'scratch')
         logs.extend(row['log'])
         segments.add(row['segment'])

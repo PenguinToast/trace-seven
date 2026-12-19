@@ -119,7 +119,7 @@ def restore(groups, key, store, folder):
             output = folder / (name + '.tar.gz')
             previous = archive.restore(output)
             if previous:
-                queue.contents(output, job)
+                queue.contents(output, job, terminal=previous['complete'])
                 stored[name] = output
                 if previous['complete']:
                     if pending[slot]:

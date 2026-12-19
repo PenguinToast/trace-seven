@@ -63,7 +63,7 @@ class Job:
 # A dropped channel may leave an in-progress pack. Serialize packers per
 # workspace, and reuse the exact sealed bytes if the acknowledgement was lost.
 # Only this process touches queue_pack.py's scratch snapshot in this workspace.
-_PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8') + """
+_FREEZE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest=sys.argv[1:]
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
@@ -138,11 +138,15 @@ with Path('.freeze.lock').open('a') as lock:
 """
 
 
+_PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8') + _FREEZE
+
+
 def freeze(ssh, job, step, count, terminal):
     name = filename(job.name, step)
     args = [str(job.index), job.name, str(step), name, 'complete' if terminal else 'partial',
             str(count), digest(Path(__file__).with_name('queue_pack.py')), digest(job.folder.parent / 'jobs.json')]
-    raw = execute(ssh, 'cd ' + job.directory + ' && ' + shlex.join(['python', '-IBc', _PACK, *args]))
+    pack = cloud_queue.window_loader() + _FREEZE if cloud_queue.window_job(job.spec) else _PACK
+    raw = execute(ssh, 'cd ' + job.directory + ' && ' + shlex.join(['python', '-IBc', pack, *args]))
     result = json.loads(raw)
     if result == {} and not terminal:
         return None
@@ -164,8 +168,7 @@ def _remember(path, value):
 
 def _accept(job, item):
     def validate(path):
-        if cloud_queue.contents(path, job.spec) < item.metadata['count']:
-            raise ValueError('Missing ready markers')
+        cloud_queue.check_snapshot(path, job.spec, item.terminal, item.metadata['count'])
 
     return job.archive.accept_external(item.step, job.folder / (item.job + '.tar.gz'), item.terminal,
                                        item.size, item.digest, validate)

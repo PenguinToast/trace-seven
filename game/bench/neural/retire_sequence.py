@@ -1,4 +1,4 @@
-"""Retire intermediate worker weights after a supervised --then handoff.
+"""Retire intermediate weights or duplicate lane inputs after a supervised --then handoff.
 
 Trusted operator only. Supply the exact original sequence and predecessor,
 a deployed single-plan successor, and independent local reports. Authenticate
@@ -80,8 +80,9 @@ def _verified_targets(entries, journal):
     return targets
 
 
-def retire(ssh, receipt, token, previous, entries, successor, devices, guard, *, commit=None):
+def retire(ssh, receipt, token, previous, entries, successor, devices, guard, *, commit=None, inputs_only=False):
     """Return previews or apply their exact tokens. Caller decides which totals are expected."""
+    require(type(inputs_only) is bool, 'Choose one retirement scope')
     head, spec, _, _ = entries[0]
     nxt, key = successor
     order = follow.sequence(head, spec.launch, previous, [(f, s.launch) for f, s, _, _ in entries[1:]])
@@ -119,6 +120,14 @@ def retire(ssh, receipt, token, previous, entries, successor, devices, guard, *,
             check()
             require(_file(outbox/'uploads.json') == journal, 'Backup journal changed')
             pin = None if commit is None else commit[launch]
-            cmd = retire_inputs._command([launch, lanes, copies, None, False, pin])
+            if inputs_only:
+                # Use the two lane copies only. The shared delta base remains
+                # available even if deployment of a later successor fails.
+                folder = next(t for t, s, _, _ in entries if s.launch == launch)
+                cmd = retire_inputs.make(folder.parent, launch, seed=False, commit=pin)
+                check()
+                require(_file(outbox/'uploads.json') == journal, 'Backup journal changed')
+            else:
+                cmd = retire_inputs._command([launch, lanes, copies, None, False, pin])
             results[launch] = retire_inputs._execute(ssh, cmd, launch, False, pin)
         return results

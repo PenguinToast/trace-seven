@@ -1,7 +1,7 @@
 """Attribute measured GPU activity to verified Scratch training and evaluation clocks.
 
 From game/ run python -B bench/neural/curve_activity.py ATTEMPT VERIFIED_JSON.
-Supply the local curve_results or ordered_curve_results report. Recheck its
+Supply the local curve_results, ordered_curve_results or window_results report. Recheck its
 archive hashes and phase clocks. Never open checkpoints with torch.load.
 """
 import argparse
@@ -79,10 +79,7 @@ def measure(study, samples, totals):
 
 
 def report(attempt, verified):
-    import curve_plan
-    import ordered_curve_results
-    spec = (curve_results.protocol(curve_plan) if attempt.parent.name == curve_plan.TARGET.name
-            else ordered_curve_results.PROTOCOL)
+    spec = curve_results.study_for(attempt.parent)
     jobs, _ = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(attempt/'campaign.log', attempt, study=spec)
     with (attempt/'load.jsonl').open() as stream:

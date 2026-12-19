@@ -4,7 +4,8 @@ A window describes the original committed prefix. The caller authenticates
 the snapshot and supplies its manifest digest separately. Omitted weights
 have a historical commitment, never a measured file hash. Keep all round
 evidence, both learners' current optimizer states and each scored model.
-This module has no effect on ordinary queue jobs.
+The v2 transport binds a single job and terminal state. Ordinary dense
+queue jobs and the v1 offline rehearsal retain their original checks.
 """
 from hashlib import sha256
 import json
@@ -56,12 +57,17 @@ def committed(root, count, *, rounds=40, mid=16):
                 markers=markers, omitted=omitted)
 
 
-def checked(root, pin, *, rounds=40, mid=16):
+def checked(root, pin, *, rounds=40, mid=16, job_sha256=None):
     raw = regular(root/'window.json').read_bytes()
     require(sha256(raw).hexdigest() == pin, 'Changed restore manifest')
     record = json.loads(raw)
     count = record['count']
     expected = committed(root, count, rounds=rounds, mid=mid)
+    if job_sha256 is not None:
+        require(re.fullmatch('[0-9a-f]{64}', job_sha256), 'Invalid job digest')
+        expected.update(version=2, job_sha256=job_sha256, terminal=False)
+        require(raw == json.dumps(expected, sort_keys=True, separators=(',', ':')).encode(),
+                'Changed sparse job, terminal state or restore prefix')
     require(record == expected, 'Changed restore prefix')
     for stem in record['markers']:
         path = root/(stem+'.pt')
@@ -84,10 +90,10 @@ def evidence(folder, i):
     return actual
 
 
-def prefix(folder, identity, count, *, pin, mid):
+def prefix(folder, identity, count, *, pin, mid, job_sha256=None):
     """Validate both archived and subsequent full commits before the first collector."""
     import queue_native as queue
-    manifest = checked(folder.parent, pin, rounds=count, mid=mid)
+    manifest = checked(folder.parent, pin, rounds=count, mid=mid, job_sha256=job_sha256)
     completed = []
     markers = sorted(folder.glob('*.ready.json'))
     require(folder.name in ('lane0', 'lane1') and len(markers) <= count, 'Unexpected lane')
@@ -115,10 +121,10 @@ def prefix(folder, identity, count, *, pin, mid):
     return completed
 
 
-def reviewer(root, pin, *, rounds, mid):
+def reviewer(root, pin, *, rounds, mid, job_sha256=None):
     """Keep the ordinary round checker. Compare only materialized files on sparse rows."""
     import panel_pair_proof as proof
-    manifest = checked(root, pin, rounds=rounds, mid=mid)
+    manifest = checked(root, pin, rounds=rounds, mid=mid, job_sha256=job_sha256)
 
     def review(folder, i, spec, marker):
         require(folder.parent == root and folder.name in ('lane0', 'lane1'), 'Wrong proof lane')

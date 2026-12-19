@@ -36,6 +36,20 @@ def protocol(plan):
                    seeds=plan.SEEDS, arms={k: {} for k in LANES}, manifest=plan.PLAN, launch=plan.LAUNCH)
 
 
+def study_for(root):
+    """Match the trusted deployment before reading phase or transfer measurements."""
+    import curve_plan
+    if root.name == curve_plan.TARGET.name:
+        return protocol(curve_plan)
+    import ordered_curve_results
+    if root.name == ordered_curve_results.PROTOCOL.root:
+        return ordered_curve_results.PROTOCOL
+    import window_results
+    spec = window_results.protocol()
+    require(root.name == spec.root, 'Unknown training curve')
+    return spec
+
+
 def compare(panels, recorded, seeds):
     """Recompute all worker contrasts and add the Medium + Guarded subset."""
     direct = panels['direct']
@@ -88,11 +102,15 @@ def schedule(raw, label, plan, spec):
     return rounds
 
 
-def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, coverage=None):
+def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, coverage=None, window_check=None):
     name, args, cache = job['name'], job['args'], {}
     seeds = plan.SEEDS[name]
+    require(('--window-curve' in args) == (window_check is not None), 'Mismatched terminal verifier')
     files, hashes = heads.read_archive(attempt/(name+'.tar.gz'), job, sha, cache_hashes=cache,
                                        extended=True, curve=True)
+    omitted = None
+    if window_check is not None:
+        omitted = window_check(attempt/(name+'.tar.gz'), job, files, hashes)
     queue, study = (json.loads(files[k+'.json']) for k in ('queue', 'study'))
     require(name == tuple(plan.SEEDS)[slot] and queue['args'] == args[1:] and '4090' in queue['device']
             and all(pins[str(PurePosixPath(args[0]).with_name(k))] == v for k, v in scripts.items())
@@ -107,10 +125,13 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
         lane, label = LANES[i], f'{name}-{i}'
         rounds = schedule(files[lane+'-workload.json'], label, plan, spec)
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
-                                        protocol=spec, seeds=plan.SEEDS)
+                                        protocol=spec, seeds=plan.SEEDS, omitted=omitted)
         openings[lane] = {k: first[k] for k in ('rollout', 'actions', 'behavior')}
-    weights = [hashes[f'{a}/{i:04d}.pt'] for a in LANES for i in range(spec.rounds)]
-    require(len(set(weights + [queue['parent'], queue['past'], hashes['scratch.pt']])) == len(weights)+3,
+    # A distinct commitment for every update, including any retired weights.
+    commitments = set() if omitted is None else set(omitted.values())
+    commitments.update(hashes[f'{a}/{i:04d}.pt'] for a in LANES for i in range(spec.rounds)
+                       if omitted is None or f'{a}/{i:04d}.pt' not in omitted)
+    require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']}) == len(LANES)*spec.rounds+3,
             'Repeated checkpoint or frozen reference')
     totals = timing(study, files, runs)
     hits = {label: _hits(files, label, first='direct') for label in PATHS}
@@ -121,6 +142,9 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             and all(len({d.families[i] for d in deals}) == 12 for i in (0, 1)), 'Incomplete family grid')
     fields = ('games', 'decisions', 'updates', 'epochs', 'segments', 'replayed', 'disputed', 'reused_credit_rounds')
     extra = {} if coverage is None else {'coverage': coverage(files, runs)}
+    if omitted is not None:
+        extra['window'] = dict(manifest=hashes['window.json'],
+                               measured={p: hashes[p] for p in PATHS.values()}, omitted_commitments=omitted)
     return dict(slot=slot, job=name, seeds=seeds, archive=sha, resumed=study['resumed'], totals=totals,
                 training={lane: {k: r[k] for k in fields} for lane, r in runs.items()}, openings=openings,
                 initial=hashes['scratch.pt'], endpoints={k: hashes[PATHS[k+'-40']] for k in LANES},

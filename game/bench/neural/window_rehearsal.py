@@ -1,0 +1,141 @@
+"""Exercise a complete E449 sparse restart using only local CPU smoke checkpoints.
+
+From game/ with the training Python, Bun and CPU packing libraries, supply a
+fresh direct child of .neural and a locally built Windows --exe.
+"""
+import argparse
+from contextlib import chdir
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import subprocess
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import checkpoint_rehearsal as prior
+from checkpoint_window import digest, regular, require
+import cloud_queue
+import dual_queue
+import queue_pack
+from segment_plan import members, read_plan
+import window_archive as archive
+import window_plan as plan
+
+
+def deploy(target, exe):
+    reference, _, files = read_plan(plan.TARGET)
+    _, key, payload = dual_queue.plan(plan.TARGET)
+    require(key == plan.LAUNCH, 'Changed E449 plan')
+    target.mkdir()
+    members(plan.TARGET, reference, files, overlay=target, replace={'bun', plan.EXE})
+    for src in payload[2:]:
+        prior.copy(src, target/src.name)
+    job = reference['jobs'][0]
+    require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == 'queue_window_curve.py',
+            'Unexpected E449 command')
+    job['args'][-1] = str(exe)
+    (target/'jobs.json').write_bytes(archive.encode(reference))
+    (target/'reports').mkdir()
+    return job
+
+
+def run(target, job, pin=None):
+    command = [sys.executable, '-B', '-u', cloud_queue.harness_for(job), *job['args'], '--smoke']
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES='-1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
+    env.pop('TRACE7_WINDOW_SHA256', None)
+    if pin:
+        env['TRACE7_WINDOW_SHA256'] = pin
+    with (target/'reports'/(job['name']+'.log')).open('xb') as out, (target/'worker.err').open('xb') as err:
+        subprocess.run(command, env=env, stdout=out, stderr=err, cwd=target, check=True)
+
+
+def pack(target, job, terminal, count):
+    with chdir(target):
+        stamp = archive.native_snapshot(job, terminal, 0, vars(queue_pack), rounds=4, mid=1)
+    path = target/'snapshot.tar.gz'
+    require(stamp == dict(count=count, sha256=digest(path)), 'Changed archive')
+    doc = archive.validate(path, job, terminal=terminal, rounds=4, mid=1)
+    require(doc['count'] == count, 'Unexpected committed count')
+    return path, doc
+
+
+def checkpoint(full, folder, job, count):
+    """Re-create a commit boundary with all completed weights still present on the sender."""
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        wd = Path(tmp)
+        root = Path(job['outputs'][0])
+        dest = wd/root
+        dest.mkdir(parents=True)
+        (wd/'reports').mkdir()
+        (wd/'reports'/(job['name']+'.log')).write_bytes(b'partial')
+        for name in prior.INITIAL:
+            prior.copy(full/root/name, dest/name)
+        for i in (0, 1):
+            lane = f'lane{i}'
+            (dest/lane).mkdir()
+            prior.copy(full/root/lane/'args.json', dest/lane/'args.json')
+        for index in range(count):
+            lane = f'lane{index%2}'
+            for p in (full/root/lane).glob(f'{index//2:04d}.*'):
+                prior.copy(p, dest/lane/p.name)
+        path, doc = pack(wd, job, False, count)
+        saved = folder/f'partial-{count}.tar.gz'
+        path.replace(saved)
+        return saved, doc
+
+
+def restore(path, target, job, doc):
+    # Only called on the archive created above in this fresh invocation.
+    root = Path(job['outputs'][0])
+    require(not os.path.lexists(target/root), 'Refusing to overwrite a worker')
+    with tarfile.open(path, 'r:gz') as tar:
+        for member in tar:
+            if member.name == 'reports/'+job['name']+'.log':
+                continue
+            name = Path(member.name)
+            require(member.isreg() and name.is_relative_to(root) and '..' not in name.parts,
+                    'Unexpected partial member')
+            out = target/name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(member) as src, out.open('xb') as dst:
+                shutil.copyfileobj(src, dst)
+    pin = sha256(archive.encode(doc)).hexdigest()
+    require(digest(target/root/'window.json') == pin, 'Wrong manifest digest')
+    return pin
+
+
+def rehearsal(folder, exe, counts):
+    require(folder.parent == Path('.neural') and folder.absolute() == folder.resolve()
+            and Path.cwd() == HERE.parents[1], 'Expected fresh directory in game/.neural')
+    folder.mkdir()
+    folder = folder.resolve()
+    full = folder/'full'
+    job = deploy(full, exe)
+    run(full, job)
+    _, final = pack(full, job, True, 8)
+    print('Uninterrupted CPU reference verified', flush=True)
+    for count in counts:
+        saved, doc = checkpoint(full, folder, job, count)
+        resumed = folder/f'resumed-{count}'
+        require(deploy(resumed, exe) == job, 'Changed replay inputs')
+        run(resumed, job, restore(saved, resumed, job, doc))
+        result = prior.compare(full, resumed, job=job)
+        _, after = pack(resumed, job, True, 8)
+        require(after['initial'] == final['initial'] and after['omitted'] == final['omitted'],
+                'Changed final weight commitments')
+        print(json.dumps(dict(result, partial_bytes=saved.stat().st_size,
+                              terminal_bytes=(resumed/'snapshot.tar.gz').stat().st_size)), flush=True)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('directory', type=Path)
+    p.add_argument('--exe', type=Path, required=True)
+    p.add_argument('--counts', type=int, nargs='+', choices=range(1, 9), default=[5, 6, 8])
+    args = p.parse_args()
+    rehearsal(args.directory, regular(args.exe).resolve(), args.counts)

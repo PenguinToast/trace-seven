@@ -94,14 +94,74 @@ def build(root, jobs, extra, bun):
     (root / 'jobs.json').write_text(json.dumps(plan, indent=2))
     return dict(jobs=len(jobs), files=len(manifest), bytes=target.stat().st_size, sha256=h)
 
-def contents(path, job):
+def window_job(job):
+    return '--window-curve' in job.get('args', ())
+
+
+def window_loader():
+    """Load the exact staged worker modules in python -IBc without importing from the cwd."""
+    here = Path(__file__).resolve().parent
+    pins = {name: digest(here/(name+'.py')) for name in ('checkpoint_window', 'window_archive')}
+    return f"""
+import hashlib, json, runpy, sys, types
+from pathlib import Path
+for mod, expected in {pins!r}.items():
+    path=Path(mod+'.py')
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('Unsafe window packer')
+    code=path.read_bytes()
+    if hashlib.sha256(code).hexdigest()!=expected:
+        raise ValueError('Window packer changed')
+    module=types.ModuleType(mod)
+    module.__file__=str(path.resolve())
+    sys.modules[mod]=module
+    exec(compile(code,str(path),'exec'),vars(module))
+native_snapshot=sys.modules['window_archive'].native_snapshot
+"""
+
+
+def window_pack_command(job, index, mode, count):
+    """The direct recovery controller must use the same packer as the async controller."""
+    plan = hashlib.sha256(json.dumps(job, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    packer = digest(Path(__file__).with_name('queue_pack.py'))
+    code = window_loader() + f"""
+job=json.loads(Path('jobs.json').read_bytes())['jobs'][{index!r}]
+if (hashlib.sha256(json.dumps(job,sort_keys=True,separators=(',',':')).encode()).hexdigest()!={plan!r}
+        or hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!={packer!r}):
+    raise ValueError('Changed recovery job')
+print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_path('queue_pack.py'))))
+"""
+    return shlex.join(['python', '-IBc', code])
+
+
+def window_manifest(path, job, terminal=None):
+    import window_archive
+    if harness_for(job) != 'queue_window_curve.py':
+        raise ValueError('Invalid sparse recovery job')
+    manifest = window_archive.validate(path, job, terminal=terminal)
+    return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
+
+
+def check_snapshot(path, job, terminal, count):
+    if window_job(job):
+        if type(count) is not int or window_manifest(path, job, terminal)[0] != count:
+            raise ValueError('Sparse marker count mismatch')
+    elif contents(path, job) < count:
+        raise ValueError('Missing ready markers')
+
+
+def contents(path, job, *, terminal=None):
     """Allow only plain data in the declared job outputs. Never extract on the operator."""
+    if window_job(job):
+        return window_manifest(path, job, terminal)[0]
     import queue_pack
     log = 'reports/' + job['name'] + '.log'
     names, size, marks = set(), 0, 0
     with tarfile.open(path, 'r|gz') as tar:
         for m in tar:
             name = m.name
+            if name in {folder + '/window.json' for folder in job['outputs']}:
+                raise ValueError('Sparse manifest without window job')
             if name != log and not (
                     safe(name) and any(name.startswith(folder + '/') for folder in job['outputs'])
                     and name.endswith(queue_pack.SUFFIXES)):
@@ -125,7 +185,7 @@ def harness_for(job):
                                       '--bounded-order', '--decision-critic-order', '--paired-actor-order',
                                       '--boost-order', '--sample-order', '--horizon-order', '--duplex',
                                       '--panel-pair', '--compact-recent', '--rotation-order', '--curve-rounds',
-                                      '--encoder-order', '--corp-lag-order', '--ordered-curve')):
+                                      '--encoder-order', '--corp-lag-order', '--ordered-curve', '--window-curve')):
         if not job['outputs'] or args[1] != job['outputs'][0]:
             raise ValueError('Expected the training directory first for native checkpoints')
         pairs = {
@@ -134,6 +194,7 @@ def harness_for(job):
             '--rotation-order': ('queue_lagged.py', ('control-first', 'older-first')),
             '--corp-lag-order': ('queue_corp_lag.py', ('control-first', 'older-first')),
             '--curve-rounds': ('queue_curve.py', ('40',)),
+            '--window-curve': ('queue_window_curve.py', ('40',)),
             '--ordered-curve': ('queue_ordered_curve.py', ('40',)),
             '--encoder-order': ('queue_encoder.py', ('control-first', 'frozen-first')),
         }
@@ -275,7 +336,13 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
     harness = harness_for(job)
     command = ['python', '-B', '-u'] + ([harness] if harness else []) + args
     restored = folder / (name + '.tar.gz')
-    count = contents(restored, job) if previous else 0
+    if previous and window_job(job):
+        if previous['complete'] or digest(restored) != previous['sha256']:
+            raise ValueError('Expected an authenticated partial restore')
+        count, pin = window_manifest(restored, job, False)
+        prefix += f'export TRACE7_WINDOW_SHA256={pin} && '
+    else:
+        count = contents(restored, job) if previous else 0
     step = previous['step'] if previous else 0
     action = 'following' if attached else 'starting'
     sys.stdout.write(f'{action} {name} restored markers {count} {time.time()}\n')
@@ -316,7 +383,9 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
         # Reuse the same bytes after a disconnect. If training finished in
         # the meantime, start a distinct final snapshot including panels.
         if not pending or pending[0] != code:
-            result = execute(client, prefix + f'python -B queue_pack.py {i} {mode} {count}')
+            pack = (window_pack_command(job, i, mode, count) if window_job(job)
+                    else f'python -B queue_pack.py {i} {mode} {count}')
+            result = execute(client, prefix + pack)
             stamp = json.loads(result.splitlines()[-1])
             if 'sha256' not in stamp:
                 if final:
@@ -336,8 +405,9 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
             path = restored_path
             print('checkpoint reuse', name, wire['reused'], 'files', wire['size'], 'transferred bytes',
                   path.stat().st_size, 'reconstructed bytes', wire['tar_sha256'], flush=True)
-        if digest(path) != expected or contents(path, job) < stamp['count']:
+        if digest(path) != expected:
             raise ValueError('Inconsistent results archive')
+        check_snapshot(path, job, final, stamp['count'])
         if delta:
             # A retry still needs both the old local archive at the indexed
             # offsets and the wire file. Publish the deterministic reconstruction
@@ -376,6 +446,10 @@ def plan_inputs(root):
     if 'queue_encoder.py' in harnesses:
         harnesses.add('queue_compact_recent.py')
         payload.append(here / 'queue_encoder.py')
+    if 'queue_window_curve.py' in harnesses:
+        harnesses.add('queue_ordered_curve.py')
+        payload.extend(here / name for name in ('queue_window_curve.py', 'window_worker.py',
+                                               'checkpoint_window.py', 'window_archive.py'))
     if 'queue_ordered_curve.py' in harnesses:
         harnesses.add('queue_curve.py')
         payload.append(here / 'queue_ordered_curve.py')
@@ -564,7 +638,7 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
         path = folder / (name + '.tar.gz')
         previous = archive.restore(path)
         if previous:
-            contents(path, job)
+            contents(path, job, terminal=previous['complete'])
             restored[name] = path
             print('recovered', name, previous['step'], previous['complete'], flush=True)
         if not previous or not previous['complete']:

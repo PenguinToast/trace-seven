@@ -16051,3 +16051,59 @@ their full batch signatures, including compact 10. Across E417
 and these E423 snapshots, all 48,384 accepted games matched the TS
 receipts. The active cloud comparisons retain their original simulator.
 Use the new build under a new launch signature.
+
+### E449 · Keep restart and scoring checkpoints on a second ordered curve
+
+Queue a teacher-free repeat of E428 with seeds 619, 631, 641 and
+643. The two independent learners per device each run 40 updates of
+432 games on the same two-pass ordered learner. Keep the development
+grids, four rivals, both seats and the scoring schedule. E448 replaces
+the simulator in the 633-file package. Its fixes and new seeds limit
+direct speed comparisons. No compact 11 change in this experiment.
+
+From game/ build once with `python -B bench/neural/window_plan.py`,
+then use `--check` to verify the package. The launch SHA-256 is
+`dacd5e08658e86abb05aad761d33d09e02d2be1faf45661ccd53322880426af2`.
+Only the explicit `--window-curve 40` jobs use this transport.
+The E428 and E442 packages retain their independent launch hashes.
+
+Each backup keeps the initial weights, both latest optimizer states,
+any scored update 16 and 40 weights, every committed transcript,
+independent audit, recovery record and original update receipt.
+The manifest binds the exact job, terminal state, marker hashes
+and the earlier weight commitments. Snapshots are self-contained.
+Only files present in a snapshot have measured hashes in the reader.
+Use dense backups for research requiring every intermediate model.
+The worker still keeps its original weights. Retiring old lane inputs
+after a chained run is a separate, verified operation.
+
+Check the worker and restoration path locally with the training Python,
+Bun, CPU packing libraries and a locally built E448 simulator.
+
+    python -B bench/neural/window_rehearsal.py .neural/recover-e449 --exe .neural/probe-e448/ordinary.exe
+
+| Restored updates | Omitted files | New updates | New steps | Partial bytes | Matching panels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3 / 2 | 1 | 3 | 2,417 | 120,025,371 | 5/5 |
+| 3 / 3 | 2 | 2 | 1,438 | 120,036,735 | 5/5 |
+| 4 / 4 | 4 | 0 | 0 | 120,051,390 | 5/5 |
+
+All new weights and AdamW state matched uninterrupted CPU training
+byte for byte. The final restart ran only evaluation. A separate Linux
+test used the two real packaging commands and an offline storage
+fixture. A changed packer, incorrect count, false completion or
+corruption before restart prevented acceptance or launch. Sparse
+mirrors of both complete E398 archives measured 149,379,302 and
+148,862,117 compressed bytes and reproduced the original scores.
+The earlier 76% traffic reduction remains a projection until the
+live uploads have been reconciled.
+
+Use `window_results.py ATTEMPT` for independent verification and
+`curve_activity.py ATTEMPT VERIFIED_JSON` and
+`curve_traffic.py ATTEMPT VERIFIED_JSON` for phase and transfer
+measurements. The follower waits for E442 on the original dual
+worker. The watchdog, rolling transfer ledger and project ceiling
+remain in force. After rechecking the earlier shared outbox, local
+and R2 terminal archives and comparing both deployment seeds before
+and after cleanup, the worker released 1,479,092,724 duplicate E417
+and E416 input bytes. All experiment outputs were retained.
