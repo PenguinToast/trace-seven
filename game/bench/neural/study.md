@@ -13029,3 +13029,69 @@ Through the final verified receipt it was 26,237. All 12 generations
 totaled 10,286,728,476 bytes. R2 copied 7,381,975,040 bytes internally.
 The final two alone reused 98.49% and required 42,132,237 new bytes
 from the worker. Full operator readback remains part of verification.
+
+### E371 · Measure two independent learners per GPU
+
+Read the E348 archives with `python -B bench/neural/duplex_results.py
+.neural/cloud-duplex-e348/attempt-da71545609ec468bb5b6ace7fb49452e`.
+Count each GPU's coordinator clock once. Check both training streams
+against the four pinned workloads, distinct opening actions, rollouts,
+training inputs and final weights. Include startup, synchronization,
+self-play, verification, recovery, credit, staging, both full optimizer
+passes, checkpoint saves and child exit. Exclude conversion, transfer
+and evaluation. No development result follows from this scheduling test.
+
+A useful point of comparison is the ordinary E344 full control on the
+same machine, simulator and compact-9 learner. Read just `control.log`
+in the verified terminal archives. Select the 16 primary 432-game
+arenas per seed. Each also had a separate one-game recovery.
+
+| E344 full control | Seed 419 | Seed 431 |
+| --- | ---: | ---: |
+| Primary inference calls | 20,074 | 21,298 |
+| Mean policy rows per call | 142.8 | 135.7 |
+| Simulator receive and decode, s | 54.75 | 54.04 |
+| Packing, s | 25.28 | 25.28 |
+| Inference including synchronization, s | 81.10 | 79.57 |
+| Sampling and recording, s | 12.03 | 11.98 |
+| Primary arena total, s | 183.24 | 181.01 |
+
+These actors had 384 slots. They sent 63.14 GB and received 5.25 GB
+combined. The counts include forced policy rows. Compare voluntary
+decisions separately. E348 starts four learners and uses different
+training seeds and shorter runs. This comparison cannot isolate the
+effect of scheduling alone.
+
+| Device | A | B |
+| --- | ---: | ---: |
+| Coordinator wall, s | 234.14 | 235.88 |
+| Collection windows, s | 188.46 | 187.58 |
+| Learner windows, s | 203.15 | 206.93 |
+| Overlap, s | 160.58 | 161.69 |
+| Outside both windows, s | 3.11 | 3.06 |
+| Accepted games/h | 53,137 | 52,745 |
+| Voluntary decisions/s | 5,134 | 5,181 |
+| GPU activity | 61.4% | 55.9% |
+| Active polls | 117 | 118 |
+| Peak sampled memory, MiB | 14,041 | 13,607 |
+
+All 6,912 games passed independent checks without recovery.
+The streams produced 2,424,166 voluntary decisions. Across 470.02
+GPU-seconds the two devices averaged 52,940 games per GPU-hour
+and 5,158 voluntary decisions per GPU-second. Relative to the
+two E344 full controls this is +8.4% in games per hour and +4.6%
+in voluntary decisions per second.
+
+The clocks overlap for 68.6% of the combined time. A and B each
+still took over 200 seconds in learning windows alone. Even fully
+hiding the two collection streams at these durations would miss the
+124.42-second budget for 3,456 games at 100,000 per hour. Gates
+accounted for 56.11 and 54.58 total child waiting seconds. These
+waits can coincide with useful work in the other stream. Never
+subtract them again from coordinator time.
+
+Retain overlap for a matched comparison with serial execution on
+the same four workloads. Check both orders, both devices, the input
+and action digests, both passes and final learned tensors. Keep
+ordinary PPO as the reference. The next independent measurements
+test ordered menu and sparse board gradients under overlap.
