@@ -13666,3 +13666,79 @@ The training binary SHA-256 is
 The 131 input manifest and operator replay checks are under
 `.neural/linux-e385/`. Use the new simulator in a fresh plan only.
 E372, E379 and E383 keep their predeclared builds.
+
+### E386 · Pair serial and concurrent learning on each physical GPU
+
+E372 compared one collector and one learner working in sequence
+with simultaneous collection and optimization on independent
+Scratch streams. Each device retained its own pair of seeds. The
+other device ran the opposite schedule, then both switched. Each
+schedule covered the same 6,912 accepted games, 16 full updates,
+two PPO passes per update and all saves. Count the 13,824 timing
+replays separately from new games. All matched actions, independent
+TS audits, rollout and credit signatures, optimizer diagnostics,
+generator states and saved checkpoint bytes had to agree.
+
+Both orders passed `cycle_results.py` with complete clocks. Each
+cell rates one device processing its own 3,456 matched game starts
+in each schedule. Both schedules started and exited both child
+processes. Each retained 2,424,166 voluntary decisions across the
+two GPUs. The proof matched for every update.
+
+| Device and order | Serial s | Concurrent s | Serial games/h | Concurrent games/h | Speedup |
+|---|---:|---:|---:|---:|---:|
+| 0 serial first | 266.44 | 204.20 | 46,696 | 60,928 | 1.305× |
+| 1 concurrent first | 263.52 | 205.19 | 47,214 | 60,633 | 1.284× |
+| Pooled per GPU | 529.95 | 409.40 | 46,954 | 60,780 | 1.294× |
+
+The pooled times are sums of GPU-seconds. Voluntary decisions/s
+rose from 4,574 to 5,921. Mean device activity rose from 50.4%
+over 265 polls to 68.1% over 205. In 96 samples interior to the
+overlapping phases it reached 80.1%. These are activity polls.
+The experiment does not measure achieved FLOPS, steady-state
+throughput over millions of games or evaluation throughput.
+
+The schedules spent 248.16 GPU-seconds running both phases together
+and saved 120.55 seconds overall. PPO alone grew from 240.77 to
+325.17 seconds under contention. Native collection excluding the
+scheduler wait grew from 198.08 to 264.64 seconds. Residual audit
+wait fell from 30.49 to 7.26 seconds. Concurrent work left 51.94
+seconds in collection alone, 103.20 in learning alone and 6.09 in
+startup or gaps. At 100k games/hour the total budget for these
+games is 248.83 seconds. Even perfect overlap at these measured
+phase times would leave 351.36 seconds of learning.
+
+Prefer concurrent independent streams in future compatible
+training plans. Keep the one-learner memory gate and each stream's
+own on-policy update boundary. Recheck exactness on longer jobs
+and other model variants. Do not change pending E379 or E383
+comparisons. Prioritize reducing PPO and simulator contention on
+the same workload. GPU activity by itself is insufficient.
+
+### E387 · Compare ambiguous action pairs across encoders
+
+On each of the seven E385 workload files run E381's
+`choice_equivalence.ts` with `--games 12 --stride 17 --perturb 12`
+and `--start` equal to the recovered deal. All 84 accepted game
+replays matched their receipts. Changing presentation, including
+emptying the displayed log, preserved all 33,133 observations in
+both encoders across 69,530 steps, 28,548 voluntary menus and
+176,725 options. These are targeted replays with some common
+openings. They give no population estimate.
+
+For H control round 3 deal 124, at steps 158 and 161 full v2
+grouped two Marjanah choices. Compact 9 grouped the same two plus
+a third. Comparing entire groups counts one unmatched group on
+each side. Comparing the actual pairs reveals two additional ties
+in compact and none in full at each step. Keep the E360 metrics
+and also count pairs in each partition minus those within its
+intersections with the other partition. This needs one pass over
+the grouped options per direction. A singleton omitted from the
+other partition contributes no shared pairs.
+
+Across the sample 81 compact groups and two full groups had no
+exact group match. Compact alone tied 83 additional pairs. Full
+alone tied zero. Both had 87 groups with exactly identical action
+rows, all involving different physical copies. The proposed public
+status experiment in E360 remains relevant. The diagnostic makes
+no change to policy features, action order, game rules or results.

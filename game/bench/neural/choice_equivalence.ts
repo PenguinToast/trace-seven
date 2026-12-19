@@ -60,6 +60,27 @@ export function ties(profile: Profile, moves: Action[], { board, actions }: Menu
   return { exact, effective, ordered }
 }
 
+// Different group boundaries can hide the same ambiguous pair. Count
+// only pairs tied on the left and distinguishable on the right. Both
+// inputs partition the same menu and omit unique choices.
+export function exclusivePairs(left: number[][], right: number[][]) {
+  const other = new Map<number, number>()
+  right.forEach((group, i) => group.forEach(move => other.set(move, i)))
+  let pairs = 0
+  for (const group of left) {
+    const seen = new Map<number, number>()
+    group.forEach((move, i) => {
+      pairs += i
+      const id = other.get(move)
+      if (id === undefined) return
+      const same = seen.get(id) ?? 0
+      pairs -= same
+      seen.set(id, same + 1)
+    })
+  }
+  return pairs
+}
+
 // Classify after comparing tensors. A copy difference is not a claim that
 // two moves are interchangeable. Never export handles, wire keys or labels.
 const fields: (keyof Action)[] = [
@@ -141,7 +162,8 @@ function main() {
   const choices: number[][] = read('.choices'), checks = read('.audit').checked
   const sample = new Set<number>()
   const stats = { games, start, stride, rows: 0, steps: 0, menus: 0, options: 0, perturbed: 0, perturbedRows: 0,
-    compact9: profile(), full2: profile(), compact9OnlyGroups: 0, full2OnlyGroups: 0 }
+    compact9: profile(), full2: profile(), compact9OnlyGroups: 0, full2OnlyGroups: 0,
+    compact9OnlyPairs: 0, full2OnlyPairs: 0 }
   let deal = start
   for (let n = 0; n < games; n++, deal = (deal + stride) % spec.games) {
     if (sample.has(deal)) throw Error('Repeated sample deal')
@@ -175,6 +197,8 @@ function main() {
         stats.options += v.actions.length
         const nine = count(stats.compact9, v, actual.compact9, 'compact9', choice)
         const full = count(stats.full2, v, actual.full2, 'full2', choice)
+        stats.compact9OnlyPairs += exclusivePairs(nine, full)
+        stats.full2OnlyPairs += exclusivePairs(full, nine)
         stats.compact9OnlyGroups += nine.filter(g => !full.some(h => equal(g, h))).length
         stats.full2OnlyGroups += full.filter(g => !nine.some(h => equal(g, h))).length
       }

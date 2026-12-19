@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Action } from '../../types.ts'
-import { category, ties } from './choice_equivalence.ts'
+import { category, exclusivePairs, ties } from './choice_equivalence.ts'
 
 const moves: Action[] = ['a', 'b'].map(card => ({ kind: 'choice', key: card, card, label: 'Select' }))
 
@@ -18,6 +18,16 @@ function choice(source = 0) {
   row[2] = source
   return row
 }
+
+test('Nested and overlapping groups count only the pairs that one encoder separates', () => {
+  const triple = [[0, 1, 2]]
+  const pair = [[0, 1]]
+  assert.equal(exclusivePairs(pair, triple), 0)
+  assert.equal(exclusivePairs(triple, pair), 2)
+  assert.equal(exclusivePairs(triple, []), 3)
+  assert.equal(exclusivePairs(triple, [[2, 1, 0]]), 0)
+  assert.equal(exclusivePairs([[1, 2], [0, 3, 4]], [[0, 1, 3], [2, 4]]), 3)
+})
 
 test('Copy addresses resolve to the same features only with matching status and incoming messages', () => {
   const menu = { board: [piece(), piece()], actions: [choice(1), choice(2)] }
