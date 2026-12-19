@@ -1,7 +1,7 @@
 import { drawCards, effectChoices, income } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, msg } from '../../messages.ts'
+import { cardAlias, cardName, msg } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
@@ -73,7 +73,7 @@ export const upgradeCards: Record<string, Definition> = {
   letheia_nisei: {
     couldReact: { approachServer: attacks },
     ai: { psi: 'repeatIce' },
-    psi: { match: msg('Continue toward the server'), differ: msg('Corp may trash Letheia Nisei to send the Runner back outside'), resolve: letheiaOfferRedirect },
+    psi: { match: msg('Continue toward the server'), differ: msg('Corp may trash {0} to send the Runner back outside', cardAlias('Letheia Nisei')), resolve: letheiaOfferRedirect },
     runLimits: [runLimit('Psi game on first approach', approaches, attacks)],
     when: { approachServer: (g, p) => attacks(g, p) && approaches(g, p) === 1 },
     on: {
@@ -175,7 +175,7 @@ const tranquilityResolveBonusChoice = ask({ card: 'tranquility_home_grid', choos
 const gankedTrashUpgradeTarget = ask({ card: 'ganked', choose: 'ice-to-encounter' },
   ({ g, p, origin }: { g: Game; p: Piece; origin: string | undefined }) => g.pick(
     C,
-    msg('Trash Ganked! to force an encounter?'),
+    msg('Trash {0} to force an encounter?', cardName(p)),
     g.servers.find((s) => s.id === origin)?.ice.filter((t) => t.rezzed) || [],
     true,
     p,
@@ -189,7 +189,7 @@ const gankedTrashUpgradeTarget = ask({ card: 'ganked', choose: 'ice-to-encounter
 const letheiaTrashUpgradeConfirm = ask({ card: 'letheia_nisei', choose: 'trash-to-send-runner-outside' },
   ({ g, p }: CardContext) => g.yes(C, {
     prompt: msg('Send the Runner back outside this server? They can jack out or approach again.'),
-    yes: msg('Trash Letheia Nisei'), no: msg('Keep upgrade'),
+    yes: msg('Trash {0}', cardName(p)), no: msg('Keep upgrade'),
   }, p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
@@ -213,7 +213,7 @@ const letheiaNiseiRule = cardRule('letheia_nisei', function* ({ g, position }: {
   }, child => child.trash)
 
 const letheiaJackOutConfirm = ask({ card: 'letheia_nisei', choose: 'jack-out' },
-  ({ g }: { g: Game }) => g.yes(R, msg('Letheia Nisei sent you back outside the server. Jack out?'), undefined, 'jackOut'),
+  ({ g }: { g: Game }) => g.yes(R, msg('{0} sent you back outside the server. Jack out?', cardAlias('Letheia Nisei')), undefined, 'jackOut'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.jackOut()
   })

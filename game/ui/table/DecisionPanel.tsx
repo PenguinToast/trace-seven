@@ -35,7 +35,7 @@ import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { AbilityLimitDetails, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { HostButton, hostedStatus } from './HostedCards.tsx'
-import { EffectLabel, EffectStep, ResolvedEffect, effectHint, effectSlots } from './EffectChoices.tsx'
+import { EffectLabel, EffectStep, needsEffectStep, ResolvedEffect, effectHint, effectSlots } from './EffectChoices.tsx'
 import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading, repeatedOffer } from './Reaction.tsx'
 import { TriggerQueue } from './TriggerQueue.tsx'
 import { sourceChoices } from './duplicateGroups.ts'
@@ -306,6 +306,13 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const shared = !ordering && !prevention && !access && !guide && !opponentMove && !counts?.size &&
     sharedAbilitySource(heading ? [heading, ...sources] : sources)
   const sharedFace = shared && (locations?.get(shared.uid)?.face ?? shared)
+  // Merge the generic board cue only when the panel identifies the source
+  // and every eligible host is highlighted. Other routes need their own cue.
+  const hostPrompt = heading && !chosen && !guide && pointer?.key === 'Choose a highlighted card' &&
+    !picks?.automatic && picks?.items.length && picks.items.every(({ a }) =>
+      a.pickPurpose === 'hostOnIce' && menu.cards.has(a))
+    ? msg('Choose highlighted ice as the host') : undefined
+  const targetPrompt = hostPrompt ?? picks?.prompt
   const headingCopy = heading && locations?.get(heading.uid)?.copy
   const pair = !chosen && upfrontPair(focus?.id, commandsShown)
   const { full: fullBreaks, other: runAbilities } = encounterOffers(
@@ -613,7 +620,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           )}
         </div>}
         {(early || movement) && <ChoiceNotice view={v} deciding={moving || decidingEarly} />}
-        {effects && (signature || (compactSource && effects.limit !== 1)) &&
+        {effects && needsEffectStep(effects, v.promptMessage) && (signature || (compactSource && effects.limit !== 1)) &&
           <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
@@ -656,8 +663,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
                 ? <span>{prose(instruction.title)}</span>
                 : ordering
                 ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={pending.length}>{pending.length} {t('pending')}</small></span> : t('Choose what resolves next')
-                : picks?.prompt
-                ? <LessonContent references={references} source={english(picks.prompt)}>{language.parts(picks.prompt)}</LessonContent>
+                : targetPrompt
+                ? <LessonContent references={references} source={english(targetPrompt)}>{language.parts(targetPrompt)}</LessonContent>
                 : layout === 'effects' && (repeatTitle || !v.prompt || (focus && v.promptMessage?.key === '@card' && v.prompt === printedTitle(focus)))
                 ? t('Choose one effect')
                 : pair ? translate(pair.condition)
@@ -728,7 +735,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         )}
         {hasCue && !offer && !rez && !source && !fullBreaks.length && !runAbilities.length && !windowTools && !v.pickProgress && !picker && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <>
-            {pointer && !picks?.automatic && <p className="boardCue" role="status">
+            {pointer && !hostPrompt && !picks?.automatic && <p className="boardCue" role="status">
               <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
             </p>}
             {!!pileCues.length && <DiscardShortcuts sides={pileCues} controls={controls.board} />}

@@ -5,6 +5,7 @@ import { cards } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
 import type { PlayerProfile } from '../account/player.tsx'
 import { duration } from '../animationSpeed.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
@@ -91,11 +92,13 @@ export function Preview(props: PreviewProps) {
   const [index, pick] = useState(0)
   const variants = props.name === 'Undertow' || props.name === 'Kinetic strike' ? outcomes[props.name] : undefined
   const outcome = variants?.[index]
-  const action = <button disabled={reduce} aria-label={t('Preview')}
-    aria-description={reduce ? t('Reduced motion is on. Previews show a still image.') : undefined}
-    title={outcome && !reduce ? t('Preview') : undefined} onClick={() => play(n => n + 1)}>
-    <Glyph name={reduce ? 'pause' : 'play'} />{(reduce || !outcome) && t(reduce ? 'Reduced motion' : 'Preview')}
-  </button>
+  const action = reduce
+    ? <DisabledButton label={t('Preview')} reason={t('Reduced motion is on. Previews show a still image.')}>
+      <Glyph name="pause" />{t('Reduced motion')}
+    </DisabledButton>
+    : <button aria-label={t('Preview')} title={outcome ? t('Preview') : undefined} onClick={() => play(n => n + 1)}>
+      <Glyph name="play" />{!outcome && t('Preview')}
+    </button>
   return <div className="animationPreview">
     <RevealSample {...props} outcome={outcome} take={take} />
     {outcome && variants ? <div className="previewTools">

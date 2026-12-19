@@ -167,10 +167,11 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
     <PointerIcon />{pointerNotice(!!r.spectators || r.viewing === 'invite', t)}
   </span>
   const consent = r.publicFullInfo ? 'Ready · Public full info' : r.fullInfo ? 'Allow full info & ready'
-    : r.spectators ? 'Allow viewers & ready' : 'Ready'
+    : r.spectators ? 'Allow viewers & ready' : opponent?.ready ? 'Ready & start match' : 'Ready'
   const status = !conn.online ? t('Reconnecting…')
     : ready ? !opponent ? t('Waiting for a player to join.') : t('Waiting for {side} to ready up.', { side: t(sideName(other)) })
-    : opponent?.ready ? opponent.online || opponent.mobile ? t('Your opponent is ready. Ready up to start.')
+    : opponent?.ready ? opponent.online || opponent.mobile
+      ? t(consent === 'Ready & start match' ? 'Your opponent is ready.' : 'Your opponent is ready. Ready up to start.')
       : t('Your opponent is offline. Ready will start the match.')
     : ''
 
@@ -235,10 +236,11 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
             {r.openDecklists && <DecklistNote open />}
             {pointers}
             <details className="mpReplay">
-              <summary>{t(autoShareReplay ? 'Replay sharing on' : 'Replay sharing off')}</summary>
+              <summary>{t(autoShareReplay ? 'Automatic replay sharing on' : 'Automatic replay sharing off')}</summary>
               {t(autoShareReplay
-                ? 'Your opponent can see your private cards in the replay after the game. Turn this off in Player profile.'
-                : 'Automatic replay sharing is off in your Player profile.')}
+                ? 'When a multiplayer game ends, your opponent can see and download your private cards and decisions. If you both share, you can also see deck order. Sharing closes rewind and can’t be undone.'
+                : 'You can share your view after the match.')}{' '}
+              {t('Change the default in {path}.', { path: t('Player profile') + ' → ' + t('Account') })}
             </details>
           </div>
           <button className={ready ? '' : 'primary'} disabled={disabled}

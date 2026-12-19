@@ -1,4 +1,4 @@
-import { msg } from '../../engine/messages.ts'
+import { cardAlias, msg } from '../../engine/messages.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { isAgenda, left, plan, spec, type Plan } from '../shared.ts'
@@ -20,7 +20,7 @@ export function distinctPlay(x: Context, a: Action, ordinary: Plan) {
     return ordinary
   const type = actionType(a)
   if (!type || taken.includes(type) || ordinary.score <= 0) return ordinary
-  const reason = msg('{0} Keep the first three actions different for Mirrormorph.', ordinary.reasonMessage ?? msg(ordinary.reason))
+  const reason = msg('{0} Keep the first three actions different for {1}.', ordinary.reasonMessage ?? msg(ordinary.reason), cardAlias('Mirrormorph'))
   return { ...ordinary, ...plan(ordinary.score + 2, reason) }
 }
 

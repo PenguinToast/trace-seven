@@ -111,7 +111,7 @@ dialog[open]:has(> div > .animationLibrary) {
 .animationStage .playFace > img { display: block; }
 .animationStage .rootPower { --h: 120px; border-radius: 6%; }
 .animationPreview button { max-width: 96%; min-height: 44px; }
-.animationPreview button:disabled {
+.animationPreview button[aria-disabled=true] {
   opacity: 1; color: var(--dim); font: .94rem/1.18 bar, sans-serif; background: none;
   border-color: transparent; padding-inline: 4px; gap: 5px; text-wrap: balance;
 }
@@ -285,12 +285,12 @@ dialog h2.appearanceHeading {
 .previewOutcome .glyph { width: 12px; flex: none; rotate: 90deg; color: var(--c); }
 .previewOutcome select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .previewOutcome:has(:focus-visible) { outline: 2px solid #ffdf84; z-index: 1; }
-.animationPreview .previewTools button:enabled {
+.animationPreview .previewTools button:enabled:not([aria-disabled=true]) {
   flex: 0 0 44px; padding: 0; color: var(--c); border-color: var(--c);
   background: color-mix(in srgb, var(--c) 15%, #081824);
 }
-.animationPreview .previewTools button:enabled .glyph { display: block; }
-.previewTools:has(button:disabled) { flex-direction: column; align-items: stretch; }
+.animationPreview .previewTools button:enabled:not([aria-disabled=true]) .glyph { display: block; }
+.previewTools:has(button[aria-disabled=true]) { flex-direction: column; align-items: stretch; }
 .animationPreview:has(.previewOutcome) .animationStage .playFace { max-width: 45%; }
 @container animations (max-width: 519px) {
   .previewOutcome { font-size: .95rem; }

@@ -1,5 +1,5 @@
 import { ask, cardRule } from '../../effects.ts'
-import { labeled, msg } from '../../messages.ts'
+import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -84,7 +84,7 @@ export const iceCards: Record<string, Definition> = {
 const branIce = ask({ card: 'bran_1_0', choose: 'install-inward-ice-for-free' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
-    msg('Install ice inward from Brân 1.0 for free?'),
+    msg('Install ice inward from {0} for free?', cardName(p)),
     [...g.corp.hand, ...g.corp.discard].filter((c) => c.card.type === 'ice'),
     true,
     p,
@@ -130,7 +130,7 @@ const leaveKarunaConfirm = ask({ card: 'karuna', choose: 'jack-out' },
 const enterFunhouseChoice = ask({ card: 'funhouse', choose: 'take-tag-or-end-run' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
-    msg('Enter Funhouse?'),
+    msg('Enter {0}?', cardName(p)),
     [
       { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
       { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
@@ -147,7 +147,7 @@ const ballistaTrash = trashRunner('ballista', ['program'])
 const resolveBallistaChoice = ask({ card: 'ballista', choose: 'trash-program-or-end-run' },
   ({ g, p }: CardContext) => g.choose(
     'corp',
-    msg('Resolve Ballista'),
+    msg('Resolve {0}', cardName(p)),
     [
       { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
       { value: 'trash', ...labeled(msg('Trash 1 program')) },

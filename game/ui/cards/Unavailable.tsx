@@ -6,8 +6,7 @@ import { termsCaption } from '../table/actionCaptions.ts'
 import { cardRows } from '../table/board.ts'
 import { optionLabel, optionText, type OptionText } from '../table/commandLabels.ts'
 import { CardOption } from '../table/CardOption.tsx'
-import { Readout } from '../table/Readout.tsx'
-import './unavailable.css'
+import { DisabledButton } from '../DisabledButton.tsx'
 
 // Live explanations belong to this seat and copy, never to the printing.
 export const Unavailable = createContext<View['unavailable']>(undefined)
@@ -35,11 +34,11 @@ export function UnavailableButton({ action, className = '', label, source, child
 }) {
   const { text, translate } = useLanguage()
   const option = optionText(termsCaption(action.terms, action.kind), translate)
-  return <Readout className={'unavailableAction ' + className} aria-disabled="true"
-    localizedLabel label={label ?? text((source ? source + ' · ' : '') + optionLabel(option))}
-    heading={false} help={<ActionReason reason={action.reason} />}>
+  return <DisabledButton className={className}
+    label={label ?? text((source ? source + ' · ' : '') + optionLabel(option))}
+    reason={<ActionReason reason={action.reason} />}>
     {children ? children(option) : <CardOption option={option} />}
-  </Readout>
+  </DisabledButton>
 }
 
 export function UnavailableDetails({ face }: { face: Face }) {

@@ -75,11 +75,11 @@ function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
 }
 
 function ScoutClues({ h, report: { plan, ice } }: { h: Heist; report: Pick<HeistView, 'plan' | 'ice'> }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   const known = plan && planFor({ ...h, dossier: { plan, ice } }, t)
   return <>
     {known && <Readout passive className="raidClue" label={t('Finale plan') + ' · ' + t(known.title)}
-      help={t('Scouted at HQ.') + ' ' + known.summary}><Glyph name="hq" />{t('Plan ·')} {t(known.title)}</Readout>}
+      help={t('Scouted at HQ.') + ' ' + names(known.summary)}><Glyph name="hq" />{t('Plan ·')} {t(known.title)}</Readout>}
     {ice && <Readout passive className="raidClue" label={t('Finale ice') + ' · ' + t(ice)}
       help={iceReport(ice, t)}><Glyph name="rd" />{t('Ice ·')} {t(ice)}</Readout>}
   </>
@@ -216,7 +216,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     {(grip || guard || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
       <span className="raidSignals" aria-live="polite">
         {grip && <span className="raidClue gripWarning" title={t(grip.tip)}>{grip.label}</span>}
-        {guard && <span className="raidClue">{guard}</span>}
+        {guard && <span className="raidClue">{names(guard)}</span>}
         {warning && <span className="raidClue">{clue(warning)}</span>}
         {site?.audit && <span className="raidClue">{clue(projectLocation(view.heist!, t))}</span>}
         {site && <ScoutClues h={h} report={view.heist!} />}
@@ -234,7 +234,7 @@ function projectLocation(raid: HeistView, t: Translate) {
 }
 
 export function RaidBriefing({ h, view, jeitinho }: Props) {
-  const { t } = useLanguage()
+  const { t, cardName } = useHeistText()
   const { site, name, goal } = currentMission(h)
   const system = site && systems[site.system]
   const { pushing, progress } = view.heist!
@@ -291,7 +291,7 @@ export function RaidBriefing({ h, view, jeitinho }: Props) {
     {h.job !== 'hq' && h.corp && <CorpBrief id={divisionFor(h)} faction={h.corp} />}
     {h.job === 'hq' && due !== undefined && !view.winner && <p>{t('Lockdown after Runner turn')} {due}. {timeLeft(view, due, t)}.</p>}
     {!site && jeitinho && <p>
-      <b>{t('Jeitinho ·')} {view.runner.scored.filter(c => c.id === 'jeitinho').length}{t('/3 scored.')}</b>{' '}
+      <b>{cardName('jeitinho')} · {view.runner.scored.filter(c => c.id === 'jeitinho').length}{t('/3 scored.')}</b>{' '}
       {t('Successful runs on all three centrals in one turn let you score an installed copy at turn end. Three copies win.')}
       {view.active === 'runner' && view.heist!.centralRuns && <>{' '}{t('Successful centrals this turn ·')} {view.servers
         .filter(s => view.heist!.centralRuns!.includes(s.id)).map(s => t(s.label)).join(', ') || t('none')}.</>}

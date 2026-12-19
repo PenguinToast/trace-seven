@@ -7,6 +7,7 @@ import { replayExpired, rival } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { identityName } from '../cards/names.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
 import type { SessionFrame } from '../Frame.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
@@ -31,7 +32,8 @@ function useLabels() {
 }
 
 const rows = {
-  agendas: 'Agenda cards', spent: 'Credits spent', nonPool: 'Paid outside the pool', draws: 'Cards drawn',
+  agendas: 'Agenda cards', broken: 'Subroutines broken', fired: 'Subroutines fired',
+  spent: 'Credits spent', nonPool: 'Paid outside the pool', draws: 'Cards drawn',
   installs: 'Cards installed', plays: 'Operations / events', basicCredit: 'Clicks for 1 credit', basicDraw: 'Clicks to draw',
 }
 
@@ -42,6 +44,10 @@ function Scorecards({ records, record, group, expanded, toggle, hidden }: {
   if (!record.totals || !record.games) return null
   const bySeat = sides.filter(side => group === 'both' || side === group)
     .map(side => ({ side, r: group === 'both' ? records[side] : record }))
+  const single = group !== 'both'
+  const compact = single && expanded && !!record.totals.games
+  const sub = group === 'corp' ? 'fired' : 'broken'
+  const agenda = (side: Side) => side === 'runner' ? 'Agendas stolen' : 'Agendas scored'
   function coverage(r: PlayerRecord, metric?: PlayerMetric) {
     const n = metric ? r.totals?.coverage[metric] : r.totals?.games
     if (metric && (n === undefined || n === r.totals?.games)) return
@@ -52,37 +58,43 @@ function Scorecards({ records, record, group, expanded, toggle, hidden }: {
       <strong>{num(r.totals?.values[key])}</strong> {t(label)}{coverage(r,key)}
     </span>
   }
+  const scope = <span className="pcRow pcMeta">{coverage(record)}{hidden && <Audience audience="private" />}</span>
   return <section>
-    {!!record.totals.games && <button className="pcStats bare" aria-expanded={expanded} onClick={toggle}>
-      {bySeat.map(({side, r}) => stat(side === 'runner' ? 'Agendas stolen' : 'Agendas scored',r,'agendas',side))}
-      {group !== 'both' && stat(group === 'corp' ? 'Subroutines fired' : 'Subroutines broken', record, group === 'corp' ? 'fired' : 'broken')}
-      {stat('Credits spent', record, 'spent')}
+    {!!record.totals.games && <button className="pcStats bare" data-compact={compact || undefined} aria-expanded={expanded} onClick={toggle}>
+      {compact ? scope : <>
+        {bySeat.map(({side, r}) => stat(agenda(side),r,'agendas',side))}
+        {single && stat(rows[sub], record, sub)}
+        {stat(rows.spent, record, 'spent')}
+      </>}
       <span>{t(expanded ? 'Hide totals' : 'All totals')} <Glyph name="chevron" /></span>
     </button>}
-    <div className="pcRow pcMeta">{coverage(record)}{hidden && <Audience audience="private" />}</div>
+    {!compact && scope}
     {expanded && !!record.totals.games && <div className="pcDetail">
       <div className="pcRuns">{bySeat.map(({side,r}) => {
         const { runs, successfulRuns } = r.totals?.values ?? {}
         const sub = side === 'runner' ? 'broken' : 'fired'
+        if (single && (runs === undefined || successfulRuns === undefined)) return null
         return <section key={side} className={side}>
-          <h3>{t(sideName(side))}</h3>{coverage(r)}
+          {!single && <><h3>{t(sideName(side))}</h3>{coverage(r)}</>}
           {runs !== undefined && successfulRuns !== undefined && <>
             <span>{t(side === 'runner' ? 'Successful runs' : 'Successful runs faced')} · {num(successfulRuns)} / {num(runs)}
               {runs > 0 && ' (' + percent(successfulRuns, runs) + ')'}</span>
             {coverage(r,'runs')}
             <span aria-hidden="true" className="pcMeter"><i style={{ transform: `scaleX(${runs ? successfulRuns/runs : 0})` }} /></span>
           </>}
-          {r.totals?.values[sub] !== undefined && <span>{t(side === 'runner' ? 'Subroutines broken' : 'Subroutines fired')} · {num(r.totals.values[sub])}{coverage(r,sub)}</span>}
+          {!single && r.totals?.values[sub] !== undefined && <span>{t(rows[sub])} · {num(r.totals.values[sub])}{coverage(r,sub)}</span>}
         </section>
       })}</div>
       <table>
         <thead><tr><th scope="col">{t('Totals')}</th>
           {bySeat.map(({side}) => <th scope="col" className={side} key={side}>{t(sideName(side))}</th>)}</tr></thead>
-        <tbody>{(Object.keys(rows) as (keyof typeof rows)[]).filter(k => bySeat.some(({r}) => r.totals?.values[k] !== undefined)).map(k =>
-          <tr key={k}><th scope="row">{t(rows[k])}</th>
+        <tbody>{(Object.keys(rows) as (keyof typeof rows)[]).filter(k =>
+          ((k !== 'broken' && k !== 'fired') || (single && k === sub)) &&
+          bySeat.some(({r}) => r.totals?.values[k] !== undefined)).map(k =>
+          <tr key={k}><th scope="row">{t(single && k === 'agendas' ? agenda(group) : rows[k])}</th>
             {bySeat.map(({side,r}) => <td key={side}>{num(r.totals?.values[k])}{coverage(r,k)}</td>)}</tr>)}</tbody>
       </table>
-      <p>{t('Games without saved totals still count toward your record.')}</p>
+      {record.totals.games < record.games && <p>{t('Games without saved totals still count toward your record.')}</p>}
     </div>}
   </section>
 }
@@ -96,6 +108,7 @@ function RecentRow({ game, frame }: { game: RecentGame; frame: SessionFrame }) {
   const [modal, show] = useState(false)
   const enemy = rival(g.side)
   const expired = replayExpired(g)
+  const blocked = !expired && !frame.conn.online
   const total = g.totals?.[g.side]
   const date = new Date(g.at)
   const day = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
@@ -121,10 +134,14 @@ function RecentRow({ game, frame }: { game: RecentGame; frame: SessionFrame }) {
       <div className="pcRow">
         <div className="pcStack">{t('Record against {name}', { name: opponent })}<strong>{wl(vs)}</strong></div>
         <div className="pcActions">
-          <button disabled={!expired && !frame.conn.online}
-            onClick={() => expired ? show(true) : frame.nav.profileMatch(g.id,false)}>{t('Result')}</button>
-          {expired ? <span>{t('Replay expired')}</span> : <button disabled={!frame.conn.online} onClick={() => frame.nav.profileMatch(g.id,true)}>
-            <Glyph name="replay" />{t('Replay')}</button>}
+          {blocked ? ['Result', 'Replay'].map(label =>
+            <DisabledButton key={label} label={t(label)} reason={t('Connecting to your saved games…')}>
+              {label === 'Replay' && <Glyph name="replay" />}{t(label)}
+            </DisabledButton>) : <>
+            <button onClick={() => expired ? show(true) : frame.nav.profileMatch(g.id,false)}>{t('Result')}</button>
+            {expired ? <span>{t('Replay expired')}</span> : <button onClick={() => frame.nav.profileMatch(g.id,true)}>
+              <Glyph name="replay" />{t('Replay')}</button>}
+          </>}
         </div>
       </div>
       {total && <div className="pcList">
@@ -146,6 +163,7 @@ export function PlayerRecords({ records, frame, privacy }: { records: ModeRecord
   const choices = records.identities?.filter(id => id.side === group) ?? []
   const selected = choices.find(x => x.id === identity)
   const r = selected ?? records[group]
+  const result = selected && <span className="pcIdentityRecord">{wl(r)} · {percent(r.wins,r.games)}</span>
   const shared = privacy && privacy.audience !== 'private'
   const empty = <p className="pcNoData"><Glyph name="deck" />{t('No completed games yet.')}</p>
   if (!records.both.games) return empty
@@ -165,14 +183,16 @@ export function PlayerRecords({ records, frame, privacy }: { records: ModeRecord
     </div>
     {group !== 'both' && choices.length > 0 && <div key={group} className={'pcIdentities ' + group}>
       <div className="pcRow pcMeta">{t('Identities played')}{shared && !privacy.identities && <Audience audience="private" />}</div>
-      {choices.length > 4 ? <Select aria-label={t('Identity')} value={identity} onChange={e => select(e.target.value)}>
-        <option value="">{t('All identities')}</option>
-        {choices.map(x => <option value={x.id} key={x.id}>{name(x.id)} · {num(x.games)}</option>)}
-      </Select> : <div className="pcChoices">{choices.map(x =>
+      {choices.length > 4 ? <>
+        <Select aria-label={t('Identity')} value={identity} onChange={e => select(e.target.value)}>
+          <option value="">{t('All identities')}</option>
+          {choices.map(x => <option value={x.id} key={x.id}>{name(x.id)} · {num(x.games)}</option>)}
+        </Select>
+        {result}
+      </> : <div className="pcChoices">{choices.map(x =>
         <button key={x.id} aria-pressed={x.id === identity} onClick={() => select(x.id === identity ? '' : x.id)}>
-          {name(x.id)} <span>{num(x.games)}</span>
+          {name(x.id)} <span>{num(x.games)}</span>{selected === x && result}
         </button>)}</div>}
-      {selected && <div key={selected.id} className="pcRow"><h3>{name(selected.id)}</h3><span>{wl(r)} · {percent(r.wins,r.games)}</span></div>}
     </div>}
     <Scorecards records={records} group={group} record={r} expanded={expanded}
       toggle={() => toggle(!expanded)} hidden={!!shared && !privacy.totals} />

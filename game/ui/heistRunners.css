@@ -65,7 +65,7 @@ dialog[open] > div:has(> .runnerRoster) { height: 100%; }
 .runnerFiles button[aria-pressed=true]::before {
   background: linear-gradient(transparent 33%, #03111b80 62%, color-mix(in srgb, var(--team) 20%, #041421) 98%);
 }
-.runnerFiles strong { font: 1.45rem/1 cond; }
+.runnerFiles strong { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; font: 1.45rem/1 cond; }
 .runnerLevel { color: #d9e5ec; font: .96rem cond; }
 .runnerFiles svg {
   position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 4px;
@@ -141,6 +141,7 @@ dialog[open] > div:has(> .runnerRoster) { height: 100%; }
   .runnerTeams button span { font-size: .7rem; }
   .runnerFiles { height: 28cqw; }
   .runnerFiles button .runnerPortrait { background-size: 182% auto; margin-top: -33%; }
+  .runnerFiles strong:lang(ru) { font-size: clamp(12px, 4.3cqw, 1rem); }
   .runnerDossier .heistCaption small { font: .9rem/1.1 cond; letter-spacing: 0; text-transform: none; }
   .recruitGoals > div { display: grid; }
 }

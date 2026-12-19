@@ -1,6 +1,8 @@
 import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useCardArt } from '../cards/artwork.ts'
+import { IdentityArt } from '../cards/IdentityRules.tsx'
+import { secondaryIdentity } from '../cards/names.ts'
+import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, formats, validate } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
@@ -9,7 +11,7 @@ import { FormatLabel } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
 import { Pagination } from '../Pagination.tsx'
 import { sideName } from '../playerName.ts'
-import { identityName, Modal } from '../shared.tsx'
+import { Details, Modal } from '../shared.tsx'
 import { useDeckPages } from '../useDeckPages.ts'
 import { DeckActions, type ManageDeck } from './DeckActions.tsx'
 import { deckContains, normalize, type LocalizeCard } from './search.ts'
@@ -24,10 +26,10 @@ function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
     const group = deckGroup(id)
     const identity = cards[deck.identity]
     const needsEdits = group === 'saved' && validate(deck).length > 0
-    const subtitle = identity
-      ? [factions[identity.faction] && t(factions[identity.faction]), identityName(localize(identity).title, identity.title)].filter(Boolean).join(' · ')
-      : t('Choose an identity')
     const name = (group === 'saved' ? deck.name : t(deck.name)).trim() || t('Untitled deck')
+    const subtitle = identity
+      ? [factions[identity.faction] && t(factions[identity.faction]), secondaryIdentity(name, localize(identity).title, identity.title)].filter(Boolean).join(' · ')
+      : t('Choose an identity')
     const words = normalize([name, deck.name, subtitle, t(formats[deck.format]), deck.side, t(sideName(deck.side)), headings[group], t(headings[group]), identity?.title, identity?.faction,
       identity?.faction === 'haas_bioroid' ? 'hb' : '', formats[deck.format]].join(' '))
     return { id, deck, name, group, identity, needsEdits, subtitle, words }
@@ -46,7 +48,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
 }) {
   const language = useLanguage()
   const { t, card, quantity } = language
-  const cardArt = useCardArt()
+  const [detail, inspect] = useState('')
   const [query, setQuery] = useState('')
   const [side, setSide] = useState<Side | ''>('')
   const input = useRef<HTMLInputElement>(null)
@@ -76,23 +78,23 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
               if (e.key !== 'Enter') return
               e.preventDefault()
               if (hits.length === 1) load(hits[0].id)
-              else results.current?.querySelector('button')?.focus()
+              else results.current?.querySelector<HTMLButtonElement>('.ws-load, .ws-empty button')?.focus()
             }} />
           {query && <button className="bare" aria-label={t('Clear deck search')} onClick={() => {
             setQuery('')
             input.current?.focus()
           }}><Glyph name="close" /></button>}
         </div>
-        <div className="segments" role="group" aria-label={t('Deck side')}>
+        <ChoiceGroup value={side} className="segments" role="group" aria-label={t('Deck side')}>
           {(['', 'corp', 'runner'] as const).map(s =>
             <button key={s} className={s} aria-pressed={s === side} onClick={() => setSide(s)}>
               {t(s ? sideName(s) : 'Both')}
             </button>)}
-        </div>
+        </ChoiceGroup>
       </div>
       <div className="ws-library-results" ref={results}>
         {!hits.length && <div className="ws-empty">
-          <p>{t('No matching decks.')}</p>
+          <h3>{t('No matching decks')}</h3>
           <button onClick={() => { setSide(''); setQuery('') }}>{t('Show all decks')}</button>
         </div>}
         {deckGroupOrder.map(group => {
@@ -101,9 +103,9 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
             <h3>{t(headings[group])}</h3>
             {entries.map(({ id, deck, name, identity, subtitle, needsEdits }) =>
               <div key={id} className={'ws-library-row ' + deck.side}>
+                {identity && <IdentityArt card={identity} inspect={() => inspect(identity.id)} />}
                 <button className="ws-load" onClick={() => load(id)} aria-current={selected === id || undefined}
                   aria-label={[name, t(sideName(deck.side)), subtitle, t(formats[deck.format]), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
-                  {identity && <img src={cardArt(identity.art)} data-preview={cardArt(identity.art)} alt="" loading="lazy" />}
                   <span>
                     <strong>{name} {selected === id && <Glyph name="check" />}</strong>
                     {subtitle}
@@ -125,6 +127,9 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
         {feedback.id && all[feedback.id] && feedback.id !== selected &&
           <button className="bare" onClick={() => load(feedback.id!)}>{t('Open')} <Glyph name="arrow" /></button>}
       </div>}
+      {detail && <Modal close={() => inspect('')} label={card(cards[detail]).title} wide>
+        <Details card={cards[detail]} />
+      </Modal>}
     </div>
   </Modal>
 }

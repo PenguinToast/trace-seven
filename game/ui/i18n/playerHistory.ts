@@ -1,0 +1,82 @@
+import { messages } from './messages.ts'
+
+// ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
+export const playerHistory = messages({
+  'Open replay file': [
+    'Obre un fitxer de repetició', 'Aufzeichnung öffnen', 'Abrir archivo de repetición',
+    'Ouvrir un fichier de replay', 'Apri un file di replay', 'リプレイファイルを開く',
+    '리플레이 파일 열기', 'Otwórz plik powtórki', 'Abrir arquivo de replay',
+    'Открыть файл повтора', '打开回放文件', '開啟重播檔案',
+  ],
+  'Unfinished games and replays expire. Completed results stay in your history.': [
+    'Les partides sense acabar i les repeticions caduquen. Els resultats es conserven a l’historial.',
+    'Unbeendete Partien und Aufzeichnungen verfallen. Ergebnisse bleiben im Verlauf.',
+    'Las partidas sin terminar y las repeticiones caducan. Los resultados quedan en tu historial.',
+    'Les parties inachevées et les replays expirent. Les résultats restent dans votre historique.',
+    'Le partite in corso e i replay scadono. I risultati restano nella cronologia.',
+    '未完了の対戦とリプレイには保存期限があります。対戦結果は履歴に残ります。',
+    '진행 중인 게임과 리플레이는 만료됩니다. 완료된 게임의 결과는 기록에 남습니다.',
+    'Niedokończone gry i powtórki wygasają. Wyniki pozostają w historii.',
+    'Partidas inacabadas e replays expiram. Os resultados permanecem no histórico.',
+    'Срок хранения незавершённых игр и повторов ограничен. Результаты остаются в истории.',
+    '未完成的对局和回放会过期。已完成对局的结果将保留在历史记录中。',
+    '未完成的對局和重播會過期。已完成對局的結果將保留在歷史紀錄中。',
+  ],
+  'Game and replay expiry': [
+    'Caducitat de partides i repeticions', 'Ablauf von Partien und Aufzeichnungen', 'Caducidad de partidas y repeticiones',
+    'Expiration des parties et des replays', 'Scadenza di partite e replay', '対戦とリプレイの保存期限',
+    '게임 및 리플레이 만료', 'Wygasanie gier i powtórek', 'Validade das partidas e replays',
+    'Срок хранения игр и повторов', '对局和回放有效期', '對局與重播有效期限',
+  ],
+  'Ready & start match': [
+    'Confirma i comença la partida', 'Bereit und Partie starten', 'Confirmar e iniciar partida',
+    'Confirmer et lancer la partie', 'Conferma e inizia la partita', '準備完了・対戦開始',
+    '준비 완료 및 게임 시작', 'Potwierdź i rozpocznij grę', 'Confirmar e iniciar partida',
+    'Подтвердить и начать игру', '准备并开始对局', '準備並開始對局',
+  ],
+  'Your opponent is ready.': [
+    'El rival ja està a punt.', 'Dein Gegenüber ist bereit.', 'Tu rival ya está listo.',
+    'Votre adversaire est prêt.', 'Il tuo avversario è pronto.', '対戦相手は準備完了です。',
+    '상대가 준비를 마쳤습니다.', 'Przeciwnik jest gotowy.', 'Seu oponente está pronto.',
+    'Соперник готов.', '对手已准备就绪。', '對手已準備就緒。',
+  ],
+  'Automatic replay sharing on': [
+    'Compartició automàtica de repeticions activada', 'Aufzeichnungen werden automatisch geteilt', 'Las repeticiones se comparten automáticamente',
+    'Partage automatique des replays activé', 'Condivisione automatica dei replay attiva', 'リプレイの自動共有オン',
+    '리플레이 자동 공유 켜짐', 'Automatyczne udostępnianie powtórek włączone', 'Compartilhamento automático de replays ativado',
+    'Автоматический доступ соперника к повторам включён', '已开启自动分享回放', '已開啟自動分享重播',
+  ],
+  'Automatic replay sharing off': [
+    'Compartició automàtica de repeticions desactivada', 'Aufzeichnungen werden nicht automatisch geteilt', 'Las repeticiones no se comparten automáticamente',
+    'Partage automatique des replays désactivé', 'Condivisione automatica dei replay disattivata', 'リプレイの自動共有オフ',
+    '리플레이 자동 공유 꺼짐', 'Automatyczne udostępnianie powtórek wyłączone', 'Compartilhamento automático de replays desativado',
+    'Автоматический доступ соперника к повторам отключён', '已关闭自动分享回放', '已關閉自動分享重播',
+  ],
+  'You can share your view after the match.': [
+    'Pots compartir la teva perspectiva després de la partida.', 'Du kannst deine Sicht nach der Partie freigeben.',
+    'Puedes compartir tu perspectiva después de la partida.', 'Vous pouvez partager votre point de vue après la partie.',
+    'Puoi condividere la tua prospettiva dopo la partita.', '対戦終了後に自分の視点を共有できます。',
+    '게임이 끝난 후 내 시점을 공유할 수 있습니다.', 'Po grze możesz udostępnić widok ze swojej perspektywy.',
+    'Você pode compartilhar sua perspectiva após a partida.', 'После игры можно открыть сопернику повтор со своей стороны.',
+    '对局结束后，你可以分享自己的视角。', '對局結束後，你可以分享自己的視角。',
+  ],
+  'Change the default in {path}.': [
+    'Canvia l’opció per defecte a {path}.', 'Ändere die Voreinstellung unter {path}.', 'Cambia el valor predeterminado en {path}.',
+    'Modifiez le réglage par défaut dans {path}.', 'Modifica l’impostazione predefinita in {path}.', '既定の設定は「{path}」で変更できます。',
+    '{path}에서 기본 설정을 바꿀 수 있습니다.', 'Zmień domyślne ustawienie w {path}.', 'Altere a configuração padrão em {path}.',
+    'Измените настройку по умолчанию в разделе «{path}».', '可在“{path}”中更改默认设置。', '可在「{path}」更改預設值。',
+  ],
+  'Automatically share my replay view with my opponent': [
+    'Comparteix automàticament la meva perspectiva de la repetició amb el rival',
+    'Meine Sicht der Aufzeichnung automatisch für mein Gegenüber freigeben',
+    'Compartir automáticamente mi perspectiva de la repetición con mi rival',
+    'Partager automatiquement mon point de vue du replay avec mon adversaire',
+    'Condividi automaticamente la mia prospettiva del replay con l’avversario',
+    '自分の視点のリプレイを対戦相手と自動で共有する',
+    '내 시점의 리플레이를 상대와 자동으로 공유',
+    'Automatycznie udostępniaj przeciwnikowi powtórkę z mojej perspektywy',
+    'Compartilhar automaticamente minha perspectiva do replay com meu oponente',
+    'Автоматически открывать сопернику повтор с моей стороны',
+    '自动与对手分享我的回放视角', '自動與對手分享我的重播視角',
+  ],
+})

@@ -58,7 +58,7 @@ const alternateRAndD = (bonus: number): Effect =>
   }
 
 const drainCorp = publicQuestion({ card: 'amelia_earhart', choose: 'trash-to-drain-corp' }, {
-  offer: ({ g, p }) => g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p),
+  offer: ({ g, p }) => g.yes(R, msg('Trash {0} to drain 10 credits?', cardName(p)), p),
   resolve: function* ({ g, p }, answer): Flow {
     if (answer) {
       return yield* ameliaEarhartRule.resolve({ g }, g.trash(p))

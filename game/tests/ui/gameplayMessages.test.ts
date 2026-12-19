@@ -6,7 +6,9 @@ import { cards } from '../../catalog.ts'
 import {
   choiceLabel, gainedTypes, iceKinds, primaryIceSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
 } from '../../engine/gameplayMessages.ts'
-import { cardAlias, english, labeled, msg } from '../../engine/messages.ts'
+import { cardAlias, english, labeled, msg, named } from '../../engine/messages.ts'
+import cardCaptions from '../../data/legacyCardCaptions.json' with { type: 'json' }
+import { replayCaption } from '../../engine/promoteReplay.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
 import { legacyMessage } from '../../engine/legacyMessages.ts'
@@ -20,6 +22,27 @@ import { parseLog } from '../../ui/table/logText.ts'
 
 const corp = Object.values(cards).filter(c => c.side === 'corp')
 const prices = new Set(corp.flatMap(c => c.cost === null ? [] : [c.cost]))
+
+test('Old decisions recover the disclosed card without changing the caption or interpreting a literal argument', () => {
+  const conduit = 'Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'
+  const literal = 'Conduit $& {1}'
+  const languages = translated.map(locale => pack(locale))
+  for (const [key, name] of Object.entries({ ...cardCaptions, [conduit]: 'Conduit' })) {
+    const old = key.includes('{credits}') ? named(key, { credits: literal }) : key.includes('{0}') ? msg(key, literal) : msg(key)
+    const caption = english(old)
+    const current = replayCaption(caption, old)
+    assert.equal(english(current), caption)
+    assert.equal(replayCaption(caption, current), current)
+    for (const lang of languages) {
+      const label = lang.translate(current)
+      assert.deepEqual(lang.parts(old), lang.parts(current))
+      assert.ok(current.key === '@card' || lang.hasKey(current.key), current.key)
+      const title = lang.name(name)
+      assert.ok(title && label.includes(title), lang.locale + ' · ' + label)
+      if (old.args) assert.ok(label.includes(literal))
+    }
+  }
+})
 
 for (const locale of translated) {
   test(locale + ' renders recovered historical replay wording from translated keys', () => {

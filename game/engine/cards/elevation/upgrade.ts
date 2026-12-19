@@ -1,6 +1,6 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, msg } from '../../messages.ts'
+import { cardAlias, cardName, msg } from '../../messages.ts'
 import { precedesIce } from '../../timing.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { C, attacks, ice, moveGrid, own } from '../shared/resources.ts'
@@ -25,7 +25,7 @@ export const upgradeCards: Record<string, Definition> = {
         canAsk: (_g, _p, old) => !!old,
         data: (g, p, old) => ({ g, p, old: old! }),
         offer: ({ g, p }, mode) => {
-          const prompt = msg('Trash Mitra Aman for 3 credits and a possible swap?')
+          const prompt = msg('Trash {0} for 3 credits and a possible swap?', cardName(p))
           return g.yes(C, mode ? { prompt, yes: msg('Trash'), no: msg('Keep upgrade') } : prompt, p)
         },
         resolve: function* ({ g, p, old }, accepted): Flow {
@@ -49,7 +49,7 @@ export const upgradeCards: Record<string, Definition> = {
 const merciaInstallTarget = ask({ card: 'mercia_b4ll4rd', choose: 'ice-to-install' },
   ({ g, p }: CardContext) => g.pick(
     C,
-    msg('Install ice with a {0}-credit discount and move Mercia?', 1),
+    msg('Install ice with a {0}-credit discount and move {1}?', 1, cardAlias('Mercia')),
     g.corp.hand.filter(ice),
     true,
     p,

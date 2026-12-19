@@ -7,7 +7,7 @@ import { derez } from '../shared/extras.ts'
 import { expend } from '../shared/expend.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, msg } from '../../messages.ts'
+import { cardAlias, cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { changeRunStrength } from '../shared/ice.ts'
 import { orderAs } from '../../api.ts'
@@ -57,7 +57,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
   adrian_seis: {
     ai: { psi: 'accessOnlySource' },
-    psi: { match: msg('Skip Adrian Seis'), differ: msg('Access only Adrian Seis'), resolve: adrianSeisOnSuccessAfterPsi },
+    psi: { match: msg('Skip {0}', cardAlias('Adrian Seis')), differ: msg('Access only {0}', cardAlias('Adrian Seis')), resolve: adrianSeisOnSuccessAfterPsi },
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
     when: { turnEnd: own, success: attacks },
     on: {

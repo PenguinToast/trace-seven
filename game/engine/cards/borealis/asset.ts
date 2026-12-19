@@ -27,7 +27,7 @@ const reaperDamage = publicQuestion({ card: 'reaper_function', choose: 'trash-to
 })
 
 const gaslightSearch = publicQuestion({ card: 'gaslight', choose: 'trash-to-search-for-operation' }, {
-  offer: ({ g, p }) => g.yes(C, msg('Trash Gaslight to search for an operation?'), p),
+  offer: ({ g, p }) => g.yes(C, msg('Trash {0} to search for an operation?', cardName(p)), p),
   resolve: function* ({ g, p }, answer): Flow {
     if (!answer) return
     return yield* gaslightRule.resolve({ g, p }, g.trash(p))

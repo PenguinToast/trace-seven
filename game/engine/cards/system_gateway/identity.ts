@@ -1,6 +1,6 @@
 import { drawCards, effectChoices } from '../shared/abilityRules.ts'
 import { ask } from '../../effects.ts'
-import { creditMessage, msg } from '../../messages.ts'
+import { cardAlias, creditMessage, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, registry } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -93,7 +93,7 @@ const swapFirstTarget = ask({ card: 'tao_salonga_telepresence_magician', choose:
   })
 
 const zahyaCredits = ask({ card: 'zahya_sadeghi_versatile_smuggler', choose: 'gain-access-credits' },
-  ({ g, p, amount }: CardContext & { amount: number }) => g.yes('runner', msg('Use Zahya to gain {0}? Once per turn.', creditMessage(amount)), p),
+  ({ g, p, amount }: CardContext & { amount: number }) => g.yes('runner', msg('Use {1} to gain {0}? Once per turn.', creditMessage(amount), cardAlias('Zahya')), p),
   function* ({ g, p, amount }, answer): Flow {
     if (answer) {
       p.marks.used = g.serial
@@ -116,7 +116,7 @@ const precisionDesignRecovery = ask({ card: 'haas_bioroid_precision_design', cho
 
 const realityEffects = effectChoices({ gain: incomeFrom(2), draw: drawCards('corp', 2) })
 const realityPlusReward = ask({ card: 'nbn_reality_plus', choose: 'credits-or-cards' },
-  ({ g, p }: CardContext) => g.choose('corp', msg('Reality Plus'), realityEffects.options, p, 'mode'),
+  ({ g, p }: CardContext) => g.choose('corp', cardAlias('Reality Plus'), realityEffects.options, p, 'mode'),
   realityEffects.resolve)
 
 const swapPartnerTarget = ask({ card: 'tao_salonga_telepresence_magician', choose: 'second-ice-to-swap' },

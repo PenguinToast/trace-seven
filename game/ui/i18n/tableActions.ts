@@ -1,6 +1,8 @@
 import { messages } from './messages.ts'
 
 export const tableActions = messages({
+  'Choose highlighted ice as the host': ['Tria un gel ressaltat com a amfitrió','Wähle eine hervorgehobene ICE als Host','Elige un hielo resaltado como anfitrión','Choisissez une glace en surbrillance comme hôte','Scegli un ICE evidenziato su cui ospitare la carta','強調表示されたアイスを搭載先に選択','강조 표시된 아이스를 호스트로 선택','Wybierz podświetlony lód jako hosta','Escolha um gelo destacado como hospedeiro','Выберите подсвеченный лёд в качестве носителя','选择高亮的防火墙作为宿主','選擇高亮的防火牆作為宿主'],
+  'Clear the selected subroutines to use this ability.': ['Desmarca les subrutines per fer servir aquesta capacitat.','Hebe die Auswahl der Subroutinen auf, um diese Fähigkeit zu nutzen.','Desmarca las subrutinas para usar esta capacidad.','Désélectionnez les routines pour utiliser cette capacité.','Deseleziona le subroutine per usare questa capacità.','この能力を使うにはサブルーチンの選択を解除してください。','이 능력을 사용하려면 서브루틴 선택을 해제하세요.','Odznacz polecenia, aby użyć tej zdolności.','Desmarque as sub-rotinas para usar esta habilidade.','Снимите выбор подпрограмм, чтобы использовать эту способность.','取消选择子进程以使用此能力。','取消選取子進程以使用此能力。'],
   'Leave {damage}': [
     'No evitar {damage}', '{damage} zulassen', 'No evitar {damage}', 'Ne pas prévenir {damage}',
     'Non prevenire {damage}', '{damage}を防がない', '{damage} 방지 안 함', 'Nie zapobiegaj · {damage}',

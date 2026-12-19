@@ -1,6 +1,6 @@
 import type { Definition, Flow, Game, Piece } from '../../api.ts'
 import { cardRule } from '../../effects.ts'
-import { labeled, msg } from '../../messages.ts'
+import { cardName, labeled, msg } from '../../messages.ts'
 import { breaker, is as iceIs, tokenPump } from '../shared/ice.ts'
 import { extra, is, place } from '../shared/rig.ts'
 
@@ -14,7 +14,7 @@ export const programCards: Record<string, Definition> = {
         : [
             {
               kind: 'choice',
-              ...labeled(msg('Trash Gourmand to trash this card and draw 1')),
+              ...labeled(msg('Trash {0} to trash this card and draw 1', cardName(p))),
               pickVerb: 'Trash both · draw 1',
               exec: function* () {
                 return yield* gourmandRule.resolve({ cost: 'self', g, t }, g.trash(p))

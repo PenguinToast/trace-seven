@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { errorMessage } from '../../engine/messageError.ts'
 import { openExpired, replayExpired } from '../../protocol.ts'
@@ -71,11 +71,11 @@ function useResult<T>(online: boolean, load: () => Promise<T>) {
 }
 
 function NewPuzzle({ frame, close }: { frame: SessionFrame; close: () => void }) {
-  const { t, diagnostic, translate } = useLanguage()
+  const { t, diagnostic, translate, names } = useLanguage()
   const art = useCardArt()
   const [error, fail] = useState<ReturnType<typeof errorMessage>>('')
   const [busy, wait] = useState(false)
-  const [examples] = useState(() => [sample('runner', t), sample('corp', t)])
+  const examples = useMemo(() => [sample('runner', t, names), sample('corp', t, names)], [t, names])
   const file = useRef<HTMLInputElement>(null)
   const alert = useRef<HTMLParagraphElement>(null)
   useEffect(() => alert.current?.scrollIntoView({ block: 'nearest' }), [error])

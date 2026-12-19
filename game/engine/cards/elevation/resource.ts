@@ -1,6 +1,6 @@
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { msg } from '../../messages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -101,7 +101,7 @@ const sideHustleRule = cardRule('side_hustle', function* ({ g }: { g: Game }): F
 }, child => child.trash)
 
 const fransofiaTrashResourceConfirm = ask({ card: 'fransofia_ward', choose: 'trash-to-bypass' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p, 'optional'),
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash {0} to bypass this ice?', cardName(p)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) return yield* fransofiaWardRule.resolve({ g, p }, g.trash(p))
   })

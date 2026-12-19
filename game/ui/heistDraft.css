@@ -41,8 +41,9 @@ dialog.wide[open]:has(> div > .lootDraft) {
 .draftPair small { letter-spacing: .045em; font-size: .74rem; }
 .draftSupport { padding: 10px 12px; display: grid; gap: 7px; }
 .draftSupport > span, .lootDraft p { font: 1.04rem/1.18 cond; color: #c0d3df; }
-.draftSupport .heistLinks { margin: 0; gap: 4px; }
-.draftSupport .heistLink { text-align: left; font: 1rem/1.06 cond; }
+.draftSupport .heistLinks { margin: 0; gap: 0 12px; }
+.draftSupport .heistLinks > span { flex-basis: 100%; padding: 0; }
+.draftSupport .gainNames button.heistLink { min-height: 34px; font: 1rem/1.06 cond; }
 .lootDraft p { margin: 12px 0 0; text-wrap: pretty; }
 .draftPair > section { animation: heistRead .22s ease-out backwards; }
 .draftPair > [data-trial] { animation-delay: 55ms; }
@@ -79,5 +80,4 @@ dialog.wide[open]:has(> div > .lootDraft) {
   dialog.wide[open]:has(> div > .lootDraft) { padding: 10px; }
   .draftPair .heistArt { height: 38px; }
   .lootDraft header { margin-bottom: 7px; }
-  .draftSupport .heistLink { min-height: 32px; padding: 3px 7px; }
 }

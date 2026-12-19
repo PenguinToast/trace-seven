@@ -167,8 +167,8 @@ function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean
       return { title: 'Steal an agenda', checks: [flag('First points', a > 0)] }
     case 'receipt':
       return {
-        title: <ObjectiveRoute stops={receiptRoute} progress={a} glossary />,
-        checks: campaign ? [flag('HQ · number', a > 0), flag('Archives · audio', a > 1)] : [],
+        title: <ObjectiveRoute stops={receiptRoute} progress={a} glossary captions={campaign ? ['Number', 'Audio'] : undefined} />,
+        checks: [],
       }
     case 'terms':
       return {

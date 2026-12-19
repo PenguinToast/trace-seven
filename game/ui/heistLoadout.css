@@ -140,6 +140,8 @@ dialog.wide[open]:has(> div > .boardEditor) {
   background: #183139;
 }
 .boardLoan > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.boardLoan > div > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.boardLoan > div > button { max-width: 52%; white-space: normal; overflow-wrap: anywhere; }
 .boardLoan button { flex: none; min-height: 36px; padding: 5px 9px; color: var(--mint); }
 .boardLoan button.loanTerm {
   display: inline; padding: 0; min-height: 24px; font: inherit; text-transform: none; letter-spacing: normal;

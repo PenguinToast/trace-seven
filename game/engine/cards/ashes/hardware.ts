@@ -5,7 +5,7 @@ import { needUnused, needOwnTurn, needCards } from '../../activated.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
+import { cardAlias, cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
 import { trashMode } from '../shared/resources.ts'
 import { removeTag, trashSelf } from '../shared/abilityRules.ts'
 import { combinedCost, describe } from '../../actionTerms.ts'
@@ -178,7 +178,7 @@ export const hardwareCards: Record<string, Definition> = {
       return yield* boomerangMarkIceTarget({ g, p })
     }),
     abilities: toolBreak(
-      describe('Trash Boomerang to break up to 2 subroutines', {
+      describe(msg('Trash {0} to break up to 2 subroutines', cardAlias('Boomerang')), {
         effect: msg('Break up to {0} subroutines', boomerang.amount), cost: trashSelf.cost,
         detail: msg('If this run succeeds, you may shuffle a copy from your heap into your stack when it ends.'),
       }), boomerang.amount, 'Trash',
@@ -364,7 +364,7 @@ const gachaponRule = cardRule('gachapon', function* (state: GachaponProgress): F
   false)
 
 const boomerangMarkIceTarget = ask({ card: 'boomerang', choose: 'ice-to-mark' },
-  ({ g, p }: CardContext) => g.pick('runner', msg('Mark ice for Boomerang'), ice(g), false, p, { purpose: 'markIce' }),
+  ({ g, p }: CardContext) => g.pick('runner', msg('Mark ice for {0}', cardName(p)), ice(g), false, p, { purpose: 'markIce' }),
   function* ({ g, p }, q): Flow {
     // Resolving the install ability restricts use even when there was
     // no ice to choose. Turning faceup without installing is different.
@@ -383,7 +383,7 @@ const boomerangRule = cardRule('boomerang', function* ({ g, p }: CardContext): F
 const boomerangShuffleBackTarget = ask({ card: 'boomerang', choose: 'copy-to-shuffle-into-stack' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
-    msg('Shuffle a copy of Boomerang into the stack'),
+    msg('Shuffle a copy of {0} into the stack', cardName(p)),
     g.runner.discard.filter((t) => t.id === p.id),
     true,
     p,
@@ -528,7 +528,7 @@ type Hardware = CardContext
 
 const selectSwitchTarget = ask({ card: 'flip_switch', choose: 'copy-to-trash-for-trace' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
-    const question = msg('Trash Flip Switch to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace)
+    const question = msg('Trash {1} to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace, cardName(p))
     const prompt = t ? joinMessages([cardName(t), question]) : question
     return g.pick('runner', prompt, switches(g), true, p,
       { purpose: 'trash', verb: 'Trash', declineLabel: 'Keep all' })
@@ -539,9 +539,9 @@ const selectSwitchTarget = ask({ card: 'flip_switch', choose: 'copy-to-trash-for
 
 const confirmSwitchConfirm = ask({ card: 'flip_switch', choose: 'trash-to-reduce-trace' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
-    const question = msg('Trash Flip Switch to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace)
+    const question = msg('Trash {1} to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace, cardName(p))
     const prompt = t ? joinMessages([cardName(t), question]) : question
-    return g.yes('runner', { prompt, yes: msg('Trash Flip Switch'), no: msg('Keep it') }, p)
+    return g.yes('runner', { prompt, yes: msg('Trash {0}', cardName(p)), no: msg('Keep it') }, p)
   },
   function* ({ g, p }, accepted): Flow {
     if (accepted) return yield* flipSwitchRule.resolve({ ability: 'trace', g, tool: p }, g.trash(p))
@@ -549,8 +549,8 @@ const confirmSwitchConfirm = ask({ card: 'flip_switch', choose: 'trash-to-reduce
 
 const removeLuckyCharmConfirm = ask({ card: 'lucky_charm', choose: 'prevent-run-end' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.yes('runner', {
-    prompt: msg('{0} would end the run. Remove Lucky Charm from the game to stop this effect only?', t ? cardName(t) : msg('The Corp')),
-    yes: msg('Remove · continue'), no: msg('Keep Lucky Charm'),
+    prompt: msg('{0} would end the run. Remove {1} from the game to stop this effect only?', t ? cardName(t) : msg('The Corp'), cardName(p)),
+    yes: msg('Remove · continue'), no: msg('Keep {0}', cardName(p)),
   }, p),
   function* ({ g, p, t }, accepted): Flow {
     if (!accepted) return
@@ -559,7 +559,7 @@ const removeLuckyCharmConfirm = ask({ card: 'lucky_charm', choose: 'prevent-run-
   })
 
 const removeDevilCharmConfirm = ask({ card: 'devil_charm', choose: 'reduce-ice-strength' },
-  ({ g, p }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Remove Devil Charm to reduce ice strength by 6 this run?'), p),
+  ({ g, p }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Remove {0} to reduce ice strength by 6 this run?', cardName(p)), p),
   function* ({ g, p, t }, accepted): Flow {
     if (!accepted) return
     remove(g, p)
@@ -567,7 +567,7 @@ const removeDevilCharmConfirm = ask({ card: 'devil_charm', choose: 'reduce-ice-s
   })
 
 const simulchipProgramTarget = ask({ card: 'simulchip', choose: 'program-to-trash' },
-  ({ g, p }: CardContext) => g.pick('runner', msg('Trash a program with Simulchip'), g.rig.filter(program), false, p, {
+  ({ g, p }: CardContext) => g.pick('runner', msg('Trash a program with {0}', cardName(p)), g.rig.filter(program), false, p, {
     purpose: 'trash',
     hint: msg('Then install a program from your heap for 3₡ less. You can pick the one you just trashed.'),
   }),

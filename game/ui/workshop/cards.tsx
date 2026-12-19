@@ -5,6 +5,8 @@ import { useCardArt } from '../cards/artwork.ts'
 import { cardLegality, cards, copyLimit, decks, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
+import { identityName } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 
 export function useTitleOrder() {
@@ -64,16 +66,21 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
   }
   if (fixedList(deck.format)) return n ? <span>×{n}</span> : null
   if (!n && blocked) return null
-  const max = copyLimit(cards[deck.identity], card)
+  const id = cards[deck.identity]
+  const max = copyLimit(id, card)
+  const add = t('Add') + ' ' + title
+  const limit = t('Limit {n} per deck', { n: max })
+  const reason = blocked || (card.type === 'identity' ? t('Choose an identity')
+    : n < max ? undefined : max < card.copies ? identityName(name(id), id.title) + ' · ' + limit : limit)
   return <div className="ws-qty" data-active={!!n}>
     <button disabled={!n} aria-label={t('Remove') + ' ' + title} onClick={() => setCount(card.id, n - 1)}>
       <Glyph name="minus" />
     </button>
     <b aria-live="polite" title={t('{n} of {max} copies', { n, max })}>{n}</b>
-    <button disabled={!!blocked || n >= max || card.type === 'identity'} aria-label={t('Add') + ' ' + title}
-      title={blocked || t('Limit {n} per deck', { n: max })} onClick={() => setCount(card.id, n + 1)}>
-      <Glyph name="plus" />
-    </button>
+    {reason ? <DisabledButton label={add} reason={reason}><Glyph name="plus" /></DisabledButton>
+      : <button aria-label={add} title={limit} onClick={() => setCount(card.id, n + 1)}>
+        <Glyph name="plus" />
+      </button>}
   </div>
 }
 

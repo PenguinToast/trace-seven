@@ -4,7 +4,7 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { cardAlias, cardName, labeled, msg, serverName } from '../../messages.ts'
 import { describe } from '../../actionTerms.ts'
 import { grantAccess, bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { derez } from '../shared/extras.ts'
@@ -96,7 +96,7 @@ export const eventCards: Record<string, Definition> = {
     ai: { refill: strikeFund },
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: gain(R, strikeFund.credits),
-    trash: trashHand('strike_fund', msg('Gain 2₡ for trashing Strike Fund?'), { type: 'gain', amount: 2 }),
+    trash: trashHand('strike_fund', msg('Gain 2₡ for trashing {0}?', cardAlias('Strike Fund')), { type: 'gain', amount: 2 }),
   },
   the_price: {
     play: function* (g, p) {
@@ -164,7 +164,7 @@ export const eventCards: Record<string, Definition> = {
         ? [
             {
               kind: 'choice',
-              ...labeled(msg('Trash a card from your grip to trash this card · Eye for an Eye')),
+              ...labeled(msg('Trash a card from your grip to trash this card · {0}', cardName(p))),
               pickVerb: 'Trash this + 1 from grip',
               exec: function* () {
                 return yield* eyeForAnEyeAccessAbilitiesExecTarget({ g, t })

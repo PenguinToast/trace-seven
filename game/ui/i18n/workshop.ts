@@ -2,6 +2,32 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const workshop = messages({
+  'Card names and deck controls': ['Noms de cartes i controls de baralla','Kartennamen und Decksteuerung','Nombres de cartas y controles de mazos','Noms des cartes et commandes des decks','Nomi delle carte e comandi dei mazzi','カード名とデッキ操作','카드 이름과 덱 조작','Nazwy kart i obsługa talii','Nomes das cartas e controles dos baralhos','Названия карт и управление колодами','卡牌名称与牌组操作','卡牌名稱與牌組操作'],
+  'Card choices in matches and replays now use the same translated names as the cards.': [
+    'Les opcions de les partides i les repeticions ara mostren els mateixos noms traduïts que les cartes.',
+    'Bei Entscheidungen in Partien und Wiederholungen erscheinen jetzt dieselben übersetzten Namen wie auf den Karten.',
+    'Las opciones de las partidas y las repeticiones ahora muestran los mismos nombres traducidos que las cartas.',
+    'Dans les parties et les replays, les choix affichent désormais les mêmes noms traduits que les cartes.',
+    'Nelle partite e nei replay, le scelte ora riportano gli stessi nomi tradotti delle carte.',
+    '対戦やリプレイの選択肢に、カードと同じ翻訳名が表示されるようになりました。',
+    '이제 대전과 리플레이의 선택지에 카드와 동일한 번역 이름이 표시됩니다.',
+    'W meczach i powtórkach opcje wyboru używają teraz tych samych przetłumaczonych nazw co karty.',
+    'As opções nas partidas e nos replays agora exibem os mesmos nomes traduzidos das cartas.',
+    'В матчах и повторах варианты действий теперь используют те же переведённые названия, что и сами карты.',
+    '对局和回放中的选项现在使用与卡牌一致的译名。','對局和重播中的選項現在使用與卡牌一致的譯名。'],
+  'In Deck workshop, tap a dimmed + to see why you can’t add a copy. Tap an identity portrait in the library to inspect it without switching decks.': [
+    'Al taller de baralles, toca el + atenuat per veure per què no pots afegir una còpia. Toca el retrat d’una identitat a la biblioteca per examinar-la sense canviar de baralla.',
+    'Tippe im Deckbau auf ein ausgegrautes +, um zu erfahren, warum du kein Exemplar hinzufügen kannst. Tippe in der Bibliothek auf das Porträt einer Identität, um sie ohne Deckwechsel anzusehen.',
+    'En el taller de mazos, toca un + atenuado para saber por qué no puedes añadir una copia. Toca el retrato de una identidad en la biblioteca para verla sin cambiar de mazo.',
+    'Dans l’atelier de decks, touchez un + grisé pour savoir pourquoi vous ne pouvez pas ajouter d’exemplaire. Touchez le portrait d’une identité dans la bibliothèque pour l’examiner sans changer de deck.',
+    'Nel Laboratorio mazzi, tocca un + disattivato per sapere perché non puoi aggiungere una copia. Tocca il ritratto di un’identità nella raccolta per esaminarla senza cambiare mazzo.',
+    'デッキ編集で暗くなった＋をタップすると、カードを追加できない理由を確認できます。ライブラリでIDの画像をタップすると、デッキを切り替えずにIDを確認できます。',
+    '덱 편집에서 흐리게 표시된 +를 누르면 카드를 더 넣을 수 없는 이유를 볼 수 있습니다. 보관함에서 아이덴티티 초상화를 누르면 덱을 바꾸지 않고 카드를 살펴볼 수 있습니다.',
+    'W edytorze talii dotknij przygaszonego +, aby sprawdzić, dlaczego nie możesz dodać kopii. Dotknij portretu tożsamości w bibliotece, aby ją obejrzeć bez zmiany talii.',
+    'Em Criar baralhos, toque no + apagado para saber por que não pode adicionar uma cópia. Toque no retrato de uma identidade na biblioteca para examiná-la sem trocar de baralho.',
+    'В редакторе колод нажмите на тусклый +, чтобы узнать, почему нельзя добавить копию. В библиотеке нажмите на портрет личности, чтобы посмотреть карту, не меняя колоду.',
+    '在组牌工坊中，点按变暗的 + 可查看无法再添加一张的原因。在牌组库中点按身份头像即可查看身份牌，无需切换牌组。',
+    '在組牌工坊中，點按變暗的 + 可查看無法再加入一張的原因。在牌組庫中點按身分頭像即可查看身分牌，無需切換牌組。'],
   'The Automata Initiative': ['La Iniciativa Autòmata','Die Automata-Initiative','La Iniciativa Autómata','L’Initiative Automata','L’Iniziativa Automata','オートマタ法案','오토마타 법안','Inicjatywa Automata','A Iniciativa Autômata','Инициатива «Автомата»','自动机倡议','自動機倡議'],
   'Rebellion Without Rehearsal': ['Rebel·lió sense assaig','Rebellion ohne Probe','Rebelión sin ensayo','Rébellion sans répétition','Ribellione senza prove','リハーサルなき反乱','예행연습 없는 반란','Bunt bez próby','Rebelião sem ensaio','Восстание без репетиции','即兴叛乱','即興叛亂'],
   'Uprising Booster Pack': ['Sobre d’Uprising','Uprising-Boosterpack','Sobre de Uprising','Booster Uprising','Busta di Uprising','反乱 ブースターパック','반란 부스터 팩','Pakiet dodatkowy Uprising','Pacote de reforço de Uprising','Бустер Uprising','起义补充包','起義補充包'],

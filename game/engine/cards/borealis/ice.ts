@@ -2,7 +2,7 @@ import { publishRez } from '../../effects.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { labeled, msg } from '../../messages.ts'
+import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { duringRun, orderAs } from '../../api.ts'
@@ -303,7 +303,7 @@ const tsarevnaRestrictBreaksConfirm = ask({ card: 'unsmiling_tsarevna', choose: 
 const anvilTrashCostTarget = ask({ card: 'anvil', choose: 'card-to-trash-for-protection' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
-    msg('Trash another installed card to protect Anvil’s printed subroutines this encounter'),
+    msg('Trash another installed card to protect {0}’s printed subroutines this encounter', cardName(p)),
     g.installed('corp').filter((t) => t !== p),
     true,
     p,

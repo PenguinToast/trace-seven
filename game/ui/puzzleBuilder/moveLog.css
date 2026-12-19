@@ -83,7 +83,7 @@
 .pbBalances b { color: var(--c); font: 16px cond; white-space: nowrap; }
 .pbStepTools { display: flex; align-items: stretch; gap: 4px; flex-wrap: wrap; padding: 8px; border-top: 1px solid var(--line); }
 .pbMoveLog .pbStepTools button { min-width: 44px; padding: 5px 8px; }
-.pbStepTools button[title] { flex: 1 1 auto; }
+.pbStepTools button:is([title], .pbViewBoard) { flex: 1 1 auto; }
 .pbStepTools .pbFork { background: #143937; color: var(--mint); border-color: #51aa9b; flex: 1 0 100%; }
 .pbInspector > p { padding: 0 10px 10px; font-size: 14px; }
 .pbManage { padding-top: 12px; border-top: 1px solid var(--line); }
@@ -97,8 +97,8 @@
   .pbInspectionText { padding: 9px; }
   .pbInspectionText strong { font-size: 18px; }
   .pbStepTools .pbFork { flex: 1 1 auto; }
-  .pbStepTools button[title] { flex: 0 0 auto; }
-  .pbStepTools button[title] span { display: none; }
+  .pbStepTools button:is([title], .pbViewBoard) { flex: 0 0 auto; }
+  .pbStepTools button:is([title], .pbViewBoard) span { display: none; }
   .pbPair .pbLogStep { gap: 4px; padding: 6px; font: 16px/1.15 cond; }
   .pbPair .pbLogStep small { font-family: cond; }
   .pbPair .pbLogStep b { min-width: 18px; }
@@ -109,7 +109,7 @@
   .pbPair .pbLogStep i { display: none; }
   .pbMoveLog .pbInspector button { padding-inline: 5px; }
   .pbStepTools .pbFork svg { display: none; }
-  .pbStepTools button[title] { flex: 1 0 44px; }
+  .pbStepTools button:is([title], .pbViewBoard) { flex: 1 0 44px; }
 }
 @media (max-height: 560px) {
   .pbInspectArt { display: none; }

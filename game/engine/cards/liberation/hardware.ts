@@ -67,7 +67,7 @@ const spendBadgeCounter = publicQuestion({ card: 'solidarity_badge', choose: 'dr
 })
 
 const scoreJeitinho = publicQuestion({ card: 'jeitinho', choose: 'score-as-agenda' }, {
-  offer: ({ g, p }) => g.yes('runner', msg('Score Jeitinho as an assassination agenda?'), p),
+  offer: ({ g, p }) => g.yes('runner', msg('Score {0} as an assassination agenda?', cardName(p)), p),
   resolve: function* ({ g, p }, answer): Flow {
     if (answer) {
       g.move(p, 'scored')
@@ -225,7 +225,7 @@ const hermesTarget = ask({ card: 'hermes', choose: 'unrezzed-card-to-hq' },
   })
 
 const capybaraOnBypassConfirm = ask({ card: 'capybara', choose: 'remove-to-derez-ice' },
-  ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.yes('runner', msg('Remove Capybara from the game to derez {0}?', cardName(t!)), p),
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.yes('runner', msg('Remove {1} from the game to derez {0}?', cardName(t!), cardName(p)), p),
   function* ({ g, p, t }, answer): Flow {
     if (answer) {
       g.run!.flags['bypassedRezzed:' + t!.uid] = 1
@@ -295,7 +295,7 @@ const alarmClockOnEncounterConfirm = ask({ card: 'alarm_clock', choose: 'spend-c
 
 const jeitinhoOnBypassConfirm = ask({ card: 'jeitinho', choose: 'install-from-heap' },
   ({ g, p }: CardContext) => g.yes('runner', {
-    prompt: msg('Install Jeitinho from the heap?'),
+    prompt: msg('Install {0} from the heap?', cardName(p)),
     yes: msg('Install · 1 click + {0}₡', installFee(g, p)),
     no: msg('Leave in heap'),
   }, p),

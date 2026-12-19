@@ -266,7 +266,7 @@ export function deckIssues(deck: Deck): Message[] {
     }
   }
   for (const [faction, count] of factionAgendas)
-    if (count > 2) errors.push(msg('Ampère allows only two different {0} agendas.', msg(factions[faction])))
+    if (count > 2) errors.push(msg('{1} allows only two different {0} agendas.', msg(factions[faction]), cardAlias('Ampère')))
   if (side === 'corp' && list?.maxBigAgendas != null && big > list.maxBigAgendas)
     errors.push(msg('{0} You have {1}.', list.restrictions[0], big))
   const { size, minimum, limit, influence, required, points } = deckStats(deck)

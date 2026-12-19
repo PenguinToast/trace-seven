@@ -81,7 +81,7 @@ const multi = (t: string, fx: Effect) => when((g, p) => g.subtype(p, t), fx)
 const returnDescent = publicQuestion({ card: 'descent', choose: 'return-to-hq' }, {
   canAsk: g => g.active === 'corp',
   order: g => g.active === 'corp' ? undefined : 'inert',
-  offer: ({ g, p }) => g.yes('corp', msg('Add Descent to HQ?'), p),
+  offer: ({ g, p }) => g.yes('corp', msg('Add {0} to HQ?', cardName(p)), p),
   resolve: function* ({ g, p }, accepted): Flow {
     if (accepted) return yield* g.uninstall(p, 'hand')
   },
@@ -308,12 +308,12 @@ const mICRule = cardRule('m_i_c', function* ({ g, p }: CardContext): Flow {
 const tatuBolaOnPassIceTarget = ask({ card: 'tatu_bola', choose: 'swap-with-ice-from-hq' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
-    msg('Swap Tatu-Bola with ice from HQ to gain 4₡?'),
+    msg('Swap {0} with ice from HQ to gain 4₡?', cardName(p)),
     g.corp.hand.filter((t) => is(t, 'ice')),
     true,
     p,
-    { verb: 'Swap in', declineLabel: 'Keep Tatu-Bola',
-      hint: msg('Tatu-Bola returns to HQ. The new ice goes in its place, unrezzed, at no cost.') },
+    { verb: 'Swap in', declineLabel: msg('Keep {0}', cardName(p)),
+      hint: msg('{0} returns to HQ. The new ice goes in its place, unrezzed, at no cost.', cardName(p)) },
   ),
   function* ({ g, p }, q): Flow {
     if (!q) return
@@ -364,7 +364,7 @@ const cloudEaterOnEncounterEndChoice = ask({ card: 'cloud_eater', choose: 'trash
 
 const tributaryOnRunStartConfirm = ask({ card: 'tributary', choose: 'move-to-outermost-position' },
   ({ g, p, destination, origin }: { g: Game; p: Piece; destination: Site; origin: Site; run: Run }) => g.yes('corp', {
-    prompt: msg('Make Tributary the first ice the Runner approaches on {0}?', serverName(destination.label)),
+    prompt: msg('Make {1} the first ice the Runner approaches on {0}?', serverName(destination.label), cardName(p)),
     yes: origin === destination ? msg('Move outermost') : msg('Move to {0}', serverName(destination.label)), no: msg('Leave in place'),
   }, p),
   function* ({ g, p, origin, destination, run }, answer): Flow {

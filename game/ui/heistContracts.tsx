@@ -5,7 +5,7 @@ import type { Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Select } from './Select.tsx'
 import { useState, type ReactNode } from 'react'
-import { changeLender, runnerKitFor } from '../heist/kits.ts'
+import { changeLender } from '../heist/kits.ts'
 import { Modal } from './shared.tsx'
 import { network, contactIds, beacon, chooseLender, lenders, outpost, type Contact } from '../heist/contacts.ts'
 import { contacts, dealSites, jobNames, missionName, recruited, raid, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
@@ -95,7 +95,7 @@ function LoanCard({ id, note }: { id: string; note: string }) {
 export function ContactBonus({ c, id, facility, inDeck, prize }: {
   c: Collection; id: Contact; facility?: string; inDeck?: boolean; prize?: ReactNode
 }) {
-  const { t } = useLanguage()
+  const { t, runnerName } = useHeistText()
   const spec = network[id]
   const crew = c.crews?.[id] ?? []
   const earned = c.favors?.[id] !== undefined
@@ -108,7 +108,7 @@ export function ContactBonus({ c, id, facility, inDeck, prize }: {
       <b>{prize ? spec.person : t(contractSite(id))} · {t('Bonus')}</b>
       {earned && <Readout className="bare cityCrew" label={progress} localizedLabel
         heading={facility && t(facility) + ' · ' + progress} help={<>
-          {crew.length > 0 && <>{crew.map(r => runnerKitFor(r).title).join(' · ')}<br /></>}
+          {crew.length > 0 && <>{crew.map(runnerName).join(' · ')}<br /></>}
           {t(open ? 'Outpost open. Borrow on any route.' : outpostHelp)} {open && t(full ? 'District beacon lit' : 'Earn the bonus with a third Runner to light the district beacon.')}
         </>}>
         {progress} <Glyph name="info" />

@@ -9,6 +9,7 @@ import { Glyph, Icon } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Details, identityName, Modal } from '../shared.tsx'
 import { IdentityGallery, legalIdentities } from './IdentityGallery.tsx'
+import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import './setup.css'
 
 function firstIdentity(side: Side, format: string) {
@@ -53,14 +54,14 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
       <div className={'deckSetup ' + side} data-fixed={fixed || undefined}>
         <header>
           <h2>{title}</h2>
-          {!deck && <div className="segments" role="group" aria-label={t('Deck side')}>
+          {!deck && <ChoiceGroup value={side} className="segments" role="group" aria-label={t('Deck side')}>
             {sides.map(s =>
               <button key={s} className={s} aria-pressed={side === s} onClick={() => {
                 if (s === side) return
                 choose(s)
                 pick(firstIdentity(s, format))
               }}><Icon name={s} />{t(sideName(s))}</button>)}
-          </div>}
+          </ChoiceGroup>}
           <FormatPicker format={format} onChange={changeFormat} original={deck?.format} />
         </header>
         <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={pick} />

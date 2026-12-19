@@ -124,7 +124,15 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
   step(g, 'continue')
   for (const select of [undefined, 0]) {
     const buttons = check(g, 'Encounter outer ice', a => a.kind === 'continue' ? 'warn'
-      : a.card === arissana.uid || (select == null ? a.dynamic === 'auto-pump-and-break' : a.breakQuote) ? 'ability' : undefined, { select })
+      : (select == null ? a.card === arissana.uid || a.dynamic === 'auto-pump-and-break' : a.breakQuote) ? 'ability' : undefined, { select })
+    if (select != null) {
+      // A pending selection forbids other abilities. Explain why without
+      // leaving a dispatchable command or shortcut on the button.
+      const blocked = buttons.find(b => b['aria-disabled'] === 'true' && b['aria-label']?.includes('Arissana'))!
+      assert.ok(blocked?.['aria-describedby'] && blocked.popoverTarget)
+      assert.equal(blocked['data-action'], undefined)
+      assert.equal(blocked['aria-keyshortcuts'], undefined)
+    }
     const row = buttons.find(b => b['data-sub'] === '0')!
     assert.equal(row['aria-pressed'], String(select != null))
     assert.equal(row.disabled, undefined)

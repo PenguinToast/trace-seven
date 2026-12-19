@@ -316,6 +316,6 @@ const simulationTrash = trashFromHand('simulation_reset', () => ({
   count: 5, optional: true, hint: msg('Then shuffle that many cards from Archives into R&D and draw that many.'),
 }))
 
-const simulationRecycle = shuffleIntoRD('simulation_reset', 'discard', ({ count }: { g: Game; p: Piece; count: number }) => ({
-  count, hint: msg('Then draw {0} and remove Simulation Reset from the game.', count),
+const simulationRecycle = shuffleIntoRD('simulation_reset', 'discard', ({ p, count }: { g: Game; p: Piece; count: number }) => ({
+  count, hint: msg('Then draw {0} and remove {1} from the game.', count, cardName(p)),
 }))

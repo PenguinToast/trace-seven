@@ -7,7 +7,7 @@ import { ActionReason, ActionTip, type ActionHelp } from './ActionReason.tsx'
 import { installFollowup, runDestination } from './board.ts'
 import type { installIntent } from './installIntent.ts'
 import { here, priceLabel } from './presentation.ts'
-import { Readout } from './Readout.tsx'
+import { DisabledButton } from '../DisabledButton.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
@@ -87,10 +87,10 @@ export function ServerTabs({ controls, name, dest, run, install, pile, status, c
     </div>
   }
   if (prohibited) return <div className="siteEdge" onClick={e => e.stopPropagation()}>
-    <Readout className="siteVerb unavailableAction" aria-disabled="true" localizedLabel label={translate(msg('Run {0}', serverName(name)))}
-      heading={false} help={<ActionReason reason={prohibited} />}>
+    <DisabledButton className="siteVerb" label={translate(msg('Run {0}', serverName(name)))}
+      reason={<ActionReason reason={prohibited} />}>
       <span><Glyph name="up" /> {t('Run')}</span>
-    </Readout>
+    </DisabledButton>
   </div>
   if (dest && run) return <div className="siteEdge">
     <span className={'siteVerb' + (help ? ' siteWithTip' : '')}>

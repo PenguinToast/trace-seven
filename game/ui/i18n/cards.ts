@@ -45,6 +45,12 @@ const printedNames = new RegExp('(?<![\\p{Script=Latin}\\p{N}])(?:' + [...mentio
   .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’ʼ]").replace(/"/g, '["“”]'))
   .join('|') + ')(?![\\p{Script=Latin}\\p{N}])', 'gu')
 
+// The gameplay check uses the same spellings and aliases as lesson prose.
+// A gameplay template should give these mentions a public card slot.
+export function literalCardNames(template: string): string[] {
+  return template.match(printedNames) ?? []
+}
+
 // Old title-only card slots can use the current system name if no
 // constructed card claims it. Leave ordinary prose and kit names alone.
 for (const [id, title] of formerSystemTitles) {

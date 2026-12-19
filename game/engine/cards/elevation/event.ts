@@ -1,6 +1,6 @@
 import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { labeled, msg } from '../../messages.ts'
+import { cardName, labeled, msg } from '../../messages.ts'
 import { describe } from '../../actionTerms.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -165,8 +165,8 @@ const shredPaymentConfirm = ask({ card: 'shred', choose: 'reveal-and-trash-to-en
     const count = trashCount === 1 ? msg('{0} random HQ card', trashCount) : msg('{0} random HQ cards', trashCount)
     return g.yes(C, {
       prompt: trashCount
-        ? msg('Reveal and trash {0} to get past Shred? That’s one card for each in the root.', count)
-        : msg('The root is empty. Shred costs you no HQ cards. Let the run end?'),
+        ? msg('Reveal and trash {0} to get past {1}? That’s one card for each in the root.', count, cardName(p))
+        : msg('The root is empty. {0} costs you no HQ cards. Let the run end?', cardName(p)),
       yes: trashCount ? msg('Reveal and trash {0}', count) : msg('Let the run end'),
       no: msg('Let the run continue'),
     }, p)

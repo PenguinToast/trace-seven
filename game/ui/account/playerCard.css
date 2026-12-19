@@ -83,13 +83,24 @@
 .pcTile:not(:has(.pcArt))::before { background: repeating-linear-gradient(123deg,transparent 0 12px,#8db3bf22 12px 14px); }
 .pcIdentities, .pcDetail { display: grid; gap: 10px; min-width: 0; }
 .pcChoices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 6px; }
-.pcChoices button { font: 1rem cond; justify-content: space-between; padding: 7px 10px; text-align: left; }
+.pcChoices button {
+  display: grid; align-content: center; grid-template-columns: minmax(0,1fr) auto;
+  font: 1rem cond; gap: 4px 6px; padding: 7px 10px; text-align: left;
+}
 .pcChoices span { font: .9rem bar; color: var(--dim); }
+.pcIdentities .pcIdentityRecord { grid-column: 1 / -1; font: .9rem bar; color: var(--mint); }
+.pcIdentities select { min-width: 0; }
+.pcIdentities selectedcontent { white-space: normal; }
 .pcInner .pcStats {
   width: 100%; display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)) auto;
   text-align: left; padding: 12px 4px; border-bottom: 1px solid var(--line);
 }
 .pcStats > span:last-child, .pcRecent button { font: 1rem cond; color: var(--mint); }
+.pcInner .pcStats[data-compact] {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-block: 6px;
+  .pcMeta { margin: 0; justify-content: start; }
+  > span:last-child { margin-left: auto; }
+}
 .pcStat { color: var(--dim); font-size: .9rem; }
 .pcStat strong { font: 1.42rem cond; color: #f0f6f3; margin-right: 4px; }
 .pcStat:is(.corp,.runner) strong, .pcRuns h3, .pcDetail thead .runner, .pcDetail thead .corp { color: var(--c); }
@@ -98,6 +109,7 @@
 .pcDetail { background: #102532; padding: 14px; }
 .pcMeta + .pcDetail { margin-top: 8px; }
 .pcRuns { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(250px,100%),1fr)); gap: 14px; }
+.pcRuns:empty { display: none; }
 .pcRuns section { display: grid; gap: 6px; align-content: start; }
 .pcMeter { height: 5px; background: #244454; }
 .pcMeter > i { display: block; height: 100%; background: var(--c); transform-origin: left; }
@@ -222,8 +234,8 @@
 @container playercard (max-width: 490px) {
   .pcNav .pcActions { display: grid; grid-template-columns: auto auto auto; }
   .pcNav .pcActions button { min-width: 0; text-wrap: balance; }
-  .pcNav .pcActions:has(button:nth-child(4)) { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .pcNav .pcActions:not(:has(button:nth-child(4))) button {
+  .pcNav .pcActions:has(button:nth-of-type(4)) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pcNav .pcActions:not(:has(button:nth-of-type(4))) button {
     flex-direction: column; gap: 3px; padding-inline: 3px; font-size: .94rem; hyphens: auto;
   }
   .pcNav .pcModes button { flex: 1 1 min-content; overflow-wrap: break-word; }

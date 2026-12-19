@@ -81,7 +81,7 @@ const spendViruses = publicQuestion({ card: 'the_nihilist', choose: 'spend-virus
 })
 
 const takaUpkeep = publicQuestion({ card: 'trickster_taka', choose: 'take-tag-to-keep' }, {
-  offer: ({ g, p }) => g.yes(R, msg('Take a tag to keep Trickster Taka?'), p, 'optional'),
+  offer: ({ g, p }) => g.yes(R, msg('Take a tag to keep {0}?', cardName(p)), p, 'optional'),
   resolve: function* ({ g, p }, answer): Flow {
     if (answer) yield* g.tag(1)
     else yield* g.trash(p)
@@ -101,7 +101,7 @@ const fuenoUpkeep = publicQuestion({ card: 'fencer_fueno', choose: 'pay-credits-
 const maemiUpkeep = publicQuestion({ card: 'mystic_maemi', choose: 'trash-random-grip-card-to-keep' }, {
   canAsk: g => !!g.runner.hand.length,
   otherwise: (g, p) => g.trash(p),
-  offer: ({ g, p }) => g.yes(R, msg('Trash a random grip card to keep Mystic Maemi?'), p, 'optional'),
+  offer: ({ g, p }) => g.yes(R, msg('Trash a random grip card to keep {0}?', cardName(p)), p, 'optional'),
   resolve: function* ({ g, p }, pay): Flow {
     yield* g.trash(pay ? g.runner.hand[g.random(g.runner.hand.length)] : p)
   },

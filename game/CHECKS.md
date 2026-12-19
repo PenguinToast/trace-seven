@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Card names, disabled actions and repeated labels · December 19, 2026
+
+- Exercised representative states across all 80 [responsive configurations](#responsive-ui-checks) in English and the 12 translated languages. Checked host selection, first and later effect choices, two breakers with separate boost and break prices, deck limits, identity inspection and deck loading. Rechecked narrow windows after German and Russian deck controls overflowed at 320px.
+- Checked profile totals and missing data, replay expiry and file selection, automatic sharing, viewer consent, readiness and offline recovery. Checked Receipt progress, Heist loot and deck restrictions, all 12 Runner names, both puzzle timing editors and both sample puzzles. Changing language before creating a sample updated its card names. Editing the example preserved the author's text.
+- Repeated six live and recorded decisions in all languages across 92 browser, layout and preferred-hand combinations. Checked the name, reachable choices and dispatched action. In separate English pointer runs across the 80 profiles, checked hover or tap, opening and dismissing explanations, and that blocked actions never submitted. Checked keyboard focus and Escape on desktop.
+- The language check rejected deliberately inserted literal titles, a nickname, a constant, a choice between two names, a shorthand argument and a Japanese translation containing an English title. It checks known printings and aliases in authored messages and translated interface labels. It cannot infer the meaning of arbitrary computed strings. The replay tests check exact historical templates and preserve literal arguments in every language.
+- For a blocked command use [DisabledButton](ui/DisabledButton.tsx), or [UnavailableButton](ui/cards/Unavailable.tsx) for a card ability. These controls explain the restriction without a command or shortcut. The regular checks rejected a hand-built display-only disabled button and a custom `aria-disabled` command. Native conditional disabling remains available for pending requests and visible limits. Review new conditions to decide whether they need an explanation. Tested unavailable subroutines before and after selection in both browsers at 390×844, 568×320 and 1280×720 in all languages.
+- Browser runs used isolated game states and in-memory drafts. Physical devices, screen readers, external notifications and every possible match or campaign branch were outside the sweep.
+- The type, language, decision, release history and production build checks passed. All 3,340 tests passed with six concurrent workers. One earlier parallel run missed a database wait sample in the telemetry test. The restarted local server returned the exact built JavaScript and CSS at their content hashes.
+
 ## Scrolling through the board log · December 19, 2026
 
 - On the saved Arissana vs. MirrorMorph final board, Chromium and WebKit reached all 580 captions from an initial 32, back to the opening hands. All 474 grouped rows matched the full log in order. Only one additional archive request was needed.

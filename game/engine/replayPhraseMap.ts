@@ -2,6 +2,7 @@ import { cardAlias, joinMessages, msg, named, type Message } from './messages.ts
 import { historicalLogPhrase, historicalLogTemplate } from './replayLogPhrases.ts'
 import { namedCard } from './logMessages.ts'
 import { historicalAction, legacyText } from './historicalActions.ts'
+import { historicalCardCaption } from './legacyCardCaptions.ts'
 
 // Public names used for Heist prizes, installed systems and their effects.
 const systemTitles = new Set(['Express', 'Index', 'Perimeter', 'Switchboard', 'Voltage', 'Workbench'])
@@ -69,7 +70,10 @@ function historicalCaptionTemplate(node: Message) {
 // name even if it happens to spell a card title or a word used by the game.
 export function mappedReplayMessage(message: Message, context: 'caption' | 'log'): Message {
   function visit(node: Message, depth: number, parent?: Message, slot?: string): Message {
-    if (!node?.args || depth > 24) return node
+    if (!node || depth > 24) return node
+    const caption = historicalCardCaption(node)
+    if (caption) return visit(caption, depth, parent, slot)
+    if (!node.args) return node
     if (node.key === '@legacy') {
       const text = node.args[0]
       return typeof text === 'string' ? reviewedPhrase(text, context, parent, slot) ?? node : node

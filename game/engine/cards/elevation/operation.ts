@@ -139,7 +139,7 @@ export const operationCards: Record<string, Definition> = {
         card: p.uid,
         id: p.id,
         dynamic: 'discard-action',
-        ...labeled(msg('Play Petty Cash from Archives')),
+        ...labeled(msg('Play {0} from Archives', cardName(p))),
         terms: cashFromArchives(price),
         exec: function* () {
           g.spendClicks('corp', cashClicks, p)

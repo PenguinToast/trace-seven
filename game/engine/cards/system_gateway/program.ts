@@ -5,7 +5,7 @@ import { addCounters } from '../shared/counters.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { gainCredits } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { msg } from '../../messages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { counter } from '../../logMessages.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
@@ -146,7 +146,7 @@ const fermenterRule = cardRule('fermenter', function* ({ g, amount }: { g: Game;
 }, child => child.trash)
 
 const conduitCounter = ask({ card: 'conduit', choose: 'add-virus-counter' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Add a virus counter? Each adds 1 access when you use {0} to run R&D.', cardName(p)), p),
   function* ({ g, p }, answer): Flow {
     if (answer) addCounters(g, p, 'virus')
   })

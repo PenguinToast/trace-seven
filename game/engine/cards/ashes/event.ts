@@ -2,7 +2,7 @@ import { cards } from '../../../catalog.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
+import { cardAlias, cardName, joinMessages, msg, serverName } from '../../messages.ts'
 import { describe } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
@@ -187,7 +187,7 @@ const khusyukAccessChoice = ask({ card: 'khusyuk', choose: 'printed-cost-to-matc
   ({ g }: { g: Game }) => {
     const costs = khusyukCosts(g)
     const prompt = !costs.length
-      ? msg('Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.')
+      ? msg('{0} needs an installed card with a printed cost above 0₡. You can’t access any cards.', cardAlias('Khusyuk'))
       : msg('Match a printed cost in your rig without paying it. {0}', g.run!.flags.onlyAccess
         ? msg('You can set cards aside but not access them.') : msg('Access 1 of the cards set aside.'))
     return g.choose(R, prompt, [...costs, { value: 'unmatched', ...describe(choiceLabels.khusyuk.unmatched, {
@@ -201,7 +201,7 @@ const khusyukAccessChoice = ask({ card: 'khusyuk', choose: 'printed-cost-to-matc
   })
 
 const directAccessShuffleBackConfirm = ask({ card: 'direct_access', choose: 'shuffle-into-stack' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Shuffle Direct Access into the stack?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Shuffle {0} into the stack?', cardName(p)), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       g.move(p, 'deck')
@@ -212,9 +212,9 @@ const directAccessShuffleBackConfirm = ask({ card: 'direct_access', choose: 'shu
   })
 
 const rejigReturnCardTarget = ask({ card: 'rejig', choose: 'card-to-return-to-grip' },
-  ({ g }: CardContext) => g.pick(R, msg('Return a card to the grip'), g.rig.filter(hwProg), false, undefined, {
+  ({ g, p }: CardContext) => g.pick(R, msg('Return a card to the grip'), g.rig.filter(hwProg), false, undefined, {
     visibleVerb: 'returnCost',
-    hint: msg('Rejig discounts your next install by the printed cost. You can reinstall the same card.'),
+    hint: msg('{0} discounts your next install by the printed cost. You can reinstall the same card.', cardName(p)),
   }),
   function* ({ g, p }, answer): Flow {
     const q = answer!
@@ -227,7 +227,7 @@ const harmonyCards = selectCards('harmony_ar_therapy',
     side: R, pieces: g.runner.discard, count: 5,
     prompt: msg('Shuffle up to five different cards into the stack'),
     optional: true, distinctTitles: true, verb: 'Shuffle', purpose: 'recover',
-    hint: msg('Choose one copy per title. Remove Harmony AR Therapy from the game afterward.'),
+    hint: msg('Choose one copy per title. Remove {0} from the game afterward.', cardName(p)),
   }),
   function* ({ g, p }: CardContext, targets: Piece[]): Flow {
     for (const q of targets) g.move(q, 'deck')

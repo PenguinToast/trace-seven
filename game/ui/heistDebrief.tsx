@@ -19,7 +19,7 @@ import { LessonContent } from './table/LessonText.tsx'
 import { Readout } from './table/Readout.tsx'
 
 function HeistRecord({ m, games, before }: { m: Brief; games: Brief[]; before: Collection }) {
-  const { t, cardName, list } = useHeistText()
+  const { t, cardName, list, names } = useHeistText()
   const h = m.heist!, { heistReveal, score } = m
   const plan = heistReveal && planFor({ ...h, dossier: heistReveal }, t)
   const prior = games.filter(g => !g.heistAbandoned && g.winner && g.score && g.heist?.job === 'hq' && g.heist.attempt < h.attempt &&
@@ -35,7 +35,7 @@ function HeistRecord({ m, games, before }: { m: Brief; games: Brief[]; before: C
     {prior && h.job === 'hq' && score && <p>{t('Last finale in this matchup · You')} {prior.score!.runner} {t('/ Corp')} {prior.score!.corp} {t('· Turn')} {prior.score!.turn}</p>}
     {plan && heistReveal && <section>
       <div className="debriefIntel">
-        <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)} help={plan.summary}>
+        <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)} help={names(plan.summary)}>
           {t(plan.title)} · {t(plan.focus)}
         </Readout>
         <span><LessonContent>{t('Main ice ·') + ' ' + t(heistReveal.ice)}</LessonContent></span>

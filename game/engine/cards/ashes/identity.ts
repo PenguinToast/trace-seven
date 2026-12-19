@@ -3,7 +3,7 @@ import { income } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { labeled, msg, serverName } from '../../messages.ts'
+import { cardAlias, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -99,7 +99,7 @@ export const identityCards: Record<string, Definition> = {
       ...identityAbility(
         'earth_station_sea_headquarters',
         { caption: 'Flip identity', clickCost: 1, face: 0 },
-        'Flip Earth Station',
+        msg('Flip {0}', cardAlias('Earth Station')),
         function* (g, p) {
           flip(g, p)
         },
