@@ -129,6 +129,10 @@ def harness_for(job):
         if '--duplex' in args:
             if args[2:3] != ['--duplex'] or job['outputs'] != [args[1]]:
                 raise ValueError('Expected two children in one native trial directory')
+            if '--cycle' in args:
+                if args.count('--cycle') != 1 or args[3:5] not in (['--cycle', 'serial'], ['--cycle', 'overlap']):
+                    raise ValueError('Expected one matched duplex schedule')
+                return 'queue_cycle.py'
             return 'queue_duplex.py'
         if '--rate-halves' in args:
             if '--rate' not in args or args[-1] != '--rate-halves':
@@ -350,6 +354,8 @@ def plan_inputs(root):
     harnesses = {harness_for(job) for job in plan['jobs']}
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_cycle.py' in harnesses:
+        harnesses.add('queue_duplex.py')
     if 'queue_rate_halves.py' in harnesses:
         harnesses.add('queue_rate.py')
     if harnesses.intersection({'queue_catalogue.py', 'queue_rate.py', 'queue_uncertainty.py', 'queue_heads.py',
@@ -358,6 +364,8 @@ def plan_inputs(root):
         payload.append(here / 'queue_catalogue.py')
     if 'queue_duplex.py' in harnesses:
         payload.extend((here / 'queue_duplex.py', here / 'duplex_worker.py'))
+    if 'queue_cycle.py' in harnesses:
+        payload.append(here / 'queue_cycle.py')
     if 'queue_horizon.py' in harnesses:
         payload.append(here / 'queue_horizon.py')
     if 'queue_sample.py' in harnesses:

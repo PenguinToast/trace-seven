@@ -13095,3 +13095,49 @@ the same four workloads. Check both orders, both devices, the input
 and action digests, both passes and final learned tensors. Keep
 ordinary PPO as the reference. The next independent measurements
 test ordered menu and sparse board gradients under overlap.
+
+### E372 · Isolate the cost of alternating two Scratch learners
+
+E344 and E348 changed several variables together. The two full E344
+controls processed 5,758,028 primary policy rows. E348 processed
+2,754,762. Mean inference batches were similar at 139 and 143 rows,
+yet the primary arena took 63.26 and 110.09 microseconds per row
+respectively. Two PPO passes took 87.35 and 127.76 microseconds per
+row. Overlapping work can slow down each process even when the
+combined rate improves. Measure total time on the same deals.
+
+Run `python -B bench/neural/cycle_plan.py` from `game/` to prepare
+two plans, or add `--check` to revalidate both. Each uses the same
+620 E348 inputs. Run the two plans in order with the paired
+`stream_follow.py --then` barrier. Each slot keeps its own device,
+Scratch parent, two independent seeds, registrations, deals,
+simulator, referee, credit rule, two PPO passes and memory caps.
+Each learner still saves after every 432 games.
+
+| Slot | Seeds | First plan | Second plan |
+| --- | --- | --- | --- |
+| 0 | 457, 461 | Serial | Overlap |
+| 1 | 463, 467 | Overlap | Serial |
+
+Both child processes stay resident throughout each trial. Serial
+collection starts only after the previous update is saved. Overlap
+allows it after the previous collection is verified and credited.
+Only one learner at a time can claim the larger CUDA allocation on
+a given GPU. Keep the scheduling choice in a separate recovery
+receipt. Refuse changed schedules on restart.
+
+The CPU rehearsal used two updates of two games per child in each
+order. All eight matched updates agreed on behavior, actions,
+referee results, losses, generator state and checkpoint bytes.
+All 16 games in each schedule passed without recovery. Verify
+each raw audit against its own digest before removing the three
+wall times for comparison. These short CPU runs test mechanics.
+
+Both plans are queued behind E367. After completion run
+`python -B bench/neural/cycle_results.py ATTEMPT_A ATTEMPT_B`
+with `--controller LOG` for a shared control log. Require complete
+uninterrupted clocks, fixed physical GPU assignments and exact
+training evidence across schedules. Report 6,912 repeated games
+per mode. Count coordinator time once, including process startup,
+verification, staging, both passes, saves and exit. Keep the
+13,824 replayed games out of the learning and strength totals.
