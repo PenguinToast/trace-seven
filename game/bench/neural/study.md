@@ -12708,3 +12708,32 @@ listener tests. With the same preload run `bench/rust/reaction_suite.ts
 --listeners --verify .neural/e358-rules/post.exe`. All 1,039 scenarios
 and 74,802 steps matched, covering 369 of 369 listener registrations.
 Keep existing queued comparisons on their pinned executables.
+
+### E364 · Time sparse messages with eligibility checked during staging
+
+Build `python -B bench/neural/link_plan.py` and rerun with `--check`
+from `game/`. The 620 files retain the E349 actor, padded menus, two
+passes, training deals and fast independent verification. The new
+comparison changes only the host and server reductions during PPO.
+The internal menu label now denotes the links arm. Confirm E359 device
+parity in a separate process before starting the clocks. Reject a
+wide group, a cross-observation link or an unverified board. Scan the
+exact CPU table once per rollout before transfer, including null sends
+to self. Include the scan and CUDA compilation in learner time.
+The per-batch kernel has no host read for validation.
+
+Run `link_trial.py --order control-first --cpu-smoke GAME` and then
+`--order menu-first` inside a disposable extraction of this package
+with the absolute original game directory as GAME. The CPU rehearsal
+reproduced all eight streams on 1,293 voluntary choices apiece,
+including the historical trajectory, audit and full training state.
+The first order measured 19.57 s ordinary and 18.48 s sparse. The other
+measured 19.25 s sparse and 19.02 s ordinary. This checks the protocol
+only. The CPU route has its own reference implementation.
+
+Queued behind E355 on the same supervised worker. On completion use
+`python -B bench/neural/link_plan.py --results ATTEMPT`. Require all
+694,124 observations, 1,408 minibatches and 160,070,368 board slots
+per experimental stream, plus the exact E349 read counts, action,
+referee, PPO and saved state signatures. Count no repeated games as
+new learning. Retain ordinary reductions pending the GPU measurement.
