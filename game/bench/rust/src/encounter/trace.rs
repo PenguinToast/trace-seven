@@ -11,10 +11,66 @@ pub(crate) enum Bid {
     Funding(u8, bool, i16, i16),
 }
 
-pub(crate) enum Outcome {
+pub(crate) enum Advance {
     More(Bid),
-    Won(u8),
-    Lost,
+    Funded(Committed, credits::Receipts),
+}
+
+/// The printed stakes and both bids are fixed at commitment. Link and
+/// legal targets are evaluated only after every payment listener resolves.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Committed {
+    strength: i32,
+    spend: i16,
+    stakes: Stakes,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Stakes {
+    Lock,
+    End,
+    Trash(row::Trash),
+}
+
+pub(crate) enum Outcome {
+    Done,
+    End,
+    Trash(row::Trash),
+}
+
+impl Committed {
+    pub(crate) fn resolve(self, g: &mut Game) -> Result<Outcome, &'static str> {
+        g.side = Side::Runner;
+        let link = if g.identity.digital {
+            1
+        } else {
+            card(g.identities[1]).link.unwrap_or(0)
+        } + g.rig.active_count(g.serial, "cybertrooper_talut") as i16;
+        if self.strength <= i32::from(self.spend) + i32::from(link) {
+            return Ok(Outcome::Done);
+        }
+        match self.stakes {
+            Stakes::Lock => g.run.as_mut().ok_or("Missing trace run")?.access_lock = true,
+            Stakes::End => return Ok(Outcome::End),
+            Stakes::Trash(target) if target.targets(g).next().is_some() => {
+                return Ok(Outcome::Trash(target));
+            }
+            Stakes::Trash(_) => {}
+        }
+        Ok(Outcome::Done)
+    }
+}
+
+fn paid(g: &mut Game) -> Result<(), &'static str> {
+    let Pending::PaidTrace(site, trace) = current(g).pending else {
+        return Err("Missing paid trace");
+    };
+    current_mut(g).pending = Pending::None;
+    match trace.resolve(g)? {
+        Outcome::Done => resolve(g),
+        Outcome::End => row::stop(g, site).attempt(g),
+        Outcome::Trash(target) => ask(g, Pending::Trash(site, target)),
+    }
 }
 
 fn switches(g: &Game) -> impl Iterator<Item = usize> + '_ {
@@ -117,25 +173,17 @@ impl Bid {
     pub(super) fn choose(self, g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
         let trebuchet =
             card(g.servers.get(site).ok_or("Missing trace source")?.id).id == "trebuchet";
-        let outcome = self.advance(g, a, trebuchet)?;
-        current_mut(g).pending = Pending::None;
-        match outcome {
-            Outcome::More(next) => {
+        match self.advance(g, a, trebuchet)? {
+            Advance::More(next) => {
                 current_mut(g).pending = Pending::Trace(site, next);
                 g.side = next.side();
-                return Ok(());
+                Ok(())
             }
-            Outcome::Won(_) if trebuchet => g.run.as_mut().unwrap().access_lock = true,
-            Outcome::Won(0) if g.rig.has_kind(Kind::Program) => {
-                return ask(g, Pending::Trash(site, row::Trash::Program));
+            Advance::Funded(trace, receipts) => {
+                current_mut(g).pending = Pending::PaidTrace(site, trace);
+                receipts.then(g, Phase::EncounterChoice, paid)
             }
-            Outcome::Won(1) if g.rig.has_kind(Kind::Hardware) => {
-                return ask(g, Pending::Trash(site, row::Trash::Hardware));
-            }
-            Outcome::Won(2) => return super::row::stop(g, site).attempt(g),
-            _ => {}
         }
-        resolve(g)
     }
 
     // A copied trace from Archives uses the identical bids and funding,
@@ -145,7 +193,7 @@ impl Bid {
         g: &mut Game,
         a: Action,
         trebuchet: bool,
-    ) -> Result<Outcome, &'static str> {
+    ) -> Result<Advance, &'static str> {
         let mut menu = Vec::new();
         self.options(g, &mut menu);
         if !menu.contains(&a) {
@@ -159,39 +207,31 @@ impl Bid {
                 if let Some(i) = slot {
                     crate::rig::trash_source(g, i);
                 }
-                return Ok(Outcome::More(Self::Corp(i, slot.is_some())));
+                return Ok(Advance::More(Self::Corp(i, slot.is_some())));
             }
             Self::Corp(i, flip) => {
                 let amount = a.contribution.unwrap();
                 g.credits[0] -= amount;
-                return Ok(Outcome::More(Self::Runner(i, flip, amount)));
+                return Ok(Advance::More(Self::Runner(i, flip, amount)));
             }
             Self::Runner(i, flip, amount) => (i, flip, amount, a.contribution.unwrap(), None),
             Self::Funding(i, flip, amount, n) => (i, flip, amount, n, a.contribution),
         };
-        if !credits::pay_toll(g, spend, funding)? {
-            return Ok(Outcome::More(Self::Funding(row, flipped, boost, spend)));
-        }
-        let link = if g.identity.digital {
-            1
-        } else {
-            card(g.identities[1]).link.unwrap_or(0)
-        } + g.rig.active_count(g.serial, "cybertrooper_talut") as i16;
-        let base = if flipped {
-            0
-        } else if trebuchet {
-            6
-        } else if row == 0 {
-            4
-        } else {
-            3
+        let (printed, stakes) = match (trebuchet, row) {
+            (true, 1) => (6, Stakes::Lock),
+            (false, 0) => (4, Stakes::Trash(row::Trash::Program)),
+            (false, 1) => (3, Stakes::Trash(row::Trash::Hardware)),
+            (false, 2) => (3, Stakes::End),
+            _ => return Err("Unknown trace stakes"),
         };
-        Ok(
-            if base + i32::from(boost) > i32::from(spend) + i32::from(link) {
-                Outcome::Won(row)
-            } else {
-                Outcome::Lost
-            },
-        )
+        let Some(receipts) = credits::allocate_toll(g, spend, funding)? else {
+            return Ok(Advance::More(Self::Funding(row, flipped, boost, spend)));
+        };
+        let trace = Committed {
+            strength: if flipped { 0 } else { printed } + i32::from(boost),
+            spend,
+            stakes,
+        };
+        Ok(Advance::Funded(trace, receipts))
     }
 }

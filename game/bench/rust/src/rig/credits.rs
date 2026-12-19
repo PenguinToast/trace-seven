@@ -22,18 +22,6 @@ pub(crate) fn corp_loss(g: &mut Game, amount: i16) {
     g.credits[1] -= loss;
 }
 
-/// Count a toll once at debit, never while reviewing intermediate allocations.
-pub(crate) fn pay_toll(
-    g: &mut Game,
-    cost: i16,
-    contribution: Option<i16>,
-) -> Result<bool, &'static str> {
-    match allocate_toll(g, cost, contribution)? {
-        None => Ok(false),
-        Some(receipts) => receipts.synchronous().map(|()| true),
-    }
-}
-
 /// Finish the allocation before paying GameNET. All spend listeners
 /// observe the final debit and resolve before the Corp effect continues.
 pub(crate) fn allocate_toll(

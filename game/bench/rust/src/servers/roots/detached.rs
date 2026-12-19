@@ -3,7 +3,7 @@
 //! the public face and the original window, never a stale server slot.
 use super::*;
 use crate::encounter::row::{self, Draw, HORIZON_COST, Prompt as Instruction, Trash};
-use crate::encounter::trace::{Bid, Outcome};
+use crate::encounter::trace::{Advance, Bid, Committed, Outcome};
 use crate::rig::credits::{self, Purpose};
 
 #[derive(Clone, Copy, Debug)]
@@ -105,6 +105,17 @@ fn resolve_horizon(g: &mut Game, id: CardId, resume: Phase, row: u8) -> Result<(
     finish(g, resume)
 }
 
+pub(super) fn paid_trace(g: &mut Game, p: Prompt, trace: Committed) -> Result<(), &'static str> {
+    match trace.resolve(g)? {
+        Outcome::Done => finish(g, p.resume),
+        Outcome::End => stop(g, p.resume),
+        Outcome::Trash(target) => {
+            Choice::Trash(target).open(g, p.id, p.resume);
+            Ok(())
+        }
+    }
+}
+
 impl Choice {
     fn open(self, g: &mut Game, id: CardId, resume: Phase) {
         Prompt {
@@ -161,35 +172,24 @@ impl Choice {
                 }
             }
             Self::Trace(bid) => match bid.advance(g, a, card(p.id).id == "trebuchet")? {
-                Outcome::More(next) => {
+                Advance::More(next) => {
                     Self::Trace(next).open(g, p.id, p.resume);
                     return Ok(());
                 }
-                Outcome::Won(_) if card(p.id).id == "trebuchet" => {
-                    g.run.as_mut().ok_or("Missing standalone run")?.access_lock = true;
+                Advance::Funded(trace, receipts) => {
+                    return p.settle(g, receipts, AfterPayment::Trace(trace));
                 }
-                Outcome::Won(2) => return stop(g, p.resume),
-                Outcome::Won(row) => {
-                    let target = match row {
-                        0 => Trash::Program,
-                        1 => Trash::Hardware,
-                        _ => return Err("Unsupported standalone trace"),
-                    };
-                    if target.targets(g).next().is_some() {
-                        Self::Trash(target).open(g, p.id, p.resume);
-                        return Ok(());
-                    }
-                }
-                Outcome::Lost => {}
             },
             Self::Horizon(row) if a.mode == Some("resolve") => {
                 return resolve_horizon(g, p.id, p.resume, row);
             }
             Self::Horizon(_) | Self::Funding => {
-                if !credits::pay_toll(g, HORIZON_COST, a.contribution)? {
+                let Some(receipts) = credits::allocate_toll(g, HORIZON_COST, a.contribution)?
+                else {
                     Self::Funding.open(g, p.id, p.resume);
                     return Ok(());
-                }
+                };
+                return p.settle(g, receipts, AfterPayment::Horizon);
             }
             Self::Trash(target) => match target.answer(a)? {
                 row::TrashAction::End => return stop(g, p.resume),

@@ -19060,3 +19060,29 @@ on A, 22.24 and 24.24 seconds on B. Reaching 100,000 requires a mean
 of 15.55 seconds per 432 accepted games through training. Both
 stages exceed that. Total observed snapshot traffic was 534,081,458
 and 534,394,406 bytes. Confirmation remains sealed.
+
+### E518 — Resume committed trace bids through the payment queue
+
+Six complete TypeScript comparisons cover 7,565 steps. In two seeded
+HQ runs the old Rust path stopped at step 35. Paying the Runner bid
+from Overclock gives Shackleton Grid a response before Winchester or
+SYNC Rerouting resolves. Declining can expose later payment listeners.
+A trace copied from Archives through Nanisivik stopped at step 42
+with Penumbral Toolkit funding. Both accepting and declining the
+response now agree through the end of each game. The fixtures are
+under `.neural/central-review/e518` (41, 56, 171).
+
+The bid and stakes survive the interruption. Compute link and available
+targets when resolving the paid trace. Server contests and detached
+traces now use the same server payment continuation. Encounter psi is
+a separate path. Retain the Konjin and Hyoubu Precog Manifold failures
+for that investigation. Default and listener-audit builds passed
+1,170 and 1,173 tests respectively, plus formatting and Clippy.
+
+The Linux training binary
+`a3861f7f9bbaf5ce5607b334a67c3d0e15d52ad61cd80d9fc9509492a96a90ae`
+matched all 160 accepted E484 update receipts from both archives.
+That covers 69,120 games and 56,521,374 rule steps in 121.01 s of
+fixed-choice replay. The replay checks regressions on a previously
+accepted population. It cannot establish coverage on new deals or
+measure training throughput.

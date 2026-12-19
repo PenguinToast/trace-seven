@@ -903,16 +903,19 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if g.effect.sync {
         let paying = g.rig.funding.is_some() || a.answer.ok_or("Missing SYNC payment")?;
-        if paying && !crate::rig::credits::pay_toll(g, 4, a.contribution)? {
-            // Keep the same window until every source has been allocated.
-            // Debit and GameNET's reward happen exactly once, on completion.
-            return Ok(());
+        if paying {
+            let Some(receipts) = crate::rig::credits::allocate_toll(g, 4, a.contribution)? else {
+                return Ok(());
+            };
+            return receipts.then(g, Phase::Effect, |g| {
+                g.effect.sync = false;
+                g.phase = Phase::Initiation;
+                Ok(())
+            });
         }
         g.effect.sync = false;
         g.phase = Phase::Initiation;
-        if !paying {
-            g.effect.sync_tag = crate::identity::take_tag(g)?;
-        }
+        g.effect.sync_tag = crate::identity::take_tag(g)?;
         return Ok(());
     }
     if g.effect.payment.is_some() {

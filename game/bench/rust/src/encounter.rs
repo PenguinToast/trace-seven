@@ -101,6 +101,7 @@ enum Pending {
     Bypass(bypass::Prompt),
     Funding(i16),
     Trace(Site, trace::Bid),
+    PaidTrace(Site, trace::Committed),
     Trash(Site, row::Trash),
     // The program stays installed until the Corp has picked the resource.
     Colossus(Option<usize>),
@@ -2515,14 +2516,47 @@ mod tests {
         g
     }
 
-    #[test]
-    fn paid_ice_toll_waits_for_shackleton_before_resuming_or_flatlining() {
-        let mut g = before_run("paywall", &["sure_gamble"; 4]);
-        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+    fn with_grid(ice: &str, grip: &[&str]) -> Game {
+        let mut g = before_run(ice, grip);
         let mut grid = g.servers.sites[0].ice[0].clone();
         grid.id = id("shackleton_grid").unwrap();
         grid.instance = 2;
         g.servers.sites[0].root.push(grid);
+        g
+    }
+
+    #[test]
+    fn sync_payments_resume_initiation_after_shackleton_without_taking_a_tag() {
+        let mut g = with_grid("palisade", &["sure_gamble"; 4]);
+        g.delayed.lockdown = id("sync_rerouting").ok();
+        g.bad_pub = 1;
+        g.credits[1] = 5;
+        select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        select(&mut g, |a| a.answer == Some(true));
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(crate::effects::focus(&g)["id"], "shackleton_grid");
+        assert_eq!(
+            crate::run::run_phase(&g, g.run.as_ref().unwrap()),
+            "initiation"
+        );
+        for accept in [true, false] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.answer == Some(accept));
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert_eq!(branch.deal.runner.hand.len(), if accept { 0 } else { 4 });
+            assert_eq!((branch.credits[1], branch.tags), (2, 0));
+            assert_eq!(branch.run.as_ref().unwrap().credits, 0);
+        }
+    }
+
+    #[test]
+    fn paid_ice_toll_waits_for_shackleton_before_resuming_or_flatlining() {
+        let mut g = with_grid("paywall", &["sure_gamble"; 4]);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
         g.credits[1] = 0;
         g.bad_pub = 1;
         let mut g = begin(g);
@@ -4753,6 +4787,52 @@ mod tests {
     }
 
     #[test]
+    fn trace_funding_commits_both_bids_before_the_grid_and_never_replays_them() {
+        let mut g = with_grid("winchester", &["sure_gamble"; 4]);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        crate::rig::place(&mut g, id("cleaver").unwrap(), 0, None).unwrap();
+        g.bad_pub = 1;
+        let mut g = begin(g);
+        g.credits = [3, 5];
+        fire(&mut g);
+        select(&mut g, |a| a.contribution == Some(2));
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.credits, [1, 5]);
+        let mut pool = g.clone();
+        select(&mut pool, |a| a.contribution == Some(0));
+        assert_eq!(pool.credits, [2, 4]);
+        assert_eq!(menu(&pool)[0].rig, Some(0));
+
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.credits, [2, 5]);
+        assert_eq!(g.run.as_ref().unwrap().credits, 0);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(focus(&g)["id"], "shackleton_grid");
+        assert_eq!(
+            crate::run::run_phase(&g, g.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
+        let mut lethal = g.clone();
+        lethal.deal.runner.hand.pop();
+        select(&mut lethal, |a| a.answer == Some(true));
+        assert_eq!(lethal.reason, Some("flatline"));
+        assert_eq!(lethal.rig.pieces.len(), 1);
+        for accept in [true, false] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.answer == Some(accept));
+            assert_eq!(branch.deal.runner.hand.len(), if accept { 0 } else { 4 });
+            assert_eq!(branch.credits, [2, 5]);
+            assert_eq!(focus(&branch)["id"], "winchester");
+            select(&mut branch, |a| a.rig == Some(0));
+            assert_eq!(branch.discard[1].last(), Some(&id("cleaver").unwrap()));
+            assert!(matches!(
+                current(&branch).pending,
+                Pending::Trace(_, trace::Bid::Corp(1, _))
+            ));
+        }
+    }
+
+    #[test]
     fn trace_funds_only_the_bid_and_a_flip_switch_leaves_the_corp_bid_intact() {
         let mut g = begin(equipped("winchester", &["flip_switch"]));
         g.credits[0] = 2;
@@ -6340,6 +6420,53 @@ mod tests {
         assert_eq!(g.credits[1], before - 2);
         assert_eq!(g.phase, Phase::Movement);
         assert!(g.run.as_ref().unwrap().fired_subroutine);
+    }
+
+    #[test]
+    fn detached_trace_orders_spend_reactions_before_finding_the_live_trash_target() {
+        let mut g = before_run("palisade", &[]);
+        let mut grid = g.servers.sites[0].ice.pop().unwrap();
+        grid.id = id("nanisivik_grid").unwrap();
+        g.servers.sites[0].root.push(grid);
+        g.archive(id("winchester").unwrap(), false);
+        for (name, credit) in [
+            ("penumbral_toolkit", 1),
+            ("the_twinning", 0),
+            ("cleaver", 0),
+        ] {
+            crate::rig::place(&mut g, id(name).unwrap(), credit, None).unwrap();
+        }
+        let mut g = begin(g);
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.archives == Some(0));
+        for amount in [0, 0, 1, 1] {
+            select(&mut g, |a| a.contribution == Some(amount));
+        }
+        assert_eq!(
+            crate::run::run_phase(&g, g.run.as_ref().unwrap()),
+            "approach-server"
+        );
+        let orders = menu(&g);
+        assert_eq!(orders.len(), 2);
+        for order in orders {
+            assert_eq!(order.purpose, Some("order"));
+            let mut branch = g.clone();
+            branch.apply(order).unwrap();
+            assert_eq!(branch.side, Side::Corp);
+            assert_eq!(
+                branch.servers.prompt.unwrap().focus(&branch)["id"],
+                "winchester"
+            );
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            select(&mut branch, |a| a.rig == Some(1));
+            assert_eq!(
+                branch.discard[1],
+                [id("penumbral_toolkit").unwrap(), id("cleaver").unwrap()]
+            );
+            assert!(branch.run.as_ref().unwrap().successful);
+        }
     }
 
     #[test]

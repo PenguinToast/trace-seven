@@ -36,6 +36,7 @@ enum Step {
     AgendaRun(agendas::Choice),
     Mahkota(Site, i16, RezCost),
     Contest(contests::State),
+    Paying(AfterPayment),
     Nanisivik,
     Detached(detached::Choice),
     Utility(utility::Choice),
@@ -72,6 +73,16 @@ enum Step {
     PayEnd,
 }
 
+/// A root or a detached subroutine can suspend for both owners' payment
+/// reactions. Keep the original timing and source, never the live bid menu.
+#[derive(Clone, Copy, Debug)]
+enum AfterPayment {
+    Psi(bool),
+    Trace(crate::encounter::trace::Committed),
+    Horizon,
+    Cayambe,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Prompt {
     pub id: CardId,
@@ -97,7 +108,7 @@ impl Prompt {
             Step::Detached(detached::Choice::Trace(bid @ (Bid::Switch(_) | Bid::Funding(..)))) => {
                 bid.focus_source(g)
             }
-            Step::Contest(contests::State::Paying { .. }) => g.rig.shackleton.map(Source::Site),
+            Step::Paying(_) => g.rig.shackleton.map(Source::Site),
             Step::Nanisivik | Step::Detached(_)
                 if self.site.is_none() && self.resume == Phase::ApproachServer =>
             {
@@ -142,7 +153,10 @@ impl Prompt {
     }
 
     pub(crate) fn resolving_ice(self) -> bool {
-        matches!(self.step, Step::Detached(_)) && self.resume == Phase::EncounterIce
+        matches!(
+            self.step,
+            Step::Detached(_) | Step::Paying(AfterPayment::Trace(_) | AfterPayment::Horizon)
+        ) && self.resume == Phase::EncounterIce
     }
 
     pub(crate) fn successful(self) -> bool {
@@ -150,6 +164,9 @@ impl Prompt {
     }
 
     pub fn focus(self, g: &Game) -> Value {
+        if let Step::Paying(_) = self.step {
+            return crate::breakers::focus(g);
+        }
         if matches!(self.step, Step::Cayambe(_)) && g.rig.funding.is_some() {
             return crate::rig::credits::focus(g, || Value::Null);
         }
@@ -247,6 +264,32 @@ impl Prompt {
     fn restore(self, g: &mut Game) {
         g.servers.prompt = None;
         g.phase = self.resume;
+    }
+
+    fn settle(
+        mut self,
+        g: &mut Game,
+        receipts: crate::rig::credits::Receipts,
+        after: AfterPayment,
+    ) -> Result<(), &'static str> {
+        self.step = Step::Paying(after);
+        g.servers.prompt = Some(self);
+        receipts.then(g, Phase::RootChoice, after_payment)
+    }
+}
+
+fn after_payment(g: &mut Game) -> Result<(), &'static str> {
+    let p = g.servers.prompt.ok_or("Missing paid root")?;
+    let Step::Paying(after) = p.step else {
+        return Err("Missing root payment result");
+    };
+    p.restore(g);
+    g.side = Side::Runner;
+    match after {
+        AfterPayment::Psi(different) => contests::paid(g, p, different),
+        AfterPayment::Trace(trace) => detached::paid_trace(g, p, trace),
+        AfterPayment::Horizon => detached::finish(g, p.resume),
+        AfterPayment::Cayambe => crate::reactions::resume(g),
     }
 }
 
@@ -1603,6 +1646,12 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
     };
     match p.step {
         Step::Contest(s) => return s.choices(g, out),
+        Step::Paying(_) => {
+            if g.rig.shackleton.is_some() {
+                crate::run::yes_no(out);
+            }
+            return;
+        }
         Step::Nanisivik => return nanisivik::choices(g, p, out),
         Step::Detached(q) => return q.options(g, out),
         Step::Mahkota(_, fee, _) => {
@@ -2058,6 +2107,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return crate::reactions::resume(g);
         }
         Step::Contest(s) => return s.answer(g, p, a),
+        Step::Paying(_) => return crate::rig::credits::resolve_outside(g, a),
         Step::Yagi(left, choice) => {
             p.restore(g);
             match choice.resolve(g, a)? {
@@ -2275,11 +2325,11 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 p.restore(g);
                 return crate::rig::Stop::Toll.attempt(g);
             }
-            if toll > 0 && !crate::rig::credits::pay_toll(g, toll, a.contribution)? {
+            let Some(receipts) = crate::rig::credits::allocate_toll(g, toll, a.contribution)?
+            else {
                 return Ok(());
-            }
-            p.restore(g);
-            return crate::reactions::resume(g);
+            };
+            return p.settle(g, receipts, AfterPayment::Cayambe);
         }
         Step::Tranquility(after) => {
             p.restore(g);
@@ -4155,6 +4205,21 @@ mod tests {
         answer(&mut decline, |a| a.answer == Some(false));
         assert_eq!(decline.credits[1], 2);
         assert!(decline.run.is_none());
+        let mut hosted = g.clone();
+        hosted.credits[1] = 0;
+        crate::rig::place(&mut hosted, id("penumbral_toolkit").unwrap(), 2, None).unwrap();
+        crate::rig::place(&mut hosted, id("the_twinning").unwrap(), 0, None).unwrap();
+        answer(&mut hosted, |a| a.answer == Some(true));
+        assert_eq!(
+            crate::run::run_phase(&hosted, hosted.run.as_ref().unwrap()),
+            "approach-server"
+        );
+        answer(&mut hosted, |a| {
+            a.rig == Some(0) && a.purpose == Some("order")
+        });
+        assert_eq!(hosted.phase, Phase::Access);
+        assert_eq!(hosted.rig.pieces[0].power, Some(1));
+        assert_eq!(hosted.discard[1], [id("penumbral_toolkit").unwrap()]);
         answer(&mut g, |a| a.answer == Some(true));
         assert_eq!((g.phase, g.credits[1]), (Phase::Access, 0));
         assert_eq!(g.run.as_ref().unwrap().position, 0);
