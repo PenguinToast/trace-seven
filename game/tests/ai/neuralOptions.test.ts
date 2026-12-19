@@ -51,6 +51,35 @@ test('A selective break keeps the original menu and pays only for the chosen row
   assert.equal(options(next).actions.length, next.actions.length)
 })
 
+test('Expanding and encoding selective breaks leave presentation and dispatch keys lazy', () => {
+  const g = encounter('pharos', ['cleaver'], 6)
+  const view = g.project('runner'), expected = encode(options(view), {}, {})
+  const { key, label } = view.actions.find(a => a.breakQuote)!
+  let presenting = false
+  function guard<T extends object>(value: T, fields: (keyof T)[]) {
+    for (const field of fields) {
+      const original = value[field]
+      Object.defineProperty(value, field, {
+        enumerable: true,
+        get() {
+          if (!presenting) throw Error('Unexpected read of ' + String(field))
+          return original
+        },
+      })
+    }
+  }
+  guard(view, ['prompt', 'log', 'events'])
+  for (const a of view.actions) guard(a, ['label', 'message', 'key'])
+  const menu = options(view)
+  assert.deepEqual(encode(menu, {}, {}), expected)
+  const choice = menu.actions.find(a => a.plan && a.mode === 6)!
+  presenting = true
+  assert.equal(choice.label, label + ' [2,3]')
+  assert.equal(choice.key, key)
+  g.apply('runner', choice.key, choice.plan)
+  assert.deepEqual(g.run!.subs.map(s => s.broken), [false, true, true])
+})
+
 test('Printed caps, granted rows, exact costs, clicks and counters survive selection', () => {
   const g = encounter('afshar', ['unity', 'stick_and_poke'])
   const pairs = options(g.project('runner')).actions.filter(a => a.plan?.breakPlan?.subs.length === 2)

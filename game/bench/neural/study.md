@@ -21898,3 +21898,44 @@ physical orderings over 12,196 steps. Default and listener test suites
 passed along with formatting and Clippy. Both observers now use this
 binary. The active and queued GPU images remain pinned to their
 original comparisons.
+
+### E584 · Expand selective breaks without reading projected text
+
+The optional full-profile menu copied every property of the action
+and view and built a display label while expanding each break quote.
+Copy the property descriptors and format the label only on demand.
+The encoder still gets the same typed subroutine selections, grouped
+effects, indices and costs. Keep the original key for dispatch and
+pass the chosen break plan alongside it. Compact training uses the
+ordinary manual choices.
+
+In `tests/ai/neuralOptions.test.ts`, make prompt, log, event,
+message, label and dispatch-key getters throw during expansion and
+encoding. Require identical neural inputs. Then enable display and
+dispatch, check the original key and annotated label and execute
+only the chosen subroutines. This closes a gap in E495's display
+checks without changing the packages of any scheduled experiment.
+
+### E585 · Training overlap in the second half of E541
+
+Read the sixth published C/D archives using
+`python -IB bench/neural/matched_play.py ATTEMPT --peer-window`
+before the terminal handoff. Combine the two transcript counters.
+The inputs were C `d7a80d83fa8e` and D `52fb2770b1db`.
+Each carries 80 saved updates. No unpaired batch remains.
+
+| Seed | Deliberate opening checks | Later pairs | Identical later | Same later winner | Median shared prefix on divergence |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 757 | 432 | 16,848 | 439 | 11,862 | 13 |
+| 761 | 432 | 16,848 | 413 | 11,894 | 12 |
+
+C and D share zero transcripts with one another. Of their 69,120
+accepted games, 67,404 had distinct referee transcripts. The
+31,299,890 frames include both seats. Later matched pairs agreed
+completely in 852 of 33,696 cases (2.53%). Combining those counts
+with E575 gives 1,663 of 67,392 (2.47%) across four training seeds.
+This measures identical play within matched pairs. The opening
+registrations, typical positions and policy contexts can still recur.
+The E583 observer checked 11 additional updates on each device.
+Neither contained another recovery. Use the terminal four-grid
+readout to assess transfer.

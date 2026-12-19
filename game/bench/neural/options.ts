@@ -6,6 +6,14 @@ type Move = Action & { plan?: MovePlan }
 type Menu = Omit<View, 'actions'> & { actions: Move[] }
 const limit = 64
 
+// Copy descriptors so expanding the menu never forces lazy prompts, logs,
+// action labels or wire keys. They remain available for display and dispatch.
+function withFields<T extends object>(source: T, fields: Partial<T>): T {
+  return Object.defineProperties({} as T, {
+    ...Object.getOwnPropertyDescriptors(source), ...Object.getOwnPropertyDescriptors(fields),
+  })
+}
+
 // Advance only as far as the menu budget permits. In particular, do not
 // materialize the power set of ice with a variable number of subroutines.
 function* combinations(rows: number[], n: number) {
@@ -82,16 +90,16 @@ export function options(v: View): Menu {
       // The existing numeric mode records a compact subset for ordinary
       // ice. Use a distinct negative ordinal outside the signed int16 mask.
       const mode = subs.at(-1)! < 15 ? subs.reduce((bits, i) => bits | (1 << i), 0) : -count - 1
-      extra.push({
-        ...a, dynamic: 'selective-break', mode, target: q.ice, subIndex: subs[0],
-        label: a.label + ' [' + subs.map(i => i + 1).join(',') + ']',
+      extra.push(withFields<Move>(a, {
+        dynamic: 'selective-break', mode, target: q.ice, subIndex: subs[0],
+        get label() { return a.label + ' [' + subs.map(i => i + 1).join(',') + ']' },
         subEffect: prevented(ice?.subs, subs), breakCount: subs.length,
         creditCost: cost.credits, clickCost: cost.clicks, boostCredits: q.boost,
         counterBoost: cost.counterBoost, breakCounter: cost.breakCounter,
         plan: { breakPlan: { ice: q.ice, subs } },
-      })
+      }))
       if (++count === limit) break
     }
   }
-  return extra.length ? { ...v, actions: [...v.actions, ...extra] } : v
+  return extra.length ? withFields<Menu>(v, { actions: [...v.actions, ...extra] }) : v
 }
