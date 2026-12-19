@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Skirmish table title · December 19, 2026
+
+- Verified the player-facing title in a saved Arissana vs. MirrorMorph Skirmish with the old Practice title. The table and replay use the mode and difficulty. New games and rematches save the corrected title. No existing records were rewritten.
+- The 13 solo integration tests, production build, release history and language checks passed. A disposable database check covered all four levels, a rematch of an older game and unchanged titles for other modes. The restarted local server served the matching engine, manifest, browser and bundles.
+- All 80 [responsive configurations](#responsive-ui-checks) passed in Chromium and WebKit. Checked History, the result, replay and return, rematch, the desktop heading and the compact match menu. Used English and German, touch, mouse and keyboard, and rotated with the menu open. Physical devices and screen readers were untested.
+
 ## Point changes and kept turn-start passes · December 19, 2026
 
 - All 94 focused timing, replay and integration tests passed with gameplay auditing. The production build, types, translations and release history passed. The read-only save check found 23 unchanged games, 58 eligible for a menu refresh and none blocked. After restart, port 4310 matched the built engine, browser, manifest, JavaScript and CSS.
