@@ -171,7 +171,23 @@ export const storageUpgradeSchema = `
 export const reportPathSchema = `
   ALTER TABLE steps ADD COLUMN IF NOT EXISTS reported boolean;
 `
-export const gameSchema = originalGameSchema + storageUpgradeSchema + reportPathSchema
+// Replicas need the same private credential for live menus, even when the
+// deal seed is public. Never copy this key into match records or replays.
+export const choiceSigningSchema = `
+  CREATE TABLE IF NOT EXISTS choice_signing (
+    id boolean PRIMARY KEY CHECK (id), secret bytea NOT NULL CHECK (octet_length(secret) = 32)
+  );
+`
+
+// Standalone schemas bypass the migration seed callback. Their key has
+// two independent random UUIDs (244 bits), stable over repeated installs.
+export const standaloneSigningSchema = choiceSigningSchema + `
+  INSERT INTO choice_signing(id,secret)
+    VALUES (true,uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()))
+    ON CONFLICT DO NOTHING;
+`
+
+export const gameSchema = originalGameSchema + storageUpgradeSchema + reportPathSchema + standaloneSigningSchema
 
 export const attemptSchema = `
   ALTER TABLE account_attempts ADD COLUMN IF NOT EXISTS pool text NOT NULL DEFAULT 'account';

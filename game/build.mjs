@@ -1,3 +1,4 @@
+import historical from './data/historicalRulings.json' with { type: 'json' }
 import updates from './data/rulingUpdates.json' with { type: 'json' }
 import { rulingChecks } from './rulingChecks.mjs'
 import { translated } from './ui/i18n/messages.ts'
@@ -42,14 +43,35 @@ for (const d of Object.values(library)) {
 const index = Object.fromEntries([...supported].map((id) => [id, []]))
 const source = JSON.parse(await readFile('../library/raw/netrunnerdb-rulings.json', 'utf8')).data
 const rows = JSON.parse(await readFile('../reference/rulings-index.json', 'utf8')).rows
-// The translated ruling library covers the original Open NSG pool. Keep
-// legacy source rows out of the inspector until reviewed and translated.
-const published = rows.filter(r => cards[r.card_id] && !historicalIds.has(r.card_id))
-const pending = rows.filter(r => cards[r.card_id] && historicalIds.has(r.card_id))
-console.log(pending.length + ' historical rulings pending review and translation')
-const { cases, historicalCases, exceptions, missing } = await rulingChecks(published, pending)
+const reviewed = rows.filter(r => historicalIds.has(r.card_id))
+if (Object.keys(historical).length !== reviewed.length) throw Error('Historical ruling index changed')
+const excluded = {}
+for (const [n, update] of Object.entries(updates)) {
+  const entry = source[n - 1]
+  if (entry?.title !== update.title) throw Error('Ruling source changed at ' + n)
+  if (!update.omit) continue
+  if (update.hash !== createHash('sha256').update(entry.ruling).digest('hex'))
+    throw Error('Review changed exclusion ' + n)
+  excluded[n] = update.omit
+}
+for (const { source_row: n, card_id: id } of reviewed) {
+  const entry = historical[n]
+  const raw = updates[n]?.source ?? source[n - 1].ruling
+  const hash = createHash('sha256').update(raw).digest('hex')
+  if (!entry || entry.card !== id || entry.hash !== hash || excluded[n]) throw Error('Review changed historical ruling ' + n)
+  if (!!entry.omit?.trim() === !!entry.en?.trim()) throw Error('Expected one explanation or exclusion for ' + n)
+  if (entry.omit) excluded[n] = entry.omit
+}
+const { cases, exceptions, missing } = await rulingChecks(rows.filter(r => cards[r.card_id]))
+for (const { source_row: n } of reviewed) {
+  // Replaced rulings still need a passing assertion against today's rules.
+  if (!cases[n] && (source[n - 1].ruling.trim() || !excluded[n])) throw Error('Historical ruling without test ' + n)
+}
+const published = rows.filter(r => cards[r.card_id] && !excluded[r.source_row])
 for (const row of published) {
-  let value = source[row.source_row - 1].ruling
+  const entry = historical[row.source_row]
+  const update = updates[row.source_row]
+  let value = update?.source ?? source[row.source_row - 1].ruling
   value = value
     .replace(/<span class="icon icon-([\w-]+)">/g, '[$1]')
     .replace(/<[^>]*>/g, '')
@@ -62,22 +84,30 @@ for (const row of published) {
   // Mark the correction in the displayed text and preserve the source file.
   if (row.source_row === 581 && row.card_id === 'aniccam')
     value = value.replace('Networking adding itself to HQ', 'Networking adding itself to [the grip]')
-  const update = updates[row.source_row]
-  if (update && source[row.source_row - 1].title !== update.title)
-    throw Error('Ruling source changed at ' + row.source_row)
+  // Front Company only limits the initial target. Of the two examples
+  // in this question only AgInfusion can redirect to a remote.
+  if (row.source_row === 950) value = value.replace('Slipstream or AgInfusion: New Miracles for a New World', '[AgInfusion: New Miracles for a New World]')
+  // Skorpios #1403 gives the correct outcome but names the Corp discard pile.
+  if (row.source_row === 1403) value = value.replaceAll('Archives', '[the heap]')
   ;(index[row.card_id] ??= []).push({
     row: row.source_row,
     verified: update?.verified ?? row.nsg_rules_team_verified,
-    value: update?.value ?? value,
+    value: entry?.en ?? update?.value ?? value,
+    ...(entry && { source: value }),
     tested: !!cases[row.source_row],
   })
 }
-// Rulings can span paragraphs. Require the complete source entry in
-// each pack so an updated ruling cannot silently revert to English.
+// Rulings can span paragraphs. Each historical row is keyed by its reviewed
+// source with the digest above. Other entries use the complete English value.
 const rulings = Object.values(index).flat()
 for (const locale of translated) {
   const pack = JSON.parse(await readFile('data/languages/' + locale + '.json', 'utf8'))
-  const gaps = rulings.filter(r => !Object.hasOwn(pack, r.value) || !pack[r.value].trim())
+  const gaps = rulings.filter(r => {
+    const key = r.source ? 'ruling/' + r.row : r.value
+    return !Object.hasOwn(pack, key) || !pack[key].trim() || (r.source && pack[key] === r.value)
+  })
+  for (const key of Object.keys(pack).filter(key => key.startsWith('ruling/')))
+    if (!historical[key.slice(7)]?.en) throw Error(locale + ' orphaned translation ' + key)
   if (gaps.length) throw Error(locale + ' missing rulings ' + gaps.map(r => r.row).join(', '))
 }
 await writeFile('public/rulings.json', JSON.stringify(index))
@@ -92,8 +122,7 @@ const manifest = {
   formats,
   decks: Object.keys(library),
   rulings: rulings.length,
-  pendingHistoricalRulings: pending.map(r => r.source_row),
-  historicalCases,
+  excludedRulings: excluded,
   cases,
   exceptions,
   missing,
@@ -103,7 +132,7 @@ console.log(
   supported.size + ' cards',
   manifest.rulings + ' rulings',
   Object.keys(cases).length +
-    ' covered by passing tests, ' +
+    ' source rows covered by passing tests, ' + Object.keys(excluded).length + ' excluded from inspector, ' +
     Object.keys(exceptions).length +
     ' exceptions, ' +
     missing.length +

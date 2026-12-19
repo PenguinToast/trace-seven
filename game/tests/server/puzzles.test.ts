@@ -1,3 +1,4 @@
+import { assertFreshOffer } from './savedPosition.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { puzzlePause, puzzlePayment } from '../../puzzles/recording.ts'
@@ -44,7 +45,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   const midway = await game.watch(player)
   const tape = await player.send('puzzleSolution', { match, puzzle: 'seed-money', perspective: 'omni' })
   assert.equal(tape.perspective, 'corp')
-  assert.deepEqual(tape.views[0], opening.view)
+  assertFreshOffer(tape.views[0], opening.view)
   assert.equal(tape.views.at(-1).winner, 'corp')
   const unchanged = await game.watch(player)
   assert.deepEqual(unchanged.view, midway.view)
@@ -71,7 +72,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   await assert.rejects(player.send('replay', recap), /Complete the match/)
   await assert.rejects(player.send('move', { ...game.stamp(solved), key: 'undo' }), /board changed/)
   const reset = await game.watch(player)
-  assert.deepEqual(reset.view, opening.view)
+  assertFreshOffer(reset.view, opening.view)
   assert.equal(reset.brief.winner, undefined)
   assert.equal(reset.brief.totals, undefined)
   await game.move(player, 'credit')
@@ -106,7 +107,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.equal(retained.corp.basicCredit, 1)
   const retry = await player.send('solo', { puzzle })
   assert.notEqual(retry, match)
-  assert.deepEqual((await session(retry).watch(player)).view, opening.view)
+  assertFreshOffer((await session(retry).watch(player)).view, opening.view)
   assert.equal(await player.send('solo', { puzzle }), retry)
   // The earlier solve and rewind survive expiry. A fresh attempt by
   // this player adds retries without counting a second player.
@@ -159,13 +160,13 @@ test('Puzzle undo returns to the last player decision even across a bot rez or d
   }
   assert.equal((await game.history(player)).at(-1)?.side, 'corp')
   await game.move(player, 'undo')
-  assert.deepEqual((await game.watch(player)).view, opening.view)
+  assertFreshOffer((await game.watch(player)).view, opening.view)
   await game.move(player, 'concede')
   const lost = await game.watch(player)
   assert.ok(!lost.brief.solved)
   assert.equal(lost.brief.winner, 'corp')
   await game.move(player, 'undo')
-  assert.deepEqual((await game.watch(player)).view, opening.view)
+  assertFreshOffer((await game.watch(player)).view, opening.view)
 })
 
 test('Guest stats survive game deletion, replaying the puzzle and sign-up', async t => {
@@ -273,7 +274,7 @@ test('Either opponent can open a puzzle before the first solver turn, including 
     assert.equal(solved.view.winner, side)
     await player.send('rewind', { ...game.stamp(solved), to: 0 })
     const restarted = await ready()
-    assert.deepEqual(restarted.view, first.view)
+    assertFreshOffer(restarted.view, first.view)
     assert.equal(restarted.undo, false)
   }
 })
@@ -388,7 +389,7 @@ test('Architect can react to a hidden card, preserve the reply on recovery and r
   const challenges = []
   for (let i = 0; i < 2; i++) {
     let position = await play(opening)
-    if (!i) assert.deepEqual(position.view, first.view)
+    if (!i) assertFreshOffer(position.view, first.view)
     const lockdown = position.view.corp.other[0].id
     challenges.push(lockdown)
     if (lockdown === 'next_activation_command') {
@@ -493,5 +494,5 @@ test('An imported position is playable without a build, retains its ID, and roun
   const demonstration = await player.send('puzzleSolution', { match })
   assert.equal(demonstration.views.at(-1).winner, p.side)
   await game.move(player, 'undo')
-  assert.deepEqual((await game.watch(player)).view, demonstration.views[0])
+  assertFreshOffer((await game.watch(player)).view, demonstration.views[0])
 })

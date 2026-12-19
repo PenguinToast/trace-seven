@@ -1,5 +1,6 @@
 // Both the offline recorder and compatibility test use the same observations.
 // The reader imports no capture helpers and never serializes a new baseline.
+import legacyOrder from './menuOrder.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { Match } from '../../engine.ts'
@@ -32,7 +33,7 @@ const digest = value => createHash('sha256').update(JSON.stringify(value, (key, 
 
 function match({ seed, lists, job, intel, spectators }) {
   const seat = cards => ({ deck: { cards } })
-  return { seed, seats: { corp: seat(lists.corp), runner: seat(lists.runner) },
+  return { id: 'offline-check', branch: 0, seed, seats: { corp: seat(lists.corp), runner: seat(lists.runner) },
     heist: job && { job }, setup: { heistIntel: intel }, room: spectators, spectators }
 }
 
@@ -73,6 +74,17 @@ const inWindow = (v, e) => {
   return e.at > floor || (e.at === floor && e.offset)
 }
 const piece = p => [p.uid, p.id, p.rezzed, p.faceup, p.zone, p.host?.uid, p.counters, p.marks]
+// Old fixtures hash each menu in the order in which it was displayed.
+// Recover those ranks from the private semantic set, independently of
+// today's projection. Ice position disambiguates Escher and Seed swaps.
+// New sets of offers have a canonical order without a compatibility entry.
+function rankedMenu(g, d) {
+  const ids = semanticIds(d).sort()
+  const key = digest([selectionKey(positionAt(d).choice), ids, g.servers.map(s => s.ice.map(p => p.uid))])
+  const order = legacyOrder[key]
+  return order ? order.map(i => ids[i]) : ids
+}
+
 export function position(g, d = g.winner ? null : g.current, frame) {
   const player = p => [p.credits, p.clicks, p.points, p.tags, p.core, p.badPub, piece(p.identity),
     ...[p.hand, p.deck, p.scored, p.discard, p.other].map(zone => zone.map(piece))]
@@ -101,7 +113,7 @@ export function position(g, d = g.winner ? null : g.current, frame) {
       return events.length ? events.map(e =>
         [e.kind, e.side, e.id, e.uid, e.uids, e.amount, e.corp, e.runner]) : undefined
     }),
-    d && [d.side, selectionKey(positionAt(d).choice), semanticIds(d), ...views.map(view)]])
+    d && [d.side, selectionKey(positionAt(d).choice), rankedMenu(g, d), ...views.map(view)]])
 }
 
 function consequence(g, answer) {
@@ -260,7 +272,10 @@ export function observe(item, ids) {
   if (item.paths) return verifyMatch(item, ids)
   const g = decision(item)
   assert.deepEqual(idsFor(g), ids)
-  const options = g.current.options
+  const ranks = rankedMenu(g, g.current)
+  const menu = g.menu()
+  const byId = new Map(menu.map((id, i) => [id, g.current.options[i]]))
+  const options = ranks.map(id => byId.get(id))
   if (!options.length) throw Error('No legal answers')
   const indices = new Set([0, options.length - 1])
   const kinds = new Set()
@@ -272,7 +287,7 @@ export function observe(item, ids) {
   const before = position(g, g.current), answers = {}
   for (const i of [...indices].sort((a, b) => a - b)) {
     const game = i === 0 ? g : decision(item)
-    answers[i] = consequence(game, () => answerQuestion(game.current, i))
+    answers[i] = consequence(game, () => answerQuestion(game.current, game.menu().indexOf(ranks[i])))
   }
   return { before, answers }
 }
@@ -314,7 +329,7 @@ function verifyLine(item, ids) {
     }
     if (line === 'tributary' && g.decisionState().active.some(a => a.owner.card === 'tributary')) {
       for (const draw of [true, false]) {
-        const offer = applyCold(item, base, load(), inputId(g, draw ? 0 : 1))
+        const offer = applyCold(item, base, load(), inputId(g, g.current.options.findIndex(o => o.answer === draw)))
         assert.equal(offer.game.corp.deck.length, g.corp.deck.length - Number(draw))
         assert.equal(offer.game.corp.hand.length, g.corp.hand.length + Number(draw))
         const decline = offer.game.project('corp').actions.findIndex(a => a.mode === 'decline')

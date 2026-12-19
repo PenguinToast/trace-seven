@@ -71,7 +71,7 @@ const augment = ask(
   { card: 'project_kusanagi', choose: 'gain-subroutine' },
   ({ g, p }: CardContext) => g.pick(C, msg('Ice'), ice(g), false, p),
   function* ({ g }, t) {
-    if (t) grantSub(g, t, sub)
+    if (t?.rezzed) grantSub(g, t, sub)
   },
 )
 const bioroids = (g: Game) => g.installed(C).filter(t => !t.rezzed && g.subtype(t, 'bioroid'))
@@ -165,7 +165,7 @@ export const mumbadAgendas: Record<string, Definition> = {
       { effect: msg('Do 1 net damage') },
       msg('Subroutines'),
       (g, p) => augment({ g, p }),
-      g => needRun(g) ?? (ice(g).length ? undefined : msg('No eligible ice')),
+      needRun,
     ),
   },
   show_of_force: { score: (g, p) => g.damage(2, 'meat', p) },

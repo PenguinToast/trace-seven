@@ -320,7 +320,7 @@ test('Stinson waives transaction cost and removes it, NASX invests part of the i
   assert.equal(g.corp.credits, 11)
 })
 
-test('Bryan keeps a Transaction current active and removes it on expiry even after leaving play', () => {
+test('NRDB 119 · Bryan keeps a Transaction current active and removes it on expiry even after leaving play', () => {
   const g = fixture(),
     bryan = live(g, 'bryan_stinson')
   g.corp.clicks = 2

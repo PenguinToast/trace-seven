@@ -137,6 +137,11 @@ test('An opponent menu keeps every choice even when the replay facts coincide', 
   assert(variant)
   assert.notEqual(stack.move.variant, variant)
   const reordered = { ...offer.board, actions: offer.board.actions.toReversed() }
+  const relabeled = { ...reordered, actions: reordered.actions.map(a => ({
+    ...a, labelMessage: undefined, label: 'Same caption',
+  })) }
+  assert.equal(puzzleChoice(relabeled, grip.move, p.id).action.key, grip.key)
+  assert.equal(puzzleChoice(relabeled, stack.move, p.id).action.key, stack.key)
   assert.equal(puzzleChoice(reordered, grip.move, p.id).action.key, grip.key)
   assert.throws(() => puzzleChoice(reordered, ambiguous, p.id), /Ambiguous/)
   assert.throws(() => puzzleChoice({ ...reordered, actions: reordered.actions.slice(0, 1) }, grip.move, p.id))

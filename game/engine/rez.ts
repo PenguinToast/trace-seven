@@ -1,3 +1,4 @@
+import { stampPrefix } from './encounterSubs.ts'
 import { mechanic } from './effects.ts'
 import { forfeit } from './agenda.ts'
 import { msg } from './messages.ts'
@@ -17,8 +18,12 @@ function rezAdjustment(g: Match, p: Piece, contribute?: ModifierObserver) {
   return intrinsic + g.mod('rezCost', p, undefined, contribute)
 }
 
+export function rezCost(g: Match, p: Piece) {
+  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p))
+}
+
 export function rezFee(g: Match, p: Piece) {
-  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p)) + extraRez(g, p)
+  return rezCost(g, p) + extraRez(g, p)
 }
 
 export const rezQuote = (g: Match, p: Piece) => {
@@ -46,7 +51,8 @@ export function rezReason(g: Match, p: Piece, discount = 0, quote?: ReturnType<t
     return msg('Cannot rez')
   if (p.card.type !== 'ice' && g.mod('noRezRoot')) return msg('Cannot rez')
   if (g.run && p.card.type === 'ice' && (g.run.flags.emp === 0 || g.mod('noRezIce', p))) return msg('Cannot rez')
-  if (p.marks.noScoreRez === g.serial || p.marks.noRezThrough >= g.serial) return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
+  if (p.marks.noScoreRez === g.serial || p.marks.noRezThrough >= g.serial || p.marks.lockUntilCorpTurn)
+    return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
   return g.abilitiesOf(p).rezRestriction?.(g, p, discount) ?? rezShortfallHint(g, p, discount, quote)
 }
 
@@ -76,7 +82,7 @@ type Rez = {
 }
 type Price = Rez & { cost: number }
 
-export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Flow {
+export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[], requireRezCost = false): Flow {
   if (!canRez(g, p, discount)) return
   const d = g.abilitiesOf(p)
   const free = discount === Infinity
@@ -87,7 +93,7 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   if (discount) modifiers.push(grantedAdjustment(source, waived ? -base : -discount))
   const { paid: cost, parts } = quotePrice(base, modifiers)
   const pending = { g, p, batch, source, cost, parts }
-  if (d.payRez && !free)
+  if (d.payRez && !free && !(requireRezCost && d.replacesRezCost))
     return yield* rezzing.resolve({ ...pending, payment: 'discount' }, d.payRez(g, p, cost))
   return yield* quoteRez(pending, free)
 }
@@ -218,6 +224,7 @@ function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Pri
   const prefix = registry[p.id].rezMarkPrefix
   if (prefix) for (const key of Object.keys(p.marks)) if (key.startsWith(prefix)) delete p.marks[key]
   p.rezzed = true
+  if (g.abilitiesOf(p).bioroidPrefix) stampPrefix(g, p)
   g.resources.publish(p, 'rez')
   const via = source && L.card(source)
   const entry = g.logBoard({ kind: 'rez', uid: p.uid }, L.line('corp', p.card.type === 'ice' ? 'ice' : 'other',
@@ -228,6 +235,7 @@ function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Pri
   g.resources.claim(entry, 'rez', p)
   g.resources.anchor(p, 'rez', entry)
   const recurring = d.recurringAmount?.(g, p) ?? d.recurring
+  if (recurring != null) delete p.marks.spentRecurring
   if (recurring) g.store(p, Math.max(0, recurring - (p.counters.credit || 0)), 'rez')
   if (p.card.type === 'ice') {
     if (g.run?.flags.emp) g.run.flags.emp--

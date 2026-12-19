@@ -53,7 +53,7 @@ test('Sweep reverses in-run bids; Quarantine funds the Corp before it bids and r
   assert.equal(g.runner.tags, 1)
 })
 
-test('Ad Blitz installs from two piles and Spark drains once. Launch Campaign empties after three payouts', () => {
+test('NRDB 1264 · Ad Blitz installs from two piles and Spark drains once. Launch Campaign empties after three payouts', () => {
   const g = fixture()
   identity(g, 'spark_agency_worldswide_reach')
   const p = add(g, 'ad_blitz')
@@ -109,7 +109,7 @@ test('News Team is a negative agenda and trashing Victoria under access awards t
   assert.equal(v.marks.bonusPoints, 2)
 })
 
-test('Reality can save resources from All-Seeing I; Keegan spends a real tag on the attacked server', () => {
+test('NRDB 1265 · Reality can save resources from All-Seeing I; Keegan spends a real tag on the attacked server', () => {
   const g = fixture()
   live(g, 'reality_threedee')
   const q = install(g, 'kati_jones')

@@ -7,7 +7,7 @@ import { playQuote, playReason } from '../../playPlan.ts'
 import { purge } from '../../purge.ts'
 import { needPayment } from '../../requirements.ts'
 import { ability, adv, atStart, cashOut, install } from '../shared/assets.ts'
-import { threatened } from '../shared/corpTiming.ts'
+import { passAllRez, threatened } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
 import { amounts, C, central, hwProg, psi, R, resolveTrace } from '../shared/events.ts'
 import { advance } from '../shared/extras.ts'
@@ -50,15 +50,22 @@ const isabel = ask({ card: 'isabel_mcguire', choose: 'return' },
   function* ({ g }, t): Flow { if (t) return yield* g.uninstall(t, 'hand') })
 
 type Look = CardContext & { top: Piece[] }
-const diagnostics = cardRule('accelerated_diagnostics', function* ({ g, p, top }: Look): Flow {
-  if (!g.flags.terminal) return yield* chooseOperation({ g, p, top: top.filter(t => t.zone === 'deck') })
+const diagnostics = cardRule('accelerated_diagnostics', function* ({ g, p, top, uids }: Look & { uids?: string[] }): Flow {
+  if (g.flags.terminal) return
+  // A shuffle makes every card a new object. Older suspended plays have no
+  // saved UIDs; they still respect the original three deck positions.
+  const eligible = g.corp.deck.slice(0, 3)
+  const remaining = top.filter((t, i) => eligible.includes(t) && (!uids || uids[i] === t.uid))
+  if (remaining.length) return yield* chooseOperation({ g, p, top: remaining })
 }, { owns: child => child.mechanic === 'play' || child.choosing('variable-cost') })
 const chooseOperation = ask({ card: 'accelerated_diagnostics', choose: 'operation' },
   ({ g, p, top }: Look) => g.pick(C, msg('Play'), top.filter(t =>
     t.card.type === 'operation' && !playReason(g, t, { ...playQuote(g, t, 0), clicks: 0 })), true, p, { fromTop: top, verb: 'Play' }),
   function* ({ g, p, top }, t): Flow {
     if (!t) return yield* g.trashMany(top, C)
-    return yield* diagnostics.resolve({ g, p, top: top.filter(q => q !== t) }, (g as Match).operation(t, undefined, false, true))
+    const remaining = top.filter(q => q !== t)
+    return yield* diagnostics.resolve({ g, p, top: remaining, uids: remaining.map(q => q.uid) },
+      (g as Match).operation(t, undefined, false, true))
   })
 
 const shutdownTarget = ask({ card: 'power_shutdown', choose: 'installed-card' },
@@ -200,7 +207,7 @@ export const spinCorp: Record<string, Definition> = {
     mod: { stealClicks: (_g, p, t) => +(!!t && accessOrigin(t) === p.server) } },
   toshiyuki_sakai: { advanceable: true, when: { access: (_g, p) => p.zone === 'installed' }, access: (g, p) => sakaiPick({ g, p }) },
   restoring_face: { play: (g, p) => restorePick({ g, p }) },
-  grndl_power_unleashed: { on: { setup: function* (g, p) { g.gain(C, 5, p); return yield* g.badPublicity(1) } } },
+  grndl_power_unleashed: { on: { setup: function* (g, p) { g.gain(C, 5, p); return yield* g.badPublicity(1, 'initial') } } },
   grndl_refinery: { advanceable: true, abilities: cashOut(1, p => adv(p) * 4) },
   subliminal_messaging: {
     remembersRuns: true, discardTriggers: ['turnStart'],
@@ -225,9 +232,9 @@ export const spinCorp: Record<string, Definition> = {
     return yield* g.draw(C, 5)
   } },
   caprice_nisei: {
-    smartRez: threatened, ai: { psi: 'endRun' },
-    when: { approachServer: (g, p) => g.run?.server === p.server },
-    on: { approachServer: psi('caprice_nisei') },
+    ...passAllRez, ai: { psi: 'endRun' },
+    when: { passAllIce: (g, p) => g.run?.server === p.server },
+    on: { passAllIce: psi('caprice_nisei') },
     psi: { match: msg('Run continues'), differ: msg('End the run'), resolve: function* ({ g }, different) {
       if (different) g.endRun()
     } },

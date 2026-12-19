@@ -6,7 +6,7 @@ import type { Allocation } from '../../engine/payments.ts'
 import { moveMessage, playedMove, validPlaybackMove } from '../../engine/playbackMove.ts'
 import { english } from '../../engine/messages.ts'
 import { InvalidPick } from '../../engine/errors.ts'
-import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
+import { archiveStep, expandArchive, offerFingerprint, readStored, verifyPosition } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, restoreGame, restoreOffer, restorePosition } from '../../server/recording.ts'
 import type { Side } from '../../types.ts'
@@ -82,6 +82,8 @@ test('one payment can skip a specific copy and debit another and the pool after 
     if (!partial) fundingPlan.unshift({ source: first.uid, amount: 0 })
     const key = before.actions.find(a => a.mode === fundingPlan[0].amount)!.key
     const move = playedMove(before, key, { fundingPlan })
+    fundingPlan.reverse()
+    assert.deepEqual(playedMove(before, key, { fundingPlan }), move)
     assert.ok(validPlaybackMove(move))
     assert.equal(english(moveMessage(move)), '1₡ from Mantle · 1₡ from Credit pool')
     game.apply('runner', key, { fundingPlan })
@@ -94,6 +96,26 @@ test('one payment can skip a specific copy and debit another and the pool after 
   }
 })
 
+test('reordering offered amounts and source previews preserves the original payment choice', t => {
+  const game = activate()
+  const view = game.project('runner')
+  const zero = view.actions.find(a => a.mode === 0)!
+  const row = readStored(save(game).bytes)
+  const displayed = structuredClone(view)
+  displayed.funding!.sources.reverse()
+  assert.equal(offerFingerprint(displayed, game.menu()), row.offer)
+  const original = Game.prototype.choiceMenu
+  t.mock.method(Game.prototype, 'choiceMenu', function (this: Game, ...args: Parameters<typeof original>) {
+    const menu = original.apply(this, args)
+    if (menu.funding) menu.options.reverse()
+    return menu
+  })
+  const restored = restoreOffer(expandArchive(row, 0), table, row)
+  assert.equal(restored.reissuedMenu, false)
+  restored.apply('runner', zero.key)
+  assert.equal(restored.project('runner').funding!.sources[0].assigned, 0)
+})
+
 test('invalid splits and stale or unauthorized offers leave the payment decision and all balances intact', () => {
   const game = activate()
   pay(game, 1)
@@ -104,7 +126,7 @@ test('invalid splits and stale or unauthorized offers leave the payment decision
   const pool = { source: 'pool', amount: 1 }
   const fundingPlan = [skip, pool]
   for (const entries of [
-    [], [pool], [pool, skip], [skip, skip], [skip, { ...pool, source: 'run' }],
+    [], [pool], [skip, skip], [skip, { ...pool, source: 'run' }],
     [{ ...skip, source: first.uid }, pool], [{ source: first.uid, amount: 1 }, skip, pool],
     [{ ...skip, amount: 1 }, { ...pool, amount: 0 }],
     ...[-1, 0, 0.5, 2, NaN].map(amount => [skip, { ...pool, amount }]),

@@ -370,16 +370,29 @@ function* nextSub(encounter: Encounter): Flow {
   refreshSubs(g)
   const live = liveSubs(encounter)
   if (!live.length) return yield* finishEncounter(encounter)
-  if (live.length > 1 && g.mod('chooseFiringOrder')) return yield* firingOrder(encounter)
+  if (r.boosts.orderedSubs) {
+    live.sort((a, b) => orderRank(r, b) - orderRank(r, a))
+  } else if (live.length > 1 && g.mod('chooseFiringOrder')) return yield* firingOrder(encounter)
   return yield* fireNext(encounter, live[0])
 }
 
 const liveSubs = ({ g }: Encounter) => g.run!.subs.slice(g.run!.boosts.skipFirst || 0).filter(s => !s.broken && !s.fired)
+// Street Magic commits the entire order before any subroutine fires.
+const rankKey = (r: Run, s: Run['subs'][number]) => 'order:' + r.subs.indexOf(s)
+const orderRank = (r: Run, s: Run['subs'][number]) => r.boosts[rankKey(r, s)] || 0
+const unorderedSubs = (e: Encounter) => liveSubs(e).filter(s => !orderRank(e.g.run!, s))
 const firingOrder = ask({ choose: 'firing-order' }, (encounter: Encounter) => {
   const { g } = encounter
-  return g.choose('runner', msg('Choose a subroutine'), liveSubs(encounter).map(s =>
+  return g.choose('runner', msg('Choose a subroutine'), unorderedSubs(encounter).map(s =>
     ({ value: g.run!.subs.indexOf(s), ...labeled(describeSub(replacementSub(g) ?? s).labelMessage) })), g.run!.ice)
-}, (encounter, i) => fireNext(encounter, liveSubs(encounter)[i]))
+}, function* (encounter, i): Flow {
+  const r = encounter.g.run!, rows = unorderedSubs(encounter)
+  r.boosts[rankKey(r, rows[i])] = rows.length
+  if (rows.length > 2) return yield* firingOrder(encounter)
+  r.boosts[rankKey(r, rows[1 - i])] = 1
+  r.boosts.orderedSubs = 1
+  return yield* nextSub(encounter)
+})
 
 function* fireNext(encounter: Encounter, s: Run['subs'][number]): Flow {
   const { g } = encounter, r = g.run!, ice = r.ice!

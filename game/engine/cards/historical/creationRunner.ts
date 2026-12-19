@@ -100,7 +100,7 @@ const clone = defineInstall('clone_chip', R, ({ g, p }: CardContext) => ({
 }))
 const cloneRule = cardRule('clone_chip', clone, child => child.trash)
 const oldEvent = ask({ card: 'same_old_thing', choose: 'event' },
-  ({ g, p }: CardContext) => g.pick(R, msg('Play an event from the heap'), g.runner.discard.filter(q => q.card.type === 'event' && g.canPlay(q)), false, p),
+  ({ g, p }: CardContext) => g.pick(R, msg('Play an event from the heap'), g.runner.discard.filter(q => q.card.type === 'event' && !g.subtype(q, 'priority') && g.canPlay(q)), false, p),
   function* ({ g }, q) { if (q) return yield* g.play(q) })
 const oldRule = cardRule('same_old_thing', oldEvent, child => child.trash)
 const oldOffer = abilityDisplay({ effect: msg('Play an event from the heap'), cost: trash }, 2)

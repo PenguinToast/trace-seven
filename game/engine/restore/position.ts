@@ -28,6 +28,8 @@ import {
 export type Boards = Partial<Record<Viewer, Board>>
 // The deal and current spectator permission are stored outside the reversible position.
 export type RestoreContext = {
+  legacyPool?: number
+  legacyBuild?: string
   seed: string
   lists: Record<Side, Deck['cards']>
   spectators?: boolean
@@ -217,13 +219,14 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
       shape({ kind: literal('damage'), amount: count, type: damage, grip: count, tags: count },
         { source: string, audience: literal('corp', 'runner', 'omni') }),
       shape({ kind: literal('handSize'), limit: integer })),
-    publicFormat: string, declinedDuringBreak: orderedSet(string), blockedIceSubtypes: orderedSet(string),
+    cardPoolVersion: count, publicFormat: string, declinedDuringBreak: orderedSet(string), blockedIceSubtypes: orderedSet(string),
     turnChoices: list(shape({ through: integer, choice: declaration }, {
       action: cardAction, installation: marks, applies: literal('nextMainAccess'), mutes: yes,
     })),
     distinctAction: shape({ fallbackCredits: integer }, { source: piece }), currentAction: currentAction(links),
     responseBaseline: response, responseRequest,
     timingVersion, pendingApproach: string, prepared,
+    wire: shape({ version: literal('h1'), scope: string, branch: count }, { legacy: yes }),
     priorityIntent: either(v => v?.window === 'movement',
       either(v => v?.state === 'open',
         shape({ window: literal('movement'), side: literal('runner'), state: literal('open') }),

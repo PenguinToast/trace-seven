@@ -1,7 +1,8 @@
+import { firstBreakerIncrease } from '../../breakRequirements.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus, needVirus } from '../shared/viruses.ts'
-import { canRez } from '../../rez.ts'
+import { canRez, rez } from '../../rez.ts'
 import type { Match } from '../../match.ts'
 import { def } from '../../pieces.ts'
 import { type CardContext, type Definition, type Flow, type Piece } from '../../api.ts'
@@ -105,7 +106,7 @@ const keyholeShuffle = cardRule('keyhole', function* ({ g }: CardContext) { g.sh
 const keyhole = ask({ card: 'keyhole', choose: 'trash-card' },
   ({ g, p }: CardContext) => g.pick(R, msg('Choose cards to trash'), g.corp.deck.slice(0, 3), false, p, { purpose: 'trash' }),
   function* (data, t) {
-    if (t) return yield* keyholeShuffle.resolve(data, data.g.trashMany([t], R))
+    if (t) return yield* keyholeShuffle.resolve(data, data.g.trashMany([t], R, data.g.legacyChoices ? undefined : 'faceup'))
     data.g.shuffle(C)
   })
 const lawyerDraw = cardRule('lawyer_up', ({ g }: CardContext) => g.draw(R, 3), child => child.event === 'removeTag')
@@ -184,8 +185,8 @@ export const spinRunner: Record<string, Definition> = {
     on: { passIce: (g, p, t) => echoUse({ g, p, t: t! }) } },
   motivation: turn((g, p) => motivate({ g, p })),
   john_masanori: {
-    when: { success: g => g.flags.success === 1, runEnd: g => !g.run!.successful && g.flags.runs - (g.flags.success || 0) === 1 },
-    on: { success: g => g.draw(R, 1), runEnd: tag },
+    when: { success: g => g.flags.success === 1, unsuccessful: g => g.flags.runs - (g.flags.success || 0) - (g.flags.neutralRuns || 0) === 1 },
+    on: { success: g => g.draw(R, 1), unsuccessful: tag },
   },
   scheherazade: { hosts: { side: R, installed: true, accepts: t => t.type === 'program' },
     programHost: (_g, _p, t) => program(t),
@@ -228,7 +229,7 @@ export const spinRunner: Record<string, Definition> = {
   raymond_flint: { on: { badPub: g => g.breach('hq', 'off-run', true) },
     abilities: paid({ effect: msg('Expose'), cost: trash }, (g, p) => flint.resolve({ g, p }, g.trashAsCost(p))) },
   keyhole: {
-    abilities: click(msg('Run R&D'), undefined, runAt('rd')),
+    abilities: click(msg('Run R&D'), undefined, runAt('rd', {}, { useSource: 1 })),
     when: { replaceBreach: (g, p) => source(g, p) && g.run!.server === 'rd' },
     on: { replaceBreach: function* (g, p) {
       if (g.run!.flags.noBreach) return
@@ -247,6 +248,7 @@ export const spinRunner: Record<string, Definition> = {
   llds_processor: {
     when: { install: (g, _p, t) => !!t && g.subtype(t, 'icebreaker') },
     on: { install: function* (g, _p, t) {
+      firstBreakerIncrease(g, t!)
       const m = t!.marks
       m.turnStrength = (m.strengthTurn === g.serial ? m.turnStrength : 0) + 1
       m.strengthTurn = g.serial
@@ -267,7 +269,7 @@ export const spinRunner: Record<string, Definition> = {
   executive_wiretaps: { play: function* (g, p) { g.revealCards(C, g.corp.hand, { by: p }) } },
   blackguard: { mod: { mu: () => 2 }, on: { expose: function* (g, p, t) {
     if (t && def(t).additionalRezCost) return yield* blackguard({ g, p, t })
-    if (t) return yield* g.rez(t)
+    if (t) return yield* rez(g as Match, t, 0, undefined, true)
   } } },
   cybersolutions_mem_chip: { mod: { mu: () => 2 } },
   blackmail: { playRestriction: g => (g.corp.badPub + g.mod('extraBadPub')) ? undefined : msg('{0} bad publicity', 1),

@@ -82,8 +82,13 @@ export function validatePicks<T extends Pick<Option, 'card' | 'id' | 'kind' | 't
   if (d.phase !== 'choice' || !group || !progress) throw new InvalidPick('Choose cards one at a time here')
   const left = progress.limit - (progress.orderedPrints ?? progress.picked).length
   const partial = selected.length < left
+  // A nonempty pile can be submitted before the server has offered
+  // Decline. That option becomes available after the minimum is met.
+  const canFinish = group.minimum !== undefined
+    ? selected.length + progress.picked.length >= group.minimum
+    : d.options.some(a => a.mode === 'decline')
   if (!selected.length || selected.length > left ||
-      partial && !d.options.some(a => a.mode === 'decline') ||
+      partial && !canFinish ||
       selected.some(a => !(a.kind === 'select' || a.cardPick) || !identity(a)) ||
       new Set(selected.map(a => group.distinct ? a.id : identity(a))).size !== selected.length)
     throw new InvalidPick('Choose distinct eligible cards within the limit')

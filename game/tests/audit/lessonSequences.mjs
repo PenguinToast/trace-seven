@@ -10,7 +10,7 @@ import { browser, tablePage } from './browserTable.mjs'
 async function play(e, {p, press, sent, touch}) {
   const lesson = lessons[e.key]
   const create = (seats, title, options) => ({
-    ...options, seats, title, seed: lesson.seed, setup: lesson.setup, id: e.key, chat: [], votes: [], shares: [],
+    ...options, seats, title, seed: lesson.seed, setup: lesson.setup, id: e.key, branch: 0, chat: [], votes: [], shares: [],
   })
   const {match} = await startSolo({create}, {start() {}}, {owner: 'learner'}, {
     side: e.side, runId: 'lessons', level: 0, lesson: e.key,

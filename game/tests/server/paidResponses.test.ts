@@ -1,3 +1,4 @@
+import { assertFreshOffer } from './savedPosition.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -176,18 +177,20 @@ for (const side of ['corp', 'runner'] as const) test(side + ' takes priority or 
   assert.equal(vote.view.responses, undefined)
   await responder.send('answer', { ...stamp(vote), proposal: vote.rewind!.proposal, agree: true })
   const before = await watch(active)
-  assert.deepEqual(before.view, open.view)
+  assertFreshOffer(before.view, open.view)
   await move(responder, 'stop/encounter-ice/always')
   const offered = await watch(responder)
   assert.equal(offered.brief.revision, before.brief.revision)
   assert.equal(offered.view.stops?.['encounter-ice'], 'always')
   assert.deepEqual((await watch(active)).view, before.view)
-  assert.deepEqual(offered.view.responses, offers)
+  const currentOffers = offered.view.responses!
+  assert.deepEqual(currentOffers.map(({ key, ...action }) => action), offers.map(({ key, ...action }) => action))
   if (side === 'corp') {
     assert.deepEqual(offers.map(a => a.id), ['nico_campaign', 'nico_campaign'])
     assert.notEqual(offers[0].key, offers[1].key)
   }
-  const chosen = offers.at(-1)!
+  const chosen = currentOffers.at(-1)!
+  await assert.rejects(responder.send('move', { ...stamp(offered), key: offers.at(-1)!.key }))
   const request = { ...stamp(offered), key: chosen.key }
   await assert.rejects(active.send('move', request))
   await assert.rejects(responder.send('move', { ...request, key: request.key + 'x' }))

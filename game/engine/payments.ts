@@ -3,7 +3,7 @@ import { reply, mechanic, domainQuestion, positionAt, publish, type Owner } from
 import { InvalidPick } from './errors.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
-import { validFundingPlan } from './fundingPlan.ts'
+import { orderedFundingPlan } from './fundingPlan.ts'
 import type { Funding, FundingPlan, Side } from '../types.ts'
 import { duringRun, type CostReason, type Decision, type Flow, type FundingOptions, type Game, type Piece, type RunEventCost } from './api.ts'
 import type { Match } from './match.ts'
@@ -496,11 +496,15 @@ export class Payments {
         if (receipt) funds.push(L.text('{n} from run credits', { n: used }))
       } else {
         source.counters.credit -= used
+        if (def(source).recurringAmount)
+          source.marks.spentRecurring = (source.marks.spentRecurring ?? 0) + used
         if (def(source).tracksCreditUsed) source.marks.creditUsed = g.serial
         if (side === 'runner') {
           if (duringRun(g)) {
             outside = true
             if (source.card.type === 'hardware') this.note('usedHardware')
+            if (source.card.type === 'program' && g.run?.source && def(g.run.source).tracksProgramUse)
+              g.run.flags['used:' + source.uid] = 1
           }
           if (source.zone === 'installed') installed = true
         }
@@ -596,7 +600,9 @@ export class Payments {
   static plan(decision: Decision, index: number, plan: FundingPlan) {
     const invalid = () => { throw new InvalidPick('That action is unavailable') }
     const snapshot = decision.funding
-    if (!snapshot || !Array.isArray(plan) || decision.options[index]?.mode !== plan[0]?.amount) return invalid()
+    if (!snapshot || !Array.isArray(plan)) return invalid()
+    const ordered = orderedFundingPlan(snapshot, plan)
+    if (!ordered?.length || decision.options[index]?.mode !== ordered[0].amount) return invalid()
     const { choice, selection } = positionAt(decision)
     if (choice.choose !== 'funding-source') return invalid()
     const data = selection as Allocation
@@ -604,13 +610,13 @@ export class Payments {
         decision.side === 'runner' && (data.g.flags.noSpend || data.g.run?.flags.noSpend)) return invalid()
     const { accounts } = allocation(data)
     const at = data.assigned.length
-    if (snapshot.sources.length !== accounts.length || !validFundingPlan(snapshot, plan)) return invalid()
+    if (snapshot.sources.length !== accounts.length) return invalid()
     for (const [i, a] of accounts.entries()) {
       const offered = snapshot.sources[i]
       const source = typeof a.source === 'string' ? a.source : a.source.uid
       if ((offered.uid ?? offered.kind) !== source || offered.total !== a.total ||
           offered.assigned !== (i < at ? a.used : undefined)) return invalid()
-      if (i >= at) a.used = plan[i - at].amount
+      if (i >= at) a.used = ordered[i - at].amount
     }
     Payments.splits.set(data, accounts)
   }
@@ -624,8 +630,10 @@ export class Payments {
       balance.available -= a.total
       const min = Math.max(0, balance.owed - balance.available)
       const max = Math.min(balance.owed, a.total)
-      if (answer !== undefined) a.used = max - answer
-      else if (min === max) a.used = max
+      if (answer !== undefined) {
+        if (answer < min || answer > max) throw new InvalidPick('That action is unavailable')
+        a.used = answer
+      } else if (min === max) a.used = max
       else {
         const advice = paymentAdvice(g, payment, accounts, assigned.length, balance.owed)
         if (g.reviewPayments(payment.side) || advice.ask)
@@ -642,14 +650,18 @@ export class Payments {
     return yield* Payments.debit(g, payment, accounts)
   }
 
-  private static readonly allocated = reply((data: Allocation, index: number) => {
+  private static readonly allocated = reply((data: Allocation, { decision, index }: { decision: Decision; index: number }) => {
     const split = Payments.splits.get(data)
-    if (!split) return Payments.allocate(data, index)
+    if (!split) {
+      const amount = decision.options[index].mode
+      if (typeof amount !== 'number' || !Number.isSafeInteger(amount)) throw new InvalidPick('Invalid payment')
+      return Payments.allocate(data, amount)
+    }
     Payments.splits.delete(data)
     return Payments.debit(data.g, data.payment, split)
   })
 
-  private static readonly fundingSource = domainQuestion({ choose: 'funding-source' }, fundingMenu, Payments.allocated)
+  private static readonly fundingSource = domainQuestion({ choose: 'funding-source' }, fundingMenu, Payments.allocated, true)
 
   private static *debit(g: Match, payment: Payment, accounts: Account[]): Flow {
     if (payment.purpose === 'advance') {

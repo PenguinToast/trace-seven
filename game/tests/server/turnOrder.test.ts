@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { movePrefix } from '../../protocol.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { observerSnapshot } from '../../server/spectator.ts'
 import { localServer, peerSeat, session } from './testServer.ts'
@@ -35,7 +36,13 @@ test('A queued turn survives a server restart and rewinds to the original order 
   const ordering = await coach()
   assert.ok(ordering.reaction?.ordering)
   assert.equal(ordering.reaction?.order, undefined)
-  const orderKeys = ['csr_campaign', 'public_health_portal'].map(id => start.view.actions.find(a => a.id === id)!.key)
+  const keys = (state: typeof start) => ['csr_campaign', 'public_health_portal'].map(id =>
+    state.view.actions.find(a => a.id === id)!.key)
+  const orderKeys = keys(start)
+  const ordered = playedMove(start.view, orderKeys[0], { orderKeys })
+  const reordered = { ...start.view, actions: start.view.actions.toReversed() }
+  assert.deepEqual(playedMove(reordered, orderKeys[0], { orderKeys }), ordered)
+  assert.notDeepEqual(playedMove(reordered, orderKeys[1], { orderKeys: orderKeys.toReversed() }), ordered)
   const plan = { ...game.stamp(start), key: movePrefix.order + orderKeys[0], orderKeys }
   await assert.rejects(player.send('move', { ...plan, key: orderKeys[0] }))
   await assert.rejects(player.send('move', { ...plan, orderKeys: orderKeys.slice(0, 1) }))
@@ -54,8 +61,11 @@ test('A queued turn survives a server restart and rewinds to the original order 
   assert.equal(stopped.prompt, question.prompt)
   const back = await watch()
   await player.send('rewind', { ...game.stamp(back), to: start.step })
-  assert.deepEqual((await watch()).view.reaction?.order, start.view.reaction.order)
-  await player.send('move', { ...plan, ...game.stamp(await watch()) })
+  const fork = await watch(), fresh = keys(fork)
+  assert.deepEqual(fork.view.reaction?.order, start.view.reaction.order)
+  const next = { ...game.stamp(fork), key: movePrefix.order + fresh[0], orderKeys: fresh }
+  await assert.rejects(player.send('move', { ...next, orderKeys: [fresh[0], orderKeys[1]] }))
+  await player.send('move', next)
   await game.move(player, (await watch()).view.actions.find(a => a.answer)!.key)
   assert.equal((await watch()).view.corp.hand.length, start.view.corp.hand.length + 2)
 })

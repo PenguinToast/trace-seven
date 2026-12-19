@@ -64,13 +64,14 @@ function indexDefinitions() {
     beforeSteal: defenses.filter(d => d.beforeSteal).map(d => d.card),
     purge: defenses.filter(d => d.purge).map(d => d.card),
     atIce: defenses.flatMap(d => d.atIce ? [{ card: d.card, ...d.atIce }] : []),
-    afterDiscard: defenses.flatMap(d => d.afterDiscard ?? []),
+    afterDiscard: defenses.flatMap(d => d.afterDiscard ? [{ card: d.card, useful: d.afterDiscard }] : []),
   }
   const discardEvents = new Set(Object.values(registry).flatMap(d => d.discardTriggers ?? []))
   const damageOperations = Object.entries(registry).flatMap(([id, d]) =>
-    d.damageThreat ? [{ ...d.damageThreat, cost: cards[id].cost! }] : [])
+    d.damageThreat ? [{ ...d.damageThreat, id, cost: cards[id].cost! }] : [])
   const subroutine = (ref: unknown) => byRef.get(JSON.stringify(ref))
-  return { rezBluffs, discardEvents, damageOperations, subroutines, subroutine, printedRows, copies }
+  const breachEffects = Object.values(registry).flatMap(d => d.settleBreach ? [d.settleBreach] : [])
+  return { rezBluffs, breachEffects, discardEvents, damageOperations, subroutines, subroutine, printedRows, copies }
 }
 
 let index: ReturnType<typeof indexDefinitions> | undefined

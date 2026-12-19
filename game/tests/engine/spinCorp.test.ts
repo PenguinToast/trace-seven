@@ -77,7 +77,7 @@ test('HQ success removes Off the Grid, while Caprice can stop a run before succe
   const hand = g.corp.hand.length
   use(g, panic)
   assert.equal(g.corp.hand.length, hand + 1)
-  exercise(g.emit('approachServer'), d => d.side === 'corp' ? 1 : 0)
+  exercise(g.emit('passAllIce'), d => d.side === 'corp' ? 1 : 0)
   assert.ok(r.ended)
   assert.equal(lock.zone, 'installed')
   run(g).server = 'hq'
@@ -277,7 +277,7 @@ test('The Corp can prevent Hostile Takeover publicity and play a double from R&D
   assert.equal(g.corp.clicks, clicks - 1)
 })
 
-test('Sakai can add the replacement to a breach or leave the new install untouched', () => {
+test('NRDB 1124 · Sakai can add the replacement to a breach or leave the new install untouched', () => {
   for (const include of [false, true]) {
     const g = fixture()
     const sakai = install(g, 'toshiyuki_sakai', 'new')

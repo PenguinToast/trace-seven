@@ -26,7 +26,11 @@ const apex = ask(
 const apocalypse = cardRule(
   'apocalypse',
   function* ({ g }: CardContext) {
-    for (const t of g.rig) t.faceup = false
+    for (const t of g.rig) {
+      t.faceup = false
+      // A server selected by an install ability ceases to apply.
+      for (const key of Object.keys(t.marks)) if (key.startsWith('server:')) delete t.marks[key]
+    }
   },
   child => child.trash,
 )
@@ -111,6 +115,10 @@ const feed = cardRule(
   child => child.trash,
 )
 const directives = ['always_be_running', 'neutralize_all_threats', 'safety_first', 'find_the_truth']
+const installDirectives = ({g, p}: CardContext, omitted: number) => {
+  delete p.marks.omitDirective
+  for (const id of directives.filter((_id, n) => n !== omitted)) g.startWithCard(id, R)
+}
 const adam = ask(
   { card: 'adam_compulsive_hacker', choose: 'omit-directive' },
   ({ g, p }: CardContext) =>
@@ -120,8 +128,9 @@ const adam = ask(
       directives.map(id => cards[id]),
       p,
     ),
-  function* ({ g }, i) {
-    for (const id of directives.filter((_id, n) => n !== i)) g.startWithCard(id, R)
+  function* (data, i) {
+    if (data.p.marks.omitDirective === -1) data.p.marks.omitDirective = i
+    else installDirectives(data, i)
   },
 )
 const think = cardRule(
@@ -249,7 +258,7 @@ const writer = cardRule(
   },
   child => child.trash,
 )
-const score = (g: Game) => g.runner.points
+const score = (g: Game) => Math.max(0, g.runner.points)
 
 export const destinyRunner: Record<string, Definition> = {
   apex_invasive_predator: { mod: { virtualResources: () => 1 }, ...turn((g, p) => apex({ g, p })) },
@@ -296,7 +305,22 @@ export const destinyRunner: Record<string, Definition> = {
       },
     },
   },
-  adam_compulsive_hacker: { on: { setup: (g, p) => adam({ g, p }) } },
+  adam_compulsive_hacker: {
+    when: { openingStack: (_g, p, t) => t === p },
+    on: {
+      // Choose with the identities revealed, before seeing the opening grip.
+      // The directives only become active once setup is complete.
+      openingStack: function* (g, p) {
+        p.marks.omitDirective = -1
+        return yield* adam({ g, p })
+      },
+      setup: function* (g, p) {
+        // Older saved openings still awaiting this decision.
+        if (p.marks.omitDirective == null) return yield* adam({ g, p })
+        installDirectives({ g, p }, p.marks.omitDirective)
+      },
+    },
+  },
   independent_thinking: { play: (g, p) => thought({ g, p }) },
   brain_chip: { mod: { mu: score, handSize: score } },
   multithreader: {

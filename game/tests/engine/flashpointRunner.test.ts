@@ -139,7 +139,7 @@ test('Two R&D runs from Data Breach pay Temüjin twice but Obelus draws just onc
   assert.equal(t.counters.credit, 12)
   assert.equal(g.runner.hand.length, 1)
 })
-test('Algo Trading grows at six credits and Beth changes reward at fifteen Corp credits', () => {
+test('NRDB 81 · Algo Trading grows at six credits and Beth changes reward at fifteen Corp credits', () => {
   const g = runner(),
     t = install(g, 'algo_trading')
   exercise(g.emit('turnStart'), () => 3)
@@ -151,14 +151,23 @@ test('Algo Trading grows at six credits and Beth changes reward at fifteen Corp 
   exercise(g.emit('turnStart'))
   assert.equal(g.runner.clicks, 4)
 })
-test('Omar reaches Archives but redirects the success to R&D, where Top Hat selects position three', () => {
+test('NRDB 90 104 977 · Omar reaches Archives but redirects the success to R&D, where Top Hat selects position three', () => {
   const g = runner()
   const id = identity(g, 'omar_keung_conspiracy_theorist')
   install(g, 'top_hat')
   const a = add(g, 'hostile_takeover', 'deck')
   add(g, 'hedge_fund', 'deck')
   add(g, 'hedge_fund', 'deck')
-  use(g, id, d => pick(d, 'R&D', 'Position 3'))
+  const skunkworks = install(g, 'manegarm_skunkworks', 'rd')
+  activate(g, skunkworks)
+  use(g, id, d => {
+    if (d.options.some(o => o.label === 'Position 3')) {
+      assert.ok(d.options.every(o => !o.card && !o.label.includes(a.card.title)))
+    }
+    if (d.options.some(o => o.label === 'R&D')) assert.equal(g.run?.server, 'archives')
+    assert.ok(!d.options.some(o => o.label.includes('2 clicks')))
+    return pick(d, 'R&D', 'Position 3')
+  })
   assert.equal(g.flags['success:rd'], 1)
   assert.ok(g.runner.scored.includes(a))
 })

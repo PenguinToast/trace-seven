@@ -30,8 +30,9 @@ const order = ask(
 function* arrange(data: Arrange): Flow {
   const { g, remaining, ordered, trash } = data
   if (remaining.length > 1) return yield* order(data)
-  const top = [...ordered, ...remaining, ...trash]
-  g.corp.deck.splice(0, top.length, ...top)
+  // CR 7.4.7a: returning the inspected cards makes them new objects,
+  // even if the Corp leaves a previously accessed card on top.
+  for (const t of [...ordered, ...remaining].reverse()) g.move(t, 'deck', C, 'shuffle')
   if (trash.length) return yield* g.trashMany(trash, C)
 }
 const discard = selectCards(

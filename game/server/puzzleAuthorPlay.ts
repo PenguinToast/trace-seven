@@ -17,7 +17,7 @@ import { privateBoard, withoutPreparation } from './model.ts'
 import { puzzleBreaks, puzzleChoice, puzzleMoment, puzzleOptions, puzzlePlan, puzzleReply, replayPuzzleMove } from '../puzzles/moves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
 import type { Action, MovePlan, Side, View } from '../types.ts'
-import { parseMove } from './boardMove.ts'
+import { decisionKey, parseMove } from './boardMove.ts'
 import { Invalid, check, isRecord } from './validation.ts'
 
 // A fresh Match per request. Undo only needs the shorter list of portable moves.
@@ -44,7 +44,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     check(mode === 'record' && isRecord(input.action))
     const { key, plan = {} } = input.action
     check(typeof key === 'string' && isRecord(plan))
-    check(/^\d+\.\d+$/.test(key) ||
+    check(decisionKey.test(key) ||
       (!Object.keys(plan).length && (key === 'cancel-order' || isPreferenceKey(key, puzzle.side))))
     action = parseMove(puzzle.side, { ...plan, key: boardMoveKey(key, plan as BoardPlan) })
     check(!action.plan?.keepTurnPass && !action.plan?.passOnApproach)

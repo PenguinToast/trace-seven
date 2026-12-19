@@ -1,3 +1,5 @@
+import { traceRule, traceSuccess, type TraceOrigin, type TraceResult, type TraceSource } from '../../trace.ts'
+export { traceRule, type TraceOrigin } from '../../trace.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { isTagged } from '../../requirements.ts'
 import { pickGroup } from './selection.ts'
@@ -681,19 +683,9 @@ export const chargeOne = chargeCard(false)
 export const link = (g: Game) =>
   (reverseIdentity(g.runner.identity) ?? g.runner.identity.card).link + g.mod('link', undefined, R)
 
-// A source can have several traces, including two with the same base.
-// The stakes stay fixed even when the Runner encounters a copied subroutine.
-export type TraceOrigin = { print: string; arrow: number } | { print: string }
-type TraceSource = { g: Game; p: Piece; origin: TraceOrigin }
 export type Trace = TraceSource & { base: number; corp?: number; runner?: number; runnerFirst?: true; noLink?: true }
 type ActiveTrace = TraceSource | Trace
 const traceSide = (data: Trace) => data.runnerFirst ? data.runner === undefined ? R : C : data.corp === undefined ? C : R
-export function traceRule(origin: TraceOrigin) {
-  const rule = registry[origin.print]?.traces?.['arrow' in origin ? origin.arrow : 'play']
-  if (!rule) throw Error('Missing printed trace')
-  return rule
-}
-
 export function checkTrace(trace: Trace | ActiveTrace) {
   if (!traceRule(trace.origin).success) throw Error('Missing printed trace')
   if ('base' in trace && (trace.base < 0 || (trace.corp ?? 0) < 0 || 'runner' in trace && (trace.runner ?? 0) < 0))
@@ -773,9 +765,12 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
   const rule = traceRule(data.origin)
   const bonus = rule.repeatAt !== undefined && strength >= rule.repeatAt
   if (success) {
-    const result = { g, p, origin: data.origin, margin: strength - resistance, ...(bonus && { bonus: true as const }) }
-    if (g.observes('successfulTrace', p)) return yield* traceEffects.resolve(result, g.emit('successfulTrace', p))
-    return yield* traceSuccess(result)
+    const trace: TraceResult = { origin: data.origin, margin: strength - resistance, ...(bonus && { bonus: true as const }) }
+    if (g.observes('successfulTrace', p)) {
+      if (g.legacyChoices) return yield* traceEffects.resolve({ g, p, ...trace }, g.emit('successfulTrace', p))
+      return yield* g.successfulTrace(p, trace)
+    }
+    return yield* traceSuccess({ g, p, ...trace })
   }
   if (bonus) return yield* rule.success(g, p)
   if (rule.failure) return yield* rule.failure(g, p)
@@ -784,13 +779,4 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
   return 'base' in data ? payingBid(child) : child.event === 'beforeTrace'
 })
 
-const traceBonus = mechanic('trace-bonus', ({ g, p, origin }: TraceSource) =>
-  traceRule(origin).success(g, p), (child, { p, origin }) => traceRule(origin).success.during?.(child, p) ?? child.ability)
-
-function* traceSuccess({ g, p, origin, margin, bonus }: TraceSource & { margin: number; bonus?: true }): Flow {
-  const rule = traceRule(origin)
-  if (rule.margin) g.flags.traceMargin = margin
-  if (bonus) return yield* traceBonus.resolve({ g, p, origin }, rule.success(g, p))
-  return yield* rule.success(g, p)
-}
 const traceEffects = mechanic('trace-effects', traceSuccess, child => child.event === 'successfulTrace')

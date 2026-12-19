@@ -8,7 +8,7 @@ import type { Side } from '../types.ts'
 import { promptFields, type Decision, type ModifierObserver, type Game, type Option, type Piece, type Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { ProgramInstall } from '../programInstall.ts'
-import { action, def, priced, printed, sub, title, trashDiscount } from './pieces.ts'
+import { action, def, priced, printed, sub, title, discountFunding } from './pieces.ts'
 import { central } from './state.ts'
 import { addedCost, collectPrice, grantedAdjustment, menuPrice, quotePrice, type PricePart } from './priceDetails.ts'
 import { creditSources, poolAfter } from './payments.ts'
@@ -380,7 +380,7 @@ export function installReason(g: Game, p: Piece, discount = 0) {
   if (def(p).requiresRigHost && !installHosts(g, p).length) return msg('No eligible installed card')
   if (programMemory(g, p) > g.maxMemory()) return msg('Exceeds your memory limit.')
   if (p.owner === 'corp' && !g.destinations(p).length) return msg('No eligible server.')
-  return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p) + (trashDiscount(g, p) ? 2 : 0))
+  return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p) + discountFunding(g, p))
 }
 
 function runnerPrice(g: Game, p: Piece, hosts = installHosts(g, p)) {

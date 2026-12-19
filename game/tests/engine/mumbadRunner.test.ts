@@ -187,7 +187,7 @@ test('Councilman locks out an asset and Political Operative trashes another rezz
   assert.equal(g.runner.credits, credits - b.card.trash!)
   assert.equal(b.zone, 'discard')
 })
-test('Making an Entrance trashes and arranges, then Exclusive Party counts only the heap', () => {
+test('NRDB 123 · Making an Entrance trashes and arranges, then Exclusive Party counts only the heap', () => {
   const g = runner()
   const copy = add(g, 'exclusive_party', 'deck'),
     a = g.runner.deck[5]

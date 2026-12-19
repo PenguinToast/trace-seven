@@ -1,3 +1,4 @@
+import { assertFreshOffer } from './savedPosition.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { localServer, peerSeat, session } from './testServer.ts'
@@ -7,6 +8,18 @@ import { getChapter } from '../../story/index.ts'
 import { adaptiveLevel, campaignId, movePrefix, playbackVersion, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
 import { restorePlayback } from '../../engine/playback.ts'
 import { matchStats } from '../../ui/table/matchStats.ts'
+
+function assertRewoundLesson(actual: Snapshot, previous: Snapshot) {
+  assertFreshOffer(actual.view, previous.view)
+  const remap = (key: string) => {
+    const index = previous.view.actions.findIndex(a => a.key === key)
+    return index < 0 ? key : actual.view.actions[index].key
+  }
+  const expected = structuredClone(previous.instruction!)
+  expected.key = remap(expected.key)
+  if (expected.alternatives) expected.alternatives = expected.alternatives.map(remap)
+  assert.deepEqual(actual.instruction, expected)
+}
 
 function withHandClosed({ view }: Snapshot) {
   const other = rival(view.side)
@@ -192,7 +205,7 @@ test(
     await move(a, 'undo')
     assert.deepEqual((await watch(a)).view.mission, opening.view.mission)
     await a.send('rewind', { ...stamp(await watch(a)), to: 0 })
-    assert.deepEqual((await watch(a)).view, opening.view)
+    assertFreshOffer((await watch(a)).view, opening.view)
   },
 )
 
@@ -226,7 +239,7 @@ test('The first lesson opens at HQ and restores that decision after a theft', { 
   await player.send('rewind', { ...stamp(current), to: opening.brief.revision })
   await assert.rejects(player.send('replay', request), /Complete the match/)
   const restored = await watch(player)
-  assert.deepEqual(restored.instruction, opening.instruction)
+  assertRewoundLesson(restored, opening)
   assert.equal(restored.view.runner.points, 0)
 })
 
@@ -271,7 +284,7 @@ test(
     assert.equal(loss.brief.winner, 'corp')
     await a.send('rewind', { ...stamp(loss), to: attack.brief.revision })
     const back = await watch(a)
-    assert.deepEqual(back.instruction, attack.instruction)
+    assertRewoundLesson(back, attack)
     assert.deepEqual(back.lessonBoard, attack.lessonBoard)
     await assert.rejects(follow(attack))
     await follow(back)
@@ -279,9 +292,8 @@ test(
     await restart()
     a = await peer('a')
     const resumed = await watch(a)
-    assert.deepEqual(resumed.instruction, hq.instruction)
+    assertRewoundLesson(resumed, hq)
     assert.deepEqual(resumed.lessonBoard, hq.lessonBoard)
-    assert.deepEqual(resumed.view, hq.view)
     await move(a, 'free-play')
     const free = await watch(a)
     assert.equal(free.independent, true)
@@ -351,7 +363,7 @@ test('Archives practice lets the Runner earn credits and retry Palisade while cl
 
   await player.send('rewind', { ...stamp(state), to: funded.brief.revision })
   state = await next()
-  assert.deepEqual(state.instruction, funded.instruction)
+  assertRewoundLesson(state, funded)
   while (state.view.runner.clicks > 1) {
     const extra = alternative('credit')
     assert.ok(extra)
@@ -408,10 +420,10 @@ test('The breaker lesson handles unsafe discards, partial breaks and rewinding t
       assert.equal(past.view.runner.hand.length, before.view.runner.hand.length)
       await player.send('rewind', { ...stamp(past), to: partial.brief.revision })
       const back = await next()
-      assert.deepEqual(back.instruction, partial.instruction)
+      assertRewoundLesson(back, partial)
       await player.send('rewind', { ...stamp(back), to: before.brief.revision })
       const retry = await next()
-      assert.deepEqual(retry.instruction, before.instruction)
+      assertRewoundLesson(retry, before)
       await player.send('move', { ...stamp(retry), key: retry.view.actions.find(a => a.kind === 'continue')!.key })
       const hit = await next()
       assert.equal(hit.instruction?.number, past.instruction?.number)
@@ -484,8 +496,7 @@ test('a flatline victory can resume before the damage and play out again', { tim
   const restored = await watch(player)
   assert.equal(restored.brief.winner, undefined)
   assert.equal(restored.brief.reason, undefined)
-  assert.deepEqual(restored.view, before.view)
-  assert.deepEqual(restored.instruction, before.instruction)
+  assertRewoundLesson(restored, before)
   await follow(restored)
   assert.deepEqual((await watch(player)).view, state.view)
 })
@@ -520,14 +531,14 @@ test(
     assert.equal(loss.brief.winner, 'runner')
     await a.send('rewind', { ...stamp(loss), to: state.brief.revision })
     assert.deepEqual(await memory(), before)
-    assert.deepEqual((await watch(a)).view, state.view)
+    assertFreshOffer((await watch(a)).view, state.view)
     await a.send('rewind', { ...stamp(await watch(a)), to: 0 })
     const returned = await watch(a)
     assert.deepEqual(await memory(), {})
-    assert.deepEqual(returned.view, opening.view)
+    assertFreshOffer(returned.view, opening.view)
     assert.deepEqual(returned.brief.score, opening.brief.score)
     assert.equal(returned.rewind, undefined)
-    assert.deepEqual((await deal()).view, state.view)
+    assertFreshOffer((await deal()).view, state.view)
   },
 )
 

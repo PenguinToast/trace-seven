@@ -100,6 +100,12 @@ Run the usual database initializer before deploying a build with lobby chat. Mig
 
 Migration 7 adds a checkpoint reference, receipt timestamps, expiry and per-seat indexes, and an allocation pool to the attempt counters. Run the standard initializer before starting replicas. The new columns accept the prior writer’s inserts. Existing receipts age from the upgrade. The indexes are built inside the migration transaction, so plan for a brief write lock on the receipt table.
 
+### Live choices
+
+Online migration 24 adds `choice_signing` and grants the runtime read access. The [game writer](server/matchStore.ts) derives a separate key for each live match, including games with public puzzle or lesson seeds. Replicas share the database key. Keep the table private and include it in secure database backups. Match archives and replay exports omit both keys.
+
+The [engine](engine/match.ts) authenticates each offered choice for the acting seat, branch and decision. It checks the current rule identity and payment terms before applying the move. A public naming choice includes the design ID. For other choices the token conceals the rule’s private copy and target references. A reordered menu or new translation preserves the same choice. A rewind invalidates old tokens. Offline readers can still open earlier recordings, and the server issues signed controls when those games resume.
+
 ### Retry ledger
 
 The [retry ledger](server/receipts.ts) keeps up to 512 recent writes per owner. At startup and every five minutes, each pod removes hour-old receipts and expired sessions, verification tokens and attempt counters in batches of 512. The original connection ID signals a retry. It grants no access. The server checks the current session, locks the owner’s receipts and rejects any different payload for an existing request ID.

@@ -472,7 +472,7 @@ export const redCorp: Record<string, Definition> = {
   },
   clyde_van_rite: atStart((g, p) => (g.money(R) ? clyde({ g, p }) : g.trashMany(g.runner.deck.slice(0, 1), R))),
   sacrifice: {
-    playRestriction: g => noAgenda(g) ?? (g.corp.badPub ? undefined : msg('Remove {0} bad publicity', 1)),
+    playRestriction: noAgenda,
     payExtra: (g, p) => sacrifice({ g, p }),
     play: function* (g, p) {
       const n = Math.min(p.marks.x, g.corp.badPub)
@@ -556,8 +556,7 @@ export const redCorp: Record<string, Definition> = {
       msg('Bottom of R&D'),
       0,
       (g, p) => whampoa({ g, p }),
-      (g, p) =>
-        needUnused(g, p) ?? noHQ(g) ?? (g.corp.discard.length ? undefined : msg('{0} is empty.', msg('Archives'))),
+      (g, p) => needUnused(g, p) ?? noHQ(g),
     ),
   },
   mass_commercialization: {
@@ -575,8 +574,7 @@ export const redCorp: Record<string, Definition> = {
       msg('+{0} strength', 2),
       0,
       (g, p) => helheim({ g, p }),
-      (g, p) =>
-        local(g, p) ?? noHQ(g) ?? (ice(g).some(t => t.server === p.server) ? undefined : msg('No eligible ice')),
+      (g, p) => local(g, p) ?? noHQ(g),
     ),
   },
   biased_reporting: { play: (g, p) => chooseType({ g, p }) },

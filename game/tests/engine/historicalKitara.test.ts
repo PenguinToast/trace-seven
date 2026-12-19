@@ -626,7 +626,7 @@ test('Run events choose among distinct legal servers and Marathon bars a repeat 
   }
 })
 
-test('Moving Gebrselassie to another host expires only the strength for which it extended the duration', () => {
+test('NRDB 308 · Moving Gebrselassie to another host expires only the strength for which it extended the duration', () => {
   const g = fixture()
   start(g)
   g.runner.clicks = 4
@@ -647,7 +647,7 @@ test('Moving Gebrselassie to another host expires only the strength for which it
   assert.equal(g.strength(a), base)
 })
 
-test('Mandatory net damage prevention prevents the payment for Zer0 and Formicary', () => {
+test('NRDB 322 · Mandatory net damage prevention prevents the payment for Zer0 and Formicary', () => {
   const g = fixture()
   g.active = 'runner'
   start(g)
@@ -664,7 +664,7 @@ test('Mandatory net damage prevention prevents the payment for Zer0 and Formicar
   assert.equal(guru.zone, 'installed')
 })
 
-test('Gebrselassie extends both Berserker’s encounter bonus and Takobi’s separate bonus on that host', () => {
+test('NRDB 973 · Gebrselassie extends both Berserker’s encounter bonus and Takobi’s separate bonus on that host', () => {
   const g = fixture()
   start(g)
   g.runner.clicks = 3
@@ -719,7 +719,7 @@ test('Economic Warfare has a threshold, while Market Forces pays only credits ac
   assert.equal(g.runner.hand.length, hand - 4)
 })
 
-test('Nyashia spends a counter to extend a breach and Upya spends three successes for two clicks', () => {
+test('NRDB 297 · Nyashia spends a counter to extend a breach and Upya spends three successes for two clicks', () => {
   const g = fixture(); g.active = 'runner'; start(g)
   const up = install(g, 'upya'), ny = install(g, 'nyashia')
   for (let i = 0; i < 3; i++) { run(g); exercise(g.emit('success')) }
@@ -736,7 +736,7 @@ test('Nyashia spends a counter to extend a breach and Upya spends three successe
   assert.equal(up.counters.power, 0)
 })
 
-test('Corporate Grant applies to the first install. Replacing it with Death and Taxes pays on later installs and trashes', () => {
+test('NRDB 294 · Corporate Grant applies to the first install. Replacing it with Death and Taxes pays on later installs and trashes', () => {
   const g = fixture(); start(g)
   g.corp.credits = g.runner.credits = 15
   const grant = add(g, 'corporate_grant')

@@ -111,7 +111,7 @@ export type Player = {
 export type Server = { marked?: boolean; id: string; label: string; ice: Face[]; root: Face[] }
 // Indices always refer to the complete list on this ice, including broken rows.
 export type BreakPlan = { ice: string; subs: number[] }
-// Every unassigned account, in offer order. A card source is its physical UID.
+// Every unassigned account, in any order. A card source is its physical UID.
 export type FundingPlan = { source: string; amount: number }[]
 // Only one plan may accompany a move. IDs refer to physical cards.
 export type MovePlan = {
@@ -722,7 +722,7 @@ export type View = {
   // source stays anonymous under the same rule as the final damage receipt.
   incomingDamage?: { type: DamageType; amount: number; prevented: number; source?: string }
   psiBid?: PsiBid
-  pickGroup?: { commit: string; commitMessage?: Message; distinct?: boolean; remainder?: string; remainderMessage?: Message }
+  pickGroup?: { minimum?: number; commit: string; commitMessage?: Message; distinct?: boolean; remainder?: string; remainderMessage?: Message }
   pickHint?: string
   pickHintMessage?: Message
   // Private destinations for a sequence of picks. Completed steps name prints only.

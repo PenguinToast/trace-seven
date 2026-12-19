@@ -8,7 +8,7 @@ import { checkSaves } from '../../server/checkSaves.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { lessonStep, type Seat } from '../../server/model.ts'
 import { archiveStep, readArchiveBase, readStored } from '../../server/boardStorage.ts'
-import { deal, restoreGame, restorePosition } from '../../server/recording.ts'
+import { deal, restorePosition } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
 import { testDB } from './testServer.ts'
@@ -169,7 +169,8 @@ test('a build change preserves unfamiliar hand details in storage and omits them
     await next.move(game, side, key)
     return game
   })
-  const resumed = await play('corp', frame.corp.actions.find(a => a.kind === 'keep')!.key)
+  const live = (await next.head(await next.get('matches', m.id))).frame
+  const resumed = await play('corp', live.corp.actions.find(a => a.kind === 'keep')!.key)
   assert.equal((await next.head(resumed)).frame.corp.decision, 'runner')
   assert.notEqual(resumed.version, m.version)
   const ended = await play('runner', 'concede')
@@ -203,7 +204,9 @@ test('a mulligan after recovery uses the recorded random cursor even when the op
 
   const cold = matchStore(db)
   const saved = await cold.get('matches', m.id)
-  await cold.move(saved, 'corp', key)
+  const live = (await cold.head(saved)).frame.corp.actions.find(a => a.kind === 'mulligan')!
+  assert.notEqual(key, live.key)
+  await cold.move(saved, 'corp', live.key)
   const hand = (await cold.head(saved)).frame.corp.corp.hand
   assert.deepEqual(hand.map(p => p.id), old.corp.hand.map(p => p.id))
 })
@@ -221,10 +224,9 @@ test('a cold update and rewind use recorded state even after the original deal c
   await writer.save(m)
   const path = (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])).rows
   assert.ok(path.every(row => row.key === null))
-  const { game } = restoreGame(m, path)
-  assert.deepEqual(JSON.parse(JSON.stringify(game.frame(false))), JSON.parse(JSON.stringify(expected)))
   const cold = matchStore(db)
   const reopened = await cold.get('matches', m.id)
+  assert.deepEqual(JSON.parse(JSON.stringify((await cold.head(reopened)).frame)), JSON.parse(JSON.stringify(expected)))
   await cold.requestRewind(reopened, 'corp', 0)
   await cold.move(reopened, 'corp', 'hold')
   assert.equal((await cold.head(reopened)).frame.corp.corp.credits, expected.corp.corp.credits)
@@ -270,8 +272,10 @@ test('a changed offer with verified state gets fresh keys across replicas, off-t
   const game = await get(writer)
   await writer.write(() => writer.requestRewind(game, 'corp', 0))
   assert.equal(game.head, 0)
-  assert.deepEqual(await read(), actions)
-  await move('corp', actions[1].key)
+  const fork = await read()
+  assert.deepEqual(fork.map(a => a.kind), actions.map(a => a.kind))
+  await assert.rejects(move('corp', actions[1].key), /choose again/)
+  await move('corp', fork[1].key)
   assert.deepEqual((await db.query('SELECT frame FROM steps WHERE id=$1 AND rev=0', [m.id])).rows[0].frame, oldBoard)
   assert.equal((await get(writer)).branch, 1)
 })

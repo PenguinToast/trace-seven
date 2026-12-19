@@ -371,7 +371,7 @@ test('Personal Workshop releases a hosted program without paying again; Dinosaur
   assert.equal(g.strength(breaker), breaker.card.strength! + 2)
 })
 
-test('Test Run returns only the original install, while Retrieval Run recovers a program permanently', () => {
+test('NRDB 569 · Test Run returns only the original install, while Retrieval Run recovers a program permanently', () => {
   for (const reinstall of [false, true]) {
     const g = runner()
     const program = add(g, 'magnum_opus', 'discard')

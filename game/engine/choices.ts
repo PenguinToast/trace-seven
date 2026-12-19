@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
+import { stableJSON } from '../stableJSON.ts'
 import { priorityPhase } from './timing.ts'
-import type { Side } from '../types.ts'
-import { choiceValue, type Decision, type Option, type Run } from './api.ts'
+import type { Action, BreakQuote, Side } from '../types.ts'
+import { choiceValue, publicDesign, type Decision, type Option, type Run } from './api.ts'
 
 // Changes to this tuple require a recovery version change. Include the
 // rule's mode or target for otherwise identical actions. Fail on ambiguity
@@ -36,19 +37,55 @@ export function pricedChoice(d: Decision, o: Option) {
   return JSON.stringify([semanticId(d, o), o.creditCost, o.clickCost])
 }
 
+// Keep this projection independent of labels, explanations and UI previews.
+// Sort only sets of eligible targets, never the player's selected sequence.
+const targets = (items?: string[]) => items && [...items].sort()
+function breakTerms(q?: BreakQuote) {
+  return q && [q.ice, [...q.eligible].sort(), q.native && [...q.native].sort(),
+    q.nativeLimit, q.max, q.boost, q.price, q.per, q.clicks, q.exact, q.counterBoost, q.breakCounter]
+}
+
+export function wireTerms(o: Option | Action) {
+  const site = o.serverInstall
+  return [
+    o.creditCost === null ? 'X' : o.creditCost, o.clickCost, o.trashFromHQ, o.discardCount,
+    o.subIndex, o.breakCount, o.counterBoost, o.breakCounter,
+    breakTerms(o.breakQuote), o.gripPump, breakTerms(o.gripBreak), o.gripBreak?.cards,
+    o.installCost, o.fixedServer, targets(o.replaces), targets(o.runTargets), targets(o.iceHosts),
+    o.rigHosts?.map(t => [t.uid, t.cost]).sort(), o.programInstall, targets(o.programTargets),
+    site && [site.server, site.zone, site.minimum, targets(site.required), site.cost, site.inwardFrom],
+  ]
+}
+
+// A queued answer is matched against a later offer, including payment
+// constraints beyond credits and clicks. Older choices have their own tuple.
+export function queuedChoice(d: Decision, o: Option, legacy: boolean) {
+  if (legacy) return pricedChoice(d, o)
+  const terms = wireTerms(o).slice(2)
+  if (!terms.some(value => value !== undefined)) return pricedChoice(d, o)
+  const digest = createHash('sha256').update(stableJSON(terms)).digest('base64url')
+  return JSON.stringify([semanticId(d, o), o.creditCost, o.clickCost, digest])
+}
+
+// A print picker without a physical copy chooses a public design. Picks
+// of hidden copies also show titles, but their rule value is the copy UID.
+export function namedDesign(o: Option) {
+  return o[publicDesign]
+}
+
 export function priorityOptions(d: Decision) {
   return d.earlyChoice ? d.options.filter(o => !o.earlyAnswer) : d.options
 }
 
 // Recheck the entire paid menu and any run destination. Button order
 // and localized labels can change without invalidating a private choice.
-export function offerKey(r: Run | undefined, d: Decision) {
+export function offerKey(r: Run | undefined, d: Decision, legacy: boolean) {
   // A pass quoted before approach covers paid options only. It never
   // answers a trigger, even when both are shown in one decision.
   if (d.earlyChoice) d = { side: d.side, phase: priorityPhase(d.window!), window: d.window,
     options: priorityOptions(d) }
   const menu = d.options.filter(o => o.kind !== 'continue' && !o.secondary).map(o =>
-    pricedChoice(d, o)).sort()
+    queuedChoice(d, o, legacy)).sort()
   return createHash('sha256').update(JSON.stringify([
     d.side, d.phase, d.window, r?.server, r?.position, r?.ice?.uid, r?.ice?.rezzed, menu,
   ])).digest('base64url')

@@ -35,7 +35,7 @@ test('Awakening Center installs a bioroid on the host and cleans it up even afte
   const r = run(g)
   r.position = 0
   r.phase = 'approach-server'
-  exercise(g.emit('approachServer'), d => d.side === 'corp' ? pick(d, ice) : pass(d))
+  exercise(g.emit('passAllIce'), d => d.side === 'corp' ? pick(d, ice) : pass(d))
   assert.ok(ice.rezzed)
   assert.ok(r.ended)
   exercise(g.emit('runEnd'))

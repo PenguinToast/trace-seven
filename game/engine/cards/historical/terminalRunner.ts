@@ -202,6 +202,7 @@ const breakers = (g: Game) => g.rig.filter(t => g.subtype(t, 'icebreaker'))
 const lister = cardRule(
   'dean_lister',
   function* ({ g, t }: Target) {
+    if (!duringRun(g)) return
     const key = 'gripBoost:' + t.uid
     g.run!.flags[key] = 1 + (g.run!.flags[key] || 0)
   },
@@ -236,6 +237,7 @@ const events = (g: Game) =>
   g.runner.discard.filter(
     t =>
       t.card.type === 'event' &&
+      !g.subtype(t, 'priority') &&
       !(g as Match).heapLocked(t) &&
       !playReason(g, t, { ...playQuote(g, t, 0), cost: 0, clicks: 0 }),
   )
@@ -392,7 +394,7 @@ export const terminalRunner: Record<string, Definition> = {
     abilities: paid(
       { effect: msg('Choose an icebreaker'), cost: trash },
       (g, p) => dean({ g, p }),
-      g => (duringRun(g) && breakers(g).length ? undefined : msg('No eligible installed card')),
+      g => (breakers(g).length ? undefined : msg('No eligible installed card')),
     ),
   },
   biometric_spoofing: {

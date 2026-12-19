@@ -1,3 +1,4 @@
+import { cardPool } from '../../cardPool.ts'
 import { cards } from '../../../catalog.ts'
 import {
   choosePrint,
@@ -219,7 +220,9 @@ const clone = ask(
       p,
     ),
   function* ({ g }, t): Flow {
-    if (t) g.move(t, 'hand')
+    if (!t) return
+    if (!g.legacyChoices) g.revealCards(C, [t])
+    g.move(t, 'hand')
   },
 )
 const political = ask(
@@ -276,7 +279,11 @@ const firstHalf: Record<string, Definition> = {
   mumbad_city_grid: {
     ...encounterRez('root', () => true),
     when: { passIce: (_g, p, t) => p.server === t?.server },
-    on: { passIce: (g, p, t) => trade({ g, p, t: t! }) },
+    on: {
+      passIce: function* (g, p, t) {
+        if (t?.zone === 'installed' && t.server === p.server) return yield* trade({ g, p, t })
+      },
+    },
   },
   kala_ghoda_real_tv: {
     ...atStart((g, p) => peek({ g, p })),
@@ -351,7 +358,9 @@ const firstHalf: Record<string, Definition> = {
   },
   sensie_actors_union: unprotected((g, p) => draw({ g, p })),
   commercial_bankers_group: unprotected(gain(3)),
-  mumbad_city_hall: { abilities: ability({ effect: search }, search, 1, (g, p) => city({ g, p })) },
+  mumbad_city_hall: {
+    abilities: ability({ effect: search }, search, 1, (g, p) => city({ g, p })),
+  },
   surat_city_grid: {
     when: { rez: (_g, p, t) => !!t && p !== t && p.server === t.server },
     on: { rez: (g, p) => surat({ g, p }) },
@@ -372,19 +381,24 @@ const raman = ask(
     g.changeClicks(C, -1, p)
     p.marks.used = g.serial
     g.revealCards(C, [t, q])
+    const extra = t.marks.extraDraw
     g.move(t, 'discard')
     t.faceup = false
     g.move(q, 'hand')
+    if (!g.legacyChoices) {
+      q.marks['drawSwap:' + t.uid] = 1
+      if (extra) q.marks.extraDraw = extra
+    }
   },
 )
 const hospitality = domainQuestion(
   { card: 'salems_hospitality', choose: 'name' },
-  ({ p }: CardContext) =>
+  ({ g, p }: CardContext) =>
     choosePrint.open({
       side: C,
       prompt: msg('Name a card'),
       focus: p,
-      prints: Object.values(cards).filter(q => q.side === R && q.type !== 'identity'),
+      prints: cardPool(g).all.filter(q => q.side === R && q.type !== 'identity'),
     }),
   reply(function* ({ g }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!

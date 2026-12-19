@@ -203,7 +203,7 @@ test('Autoscripter grants only one action and expires on a failed run. Origami b
   assert.equal(script.zone, 'discard')
 })
 
-test('Quetzal and D4v1d break a strong wall; Scrubbed reduces strength only on the first encounter', () => {
+test('NRDB 557 · Quetzal and D4v1d break a strong wall; Scrubbed reduces strength only on the first encounter', () => {
   const g = runner()
   const id = identity(g, 'quetzal_free_spirit')
   const david = install(g, 'd4v1d')

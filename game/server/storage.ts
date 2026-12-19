@@ -1,6 +1,6 @@
 import type pg from 'pg'
 import { connectPrimary } from './primary.ts'
-import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, startGuardSchema, storageUpgradeSchema } from './schema.ts'
+import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, startGuardSchema, standaloneSigningSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { seedHeistRewards } from './rewards.ts'
 import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
@@ -93,7 +93,7 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
       await db.query('COMMIT')
     }
     for (const [table, sql] of [['bug_reports', bugReportSchema], ['bug_report_mail', bugReportMailSchema], ['lobby_messages', lobbyChatSchema],
-      ['accounts', accountSchema], ['puzzle_drafts', puzzleAuthorSchema], ['puzzle_comments', puzzleSocialSchema],
+      ['choice_signing', standaloneSigningSchema], ['accounts', accountSchema], ['puzzle_drafts', puzzleAuthorSchema], ['puzzle_comments', puzzleSocialSchema],
       ['puzzle_stats', puzzleStatsSchema], ['player_cards', playerCardSchema], ['game_start_guards', startGuardSchema]]) {
       if ((await db.query('SELECT to_regclass($1) AS ready', [table])).rows[0].ready) continue
       try {

@@ -1,15 +1,16 @@
+import { cardPool, earlyMarketingPool } from '../../cardPool.ts'
 import { needPayment } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { addCounters } from '../shared/counters.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { needUnused, needCounter } from '../../activated.ts'
-import { cards, historicalIds } from '../../../catalog.ts'
+import { cards } from '../../../catalog.ts'
 import { choosePrint, combineAbilities, type CardContext, type Decision, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule, domainQuestion, reply } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
-import { enforceMemory } from '../../memory.ts'
-import { cardName, msg, opaque, named as labeledMessage, creditMessage, joinMessages } from '../../messages.ts'
+import { enforceMemory, reservedMemory } from '../../memory.ts'
+import { cardName, msg, opaque, named as labeledMessage, labeled, creditMessage, joinMessages } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { canRez, rezFee, rezFreeGroup } from '../../rez.ts'
 import { ability, adv, atStart, ice, paidTrap } from '../shared/assets.ts'
@@ -33,6 +34,38 @@ const mutation = cardRule('mutate', function* ({ g, p, t, rezzing }: Target & { 
   if (!rezzing && t.zone === 'installed') return yield* mutation.resolve({ g, p, t, rezzing: true }, g.rez(t, Infinity))
   g.shuffle(C)
 }, { owns: child => child.install || child.rez })
+function memoryLoss(g: Game) {
+  const choices = []
+  const viruses = reservedMemory(g, 'virus'), chess = reservedMemory(g, 'caissa')
+  const available = g.maxMemory(), lost = Math.min(2, available + viruses + chess)
+  for (let virus = 0; virus <= Math.min(viruses, lost); virus++) {
+    for (let caissa = 0; caissa <= Math.min(chess, lost - virus); caissa++) {
+      const general = lost - virus - caissa
+      if (general > available) continue
+      const parts = []
+      if (general) parts.push(msg('Unrestricted MU −{0}', general))
+      if (virus) parts.push(msg('Virus MU −{0}', virus))
+      if (caissa) parts.push(msg('Caïssa MU −{0}', caissa))
+      choices.push({ value: virus + '/' + caissa, virus, caissa, ...labeled(joinMessages(parts)) })
+    }
+  }
+  return choices
+}
+
+function* loseMemory(g: Game, virus: number, caissa: number): Flow {
+  g.flags.memoryPenalty = (g.flags.memoryPenalty || 0) + 2
+  if (virus) g.flags.virusMemoryPenalty = (g.flags.virusMemoryPenalty || 0) + virus
+  if (caissa) g.flags.caissaMemoryPenalty = (g.flags.caissaMemoryPenalty || 0) + caissa
+  return yield* enforceMemory(g)
+}
+
+const chooseMemory = ask({ card: 'bad_times', choose: 'memory' },
+  ({ g, p }: CardContext) => g.choose('runner', msg('Which memory will you lose?'), memoryLoss(g), p),
+  ({ g }, i) => {
+    const { virus, caissa } = memoryLoss(g)[i]
+    return loseMemory(g, virus, caissa)
+  })
+
 const foundryPick = ask({ card: 'the_foundry_refining_the_process', choose: 'copy' },
   ({ g, p, t }: Target) => g.pick(C, msg('Add a card to HQ'), g.corp.deck.filter(q => q.id === t.id), true, p),
   function* ({ g }, copy): Flow {
@@ -42,15 +75,11 @@ const foundryPick = ask({ card: 'the_foundry_refining_the_process', choose: 'cop
 const foundry = ask({ card: 'the_foundry_refining_the_process', choose: 'search' },
   ({ g, p }: Target) => g.yes(C, msg('Search R&D?'), p, 'optional'),
   function* (data, yes): Flow { if (yes) return yield* foundryPick(data) })
-// A resumed name choice must reproduce the same options. Before all
-// constructed cards were available the pool ended at Order and Chaos,
- // plus these early implementations from later products.
-const earlyPrints = new Set('08004 08028 08046 08061 08066 08069 09033 09048 09049 09050 10005 10044 10061 10062 10097 10101 11006 11023 11024 11025 11042 11044 11045 11064 11068 11081 11102 11108 12041 12042 12048 12067 12082 12085 12087 12088 12104 13006 13007 13008 13009 13017 13018 22006'.split(' '))
+// An unmarked legacy prompt predates the final Unlimited expansion.
 type Naming = CardContext & { constructed?: true }
 const name = domainQuestion({ card: 'targeted_marketing', choose: 'runner-card' },
-  ({ p, constructed }: Naming) => choosePrint.open({ side: C, prompt: msg('Name a card'), focus: p,
-    prints: Object.values(cards).filter(q => q.side === R && q.type !== 'identity' &&
-      (constructed || !historicalIds.has(q.id) || q.code < '08000' || earlyPrints.has(q.code))) }),
+  ({ g, p }: Naming) => choosePrint.open({ side: C, prompt: msg('Name a card'), focus: p,
+    prints: cardPool(g).all.filter(q => q.side === R && q.type !== 'identity') }),
   reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
     p.marks['named:' + id] = 1
@@ -115,16 +144,20 @@ export const lunarCorp: Record<string, Definition> = {
   primary_transmission_dish: { recurring: 3, creditFor: (_g, _p, purpose) => purpose === 'trace' },
   midway_station_grid: { smartRez: threatened, mod: { breakFee: (g, p, t) => +(!!t && local(g, p) && g.subtype(t, 'icebreaker')) } },
   the_root: { recurring: 3, creditFor: (_g, _p, purpose) => ['advance', 'install', 'rez'].includes(purpose) },
-  bad_times: { playRestriction: needTag, play: function* (g) {
-    g.flags.memoryPenalty = (g.flags.memoryPenalty || 0) + 2
-    return yield* enforceMemory(g)
+  bad_times: { playRestriction: needTag, play: function* (g, p) {
+    if (!reservedMemory(g, 'virus') && !reservedMemory(g, 'caissa')) return yield* loseMemory(g, 0, 0)
+    const choices = memoryLoss(g)
+    if (choices.length > 1) return yield* chooseMemory({ g, p })
+    return yield* loseMemory(g, choices[0].virus, choices[0].caissa)
   } },
   the_foundry_refining_the_process: { tracksFirstIceRez: true, when: { rez: (_g, _p, t) => t?.marks.iceRez === 1 },
     on: { rez: (g, p, t) => foundry({ g, p, t: t! }) } },
   enhanced_login_protocol: { tracksBasicRun: true, mod: { basicRunClicks: g => +!g.flags.basicRun } },
   heinlein_grid: { smartRez: threatened, onRunClickLoss: (g, p) => g.gain(R, -g.runner.credits, p) },
   cerebral_static: { blanksOpponent: true },
-  targeted_marketing: { play: (g, p) => name({ g, p, constructed: true }),
+  targeted_marketing: {
+    legacySelectionPool: selection => selection?.constructed ? undefined : earlyMarketingPool,
+    play: (g, p) => name({ g, p, constructed: true }),
     when: { played: named, install: (g, p, t) => !!t?.faceup && named(g, p, t) }, on: { played: marketingIncome, install: marketingIncome } },
   paywall_implementation: { on: { success: function* (g, p) { g.gain(C, 1, p) } } },
   sealed_vault: { abilities: combineAbilities(

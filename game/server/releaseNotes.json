@@ -1410,5 +1410,13 @@
       "In Unlimited, combine cards from every released Android: Netrunner set, from the original Core Set through Vantage Point. Campaign, draft and multiplayer exclusives stay out of decks.",
       "On the board, preview the price of each option when a card changes how you can pay to trash a resource or break a subroutine."
     ]
+  },
+  {
+    "id": "historical-rulings",
+    "title": "Rulings for earlier sets",
+    "changes": [
+      "Open card details to read rulings for earlier sets in your language and check the original English answer.",
+      "When you resume or rewind a match, you keep its original card pool and choices even after menu updates."
+    ]
   }
 ]

@@ -93,20 +93,20 @@ export function* free(g: Game, t: Piece) {
 }
 
 // Simultaneous derezzes all happen before their first reaction window.
-export function markDerezzed(g: Game, target: Piece, source?: Piece) {
+export function markDerezzed(g: Game, target: Piece, source?: Piece, actor = (source ?? g.effectSource)?.owner) {
   if (!target.rezzed) return
   def(target).releaseTarget?.(g, target)
   target.rezzed = false
-  if (target.card.type === 'ice' && g.observes('derez')) target.marks.runnerDerez = +((source ?? g.effectSource)?.owner === 'runner')
+  if (target.card.type === 'ice' && g.observes('derez')) target.marks.runnerDerez = +(actor === 'runner')
   const card = L.card(target)
   const via = g.attribution(target, source)
-  g.logBoard({ kind: 'derez', uid: target.uid }, (source ?? g.effectSource)?.owner === 'runner'
+  g.logBoard({ kind: 'derez', uid: target.uid }, actor === 'runner'
     ? L.runner(L.text('{card} derezzed', { card }), ...via)
     : L.corp(L.text('Corp derezzes {card}', { card }), ...via), source)
 }
 
-export function* derez(g: Game, target: Piece, source?: Piece) {
-  markDerezzed(g, target, source)
+export function* derez(g: Game, target: Piece, source?: Piece, actor = (source ?? g.effectSource)?.owner) {
+  markDerezzed(g, target, source, actor)
   yield* g.emit('derez', target)
 }
 

@@ -361,7 +361,7 @@ test('Howler restores during the install and derezzes the borrowed bioroid when 
   assert.ok(!row[0].rezzed)
 })
 
-test('Gemini deals its bonus damage even when the Runner matches the trace', () => {
+test('NRDB 11 1112 · Gemini deals its bonus damage even when the Runner matches the trace', () => {
   const g = fixture()
   start(g)
   const ice = live(g, 'gemini', 'rd')
@@ -987,7 +987,7 @@ test('Metamorph swaps installed ice and Sand Storm carries the run to a differen
   assert.equal(b.zone, 'discard')
   assert.equal(r.server, 'hq')
 })
-test('Breaking Mirāju redirects to Archives and derezzes it, unlike letting its subroutine resolve', () => {
+test('NRDB 975 · Breaking Mirāju redirects to Archives and derezzes it, unlike letting its subroutine resolve', () => {
   const g = fixture(); start(g)
   const ice = live(g, 'miraju', 'rd'), r = run(g); r.ice = ice; r.phase = 'encounter-ice'
   const q = g.corp.hand[0]

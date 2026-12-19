@@ -3,12 +3,14 @@ import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { Match as Game } from '../../engine.ts'
 import { brief, lessonStep, rewindContext, seatView, snapshot, type Match } from '../../server/model.ts'
-import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
+import { archiveStep, expandArchive, offerFingerprint, readStored } from '../../server/boardStorage.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
 import { labeled, msg } from '../../engine/messages.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
-import { deal, restorePosition } from '../../server/recording.ts'
-import { earlierOffer } from './savedPosition.ts'
+import { deal, restoreOffer, restorePosition } from '../../server/recording.ts'
+import { version } from '../../version.ts'
+import { assertFreshOffer, earlierOffer } from './savedPosition.ts'
 import { localServer, nextRevision, optOutOfReplaySharing, session, testDB, type Peer } from './testServer.ts'
 
 async function starterTable(corp: Peer, runner: Peer) {
@@ -43,6 +45,35 @@ test('saved identity actions resume with a fresh shortcut after a display change
   assert.ok(reveal)
   resumed.apply('corp', reveal.key)
   assert.equal(resumed.corp.clicks, view.corp.clicks - 1)
+})
+
+test('a cold restore and playback keep the same choice through menu and language changes', () => {
+  const seat = (s: 'corp' | 'runner') => ({ owner: s, name: s, ready: true, deck: decks['starter-' + s] })
+  const table: Match = {
+    id: 'menu-restore', title: 'Table', at: 0, revision: 0, branch: 0, head: 0,
+    seats: { corp: seat('corp'), runner: seat('runner') }, shares: [], votes: [], version, memory: {}, seed: 'offer',
+  }
+  const game = deal(table)
+  for (const s of ['corp', 'runner'] as const) game.apply(s, game.project(s).actions.find(a => a.kind === 'keep')!.key)
+  const frame = game.frame(false), view = frame.corp
+  const play = view.actions.find(a => a.kind === 'play')!
+  const record = playedMove(view, play.key)
+  const original = offerFingerprint(view, game.menu())
+  const menu = game.menu().reverse()
+  view.actions.reverse()
+  view.prompt = 'Que faire ?'
+  for (const a of view.actions) {
+    a.label = 'Choisir'
+    a.terms = { effect: msg('Choose') }
+    a.pickByTitle = true
+    a.poolAfter = 12
+  }
+  assert.equal(offerFingerprint(view, menu), original)
+  assert.deepEqual(playedMove(view, play.key), record)
+  const saved = readStored(archiveStep({ frame, menu, build: version }, { kind: 'opening' }, 0, undefined, game).bytes)
+  const restored = restoreOffer(expandArchive(saved, 0), table, saved)
+  assert.equal(restored.reissuedMenu, false)
+  restored.apply('corp', play.key)
 })
 
 test('central access reveals a title without a trackable handle or its draw position', () => {
@@ -145,7 +176,7 @@ test('only the acting seat can freely rewind its safe sequence, including after 
   assert.equal(sent.rewind, undefined)
   assert.deepEqual(sent.lastRewind, { by: 'corp', count: 2, branch: 2, turn: start.view.turn })
   const back = await watch(corp)
-  assert.deepEqual(back.view, start.view)
+  assertFreshOffer(back.view, start.view)
   assert.equal(back.undo, false)
   await assert.rejects(corp.send('rewind', { ...stamp(current), to: start.step }), /board changed/)
   await move(corp, 'draw')
@@ -174,7 +205,7 @@ test('undoing a response cannot reopen the other seat’s earlier free rewind wi
   await move(runner, 'credit')
   await move(runner, 'undo')
   const returned = await watch(corp)
-  assert.deepEqual(returned.view, handoff.view)
+  assertFreshOffer(returned.view, handoff.view)
   assert.equal(returned.undo, false)
   assert.equal(returned.lastRewind?.by, 'runner')
   await assert.rejects(move(corp, 'undo'), /locked/)
@@ -271,7 +302,7 @@ test('both seats must approve reopening a result and consent to sharing the new 
   assert.equal(pruned.frame.length, 0)
   assert.equal(pruned.label, 'message:{"key":"Concede"}')
   const resumed = await watch(corp)
-  assert.deepEqual(resumed.view, before.view)
+  assertFreshOffer(resumed.view, before.view)
   assert.equal(resumed.brief.winner, undefined)
   assert.equal(resumed.brief.share, false)
   assert.equal((await watch(runner)).brief.rematch, false)
@@ -323,8 +354,10 @@ test('a resumed Corp can layer ice, rewind and replace it without exposing eithe
   assert.equal((await ice()).length, 2)
   assert.match((await store.history(m, 'corp')).history.at(-1)!.label, /Keep all ice/)
   await store.requestRewind(m, 'corp', to)
-  assert.deepEqual(await offer(), second)
-  await store.move(m, 'corp', second.key, { trashInstalled: [(await ice())[0].uid] })
+  const fork = await offer()
+  assert.notEqual(fork.key, second.key)
+  assert.deepEqual(fork, { ...second, key: fork.key })
+  await store.move(m, 'corp', fork.key, { trashInstalled: [(await ice())[0].uid] })
   assert.deepEqual((await ice()).map((f) => f.id), [second.id])
   assert.match((await store.history(m, 'corp')).history.at(-1)!.label, /Trash #1 Whitespace/)
   assert.equal((await store.history(m, 'runner')).history.at(-1)!.label, 'Corp decision')
@@ -425,9 +458,10 @@ test('a saved encounter supports selective breaks, private replay and a differen
   assert.equal((await replay('corp')).at(-2), 'runner decision')
   await runner.send('rewind', { ...stamp(await watch(runner)), to })
   const restored = await watch(runner)
-  assert.deepEqual(restored.view, before.view)
+  assertFreshOffer(restored.view, before.view)
   await assert.rejects(decide({ ice, subs: [1, 2] }), /board changed/)
-  await runner.send('move', { ...stamp(restored), key, breakPlan: { ice, subs: [0, 2] } })
+  const fork = restored.view.actions.find(a => a.id === 'cleaver' && a.breakQuote)!
+  await runner.send('move', { ...stamp(restored), key: 'break/' + fork.key, breakPlan: { ice, subs: [0, 2] } })
   assert.deepEqual(await broken(), [true, false, true])
 })
 

@@ -373,6 +373,18 @@ const byAny = cardRule(
   ({ g, p }: CardContext) => g.damage(1, 'meat', p),
   child => child.trash,
 )
+const homeChoice = ask(
+  { card: 'no_one_home', choose: 'effect' },
+  ({ g, p }: CardContext) => g.yes(R, {
+    prompt: cardName(p),
+    yes: msg('Prevent 1 tag'),
+    no: msg('Prevent {0}', msg('{0} net damage', g.flags.snareDamage)),
+  }, p),
+  function* ({ g }, tags) {
+    if (tags) g.flags.incomingTags = 0
+    else g.flags.snareDamage = 0
+  },
+)
 const vacant = cardRule(
   'no_one_home',
   ({ g, p }: CardContext) => resolveTrace({ print: 'no_one_home' }, 0)(g, p),
@@ -390,7 +402,7 @@ const home = ask(
           effect: msg('Trace'),
           detail: joinMessages([
             msg('Trace unsuccessful'),
-            msg('Prevent {0}', g.flags.attemptTags ? g.flags.incomingTags : g.flags['damage:net']),
+            g.flags.snareDamage ? msg('Prevent') : msg('Prevent {0}', g.flags.attemptTags ? g.flags.incomingTags : g.flags['damage:net']),
           ]),
         },
       },
@@ -453,7 +465,7 @@ export const kitaraEffects: Record<string, Definition> = {
   no_one_home: {
     firstDamage: 'net',
     when: {
-      beforeTag: g => g.flags.attemptTags === 1 && !g.flags['attempt:net'] && g.flags.incomingTags > 0,
+      beforeTag: g => g.flags.attemptTags === 1 && !g.flags['attempt:net'] && (g.flags.incomingTags > 0 || g.flags.snareDamage > 0),
       beforeDamage: g => g.flags['attempt:net'] === 1 && !g.flags.attemptTags && g.flags['damage:net'] > 0,
     },
     on: { beforeTag: (g, p) => home({ g, p }), beforeDamage: (g, p) => home({ g, p }) },
@@ -461,7 +473,12 @@ export const kitaraEffects: Record<string, Definition> = {
       play: {
         consequenceMessage: msg('Prevent'),
         success: noEffect,
-        failure: function* (g) {
+        failure: function* (g, p) {
+          if (g.flags.snareDamage) {
+            if (g.flags.incomingTags > 0) return yield* homeChoice({ g, p })
+            g.flags.snareDamage = 0
+            return
+          }
           if (g.flags.attemptTags) g.flags.incomingTags = 0
           else g.flags['damage:net'] = 0
         },

@@ -82,9 +82,10 @@ test('Assembly Lines installs from HQ, the Temple funds a rez and the Museum shu
   assert.equal(line.zone, 'deck')
 })
 
-test('Lakshmi protects all copies even after Product Recall removes it', () => {
+test('NRDB 153 · Lakshmi protects all copies even after Product Recall removes it', () => {
   const g = fixture(),
     lak = live(g, 'lakshmi_smartfabrics')
+  assert.equal(lak.counters.power, 1)
   live(g, 'ice_wall', 'rd')
   live(g, 'mumba_temple')
   const a = add(g, 'hostile_takeover'),
@@ -183,7 +184,7 @@ test('Jeeves refunds a click exactly once after three basic credit actions', () 
   assert.equal(g.corp.clicks, 0)
 })
 
-test('Raman swaps the newly drawn operation, and a successful trace transfers a credit', () => {
+test('NRDB 139 · Raman swaps the newly drawn operation, and a successful trace transfers a credit', () => {
   const g = fixture()
   start(g)
   live(g, 'raman_rai')
@@ -317,7 +318,7 @@ test('Museum leaves R&D alone when declined or when Archives is empty', () => {
   assert.equal(target.zone, 'discard')
 })
 
-test('Jeeves cannot count clicks spent before it was rezzed', () => {
+test('NRDB 34 · Jeeves cannot count clicks spent before it was rezzed', () => {
   const g = fixture()
   const asset = install(g, 'jeeves_model_bioroids')
   start(g)
@@ -328,7 +329,7 @@ test('Jeeves cannot count clicks spent before it was rezzed', () => {
   assert.equal(g.corp.clicks, 0)
 })
 
-test('Imp must trash an installed Virtual Tour even when the Runner cannot afford its printed trash cost', () => {
+test('NRDB 135 · Imp must trash an installed Virtual Tour even when the Runner cannot afford its printed trash cost', () => {
   const g = fixture(),
     tour = install(g, 'mumbad_virtual_tour', 'new'),
     imp = add(g, 'imp')

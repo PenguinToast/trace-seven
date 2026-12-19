@@ -99,7 +99,7 @@ export const orderRunner: Record<string, Definition> = {
     on: { access: function* (g, p, t) { p.marks.used = g.serial; if (t!.zone !== 'discard') return yield* g.trash(t!, true) } },
   },
   maxx_maximum_punk_rock: turn((g, p) => maxx.resolve({ g, p }, g.trashMany(g.runner.deck.slice(0, 2), R))),
-  valencia_estevez_the_angel_of_cayambe: { on: { setup: g => g.badPublicity(1) } },
+  valencia_estevez_the_angel_of_cayambe: { on: { setup: g => g.badPublicity(1, 'initial') } },
   amped_up: { play: function* (g, p) { g.changeClicks(R, 3, p); return yield* g.damage(1, 'core', p, true) } },
   ive_had_worse: { play: drawThree, when: { selfTrash: (g, p) => p.zone === 'discard' && !!p.marks.damage && !g.flags.coreDamage }, trash: drawThree },
   itinerant_protesters: { mod: { opposingHandSize: g => -(g.corp.badPub + g.mod('extraBadPub')) } },

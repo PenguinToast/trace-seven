@@ -11,6 +11,7 @@ type Selection = Pick<PickDetails, 'purpose' | 'gain' | 'hint' | 'declineLabel'>
   verb: string
   focus?: Piece
   optional?: boolean
+  minimum?: number
   distinctTitles?: boolean
   remainder?: string
 }
@@ -18,10 +19,11 @@ type Selection = Pick<PickDetails, 'purpose' | 'gain' | 'hint' | 'declineLabel'>
 // A submitted batch must stop at the next instruction, even if both effects
 // offer identical choices. The token belongs to this invocation, not the save.
 const groups = new WeakMap<object, NonNullable<PickDetails['group']>>()
-export function pickGroup(data: object, commit: string, distinct?: boolean, remainder?: string) {
+export function pickGroup(data: object, commit: string, distinct?: boolean, remainder?: string, minimum?: number) {
   let group = groups.get(data)
   if (!group) {
     group = {
+      ...(minimum ? { minimum } : {}),
       commit, commitMessage: msg(catalogKey(commit)),
       ...(distinct !== undefined && { distinct, remainder, remainderMessage: remainder ? msg(catalogKey(remainder)) : undefined }),
     }
@@ -50,11 +52,11 @@ export function selectCards<D extends { g: Game }, T>(
 
   const choose = ask({ card: id, choose: purpose }, (data: Targets) => {
     const selection = build(data)
-    const { side, prompt, pieces, count, focus, optional = false, distinctTitles = false, remainder, ...details } = selection
+    const { side, prompt, pieces, count, focus, optional = false, minimum = 0, distinctTitles = false, remainder, ...details } = selection
     const { g, picked } = data
     const remaining = pieces.filter(p => !picked.some(q => distinctTitles ? p.id === q.id : p === q))
-    return g.pick(side, prompt, remaining, optional, focus, {
-      ...details, group: pickGroup(data, details.verb, distinctTitles, remainder),
+    return g.pick(side, prompt, remaining, optional && picked.length >= minimum, focus, {
+      ...details, group: pickGroup(data, details.verb, distinctTitles, remainder, optional ? minimum : undefined),
       progress: { limit: limit(selection), picked: picked.map(p => p.uid) },
     })
   }, chosen)

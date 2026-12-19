@@ -6,7 +6,7 @@ import type { Match } from './match.ts'
 import { priorityPhase, type Stop } from './timing.ts'
 import { windowAbilities } from './actions.ts'
 import { beforeApproach, nextApproach } from './approachPass.ts'
-import { offerKey, pricedChoice } from './choices.ts'
+import { offerKey, queuedChoice, wireTerms } from './choices.ts'
 import { nextIce } from './priority.ts'
 import { publicAction } from './projection.ts'
 import { displayedIce } from './encounterSubs.ts'
@@ -66,7 +66,7 @@ export function quoteWindow(g: Match, d: Decision) {
   const r = g.run
   // Both the visible offer and its action keys must use the public slot.
   const ice = responseIce(g, d.window)
-  return offerKey(r && r.ice !== ice ? { ...r, ice } : r, d)
+  return offerKey(r && r.ice !== ice ? { ...r, ice } : r, d, g.legacyChoices)
 }
 
 export function prepareResponse(g: Match, d: Decision, side: Side, generation: number | string, pending?: Prepared) {
@@ -83,7 +83,8 @@ export function prepareResponse(g: Match, d: Decision, side: Side, generation: n
   let prepared: string | undefined
   function add(choice: string, option: Option) {
     const plan = { side, window, when, quote, choice, ...(when === 'rez' && { ice: ice!.uid }) }
-    const hash = createHash('sha256').update(JSON.stringify(plan)).digest('base64url')
+    const hash = g.signChoice('prepare', [plan, wireTerms(option)]) ??
+      createHash('sha256').update(JSON.stringify(plan)).digest('base64url')
     const key = 'prepare/' + generation + '.' + hash
     plans.set(key, plan)
     actions.push(publicAction(game, option, key))
@@ -101,7 +102,7 @@ export function prepareResponse(g: Match, d: Decision, side: Side, generation: n
       // A single instruction has no target choice. As before, allow the
       // printed activation (e.g. boost once), never a prepared break plan.
       if (o.breakQuote && game.run?.subs.length !== 1) continue
-      add(pricedChoice(decision, o), o.breakQuote ? { ...o, breakQuote: undefined } : o)
+      add(queuedChoice(decision, o, g.legacyChoices), o.breakQuote ? { ...o, breakQuote: undefined } : o)
     }
   }
   add('ask', { kind: 'ask', ...labeled(msg('Ask me')) })

@@ -1,3 +1,4 @@
+import { assertFreshOffer } from './savedPosition.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { communityPageSize, isCommunityPuzzle, type CommunityPuzzle, type DraftSummary } from '../../puzzles/author.ts'
@@ -137,7 +138,7 @@ test('A guest keeps their own edition across replicas and revocation without dis
   for (const op of ['solo', 'communityPuzzle', 'watch', 'puzzleSolution', 'spectate'])
     await assert.rejects(stranger.send(op, { puzzle, puzzleKey, match }))
   const tape = await resumed.send('puzzleSolution', { match })
-  assert.deepEqual(tape.views[0], opening.view)
+  assertFreshOffer(tape.views[0], opening.view)
   assert.equal(tape.views.at(-1).winner, position.side)
   await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{guestExpiresAt}','1')::text WHERE id=$1", [match])
   await assert.rejects(guest.send('communityPuzzle', { puzzle }), /available/)

@@ -1,3 +1,4 @@
+import { assertFreshOffer } from './savedPosition.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bank, emptyCollection, heistEdition, maxSecurity, nextHeist, offers, planHeist, validCollection } from '../../heist/model.ts'
@@ -300,7 +301,7 @@ test('a live Heist can return to the position after a draw but cannot rewind acr
   await assert.rejects(rewind(before.step!), /reveal/)
   await rewind(drawn.step!)
   const back = await watch(runner)
-  assert.deepEqual(back.view, drawn.view)
+  assertFreshOffer(back.view, drawn.view)
   assert.equal(back.undo, false)
   assert.equal(back.rewind, undefined)
   assert.deepEqual(back.brief.heist, live.brief.heist)

@@ -1,3 +1,4 @@
+import { assertFreshOffer } from './savedPosition.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -142,7 +143,7 @@ test('A Runner pass survives restart and a plain Corp pass, but a private Hold a
   const restored = await watch(corp)
   assert.equal(restored.step, inward.step)
   assert.equal(restored.lastDecisionBy, 'runner')
-  assert.deepEqual(restored.view, inward.view)
+  assertFreshOffer(restored.view, inward.view)
   await move(runner, 'hold')
   assert.deepEqual((await watch(corp)).view, restored.view)
   await move(corp, 'continue')

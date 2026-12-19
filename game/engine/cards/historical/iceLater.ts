@@ -52,6 +52,7 @@ const howler = cardRule('howler', function* ({ g, p, q, ending }: CardContext & 
   if (ending) {
     if (q.rezzed && p.marks[q.uid]) yield* derez(g, q)
   } else if (q.zone === 'installed') {
+    if (!q.rezzed && (g.run?.flags.emp === 0 || g.mod('noRezIce', q))) return
     if (duringRun(g)) (g.run!.deferred ??= []).push(p.snapshot({ marks: { howler: 1, [q.uid]: 1 } }))
     if (!q.rezzed) yield* g.rez(q, Infinity)
   }

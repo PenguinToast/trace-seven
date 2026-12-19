@@ -294,7 +294,7 @@ const muertosDerez = ask(
       p,
     ),
   function* ({ g, p }, t) {
-    if (t) return yield* derez(g, t, p)
+    if (t) return yield* derez(g, t, p, C)
   },
 )
 const muertosRez = ask(

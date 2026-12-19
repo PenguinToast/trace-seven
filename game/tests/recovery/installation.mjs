@@ -35,7 +35,7 @@ if (role) {
   const { deal, restoreOffer } = await import('../../server/recording.ts')
   const { archiveStep, expandArchive, readStored } = await import('../../server/boardStorage.ts')
   const { playedMove } = await import('../../engine/playbackMove.ts')
-  const match = { seed: 'review', seats: {
+  const match = { id: 'offline-check', branch: 0, seed: 'review', seats: {
     corp: { deck: { ...decks['starter-corp'], cards: { tyr: 12, hedge_fund: 8 } } },
     runner: { deck: { ...decks['starter-runner'], cards: { mantle: 12, self_modifying_code: 8 } } },
   } }

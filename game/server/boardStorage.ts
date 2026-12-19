@@ -11,13 +11,15 @@ import { applyStateDelta, stateDelta, type StateDelta } from '../engine/stateDel
 import { readPlaybackMove, validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { checkStoredBoard, storedBoardReader } from '../engine/replayBoard.ts'
 import { restoreView, stripViewMessages } from '../engine/recordedMessages.ts'
-import { jsonEncoder, stableJSON } from '../stableJSON.ts'
+import { wireTerms } from '../engine/choices.ts'
+import { stableJSON } from '../stableJSON.ts'
 import { positionEncoder } from './positionJSON.ts'
 import { winLabels } from '../outcomes.ts'
 import { validRecordedAt } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
-import { captureEngine, type EngineImage } from '../engine/restore/engineState.ts'
+import { knownBuildPool } from '../engine/cardPool.ts'
+import { captureEngine, legacySelectionPool, type EngineImage } from '../engine/restore/engineState.ts'
 import { check, isRecord } from './validation.ts'
 import { annotateStep, traceStep, traceSync, tracingActive, verificationTotals } from './tracing.ts'
 
@@ -30,7 +32,7 @@ type Boards = { corp: PackedBoard; runner: PackedBoard; omni?: PackedBoard; spec
 // Only nonterminal legacy boards without saved decisions may omit playable
 // state on a rewindable branch. They remain viewable after conversion.
 type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true; recordedAt?: number }
-export type ArchiveBase = { rev: number; boards: Boards; state: Position }
+export type ArchiveBase = { rev: number; boards: Boards; state: Position; legacyPool?: number }
 export type Archived = {
   formatVersion: typeof storageVersion
   build?: string
@@ -111,17 +113,32 @@ export function encodePosition(header: Header, rev: number, state: Position, pre
   return compress({ ...header, hash: positionHash(rev, state, header), delta: stateDelta(previous?.state, state) })
 }
 
-// A build can change the price or order of an unchosen option without
-// changing the private game state. Bind the ordered semantic identities to
-// what the actor saw. Ignore object key order and redundant message data.
-// boostCredits describes part of creditCost. The full payment and selectable
-// breakQuote still participate in the hash of older and current offers.
-// The grip shortcut previews later decisions. Its pump still has the same
-// identity, payment and card picker in recordings made before the preview.
-const encodeOffer = jsonEncoder(key => key === 'message' || key.endsWith('Message') || key === 'defaultDecline' ||
-  key === 'boostCredits' || key === 'gripPump' || key === 'gripBreak' || key === 'abilityOrder')
+// The engine projects one action per private identity. Bind the actual
+// terms to that identity before sorting alternatives. Never sort a sequence
+// the player has already chosen (deck order, scheduled triggers or payments).
+// V3 archives that hashed the old rendered menu are still verified verbatim
+// by positionHash. Restore reissues their live offer without rewriting history.
 export function offerFingerprint(view: View, menu: string[]) {
-  const offer = encodeOffer([view.decision, menu, view.prompt, view.actions])
+  check(menu.length === view.actions.length, broken)
+  const choices = menu.map((id, i) => {
+    const a = view.actions[i]
+    return stableJSON([id, a.kind, wireTerms(a), a.keepTurnPass, a.passOnApproach])
+  }).sort()
+  const { funding, programInstall, pickProgress, reaction, psiBid, traceBid } = view
+  const offer = stableJSON([
+    'rules/1', view.decision, choices,
+    // The choice itself identifies the open account. The saved allocation
+    // retains its debit sequence independently of these displayed balances.
+    funding && [funding.cost, funding.restriction,
+      funding.sources.map(s => stableJSON([s.kind, s.uid, s.total, s.assigned])).sort()],
+    programInstall && [programInstall.target, programInstall.memory, programInstall.maxMemory,
+      programInstall.credits, programInstall.cost,
+      programInstall.programs.map(p => stableJSON([p.uid, p.host, p.memory, p.discount, p.credits])).sort()],
+    pickProgress && [pickProgress.limit, pickProgress.picked, pickProgress.orderedPrints],
+    view.pickGroup?.distinct || undefined, reaction?.queued,
+    psiBid && [psiBid.uid, psiBid.copiedFrom, psiBid.available],
+    traceBid && [traceBid.uid, traceBid.base, traceBid.link, traceBid.runnerFirst, traceBid.corp, traceBid.runner],
+  ])
   return createHash('sha256').update(offer).digest().subarray(0, 16).toString('base64url')
 }
 
@@ -169,7 +186,20 @@ export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBa
   // requested ones and never retain earlier bases in the lazy getter.
   check(state.playbackOnly === undefined || (state.playbackOnly === true && !state.engine), broken)
   const { hash, delta, ...header } = saved
-  return materialize(rev, state, hash, header)
+  const base = materialize(rev, state, hash, header)
+  // A later writer may have changed the build stamp on the match. Carry
+  // the first reliable clue along the actual branch, outside the hashed
+  // position. Never write it back into an old delta.
+  if (previous?.legacyPool !== undefined) base.legacyPool = previous.legacyPool
+  else if (state.engine && state.engine.root?.cardPoolVersion === undefined) {
+    const pool = (rev === 0 ? knownBuildPool(saved.build) : undefined)
+      ?? legacySelectionPool(state.engine.resolution)
+    if (pool !== undefined) {
+      verifyPosition(base, saved)
+      base.legacyPool = pool
+    }
+  }
+  return base
 }
 
 function checkedBoard(input: Board, validate = checkStoredBoard, cleanLine?: (entry: StructuredLog) => StructuredLog) {

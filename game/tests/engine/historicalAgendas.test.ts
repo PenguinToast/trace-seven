@@ -400,7 +400,7 @@ test('SYNC prices only basic actions. The back offers both prices even under Wir
   assert.deepEqual(offers().map(o=>o.creditCost),[4])
 })
 
-test('Corp selection after the Neural Net psi game uses a distinct HQ card for each access',()=>{
+test('NRDB 187 · Corp selection after the Neural Net psi game uses a distinct HQ card for each access',()=>{
   const g=fixture(),r=run(g)
   r.server='hq'
   const neural=scored(g,'dedicated_neural_net')
@@ -411,7 +411,10 @@ test('Corp selection after the Neural Net psi game uses a distinct HQ card for e
   let seen=0
   exercise(g.breach('hq'),d=>{
     if(d.side==='corp' && d.options.some(o=>o.card===b.uid)){
-      if(seen)assert.ok(!d.options.some(o=>o.card===a.uid))
+      if(seen){
+        assert.equal(r.accessed,1)
+        assert.ok(!d.options.some(o=>o.card===a.uid))
+      }
       return pick(d,seen++ ? b : a)
     }
     return 0
@@ -420,12 +423,15 @@ test('Corp selection after the Neural Net psi game uses a distinct HQ card for e
   assert.ok(seen)
 })
 
-test('New Construction builds a remote on advancement and only pays for a rez at the threshold',()=>{
-  const g=fixture(),p=agenda(g,'new_construction')
+test('NRDB 156 · New Construction builds a remote on advancement and only pays for a rez at the threshold',()=>{
+  const g=fixture(),p=agenda(g,'new_construction'),wall=add(g,'ice_wall')
   for(const n of [4,5]){
     const t=add(g,'pad_campaign')
     p.counters.advancement=n
-    exercise(g.emit('advance',p),d=>pick(d,t))
+    exercise(g.emit('advance',p),d=>{
+      assert.ok(!d.options.some(o=>o.card===wall.uid))
+      return pick(d,t)
+    })
     assert.equal(t.zone,'installed')
     assert.equal(!!t.rezzed,n>=5)
     assert.ok(!g.servers.some(s=>s.root.includes(t)&&s.root.includes(p)))
@@ -488,7 +494,7 @@ test('Personality Profiles distinguishes a stack search and a heap install from 
   assert.equal(g.runner.hand.length,n-2)
 })
 
-test('Two copies of Personality Profiles resolve before Hostage adds the connection',()=>{
+test('NRDB 53 · Two copies of Personality Profiles resolve before Hostage adds the connection',()=>{
   const g=fixture()
   scored(g,'personality_profiles')
   scored(g,'personality_profiles')

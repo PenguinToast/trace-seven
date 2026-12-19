@@ -36,7 +36,7 @@ function runner() {
 }
 const yes = (d: Decision) => (d.options.some(o => o.answer) ? d.options.findIndex(o => o.answer) : pass(d))
 
-test('Ayla sets aside cards privately before the opening hand and keeps them through a mulligan', () => {
+test('NRDB 205 · Ayla sets aside cards privately before the opening hand and keeps them through a mulligan', () => {
   const g = new Match('ayla', decks['starter-corp'], {
     ...decks['starter-runner'],
     identity: 'ayla_bios_rahim_simulant_specialist',
@@ -48,8 +48,11 @@ test('Ayla sets aside cards privately before the opening hand and keeps them thr
     for (let i = 0; i < 2; i++) x.apply('runner', x.project('runner').actions[0].key)
     assert.equal(x.hosted(x.runner.identity).length, 4)
     assert.equal(x.runner.hand.length, 5)
+    const aside = x.hosted(x.runner.identity)
     step(x, 'keep')
     step(x, 'mulligan')
+    assert.deepEqual(x.hosted(x.runner.identity), aside)
+    assert.equal(x.runner.hand.length, 5)
     x.active = 'runner'
     x.runner.clicks = 4
     const t = x.hosted(x.runner.identity)[0]
@@ -107,7 +110,7 @@ test('Maxwell becomes available immediately after a successful HQ run', () => {
   use(g, m, d => pick(d, t))
   assert.ok(!t.rezzed)
 })
-test('Dhegdheer saves credits and MU, Egret adds all classes, and unused MU adds R&D accesses', () => {
+test('NRDB 208 · Dhegdheer saves credits and MU, Egret adds all classes, and unused MU adds R&D accesses', () => {
   const g = runner(),
     t = install(g, 'ice_wall', 'hq')
   activate(g, t)

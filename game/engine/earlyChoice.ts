@@ -106,7 +106,7 @@ export function queueEarlyAnswer(g: Game, d: Decision, answer: Option) {
     window: (d.window ?? 'response') as ChoiceWindow, state: 'queued', source, side: d.side, choice,
     event, key: registry[source.id].questions![event]!.key,
     answer: slot ? joinMessages([answer.labelMessage, g.hiddenMessage(slot)]) : answer.labelMessage,
-    amount: quotedAmount(g, source, event), quote: offerKey(run, original),
+    amount: quotedAmount(g, source, event), quote: offerKey(run, original, g.legacyChoices),
     // A bare Yes/No needs the original question while the other seat acts.
     ...((answer.labelMessage.key === 'Yes' || answer.labelMessage.key === 'No') && { prompt: d.promptMessage }),
   })
@@ -127,7 +127,7 @@ export function useEarlyAnswer<T>({ g, p }: CardContext, key: string, offer: Off
         const i = d.options.findIndex(o => answerValue(o) === intent.choice)
         const quoted = d.focus ? d : { ...d, focus: p }
         if (intent.key === key && i !== -1 &&
-            quotedAmount(g, p, event) === intent.amount && offerKey(g.run, quoted) === intent.quote) {
+            quotedAmount(g, p, event) === intent.amount && offerKey(g.run, quoted, g.legacyChoices) === intent.quote) {
           commitIntent(g)
           return { value: offer.take(i, d) }
         }

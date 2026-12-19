@@ -129,6 +129,8 @@ export const common = messages({
   'Starting face': ['Cara inicial','Anfängliche Seite','Cara inicial','Face initiale','Lato iniziale','開始面','시작 면','Strona początkowa','Face inicial','Начальная сторона','起始面','起始面'],
   'Active face': ['Cara activa','Aktive Seite','Cara activa','Face active','Lato attivo','現在の面','활성 면','Aktywna strona','Face ativa','Активная сторона','当前面','當前面'],
   'Other face': ['Altra cara','Andere Seite','Otra cara','Autre face','Altro lato','別の面','다른 면','Druga strona','Outra face','Другая сторона','另一面','另一面'],
+  'Trace Seven explanation': ['Explicació de Trace Seven', 'Erläuterung von Trace Seven', 'Explicación de Trace Seven', 'Explication de Trace Seven', 'Spiegazione di Trace Seven', 'Trace Sevenの解説', 'Trace Seven 해설', 'Objaśnienie Trace Seven', 'Explicação do Trace Seven', 'Пояснение Trace Seven', 'Trace Seven 解说', 'Trace Seven 解說'],
+  'Original ruling in English': ['Resolució original en anglès', 'Originalantwort auf Englisch', 'Aclaración original en inglés', 'Décision originale en anglais', 'Chiarimento originale in inglese', '裁定の原文（英語）', '판정 원문 (영어)', 'Oryginalna odpowiedź po angielsku', 'Decisão original em inglês', 'Исходное разъяснение на английском', '英文裁定原文', '英文裁定原文'],
   'NetrunnerDB rulings': ['Resolucions de NetrunnerDB','Regelerläuterungen von NetrunnerDB','Aclaraciones de NetrunnerDB','Décisions NetrunnerDB','Chiarimenti di NetrunnerDB','NetrunnerDBの裁定','NetrunnerDB 판정','Wyjaśnienia zasad z NetrunnerDB','Decisões do NetrunnerDB','Разъяснения правил с NetrunnerDB','NetrunnerDB 裁定','NetrunnerDB 裁定'],
   'Choose your language': [
     'Tria l’idioma', 'Wähle deine Sprache', 'Elige tu idioma', 'Choisissez votre langue', 'Scegli la lingua',

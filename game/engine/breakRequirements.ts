@@ -53,7 +53,7 @@ export function iceProtection(g: Game, p: Piece, ice: Piece) {
 }
 
 export function cardBreakLock(g: Game, p: Piece) {
-  if (programLocked(g, p)) return msg('Cannot use this program during this run.')
+  if (programLocked(g, p, def(p).conditionalBreak)) return msg('Cannot use this program during this run.')
   if (g.run?.flags['noBreak' + p.uid]) return declarationReason(g, 'breakLock', p) ?? noBreak()
   if (!hasPrintedType(p, 'icebreaker')) return breakModifier(g, 'nonBreaker', p, p)
 }
@@ -78,13 +78,19 @@ export const breakerValue = (g: Game, p: Piece, ice: Piece | undefined, v: numbe
   typeof v === 'number' ? v : v(g, p, ice)
 
 // Can also inspect a public candidate before the encounter (e.g. Rime).
+// The restriction is created by Cyber-Cypher’s install ability. Turning a
+// facedown program faceup never creates that restriction.
+function canUseChosenServer(g: Game, p: Piece) {
+  return !!(g.run && p.marks['server:' + g.run.server]) || !Object.keys(p.marks).some(k => k.startsWith('server:'))
+}
+
 export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Interface) {
   const subtype = needIceType(g, b.type, ice)
   if (subtype) return subtype
   const target = def(p).breakTarget?.(g, p, ice)
   if (target) return target
   if (b.target === 'host' && p.host !== ice) return msg('Only on the ice hosting this card.')
-  if (b.target === 'chosenServer' && !(g.run && p.marks['server:' + g.run.server])) return msg('Only on the chosen server.')
+  if (b.target === 'chosenServer' && !canUseChosenServer(g, p)) return msg('Only on the chosen server.')
   if (b.target === 'zero' && g.strength(ice) > 0) return msg('Requires ice with strength {0} or less.', 0)
   if (b.target === 'equal' && g.strength(ice) !== g.strength(p)) return msg('Requires strength {0}.', g.strength(ice))
   if (b.target === 'central' && !central(ice.server)) return msg('Central server only.')
@@ -174,9 +180,17 @@ export function printedPump(g: Game, p: Piece, b: Breaker, phase: string, durati
   const amount = breakerValue(g, p, ice, b.pump)
   if (amount <= 0) return
   const price = Math.max(0, breakerValue(g, p, ice, b.pumpCost))
-  const reason = paidTiming(phase) ?? (programLocked(g, p) ? msg('Cannot use this program during this run.') : undefined) ?? (b.target === 'chosenServer' && !(g.run && p.marks['server:' + g.run.server])
+  const reason = paidTiming(phase) ?? (programLocked(g, p) ? msg('Cannot use this program during this run.') : undefined) ?? (b.target === 'chosenServer' && !canUseChosenServer(g, p)
     ? msg('Only on the chosen server.') : needPayment(g, 'runner', price, 'ability', p))
   const offer = { effect: msg('+{0} strength', amount), cost: msg('{0}₡', price) }
   const terms = duration ? withDuration(offer, duration) : pumpTerms(offer)(g, p, phase)
   return { amount, price, terms, reason }
+}
+
+// A duration longer than this run is unchanged, but the increase still
+// uses the first opportunity, including outside a run (CR 9.10.4).
+export function firstBreakerIncrease(g: Game, p: Piece) {
+  if (g.flags.boostGranted || !g.mod('firstBoostLasts') || !g.subtype(p, 'icebreaker')) return
+  g.flags.boostGranted = 1
+  if (g.run) g.run.flags['pumpRun:' + p.uid] = 1
 }

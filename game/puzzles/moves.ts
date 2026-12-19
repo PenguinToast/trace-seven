@@ -1,3 +1,4 @@
+import { puzzleIdentity } from '../engine/puzzleChoices.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { createHash } from 'node:crypto'
 import { decisionLabel } from '../decisionLabels.ts'
@@ -26,7 +27,9 @@ function locations(v: View) {
 
 type Mode = (key: string) => string | undefined
 type Option = { action: Action; move: PuzzleMove }
-const engineIndex = (a: Action) => Number(a.key.split('.')[1])
+const compare = new Intl.Collator('en', { numeric: true }).compare
+const byChoice = (view: View) => (a: { action: Action }, b: { action: Action }) =>
+  compare(puzzleIdentity(view, a.action.key) ?? a.action.key, puzzleIdentity(view, b.action.key) ?? b.action.key)
 
 function groupBy<T>(entries: T[], key: (entry: T) => string) {
   const groups = new Map<string, T[]>()
@@ -41,8 +44,9 @@ function groupBy<T>(entries: T[], key: (entry: T) => string) {
 
 // Replay facts describe what happened. They need not identify a unique
 // button. Only tag residual collisions, after resolving board and deck copies.
-// Use the acting seat's offer, never private option values or raw match UIDs.
-function distinguish(options: Option[], at: ReturnType<typeof locations>) {
+// Persist only an opaque reference. The portable rule identity used to
+// distinguish copies stays private to the solver.
+function distinguish(view: View, options: Option[], at: ReturnType<typeof locations>, legacy = false) {
   const groups = groupBy(options, o => stableJSON(o.move))
   for (const group of groups.values()) {
     if (group.length <= 1) continue
@@ -50,13 +54,13 @@ function distinguish(options: Option[], at: ReturnType<typeof locations>) {
       a.kind, a.id, a.pickPurpose, a.mode, a.dynamic, a.trigger, a.abilityMode, a.abilityIndex,
       a.answer, a.server, a.subIndex, a.access, a.accessSource, a.deckPosition,
       ...[a.card, a.target, a.triggerSubject, a.accessUid].map(uid => uid && at.get(uid)),
-      a.message, a.labelMessage ?? a.label,
+      ...(legacy ? [a.message, a.labelMessage ?? a.label] : [puzzleIdentity(view, a.key) ?? a.key]),
     ]))
     for (const [identity, copies] of variants) {
       // Identical public choices can still represent different private copies.
-      // Number only those twins, in engine order. A changed count invalidates
+      // Number only those twins, in portable copy order. A changed count invalidates
       // the reference instead of silently shifting it to a different copy.
-      copies.sort((a, b) => engineIndex(a.action) - engineIndex(b.action))
+      copies.sort(byChoice(view))
       copies.forEach(({ move }, i) => {
         move.variant = createHash('sha256').update(identity + '/' + copies.length + '/' + i).digest('hex').slice(0, 32)
       })
@@ -72,7 +76,7 @@ export function puzzleOptions(view: View, mode?: Mode) {
   })))
 }
 
-function numberPrivatePicks(options: Option[]) {
+function numberPrivatePicks(view: View, options: Option[]) {
   // Private picks can reveal a print without a trackable board slot. Only
   // disambiguate those that still collide after resolving visible copies.
   const groups = new Map<string, { action: Action; target: { uid?: string } }[]>()
@@ -89,9 +93,9 @@ function numberPrivatePicks(options: Option[]) {
   for (const group of groups.values()) {
     if (group.length < 2) continue
     // Use the disclosed top-of-deck position, or number only the matching
-    // copies in engine offer order. The latter reveals no deck position and
+    // copies in portable copy order. The latter reveals no deck position and
     // is independent of UI sorting, unrelated buttons and wire generations.
-    group.sort((a, b) => engineIndex(a.action) - engineIndex(b.action))
+    group.sort(byChoice(view))
     group.forEach(({ action, target }, i) => {
       target.uid = action.deckPosition ? 'top.' + action.deckPosition : 'pick.' + (i + 1)
     })
@@ -109,8 +113,8 @@ function portable<T extends { action: Action; record: PlaybackMove }>(view: View
     const slots = at ??= locations(view)
     for (const option of group)
       option.move = JSON.parse(JSON.stringify(option.record, (key, value) => key === 'uid' ? slots.get(value) : value))
-    numberPrivatePicks(group)
-    distinguish(group, slots)
+    numberPrivatePicks(view, group)
+    distinguish(view, group, slots)
   }
   return options
 }
@@ -129,6 +133,17 @@ export function puzzleBreaks(view: View, subs: number[]) {
 function matchMove(view: View, step: PlaybackMove | undefined, where?: string, options = puzzleOptions(view)) {
   const matches = options.filter(o => isDeepStrictEqual(o.move, step))
   if (matches.length === 1) return matches[0]
+  // Previously published puzzles distinguished residual collisions with a
+  // digest of English captions. Read those references without writing new ones.
+  if (!matches.length && step && 'variant' in step && step.variant) {
+    const legacy = options.map(o => {
+      const { variant, ...move } = o.move
+      return { ...o, move }
+    })
+    distinguish(view, legacy, locations(view), true)
+    const found = legacy.filter(o => isDeepStrictEqual(o.move, step))
+    if (found.length === 1) return options.find(o => o.action === found[0].action)
+  }
   if (where === undefined) return
   const ambiguous = matches.length || options.some(({ move: { variant, ...fact } }) => variant && isDeepStrictEqual(fact, step))
   const problem = !step ? 'Incomplete solution' : ambiguous ? 'Ambiguous move' : 'Unknown move'

@@ -221,16 +221,17 @@ test('MCA Informant gives an additional tag until the Runner pays to trash its h
   assert.equal(a.zone, 'installed')
   assert.equal(g.mod('additionalTags'), 0)
 })
-test('Austerity and Load Testing drain clicks, shortages can be refused and Clyde takes the stack top', () => {
+test('NRDB 266 · Austerity and Load Testing drain clicks, shortages can be refused and Clyde takes the stack top', () => {
   const g = fixture(),
     a = live(g, 'mca_austerity_policy')
   live(g, 'clyde_van_rite')
   g.corp.clicks = 3
   g.corp.credits = 30
+  a.counters.power = 2
   use(g, a)
   exercise(g.play(add(g, 'load_testing')))
   assert.equal(g.runner.identity.marks.lostClicks, 2)
-  a.counters.power = 3
+  assert.equal(a.counters.power, 3)
   const beforeCash = g.corp.clicks
   use(g, a)
   assert.equal(g.corp.clicks, beforeCash + 3)
@@ -241,16 +242,19 @@ test('Austerity and Load Testing drain clicks, shortages can be refused and Clyd
   exercise(g.emit('turnStart'), pass)
   assert.equal(top.zone, 'discard')
 })
-test('Warroid triggers on its own removal and Reporting pays each side for remaining and surrendered cards', () => {
+test('NRDB 258 · Warroid triggers on its own removal and Reporting pays each side for remaining and surrendered cards', () => {
   const g = fixture()
   const a = live(g, 'warroid_tracker', 'hq')
   for (let n = 0; n < 4; n++) install(g, 'daily_casts')
   exercise(g.trashMany([a], 'runner'))
   assert.equal(g.rig.length, 2)
   const q = g.rig[0],
-    start = g.runner.credits
-  exercise(g.play(add(g, 'biased_reporting')), d => pick(d, q, /Done|Decline|Stop/))
+    start = g.runner.credits,
+    corp = g.corp.credits
+  const report = add(g, 'biased_reporting')
+  exercise(g.play(report), d => pick(d, q, /Done|Decline|Stop/))
   assert.equal(g.runner.credits, start + 1)
+  assert.equal(g.corp.credits, corp - report.card.cost! + 2)
   assert.equal(g.rig.length, 1)
 })
 test('Restore rezzes a card from Archives and removes duplicate copies', () => {
@@ -307,7 +311,7 @@ test('Breached Dome trashes the stack top after dealing meat damage', () => {
   assert.equal(g.runner.hand.length, hand - 1)
   assert.equal(top.zone, 'discard')
 })
-test('Skorpios can decline removal, then select a single card from a simultaneous batch', () => {
+test('NRDB 358 · Skorpios can decline removal, then select a single card from a simultaneous batch', () => {
   const g = fixture()
   identity(g, 'skorpios_defense_systems_persuasive_power')
   const a = g.runner.hand[0],
@@ -342,21 +346,22 @@ test('Seidr triggers once when Bellamy takes a click during a run', () => {
   assert.equal(t.zone, 'discard')
   assert.equal(g.runner.clicks, 1)
 })
-test('Estelle accumulates remote root installs and Marilyn can recycle after its final payout', () => {
+test('NRDB 214 · Estelle accumulates remote root installs and Marilyn can recycle after its final payout', () => {
   const g = fixture()
   const x = live(g, 'estelle_moon')
   const m = live(g, 'marilyn_campaign')
   install(g, 'ice_wall', 'hq')
   install(g, 'hostile_takeover', 'new')
-  assert.equal(x.counters.power, 2)
+  install(g, 'pad_campaign', 'new')
+  assert.equal(x.counters.power, 3)
   const money = g.corp.credits,
     hand = g.corp.hand.length
   use(g, x)
-  assert.equal(g.corp.credits, money + 4)
-  assert.equal(g.corp.hand.length, hand + 2)
+  assert.equal(g.corp.credits, money + 6)
+  assert.equal(g.corp.hand.length, hand + 3)
   for (let i = 0; i < 4; i++) exercise(g.emit('turnStart'), d => pick(d, 'Yes'))
   assert.equal(m.zone, 'deck')
-  assert.equal(g.corp.credits, money + 12)
+  assert.equal(g.corp.credits, money + 14)
 })
 test('Lynn gives a tag that triggers Stone and Black Clearance buys a jack out', () => {
   const g = fixture()
@@ -366,7 +371,7 @@ test('Lynn gives a tag that triggers Stone and Black Clearance buys a jack out',
   const r = run(g),
     size = g.runner.hand.length,
     c = g.corp.credits
-  exercise(g.emit('approachServer'))
+  exercise(g.emit('passAllIce'))
   assert.equal(g.runner.tags, 1)
   assert.equal(g.runner.hand.length, size - 1)
   exercise(g.emit('success'), d => pick(d, /Jack out/))
@@ -410,7 +415,7 @@ test('Ultraviolet Clearance installs after drawing, IPO ends the action phase an
   assert.equal(g.corp.credits, c + 13 - (p.card.cost ?? 0))
 })
 
-test('Shipment needs a previous Runner turn; advances on Runner cards also contribute to commercialization', () => {
+test('NRDB 244 248 · Shipment needs a previous Runner turn; advances on Runner cards also contribute to commercialization', () => {
   const g = fixture(),
     op = add(g, 'shipment_from_tennin'),
     runner = install(g, 'daily_casts')
@@ -424,7 +429,7 @@ test('Shipment needs a previous Runner turn; advances on Runner cards also contr
   exercise(g.play(p))
   assert.equal(g.corp.credits, credits + 2 - (p.card.cost ?? 0))
 })
-test('Skorpios removes a damaged copy of I’ve Had Worse before its heap ability can draw', () => {
+test('NRDB 1403 · Skorpios removes a damaged copy of I’ve Had Worse before its heap ability can draw', () => {
   const g = fixture(),
     id = identity(g, 'skorpios_defense_systems_persuasive_power')
   for (const p of [...g.runner.hand]) g.move(p, 'deck')
@@ -433,7 +438,7 @@ test('Skorpios removes a damaged copy of I’ve Had Worse before its heap abilit
   assert.ok(card.marks.removed)
   assert.equal(g.runner.hand.length, 0)
 })
-test('Fall Guy preventing the selected resource trash fails to prevent Financial Collapse', () => {
+test('NRDB 88 · Fall Guy cannot interrupt a trash cost paid to prevent Financial Collapse', () => {
   const g = fixture()
   const asset = install(g, 'daily_casts'),
     x = install(g, 'fall_guy'),
@@ -441,10 +446,10 @@ test('Fall Guy preventing the selected resource trash fails to prevent Financial
   g.runner.credits = 7
   start(g)
   step(g, 'play', op)
-  finish(g, asset, x, 'Yes')
-  assert.equal(x.zone, 'discard')
-  assert.equal(asset.zone, 'installed')
-  assert.equal(g.runner.credits, 5)
+  finish(g, asset)
+  assert.equal(x.zone, 'installed')
+  assert.equal(asset.zone, 'discard')
+  assert.equal(g.runner.credits, 7)
 })
 test('SYNC can trash without credits on the reverse and pay full price if desired', () => {
   for (const price of [0, 2]) {
@@ -463,7 +468,7 @@ test('SYNC can trash without credits on the reverse and pay full price if desire
     assert.equal(g.corp.credits, 0)
   }
 })
-test('AgInfusion passes the outermost unrezzed ice without another rez window', () => {
+test('NRDB 229 · AgInfusion passes the outermost unrezzed ice without another rez window', () => {
   const g = fixture(),
     id = identity(g, 'aginfusion_new_miracles_for_a_new_world')
   const a = install(g, 'ice_wall', 'rd'),
@@ -479,7 +484,7 @@ test('AgInfusion passes the outermost unrezzed ice without another rez window', 
   assert.equal(a.zone, 'discard')
   assert.equal(g.flags['success:hq'], 1)
 })
-test('SYNC BRE reduces the whole breach and lets the Runner omit a root or a pile card', () => {
+test('NRDB 40 · SYNC BRE reduces the whole breach and lets the Runner omit a root or a pile card', () => {
   for (const server of ['rd', 'archives', 'new']) {
     const g = fixture(),
       u = install(g, 'prisec', server)
@@ -522,7 +527,7 @@ test('Ben counts Obokata’s printed steal cost but does not make on-steal damag
   assert.ok(offered)
 })
 
-test('Jacking out to one Black Level Clearance leaves a second copy installed without another reward', () => {
+test('NRDB 218 · Jacking out to one Black Level Clearance leaves a second copy installed without another reward', () => {
   const g = fixture()
   const copies = [live(g, 'black_level_clearance', 'rd'), live(g, 'black_level_clearance', 'rd')]
   const r = run(g), money = g.corp.credits, hq = g.corp.hand.length

@@ -1,5 +1,5 @@
 import { breakCost } from '../engine/breakPlan.ts'
-import { validFundingPlan } from '../engine/fundingPlan.ts'
+import { orderedFundingPlan } from '../engine/fundingPlan.ts'
 import { opaque, joinMessages, msg } from '../engine/messages.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import type { BoardPlan } from '../protocol.ts'
@@ -28,8 +28,9 @@ export function puzzlePause(view: View, key: string): PlaybackMove | undefined {
 
 export function puzzlePayment(view: View, key: string, fundingPlan: FundingPlan) {
   const action = view.actions.find(a => a.key === key)
-  if (!view.funding || !validFundingPlan(view.funding, fundingPlan) || !action || action.mode !== fundingPlan[0]?.amount) return
-  const plan: MovePlan = { fundingPlan }
+  const ordered = view.funding && orderedFundingPlan(view.funding, fundingPlan)
+  if (!ordered?.length || !action || action.mode !== ordered[0].amount) return
+  const plan: MovePlan = { fundingPlan: ordered }
   const record = playedMove(view, key, plan)
   return { action, plan, record, move: withoutCopyIds(record) }
 }

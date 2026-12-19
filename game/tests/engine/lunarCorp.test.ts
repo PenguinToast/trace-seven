@@ -174,7 +174,7 @@ test('Sealed Vault stores and retrieves partial amounts, and Shell limits use to
   assert.equal(g.corp.credits, 8)
 })
 
-test('Multiple Daily Business Shows bottom only cards in the first draw each turn', () => {
+test('NRDB 19 · Multiple Daily Business Shows bottom only cards in the first draw each turn', () => {
   const g = fixture()
   g.serial = 1
   live(g, 'daily_business_show')
@@ -269,7 +269,7 @@ test('Mutate lets the Corp decline voluntary trashing while replacing the outer 
   assert.equal(next.rezzed, true)
 })
 
-test('IT Department tracks remaining counters across activations and keeps each base boost after leaving play', () => {
+test('NRDB 1108 · IT Department tracks remaining counters across activations and keeps each base boost after leaving play', () => {
   const g = fixture(), dept = live(g, 'it_department'), wall = live(g, 'ice_wall', 'hq')
   g.corp.clicks = 3
   dept.counters.power = 5

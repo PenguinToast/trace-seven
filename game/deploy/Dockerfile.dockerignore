@@ -16,6 +16,7 @@
 !game/heist/**/*.ts
 !game/engine/**/*.ts
 !game/engine/restore/*.json
+!game/engine/cardPool2026.json
 !game/server/**/*.ts
 !game/server/overdriveGlyphs.json
 !game/server/releaseNotes.json
@@ -31,6 +32,7 @@
 !game/tests/recovery/positions.br
 !game/tests/recovery/cases.json
 !game/tests/recovery/coverage.json
+!game/tests/recovery/menuOrder.json
 !game/tests/checkEffects.mjs
 !game/tests/checkProgressSchema.mjs
 !game/tests/rulings/*.json

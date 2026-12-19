@@ -1,6 +1,7 @@
 import type { Message } from '../engine/messages.ts'
 import { checkPlayable } from '../engine/interruption.ts'
 import { winLabels } from '../outcomes.ts'
+import { createHmac } from 'node:crypto'
 import type { Client } from 'pg'
 import type { Match as Game } from '../engine.ts'
 import { parseStop, pauseForKey, pauseSettings, stops, timingMode, toggleFunding, type InitialTiming } from '../engine/timing.ts'
@@ -65,6 +66,12 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   type LivePosition = { game: Game; base: ArchiveBase; counts?: Counts; link: Pick<Head, 'parent' | 'side'> }
   type Live = LivePosition & Pick<Match, 'branch' | 'recordingEpoch'>
   const live = new Map<string, Live>()
+  let signingKey: Buffer | undefined
+  async function choiceKey(m: Match) {
+    signingKey ??= (await db.query<{ secret: Buffer }>('SELECT secret FROM choice_signing WHERE id')).rows[0]?.secret
+    if (!signingKey) throw Error('Missing live choice credentials')
+    return createHmac('sha256', signingKey).update(m.id).digest('base64url')
+  }
   const botErrors = new Map<string, string>()
   let writing = false
   let observations: ((metrics: GameplayTelemetry) => void)[] | undefined
@@ -161,6 +168,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   type Decision = Pick<View, 'turn' | 'phase'> & { caption?: Message }
   async function add(m: Match, game: Game, fact: PlaybackMove, decision?: Decision, before?: View) {
+    // Rewinding to an unversioned ancestor must keep the pool recovered
+    // from a naming decision even after the active build stamp changes.
+    m.cardPoolVersion = game.cardPoolVersion
     const f = game.frame(!!m.room)
     // Private timing preferences do not advance the game or its deadline.
     if (fact.kind !== 'preference') summarize(m, game)
@@ -357,7 +367,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     check(last?.rev === m.head && path.every((step, i) => step.parent === (i ? path[i - 1].rev : after)),
       'This recording is incomplete.')
     if (tracingActive()) annotateStep({ steps: path.length })
-    const { game, base, playback } = traceSync('game.recover', () => restoreGame(m, path, cached?.base))
+    const key = await choiceKey(m)
+    const { game, base, playback } = traceSync('game.recover', () => restoreGame(m, path, cached?.base, key))
     // Only the destination was verified. A longer gap needs an archive scan.
     const counts = path.length === 1 && (playback.kind === 'opening' || playback.actor === last.side)
       ? countPosition(cached?.counts, base.boards, playback) : undefined
@@ -450,7 +461,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const owner = timingOwner(m, side)
       if (owner) timing[side] = await readTiming(db, owner, side)
     }
-    const game = deal(m, puzzle, timing)
+    const game = deal(m, puzzle, timing, await choiceKey(m))
     const frame = await add(m, game, { kind: 'opening' })
     observations?.push(metrics => metrics.started(m, frame.corp))
     // Deal the first exercise at the Runner’s turn. Record the setup through
@@ -475,9 +486,22 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // Refuse an incompatible or playback-only target before changing even
     // the in-memory pointer, pending vote, or result on the current match.
     const target = { ...m, head: to, revision: m.revision + 1, branch: m.branch + 1 }
+    // The only evidence of an old pool may be a decision on the line
+    // we're about to abandon. An unreadable head must not prevent a
+    // rewind to a valid ancestor. Never try to resume the abandoned head.
+    if (target.cardPoolVersion === undefined) {
+      const cached = cachedEngine(m)
+      try {
+        const base = cached?.base.rev === m.head ? cached.base : await readArchiveBase(db, m.id, m.head)
+        target.cardPoolVersion = base.legacyPool
+      } catch (error) {
+        if (!(error instanceof Invalid || error instanceof SyntaxError ||
+          (error as NodeJS.ErrnoException).code?.startsWith('Z_'))) throw error
+      }
+    }
     release(m.id)
     const game = await restore(target)
-    Object.assign(m, target, { version })
+    Object.assign(m, target, { version, cardPoolVersion: game.cardPoolVersion })
     if (m.rewardCandidates) m.rewardCandidates = m.rewardCandidates.filter(goal => goal.rev <= to)
     if (m.hedgeTurns) m.hedgeTurns = m.hedgeTurns.filter(play => play.rev <= to)
     if (m.responseTurns) m.responseTurns = m.responseTurns.filter(payment => payment.rev <= to)

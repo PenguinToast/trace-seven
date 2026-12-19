@@ -99,6 +99,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   votes: Side[]
   seed: string
   version: string
+  cardPoolVersion?: number
   memory: Memory
   adaptive?: Adaptation
   initialSkill?: Skill

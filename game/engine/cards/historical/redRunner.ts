@@ -40,10 +40,12 @@ const boost = (id: string, condition: (g: Game) => boolean): Definition => ({
   when: { runStart: source },
   on: {
     runStart: function* (g) {
-      if (condition(g)) g.run!.flags.envelope = 1
+      if (condition(g)) {
+        for (const t of g.rig) if (g.subtype(t, 'icebreaker')) g.run!.flags['envelope:' + t.uid] = 1
+      }
     },
   },
-  mod: { strength: (g, p, t) => (source(g, p) && g.run!.flags.envelope && t && g.subtype(t, 'icebreaker') ? 2 : 0) },
+  mod: { strength: (g, p, t) => (source(g, p) && t && g.run!.flags['envelope:' + t.uid] ? 2 : 0) },
 })
 const randomHQ = (g: Game, n: number, actor: 'runner' | 'corp') => {
   const cards = g.corp.hand.slice(),
@@ -205,7 +207,10 @@ const counter = cardRule(
   'counter_surveillance',
   function* (data: CardContext | Amount | Watch): Flow {
     if ('seen' in data) return yield* watchNext(data)
-    if ('n' in data) return yield* count(data)
+    if ('n' in data) {
+      if (!data.g.run!.flags.noAccess) return yield* count(data)
+      return
+    }
     return yield* surveillance(data)
   },
   {
@@ -478,9 +483,12 @@ export const redRunner: Record<string, Definition> = {
     mod: { mu: () => 2 },
     when: { accessEnd: (g, p, t) => t?.zone !== 'discard' && !needUnused(g, p) },
     on: {
-      accessEnd: function* (g, p) {
+      accessEnd: function* (g, p, accessed) {
         mark(g, p)
-        return yield* randomHQ(g, 1, C)
+        const hq = g.corp.hand
+        if (!hq.length) return
+        const target = hq[g.random(hq.length)]
+        return yield* g.trashMany([target], C, target === accessed ? 'faceup' : undefined)
       },
     },
   },
@@ -688,6 +696,7 @@ export const redRunner: Record<string, Definition> = {
     },
   },
   rip_deal: {
+    usesAccessQuota: true,
     play: runAt('hq'),
     when: {
       accessCount: (g, p) => source(g, p) && g.run!.server === 'hq' && less(g) > 0 && !!g.runner.discard.length,

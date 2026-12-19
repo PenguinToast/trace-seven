@@ -29,7 +29,7 @@ import { defineInstall, draw, hwProg, link, R, searchAndInstall } from '../share
 import { central, click, gain, ice, load, opMoney, source, takeByClick } from '../shared/gateway.ts'
 import { derez, firstHQ, place, turn } from '../shared/rig.ts'
 import { bypass, grantAccess, replaceBreach, runAt, runEvent, runOn } from '../shared/runs.ts'
-import { programCards } from '../system_gateway/program.ts'
+import { virusWeakener } from '../system_gateway/program.ts'
 
 type Target = CardContext & { t: Piece }
 const one = () => 1
@@ -230,7 +230,7 @@ export const runner: Record<string, Definition> = {
   grimoire: { mod: { mu: two }, when: { install: virus },
     on: { install: function* (g, p, t) { addCounters(g, t!, 'virus', 1, p)
       if (t?.host && g.observes('weakHost')) return yield* g.emit('weakHost') } } },
-  datasucker: programCards.leech,
+  datasucker: virusWeakener(true),
   djinn: {
     freeHostedMemory: true,
     hosts: { installed: true, side: R, accepts: t => t.type === 'program' && !t.subtypes.includes('icebreaker') },

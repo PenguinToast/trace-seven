@@ -8,7 +8,7 @@ import { answerQuestion } from '../../engine/effects.ts'
 import { changedBeforeAction, discardContext, passedInstallBeforeTurn, responseKey } from '../../engine/priority.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
-import { deal, restorePosition } from '../../server/recording.ts'
+import { deal, restoreOffer, restorePosition } from '../../server/recording.ts'
 import type { Side } from '../../types.ts'
 import { add, install, live, run } from '../rulings/corpRulingsHelpers.ts'
 
@@ -108,4 +108,22 @@ test('a saved damage prevention choice retains its actual sources without rechec
   assert.ok(answerQuestion(next.value, 1).done)
   assert.deepEqual(restored.rig.map(p => p.counters.power), [3, 1])
   assert.equal(restored.runner.hand.length, game.runner.hand.length)
+})
+
+test('Knowing a fixed deal and its recorded state is insufficient to sign a new live choice', () => {
+  const secret = 'server-only-control-key'
+  const game = deal(table, undefined, undefined, secret)
+  const { bytes } = archiveStep({ frame: game.frame(false), menu: game.menu() },
+    { kind: 'opening' }, 0, undefined, game)
+  const stored = readStored(bytes)
+  const base = expandArchive(stored, 0)
+  assert(!JSON.stringify(base.state).includes(secret))
+  assert(!JSON.stringify(game.frame(false)).includes(secret))
+  const simulation = restorePosition(base, table)
+  const recovered = restoreOffer(base, table, stored, secret)
+  const key = game.project('corp').actions.find(a => a.kind === 'keep')!.key
+  assert(recovered.project('corp').actions.some(a => a.key === key))
+  assert.throws(() => recovered.apply('corp', simulation.wireKey(0)), /stale/)
+  recovered.apply('corp', key)
+  assert.equal(recovered.actingSeat, 'runner')
 })

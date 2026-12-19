@@ -132,6 +132,7 @@ export const genesisChoices: Record<string, Definition> = {
   },
   satellite_uplink: { play: (g, p) => uplinkTargets({ g, p }) },
   e3_feedback_implants: {
+    conditionalBreak: true,
     when: { break: canBreak }, on: { break: function* (g, p) {
       if (canBreak(g, p)) return yield* feedbackOffer({ g, p })
     } },

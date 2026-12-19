@@ -392,3 +392,27 @@ test('At the final jack-out the Corp can prepare the server toll without paying 
   assert.equal(g.project('runner').phase, 'choice')
   assert.ok(g.project('runner').actions.some(a => a.label === 'Pay 5 credits'))
 })
+
+test('An old queued rez migrates only on an exact price and generation match', () => {
+  const g = movement({ yagi: true })
+  // Simulate the legacy writer before server-side control signing.
+  delete g['wire']
+  const rez = () => g.project('corp').prepare!.actions.find(a => a.kind === 'rez')!
+  const old = rez().key
+  const timing = { side: 'corp' as const, settings: { prepared: old } }
+  g.upgradeMenu('saved-game', 1)
+  assert.notEqual(rez().key, old)
+  const stale = { ...timing, settings: { prepared: old.replace('prepare/', 'prepare/1') } }
+  g.refreshLegacyPreparation(stale)
+  assert.notEqual(stale.settings.prepared, rez().key)
+  const cost = g.corp.credits
+  g.corp.credits = 0
+  g.refreshLegacyPreparation(timing)
+  assert.equal(timing.settings.prepared, old)
+  g.corp.credits = cost
+  g.refreshLegacyPreparation(timing)
+  assert.equal(timing.settings.prepared, rez().key)
+  g.applyTiming(timing)
+  pass(g)
+  assert.equal(g.corp.credits, cost - 3)
+})

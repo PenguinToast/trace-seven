@@ -106,7 +106,7 @@ export function Modal({
 }
 type Rulings = Record<
   string,
-  { row: number; verified: boolean; value: string; tested: boolean }[]
+  { row: number; verified: boolean; value: string; source?: string; tested: boolean }[]
 >
 let rulingData: Promise<Rulings> | undefined
 function RulingList({ id }: { id: string }) {
@@ -115,30 +115,40 @@ function RulingList({ id }: { id: string }) {
   const [rows, setRows] = useState<Rulings[string]>([])
   const [open, setOpen] = useState(false)
   useEffect(() => {
-    rulingData ??= fetch('/rulings.json').then((r) => r.json())
-    void rulingData
-      .then((data) => setRows(data[id] || []))
-      .catch(() => {
-        rulingData = undefined
-      })
+    let current = true
+    const request = rulingData ??= fetch('/rulings.json').then(r => {
+      if (!r.ok) throw new Error(r.statusText)
+      return r.json()
+    })
+    void request.then(data => {
+      if (current) setRows(data[id] ?? [])
+    }, () => {
+      if (rulingData === request) rulingData = undefined
+    })
+    return () => { current = false }
   }, [id])
   return rows.length ? (
-    <details onToggle={e => setOpen(e.currentTarget.open)}>
+    <details className="cardRulings" onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>{t('NetrunnerDB rulings')} ({rows.length})</summary>
-      {open && rows.map((r) => (
-        <div key={r.row}>
-          <small>
-            {r.verified ? t('NSG verified') : t('Unverified ruling')} · {r.row}
-            {t(catalogKey(r.value)) !== r.value && ' · ' + t('Trace Seven translation')}
-          </small>
-          <p className="rulesText">{displayKeywords(names(t(catalogKey(r.value))), undefined, language, r.value)}</p>
-          {t(catalogKey(r.value)) !== r.value && <details lang="en">
-            <summary lang={locale}>{t('English')}</summary>
-            <p className="rulesText">{richText(r.value)}</p>
-          </details>}
-          {r.tested && <small>{t('Engine test passed')}</small>}
-        </div>
-      ))}
+      {open && rows.map(r => {
+        const key = r.source ? 'ruling/' + r.row : r.value
+        const text = locale !== 'en' && language.hasKey(key) ? t(catalogKey(key)) : r.value
+        return (
+          <div key={r.row}>
+            <small>
+              {r.verified ? t('NSG verified') : t('Unverified ruling')} · {r.row}
+              {r.source ? ' · ' + t('Trace Seven explanation')
+                : text !== r.value && ' · ' + t('Trace Seven translation')}
+            </small>
+            <p className="rulesText">{displayKeywords(r.source ? language.rulingNames(text) : names(text), undefined, language, r.value)}</p>
+            {(r.source || text !== r.value) && <details lang="en">
+              <summary lang={locale}>{r.source ? t('Original ruling in English') : t('English')}</summary>
+              <p className="rulesText">{richText(r.source ?? r.value)}</p>
+            </details>}
+            {r.tested && <small>{t('Engine test passed')}</small>}
+          </div>
+        )
+      })}
     </details>
   ) : null
 }
@@ -248,7 +258,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
           </div>
         )}
         {children}
-        {c && !system && <RulingList id={c.id} />}
+        {c && !system && <RulingList key={c.id} id={c.id} />}
         {c && !system && historicalIds.has(c.id) && !catalogOnly(c) && (
           <a href={'https://netrunnerdb.com/en/card/' + c.code} target="_blank" rel="noopener noreferrer">
             {t('NetrunnerDB rulings')} · {t('English')} ↗

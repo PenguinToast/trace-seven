@@ -2,7 +2,7 @@ import { type CardContext, type Definition, type Flow, type Game, type Piece } f
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { ability, atStart, C, gain, R, runnerTrash } from '../shared/assets.ts'
-import { threatened } from '../shared/corpTiming.ts'
+import { passAllRez, threatened } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
 import { amounts, central } from '../shared/events.ts'
 import { campaignText, load, take } from '../shared/gateway.ts'
@@ -167,9 +167,9 @@ export const terminalCorp: Record<string, Definition> = {
     play: (g, p) => hunter({ g, p }),
   },
   k_p_lynn: {
-    smartRez: threatened,
-    when: { approachServer: attacked },
-    on: { approachServer: (g, p) => lynn({ g, p }) },
+    ...passAllRez,
+    when: { passAllIce: attacked },
+    on: { passAllIce: (g, p) => lynn({ g, p }) },
   },
   honeyfarm: {
     revealFromRD: true,

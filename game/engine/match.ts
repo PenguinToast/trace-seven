@@ -1,3 +1,6 @@
+import { ruleIndex } from './ruleIndex.ts'
+import { currentCardPool } from './cardPool.ts'
+import { firstBreakerIncrease } from './breakRequirements.ts'
 import { cardSubtype, cardStrength } from './cardStats.ts'
 import { ruleOrigin, originAction, projectOrigin, type ActionOrigin, type LogOrigin, type PrivateCard } from './logOrigin.ts'
 import { advancementAdjustment, scoreCandidate, scoreReason } from './agenda.ts'
@@ -75,7 +78,7 @@ import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
   planServerInstall, quoteInstall, validateProgramReview,
 } from './installPlan.ts'
-import { enforceMemory, programMemory } from './memory.ts'
+import { enforceMemory, memoryPenalty, programMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
@@ -90,9 +93,13 @@ import {
 } from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './damageThreats.ts'
-import { offerKey, pricedChoice, priorityOptions, publicMode, semanticIds } from './choices.ts'
+import { capturePuzzleChoices } from './puzzleChoices.ts'
+import { queuedChoice, namedDesign, offerKey, pricedChoice, priorityOptions, publicMode, semanticIds, wireTerms } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 
+// Credentials are supplied only to the live engine and cannot be captured
+// in a rule image. Offline simulations keep their deterministic deal seed.
+const choiceKeys = new WeakMap<Match, string>()
 const noop = function* () {}
 const responseControl = (key: string) => key === 'respond' || key.startsWith('respond/')
 const control = (key: string) =>
@@ -158,7 +165,7 @@ type RunInterruptResolution =
 type AccessCardResolution =
   | RevealAccess & { event: 'beforeArchivesAccess' | 'access-cost' }
   | Access & { event: 'free-steal' }
-  | Access & { event: 'accessEnd' }
+  | Access & { event: 'accessEnd'; result?: AccessResult }
   | Omit<RevealAccess, 'access'> & { event: 'access' }
 
 type Table = { g: Match }
@@ -246,6 +253,14 @@ export class Match implements Game {
   private pointCrossing?: { side: Side; entry: EventRef; action?: CardAction }
   private fatal?: NonNullable<View['flatline']> & { audience?: Side | 'omni' }
   private generation = 0
+  // Absent in images written before decision-scoped credentials.
+  private wire?: { version: 'h1'; scope: string; branch: number; legacy?: true } = { version: 'h1', scope: 'offline', branch: 0 }
+  get legacyChoices() { return !this.wire || !!this.wire.legacy }
+  upgradeMenu(scope: string, branch: number, choiceKey?: string) {
+    if (!scope || !Number.isSafeInteger(branch) || branch < 0) throw Error('Missing match or branch')
+    if (choiceKey) choiceKeys.set(this, choiceKey)
+    this.wire = { version: 'h1', scope, branch, ...(this.legacyChoices && { legacy: true }) }
+  }
   private effectSide?: Side
   get effectController() { return this.effectSide }
   // Nested plays and costs can change the source without changing the
@@ -269,6 +284,7 @@ export class Match implements Game {
   // consulting the identity, order or installability of any hidden card.
   private stackInfo: { changes: number; revealed?: string } = { changes: 0 }
   readonly spectators: boolean
+  readonly cardPoolVersion: number = currentCardPool
   readonly publicFormat?: string
   // Offline workers can omit presentation-only explanations and stat
   // deltas. Timing, legal menus, disclosures and transcripts stay intact.
@@ -739,6 +755,9 @@ export class Match implements Game {
     const via = source !== p && source !== host && publicCard(source) ? [L.card(source)] : []
     this.logBoard({ kind: 'move', uid: p.uid, host: host.uid }, L.line(source.owner, 'other', message, ...via), source)
   }
+  movedDuringAccess(p: Piece) {
+    return this.accessing?.piece === p && this.accessing.access.from !== accessOrigin(p)
+  }
   accessDamage() { return !!this.incoming?.id && this.incoming.id === this.accessing?.piece.id }
   blankRoot(p: Piece) {
     if (p.card.unique && (p.card.type === 'asset' || p.card.type === 'upgrade') && !sub(p, 'region') &&
@@ -822,10 +841,7 @@ export class Match implements Game {
     const from = ice?.rezzed && ice.zone === 'installed' && p.owner === 'runner' && p.zone === 'installed' && p.faceup
       ? this.strength(p) : undefined
     if (typeof change === 'number' && change < 0 && p.rezzed && def(p).cannotLower) return
-    if (r && !this.flags.boostGranted && typeof change === 'number' && change > 0 && this.mod('firstBoostLasts') && this.subtype(p, 'icebreaker')) {
-      this.flags.boostGranted = 1
-      r.flags['pumpRun:' + p.uid] = 1
-    }
+    if (typeof change === 'number' && change > 0) firstBreakerIncrease(this, p)
     const pumpRun = def(p).breaker?.pumpRun || r?.flags['pumpRun:' + p.uid]
     const pumpTurn = typeof change === 'number' && change > 0 && this.mod('turnPump', p)
     if (typeof change === 'function') change()
@@ -868,7 +884,7 @@ export class Match implements Game {
     return this.rig.reduce((sum, p) => sum + (printed(p) ? programMemory(this, p) : 0), 0)
   }
   maxMemory(contribute?: ModifierObserver) {
-    return Math.max(0, 4 - (this.flags.memoryPenalty || 0) + this.mod('mu', undefined, 'runner', contribute))
+    return Math.max(0, 4 - memoryPenalty(this) + this.mod('mu', undefined, 'runner', contribute))
   }
   advancement(p: Piece, contribute?: ModifierObserver) {
     return Math.max(0, (p.card.advancement ?? 0) + advancementAdjustment(this, p, contribute))
@@ -1112,6 +1128,9 @@ export class Match implements Game {
   emit(event: string, target?: Piece): Flow {
     return this.triggers({ event, target })
   }
+  successfulTrace(target: Piece, trace: NonNullable<ReactionWindow['trace']>): Flow {
+    return this.triggers({ event: 'successfulTrace', target, trace })
+  }
   observes(event: string, target?: Piece) {
     return observes(this, event, this.delayed, target)
   }
@@ -1230,6 +1249,11 @@ export class Match implements Game {
     if (removed) zone = 'other'
     if (zone === 'discard' && p.marks.resolving)
       this.transcript.movement({ kind: 'resolve', side, id: p.id, uid: p.uid, destination: 'discard' }, p.playEntry, undefined, p.playAction)
+    // An encounter ending on uninstall still sees the advancements the
+    // encountered ice had, including any supplied by its server.
+    if (origin === 'installed' && this.run?.ice === p && this.run.phase === 'encounter-ice' &&
+        ((p.counters.advancement ?? 0) + this.mod('virtualAdvancements', p, 'corp')) > 0)
+      this.run.boosts.advancedBeforeUninstall = 1
     this.detach(p)
     const faceup =
       zone === 'scored' ||
@@ -1414,6 +1438,13 @@ export class Match implements Game {
   }
   private static readonly rigProtectionPaid = mechanic('rig-protection',
     ({ g, direct, mode, receipt }: RigProtection) => g.offerRigProtection(direct, mode, receipt), child => child.trash || child.paying)
+  // Cards on a forfeited agenda are trashed by the game at the same
+  // checkpoint. Resolve both sets of reactions under the forfeit window.
+  forfeitReactions(p: Piece, side: Side, hosted: Piece[]): Flow {
+    const event = side === 'runner' ? 'runnerForfeit' : 'forfeit'
+    if (!hosted.length) return this.emit(event, p)
+    return this.finishTrash(new Map(hosted.map(t => [t, 'game'])), undefined, undefined, undefined, undefined, { event, target: p })
+  }
   private *applyTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef): Flow {
     if (!direct.size) return
     for (const [p, who] of direct) {
@@ -1448,7 +1479,7 @@ export class Match implements Game {
       if (removed) p.marks.used = g.serial
       return g.finishTrash(direct, mode, receipt, damage, removed)
     })
-  private *finishTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef, removed?: Piece): Flow {
+  private *finishTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef, removed?: Piece, forfeit?: Occurrence): Flow {
     const group = ++this.trashSerial
     const affected = new Set(direct.keys())
     for (const p of affected) for (const t of this.hosted(p)) if (!t.marks.guestIdentity) affected.add(t)
@@ -1564,7 +1595,8 @@ export class Match implements Game {
     this.check()
     // Both instructions trash cards, but only a trash instruction can
     // interrupt the source's trash cost. Keep the cause on the window.
-    const window = { event: mode === 'damage' ? 'damage' : 'trash', batch: receipts, retained }
+    if (forfeit) receipts.push(forfeit)
+    const window = { event: forfeit?.event ?? (mode === 'damage' ? 'damage' : 'trash'), batch: receipts, retained }
     if (this.heist?.effects && receipts.some(r => r.target?.marks.runnerTrash))
       return yield* Match.reactionsResolution.resolve({ g: this, window, cause: 'collection' }, this.heist.effects.collected(this))
     return yield* this.triggers(window)
@@ -1659,13 +1691,14 @@ export class Match implements Game {
   private canPreventDamage(p: Piece) {
     return def(p).on?.beforeDamage && def(p).when?.beforeDamage?.(this, p) !== false
   }
-  private *preventDamage(type: DamageType): Flow {
+  private *preventDamage(type: DamageType, corpMeat: boolean): Flow {
     if (this.runner.identity.marks.preventDamage) {
       this.log(L.runner(L.text('Prevented {damage}', { damage: L.damage(this.flags['damage:' + type], type) })))
       this.flags['damage:' + type] = 0
       return
     }
-    const pending = new Map(this.activeCards().filter(p => this.canPreventDamage(p)).map(p => [p, p.marks]))
+    const pending = new Map(this.activeCards().filter(p =>
+      (corpMeat || !def(p).mod?.corpMeatBonus) && this.canPreventDamage(p)).map(p => [p, p.marks]))
     if (!pending.size) return
     return yield* this.offerPrevention({ g: this, type, pending, side: this.active, passes: 0, asked: new Set() })
   }
@@ -1706,6 +1739,7 @@ export class Match implements Game {
       const { g, type } = state
       const remaining = g.flags['damage:' + type]
       if (before !== remaining) {
+        if (remaining > before && g.incoming) g.incoming.amount += remaining - before
         if (before > remaining) {
           const amount = before - remaining
           g.cascades.prevent({ kind: 'damage', source: p.id, amount, type })
@@ -1736,8 +1770,10 @@ export class Match implements Game {
   }
   *damage(amount: number | DamageFormula, type: DamageType = 'net', from?: Piece | { entry: EventRef }, cost = false, preventable = true): Flow {
     let n = typeof amount === 'number' ? amount : amount.base + amount.bonus
-    if (!cost && type === 'meat' && n > 0 && (this.effectSide ?? (from && 'owner' in from && from.owner)) === 'corp')
-      n += this.mod('corpMeatBonus')
+    const corpMeat = !cost && type === 'meat' && n > 0 && (this.effectSide ?? (from && 'owner' in from && from.owner)) === 'corp'
+    // Mandatory increases still affect an unpreventable hit. Otherwise
+    // The Cleaners resolves in priority order with prevention interrupts.
+    if (corpMeat && !preventable) n += this.mod('corpMeatBonus')
     this.flags.damageBatch = (this.flags.damageBatch || 0) + 1
     if (n <= 0) return
     if (!cost && type === 'net' && this.run && !this.run.flags.firstCorpNet &&
@@ -1770,7 +1806,7 @@ export class Match implements Game {
     if (cost || !preventable) return yield* this.sufferDamage(data, cost)
     const outer = this.incoming
     this.incoming = { type, amount: n, id: source?.id, audience }
-    return yield* Match.damageResolution.resolve({ ...data, outer }, this.preventDamage(type))
+    return yield* Match.damageResolution.resolve({ ...data, outer }, this.preventDamage(type, corpMeat))
   }
   private static readonly damageResolution = mechanic('damage', (data: Damage & { outer?: Match['incoming'] }) => data.g.sufferDamage(data, false), (child, data) =>
     child.choice === 'prevent-damage' ? Reflect.get(child.selection, 'type') === data.type :
@@ -1937,7 +1973,12 @@ export class Match implements Game {
     g.changeBadPublicity(n)
     return yield* g.emit('badPub')
   }, child => child.event === 'beforeBadPub');
-  *badPublicity(n: number): Flow {
+  *badPublicity(n: number, setup?: 'initial'): Flow {
+    // Starting with bad publicity is neither preventable nor taking it.
+    if (setup === 'initial' && !this.legacyChoices) {
+      this.changeBadPublicity(n)
+      return
+    }
     if (n > 0 && this.observes('beforeBadPub')) {
       return yield* Match.badPublicityResolution.resolve({ g: this, n }, this.emit('beforeBadPub'))
     }
@@ -2300,12 +2341,15 @@ export class Match implements Game {
     // The check includes the install quote, available hosts, targets and
     // discard count. Ignore labels and wire order across a server restart.
     const id = pricedChoice({ side, phase: 'action', options: [] }, o)
+    if (this.wire && stringify === stableJSON)
+      return createHash('sha256').update(stableJSON([id, wireTerms(o)])).digest('base64url')
     return createHash('sha256').update(stringify([
       id, o.serverInstall, o.runTargets, o.iceHosts, o.rigHosts, o.discardCount, o.replaces, o.installCost,
     ])).digest('base64url')
   }
   private clickKey(side: Side, o: Option) {
-    return 'next/' + this.wireGeneration + '.' + this.clickQuote(side, o)
+    const quote = this.clickQuote(side, o)
+    return 'next/' + this.wireGeneration + '.' + (this.signChoice('next', quote) ?? quote)
   }
   private checkClickPlan(d: Decision, option: Option, plan: MovePlan) {
     if (plan.reviewPrograms !== undefined) validateProgramReview(option, plan.reviewPrograms)
@@ -2326,7 +2370,8 @@ export class Match implements Game {
     if (d.side !== side || d.phase !== 'action' || d.window || this.distinctAction) return
     let matches = d.options.filter(o => this.clickQuote(side, o) === quote)
     // Only an already queued click may carry a pre-sorting quote.
-    if (!matches.length) matches = d.options.filter(o => this.clickQuote(side, o, JSON.stringify) === quote)
+    if (!matches.length) matches = d.options.filter(o => this.clickQuote(side, o, JSON.stringify) === quote ||
+      this.clickQuote(side, o, value => stableJSON(value)) === quote)
     if (matches.length !== 1) return
     try {
       this.checkClickPlan(d, matches[0], plan)
@@ -2349,17 +2394,31 @@ export class Match implements Game {
     return options
   }
   private responseChoice(side: Side, option: Option) {
-    return pricedChoice({ side, phase: 'response', window: 'response', options: [] }, option)
+    return queuedChoice({ side, phase: 'response', window: 'response', options: [] }, option, this.legacyChoices)
   }
   private preparation(side: Side) {
     if (!this.responseRequest && !this.distinctAction)
       return prepareResponse(this, this.current, side, this.wireGeneration, this.prepared?.side === side ? this.prepared : undefined)
   }
+  // Stored, uncommitted preferences predate signed buttons. Translate
+  // only an exact quote at the same generation. This reader is never used
+  // to accept a submitted move or to carry a plan across a rewind.
+  refreshLegacyPreparation({ side, settings }: PendingTiming) {
+    const key = settings.prepared
+    if (!this.wire?.legacy || !key?.startsWith('prepare/' + this.generation + '.')) return
+    const plans = this.preparation(side)?.plans
+    if (!plans || plans.has(key)) return
+    const digest = key.slice(key.indexOf('.') + 1)
+    const matches = [...plans].filter(([, plan]) =>
+      createHash('sha256').update(JSON.stringify(plan)).digest('base64url') === digest)
+    if (matches.length === 1) settings.prepared = matches[0][0]
+  }
   private responseKey(side: Side, option: Option) {
     // Bind the original copy, mode, target and price to this decision.
-    // The input generation is stable even when a saved menu is reissued.
-    const hash = createHash('sha256').update(this.responseChoice(side, option)).digest('base64url')
-    return 'respond/' + this.generation + '.' + hash
+    const identity = this.responseChoice(side, option)
+    const hash = this.signChoice('respond', [identity, wireTerms(option)]) ??
+      createHash('sha256').update(identity).digest('base64url')
+    return 'respond/' + (this.wire ? this.wireGeneration : this.generation) + '.' + hash
   }
   get reviewProgramInstalls() {
     return alwaysReviewPrograms({ manualWindows: this.manualWindows.runner, stops: this.policies.runner })
@@ -2669,7 +2728,7 @@ export class Match implements Game {
     let use = selected.length === 1 ? selected[0] : undefined
     if (ready && ready.choice !== 'ask' && quoteWindow(this, decision) === ready.quote) {
       const matches = options.filter(a => ready.choice === 'pass' ? a.kind === 'continue' :
-        pricedChoice(decision, a) === ready.choice)
+        queuedChoice(decision, a, this.legacyChoices) === ready.choice)
       if (matches.length === 1) {
         use = matches[0]
         this.disclose()
@@ -2883,13 +2942,17 @@ export class Match implements Game {
     switch (progress.timing) {
       case 'start-window': {
         const { g, side } = progress
+        // The draw phase's first paid ability window precedes "turn begins".
+        if (side === 'corp') for (const p of g.installed(side)) delete p.marks.lockUntilCorpTurn
         const identity = g[side].identity
         if (identity.marks.lostClicks) {
           g.changeClicks(side, -Math.min(g[side].clicks, identity.marks.lostClicks))
           delete identity.marks.lostClicks
         }
         for (const p of g.activeCards(side)) {
+          if (p.marks.guestIdentity) continue // The host has the recurring credit ability.
           const refill = def(p).recurringAmount?.(g, p) ?? def(p).recurring
+          if (refill != null) delete p.marks.spentRecurring
           if (refill) g.store(p, Math.max(0, refill - (p.counters.credit || 0)))
         }
         return yield* Match.turnStartResolution.resolve({ g, side, timing: 'turnStart' }, g.emit('turnStart'))
@@ -3370,11 +3433,7 @@ export class Match implements Game {
         const { changed, ...finished } = state
         return yield* Match.breachServerResolution.resolve(finished, g.emit('cleanBreach'))
       }
-      const paidAccess = run.flags['mwanza:' + server]
-      if (paidAccess) {
-        delete run.flags['mwanza:' + server]
-        g.gain('corp', 2 * (run.accessed - paidAccess + 1), 'Mwanza City Grid')
-      }
+      for (const settle of ruleIndex().breachEffects) settle(g, run, server)
       if (server === run.server) run.flags.completedBreach = 1
       if (state.chosenHQ) delete run.flags['chosenHQ:' + state.chosenHQ]
       if (state.restoreRoot) delete run.flags.skipRoot
@@ -3459,8 +3518,8 @@ export class Match implements Game {
         return yield* data.g.finishAccess(data)
       }
       case 'accessEnd': {
-        const { event: _, ...data } = progress
-        return yield* data.g.closeAccess(data)
+        const { event: _, result, ...data } = progress
+        return yield* data.g.closeAccess(data, result)
       }
       case 'free-steal': {
         const { event: _, ...data } = progress
@@ -3499,9 +3558,9 @@ export class Match implements Game {
 
   *finishAccess(data: Access, result?: AccessResult): Flow {
     const { p, previous, source, step, protectedRun } = data
-    if ((!result || result.kind === 'left' || result.kind === 'blocked') && this.accessing?.piece === p && this.observes('accessEnd', p))
+    if (result?.kind !== 'stolen' && result?.kind !== 'trashed' && this.accessing?.piece === p && this.observes('accessEnd', p))
       return yield* Match.accessCardResolution.resolve(
-        { g: this, p, previous, source, step, protectedRun, event: 'accessEnd' }, this.emit('accessEnd', p))
+        { g: this, p, previous, source, step, protectedRun, result, event: 'accessEnd' }, this.emit('accessEnd', p))
     return yield* this.closeAccess(data, result)
   }
   private *closeAccess({ p, previous, source, step, protectedRun }: Access, result?: AccessResult): Flow {
@@ -3580,18 +3639,46 @@ export class Match implements Game {
   // A refreshed offer must never interpret a click from an older tab.
   // Reserve leading zeroes for these temporary keys. Keep the logical
   // generation unchanged so replay needs no synthetic move.
-  reissueMenu(build: string) {
-    const tag = createHash('sha256').update(build + '/' + this.generation).digest('hex').slice(0, 24)
+  reissueMenu(offer: string) {
+    const tag = createHmac('sha256', choiceKeys.get(this) ?? this.seed).update('reissue/' + offer + '/' + this.generation).digest('hex').slice(0, 24)
     this.reissued = '0' + BigInt('0x' + tag)
   }
   get reissuedMenu() { return this.reissued !== undefined }
   private get wireGeneration() { return this.reissued ?? this.generation }
-  wireKey(index: number) { return this.wireGeneration + '.' + index }
+  signChoice(kind: 'offer' | 'prepare' | 'respond' | 'next', value: unknown) {
+    if (!this.wire) return
+    const { version, scope, branch } = this.wire
+    return createHmac('sha256', choiceKeys.get(this) ?? this.seed)
+      .update(stableJSON([version, kind, scope, branch, this.wireGeneration, value]))
+      .digest('base64url')
+  }
+  wireKey(index: number) {
+    const prefix = this.wireGeneration + '.'
+    if (!this.wire) return prefix + index
+    const d = this.current, o = d.options[index]
+    const design = namedDesign(o)
+    const token = this.signChoice('offer', [pricedChoice(d, o), wireTerms(o), d.funding?.cost])
+    return prefix + token + (design ? '/' + design : '')
+  }
   private wireIndex(side: Side, key: string) {
-    const i = Number(key.slice(key.indexOf('.') + 1))
-    if (side !== this.current.side || !this.current.options[i] || key !== this.wireKey(i))
-      throw new InvalidPick('Invalid or stale input')
-    return i
+    const invalid = () => new InvalidPick('Invalid or stale input')
+    if (side !== this.current.side || !key.startsWith(this.wireGeneration + '.')) throw invalid()
+    if (!this.wire) {
+      const i = Number(key.slice(key.indexOf('.') + 1))
+      if (!this.current.options[i] || key !== this.wireKey(i)) throw invalid()
+      return i
+    }
+    // Never trust a submitted index or name. Match only a currently
+    // eligible option with the same authenticated price and mode.
+    const design = key.includes('/') ? key.slice(key.indexOf('/') + 1) : undefined
+    let match = -1
+    for (const [i, o] of this.current.options.entries()) {
+      if (namedDesign(o) !== design || key !== this.wireKey(i)) continue
+      if (match !== -1) throw invalid()
+      match = i
+    }
+    if (match === -1) throw invalid()
+    return match
   }
   // The recorder advances a batch one choice at a time. Keep private copy
   // handles and the identity of the pending effect inside the engine.
@@ -3770,7 +3857,7 @@ export class Match implements Game {
         if (smart && this.run === run && this.disclosure === barrier) {
           if (completingMovement && this.current.side === 'corp' && this.current.window === 'inward')
             this.pendingApproach = pending
-          else if (run.ice === ice && offerKey(run, this.current) === pending) {
+          else if (run.ice === ice && offerKey(run, this.current, this.legacyChoices) === pending) {
             this.disclose()
             this.passApproach('runner')
           }
@@ -3802,6 +3889,7 @@ export class Match implements Game {
     // move. The server separately protects the other seat's decisions.
     this.reversible = !this.winner && barrier === this.disclosure
     this.transcript.endStep()
+    if (!control(key) && this.wire?.legacy) delete this.wire.legacy
     this.generation++
     this.reissued = undefined
     if (deferredChoices.delete(this)) return 'deferred' as const
@@ -3836,7 +3924,7 @@ export class Match implements Game {
     const next = viewer === side ? this.nextClicks(side) : undefined
     const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
     const decision = viewer === 'spectator' ? { actions: [] } :
-      decisionView(this, d, side, face, this.reveal, this.wireGeneration)
+      decisionView(this, d, side, face, this.reveal, i => this.wireKey(i))
     const turnPasses = viewer === side && !this.winner && this.turnPasses?.[side]
       ? sides.filter(owner => this.turnPasses?.[side]?.[owner]) : undefined
     if (viewer === side && side === d.side && this.canKeepTurnPass(d)) {
@@ -3925,6 +4013,7 @@ export class Match implements Game {
       const groups = interchangeableSources(this, d, face, choices, view.actions)
       if (groups) view.interchangeable = groups
     }
+    if (this.objective && (d.side === viewer || viewer === 'omni')) capturePuzzleChoices(this, d, view)
     return view
   }
   frame(offerResponses = true): Frame {

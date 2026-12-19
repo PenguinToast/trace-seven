@@ -1,4 +1,5 @@
-import { cards, historicalIds, decks, fixedList, type Card } from '../catalog.ts'
+import type { Card } from '../catalog.ts'
+import { cardPool } from './cardPool.ts'
 import { ruleIndex } from './ruleIndex.ts'
 import type { Side } from '../types.ts'
 import type { Decision, Game, Option, Piece } from './api.ts'
@@ -17,15 +18,8 @@ const hiddenRemote = (g: Game) => g.servers.some(s => !central(s.id) && s.root.s
 
 // Only the public format and identities exclusive to fixed teaching lists
 // narrow the pool. Never use the actual decks or inspect an unknown slot.
-const teaching = Object.values(decks).filter(d =>
-  d.side === 'corp' && fixedList(d.format) && !cards[d.identity].formats.length)
 function possibleDefense(g: Game, card: Card) {
-  const format = g.publicFormat
-  if (!format && historicalIds.has(card.id)) return false
-  if (format && fixedList(format)) return Object.hasOwn(decks[format + '-corp'].cards, card.id)
-  if (format && !card.formats.includes(format)) return false
-  return !teaching.some(d => d.identity === g.corp.identity.id) ||
-    teaching.some(d => d.identity === g.corp.identity.id && Object.hasOwn(d.cards, card.id))
+  return cardPool(g).defense(card.id, g.corp.identity.id, g.publicFormat)
 }
 
 // A public discount or a restricted credit source may cover the shortfall.
@@ -91,7 +85,7 @@ function boardStop(g: Game, side: Side, window: Stop) {
   if (window === 'start-window') return g.active === 'corp' ? hiddenRoot(g) : beforeVirusTrigger(g) && purgeBluff(g)
   if (window === 'response') return beforeVirusCashOut(g) && purgeBluff(g)
   if (window === 'end-window' && g.active === 'runner')
-    return ruleIndex().rezBluffs.afterDiscard.some(useful => useful(g))
+    return ruleIndex().rezBluffs.afterDiscard.some(({ card, useful }) => cardPool(g).has(card.id) && useful(g))
   if (window === 'approach-server') {
     const approaching = approachServers(g)
     return g.servers.some(s => approaching.includes(s.id) && s.root.some(facedown)) ||

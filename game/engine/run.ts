@@ -306,6 +306,21 @@ export function* finishRun({ g, previousRun }: Running): Flow {
   }
   g.resources.expire(r)
   r.credits = 0
+  // 6.9.6c precedes the end of the run. Reaching a server under
+  // Crisium or losing the attacked server is neither success nor failure.
+  if (!r.successful) {
+    if (r.flags.reachedServer || !g.servers.some(site => site.id === r.server)) {
+      g.flags.neutralRuns = (g.flags.neutralRuns || 0) + 1
+    } else if (g.observes('unsuccessful', r.source)) {
+      r.flags.declaringFailure = 1
+      return yield* runTiming.resolve({ ...run, event: 'unsuccessful' }, g.emit('unsuccessful', r.source))
+    }
+  }
+  return yield* afterRun(run)
+}
+
+function* afterRun(run: Running): Flow {
+  const { g } = run
   if (g.heistEffects) return yield* runTiming.resolve({ ...run, heist: 'run-end' }, g.heistEffects.runEnd(g))
   return yield* endReactions(run)
 }
@@ -324,7 +339,7 @@ type Path = Starting & { offer?: IceOffer }
 type RunProgress = ClickToll | (RunAttempt & { agendaCost: true })
   | (Path & { window: 'initiation' | 'approach-ice' | 'movement' | 'inward' | 'approach-server' })
   | (Path & { event: 'runStart' | 'approachIce' | 'passIce' | 'beforeApproach' | 'approachServer' | 'jackOut' })
-  | (Running & { event: 'success' | 'replaceBreach' | 'runEnd' })
+  | (Running & { event: 'success' | 'replaceBreach' | 'unsuccessful' | 'runEnd' })
   | (Running & { heist: 'run-end' })
 
 const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
@@ -399,6 +414,10 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
     }
   }
   const { event, ...run } = progress
+  if (event === 'unsuccessful') {
+    delete r.flags.declaringFailure
+    return yield* afterRun(run)
+  }
   if (event === 'runEnd') {
     g.run = run.previousRun
     return
@@ -440,6 +459,11 @@ function* approachNext(path: Path): Flow {
   if (!ice) {
     clearIceIntent(g)
     r.position = 0
+    if (!path.site.ice.length && g.observes('passAllIce')) {
+      r.phase = 'movement'
+      return yield* runTiming.resolve({ ...path, event: 'passIce' },
+        g.triggers({ event: 'passIce', batch: [{ event: 'passAllIce' }] }))
+    }
     return yield* movement(path)
   }
   r.ice = ice
@@ -483,7 +507,12 @@ export function* passIce(path: Path): Flow {
       r.flags['broken:' + ice.uid] = 1
     if (r.flags.lastFullyBroken && site.ice.at(-1) === ice)
       g.flags.breakOuter = (g.flags.breakOuter || 0) + 1
-    return yield* runTiming.resolve({ ...path, event: 'passIce' }, g.emit('passIce', ice))
+    // CR 6.9.4a: passing the innermost ice and passing all ice
+    // meet their trigger conditions together, before the jack-out window.
+    const reactions = r.position === 1 && g.observes('passAllIce')
+      ? g.triggers({ event: 'passIce', target: ice, batch: [{ event: 'passIce', target: ice }, { event: 'passAllIce' }] })
+      : g.emit('passIce', ice)
+    return yield* runTiming.resolve({ ...path, event: 'passIce' }, reactions)
   }
   return yield* leaveIce(path)
 }
@@ -553,16 +582,17 @@ function* reachServer({ g, site, previousRun }: Starting): Flow {
   r.flags.reachedServer = 1
   const blockers: Piece[] = []
   if (g.mod('noSuccess', undefined, undefined, p => blockers.push(p))) r.flags.noSuccess = 1
+  if (!r.flags.noSuccess && (r.flags.successHQ || r.flags.successRD)) {
+    r.server = r.flags.successRD ? 'rd' : 'hq'
+    site = g.servers.find(s => s.id === r.server)!
+    if (g.mod('noSuccess', undefined, undefined, p => blockers.push(p))) r.flags.noSuccess = 1
+  }
   if (r.flags.noSuccess) {
     const origin = r.noSuccessEntry ? { entry: r.noSuccessEntry, action: r.noSuccessAction }
       : r.noSuccessAction ? { ...cardOrigin(r.noSuccessAction, undefined, r.noSuccessAction.uid), action: r.noSuccessAction }
       : blockers.length ? g.resources.originOf(blockers) : ruleOrigin('run')
     g.transcript.from(L.run(L.text('Run on {server} does not count as successful', { server: L.server(site) }), ...g.resources.attribution(blockers)), origin)
   } else {
-    if (r.flags.successHQ || r.flags.successRD) {
-      r.server = r.flags.successRD ? 'rd' : 'hq'
-      site = g.servers.find(s => s.id === r.server)!
-    }
     if (g.flags['mark:' + r.server]) g.flags.markSuccess = (g.flags.markSuccess || 0) + 1
     r.successful = true
     g.flags.success = (g.flags.success || 0) + 1

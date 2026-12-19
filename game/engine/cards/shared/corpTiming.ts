@@ -17,6 +17,10 @@ export function encounterRez(from: 'root' | 'remote', useful: (g: Game, ice: Pie
   }
 }
 
+// Last rez window before passing all ice, including an unprotected server.
+export const passAllRez = encounterRez('root', g => g.run?.position === 1,
+  ({ game, source, window }) => window === 'initiation' && attacks(game, source) && !game.run!.position)
+
 export function beforeDraw({ game, window }: SmartContext) {
   return game.active === 'corp' && window === 'start-window'
 }

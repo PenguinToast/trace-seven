@@ -93,6 +93,7 @@ const spreeOffer = describe(msg('Spend 1 power counter to move an installed troj
 
 export const eventCards: Record<string, Definition> = {
   strike_fund: {
+    gainOnGripTrash: 2,
     ai: { refill: strikeFund },
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: gain(R, strikeFund.credits),

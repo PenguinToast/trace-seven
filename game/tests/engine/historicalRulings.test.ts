@@ -32,7 +32,11 @@ test('NRDB 152 · Populist Rally needs a Seedy card and cannot reduce next turn 
   assert.ok(g.canPlay(p))
   exercise(g.play(p))
   assert.equal(g.flags.nextClicks, -3)
-  assert.ok(!g.canPlay(add(g, 'populist_rally')))
+  const next = add(g, 'populist_rally')
+  assert.ok(g.canPlay(next))
+  exercise(g.play(next))
+  exercise(g.beginTurn('corp', g.corp), pass)
+  assert.equal(g.corp.clicks, 0)
 })
 
 test('NRDB 334 · Mind’s Eye gains eXer accesses without a run and never accesses the root', () => {
@@ -81,7 +85,7 @@ test('NRDB 337 · Psych Mike counts the same card accessed twice through Shiro b
   assert.equal(g.runner.credits, 32)
 })
 
-test('NRDB 584 · Steve cannot install a recovered Utopia Shard for the HQ success that returned it', () => {
+test('NRDB 563 584 · Steve cannot install a recovered Utopia Shard for the HQ success that returned it', () => {
   const g = runner()
   identity(g, 'steve_cambridge_master_grifter')
   const p = add(g, 'utopia_shard', 'discard'), q = add(g, 'sure_gamble', 'discard')

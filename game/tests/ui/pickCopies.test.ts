@@ -145,3 +145,20 @@ test('An Archives tile represents one access at a time, even when every agenda i
   }
   assert.ok(agendas.every(p => p.zone === 'scored'))
 })
+
+test('NRDB 182 · Information Sifting accepts an intermediate pile size in one selection', () => {
+  const g = fixture()
+  const event = add(g, 'information_sifting')
+  runnerTurn(g)
+  step(g, 'play', event)
+  while (g.project(g.actingSeat).actions.some(a => a.kind === 'continue')) step(g, 'continue')
+  const v = g.project('corp'), choices = cardChoices(v, v.actions)!
+  assert.equal(choices.items.length, 5)
+  const keys = choices.items.slice(0, 2).map(item => item.a.key)
+  assert.equal(pickDraft(v, choices, [], () => {})?.canCommit, false)
+  assert.equal(pickDraft(v, choices, keys, () => {})?.canCommit, true)
+  g.apply('corp', keys[0], { pickKeys: keys })
+  const actions = g.project('runner').actions
+  assert.ok(actions.some(a => a.label === 'Pile 1 · 2 cards'))
+  assert.ok(actions.some(a => a.label === 'Pile 2 · 3 cards'))
+})

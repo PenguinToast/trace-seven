@@ -4,7 +4,7 @@ import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, serverName, msg, joinMessages } from '../../messages.ts'
 import { needCounter, needUnused } from '../../activated.ts'
 import { def } from '../../pieces.ts'
-import { purge } from '../../purge.ts'
+import { purge, sharedVirusPool, viruses } from '../../purge.ts'
 import { needIce, breakRestriction } from '../../breakRequirements.ts'
 import { namedSub } from '../../ruleIndex.ts'
 import { counter } from '../../logMessages.ts'
@@ -75,7 +75,7 @@ const contaminate = ask(
     g.pick(
       R,
       msg('+{0}', counter(3, 'virus')),
-      g.rig.filter(t => !t.counters.virus),
+      g.rig.filter(t => !viruses(g, t)),
       false,
       p,
     ),
@@ -394,14 +394,17 @@ const riot = ask(
     actionChange(g, p, -3)
   },
 )
+const standardTypes = ['event', 'resource', 'program', 'hardware', 'asset', 'ice', 'operation', 'upgrade', 'agenda', 'identity']
 const standard = ask(
   { card: 'standard_procedure', choose: 'card-type' },
   ({ g, p }: CardContext) =>
     g.choose(
       C,
       cardName(p),
-      [msg('Event'), msg('Resource'), program, msg('Hardware')].map((label, i) => ({
-        value: ['event', 'resource', 'program', 'hardware'][i],
+      [msg('Event'), msg('Resource'), program, msg('Hardware'),
+        ...(g.legacyChoices ? [] : [msg('Asset'), msg('Ice'), msg('Operation'), msg('Upgrade'), msg('Agenda'), msg('Identity')]),
+      ].map((label, i) => ({
+        value: standardTypes[i],
         ...labeled(label),
       })),
       p,
@@ -410,7 +413,7 @@ const standard = ask(
     g.revealCards(R, g.runner.hand, { by: p })
     g.gain(
       C,
-      2 * g.runner.hand.filter(q => q.card.type === ['event', 'resource', 'program', 'hardware'][type]).length,
+      2 * g.runner.hand.filter(q => q.card.type === standardTypes[type]).length,
       p,
     )
   },
@@ -577,14 +580,15 @@ export const kitara: Record<string, Definition> = {
     when: { trash: runnerTrash },
     on: { trash: virus },
     abilities: click(
-      publicQuote((_g, p) => ({ effect: cash(2 * (p.counters.virus || 0)) })),
+      publicQuote((g, p) => ({ effect: cash(2 * viruses(g, p)) })),
       undefined,
       function* (g, p) {
-        const n = p.counters.virus
-        g.gain(R, 2 * n, p)
-        addCounters(g, p, 'virus', -n)
+        const shared = sharedVirusPool(g, p)
+        g.gain(R, 2 * viruses(g, p), p)
+        if (p.counters.virus) addCounters(g, p, 'virus', -p.counters.virus)
+        if (shared) addCounters(g, shared, 'virus', -shared.counters.virus, p)
       },
-      (_g, p) => needCounter(p, 'virus'),
+      (g, p) => viruses(g, p) ? undefined : needCounter(p, 'virus'),
     ),
   },
   bio_vault: {
@@ -604,7 +608,6 @@ export const kitara: Record<string, Definition> = {
   rashida_jaheem: atStart((g, p) => collect({ g, p })),
   contaminate: {
     play: (g, p) => contaminate({ g, p }),
-    playRestriction: g => (g.rig.some(t => !t.counters.virus) ? undefined : needTarget),
   },
   logic_bomb: {
     abilities: paid(

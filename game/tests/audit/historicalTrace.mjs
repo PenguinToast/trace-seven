@@ -65,8 +65,6 @@ responsive('Reverse trace, psi game and steal costs', async ({ server, open, pre
   }
   await c.locator('.traceBid').waitFor({ state: 'hidden' })
   await at(runner, v => v.runner.tags === 1)
-  await move(runner, 'continue')
-  await move(corp, 'continue')
 
   const control = (page, key) => page.locator('[data-action="' + key + '"]:visible').last()
   for (const [peer, page] of [[corp, c], [runner, r]]) {
@@ -77,6 +75,10 @@ responsive('Reverse trace, psi game and steal costs', async ({ server, open, pre
     if (peer === runner) assert.match(await page.locator('.psiRule').innerText(), /sealed/)
     await choose(bid)
   }
+  // On passing the last ice, Caprice resolves before the jack-out window.
+  await at(runner, v => v.phase === 'movement')
+  await move(runner, 'continue')
+  await move(corp, 'continue')
   const pick = await at(runner, x => x.actions.some(a => a.label.includes('root 1')))
   await move(runner, pick.actions.find(a => a.label.includes('root 1')).key)
   const before = await view(runner), steal = before.actions.find(a => a.access === 'steal')

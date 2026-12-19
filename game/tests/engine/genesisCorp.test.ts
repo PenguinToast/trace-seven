@@ -169,7 +169,7 @@ test('Restructured Datapool unlocks Big Brother and Freelancer, which trashes at
   assert.equal(runner.filter(p => p.zone === 'discard').length, 2)
 })
 
-test('Encryption protects only installed cards, and Edge of World counts inactive ice too', () => {
+test('NRDB 1283 · Fetal AI charges two credits from Archives. Encryption protects only installed cards, and Edge of World counts inactive ice too', () => {
   const g = fixture()
   identity(g, 'haas_bioroid_stronger_together')
   const edge = install(g, 'edge_of_world', 'new')

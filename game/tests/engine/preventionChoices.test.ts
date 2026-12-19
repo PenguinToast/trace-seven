@@ -246,7 +246,7 @@ test('Every printed prevention offer prices the actual reduction, cost and benef
     assert.equal(h.runner.hand.length, successful ? 1 : 3)
     assert.equal(p.zone, 'discard')
   }
-  const preventers = new Set(Object.keys(registry).filter(id => registry[id].on?.beforeDamage))
+  const preventers = new Set(Object.keys(registry).filter(id => registry[id].on?.beforeDamage && !registry[id].mod?.corpMeatBonus))
   for (const { card, choose } of catalog().choices)
     if (card && /prevent.*damage/.test(choose)) preventers.add(card)
   assert.deepEqual(covered, preventers)

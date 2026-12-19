@@ -4,6 +4,7 @@ import { printedMode, recordedMode } from './cards/modeLabels.ts'
 import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.ts'
 import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
+import { orderedFundingPlan } from './fundingPlan.ts'
 import { choiceAsMessage, declineRestMessage, iceKinds, isDeclineRestMode, pumpCounters, stealthChanges } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, recordedMessage, serverSlot, validMessageData, type Message } from './messages.ts'
 import { isPreferenceKey, parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
@@ -275,8 +276,10 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
         account: accounts[i].kind, credits,
         source: accounts[i].kind === 'card' ? visible(view, accounts[i].uid) : undefined,
       })
-      const remaining = plan.fundingPlan?.slice(1).map(({ amount }, i) => share(i + 1, amount))
-      return { kind: 'pay', actor, ...share(0, a.mode), ...(remaining && { remaining }) }
+      const split = plan.fundingPlan && orderedFundingPlan(view.funding, plan.fundingPlan)
+      if (plan.fundingPlan && split?.[0]?.amount !== a.mode) throw Error('Invalid recorded payment')
+      const remaining = split?.slice(1).map(({ amount }, i) => share(i + 1, amount))
+      return { kind: 'pay', actor, ...share(0, a.mode), ...(remaining?.length ? { remaining } : {}) }
     }
   }
   switch (a.kind) {

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { deflateSync } from 'node:zlib'
 import type { Client } from 'pg'
@@ -6,7 +7,22 @@ import { archiveStep, expandArchive, readArchiveBase, readStored, verifyPosition
 import type { ResolutionState } from '../../engine/restore/obligations.ts'
 import type { Match } from '../../server/model.ts'
 import { restorePosition, type Step } from '../../server/recording.ts'
-import type { Frame } from '../../types.ts'
+import type { Frame, View } from '../../types.ts'
+
+// Rewinding reproduces the exact offer, with fresh credentials for this branch.
+export function assertFreshOffer(actual: View, previous: View) {
+  const expected = structuredClone(previous)
+  const menus = (v: View) => [v.actions, v.responses, v.nextActions, v.prepare?.actions]
+  const current = menus(actual)
+  menus(expected).forEach((menu, n) => menu?.forEach((a, i) => {
+    const key = current[n]![i].key
+    assert.notEqual(key, a.key)
+    if (expected.pause?.key === a.key) expected.pause.key = key
+    if (expected.prepared === a.key) expected.prepared = key
+    a.key = key
+  }))
+  assert.deepEqual(actual, expected)
+}
 
 // Produce the fingerprint an earlier build would have written for a
 // different offer while preserving the actual position and its parent.

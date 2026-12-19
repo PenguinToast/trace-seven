@@ -141,8 +141,10 @@ const saraswati = cardRule(
   function* (d: SInstall): Flow {
     if (!d.t) return yield* saraswatiPick(d)
     if (d.t.zone === 'installed') {
-      d.t.marks.noScore = d.g.serial
-      d.t.marks.noRezThrough = d.g.serial + 1
+      if (d.g.legacyChoices) {
+        d.t.marks.noScore = d.g.serial
+        d.t.marks.noRezThrough = d.g.serial + 1
+      } else d.t.marks.lockUntilCorpTurn = 1
       d.g.placeAdvancement(d.t, 1, d.p)
     }
   },

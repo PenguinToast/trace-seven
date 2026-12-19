@@ -260,7 +260,7 @@ const viewShape = shape({
   lastSuccessfulRun: opt(v => v === true),
   puzzleApproach: opt(count),
   decklist: opt(dictionary(card, count)), prompt: opt(text), promptMessage: opt(object), focus: opt(face), traceBid: opt(shape(trace)),
-  pickGroup: opt(shape({ commit: caption, commitMessage: opt(object), distinct: opt(bool),
+  pickGroup: opt(shape({ minimum: opt(count), commit: caption, commitMessage: opt(object), distinct: opt(bool),
     remainder: opt(text), remainderMessage: opt(object) })),
   pickHint: opt(text), pickHintMessage: opt(object),
   pickSteps: opt(list(shape({ zone: caption, zoneMessage: opt(object), task: caption, taskMessage: opt(object), id: opt(card) }), 32)),

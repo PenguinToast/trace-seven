@@ -1,3 +1,4 @@
+import { assertFreshOffer } from './savedPosition.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -449,7 +450,7 @@ test(
     assert.equal(answered.filter((d) => d.status === 'fulfilled').length, 1)
     const restored = await watch(a)
     assert.ok(!(await history(b)).some(p => p.event === event))
-    assert.deepEqual(restored.view, discard.view)
+    assertFreshOffer(restored.view, discard.view)
     assert.equal(restored.rewind, undefined)
     assert.deepEqual(restored.lastRewind, { by: 'corp', count: 2, branch: 1, turn: discard.view.turn })
     assert.equal(restored.undo, false)
@@ -464,12 +465,12 @@ test(
       const state = await watch(p)
       await assert.rejects(a.send('answer', { ...approval, ...stamp(state) }))
       await p.send('answer', { ...stamp(state), proposal: state.rewind!.proposal, agree: false })
-      assert.deepEqual((await watch(a)).view, discard.view)
+      assert.deepEqual((await watch(a)).view, restored.view)
     }
     await b.send('rewind', { ...stamp(await watch(b)), to: 0 })
     const offer = await watch(a)
     await a.send('answer', { ...stamp(offer), proposal: offer.rewind!.proposal, agree: true })
-    assert.deepEqual((await watch(a)).view, opening.view)
+    assertFreshOffer((await watch(a)).view, opening.view)
     assert.deepEqual(await history(a), [])
     await move(a, 'keep')
     assert.deepEqual(

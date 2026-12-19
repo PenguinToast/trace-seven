@@ -62,7 +62,7 @@ function atSuccess(effect: Effect): Definition {
 const tracking = { base: (g: Game, p: Piece) => adv(p, g), success: tag(), consequenceMessage: msg('Give the Runner 1 tag.') }
 const nextCount = (g: Game) => defenses(g).filter(q => q.rezzed && g.subtype(q, 'next')).length
 const nextTrash = selectCards('next_gold', ({ g, p }: CardContext) => ({
-  count: nextCount(g), focus: p, side: 'corp', verb: 'Trash', purpose: 'trash',
+  count: p.id === 'next_gold' ? nextCount(g) : 0, focus: p, side: 'corp', verb: 'Trash', purpose: 'trash',
   prompt: msg('Trash a program'), pieces: eligible(g, 'program')
 }), ({ g }, cards) => g.trashMany(cards, 'corp'))
 const crick = ask({ card: 'crick', choose: 'install-from-archives' },
@@ -104,7 +104,7 @@ export const iceSanSan: Record<string, Definition> = {
   },
   searchlight: { advanceable: true, ...traced('searchlight', tracking, tracking) },
   next_gold: {
-    subs: [risk({ damage: 1 }, (g, p) => g.damage(nextCount(g), 'net', p)),
+    subs: [risk({ damage: 1 }, (g, p) => g.damage(p.id === 'next_gold' ? nextCount(g) : 0, 'net', p)),
     risk({ trash: true }, (g, p) => nextTrash({ g, p }))]
   },
   bandwidth: {

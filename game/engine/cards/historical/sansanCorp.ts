@@ -4,6 +4,7 @@ import { finishInstall } from '../../install.ts'
 import type { Match } from '../../match.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { accessOrigin, canAdvance, printed } from '../../pieces.ts'
+import { rezReason } from '../../rez.ts'
 import { ability, adv, atStart, C, install, R } from '../shared/assets.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { encounterRez, threatened } from '../shared/corpTiming.ts'
@@ -118,7 +119,8 @@ const channels = ask({ card: 'back_channels', choose: 'remote' },
 const plaza = cardRule('worlds_plaza', function* ({ g, p, t }: Target): Flow {
   if (t.host === p) return yield* g.rez(t, 2)
 }, { owns: child => child.placed || child.event === 'install' })
-const assets = (g: Game) => g.corp.hand.filter(q => q.card.type === 'asset' && g.canInstall(q))
+const assets = (g: Game) => g.corp.hand.filter(q =>
+  q.card.type === 'asset' && g.canInstall(q) && (g.legacyChoices || !rezReason(g as Match, q, 2)))
 const plazaTarget = ask({ card: 'worlds_plaza', choose: 'asset' },
   ({ g, p }: CardContext) => g.pick(C, msg('Install and rez'), assets(g), false, p),
   function* ({ g, p }, t): Flow {

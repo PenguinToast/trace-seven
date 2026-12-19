@@ -5,7 +5,7 @@ import { describeSub, displayedIce, displayedSubs, replacementSub } from './enco
 import { hasPurgeEffect } from './purge.ts'
 import { winGoal } from './playerStats.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
-import { choiceValue, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
+import { choiceValue, publicDesign, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
 export type Viewer = Side | 'omni' | 'spectator'
 
@@ -241,7 +241,7 @@ export function runView(g: Game, r: Run): View['run'] {
 // Never send an executable effect, private rule identity or reference to a
 // live card. Copy the selection limits used to validate a subsequent move.
 export function publicAction(g: Game, option: Option, key: string): Action {
-  const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
+  const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, [publicDesign]: _design, ...action } = option
   if (action.terms) action.terms = structuredClone(action.terms)
   if (action.costExplanation) action.costExplanation = structuredClone(action.costExplanation)
   if (action.pickVerb) action.pickVerbMessage ??= msg(catalogKey(action.pickVerb))
@@ -277,13 +277,13 @@ export function publicAction(g: Game, option: Option, key: string): Action {
 
 export function decisionView(
   g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
-  revealed: Piece | undefined, generation: number | string,
+  revealed: Piece | undefined, wireKey: (index: number) => string,
 ): Pick<View,
   'actions' | 'programInstall' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
   | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices' | 'prohibitedRuns'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
-  const key = index === undefined ? undefined : generation + '.' + index
+  const key = index === undefined ? undefined : wireKey(index)
   return {
     ...(d.pause && { pause: { reason: d.pause.reason, key } }),
     prompt: d.prompt,
@@ -298,6 +298,6 @@ export function decisionView(
     ...(d.priorAccess && { priorAccess: d.priorAccess }),
     ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
     focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,
-    actions: d.options.map((o, i) => publicAction(g, o, generation + '.' + i)),
+    actions: d.options.map((o, i) => publicAction(g, o, wireKey(i))),
   }
 }

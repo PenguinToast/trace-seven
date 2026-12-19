@@ -39,7 +39,7 @@ test('Divide and Conquer resumes HQ and R&D after Archives without accessing the
   assert.ok(!g.flags.traces)
 })
 
-test('Patchwork enables an otherwise unaffordable event, once per turn, by trashing from grip', () => {
+test('NRDB 330 · Patchwork enables an otherwise unaffordable event, once per turn, by trashing from grip', () => {
   const g = fixture()
   start(g)
   install(g, 'patchwork')
@@ -265,7 +265,7 @@ test('Divert Power discounts a chosen rez; Drudge Work and Attitude Adjustment r
   assert.equal(other.zone, 'deck')
 })
 
-test('Saraswati adds an advancement but locks scoring and rez. Isobel removes the token and Liberty uses exact points', () => {
+test('NRDB 346 357 · Saraswati adds an advancement but locks scoring and rez. Isobel removes the token and Liberty uses exact points', () => {
   const g = fixture()
   start(g)
   const s = identity(g, 'saraswati_mnemonics_endless_exploration')
@@ -273,8 +273,7 @@ test('Saraswati adds an advancement but locks scoring and rez. Isobel removes th
     a = add(g, 'offworld_office')
   use(g, s, d => pick(d, a, 'New remote'))
   assert.equal(a.counters.advancement, 1)
-  assert.equal(a.marks.noScore, g.serial)
-  assert.equal(a.marks.noRezThrough, g.serial + 1)
+  assert.ok(a.marks.lockUntilCorpTurn)
   const n = g.corp.credits
   exercise(registry[p.id].on!.turnStart(g, p), d => pick(d, a))
   assert.equal(g.corp.credits, n + 3)
@@ -412,7 +411,7 @@ test('Hired Help charges a scored agenda before a run, while Giordano counts onl
   assert.equal(g.runner.credits, n - 2)
 })
 
-test('Patchwork may trash Steelskin Scarring before Moshing requires three other cards', () => {
+test('NRDB 1106 · Patchwork may trash Steelskin Scarring before Moshing requires three other cards', () => {
   let g = fixture()
   g.active = 'runner'
   start(g)

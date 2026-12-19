@@ -17,8 +17,8 @@ export const def = (p: Piece): RegisteredDefinition => {
   return d
 }
 
-export function programLocked(g: Game, p: Piece, midAccess = false) {
-  if (!midAccess && g.run && p.owner === 'runner' && p.zone === 'installed' &&
+export function programLocked(g: Game, p: Piece, exemptFromPaidLock = false) {
+  if (!exemptFromPaidLock && g.run && p.owner === 'runner' && p.zone === 'installed' &&
       g.mod('lockNonBreakerAbilities', p)) return true
   return !!(g.run?.flags['noUse:' + p.uid] || g.run?.flags.noPrograms && p.card.type === 'program')
 }
@@ -55,6 +55,13 @@ export function trashDiscount(g: Game, t: Piece) {
   if (t.owner !== 'runner' || t.marks.declinePatch) return
   const p = g.rig.find(p => def(p).discountByTrash && !p.marks.patching && p.marks.used !== g.serial && g.activeCards("runner").includes(p))
   if (p && g.runner.hand.some(q => discountTarget(g, t, q))) return p
+}
+
+// Patchwork resolves the trash and its triggers before the card is paid
+// for. Only count income here for eligibility, never as a price reduction.
+export function discountFunding(g: Game, t: Piece) {
+  if (!trashDiscount(g, t)) return 0
+  return 2 + Math.max(0, ...g.runner.hand.map(q => discountTarget(g, t, q) ? def(q).gainOnGripTrash ?? 0 : 0))
 }
 
 // CR 8.1.4. This exception applies only to installed Runner cards.

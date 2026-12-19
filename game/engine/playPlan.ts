@@ -1,7 +1,7 @@
 import type { Game, ModifierObserver, Piece } from './api.ts'
 import { installReason } from './installPlan.ts'
 import { msg } from './messages.ts'
-import { def, sub, trashDiscount } from './pieces.ts'
+import { def, sub, discountFunding } from './pieces.ts'
 import { needClicks, needPayment } from './requirements.ts'
 import { addedCost, menuPrice } from './priceDetails.ts'
 
@@ -33,7 +33,7 @@ export function playReason(g: Game, p: Piece, quote = playQuote(g, p, 0)) {
     return msg('Cannot play current events.')
   const restriction = def(p).playRestriction?.(g, p)
   if (restriction) return restriction
-  const payment = needPayment(g, p.owner, Math.max(0, quote.cost - (trashDiscount(g, p) ? 2 : 0)), 'play', p)
+  const payment = needPayment(g, p.owner, Math.max(0, quote.cost - discountFunding(g, p)), 'play', p)
   if (payment) return addedCost(quote.credits.parts, undefined, payment)
 }
 

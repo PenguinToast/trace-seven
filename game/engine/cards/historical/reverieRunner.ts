@@ -1,5 +1,5 @@
 import { publicQuote } from '../shared/abilityDisplay.ts'
-import { cards } from '../../../catalog.ts'
+import { cardPool } from '../../cardPool.ts'
 import { registry, type CardContext, type Game, type Piece, type Definition, type Effect } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { msg, labeled, cardName, joinMessages } from '../../messages.ts'
@@ -164,6 +164,7 @@ const startClick = cardRule(
   'algernon',
   function* ({ g, p }: CardContext) {
     p.marks.used = g.serial
+    g.delayForTurn(p)
     g.changeClicks(R, 1, p)
   },
   child => child.paying,
@@ -209,7 +210,7 @@ const office = ask(
   },
 )
 const guestIDs = (g: Game) =>
-  Object.values(cards)
+  cardPool(g).all
     .filter(
       c =>
         registry[c.id] &&
@@ -395,9 +396,16 @@ export const reverieRunner: Record<string, Definition> = {
   algernon: {
     when: {
       turnStart: (g, p) => turnStart(g) && g.money(R, 'ability', p) >= 2,
-      turnEnd: (g, p) => turnStart(g) && !g.flags.success && p.marks.used === g.serial,
+      turnEnd: (g, p) => turnStart(g) && !g.flags.success && !!p.marks.untilEndOfTurn
+        && g.rig.some(t => t.uid === p.uid && t.marks.used === g.serial),
     },
-    on: { turnStart: (g, p) => algernon({ g, p }), turnEnd: (g, p) => g.trash(p) },
+    on: {
+      turnStart: (g, p) => algernon({ g, p }),
+      turnEnd: function* (g, p) {
+        const live = g.rig.find(t => t.uid === p.uid && t.marks.used === g.serial)
+        if (live) yield* g.trash(live)
+      },
+    },
   },
   reboot: {
     play: runAt('archives'),
@@ -411,7 +419,20 @@ export const reverieRunner: Record<string, Definition> = {
     },
   },
   office_supplies: { cost: g => -link(g), play: (g, p) => office({ g, p }) },
-  dj_fenris: { hostsIdentity: true, install: (g, p) => guest({ g, p }) },
+  dj_fenris: {
+    hostsIdentity: true,
+    install: (g, p) => guest({ g, p }),
+    // Fenris gains the guest’s text, but not its subtypes. Recurring
+    // credits are counters on the resource and first refill next turn.
+    recurringAmount: (g, p) => {
+      const t = g.hosted(p).find(t => t.marks.guestIdentity)
+      return t ? registry[t.id].recurringAmount?.(g, p) ?? registry[t.id].recurring ?? 0 : 0
+    },
+    creditFor: (g, p, purpose, target) => {
+      const t = g.hosted(p).find(t => t.marks.guestIdentity)
+      return !!t && !!registry[t.id].creditFor?.(g, p, purpose, target)
+    },
+  },
   labor_rights: {
     removeAfterPlay: true,
     play: (g, p) => labor.resolve({ g, p }, g.trashMany(g.runner.deck.slice(0, 3), R)),

@@ -7,7 +7,7 @@ import { gainCredits } from '../../actionTerms.ts'
 import { activated, needCounter, needEncounter, needUnused } from '../../activated.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import { counter } from '../../logMessages.ts'
-import { canRez } from '../../rez.ts'
+import { canRez, rezCost } from '../../rez.ts'
 import { type Match } from '../../match.ts'
 import { addCounters } from '../shared/counters.ts'
 import { defineInstall, needFirstAction, R, C } from '../shared/events.ts'
@@ -150,7 +150,7 @@ export const lunarRunner: Record<string, Definition> = {
     when: { rez: (g, _p, t) => !!t && g.run?.ice === t && g.run.phase === 'approach-ice',
       encounter: (g, p, t) => !!t && !!g.run?.boosts[p.uid + t.uid] },
     on: { rez: function* (g, p, t) { g.run!.boosts[p.uid + t!.uid] = 1 },
-      encounter: function* (g, p, t) { g.gain(R, -g.runner.credits, p); g.gain(R, t!.card.cost || 0, p) } },
+      encounter: function* (g, p, t) { g.gain(R, -g.runner.credits, p); g.gain(R, rezCost(g as Match, t!), p) } },
   },
   social_engineering: { ...first, play: (g, p) => engineer({ g, p }),
     when: { rez: (_g, p, t) => !!t && !!p.marks[t.uid] },

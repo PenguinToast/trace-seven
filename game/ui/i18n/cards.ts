@@ -46,7 +46,7 @@ mentions.set('Ezam', { card: cards.ezam })
 const nicknames = new Set(['Bankhar', 'Mercia', 'Arissana', 'Esâ', 'Hoshiko', 'Loup', 'Padma', 'Sable', 'Tāo', 'Zahya',
   'Hiram', 'Dewi', 'Sebastião', 'Magdalene', 'Mirrormorph', 'Captain Padma', 'Epiphany', 'Nebula Talent',
   'Ob Logistics', 'Poétrï', 'Pravdivost', 'Phoenix', 'Thunderbolt', 'Vic', 'WAKE Implant'])
-const printedNames = new RegExp('(?<![\\p{Script=Latin}\\p{N}])(?:' + [...mentions.keys(), ...nicknames]
+const mentionPattern = () => new RegExp('(?<![\\p{Script=Latin}\\p{N}])(?:' + [...mentions.keys(), ...nicknames]
   .sort((a, b) => b.length - a.length)
   .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’ʼ]").replace(/"/g, '["“”]'))
   .join('|') + ')(?![\\p{Script=Latin}\\p{N}])', 'gu')
@@ -56,6 +56,9 @@ const printedNames = new RegExp('(?<![\\p{Script=Latin}\\p{N}])(?:' + [...mentio
 export function literalCardNames(template: string): string[] {
   return template.match(printedNames) ?? []
 }
+
+const printedNames = mentionPattern()
+let rulingPattern: RegExp | undefined
 
 // Legacy names include ordinary gameplay words such as "Breach". Resolve
 // explicit card slots without rewriting those words in unrelated prose.
@@ -142,5 +145,9 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     title: title as (f: Parameters<typeof title>[0]) => LocalizedTitle,
     name: name as (english: string) => LocalizedTitle | undefined,
     names,
+    // The reviewed ruling translations deliberately retain English card
+    // names. Keep the larger dictionary confined to that trusted text.
+    rulingNames: (text: string) => display(locale === 'en' ? text :
+      text.replace(rulingPattern ??= mentionPattern(), value => name(value) ?? value)),
   }
 }

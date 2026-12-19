@@ -9,7 +9,7 @@ import {
 const playFields = {
   card: string, id: string, target: string, server: string, dynamic: string, mode: textOr(integer),
 }
-const priced = shape({ kind: string }, { ...playFields, credits: integer, clicks: integer })
+const priced = shape({ kind: string }, { ...playFields, credits: integer, clicks: integer, terms: string })
 const plan = shape({
   side, window: literal(...Object.keys(stops)), when: literal('continue', 'pass', 'rez', 'act', 'resolve'),
   quote: string, choice: either(v => typeof v === 'string', literal('ask', 'pass'), priced),
@@ -28,14 +28,14 @@ function keyFor(side: string, p: Data, window?: string) {
 function liveChoice(p: Data) {
   const c = p.choice
   if (!c || typeof c === 'string') return c
-  return JSON.stringify([keyFor(p.side, c, p.window ?? 'response'), c.credits, c.clicks])
+  return JSON.stringify([keyFor(p.side, c, p.window ?? 'response'), c.credits, c.clicks, ...(c.terms ? [c.terms] : [])])
 }
 function selection<T>(schema: Codec<T>): Codec<T> {
   return {
     write(p) {
       if (!p.choice || p.choice === 'pass' || p.choice === 'ask') return schema.write(p)
-      const [id, credits, clicks] = JSON.parse(p.choice)
-      const choice = { ...play(id), credits: credits ?? undefined, clicks: clicks ?? undefined }
+      const [id, credits, clicks, terms] = JSON.parse(p.choice)
+      const choice = { ...play(id), terms, credits: credits ?? undefined, clicks: clicks ?? undefined }
       const row = schema.write({ ...p, choice })
       expect(liveChoice(row as Data) === p.choice, 'response identity')
       return row

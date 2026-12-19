@@ -7,7 +7,7 @@ import { selectionKey } from '../../engine/decisionIdentity.ts'
 import { english } from '../../engine/messages.ts'
 import { moveMessage, playedMove } from '../../engine/playbackMove.ts'
 import { visibleMove } from '../../engine/playback.ts'
-import { decision, inventory, observe, rejectInvalidChildren } from '../recovery/continuation.mjs'
+import { decision, inventory, observe, position, rejectInvalidChildren } from '../recovery/continuation.mjs'
 
 // Only successor deltas use today's writer. Each starting position comes
 // from reviewed release bytes, independently of any earlier answer here.
@@ -51,6 +51,20 @@ for (let start = 0; start < cases.length; start += 24) {
     assert.deepEqual(rejectInvalidChildren(samples.slice(start, end)), [...new Set(owners)].sort())
   })
 }
+
+// This archived menu was fingerprinted in display order. Renaming or
+// regrouping its buttons cannot change the recovered rule position.
+test('an older decision retains its frozen observation after menu changes', () => {
+  const i = cases.findIndex(c => c.ids[0] === 'targeted_marketing/runner-card')
+  assert.ok(i >= 0)
+  const game = decision(samples[i])
+  const before = position(game)
+  const menu = game['current'].options
+  assert.ok(menu.length > 50)
+  menu.reverse()
+  for (const option of menu) option.label = 'Choose'
+  assert.equal(position(game), before)
+})
 
 function verify(index: number) {
   const { ids, source, expected } = cases[index]

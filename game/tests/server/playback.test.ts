@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import test, { type TestContext } from 'node:test'
 import { deflateSync, gzipSync } from 'node:zlib'
 import pg from 'pg'
@@ -24,7 +25,7 @@ import { restorePosition, type Step } from '../../server/recording.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
 import { captureWorkerTrace } from '../../server/tracing.ts'
 import type { Frame } from '../../types.ts'
-import { originalPositionHash, withSavedPosition } from './savedPosition.ts'
+import { assertFreshOffer, originalPositionHash, withSavedPosition } from './savedPosition.ts'
 import { trackStepWrites } from './stepWrites.ts'
 import { testDB } from './testServer.ts'
 
@@ -78,6 +79,11 @@ test('one opening plus one delta per move preserves every perspective across res
   const positions: Frame[] = []
   // Compare against uninterrupted play and independently compressed full boards.
   const oracle = new Match(game.seed, game.seats.corp.deck!, game.seats.runner.deck!)
+  // Both live engines use the test database's credential. It is deliberately
+  // absent from every saved position, including the public puzzle seed.
+  const { rows: [credential] } = await db.query('SELECT secret FROM choice_signing WHERE id')
+  const signingKey = createHmac('sha256', credential.secret).update(game.id).digest('base64url')
+  oracle.upgradeMenu(game.id, game.branch, signingKey)
   let base: ArchiveBase | undefined
   for (let i = 0; ; i++) {
     const frame = oracle.frame(false)
@@ -116,7 +122,9 @@ test('one opening plus one delta per move preserves every perspective across res
       assert.doesNotMatch(progress,
         /"(stage|handler|cleanup|question|caption|choices|publicPurpose|options|key)"\s*:/)
       checkRuleState(base.state.engine)
-      assert.deepEqual(persisted(restorePosition(base, game).frame(false)), persisted(frame), 'resume at step ' + i)
+      const restored = restorePosition(base, game)
+      restored.upgradeMenu(game.id, game.branch, signingKey)
+      assert.deepEqual(persisted(restored.frame(false)), persisted(frame), 'resume at step ' + i)
     }
     await db.query('INSERT INTO full_boards VALUES($1,$2)', [
       i, deflateSync(JSON.stringify({
@@ -206,7 +214,8 @@ test('one opening plus one delta per move preserves every perspective across res
   await store.write(() => store.requestRewind(game, 'corp', target))
   store = matchStore(db)
   game = await store.get('matches', match)
-  assert.deepEqual(persisted((await store.head(game)).frame), persisted(positions[target]))
+  const resumed = persisted((await store.head(game)).frame)
+  for (const seat of seats) assertFreshOffer(resumed[seat]!, persisted(positions[target][seat]!))
   await store.write(() => store.move(game, winner, 'concede'))
   const { rows: [child] } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [match, game.head])
   assert.equal(child.parent, target)

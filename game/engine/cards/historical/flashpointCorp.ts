@@ -1,3 +1,5 @@
+import { namedSub, stampPrefix } from '../../encounterSubs.ts'
+import { cardPool } from '../../cardPool.ts'
 import { cards } from '../../../catalog.ts'
 import {
   choosePrint,
@@ -124,6 +126,7 @@ const resources = (g: Game) => g.rig.filter(t => printed(t)?.type === 'resource'
 const prevention = cardRule(
   'financial_collapse',
   function* ({ g, p, t }: Target): Flow {
+    // Older checkpoints may already have opened a Fall Guy prevention window.
     if (t.zone === 'installed') g.gain(R, -2 * resources(g).length, p)
   },
   { owns: child => child.trash },
@@ -136,19 +139,19 @@ const collapse = ask(
       declineLabel: msg('Lose {0}₡', resources(g).length * 2),
     }),
   function* ({ g, p }, t): Flow {
-    if (t) return yield* prevention.resolve({ g, p, t }, g.trashMany([t], R))
+    if (t) return yield* prevention.resolve({ g, p, t }, g.trashMany([t], R, g.legacyChoices ? undefined : 'cost'))
     g.gain(R, -2 * resources(g).length, p)
   },
 )
 const prisecHit = cardRule('prisec', ({ g, p }: CardContext) => g.damage(1, 'meat', p), { owns: child => child.tag })
 const lock = domainQuestion(
   { card: 'ark_lockdown', choose: 'name' },
-  ({ p }: CardContext) =>
+  ({ g, p }: CardContext) =>
     choosePrint.open({
       side: C,
       prompt: msg('Name a card'),
       focus: p,
-      prints: Object.values(cards).filter(q => q.side === R && q.type !== 'identity'),
+      prints: cardPool(g).all.filter(q => q.side === R && q.type !== 'identity'),
     }),
   reply(function* ({ g }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
@@ -197,7 +200,10 @@ const wetwork = ask(
       p,
     ),
   function* ({ g, p }, t): Flow {
-    if (t) g.host(t, p)
+    if (t) {
+      g.host(t, p)
+      stampPrefix(g, p)
+    }
   },
 )
 const architects = ask(
@@ -387,11 +393,7 @@ export const flashpointCorp: Record<string, Definition> = {
     consequenceMessage: msg('Return a card to the grip'),
     success: target('hatchet_job', (g, t) => !g.subtype(t, 'virtual'), true),
   }),
-  special_report: {
-    playRestriction: (g, p) =>
-      g.corp.hand.some(t => t !== p) || g.corp.deck.length > 1 ? undefined : msg('No eligible card'),
-    play: (g, p) => report({ g, p }),
-  },
+  special_report: { play: (g, p) => report({ g, p }) },
   c_i_fund: {
     ...atStart((g, p) => ciStart({ g, p })),
     abilities: ability(
@@ -402,23 +404,15 @@ export const flashpointCorp: Record<string, Definition> = {
       g => needPayment(g, C, 2),
     ),
   },
-  liquidation: {
-    playRestriction: g => (g.installed(C).some(t => t.rezzed) ? undefined : msg('No eligible card')),
-    play: (g, p) => liquid({ g, p }),
-  },
+  liquidation: { play: (g, p) => liquid({ g, p }) },
   weyland_consortium_builder_of_nations: first(
     'Meat damage',
     'encounterEnd',
     (g, p) => g.damage(1, 'meat', p),
-    (g, _p, t) => !!t && adv(t, g) > 0,
+    (g, _p, t) => !!t && (adv(t, g) > 0 || !!g.run?.boosts.advancedBeforeUninstall),
   ),
   financial_collapse: {
-    playRestriction: g =>
-      g.runner.credits < 6
-        ? msg('Runner needs at least 6₡.')
-        : resources(g).length
-          ? undefined
-          : msg('No eligible card'),
+    playRestriction: g => (g.runner.credits < 6 ? msg('Runner needs at least 6₡.') : undefined),
     play: (g, p) => collapse({ g, p }),
   },
   prisec: {
@@ -470,13 +464,16 @@ export const flashpointCorp: Record<string, Definition> = {
   wetwork_refit: {
     hostedCondition: true,
     play: (g, p) => wetwork({ g, p }),
-    encounterGrantedSub: { origin: 'before', ...labeled(msg('{0} core damage', 1)), effect: core() },
+    encounterGrantedSub: namedSub(["granted", "wetwork"], { origin: 'before', ...labeled(msg('{0} core damage', 1)), effect: core() }),
   },
   haas_bioroid_architects_of_tomorrow: first(
     'Rez',
     'passIce',
     (g, p) => architects({ g, p }),
-    (g, _p, t) => !!t?.rezzed && g.subtype(t, 'bioroid'),
+    // A bypassed ice was rezzed when passed, even if Capybara
+    // has since resolved its bypass reaction and derezzed it.
+    (g, _p, t) => !!t && (t.rezzed || !!(g.run?.pastIce?.bypassed && g.run.pastIce.uid === t.uid)) &&
+      g.subtype(t, 'bioroid'),
   ),
   fumiko_yamamori: {
     when: { secretBid: g => g.flags.secretCorp !== g.flags.secretRunner },

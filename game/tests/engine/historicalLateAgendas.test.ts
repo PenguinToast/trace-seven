@@ -16,7 +16,7 @@ import {
   use,
 } from '../rulings/corpRulingsHelpers.ts'
 
-test('Armored Servers stacks per subroutine and bars an unaffordable jack out', () => {
+test('NRDB 219 · Armored Servers stacks per subroutine and bars an unaffordable jack out', () => {
   const g = fixture(),
     ice = live(g, 'wall_of_thorns', 'rd'),
     breaker = install(g, 'corroder')
@@ -67,7 +67,7 @@ test('Brain Rewiring randomizes the bottom before drawing. Reeducation leaves a 
   assert.equal(g.runner.hand.length, before - 1)
 })
 
-test('Field Test repeats free installs. Mandatory Seed Replacement swaps occupied slots without new installs', () => {
+test('NRDB 255 · Field Test repeats free installs. Mandatory Seed Replacement swaps occupied slots without new installs', () => {
   const g = fixture(),
     test = scored(g, 'successful_field_test')
   const a = add(g, 'ice_wall'),
@@ -84,10 +84,12 @@ test('Field Test repeats free installs. Mandatory Seed Replacement swaps occupie
   assert.equal(a.zone, 'installed')
   assert.equal(b.zone, 'installed')
   assert.equal(g.corp.credits, credits)
+  const slots = g.servers.map(s => [s.id,s.ice.length])
   const seed = scored(g, 'mandatory_seed_replacement')
   let i = 0
   exercise(registry[seed.id].score!(g, seed), d => (++i === 1 ? pick(d, a) : i === 2 ? pick(d, b) : pick(d, 'Done')))
   assert.ok(g.servers.some(s => s.ice[0] === b))
+  assert.deepEqual(g.servers.map(s => [s.id,s.ice.length]), slots)
 })
 
 test('Illicit Sales calculates from final publicity. Graft retrieves up to three cards', () => {
@@ -196,7 +198,7 @@ test('SSL pays the Corp after theft. Armed Intimidation lets the Runner choose t
   assert.equal(g.runner.tags, 2)
 })
 
-test('Remote Enforcement can leave Archer unrezzed. Timely Public Release inserts inside existing ice', () => {
+test('NRDB 312 · Remote Enforcement can leave Archer unrezzed. Timely Public Release inserts inside existing ice', () => {
   const g = fixture(),
     p = scored(g, 'remote_enforcement'),
     archer = add(g, 'archer', 'deck')

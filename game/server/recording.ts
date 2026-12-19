@@ -14,14 +14,16 @@ import { check, Invalid } from './validation.ts'
 export type Step = { rev: number; parent: number; side: Side; frame: Uint8Array }
 export type Recording = { recordedAt?: number; caption?: import('../engine/messages.ts').Message; playback: PlaybackMove; frame: Frame }
 
-export function deal(m: Match, puzzle?: Puzzle, timing?: InitialTiming) {
+export function deal(m: Match, puzzle?: Puzzle, timing?: InitialTiming, choiceKey?: string) {
   check(m.puzzle === puzzle?.id, 'This puzzle is no longer available.')
   const scenario = m.heist ? { setup: m.setup!, heist: m.heist } : scenarioFor(m)
   const corp = m.seats.corp.deck!, runner = m.seats.runner.deck!
   // Rooms validate both decks against the announced format. A solo or
   // prepared opponent's deck label need not describe a public restriction.
   const format = m.room && corp.format === runner.format ? corp.format : undefined
-  return new Game(m.seed, corp, runner, scenario, puzzle, !!m.room && m.spectators, format, timing)
+  const game = new Game(m.seed, corp, runner, scenario, puzzle, !!m.room && m.spectators, format, timing)
+  game.upgradeMenu(m.id, m.branch, choiceKey)
+  return game
 }
 
 export class IncompatibleHeist extends Invalid {
@@ -34,6 +36,8 @@ export function restorePosition(base: ArchiveBase, m: Match): Game {
   if (!base.state.engine) throw Error('Missing playable state')
   return restoreEngine(base.state.engine, base.boards, {
     seed: m.seed,
+    legacyPool: m.cardPoolVersion ?? base.legacyPool,
+    legacyBuild: m.version,
     lists: { corp: m.seats.corp.deck!.cards, runner: m.seats.runner.deck!.cards },
     spectators: !!m.room && m.spectators,
     job: m.heist?.job,
@@ -43,17 +47,21 @@ export function restorePosition(base: ArchiveBase, m: Match): Game {
 
 // Rewind targets and the live head must both project a complete legal
 // offer. A different build may issue fresh keys, even on an ancestor.
-export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived) {
+export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived, choiceKey?: string) {
   const game = restorePosition(base, m)
   checkPlayable(game)
-  if (stored.offer !== offerFingerprint(game.project(game.actingSeat, false, !!m.room), game.menu())) {
+  const current = offerFingerprint(game.project(game.actingSeat, false, !!m.room), game.menu())
+  game.upgradeMenu(m.id, m.branch, choiceKey)
+  if (stored.offer !== current) {
     check(stored.build !== version)
-    game.reissueMenu(version)
+    // Reopening the same old position after a wording-only update must
+    // produce the same replacement keys. Use the terms, never the build.
+    game.reissueMenu(current)
   }
   return game
 }
 
-export function restoreGame(m: Match, path: Step[], base?: ArchiveBase) {
+export function restoreGame(m: Match, path: Step[], base?: ArchiveBase, choiceKey?: string) {
   const differentBuild = m.version !== version
   const failure = differentBuild
     ? 'This match used earlier rules and cannot resume. Start a new match or rewind to an earlier decision.'
@@ -72,7 +80,8 @@ export function restoreGame(m: Match, path: Step[], base?: ArchiveBase) {
   }
   try {
     check(base && base.rev === m.head && stored)
-    const game = restoreOffer(base, m, stored)
+    const game = restoreOffer(base, m, stored, choiceKey)
+    if (m.pendingTiming) game.refreshLegacyPreparation(m.pendingTiming)
     game.resumeTiming()
     return { game, base, playback: stored.playback }
   } catch { throw mismatch(m.head) }

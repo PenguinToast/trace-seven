@@ -217,7 +217,9 @@ export class PositionLinks {
       const { initial, prior, resolved, remaining } = value as unknown as Data
       saved.$order = this.write({ initial, prior, resolved, remaining })
     } else if (value instanceof LiveCascadeRow) throw Error('Unbound cascade row')
-    else if (value.id && value.root && value.ice) saved.$site = this.site.write(value)
+    // During opening decisions, MissionSetup holds server specs made of
+    // print IDs. Only live Site objects carry a label and piece references.
+    else if (value.id && typeof value.label === 'string' && value.root && value.ice) saved.$site = this.site.write(value)
     else {
       expect(value.constructor === Object || value.constructor === undefined, 'unregistered rule value')
       expect(!Object.getOwnPropertySymbols(value).length, 'rule symbol')

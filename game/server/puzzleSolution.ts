@@ -13,6 +13,7 @@ import { currentSolutionVersion, type PublishedPuzzle } from '../puzzles/types.t
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import type { View } from '../types.ts'
 import { version } from '../version.ts'
+import { offerFingerprint } from './boardStorage.ts'
 import { check } from './validation.ts'
 import { boardMoves } from '../boardMoves.ts'
 import { privateBoard, withoutPlans } from './model.ts'
@@ -168,7 +169,7 @@ function replayLine(p: PublishedPuzzle, line: number, output?: Recording | Audit
       // The author may be paused at any opponent prompt after the last
       // solver move. Even a changed offer the bot passes must survive.
       if (audit?.draft && index === moves.length)
-        audit.offers.push(createHash('sha256').update(JSON.stringify(v)).digest('hex'))
+        audit.offers.push(offerFingerprint(v, game.menu()))
       const reply = puzzleReply(v, plan, memory, () => game.project('omni'), id)
       const key = reply?.key ?? choose(v, 'hard', memory, undefined, false)
       if (reply?.resumeTiming) game.resumeTiming(reply.resumeTiming)

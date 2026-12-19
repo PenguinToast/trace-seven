@@ -46,6 +46,32 @@ const tranquilizer = { growth: 1, derezAt: 3 }
 
 const leechOffer = weakenIceOffer(leech.amount, counter(leech.cost, leech.counter))
 
+export function virusWeakener(rezzedOnly: boolean): Definition {
+  return {
+    spentVirus: function* (g) { g.boost(g.run!.ice!, -leech.amount) },
+    quickAbility: { repeat: true, spend: { type: leech.counter, count: leech.cost } },
+    ai: { discount: leech },
+    smartStop: runnerTiming.canAffectIce,
+    iceRemoval: (g, p) => ({ reduction: viruses(g, p) }),
+    when: { success: (g) => central(g.run?.server) },
+    on: { success: virus },
+    abilities: activated({
+      terms: leechOffer.terms,
+      need: (g, p, _s, phase) => needIce(g, phase) ??
+        (rezzedOnly && !(g.run?.ice?.rezzed && g.run.ice.zone === 'installed') ? msg('Unrezzed ice') : needVirus(g, p, leech.cost)),
+    }, (g, p) => [
+      {
+        kind: 'ability',
+        ...leechOffer,
+        pickVerb: 'Weaken',
+        exec: function* () {
+          return yield* useVirus(g, p, leech.cost)
+        },
+      },
+    ]),
+  }
+}
+
 export const programCards: Record<string, Definition> = {
   botulus: {
     counterBreak: botulus,
@@ -76,28 +102,7 @@ export const programCards: Record<string, Definition> = {
       undefined, { additionalCost: true },
     ),
   },
-  leech: {
-    spentVirus: function* (g) { g.boost(g.run!.ice!, -leech.amount) },
-    quickAbility: { repeat: true, spend: { type: leech.counter, count: leech.cost } },
-    ai: { discount: leech },
-    smartStop: runnerTiming.canAffectIce,
-    iceRemoval: (g, p) => ({ reduction: viruses(g, p) }),
-    when: { success: (g) => central(g.run?.server) },
-    on: { success: virus },
-    abilities: activated({
-      terms: leechOffer.terms,
-      need: (g, p, _s, phase) => needIce(g, phase) ?? needVirus(g, p, leech.cost),
-    }, (g, p) => [
-      {
-        kind: 'ability',
-        ...leechOffer,
-        pickVerb: 'Weaken',
-        exec: function* () {
-          return yield* useVirus(g, p, leech.cost)
-        },
-      },
-    ]),
-  },
+  leech: virusWeakener(false),
   carmen: { ...breaker('sentry', 2, 3), cost: (g) => (g.flags.success ? -2 : 0) },
   marjanah: breaker('barrier', 1, 1, (g) => (g.flags.success ? 1 : 2)),
   tranquilizer: {

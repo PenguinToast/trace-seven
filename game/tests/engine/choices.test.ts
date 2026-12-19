@@ -37,7 +37,7 @@ test('A queued install tolerates reordered fields but cancels if its price chang
   const quote = g.validateNextClick('corp', next.key, {})
   // Accept an older quote only if the server already queued it.
   const legacy = 'PXzIHvfxNVsGjatqsvS5XSsa6q_M2TvfGGWouFdISrY'
-  assert.throws(() => g.validateNextClick('corp', next.key.replace(quote, legacy), {}), /offer changed/)
+  assert.throws(() => g.validateNextClick('corp', next.key.slice(0, next.key.indexOf('.') + 1) + legacy, {}), /offer changed/)
   step(g, 'continue')
   const action = g['current'].options.find(a => a.card === asset.uid && a.serverInstall)!
   const key = g.afterClickPass('corp', quote, {})
@@ -190,4 +190,53 @@ test('Wage Workers counts the same mining action as its displayed balance change
   assert.equal(mine.counters.credit, 6)
   assert.equal(g.corp.clicks, 1)
   assert.equal(g.flags.distinct, 1)
+})
+
+test('An authenticated choice survives a reordered or relabeled menu and binds price, seat, match and branch', () => {
+  const g = fixture(true)
+  const op = add(g, 'hedge_fund')
+  g.upgradeMenu('table-A', 2)
+  start(g)
+  const offer = () => g.project('corp').actions.find(a => a.kind === 'play' && a.card === op.uid)!
+  const { key } = offer()
+  assert(!key.includes(op.uid))
+  const d = g['current']
+  d.options.reverse()
+  const action = d.options.find(o => o.card === op.uid && o.kind === 'play')!
+  Object.assign(action, labeled(msg('Play')))
+  action.secondary = true
+  assert.equal(offer().key, key)
+  assert.throws(() => g.apply('runner', key), /stale/)
+  const original = action.creditCost
+  action.creditCost = 3
+  assert.throws(() => g.apply('corp', key), /stale/)
+  action.creditCost = original
+  g.upgradeMenu('table-A', 3)
+  assert.throws(() => g.apply('corp', key), /stale/)
+  g.upgradeMenu('table-B', 2)
+  assert.throws(() => g.apply('corp', key), /stale/)
+  g.upgradeMenu('table-A', 2)
+  const before = g.corp.credits
+  g.apply('corp', key)
+  assert.equal(g.corp.credits, before + 4)
+  assert.equal(op.zone, 'discard')
+  assert.throws(() => g.apply('corp', key), /stale/)
+})
+
+test('Salem’s Hospitality authenticates the chosen design and rejects substituted, ineligible and missing names', () => {
+  const g = fixture(true)
+  const op = add(g, 'salems_hospitality')
+  const target = add(g, 'sure_gamble')
+  start(g)
+  g.apply('corp', g.project('corp').actions.find(a => a.kind === 'play' && a.card === op.uid)!.key)
+  const { key } = g.project('corp').actions.find(a => a.id === target.id)!
+  assert(key.endsWith('/' + target.id))
+  const signature = key.split('/')[0]
+  for (const invalid of [signature, signature + '/corroder', signature + '/hedge_fund', signature + '/not_a_card'])
+    assert.throws(() => g.apply('corp', invalid), /stale/)
+  g['current'].options.reverse()
+  // A text-only picker and a tile picker offer exactly the same names.
+  delete g['current'].options.find(o => o.id === target.id)!.cardPick
+  g.apply('corp', key)
+  assert.equal(target.zone, 'discard')
 })

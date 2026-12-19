@@ -78,9 +78,9 @@ export function approachPass(g: Match, d: Decision) {
   const window: 'approach-ice' | 'approach-server' = ice ? 'approach-ice' : 'approach-server'
   const options = windowAbilities(next, side, window)
   if (!priorityStop(next, side, 'smart', window, options, false)) return
-  const expected = offerKey(next.run, { side, phase: window, window, options })
+  const expected = offerKey(next.run, { side, phase: window, window, options }, g.legacyChoices)
   return {
     option, window, expected,
-    matches: (actual: Decision) => g.run === r && r.ice === ice && offerKey(r, actual) === expected,
+    matches: (actual: Decision) => g.run === r && r.ice === ice && offerKey(r, actual, g.legacyChoices) === expected,
   }
 }

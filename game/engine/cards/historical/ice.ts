@@ -85,7 +85,7 @@ const ravenEncounter = ask({ card: 'data_raven', choose: 'take-tag-or-end-run' }
     { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
   ], p, 'mode'),
   function* ({ g, p }, takeTag): Flow {
-    if (takeTag) return yield* g.tag(1, true, p)
+    if (takeTag) return yield* g.tag(1, false, p)
     g.endRun()
   })
 
@@ -180,7 +180,8 @@ const bullfrogMove = ask({ card: 'bullfrog', choose: 'move-to-server' },
   })
 const flareRule = cardRule('flare', function* ({ g, p, dealt }: CardContext & { dealt?: true }): Flow {
   if (dealt) return g.endRun()
-  return yield* flareRule.resolve({ g, p, dealt: true }, g.damage(2, 'meat', p, true))
+  // Old pending traces issued a cost receipt for the unpreventable hit.
+  return yield* flareRule.resolve({ g, p, dealt: true }, g.damage(2, 'meat', p, g.legacyChoices, false))
 }, (child, { dealt }) => dealt ? child.damage : child.trash || child.choice === 'trash-runner-card')
 const flareHit = arrow(risk({ damage: 2, trash: true, end: 'run' }, function* (g, p) {
   return yield* flareRule.resolve({ g, p }, trashHardware(g, p))
@@ -265,7 +266,7 @@ export const ice: Record<string, Definition> = {
   data_raven: {
     ai: { runTag: 'encounter' },
     encounter: function* (g, p) {
-      if (g.mod('preventTagCost')) return g.endRun()
+      // A choice of effects, unlike Funhouse’s nested cost (CR 9.12.3).
       return yield* ravenEncounter({ g, p })
     },
     ...traced('data_raven', {

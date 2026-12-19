@@ -91,7 +91,7 @@ test('Möbius grants credits on the second success and both accesses can inform'
   assert.equal(g.runner.credits, 36 - p.card.cost!)
   assert.equal(g.corp.hand.length, 1)
 })
-test('Secretary hosts a revealed program for later installation and Rosetta swaps it for a non-virus', () => {
+test('NRDB 47 · Secretary hosts a revealed program for later installation and Rosetta swaps it for a non-virus', () => {
   const g = runner(),
     secretary = add(g, 'customized_secretary'),
     b = add(g, 'corroder', 'deck')
@@ -100,6 +100,7 @@ test('Secretary hosts a revealed program for later installation and Rosetta swap
   )
   assert.equal(b.host, secretary)
   use(g, secretary, d => pick(d, b))
+  assert.ok(!b.host && g.rig.includes(b))
   const q = install(g, 'rosetta_2_0'),
     t = add(g, 'yog_0', 'deck')
   use(g, q, d => pick(d, b, t))
@@ -141,7 +142,7 @@ test('Archives forces a discard, the mining accident costs credits, and Bloo Moo
   exercise(g.emit('turnStart'), d => pick(d, t))
   assert.equal(g.runner.credits, cr + 2)
 })
-test('Stim trades grip cards for extra central accesses and Rip Deal recovers cards without stealing', () => {
+test('NRDB 43 · Stim trades grip cards for extra central accesses and Rip Deal recovers cards without stealing', () => {
   const g = runner(),
     stim = install(g, 'severnius_stim_implant')
   add(g, 'project_atlas', 'deck')
@@ -150,6 +151,11 @@ test('Stim trades grip cards for extra central accesses and Rip Deal recovers ca
     last = add(g, 'sure_gamble')
   use(g, stim, d => (d.phase === 'choice' ? pick(d, '2', first, last, 'R&D') : pass(d)))
   assert.equal(g.runner.points, 4)
+  assert.equal(first.zone, 'discard')
+  const hidden = add(g, 'hostile_takeover', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  exercise(g.makeRun('rd'), pass)
+  assert.equal(hidden.zone, 'deck')
   add(g, 'project_atlas')
   exercise(g.play(add(g, 'rip_deal')), d => (d.options.some(o => o.card === first.uid) ? pick(d, first) : yes(d)))
   assert.equal(first.zone, 'hand')

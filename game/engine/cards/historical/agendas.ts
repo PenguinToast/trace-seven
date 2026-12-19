@@ -92,7 +92,11 @@ export const agendas: Record<string, Definition> = {
       (g, p) => frack.resolve({ g, p }, gain(7)(g, p)), undefined, true),
   },
   clone_retirement: { score: retire('clone_retirement', 1), steal: publicity },
-  the_cleaners: { mod: { corpMeatBonus: () => 1 } },
+  the_cleaners: {
+    mod: { corpMeatBonus: () => 1 },
+    when: { beforeDamage: g => g.flags['damage:meat'] > 0 },
+    on: { beforeDamage: function* (g) { g.flags['damage:meat']++ } },
+  },
   profiteering: { score: (g, p) => profiteer({ g, p }) },
   unorthodox_predictions: { score: (g, p) => predict({ g, p }) },
   tgtbt: { revealFromRD: true, access: tag() },

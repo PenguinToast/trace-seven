@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, agenda, exercise, fixture, identity, install, live, pass, pick, run, use } from '../rulings/corpRulingsHelpers.ts'
 
-test('Gagarin charges before revealing a remote, but never for a central card', () => {
+test('NRDB 21 · Gagarin charges before revealing a remote, but never for a central card', () => {
   const g = fixture()
   identity(g, 'gagarin_deep_space_expanding_the_horizon')
   const prize = install(g, 'hostile_takeover', 'new')

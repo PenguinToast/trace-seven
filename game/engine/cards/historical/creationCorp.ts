@@ -7,6 +7,7 @@ import { cardName, labeled, msg } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
 import { canRez } from '../../rez.ts'
 import { ability, adv, cashOut, atStart, power } from '../shared/assets.ts'
+import { passAllRez } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
 import { C, ice } from '../shared/events.ts'
 import { derez } from '../shared/extras.ts'
@@ -119,9 +120,11 @@ export const creationCorp: Record<string, Definition> = {
       : msg('Requires an unsuccessful run last turn.'), ...opMoney(7),
   },
   awakening_center: {
+    ...passAllRez,
+    mod: { canHostIce: (g, _p, t) => +(!!t && g.subtype(t, 'bioroid')) },
     installsIceOnSelf: t => t.card.subtypes.includes('bioroid'),
-    when: { approachServer: (g, p) => g.run?.server === p.server, runEnd: (g, p) => !!awakened(g, p) },
-    on: { approachServer: (g, p) => awakenIce({ g, p }), runEnd: function* (g, p) {
+    when: { passAllIce: (g, p) => g.run?.server === p.server, runEnd: (g, p) => !!awakened(g, p) },
+    on: { passAllIce: (g, p) => awakenIce({ g, p }), runEnd: function* (g, p) {
       const t = awakened(g, p)
       if (t) return yield* g.trash(t)
     } },

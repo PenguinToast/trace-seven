@@ -1,3 +1,4 @@
+import { publicPrints } from '../../cardPool.ts'
 import { previewTerms } from '../shared/abilityDisplay.ts'
 import { needPayment } from '../../requirements.ts'
 import { needUnused, needEncounter, needHosted } from '../../activated.ts'
@@ -12,7 +13,7 @@ import { income, removeSelf, trashSelf } from '../shared/abilityRules.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { encountersThisRun, runLimit } from '../../runLimits.ts'
-import { cards, historicalIds } from '../../../catalog.ts'
+import { cards } from '../../../catalog.ts'
 import type { Card } from '../../../catalog.ts'
 import { hostedInstallChoices, hostedInstallOffer, hostedInstallTerms } from '../../installPlan.ts'
 import { abilityMode, choosePrint, duringRun, orderAs } from '../../api.ts'
@@ -499,7 +500,7 @@ const whistleblowerTrashResource = reply(function* ({ g, p }: CardContext, { dec
 const whistleblowerAgenda = domainQuestion({ card: 'whistleblower', choose: 'agenda-to-steal-for-free' }, ({ g, p }: CardContext) =>
   choosePrint.open({
     side: R, prompt: msg('Steal which agenda for free?'), focus: p,
-    prints: Object.values(cards).filter(q => (g.publicFormat === 'unlimited' || !historicalIds.has(q.id)) && q.type === 'agenda'),
+    prints: publicPrints(g).filter(q => q.type === 'agenda'),
   }), whistleblowerTrashResource, true)
 
 const cafeInstallTarget = ask({ card: 'paules_cafe', choose: 'hosted-card-to-install' },

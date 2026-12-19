@@ -1,3 +1,4 @@
+import { def } from '../../pieces.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
 import { forfeit } from '../../agenda.ts'
@@ -107,9 +108,10 @@ const copy = ask(
         .filter(x => x.startsWith('gained:'))
         .map(x => x.slice(7)),
     ])
-    for (const type of types) if (g.subtype(q, type)) r.flags['runType:' + type + ':' + p.uid] = 1
     const rows = g.subs(q).map(s => ruleIndex().copies.get(s)!)
+    for (const type of types) if (g.subtype(q, type)) r.flags['runType:' + type + ':' + p.uid] = 1
     ;((r.gainedSubs ??= {})['before:' + p.uid] ??= []).unshift(...rows)
+    if (r.beforeSubs?.length) r.boosts.copiedAfterPrefix = rows.length
     refreshSubs(g)
   },
 )
@@ -271,7 +273,10 @@ export const iceKitara: Record<string, Definition> = {
     encounter: (g, p) => copy({ g, p }),
     subs: [
       arrow(
-        risk({ end: 'conditional' }, (g, p) => empty({ g, p })),
+        risk({ end: 'conditional' }, function* (g, p) {
+          if (!g.runner.hand.length && g.runner.deck.length < 2) g.endRun()
+          else yield* empty({ g, p })
+        }),
         child => child.choice === 'shuffle-grip',
       ),
     ],
@@ -313,6 +318,7 @@ export const iceKitara: Record<string, Definition> = {
     ],
   },
   tithonium: {
+    replacesRezCost: true,
     noHost: true,
     rez: function* (g, p) {
       yield* g.trashMany(g.hosted(p), 'game')
@@ -638,6 +644,10 @@ const puffer = ask(
     ),
   function* ({ g, p }, remove): Flow {
     addCounters(g, p, 'power', remove ? -1 : 1)
+    if (p.host) {
+      const current = { ...p.card, memory: (p.card.memory || 0) + (p.counters.power || 0) }
+      if (def(p.host).hosts?.accepts?.(current, p.host.card) === false) yield* g.trash(p)
+    }
   },
 )
 const painted = function* ({ g, p, type }: CardContext & { type: 'barrier' | 'code gate' }): Flow {

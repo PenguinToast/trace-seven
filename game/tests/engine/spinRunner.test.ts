@@ -23,7 +23,7 @@ function runner() {
 const yes = (d: Decision) => d.options.some(o => o.answer) ? d.options.findIndex(o => o.answer) : pass(d)
 const server = (id: string) => (d: Decision) => d.options.some(o => o.mode === id) ? d.options.findIndex(o => o.mode === id) : pass(d)
 
-test('Rook and Bishop obey lines of movement, stacking with Reina. Deep Red gives a free initial move', () => {
+test('NRDB 1122 1126 · Rook and Bishop obey lines of movement, stacking with Reina. Deep Red gives a free initial move', () => {
   const g = runner()
   const inside = install(g, 'ice_wall', 'rd'), outside = install(g, 'ice_wall', 'rd')
   const remote = install(g, 'ice_wall', 'new')

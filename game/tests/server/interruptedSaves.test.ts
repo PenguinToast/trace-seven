@@ -9,7 +9,7 @@ import { checkSaves } from '../../server/checkSaves.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { restoreGame, type Step } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
-import { withHistoricalResolution } from './savedPosition.ts'
+import { assertFreshOffer, withHistoricalResolution } from './savedPosition.ts'
 import { testDB } from './testServer.ts'
 
 async function interrupted(t: TestContext, print: 'tyr' | 'konjin' | 'self_modifying_code') {
@@ -76,7 +76,7 @@ test('a compatible rollback can preflight and rewind a finished game into Týr',
   const game = await current.get('matches', m.id)
   await current.requestRewind(game, 'corp', target)
   const offer = (await current.head(game)).frame.corp
-  assert.deepEqual(offer.actions, before.actions)
+  assertFreshOffer(offer, before)
   await current.move(game, 'corp', offer.actions[0].key)
   const after = (await current.head(game)).frame.corp
   assert.equal(after.corp.credits, before.corp.credits + 3)
@@ -136,7 +136,7 @@ test('funding preserves the exact copy and zero assignment when credit sources c
     const now = (await current.head(game)).frame.runner
     assert.deepEqual(now.funding, view.funding)
     assert.equal(now.focus!.uid, view.focus!.uid)
-    assert.deepEqual(now.actions, view.actions)
+    assertFreshOffer(now, view)
   }
 })
 

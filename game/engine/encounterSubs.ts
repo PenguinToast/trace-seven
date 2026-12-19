@@ -5,6 +5,12 @@ import { def } from './pieces.ts'
 
 export { namedSub } from './ruleIndex.ts'
 
+/** CR 9.8.3a orders granted first subroutines by when they began to apply. */
+export function stampPrefix(g: Game, source: Piece) {
+  if (!g.legacyChoices)
+    source.marks.prefixOrder = 1 + Math.max(0, ...g.activeCards('corp').map(p => p.marks.prefixOrder || 0))
+}
+
 export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[] {
   const rule = mode ? registry[ice.id] : def(ice)
   const subs = (!ice.rezzed ? rule.printedSubs : undefined) ?? rule.subs ?? []
@@ -12,10 +18,11 @@ export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[
   if (ice.marks.suppressHost && !mode) return base
   const r = g.run
   let before = r?.phase === 'encounter-ice' && displayedIce(r) === ice ? r.beforeSubs : undefined
+  const prefixes: { order: number; sub: Subroutine }[] = []
   if (ice.rezzed && g.subtype(ice, 'bioroid')) {
     for (const site of g.servers) for (const p of site.root) {
       const prefix = p.rezzed && def(p).bioroidPrefix
-      if (prefix) before = [prefix, ...(before || [])]
+      if (prefix) prefixes.push({ order: p.marks.prefixOrder || 0, sub: prefix })
     }
   }
   let extra = r?.gainedSubs?.[ice.uid]
@@ -28,11 +35,19 @@ export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[
   for (const source of g.corp.other) {
     if (source.host !== ice || !def(source).hostedCondition) continue
     const sub = def(source).encounterGrantedSub
-    if (sub?.origin === 'before') before = [...(before ?? []), sub]
+    if (sub?.origin === 'before') prefixes.push({ order: source.marks.prefixOrder || 0, sub })
     else if (sub) extra = [...(extra ?? []), sub]
   }
   const copied = r?.gainedSubs?.['before:' + ice.uid]
-  const rows = before || extra || copied ? [...(before ?? []), ...(copied ?? []), ...base, ...(extra ?? [])] : base
+  if (copied) {
+    // A later encounter can grant more copies on top of rows from an
+    // earlier encounter. Separate these from any encounter-only prefix.
+    const n = r!.ice === ice ? r!.boosts.copiedAfterPrefix || 0 : 0
+    before = [...copied.slice(0, n), ...(before ?? []), ...copied.slice(n)]
+  }
+  if (prefixes.length)
+    before = [...(before ?? []), ...prefixes.sort((a,b) => b.order - a.order).map(p => p.sub)]
+  const rows = before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
   if (r?.phase === 'encounter-ice' && r.boosts.double && displayedIce(r) === ice)
     return rows.flatMap(row => [row, ...Array<Subroutine>(r.boosts.double).fill(ruleIndex().copies.get(row)!)])
   return rows

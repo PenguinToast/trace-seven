@@ -1,3 +1,4 @@
+import { enforceMemory } from '../../memory.ts'
 import { type CardContext, type Definition, type Flow, type Game, type Piece, type Effect } from '../../api.ts'
 import { activated, needUnused } from '../../activated.ts'
 import { cardRule, ask } from '../../effects.ts'
@@ -295,10 +296,13 @@ const malia = ask(
       false,
       p,
     ),
-  function* ({ p }, t) {
+  function* ({ g, p }, t) {
     if (t) {
       p.marks['malia:' + t.uid] = 1
       t.marks.suppressHost = (t.marks.suppressHost || 0) + 1
+      // A temporary loss of memory or link still requires a checkpoint
+      // before other pending rez reactions can restore the resource.
+      if (!g.legacyChoices) return yield* enforceMemory(g)
     }
   },
 )
@@ -584,9 +588,21 @@ export const kitaraRuns: Record<string, Definition> = {
     when: { breach: (g, p) => !!g.run?.flags['breaching:' + p.server] },
     on: {
       breach: function* (g, p) {
-        g.run!.extra += 3
-        g.run!.flags['mwanza:' + p.server] = g.run!.accessed + 1
+        const run = g.run!
+        run.extra += 3
+        // NASX needs the income source even after the grid leaves play.
+        const due = run.deferred ??= []
+        due.push(p.snapshot({ marks: { mwanza: run.accessed + 1 } }))
       },
+    },
+    settleBreach: (g, run, server) => {
+      const source = run.deferred?.find(p => p.server === server && p.marks.mwanza)
+      // Older pending breaches saved only the index of the first access.
+      const first = source?.marks.mwanza ?? run.flags['mwanza:' + server]
+      if (!first) return
+      if (source) run.deferred!.splice(run.deferred!.indexOf(source), 1)
+      else delete run.flags['mwanza:' + server]
+      g.gain(C, 2 * (run.accessed - first + 1), source ?? 'Mwanza City Grid')
     },
   },
   overseer_matrix: {
@@ -615,6 +631,7 @@ export const kitaraRuns: Record<string, Definition> = {
     ),
   },
   flame_out: {
+    programHost: (g, p, t) => t.card.type === 'program' && !g.hosted(p).length,
     tracksCreditUsed: true,
     hosts: { side: R, installed: true, limit: 1, accepts: t => t.type === 'program' },
     install: function* (g, p) {

@@ -17,14 +17,15 @@ export function pickDraft(view: View, choices: ReturnType<typeof cardChoices>, d
   // A pile can still address a specific copy. Keep its key for the
   // submission, and let the shared tile deselect that same copy.
   const byKey = new Map(choices.items.flatMap(item => item.copies.map(a => [a.key, item] as const)))
-  const optional = choices.alternatives.some(a => a.mode === 'decline')
+  const optional = group.minimum !== undefined || choices.alternatives.some(a => a.mode === 'decline')
+  const required = optional ? Math.max(1, (group.minimum ?? 0) - fixed) : limit
   const original = choices.items.map(item => item.a.key)
   const target = quote?.target && choices.items.find(item => item.face.uid === quote.target)
   const keys = draft ?? (target ? [target.a.key] : ordering || !quote && !optional && limit === original.length ? original : [])
   const selected = keys.map(key => byKey.get(key)!)
   const full = keys.length === limit
   const programs = quote && programInstallTotals(quote, selected.map(item => item.face.uid))
-  const canCommit = programs ? programs.valid : full || optional && keys.length > 0
+  const canCommit = programs ? programs.valid : full || optional && keys.length >= required
   const refund = selected.reduce((n, item) => n + (item.a.pickGain ?? 0), 0)
   const commit = group.commitMessage ?? msg('@legacy', group.commit)
   const labelMessage = programs ? keys.length ? msg('Trash {0} & Install', keys.length) : msg('Keep all & install')
@@ -33,7 +34,7 @@ export function pickDraft(view: View, choices: ReturnType<typeof cardChoices>, d
       msg('{0} {1}', commit, keys.length + fixed),
       ...(refund && !fixed ? [msg('+{0}₡', refund)] : []),
     ])
-    : keys.length ? msg('Select {0} more', limit - keys.length) : msg('Select {0}', limit)
+    : keys.length ? msg('Select {0} more', required - keys.length) : msg('Select {0}', required)
   const label = english(labelMessage)
   const picked = (a: Action) => selected.includes(byKey.get(a.key)!)
   const duplicate = (a: Action) => !!group.distinct && selected.some(item => item.a.id === a.id)

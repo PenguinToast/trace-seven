@@ -65,12 +65,18 @@ const tapLook = ask(
   },
 )
 const recurring = (g: Game) =>
-  g.activeCards(R).filter(q => (q.counters.credit || 0) < (def(q).recurringAmount?.(g, q) ?? def(q).recurring ?? 0))
+  [...g.activeCards(R), ...g.activeCards(C)].filter(q =>
+    // A growing allowance (Pheromones) is not itself a spent credit.
+    (!def(q).recurringAmount || q.marks.spentRecurring > 0) &&
+    (q.counters.credit || 0) < (def(q).recurringAmount?.(g, q) ?? def(q).recurring ?? 0))
 const mirror = ask(
   { card: 'mirror', choose: 'restore' },
   ({ g, p }: CardContext) => g.pick(R, msg('Refill 1 recurring credit'), recurring(g), true, p),
   function* ({ g }, t) {
-    if (t) g.store(t, 1)
+    if (t) {
+      if (t.marks.spentRecurring) t.marks.spentRecurring--
+      g.store(t, 1)
+    }
   },
 )
 const wildRun = runOn('deuces_wild')
@@ -242,7 +248,9 @@ const rest = (g: Game, cards: Piece[]) =>
   )
 const code = cardRule(
   'frantic_coding',
-  ({ g, cards }: Top) => rest(g, cards),
+  // A stack shuffle changes each hidden card’s handle. A search while
+  // installing (Paige Piper) therefore ends the effect on those cards.
+  ({ g, p, cards }: Top) => rest(g, g.legacyChoices ? cards : cards.filter(t => p.marks['coding:' + t.uid])),
   child => child.install,
 )
 const coding = ask(
@@ -395,7 +403,8 @@ const zero = ask(
     if (yes) {
       mark(g, p)
       g.runner.identity.marks.sifr = (g.runner.identity.marks.sifr || 0) + 1
-      g.run!.boosts[t.uid] = (g.run!.boosts[t.uid] || 0) - Math.max(0, g.strength(t))
+      g.run!.boosts['zero:' + t.uid] = 1
+      g.run!.boosts[t.uid] = (g.run!.boosts[t.uid] || 0) + g.mod("strength", t) - g.strength(t)
     }
   },
 )
@@ -504,6 +513,7 @@ export const flashpointRunner: Record<string, Definition> = {
     on: {
       access: function* (g, p, t) {
         g.run!.flags.crashed = 1
+        if (t?.zone === 'deck') g.revealCards(C, [t], { by: p })
         if (t?.zone === 'discard') return
         if (g.money(C) >= (t!.card.cost || 0)) return yield* crash({ g, p, t: t! })
         return yield* g.trashMany([t!], R, 'faceup')
@@ -552,7 +562,7 @@ export const flashpointRunner: Record<string, Definition> = {
   },
   omar_keung_conspiracy_theorist: {
     abilities: click(msg('Run Archives'), undefined, runAt('archives'), needUnused),
-    when: { approachServer: (g, p) => source(g, p) && g.run!.server === 'archives' },
+    when: { approachServer: (g, p) => source(g, p) && g.run!.server === 'archives' && !g.run!.flags.noSuccess && !g.mod('noSuccess') },
     on: { approachServer: (g, p) => redirect({ g, p }) },
   },
   net_mercur: {
@@ -576,6 +586,7 @@ export const flashpointRunner: Record<string, Definition> = {
   frantic_coding: {
     play: function* (g, p) {
       const cards = g.runner.deck.slice(0, 10)
+      if (!g.legacyChoices) for (const t of cards) p.marks['coding:' + t.uid] = 1
       g.lookAtTop(R, cards)
       return yield* coding({ g, p, cards })
     },
@@ -675,7 +686,7 @@ export const flashpointRunner: Record<string, Definition> = {
   interdiction: { mod: { noRezRoot: g => +(g.active === R) } },
   sifr: {
     mod: { mu: () => 2 },
-    when: { encounter: (g, p) => !needUnused(g, p) },
+    when: { encounter: (g, p, t) => !!t && !needUnused(g, p) && !def(t).cannotLower && g.strength(t) > 0 },
     on: { encounter: (g, p, t) => zero({ g, p, t: t! }) },
   },
   recon_drone: {

@@ -4,7 +4,7 @@ import { peerSeat, session } from '../server/testServer.ts'
 
 // Keep two real seats connected so each can check their private projection
 // and interrupt a choice. Add any scenario cards missing from the decks.
-export async function choiceMatch(server, t, seed, setup, runnerDeck = library['starter-runner'], corpDeck = library.built, format = 'open') {
+export async function choiceMatch(server, t, seed, setup, runnerDeck = library['starter-runner'], corpDeck = library.built, format = 'open', beforeHands) {
   const corp = await server.peer('Lex'), runner = await server.peer('Kai')
   t.after(() => { corp.ws.close(); runner.ws.close() })
   function seat(peer, deck, preset) {
@@ -23,6 +23,7 @@ export async function choiceMatch(server, t, seed, setup, runnerDeck = library['
   }, 'Timing choices', { room, seed, setup })
   await store.saveRoom({ ...await store.get('rooms', room), match: id })
   const { watch, move } = session(id)
+  if (beforeHands) await beforeHands({ id, corp, runner, move, watch })
   await move(corp, 'keep')
   await move(runner, 'keep')
   return { id, corp, runner, move, view: async peer => (await watch(peer)).view }

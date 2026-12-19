@@ -17,15 +17,18 @@ import { action, def, programLocked } from './pieces.ts'
 import { isVisible, publicCard, type Viewer } from './projection.ts'
 import { interchangeableOrder } from './interchangeable.ts'
 import { central, other, sides, type Occurrence } from './state.ts'
+import { traceRule, traceSuccess, type TraceResult } from './trace.ts'
 
 // CR 9.12.2. Occurrences of one instruction share one reaction window.
 export type ReactionWindow = Occurrence & {
+  trace?: TraceResult
   batch?: Occurrence[]
   retained?: Piece[] // Sources which see their own removal.
   conflicts?: Piece[] // Mandatory removals after matching install reactions.
 }
 
 export type Pending = {
+  trace?: TraceResult
   card: Piece
   trigger: string
   intrinsic?: true
@@ -52,7 +55,12 @@ function pending(
 // The source has already matched. Read its printed text without asking
 // whether it could trigger again now. The saved marks and epoch decide
 // whether a later zone change or derez invalidated this occurrence.
-function matchedEffect({ card, trigger, intrinsic }: Pending): Effect {
+function matchedEffect({ card, trigger, intrinsic, trace }: Pending): Effect {
+  if (trace) {
+    if (trigger !== 'successfulTrace' || !intrinsic || trace.margin <= 0 || !traceRule(trace.origin).success)
+      throw Error('Invalid pending trace result')
+    return (g, p) => traceSuccess({ g, p, ...trace })
+  }
   const print = registry[card.id]
   if (intrinsic) {
     switch (trigger) {
@@ -185,6 +193,10 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
   common.push(...delayed)
 
   const queue: Pending[] = []
+  // CR 10.8.5: the printed result and effects observing a successful
+  // trace become pending together. Copied subroutines retain their origin.
+  if (window.trace && target)
+    queue.push({ ...pending(target, event, target, false, true), trace: window.trace })
   const seen = new Set<Piece>()
   for (const { event: e, target: t, intrinsic } of batch ?? [window]) {
     const sources = eventSources(g, common, e, retained)
@@ -221,7 +233,10 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
 
 // CR 9.6.10. Zone changes replace marks. A derez also invalidates a
 // pending ability even if its source has already been rezzed again.
-function sourceValid({ card, marks, epoch, requiresActive }: Pending, active: Piece[]) {
+function sourceValid(g: Match, { card, marks, epoch, requiresActive, intrinsic, trigger }: Pending, active: Piece[]) {
+  // Film Critic and By Any Means move the accessed card before the Corp's
+  // own access ability resolves. Independent observers can still resolve.
+  if (intrinsic && trigger === 'access' && g.movedDuringAccess(card)) return false
   if (!marks) return true
   return (
     marks === card.marks &&
@@ -237,6 +252,7 @@ function windowClosed(g: Match, event: string) {
   if (!r) return false
   if (event === 'replaceBreach') return !!r.flags.noBreach
   if (event === 'wouldEndRun') return !!r.preventEnd
+  if (event === "approachServer" && r.position > 0) return true
   if (event === 'encounter' && (r.flags.bypass || !r.ice?.rezzed)) return true
   return (r.ended || !!r.flags.redirected) &&
     (event === 'encounter' || event === 'approachIce' || event === 'approachServer' || event === 'runStart')
@@ -340,7 +356,7 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
   if (plan?.pending) {
     const active = g.activeCards(d.side)
     const pending = plan.pending
-    if (!windowClosed(g, plan.event) && pending.every(p => sourceValid(p, active))) {
+    if (!windowClosed(g, plan.event) && pending.every(p => sourceValid(g, p, active))) {
       const matches = plan.turnOrder!.queued.map(q =>
         typeof q === 'string' ? pending.find(p => p.card.uid === q) : pending.includes(q) ? q : undefined)
       if (matches.every(p => p !== undefined)) view.queued = matches.map(p => {
@@ -364,7 +380,7 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
       if (view.queued && step === plan) continue
       if (step.owner !== d.side || !step.pending?.length || windowClosed(g, step.event)) continue
       const active = g.activeCards(step.owner)
-      const left = readyReactions(g, step.owner, step.pending.filter(p => sourceValid(p, active))).map(p => p.card.id)
+      const left = readyReactions(g, step.owner, step.pending.filter(p => sourceValid(g, p, active))).map(p => p.card.id)
       if (left.length) {
         view.pending = left
         break
@@ -597,6 +613,16 @@ const chooseOrder = domainQuestion({ choose: 'trigger-order' }, orderDecision, o
 function* nextReaction(reactions: Reactions): Flow {
   const { g, event, changed } = reactions
   clearReactionShortcuts(g)
+  // CR 8.4.3b. A card swapped into a batch of drawn cards takes
+  // the original's place for subsequent reactions to that draw.
+  if (event === 'draw' && changed) {
+    for (const entry of [...reactions.list, ...reactions.opposing]) {
+      if (entry.trigger !== 'cardDrawn' || entry.target?.zone !== 'discard') continue
+      const key = 'drawSwap:' + entry.target.uid
+      const next = g.corp.hand.find(p => p.marks[key])
+      if (next) entry.target = next
+    }
+  }
   while (reactions.list.length || reactions.opposing.length) {
     if (windowClosed(g, event)) return
     if (!reactions.list.length) {
@@ -609,11 +635,17 @@ function* nextReaction(reactions: Reactions): Flow {
     const { side } = reactions
     if (changed) {
       const active = g.activeCards(side)
-      reactions.list = reactions.list.filter(e => sourceValid(e, active))
+      reactions.list = reactions.list.filter(e => sourceValid(g, e, active))
       if (!reactions.list.length) continue
     }
     const { list } = reactions
-    const ready = list.length > 1 ? readyReactions(g, side, list) : list
+    // Offers that use the determined central quota (Rip Deal) follow
+    // choices that increase that quota, such as Nerve Agent.
+    const adjusting = event === 'accessCount' && !g.legacyChoices && list.some(e => def(e.card).usesAccessQuota)
+      ? list.filter(e => !def(e.card).usesAccessQuota) : undefined
+    const candidates = adjusting?.length ? adjusting : list
+    if (candidates !== list && candidates.length === 1) return yield* takeReaction(reactions, list.indexOf(candidates[0]))
+    const ready = candidates.length > 1 ? readyReactions(g, side, candidates) : candidates
     const scheduled = reactions.turnOrder?.next(ready)
     if (scheduled !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[scheduled]))
     if (list.length === 1) return yield* takeReaction(reactions, 0)
@@ -621,7 +653,7 @@ function* nextReaction(reactions: Reactions): Flow {
     // Only the player's order picker uses the shorter list. Freeze the
     // offered subset before pausing so a new Smart policy cannot replay it.
     if (!g.manualTiming(side)) {
-      if (!ready.length) return yield* takeReaction(reactions, 0)
+      if (!ready.length) return yield* takeReaction(reactions, list.indexOf(candidates[0]))
       const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
       if (pick !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[pick]))
       const { card, target } = ready[0]

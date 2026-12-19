@@ -391,6 +391,8 @@ const copiedAbilities: OfferAbility = (g, p, side, phase) => {
     const d = def(q)
     // The host, not the hosted program, pays, matches strength and breaks.
     const options = d.abilities?.(g, p, side, phase) ?? []
+    for (const attachment of g.hosted(q))
+      options.push(...(def(attachment).grantHost?.(g, p, side, phase) ?? []))
     const b = d.breaker
     if (b) {
       const boost = printedPump(g, p, b, phase, b.pumpRun ? msg('this run') : undefined)

@@ -10,6 +10,8 @@ import {
 import { ask, cardRule } from '../../effects.ts'
 import { joinMessages, labeled, msg, named } from '../../messages.ts'
 import { def, printed } from '../../pieces.ts'
+import { rezReason } from '../../rez.ts'
+import type { Match } from '../../match.ts'
 import { ability, atStart, C, R } from '../shared/assets.ts'
 import { first } from '../shared/characters.ts'
 import { encounterRez, threatened } from '../shared/corpTiming.ts'
@@ -149,7 +151,8 @@ const ad = ask(
     g.pick(
       C,
       msg('Install and rez'),
-      archivesHQ(g).filter(t => g.subtype(t, 'advertisement') && g.canInstall(t)),
+      archivesHQ(g).filter(t => g.subtype(t, 'advertisement') && g.canInstall(t) &&
+        (g.legacyChoices || !rezReason(g as Match, t))),
       false,
       p,
     ),

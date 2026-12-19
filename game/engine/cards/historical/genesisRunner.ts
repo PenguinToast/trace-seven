@@ -185,6 +185,8 @@ export const genesisRunner: Record<string, Definition> = {
     on: { beforeDamage: function* (g) { g.flags['damage:meat']-- } },
   },
   dinosaurus: {
+    when: { install: (g, p) => g.hosted(p).some(t => g.subtype(t, 'ai')) },
+    on: { install: (g, p) => g.trashMany(g.hosted(p), 'game') },
     freeHostedMemory: true,
     hosts: { side: R, installed: true, limit: 1, accepts: c => c.subtypes.includes('icebreaker') && !c.subtypes.includes('ai') },
     programHost: (g, p, t) => g.subtype(t, 'icebreaker') && !g.subtype(t, 'ai') && !g.hosted(p).length,
@@ -194,7 +196,10 @@ export const genesisRunner: Record<string, Definition> = {
   doppelganger: {
     mod: { mu: () => 1 },
     when: { runEnd: (g, p) => !!g.run?.successful && !needUnused(g, p) },
-    on: { runEnd: (g, p) => again({ g, p }) },
+    on: { runEnd: function* (g, p) {
+      // A nested run may already have spent this turn’s use.
+      if (!needUnused(g, p)) return yield* again({ g, p })
+    } },
   },
   crescentus: {
     abilities: paid({ effect: msg('Derez'), cost: trash },

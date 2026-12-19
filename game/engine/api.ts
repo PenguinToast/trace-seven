@@ -244,6 +244,9 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
 export const sourcePiece = Symbol('sourcePiece')
 // Private rule identity, stripped alongside sourcePiece during projection.
 export const choiceValue = Symbol('choiceValue')
+// Naming a public design is a rule distinction. A card-pick tile can
+// represent either a design or a specific copy and is purely visual.
+export const publicDesign = Symbol('publicDesign')
 // Human-readable menu text travels separately from the stable rule value.
 // The decimal string is the rule identity. Keep the numeric
 // amount available in the deciding player's menu even if the label changes.
@@ -261,6 +264,7 @@ export type Option = Omit<Action, 'key'> & {
   breakSelected?: (subs: number[]) => Flow
   [sourcePiece]?: Piece
   [choiceValue]?: string | number
+  [publicDesign]?: string
 }
 // A completed click action can matter even after the same offer disappears.
 // Keep its printed mode with the rule, independent of targets or eligibility.
@@ -377,7 +381,7 @@ export const choosePrint = { open:
         if (details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
         else if (!details?.fromTop && !details?.group && (print.zone === 'hand' || print.zone === 'deck'))
           option.pickByTitle = true
-      }
+      } else option[publicDesign] = id
       return option
     })
     if (alternative) options.push({ kind: 'choice', ...labeled(alternative), mode: 'decline', [choiceValue]: 'decline' })
@@ -627,6 +631,7 @@ export type CardModes = {
 
 export type StackSearch = { g: Game; p?: Piece; t?: Piece; old?: Piece; type?: string; n?: number; stack?: boolean }
 export type Definition = {
+  legacySelectionPool?: (selection?: Readonly<Record<string, unknown>>) => number | undefined
   resumeStackSearch?: (data: StackSearch) => Flow
   tracksGripPrograms?: true
   replacesFromGrip?: true
@@ -707,6 +712,8 @@ export type Definition = {
   approachCost?: { cards: number; credits: number }
   approachTargets?: (g: Game, source: Piece) => string[] | undefined
   breachPreview?: BreachPreview
+  // Settle delayed effects recorded by the breach, even if their source left play.
+  settleBreach?: (g: Game, run: Run, server: string) => void
   followUpBreach?: (g: Game, approach: string) => 'hq' | 'rd' | undefined
   tagsBeforeAccess?: (success?: string) => boolean
   // Preview delayed HQ and R&D bonuses without consuming triggers or counters.
@@ -867,6 +874,7 @@ export type Definition = {
   hostsIdentity?: true
   gripTrashDraw?: number
   canDiscountWith?: (g: Game, p: Piece, trash: Piece) => boolean
+  gainOnGripTrash?: number
   discountByTrash?: (g: Game, p: Piece, target: Piece, discount?: number, removeAfter?: boolean) => Flow
   removeAfterPlay?: true
   bioroidPrefix?: Subroutine
@@ -898,6 +906,7 @@ export type Definition = {
   tracksPassedIce?: true
   tracksBrokenIce?: true
   tracksProgramUse?: true
+  usesAccessQuota?: true
   tracksRigTrash?: true
   remembersScore?: true
   blanksUniqueRoot?: true
@@ -936,6 +945,7 @@ export type Definition = {
     onBreak?: Effect
   }
   rezDiscount?: Value
+  replacesRezCost?: true
   payRez?: (g: Game, p: Piece, normalCost: number) => Flow<number>
   additionalRezCost?: (g: Game, p: Piece) => Flow<RezPayment>
   rezRestriction?: (g: Game, p: Piece, discount: number) => Message | undefined
@@ -943,6 +953,7 @@ export type Definition = {
   // Smart-order prediction only. False guarantees no nested reaction to a
   // future occurrence, before its ordinal has been counted by the engine.
   couldReact?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
+  conditionalBreak?: true
   nonTrashAccess?: boolean
   payUnderTrashProhibition?: boolean
   // Only this optional ability can be declined across copies for one window.
@@ -964,7 +975,9 @@ export type Definition = {
   abilities?: Abilities
 }
 export interface Game {
+  readonly legacyChoices: boolean
   /** The agreed room format, if public. Used only for Smart bluff coverage. */
+  readonly cardPoolVersion?: number
   readonly publicFormat?: string
   readonly goal: number
   readonly heistEffects?: { extraAccess(g: Game, server: string): number }
@@ -991,7 +1004,7 @@ export interface Game {
   breakLimit(ice: Piece, source: Piece): number
   printedLeft(ice: Piece, source: Piece): number
   removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow
-  badPublicity(n: number): Flow
+  badPublicity(n: number, setup?: 'initial'): Flow
   removeBadPublicity(n: number, host?: Piece): void
   finish(side: Side, condition: WinCondition, detail?: L.Message, origin?: { entry: EventRef }): never
   memory(): number
@@ -1066,7 +1079,7 @@ export interface Game {
   fund(side: Side, n: number, options?: FundingOptions): Flow
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool', receipt?: 'included'): void
   moveAdvancement(from: Piece, target: Piece, amount: number): void
-  damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean): Flow
+  damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean, preventable?: boolean): Flow
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
   removeFromGame(p: Piece, text?: L.StructuredLog): void
@@ -1106,6 +1119,8 @@ export interface Game {
   endRun(): void
   breakSubs(p: Piece, n: number, auto?: true | Run['subs'], creditsPaid?: number): Flow
   emit(event: string, target?: Piece): Flow
+  forfeitReactions(p: Piece, side: Side, hosted: Piece[]): Flow
+  successfulTrace(target: Piece, trace: import('./trace.ts').TraceResult): Flow
   observes(event: string, target?: Piece): boolean
 }
 

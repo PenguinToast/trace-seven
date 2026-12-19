@@ -34,9 +34,12 @@ export function cardStrength(g: Match, p: Piece, contribute?: ModifierObserver, 
       if (parts) (revised ??= new Map()).set(held, value)
     }
   }
-  const encounter = g.run?.boosts[p.uid] ?? 0
   const rule = def(p)
   const own = rule.strength?.(g, p) ?? 0
+  // Şifr sets intrinsic ice strength including its own variable value.
+  // Independent static modifiers such as Sandburg still apply.
+  const zero = g.run?.boosts['zero:' + p.uid] ? (p.card.strength ?? 0) + own : 0
+  const encounter = (g.run?.boosts[p.uid] ?? 0) - zero
   if (parts) {
     if (own) parts.push({ source: p, value: own })
     if (encounter) parts.push({ source: 'encounter', value: encounter })

@@ -1,4 +1,4 @@
-import { cards } from '../../../catalog.ts'
+import { cardPool } from '../../cardPool.ts'
 import {
   type CardContext,
   type Definition,
@@ -89,7 +89,7 @@ const maya = ask(
     }
   },
 )
-const types = [...new Set(Object.values(cards).flatMap(t => t.subtypes))]
+const types = (g: Game) => cardPool(g).subtypes
   .filter(k => !['barrier', 'code gate', 'sentry'].includes(k))
   .sort()
 const pancha = ask(
@@ -100,15 +100,16 @@ const pancha = ask(
       cardName(p),
       [
         { value: 'decline', ...labeled(msg('Decline')) },
-        ...types.map(value => ({ value, ...labeled(msg(catalogKey(value))) })),
+        ...types(g).map(value => ({ value, ...labeled(msg(catalogKey(value))) })),
       ],
       p,
     ),
   function* ({ g, p, t }, i) {
     if (i) {
       mark(g, p)
-      g.run!.flags['runType:' + types[i - 1] + ':' + t.uid] = 1
-      g.log(L.source(p, cardName(t), msg(catalogKey(types[i - 1]))))
+      const subtype = types(g)[i - 1]
+      g.run!.flags['runType:' + subtype + ':' + t.uid] = 1
+      g.log(L.source(p, cardName(t), msg(catalogKey(subtype))))
     }
   },
 )
@@ -332,42 +333,58 @@ const noble = cardRule(
   child => child.trash,
 )
 const nobleRun = runOn('the_noble_path')
-const nextSift = function* ({ g, p, cards }: Top): Flow {
+// Older saves let either pile be empty and always accessed in random order.
+// Preserve that choice through the whole sequence, including after a reload.
+type SiftOrder = { ordered?: true }
+const nextSift = function* ({ g, p, cards, ordered }: Top & SiftOrder): Flow {
   const rest = cards.filter(q => g.corp.hand.includes(q))
   if (!rest.length) return
-  const [t] = rest.splice(g.random(rest.length), 1)
-  return yield* sift.resolve({ g, p, cards: rest }, g.access(t))
+  const [t] = rest.splice(!ordered ? g.random(rest.length) : 0, 1)
+  return yield* sift.resolve({ g, p, cards: rest, ...(ordered && { ordered }) }, g.access(t))
 }
 const sift = cardRule('information_sifting', nextSift, { owns: child => child.access })
 const pile = ask(
   { card: 'information_sifting', choose: 'pile' },
-  ({ g, p, cards }: Top) =>
+  ({ g, p, cards, ordered }: Top & SiftOrder) =>
     g.choose(
       R,
       msg('Choose a pile'),
-      [cards.length, g.corp.hand.length - cards.length].map((n, value) => ({
-        value,
-        ...labeled(msg('Pile {0} · {1} cards', value + 1, n)),
-      })),
+      pileOrders(g, cards, ordered).map(({ pile, shuffled, length }) => {
+        const value = shuffled ? 'shuffle:' + pile : pile
+        const title = msg('Pile {0} · {1} cards', pile + 1, length)
+        return { value, ...labeled(shuffled ? joinMessages([title, msg('Shuffle')]) : title) }
+      }),
       p,
     ),
-  function* ({ g, p, cards }, i) {
-    return yield* nextSift({ g, p, cards: i ? g.corp.hand.filter(t => !cards.includes(t)) : cards })
+  function* ({ g, p, cards, ordered }, i) {
+    const { pile, shuffled } = pileOrders(g, cards, ordered)[i]
+    const chosen = pile ? g.corp.hand.filter(t => !cards.includes(t)) : cards.slice()
+    if (shuffled) for (let n = chosen.length - 1; n > 0; n--) {
+      const j = g.random(n + 1)
+      ;[chosen[j], chosen[n]] = [chosen[n], chosen[j]]
+    }
+    return yield* nextSift({ g, p, cards: chosen, ...(ordered && { ordered }) })
   },
 )
+function pileOrders(g: Game, cards: Piece[], ordered?: true) {
+  const sizes = [cards.length, g.corp.hand.length - cards.length]
+  return (!ordered ? [false] : [false, true]).flatMap(shuffled =>
+    sizes.flatMap((length, pile) => shuffled && length < 2 ? [] : [{ pile, shuffled, length }]))
+}
 const divide = selectCards(
   'information_sifting',
-  ({ g, p }: CardContext) => ({
+  ({ g, p, ordered }: CardContext & SiftOrder) => ({
     side: C,
     prompt: msg('Select cards for the first pile'),
     pieces: g.corp.hand,
-    count: g.corp.hand.length,
+    count: g.corp.hand.length - (!ordered ? 0 : 1),
     optional: true,
+    minimum: !ordered ? 0 : 1,
     verb: 'Select',
     focus: p,
   }),
-  function* ({ g, p }, cards) {
-    return yield* pile({ g, p, cards })
+  function* ({ g, p, ordered }, cards) {
+    return yield* pile({ g, p, cards, ...(ordered && { ordered }) })
   },
 )
 const runAshes = runOn('out_of_the_ashes')
@@ -406,7 +423,7 @@ const chelaPayment = ask(
 )
 const liberate = abilityDisplay({ effect: msg('2 agenda points'), cost: msg('Forfeit an agenda') }, 5)
 const identities = (g: Game) =>
-  Object.values(cards).filter(
+  cardPool(g).all.filter(
     c =>
       c.type === 'identity' &&
       c.side === R &&
@@ -536,13 +553,14 @@ export const mumbadRunner: Record<string, Definition> = {
     on: { runEnd: gain(12) },
   },
   jesminder_sareen_girl_behind_the_curtain: {
-    when: { beforeTag: g => duringRun(g) && !g.run!.flags.sareen && !!g.flags.incomingTags },
+    mod: { preventTagCost: g => +(duringRun(g) && !g.run!.flags.sareen) },
+    when: { beforeTag: g => (duringRun(g) || !!g.run?.flags.declaringFailure) && !g.run!.flags.sareen && g.flags.tagsOffered > 0 },
     on: {
       beforeTag: function* (g) {
-        if (g.flags.incomingTags) {
-          g.flags.incomingTags--
-          g.run!.flags.sareen = 1
-        }
+        // Another interrupt can prevent the first tag without making
+        // the second tag effect eligible for this first-time ability.
+        g.run!.flags.sareen = 1
+        if (g.flags.incomingTags) g.flags.incomingTags--
       },
     },
   },
@@ -586,16 +604,14 @@ export const mumbadRunner: Record<string, Definition> = {
     on: { trash: gain(1) },
   },
   netchip: {
+    when: { trash: (g, p, t) => t?.id === p.id && (g.hosted(p)[0]?.card.memory || 0) > copies(g, p) },
+    on: { trash: (g, p) => g.trashMany(g.hosted(p), 'game') },
     freeHostedMemory: true,
     programHost: (g, p, t) => t.card.type === 'program' && !g.hosted(p).length && (t.card.memory || 0) <= copies(g, p),
   },
   corporate_scandal: { mod: { extraBadPub: () => 1 } },
   populist_rally: {
-    playRestriction: g => {
-      if (!g.rig.some(t => g.subtype(t, 'seedy'))) return msg('Requires a seedy card')
-      const next = 3 + g.mod('clicks', g.corp.identity, C) + g.mod('opposingClicks', g.corp.identity, R) + (g.flags.nextClicks || 0)
-      return next > 0 ? undefined : msg('No effect')
-    },
+    playRestriction: g => g.rig.some(t => g.subtype(t, 'seedy')) ? undefined : msg('Requires a seedy card'),
     play: function* (g) {
       g.flags.nextClicks = (g.flags.nextClicks || 0) - 1
     },
@@ -705,8 +721,10 @@ export const mumbadRunner: Record<string, Definition> = {
   },
   bazaar: {
     tracksGripHardware: true,
-    when: { install: (g, _p, t) => !!t?.marks.gripHardware && copiesInGrip(g, t) },
-    on: { install: (g, p, t) => bazaar({ g, p, t: t! }) },
+    when: { install: (_g, _p, t) => !!t?.marks.gripHardware },
+    on: { install: function* (g, p, t) {
+      if (copiesInGrip(g, t!)) return yield* bazaar({ g, p, t: t! })
+    } },
   },
   the_noble_path: {
     play: (g, p) => noble.resolve({ g, p }, g.trashMany(g.runner.hand.slice(), R)),
@@ -721,7 +739,9 @@ export const mumbadRunner: Record<string, Definition> = {
   emptied_mind: turn(function* (g, p) {
     if (empties(g)) g.changeClicks(R, 1, p)
   }),
-  information_sifting: replace('hq', (g, p) => divide({ g, p })),
+  information_sifting: replace('hq', function* (g, p) {
+    if (g.corp.hand.length > 1) return yield* divide({ g, p, ordered: true })
+  }),
   out_of_the_ashes: {
     play: runAshes,
     discardTriggers: ['turnStart'],
@@ -758,8 +778,10 @@ export const mumbadRunner: Record<string, Definition> = {
     ),
   },
   rebirth: {
-    playRestriction: g => (identities(g).length ? undefined : msg('Choose an identity')),
-    play: (g, p) => change({ g, p }),
+    play: function* (g, p) {
+      if (identities(g).length) return yield* change({ g, p })
+      g.removeFromGame(p)
+    },
   },
   guru_davinder: {
     mod: { preventNetDamageCost: () => 1 },

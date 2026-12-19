@@ -1716,5 +1716,7 @@
   {"ids":["settle:keegan_lane"],"source":"destinyCorp.test.ts","expected":{"settled":"RSObzZMXFvwzHxwYK-DZIQ"}},
   {"ids":["settle:biased_reporting"],"source":"redCorp.test.ts","expected":{"settled":"fx2i7ExDtUhdjr4Nd4SPxo"}},
   {"ids":["settle:aimor"],"source":"historicalIce.test.ts","expected":{"settled":"yZcm5B-9KwJ2NaRoRj2vU8"}},
-  {"ids":["settle:mganga"],"source":"historicalIce.test.ts","expected":{"settled":"OLLPpXMkbAPOY-QvNNvcha"}}
+  {"ids":["settle:mganga"],"source":"historicalIce.test.ts","expected":{"settled":"OLLPpXMkbAPOY-QvNNvcha"}},
+  {"ids":["no_one_home/effect","@play","@breach-server","@access-card","@trigger","snare","@tag","@trigger"],"source":"legacyResources.test.ts","expected":{"before":"jnSb8hWXJM7NzqREjl-hi0","covered":["/access-card","@access-card","@breach-server","@play","@tag","@trigger","no_one_home/effect","snare"],"answers":[["qPrWtP0RKBoWaQ3zF5FcqE","GLQoT3DxnrEB9LC7AgIuIT"],["RzEI1ngSnP1P7_f20F4Z03","ty2RDZ20RU49jbBrJCm7WP"]]}},
+  {"ids":["bad_times/memory","@play"],"source":"historicalCorporation.test.ts","expected":{"before":"_M5fU50nq4gFaXcaiWf4ai","answers":{"0":"86aHlGAnnqt2_BImdiPb5v","1":"Pw3SHIibK9DlaIyflLfSuO","2":"Pw3SHIibK9DlaIyflLfSuO"}}}
 ]

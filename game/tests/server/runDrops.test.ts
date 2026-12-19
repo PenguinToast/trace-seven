@@ -5,6 +5,7 @@ import { movePrefix } from '../../protocol.ts'
 import { decks } from '../../catalog.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { localServer, peerSeat, session } from './testServer.ts'
+import { assertFreshOffer } from './savedPosition.ts'
 
 test('a grouped Business As Usual pick resumes as one move and can rewind to a different selection', async t => {
   const { peer, restart } = await localServer(t)
@@ -30,8 +31,10 @@ test('a grouped Business As Usual pick resumes as one move and can rewind to a d
   assert.deepEqual(await counters(), [2, 1])
   await player.send('rewind', { ...game.stamp(await watch()), to: before.step })
   const back = await watch()
-  assert.deepEqual(back.view.actions, before.view.actions)
-  await player.send('move', { ...plan, ...game.stamp(back), pickKeys: [pickKeys[0]] })
+  assertFreshOffer(back.view, before.view)
+  await assert.rejects(player.send('move', { ...plan, ...game.stamp(back) }))
+  const key = back.view.actions.find(a => a.kind === 'select')!.key
+  await player.send('move', { ...game.stamp(back), key: movePrefix.pick + key, pickKeys: [key] })
   assert.deepEqual(await counters(), [2, 0])
 })
 

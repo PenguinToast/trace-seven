@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { cards } from '../catalog.ts'
+import { cardPool } from './cardPool.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Side } from '../types.ts'
 import { sourcePiece, type Game, type Option } from './api.ts'
@@ -13,11 +13,6 @@ export function forgetTurn(key: string) {
   if (key === 'forget-turn/corp') return 'corp'
   if (key === 'forget-turn/runner') return 'runner'
 }
-
-// A facedown agenda has to get the same new offer as a newly affordable
-// asset. Saturate at the highest public root price, never the actual one.
-const rootPrice = Math.max(...Object.values(cards)
-  .filter(c => c.type === 'asset' || c.type === 'upgrade').map(c => c.cost ?? 0))
 
 // A smaller offer is still covered. Fingerprint each opportunity separately
 // so losing a play, target, or source of funds doesn't renew the others.
@@ -84,7 +79,7 @@ function opportunities(g: Game, side: Side, options: Option[], stackChanges: num
       if (g.active === 'corp' && advancement >= g.runner.hand.length) include('grip', p.uid)
     }
     if (slots.length) {
-      for (let price = 1; price <= Math.min(rootPrice, g.corp.credits); price++) include('rez', price)
+      for (let price = 1; price <= Math.min(cardPool(g).rootPrice, g.corp.credits); price++) include('rez', price)
       if (g.corp.hand.length >= 3) include('pay-hq')
       if (g.corp.scored.some(p => !p.marks.noForfeit)) include('forfeit')
       if (g.active === 'corp') {
@@ -159,7 +154,7 @@ function legacyQuote(g: Game, side: Side, options: Option[], stackChanges: numbe
     g.runner.tags, g.runner.core, g.runner.hand.length, !!g.runner.deck.length,
     stackDraw && [stackChanges, g.runner.discard.map(p => p.uid).sort()],
     g.active === 'corp' && [Math.min(2, g.corp.deck.length), newlyFundedDamage(g, -1, true)],
-    blind && [Math.min(rootPrice, g.corp.credits), g.corp.badPub, g.corp.hand.length >= 3,
+    blind && [Math.min(cardPool(g).rootPrice, g.corp.credits), g.corp.badPub, g.corp.hand.length >= 3,
       g.corp.scored.some(p => !p.marks.noForfeit), g.installed('corp').length > 1],
   ])).digest('base64url')
 }
