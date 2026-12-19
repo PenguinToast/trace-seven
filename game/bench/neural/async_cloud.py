@@ -63,9 +63,8 @@ class Job:
 # A dropped channel may leave an in-progress pack. Serialize packers per
 # workspace, and reuse the exact sealed bytes if the acknowledgement was lost.
 # Only this process touches queue_pack.py's scratch snapshot in this workspace.
-_PACK = """
-from pathlib import Path
-import fcntl, hashlib, json, os, shutil, subprocess, sys
+_PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8') + """
+import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest=sys.argv[1:]
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
@@ -107,8 +106,12 @@ with Path('.freeze.lock').open('a') as lock:
             raise ValueError('Incomplete job')
         if shutil.disk_usage('.').free < (5<<30):
             raise OSError('Insufficient staging room')
-        result=json.loads(subprocess.check_output(
-            [sys.executable,'-B','queue_pack.py',idx,final,count]))
+        spec=json.loads(Path('jobs.json').read_bytes())['jobs'][int(idx)]
+        if spec['outputs'] and spec['args'][0].endswith('/native_trial.py'):
+            result=native_snapshot(spec,final=='complete',int(count),runpy.run_path('queue_pack.py'))
+        else:
+            result=json.loads(subprocess.check_output(
+                [sys.executable,'-B','queue_pack.py',idx,final,count]))
         if 'sha256' not in result:
             if final=='complete':raise ValueError('Missing terminal archive')
             print('{}')
@@ -216,11 +219,16 @@ class Dispatcher:
                 status = prior['status']
             elif item.size >= MULTIPART_BYTES:
                 self.note(job, 'multipart upload', item.job, item.step, item.size, time.time())
+                options = {}
+                if item.step > 1:
+                    options.update(previous=job.folder / (item.job + '.tar.gz'),
+                                   copied=lambda ns: self.note(job, 'copied', item.job, item.step,
+                                                               len(ns), 'ranges within R2', time.time()))
                 worker_parts.transfer(
                     ssh, self.budget, self.guard, archive, key, job.directory + '/' + item.name,
                     job.folder / (item.name + '.multipart'), item.size, item.digest,
                     lambda parts: self.note(job, 'ranges', item.job, item.step, *parts, time.time()),
-                    parallel=self.parallel)
+                    parallel=self.parallel, **options)
                 return
             else:
                 self.guard()

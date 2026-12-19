@@ -30,14 +30,15 @@ with p.open('rb') as f:
     except BlockingIOError:
         print('busy')
         sys.exit(0)
-    parts=[]
+    parts,through=[],[]
     h=hashlib.sha256()
     if p.stat().st_size!=int(sys.argv[2]):
         raise ValueError('Unexpected size')
     while b:=f.read(int(sys.argv[3])):
         parts.append(hashlib.md5(b).hexdigest())
         h.update(b)
-    print(json.dumps([h.hexdigest(),parts]))
+        through.append(h.hexdigest())
+    print(json.dumps([h.hexdigest(),parts,through]))
 """
 
 _SEND_PARTS = """
@@ -97,11 +98,13 @@ def manifest(ssh, path, size, digest):
     raw = execute(ssh, shlex.join(['python', '-IBc', _MANIFEST, path, str(size), str(part)]))
     if raw == 'busy':
         raise BlockingIOError('Prior range upload is still active')
-    actual, hashes = json.loads(raw)
+    actual, hashes, through = json.loads(raw)
     if (digest != actual or not isinstance(hashes, list) or len(hashes) != (size+part-1)//part
+            or not isinstance(through, list) or len(through) != len(hashes) or through[-1] != digest
+            or not all(isinstance(h, str) and re.fullmatch('[0-9a-f]{64}', h) for h in through)
             or not all(isinstance(m, str) and re.fullmatch('[0-9a-f]{32}', m) for m in hashes)):
         raise ValueError('Changed frozen snapshot or part manifest')
-    return hashes
+    return hashes, through
 
 
 def _require_authority(check, *args):
@@ -148,9 +151,12 @@ def _batch(ssh, path, size, hashes, budget, guard, batch):
             return
 
 
-def transfer(ssh, budget, guard, archive, key, path, state, size, digest, progress, *, parallel=4):
+def transfer(ssh, budget, guard, archive, key, path, state, size, digest, progress, *,
+             parallel=4, previous=None, copied=None):
     _require_authority(guard)
-    hashes = manifest(ssh, path, size, digest)
+    hashes, through = manifest(ssh, path, size, digest)
+    prefix = (multipart_r2.Prefix(previous, through, lambda: _require_authority(guard), copied)
+              if previous is not None else None)
     pending = None
 
     def confirmed():
@@ -167,7 +173,7 @@ def transfer(ssh, budget, guard, archive, key, path, state, size, digest, progre
             _batch(ssh, path, size, hashes, budget, guard, batch)
         except OSError:
             _require_authority(guard)
-            if manifest(ssh, path, size, digest) != hashes:
+            if manifest(ssh, path, size, digest) != (hashes, through):
                 raise ValueError('Changed range manifest on reconciliation')
             # No further grants or completion until resume() has re-listed
             # this upload and verified every expected number, size and ETag.
@@ -177,5 +183,5 @@ def transfer(ssh, budget, guard, archive, key, path, state, size, digest, progre
             progress(numbers)
         _require_authority(guard)
 
-    multipart_r2.resume(archive, key, size, digest, hashes, state, upload, parallel=parallel)
+    multipart_r2.resume(archive, key, size, digest, hashes, state, upload, parallel=parallel, prefix=prefix)
     confirmed()

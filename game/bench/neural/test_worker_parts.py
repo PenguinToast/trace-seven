@@ -57,7 +57,7 @@ class WorkerParts(unittest.TestCase):
         def request(digest=sha256(self.data).hexdigest()):
             return parts.manifest(self.ssh, self.target, len(self.data), digest)
         with patch.object(parts, 'execute', self.execute):
-            self.assertEqual(request(), self.hashes)
+            self.assertEqual(request(), (self.hashes, [sha256(self.data[:8]).hexdigest(), sha256(self.data).hexdigest()]))
             with self.assertRaises(ValueError):
                 request('a'*64)
             self.lock.flock.side_effect = BlockingIOError()
@@ -173,6 +173,93 @@ class WorkerParts(unittest.TestCase):
         parts.transfer(self.ssh, self.budget, self.guard, self.archive, self.key, self.target,
                        self.source.with_suffix('.journal'), len(self.data), self.digest,
                        lambda ns: self.events.append(('progress', ns)), parallel=parallel)
+
+    def prefix(self, before=b'abcdefghxx'):
+        self.store()
+        self.key = self.key.replace('000000000001', '000000000002')
+        self.upload['Key'] = self.key
+        previous = self.source.with_name('prior.tar.gz')
+        previous.write_bytes(before)
+        record = dict(step=1, sha256=sha256(before).hexdigest(), size=len(before), etag='"old"', complete=False)
+        self.archive._marker.return_value = record
+        self.archive._payload.return_value = self.archive.root + 'data/000000000001/' + record['sha256'] + '.tar.gz'
+        self.client.head_object.return_value = dict(ETag=record['etag'], ContentLength=len(before))
+        self.copied = Mock()
+
+        def copy(**args):
+            self.assertEqual(args, dict(self.upload, PartNumber=1, CopySourceRange='bytes=0-7',
+                                        CopySource=dict(Bucket=self.archive.bucket, Key=self.archive._payload(record))))
+            tag = self.hashes[0]
+            self.rows.append(dict(PartNumber=1, ETag=tag, Size=self.width))
+            return dict(CopyPartResult=dict(ETag='"' + tag + '"'))
+
+        self.client.upload_part_copy.side_effect = copy
+        self.channel.makefile.side_effect = lambda mode: BytesIO(b'locked\naccepted\n')
+        return previous
+
+    def prefixed_transfer(self, previous):
+        parts.transfer(self.ssh, self.budget, self.guard, self.archive, self.key, self.target,
+                       self.source.with_suffix('.journal'), len(self.data), self.digest,
+                       lambda ns: self.events.append(('progress', ns)), previous=previous, copied=self.copied)
+
+    def test_only_unmatched_tail_uses_worker_and_ledger(self):
+        previous = self.prefix()
+        self.prefixed_transfer(previous)
+        self.archive._marker.assert_called_once_with(1)
+        self.copied.assert_called_once_with([1])
+        self.assertEqual([e for e in self.events if type(e) is tuple], [('grant', 2), ('progress', [2])])
+        self.budget.reserve.assert_called_once_with(2)
+        self.client.complete_multipart_upload.assert_called_once()
+
+    def test_copy_timeout_must_resume_by_listing_before_any_worker_grant(self):
+        previous = self.prefix()
+        ack = self.client.upload_part_copy.side_effect
+        def interrupted(**args):
+            ack(**args)
+            raise TimeoutError('lost copy acknowledgement')
+        self.client.upload_part_copy.side_effect = interrupted
+        with self.assertRaisesRegex(OSError, 'Incomplete R2 copy'):
+            self.prefixed_transfer(previous)
+        self.budget.reserve.assert_not_called()
+        self.client.complete_multipart_upload.assert_not_called()
+        self.prefixed_transfer(previous)
+        self.client.upload_part_copy.assert_called_once()
+        self.budget.reserve.assert_called_once_with(2)
+        self.client.complete_multipart_upload.assert_called_once()
+
+    def test_local_data_must_match_whole_verified_previous_archive(self):
+        previous = self.prefix()
+        previous.write_bytes(b'abcdefghzz')  # identical prefix, different tail
+        self.prefixed_transfer(previous)
+        self.client.upload_part_copy.assert_not_called()
+        self.budget.reserve.assert_called_once_with(10)
+
+    def test_changed_r2_source_or_wrong_copy_and_missing_range_refuse_publication(self):
+        previous = self.prefix()
+        self.client.head_object.return_value['ETag'] = 'changed'
+        with self.assertRaisesRegex(ValueError, 'Prior R2 payload changed'):
+            self.prefixed_transfer(previous)
+        self.client.upload_part_copy.assert_not_called()
+        self.client.head_object.return_value['ETag'] = '"old"'
+        self.client.upload_part_copy.side_effect = None
+        self.client.upload_part_copy.return_value = dict(CopyPartResult=dict(ETag='corrupt'))
+        with self.assertRaisesRegex(ValueError, 'copy checksum'):
+            self.prefixed_transfer(previous)
+        self.client.upload_part_copy.return_value = dict(CopyPartResult=dict(ETag=self.hashes[0]))
+        with self.assertRaisesRegex(OSError, 'copy is missing'):
+            self.prefixed_transfer(previous)
+        self.copied.assert_not_called()
+        self.budget.reserve.assert_not_called()
+        self.client.complete_multipart_upload.assert_not_called()
+
+    def test_copy_guard_loss_does_not_grant_a_worker_request(self):
+        previous = self.prefix()
+        self.guard.side_effect = [None, None, OSError('lease unavailable')]
+        with self.assertRaisesRegex(RuntimeError, 'authority'):
+            self.prefixed_transfer(previous)
+        self.client.upload_part_copy.assert_not_called()
+        self.budget.reserve.assert_not_called()
+        self.client.complete_multipart_upload.assert_not_called()
 
     def test_lost_ack_requires_relock_and_verified_listing_before_next_grant_and_commit(self):
         self.store()

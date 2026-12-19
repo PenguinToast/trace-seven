@@ -1000,6 +1000,23 @@ records = schedule.run()  # checks every terminal receipt and local archive
   and Content-MD5. The final part can be shorter. The recovery helper can
   explicitly vary concurrency from one to twelve on an impaired route. Never send bucket
   credentials or allow the worker to publish recovery records.
+- For native trials the asynchronous freeze command runs the pinned
+  packer's member selection and writes weights first, ordered by
+  modification time and path, then logs and other evidence. Fix the gzip
+  header timestamp. This makes new checkpoints tend to append to the
+  compressed prefix. File timestamps never establish data identity.
+- Before issuing worker grants for a subsequent generation, the operator
+  compares cumulative SHA-256 hashes at complete 8 MiB boundaries. It
+  verifies the whole local predecessor against its same-job receipt and
+  checks its R2 size and ETag. Only the contiguous matching prefix can
+  use [R2 UploadPartCopy](https://developers.cloudflare.com/r2/api/s3/api/).
+  The operator requests the exact same offsets, confirms each part
+  checksum and reconciles the listing. It sends no source credentials
+  to the worker. A missing local predecessor or nonmatching prefix
+  uses ordinary uploads. A changed remote object or bad part stops
+  publication. Every completed object is a standalone gzip archive.
+  Count `copied` separately from worker `ranges`. Only bytes crossing
+  the worker connection need a worker traffic reservation.
 - The multipart journal binds one upload ID to the target and ordered
   range checksums. On retry list the parts and skip only exact matches.
   A worker locks the source file before receiving any range grants.

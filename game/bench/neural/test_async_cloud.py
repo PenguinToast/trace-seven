@@ -74,7 +74,8 @@ class CloudTests(unittest.TestCase):
             fields = shlex.split(command)
             self.assertEqual(fields[:6], ['cd', self.job.directory, '&&', 'python', '-IBc', cloud._PACK])
             output = StringIO()
-            modules = dict(fcntl=Mock(), os=Mock(replace=rename),
+            modules = dict(fcntl=Mock(), os=SimpleNamespace(**{
+                               **vars(os), 'open': Mock(), 'fsync': Mock(), 'close': Mock(), 'replace': rename}),
                            shutil=Mock(disk_usage=lambda _: SimpleNamespace(free=32 << 30)),
                            subprocess=Mock(check_output=pack))
             with chdir(self.worker), patch.dict(sys.modules, modules), redirect_stdout(output), \
@@ -86,6 +87,30 @@ class CloudTests(unittest.TestCase):
             return output.getvalue()
         with patch.object(cloud, 'execute', execute):
             return cloud.freeze(self.ssh, self.job, step, count, terminal)
+
+    def test_new_arm_and_panel_do_not_shift_older_checkpoints_or_include_unready_weights(self):
+        import tarfile
+        import random
+        # Make the second arm sort before the first. It is created later.
+        old = self.arm / '0000.pt'
+        old.write_bytes(random.Random(43).randbytes(262144))
+        os.utime(old, (1600000000, 1600000000))
+        first = self.worker / self.freeze().name
+        with tarfile.open(first) as tar:
+            self.assertEqual(tar.getnames()[0], '.neural/run/scratch/0000.pt')
+            self.assertNotIn('.neural/run/scratch/0001.pt', tar.getnames())
+        other = self.arm.parent / 'boost'
+        other.mkdir()
+        (other / '0000.ready.json').write_text('{}')
+        (other / '0000.pt').write_bytes(b'second')
+        (self.worker / 'reports/rate-b.log').write_text('finished')
+        (self.arm / '0001.ready.json').write_text('{}')
+        final = self.worker / self.freeze(2, 1, True).name
+        self.assertEqual(first.read_bytes()[:131072], final.read_bytes()[:131072])
+        self.assertEqual(cloud.cloud_queue.contents(final, self.job.spec), 3)
+        with tarfile.open(final) as tar:
+            self.assertEqual(tar.extractfile('reports/rate-b.log').read(), b'finished')
+            self.assertEqual(tar.extractfile('.neural/run/boost/0000.pt').read(), b'second')
 
     def test_freeze_recovers_between_renames_without_repacking_newer_round(self):
         def interrupt(src, dest):

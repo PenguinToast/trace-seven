@@ -5,6 +5,8 @@ Returning means a payload exists, never that it may be published: the operator
 still verifies every byte and the archive through QueueArchive.accept_external.
 """
 import base64
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import md5, sha256
 import json
@@ -12,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
 from checkpoint_archive import MAX_BYTES, _code
@@ -19,6 +22,75 @@ from checkpoint_archive import MAX_BYTES, _code
 
 PART_SIZE = 8 * 1024**2
 TTL = 600
+
+
+@dataclass(frozen=True)
+class Prefix:
+    previous: Path           # operator's last successfully published archive
+    through: list[str]       # SHA-256 through each part of the frozen upload
+    guard: Callable
+    progress: Callable
+
+
+def _matching_prefix(archive, key, size, prefix):
+    """Use only complete, byte-identical ranges from this job's preceding step."""
+    if prefix is None:
+        return None, 0
+    through = prefix.through
+    if (len(through) != (size + PART_SIZE - 1) // PART_SIZE
+            or not all(isinstance(s, str) and re.fullmatch('[0-9a-f]{64}', s) for s in through)
+            or not key.endswith('/' + through[-1] + '.tar.gz')):
+        raise ValueError('Invalid frozen prefix hashes')
+    step = key.split('/')[-2]
+    path = prefix.previous
+    if not step.isdecimal() or int(step) <= 1 or not path.exists():
+        return None, 0
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('Invalid prior archive path')
+    prefix.guard()
+    record = archive._marker(int(step) - 1)
+    if record['complete'] or record['step'] != int(step) - 1:
+        raise ValueError('Unexpected previous backup')
+    if not record['etag'] or path.stat().st_size != record['size']:
+        return None, 0
+    count, h = 0, sha256()
+    with path.open('rb') as source:
+        for index, data in enumerate(iter(lambda: source.read(PART_SIZE), b'')):
+            h.update(data)
+            if index == count and count < size // PART_SIZE and len(data) == PART_SIZE:
+                if h.hexdigest() == through[index]:
+                    count += 1
+                elif not count:
+                    return None, 0
+    if not count or h.hexdigest() != record['sha256']:
+        return None, 0
+    source = dict(Bucket=archive.bucket, Key=archive._payload(record))
+    head = archive.client.head_object(**source)
+    if head.get('ETag') != record['etag'] or head.get('ContentLength') != record['size']:
+        raise ValueError('Prior R2 payload changed')
+    return source, count
+
+
+def _copy_parts(client, upload, source, numbers, md5s, parallel, prefix):
+    """Keep copy authorization on the operator. Never grant access to an older object."""
+    def copy(n):
+        offset = (n - 1) * PART_SIZE
+        try:
+            result = client.upload_part_copy(**upload, PartNumber=n, CopySource=source,
+                                             CopySourceRange=f'bytes={offset}-{offset+PART_SIZE-1}')
+        except Exception as exc:
+            # A timeout may have committed this part. Resume always lists
+            # and validates the entire remote upload before another write.
+            raise OSError('Incomplete R2 copy, reconcile before retry') from exc
+        tag = md5s[n-1]
+        if result.get('CopyPartResult', {}).get('ETag') not in (tag, f'"{tag}"'):
+            raise ValueError('R2 copy checksum mismatch')
+
+    with ThreadPoolExecutor(parallel) as pool:
+        for i in range(0, len(numbers), parallel):
+            prefix.guard()
+            list(pool.map(copy, numbers[i:i+parallel]))
+    prefix.guard()
 
 
 def _identity(response, expected):
@@ -130,7 +202,7 @@ def _grant(client, upload, size, number, checksum):
     return dict(number=number, offset=offset, size=length, md5=md5_b64, url=url)
 
 
-def resume(archive, key, size, digest, md5s, state_path, send_batch, *, parallel=4):
+def resume(archive, key, size, digest, md5s, state_path, send_batch, *, parallel=4, prefix=None):
     """Grant only the next batch of missing parts. The callback waits for all."""
     if type(parallel) is not int or not 1 <= parallel <= 12:
         raise ValueError('Invalid concurrent part count')
@@ -168,17 +240,30 @@ def resume(archive, key, size, digest, md5s, state_path, send_batch, *, parallel
         _remember(path, _state(scope, upload_id))
 
     upload = dict(target, UploadId=upload_id)
+    source, reusable = _matching_prefix(archive, key, size, prefix)
     expected = set()
     while True:
         parts = _parts(client, upload, size, md5s)
         if not expected.issubset(parts):
             raise OSError('Acknowledged multipart data is missing')
+        if reusable:
+            copies = [n for n in range(1, reusable+1) if n not in parts]
+            if copies:
+                _copy_parts(client, upload, source, copies, md5s, parallel, prefix)
+                expected = set(parts).union(copies)
+                parts = _parts(client, upload, size, md5s)
+                if not expected.issubset(parts):
+                    raise OSError('Acknowledged R2 copy is missing')
+                prefix.progress(copies)
+            reusable = 0
         missing = [n for n in range(1, len(md5s)+1) if n not in parts][:parallel]
         if not missing:
             break
         send_batch([_grant(client, upload, size, n, md5s[n-1]) for n in missing])
         expected = set(parts).union(missing)
 
+    if prefix is not None:
+        prefix.guard()
     try:
         client.complete_multipart_upload(**upload, MultipartUpload=dict(Parts=list(parts.values())),
                                          IfNoneMatch='*')

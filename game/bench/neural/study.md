@@ -12567,3 +12567,33 @@ ordinary tests and 1,111 with listener auditing. The five existing
 probe suites matched all 57 cases and 3,256 steps. Twelve focused
 replays completed over 10,398 steps and five intentional prefixes
 matched all 276 steps. Do not change the queued simulator binaries.
+
+### E361 · Reuse verified checkpoint ranges inside R2
+
+Keep complete, independently restorable objects. Order the native
+weights before changing evidence, stabilize the gzip header and use
+the operator's verified prior object for matching 8 MiB ranges. See
+[CLOUD.md](CLOUD.md) for the receipt, digest and transfer checks.
+Worker grants are still limited to missing parts. Keep the same full
+operator readback, marker checks and three-generation retention.
+
+Test the final two snapshots using the E322 boost-a terminal tree,
+including 65 weight files. Construct the periodic snapshot with all
+64 ready markers and the complete one with all controls. Both use
+terminal logs, so this is a reconstruction. The compressed archives
+were 1,858,553,365 and 1,859,499,096 bytes. Packing took 55.39 and
+55.81 seconds locally. All 404 terminal members matched the accepted
+archive by path and SHA-256. The first 220 of 222 ranges matched.
+This leaves 14,005,336 worker bytes, a projected 99.25% reduction
+for this final upload with unchanged weights. Earlier generations
+adding new models will save less. This does not measure GPU speed,
+remote packing time or final readback time.
+
+In an isolated R2 check, copy three 8 MiB ranges and upload a new
+9,360-byte tail through the same presigned path from the operator.
+Multipart assembly took 2.94 seconds. After removing the source,
+the replacement passed a full digest and weight comparison. Verify
+the test namespace is empty after cleanup. Exercise missing, damaged,
+interrupted and unacknowledged parts with the worker and async tests.
+E344 is the first live deployment. Older frozen packages and
+in-flight archives keep their original restore path.
