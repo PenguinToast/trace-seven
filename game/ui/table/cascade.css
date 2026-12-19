@@ -162,8 +162,7 @@
 }
 .cascade .cascadePrevention img { object-position: center 20%; }
 .cascadePrevention b { display: block; color: #e2fffa; font: .9em cond; }
-.cascade[data-folded] [data-status] { grid-template-columns: minmax(0, 1fr); }
+.cascade[data-folded] [data-status] { grid-template-columns: 1.3em minmax(0, 1fr); }
 .cascade[data-folded] [data-status][hidden] { display: none; }
-.cascade[data-folded] [data-status]:has(.subNumber) { grid-template-columns: 1.3em minmax(0, 1fr); }
 .cascade[data-folded] [data-status] > strong { text-align: left; }
 .table .task .cascade[data-folded] .subNumber ~ .cascadePrevention.bare { grid-column: 2; }

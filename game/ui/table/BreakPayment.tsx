@@ -10,8 +10,8 @@ export function Amount({ value }: { value: BreakAmount }) {
   if (typeof value === 'number') return <span className="breakAmount">{value}₡</span>
   if (value.type === 'grip') {
     const name = translate(trashGrip(value.count))
-    return <span className="breakAmount" role="img" aria-label={name} title={name}>
-      {inline('Trash {0}', { 0: <Fragment key="hand">{value.count}<Glyph name="hand" /></Fragment> })}
+    return <span className="breakAmount gripAmount" role="img" aria-label={name} title={name}>
+      {inline('Trash {0}', { 0: <span key="hand">{value.count}<Glyph name="hand" /></span> })}
     </span>
   }
   const name = translate(counter(value.count, value.type))

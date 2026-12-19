@@ -20,8 +20,9 @@ export function CopyBadge({ copy }: { copy?: number }) {
   return copy ? <span className="abilityCopy" aria-hidden="true">#{copy}</span> : null
 }
 
-export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, terms, blocked, className = '', ...button }:
-  ComponentProps<'button'> & {
+export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, terms, blocked, className, ...button }:
+  Omit<ComponentProps<'button'>, 'className' | 'style'> & {
+    className?: 'breakConfirm' | 'runAbility' | 'resolveTrigger'
     controls: BoardControls; face: Face; name?: string; price?: ReactNode; detail?: ReactNode
     blocked?: UnavailableAction; copy?: number; shared?: boolean
   } & ({ terms: ActionTerms; verb?: ReactNode } | { terms?: ActionTerms; verb: ReactNode })) {
@@ -47,7 +48,7 @@ export function AbilityButton({ controls, face, copy, shared, name, verb, price,
   </>
   return <div className="abilityOffer" data-shared={shared || undefined}>
     {blocked ? <UnavailableButton action={blocked} source={source} className="abilityUse">{() => body}</UnavailableButton>
-      : <button {...button} className={'abilityUse ' + className} data-preview={art}
+      : <button {...button} className={className ? 'abilityUse ' + className : 'abilityUse'} data-preview={art}
         data-action-note={button['aria-description']} {...controls.preview.link(undefined, face.uid)}>{body}</button>}
     {!shared && <button className="abilityInspect bare" aria-label={t('Inspect') + ' ' + source}
       data-preview={art} aria-haspopup="dialog" {...controls.preview.link(undefined, face.uid)}

@@ -97,8 +97,11 @@ export function prepareResponse(g: Match, d: Decision, side: Side, generation: n
     const unsafe = side === 'runner' && window === 'encounter-ice' && game.run?.subs.some(s => !s.broken && !s.fired)
     if (!unsafe) add('pass', { kind: 'continue', ...labeled(msg(leave ? 'Leave unrezzed' : 'Pass priority')) })
     for (const o of options) {
-      if (o.kind !== 'ability' && o.kind !== 'rez' || o.breakQuote || o.secondary) continue
-      add(pricedChoice(decision, o), o)
+      if (o.kind !== 'ability' && o.kind !== 'rez' || o.secondary) continue
+      // A single instruction has no target choice. As before, allow the
+      // printed activation (e.g. boost once), never a prepared break plan.
+      if (o.breakQuote && game.run?.subs.length !== 1) continue
+      add(pricedChoice(decision, o), o.breakQuote ? { ...o, breakQuote: undefined } : o)
     }
   }
   add('ask', { kind: 'ask', ...labeled(msg('Ask me')) })

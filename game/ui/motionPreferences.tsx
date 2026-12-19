@@ -10,7 +10,7 @@ function watchSystemMotion(update: () => void) {
 }
 
 function usePreferences() {
-  const systemReduced = useSyncExternalStore(watchSystemMotion, () => systemMotion().matches)
+  const systemReduced = useSyncExternalStore(watchSystemMotion, () => systemMotion().matches, () => true)
   const [reduced, setReduced] = useStored<boolean | null>('reduced', null)
   const [ambient, setAmbient] = useStored('animatedArt', true)
   const reduce = reduced ?? systemReduced

@@ -135,9 +135,9 @@
 .table .desk .task .commands > :is(.abilityOffer, [data-ability-tip]):has(.abilityUse[data-skip]),
 .table .desk .task .commands > button[data-completion] { grid-column: 1 / -1; }
 /* Give written costs a line of their own when they would squeeze the
-   effect. Live breaker quotes keep their fixed tracks and price reserve. */
+   effect. Numeric breaker quotes keep their fixed tracks and price reserve. */
 @container (min-width: 211px) {
-  .table .desk .task .abilityOffer .abilityUse:has(> .abilityPrice > strong:not(.boostFirst)) {
+  .table .desk .task .abilityOffer .abilityUse:has(> .abilityPrice > strong:not(.boostFirst), .gripAmount) {
     display: flex; flex-wrap: wrap; justify-content: flex-start;
     > .abilityLabel { flex: 1 0 66%; min-width: 0; }
     > .abilityPrice { min-width: 0; text-align: left; }

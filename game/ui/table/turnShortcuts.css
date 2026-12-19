@@ -12,7 +12,7 @@
 }
 .planningHeader strong { display: block; color: var(--mint); }
 .planningHeader button { flex: none; margin-left: auto; padding: 5px; min-height: 34px; }
-.planNext svg, .planningHeader > svg, .keptPasses > svg { width: 14px; flex: none; color: var(--mint); }
+.panelCommand[data-shortcut-command] > svg, .planningHeader > svg, .keptPasses > svg { width: 14px; flex: none; color: var(--mint); }
 .table .playerTools .keptPasses {
   flex: 1 0 100%;
   justify-content: center;

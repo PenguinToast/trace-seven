@@ -4,7 +4,7 @@ import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
 import { capitalize } from './presentation.ts'
-import { Readout } from './Readout.tsx'
+import { PanelCommand } from './PanelCommand.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import './turnShortcuts.css'
@@ -16,20 +16,20 @@ export function useTurnShortcut(board: BoardControls, keyboard: TableShortcuts, 
   const { chosen, disabled, v, actions, planning, togglePlan, pressed } = board
   if (!enabled || chosen || planning) return null
   if (togglePlan) return (
-    <Readout className="planNext" label={t('Plan next action')} aria-haspopup={false} preferAbove
+    <PanelCommand shortcut="plan" label={t('Plan next action')} aria-haspopup={false} preferAbove
       {...keyboard.button('prepare')} disabled={disabled} open={togglePlan}
       help="Choose a click action privately and pass priority. If your opponent passes too, you take that action. If they act, you choose again.">
       <Glyph name="lock" /> {t('Plan next action')}
-    </Readout>
+    </PanelCommand>
   )
   const pass = actions.find(a => a.kind === 'continue' && a.keepTurnPass)
   if (!pass || v.window !== 'start-window') return null
   return (
-    <Readout className="keepTurnPass" label={t('Keep my pass')} aria-haspopup={false} preferAbove
+    <PanelCommand shortcut="keep" label={t('Keep my pass')} aria-haspopup={false} preferAbove
       {...keyboard.button('approachPass')} disabled={disabled} open={() => pressed(pass.key, false, { keepTurnPass: true })}
       help={<>{t('Pass now and at future {0} turn starts while the opportunity stays the same. Cancel at the table anytime.', { 0: t(capitalize(v.active)) })}</>}>
       {t('Keep my pass')}
-    </Readout>
+    </PanelCommand>
   )
 }
 

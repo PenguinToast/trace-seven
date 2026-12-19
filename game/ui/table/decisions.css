@@ -137,12 +137,12 @@
 }
 /* A command keeps its alignment in a tooltip wrapper or alongside a
    shortcut. Only structured rows (cards, payments, etc.) lay out columns. */
-.commands button, .task .leaveDamage {
+.commands button, .task .panelCommand {
   min-height: 40px;
   justify-content: center;
   text-align: center;
 }
-.commands > button, .commands .actionWithTip > button, .task .leaveDamage { text-wrap: balance; }
+.commands > button, .commands .actionWithTip > button, .task .panelCommand { text-wrap: balance; }
 .table .commands > [data-kind=rez]:nth-of-type(odd):has(+ .passOnApproach),
 .table .commands .passOnApproach {
   grid-column: 1 / -1;

@@ -47,7 +47,7 @@ function CascadeRows({ cascade: c, named: showName, runContinues, id, read, fold
       return <div key={i} data-status={status} data-prevented={prevented?.length || undefined}
         hidden={folded && !results && !prevented?.length}>
         <i aria-hidden="true" />
-        {(!folded || c.rows.length > 1) && <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />}
+        <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />
         {!folded && <span className="subText">
           {showName && <b data-preview={art(card.art)}>{card.title} · </b>}
           {displayKeywords(instruction, undefined, language, label, false, stop ? glossaryEntry('End the run') : undefined)}

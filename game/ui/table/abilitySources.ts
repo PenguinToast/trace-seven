@@ -44,8 +44,11 @@ export function panelAbilitySources(v: View, actions: Action[]) {
   for (const a of actions) {
     if (a.accessSource && a.mode !== 'skip-faceup') {
       sources.set(a, { uid: a.accessUid ?? '', id: a.accessSource })
-    } else if ((printedAbility(a) || a.trigger) && a.id) {
-      sources.set(a, { uid: a.card ?? '', id: a.id })
+    } else if (printedAbility(a) || a.trigger) {
+      // An agenda expended from HQ carries only its copy handle. Resolve
+      // it from this seat's visible hand, never the other player's cards.
+      const id = a.id ?? v[v.side].hand.find(f => f.uid === a.card)?.id
+      if (id) sources.set(a, { uid: a.card ?? '', id })
     } else if (a.kind === 'choice' && !a.trigger && !a.access && !a.cardPick && a.subIndex == null &&
       a.mode !== 'done' && !a.defaultDecline && a.mode !== 'skip-faceup') {
       answers.push(a)
