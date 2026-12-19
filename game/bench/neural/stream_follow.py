@@ -253,7 +253,7 @@ def acquire(folder, receipt, key, instance, tools, *, after=None, then=()):
     return vast, stores, data, token
 
 
-def run(folder, receipt, key, instance, tools, *, after=None, then=()):
+def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False):
     order = sequence(folder, key, after, then)
     vast, stores, original, token = acquire(folder, receipt, key, instance, tools, after=after, then=then)
     lease, host = original['lease'], original['host']
@@ -273,7 +273,11 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=()):
             check(ssh.get_transport().get_remote_server_key().fingerprint == host, 'Host identity changed')
             yield ssh
 
-    budget = d.TransferBudget(receipt)
+    if quoted:
+        from rated_traffic import QuotedBudget
+        budget = QuotedBudget(receipt, vast, lease, guard)
+    else:
+        budget = d.TransferBudget(receipt)
     plans = [jobs_for(p.parent, k, p, stores[k]) for p, k, _ in order]
     prior = {k: previous for _, k, previous in order}
     with session() as ssh:
@@ -383,6 +387,8 @@ if __name__ == '__main__':
     parser.add_argument('--after', type=Path, help='Consume the handoff from this attempt (campaign head for --then)')
     parser.add_argument('--then', nargs=2, action='append', default=[], metavar=('ATTEMPT', 'SHA'),
                         help='Run another independent dual plan after both prior lanes freeze, sharing the outbox')
+    parser.add_argument('--quoted-bandwidth', action='store_true',
+                        help='Use verified per-contract rates for new reservations under the same dollar cap')
     parser.add_argument('--run', action='store_true', help='Wait for a clean handoff and run. Default validates only.')
     args = parser.parse_args()
     target = args.folder.resolve()
@@ -401,4 +407,5 @@ if __name__ == '__main__':
             for attempt, _, _ in order:
                 attempt.mkdir(exist_ok=True)
                 locks.enter_context(_claim(attempt))
-            run(target, path, args.plan, args.instance, args.ssm_tools, after=after, then=then)
+            run(target, path, args.plan, args.instance, args.ssm_tools, after=after, then=then,
+                quoted=args.quoted_bandwidth)

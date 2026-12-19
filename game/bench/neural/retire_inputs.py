@@ -153,7 +153,10 @@ def idle(roots):
         check(not any(p.startswith('active') for p in os.listdir(fd)), 'Active worker')
 
 def main(encoded):
-    launch, lanes, files, archive, seed, commit = json.loads(zlib.decompress(base64.b64decode(encoded)))
+    launch, lanes, files, archive, seed, commit, *strict = json.loads(zlib.decompress(base64.b64decode(encoded)))
+    if strict:
+        check(len(strict) == 1 and archive is None and seed is False
+              and set(strict[0]) == set(files) == {'0', '1'}, 'Invalid protected checkpoint scope')
     with ExitStack() as stack:
         roots = {}
         for slot in (['0','1','inputs'] if seed else ['0','1']):
@@ -179,6 +182,16 @@ def main(encoded):
 
         pending, slots = [], {}
         for slot, root in roots.items():
+            if strict:
+                # Sparse terminal archives have commitments instead of some
+                # original weights. Bind every receipt and survivor to the
+                # preview and recheck them just like the terminal markers.
+                protected = strict[0][slot]
+                check(protected and not protected.keys() & files[slot].keys(), 'Overlapping checkpoint scope')
+                for path, sha in sorted(protected.items()):
+                    info = verify(root, path, sha)
+                    check(info is not None, 'Missing protected evidence at ' + path)
+                    markers.append((slot, path, info))
             if archive is None:
                 check(not seed and slot in ('0', '1'), 'Unexpected training workspace')
                 items = files[slot]
@@ -188,6 +201,7 @@ def main(encoded):
             n = size = 0
             for path, sha in sorted(items.items()):
                 info = verify(root, path, sha)
+                check(not strict or info is not None, 'Missing committed checkpoint at ' + path)
                 if info is not None:
                     pending.append((slot, path, info))
                     n += 1

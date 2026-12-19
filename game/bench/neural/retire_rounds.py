@@ -1,8 +1,10 @@
-"""Retire redundant numbered worker checkpoints of a drained dual study.
+"""Retire disposable numbered worker checkpoints of a drained dual study.
 
 Caller authenticates the SSH connection, checks the original devices and
 excludes reattachment. Both R2 and the local terminal archive must survive.
 Keep the worker endpoints, midpoints, optimizer receipts, logs and inputs.
+E449/E455 sparse archives omit superseded weights. Retiring these originals
+is irreversible. Require every original on the worker, even on a new preview.
 """
 import json
 from pathlib import Path
@@ -18,7 +20,8 @@ import retire_inputs
 
 def _copies(files, hashes, spec, job):
     root = job['outputs'][0]
-    require(root == '.neural/'+job['name'] and re.fullmatch(r'\.neural/[a-z][a-z0-9-]+', root)
+    require('--window-curve' not in job['args']
+            and root == '.neural/'+job['name'] and re.fullmatch(r'\.neural/[a-z][a-z0-9-]+', root)
             and job['args'][1] == root and job['args'][0].endswith('/native_trial.py'),
             'Expected a dedicated native job')
     keep = {spec.rounds // 2, spec.rounds}
@@ -42,8 +45,10 @@ def _curve(job):
     return any(k in job['args'] for k in ('--curve-rounds', '--ordered-curve'))
 
 
-def _verified(archive, path, expected):
-    latest = archive._records()[-1]
+def _verified(archive, path, expected, *, window_item=None):
+    records = archive._records()
+    require(records, 'Missing terminal R2 receipt')
+    latest = records[-1]
     require(path.resolve(strict=True) == path.absolute() and path.is_file()
             and latest['complete'] and latest['sha256'] == expected and latest['size'] == path.stat().st_size,
             'Expected matching local and terminal R2 archives')
@@ -52,6 +57,81 @@ def _verified(archive, path, expected):
     head = archive.client.head_object(Bucket=archive.bucket, Key=archive._payload(latest))
     require(latest['etag'] and head.get('ETag') == latest['etag']
             and head.get('ContentLength') == latest['size'], 'Changed R2 payload')
+    if window_item is not None:
+        require(window_item['metadata']['count'] == 80 and window_item['step'] == latest['step']
+                and window_item['size'] == latest['size'] and d.digest(path) == expected
+                and archive._read(latest) == latest['etag'], 'Changed terminal window readback')
+
+
+def _window_targets(path, job, device):
+    """Bind each original digest to a verified marker. Only explicitly unscored
+    weights can be targets. Update 20 is also protected on the worker.
+    """
+    import window_archive
+    from dual_report import digest
+
+    manifest = window_archive.validate(path, job, terminal=True)
+    verified = device['window']
+    measured = verified['measured']
+    omitted = manifest['omitted']
+    require(device['job'] == job['name'] and verified['manifest'] == digest(window_archive.encode(manifest))
+            and verified['omitted_commitments'] == omitted and measured['scratch.pt'] == manifest['initial'],
+            'Changed verified window')
+    root = job['outputs'][0]+'/'
+    targets, protected = {}, {root+'scratch.pt': measured['scratch.pt']}
+    for lane in ('lane0', 'lane1'):
+        for n in range(1, 41):
+            stem = f'{lane}/{n-1:04d}'
+            protected[root+stem+'.ready.json'] = manifest['markers'][stem]
+            weight = stem+'.pt'
+            if n in (16, 40):
+                protected[root+weight] = measured[weight]
+            elif n == 20:
+                protected[root+weight] = omitted[weight]
+            else:
+                targets[root+weight] = omitted[weight]
+    return targets, protected
+
+
+def _retire_window(ssh, attempt, spec, store, groups, commit):
+    """Require the full independent study reader on both preview and commit."""
+    import async_snapshot
+    import retire_sequence
+    import tail_results
+    import window_results
+
+    reader = {'cloud-window-e449': window_results, 'cloud-tail-e455': tail_results}.get(spec.root)
+    require(reader is not None and spec == reader.protocol(), 'Unknown sparse retirement protocol')
+    outbox = attempt/'outbox'
+    journal = outbox/'uploads.json'
+    for folder in (attempt, outbox):
+        lock = folder/'uploads.lock'
+        require(lock.is_file() and lock.resolve() == lock.absolute(), 'Missing or unsafe upload lock')
+    with async_snapshot._claim(attempt), async_snapshot._claim(outbox):
+        deployment = json.loads(retire_sequence._file(attempt/'deployed.json'))
+        require(deployment['key'] == spec.launch and deployment['attempt'] == attempt.name
+                and len(deployment['devices']) == len(set(deployment['devices'])) == 2
+                and retire_sequence._file(attempt/'load.jsonl'), 'Incomplete sparse deployment')
+        lanes = retire_sequence.jobs_for(attempt.parent, spec.launch, attempt, store)
+        require([[(j.index, j.spec) for j in group] for group in lanes] == groups,
+                'Changed sparse job assignment')
+        jobs = {(j.key, j.name): j for j, in lanes}
+        terminal = receipts(attempt/'campaign.log', attempt, study=spec)
+        raw = retire_sequence._file(journal)
+        retire_sequence.drained(raw, jobs, {(spec.launch, k): v for k, v in terminal.items()})
+        items = {r['item']['job']: r['item'] for r in json.loads(raw)['rows'] if r['item']['terminal']}
+        devices = reader.report(attempt)['devices']
+        targets, protected, names = {}, {}, []
+        for (j,), device in zip(lanes, devices, strict=True):
+            path = attempt/(j.name+'.tar.gz')
+            require(device['slot'] == j.slot and device['archive'] == terminal[j.name],
+                    'Changed independent verification')
+            _verified(j.archive, path, terminal[j.name], window_item=items[j.name])
+            targets[str(j.slot)], protected[str(j.slot)] = _window_targets(path, j.spec, device)
+            names.append([j.name])
+        require(retire_sequence._file(journal) == raw, 'Changed sparse journal')
+        command = retire_inputs._command([spec.launch, names, targets, None, False, commit, protected])
+        return retire_inputs._execute(ssh, command, spec.launch, False, commit)
 
 
 def retire(ssh, attempt, spec, store, *, commit=None):
@@ -64,6 +144,9 @@ def retire(ssh, attempt, spec, store, *, commit=None):
             (commit is None or re.fullmatch('[a-f0-9]{64}', commit)), 'Invalid attempt or preview')
     groups, launch, _ = d.plan(root)
     require(launch == spec.launch and [len(lane) for lane in groups] == [1, 1], 'Changed dual deployment')
+    if spec.root in ('cloud-window-e449', 'cloud-tail-e455') or any(
+            '--window-curve' in job['args'] for (_, job), in groups):
+        return _retire_window(ssh, attempt, spec, store, groups, commit)
     terminal = receipts(attempt/'campaign.log', attempt, study=spec)
     journal = json.loads((attempt/'outbox/uploads.json').read_bytes())['rows']
     require(all(r['record'] and r['item']['plan'] == launch and r['item']['job'] in terminal

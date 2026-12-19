@@ -55,15 +55,7 @@ class TransferBudget:
                 self._save([])
 
     def _save(self, entries):
-        stage = tempfile.NamedTemporaryFile('w', dir=self.path.parent, delete=False)
-        try:
-            with stage:
-                json.dump(entries, stage, separators=(',', ':'))
-                stage.flush()
-                os.fsync(stage.fileno())
-            os.replace(stage.name, self.path)
-        finally:
-            Path(stage.name).unlink(missing_ok=True)
+        save_ledger(self.path, entries)
 
     def reserve(self, size):
         """Persist the reservation and return total bytes charged in the last 24h."""
@@ -82,12 +74,27 @@ class TransferBudget:
                 raise RuntimeError('Invalid transfer ledger or clock moved backwards')
             active = [e for e in entries if e[0] > now - DAY_NS]
             total = sum(n for _, n in active) + size
-            if total > self.max_bytes:
-                raise RuntimeError('Rolling 24-hour SSH transfer budget exhausted')
-            if size:
-                active.append([now, size])
-                self._save(active)
+            self._book(active, now, size, total)
             return total
+
+    def _book(self, active, now, size, total):
+        if total > self.max_bytes:
+            raise RuntimeError('Rolling 24-hour SSH transfer budget exhausted')
+        if size:
+            active.append([now, size])
+            self._save(active)
+
+
+def save_ledger(path, entries):
+    stage = tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False)
+    try:
+        with stage:
+            json.dump(entries, stage, separators=(',', ':'))
+            stage.flush()
+            os.fsync(stage.fileno())
+        os.replace(stage.name, path)
+    finally:
+        Path(stage.name).unlink(missing_ok=True)
 
 
 def check_archive_usage(store):

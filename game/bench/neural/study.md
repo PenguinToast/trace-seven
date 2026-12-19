@@ -16621,3 +16621,40 @@ steps with 28,139,507 encoded decisions and 25,025,663 forced
 passes. Windows matched all 432 games of the affected update. Both
 Windows suites passed, 1,144 ordinary tests and 1,147 with listener
 instrumentation, along with scoped rustfmt and all-feature Clippy.
+
+### E458 · Keep recovery under the same rolling dollar limit
+
+Use `stream_follow.py --quoted-bandwidth` only with the existing
+supervised on-demand dual lease. Keep the raw 24-hour reservation
+ledger and the $2 file allowance. Keep the separate $0.50 allowance
+for protocol and image overhead and $1 for R2. The project ceiling
+remains $30 per day. No existing entry receives a lower charge.
+
+The trusted operator verifies that the running contract, machine
+and lease still match. Check both bandwidth rates explicitly. The
+two reported rates on the retained worker were $0.00390625 and
+$0.00260417 per GB. Require both at or below $0.005 per GB and
+refresh within 60 seconds. First book each new batch, including
+retries, at the full $0.02 per GB. Save the raw timestamp and
+size before recording a qualifying quote. A later reservation
+can count exactly matched earlier quoted rows at $0.005 per GB.
+A failed journal write leaves a full-price booking. Missing,
+stale or expensive quotes give only the original 100 GB cap.
+The optional path also stops at 103 GB gross, even if every byte
+qualifies. The ordinary path and existing controllers keep their
+100 GB cap. Record gross and priced usage separately when comparing
+costs. A live read-only check qualified the contract and confirmed
+97,380,906,127 bytes reserved without modifying either ledger.
+
+For sparse E449 and E455 retirement, verify the exact launch, both
+terminal archives, full independent score report, drained journal
+and fresh R2 readbacks. Under the workspace locks compare every
+training marker and full weight file on the worker. Protect the
+initial transfer, both learner checkpoints at updates 16, 20 and
+40, and all training receipts. Only the other 74 intermediate
+weights per device qualify. Require matching preview and commit.
+A restored worker missing originals or an interrupted cleanup
+requires separate inspection. Dense archive rules stay unchanged.
+The Linux fixtures include unsafe files, changed markers, missing
+weights and a successful scoped retirement. No live sparse files
+were retired during this check.
