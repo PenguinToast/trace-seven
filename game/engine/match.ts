@@ -844,8 +844,9 @@ export class Match implements Game {
     )
     const r = this.run
     if (r && !r.flags.offRun && !this.servers.some((s) => s.id === r.server)) {
-      // CR 8.5.8. Finish exchanging priority before the run ends.
+      // CR 4.6.8e. Finish this paid window, but the queued move can never happen.
       if (!r.ended && !r.successful) r.flags.vanished = 1
+      clearIntent(this, 'movement')
       if (!this.windowDepth) r.ended = true
     }
     this.mission?.check(this)
@@ -2250,7 +2251,7 @@ export class Match implements Game {
     // Offer 6.9.4c early instead of silently passing 6.9.4b. Offer it
     // even with an empty grip so the Corp can't infer hidden abilities.
     // A held or explicitly requested priority window still gets its own pass.
-    if (this.combinedMovement && r && !displaced && window === 'movement' && side === 'runner' && mode === 'smart' &&
+    if (this.combinedMovement && r && !r.flags.vanished && !displaced && window === 'movement' && side === 'runner' && mode === 'smart' &&
         (!stop || (this.priorityIntent?.window === 'movement' && stop.reason !== 'held'))) {
       if (this.priorityIntent?.window !== 'movement') openMovement(this)
       return { state, movement: true, allPumps: true }

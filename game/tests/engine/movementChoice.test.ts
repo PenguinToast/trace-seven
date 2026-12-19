@@ -118,3 +118,34 @@ test('Explicit movement policies retain their separate pass and never reopen abi
     assert.deepEqual(v.actions.map(a => a.kind), ['continue', 'jack-out'])
   }
 })
+
+test('Losing the attacked remote cancels queued movement but preserves paid priority', () => {
+  for (const choice of ['continue', 'jack-out'] as const) {
+    const g = fixture(true)
+    g.active = 'runner'
+    start(g)
+    const doctor = live(g, 'spin_doctor')
+    add(g, 'hedge_fund', 'discard')
+    const smc = install(g, 'self_modifying_code')
+    g.corp.badPub = 2
+    step(g, 'credit')
+    g.apply('corp', 'stop/movement/always')
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === doctor.server)!.key)
+    step(g, choice)
+    step(g, 'ability', doctor)
+    for (const game of [g, reopen(g)]) {
+      assert.equal(game.project('runner').movementChoice, undefined)
+      step(game, 'choice')
+      step(game, 'continue')
+      const v = game.project('runner')
+      assert.equal(v.window, 'movement')
+      assert.ok(v.actions.some(a => a.card === smc.uid))
+      assert.ok(!v.actions.some(a => a.kind === 'jack-out'))
+      const run = game.run!
+      step(game, 'continue')
+      assert.equal(game.run, undefined)
+      assert.ok(!run.flags['approach:' + run.server])
+      assert.ok(!run.successful)
+    }
+  }
+})

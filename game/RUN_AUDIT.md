@@ -14,6 +14,7 @@ We set up positions in the engine and played through the animated Chromium table
 
 ## When a pause helps
 
+- If the attacked remote loses its last card before success, both players finish the current paid ability window. **Pass priority** lets the other player respond. After two consecutive passes the run ends, neither successful nor unsuccessful. Smart drops any pending approach or jack-out choice. An upgrade in the root or any protecting ice keeps the remote in play. See [CR 4.6.8e](https://rules.nullsignal.games/#rule_remote_server_cease_to_exist) and the [movement checks](tests/engine/movementChoice.test.ts).
 - The final paid window covers possible destinations before Maintenance Access or Baker redirects. It also covers roots exposed by Pinhole Threading, an alternate R&D breach or Virtuoso’s later HQ breach. The Corp decides before learning which way the Runner will go.
 - In the full pool, an unrevealed remote root can get one early bluff against already rezzed ice. This lets Mitra Aman act before approach and ZATO City Grid act before encounter. A pass covers the same rez options until someone acts or the ice changes. A facedown ice can represent Rime at a public breaker strength threshold.
 - Smart still offers specialty rezzes outside those shared windows. An off-site Magistrate Revontulet can cause a pause before HQ even when the server is open. Prompting for every unrelated facedown card would interrupt many runs, so a pause here can still give a timing clue.

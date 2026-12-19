@@ -1,6 +1,7 @@
 import { msg, serverName } from '../../engine/messages.ts'
 import type { Action, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
+import { runEndingOnPass } from '../../decisionLabels.ts'
 import { titleMessage } from '../cards/names.ts'
 import type { board } from './board.ts'
 import { breakerPairs } from './breakerPairs.ts'
@@ -89,6 +90,8 @@ export function runWindow(v: View, menu: ReturnType<typeof board>, fires: boolea
 export function waitingOnRun(v: View) {
   const r = v.run
   if (!r) return
+  const ending = runEndingOnPass(v)
+  if (ending) return ending
   if (v.phase === 'access') return 'Resolving access'
   if (v.phase === 'choice') {
     switch (r.phase) {
