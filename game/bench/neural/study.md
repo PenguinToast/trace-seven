@@ -12456,3 +12456,85 @@ the 516-move stress case. The queued E355 job repeats the device proof
 before timing. Reclaimed 1,860,962,401 bytes by checking and removing
 only duplicate input bundles from 14 completed worker plans. All local
 packages, live inputs and checkpoints remain intact.
+
+### E357 · A faster start did not improve both seats
+
+E322 finished on the pinned pre-E356 engine with separate development
+deals for seeds 389 and 397. Both terminal R2 receipts passed readback,
+64 committed updates apiece. Reproduce from `game/` with
+`python -B bench/neural/bounded_replicates.py ATTEMPT --controller ATTEMPT/campaign.log --json`.
+Read `curve[0]` for the 6,912-game midpoint and `curve[1]` for the
+13,824-game endpoint. Order reversed across seeds. All 12 panels
+used every opening without hitting a cap. No confirmation games.
+
+Each seed contributed 144 independent development openings per seat
+and rival with one deal per family pairing. Below, full is the
+245,760-game Scratch parent. Direct is the same player immediately
+after conversion to compact 9. Rates are 3e-6 throughout for control
+and 1e-5 then 3e-6 for boost, switching after 16 updates.
+
+| Seat | Opponent | Games per column | Full | Direct | Control | Boost | Boost minus control, pp |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Medium and Guarded | 576 | 390 | 358 | 425 | 408 | −2.95 |
+| Corp | Past | 288 | 182 | 153 | 180 | 183 | +1.04 |
+| Corp | Hard | 288 | 102 | 76 | 115 | 110 | −1.74 |
+| Runner | Medium and Guarded | 576 | 301 | 268 | 303 | 311 | +1.39 |
+| Runner | Past | 288 | 180 | 161 | 189 | 186 | −1.04 |
+| Runner | Hard | 288 | 68 | 69 | 88 | 99 | +3.82 |
+
+Endpoint differences below have paired 95% normal intervals clustered
+by opening. They condition on one training seed. No pooled interval.
+
+| Seat and rival | Seed 389, pp | Seed 397, pp |
+| --- | ---: | ---: |
+| Corp vs Medium and Guarded | −2.78 [−8.47, +2.92] | −3.13 [−8.52, +2.27] |
+| Corp vs Hard | −4.86 [−13.78, +4.06] | +1.39 [−8.07, +10.85] |
+| Runner vs Medium and Guarded | +3.13 [−2.69, +8.94] | −0.35 [−6.34, +5.65] |
+| Runner vs Hard | +6.25 [−2.44, +14.94] | +1.39 [−7.87, +10.65] |
+
+At midpoint boost trailed on Medium and Guarded in both seats
+(393 vs 412 Corp, 298 vs 310 Runner). At endpoint it lost 8 and
+9 Corp wins across the seeds. The corresponding Runner changes
+were +9 and −1. Runner won more against Hard in both seeds, with
+9 of the 11 extra wins on seed 389. The endpoint effect on Hard
+includes zero for each seat on both seeds. Keep the steady rate.
+Neither arm establishes the 70% target. Use new controls for E356.
+
+**Throughput.** Count 55,296 accepted games and 20,668,043 choices
+over 3,814.66 training device-seconds, including verification,
+nine recoveries (three disputed), credit, staging, two PPO passes
+and saving. Use the final worker process durations. Stopping at the
+last ready marker omits 5.17 device-seconds. Rates on GPU 0 were
+52,035 and 52,280 games/h in control then boost order. GPU 1 gave
+52,133 and 52,290 games/h in boost then control order. Combined
+training per GPU-hour was 52,184 games or 5,418 choices per second.
+
+| Training phase | Device-seconds |
+| --- | ---: |
+| Native play | 1,223.85 |
+| Remaining rollout and credit | 302.37 |
+| Staging | 144.49 |
+| PPO | 2,118.58 |
+| Save and other process time | 25.38 |
+
+Local `.neural/phase-e357-terminal.py` rechecks both digests against
+the report and controller. Use each round's workload file time and
+ready marker time as bounds. Apply `native_load.intervals` and
+`training_phases.bounded`, excluding one two-second poll on each
+edge and requiring the other GPU to be training. On 927 common
+training polls, the GPUs averaged 59.78% and 57.96% activity.
+Inside native play they averaged 49.66% and 46.86% (180 and 167
+polls), inside PPO 75.18% and 76.64% (385 and 397). Device busy
+samples cannot measure delivered FLOPs. Short phases lose coverage.
+
+The 12 panels took 2,019.13 device-seconds. Both jobs froze within
+2,994.94 seconds of the first device dispatch. Generation 6 already
+held all training updates. Generation 7 still sent two full terminal
+archives with final evaluation evidence, totaling 3,718,931,482 bytes.
+The last freeze to last verified receipt added 454.48 s, including
+queueing, upload and operator readback. First dispatch through both
+receipts gave 28,855 games per GPU-hour. The first E331 dispatch
+followed 79.14 s later on the retained worker. For future independent
+experiments group compatible plans with `--then` so the next pair can
+start once both archives are frozen. Keep already pinned comparisons
+intact. Keep training and end-to-end costs separate.
