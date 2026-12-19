@@ -17635,3 +17635,82 @@ steps and 43,621,272 encoded decisions under the revised simulator.
 These are accepted tapes. They cannot establish a rate of rejected
 provisional trajectories or prove coverage of every legal menu.
 The E465 snapshots are partial and provide no scoring panels.
+
+### E487 · Check the shared board cast through two complete PPO passes
+
+Run `python -IB bench/neural/join_probe.py --exe EXE --tape TAPE --deals IDS`
+from game/ with Torch. Use E459, the E453c transcripts, the pinned
+E428 input package and the E470 copy of the teacher-free parent.
+Replay all 432 games in each selected tape against its TypeScript
+receipts before sampling either seat. Only the requested games enter
+the numerical check.
+
+Construct the original learner and a private copy with
+`join_learner.py` applied to the SHA-pinned model source. Keep the
+E428 ordered links, menu and catalogue reductions and their fallbacks.
+Activate the new read only inside the learner. Exercise both precision
+modes using the same registered decks, observations, action choices,
+outcomes and block shuffles. The comparison uses uniform old action
+probabilities, synthetic memory and old values, and fresh AdamW from
+the same parent even for update 13. This intentionally tests gradient
+paths through the selected actions, mechanics loss, GRU, policy and
+value heads without trying to reproduce the original trajectory of weights.
+
+| Tape | Zero-based deals | Observations in fit | Link path | Board / menu slots over two passes |
+| --- | --- | ---: | --- | ---: |
+| a0-0000 | 0 | 495 | ordered | 123,904 / 29,696 |
+| a0-0000 | 0 1 2 | 1,179 | ordered | 295,440 / 69,792 |
+| b1-0000 | 1 2 | 668 | ordered | 178,816 / 76,032 |
+| b0-0013 | 402 | 631 | original | 198,400 / 29,440 |
+
+The three distinct replays covered 1,296 accepted games and 527,492
+encoded decisions. The four fits used 2,478 distinct observations.
+The larger A0 sample includes deal 0 again and exercises a full
+1,024-row minibatch and a partial minibatch on each pass. Deal 402
+contains the high fan-in that disabled the link kernel. Every CPU
+comparison was bit-exact, including the
+complete outputs, parameter gradients before clipping, unrounded
+loss totals, resulting parameters and AdamW tensors after every step.
+The shared buffer was used on both BF16 passes for every sample.
+FP32 used the original dense operations. This checks more of the
+graph than E471. Device kernels, actual behavior quantities and
+the effect on throughput still need a matched CUDA run. No change
+to the ongoing training recipe or checkpoint format.
+
+### E488 · Compare serial and paired development games on both GPUs
+
+Run `python -IB bench/neural/eval_plan.py` from game/ and repeat with
+`--check`. The 632-file package preserves the E449 source, frozen
+opponent and Bun binary and adds the E474 adapter and a dual worker.
+Both slots use serial first. A separate, optional `--order paired-first`
+build reverses the order on both GPUs and has its own launch identity.
+Never run the two orders concurrently. The experiment uses the original
+device assignments and the ten retained E449 weights. Check every hash
+before replay. Leave the E449 workspaces untouched.
+
+| Serial first | SHA-256 |
+| --- | --- |
+| Input package | `725085249512c888f08a8e104fd46c9c3d0b769834a7893c6571f4c8f06d9ace` |
+| Plan | `a8f1a63241e049d33f21cb1e6c5d3337e1690c477666b1e80a1eacdf5ed0001d` |
+| Launch | `95ae550dc2a77b993f5650e4066066d295e0334e2990cdb56279e44e19ba939e` |
+
+The workers synchronize over a Linux abstract socket before each
+mode and after comparison. They bound child process lifetimes and
+start with independent empty caches. Each mode per GPU plays
+5,760 candidate games and 1,008 controls, then reuses those same
+controls on four warm panels. No model or training trajectory is
+written to the evaluation archive.
+
+Run `python -IB bench/neural/eval_results.py ATTEMPT` on the trusted
+operator after both terminal receipts. Recompute the E449 row hashes
+and cache contents and compare fresh controls across modes. Verify
+child intervals, process overlap and the cross-device barrier. The
+reported wall time starts with the first process launch and ends with
+the second device's exit, including startup. Report GPU activity, VRAM
+and shared CPU load only during the common warm interval.
+
+The live host retained all ten expected weights. A local rehearsal
+with simulated clocks passed the real snapshot packer and archive
+reader, with 101 files per device covering both copies of all 21,600
+historical game rows across devices. This establishes the evidence
+path only. No speedup or equivalence result from fresh games yet.
