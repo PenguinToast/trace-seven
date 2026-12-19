@@ -15630,3 +15630,106 @@ Keep the training actor unchanged. Test CUDA graphs including the
 host validation, dynamic fallback and memory overhead before
 making a decision. The isolated CPU speedup did not carry over
 to the whole CPU policy.
+
+### E439 · How much of the transfer budget buys restart points?
+
+From game/ run `python -B bench/neural/curve_traffic.py ATTEMPT VERIFIED_JSON`
+on E398 with the E422 report. Reconcile the drained journal, terminal
+hashes, individual weight commitments and multipart ranges. Count
+unique file bytes actually requested from the worker, excluding R2
+prefix copies, input staging, retries and SSH protocol overhead.
+
+For a separate offline estimate, recompress the original ordered
+weights with the same gzip settings. At each observed freeze retain
+the parent, the latest complete optimizer checkpoint per learner and
+any already committed round 16 or 40 model. Keep every original
+training receipt, action tape, audit and RNG state. Charge the full
+terminal evidence tail at every freeze, including panels, without
+taking any credit for tail copies. Reuse only whole 8 MiB immutable
+weight prefix parts with identical cumulative hashes. The new manifest
+and transport overhead are outside this estimate.
+
+| E398 job | Freeze counts, including terminal | Observed MB sent | Estimated MB sent | Terminal MB, full → sparse |
+| --- | --- | ---: | ---: | ---: |
+| A | 1,18,36,54,72,80,80 | 2,446 | 592 | 2,324 → 149 |
+| B | 1,18,36,54,73,80,80 | 2,440 | 589 | 2,324 → 149 |
+
+In decimal GB this projects 4.886 → 1.181 for 69,120 games, or 76%
+less worker payload. At 200,000 accepted games per hour combined,
+the same **games per freeze** implies about 82 GB every 24 hours,
+before other traffic. A different freeze schedule changes that
+estimate. No changes to the rolling allowance, existing receipts
+or active jobs. E437 needed the complete model series. Keep dense
+exports for experiments measuring individual updates.
+
+### E440 · Test the mean of two independently trained policies
+
+Prespecify 541 with 547 and 557 with 563 at E398 update 40.
+Compare each equal-weight mean to both parents separately, and to
+their mean win rate. Primary outcome is Runner wins over Medium and
+Guarded. Report Corp, individual opponents, Hard and Past separately.
+Use one fresh 144-opening grid per pair, one control cache per grid,
+reversing the order of the three candidates for B. Pair by opening
+when computing 95% intervals. The two pairs share ancestry. Keep
+confirmation untouched.
+
+Run `python -B bench/neural/policy_pair.py` with the local training
+Python and Bun 1.4.4. Check all sources against E398, read the policy
+path without unpickling worker files, average each actor tensor in
+FP64 and round once. Export inference-only copies with zero auxiliary
+outputs and no optimizer. Every one of the 92 mean tensors per pair
+matched an independent calculation. Nulling all 12 excluded tensors
+preserved CPU logits and recurrent state on 192 observations per
+model across both seats, with separate nonzero probes for the means.
+No search or reward changes.
+
+Stage a fresh Windows directory with
+`python -B bench/neural/policy_pair_results.py .neural/duo-e440 --prepare`.
+It validates the original E398 source and Past, the two local exports
+and a standalone copy of `policy_pair_worker.py`. Run the local training
+Python with each argument list in `start.json` from that directory.
+The two `--cpu-dev` jobs leave both GPUs available for training.
+Compare within this CPU regime only. For
+each arm run every challenger match. Across both pairs there are
+6,912 challenger games and 2,016 new controls. The two-opening smoke
+uses disjoint seeds and passed all 96 challenger games, 28 new
+controls and 56 cache hits. For completed results, from game/ run
+`python -B bench/neural/policy_pair_results.py .neural/duo-e440`.
+Verify every result, plan, cache and contrast before interpretation.
+
+### E441 · Restart both learners with superseded optimizer states absent
+
+Use `checkpoint_rehearsal.py` from game/ with the training Python, Bun
+and CPU frame and board libraries. Pass a fresh directory under
+`.neural/`, `--exe` with the E424 Windows simulator, and `--count 5`
+or `--count 6`. Use `--check` on the directory to recheck both
+populations. CPU only. Rebuild E428, changing the two-game smoke
+from two to four updates per learner so an intermediate checkpoint
+can be retired. Score updates 1 and 4. The local adapter keeps the
+pinned cloud drivers intact.
+
+The restore manifest binds the initial transfer and each original
+ready marker including optimizer file commitment, RNG and shuffle
+state. Supply the manifest digest separately to both child
+processes. An omitted state is an explicit earlier commitment.
+There is no assertion of byte verification for an absent file.
+Require the latest optimizer of **each** learner, every scored model
+so far and all non-weight evidence. Rerun the ordinary per-round
+proof on materialized fields, including the original TS checks.
+Validate every newly written checkpoint normally.
+
+| Restored A/B | Omitted weights | New updates | New steps | Matched panels |
+| --- | ---: | ---: | ---: | ---: |
+| 3/2 | 1 | 3 | 2,412 | 5/5 |
+| 3/3 | 2 | 2 | 1,220 | 5/5 |
+
+All new checkpoint bytes including AdamW state matched uninterrupted
+training. The evidence comparisons covered RNG, policies, ordered
+choices, audits, both PPO passes and all 20 raw evaluation files per
+pilot. Reject corrupt or unexpected retained files, missing mandatory
+evidence, a modified receipt, or an attempt to omit the tip. A CPU
+restore from a known local run cannot certify the cloud transport.
+Before using a separate sparse protocol in production research,
+bind exact progress and terminal status in the operator's publication,
+restore and score readers. Keep legacy validators strict. The E439
+estimates assume the original evidence sizes, excluding the manifest.
