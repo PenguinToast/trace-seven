@@ -1,7 +1,7 @@
 """Pair the two PPO sweeps within each verified duplex update.
 
 From game/ run python -IB bench/neural/sweep_contention.py ATTEMPT VERIFIED_JSON.
-Use the local, uninterrupted E494, E513, E521 or E541 curve report.
+Use the local, uninterrupted E494, E513, E521, E541 or E542 curve report.
 No checkpoints, training processes or cloud connections are opened.
 """
 import argparse

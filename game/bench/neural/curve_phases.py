@@ -84,6 +84,7 @@ def summarize(clocks, rows):
 def verified_devices(attempt, verified):
     """Recheck each device once, retaining only one terminal archive at a time."""
     spec = curve_results.study_for(attempt.parent)
+    span = spec.root == curve_results.SPAN_ROOT
     jobs, _ = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(attempt/'campaign.log', attempt, study=spec)
     for slot, (job, device) in enumerate(zip(jobs, verified['devices'], strict=True)):
@@ -93,14 +94,17 @@ def verified_devices(attempt, verified):
         path = attempt/(name+'.tar.gz')
         files, hashes = heads.read_archive(path, job, receipts[name], extended=True, curve=True)
         if '--window-curve' in job['args']:
-            import window_results
-            omitted = window_results.terminal(path, job, files, hashes)
+            if span:
+                from span_results import terminal
+            else:
+                from window_results import terminal
+            omitted = terminal(path, job, files, hashes)
             require(device['window']['manifest'] == hashes['window.json']
                     and device['window']['omitted_commitments'] == omitted, 'Changed sparse receipts')
         study = json.loads(files['study.json'])
         runs = {lane: dict(stats, wall_s=study['performance'][lane]['wall_s'])
                 for lane, stats in device['training'].items()}
-        totals = curve_results.timing(study, files, runs)
+        totals = curve_results.timing(study, files, runs, ages=(120, 240) if span else (16, 40))
         require(totals and totals == device['totals'], 'Report clock mismatch')
         yield device, study['clock'], files
         del files

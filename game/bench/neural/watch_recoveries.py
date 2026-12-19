@@ -1,8 +1,9 @@
 """Read each newly published sparse recovery window on the local operator.
 
-Only watches one existing attempt. No contact with the worker or cloud,
+Only watches one pinned attempt. No contact with the worker or cloud,
 no writes to the campaign and no checkpoint loading. Redirect stdout to
 an ignored JSONL file. A failed listener check never advances the cursor.
+For a restart use --resume-from PRIOR_JSONL with a new output file.
 """
 import argparse
 import json
@@ -35,13 +36,38 @@ def publications(text, names):
     return latest
 
 
-def advance(state, name, publication, check):
+def cursors(text, attempt, names, pin, oracle):
+    """Read only complete local summaries. The next read must prove each prefix again."""
+    seen = {}
+    for line in text.splitlines(keepends=True):
+        if not line.endswith('\n'):
+            break
+        row = json.loads(line)
+        if 'cursor' not in row:
+            continue  # Individual recovery diagnostics and the watcher's final status.
+        name = row['job']
+        require(name in names and row['attempt'] == attempt and row['listener'] == pin
+                and row['oracle'] == oracle and row['failed'] == 0
+                and set(row['archives']) == {name} and type(row['terminal']) is bool
+                and type(row['markers']) is int and row['markers'] > 0
+                and all(re.fullmatch('[0-9a-f]{64}', x) for x in (row['cursor'], row['archives'][name])),
+                'Unusable prior recovery summary')
+        if name in seen:
+            previous = seen[name]
+            require(not previous['terminal'] and row['markers']-previous['markers'] == row['updates'] >= 0,
+                    'Noncontiguous recovery summaries')
+        seen[name] = row
+    require(seen, 'No complete recovery summaries')
+    return seen
+
+
+def advance(state, name, publication, check, *, resuming=False):
     """Only successful checks of a consistent prefix grant a new cursor."""
     if state is not None:
         previous = state['archives'][name], state['terminal']
-        if publication == previous:
+        if publication == previous and not resuming:
             return None
-        require(not state['terminal'], 'Changed terminal publication')
+        require(publication == previous or not state['terminal'], 'Changed terminal publication')
     result = check(name, state['cursor'] if state else None)
     require(result['failed'] == 0 and result.get('cursor'), 'Recovery check failed for '+name)
     require(result['archives'] == {name: publication[0]} and result['terminal'] is publication[1],
@@ -53,7 +79,7 @@ def advance(state, name, publication, check):
     return result
 
 
-def watch(attempt, exe, pin, minutes):
+def watch(attempt, exe, pin, minutes, *, resume_from=None):
     spec = review.curve_results.study_for(attempt.parent)
     jobs, _ = review.heads.plan(attempt.parent, study=spec)
     names = [job['name'] for job in jobs]
@@ -66,12 +92,17 @@ def watch(attempt, exe, pin, minutes):
     def check(name, cursor):
         return review.run(attempt, exe, pin, window_job=name, after=cursor)
 
+    prior = (cursors(resume_from.read_text(), attempt.name, names, pin, review.oracle_hash())
+             if resume_from else {})
     seen = {}
+    campaign = attempt/'campaign.log'
     deadline = time.monotonic()+minutes*60
     while True:
-        latest = publications((attempt/'campaign.log').read_text(), names)
+        # A pinned successor only gets its campaign log when the GPUs transfer.
+        latest = publications(campaign.read_text(), names) if campaign.exists() or not minutes else {}
         for name, publication in latest.items():
-            result = advance(seen.get(name), name, publication, check)
+            result = advance(seen.get(name, prior.get(name)), name, publication, check,
+                             resuming=name not in seen)
             if result is not None:
                 print(json.dumps(dict(attempt=attempt.name, job=name, **result)), flush=True)
                 seen[name] = result
@@ -89,6 +120,8 @@ if __name__ == '__main__':
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--sha256', required=True)
     parser.add_argument('--minutes', type=int, default=0, help='Zero reads available publications once')
+    parser.add_argument('--resume-from', type=Path, help='Earlier watcher log for this attempt and build')
     args = parser.parse_args()
-    done = watch(args.attempt.resolve(strict=True), args.exe.resolve(strict=True), args.sha256, args.minutes)
+    done = watch(args.attempt.resolve(strict=True), args.exe.resolve(strict=True), args.sha256, args.minutes,
+                 resume_from=args.resume_from)
     print(json.dumps(dict(both_terminal=done)))

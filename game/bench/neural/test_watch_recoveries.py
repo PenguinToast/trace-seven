@@ -1,11 +1,12 @@
 """Protect the boundary between incremental diagnostics and published training receipts."""
+import json
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from watch_recoveries import advance, publications
+from watch_recoveries import advance, cursors, publications
 
 
 A, B, C = ('a'*64, 'b'*64, 'c'*64)
@@ -17,6 +18,29 @@ def cleared(name, sha, markers, updates, terminal=False):
 
 
 class WatchRecoveries(unittest.TestCase):
+    def test_restart_checks_even_an_unchanged_terminal_again_without_replaying_it(self):
+        row = dict(cleared('x', A, 17, 3, True), attempt='one', job='x', cursor=C)
+        raw = '{"job":"x","kind":"accepted"}\n' + json.dumps(row) + '\n{"cursor":'
+        prior = cursors(raw, 'one', ['x', 'y'], 'listener', 'oracle')
+        check = Mock(return_value=dict(row, updates=0))
+        result = advance(prior['x'], 'x', (A, True), check, resuming=True)
+        self.assertEqual(result['updates'], 0)
+        check.assert_called_once_with('x', C)
+        self.assertIsNone(advance(result, 'x', (A, True), check))
+        with self.assertRaisesRegex(ValueError, 'terminal'):
+            advance(result, 'x', (B, True), check, resuming=True)
+
+    def test_resume_rejects_wrong_identity_or_missed_marker(self):
+        row = dict(cleared('x', A, 3, 3), attempt='one', job='x', cursor=C)
+        for change in (dict(attempt='two'), dict(listener='new'), dict(oracle='old'),
+                       dict(job='y'), dict(failed=1), dict(cursor='short')):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'Unusable'):
+                cursors(json.dumps(row | change)+'\n', 'one', ['x'], 'listener', 'oracle')
+        prefix = json.dumps(row)+'\n'
+        with self.assertRaisesRegex(ValueError, 'Noncontiguous'):
+            cursors(prefix+json.dumps(row | dict(markers=8, updates=4))+'\n',
+                    'one', ['x'], 'listener', 'oracle')
+
     def test_latest_committed_receipt_per_job_skips_transfer_noise_and_partial_line(self):
         raw = (f'alpha backed up 1 1 {A} 1.2\n'
                f'beta backed up 1 2 {B} 1.3\n'

@@ -21758,3 +21758,27 @@ profiles on the operator. Cleared only their previewed build files
 73.13 GB. All 16 simulator executable digests matched afterward
 and the second preview found no further candidates. The cleanup
 excluded cloud folders, release profiles, data and weights.
+
+### E580 · Resume recovery checks across operator restarts
+
+From game/ run `python -IB bench/neural/watch_recoveries.py ATTEMPT --exe LISTENER --sha256 PIN --minutes 330`
+for an already pinned E542 attempt. Redirect output to a new local
+JSONL file. A timed observer can start before the campaign log exists.
+Only the training controller claims GPUs. To restart, add
+`--resume-from PREVIOUS_JSONL` and use another output file.
+
+Keep the listener, Node binary and referee sources fixed for a study.
+Use a private copy of the tracked TS sources and data, the neural
+Python tools and the project package metadata, with absolute paths to
+the attempt and listener. The E542 observer loaded the instrumented
+Node reference from a separate tree. Its oracle digest `0ad2181524c7`
+and E569 listener `c53356e7b4d1` match the earlier observer.
+
+A complete summary supplies a cursor for its job. Ignore an unfinished
+last line. Recheck the attempt, listener, oracle and receipt prefix at
+restart, even for a terminal archive. In a one-shot restart on the
+third C/D backups, the archive readers authenticated 34 and 35 markers
+and reviewed zero old updates. A changed prefix or failed case still
+stops the diagnostic. These checks cannot authorize training or
+retirement. E542's post-run phase and pass reports now use its
+120/240 schedule and long-window checkpoint verifier.
