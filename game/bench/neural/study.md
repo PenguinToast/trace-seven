@@ -15477,3 +15477,67 @@ insufficient, fail before staging as before. Exercise the wait,
 last-receipt race, persistent shortage, upload failure and lease
 loss using fixtures. The actual handoff used manual reattachment.
 The automatic retry has only been exercised with the fake worker.
+
+### E435 · Exact Runner history did not reliably improve transfer
+
+Both E417 terminal archives passed `structured_results.py ATTEMPT`.
+The two arms in each seed share a grid, registration schedule, initial
+weights and all 1,008 reference games. Each arm trained for 6,912
+games per seed. Neither seed required a training restart. The E434
+controller reattachment occurred after all of these games. All ten
+evaluation panels finished without capped games.
+
+The primary contrast subtracts each arm's starting win count before
+comparing its learning gain. Against Medium and Guarded each row
+uses 288 paired outcomes per seed. Intervals in percentage points
+condition on that seed and pair both rivals by opening.
+
+| Seat and seed | Compact 9 | Compact 10 | Difference in gains, 95% interval | Gain pp/h, 9 and 10 |
+| --- | ---: | ---: | ---: | ---: |
+| Runner 569 | 130 → 142 | 131 → 150 | +2.43 [−2.80, +7.66] | 25.14, 47.35 |
+| Runner 571 | 137 → 160 | 139 → 150 | −4.17 [−10.39, +2.06] | 58.36, 23.37 |
+| Corp 569 | 179 → 212 | 179 → 198 | −4.86 [−10.18, +0.46] | 69.14, 47.35 |
+| Corp 571 | 174 → 193 | 174 → 189 | −1.39 [−6.58, +3.81] | 48.21, 31.86 |
+
+Descriptive endpoint wins across the two development grids, each
+out of 288. The last column uses frozen Hard in the candidate seat
+on the same openings. Hard against itself is also seat dependent.
+
+| Seat | Opponent | Compact 9 | Compact 10 | Hard control |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Medium | 180 | 173 | 233 |
+| Corp | Guarded | 225 | 214 | 245 |
+| Corp | Past | 181 | 184 | 230 |
+| Corp | Hard | 108 | 107 | 164 |
+| Runner | Medium | 136 | 135 | 154 |
+| Runner | Guarded | 166 | 165 | 215 |
+| Runner | Past | 200 | 201 | 227 |
+| Runner | Hard | 90 | 98 | 124 |
+
+Against Hard the Runner difference was −1 and +9 wins by seed,
+with endpoint intervals [−9.22, +7.83] and [−1.77, +14.27] pp.
+Corp changed by −10 and +9. On Medium and Guarded one of twelve
+Runner families gained on both grids and one lost on both. The net
+per-family differences ranged from −5 to +3 of 48 outcomes. For
+Corp five families lost on both grids and one gained on both.
+Keep compact 9 as the comparison profile. Continue reading typed
+seat events for history and preserving causal links independently
+of whether extra counts improve policy strength. No confirmation
+openings were used.
+
+The original single-learner runs accepted 45,688 and 45,654 games
+per GPU-hour for compact 9 and 10. Sum each profile's committed
+training clocks, including verification, both passes and saving,
+excluding evaluation. The first arm was faster on both GPUs, with
+opposite arm orders. Both profiles required one recovery and had
+zero disputes. The recoveries were A structured update 11 deal 139
+and B current update 1 deal 91, using zero-based indices.
+
+Repeat E421 on the E424 Linux binary using the 64 archived batches,
+432 games each. Check the protocol ID for each profile, the exact
+sequence of frame lengths, bytes and choices against the original TS
+digest, the terminal seat, step count and forced passes. The compact 9
+stream matched 11,002,415 steps and 5,733,548 frames. Compact 10
+matched 10,943,565 steps and 5,706,932 frames. This includes the
+accepted replacements. It gives no guarantee for the original
+rejected paths or policies with a different action distribution.
