@@ -1153,6 +1153,34 @@ Leave the original sequence and its adjacent staging links intact.
 If the machine is lost,
 reconcile the first outbox with the mapping of jobs for every plan.
 
+For the E549 independent waiter only, `peer_follow.py group` can
+reload a corrected operator before the E546 handoff. Reuse the
+original arguments with `--resume-wait` and omit `--run` for read-only
+validation. Check that the old operator is still waiting on its
+predecessor, then stop that waiter alone. Repeat with `--run` after
+the old lock is released. Keep the same selection file and empty
+upload lock. The operator rechecks the selection against the predecessor,
+lease and sealed plan, then checks file identity under the exclusive
+lock. A claimed or staged attempt requires ordinary recovery. E556
+uses `peer_follow.py phase` and requires both verified E549 terminals.
+
+To move a large input transfer off the critical path of a later
+independent run, first check the three consecutive attempt directories.
+
+```sh
+python -B bench/neural/cache_ahead.py RECEIPT ACTIVE MIDDLE FUTURE --instance ID --ssm-tools SSM_TOOLS
+```
+
+Use the trusted operator with its usual pinned SSH and traffic ledger.
+Add `--transfer` only during training on ACTIVE. Both successors must
+still be waiting on the same lease. The command transfers only a delta
+against authenticated input members on ACTIVE. It refuses existing
+destinations, checks space for the cache and verifies the complete
+FUTURE input hash. The ordinary staging path checks the hash again
+before use. The command creates no training lane or job claim. An interruption
+leaves normal deployment responsible for the next attempt. The optional
+transfer has an 80 MiB allowance inside the rolling traffic limit.
+
 Both lanes must finish and journal their terminal snapshots before
 the next paired deployment starts. The uploader continues in the
 background under the shared eight-item and 6 GB limits. This keeps

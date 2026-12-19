@@ -20931,3 +20931,114 @@ per GPU-hour rose from 57,439 to 58,030 (+1.03%) and voluntary
 decisions/s from 5,633 to 5,691. A gained 3.46% and B lost 1.36%.
 Both devices were faster in their second phase. Retain ordinary
 casts and revisit sharing if memory limits batch size.
+
+### E558 · How much CPU time do ready training threads wait for?
+
+Sample the four E541 A/B learners during their actual jobs without
+replaying games, changing affinity or loading another learner.
+Use `submit_wait.py --dirs INPUT_A INPUT_B --seconds 75` with the
+two exact worker directories from the pinned plan. These are the two
+training directories, separate from the shared input cache. The remote
+sampler emits aggregate timing only. Use `submit_wait.py --report
+.neural/submit-e558.json` on the operator. SHA-256 of the local record
+is `75ecab280e03760db38c83d201cfe1eac1d0ab9a8af6ce204833ac3ceeda09da`.
+
+Read Linux per-thread schedstat counters once per second. Include a
+thread only if its identity and the update and phase at both interval
+ends match. Keep rollout and learning windows, excluding boundary
+intervals and explicit gate waits. Each row totals concurrent thread
+seconds, so times across roles cannot be added to get job wall time.
+
+| Phase and thread | Thread seconds | Executing | Ready but waiting on a CPU | Times scheduled/s |
+| --- | ---: | ---: | ---: | ---: |
+| Rollout main | 144 | 78.79% | 4.23% | 860.5 |
+| Learning main | 132 | 63.28% | 2.09% | 46.8 |
+| Learning autograd | 129 | 34.77% | 1.95% | 40.9 |
+
+Main thread scheduling delay ranged from 3.53 to 5.23% during rollout
+and 1.93 to 2.34% during learning. This covers one short early window.
+Executing time can include polling. The remaining time can include
+I/O, synchronization or waiting on other threads. No counters here
+measure GPU occupancy or stalls inside the Rust or Bun workers.
+The large E554 correlation alone overstated the case for reserving
+CPU cores. First separate active host work from CUDA waits and reduce
+repeated per-decision dispatch. Defer another fixed-work affinity run.
+
+### E559 · Cached card projections made little difference in full training
+
+Both E532 archives passed `python -IB bench/neural/lean_results.py
+ATTEMPT`. Choices, reference probabilities, referee evidence, graph
+routes, both PPO passes, random states and tensors matched the other
+arm and the combined E470 reference. Each mode replayed 6,912 games
+with 2,440,348 voluntary decisions. No repairs or disputes occurred.
+The training spans overlapped for 410.74 seconds. The lean actor
+skipped the unused belief readout and refreshed its projected tables
+eight times per GPU. The learner still trained the full model.
+
+| GPU | Order | Actor | Wall s | Native s | PPO s | Games/h | Activity |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | Control | 204.70 | 160.45 | 147.18 | 60,779 | 42.89% |
+| A | 2 | Lean | 206.84 | 160.98 | 152.89 | 60,149 | 44.26% |
+| B | 1 | Lean | 204.26 | 131.79 | 144.91 | 60,911 | 43.48% |
+| B | 2 | Control | 207.48 | 139.34 | 151.49 | 59,966 | 41.20% |
+
+Pooled throughput changed from 60,370 to 60,528 games per GPU-hour
+(+0.26%) and from 5,921 to 5,936 voluntary decisions/s. The ratio
+of control to lean native time was 1.024. End-to-end changes went in
+opposite directions (−1.04% A and +1.58% B). Keep the current actor.
+The scheduled fixed-work benchmarks through E532 are complete. The
+next runs contribute new games to independent Scratch learners.
+
+### E560 · Check new deal streams and move a large transfer off the handoff
+
+Read the seed and workload pins in `queue_peer.py`, `queue_span.py`,
+`queue_switch.py`, `queue_group.py` and `queue_phase.py`. The total
+schedule is 760,320 games, comprising 16 distinct workload digests
+covering 622,080 deal positions before pairing. No workload digest
+occurs in two studies. Matching a workload duplicates the starting
+conditions, not necessarily the game. See E545 and E551 for how to
+check actual play after verification. This is a queue inventory, not
+a count of finished games.
+
+| Study | Distinct streams | Games per stream | Arms on each stream | Planned training games |
+| --- | ---: | ---: | ---: | ---: |
+| E541 | 4 | 17,280 | 2 | 138,240 |
+| E542 | 4 | 103,680 | 1 | 414,720 |
+| E546 | 4 | 17,280 | 1 | 69,120 |
+| E549 | 2 | 17,280 | 2 | 69,120 |
+| E556 | 2 | 17,280 | 2 | 69,120 |
+
+The first E541 input needs the four extra opponents. During setup,
+two remote reads of the project delta rose from 46,759,936 to
+50,167,808 bytes over approximately ten seconds. That short window
+gives about 0.34 MB/s. It does not distinguish the local uplink,
+SFTP implementation, route or worker. The remaining deltas calculated
+against just the preceding sealed input were 38,256 bytes (second
+E541 pair), 57,307,386 (E542), 109,378 (E546), 91,067 (E549) and
+1,904,053 (E556). Cache only the large E542 transfer for this test.
+
+The E541 first pair received a 145,124,624-byte delta for its
+248,974,644-byte input. The final E532 terminal upload to the first
+E541 start took 665 seconds, including the operator handoff, lease
+checks, authentication, transfer, reconstruction and deployment.
+
+The [cache procedure](CLOUD.md) uses a live input archive as the
+base, never pending or completed training output. It requires a
+running campaign and two independent, unclaimed successors with
+unchanged selection hashes. Fail on changed ownership or a missing
+budget, an existing destination, or a cache miss. Leave normal
+deployment responsible for any remaining transfer. The optional
+prefetch cannot rent a worker, start a job or claim a lane.
+
+During E541 A/B, E542 used a 57,307,379-byte delta against the active
+A/B archive, with 58,367,110 bytes booked including the helper and
+allowance. The 134,503,867-byte reconstructed archive verified on
+the worker against the independent operator SHA-256
+`6d264fe8858425c1a4973952ec07a6e596b3ff74016cd8d1409ef9f0ec4e4569`.
+E542 must still check this digest on admission. The cache took about
+five minutes including access and validation, overlapping self-play.
+The first A and B partial backups both verified during that period.
+Their three markers covered 1,296 audited games with no replacements
+or disputes. Both lanes of the B opening agreed on the original
+rollout and behavior. The first A snapshot contained only lane 0.
+Neither this partial coverage nor the cache is an endpoint result.
