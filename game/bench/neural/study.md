@@ -15388,3 +15388,32 @@ finished directories. Keep updates 8 and 16, all receipts, the
 deployment bases and both sets of complete archives. Expected
 reclamation is about 3.5 GB. Confirm actual bytes from worker
 receipts after the handoff.
+
+### E432 · Does rearranging the menu change the observation?
+
+Extend E418 with a third independently remembered projection. Reverse
+all free menu slots on each decision. Keep each printed choice that
+uses an ordinal in either full v2 or compact 9 in its original slot.
+This preserves the fallback distinction for answers with the same
+public features. Select the same action in the new projection, carry
+its own history forward, and restore the row order for comparison.
+Check state, board, action and previous-action inputs, including
+the sole-action decisions. The original audit is still mandatory.
+
+Run these commands from game/ with the E418 workload.
+
+    bun bench/neural/choice_equivalence.ts .neural/shackleton-e393/0030.json --games 54 --stride 17 --perturb 54 --reorder
+    bun bench/neural/choice_equivalence.ts .neural/shackleton-e393/0030.json --games 108 --start 54 --stride 17 --perturb 108 --reorder
+
+| Sample | Encoded rows | Menus changed | Moved options | Selected index changed | Input mismatches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 54 games | 20,085 | 16,886 | 94,840 | 16,463 | 0 |
+| 108 additional games | 50,046 | 42,785 | 228,864 | 41,837 | 0 |
+
+The first report matched byte for byte when repeated in the E426
+merge tree with the updated diagnostic. Neither caption perturbation
+nor this permutation changed either representation after alignment.
+This covers 59,671 of the 59,844 voluntary menus with at least one
+moved option. It does not establish invariance for arbitrary shuffles
+of anonymous alternatives, policy sampling with a reordered cumulative
+distribution, or encoders beyond those measured here.

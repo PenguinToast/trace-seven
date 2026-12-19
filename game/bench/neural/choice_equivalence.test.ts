@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Action } from '../../types.ts'
-import { category, exclusivePairs, ties } from './choice_equivalence.ts'
+import { category, exclusivePairs, menuOrder, ties } from './choice_equivalence.ts'
 
 const moves: Action[] = ['a', 'b'].map(card => ({ kind: 'choice', key: card, card, label: 'Select' }))
 
@@ -18,6 +18,21 @@ function choice(source = 0) {
   row[2] = source
   return row
 }
+
+test('Menu reversal fixes ordinal answers from either profile and restores the actual selection', () => {
+  const menu = Array.from({ length: 8 }, (_, i) => ({ ...moves[0], key: String(i) }))
+  const compact = menu.map(() => choice()), full = menu.map(() => choice())
+  compact[1][21] = 1
+  compact[3][21] = 2
+  full[2][23] = 33
+  full[4][23] = 34
+  full[7][23] = 32
+  const order = menuOrder(menu, compact, full)
+  assert.deepEqual(order, [7, 1, 2, 3, 4, 6, 5, 0])
+  const reversed = order.map(i => menu[i])
+  for (const [i, a] of menu.entries()) assert.equal(reversed[order[i]], a)
+  assert.throws(() => menuOrder(menu, compact.slice(1), full), /Incomplete menu/)
+})
 
 test('Nested and overlapping groups count only the pairs that one encoder separates', () => {
   const triple = [[0, 1, 2]]

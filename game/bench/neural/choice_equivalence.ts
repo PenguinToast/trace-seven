@@ -6,6 +6,8 @@
  * Full v2 sees the same decision schedule. No logits, weights or hidden labels.
  * Compare inputSha256 on the same tape across engine revisions. Tie counts
  * alone would miss a change in an observation that still distinguishes actions.
+ * --reorder also checks a second, independently remembered menu order. Keep
+ * printed alternatives in place when their ordinal carries meaning.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -160,10 +162,39 @@ function projections(spec: Workload) {
   }
 }
 
+/** Reverse the remaining slots. This permutation is its own inverse, so the
+ * same map restores both action rows and the chosen index. Inspect compact
+ * history too, before addresses are resolved for the current board. */
+export function menuOrder(moves: Action[], compact: number[][], full: number[][]) {
+  if (moves.length !== compact.length || moves.length !== full.length) throw Error('Incomplete menu')
+  const slots = moves.map((a, i) => a.kind === 'choice' && (compact[i][21] > 0 || full[i][23] > 32) ? -1 : i)
+  const free = slots.filter(i => i >= 0)
+  return slots.map((slot, i) => slot < 0 ? i : free.pop()!)
+}
+
+type Project = ReturnType<typeof projections>
+function orderCheck(v: View, choice: number, list: Record<string, number>, actual: ReturnType<Project>, project: Project) {
+  const order = menuOrder(v.actions, actual.compact9.historyActions ?? actual.compact9.actions, actual.full2.actions)
+  const shuffled = project({ ...v, actions: order.map(i => v.actions[i]) }, list, order[choice])
+  const restore = (rows: number[][]) => order.map(i => rows[i])
+  const differences = []
+  for (const name of ['compact9', 'full2'] as const) {
+    const before = actual[name], after = shuffled[name]
+    if (!equal(before.state, after.state)) differences.push(name + '.state')
+    if (!equal(before.board, after.board)) differences.push(name + '.board')
+    if (!equal(before.actions, restore(after.actions))) differences.push(name + '.actions')
+  }
+  const history = shuffled.compact9.historyActions
+  if (!equal(actual.compact9.historyActions, history && restore(history)))
+    differences.push('compact9.historyActions')
+  return { moved: order.filter((j, i) => j !== i).length, selected: order[choice] !== choice, differences }
+}
+
 function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
     games: { type: 'string', default: '1' }, start: { type: 'string', default: '0' },
     stride: { type: 'string', default: '1' }, perturb: { type: 'string', default: '4' },
+    reorder: { type: 'boolean' },
   } })
   const [path] = positionals
   if (positionals.length !== 1 || !path.endsWith('.json')) throw Error('Expected WORKLOAD.json')
@@ -178,6 +209,7 @@ function main() {
     throw Error('Invalid sample bounds')
   const choices: number[][] = read('.choices'), checks = read('.audit').checked
   const sample = new Set<number>()
+  const order = { menus: 0, choices: 0, selected: 0, differences: {} as Record<string, number> }
   const hashes = { full2: createHash('sha256'), compact9: createHash('sha256') }
   const stats = { games, start, stride, rows: 0, steps: 0, menus: 0, options: 0, perturbed: 0, perturbedRows: 0, reminderRows: 0,
     compact9: profile(), full2: profile(), compact9OnlyGroups: 0, full2OnlyGroups: 0,
@@ -194,11 +226,19 @@ function main() {
       corp.format === runner.format ? corp.format : undefined,
       { corp: { manualWindows: true }, runner: { manualWindows: true } }, 'headless')
     const current = projections(spec), altered = n < noisy ? projections(spec) : undefined
+    const reordered = values.reorder ? projections(spec) : undefined
     let steps = 0
     for (const choice of transcript) {
       const side = game.actingSeat, v = game.project(side)
       const list = side === 'corp' ? runner.cards : corp.cards
       const actual = current(v, list, choice), alternate = altered?.(perturb(v), list, choice)
+      if (reordered) {
+        const check = orderCheck(v, choice, list, actual, reordered)
+        order.menus += +(check.moved > 0)
+        order.choices += check.moved
+        order.selected += +check.selected
+        for (const k of check.differences) order.differences[k] = (order.differences[k] ?? 0) + 1
+      }
       for (const name of ['compact9', 'full2'] as const) {
         const { state, board, actions } = actual[name]
         hashes[name].update(JSON.stringify([deal, steps, side, choice, state, board, actions]) + '\n')
@@ -233,7 +273,8 @@ function main() {
     stats.steps += steps
   }
   const inputSha256 = { full2: hashes.full2.digest('hex'), compact9: hashes.compact9.digest('hex') }
-  console.log(JSON.stringify({ ...stats, inputSha256 }, null, 2))
+  console.log(JSON.stringify({ ...stats, inputSha256, ...(values.reorder && { order }) }, null, 2))
+  if (values.reorder && (!order.selected || Object.keys(order.differences).length)) throw Error('Menu order check failed')
   if (stats.compact9.changedRows || stats.full2.changedRows) throw Error('Presentation changed a training observation')
 }
 
