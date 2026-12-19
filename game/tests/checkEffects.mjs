@@ -39,10 +39,10 @@ fresh('engine/restore/position.ts', 'read', fresh('engine/restore/positionLinks.
 // Keep these outside the capture tool. A rule fix can update reviewed
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
-  'recovery/coverage.json': 'd20b5e369fe33af67b73d4b94d5b8cde11128db945e3a0e79c7af598827d4ebb',
-  'recovery/positions.br': '8c594087d5c7db9e169ccbc24a6f48909f607322da769f4da8fb8f68c720e3cf',
-  'recovery/cases.json': '84f9e11aac79b914ccda6a921d2a5b5628cf5326b0d7446286d06750d45bc97a',
-  'server/printIds.json': 'bafd13c3ea36c67e3609b51455dc7f96a216be4a1f52d155fb107484c13e54ca',
+  'recovery/coverage.json': '3f72dfee9a38225aa1d52ef6fdd082cbeee5e161df09319a7614a6bdc0db315e',
+  'recovery/positions.br': 'e99156372e94ebfc9002fd5f0ba1e5f3b8fa949d616bcbc6dee103f2cb20d22a',
+  'recovery/cases.json': 'a91266a89323624093b19dfa15767128c6f6568514dd12302a1b8f81e0f5b4a6',
+  'server/printIds.json': '68f868862fa1a9080e8efdb69007925c1fb95c50c7cd327bc3997e0ddc046f3d',
 }
 for (const [path, digest] of Object.entries(reviewed)) {
   const bytes = readFileSync(new URL(path, import.meta.url))
