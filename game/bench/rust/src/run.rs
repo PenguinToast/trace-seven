@@ -1171,6 +1171,12 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
     if r.adrian == Some(true) {
         r.central = 0;
         r.remaining.clear();
+        // The psi game kept only Adrian's physical copy on the attacked
+        // server. A replacement breach builds a fresh root list elsewhere.
+        // Its breach triggers still resolve, but none of its roots qualify.
+        if r.access_server() != r.server {
+            r.roots.clear();
+        }
     }
     if r.access_server() == "hq" && r.adrian != Some(true) {
         r.deferred_hq = n - r.central;
@@ -2190,6 +2196,49 @@ mod tests {
         assert_eq!((r.root, r.slot, r.index, r.total), (false, Some(1), 2, 2));
         pick(&mut g, |a| a.access == Some("leave"));
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn adrian_restricts_the_replacement_breach_even_with_an_rd_root() {
+        for (resource, attacked) in [
+            ("eru_ayase_pessoa", "archives"),
+            ("beatriz_friere_gonzalez", "hq"),
+        ] {
+            let mut g = test_game(Side::Corp, &["adrian_seis", "anoetic_void"], 3, 12);
+            for server in [attacked, "rd"] {
+                g.phase = Phase::Action;
+                pick(&mut g, |a| a.hand == Some(0) && a.server == Some(server));
+                g.servers.get_mut((server, false, 0)).unwrap().rezzed = true;
+            }
+            g.active = Side::Runner;
+            g.side = Side::Runner;
+            g.phase = Phase::Action;
+            g.clicks[1] = 4;
+            g.credits[1] = 12;
+            g.deal.runner.hand = vec![id(resource).unwrap()];
+            pick(&mut g, |a| a.kind == "play");
+            for _ in 0..2 {
+                pick(&mut g, |a| a.kind == "continue");
+            }
+            pick(&mut g, |a| a.kind == "ability");
+            for _ in 0..7 {
+                pick(&mut g, |a| a.kind == "continue");
+            }
+            pick(&mut g, |a| a.contribution == Some(1));
+            let mut tied = g.clone();
+            pick(&mut tied, |a| a.contribution == Some(1));
+            assert_eq!(tied.phase, Phase::SelectAccess);
+            pick(&mut tied, |a| a.site == Some(("rd", false, 0)));
+            assert_eq!(
+                tied.run.as_ref().unwrap().focused(&tied),
+                id("anoetic_void").ok()
+            );
+
+            pick(&mut g, |a| a.contribution == Some(0));
+            assert!(g.run.is_none());
+            assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
+            assert!(!g.servers.get(("rd", false, 0)).unwrap().seen);
+        }
     }
 
     #[test]

@@ -14560,3 +14560,51 @@ The CUDA pair is queued after E398. Use
 operator for the complete comparison. Timing copies add zero new
 training games. CPU agreement alone cannot establish CUDA parity
 or a throughput gain.
+
+### E407 · Compare panel priority during real GPU work
+
+Use a new deployment of the verified E379 A package plus
+`panel_priority.py` at its root. Run the driver with the original
+`panel-a` job arguments in an empty timing workspace. Each schedule
+launches four full audited training updates and a cold direct
+development panel. Compare ordinary concurrent execution, concurrent
+execution with only the evaluator at nice +10, then a serial reference.
+Allow no control hits. Require the same 2,160 outcomes including
+1,152 candidate games and all 1,008 fixed references per schedule.
+Compare the four checkpoint digests, actions, complete audit receipts,
+behavior, PPO metrics and random states. Exclude interrupted schedules.
+Keep these replay copies outside training progression.
+
+This single-device pilot fits the opening after rotation A and before
+the next dual campaign. The repaired B learner is working on the
+second device. Its competing CPU demand can vary, so this cannot
+substitute for a counterbalanced trial on both devices.
+
+### E408 · Check the first opponent rotation and resolve its disagreement
+
+E392 A completed 27,648 accepted starts across both arms on seed 521.
+Its direct development panel had zero cached games. Each subsequent
+panel reused all 1,008 references. No game reached the cap. The first
+rotation matched across arms. After 13,824 starts in each arm:
+
+| Opponent and seat | Parent | Current | Eight updates older | Older minus current, paired 95% in points |
+| --- | ---: | ---: | ---: | ---: |
+| Medium + Guarded, Corp /288 | 182 | 197 | 184 | −4.5 [−10.4, +1.4] |
+| Medium + Guarded, Runner /288 | 145 | 158 | 165 | +2.4 [−4.1, +9.0] |
+| Hard, Corp /144 | 37 | 56 | 52 | −2.8 [−10.7, +5.2] |
+| Hard, Runner /144 | 42 | 50 | 54 | +2.8 [−6.1, +11.6] |
+
+Against Past, Corp went from 90 to 103 wins and Runner from 101
+to 104. Adding Past to Medium and Guarded gives equal Corp totals
+of 287/432. No promotion from one seed. Keep B independent.
+
+Both replays occurred on the older arm. Only update 15, deal 61 was
+a disagreement. A winning psi bid limited access to the physical
+Adrian Seis on Archives. Eru changed the breach to R&D. Both engines
+suppressed central access, but Rust offered an unrelated R&D root.
+Apply the same access restriction when rebuilding a replacement
+breach, including Beatriz. Leave breach triggers intact. Check the
+accepted recovery (257 steps), an extension of the original 62-choice
+prefix (514) and a tied bid (911). The repaired native engine matched
+all 1,682 ordered menus and compact 9 frames against TS. This fix
+does not change the archived training or any queued binaries.
