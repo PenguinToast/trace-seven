@@ -19830,3 +19830,111 @@ also varied. The operator load trace is separate from the sealed
 archives. E520 tests scheduling directly. Decide on total accepted
 throughput with both learners active. A faster isolated PPO phase
 alone cannot establish a benefit for training.
+
+### E538 · Hold opponent age and deck exposure fixed while varying diversity
+
+E412 and E451 compared a learner with its own earlier versions.
+This trial instead compares a fixed opponent with a rotation through
+four independently trained Scratch opponents. Use E449's update 40
+checkpoints in A0, A1, B0, B1 order. Their training seeds are 619,
+631, 641 and 643. Each had 17,280 games after the shared transfer.
+They are separate from the learner, the evaluation rival and all
+Imitation checkpoints. No selection uses a win rate.
+
+From game/ run `python -IB bench/neural/peer_sources.py E449_ATTEMPT`
+and add `--stage .neural/peers-e538` with an empty directory for a
+new deployment. Require both original receipts, full archive hashes,
+each of the 160 audited updates, all four endpoint hashes and both
+optimizer passes. Ordered backward counts were 15,390, 15,128,
+15,216 and 15,076. The CPU reader also checked those ages in the
+actual AdamW state after verifying the bytes. Keep the opponents
+frozen and their optimizer state out of the learner.
+
+**Planned comparison.** Start every fork at the same E428 A0
+checkpoint with its existing 15,112 AdamW steps and rate of 3e-6.
+This isolates diversity for one parent. Four paired seeds 743, 751,
+757 and 761 start at peer indices 0, 1, 2 and 3 respectively.
+Alternate which lane rotates. After the first update keep the fixed
+peer or advance by one per update modulo four. The two arms share
+chance, registrations, opponent seats and PPO settings within each
+pair. The planned 40 updates per fork give 69,120 games per arm.
+Each update has 324 self-play games, 54 with a frozen Corp and 54
+with a frozen Runner. Audit full histories before removing those
+seats. Keep 378 sequences per seat for each of two learner passes.
+
+Run `peer_schedule.py` with Bun and the training Python. All four
+workloads reproduce the 40 E428 registration rotations with 613
+prints per update. A separate role draw per training seed would
+balance total peer counts but leave 11,413 of 17,280 opponent
+assignments unmatched by update, registration index, seat and
+peer across arms. Use role seed 743 for all four. Now every one
+matches. The four chance schedules remain distinct. This property
+requires all four pairs, including the reversed lane orders.
+
+The learner's own registered lists cover all 613 prints across the
+schedule, at least 31 lists per print and at least 602 distinct
+prints per update. The frozen seats also cover all prints in
+aggregate. Registration is evidence of availability. It cannot
+establish that every card was drawn, played or handled correctly.
+
+**CPU rehearsal.** Use the training interpreter with one numerical
+thread, Bun and the frame and board packing libraries. From game/
+run `python -IB bench/neural/peer_smoke.py .neural/final-peer-e538-a --seed 743 --exe WINDOWS_E459`
+and repeat for b with seed 751. The binary has SHA-256
+`c19d353a11ad1be1d8ad14229e1d444e895bdce117ee2b80eb235ff35bcd558f`.
+Use the first eight registrations for each of four updates.
+Require both complete accepted histories and check the separate
+full and learner-only digests, both PPO populations and the
+opponent selection. The first updates matched within each pair
+including model, AdamW, actions, audits, both PPO reports and RNG.
+When the opponent changed on update two, only the two assigned
+deals changed in either pair (indices 3 and 4).
+
+| Seed | Rotating lane | Voluntary learner choices, fixed / rotating | Opponent choices excluded, fixed / rotating |
+| --- | --- | ---: | ---: |
+| 743 | 1 | 12,194 / 11,337 | 2,037 / 1,844 |
+| 751 | 0 | 10,969 / 11,951 | 1,571 / 1,248 |
+
+All 128 games passed independent verification. Repeating the last
+eight rotating games of each pair from the third committed update
+matched the full final audit, learner digests, sampled choices,
+PPO results, RNG and checkpoint bytes. Final hashes were
+`1f67f2ae125850a1f2a8a8ee3dfdb3a762e93a222e49b06f35a6d0de994c1439`
+and
+`57c3d2c04a758425bdc956e5d459ff5ef09592d4a271332e2ed4acc994dfb6b4`.
+
+These were CPU trials from an isolated E475 worker. They do not
+measure strength, CUDA performance or recovery from a sparse cloud
+archive. Before allocating GPUs, integrate the masked learner counts
+with the window verifier, validate resume through that path and
+budget the four peer inputs. Compare both seats at updates 16 and 40
+against Medium, Guarded and Past, with Hard separate. Keep the same
+controls within each pair. Report all four paired seeds and gain
+per game and per GPU-hour. Leave confirmation sealed.
+
+### E539 · Fusing the two board lookups did not speed up training
+
+Run `python -IB bench/neural/gather_results.py ATTEMPT` from game/.
+The E505 report reproduced the verified operator copy from
+`26045872bccaddd606907582f6a5aa2061d10ba3dad4f12bd633318fcc8dd172`
+and
+`f0be6b41ebc7a4ab934bf0fc90adb20d252d73e4747b520b158870ec89ee310a`.
+Both GPU gradient checks passed at both precisions, including
+the high fan-in case from E487. Each arm matched the E470 combined
+reference and the other arm on both devices. Each covered 6,912
+games with 2,440,348 voluntary decisions, no disputes and no repairs.
+
+| GPU | Order | Gather | Fused batches | Both PPO passes, total s | Wall s | Accepted games/h | Activity |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | Ordinary | 0 | 158.71 | 213.83 | 58,184 | 42.01% |
+| A | 2 | Fused | 2,824 | 157.72 | 213.63 | 58,239 | 44.19% |
+| B | 1 | Fused | 2,814 | 159.32 | 212.77 | 58,475 | 38.81% |
+| B | 2 | Ordinary | 0 | 149.97 | 210.07 | 59,226 | 42.87% |
+
+Across both GPUs throughput fell from 58,700 to 58,357 games per
+GPU-hour (−0.59%). PPO time per update rose from 19.29 to 19.81
+seconds. Both arms had eight updates per device, including startup,
+collection, verification, saves and process exit. Keep the ordinary
+lookups. As in E536, the second run on each device finished sooner.
+The small differences may reflect run order. No evaluation games or
+additional policy training are claimed from these repeated schedules.
