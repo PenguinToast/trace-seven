@@ -39,10 +39,9 @@
     &[data-intro-board] .arena { container: none; display: flex; }
     &[data-intro-board] .arena .sites { --card-size: var(--h); }
 
-    /* The server tabs are farther from the thumb than the main controls.
-       Give each a larger target and reserve its overhang between turns. */
-    &:not(.replay) .sites { --tab-reach: 22px; }
-    &:not(.replay) .siteEdge:not(.installActions) .siteVerb {
+    /* Runner tabs use the compact size and clearance in serverTabs.css.
+       The entire server is already a Run target. */
+    &.corp:not(.replay) .siteEdge:not(.installActions) .siteVerb {
       min-width: min(64px, 100%);
       min-height: 44px;
       font-size: 15px;
