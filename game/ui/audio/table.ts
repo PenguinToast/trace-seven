@@ -25,9 +25,10 @@ function eventBeat(e: BoardEvent): Beat | undefined {
     case 'addToScore': return { cue: e.points < 0 ? 'counter' : 'score' }
     case 'mulligan': return { cue: 'shuffle' }
     case 'reveal': return { cue: 'access' }
+    case 'look': return e.revealed ? { cue: 'access' } : undefined
     case 'psi': return { cue: e.corp === e.runner ? 'traceEvade' : 'traceHit' }
     case 'trace': return { cue: e.success ? 'traceHit' : 'traceEvade' }
-    case 'aside': return
+    case 'aside': case 'order': case 'turn': return
     default: return { cue: e.kind }
   }
 }

@@ -1,4 +1,5 @@
-import { cardOrigin, projectOrigin, ruleOrigin, type ActionOrigin, type LogOrigin } from './logOrigin.ts'
+import type { CardAction, PlayEvent } from '../types.ts'
+import { cardOrigin, originAction, projectOrigin, ruleOrigin, type ActionOrigin, type LogOrigin } from './logOrigin.ts'
 import { basicSources as basic } from './actionTerms.ts'
 import type { LogRef } from './transcript.ts'
 import { currentActivity, settlingActivity, type Activity } from './effects.ts'
@@ -22,7 +23,7 @@ export function basicSource(kind: string) {
 }
 
 type Seat = Side | 'omni'
-type CardName = { card: Piece; audience?: Seat; cost?: HiddenCost; slot?: string }
+type CardName = { card: Piece; audience?: Seat; cost?: HiddenCost; slot?: string; action?: CardAction }
 export type ResourceSource = AbilityName | CardName
 type Name = string | (CardName & { print?: CardTitle })
 type Cause = Name | Name[]
@@ -176,12 +177,15 @@ export class Resources {
 
   // Capture before the card moves. Only a public installation or a
   // public play, identity or score-area card has a usable copy handle.
-  private namedOrigin({ card, slot, audience, print }: Exclude<Name, string>) {
+  private namedOrigin({ card, slot, audience, print, action }: Exclude<Name, string>) {
     const known = !audience && (card.zone === 'identity' || card.zone === 'scored' ||
       card.marks.resolving && card.zone === 'other')
-    const origin = cardOrigin(print ?? activePrint(card), audience, slot ?? (known ? card.uid : undefined))
-    if (known && card.playEntry && origin.visible.id === card.id && origin.visible.uid === card.uid)
-      origin.play = card.playEntry
+    const origin = cardOrigin(print ?? activePrint(card), audience, action?.uid ?? slot ?? (known ? card.uid : undefined))
+    if (action && origin.visible.uid) origin.action = action
+    else if (known && origin.visible.id === card.id && origin.visible.uid === card.uid) {
+      if (card.playAction) origin.action = card.playAction
+      if (card.playEntry) origin.play = card.playEntry
+    }
     return origin
   }
 
@@ -191,6 +195,15 @@ export class Resources {
     // audience mask still removes both from unauthorized views.
     if (source.zone === 'installed') name.slot = source.uid
     return this.namedOrigin(name)
+  }
+
+  // A direct effect can name its own source after a trash cost. Keep
+  // the original public installation, never the card's new private handle.
+  effectOrigin(source: Piece) {
+    const name = this.current
+    if (typeof name === 'object' && name.card === source && !name.audience && (name.slot || name.action))
+      return this.namedOrigin(name)
+    return this.cardOrigin(source)
   }
 
   logOrigin(name: Cause | undefined = this.current): LogOrigin {
@@ -209,6 +222,11 @@ export class Resources {
     return this.grantingAction(target) ?? ruleOrigin(kind)
   }
 
+  get action() {
+    const name = this.current
+    if (typeof name === 'object' && !name.audience) return name.action ?? name.card.playAction
+  }
+
   // Freeze the granting ability before a nested cost or reaction can
   // move its source. An installed ability has no play ordinal.
   grantingAction(target?: string): ActionOrigin | undefined {
@@ -218,7 +236,7 @@ export class Resources {
 
   private abilityOrigin(name: Exclude<Name, string>): ActionOrigin {
     const entry = this.board.firingEntry(name.card)
-    return entry ? { entry } : this.namedOrigin(name)
+    return entry ? { entry, action: name.action } : this.namedOrigin(name)
   }
 
   begin(source?: ResourceSource) {
@@ -229,6 +247,23 @@ export class Resources {
     const audience = this.board.sourceAudience(p)
     if (!audience && p.zone === 'installed' && publicCard(p)) return installedSource(p)
     return { card: p, audience, cost: audience ? cost : undefined }
+  }
+
+  // Each invocation owns its reference. Two activations of one copy
+  // can be live at once. Neither a passive modifier nor a card payment
+  // implicitly starts another activation.
+  ability(p: Piece, cost?: HiddenCost) {
+    const name = this.card(p, cost)
+    if (name.audience || cost || p.marks.resolving) return name
+    // A rezzed card that reacts to its own trash kept its public handle.
+    if (p.zone === 'discard' && p.marks.wasRezzed) name.slot = p.uid
+    if (name.slot || p.zone === 'scored' || p.zone === 'identity') name.action = this.board.cardAction(p, 'ability')
+    return name
+  }
+
+  repeatActivation(p: Piece) {
+    const name = this.current
+    if (typeof name === 'object' && name.card === p && name.action) name.action = this.board.cardAction(p, 'ability')
   }
 
   // A nested operation temporarily becomes the source of its own draws
@@ -255,6 +290,45 @@ export class Resources {
 
   private sources(source?: Piece | Piece[]) {
     return Array.isArray(source) ? source.map(p => this.cause(p)) : source ? this.cause(source) : this.current
+  }
+
+  // A bid or prevention can name a different card from the active effect.
+  // A play or firing subroutine belongs only to the same public copy.
+  private publicCardOrigin(source: { id: string; uid?: string }) {
+    const active = this.publicOrigin()
+    if (active?.id === source.id && active.uid === source.uid) {
+      const origin = this.grantingAction()
+      if (origin && ('entry' in origin || origin.play || origin.action)) return origin
+    }
+    return cardOrigin(source, undefined, source.uid)
+  }
+
+  eventOrigin(event?: PlayEvent): LogOrigin {
+    switch (event?.kind) {
+      case 'score':
+        // Some installed abilities score their own source.
+        if (this.action?.kind === 'ability' && this.action.uid === event.uid)
+          return this.logOrigin()
+        return this.actionOrigin('score', event.uid)
+      case 'play':
+        return this.actionOrigin('play', event.uid)
+      case 'successfulRun':
+        return ruleOrigin('run')
+      case 'steal':
+        return ruleOrigin('steal')
+      case 'prevent':
+      case 'psi':
+      case 'trace':
+        return this.publicCardOrigin(event)
+      case 'run': {
+        if (event.start) return event.start.sourceId
+          ? cardOrigin({ id: event.start.sourceId }, undefined, event.start.sourceUid) : ruleOrigin('run')
+        const source = event.break?.source ?? event.replacement?.source
+        if (source) return this.publicCardOrigin(source)
+        break
+      }
+    }
+    return this.logOrigin()
   }
 
   originOf(source?: Piece | Piece[]) {
@@ -324,7 +398,11 @@ export class Resources {
     const index = this.pending.findLastIndex(p => p.purpose === purpose && p.card === card)
     if (index < 0) return
     const [charge] = this.pending.splice(index, 1)
-    for (const entry of charge.entries) entry.owner = owner
+    for (const entry of charge.entries) {
+      entry.owner = owner
+      // Only a completed play can make the payer's original cost public.
+      if (purpose === 'play' && card?.playAction) entry.action = card.playAction
+    }
   }
 
   // At a decision boundary only a suspended rule can still owe a caption.
@@ -392,6 +470,7 @@ export class Resources {
     const cause = source ?? this.current ?? account ?? 'Card ability'
     const entry: Entry = {
       origin: typeof owner === 'string' ? this.logOrigin(this.current ?? singleCard(cause)) : undefined,
+      action: this.action,
       owner, side, kind, amount, source: Array.isArray(cause) ? cause.map(snapshot) : snapshot(cause),
       bank: account && snapshot(account), bankUid, reason,
     }
@@ -441,17 +520,18 @@ export class Resources {
 
   project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return this.restored?.[viewer]?.resources?.map(entry => ({ ...entry }))
-    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, funding, activation, origin: captured }) => {
+    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, funding, activation, action: invoking, origin: captured }) => {
       // Use the same disclosure snapshot as the caption. A combined fee
       // can have one visible title and still represent several cards.
       const sourceMessage = causeMessage(source, viewer)
       const bankMessage = bank && causeMessage(bank, viewer)
       const origin = singleCard(source)
       const cause = typeof owner !== 'object' && captured && projectOrigin(captured, viewer)
+      const action = cause && cause.kind === 'hidden' ? undefined : invoking ?? originAction(captured)
       const identity = publicIdentity(origin)
       const slot = kind === 'tags' || kind === 'badPub' ? origin?.slot : sourceUid
       return {
-        side, kind, amount, ...(cause && { cause }),
+        side, kind, amount, ...(cause && { cause }), ...(action && { action }),
         owner: typeof owner === 'object' ? owner[viewer] : owner ?? 'legacy',
         ...(funding && { fundingAt: funding[viewer] }),
         ...(activation && { activation }),

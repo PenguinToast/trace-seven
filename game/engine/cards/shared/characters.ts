@@ -102,7 +102,9 @@ export function install(id: string, test: (g: Game, c: Piece) => boolean, discou
 }
 
 export const look = (g: Game, p: Piece, arr: Piece[]) => {
-  if (arr.length) g.log(L.source(p, ...arr.map(c => L.card(c))), p.owner)
+  if (!arr.length) return
+  const text = L.source(p, ...arr.map(c => L.card(c)))
+  g.lookAtTop(arr[0].owner, arr, { side: p.owner, text })
 }
 
 export const first = (

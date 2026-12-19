@@ -144,7 +144,7 @@ export const faced = (g: Game, q: Piece) => {
   const from = q.zone === 'deck' ? q.zone : undefined
   g.move(q, 'other')
   q.zone = 'aside'
-  g.report({ kind: 'aside', side: q.owner, from }, L.event(L.text('Set aside {card}', { card: L.card(q) })))
+  g.report({ kind: 'aside', side: q.owner, from, ids: [q.id] }, L.event(L.text('Set aside {card}', { card: L.card(q) })))
 }
 
 const sharedExtraResolveChoice = ask({ choose: 'spend-power-for-accesses' },

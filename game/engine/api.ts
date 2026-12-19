@@ -1,4 +1,5 @@
 import type { GainReceipt, LogRef, TrashReceipt } from './transcript.ts'
+import type { LogOrigin } from './logOrigin.ts'
 import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
 import type { RegisteredDefinition } from './publicQuestion.ts'
@@ -7,7 +8,7 @@ import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Card, CardTitle } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
-import type { BoardDetail, Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, UnavailableAction, View } from '../types.ts'
+import type { BoardDetail, Side, Action, CardAction, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, UnavailableAction, View } from '../types.ts'
 import type { ChoiceWindow, NextEvent, Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
 import type { Viewer } from './projection.ts'
@@ -26,6 +27,7 @@ type Orientation = 'facedown' | 'faceup' | 'rezzed'
 // Bangun's agendas) and a rez can never coexist on the same piece.
 export class Piece {
   // Public action that put this copy into resolution. Moving it ends the link.
+  declare playAction?: CardAction
   declare playEntry?: LogRef
   #orientation: Orientation
   uid: string
@@ -77,6 +79,7 @@ export class Piece {
   // old installation's marks and counters by reference.
   snapshot(changes?: Partial<Pick<Piece, 'marks' | 'host'>>): Piece {
     const copy = new Piece(changes ? { ...this, ...changes } : this, this.#orientation)
+    if (copy.marks.resolving && this.playAction) copy.playAction = this.playAction
     if (copy.marks.resolving && this.playEntry) copy.playEntry = this.playEntry
     return copy
   }
@@ -103,6 +106,7 @@ export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type RevealOptions = { by?: Piece; capitalized?: boolean; hideOrigin?: boolean }
+export type LookOptions = { side?: Side; text?: L.StructuredLog; revealed?: true }
 export type CostReason = 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
 export type FundingOptions =
   | { purpose?: 'cost'; clicks?: number; reason?: CostReason; receipt?: 'included' }
@@ -158,7 +162,7 @@ export type Run = {
   subs: EncounterSub[]
   successful: boolean
   ended: boolean
-  wouldEnd?: { source?: Piece; row?: CascadeRow }
+  wouldEnd?: { source?: Piece; action?: CardAction; row?: CascadeRow }
   preventEnd?: string // Public print that prevented this attempt
   accessed: number
   stolen: number
@@ -170,6 +174,8 @@ export type Run = {
   publicSource?: View['runSource']
   startEntry?: LogRef
   playEntry?: LogRef
+  action?: CardAction
+  noSuccessAction?: CardAction
   noSuccessEntry?: LogRef
   replacement?: BreachReplacement
 }
@@ -863,6 +869,7 @@ export interface Game {
   runner: PlayerState
   /** The card responsible for the currently resolving ability, including copied effects. */
   readonly effectSource?: Piece
+  readonly effectAction?: CardAction
   readonly spendingBlocker?: Piece
   active: Side
   turn: number
@@ -927,6 +934,7 @@ export interface Game {
   disclose(): void
   turnFace(p: Piece, faceup: boolean): void
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
+  lookAtTop(deck: Side, top: Piece[], options?: LookOptions): void
   attribution(target?: Piece, source?: Piece | Piece[], publicPrints?: CardTitle[]): L.Message[]
   hiddenMessage(p: Piece): L.Message
   log(text: L.StructuredLog): LogRef
@@ -936,8 +944,8 @@ export interface Game {
   trackPointCounters(card: Piece): ((entry: LogRef) => void) | undefined
   logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog, source?: Piece | Piece[]): LogRef
   logSelection(side: Side, text: L.StructuredLog): void
-  report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail): LogRef
-  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail): void
+  report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail, origin?: LogOrigin): LogRef
+  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: LogOrigin): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number, source?: Piece | string, receipt?: GainReceipt): void

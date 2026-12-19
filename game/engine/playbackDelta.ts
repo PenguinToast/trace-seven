@@ -7,7 +7,7 @@ export const playbackFields = [
   'mission', 'puzzleCount', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
   'statChanges', 'advancements', 'cascades', 'events', 'logMessages', 'logCount', 'incomingDamage',
   'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
-  'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline',
+  'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline', 'resultAction',
 ] as const satisfies readonly (keyof View)[]
 const boardFields = new Set<string>(playbackFields)
 
@@ -15,7 +15,7 @@ const boardFields = new Set<string>(playbackFields)
 // each new View field at build time, but ignore additions from later builds.
 const liveFields = {
   puzzleApproach: true, unavailable: true, nextUnavailable: true, prohibitedRuns: true,
-  successfulRun: true, actions: true, interchangeable: true, responses: true, responding: true, nextActions: true,
+  eventSpan: true, successfulRun: true, lastSuccessfulRun: true, actions: true, interchangeable: true, responses: true, responding: true, nextActions: true,
   nextAction: true, movementChoice: true, earlyChoice: true, turnPasses: true, prepare: true, prepared: true, log: true,
   prompt: true, promptMessage: true, reaction: true, effectChoices: true, funding: true,
   pickGroup: true, pickHint: true, pickHintMessage: true, pickSteps: true, pickProgress: true,

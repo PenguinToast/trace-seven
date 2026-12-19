@@ -1,3 +1,4 @@
+import { eventStart } from '../../engine/logWindow.ts'
 import { cards } from '../../catalog.ts'
 import type { Face, Server, View } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -74,7 +75,7 @@ export function observeAttempt(v: View, m: Memory) {
   delete m.attempt
   const { at, budget: start } = attempt
   const end = v.logCount
-  if (end === undefined || at < end - v.log.length || at > end) return
+  if (end === undefined || at < eventStart(v) || at > end) return
   for (const e of v.events ?? []) {
     if (e.at <= at) continue
     if (e.kind === 'psi' || e.kind === 'trace') return

@@ -1,15 +1,25 @@
-import type { CardCause, EffectCause, Side } from '../types.ts'
+import type { CardCause, EffectCause, CardAction, Side } from '../types.ts'
 import type { Viewer } from './projection.ts'
 import type { LogRef } from './transcript.ts'
 
-// Private to the engine. A reference never crosses seats and a concealed
+// Caption references are local to a seat. A concealed
 // cause has no stable handle that could be correlated with a later reveal.
-type PrivateCard = { visible: Extract<CardCause, { kind: 'card' }>; audience?: Side | 'omni'; play?: LogRef }
-export type ActionOrigin = PrivateCard | { entry: LogRef }
-export type LogOrigin = ActionOrigin | { rule: string } | PrivateCard[]
+export type PrivateCard = {
+  visible: Omit<Extract<CardCause, { kind: 'card' }>, 'playAt'>
+  audience?: Side | 'omni'
+  play?: LogRef
+  action?: CardAction
+}
+export type ActionOrigin = PrivateCard | { entry: LogRef; action?: CardAction }
+export type LogOrigin = ActionOrigin | { rule: string; action?: CardAction } | PrivateCard[]
 export const ruleOrigin = (rule: string): LogOrigin => ({ rule })
 export function cardOrigin({ id, face }: { id: string; face?: number }, audience?: Side | 'omni', slot?: string): PrivateCard {
   return { visible: { kind: 'card', id, ...(slot && { uid: slot }), ...(face && { face }) }, audience }
+}
+
+export function originAction(origin?: LogOrigin): CardAction | undefined {
+  if (Array.isArray(origin) && origin.length === 1) return originAction(origin[0])
+  if (origin && 'action' in origin && !('audience' in origin && origin.audience)) return origin.action
 }
 
 export function projectOrigin(origin: LogOrigin, viewer: Viewer): EffectCause {
@@ -36,5 +46,6 @@ export function projectOrigin(origin: LogOrigin, viewer: Viewer): EffectCause {
 function projectCard(origin: PrivateCard, viewer: Viewer): CardCause {
   if (origin.audience && viewer !== origin.audience && viewer !== 'omni') return { kind: 'hidden' }
   const playAt = origin.play?.[viewer]
-  return playAt ? { ...origin.visible, playAt } : origin.visible
+  if (playAt) return { ...origin.visible, playAt }
+  return origin.visible
 }

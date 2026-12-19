@@ -26,6 +26,31 @@ function board(g: Match) {
   return { corp, runner, rig, servers, choices }
 }
 
+test('Wall to Wall keeps its public activation after returning to HQ and resuming each choice', () => {
+  let g = lastClick('runner')
+  const wall = live(g, 'wall_to_wall')
+  const uid = wall.uid
+  step(g, 'credit')
+  step(g, 'end-turn')
+  while (g.project(g.actingSeat).actions.some(a => a.kind === 'continue')) step(g, 'continue')
+  answer(g, 'return')
+  assert.equal(wall.zone, 'hand')
+  assert.notEqual(wall.uid, uid)
+  for (const mode of ['gain', 'draw']) {
+    g = reopen(g)
+    answer(g, mode)
+  }
+  for (const viewer of ['corp', 'runner', 'omni', 'spectator'] as const) {
+    const v = g.project(viewer)
+    const actions = v.logMessages!.flatMap(({ action }) => action?.id === wall.id ? [action] : [])
+    assert.equal(actions.length, 3)
+    assert(actions[0].kind === 'ability' && actions[0].uid === uid)
+    assert.deepEqual(actions[1], actions[0])
+    assert.deepEqual(actions[2], actions[0])
+    if (viewer === 'runner' || viewer === 'spectator') assert(!JSON.stringify(v).includes(wall.uid))
+  }
+})
+
 // Compare a private answer and two ordinary passes followed by the same
 // answer. This covers nested questions, hidden reveals, random trash,
 // variable payouts, and limits on what the other seat can observe.

@@ -8,7 +8,7 @@ import { serverLabel } from '../state.ts'
 import { verifyMatchedAbility } from '../reactions.ts'
 import { installedSource } from '../resources.ts'
 import {
-  type Codec, type Data, type Wire, expect, record, shape, stateRecord, logRef, list, string, count, integer, flags, bool, side, literal, component, textOr,
+  type Codec, type Data, type Wire, expect, record, shape, stateRecord, logRef, cardAction, list, string, count, integer, flags, bool, side, literal, component, textOr,
 } from './positionSchema.ts'
 
 const arrow: Codec<readonly [string, string | number]> = {
@@ -24,10 +24,11 @@ const arrow: Codec<readonly [string, string | number]> = {
   },
 }
 
+const installedAction = shape({ kind: literal('ability', 'subroutine'), key: string })
 const card = stateRecord({
   id: string, owner: side, zone: string, rezzed: bool, faceup: bool, installed: integer,
   counters: textOr(flags), marks: textOr(flags),
-}, { server: string, host: string, uid: string, playEntry: logRef })
+}, { server: string, host: string, uid: string, playEntry: logRef, playAction: cardAction })
 export type SavedCard = Wire<typeof card>
 
 // Live pieces are named by their current handle. A pre-trash snapshot can
@@ -92,7 +93,7 @@ export class PositionLinks {
       const counters = this.counterOwners.get(p.counters)
       result[key] = card.write({
         id: p.id, uid: p.uid !== key ? p.uid : undefined, host, owner: p.owner, zone: p.zone, server: p.server,
-        rezzed: p.rezzed, faceup: p.faceup, installed: p.installed, playEntry: p.playEntry,
+        rezzed: p.rezzed, faceup: p.faceup, installed: p.installed, playEntry: p.playEntry, playAction: p.playAction,
         counters: counters === key ? p.counters : counters, marks: marks === key ? p.marks : marks,
       })
     }
@@ -111,6 +112,7 @@ export class PositionLinks {
     }
     for (const [key, value] of Object.entries(data)) {
       const piece = this.copies.get(key)!
+      if (value.playAction) piece.playAction = value.playAction
       if (value.playEntry) piece.playEntry = value.playEntry
       if (value.host !== undefined) piece.host = this.piece.read(value.host)
       for (const field of ['marks', 'counters'] as const) {
@@ -190,8 +192,12 @@ export class PositionLinks {
     const installation = this.installations.get(value)
     if (installation) return { $installation: installation }
     if (ruleIndex().subroutines.has(value)) return { $subroutine: arrow.write(value) }
-    if (value.slot && value.card?.uid === value.slot && Object.keys(value).every(k => k === 'slot' || k === 'card'))
-      return { $source: this.piece.write(value.card) }
+    if (value.slot && value.card?.uid === value.slot && Object.keys(value).every(k => ['slot', 'card', 'action'].includes(k))) {
+      const { action, card } = value
+      if (!action) return { $source: this.piece.write(card) }
+      if (action.uid === card.uid && action.id === card.id)
+        return { $source: this.piece.write(card), action: { kind: action.kind, key: action.key } }
+    }
     const known = this.shared.get(value)
     if (known) {
       known.anchor ??= known.saved.$id = ++this.lastAnchor
@@ -275,7 +281,8 @@ export class PositionLinks {
     } else {
       const value = row[tag]
       const shared = ['$array', '$set', '$map', '$arrow', '$order', '$site', '$cascade', '$installation'].includes(tag)
-      expect(keys.every(k => k === tag || shared && k === '$id' || tag === '$cascade' && k === 'rows'), 'reference')
+      expect(keys.every(k => k === tag || shared && k === '$id' || tag === '$cascade' && k === 'rows' ||
+        tag === '$source' && k === 'action'), 'reference')
       if (tag === '$array' || tag === '$set' || tag === '$map') expect(Array.isArray(value), 'collection')
       switch (tag) {
         case '$ref': {
@@ -299,7 +306,15 @@ export class PositionLinks {
         case '$subroutine': result = arrow.read(value); break
         case '$installation': result = this.piece.read(value).marks; break
         case '$piece': result = this.piece.read(value); break
-        case '$source': result = installedSource(this.piece.read(value)); break
+        case '$source': {
+          const card = this.piece.read(value)
+          result = installedSource(card)
+          if (row.action !== undefined) {
+            const { kind, key } = installedAction.read(row.action)
+            result.action = { kind, key, id: card.id, uid: card.uid }
+          }
+          break
+        }
         case '$arrow': result = this.encounter.read(value); break
         case '$site': result = this.site.read(value); break
         case '$array': result = value.map(this.read); break

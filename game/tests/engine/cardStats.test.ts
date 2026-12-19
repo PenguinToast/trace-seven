@@ -41,7 +41,7 @@ test('Leech names the exact copy, and its encounter boost expires under the enco
     step(g, 'ability', p)
     assert.deepEqual(g.project('runner').statChanges, [{
       stat: 'strength', side: 'corp', uid: ice.uid, from: 2 - i, to: 1 - i,
-      cause: { kind: 'card', id: 'leech', uid: p.uid },
+      cause: { kind: 'card', id: 'leech', uid: p.uid }, action: g.project('runner').logMessages!.at(-1)!.action,
     }])
   }
   step(g, 'continue')
@@ -60,8 +60,10 @@ test('A lasting strength change remembers its removed source through a restore a
   start(g)
   g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
   g.apply('runner', g.project('runner').actions.find(a => a.label === 'Yes')!.key)
+  const action = g.project('runner').events!.findLast(e => e.kind === 'remove' && e.uid === charm.uid)?.action
+  assert.equal(action?.uid, charm.uid)
   const change = {
-    stat: 'strength', side: 'corp', uid: ice.uid, from: 2, to: -4,
+    stat: 'strength', side: 'corp', uid: ice.uid, from: 2, to: -4, action,
     cause: { kind: 'card', id: 'devil_charm', uid: charm.uid },
   }
   assert.deepEqual(g.project('runner').statChanges, [change])

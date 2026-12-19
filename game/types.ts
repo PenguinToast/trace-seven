@@ -332,8 +332,8 @@ export type DrawEvent = {
   // viewers. An intervening move can invalidate a handle before rendering.
   uids?: readonly string[]
 }
-// The engine uses a LogRef. A projected event carries only this viewer's
-// ordinal. Nested reactions and movements without an owner stay separate.
+// Layout of costs and results in the transcript. These ordinals point to
+// the owning caption in this viewer's log. CardAction identifies the cause.
 export type ActionLink<Owner = number> = { owner: Owner; role: 'cost' | 'result' }
 export type TrashEvent = Partial<ActionLink> & {
   kind: 'trash'
@@ -465,7 +465,7 @@ export type PlayEvent =
   | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string; effectMessage?: Message; intercept?: 'endRun' | 'encounter' }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string; effectMessage?: Message }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
-  | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string; clickCost?: number }
+  | { kind: 'play'; side: Side; id: string; uid?: string; action?: CardAction; grantedBy?: CardAction; zone?: string; clickCost?: number }
   | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed'; owner?: number }
   | { kind: 'forfeit'; side: Side; id: string; uid?: string; points?: number }
   | { kind: 'remove'; side: Side; id?: string; uid?: string; zone?: string; from?: string }
@@ -477,17 +477,24 @@ export type PlayEvent =
   | { kind: 'discard'; side: Side; count: number }
   | { kind: 'mulligan'; side: Side }
   | RevealEvent
-  | { kind: 'aside'; side: Side; from?: 'deck' }
+  | { kind: 'aside'; side: Side; from?: 'deck'; ids?: string[] }
+  // Only the named seat and full-information recordings see this ordered prefix.
+  | { kind: 'look'; side: Side; deck: Side; ids: string[]; revealed?: true }
   | ShuffleEvent
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[]; clickCost?: number }
   | { kind: 'iceSwap'; side: Side; first: string; second: string }
-  | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; replacement?: BreachReplacement; outcome?: RunOutcome; boost?: BreakerBoost; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
+  | { kind: 'run'; side: Side; replacedBy?: { id: string; uid: string }; start?: RunStart; redirect?: RunRedirect; replacement?: BreachReplacement; outcome?: RunOutcome; boost?: BreakerBoost; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
+  | { kind: 'order'; side: Side }
+  | { kind: 'turn'; side: Side; turn: number }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
 // Ordinals count only this viewer's log entries. An offset orders silent
 // movements after that line. They have no caption, even across decisions.
 // Captions and silent effects carry their immediate cause. An attached
 // receipt inherits the cause at its ordinal. Old recordings may lack it.
+// One public invocation, shared across perspectives and independent of captions.
+export type CardAction = Readonly<{ kind: 'play' | 'ability' | 'subroutine'; key: string; id: string; uid: string }>
+export type PublicOutcome = (Exclude<PlayEvent, { kind: 'look' }> | SabotageEvent) & { action?: CardAction }
 export type CardCause =
   | { kind: 'card'; id: string; uid?: string; face?: number; playAt?: number }
   | { kind: 'hidden' }
@@ -495,10 +502,10 @@ export type EffectCause = CardCause
   | { kind: 'sources'; sources: CardCause[] }
   | { kind: 'rule'; rule: string }
   | { kind: 'entry'; at: number }
-export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number; cause?: EffectCause }>
+export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number; action?: CardAction; cause?: EffectCause }>
 // Continuous effects are evaluated at decision boundaries. A change has
 // an explicit action link or the sources contributing to the new value.
-export type StatChange = { side: Side; uid?: string; cause: EffectCause } & (
+export type StatChange = { action?: CardAction; side: Side; uid?: string; cause: EffectCause } & (
   | { stat: 'strength' | 'advancement' | 'suppression' | 'faceup' | 'handSize' | 'maxMemory' | 'points' | 'goal'; from: number; to: number }
   | { stat: 'mission'; from: MissionView; to: MissionView }
   | { stat: 'iceTypes'; from: string[]; to: string[] }
@@ -520,9 +527,10 @@ export type BoardDetail =
 type LegacyBoardDetail =
   | { kind: 'boost' | 'resolve'; uid: string }
   | { kind: 'transfer'; side: Side; eventAt: number; offset: number }
-export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number }>
+export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number; action?: CardAction }>
 
 export type ResourceChange = {
+  action?: CardAction
   cause?: EffectCause
   // Numeric owners are visible transcript ordinals. Earlier tapes have no owner.
   owner?: number | 'unannounced' | 'bank' | 'movement' | 'payment' | 'legacy'
@@ -638,6 +646,8 @@ export type View = {
   centralRuns?: string[]
   /** Includes a successful remote even when no access decision followed. */
   successfulRun?: true
+  /** On the Corp turn, whether the last Runner turn had a success. */
+  lastSuccessfulRun?: true
   turn: number
   active: Side
   decision: Side
@@ -670,6 +680,8 @@ export type View = {
   logMessages?: import('./engine/logMessages.ts').StructuredLog[]
   // Total events visible to this viewer on this branch. Absent on older recordings.
   logCount?: number
+  // Number of ordinals covered by the live event window, even without captions.
+  eventSpan?: number
   events?: BoardEvent[]
   prompt?: string
   promptMessage?: Message
@@ -727,6 +739,7 @@ export type View = {
   window?: import('./engine/timing.ts').Stop
   // Local ordinal of the decisive award. Older recordings may only have
   // the agenda and, briefly, a Deep Dive count.
+  resultAction?: CardAction
   agendaWin?: { source: string; from?: string; previous: number; at?: number; deepDive?: 1 | 2 }
   failedDraw?: number
   winner?: Side

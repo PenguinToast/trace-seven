@@ -1,6 +1,6 @@
 import { cards } from '../catalog.ts'
 import { cardName, english, msg, type Message } from './messages.ts'
-import type { PersistentChoice } from '../types.ts'
+import type { CardAction, PersistentChoice } from '../types.ts'
 import { registry, type Game, type Piece, type Run } from './api.ts'
 import { def } from './pieces.ts'
 import { publicCard, type Viewer } from './projection.ts'
@@ -24,7 +24,7 @@ type TimedChoice = (DeclarationRule & { card: Piece }) | OtherRule | { rule: 'sc
 type SavedChoice = (DeclarationRule | OtherRule) & {
   source: string; id: string; card?: string
 }
-type Linked = { choice: SavedChoice; installation?: Piece['marks'] }
+type Linked = { action?: CardAction; choice: SavedChoice; installation?: Piece['marks'] }
 export type TurnChoice = Linked & { through: number; applies?: 'nextMainAccess'; mutes?: true }
 export type RunChoice = Linked & {
   applies?: { freeSteal: string } | { encounter: Run['boosts']; noEtr?: true }
@@ -88,22 +88,23 @@ function describeChoice(choice: SavedChoice): PersistentChoice | undefined {
   }
 }
 
-function link(p: Piece, target: TimedChoice): Linked | undefined {
+function link(g: Game, p: Piece, target: TimedChoice): Linked | undefined {
   if (!publicCard(p)) return
   const source = { source: p.uid, id: p.id }
-  if (!('card' in target)) return { choice: { ...source, ...target } }
+  const action = g.effectSource === p ? g.effectAction : undefined
+  if (!('card' in target)) return { action, choice: { ...source, ...target } }
   const { card, ...effect } = target
   if (card.zone !== 'installed') return
-  return { choice: { ...source, ...effect, card: card.uid }, installation: card.marks }
+  return { action, choice: { ...source, ...effect, card: card.uid }, installation: card.marks }
 }
 
 export function runChoice(g: Game, p: Piece, target: TimedChoice, applies?: RunChoice['applies']) {
-  const held = link(p, target)
+  const held = link(g, p, target)
   if (g.run && held) (g.run.declarations ??= []).push({ ...held, applies })
 }
 
 export function turnChoice(g: Game, p: Piece, target: TimedChoice, through = g.serial, applies?: TurnChoice['applies']) {
-  const held = link(p, target)
+  const held = link(g, p, target)
   if (held) (g.turnChoices ??= []).push({ ...held, through, applies, mutes: target.rule === 'mute' || undefined })
 }
 

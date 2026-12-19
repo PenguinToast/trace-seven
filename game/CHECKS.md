@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Independent action history · December 18, 2026
+
+- All 3,300 tests passed with gameplay auditing and two workers. The production build, types, save schemas, release history and 12 language packs passed. After restart, port 4310 served the built manifest and byte-identical JavaScript and CSS.
+- The [match audit](tests/audit/logGames.ts) checked 176 games, 174 decks, 43,945 decisions and 175,780 projections. Two explicit decisions covered a subtype change and a private stack look. The audit checked all 30 event types, excluding private looks from the public spectator view.
+- Verified the original action and copy through repeated plays, self-trash, a return to hand, nested operations, prevention, separate accesses, replacement subroutines and lasting strength changes. Changed or removed captions in reward, result, pile and AI tests. The frozen inputs and prior outcome hashes remain unchanged.
+- Reopened eight decisions from two earlier Deep Dive save formats. Missing evidence of a first steal left the reward locked. The read-only local save preflight found 20 unchanged games, 55 with refreshed menus and none blocked, matching the prior build.
+- Both seats passed a winning second steal and Skip in 80 background Chromium and WebKit emulations, including every Duo size, short landscape phones and six square sizes. Four further samples covered Orbital damage and flatline. Checked the animation and controls across the supported languages with no clipping at the sampled frames. The isolated board used the layout from before the separate foldable redesign. Physical devices and screen readers were outside this pass.
+
 ## Outcome attribution · December 18, 2026
 
 - All 3,289 tests passed with gameplay auditing. Rechecked the updated Heist, puzzle, achievement, run and result assertions under the same audit. The production build, types, generated save contracts, translations and release history passed. Port 4310 served the matching manifest, JavaScript and CSS.

@@ -9,7 +9,7 @@ import { abilitySource } from '../resources.ts'
 import { restoreReaction } from '../reactions.ts'
 import type { Match } from '../../engine.ts'
 import { validateSelection, validateProgress } from './progressSchema.ts'
-import { expect, record, shape, literal, string, type Data } from './positionSchema.ts'
+import { expect, record, shape, literal, string, cardAction, type Data } from './positionSchema.ts'
 
 // The outermost entity is first. The leaf is always a real player
 // selection. There is no address of the code to run after it.
@@ -85,7 +85,7 @@ export function saveResolution(game: Match, encode: (value: object) => Data): Re
 }
 
 const attribution = shape({}, {
-  audience: literal('corp', 'runner', 'omni'), slot: string,
+  audience: literal('corp', 'runner', 'omni'), slot: string, action: cardAction,
   cost: literal('access', 'install', 'score', 'rez', 'expend', 'play', 'bank'),
 })
 

@@ -1,6 +1,5 @@
-import { cards, cardReference } from '../catalog.ts'
-import { namedCard } from '../engine/logMessages.ts'
-import type { Message } from '../engine/messages.ts'
+import { cards } from '../catalog.ts'
+import { eventOffset, eventStart, eventsSince } from '../engine/logWindow.ts'
 import { assetTriggers, cardHints } from '../registry.ts'
 import type { Action, BoardEvent, Side, View } from '../types.ts'
 import type { Memory } from './memory.ts'
@@ -22,39 +21,7 @@ export type RevealedCards = {
 }
 const limit = 8
 const startOrder = (id?: string) => cardHints[id ?? '']?.optionalStartDraw === 'afterOrder'
-type Part = Message | string | number | undefined
-const message = (p: Part) => typeof p === 'object' ? p : undefined
-function print(p: Part) {
-  const m = message(p)
-  if (m?.key === '@card') return cardReference(m)?.id ?? namedCard(String(m.args?.[0]))?.id
-}
-
-// A filtered install menu omits operations. The private look that
-// preceded it names all three in order. Other people never get that line.
-function privateLook(m: Message) {
-  if (m.key !== '@join') return
-  const head = message(m.args?.[0])
-  const explicit = head?.key === 'R&D' || head?.key === 'Top card' ||
-    (head?.key === 'Top of {server}' && message(head.args?.server)?.key === 'R&D')
-  if (!explicit) {
-    const source = cardHints[print(head) ?? '']
-    if (!source?.installFromTop && source?.rdTop !== 'look') return
-  }
-  const tail = message(m.args?.[1])
-  const list = tail?.key === '@join' ? tail : m
-  const ids: string[] = []
-  for (let i = list === m ? 1 : 0; list.args?.[i] && ids.length < limit; i++) {
-    const id = print(list.args[i])
-    if (!id || cards[id].side !== 'corp') return
-    ids.push(id)
-  }
-  return ids.length ? ids : undefined
-}
-
-function offset(v: View) {
-  const last = v.events?.at(-1)
-  return last?.at === v.logCount ? last?.offset ?? 0 : 0
-}
+const offset = (v: View) => eventOffset(v) ?? 0
 
 // Advance only on this seat's transcript, including silent movements
 // after its last caption. An unexplained change or missing window expires
@@ -62,7 +29,7 @@ function offset(v: View) {
 export function observeCards(v: View, m: Memory) {
   const end = v.logCount
   if (end === undefined) { delete m.revealed; return }
-  const start = end - v.log.length
+  const start = eventStart(v)
   const old = m.revealed
   const current = old?.side === v.side && old.at >= start && old.at <= end &&
     (old.at !== end || old.offset <= offset(v)) ? old : undefined
@@ -135,6 +102,14 @@ export function observeCards(v: View, m: Memory) {
   }
   function event(e: BoardEvent) {
     observeHand(e)
+    // A filtered install menu may omit cards from this seat's private look.
+    if (e.kind === 'look' && e.side === v.side && e.deck === 'corp') return look(e.ids.slice(0, limit))
+    if (e.kind === 'order' && e.side === 'corp') return reset()
+    if (v.side === 'runner' && (
+      (e.kind === 'turn' && e.side === 'corp' && mayOrder(e.at)) ||
+      (e.kind === 'play' && e.side === 'corp' && cardHints[e.id]?.rdTop === 'order') ||
+      (e.kind === 'run' && e.action?.kind === 'subroutine' && cardHints[e.action.id]?.rdTop === 'order')
+    )) return reset()
     // Keep the actual source even on a redirected run. Remote numbers
     // are never reused, and the transcript may expire before the next score.
     if (v.side === 'corp' && e.kind === 'steal' && e.from?.startsWith('remote') && !m.lostRooms?.includes(e.from))
@@ -199,31 +174,7 @@ export function observeCards(v: View, m: Memory) {
       reset()
   }
 
-  const since = current?.at ?? start
-  const events = v.events ?? []
-  let j = events.length
-  while (j && events[j - 1].at >= since) j--
-  for (let at = since; at <= end; at++) {
-    const line = at > since ? v.logMessages?.[at - start - 1] : undefined
-    if (line) {
-      const ids = privateLook(line.message)
-      if (ids) look(ids)
-      // Moving within a pile or privately ordering it need not change
-      // its size. Forget the order at a possible opposing reorder.
-      else if (top.length) {
-        const caption = message(line.message.args?.[0]) ?? line.message
-        const key = caption.key
-        if (key.includes('puts {card}') && key.includes('{server}')) reset()
-        if (v.side === 'runner' && (line.turn && line.side === 'corp' && mayOrder(at) ||
-            key === 'Corp rezzes {card} for {credits}' && startOrder(print(caption.args?.card)) ||
-            line.kind === 'ice' && cardHints[print(line.message.args?.[0]) ?? '']?.rdTop === 'order')) reset()
-      }
-    }
-    while (j < events.length && events[j].at === at) {
-      const e = events[j++]
-      if (at > since || (e.offset ?? 0) > (current?.offset ?? 0)) event(e)
-    }
-  }
+  for (const e of eventsSince(v, current?.at ?? start, current?.offset)) event(e)
   if (size !== undefined && size !== v.corp.deck) {
     reset()
     if (rival === 'corp') hand = undefined

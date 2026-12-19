@@ -64,7 +64,7 @@ export const eventCards: Record<string, Definition> = {
   blueberry_diesel: {
     play: function* (g, p) {
       const list = g.runner.deck.slice(0, 2)
-      if (list.length) g.log(L.event(L.msg('Top of stack'), L.list(list)), R)
+      if (list.length) g.lookAtTop(R, list)
       return yield* blueberryDrawTarget({ g, p })
     },
   },

@@ -315,7 +315,7 @@ const cataloguerRule = cardRule('cataloguer', function* (state: CataloguerProgre
     case 'replace-breach': {
       const { g, p } = state
       const top = g.corp.deck.slice(0, 4)
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top)), 'runner')
+      g.lookAtTop('corp', top, { side: 'runner' })
       return yield* cataloguerRule.resolve({ ability: 'arrange', ordered: [], g }, cataloguerOrder({ g, top, source: p }))
     }
     case 'arrange': {

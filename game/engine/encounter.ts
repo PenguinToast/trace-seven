@@ -1,7 +1,9 @@
 import { ruleIndex } from './ruleIndex.ts'
+import { publicCard } from './projection.ts'
+import { cardOrigin } from './logOrigin.ts'
 import { reply, domainQuestion, mechanic, type Position } from './effects.ts'
 import type { Interruption } from './interruption.ts'
-import type { CascadeRow } from '../types.ts'
+import type { CardAction, CascadeRow } from '../types.ts'
 import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, choiceValue, type Flow, type Game, type Piece, type Run, type Site, type Subroutine, type Option } from './api.ts'
@@ -35,18 +37,19 @@ export function breakLimit(g: Game, ice: Piece, source: Piece) {
   if (left === Infinity) return left
   return left + g.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length
 }
-export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs'], creditsPaid = 0): Flow {
+export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs'], creditsPaid = 0, action?: CardAction): Flow {
   const r = g.run!,
     ice = r.ice!
   const remaining = (Array.isArray(auto) ? auto : r.subs).filter((s) => !s.broken && !s.fired)
   const max = g.breakLimit(ice, p)
   if (!n || breakRestriction(g, p, remaining.length, max)) return
   n = Math.min(n, remaining.length, max)
-  return yield* chooseBreak({ g, r, p, n, creditsPaid, indices: [] }, auto ? remaining : undefined)
+  return yield* chooseBreak({ g, r, p, n, creditsPaid, indices: [], action }, auto ? remaining : undefined)
 }
 
 type Breaking = {
   g: Match; r: Run; p: Piece; n: number; creditsPaid: number; indices: number[]
+  action?: CardAction
 }
 
 function breakable({ g, r, p }: Breaking, candidates = r.subs) {
@@ -92,7 +95,7 @@ function recordBreak({ g, p, r, indices }: Breaking, s: Run['subs'][number]) {
   r.flags.broken = (r.flags.broken || 0) + 1
 }
 
-function* finishBreak({ g, r, p, creditsPaid, indices }: Breaking): Flow {
+function* finishBreak({ g, r, p, creditsPaid, indices, action }: Breaking): Flow {
   const ice = r.ice!
   const allBroken = r.subs.every((s) => s.broken)
   // Record resolved targets before triggers can move either card. Never
@@ -118,7 +121,8 @@ function* finishBreak({ g, r, p, creditsPaid, indices }: Breaking): Flow {
           { clicks: L.clicks(-cost), n: broken })
         : L.text(broken === 1 ? 'Runner spends {credits} and breaks {n} subroutine' : 'Runner spends {credits} and breaks {n} subroutines',
           { credits: L.credits(cost), n: broken }), result ? L.card(ice) : L.msg('ice'))
-  const entry = g.report({ kind: 'run', side: 'runner', break: result }, text)
+  const origin = result && action && { ...cardOrigin(result.source, undefined, p.uid), action }
+  const entry = g.report({ kind: 'run', side: 'runner', break: result }, text, undefined, undefined, origin)
   if (cost && cost < 0) g.transcript.detail(entry, { kind: 'clicks', side: 'runner', amount: cost })
   if (creditsPaid || (cost && cost > 0)) g.resources.claim(entry, 'break', p === ice ? undefined : p)
   const full = !r.boosts.fullyBroken && allBroken
@@ -144,14 +148,19 @@ function* emitBreak({ g, r, p, full }: { g: Match; r: Run; p: Piece; full: boole
 export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Encounter, instruction: Subroutine = replacementSub(g) ?? s): Flow {
   const r = g.run
   const { labelMessage } = describeSub(instruction, r?.ice === ice ? r.flags.noEtr : undefined)
-  const entry = g.transcript.append(L.source(ice, labelMessage), undefined,
-    { kind: 'run', side: 'corp' }, g.resources.logOrigin(g.resources.card(ice)))
+  const action = g.cardAction(ice, 'subroutine')
+  let replacedBy: { id: string; uid: string } | undefined
+  if (instruction !== s) replacementSub(g, p => {
+    if (def(p).replacementSub === instruction && publicCard(p)) replacedBy = { id: p.id, uid: p.uid }
+  })
+  const entry = g.report({ kind: 'run', side: 'corp', ...(replacedBy && { replacedBy }) },
+    L.source(ice, labelMessage), undefined, undefined, { ...g.resources.cardOrigin(ice), action })
   const standalone = encounter ? undefined : g.cascades.begin(ice, true)
   const resolution = encounter?.cascade ?? standalone
   const row = resolution?.resolve(s, instruction, entry, r?.ice === ice ? r.flags.noEtr : undefined)
   const added = s.native === false || (!s.native && !!r?.subs.some(q => q === s))
   const blocksSpend = ice.rezzed && !!def(ice).blocksSubSpending?.(g)
-  const ability = g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, { row, blocksSpend, added })
+  const ability = g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, { row, blocksSpend, added, action })
   const arrow = row ? { row } : { instruction }
   const fired = encounter ? { ...encounter, ...arrow } : { g, standaloneIce: ice, standalone, ...arrow }
   return yield* firing.resolve(fired, ability)

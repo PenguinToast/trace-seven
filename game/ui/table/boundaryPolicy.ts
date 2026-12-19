@@ -15,10 +15,12 @@ export const finaleMs = (id: Finale) => id === 'jeitinho' ? 2100 : 1760
 
 // Titles and the cards on the board aren't evidence of how a game ended.
 export function finaleFor(
-  view: Pick<View, 'winner' | 'winCondition' | 'agendaWin' | 'logCount' | 'logMessages'>, choices?: TableAnimations,
+  view: Pick<View, 'winner' | 'winCondition' | 'resultAction' | 'agendaWin' | 'logCount' | 'logMessages'>, choices?: TableAnimations,
 ): Finale | undefined {
-  const { winner, winCondition, agendaWin } = view
+  const { winner, winCondition, resultAction, agendaWin } = view
   if (winner === 'runner' && winCondition === 'points' && agendaWin && choices?.runner?.deep_dive === 'Undertow') {
+    if (resultAction) return resultAction.kind === 'play' && resultAction.id === 'deep_dive' ? 'deep_dive' : undefined
+    // Earlier recordings linked the winning steal to a caption or kept a count.
     if (agendaWin.at === undefined) return agendaWin.deepDive ? 'deep_dive' : undefined
     if (playOwner(view, agendaWin.at, 'deep_dive') !== undefined) return 'deep_dive'
   }

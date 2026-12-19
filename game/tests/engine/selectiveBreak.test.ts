@@ -6,6 +6,7 @@ import { InvalidBreak } from '../../engine/breakers.ts'
 import { moveMessage, playedMove, validPlaybackMove } from '../../engine/playbackMove.ts'
 import { cardMention, cardName, english } from '../../engine/messages.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
+import { captionCause } from '../../engine/recordedLinks.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
 import type { Puzzle, Slot } from '../../puzzles/types.ts'
@@ -59,6 +60,28 @@ const breaks = (g: Match, side: Side) =>
 
 const boosts = (g: Match, side: Side) =>
   g.project(side).events?.flatMap(e => e.kind === 'run' && e.boost ? [e.boost] : []) ?? []
+
+// These shortcuts pay for each activation separately, even when the
+// individual boost only records a silent event pointing to its payment.
+function checkActivations(g: Match, id: string, count: number) {
+  const keys: string[][] = []
+  for (const side of ['runner', 'corp'] as const) {
+    const v = g.project(side)
+    const actions = v.events!.filter(e => e.kind === 'run' && (e.boost || e.break))
+    assert.equal(actions.length, count)
+    const uses = new Set<string>()
+    for (const e of actions) {
+      assert.equal(e.action?.kind, 'ability')
+      assert.equal(e.action.id, id)
+      assert.ok(e.action.key)
+      uses.add(e.action.key)
+      assert.ok(v.logMessages!.some(line => line.action?.key === e.action!.key))
+    }
+    assert.equal(uses.size, count)
+    keys.push([...uses])
+  }
+  assert.deepEqual(keys[0], keys[1])
+}
 
 test('Arissana’s Euler quotes only the boost on its install turn, even with no credits left to break', () => {
   for (const manual of [false, true]) {
@@ -158,6 +181,7 @@ test('Partial break spends each boost separately and preserves duplicate targets
   }
   assert.deepEqual(restored.frame(), g.frame())
   assert.deepEqual(g.run!.subs.map((s) => s.broken), [false, true, true])
+  checkActivations(restored, 'cleaver', 3)
   for (const side of ['corp', 'runner'] as const) {
     assert.deepEqual(breaks(g, side), [{
       source: { id: 'cleaver', uid: a.card },
@@ -201,10 +225,33 @@ test('Týr costs a click and grants the Corp a click for every selected subrouti
   assert.equal(g.runner.clicks, 0)
   assert.equal(g.flags.nextClicks, 2)
   const ice = { id: 'tyr', uid: g.run!.ice!.uid }
+  checkActivations(g, 'tyr', 2)
   assert.deepEqual(breaks(g, 'corp'), [
     { source: ice, ice, indices: [0], live: 2, full: false },
     { source: ice, ice, indices: [2], live: 1, full: false },
   ])
+})
+
+test('N-Pot keeps its Overclock payment and break linked through both funding and target selection', () => {
+  const g = position('n_pot', [], { shackleton: true })
+  g.apply('runner', key(g, a => a.kind === 'runner-ability'))
+  const funding = reopen(g)
+  spendOverclock(funding, 3)
+  const paid = funding.frame()
+  funding.apply('corp', key(funding, a => a.label === 'No', 'corp'))
+  const targeting = reopen(funding)
+  targeting.apply('runner', key(targeting, a => a.kind === 'choice'))
+  for (const side of ['runner', 'corp'] as const) {
+    const v = targeting.project(side)
+    const at = paid[side].logCount!
+    const result = v.events!.find(e => e.kind === 'run' && e.break)!
+    const source = { kind: 'card', id: 'n_pot', uid: targeting.run!.ice!.uid }
+    assert.deepEqual(captionCause(v, at), source)
+    assert.deepEqual(captionCause(v, result.at), source)
+    const action = paid[side].logMessages!.at(-1)!.action
+    assert.equal(action?.uid, source.uid)
+    assert.deepEqual(result.action, action)
+  }
 })
 
 test('One Endurance activation enables Poison Vial, which trashes itself when empty', () => {
@@ -322,6 +369,7 @@ test('Counter boosts stay paid across a restored credit reaction', () => {
     assert.deepEqual(game.run!.subs.map(s => s.broken), [true, false, true])
   }
   assert.deepEqual(restored.frame(), g.frame())
+  checkActivations(restored, 'propeller', 5)
 })
 
 test('Revolver buys strength once, then spends one power per selected sentry row without trashing', () => {
@@ -365,6 +413,7 @@ test('A saved Revolver boost resumes into counter payments and preserves the sep
     assert.ok(game.run!.subs.every(s => s.broken))
   }
   assert.deepEqual(resumed.frame(), g.frame())
+  checkActivations(resumed, 'revolver', 3)
 })
 
 test('Endurance pays by activation and never spends a second pair on only two rows', () => {

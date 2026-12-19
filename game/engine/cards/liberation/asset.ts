@@ -85,7 +85,7 @@ const predictType = publicQuestion({ card: 'balanced_coverage', choose: 'predict
   resolve: function* ({ g }, i): Flow {
     const t = g.corp.deck[0]
     if (i === coverageTypes.length) return
-    g.log(L.event(L.msg('Top card'), L.card(t)), C)
+    g.lookAtTop(C, [t], { text: L.event(L.msg('Top card'), L.card(t)) })
     if (t.card.type === coverageTypes[i]) return yield* balancedRevealConfirm({ g, t })
   },
 })
@@ -99,7 +99,7 @@ const federalLook = publicQuestion({ card: 'federal_fundraising', choose: 'rearr
     if (!accepted) return yield* offerFederalDraw(data)
     const { g, p } = data
     const list = g.corp.deck.slice(0, 3)
-    g.log(L.event(L.msg('R&D'), L.list(list)), C)
+    g.lookAtTop(C, list, { text: L.event(L.msg('R&D'), L.list(list)) })
     const order = federalOrder({ g, top: list, source: p })
     return yield* federalFundraisingRule.resolve(data, order)
   },

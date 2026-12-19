@@ -101,7 +101,13 @@ A preparation can survive a plain handoff or a pending cost or target prompt. Th
 
 ### Tracing an outcome
 
-Start with the event’s own cause if it is silent. Otherwise read its [caption cause](engine/recordedLinks.ts) at the event’s ordinal. For a finished game, look for the caption with `kind: 'result'`. A payment or cleanup can follow it. An `entry` cause points back to a specific caption. A card cause with `playAt` identifies the particular play of that copy, including a repeated play. If a referenced entry is outside the visible log, read an earlier frame on the same branch and from the same perspective.
+Start with `event.action` or the finished board’s `resultAction`. A [card action](types.ts) describes one invocation. Its `id` identifies the print, `uid` the original public copy and `kind` a play, ability or subroutine. Compare `key` within the same match branch. It stays the same across viewers, suspended choices, nested interruptions and reloads. Invoking the same copy again gets a fresh key. The match generates it independently of the shuffle sequence, copy handles and captions. If an effect plays another card, the new play can also name its parent in `grantedBy`.
+
+The match keeps the action in the resolving scope, including runs, delayed plays, lasting modifiers and damage awaiting prevention. A self-trash or a return to hand can end the installation while the effect still names its original public copy. Private sources get no public action key. A hidden card cannot be followed into a later installation.
+
+The server evaluates the current input’s public `moveOutcomes` and the resulting game state. The [achievement evaluator](achievements.ts) keeps progress by revision and drops abandoned progress on rewind. It never awards achievements during replay or recovery. The board, log and replay receive projections of those facts. `moveOutcomes` is transient and excludes private looks.
+
+For display, an `entry` cause points to a related caption. A card’s `playAt` and the winning agenda’s `at` also address captions in one viewer’s transcript. These numbers can differ between seats. Older recordings and plays that began before action keys existed can still use their [original links](engine/recordedLinks.ts). Read earlier frames from the same branch and perspective if a caption has scrolled out of view.
 
 | Outcome | Link to follow |
 | --- | --- |
@@ -114,7 +120,9 @@ Start with the event’s own cause if it is silent. Otherwise read its [caption 
 | Alternative wins and objectives | Jeitinho links to the final score. Superdeep Borehole identifies the winning installed copy. A single puzzle trash, a winning Audit score and a chosen Audit payout link to their own entries. Concession belongs to the conceding player. |
 | Other board effects | Draws, tags, credits, installs, rezzes, movement and trashes already use the active effect, a cost or result entry, or a rule. A bank identifies the funding account. It may differ from the card that granted the action. |
 
-Some installed abilities identify only the copy, so two activations may have no distinct parent entry. A self-trashed source can have only a print. Continuous modifiers and cumulative objectives may have several contributors. Keep hidden sources anonymous and leave missing historical links absent. Never use the newest matching card or a nearby payment to fill a gap. Achievement conditions and progress across decisions belong in the [server’s reward evaluator](achievements.ts).
+Basic rules, continuous modifiers and cumulative objectives can have no single card action. A replaced ice instruction keeps the firing ice as its source and can name the public replacement in `replacedBy`. Leave absent links absent. Neither a nearby payment nor another copy of the same print proves ownership.
+
+The live AI uses the last successful run from turn state. Deck looks, changes of order and turn starts are typed observations. A look names the viewing seat, the deck and the ordered prints, without copy handles. Only that seat and an authorized full-information view receive it. Seat-local event positions and `eventSpan` let the AI forget incomplete observations and let totals count each event once. The log and animation timeline still use local positions to arrange captions, payments and silent effects.
 
 ### Access after a game
 

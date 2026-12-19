@@ -269,6 +269,7 @@ export function sample(x: Context, info: Information, index: number) {
   if (open) {
     if (c.playedDouble) flags.double = 1
     if (v.successfulRun) flags.success = 1
+    if (v.lastSuccessfulRun) flags.lastSuccess = 1
     for (const server of v.servers) if (server.marked) flags['mark:' + server.id] = 1
     if (v.side === 'runner') {
       flags.runs = Math.max(flags.success ?? 0, Object.values(x.m.runs ?? {}).reduce((n, count) => n + count, 0))

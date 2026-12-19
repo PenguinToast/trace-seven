@@ -15,5 +15,5 @@ export function placeOnDeck(g: Game, p: Piece, end: 'top' | 'bottom', actor = p.
     : actor === 'corp'
       ? L.text(end === 'top' ? 'Corp puts {card} on top of {server}' : 'Corp puts {card} on the bottom of {server}', { card, server })
       : L.text(end === 'top' ? 'Runner puts {card} on top of {server}' : 'Runner puts {card} on the bottom of {server}', { card, server })
-  g.log(L.line(actor, 'other', effect, ...g.attribution()))
+  g.report({ kind: 'order', side: p.owner }, L.line(actor, 'other', effect, ...g.attribution()))
 }

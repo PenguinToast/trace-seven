@@ -24,6 +24,13 @@ function pilot(g: ReturnType<typeof fixture>, cards: string[], opponent: Record<
   const drive = () => play(g['actionPhase']('corp', g.corp), d => {
     if (d.side !== 'corp') return next(d)
     const v = decisionView(g, d)
+    // The last-run restriction stays public even after the turn that
+    // enabled a lethal response has left the rolling history.
+    if (cards.includes('measured_response')) {
+      delete v.logMessages
+      delete v.events
+      v.log = []
+    }
     v.decklist = { hedge_fund: 8 }
     for (const id of cards) v.decklist[id] = (v.decklist[id] ?? 0) + 1
     const key = choose(v, 'hard', memory, opponent)

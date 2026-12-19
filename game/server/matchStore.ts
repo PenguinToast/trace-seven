@@ -197,8 +197,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const cached = current?.base.rev === parent && current.game === game ? current : undefined
     if (game && !game.winner) checkPlayable(game)
     const previous = parent < 0 ? undefined : cached?.base ?? await readArchiveBase(db, m.id, parent)
-    if (before && fact.kind !== 'preference')
-      await recordRewards(db, m, before, f, previous?.boards.runner.logCount)
+    if (game && before && fact.kind !== 'preference')
+      await recordRewards(db, m, before, f, game.moveOutcomes)
     const recordedAt = fact.kind === 'preference' ? undefined : Math.floor(Date.now() / 1000) * 1000
     const { bytes, base } = traceSync('game.encode', () =>
       archiveStep({ frame: f, recordedAt, menu: game?.menu(), build: version, caption: decision?.caption }, fact, m.revision, previous, game))

@@ -7,7 +7,7 @@ import * as L from './logMessages.ts'
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { IceOffer } from './priority.ts'
-import type { ModifierPart, RunOutcome } from '../types.ts'
+import type { CardAction, ModifierPart, RunOutcome } from '../types.ts'
 import { addedCost } from './priceDetails.ts'
 import { action, def } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
@@ -17,12 +17,12 @@ import { bag, central, createRun } from './state.ts'
 // identity at launch and link outcomes to this particular start.
 export function runOrigin(r: Run): ActionOrigin | undefined {
   return r.publicSource
-    ? { ...cardOrigin(r.publicSource, undefined, r.publicSource.uid), play: r.playEntry }
+    ? { ...cardOrigin(r.publicSource, undefined, r.publicSource.uid), play: r.playEntry, action: r.action }
     : r.startEntry && { entry: r.startEntry }
 }
 
 function runOutcomeOrigin(r: Run) {
-  return r.startEntry ? { entry: r.startEntry } : runOrigin(r) ?? ruleOrigin('run')
+  return r.startEntry ? { entry: r.startEntry, action: r.action } : runOrigin(r) ?? ruleOrigin('run')
 }
 
 // Redirecting just before approach skips the new server's ice. Restarting
@@ -46,7 +46,7 @@ export function redirectRun(g: Game, server: string, position: 'inside' | 'outsi
 // Preserve the actual stopping point before a forced encounter unwinds
 // or a run-end ability moves the ice. Success has already been reported
 // if an effect ends a successful run before the breach.
-export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack', fired?: LogRef) {
+export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack', fired?: LogRef, action?: CardAction) {
   if (r.flags.offRun || r.successful || r.flags.reportedStop) return
   const source = cause !== 'jack' && publicCard(cause) ? cause : undefined
   const kind = cause === 'jack' ? 'jack' : source?.card.type === 'ice' ? 'ice' : 'stop'
@@ -59,8 +59,9 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack', fired?: 
     const site = g.servers.find(s => s.id === r.server)
     text = L.run(site ? L.text('Runner jacks out of {server}', { server: L.server(site) }) : L.msg('Runner jacks out'))
   } else if (source) text = L.line(source.owner, 'run', L.text('{card} ends the run', { card: L.card(source) }))
-  const origin = source && fired ? { entry: fired }
+  const origin = source && fired ? { entry: fired, action }
     : cause === 'jack' ? ruleOrigin('jack-out')
+    : source && action ? { ...cardOrigin(source, undefined, source.uid), action }
     : cause ? g.resources.originOf(cause) : runOutcomeOrigin(r)
   const entry = g.transcript.append(text, undefined, { kind: 'run', side: 'runner', outcome }, origin)
   ending(g, r, entry)
@@ -230,6 +231,8 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   if (publicSource) {
     r.publicSource = Object.freeze({ uid: source.uid, id: source.id })
     if (source.marks.resolving) r.playEntry = source.playEntry
+    const action = source.marks.resolving ? source.playAction : g.effectAction
+    if (action?.id === source.id && action.uid === source.uid) r.action = action
   }
   const start = Object.freeze({
     server,
@@ -493,7 +496,9 @@ function* reachServer({ g, site, previousRun }: Starting): Flow {
   const blockers: Piece[] = []
   if (g.mod('noSuccess', undefined, undefined, p => blockers.push(p))) r.flags.noSuccess = 1
   if (r.flags.noSuccess) {
-    const origin = r.noSuccessEntry ? { entry: r.noSuccessEntry } : blockers.length ? g.resources.originOf(blockers) : ruleOrigin('run')
+    const origin = r.noSuccessEntry ? { entry: r.noSuccessEntry, action: r.noSuccessAction }
+      : r.noSuccessAction ? { ...cardOrigin(r.noSuccessAction, undefined, r.noSuccessAction.uid), action: r.noSuccessAction }
+      : blockers.length ? g.resources.originOf(blockers) : ruleOrigin('run')
     g.transcript.from(L.run(L.text('Run on {server} does not count as successful', { server: L.server(site) }), ...g.resources.attribution(blockers)), origin)
   } else {
     if (g.flags['mark:' + r.server]) g.flags.markSuccess = (g.flags.markSuccess || 0) + 1

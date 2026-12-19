@@ -58,8 +58,10 @@ test('Harmony validates distinct titles before any move and commits an optional 
   assert.deepEqual(cards.map(c => c.zone), ['deck', 'discard', 'deck', 'discard'])
   assert.equal(g.project('runner').phase, 'action')
   const [shuffle] = g.project('corp').events!.filter(e => e.kind === 'shuffle')
+  const action = before.runner.events!.find(e => e.kind === 'play' && e.uid === event.uid)!.action
+  assert.ok(action)
   assert.deepEqual(shuffle, {
-    kind: 'shuffle', side: 'runner', source: event.id, from: 'discard', count: 2, at: shuffle.at,
+    kind: 'shuffle', side: 'runner', source: event.id, from: 'discard', count: 2, at: shuffle.at, action,
   })
 })
 

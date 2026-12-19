@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { animationGoals } from '../../achievements.ts'
 import { decks } from '../../catalog.ts'
 import { restorePlayback } from '../../engine/playback.ts'
-import { captionCause } from '../../engine/recordedLinks.ts'
 import { nextHeist, planHeist, raid } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { overdriveRewards } from '../../heist/overdrive.ts'
@@ -288,20 +288,29 @@ test('Double dip counts steals by one Deep Dive across rewinds and a cold reload
   store = matchStore(db)
   m = await store.get('matches', m.id)
   assert.equal(m.diveSteals?.length, 1)
+  const first = m.diveSteals![0]
+  assert(first.key)
+  assert.equal(first.playAt, undefined)
   await store.write(() => act('steal'))
+  assert.deepEqual(m.diveSteals, [first])
   assert.deepEqual(m.rewards, { runner: ['double_dip'] })
   assert.deepEqual(await unlocked(), choice)
   assert.equal(await selectCardAnimations(db, seats.corp.owner, choice), undefined)
   for (const side of ['corp', 'runner'] as const) {
     const tape = restorePlayback(await store.playback(m, side, side))
     const last = tape.views.at(-1)!
-    const at = last.agendaWin?.at
-    assert(at)
-    assert.deepEqual(last.agendaWin, { source: message, from: 'rd', previous: 6, at })
-    const cause = captionCause(last, at)
-    assert(cause?.kind === 'card' && cause.id === dive)
-    assert(last.events?.some(e => e.kind === 'play' && e.id === dive && e.at === cause.playAt))
-    if (side === 'runner') assert.equal(cause.playAt, m.diveSteals![0].playAt)
+    const play = last.resultAction
+    assert(play?.kind === 'play' && play.id === dive && play.key === first.key)
+    assert.equal(last.agendaWin?.previous, 6)
+    assert.equal(last.agendaWin?.source, message)
+    assert.deepEqual(last.events!.findLast(e => e.kind === 'steal' && e.id === message)!.action, play)
+    assert.deepEqual(last.events!.findLast(e => e.kind === 'steal' && e.id === office)!.action, play)
+    const result = { ...last, log: [], logMessages: undefined, logCount: undefined, events: undefined,
+      agendaWin: { source: message, from: 'rd', previous: 6 } }
+    assert(animationGoals.Undertow.qualifies(result, m))
+    // A later play of the same copy cannot use the first play's steal.
+    const resultAction = { ...play, key: 'other-play' }
+    assert(!animationGoals.Undertow.qualifies({ ...result, resultAction }, m))
   }
 })
 

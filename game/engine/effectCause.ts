@@ -1,8 +1,17 @@
 import { cards } from '../catalog.ts'
-import type { CardCause, EffectCause } from '../types.ts'
+import type { CardAction, CardCause, EffectCause } from '../types.ts'
 
 export const recordedToken = (v: unknown): v is string =>
   typeof v === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(v) && !(v in Object.prototype)
+
+// Only the public copy and its opaque invocation key travel with a receipt.
+export function validCardAction(value: unknown): value is CardAction {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const { kind, key, id, uid } = value as CardAction
+  return Object.keys(value).length === 4 && (kind === 'play' || kind === 'ability' || kind === 'subroutine') &&
+    typeof key === 'string' && /^[A-Za-z0-9_-]{14}$/.test(key) &&
+    typeof id === 'string' && Object.hasOwn(cards, id) && recordedToken(uid)
+}
 
 function validCardCause(cause: CardCause) {
   if (!cause || typeof cause !== 'object' || Array.isArray(cause)) return false

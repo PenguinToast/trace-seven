@@ -188,6 +188,7 @@ test('Neither Always nor Stop at all windows offers a review if the only install
     assert.equal(event.uid, unity.uid)
     assert.deepEqual(v.logMessages!.at(event.at - v.logCount! - 1)!.cause,
       { kind: 'card', id: muse.id, uid: muse.uid })
+    assert.equal(event.action?.uid, muse.uid)
   }
 })
 
@@ -276,7 +277,10 @@ test('Moving an installed trojan retains its installation, destination and publi
     const arrival = hostMoves(before[seat]!, v).get(trojan.uid)!
     assert.equal(arrival.host, second.uid)
     const entry = v.logMessages!.at(arrival.at - v.logCount! - 1)!
+    const click = v.boardReceipts!.find(r => r.kind === 'clicks')!
     assert.deepEqual(entry.cause, { kind: 'card', id: trojan.id, uid: trojan.uid })
+    assert.equal(click.action?.uid, trojan.uid)
+    assert.deepEqual(entry.action, click.action)
     assert.match(entry.raw, /hosts Hush/)
     assert.doesNotMatch(JSON.stringify(entry), /vertigo/i)
   }

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { observeCards } from '../../ai/revealed.ts'
+import type { Memory } from '../../ai.ts'
 import { observeStack, rebaseStack } from '../../bench/neural/stackMemory.ts'
 import { placeOnDeck } from '../../engine/cards/shared/deck.ts'
 import { fixture, identity, install, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -35,6 +37,25 @@ test('A Q-Loop look is private. Draws advance its prefix and silent shuffles exp
   assert.deepEqual(empty.top, [])
   assert.deepEqual(observeStack(g.project('runner'), empty), empty)
   assert.deepEqual(observeStack(g.project('runner'), known).top, [])
+})
+
+test('The two private deck observations stay separate and survive missing captions', () => {
+  const { g } = preview('cleaver', 'cleaver')
+  const memory: Memory = {}
+  const seat = () => ({ ...g.project('runner'), log: [], logMessages: undefined })
+  let stack = observeStack(seat())
+  observeCards(seat(), memory)
+  assert.deepEqual(stack.top, ['cleaver', 'cleaver'])
+  assert.deepEqual(memory.revealed?.top, [])
+  g.lookAtTop('corp', g.corp.deck.slice(0, 2), { side: 'runner' })
+  stack = observeStack(seat(), stack)
+  observeCards(seat(), memory)
+  assert.deepEqual(stack.top, ['cleaver', 'cleaver'])
+  assert.deepEqual(memory.revealed?.top, ['hedge_fund', 'hedge_fund'])
+  placeOnDeck(g, g.runner.deck[0], 'bottom')
+  observeCards(seat(), memory)
+  assert.deepEqual(observeStack(seat(), stack).top, [])
+  assert.deepEqual(memory.revealed?.top, ['hedge_fund', 'hedge_fund'])
 })
 
 test('Hyoubu reveals the top card to both seats. Grip reveals and unordered tutors give no stack order', () => {

@@ -85,7 +85,7 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   ]
   const view = (n: number, patch: Partial<View>): View => ({
     ...opening, turn: 1, side: 'runner', active: 'runner', logCount: n, log: Array(n).fill(''),
-    logMessages: [], events: events.slice(0, n), ...patch,
+    logMessages: [], eventSpan: n, events: events.slice(0, n), ...patch,
   })
   const views = [
     view(0, { turn: 0, side: 'corp', active: 'corp' }),

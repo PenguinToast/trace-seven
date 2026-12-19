@@ -1,5 +1,5 @@
 import { cardSubtype, cardStrength } from './cardStats.ts'
-import { ruleOrigin, type ActionOrigin, type LogOrigin } from './logOrigin.ts'
+import { ruleOrigin, originAction, type ActionOrigin, type LogOrigin, type PrivateCard } from './logOrigin.ts'
 import { advancementAdjustment, scoreCandidate, scoreReason } from './agenda.ts'
 import { pointTotal, pointValue, winGoal } from './playerStats.ts'
 import { explainCardActions } from './unavailable.ts'
@@ -23,7 +23,7 @@ import { selectSetup } from '../story/setup.ts'
 import { alwaysReviewPrograms, changesPriority, currentTimingVersion, isPreferenceKey, parseStop, precedesIce, priorityPhase, timingMode, toggleFunding, type InitialTiming, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
-import type { BoardDetail, Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { BoardDetail, Action, CardAction, PublicOutcome, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   PendingTiming,
@@ -33,6 +33,7 @@ import type {
   Question,
   MoveContext,
   RevealOptions,
+  LookOptions,
   ShuffleBatch,
   PlayerState,
   Site,
@@ -152,7 +153,7 @@ type TurnEndResolution =
   | Turn & { timing: 'heist' }
 type RunInterruptResolution =
   | Table & { run: Run; event: 'jackOut' }
-  | Table & { run: Run; source?: Piece; row?: CascadeRow; event: 'wouldEndRun' }
+  | Table & { run: Run; source?: Piece; row?: CascadeRow; action?: CardAction; event: 'wouldEndRun' }
 type AccessCardResolution =
   | RevealAccess & { event: 'beforeArchivesAccess' }
   | Access & { event: 'free-steal' }
@@ -226,6 +227,12 @@ export class Match implements Game {
   private trashSerial = 0
   private randomIndex = 0
   private uidIndex = 0
+  private actionIndex = 0
+  // New public outcomes for this input, consumed before committing the frame.
+  readonly moveOutcomes: PublicOutcome[] = []
+  private resultAction?: CardAction
+  private pointCrossing?: { side: Side; entry: LogRef; action?: CardAction }
+  private fatal?: NonNullable<View['flatline']> & { audience?: Side | 'omni' }
   private generation = 0
   private effectSide?: Side
   get effectController() { return this.effectSide }
@@ -235,6 +242,7 @@ export class Match implements Game {
     const source = this.resources.current
     return typeof source === 'object' ? source.card : undefined
   }
+  get effectAction() { return this.resources.action }
   private firingIce?: Piece
   firingEntry(source: Piece) {
     return this.firingIce === source ? this.cascades.firingEntry() : undefined
@@ -399,6 +407,15 @@ export class Match implements Game {
       .digest('base64url')
       .slice(0, 14)
   }
+  // A separate deterministic namespace leaves deck order and copy handles
+  // unchanged. Opaque keys cannot reveal a count of intervening decisions.
+  cardAction(p: Piece, kind: CardAction['kind']): CardAction | undefined {
+    if (!publicCard(p) || this.sourceAudience(p)) return
+    const key = createHmac('sha256', this.seed)
+      .update(`action/${this.actionIndex++}/${kind}/${p.uid}`)
+      .digest('base64url').slice(0, 14)
+    return Object.freeze({ key, kind, id: p.id, uid: p.uid })
+  }
   disclose() {
     this.disclosure++
   }
@@ -496,6 +513,13 @@ export class Match implements Game {
   report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail, origin?: LogOrigin): LogRef
   report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: LogOrigin): LogRef | undefined
   report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: LogOrigin) {
+    origin ??= this.resources.eventOrigin(event)
+    if (!audience && event.kind !== 'look') {
+      const action = event.kind === 'play' ? event.action : originAction(origin)
+      const outcome = action ? { ...event, action } : event
+      this.moveOutcomes.push(outcome)
+      event = outcome
+    }
     const entry = this.log(text, audience, event, origin)
     if (!entry) return
     if (detail) this.transcript.detail(entry, detail)
@@ -506,6 +530,10 @@ export class Match implements Game {
     return entry
   }
   turnFace(p: Piece, faceup: boolean) { this.transcript.turnFace(p, faceup) }
+  lookAtTop(deck: Side, top: Piece[], { side = deck, text, revealed }: LookOptions = {}) {
+    text ??= L.event(deck === 'corp' ? L.text('Top of {server}', { server: L.msg('R&D') }) : L.msg('Top of stack'), L.list(top))
+    this.report({ kind: 'look', side, deck, ids: top.map(p => p.id), ...(revealed && { revealed }) }, text, side)
+  }
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions) {
     if (!pieces.length) return
     this.disclose()
@@ -540,8 +568,8 @@ export class Match implements Game {
     }
     const entry = !order && debit()
     const owner = gain(this, p.owner, amount, this.effectSide, p)
-    const withdrawal = entry || debit()
-    if (owner) withdrawal.owner = owner
+    const withdrawal = order ? debit() : entry
+    if (owner && withdrawal) withdrawal.owner = owner
     return p.counters.credit
   }
   loadCounters(...[p, counter, amount, action]: Parameters<Game['loadCounters']>) {
@@ -718,6 +746,7 @@ export class Match implements Game {
     if (!spent) return
     p.counters[counter] -= spent
     this.transcript.breakCost = {
+      origin: this.resources.effectOrigin(p),
       detail: { kind: 'counter', uid: p.uid, counter, amount: -spent }, card: activePrint(p),
     }
   }
@@ -773,6 +802,10 @@ export class Match implements Game {
     }
     this.winner = winner
     this.winCondition = condition
+    origin ??= this.resources.logOrigin()
+    if ('entry' in origin && !('action' in origin))
+      origin = { ...origin, action: this.effectAction }
+    this.resultAction = originAction(origin)
     const reason = winMessage(condition)
     this.reason = L.english(detail ? L.join([reason, detail]) : reason)
     const result = L.lower(L.line(winner, 'result', L.msg(winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail))
@@ -784,20 +817,21 @@ export class Match implements Game {
     }
     throw Halt
   }
-  check(scored?: { side: Side; receipt: AgendaAward }) {
-    const crossing = this.transcript.pointsEntry
-    this.transcript.pointsEntry = undefined
+  check(scored?: { side: Side; receipt: AgendaAward; action?: CardAction }) {
+    const crossing = this.pointCrossing
+    this.pointCrossing = undefined
     for (const side of sides) {
       const pl = this[side]
       pl.points = pointTotal(this, pl)
       const award = scored?.side === side ? scored.receipt : undefined
       if (award && this.objective?.collected(side, award.source, award.from))
-        this.finish(side, 'puzzleSolved', undefined, award.entry && { entry: award.entry })
+        this.finish(side, 'puzzleSolved', undefined, award.entry && { entry: award.entry, action: scored?.action })
       if (pl.points >= winGoal(this, side)) {
         if (award) this.agendaWin = award
         if (side === 'runner') this.heist?.winningBreach(this)
         const entry = award?.entry ?? (crossing?.side === side ? crossing.entry : undefined)
-        this.finish(side, 'points', undefined, entry ? { entry } : ruleOrigin('points'))
+        const action = award ? scored?.action : crossing?.side === side ? crossing.action : undefined
+        this.finish(side, 'points', undefined, entry ? { entry, action } : { rule: 'points', action })
       }
     }
     this.servers = this.servers.filter(
@@ -990,7 +1024,7 @@ export class Match implements Game {
   }
   controlled(
     side: Side, resolve: () => Flow, source?: Piece | AbilityName, cost?: HiddenCost,
-    instruction?: { row?: CascadeRow; blocksSpend?: boolean; added?: boolean },
+    instruction?: { action?: CardAction; row?: CascadeRow; blocksSpend?: boolean; added?: boolean },
   ): Flow {
     const boosts = instruction && this.run?.boosts
     const subroutine = instruction && {
@@ -999,7 +1033,8 @@ export class Match implements Game {
       blocksSpend: instruction.blocksSpend && !this.flags.noSpend ? true as const : undefined,
     }
     return abilityFlow({
-      g: this, side, source: typeof source === 'object' ? this.resources.card(source, cost) : source,
+      g: this, side, source: typeof source !== 'object' ? source :
+        instruction ? { ...this.resources.card(source), action: instruction.action } : this.resources.ability(source, cost),
       subroutine,
     }, () => {
       // A nested subroutine can have a different origin from its parent.
@@ -1095,7 +1130,7 @@ export class Match implements Game {
     const removed = p.zone === 'installed' && p.faceup && def(p).removeOnUninstall
     if (removed) zone = 'other'
     if (zone === 'discard' && p.marks.resolving)
-      this.transcript.movement({ kind: 'resolve', side, id: p.id, uid: p.uid, destination: 'discard' }, p.playEntry)
+      this.transcript.movement({ kind: 'resolve', side, id: p.id, uid: p.uid, destination: 'discard' }, p.playEntry, undefined, p.playAction)
     this.detach(p)
     const faceup =
       zone === 'scored' ||
@@ -1113,6 +1148,7 @@ export class Match implements Game {
     p.host = undefined
     // CR 1.13.13 preserves hosted counters between score areas.
     if (origin !== 'scored' || zone !== 'scored') p.counters = bag()
+    if (p.playAction) delete p.playAction
     if (p.playEntry) delete p.playEntry
     p.marks = bag()
     if (removed) p.marks.removed = 1
@@ -1122,14 +1158,14 @@ export class Match implements Game {
     addedToScore?.(this, p, side, origin)
   }
   removeFromGame(p: Piece, text?: L.StructuredLog) {
-    const { owner: side, id, zone, marks, playEntry } = p
+    const { owner: side, id, zone, marks, playEntry, playAction } = p
     const from = side === 'corp' ? accessOrigin(p) : undefined
     this.move(p, 'other')
     p.marks.removed = 1
     const uid = p.uid
     this.transcript.movement(marks.resolving
       ? { kind: 'resolve', side, id, uid, destination: 'removed' }
-      : { kind: 'remove', side, id, uid, zone, from }, playEntry, text)
+      : { kind: 'remove', side, id, uid, zone, from }, playEntry, text, playAction)
   }
   *uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side = p.owner): Flow {
     const children = p.zone === 'scored' && zone === 'scored' ? [] : this.hosted(p)
@@ -1263,7 +1299,15 @@ export class Match implements Game {
       // sees any other qualifying cards removed by this instruction.
       if (active.includes(p) && d.on?.trash && d.when?.trash?.(this, before, p)) retained.push(before)
     }
-    if (sabotaged) this.transcript.sabotage(sabotaged, this.resources.publicOrigin())
+    if (sabotaged?.length) {
+      const source = this.resources.publicOrigin()
+      const hq = sabotaged.filter(p => p.marks.fromHand).length
+      const action = this.effectAction
+      const event: PublicOutcome = { kind: 'sabotage', side: 'corp', hq, rd: sabotaged.length - hq,
+        ...(source && { source: source.id }), ...(action && { action }) }
+      this.moveOutcomes.push(event)
+      this.transcript.sabotage(event, sabotaged, source)
+    }
     if (mode === 'damage') receipts.push({ event: 'damage' })
     // Count only direct trashes, once the entire simultaneous batch has moved.
     if (this.objective?.trashed(direct)) {
@@ -1376,10 +1420,15 @@ export class Match implements Game {
   private *applyPrevention(state: Prevention, p: Piece): Flow {
     state.asked.add(p)
     const before = this.flags['damage:' + state.type]
-    const prevent = this.controlled(state.side, () => def(p).on!.beforeDamage(this, p), p)
-    return yield* Match.damagePreventionResolution.resolve({ state, p, before }, prevent)
+    // The prevention receipt follows the interrupt, after its scope ends.
+    // Keep the original action even if the cost trashes the source.
+    const source = this.resources.ability(p)
+    const origin = source.action && { ...this.resources.cardOrigin(p), action: source.action }
+    const prevent = abilityFlow({ g: this, side: state.side, source }, () => def(p).on!.beforeDamage(this, p))
+    return yield* Match.damagePreventionResolution.resolve({ state, p, before, origin }, prevent)
   }
-  private static readonly damagePreventionResolution = mechanic('damage-prevention', ({ state, p, before }: { state: Prevention; p: Piece; before: number }) => {
+  private static readonly damagePreventionResolution = mechanic('damage-prevention',
+    ({ state, p, before, origin }: { state: Prevention; p: Piece; before: number; origin?: PrivateCard }) => {
       const { g, type } = state
       const remaining = g.flags['damage:' + type]
       if (before !== remaining) {
@@ -1387,7 +1436,7 @@ export class Match implements Game {
           const amount = before - remaining
           g.cascades.prevent({ kind: 'damage', source: p.id, amount, type })
           const effect = L.text('Prevented {damage}', { damage: L.damage(amount, type) })
-          prevented(g, p, remaining ? effect : L.join([L.msg('No hit'), effect]))
+          prevented(g, p, remaining ? effect : L.join([L.msg('No hit'), effect]), p.owner, undefined, origin)
         }
         state.pending.delete(p)
         state.passes = 0
@@ -1418,13 +1467,13 @@ export class Match implements Game {
     const source = from && 'id' in from ? from : undefined
     // Snapshot disclosure and the exact play or firing subroutine before
     // prevention can move the card or change the current ability.
-    const cause = source && this.resources.cardOrigin(source)
+    const cause = source && this.resources.effectOrigin(source)
     const audience = cause?.audience
     const entry = source && !audience ? this.firingEntry(source) : undefined
     const origin = from && 'entry' in from ? from : source && {
       id: source.id, title: activePrint(source).title, audience,
-      slot: source.zone === 'installed' ? source.uid : undefined,
-      cause: entry ? { entry } : cause,
+      slot: source.zone === 'installed' && cause?.visible.uid === source.uid ? source.uid : undefined,
+      cause: entry ? { entry, action: cause?.action } : cause,
     }
     const key = 'damage:' + type
     const previous = this.flags[key] || 0
@@ -1454,7 +1503,12 @@ export class Match implements Game {
     const hit = this.transcript.damage(n, type, lost, origin, lethal ? { grip, tags: this.runner.tags } : undefined,
       formula)
     if (n) this.cascades.effect({ kind: 'damage', type, amount: n })
-    if (lethal) this.finish('corp', 'flatline', undefined, { entry: hit })
+    if (lethal) {
+      const card = origin && 'id' in origin ? origin : undefined
+      this.fatal = { kind: 'damage', type, amount: n, grip, tags: this.runner.tags,
+        ...(card && { source: card.id, audience: card.audience }) }
+      this.finish('corp', 'flatline', undefined, { entry: hit, action: card?.cause?.action })
+    }
     if (type === 'core' && n) {
       this.runner.core += n
       this.transcript.statLink('handSize', 'runner', -n, 'core-damage', hit)
@@ -1528,9 +1582,9 @@ export class Match implements Game {
     const amount = Math.min(n, this.corp.badPub)
     if (amount <= 0) return
     const entry = this.changeBadPublicity(-amount)
-    if (entry && host) {
+    if (host) {
       host.counters.hostedBadPub = (host.counters.hostedBadPub ?? 0) + amount
-      this.transcript.detail(entry, { kind: 'counter', counter: 'badPub', uid: host.uid, amount, initial: true })
+      if (entry) this.transcript.detail(entry, { kind: 'counter', counter: 'badPub', uid: host.uid, amount, initial: true })
     }
   }
   *badPublicity(n: number): Flow {
@@ -1625,6 +1679,7 @@ export class Match implements Game {
   private *awardAgenda({ p, side, source, origin, previous, excess, lastAdvance, counters }: Agenda & { source?: string; previous: number }): Flow {
     const score = side === 'corp'
     const event = score ? 'score' : 'steal'
+    if (score) origin ??= this.resources.grantingAction(p.uid)
     this.resources.publish(p, score ? 'score' : 'access')
     if (source) p.marks['from:' + source] = 1
     p.marks.excess = Math.max(0, excess)
@@ -1645,11 +1700,17 @@ export class Match implements Game {
       undefined, undefined, origin,
     )
     this.scoredCounters(p, entry)
-    this.check({ side, receipt: { source: p.id, from: source, previous, entry } })
+    this.check({ side, action: originAction(origin), receipt: { source: p.id, from: source, previous, entry } })
     if (score) this.heist?.checkAudit(this, p, entry)
     if (!score && this.heist?.effects)
       return yield* Match.agendaResolution.resolve({ g: this, p, claiming: 'heist' }, this.heist.effects.collected(this, true))
     return yield* this.agendaReactions(p, event)
+  }
+
+  private flatline(viewer: Viewer): View['flatline'] {
+    const { audience, ...result } = this.fatal!
+    if (result.kind === 'damage' && audience && viewer !== audience && viewer !== 'omni') delete result.source
+    return result
   }
 
   private winningAgenda(viewer: Viewer) {
@@ -1674,9 +1735,10 @@ export class Match implements Game {
   // forward or treating a modifier as another score or steal.
   private trackPoints(side: Side) {
     const enough = () => pointTotal(this, this[side]) >= winGoal(this, side)
-    if (this.headless || enough()) return
+    if (enough()) return
+    const action = this.effectAction
     return (entry: LogRef) => {
-      if (enough()) this.transcript.pointsEntry = { side, entry }
+      if (enough()) this.pointCrossing = { side, entry, action }
     }
   }
   trackPointCounters(p: Piece) {
@@ -1821,7 +1883,9 @@ export class Match implements Game {
     if (origin !== 'hand') p.marks.replay = 1
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
     const clickCost = this.takeCardClicks(p)
-    const entry = this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin, ...(clickCost && { clickCost }) },
+    const grantedBy = this.effectSource !== p ? this.effectAction : undefined
+    p.playAction = this.cardAction(p, 'play')
+    const entry = this.report({ kind: 'play', action: p.playAction, ...(grantedBy && { grantedBy }), side: p.owner, id: p.id, uid: p.uid, zone: origin, ...(clickCost && { clickCost }) },
       L.lower(L.line(p.owner, 'other', L.plays(p.owner, L.card(p)), ...this.attribution(p))))
     if (price) recordPrice(this, entry, price)
     this.resources.claim(entry, 'play', p)
@@ -2397,7 +2461,7 @@ export class Match implements Game {
     this.delayed = []
     if (side === 'corp')
       for (const p of pl.other.slice()) if (sub(p, 'lockdown') && p.marks.resolving) this.move(p, 'discard')
-    this.log(L.turn(this.turn, side))
+    this.report({ kind: 'turn', side, turn: this.turn }, L.turn(this.turn, side))
     pl.clicks = Math.max(
       0,
       (side === 'corp' ? 3 : 4) + this.mod('clicks', pl.identity, side) + (prev.nextClicks || 0),
@@ -2612,7 +2676,8 @@ export class Match implements Game {
       // Standalone phase analysis has its own native iterator and no match driver.
       if (isolatedSeat(g)) return yield* Match.phaseAnalysisResolution.resolve({ g, kind, target }, g.controlled(side, o.exec!, source, cost))
       g.currentAction = {
-        kind, target, source: typeof source === 'object' ? g.resources.card(source, cost)
+        kind, target, source: typeof source === 'object'
+          ? kind.startsWith('ability:') ? g.resources.ability(source, cost) : g.resources.card(source, cost)
           : source === basicSource(kind) ? undefined : source,
       }
       g.enterAction()
@@ -2670,7 +2735,7 @@ export class Match implements Game {
   private *discardPhase(side: Side): Flow {
     const size = this.handSize(side)
     if (!this.flags.skipDiscard && size < 0 && side === 'runner') {
-      this.transcript.handSizeFlatline(size)
+      this.fatal = { kind: 'handSize', limit: size }
       const entry = this.log(L.runner(L.text('Runner’s maximum hand size is {n} at discard', { n: size })),
         undefined, undefined, ruleOrigin('discard'))
       this.finish('corp', 'flatline', undefined, { entry })
@@ -2753,16 +2818,16 @@ export class Match implements Game {
   breakLimit(ice: Piece, source: Piece): number {
     return breakLimit(this, ice, source)
   }
-  breakSubs(p: Piece, n: number, auto?: true | Run['subs'], creditsPaid?: number): Flow {
-    return breakSubs(this, p, n, auto, creditsPaid)
+  breakSubs(p: Piece, n: number, auto?: true | Run['subs'], creditsPaid?: number, action?: CardAction): Flow {
+    return breakSubs(this, p, n, auto, creditsPaid, action)
   }
-  private stopRun(r: Run, cause?: Piece | 'jack', row?: CascadeRow) {
+  private stopRun(r: Run, cause?: Piece | 'jack', row?: CascadeRow, action?: CardAction) {
     if (r.ended) return
     if (row && !r.flags.offRun) this.cascades.effect({ kind: 'endRun' }, row)
     r.ended = true
     // Prevention can return after the firing ability has left its scope.
     const fired = row && cause && cause !== 'jack' ? this.cascades.firingEntry(row, cause) : undefined
-    reportRunStop(this, r, cause, fired)
+    reportRunStop(this, r, cause, fired, action)
   }
   *jackOut(): Flow {
     const r = this.run
@@ -2779,7 +2844,7 @@ export class Match implements Game {
       }
       case 'wouldEndRun': {
         const { g, run, source, row } = progress
-        if (!run.preventEnd) g.stopRun(run, source, row)
+        if (!run.preventEnd) g.stopRun(run, source, row, progress.action)
         else if (!run.flags.runnerEnd) {
           run.flags.preventedStop = 1
           // The interrupt resolves in its own context. Credit only the row
@@ -2795,19 +2860,20 @@ export class Match implements Game {
     // A prohibition on this ice's subroutines leaves other abilities,
     // including paid abilities on that very ice, free to end the run.
     if (this.run.flags.noEtr && this.firingIce === this.run.ice) return
+    const action = this.effectAction
     if (this.mod('interceptEndRun')) {
       this.run.flags.runnerEnd = +(this.effectSide === 'runner')
-      this.run.wouldEnd = { source: this.effectSource, row: this.cascades.current }
-    } else this.stopRun(this.run, this.effectSource, this.cascades.current)
+      this.run.wouldEnd = { source: this.effectSource, row: this.cascades.current, action }
+    } else this.stopRun(this.run, this.effectSource, this.cascades.current, action)
   }
   *resolveEndRun(): Flow {
     const r = this.run
     if (!r?.wouldEnd) return
-    const { source, row } = r.wouldEnd
+    const { source, row, action } = r.wouldEnd
     r.wouldEnd = undefined
     r.preventEnd = undefined
     const interrupt = this.emit('wouldEndRun', source && !this.sourceAudience(source) ? source : undefined)
-    return yield* Match.runInterruptResolution.resolve({ g: this, run: r, source, row, event: 'wouldEndRun' }, interrupt)
+    return yield* Match.runInterruptResolution.resolve({ g: this, run: r, source, row, action, event: 'wouldEndRun' }, interrupt)
   }
 
   runFee(server: string) {
@@ -3096,6 +3162,7 @@ export class Match implements Game {
       this.responseRequest = { side, choice: choice && this.responseChoice(side, choice) }
     }
     if (control(key)) {
+      this.moveOutcomes.length = 0
       this.resources.reset()
       this.transcript.resetDetails()
       this.cascades.reset(key === 'concede')
@@ -3155,6 +3222,7 @@ export class Match implements Game {
       const completingMovement = completingIntent && d.window === 'movement'
       if (this.prepared) this.prepared = afterDecision(this.prepared, d, option)
       this.pendingApproach = undefined
+      this.moveOutcomes.length = 0
       this.resources.reset()
       this.transcript.resetDetails()
       this.cascades.reset()
@@ -3244,7 +3312,7 @@ export class Match implements Game {
     const active = this.activeCards()
     const { face, pile, player, suppressed } = boardView(this, viewer, active)
     const choices = choiceView(this, viewer, active)
-    const { log, logMessages, logCount, events, boardReceipts, statChanges, flatline } = this.transcript.project(viewer)
+    const { log, logMessages, logCount, eventSpan, events, boardReceipts, statChanges } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
     const clickChanges = this.resources.clickChanges(viewer, !!statChanges)
     const advancements = this.resources.advancements(viewer)
@@ -3288,7 +3356,8 @@ export class Match implements Game {
       ...(clickChanges && { clickChanges }),
       ...(advancements ? { advancements } : {}),
       ...(cascades ? { cascades } : {}),
-      ...(flatline ? { flatline } : {}),
+      ...(this.fatal && { flatline: this.flatline(viewer) }),
+      ...(this.resultAction && { resultAction: this.resultAction }),
       ...(this.mission ? { mission: this.missionState } : {}),
       ...(this.objective?.side === viewer && this.objective.progress !== undefined && { puzzleCount: this.objective.progress }),
       ...(this.objective && this.objective.side !== viewer && viewer === d.side && d.window === 'approach-ice' &&
@@ -3301,6 +3370,7 @@ export class Match implements Game {
         centralRuns: centralIds.filter(id => this.flags['success:' + id]),
         ...(this.flags.success && { successfulRun: true as const }),
       }),
+      ...(viewer === 'corp' && this.active === 'corp' && this.flags.lastSuccess && { lastSuccessfulRun: true as const }),
       turn: this.turn,
       active: this.active,
       decision: d.side,
@@ -3323,7 +3393,7 @@ export class Match implements Game {
         ice: pile(ice),
         root: pile(root),
       })),
-      log, logMessages, logCount, events,
+      log, logMessages, logCount, eventSpan, events,
       ...(d.psiBid && { psiBid: { ...d.psiBid } }),
       ...(d.traceBid && { traceBid: { ...d.traceBid } }),
       ...(this.incoming && !this.winner && { incomingDamage: this.incomingDamage(viewer) }),

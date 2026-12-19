@@ -667,7 +667,7 @@ test('a compound arrow needs exactly one matching printed ability under the actu
     ]) {
       const wrong = structuredClone(base)
       mutate(wrong.state.engine!.resolution.active!)
-      assert.throws(() => restorePosition(wrong, table), /subroutine|progress|interruption/i, id)
+      assert.throws(() => restorePosition(wrong, table), /subroutine|progress|interruption|ownership link/i, id)
     }
     if (id !== 'tyr' && id !== 'tributary') continue
     const changed = structuredClone(base)
