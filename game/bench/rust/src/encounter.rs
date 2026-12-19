@@ -1637,7 +1637,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Boto);
                 }
             }
-            ("ansel_1_0", 2) => g.run.as_mut().unwrap().access_lock = true,
             ("ansel_2_0", 1) => {
                 if !g.discard[1].is_empty() {
                     return ask(g, Pending::RemoveHeap);
@@ -5723,6 +5722,43 @@ mod tests {
         assert_eq!(g.discard[0], [bran]);
         assert_eq!(g.deal.corp.hand, [hq]);
         assert!(g.servers.sites[0].ice.is_empty());
+    }
+
+    #[test]
+    fn nanisivik_ansel_locks_both_accesses_without_ending_the_run() {
+        let mut g = before_run("nanisivik_grid", &[]);
+        let grid = g.servers.sites[0].ice.pop().unwrap();
+        let agenda = id("send_a_message").unwrap();
+        g.servers.sites[0].root.push(grid);
+        g.deal.corp.hand = vec![agenda];
+        g.archive(id("ansel_1_0").unwrap(), false);
+        // A standalone use outside a run must not prime the next run.
+        assert!(!row::Arrow::printed("ansel_1_0", 2).unwrap().fire(&mut g));
+        let mut g = begin(g);
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        assert!(!g.run.as_ref().unwrap().access_lock);
+        select(&mut g, |a| a.archives == Some(0));
+        select(&mut g, |a| {
+            a.purpose == Some("fireSub") && a.contribution == Some(2)
+        });
+        let run = g.run.as_ref().unwrap();
+        assert!(run.fired_subroutine && run.successful && run.access_lock);
+        assert_eq!(g.archives_public, [true]);
+        select(&mut g, |a| a.site == Some(("hq", false, 0)));
+        for forbidden in ["trash", "steal"] {
+            let mut unlocked = g.clone();
+            unlocked.run.as_mut().unwrap().access_lock = false;
+            assert!(menu(&unlocked).iter().any(|a| a.access == Some(forbidden)));
+            let options = menu(&g);
+            assert_eq!(options.len(), 1);
+            assert_eq!(options[0].access, Some("leave"));
+            g.apply(options[0]).unwrap();
+        }
+        assert!(g.run.is_none());
+        assert_eq!(g.deal.corp.hand, [agenda]);
+        assert_eq!(g.servers.sites[0].root.len(), 1);
     }
 
     #[test]

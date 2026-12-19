@@ -13928,3 +13928,33 @@ matched. Timing naturally differed. The smoke reaches a one-update
 age difference only. The schedule test checks the first transition
 past eight updates. CUDA, sustained training and playing strength
 remain to be measured on fresh rotations and multiple seeds.
+
+### E391a · Recover a replay diagnostic and share access restrictions
+
+In E383 J, recent update 23, deal 419 invoked Ansel 1.0's third
+subroutine from Archives through Nanisivik Grid. Rust stopped at
+the 586th selection (step 1,026). TypeScript supplied a complete
+accepted retry. Its 407 choices are the training evidence. A separate
+31-choice continuation of the failed prefix only exercises the
+simulator. It contributes zero training games.
+
+Represent the run's access restriction in the shared printed
+instruction interpreter. The effect applies wherever the subroutine
+fires, including copies. It leaves the run running, prevents trashing
+and stealing throughout access, and does nothing outside a run.
+The listener-enabled library suite passed 1,096 tests. The two
+traces matched the frozen E367 and current TS engines over 1,909
+ordered menus and tensors, 1,911 state and listener checks, and both
+policy wire hashes. The locked E383 and E392 binaries stay frozen.
+
+The worker inherited stderr from the JSON metrics writer. The
+diagnostic about the unsupported row made the post-training summary
+fail. All 32 updates had already committed. After checking every
+file digest, 192 committed log records and the single extra line,
+preserve the original logs separately and let the exact worker
+reconstruct the metrics from its ready markers. J resumed on the
+same GPU in its second arm. Keep the outcomes subject to the usual
+final checks. Exclude the interrupted run from uninterrupted timing
+comparisons. The new E392 worker stores diagnostics in separate
+append-only log files and checks trainer exit before launching a
+deferred panel.

@@ -69,6 +69,7 @@ pub(crate) enum Arrow {
     EndIfLargerHand,
     GainPerTag,
     Threat(u8),
+    LockAccess,
 }
 
 impl Arrow {
@@ -98,6 +99,7 @@ impl Arrow {
             ("valentao", 2) => Self::EndIfAhead,
             ("piranhas", 2) => Self::EndIfLargerHand,
             ("capacitor", 0) => Self::GainPerTag,
+            ("ansel_1_0", 2) => Self::LockAccess,
             ("n_pot", n) => Self::Threat(n),
             ("vampyronassa", 1) | ("valentao" | "maskirovka", 0) => Self::Transfer(2, 0),
             ("vampyronassa" | "afshar" | "tocsin", 0) | ("valentao" | "syailendra", 1) => {
@@ -135,6 +137,14 @@ impl Arrow {
                 false
             }
             Self::Threat(n) => g.points.iter().any(|&x| x >= i16::from(n) * 2),
+            Self::LockAccess => {
+                // The restriction belongs to the run, even if the firing
+                // card is in Archives. Outside a run it has no effect.
+                if let Some(run) = &mut g.run {
+                    run.access_lock = true;
+                }
+                false
+            }
             Self::Transfer(income, loss) => {
                 g.credits[0] += income;
                 if loss > 0 {
