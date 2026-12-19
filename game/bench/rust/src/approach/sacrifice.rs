@@ -30,15 +30,10 @@ impl AfterTrash {
                 if !run.ended && !run.standalone {
                     run.boosted_ice.extend([instance; 5]);
                 }
-                let encounter_live = run.encounter.is_some();
-                // Mycoweb rezzed this copy while its second arrow was firing.
-                // Ob may have paused that arrow across a search and install.
+                // Either the sacrifice itself or a subsequent Ob install
+                // can remove the ice that fired the rez instruction.
                 if g.phase == Phase::EncounterIce && crate::reactions::ob_rez(g).is_none() {
-                    if !encounter_live {
-                        return Err("Unsupported removal of Mycoweb during Ob install");
-                    }
-                    g.side = Side::Runner;
-                    return crate::encounter::prevented(g);
+                    return crate::encounter::resume_after_ice_change(g);
                 }
                 // An install-and-rez or a free rez can happen mid-run without
                 // approaching this ice. The rez frame still owns its caller,

@@ -145,7 +145,7 @@ impl AfterInstall {
                     reactions::installed_site(g, instance).ok_or("Lost Eminent Domain install")?;
                 crate::effects::expend::after_eminent(g, site)
             }
-            Self::Encounter => crate::encounter::resume_install(g),
+            Self::Encounter => crate::encounter::resume_after_ice_change(g),
             Self::Rez(_) => crate::approach::finish_ice_prompt(g),
             Self::Synapse(resume) => resume.finish(g),
             Self::Ob(offer, target) => {

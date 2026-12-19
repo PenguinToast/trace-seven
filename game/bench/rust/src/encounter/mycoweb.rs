@@ -104,11 +104,8 @@ impl State {
     pub(super) fn choose(self, g: &mut Game, a: Action) -> Result<bool, &'static str> {
         match self {
             Self::Stavka(site) => {
-                let Some(target) = a.site else {
+                if a.site.is_none() {
                     return Ok(false);
-                };
-                if target == current(g).site {
-                    return Err("Unsupported Stavka sacrifice of firing Mycoweb");
                 }
                 crate::approach::sacrifice::choose(g, site, a)?;
                 return Ok(true);
@@ -226,6 +223,39 @@ mod tests {
         }
         g.servers.installed_count = ice.len() as u32;
         g
+    }
+
+    #[test]
+    fn stavka_trashing_its_rez_source_closes_the_arrow_after_the_trash_window() {
+        for ob in [false, true] {
+            let mut g = setup(&[], &["mycoweb", "stavka"]);
+            g.credits[0] = 10;
+            if ob {
+                g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+            }
+            g.servers.sites[1].ice[0].rezzed = false;
+            select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            g.resolving = id("raindrops_cut_stone").ok();
+            for _ in 0..6 {
+                select(&mut g, |a| a.kind == "continue");
+            }
+            select(&mut g, |a| a.site == Some(("rd", true, 0)));
+            assert_eq!(current(&g).fired, 0b0011);
+            assert_eq!(g.effect.power, 1);
+            select(&mut g, |a| a.site == Some(("hq", true, 0)));
+            assert!(g.servers.sites[0].ice.is_empty());
+            assert!(g.run.as_ref().unwrap().encounter.is_none());
+            assert_eq!(g.identity.ob.is_some(), ob);
+            if ob {
+                assert!(g.run.as_ref().unwrap().boosted_ice.is_empty());
+                assert_eq!(g.effect.power, 1);
+                select(&mut g, |a| a.answer == Some(false));
+            }
+            assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
+            assert_eq!(g.run.as_ref().unwrap().boosted_ice, [2; 5]);
+            assert_eq!(g.effect.power, 2);
+            assert_eq!(g.effect.pending_fire, 0);
+        }
     }
 
     #[test]

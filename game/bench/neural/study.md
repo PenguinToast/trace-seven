@@ -13437,3 +13437,40 @@ at each position and applied the original taped action. It cannot
 measure win-rate changes or exercise Hard's persistent optional-loop
 guard. Do not mix controls or compare strength across changed
 opponent snapshots without a fresh baseline.
+
+### E382 · Resume the firing instruction after trashing its source
+
+The first three E367 retries involved one missing rule. G control
+and G longer stopped on round 2 deal 231 at step 159. H scaled
+stopped on round 7 deal 102 at step 495. In each, Mycoweb's second
+subroutine rezzed Stavka. The Corp then trashed the firing Mycoweb
+to pay for Stavka's strength. The original GPU runs recovered those
+games with the independent TypeScript worker before learning.
+
+Use the existing trash window, including any Ob search and install.
+Pay the strength bonus to the physical rezzed copy after returning.
+Both a direct sacrifice and an install can remove the firing ice.
+Use the same encounter continuation for both. Finish fire listeners
+exactly once, skip the remaining subroutines of the departed piece
+and restore the enclosing run. A surviving ice continues as usual.
+
+The new unit test failed on the original refusal and passed with
+immediate trash and with an intervening Ob choice. Rust passed 1,113
+ordinary and 1,116 listener-enabled tests plus formatting and Clippy.
+The TS reaction suite passed 1,039 cases, 74,802 decisions and
+75,841 listener snapshots. Run with Bun, `--preload
+./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts
+--verify EXE --listeners` and the listener-enabled executable.
+
+Replay under `.neural/replay-e382` retained each accepted game and
+the three actual failed prefixes of 47, 47 and 148 encoded decisions.
+Complete the prefixes deterministically for diagnosis only. Windows
+and the Linux training build matched all six TS traces over 6,602
+steps and 6,608 states. The separate full-round Linux replay matched
+all 1,296 accepted transcripts over 1,009,804 steps (518,724 encoded,
+491,080 forced), including every policy digest and winner. Those are
+existing games. Add none to the training count.
+
+The Linux training executable SHA-256 is
+`ed9901610137d68d75df0cdb14d6a21f9c5b00620d9328c1bc5843b2fe7b2179`.
+Keep E367, E372 and E379 on their original inputs for comparison.

@@ -1318,10 +1318,10 @@ pub(crate) fn outer_install(g: &mut Game, server: &str, trash: &[usize]) {
     }
 }
 
-pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn resume_after_ice_change(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
     if g.run.as_ref().unwrap().encounter.is_none() {
-        // The install displaced the current ice. Settle the Runner's
+        // The current ice left during its instruction. Settle the Runner's
         // encounter effects and expire temporary boosts before movement,
         // without firing more subroutines or passing a replacement copy.
         return after_removal(g);
