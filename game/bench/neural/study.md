@@ -15214,3 +15214,48 @@ scheduler. Hold policies, actor frames, PPO rows, sequence order and
 staging constant. Include setup, synchronization and transfer costs.
 Check model, optimizer, inference and recurrence before interpreting
 a speed change.
+
+### E426 · Repeat E424 with the upstream prompt and log changes
+
+Fetch origin/main and use `git merge-tree --write-tree HEAD origin/main`
+on research commit `a6a6d17d` and upstream `11c045ee`. In a fresh
+directory extract the game scripts and data from the resulting tree
+`a744c8723de41bea7d9249cc454413183a6c136c`. Run both compact 9
+commands from the Rust README against the same listener-audit binary
+as E424. There is no change to the development branch or packaged jobs.
+
+Case 92 matched all 48 steps. The full upstream run matched Rust on
+all 1,053 cases and 75,480 decisions. Its complete coverage report,
+including the alternate orders and per-print firings, matched E424
+byte for byte. Combine this with E418's direct input comparisons.
+The tests hold legal menu order fixed and do not establish invariance
+to permutations of the actions.
+
+### E427 · Separate the evaluation activity gap from training
+
+Recheck the SHA-256 of both E398 terminal archives against E422.
+For each device, align two-second samples by `start_unix + t` from
+`load.jsonl` with the coordinator and five panel intervals in
+`study.json`. Count a sample at the left endpoint only. The last
+column includes gaps between the coordinator and the end of the final
+panel. Deployment and terminal transfer time are outside this clock.
+
+| GPU | Training samples | Mean training activity | Panel samples | Mean panel activity | Mean through panels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1,043 | 72.60% | 413 | 8.36% | 54.30% |
+| B | 1,028 | 70.92% | 400 | 7.79% | 53.16% |
+
+These are kernel activity fractions. E425 shows why a faster
+implementation can reduce that fraction. The panels used about 28%
+of measured time even after reusing controls. Continue to evaluate
+every candidate game. Measure the effect of running independent panels
+during training with the admission checks from E392, keeping their
+CPU contention and the time to the final score in the comparison.
+
+During E417, stage just the immutable E416 and E423 inputs on the
+same supervised worker. Both reconstructed archives passed SHA-256.
+The two deltas were 60,178 and 2,003,009 bytes for final archives
+of 144,549,156 and 115,741,588 bytes. The delta figures exclude the
+helper and transport overhead. Staging took 24.8 and 33.4 seconds
+while the first comparison ran. The normal launch rechecks the cache.
+No training markers or development results are used as input deltas.
