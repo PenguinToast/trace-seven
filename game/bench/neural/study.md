@@ -15767,3 +15767,109 @@ rejection separately and withhold speedup in that case. From game/
 use `python -B bench/neural/actor_cuda_results.py ATTEMPT` on the
 terminal reports. Forward measurements do not count as accepted
 training games or establish an improvement to end-to-end throughput.
+
+### E443 · Freezing the board sped up adaptation and weakened Runner transfer
+
+Both E416 archives passed `encoder_results.py ATTEMPT`. Each of the
+four 6,912-game arms ran uninterrupted. All 27,648 games were accepted
+with zero recoveries or disputes. Each grid generated its own 1,008
+controls and reused all of them in each of four warm panels.
+
+For the endpoint contrast below, positive favors freezing. Medium
+plus Guarded uses 288 games per row and Hard 144. Intervals in
+percentage points pair outcomes within one training seed by opening.
+
+| Seat and seed | Medium + Guarded control → frozen | Difference [95%] | Hard control → frozen | Difference [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp 577 | 189 → 193 | +1.39 [−4.72, 7.49] | 55 → 64 | +6.25 [−2.44, 14.94] |
+| Corp 587 | 185 → 208 | +7.99 [1.90, 14.07] | 57 → 58 | +0.69 [−7.61, 9.00] |
+| Runner 577 | 145 → 149 | +1.39 [−3.43, 6.21] | 35 → 44 | +6.25 [−1.29, 13.79] |
+| Runner 587 | 152 → 135 | −5.90 [−12.12, 0.32] | 49 → 38 | −7.64 [−16.51, 1.23] |
+
+At eight updates the Medium plus Guarded differences were −2 and
+−11 wins for Corp, 0 and +1 for Runner. The Runner Hard
+differences at that midpoint were −8 and +12. Both reversed by
+the end. Do not infer a reliable Hard gain from either seed.
+
+Descriptive counts across both grids. Each individual rival has
+288 games per column. Transfer combines Medium, Guarded and Past.
+Hours use the sum of each method's two training clocks. The rates
+describe this short adaptation from a shared parent.
+
+| Rival | Corp initial / control / frozen | Runner initial / control / frozen |
+| --- | ---: | ---: |
+| Medium | 160 / 166 / 181 | 103 / 127 / 123 |
+| Guarded | 183 / 208 / 220 | 153 / 170 / 161 |
+| Past | 165 / 179 / 173 | 198 / 200 / 188 |
+| Hard | 95 / 112 / 122 | 73 / 84 / 82 |
+| Transfer, 864 games | 508 / 553 / 574 | 454 / 497 / 472 |
+| Transfer gain pp/h, control and frozen | 36.43 / 64.00 | 34.81 / 17.45 |
+
+Across 13,824 accepted starts per method, control took 1,029.45
+training seconds versus 859.41 frozen. Throughput rose from 48,343 to
+57,907 games per GPU-hour and 4,839 to 5,825 voluntary decisions per
+second. The PPO epoch totals fell from 499.93 to 339.45 seconds.
+The two seeds gained 18.1% and 21.5% games per hour. Keep the full
+gradient baseline. Runner transfer declined on both grids even with
+the time savings. Measure changes that preserve its learning signal.
+
+Recheck E416 with the terminal hashes and `heads_replicates.read_archive`
+using `extended=True` and `stamps={}`. For each device use the numeric
+sample timestamps from E427. Measure each training window ending at
+the corresponding last ready marker's modification time and extending
+back by the recorded training wall time. Use the direct panel plan's
+timestamp through the final study receipt for scoring. These are
+approximate phase boundaries.
+
+| GPU | Control activity | Frozen activity | Panel activity | Scoring seconds | Whole monitor |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 52.74% | 44.71% | 8.34% | 824.68 | 29.07% |
+| B | 52.17% | 45.59% | 7.91% | 806.17 | 28.28% |
+
+The faster frozen variant had lower sampled GPU activity on both
+devices. The five panels occupied about 46% of the interval
+from the first training arguments file through the final study
+receipt. These single-learner results exclude deployment and terminal
+upload. E428 separately measures two learners per GPU. No change to
+the registered decks, TS auditing, two passes or confirmation split.
+
+The next campaign started approximately 223 seconds after the
+last study receipt on A and 254 seconds after B. These differences
+span worker and operator clocks. They include waiting for both
+terminal backups and preparing the next deployment. After E423
+deployed, E431 checked all four terminal archives twice and removed
+112 redundant unscored worker files totaling 3,445,036,336 bytes.
+Kept both scored checkpoints per arm and the full verified archives.
+
+### E444 · Two independent weight averages did not improve Runner transfer
+
+Run `python -B bench/neural/policy_pair_results.py .neural/duo-e440`
+from game/ and use `--json` for every paired contrast. E440 finished
+on CPU with two disjoint development grids, six live candidate panels
+(6,912 games), 2,016 fresh controls and 4,032 control cache hits.
+Every model and cache receipt matched the pinned protocol. Each line
+gives both parents' wins followed by their weight average's wins. The
+interval compares the weight average to the two parent win rates
+averaged on each opening. Report percentages as percentage points.
+
+| Seat and opponent | A wins | A difference, paired 95% | B wins | B difference, paired 95% |
+| --- | ---: | ---: | ---: | ---: |
+| Runner Medium + Guarded | 137 / 159 / 151 | +1.04 [−3.97, +6.06] | 146 / 154 / 146 | −1.39 [−6.80, +4.03] |
+| Runner Medium | 66 / 85 / 71 | −3.12 [−10.30, +4.05] | 63 / 72 / 74 | +4.51 [−2.96, +11.99] |
+| Runner Guarded | 71 / 74 / 80 | +5.21 [−1.67, +12.09] | 83 / 82 / 72 | −7.29 [−13.62, −0.96] |
+| Runner Past | 97 / 102 / 110 | +7.29 [+0.89, +13.70] | 99 / 95 / 99 | +1.39 [−5.70, +8.48] |
+| Runner Hard | 49 / 42 / 47 | +1.04 [−6.34, +8.43] | 44 / 52 / 50 | +1.39 [−5.23, +8.01] |
+| Corp Medium + Guarded | 193 / 198 / 195 | −0.17 [−5.01, +4.67] | 210 / 211 / 216 | +1.91 [−2.52, +6.34] |
+| Corp Medium | 82 / 85 / 86 | +1.74 [−5.45, +8.93] | 95 / 99 / 95 | −1.39 [−8.68, +5.90] |
+| Corp Guarded | 111 / 113 / 109 | −2.08 [−8.26, +4.09] | 115 / 112 / 121 | +5.21 [+0.03, +10.38] |
+| Corp Past | 100 / 92 / 96 | 0.00 [−6.33, +6.33] | 98 / 105 / 107 | +3.82 [−3.22, +10.86] |
+| Corp Hard | 65 / 62 / 56 | −5.21 [−12.67, +2.26] | 57 / 61 / 51 | −5.56 [−12.18, +1.07] |
+
+Use 288 games per combined row and 144 per individual rival. Against
+the first and second parent separately the primary Runner differences
+were +4.86 [−0.96, +10.68] and −2.78 [−8.71, +3.16] for A, then
+0.00 [−5.95, +5.95] and −2.78 [−8.95, +3.39] for B. Neither mean beat
+the second parent here. Corp scored fewer wins against Hard than
+either parent in both pairs. Secondary intervals are exploratory and
+share openings. Keep independent learner states and skip averaging
+at this horizon. No confirmation deals were opened.
