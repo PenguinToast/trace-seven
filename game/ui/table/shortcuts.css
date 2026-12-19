@@ -57,11 +57,11 @@
 .table .desk .preparedChoice button[data-keycap] { padding: 0; }
 .table .commands :is([data-kind=draw], [data-kind=credit])[data-keycap] svg { display: none; }
 .table .commands :is([data-kind=draw], [data-kind=credit])[data-keycap] { padding-inline: 2px; }
-.table .desk :is(.subRow, .breakConfirm, .windowPlay)[data-keycap] {
+.table .desk :is(.subRow, .windowPlay)[data-keycap] {
   position: relative;
   padding-left: 49px;
 }
-.table .desk :is(.subRow, .breakConfirm, .windowPlay)[data-keycap]::before {
+.table .desk :is(.subRow, .windowPlay)[data-keycap]::before {
   position: absolute;
   top: 50%;
   left: 6px;

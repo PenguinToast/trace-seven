@@ -3,7 +3,9 @@ import { msg } from '../../engine/messages.ts'
 import type { Action, Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { richText } from '../richText.tsx'
-import { AbilityButton } from './AbilityButton.tsx'
+import { AbilityButton, readSource } from './AbilityButton.tsx'
+import { ChoiceSource } from '../cards/ChoiceSource.tsx'
+import { rigCopies } from './choiceLabels.ts'
 import { damageRisk } from './encounterOffers.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -25,14 +27,19 @@ export function DamageChoices({ board, source, actions, oddEnds }: {
       risk === 'end' ? 'Ends the run if unprevented' : 'May end the run')
   }
   const skip = actions.find(a => a.mode === 0)!
+  const offers = actions.filter(a => a !== skip)
+  const shared = offers.length > 1
+  const copy = rigCopies(board.v.rig).get(source.uid)
   return <>
+    {shared && <ChoiceSource face={source} onBoard copy={copy} inspect={() => readSource(board, source)} />}
     <div className="abilityOffers">
-      {actions.filter(a => a !== skip).map(a => {
+      {offers.map(a => {
         const left = hit.amount - Number(a.mode)
         const { effect, cost, detail } = a.terms!
         const note = [detail && translate(detail), left > 0 && t('{0} incoming', { 0: left }), warning(left)]
           .filter(Boolean).join(' · ')
-        return <AbilityButton controls={board} key={a.key} face={source} verb={richText(translate(effect))}
+        return <AbilityButton controls={board} key={a.key} face={source} copy={copy} shared={shared}
+          verb={richText(translate(effect))}
           price={cost && <strong>{richText(translate(cost))}</strong>} detail={note && richText(note)}
           data-kind={a.kind} {...board.control(a)} disabled={board.disabled}
           onClick={e => { if (e.detail < 2) board.pressed(a.key) }} />

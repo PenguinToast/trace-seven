@@ -1,6 +1,13 @@
 import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { cards } from '../../catalog.ts'
-import type { Action, View } from '../../types.ts'
+import type { Action, Face, View } from '../../types.ts'
+
+// Share inspection only for several offers from one known physical copy.
+export function sharedAbilitySource(faces: (Face | undefined)[]) {
+  const first = faces[0]
+  if (faces.length < 2 || !first?.id || !first.uid) return
+  return faces.every(f => f?.uid === first.uid && f.id === first.id) ? first : undefined
+}
 
 // Hosted cards, identities and ice can offer the same kinds of activations
 // as cards on the mat. Merge by action identity, never by title or price.
@@ -47,5 +54,10 @@ export function abilitySource(v: View, a: Action) {
   const mode = a.pickPurpose === 'mode' && (v.effectChoices?.rows.some(r => r.mode === a.mode) ||
     (typeof a.mode === 'string' && source?.type !== 'ice' &&
       (source?.side === v.side || source?.type === 'event' || source?.type === 'operation')))
-  if (optional || mode) return v.focus?.id === id ? v.focus : { uid: '', id }
+  if (optional || mode) {
+    if (v.focus?.id === id) return v.focus
+    // An identity has one physical copy even when its prompt focuses a target.
+    if (source?.type === 'identity' && v[source.side].identity.id === id) return v[source.side].identity
+    return { uid: '', id }
+  }
 }

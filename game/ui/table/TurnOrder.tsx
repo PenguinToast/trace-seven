@@ -11,7 +11,7 @@ import type { BoardControls } from './useTableControls.ts'
 import './turnOrder.css'
 
 type Order = NonNullable<NonNullable<View['reaction']>['order']>
-const label = (e: TriggerEntry) => [e.name, e.place].filter(Boolean).join(' · ')
+const label = (e: TriggerEntry) => [e.name + (e.copy ? ' #' + e.copy : ''), e.place].filter(Boolean).join(' · ')
 
 export function TriggerAbility({ board, entry, badge, shared }: {
   board: BoardControls; entry: TriggerEntry; badge?: string; shared?: boolean
@@ -19,7 +19,7 @@ export function TriggerAbility({ board, entry, badge, shared }: {
   const { t, text } = useLanguage()
   const source = label(entry)
   const { a, face, detail } = entry
-  return <AbilityButton controls={board} face={face} name={source}
+  return <AbilityButton controls={board} face={face} name={[entry.name, entry.place].filter(Boolean).join(' · ')} copy={entry.copy}
     {...board.control(a)} data-kind={a.kind} className="resolveTrigger"
     data-printed-rule={!shared && !a.triggerIncome && !a.triggerMessage && !a.triggerText || undefined}
     aria-label={text(t('Resolve') + ' ' + source)} aria-description={text(detail)}

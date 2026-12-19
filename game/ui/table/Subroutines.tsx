@@ -1,7 +1,9 @@
 import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AbilityButton } from './AbilityButton.tsx'
+import { AbilityButton, readSource } from './AbilityButton.tsx'
+import { sharedAbilitySource } from './encounterOffers.ts'
+import { ChoiceSource } from '../cards/ChoiceSource.tsx'
 import { richText } from '../richText.tsx'
 import { StrengthReadout } from '../cards/CardTokens.tsx'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
@@ -178,7 +180,7 @@ function useBreakPrices(controls: BoardControls, actions: Action[], live?: numbe
     return (a: Action) => {
       const face = locations.get(a.card!)?.face ?? { id: a.id, uid: a.card! }
       const copy = copies.get(a.card!)
-      return { face, name: title(face) + (copy ? ' #' + copy : '') }
+      return { face, copy, name: title(face) + (copy ? ' #' + copy : '') }
     }
   }, [controls.v, title])
   function quote(a: Action, n: number) {
@@ -236,7 +238,7 @@ function CostHelp({ entries }: { entries: Prices['entries'] }) {
   </span>
 }
 
-type ButtonProps = { controls: BoardControls; keyboard: TableShortcuts; disabled: boolean; other: Action[] }
+type ButtonProps = { controls: BoardControls; keyboard: TableShortcuts; disabled: boolean; other: Action[]; heading?: Face }
 
 export function BreakOffers({ actions, live, ...props }: ButtonProps & { actions: Action[]; live?: number }) {
   const prices = useBreakPrices(props.controls, actions, live)
@@ -249,14 +251,19 @@ export function BreakOffers({ actions, live, ...props }: ButtonProps & { actions
   </>
 }
 
-function BreakButtons({ controls, prices, keyboard, disabled, other }: ButtonProps & { prices: Prices }) {
+function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: ButtonProps & { prices: Prices }) {
   const { text, translate, label } = useLanguage()
   const { n, verb, entries } = prices
-  return (
+  const extra = other.map(a => ({ a, ...prices.source(a) }))
+  const offers = [...entries, ...extra]
+  const shared = sharedAbilitySource(offers.map(e => e.face))
+  return <>
+    {shared && shared.uid !== heading?.uid &&
+      <ChoiceSource face={shared} copy={offers[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
     <div className="abilityOffers breakOffers" aria-live="polite">
-      {entries.map(({ a, face, name, amount, reserve, cost, price, math }) => {
+      {entries.map(({ a, face, name, copy, amount, reserve, cost, price, math }) => {
         return (
-          <AbilityButton key={a.key} controls={controls} face={face} name={name} verb={verb}
+          <AbilityButton key={a.key} controls={controls} face={face} copy={copy} shared={!!shared} verb={verb}
             price={<span className="quoteSlot">
               <span>{amount}</span>{reserve && <span aria-hidden="true">{reserve}</span>}
             </span>}
@@ -264,7 +271,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other }: ButtonPro
             {...keyboard.button(entries.length === 1 && (n || a.gripBreak) ? 'break' : controls.runKey(a))}
             {...controls.control(a)} data-kind={a.kind}
             data-full-break={n ? undefined : a.card}
-            data-shared-break={!other.length || undefined}
+            data-shared-break={!shared && !other.length && entries.length >= 3 || undefined}
             data-trash={cost?.key === 'Trash' || a.abilityMode === 'trash' || undefined}
             aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
             aria-description={math}
@@ -277,14 +284,13 @@ function BreakButtons({ controls, prices, keyboard, disabled, other }: ButtonPro
             }} />
         )
       })}
-      {other.map(a => {
-        const { face, name } = prices.source(a)
+      {extra.map(({ a, face, copy }) => {
         const q = a.breakQuote
         const terms = a.terms ?? (q?.breakCounter && a.breakCount ? {
           effect: msg('Break {0}', a.breakCount), cost: msg(q.breakCounter.type === 'virus' ? '{0} virus' : '{0} power', q.breakCounter.count),
           cue: undefined, detail: undefined,
         } : undefined)
-        return <AbilityButton key={a.key} controls={controls} face={face} name={name}
+        return <AbilityButton key={a.key} controls={controls} face={face} copy={copy} shared={!!shared}
           verb={richText(terms ? translate(terms.effect) : label(a))}
           price={terms?.cost && <strong>{richText(translate(terms.cost))}</strong>}
           detail={terms?.detail && richText(translate(terms.detail))}
@@ -296,5 +302,5 @@ function BreakButtons({ controls, prices, keyboard, disabled, other }: ButtonPro
           }} />
       })}
     </div>
-  )
+  </>
 }

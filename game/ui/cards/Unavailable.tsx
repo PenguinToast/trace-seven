@@ -26,16 +26,17 @@ export function unavailableKey(face: Face, action: UnavailableAction, index: num
 
 // Keep a disabled action focusable for its explanation. It has no command,
 // shortcut or handler other than the board's normal terminology popover.
-export function UnavailableButton({ action, className = '', label, children }: {
+export function UnavailableButton({ action, className = '', label, source, children }: {
   action: UnavailableAction
   className?: string
   label?: string
+  source?: string
   children?: (option: OptionText) => ReactNode
 }) {
   const { text, translate } = useLanguage()
   const option = optionText(termsCaption(action.terms, action.kind), translate)
   return <Readout className={'unavailableAction ' + className} aria-disabled="true"
-    localizedLabel label={label ?? text(optionLabel(option))}
+    localizedLabel label={label ?? text((source ? source + ' · ' : '') + optionLabel(option))}
     heading={false} help={<ActionReason reason={action.reason} />}>
     {children ? children(option) : <CardOption option={option} />}
   </Readout>

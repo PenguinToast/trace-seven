@@ -14,8 +14,9 @@ import { MatchButton } from './TablePreferences.tsx'
 import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan, type AccessCopy } from './AccessCard.tsx'
-import { AbilityButton, readSource } from './AbilityButton.tsx'
-import { abilitySource, encounterOffers, printedAbility } from './encounterOffers.ts'
+import { AbilityButton, CopyBadge, readSource } from './AbilityButton.tsx'
+import { abilitySource, encounterOffers, printedAbility, sharedAbilitySource } from './encounterOffers.ts'
+import { UpfrontEffects, upfrontPair } from './UpfrontEffects.tsx'
 import { DamageChoices, pricedPrevention } from './DamageChoices.tsx'
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
@@ -37,7 +38,7 @@ import { ChoiceOffer } from './ChoiceOffer.tsx'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
 import { identityName, titleMessage } from '../cards/names.ts'
 import { movementDestination } from './runWindows.ts'
-import { cardLocations, zoneLabel } from './choiceLabels.ts'
+import { cardLocations, sourceDetails, zoneLabel } from './choiceLabels.ts'
 import { quickAbility } from './cardIntent.ts'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
@@ -253,7 +254,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const { shown, counts } = sourceChoices(list, !chosen && !guide && !advice ? v.interchangeable : undefined)
   const queue = ordering && !chosen && !guide && list.length >= (v.reaction?.order || counts?.size ? 2 : 3) &&
     pending.every(a => a.id && a.card) && new Set(pending.map(a => a.card)).size === pending.length
-  const locations = ordering || list.some(a => abilitySource(v, a)) ? cardLocations(v) : undefined
+  const locations = ordering || chosen || list.some(a => abilitySource(v, a)) ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
     ? cardMenu(v, shown, chosen) : undefined
@@ -269,6 +270,19 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const plainAnswers = answers && [...answers.values()].every(({ option }) =>
     !option || !(option.icon || option.cost || option.gain || option.detail))
   const cardHeading = layout && focus && !compactSource && !signature && !cascadeFocus
+  // Keep source and target separate. Reuse an existing inspectable heading
+  // only when every ability under it belongs to that physical card.
+  const heading = signature || ((compactSource || cardHeading || chosen) && focus) || undefined
+  const sources = commandsShown.flatMap(a => {
+    if (panelOffers.includes(a)) return []
+    const f = abilitySource(v, a)
+    return f ? [f] : []
+  })
+  const shared = !ordering && !prevention && !access && !guide && !opponentMove && !counts?.size &&
+    sharedAbilitySource(heading ? [heading, ...sources] : sources)
+  const sharedFace = shared && (locations?.get(shared.uid)?.face ?? shared)
+  const headingCopy = heading && locations?.get(heading.uid)?.copy
+  const pair = !chosen && upfrontPair(focus?.id, commandsShown)
   const { full: fullBreaks, other: runAbilities } = encounterOffers(
     panelOffers.filter(a => list.includes(a)), quickOffers, controls.board.fullGrip, !!chosen, liveSubs ?? 0)
   const windowAction = !guide && !advice && !picker && !decidingEarly && opportunity?.source &&
@@ -297,7 +311,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     ? 'A pause is set for your next chance to act. Select again to cancel.'
     : 'Pause once at your next chance to act, even if Smart would skip it.') +
     (keyboard.binding('hold') ? ' (' + keyboard.keys.hold + ')' : '')
-  function btn(a: Action, copy?: AccessCopy) {
+  function btn(a: Action, copy?: AccessCopy, first?: Action) {
     const toggle = draft && isCardPick(a)
     const override = togglePlan && a.kind === 'continue' ? 'Pass priority'
       : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
@@ -308,7 +322,10 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       : answers?.get(a) ?? labels(a)
     const caption = option && !plainAnswers ? <CardOption option={option} /> : richText(label)
     const tool = a.accessSource && cards[a.accessSource]
-    const route = accessCommand(a, reveal, label, v.actions.length === 1, language)
+    // AccessCommands supplies a badge and live counters for each copy.
+    // The generic choice label would repeat both after the payment.
+    const accessVerb = copy && a.pickVerb ? translate(a.pickVerbMessage ?? msg(a.pickVerb)) : label
+    const route = accessCommand(a, reveal, accessVerb, v.actions.length === 1, language)
     if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
     const row = effects?.rows.find(r => r.mode === a.mode)
     const left = incoming && a.pickPurpose === 'preventDamage' && typeof a.mode === 'number'
@@ -330,20 +347,22 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     if (origin) {
       const spot = locations?.get(origin.uid)
       const face = spot?.face.id === origin.id ? spot!.face : origin
-      const number = copy?.number ?? spot?.copy
       const count = counts?.get(a)
+      const number = count ? undefined : copy?.number ?? spot?.copy
       const sourceName = cards[face.id!]?.type === 'identity' ? identityName(title(face)) : title(face)
-      const name = description ? label : sourceName +
-        (count ? ' ×' + count : number ? ' #' + number : '')
+      const name = description && !number ? label : sourceName + (count ? ' ×' + count : '')
+      const spokenName = name + (number ? ' #' + number : '')
       const terms = a.terms
       const effect = description || (tool && route ? route.detail : payment ? t('Break all') :
         custom || option?.verb || (terms ? translate(terms.effect) : printedAbility(a) ? language.label(a) : label))
       const cost = option?.cost ?? (terms?.cost && translate(terms.cost))
-      const details = [copy?.detail, option?.gain, option?.detail ?? (terms?.detail && translate(terms.detail)),
+      const details = [copy?.detail, description && number && sourceDetails(v, face, language),
+        option?.gain, option?.detail ?? (terms?.detail && translate(terms.detail)),
         option?.warning ?? (a.playWarningMessage && translate(a.playWarningMessage)), left != null && hint]
         .filter(Boolean).join(' · ')
       const use = <AbilityButton key={a.key} controls={controls.board} face={face} name={name}
-        verb={row ? <EffectLabel row={row}>{richText(effect)}</EffectLabel> : richText(effect)}
+        copy={number} shared={!!shared && shared.uid === face.uid}
+        verb={first ? richText(language.label(first)) : row ? <EffectLabel row={row}>{richText(effect)}</EffectLabel> : richText(effect)}
         price={payment ? <InlinePrice payment={payment} /> : cost && <strong>{richText(cost)}</strong>}
         detail={details && richText(details)}
         {...control(a)} {...keyboard.button(controls.board.runKey(a) ?? actionShortcut(a))}
@@ -351,7 +370,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         data-kind={a.kind} data-access={a.access} data-access-tool={!!tool || undefined}
         data-trash={terms?.cue === 'trash' || terms?.cue === 'remove' || undefined}
         data-caution={caution || undefined}
-        aria-label={text([name, effect, payment ? spoken : cost, details].filter(Boolean).join(' · '))}
+        aria-label={text([spokenName, effect, payment ? spoken : cost, details].filter(Boolean).join(' · '))}
         aria-description={help?.description ?? hint} aria-haspopup={help?.warning ? 'dialog' : undefined}
         disabled={!!guide && !instruction?.practice && a !== taught}
         onClick={e => { if (e.detail < 2 || controls.board.repeatOffer === a) pressed(a.key) }} />
@@ -428,12 +447,13 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     <button className="bare focusCard" data-preview={faceArt(print)} data-seen={seenStatus(focus, language)}
       data-limit-note={abilityLimitNote(focus, t)} onClick={() => open('detail')}>
       {faceArt(print) && <img key={print.id} src={faceArt(print)} alt="" />}
+      <CopyBadge copy={headingCopy} />
       <div>
         {inspectingSeat && <span className="focusPlayer">
           {inspectingSeat.name !== inspectingSeat.role && inspectingSeat.role + ' · '}
           <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + t(inspectingSeat.presence)}
         </span>}
-        <h3>{title(print)}</h3>
+        <h3>{title(print)}{headingCopy && <span className="srOnly"> #{headingCopy}</span>}</h3>
         <small>{t('View full card')} <Glyph name="launch" /></small>
       </div>
     </button>
@@ -479,7 +499,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           ) : cardHeading ? focusLink() : signature ? (
             <IdentitySignature key={signature.uid} face={signature} inspect={() => open('signature')} />
           ) : compactSource ? (
-            <ChoiceSource key={focus.uid} face={focus} onBoard reacting={!!v.reaction?.source}
+            <ChoiceSource key={focus.uid} face={focus} copy={headingCopy} onBoard reacting={!!v.reaction?.source}
               suffix={repeated && ' ×' + repeated.count} icon={decidingEarly ? 'launch' : 'info'}
               inspect={() => open('detail')} />
           ) : basicTurn && !instruction && !waiting && !snap.independent && b.runId !== 'lessons' ? (
@@ -605,6 +625,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
                 ? <LessonContent references={references} source={english(picks.prompt)}>{language.parts(picks.prompt)}</LessonContent>
                 : layout === 'effects' && (repeatTitle || !v.prompt || (focus && v.promptMessage?.key === '@card' && v.prompt === printedTitle(focus)))
                 ? t('Choose one effect')
+                : pair ? translate(pair.condition)
                 : v.prompt
                 ? <LessonContent references={references} source={v.prompt}>{language.parts(v.promptMessage ?? msg('@legacy', v.prompt))}</LessonContent>
                 : encountered?.id
@@ -649,7 +670,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         </div>}
         {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual}
           full={fullBreaks} other={runAbilities} disabled={disabled} />}
-        {!picker && !!(fullBreaks.length || runAbilities.length) && <BreakOffers live={liveSubs} other={runAbilities} controls={controls.board} actions={fullBreaks} keyboard={keyboard} disabled={disabled} />}
+        {!picker && !!(fullBreaks.length || runAbilities.length) && <BreakOffers live={liveSubs} other={runAbilities} controls={controls.board} actions={fullBreaks} keyboard={keyboard} heading={chosen} disabled={disabled} />}
         {(!chosen || v.side === 'corp' || controls.board.editInstall) &&
           <InstallPreference board={controls.board} actions={chosen ? menu.primary : controls.board.actions} />}
         {source && windowAction && (
@@ -695,6 +716,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         {((basicTurn && !instruction) || damageIce) && resolution}
         {prevention && <DamageChoices board={controls.board} actions={list} source={focus}
           oddEnds={!!firing?.subEffect?.endOnOddCost} />}
+        {sharedFace && !heading && <ChoiceSource face={sharedFace} copy={locations?.get(sharedFace.uid)?.copy}
+          onBoard inspect={() => readSource(controls.board, sharedFace)} />}
         <fieldset className="commands" disabled={disabled || selecting}
           data-moving={moving || undefined}
           data-offer={offer && list.length === 1 && list[0].mode === 'decline' || undefined}
@@ -724,9 +747,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
             <TriggerQueue board={controls.board} actions={shown.filter(a => a.trigger)} counts={counts} face={actionFace} label={a => labels(a).label} />
             {list.filter(a => !a.trigger).map(a => btn(a))}
           </> : access ? <AccessCommands v={v} actions={shown} button={btn} /> :
+          pair ? <UpfrontEffects key={controls.board.decisionId} pair={pair} hint={advice?.action ?? taught}
+            button={(a, first) => btn(a, undefined, first)} /> :
           !funding && !prevention && rows.map((a, i) =>
             'reason' in a ? (!a.kind || ['break', 'pump', 'expend'].includes(a.kind)
               ? <AbilityButton key={unavailableKey(chosen!, a, i)} controls={controls.board} face={chosen!} blocked={a}
+                  shared={heading?.uid === chosen!.uid} copy={headingCopy}
                   verb={richText(translate(a.terms.effect))}
                   price={a.terms.cost && <strong>{richText(translate(a.terms.cost))}</strong>}
                   detail={a.terms.detail && richText(translate(a.terms.detail))} />

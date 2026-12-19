@@ -21,6 +21,19 @@ const printedPrototype = Object.fromEntries(Object.entries(prototypePayouts).map
 ]))
 
 export const liabilityLabels = { publicity: msg('Take 1 bad publicity'), tag: msg('Remove 1 tag') }
+
+// Cards where picking both commits the count AND first mode before either
+// resolves. Ordinary multi-mode decisions ask again after each effect.
+export const upfrontModes = {
+  predictive_planogram: {
+    condition: msg('Runner tagged'),
+    choices: [
+      { first: 'gain', both: 'gain-draw' },
+      { first: 'draw', both: 'draw-gain' },
+    ],
+  },
+} as const
+
 export const abilityLabels = {
   arruaceiras_crew: { weaken: msg('Take 1 tag to give the ice −2 strength') },
   hannah_wheels_pilintra: { 'extra-clicks': msg('Spend 1 click and trash to gain 2 clicks and remove 1 tag') },
