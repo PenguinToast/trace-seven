@@ -1252,7 +1252,7 @@ fn remove_programs(g: &mut Game, selected: &mut [usize]) {
         // for each strength modifier once, before slots are renumbered.
         remove_modifier(g, i);
         if let Some(id) = g.rig.pieces[i].cupellation.take() {
-            g.archive(id, true);
+            release_hosted(g, std::iter::once(id), hosted_this_breach(g, i));
         }
         trash_destination(g, i);
     }
@@ -2867,14 +2867,39 @@ pub(crate) fn add_power(g: &mut Game, i: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn hosted_this_breach(g: &Game, i: usize) -> bool {
+    g.run
+        .as_ref()
+        .is_some_and(|r| r.hosted_from_archives.contains(&i))
+}
+
+fn release_hosted(g: &mut Game, children: impl Iterator<Item = CardId>, visited: bool) {
+    let first = g.discard[0].len();
+    for child in children {
+        if card(child).side.is_corp() {
+            g.archive(child, true);
+        } else {
+            g.discard[RUNNER].push(child);
+            if card(child).kind == Kind::Event {
+                event_trashed(g);
+            }
+        }
+    }
+    if let Some(r) = &mut g.run
+        && g.discard[0].len() > first
+    {
+        // Heliamphora can add only one card per breach and Cupellation
+        // holds only one. Only that last copy can have been visited here.
+        r.add_archives(first..g.discard[0].len() - usize::from(visited));
+    }
+}
+
 pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     while let Some(child) = g.rig.nested.child(i) {
         forced_trash(g, child);
         i -= usize::from(child < i);
     }
-    // beforeArchivesAccess appends at most one card per host per breach.
-    // That last copy was already visited in Archives. Earlier hosts were not.
-    let hosted_now = g.run.as_ref().is_some_and(|r| r.helia_used.contains(&i));
+    let visited = hosted_this_breach(g, i);
     if let Some(r) = &mut g.run {
         if i < r.displaced_boosts.len() {
             r.displaced_boosts.remove(i);
@@ -2889,7 +2914,7 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
             true
         };
         r.no_break.retain_mut(rebase);
-        r.helia_used.retain_mut(rebase);
+        r.hosted_from_archives.retain_mut(rebase);
     }
     hosts::leaving(g, i);
     let piece = g.rig.pieces.remove(i);
@@ -2908,25 +2933,11 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
             event_trashed(g);
         }
     }
-    let first = g.discard[0].len();
-    for child in piece.extra_hosts {
-        if card(child).side.is_corp() {
-            g.archive(child, true);
-        } else {
-            g.discard[RUNNER].push(child);
-            if card(child).kind == Kind::Event {
-                event_trashed(g);
-            }
-        }
-    }
-    if let Some(r) = &mut g.run
-        && g.discard[0].len() > first
-    {
-        r.add_archives(first..g.discard[0].len() - usize::from(hosted_now));
-    }
-    if let Some(id) = piece.cupellation {
-        g.archive(id, true);
-    }
+    release_hosted(
+        g,
+        piece.extra_hosts.into_iter().chain(piece.cupellation),
+        visited,
+    );
     let id = piece.id;
     if card(id).id == resources::BANKHAR {
         g.rig.bankhar = None;

@@ -13618,3 +13618,51 @@ It recomputes paired changes from each rival's outcomes and uses
 the actual checkpoint clock for each interval. Restarts suppress
 hourly comparisons. Both orders, ten panels and the shared GRU
 digests matched the CPU rehearsals.
+
+### E385 · Recover the remaining horizon disagreements in Rust
+
+Four of the seven E367 recoveries were the interrupted Mycoweb
+case from E382, including the repeat in G scaled round 2. The
+remaining three required different changes to shared simulator
+state. All indexes here start at zero.
+
+* G scaled 10/38 stopped at step 385. Charm Offensive selected
+  Scatter Field with Hush attached. Use the normal uninstall path
+  inside a Runner trash batch. Removing a host sends its programs
+  to the heap in rig order, releases memory and retains the single
+  offer for the actual trash targets.
+* G scaled 15/137 matched the winner and all 1,413 steps. Two
+  pump targets disagreed beginning at 1,258. Ob had replaced the
+  unrezzed approached ice. Its physical copy remained an opaque
+  Archives row. Preserve that address when rebasing the slot and
+  clear it on removal. Only the visible target address survives.
+  Changing the hidden print preserved the entire compact-9 frame.
+* H control 3/39 lost a legal Archives access at step 1,389.
+  Paying the SDS Drone Deployment cost removed Cupellation and
+  released an upgrade hosted in an earlier breach. Share the
+  single and batch release path. Keep track of which host just
+  took its card from Archives in this breach, including across
+  changes to rig positions. Releasing a card seen there this
+  breach does not reoffer it. Releasing an older card or one
+  accessed in the root adds the newly available choice.
+
+The seven original inputs and seven independently accepted
+replacements passed on Windows and Linux. There were 14 recordings,
+13 distinct traces. Five original inputs stopped early. The disputed
+H tape had 459 valid choices before an illegal index at step 1,429.
+Use deterministic continuations only for diagnosis. All 16,151
+menus and tensors and all 16,165 state and listener snapshots
+matched. The Linux training executable also matched the original
+audit digest, steps, passes and winner for every game in all seven
+complete rounds, 3,024 archived starts and 2,363,631 steps including
+1,225,007 encoded observations. The original accepted training data
+and scores remain unchanged.
+
+Rust passed 1,117 regular and 1,120 listener tests, Clippy in both
+configurations and formatting. The TypeScript reaction comparison
+matched 1,039 cases, 74,802 decisions and 75,841 listener snapshots.
+The training binary SHA-256 is
+`ec436033cb560eb6f5c8b5fc2d0d9b4c88f001bd1ecf0071640c2c0a842bd5b2`.
+The 131 input manifest and operator replay checks are under
+`.neural/linux-e385/`. Use the new simulator in a fresh plan only.
+E372, E379 and E383 keep their predeclared builds.

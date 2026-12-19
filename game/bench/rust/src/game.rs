@@ -314,12 +314,15 @@ impl Game {
     // The projected run can still point at the physical ice after a trash.
     // Keep this separate from the targets eligible for delayed advancement.
     pub(crate) fn archive_from_play(&mut self, instance: u32, id: CardId, public: bool) {
-        if public
-            && let Some(r) = &mut self.run
+        if let Some(r) = &mut self.run
             && r.projected_ice() == Some(instance)
             && card(id).kind == Kind::Ice
         {
-            r.archived_ice = Some((instance, self.discard[0].len()));
+            r.archived_ice = Some(crate::run::ArchivedIce {
+                instance,
+                slot: self.discard[0].len(),
+                public,
+            });
         }
         self.archive(id, public);
     }

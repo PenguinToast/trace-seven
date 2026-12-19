@@ -199,16 +199,22 @@ impl Encoder {
             ) {
                 return None;
             }
-            let slot = g.run.as_ref()?.public_departed_ice(g)?;
-            // Hidden Archives rows still occupy their physical slots.
+            let ice = g.run.as_ref()?.departed_ice(g)?;
+            // View.run.ice and the matching Archives face share a handle
+            // even when only the card back is projected. Follow the slot,
+            // never the private print or the replacement at the same site.
             let (i, face) = packed
                 .chunks_exact(32)
                 .enumerate()
                 .filter(|(_, b)| b[1] == 7)
-                .nth(slot)?;
-            if face[6] != 0
-                || face[0] <= 0
-                || face[0] != *g.discard[0].get(slot)? as i16
+                .nth(ice.slot)?;
+            let expected = if ice.public {
+                *g.discard[0].get(ice.slot)? as i16
+            } else {
+                0
+            };
+            if face[6] != i16::from(!ice.public)
+                || face[0] != expected
                 || self.board.get(i)?[..7] != face[..7]
             {
                 return None;
@@ -765,7 +771,79 @@ mod tests {
     }
 
     #[test]
-    fn pump_follows_only_the_public_departed_copy_until_inward() {
+    fn approach_replacement_links_the_card_back_without_revealing_its_print() {
+        fn frame(g: &Game, slot: Option<usize>) -> Vec<i16> {
+            let mut e = Encoder::default();
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let pump = menu.iter().position(|a| a.dynamic == Some("pump")).unwrap();
+            let mut words = vec![];
+            e.encode(g, &[], &menu, None, &mut words);
+            e.with_subroutines(g, &menu, &mut words, true).unwrap();
+            e.current_links(g, &menu, &mut words).unwrap();
+            let at = 52 + words[0] as usize * 32 + pump * ACTION;
+            let target = words[at + 3] as usize;
+            assert_eq!(e.choices[pump][3], 0); // compact 8 history stays intact
+            if let Some(slot) = slot {
+                let (i, row) = e
+                    .board
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| r[1] == 7)
+                    .nth(slot)
+                    .unwrap();
+                assert_eq!((target, row[0], row[6]), (i + 1, 0, 1));
+            } else {
+                assert_eq!(target, 0);
+            }
+            words
+        }
+
+        let mut g = test_game(Side::Corp, &["winchester"], 3, 20);
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        g.apply(
+            menu.into_iter()
+                .find(|a| a.kind == "play" && a.server == Some("hq"))
+                .unwrap(),
+        )
+        .unwrap();
+        let site = ("hq", true, 0);
+        let mut incoming = g.servers.get(site).unwrap().clone();
+        let ice = incoming.id;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::ApproachIce;
+        g.credits[1] = 20;
+        rig::place(&mut g, id("rising_tide").unwrap(), 0, None).unwrap();
+        let r = g.run.get_or_insert_default();
+        r.server = "hq";
+        r.position = 1;
+        r.approached_ice = Some(incoming.instance);
+        r.vacated = true;
+        g.archive(ice, false);
+        roots::trash_installed(&mut g, site);
+        incoming.instance += 1;
+        incoming.id = id("kessleroid").unwrap();
+        incoming.rezzed = true;
+        g.servers.sites[0].ice.push(incoming);
+        g.archive(ice, false);
+        let observed = frame(&g, Some(1));
+        g.discard[0][1] = id("karuna").unwrap();
+        assert_eq!(observed, frame(&g, Some(1)));
+        g.phase = Phase::Movement;
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), 0);
+        g.discard[0].remove(0);
+        frame(&g, Some(0));
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), 0);
+        g.discard[0].remove(0);
+        frame(&g, None);
+    }
+
+    #[test]
+    fn pump_follows_the_departed_ice_handle_until_inward() {
         fn take(g: &mut Game, kind: &str) {
             let mut menu = vec![];
             g.actions(&mut menu);
@@ -841,8 +919,11 @@ mod tests {
         let mut hidden = g.clone();
         hidden.servers.get_mut(site).unwrap().derez();
         roots::trash_installed(&mut hidden, site);
-        assert_eq!(hidden.run.as_ref().unwrap().archived_ice, None);
-        assert_eq!(target(&hidden), None);
+        assert_eq!(
+            hidden.run.as_ref().unwrap().public_departed_ice(&hidden),
+            None
+        );
+        assert_eq!(target(&hidden), Some(2));
         let old = roots::trash_installed(&mut g, site);
         assert!(g.reactions.advance_archived(old.instance).is_err());
         // A paid ability can also trash the approached copy before the

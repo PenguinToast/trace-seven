@@ -203,7 +203,7 @@ impl Prompt {
                 for k in &mut r.remaining {
                     *k -= usize::from(*k > i);
                 }
-                r.helia_used.push(host);
+                r.hosted_from_archives.push(host);
                 // A replaced card never became an access. Neither the index
                 // nor first-access effects advance when this happens.
                 r.total = r.total.saturating_sub(1);
@@ -336,7 +336,7 @@ pub(crate) fn host(g: &mut Game, index: usize) -> Result<bool, &'static str> {
     });
     for (i, p) in g.rig.active(g.serial) {
         if triggers(p.id).before_archives == Some(BeforeArchivesAccess::Heliamphora)
-            && !r.helia_used.contains(&i)
+            && !r.hosted_from_archives.contains(&i)
         {
             w.push(Source::rig(g, i)?, "beforeArchivesAccess", |g, _| {
                 // Remaining matched copies still resolve if an earlier copy
@@ -542,6 +542,102 @@ mod tests {
             assert!(branch.run.is_none());
             assert!(!branch.success);
         }
+    }
+
+    #[test]
+    fn sds_releases_only_unvisited_cupellation_cards_back_into_the_access_menu() {
+        let grid = id("mahkota_langit_grid").unwrap();
+        let hedge = id("hedge_fund").unwrap();
+        for (prior, root) in [(true, false), (false, true), (false, false)] {
+            let mut g = test_game(Side::Runner, &["cupellation"], 4, 10);
+            play(&mut g);
+            if root {
+                g.servers.sites[2].root.push(crate::servers::Installed {
+                    id: grid,
+                    instance: 1,
+                    faceup_agenda: false,
+                    rezzed: false,
+                    advancement: 0,
+                    credit: 0,
+                    power: 0,
+                    extra: Default::default(),
+                    serial: 1,
+                    seen: false,
+                });
+            } else {
+                g.archive(grid, false);
+            }
+            if prior {
+                run(&mut g, "archives");
+                pick(&mut g, |a| a.purpose == Some("host"));
+                pass(&mut g);
+                pass(&mut g);
+            }
+            g.archive(id("sds_drone_deployment").unwrap(), false);
+            g.archive(grid, false);
+            g.archive(hedge, false);
+            run(&mut g, "archives");
+            if !prior {
+                pick(&mut g, |a| {
+                    if root {
+                        a.site == Some(("archives", false, 0))
+                    } else {
+                        a.archives == Some(0)
+                    }
+                });
+                pick(&mut g, |a| a.purpose == Some("host"));
+            }
+            pick(&mut g, |a| a.archives == Some(0));
+            pick(&mut g, |a| a.access == Some("steal"));
+            pick(&mut g, |a| a.rig == Some(0) && a.purpose == Some("trash"));
+            assert_eq!(g.discard[0], [grid, hedge, grid]);
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let count = if prior || root { 3 } else { 2 };
+            assert_eq!(
+                menu.iter().map(|a| a.archives).collect::<Vec<_>>(),
+                (0..count).map(Some).collect::<Vec<_>>()
+            );
+            pick(&mut g, |a| a.archives == Some(count - 1));
+            let r = g.run.as_ref().unwrap();
+            assert_eq!(r.total, r.index + count - 1);
+        }
+    }
+
+    #[test]
+    fn identical_hosted_cards_keep_their_visit_status_through_rebasing_and_batch_removal() {
+        let mut g = test_game(Side::Runner, &["cupellation"; 2], 4, 10);
+        play(&mut g);
+        play(&mut g);
+        let hedge = id("hedge_fund").unwrap();
+        g.archive(hedge, false);
+        run(&mut g, "archives");
+        pick(&mut g, |a| {
+            a.purpose == Some("host") && a.access_rig == Some(0)
+        });
+        pass(&mut g);
+        pass(&mut g);
+        for name in ["hedge_fund", "ping", "palisade"] {
+            g.archive(id(name).unwrap(), false);
+        }
+        run(&mut g, "archives");
+        pick(&mut g, |a| a.archives == Some(0));
+        pick(&mut g, |a| {
+            a.purpose == Some("host") && a.access_rig == Some(1)
+        });
+
+        // Trash the newly used host first in the batch. Only the older
+        // host's copy (now slot 3) should be offered in Archives.
+        let mut batch = g.clone();
+        crate::rig::lose_programs_to_corp(&mut batch, vec![1, 0]).unwrap();
+        assert_eq!(&batch.discard[0][2..], &[hedge; 2]);
+        assert_eq!(batch.run.unwrap().remaining, [0, 1, 3]);
+
+        // Remove the older one alone, then the host shifted into its slot.
+        crate::rig::trash_source(&mut g, 0);
+        crate::rig::trash_source(&mut g, 0);
+        assert_eq!(&g.discard[0][2..], &[hedge; 2]);
+        assert_eq!(g.run.unwrap().remaining, [0, 1, 2]);
     }
 
     #[test]

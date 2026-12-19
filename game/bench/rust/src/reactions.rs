@@ -1116,9 +1116,9 @@ impl Stack {
             }
             let mut current = Some(run);
             while let Some(r) = current {
-                r.archived_ice = r
-                    .archived_ice
-                    .and_then(|(instance, i)| rebase(i).map(|i| (instance, i)));
+                r.archived_ice = r.archived_ice.and_then(|ice| {
+                    rebase(ice.slot).map(|slot| crate::run::ArchivedIce { slot, ..ice })
+                });
                 current = r.suspended.as_deref_mut();
             }
         }

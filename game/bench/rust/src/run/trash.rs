@@ -190,15 +190,14 @@ pub(crate) fn batch(
     for i in 0..targets.len() {
         let site = targets[i];
         let p = g.servers.get(site).ok_or("Missing trash target")?;
-        if g.rig.pieces.iter().any(|q| q.host == Some(site)) {
-            return Err("Unsupported hosted cards in Runner trash batch");
-        }
         let live = !site.1 && p.rezzed && !crate::rig::fire::blank(g, site.0);
         if live && triggers(p.id).trash && Offer::asset(p.id).is_none() {
             return Err("Unsupported active printed trash payout outside access");
         }
         active.push(live);
         let keep = live && matches_root(p.id, site.0, site.0, first)?;
+        // Uninstalling ice also moves its programs to the heap in rig order.
+        // Those are game trash, not additional Runner targets or payouts.
         let old = roots::archive_installed(g, site);
         if keep {
             retained.push((site.0, old.id, Source::removed_root(g, old.id)?));
@@ -431,9 +430,9 @@ mod tests {
 
     fn installed_cards(cards: &[&str]) -> Game {
         let mut g = test_game(Side::Corp, cards, 3, 20);
-        for server in ["rd", "new"] {
+        for (server, destination) in [("rd", "rd"), ("new", "remote1")] {
             for kind in ["play", "rez", "continue", "continue"] {
-                if kind == "rez" && g.servers.get((server, true, 0)).is_some() {
+                if kind == "rez" && g.servers.get((destination, true, 0)).is_some() {
                     continue;
                 }
                 let a = menu(&g)
@@ -484,6 +483,51 @@ mod tests {
         assert_eq!(g.phase, Phase::Action);
         assert_eq!(g.servers.installed_trash, Some(g.serial));
         assert!(!reactions::current(&g, "trash"));
+    }
+
+    #[test]
+    fn runner_batch_loses_programs_in_host_order_before_the_trash_offer() {
+        let mut g = installed_cards(&["scatter_field", "whitespace"]);
+        let first = ("rd", true, 0);
+        let second = ("remote1", true, 0);
+        g.servers.get_mut(first).unwrap().rezzed = true;
+        let [botulus, hush, wrench] = ["botulus", "hush", "monkeywrench"].map(|s| id(s).unwrap());
+        // Install on the second host first. Selection order takes priority
+        // across hosts, installation order within each host.
+        for (program, site) in [(botulus, second), (hush, first), (wrench, first)] {
+            crate::rig::place(&mut g, program, 0, Some(site)).unwrap();
+        }
+        let trend = id("aggressive_trendsetting").unwrap();
+        g.scored[0].push(trend);
+        g.phase = Phase::Effect;
+        g.clicks[1] = 1;
+        for both in [false, true] {
+            let mut branch = g.clone();
+            let targets = [first, second][..1 + usize::from(both)].to_vec();
+            batch(&mut branch, targets, |g| {
+                g.phase = Phase::Response;
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(Offer::current(&branch), Some(Offer::Trend(trend)));
+            assert_eq!(branch.discard[0].len(), 1 + usize::from(both));
+            assert_eq!(
+                branch.discard[1],
+                [hush, wrench, botulus][..2 + usize::from(both)]
+            );
+            assert_eq!(branch.rig.pieces.len(), usize::from(!both));
+            if !both {
+                assert_eq!(branch.rig.pieces[0].host, Some(second));
+            }
+            assert_eq!(branch.rig.memory(), u8::from(!both));
+            let decline = menu(&branch)
+                .into_iter()
+                .find(|a| a.answer == Some(false))
+                .unwrap();
+            branch.apply(decline).unwrap();
+            assert_eq!(branch.phase, Phase::Response);
+            assert!(!reactions::current(&branch, "trash"));
+        }
     }
 
     #[test]

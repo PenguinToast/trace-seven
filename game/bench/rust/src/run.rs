@@ -13,6 +13,13 @@ pub(crate) struct RetainedGrid {
     pub archive: Option<usize>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ArchivedIce {
+    pub instance: u32,
+    pub slot: usize,
+    pub public: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Run {
     pub server: &'static str,
@@ -42,8 +49,9 @@ pub struct Run {
     pub(crate) fired_subroutine: bool,
     pub(crate) ryo_trash: bool,
     pub(crate) breached_target: bool,
-    // One hosting replacement per physical Heliamphora in this breach.
-    pub(crate) helia_used: Vec<usize>,
+    // Hosts whose last card was taken from the discard pile this breach.
+    // Also marks Heliamphora's once-per-breach replacement.
+    pub(crate) hosted_from_archives: Vec<usize>,
     // Pending candidate, consumed on hosting. The other matched copies
     // can still be ordered but cannot access or host its replacement.
     pub(crate) archive_candidate: Option<usize>,
@@ -98,9 +106,9 @@ pub struct Run {
     // survive its nested choices and the rest of the priority window.
     pub(crate) displaced_boosts: Vec<i16>,
     // The current approach, including movement. A replacement cannot
-    // inherit it. A faceup trash can leave the same copy in Archives.
+    // inherit it. Archives retains the physical handle even for a card back.
     pub(crate) approached_ice: Option<u32>,
-    pub(crate) archived_ice: Option<(u32, usize)>, // installation, Archives slot
+    pub(crate) archived_ice: Option<ArchivedIce>,
     pub(crate) replacement_ice: Option<crate::corp::yagi::Replacement>,
     // Backup Plan marks a physical installation, not a title or server slot.
     pub(crate) last_ice: Option<u32>,
@@ -178,14 +186,20 @@ impl Run {
     /// During a paid window or detached subroutine, the projected ice
     /// can already be in Archives. Never substitute a different encounter
     /// or a newly trashed copy of the same print.
-    pub(crate) fn public_departed_ice(&self, g: &Game) -> Option<usize> {
-        let (instance, slot) = self.archived_ice?;
+    pub(crate) fn departed_ice(&self, g: &Game) -> Option<ArchivedIce> {
+        let ice = self.archived_ice?;
         (!self.ended
             && self.encounter.is_none()
             && self.replacement_ice.is_none()
-            && self.projected_ice() == Some(instance)
-            && g.archives_public.get(slot) == Some(&true))
-        .then_some(slot)
+            && self.projected_ice() == Some(ice.instance)
+            && g.archives_public.get(ice.slot) == Some(&ice.public))
+        .then_some(ice)
+    }
+
+    pub(crate) fn public_departed_ice(&self, g: &Game) -> Option<usize> {
+        self.departed_ice(g)
+            .filter(|ice| ice.public)
+            .map(|ice| ice.slot)
     }
 
     pub(crate) fn event_balance(&self) -> i16 {
@@ -1111,6 +1125,7 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
     r.hidden.clear();
     r.deferred_hq = 0;
     r.accessed_hq.clear();
+    r.hosted_from_archives.clear();
     match r.access_server() {
         "hq" => r.hidden.extend(0..g.deal.corp.hand.len()),
         "rd" => r.hidden.extend(0..g.deal.corp.deck.len().min(n)),
@@ -1476,6 +1491,12 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             .hosting_access
             .take()
             .ok_or("Missing Cupellation during payment")?;
+        let r = g.run.as_mut().unwrap();
+        // The breach visits a physical card in a particular zone. A root
+        // hosted at Archives is still new if it later enters the discard.
+        if !r.root && r.accessing_archives() && !g.effect.aside_access {
+            r.hosted_from_archives.push(k);
+        }
         let hosted = remove_accessed(g, false)?;
         g.rig.pieces[k].cupellation = Some(hosted);
         return next(g);
