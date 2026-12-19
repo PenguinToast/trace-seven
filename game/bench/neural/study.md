@@ -19232,3 +19232,29 @@ Using `curve_replay.py` on the E484 terminal archives with seven
 workers reproduced 69,120 previously accepted games and all 56,521,374
 rule steps in 88.58 s. The replay checks the same population as E518.
 The queued experiments keep their original binaries.
+
+### E523 · Exclude rendered questions from training and hybrid search
+
+A neural observation took its events from the right transcript, but
+the view copy also read the projected prompt and history. Skip those
+properties when copying, even when enumerable. Use the acting seat's
+typed events and counter, and leave the original display view intact
+for the teacher and scripted opponents. Test a private look with
+throwing getters on the projected events, history, prompt and action
+labels. Compare the full observation, stack memory, hidden label
+description and both sampled worlds.
+
+The optional loop guard in the evaluation-only hybrid also used
+question text and nested server, card and effect labels to tell
+visits apart. Check visible sources, balances, counters and progress
+without those labels for the hybrid's own proposals, including its
+hypothetical turns. Two anonymous yes/no offers may be unrelated.
+Keep the proposed choice if there is no typed anchor. The existing
+rollout bound still applies. The benchmark opponents retain their
+original guard, including distinctions between anonymous questions.
+
+The eight Bun suites from E515 and the scripted optional visits
+suite passed 79 tests locally and on
+tree `f94decb0ad6caa978330fbb6030fcc6d432095dc` including upstream
+`11c045ee` with the three changed bench files overlaid. No running
+experiment, live player policy, opponent or release changed.

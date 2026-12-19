@@ -7,6 +7,7 @@ import { start } from '../../tests/rulings/corpRulingsHelpers.ts'
 import type { View } from '../../types.ts'
 import { encode } from './encode2.ts'
 import { describe } from './hypotheses.ts'
+import { plannedPick } from './planning.ts'
 import { play, setup } from './sim.ts'
 import { observeStack, stackMatches } from './stackMemory.ts'
 import { seatEvidence, trainingBranch, worlds } from './worlds.ts'
@@ -92,6 +93,49 @@ test('Full training and sampled worlds follow their own seat transcripts when di
   assert.equal(start.mem.revealed?.cursor.eventCount, own.eventCount)
   assert.deepEqual(start.mem.revealed?.top, x.m.revealed?.top)
   assert.notEqual(start.mem.revealed?.cursor, x.m.revealed?.cursor)
+})
+
+test('The full encoder and belief sampler never request projected history or prompt text', () => {
+  const game = opening()
+  game.lookAtTop('runner', game.runner.deck.slice(0, 2), { side: 'corp' })
+  const seat = game.project('corp'), expected = training(seat)
+  function guard(obj: object, keys: string[], enumerable: boolean) {
+    for (const field of keys) Object.defineProperty(obj, field, { enumerable, configurable: true,
+      get() { throw Error('Read display field ' + field) } })
+  }
+  const display = ['log', 'logMessages', 'logCount', 'prompt', 'promptMessage']
+  guard(seat, [...display, 'eventCount', 'events'], true)
+  const evidence = seatEvidence(game, seat)
+  assert.deepEqual(evidence.log, [])
+  guard(evidence, display, false)
+  evidence.actions = evidence.actions.map(a => {
+    const action = { ...a }
+    guard(action, ['label', 'message', 'labelMessage', 'costExplanation', 'triggerText', 'triggerMessage'], false)
+    return action
+  })
+  assert.deepEqual(training(evidence), expected)
+})
+
+test('Hybrid search distinguishes optional cycles by source and visible progress across wording changes', () => {
+  const game = opening(), m: Memory = {}
+  function visit(i: number, uid?: string, power = 0) {
+    const v = game.project('corp')
+    v.phase = 'choice'
+    v.prompt = 'Question ' + i
+    v.actions = [true, false].map(answer => ({ kind: 'choice', answer, pickPurpose: 'optional',
+      label: String(i) + answer, key: 'offer' + i + answer }))
+    v.focus = uid ? { uid, counters: { power }, title: 'Title ' + i } : undefined
+    v.servers[0].label = 'Server ' + i
+    v.effectChoices = { step: 1, rows: [{ mode: 'confirm', taken: 0, label: 'Choice ' + i }] }
+    const x = observeDecision(v, 'hard', m, runner.cards)
+    const result = plannedPick(x, { action: v.actions[0], score: 1, reason: 'test' }, m)
+    assert.ok(v.actions.includes(result.action))
+    assert.equal(v.prompt, 'Question ' + i)
+    return result.action.answer
+  }
+  assert.deepEqual([visit(0), visit(1), visit(2)], [true, true, true])
+  assert.deepEqual([visit(3, 'a'), visit(4, 'b'), visit(5, 'a'), visit(6, 'a', 1), visit(7, 'a')],
+    [true, true, true, true, false])
 })
 
 test('Packed full-policy inputs retain private evidence without projected events', () => {

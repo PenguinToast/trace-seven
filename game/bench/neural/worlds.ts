@@ -10,6 +10,10 @@ import { stackMatches, type StackMemory } from './stackMemory.ts'
 
 export type World = NonNullable<ReturnType<typeof sample>>
 
+const projectedHistory = new Set<keyof View>([
+  'events', 'eventCount', 'log', 'logMessages', 'logCount', 'prompt', 'promptMessage',
+])
+
 // Take the board and legal actions from the seat projection, but always
 // follow transfers and their causes in that seat's own typed transcript.
 // Keep the unmodified projection available to frozen scripted opponents.
@@ -18,7 +22,12 @@ export function seatEvidence(game: Match, view: View): View {
   const { eventCount, events } = game.transcript.eventWindow(view.side)
   if (eventCount === undefined || !Number.isSafeInteger(eventCount) || eventCount < events.length)
     throw Error('Invalid seat event window')
-  return { ...view, eventCount, events }
+  // A spread would also evaluate any lazy presentation getters. Neither
+  // player history nor a loop check should force those projections.
+  const evidence: Partial<View> = { log: [], eventCount, events }
+  function copy<K extends keyof View>(key: K) { evidence[key] = view[key] }
+  for (const key of Object.keys(view) as (keyof View)[]) if (!projectedHistory.has(key)) copy(key)
+  return evidence as View
 }
 
 export function trainingBranch(x: Context, world: World) {
