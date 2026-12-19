@@ -236,7 +236,7 @@ fn identity(g: &mut Game, a: Action) -> Result {
     let id = a.id.ok_or("Missing installing identity")?;
     match on_install(id, InstallZone::Identity, Side::Runner) {
         Some(Install::Az) => g.rig.az_discount = Some(g.serial),
-        Some(Install::Topan) => crate::encounter::reactions::topan(g)?,
+        Some(Install::Topan) => crate::encounter::reactions::install_damage(g, 1, false, "action")?,
         // A private look adds no public observation.
         Some(Install::Hiram) => {}
         _ => return Err("Unknown installing identity"),
@@ -266,13 +266,7 @@ fn printed(g: &mut Game, a: Action) -> Result {
     }
     p.credit += saved.credit;
     if let Some((amount, core)) = equipment::install_damage(id) {
-        crate::encounter::take(
-            g,
-            amount,
-            core,
-            Side::Runner,
-            crate::encounter::Resume::InstallQueue(saved.phase),
-        )?;
+        crate::encounter::reactions::install_damage(g, amount, core, saved.phase)?;
     } else {
         match card(id).id.as_str() {
             "hush" => hosts::hush(g, i)?,

@@ -16590,3 +16590,34 @@ relative L2 error 7.47e−7. The fallback matched exactly in both
 precisions. CPU BF16 is emulated on this host. Run the same inputs
 with `--device cuda` before considering integration. CUDA overhead
 and training quality remain open. Keep production training unchanged.
+
+### E457 · Preserve damage type on a mid-run installation
+
+E428 B lane 0 update 0030 deal 211 produced an illegal index at
+step 836. The first discrepancy came at 822, after installing Wake
+Implant. Rust had offered Airblade's net damage prevention for meat
+damage. The accepted TypeScript replacement also went through this
+installation and failed on E454 at encoded index 390. Preserve the
+printed meat or core damage and return to the saved installation
+window. The new regression covers Wake Implant, Pan-Weave and
+Hippocampic Mechanocytes. It failed on the old path.
+
+The 388 choices before the rejected index are the valid prefix.
+Complete that prefix with legal TypeScript choices when the tape
+first fails. This diagnostic produces a Runner win at 1,708 steps.
+The independent accepted replacement produces a Corp win at 947
+steps. Only the latter was training data. Both full diagnostics
+matched in rules, tensors and policy hashes on the Windows release.
+Linux matched both hashes and the original valid prefix too.
+
+- Source map SHA-256 per E453 is `74971c6ad822e9ce536e43f97f49f8c9f6290db77158616c20cfcc77720fd959`.
+- Linux musl SHA-256 is `93db333787b60721644597ce632731520dc603070d5597e426fa6364f89e11cd`.
+- Windows SHA-256 is `bc9d45c58cfadb97e436e839a0200df32fac22f6602126b0383b1a082a4a8530`.
+
+Check both fifth-generation operator receipts, all original update
+hashes against generation 4 and all 64,800 accepted games from the
+beginning with the new Linux build. All matched over 53,165,170
+steps with 28,139,507 encoded decisions and 25,025,663 forced
+passes. Windows matched all 432 games of the affected update. Both
+Windows suites passed, 1,144 ordinary tests and 1,147 with listener
+instrumentation, along with scoped rustfmt and all-feature Clippy.

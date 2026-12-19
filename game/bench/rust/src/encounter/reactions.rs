@@ -454,13 +454,18 @@ pub(crate) fn take(
     suffer(g, n, core, source, resume)
 }
 
-/// Topan is Runner-sourced meat damage, so neither Corp damage payouts
-/// nor prevention restricted to non-meat damage apply.
-pub(crate) fn topan(g: &mut Game) -> Result<(), &'static str> {
+/// Topan and printed install abilities deal Runner-sourced meat or core
+/// damage. Neither opens net prevention, even when installed during a run.
+pub(crate) fn install_damage(
+    g: &mut Game,
+    n: usize,
+    core: bool,
+    phase: &'static str,
+) -> Result<(), &'static str> {
     if g.damage.is_some() {
-        return Err("Unsupported nested Topan damage");
+        return Err("Unsupported nested install damage");
     }
-    suffer(g, 1, false, Side::Runner, Resume::InstallQueue("action")).map(|_| ())
+    suffer(g, n, core, Side::Runner, Resume::InstallQueue(phase)).map(|_| ())
 }
 
 /// Meat damage cannot be prevented by Airblade even during a run.

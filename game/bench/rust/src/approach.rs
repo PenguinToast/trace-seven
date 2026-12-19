@@ -1177,6 +1177,42 @@ mod tests {
     }
 
     #[test]
+    fn barry_install_meat_damage_skips_net_prevention_and_returns_rez_priority() {
+        for name in [
+            "wake_implant_v2a_jrj",
+            "pan_weave",
+            "hippocampic_mechanocytes",
+        ] {
+            let mut g = approach(false);
+            let site = ("rd", true, 1);
+            *g.servers.get_mut(site).unwrap() = installed("sandstone");
+            g.identities[1] = id(crate::rig::offers::BARRY).unwrap();
+            let airblade = id("airbladex_jsrf_ed").unwrap();
+            crate::rig::place(&mut g, airblade, 0, None).unwrap();
+            let hardware = id(name).unwrap();
+            let hit = id("sure_gamble").unwrap();
+            g.deal.runner.hand = vec![hardware, hit];
+            pass(&mut g);
+            let rez = menu(&g)
+                .into_iter()
+                .find(|a| a.kind == "rez" && a.site == Some(site))
+                .unwrap();
+            g.apply(rez).unwrap();
+            let install = menu(&g)
+                .into_iter()
+                .find(|a| a.id == Some(hardware))
+                .unwrap();
+            g.samples = Some(Vec::new());
+            g.apply(install).unwrap();
+            assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
+            assert_eq!(g.samples.unwrap(), [1]);
+            assert_eq!(g.discard[1], [hit]);
+            assert_eq!(g.core, 0);
+            assert!(g.damage.is_none());
+        }
+    }
+
+    #[test]
     fn hosted_saci_can_fund_barry_only_if_the_runner_resolves_it_first() {
         let mut g = crate::menu::test_game(Side::Runner, &["saci", "daily_casts"], 4, 10);
         g.identities[1] = id(crate::rig::offers::BARRY).unwrap();
