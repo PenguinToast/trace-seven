@@ -14697,3 +14697,22 @@ resume the owning trash window after the tag. Preserve the independent
 Corp order choice and nested responses. Keep access-only installation
 effects guarded. Check both the accepted recovery and a continuation
 of all 241 original decisions. Neither diagnostic changes training.
+
+Replay both E392 rotations using the static Linux release simulator
+from `3754f2eb` (SHA-256
+`0b0c200a8aed7609e5ce0a5da3fe3ed910e7b0ead990e1fecdf8e26c79429177`).
+Read each archived accepted choice tape and its independent TS audit.
+For every game, match the digest of the ordered compact 9 frames and
+answers, the winner, the step count and the number of forced passes.
+All 128 updates matched, including games previously recovered in TS.
+
+| Rotation | Accepted starts | Policy rows | Forced passes | Steps |
+| --- | ---: | ---: | ---: | ---: |
+| A | 27,648 | 11,870,655 | 10,589,924 | 22,460,579 |
+| B | 27,648 | 11,934,817 | 10,467,096 | 22,401,913 |
+| Total | 55,296 | 23,805,472 | 21,057,020 | 44,862,492 |
+
+Starts include paired openings. Policy rows include menus with only
+one option. The 87.43 s local replay with six processes excludes
+inference, learning and fresh TS verification. This checks the recorded
+paths only. Leave the binaries pinned for the ongoing comparisons.
