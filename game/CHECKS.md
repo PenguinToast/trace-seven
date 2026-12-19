@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Losing the attacked remote · December 19, 2026
+
+- All 3,324 tests passed with gameplay auditing. The [movement regression](tests/engine/movementChoice.test.ts) covers both queued choices and a reload during Spin Doctor’s Archives choice. Checked 384 combinations of timing settings, rez timing, Archives contents, paid abilities and save restoration. Priority stayed in the original window. Six controls with an upgrade or unrezzed ice left in place reached the server and breached it.
+- Exercised both seats in the bundled table across all 80 [responsive configurations](#responsive-ui-checks), including short landscape phones and every iPhone Duo layout. Removed Spin Doctor at initiation, during movement and before approach. Checked interrupted movement, both passes, the waiting messages, Self-modifying Code and return to the action menu. Rotated during priority and tried both hand preferences. Chromium at 660 × 660 passed on retry after waiting for the command to arrive.
+- Checked labels and accessible descriptions in all 12 translations across 23 layouts. In Russian on WebKit at 600 × 600 with Self-modifying Code available, scroll the decision panel to reach **Pass priority**. The phase stays visible above the board. The harness selected Archives cards and the program directly in the engine. Physical devices, screen readers and live multiplayer were outside this browser check.
+- Types, save contracts, translations, release history and the production build passed. After restart, port 4310 served the matching version, manifest, JavaScript and CSS.
+
 ## Bot choices and Smart timing · December 18, 2026
 
 - Played 24 pairs of seeded games with Hard on both seats. In one copy, toggled a stop twice before each sampled action or a hold twice before each sampled bid. All 6,044 chosen plays, 3,244 samples and 24 winners matched across 6,488 extra inputs. The [action test](tests/ai/variation.test.ts) also checked actual passes in separate priority windows and rejected stale menu keys. The [bid test](tests/ai/psi.test.ts) compared repeated contests, manual payments, cold reloads and the next action.

@@ -1341,5 +1341,12 @@
       "On phones in landscape and unfolded foldables, move the match controls left or right in Settings → General → Preferred hand. On nearly square screens, the board spans the space above them.",
       "On square screens, the main play button on Home and the larger buttons for adding or removing cards in Deck workshop now sit on the side you choose in Settings."
     ]
+  },
+  {
+    "id": "remote-disappears-during-movement",
+    "title": "When a remote disappears",
+    "changes": [
+      "The game no longer freezes if the attacked remote server disappears as the Runner chooses whether to continue or jack out."
+    ]
   }
 ]

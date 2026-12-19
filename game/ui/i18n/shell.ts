@@ -3,6 +3,34 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const shell = messages({
+  'When a remote disappears': [
+    'Quan desapareix un servidor remot',
+    'Wenn ein ausgelagertes System verschwindet',
+    'Cuando desaparece un servidor remoto',
+    'Quand un serveur distant disparaît',
+    'Quando scompare un server remoto',
+    '遠隔サーバーが消滅したとき',
+    '원격 서버가 사라질 때',
+    'Gdy znika serwer zdalny',
+    'Quando um servidor remoto desaparece',
+    'Когда удалённый сервер исчезает',
+    '远程服务器消失时',
+    '遠端伺服器消失時',
+  ],
+  'The game no longer freezes if the attacked remote server disappears as the Runner chooses whether to continue or jack out.': [
+    'La partida ja no es bloqueja si el servidor remot atacat desapareix quan el Runner decideix si continua o es desendolla.',
+    'Das Spiel hängt sich nicht mehr auf, wenn das angegriffene ausgelagerte System verschwindet, während der Runner entscheidet, ob er weitermacht oder sich ausstöpselt.',
+    'La partida ya no se bloquea si el servidor remoto atacado desaparece cuando el Runner decide si continúa o se desenchufa.',
+    'La partie ne se bloque plus si le serveur distant attaqué disparaît au moment où le Runner choisit de continuer ou de se débrancher.',
+    'La partita non si blocca più se il server remoto attaccato scompare mentre il Runner decide se proseguire o disconnettersi.',
+    'ランナーがランを続けるかジャックアウトするかを選ぶ際に、攻撃中の遠隔サーバーが消滅してもゲームが止まらなくなりました。',
+    '러너가 런을 계속할지 잭 아웃할지 결정할 때 공격 중인 원격 서버가 사라져도 더 이상 게임이 멈추지 않습니다.',
+    'Gra już się nie zawiesza, jeśli atakowany serwer zdalny znika, gdy Runner decyduje, czy kontynuować włamanie, czy się wylogować.',
+    'A partida não trava mais se o servidor remoto atacado desaparecer enquanto o Runner decide se continua ou se desconecta.',
+    'Игра больше не зависает, если атакуемый удалённый сервер исчезает в тот момент, когда Бегущий решает, продолжить забег или отключиться.',
+    '潜袭者选择继续还是退出潜袭时，即使被攻击的远程服务器消失，游戏也不会再卡住。',
+    '潛襲者選擇繼續還是退出潛襲時，即使遭攻擊的遠端伺服器消失，遊戲也不會再卡住。',
+  ],
   General: ['General', 'Allgemein', 'General', 'Général', 'Generali', '一般', '일반', 'Ogólne', 'Geral', 'Общие', '通用', '一般'],
   'Table settings': [
     'Configuració de la taula', 'Tischeinstellungen', 'Ajustes de la mesa', 'Paramètres de la table',
