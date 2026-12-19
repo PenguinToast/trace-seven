@@ -8,6 +8,8 @@
  * alone would miss a change in an observation that still distinguishes actions.
  * --reorder also checks a second, independently remembered menu order. Keep
  * printed alternatives in place when their ordinal carries meaning.
+ * --strip-history combines that permutation with renamed choices and no
+ * projected history. Only full v2 gets the acting seat's transcript back.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -18,6 +20,7 @@ import type { Action, Face, Player, Side, View } from '../../types.ts'
 import { auditor, type Workload } from '../rust/audit.ts'
 import { forcedPasses, policyObservation, RunHistory } from '../rust/tensor.ts'
 import { encode } from './encode2.ts'
+import { seatEvidence } from './worlds.ts'
 
 type Profile = 'compact9' | 'full2'
 type Menu = Pick<ReturnType<typeof encode>, 'board' | 'actions'>
@@ -146,15 +149,16 @@ export function perturb(v: View): View {
       terms: undefined, triggerText: undefined, triggerMessage: undefined, abilityOrder: undefined })) }
 }
 
-function projections(spec: Workload) {
+function projections(spec: Workload, transcript?: Match) {
   const history = new RunHistory()
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
   const previous: Partial<Record<Side, number[]>> = {}, previousFull: typeof previous = {}
   return (v: View, list: Record<string, number>, selected: number) => {
     const side = v.side
     const compact9 = policyObservation(v, list, previous[side], spec, history)
-    const x = observeDecision(v, 'hard', memory[side], list)
-    const full2 = encode(v, list, memory[side], previousFull[side])
+    const evidence = transcript ? seatEvidence(transcript, v) : v
+    const x = observeDecision(evidence, 'hard', memory[side], list)
+    const full2 = encode(evidence, list, memory[side], previousFull[side])
     previous[side] = (compact9.historyActions ?? compact9.actions)[selected]
     previousFull[side] = full2.actions[selected]
     rememberAction(x, v.actions[selected], memory[side])
@@ -194,8 +198,10 @@ function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
     games: { type: 'string', default: '1' }, start: { type: 'string', default: '0' },
     stride: { type: 'string', default: '1' }, perturb: { type: 'string', default: '4' },
-    reorder: { type: 'boolean' },
+    reorder: { type: 'boolean' }, 'strip-history': { type: 'boolean' },
   } })
+  const strip = values['strip-history']
+  if (strip && !values.reorder) throw Error('--strip-history requires --reorder')
   const [path] = positionals
   if (positionals.length !== 1 || !path.endsWith('.json')) throw Error('Expected WORKLOAD.json')
   const read = (suffix: string) => JSON.parse(readFileSync(path.slice(0, -5) + suffix + '.json', 'utf8'))
@@ -227,14 +233,15 @@ function main() {
       corp.format === runner.format ? corp.format : undefined,
       { corp: { manualWindows: true }, runner: { manualWindows: true } }, 'headless')
     const current = projections(spec), altered = n < noisy ? projections(spec) : undefined
-    const reordered = values.reorder ? projections(spec) : undefined
+    const reordered = values.reorder ? projections(spec, strip ? game : undefined) : undefined
     let steps = 0
     for (const choice of transcript) {
       const side = game.actingSeat, v = game.project(side)
       const list = side === 'corp' ? runner.cards : corp.cards
       const actual = current(v, list, choice), alternate = altered?.(perturb(v), list, choice)
       if (reordered) {
-        const check = orderCheck(v, choice, list, actual, reordered)
+        const visible = strip ? { ...perturb(v), events: undefined, eventCount: undefined } : v
+        const check = orderCheck(visible, choice, list, actual, reordered)
         order.menus += +(check.moved > 0)
         order.choices += check.moved
         order.selected += +check.selected
@@ -274,7 +281,7 @@ function main() {
     stats.steps += steps
   }
   const inputSha256 = { full2: hashes.full2.digest('hex'), compact9: hashes.compact9.digest('hex') }
-  console.log(JSON.stringify({ ...stats, inputSha256, ...(values.reorder && { order }) }, null, 2))
+  console.log(JSON.stringify({ ...stats, inputSha256, ...(values.reorder && { order }), ...(strip && { stripped: true }) }, null, 2))
   if (values.reorder && (!order.selected || Object.keys(order.differences).length)) throw Error('Menu order check failed')
   if (stats.compact9.changedRows || stats.full2.changedRows) throw Error('Presentation changed a training observation')
 }

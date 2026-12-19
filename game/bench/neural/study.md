@@ -19330,3 +19330,44 @@ The E525 CPU rehearsal passed both preflights and compared 32 short
 training games across both phase orders without drift. CPU takes the
 ordinary fallback. Only the live comparison can measure CUDA dispatch,
 equality of the full updates and throughput.
+
+### E526 · Replay fresh Scratch moves with no projected history and a different menu
+
+The generation 1 E494 archives each hold one independently audited
+update. Verify their campaign receipts with `curve_replay.py --snapshot`
+and the E522 Linux simulator. Both snapshots matched
+the original decisions and outcomes across all 864 games, 342,765
+policy decisions and 330,218 forced passes. This tests accepted games.
+It does not measure how often the worker required recovery.
+
+For each verified `lane0/0000.json` with its two sidecars, run from game/
+
+```
+bun bench/neural/choice_equivalence.ts WORKLOAD.json --games 54 --stride 17 --start 7 --perturb 54 --reorder --strip-history
+bun bench/neural/history_equivalence.ts WORKLOAD.json 54 7 17
+```
+
+The first command compares the ordinary view, changed captions and
+a separately remembered sequence of altered menus. The last sequence
+also removes projected events and their count. The compact 9 encoder
+sees no event window. Full v2 reads the acting seat's transcript.
+Reverse free choices while keeping printed ordinals where they have
+rules meaning. Resolve the original selected action after reordering.
+Require the independent audit and terminal result to match.
+
+| Snapshot | Games | Decisions | Referee steps | Selected positions moved | Different inputs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pairing A | 54 | 17,698 | 39,021 | 14,990 | 0 |
+| Pairing B | 54 | 24,283 | 46,678 | 20,601 | 0 |
+
+Both reports were byte-identical between the checkout and the isolated
+tree `4945c691268da80f43321baa6fc76e8d9445bc1f` including upstream
+`11c045ee` with this audit file overlaid. Both also passed 83 tests
+across 10 Bun suites. On that combined tree, the second command checked
+compact 9, 10 and 11 using each new Runner event once, including 43,718
+skipped passes. The verifier reused a cached registration 41,765 times.
+The finer permutation in this diagnostic left 288 tied slots across
+67 menus per profile, including 33 recorded selections, all involving
+physical copies. Equal input rows on an identical move tape cannot
+guarantee that a seeded draw from a reordered menu picks the same copy.
+No dispatch order, scripted rival or ongoing job changed.
