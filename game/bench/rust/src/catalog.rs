@@ -46,7 +46,9 @@ pub enum Kind {
 #[derive(Debug, Deserialize)]
 pub struct Card {
     pub id: String,
-    pub title: String,
+    // Compact checkpoint vocabulary, independent of the live display title.
+    #[serde(skip)]
+    pub compact_title: String,
     pub faction: String,
     pub side: Side,
     #[serde(rename = "type")]
@@ -97,6 +99,17 @@ fn printed_rules<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Printed, D::E
 static CARDS: LazyLock<Vec<Card>> = LazyLock::new(|| {
     let mut cards: Vec<Card> =
         serde_json::from_str(include_str!("../../../data/cards.json")).expect("printed catalog");
+    let mut titles: BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../compact_titles.json")).expect("compact titles");
+    assert_eq!(
+        titles.len(),
+        cards.len(),
+        "Compact print vocabulary changed"
+    );
+    for c in &mut cards {
+        c.compact_title = titles.remove(&c.id).expect("Missing compact title");
+        assert!(!c.compact_title.is_empty());
+    }
     cards.sort_unstable_by(|a, b| a.id.cmp(&b.id));
     assert!(cards.len() <= i16::MAX as usize && cards.windows(2).all(|p| p[0].id < p[1].id));
     cards

@@ -24,7 +24,7 @@ def reference_hash():
                     'puzzles/**/*.ts', 'story/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
                     'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/rust/live.ts',
                     'bench/rust/captions.ts', 'bench/rust/corp_text.ts', 'bench/rust/link_probe.ts', 'bench/rust/audit.ts',
-                    'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/native_forward.py',
+                    'bench/rust/preview.json', 'bench/rust/compact_titles.json', 'bench/neural/arena.py', 'bench/neural/native_forward.py',
                     'bench/neural/model.py', 'bench/neural/ensemble.py', 'bench/neural/relations.py',
                     'bench/neural/recent.py', 'bench/neural/turn_memory.py', 'bench/neural/relation_fork.py',
                     'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { cards, decks } from '../../catalog.ts'
 import { basics, windowAbilities } from '../../engine/actions.ts'
@@ -7,8 +8,9 @@ import { decisionView } from '../../tests/ai/pilot.ts'
 import { add, fixture, next, play, put, rez } from '../../tests/rulings/rigCases.ts'
 import type { View } from '../../types.ts'
 import { captions } from './captions.ts'
+import titles from './compact_titles.json' with { type: 'json' }
 import { enrich } from './live.ts'
-import { compact } from './tensor.ts'
+import { auditObservation, compact, policyObservation, RunHistory } from './tensor.ts'
 
 function project(v: View, previous?: number[]) {
   const deck = decks[v.side === 'corp' ? 'starter-runner' : 'starter-corp'].cards
@@ -23,6 +25,42 @@ function project(v: View, previous?: number[]) {
   assert.deepEqual(row, before)
   return row
 }
+
+test('the compact vocabulary covers every print and retains its historical spellings', () => {
+  assert.deepEqual(Object.keys(titles), Object.keys(cards).sort())
+  assert.equal(createHash('sha256').update(JSON.stringify(titles)).digest('hex'),
+    '865f98fd16c2bef1a7bbbebb33f6cc5a73abac6a52f99d5737e53934d1cc29f1')
+})
+
+test('a display title change preserves compact 9 actions and the next compact 8 history row', () => {
+  const profile = { live_ice: true, subroutines: true, captions: true, run_history: true,
+    access_links: true, current_links: true }
+  function observe(encode: typeof policyObservation) {
+    const g = fixture()
+    g.active = 'corp'
+    const p = add(g, 'hedge_fund')
+    const view = () => decisionView(g, { phase: 'action', side: 'corp', options: basics(g, 'corp', []) })
+    const v = view(), i = v.actions.findIndex(a => a.kind === 'play' && a.id === p.id)
+    assert.ok(i >= 0)
+    const history = new RunHistory(), list = decks['starter-runner'].cards
+    const current = encode(v, list, undefined, profile, history)
+    assert.deepEqual(current.actions[i].slice(22, 24), [-23, 25])
+    play(g.play(p))
+    assert.equal(p.zone, 'discard')
+    const following = encode(view(), list, current.historyActions![i], profile, history)
+    assert.deepEqual(following.board.find(b => b[1] === 22)?.slice(15, 17), [-23, 25])
+    return { current, following }
+  }
+  const baseline = observe(policyObservation)
+  const original = cards.hedge_fund.title
+  try {
+    cards.hedge_fund.title = original + ' (revised)'
+    assert.deepEqual(observe(policyObservation), baseline)
+    assert.deepEqual(observe(auditObservation), baseline)
+  } finally {
+    cards.hedge_fund.title = original
+  }
+})
 
 test('Corp actions reproduce v2 hashes for prices, titles, remote labels and scoring', () => {
   const g = fixture()

@@ -312,6 +312,20 @@ export function sample(x: Context, info: Information, index: number) {
 
 type World = NonNullable<ReturnType<typeof sample>>
 
+// Projection retains definition order but filters inapplicable limits.
+// Only a complete vector has unambiguous positions. Limits derived from
+// game events have no stamp and must still come from the observed history.
+function restoreTurnLimits(f: Face, p: Piece, serial: number) {
+  const limits = registry[p.id]?.turnLimits
+  if (!limits || f.id !== p.id || f.turnLimits?.length !== limits.length) return false
+  for (const [i, { stamp }] of limits.entries()) {
+    const status = f.turnLimits[i]
+    if (typeof status?.used !== 'boolean') return false
+    if (stamp && status.used) p.marks[stamp] = serial
+  }
+  return true
+}
+
 // Rebuild declarations without replaying their effects (payments, installs,
 // counters). Reject a missing source or an ambiguous installation instead
 // of binding to another copy of the same design.
@@ -358,10 +372,7 @@ export function branch(x: Context, w: World) {
     if (f.counters) Object.assign(p.counters, f.counters)
     if (open) {
       if (f.seenId) p.marks.runnerSeen = 1
-      for (const limit of f.turnLimits ?? []) if (limit.used) {
-        const stamp = registry[p.id]?.turnLimits?.find(t => t.label === limit.label)?.stamp
-        if (stamp) p.marks[stamp] = openingSerial(w.puzzle)
-      }
+      if (f.turnLimits && !restoreTurnLimits(f, p, openingSerial(w.puzzle))) restored = false
     }
     if (f.facedown || !f.id) p.faceup = false
     // Bangun can install an ordinary agenda faceup. A remembered hidden
@@ -403,7 +414,7 @@ export function branch(x: Context, w: World) {
       if (open) attachInstalled(child, parent)
       else child.host = parent
     }
-    if (open) restored = restoreRestrictions(g, v, ref, w.info.rig)
+    if (open && restored) restored = restoreRestrictions(g, v, ref, w.info.rig)
     g.heistEffects?.bind(systems, g)
     // Only infer previously incurred core damage from the visible hand limit.
     g.runner.core = Math.max(0, g.handSize('runner') - v.runner.handSize)

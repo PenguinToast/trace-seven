@@ -3,9 +3,17 @@
  * hidden card reference. Keep the templates paired with src/captions.rs. */
 import { cards } from '../../catalog.ts'
 import type { Action, View } from '../../types.ts'
+import vocabulary from './compact_titles.json' with { type: 'json' }
 import type { compact } from './tensor.ts'
 
 type Row = ReturnType<typeof compact>
+
+// Compact checkpoints retain the historical spelling for every print.
+// A new print needs an explicit entry even if the display title is unchanged.
+const titles: Readonly<Record<string, string>> = Object.freeze(vocabulary)
+const ids = Object.keys(cards)
+if (ids.length !== Object.keys(titles).length || ids.some(id => !Object.hasOwn(titles, id) || !titles[id]))
+  throw Error('Compact print vocabulary changed')
 
 // These are frozen compact checkpoint codes, paired with Server in Rust.
 // A change to engine or client server names must not change a tensor.
@@ -70,34 +78,34 @@ function label(v: View, row: Row, a: Action, fee: number) {
     case 'continue': return pass(v, row)
     case 'purge': return 'Purge virus counters · 3 clicks'
     case 'remove-tag': return 'Remove a tag' + price(fee)
-    case 'trash-resource': return c && 'Trash ' + c.title + price(fee)
-    case 'advance': return c && 'Advance ' + c.title + price(fee)
-    case 'score': return c && 'Score ' + c.title
-    case 'rez': return c && 'Rez ' + c.title + price(fee)
+    case 'trash-resource': return c && 'Trash ' + titles[c.id] + price(fee)
+    case 'advance': return c && 'Advance ' + titles[c.id] + price(fee)
+    case 'score': return c && 'Score ' + titles[c.id]
+    case 'rez': return c && 'Rez ' + titles[c.id] + price(fee)
     case 'play': {
       if (!c) return
       const play = c.type === 'operation' || c.type === 'event'
-      return (play ? 'Play ' : 'Install ') + c.title +
+      return (play ? 'Play ' : 'Install ') + titles[c.id] +
         (a.server ? ' → ' + serverLabel(a.server) : '') + price(fee)
     }
     case 'run':
       if (a.server) return 'Run ' + serverLabel(a.server) + (fee ? price(fee) : '') +
         (a.clickCost ? ' · ' + a.clickCost + ' clicks' : '')
       return
-    case 'select': return c?.title
+    case 'select': return c && titles[c.id]
     case 'choice': {
       if (a.mode === 'decline' && a.pickPurpose === 'replace') return 'Decline'
       if (typeof a.mode === 'string' && (a.pickPurpose === 'run' || a.pickPurpose === 'moveUpgrade'))
         return serverLabel(a.mode)
       if (a.access === 'leave') return 'Leave card'
       if (a.access === 'steal' && v.accessing?.id)
-        return 'Steal ' + cards[v.accessing.id].title + (fee ? price(fee) : '')
+        return 'Steal ' + titles[v.accessing.id] + (fee ? price(fee) : '')
       if (a.access === 'trash' && !a.accessSource && a.creditCost != null) return 'Trash' + price(fee)
       if (a.access) return
       if (a.answer !== undefined) return a.answer ? 'Yes' : 'No'
       if (a.server) return serverLabel(a.server)
       if (a.pickPurpose === 'psiBid' && typeof a.mode === 'number') return a.mode + '₡'
-      return c?.title
+      return c && titles[c.id]
     }
   }
 }

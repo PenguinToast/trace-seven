@@ -114,10 +114,10 @@ fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Opti
         "continue" => pass(g, board),
         "purge" => hash("Purge virus counters · 3 clicks"),
         "remove-tag" => hash(format_args!("Remove a tag{fee}")),
-        "trash-resource" => hash(format_args!("Trash {}{fee}", print?.title)),
-        "advance" => hash(format_args!("Advance {}{fee}", print?.title)),
-        "score" => hash(format_args!("Score {}", print?.title)),
-        "rez" => hash(format_args!("Rez {}{fee}", print?.title)),
+        "trash-resource" => hash(format_args!("Trash {}{fee}", print?.compact_title)),
+        "advance" => hash(format_args!("Advance {}{fee}", print?.compact_title)),
+        "score" => hash(format_args!("Score {}", print?.compact_title)),
+        "rez" => hash(format_args!("Rez {}{fee}", print?.compact_title)),
         "play" => {
             let p = print?;
             let verb = if matches!(p.kind, Kind::Operation | Kind::Event) {
@@ -126,9 +126,13 @@ fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Opti
                 "Install"
             };
             if let Some(s) = a.server {
-                hash(format_args!("{verb} {} → {}{fee}", p.title, Server(s)))
+                hash(format_args!(
+                    "{verb} {} → {}{fee}",
+                    p.compact_title,
+                    Server(s)
+                ))
             } else {
-                hash(format_args!("{verb} {}{fee}", p.title))
+                hash(format_args!("{verb} {}{fee}", p.compact_title))
             }
         }
         "run" => {
@@ -142,7 +146,7 @@ fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Opti
             }
             caption.0
         }
-        "select" => hash(&print?.title),
+        "select" => hash(&print?.compact_title),
         "choice" => match a.access {
             Some("leave") => hash("Leave card"),
             Some("steal") => {
@@ -151,7 +155,7 @@ fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Opti
                 if face[1] != 18 || face[0] <= 0 || face[0] as usize > crate::catalog::count() {
                     return None;
                 }
-                let title = &card(face[0] as u16).title;
+                let title = &card(face[0] as u16).compact_title;
                 if fee.0 == 0 {
                     hash(format_args!("Steal {title}"))
                 } else {
@@ -171,7 +175,7 @@ fn label(g: &Game, board: &[[i16; 32]], a: &Action, row: &[i16; ACTION]) -> Opti
             None if let Some(yes) = a.answer => hash(if yes { "Yes" } else { "No" }),
             None if let Some(s) = a.server => hash(Server(s)),
             None if a.purpose == Some("psiBid") => hash(format_args!("{}₡", a.contribution?)),
-            None => hash(&print?.title),
+            None => hash(&print?.compact_title),
         },
         _ => return None,
     })

@@ -42,7 +42,7 @@ class CloudBundleTests(unittest.TestCase):
                      'bench/neural/relation_fork.py', 'bench/neural/relations.py',
                      'bench/neural/sim.ts', 'bench/rust/audit.ts', 'bench/rust/policy.ts', 'bench/rust/tensor.ts',
                      'bench/rust/Cargo.toml', 'bench/rust/Cargo.lock', 'bench/rust/preview.json',
-                     'bench/rust/reactions_registry.json', 'engine/reactions.ts', 'engine/eventWindow.ts', 'cardAnimations.ts', 'data/cards.json', 'data/decks.json'):
+                     'bench/rust/compact_titles.json', 'bench/rust/reactions_registry.json', 'engine/reactions.ts', 'engine/eventWindow.ts', 'cardAnimations.ts', 'data/cards.json', 'data/decks.json'):
             self.assertIn(name, names)
             self.assertEqual(files[name], (GAME / name).read_bytes())
         for path in (GAME / 'bench/rust/src').rglob('*.rs'):

@@ -13191,3 +13191,62 @@ from 0.43–0.62 ms to 3.87–5.21 ms. The interval includes bookkeeping
 and synchronization. This shows work moved earlier, with no GPU
 speedup established. Check peak host memory as well as throughput
 before adoption because all CPU tables coexist during the wait.
+
+### E375 · Joint board and menu gradients during concurrent training
+
+Both E355 jobs passed `board_plan.py --results ATTEMPT`, including
+FP32 and BF16 device checks, the guarded narrow and wide populations,
+the locked E349 workloads, all audit signatures, two PPO passes and
+the complete checkpoint checks. Device preflight ran outside each
+clock. Both controls used stock gradients.
+
+| 4090, order | Control wall, s | Joint wall, s | Control PPO, s | Joint PPO, s | Rate gain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0, control first | 209.24 | 203.39 | 168.18 | 165.10 | +2.88% |
+| 1, joint first | 204.09 | 197.14 | 177.22 | 158.83 | +3.53% |
+| Both, summed | 413.33 | 400.53 | 345.40 | 323.93 | +3.20% |
+
+Across the two devices, the joint version improved from 60,201 to
+62,125 repeated games per GPU-hour and from 5,932 to 6,121 voluntary
+decisions per GPU-second. Mean activity fell from 70.0% over 207
+polls to 65.6% over 200 polls. Keep these repeats out of training
+totals. The E373 menu-only gain was similar. Separate experiments
+against stock cannot resolve the additional benefit of board
+gradients. Prefer the simpler menu variant for a direct comparison
+before adding complexity. Neither result measures playing strength.
+
+### E376 · Preserve compact action inputs across display changes
+
+The E356 event windows and E360 caption tests already cover rendered
+prompts and logs. A separate dependency remained in compact profiles
+with caption features. They mixed live print titles into the two
+option codes and the acting seat's next previous-action row. A title
+edit could change an old policy even when TypeScript and Rust agreed.
+
+Keep `bench/rust/compact_titles.json` as the fixed vocabulary for
+these legacy codes. Both encoders look up the visible print ID in
+the same 613-entry map. Prices, destinations and public modes still
+come from the decision. Keep existing values when editing display
+titles. On a pool expansion add the new print IDs and review the
+vocabulary test digest and checkpoint compatibility. Bundle the map
+in new worker sources and include it in the evaluation control key.
+Historical experiments continue to use their archived sources.
+
+Changing a displayed operation title preserved its action pair
+`[-23, 25]` and its next entry in zone 22 in policy and referee
+observations. Rerunning E360 on 162 archived games verified 125,224
+steps, 62,210 rows and 54,556 voluntary menus. The alternate history
+with changed presentation matched on 2,384 sampled menus.
+
+Registered-world search now restores per-card turn usage from the
+complete ordered vector of visible limits. The four current multi-limit
+definitions use one applicability condition per card. Reject a partial
+vector because a filtered subset could identify the wrong ability.
+Do not infer global event flags from labels. Two independent limits
+were restored after actual play even with identical display labels.
+
+The scripted Hard rival still uses the projected prompt as one
+part of its optional-loop guard. Preserve that frozen opponent for
+comparisons. This behavior is outside Scratch self-play. Keep the
+opponent snapshot and regenerated controls tied to the engine revision
+when measuring transfer across presentation changes.

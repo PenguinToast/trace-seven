@@ -15,12 +15,12 @@ import { exercise, pass } from '../rulings/corpRulingsHelpers.ts'
 
 const corp = decks['starter-corp'], runner = decks['starter-runner']
 
-function position(side: Side, setup: Pick<Puzzle, 'servers' | 'rig'> & { hand?: string[] }) {
+function position(side: Side, setup: Pick<Puzzle, 'servers' | 'rig'> & { hand?: string[]; grip?: string[] }) {
   const puzzle: Puzzle = {
     id: 'world', title: 'World', side, clicks: 3, difficulty: 1, art: '', insight: '', hints: ['', ''],
     target: { kind: 'points' }, servers: setup.servers, rig: setup.rig,
     corp: { identity: corp.identity, credits: 9, deck: ['hedge_fund', 'hedge_fund'], hand: setup.hand },
-    runner: { identity: runner.identity, credits: 6, hand: ['sure_gamble'], deck: ['overclock'] },
+    runner: { identity: runner.identity, credits: 6, hand: setup.grip ?? ['sure_gamble'], deck: ['overclock'] },
   }
   const pair = puzzleDecks(puzzle)
   const g = new Match('world-fixture', { ...pair.corp, format: 'open' }, { ...pair.runner, format: 'open' },
@@ -44,6 +44,30 @@ function play(g: Match, kind: Action['kind'], id?: string, server?: string) {
   assert.ok(a, JSON.stringify(v.actions))
   g.apply(v.side, a.key)
 }
+
+test('Open-list search restores The Artist’s independent uses even when both display labels coincide', () => {
+  const { g, sample } = position('runner', { rig: ['the_artist'], grip: ['cleaver', 'unity'] })
+  function check(expected: boolean[]) {
+    const { x, draws } = sample()
+    const limits = x.v.rig[0].turnLimits!
+    assert.deepEqual(limits.map(t => t.used), expected)
+    for (const t of limits) t.label = 'Translated ability'
+    const copy = branch(x, draws[0])
+    assert.ok(copy)
+    assert.deepEqual(copy.synthetic.rig[0].turnLimits?.map(t => t.used), expected)
+    // Even a partial vector of unused limits can leave the menu unchanged.
+    limits.shift()
+    assert.equal(branch(x, draws[0]), undefined)
+  }
+  check([false, false])
+  const install = g.project('runner').actions.find(a => a.abilityMode === 'install')
+  assert.ok(install)
+  g.apply('runner', install.key)
+  play(g, 'select', 'cleaver')
+  check([false, true])
+  play(g, 'ability', 'the_artist')
+  check([true, true])
+})
 
 test('Mitosis locks both installs this turn and leaves legal hidden assets behind next turn', () => {
   const { g, sample } = position('corp', { hand: ['mitosis', 'nico_campaign', 'spin_doctor'] })

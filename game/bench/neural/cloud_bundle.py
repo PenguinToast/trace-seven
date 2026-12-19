@@ -30,7 +30,8 @@ TS_FILES = {name + '.ts' for name in (
 ASSETS = {'data/' + name + '.json' for name in (
     'advancedSparring archetypes banLists belief cards challengers decks openBelief '
     'sparringCorp sparringRunner worlds').split()} | {
-        'bench/worlds2026/swiss.json', 'bench/rust/preview.json', 'bench/rust/reactions_registry.json'}
+        'bench/worlds2026/swiss.json', 'bench/rust/preview.json', 'bench/rust/compact_titles.json',
+        'bench/rust/reactions_registry.json'}
 TRAINER = set(('arena benchmark_prefill board_layout collect early_frame frame_stage hazard inference learning lists_wire milestones model native native_audit '
                'native_cohorts native_forward native_resume native_schedule latent_fork relation_fork relations recent turn_memory '
                'paired_actor ppo_blocks resident robust_actor routes styles wire workers').split())
