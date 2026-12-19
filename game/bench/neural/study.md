@@ -20778,3 +20778,73 @@ stream-local events. The existing process-wide learner patches and
 device-wide waits prevent a valid two-thread comparison unchanged.
 Prioritize production-sized training throughput and progress over
 further repeats of this MPS schedule.
+
+### E554 · Test CPU contention as a cause of gaps in GPU work
+
+Run `python -IB bench/neural/submit_contention.py ATTEMPT` on E521
+and E513. Reuse the recorded monitors and authenticated training
+windows, including both ordered passes and completed panels. Keep
+only full intervals in which both GPUs were collecting and learning.
+This analysis consumes no GPU time.
+
+| Measure | E521 | E513 |
+| --- | ---: | ---: |
+| Intervals | 525 | 606 |
+| Mean host cores used | 25.13 | 24.91 |
+| Mean activity on GPUs A / B | 54.1 / 49.2% | 56.8 / 50.1% |
+| Correlation of cores with mean activity | −.736 | −.795 |
+| Within paired collector ages, 2 s bins | −.316 | −.357 |
+| Within paired gate deciles | −.351 | −.423 |
+| Within paired PPO update numbers | −.746 | −.807 |
+| Collector-age adjustment excluding throttled intervals | −.334 | −.390 |
+
+With fewer than 14 host cores busy, A / B activity averaged
+80.4 / 83.0% in E521 (36 intervals) and 81.9 / 81.8% in E513 (59).
+At 28 or more cores it fell to 44.9 / 40.1% (241) and 48.0 / 39.9%
+(300). Both runs had affinity to 32 CPUs and a quota of 30.72.
+Excluding all intervals with observed CPU throttling leaves 429 and
+514 intervals. The negative association survives.
+
+Rollout progress explains part of this relationship. Batch size,
+serial polling and other work on the host can still confound it.
+Activity alone does not measure useful compute. Test reserving CPU
+cores for GPU submission under a matched load. Judge by accepted
+games and voluntary decisions per wall hour with verification active.
+
+### E555 · Calibrate an actor weighting experiment on earlier games
+
+Run `python -B bench/neural/phase_signal.py .neural/update-e510`
+with NumPy. Use the four pinned E510/E516 tables, 3,440 games.
+Compute standard actor credit through every phase boundary before
+partitioning voluntary decisions by typed visible phase. Consider
+doubling main-phase terms relative to all others. Dividing by mean
+weight would raise the RMS of the chosen-logit gradient by 11.5%
+for Corp and 33.2% for Runner. That would make an apparent improvement
+hard to distinguish from a change in step size.
+
+Use the sum of squared A × (1 − p_chosen) over voluntary choices.
+Fix the divisor to the square root of one plus three times the
+main-phase share of this sum per seat. Estimate once on the older
+games, with no fitting to the live batch or evaluation outcomes.
+
+| Seat | Main / voluntary | Divisor | Main share before → after | Whole-menu RMS ratio bounds |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | 147,881 / 343,538 | 1.59524037263649 | 51.5 → 80.9% | .906–1.037 |
+| Runner | 181,554 / 843,031 | 1.61827515046530 | 54.0 → 82.4% | .913–1.038 |
+
+The resulting chosen-logit RMS ratio is one pooled per seat and
+.992–1.008 within cohorts. Mean weights are .897 and .751. This
+calibration does not fix the full parameter gradient, clipping or
+AdamW step. The replay recomputes probabilities in FP32 from a
+policy that originally collected in BF16.
+
+| Seat | Agreement with other lane's update ×1,000 | Paired change and 95% interval |
+| --- | ---: | ---: |
+| Corp | .18701 → .20551 | +.01850 [.00987, .02712] |
+| Runner | .13392 → .13845 | +.00452 [.00080, .00837] |
+
+These 4,000 resamples of games within lanes condition on the fitted
+updates and fixed divisors. Corp improved in both cohorts. The two
+Runner changes, +.00382 and +.00522, individually include zero in
+their intervals. Agreement here measures transfer of update direction.
+Only a fresh paired training comparison can establish playing strength.
