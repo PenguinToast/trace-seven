@@ -69,14 +69,21 @@ class Parts:
 
 def measure(path, job, device, items):
     counts = [i['metadata']['count'] for i in items]
-    require(1 <= len(counts) <= 81 and counts[-1] == 80 and all(type(n) is int and 1 <= n <= 80 for n in counts)
+    span = job.get('name') in ('span-a', 'span-b') and job['args'][2:4] == ['--window-curve', '240']
+    expected = 480 if span else 80
+    require(1 <= len(counts) <= expected+1 and counts[-1] == expected
+            and all(type(n) is int and 1 <= n <= expected for n in counts)
             and all(a < b for a, b in zip(counts[:-2], counts[1:-1])), 'Unexpected checkpoint order')
     if '--window-curve' in job['args']:
-        import window_results
+        if span:
+            import span_results as window_results
+        else:
+            import window_results
         require(path.stat().st_size == items[-1]['size'], 'Changed terminal archive size')
         files, hashes = heads.read_archive(path, job, device['archive'], extended=True, curve=True)
         omitted = window_results.terminal(path, job, files, hashes)
-        measured = {key: hashes[key] for key in curve_results.PATHS.values()}
+        paths = curve_results.panel_paths(120, 240) if span else curve_results.PATHS
+        measured = {key: hashes[key] for key in paths.values()}
         require(device['window'] == dict(omitted_commitments=omitted, measured=measured,
                                          manifest=hashes['window.json']), 'Changed window report')
         return dict(counts=counts, observed_terminal=items[-1]['size'], retained=sorted(measured))

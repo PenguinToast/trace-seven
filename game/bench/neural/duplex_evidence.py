@@ -74,7 +74,13 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     workloads = {f'{job}-{j}': hashes[f'lane{j}-workload.json'] for j in range(2)}
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
-    if protocol.root in bounded.PEER_GROUPS:
+    span = protocol.root == bounded.SPAN_ROOT
+    if span:
+        from span_parents import PARENTS
+        require(not matched and job in PARENTS and len(set(seeds[job])) == 2
+                and expected['initial'] == expected['parent'] == PARENTS[job]['checkpoint'],
+                'Wrong span parent or independent lane')
+    elif protocol.root in bounded.PEER_GROUPS:
         from peer_league import NAMES, PARENT, SEEDS as PEER_SEEDS
         require(matched and job in NAMES and job[-1] in bounded.PEER_GROUPS[protocol.root]
                 and seed == PEER_SEEDS[NAMES.index(job)] and expected['initial'] == expected['parent'] == PARENT,
@@ -97,14 +103,17 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     workload = arm+'-workload.json'
     raw = files[workload]
     name = f'{job}-{0 if matched else slot}'
-    require(digest(raw) == hashes[workload] and set(json.loads(raw)) == {'rounds'}
-            and json.dumps(bounded.heads.workload(raw, name, protocol, links='current')) == json.dumps(rounds),
+    require(digest(raw) == hashes[workload]
+            and all(json.dumps(a) == json.dumps(b) for a, b in zip(
+                bounded.heads.workload(raw, name, protocol, links='current', strict=True), rounds, strict=True)),
             arm+' wrong training workload')
     keys = [f'{arm}/{i:04d}' for i in range(protocol.rounds)]
     retired = set() if omitted is None else set(omitted)
     if omitted is not None:
-        require(queue['args'][1:3] == ['--window-curve', '40'] and protocol.rounds == 40
-                and retired == {f'lane{j}/{i:04d}.pt' for j in (0, 1) for i in range(40) if i not in (15, 39)},
+        count, mid = (240, 120) if span else (40, 16)
+        require(queue['args'][1:3] == ['--window-curve', str(count)] and protocol.rounds == count
+                and retired == {f'lane{j}/{i:04d}.pt' for j in (0, 1) for i in range(count)
+                                if i not in (mid-1, count-1)},
                 'Unexpected retired checkpoint set')
     for suffix in ('.ready.json', '.pt'):
         require({k for k in hashes if k.startswith(arm+'/') and k.endswith(suffix)}

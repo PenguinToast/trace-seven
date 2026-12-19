@@ -99,10 +99,13 @@ def window_job(job):
     return '--window-curve' in job.get('args', ())
 
 
-def window_loader():
+def window_loader(job=None):
     """Load the exact staged worker modules in python -IBc without importing from the cwd."""
     here = Path(__file__).resolve().parent
-    pins = {name: digest(here/(name+'.py')) for name in ('checkpoint_window', 'window_archive')}
+    modules = ['checkpoint_window', 'window_archive']
+    if job is not None and span_job(job):
+        modules.append('span_window')
+    pins = {name: digest(here/(name+'.py')) for name in modules}
     return f"""
 import hashlib, json, runpy, sys, types
 from pathlib import Path
@@ -117,7 +120,7 @@ for mod, expected in {pins!r}.items():
     module.__file__=str(path.resolve())
     sys.modules[mod]=module
     exec(compile(code,str(path),'exec'),vars(module))
-native_snapshot=sys.modules['window_archive'].native_snapshot
+native_snapshot=sys.modules[{modules[-1]!r}].native_snapshot
 """
 
 
@@ -125,7 +128,7 @@ def window_pack_command(job, index, mode, count):
     """The direct recovery controller must use the same packer as the async controller."""
     plan = hashlib.sha256(json.dumps(job, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     packer = digest(Path(__file__).with_name('queue_pack.py'))
-    code = window_loader() + f"""
+    code = window_loader(job) + f"""
 job=json.loads(Path('jobs.json').read_bytes())['jobs'][{index!r}]
 if (hashlib.sha256(json.dumps(job,sort_keys=True,separators=(',',':')).encode()).hexdigest()!={plan!r}
         or hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!={packer!r}):
@@ -135,11 +138,17 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
     return shlex.join(['python', '-IBc', code])
 
 
+def span_job(job):
+    return job.get('name') in ('span-a', 'span-b') and harness_for(job) == 'queue_span.py'
+
+
 def window_manifest(path, job, terminal=None):
     import window_archive
+    if span_job(job):
+        import span_window as window_archive
     if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
                                 'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
-                                'queue_peer.py'):
+                                'queue_peer.py', 'queue_span.py'):
         raise ValueError('Invalid sparse recovery job')
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
@@ -147,8 +156,10 @@ def window_manifest(path, job, terminal=None):
 
 def check_snapshot(path, job, terminal, count):
     if window_job(job):
-        if type(count) is not int or window_manifest(path, job, terminal)[0] != count:
+        marks, pin = window_manifest(path, job, terminal)
+        if type(count) is not int or marks != count:
             raise ValueError('Sparse marker count mismatch')
+        return pin
     elif contents(path, job) < count:
         raise ValueError('Missing ready markers')
 
@@ -203,6 +214,16 @@ def harness_for(job):
         }
         for flag, (driver, orders) in pairs.items():
             if flag in args:
+                if flag == '--window-curve' and (args[1].startswith('.neural/span-') or
+                                                job.get('name') in ('span-a', 'span-b')):
+                    name = Path(args[1]).name
+                    if (name not in ('span-a', 'span-b') or job.get('name') != name
+                            or args[1] != '.neural/'+name or len(args) != 10
+                            or args[2:9] != [flag, '240', '--scratch', f'.neural/study/{name}/parent.pt',
+                                            '--past', '.neural/long-d/horizon-past.pt', '--exe']
+                            or job['outputs'] != [args[1], args[1]+'-controls']):
+                        raise ValueError('Mismatched long Scratch job')
+                    return 'queue_span.py'
                 if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
                         or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
                     raise ValueError('Expected a matched reference panel and learner')
@@ -489,6 +510,9 @@ def plan_inputs(root):
     if 'queue_pairing.py' in harnesses:
         harnesses.add('queue_window_curve.py')
         payload.extend(here / name for name in ('queue_pairing.py', 'pairing_settings.py', 'pairing_probe.py'))
+    if 'queue_span.py' in harnesses:
+        harnesses.add('queue_warm.py')
+        payload.extend(here / name for name in ('queue_span.py', 'span_window.py'))
     if 'queue_peer.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.append(here / 'queue_peer.py')

@@ -128,15 +128,21 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
     # The longer Rate pair has 64 optimizer checkpoints and a 13 MB schedule.
     # The two 40-round schedules need more space even when an E449
     # terminal archive retains just the scored checkpoints.
-    require(not curve or (extended and job['name'] in ('curve-a', 'curve-b', 'ppo-428-a', 'ppo-428-b',
+    # Only the E542 window jobs can carry the longer schedules. Do not
+    # raise the per-member limits for checkpoints or ordinary runs.
+    span = curve and extended and job['name'] in ('span-a', 'span-b')
+    if span:
+        require(job['args'][1:4] == ['.neural/'+job['name'], '--window-curve', '240']
+                and prefix == job['args'][1]+'/', 'Invalid span archive')
+    require(not curve or span or (extended and job['name'] in ('curve-a', 'curve-b', 'ppo-428-a', 'ppo-428-b',
                                                        'window-a', 'window-b', 'tail-a', 'tail-b',
                                                        'mix-a', 'mix-b', 'warm-a', 'warm-b',
                                                        'peer-a', 'peer-b', 'peer-c', 'peer-d',
                                                        'trace-a', 'trace-b', 'order-a', 'order-b',
                                                        'soft-a', 'soft-b', 'pairing-a', 'pairing-b')),
             'Unexpected curve archive')
-    archive_limit = (3072 if curve else 2560 if extended else 1280) << 20
-    remaining = (320 if curve else 256 if extended else 128) << 20
+    archive_limit = (8192 if span else 3072 if curve else 2560 if extended else 1280) << 20
+    remaining = (3072 if span else 320 if curve else 256 if extended else 128) << 20
     source = {}
     with archive._input(path, source=source) as stream:
         require(source['source_sha256'] == expected, 'Wrong terminal archive digest')
@@ -149,7 +155,9 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
                 break
             entry, _ = archive._header(stream, block)
             path = entry.name
-            require(path not in seen and len(seen) < 2048 and entry.size <= 64 << 20
+            workload = path in (prefix+'lane0-workload.json', prefix+'lane1-workload.json')
+            require(path not in seen and len(seen) < (8192 if span else 2048)
+                    and entry.size <= (160 if span and workload else 64) << 20
                     and stream.tell() + entry.size <= archive_limit and (
                         path == f"reports/{job['name']}.log" or (
                             path.startswith(roots)
@@ -162,8 +170,12 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
             if path.startswith(prefix) and not key.endswith('.pt'):
                 remaining -= entry.size
                 limit = 16 if extended and key == 'workload.json' else 8
-                if curve and key in ('lane0-workload.json', 'lane1-workload.json'):
-                    limit = 24
+                if curve and workload:
+                    limit = 160 if span else 24
+                elif span and key in ('lane0.log', 'lane1.log'):
+                    limit = 64
+                elif span and (key.endswith('.ready.json') or key == 'window.json'):
+                    limit = 1
                 require(entry.size <= limit << 20 and remaining >= 0, 'Oversized metrics')
                 files[key] = archive._read(stream, entry.size)
                 hashes[key] = digest(files[key])
@@ -180,10 +192,13 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
     return files, hashes
 
 
-def workload(raw, name, study=HEADS, *, links=None):
+def workload(raw, name, study=HEADS, *, links=None, strict=False):
     require(links in (('current', 'structured') if study.key == 'runs' else (None, 'access', 'current')),
             'Unknown link profile')
-    rounds = json.loads(raw)['rounds']
+    # Check the envelope in the same parse as the 100 MB span schedules.
+    schedule = json.loads(raw)
+    require(not strict or set(schedule) == {'rounds'}, 'Unexpected training workload fields')
+    rounds = schedule['rounds']
     require(len(rounds) == study.rounds, 'Unexpected number of updates')
     for i, r in enumerate(rounds):
         require(set(r) == {'seed', 'games', 'pairs', 'parallel'} and r['seed'] == f'{name}/{i}/0'

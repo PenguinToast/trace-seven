@@ -23,7 +23,7 @@ PROTOCOL = replace(base.HORIZON, root=plan.TARGET.name, key='sample', exe=plan.E
                    manifest=plan.PLAN, launch=plan.LAUNCH, reference=plan.REFERENCE)
 
 
-def coverage(files, runs):
+def coverage(files, runs, *, rounds=PROTOCOL.rounds):
     """Require both passes for every accepted update, including restored prefixes."""
     result = {}
     for lane in base.LANES:
@@ -33,7 +33,7 @@ def coverage(files, runs):
         times = {k: 0. for k in ('rollout_s', 'credit_s', 'staging_s', 'save_s')}
         epochs = [0., 0.]
         decisions = observations = 0
-        for i in range(PROTOCOL.rounds):
+        for i in range(rounds):
             log = json.loads(files[f'{lane}/{i:04d}.ready.json'])['log']
             record = ordered_learner.verify(log)
             modes[record['fallback']] += 1

@@ -99,6 +99,42 @@ class WarmRateTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 warm.admit(args, self.spec, json.dumps(rounds).encode(), rounds)
 
+    def test_span_distinguishes_inherited_moments_from_a_lane_restart(self):
+        import span_rate
+
+        args = native.arguments(self.argv[0])
+        args.iterations = 240
+        args.device = 'cuda'
+        for name, seeds in span_rate.SEEDS.items():
+            record = span_rate.assignment(seeds[0], 'lane0', self.workload)
+            parent = record['parent']
+            state = torch.load(self.initial, weights_only=True, map_location='cpu')
+            meta = state['metadata']
+            meta.update(source='.neural/'+parent['job']+'/scratch.pt',
+                        warm_rate=dict(seed=parent['seed'], workload=parent['workload'],
+                                       parent=dict(checkpoint=parent['initial']), rate=span_rate.BASE))
+            for slot in state['optimizer']['state'].values():
+                slot['step'].fill_(parent['adam_steps'])
+            opt = native.native_optimizer(self.net, span_rate.BASE)
+            span_rate.restore(self.net, opt, deepcopy(state), args, record)
+            fixtures.NativeResumeTest().assert_identical(opt.state_dict(), state['optimizer'])
+            next(iter(state['optimizer']['state'].values()))['step'].add_(1)
+            with self.assertRaisesRegex(ValueError, 'age'):
+                span_rate.restore(self.net, opt, state, args, record)
+
+            # Step 80 and 17,280 games occur in both histories. A true
+            # restart leaves optimizer loading to native_resume.
+            meta['source'] = str(args.checkpoint)
+            with self.assertRaisesRegex(ValueError, 'restart'):
+                span_rate.restore(self.net, opt, state, args, record)
+            meta['warm_rate'] = record
+            fresh = native.native_optimizer(self.net, span_rate.BASE)
+            span_rate.restore(self.net, fresh, state, args, record)
+            self.assertFalse(fresh.state)
+            other = span_rate.assignment(seeds[1], 'lane1', self.workload)
+            with self.assertRaisesRegex(ValueError, 'restart'):
+                span_rate.restore(self.net, fresh, state, args, other)
+
     def test_moments_preserved_missing_and_remapped_slots_rejected(self):
         args = native.arguments(self.argv[1])
         state = torch.load(self.initial, weights_only=True, map_location='cpu')

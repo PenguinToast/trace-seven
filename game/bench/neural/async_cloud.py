@@ -145,7 +145,7 @@ def freeze(ssh, job, step, count, terminal):
     name = filename(job.name, step)
     args = [str(job.index), job.name, str(step), name, 'complete' if terminal else 'partial',
             str(count), digest(Path(__file__).with_name('queue_pack.py')), digest(job.folder.parent / 'jobs.json')]
-    pack = cloud_queue.window_loader() + _FREEZE if cloud_queue.window_job(job.spec) else _PACK
+    pack = cloud_queue.window_loader(job.spec) + _FREEZE if cloud_queue.window_job(job.spec) else _PACK
     raw = execute(ssh, 'cd ' + job.directory + ' && ' + shlex.join(['python', '-IBc', pack, *args]))
     result = json.loads(raw)
     if result == {} and not terminal:
@@ -166,9 +166,11 @@ def _remember(path, value):
     os.replace(temp.name, path)
 
 
-def _accept(job, item):
+def _accept(job, item, *, pins=None):
     def validate(path):
-        cloud_queue.check_snapshot(path, job.spec, item.terminal, item.metadata['count'])
+        pin = cloud_queue.check_snapshot(path, job.spec, item.terminal, item.metadata['count'])
+        if pins is not None:
+            pins.append(pin)
 
     return job.archive.accept_external(item.step, job.folder / (item.job + '.tar.gz'), item.terminal,
                                        item.size, item.digest, validate)
@@ -277,7 +279,18 @@ class Dispatcher:
         archive = job.archive
         key = archive._payload(dict(step=item.step, sha256=item.digest))
         self.transfer(job, item, key)
-        record = _accept(job, item)
+        if cloud_queue.span_job(job.spec):
+            import span_retire
+            pins = []
+            record = _accept(job, item, pins=pins)
+            pin, = pins
+            self.guard()
+            with self.connection() as ssh:
+                self.budget.reserve(65536)
+                retired = json.loads(execute(ssh, span_retire.command(job, item, pin)))
+            self.note(job, 'retired', item.step, retired['count'], retired['files'], retired['bytes'])
+        else:
+            record = _accept(job, item)
         # The payload and its marker have passed full readback, and the
         # previous local generation was replaced atomically. A lost cleanup
         # acknowledgement cannot invalidate or republish the recovery point.

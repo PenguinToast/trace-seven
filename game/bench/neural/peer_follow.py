@@ -1,4 +1,4 @@
-"""Run one E541 dual pair after its pinned predecessor on the retained lease.
+"""Run one E541 dual pair or E542 after its pinned predecessor on the retained lease.
 
 The operator starts one process per group. Use --run only after CPU recovery
 has passed. This launcher cannot create, switch, renew or end a rental.
@@ -22,8 +22,8 @@ from stream_follow import check
 def predecessor(group):
     if group == 'ab':
         return lean_plan.TARGET, lean_plan.LAUNCH, 'lean.verified.json'
-    check(group == 'cd', 'Unknown group')
-    earlier = peer_plan.study('ab')
+    check(group in ('cd', 'span'), 'Unknown group')
+    earlier = peer_plan.study('cd' if group == 'span' else 'ab')
     return earlier.TARGET, earlier.LAUNCH, 'peer.verified.json'
 
 
@@ -55,9 +55,10 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         check(data['exact'] is True and data['pins']['launch'] == lean_plan.LAUNCH,
               'Previous benchmark did not reproduce its control')
     else:
-        check(group == 'cd' and [d['job'] for d in data['devices']] == ['peer-a', 'peer-b']
+        jobs = {'cd': ['peer-a', 'peer-b'], 'span': ['peer-c', 'peer-d']}
+        check(group in jobs and [d['job'] for d in data['devices']] == jobs[group]
               and data['balanced'] is False and data['games_per_arm']['40'] == 34560,
-              'Expected both finished E541 AB pairs')
+              'Expected both finished predecessor pairs')
         # The two-phase retirement reader validates the actual local and R2
         # terminal files again under the exclusive successor claim.
     return True
@@ -72,9 +73,33 @@ def save(target, value):
     tmp.rename(target)
 
 
+def admit(group, receipt, lease):
+    """Preserve rolling transfer and lease gates across the longer continuation."""
+    vast = follow.d.v
+    now = time.time()
+    if vast.project_deadline(receipt, lease) <= now + 3900:
+        return False
+    if group != 'span':
+        return room(receipt) >= 1_750_000_000
+    if room(receipt) < 8_500_000_000:
+        return False
+    # Check five hours of headroom before the first update. This estimate
+    # grants no extension. The original watchdog alone can renew the lease.
+    vast.day_reservation(receipt.parent.parent.parent, now, 300, lease['hourly_limit'], gpus=2)
+    return True
+
+
 def launch(group, folder, after, receipt, instance, tools, *, run=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
-    plan = peer_plan.study(group)
+    if group == 'span':
+        import span_plan as plan
+        import span_results as reader
+        protocol, build = reader.protocol, plan.build
+    else:
+        from functools import partial
+        reader = peer_results
+        plan = peer_plan.study(group)
+        protocol, build = partial(reader.protocol, group), partial(peer_plan.build, group)
     expected, previous, proof = predecessor(group)
     lease = json.loads(receipt.read_bytes())
     d = follow.d
@@ -89,10 +114,10 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
     safe()
     check(not os.path.lexists(folder) and folder.parent == plan.TARGET.resolve()
           and after.resolve(strict=True) == after and receipt.resolve(strict=True) == receipt
-          and after.parent == expected.resolve() and plan.LAUNCH == peer_results.protocol(group).launch
+          and after.parent == expected.resolve() and plan.LAUNCH == protocol().launch
           and follow.predecessor(folder, receipt, instance, after)['plan'] == previous, 'Wrong project or plans')
     follow.selection(folder, receipt, plan.LAUNCH, instance)
-    check(peer_plan.build(group, check=True)['launch'] == plan.LAUNCH, 'Changed E541 package')
+    check(build(check=True)['launch'] == plan.LAUNCH, 'Changed worker package')
     sequence = follow.sequence(folder, plan.LAUNCH, after, ())
     print('Verified', group, 'raw transfer headroom', room(receipt), flush=True)
     if not run:
@@ -108,17 +133,17 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
             safe()
             check(receipt.with_suffix('.idle').is_file() and not os.path.lexists(receipt.with_suffix('.stream')),
                   'Lost handoff')
-            if (d.v.project_deadline(receipt, lease) > time.time()+3900 and room(receipt) >= 1_750_000_000
-                    and signed_off(group, after, proof, recover_probe=time.monotonic() >= deadline)):
+            if admit(group, receipt, lease) and signed_off(group, after, proof, recover_probe=time.monotonic() >= deadline):
                 break
             time.sleep(20)
         follow.pin_sequence(sequence, receipt, instance, write=False)
-        # Only AB owns retireable window weights. The E532 probe has none.
+        # E532 has no training weights. Both peer packages use sparse windows.
         follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
-                   retire_window=previous if group == 'cd' else None)
+                   retire_window=previous if group in ('cd', 'span') else None)
 
-    result = peer_results.report(folder)
-    save(folder/'peer.verified.json', result)
+    result = reader.report(folder)
+    prefix = 'span' if group == 'span' else 'peer'
+    save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
         save(folder/'peer.combined.json', peer_results.summarize(devices, ('ab', 'cd')))
@@ -126,13 +151,13 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
     if result['pooled']:
         import curve_activity
         import curve_traffic
-        save(folder/'peer.activity.json', curve_activity.report(folder, result))
-        save(folder/'peer.traffic.json', curve_traffic.report(folder, result))
+        save(folder/(prefix+'.activity.json'), curve_activity.report(folder, result))
+        save(folder/(prefix+'.traffic.json'), curve_traffic.report(folder, result))
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd'))
+    p.add_argument('group', choices=('ab', 'cd', 'span'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

@@ -6,13 +6,14 @@ pins the attempts and verifies all training receipts, checkpoints and panels.
 """
 import argparse
 from dataclasses import replace
+from hashlib import sha256
 import json
 import math
 from pathlib import Path, PurePosixPath
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bounded_replicates import PEER_GROUPS
+from bounded_replicates import PEER_GROUPS, SPAN_ROOT
 from dual_report import digest, require
 import duplex_clock
 from duplex_evidence import verify_lane
@@ -26,8 +27,15 @@ from scorecard import FINAL
 
 
 LANES = ('lane0', 'lane1')
-PATHS = {'direct': 'scratch.pt', **{f'{lane}-{n}': f'{lane}/{n-1:04d}.pt'
-                                    for n in (40, 16) for lane in LANES}}
+
+
+def panel_paths(mid, end):
+    require((mid, end) in ((16, 40), (120, 240)), 'Unsupported evaluation schedule')
+    return {'direct': 'scratch.pt', **{f'{lane}-{n}': f'{lane}/{n-1:04d}.pt'
+                                       for n in (end, mid) for lane in LANES}}
+
+
+PATHS = panel_paths(16, 40)
 
 
 def protocol(plan):
@@ -51,6 +59,9 @@ def study_for(root):
     if root.name in PEER_GROUPS:
         import peer_results
         return peer_results.protocol(PEER_GROUPS[root.name])
+    if root.name == SPAN_ROOT:
+        import span_results
+        return span_results.protocol()
     if root.name == 'cloud-soft-e484':
         import soft_results
         return soft_results.protocol()
@@ -75,36 +86,39 @@ def study_for(root):
     return spec
 
 
-def compare(panels, recorded, seeds):
+def compare(panels, recorded, seeds, *, ages=(16, 40)):
     """Recompute all worker contrasts and add the Medium + Guarded subset."""
     direct = panels['direct']
-    expected, rows = {key: {} for key in ('16', '40', '16_to_40')}, []
+    m, e = map(str, ages)
+    late = m+'_to_'+e
+    expected, rows = {key: {} for key in (m, e, late)}, []
     for lane, seed in zip(LANES, seeds, strict=True):
-        mid, end = panels[lane+'-16'], panels[lane+'-40']
-        comparisons = {'16': (direct, mid), '40': (direct, end), '16_to_40': (mid, end)}
+        mid, end = panels[lane+'-'+m], panels[lane+'-'+e]
+        comparisons = {m: (direct, mid), e: (direct, end), late: (mid, end)}
         for key, pair in comparisons.items():
             expected[key][lane] = list(heads.compare(*pair))
         gains = [heads.compare(*pair, field=True) for pair in comparisons.values()]
         for first, last, primary in zip(*gains, strict=True):
             rows.append(dict(lane=lane, seed=seed, seat=primary['seat'], opponent=primary['opponent'],
-                             games=primary['games'], direct=first['before'], at16=primary['before'],
-                             at40=primary['after'], **points(primary),
-                             from_direct_16=points(first), from_direct_40=points(last)))
+                             games=primary['games'], direct=first['before'],
+                             **{'at'+m: primary['before'], 'at'+e: primary['after'], **points(primary),
+                                'from_direct_'+m: points(first), 'from_direct_'+e: points(last)}))
     require(expected == recorded, 'Changed paired outcomes or contrast direction')
     return rows
 
 
-def timing(study, files, runs):
+def timing(study, files, runs, *, ages=(16, 40)):
     """Exclude restarted launches, even if all updates finished before the restart."""
+    paths, end = panel_paths(*ages), ages[1]
     clock = study['clock']
     children = clock['runs']
     starts = [c['start_iteration'] for c in children]
     require(clock['mode'] == 'overlap' and len(starts) == 2 and study['resumed'] is any(starts)
-            and all(type(k) is int and 0 <= k <= 40 for k in starts) and starts[0]-starts[1] in (0, 1)
-            and all(c['slot'] == i and c['end_iteration'] == 40 for i, c in enumerate(children)),
+            and all(type(k) is int and 0 <= k <= end for k in starts) and starts[0]-starts[1] in (0, 1)
+            and all(c['slot'] == i and c['end_iteration'] == end for i, c in enumerate(children)),
             'Changed resume status or incomplete learner')
     previous = clock
-    for label, panel in zip(PATHS, study['panels'], strict=True):
+    for label, panel in zip(paths, study['panels'], strict=True):
         require(panel['name'] == label and all(type(panel[k]) in (float, int) and math.isfinite(panel[k])
                 for k in ('start', 'end', 'unix_start', 'unix_end'))
                 and previous['end'] <= panel['start'] < panel['end']
@@ -114,7 +128,7 @@ def timing(study, files, runs):
         previous = panel
     if study['resumed']:
         return None
-    stats = duplex_clock.verify(clock, files, runs, rounds=40)
+    stats = duplex_clock.verify(clock, files, runs, rounds=end)
     return dict(stats, panel_s={p['name']: p['end']-p['start'] for p in study['panels']},
                 through_panels_s=previous['end']-clock['start'])
 
@@ -122,8 +136,14 @@ def timing(study, files, runs):
 def schedule(raw, label, plan, spec):
     require(digest(raw) == plan.WORKLOADS[label], 'Changed training schedule')
     rounds = heads.workload(raw, label, spec, links='current')
-    pairs = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
-    require(digest(pairs) == plan.REGISTRATIONS, 'Changed registration order')
+    # Avoid a second 100 MB string plus its UTF-8 copy for long schedules.
+    pairs = sha256(b'[')
+    for i, row in enumerate(rounds):
+        if i:
+            pairs.update(b',')
+        pairs.update(json.dumps(row['pairs'], separators=(',', ':')).encode())
+    pairs.update(b']')
+    require(pairs.hexdigest() == plan.REGISTRATIONS, 'Changed registration order')
     return rounds
 
 
@@ -146,9 +166,13 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             and queue['simulator'] == pins[spec.exe] == plan.SIM
             and set(study['performance']) == set(LANES) and len(cache) == len(FINAL),
             'Changed queue, learner, simulator or evaluation references')
-    warm = spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
+    span = spec.root == SPAN_ROOT
+    mid, end = (120, 240) if span else (16, 40)
+    paths = panel_paths(mid, end)
+    warm = span or spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
     if warm:
-        require(matched and omitted is not None and args[args.index('--scratch')+1] == f'.neural/study/{name}/parent.pt'
+        require(matched is (not span) and omitted is not None
+                and args[args.index('--scratch')+1] == f'.neural/study/{name}/parent.pt'
                 and queue['parent'] == hashes['scratch.pt'] == plan.PARENTS[name], 'Wrong warm input')
     pairing = spec.root == 'cloud-pairing-e494'
     shared_opening = False
@@ -164,7 +188,8 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
         rounds = schedules[i] if pairing else schedule(files[lane+'-workload.json'], label, plan, spec)
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
                                         protocol=spec, seeds=plan.SEEDS, omitted=omitted, matched=matched)
-        if warm or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
+        del rounds
+        if (warm and not span) or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
             # Includes ordered TS checks and repair hashes, excludes both
             # optimization passes and all worker timestamps.
             if i == 0:
@@ -179,10 +204,10 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']})
             == len(LANES)*spec.rounds + (2 if warm else 3) - int(shared_opening),
             'Repeated checkpoint or frozen reference')
-    totals = timing(study, files, runs)
-    hits = {label: _hits(files, label, first='direct') for label in PATHS}
+    totals = timing(study, files, runs, ages=(mid, end))
+    hits = {label: _hits(files, label, first='direct') for label in paths}
     panels = {label: checked_panel(files, cache, queue, label, args[1]+'/'+path, hashes[path], spec)
-              for label, path in PATHS.items()}
+              for label, path in paths.items()}
     deals = panels['direct'][1]
     require(len(deals) == len({tuple(d.families) for d in deals}) == 144
             and all(len({d.families[i] for d in deals}) == 12 for i in (0, 1)), 'Incomplete family grid')
@@ -192,14 +217,14 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
         extra['detail'] = detail(files, panels)
     if omitted is not None:
         extra['window'] = dict(manifest=hashes['window.json'],
-                               measured={p: hashes[p] for p in PATHS.values()}, omitted_commitments=omitted)
+                               measured={p: hashes[p] for p in paths.values()}, omitted_commitments=omitted)
     return dict(slot=slot, job=name, seeds=seeds, archive=sha, resumed=study['resumed'], totals=totals,
                 training={lane: {k: r[k] for k in fields} for lane, r in runs.items()}, openings=openings,
-                initial=hashes['scratch.pt'], endpoints={k: hashes[PATHS[k+'-40']] for k in LANES},
-                midpoints={k: hashes[PATHS[k+'-16']] for k in LANES},
+                initial=hashes['scratch.pt'], endpoints={k: hashes[paths[f'{k}-{end}']] for k in LANES},
+                midpoints={k: hashes[paths[f'{k}-{mid}']] for k in LANES},
                 controls=panels['direct'][0]['controls'], hits=hits,
                 capped={k: sum(len(d.capped) for d in games) for k, (_, games) in panels.items()},
-                rows=compare(panels, study['changes'], seeds), **extra)
+                rows=compare(panels, study['changes'], seeds, ages=(mid, end)), **extra)
 
 
 def summarize(devices):

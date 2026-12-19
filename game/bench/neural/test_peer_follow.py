@@ -63,6 +63,33 @@ class PeerAdmission(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 peer_follow.signed_off('cd', earlier, filename)
 
+    def test_long_run_has_distinct_predecessor_and_budget_check(self):
+        expected, launch, proof = peer_follow.predecessor('span')
+        cd = peer_plan.study('cd')
+        self.assertEqual((expected, launch), (cd.TARGET, cd.LAUNCH))
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            (folder/proof).write_text(json.dumps(dict(
+                devices=[{'job': name} for name in cd.SEEDS], balanced=False, games_per_arm={'40': 34560})))
+            self.assertTrue(peer_follow.signed_off('span', folder, proof))
+            with self.assertRaises(RuntimeError):
+                peer_follow.signed_off('cd', folder, proof)
+        vast = peer_follow.follow.d.v
+        receipt = Path('.neural/project/attempt/lease.json')
+        lease = dict(hourly_limit=1.)
+        with (patch.object(peer_follow.time, 'time', return_value=1000),
+              patch.object(vast, 'project_deadline', return_value=9000),
+              patch.object(vast, 'day_reservation') as budget,
+              patch.object(peer_follow, 'room', return_value=8_499_999_999) as room):
+            self.assertFalse(peer_follow.admit('span', receipt, lease))
+            budget.assert_not_called()
+            room.return_value += 1
+            self.assertTrue(peer_follow.admit('span', receipt, lease))
+            budget.assert_called_once_with(Path('.neural'), 1000, 300, 1., gpus=2)
+            budget.side_effect = RuntimeError('exhausted')
+            with self.assertRaisesRegex(RuntimeError, 'exhausted'):
+                peer_follow.admit('span', receipt, lease)
+
 
 if __name__ == '__main__':
     unittest.main()

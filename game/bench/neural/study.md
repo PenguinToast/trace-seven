@@ -20072,3 +20072,70 @@ Another E513 snapshot replay agreed on 16,416 accepted games and
 6,725,764 observations including the earlier prefix. Reopen this
 diagnostic on a relevant change or a discrepancy. Continue the
 independent TypeScript audit for every new training trajectory.
+
+### E542 · Four longer Scratch continuations
+
+The short studies answer which change to try. They leave open how much
+strength the current recipe gains from sustained training. Continue each
+E475 standard-rate endpoint for six times the length of E475. Change no
+architecture, opponent rule, rate or loss. These are new games and new
+optimizer steps. Keep the separate peer experiment in E541.
+
+| Parent | Inherited AdamW steps | New seeds | New games per seed |
+| --- | ---: | --- | ---: |
+| E475 A, lane 0 | 30,624 | 769, 773 | 103,680 |
+| E475 B, lane 1 | 31,504 | 787, 797 | 103,680 |
+
+Use two ordered PPO passes at 0.000003, 384 slots and 12 audit workers
+per GPU. Every learner has 240 updates of 432 independently audited
+games. The four 99,631,513-byte workloads have distinct digests and the
+same registration schedule. Bind each stream through update 239 before
+starting either learner. Preserve the inherited optimizer moments and
+start fresh randomness once per fork. Check source, seed, workload and
+optimizer age because a local restart and the parent can both describe
+17,280 games at step 80.
+
+Score the parent and updates 120 and 240 in both seats on 144 development
+openings per device against Hard, Medium, Guarded and Past. Report the
+late slope separately from the full change. Check families, within-seed
+paired intervals and strength per game and GPU-hour. Each pair shares
+one parent and one development grid. There are two grids, even when
+counts repeat the parent and Hard controls for each stream. Suppress
+pooled timing after a restart. Leave confirmation sealed.
+
+Each dual-learner terminal includes the shared parent, four measured
+endpoints and commitments for 476 other update weights. Between
+measurements the snapshot must also carry each current resume point.
+After R2 and local verification, lock the same worker directory used for
+freezing. Bind the exact committed prefix to its verified digest, verify
+local hashes and atomically publish retirement authorization before
+unlinking superseded weights. A partial retirement can be retried.
+Keep the markers and tapes. A local retirement record cannot authorize a
+restore from an incomplete archive.
+
+Both four-update CPU pilots matched their uninterrupted runs on the
+retained training evidence and all five panels. A restored five steps
+and ran three more. B restored six and ran two more. Linux tests also
+refused altered backup evidence or a changed local checkpoint. These
+pilots test recovery only.
+
+From `game/` use the following commands with the pinned inputs available.
+
+```text
+python -IB bench/neural/span_parents.py
+python -IB bench/neural/span_plan.py --check --deals
+python -IB bench/neural/window_rehearsal.py PILOT_A --exe EXE --span --slot 0 --counts 5
+python -IB bench/neural/window_rehearsal.py PILOT_B --exe EXE --span --slot 1 --counts 6
+python -B bench/neural/peer_follow.py span ATTEMPT --after CD_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+python -IB bench/neural/span_results.py ATTEMPT
+```
+
+Omit `--check` for first assembly. Append `--run` only for a fresh
+authorized successor. The 635-file package is 134,503,867 bytes.
+Its launch is
+`a95db379f1ba98526759625936337e7653eab336d9ee6a5c2a2fddc0eb379e6e`.
+Queued behind E541 CD on the existing two-GPU project. Admission
+requires a verified predecessor, at least 8.5 GB of rolling transfer
+headroom, more than 3,900 seconds remaining and a five-hour project
+budget check. The existing watchdog retains control of renewal. The
+414,720 games are planned work until verified receipts arrive.
