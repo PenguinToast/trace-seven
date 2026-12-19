@@ -19,7 +19,7 @@ import { turnChoice } from '../../persistentChoices.ts'
 import { printed } from '../../pieces.ts'
 import { needPayment } from '../../requirements.ts'
 import { canRez } from '../../rez.ts'
-import { ability, adv, atStart, C, gain, install, power, R } from '../shared/assets.ts'
+import { ability, adv, advancementTransfer, atStart, C, gain, install, power, R } from '../shared/assets.ts'
 import { first } from '../shared/characters.ts'
 import { encounterRez, threatened } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -187,24 +187,31 @@ const discardHQ = selectCards(
 )
 const moveToken = cardRule(
   'mumbad_construction_co',
-  function* ({ g, p, t }: Target): Flow {
-    g.moveAdvancement(p, t, 1)
+  function* ({ g, p, t }: CardContext & { t?: Piece }): Flow {
+    if (t) g.moveAdvancement(p, t, 1)
+    else if (adv(p)) return yield* build({ g, p })
   },
   { owns: child => child.paying },
 )
+const destinations = (g: Game, p: Piece) => [...g.installed(C), ...g.rig].filter(t => t !== p && faceup(t))
 const build = ask(
   { card: 'mumbad_construction_co', choose: 'advance' },
   ({ g, p }: CardContext) =>
-    g.pick(
-      C,
-      msg('Move 1 advancement counter'),
-      [...g.installed(C), ...g.rig].filter(t => t !== p && faceup(t)),
-      false,
-      p,
-    ),
+    g.pick(C, msg('Move 1 advancement counter'), destinations(g, p), false, p),
   function* ({ g, p }, t): Flow {
-    if (t) return yield* moveToken.resolve({ g, p, t }, g.fund(C, 2))
+    if (!t) return
+    if ((g.cardPoolVersion ?? 4) < 7) return yield* moveToken.resolve({ g, p, t }, g.fund(C, 2))
+    g.moveAdvancement(p, t, 1)
   },
+)
+const construction = ability(
+  { cost: msg('Pay {0}₡', 2), effect: msg('Move 1 advancement counter') },
+  msg('Advance'),
+  0,
+  (g, p) => (g.cardPoolVersion ?? 4) < 7 ? build({ g, p })
+    : moveToken.resolve({ g, p }, g.fund(C, 2, { purpose: 'ability', target: p })),
+  (g, p) => (g.cardPoolVersion ?? 4) >= 7 ? needPayment(g, C, 2, 'ability', p)
+    : adv(p) ? needPayment(g, C, 2) : msg('No advancement counters'),
 )
 const unprotected = (fx: Effect) =>
   atStart(function* (g, p) {
@@ -326,13 +333,7 @@ const firstHalf: Record<string, Definition> = {
     ...atStart(function* (g, p) {
       g.placeAdvancement(p, 1, p)
     }),
-    abilities: ability(
-      { cost: msg('Pay {0}₡', 2), effect: msg('Move 1 advancement counter') },
-      msg('Advance'),
-      0,
-      (g, p) => build({ g, p }),
-      (g, p) => (adv(p) ? needPayment(g, C, 2) : msg('No advancement counters')),
-    ),
+    abilities: advancementTransfer(construction, destinations),
   },
   pad_factory: {
     abilities: ability({ effect: msg('Place 1 advancement counter') }, msg('Advance'), 1, (g, p) => factory({ g, p })),

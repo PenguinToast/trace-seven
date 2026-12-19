@@ -612,3 +612,80 @@ for (const id of ['viktor_1_0', 'upayoga', 'bloom']) test(`Wormhole resolves eit
     }
   }
 })
+
+test('Hammer’s second subroutine can trash hardware or a resource while leaving programs alone', () => {
+  for (const hardware of [true, false]) {
+    const { g, fire } = setup('hammer')
+    const tool = put(g, 'corroder'), hw = put(g, 'desperado'), job = put(g, 'kati_jones')
+    fire(1, d => {
+      assert.equal(d.side, 'corp')
+      assert.ok(!d.options.some(o => o.card === tool.uid))
+      return d.options.findIndex(o => o.card === (hardware ? hw : job).uid)
+    })
+    assert.equal(hw.zone, hardware ? 'discard' : 'installed')
+    assert.equal(job.zone, hardware ? 'installed' : 'discard')
+    assert.equal(tool.zone, 'installed')
+  }
+})
+
+test('Loot Box pays the Corp the revealed card’s play or install cost, including zero', () => {
+  for (const [id, price] of [['diesel', 0], ['sure_gamble', 5], ['corroder', 2]] as const) {
+    const { g, p, fire } = setup('loot_box')
+    const choices = ['diesel', 'sure_gamble', 'corroder'].map(name => add(g, name, 'deck'))
+    const credits = g.corp.credits, rest = g.runner.deck.slice(3)
+    fire(1, d => {
+      assert.equal(d.side, 'corp')
+      return d.options.findIndex(o => o.id === id)
+    })
+    assert.equal(g.corp.credits, credits + price)
+    assert.equal(p.zone, 'discard')
+    for (const q of choices) assert.equal(q.zone, q.id === id ? 'hand' : 'deck')
+    assert.notDeepEqual(g.runner.deck.filter(q => rest.includes(q)), rest)
+  }
+})
+
+for (const id of ['tithe', 'whitespace', 'anvil']) test(`Mycoweb resolves either row of ${cards[id].title} without an encounter`, () => {
+  for (const row of [0, 1]) {
+    const { g, r, fire } = setup('mycoweb')
+    const q = rez(g, id, 'rd')
+    const tool = put(g, 'corroder'), grip = add(g, 'sure_gamble')
+    g.runner.credits = 6
+    const credits = g.corp.credits
+    fire(id === 'tithe' ? 2 : 3, d => d.focus === q && d.options.some(o => o.pickPurpose === 'fireSub') ? row : next(d))
+    assert.equal(g.corp.credits, credits + Number(id === 'tithe' && row === 1 || id === 'anvil' && row === 0))
+    assert.equal(g.runner.credits, row === 0 && id === 'whitespace' ? 3 : row === 0 && id === 'anvil' ? 5 : 6)
+    assert.equal(grip.zone, id === 'tithe' && row === 0 ? 'discard' : 'hand')
+    assert.equal(tool.zone, id === 'anvil' && row === 1 ? 'discard' : 'installed')
+    assert.equal(r.ended, id === 'whitespace' && row === 1)
+  }
+})
+
+test('Mycoweb can resolve any of the four distinct subroutines on another copy', () => {
+  for (const row of [0, 1, 2, 3]) {
+    const { g, r, fire } = setup('mycoweb')
+    const copy = rez(g, 'mycoweb', 'rd')
+    const sentry = rez(g, 'tithe', 'archives'), gate = rez(g, 'whitespace', 'rd')
+    const dark = put(g, 'eli_1_0', 'hq'), archived = add(g, 'ice_wall', 'discard')
+    const grip = add(g, 'sure_gamble'), before = g.corp.credits
+    let chosen = false
+    fire(3, d => {
+      if (d.options.some(o => o.pickPurpose === 'fireSub')) {
+        if (d.focus !== copy) return 0
+        chosen = true
+        return row
+      }
+      if (d.prompt?.startsWith('Resolve a subroutine')) {
+        const ids = chosen ? [sentry.uid, gate.uid] : [copy.uid]
+        return d.options.findIndex(o => o.card && ids.includes(o.card))
+      }
+      return next(d)
+    })
+    assert.ok(chosen)
+    assert.equal(archived.zone, row === 0 ? 'installed' : 'discard')
+    assert.equal(dark.rezzed, row === 1)
+    assert.equal(g.corp.credits, before - Number(row === 1))
+    assert.equal(grip.zone, row === 2 ? 'discard' : 'hand')
+    assert.equal(g.runner.credits, row === 3 ? 27 : 30)
+    assert.equal(r.ended, false)
+  }
+})

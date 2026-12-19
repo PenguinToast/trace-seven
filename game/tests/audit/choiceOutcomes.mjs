@@ -28,7 +28,7 @@ registerHooks({
     return { shortCircuit: true, format: 'module-typescript', source }
   },
 })
-const { choiceValue, publicDesign } = await import('../../engine/api.ts')
+const { answerCategory } = await import('./answerCategories.mjs')
 const { cards } = await import('../../catalog.ts')
 const { selectionKey } = await import('../../engine/decisionIdentity.ts')
 const { catalog } = await import('../../engine/effects.ts')
@@ -86,34 +86,8 @@ function checkRoutes(c, data, d) {
   }
 }
 const offered = new Map(),
-  reached = new Set()
+  reached = new Map()
 let test, occurrence, trial
-// Numeric modes of these printed choices select different instructions,
-// not quantities. Keep them separate even when both numbers are positive.
-const enumerated = new Set([
-  'income-or-damage',
-  'pile',
-  'ice-subtype',
-  'secret-facility',
-  'run-income',
-  'secret-bid',
-  'guess',
-])
-const classify = (o, c) => {
-  if (o[publicDesign] || cards[o[choiceValue]]) return '#name'
-  if (o.answer != null) return o.answer ? 'yes' : 'no'
-  if (o.kind === 'select' || o.cardPick || o.card || o.cardTarget) return '#target'
-  const value = o.mode ?? o[choiceValue]
-  if (o.pickPurpose === 'run' || o.server || o.pickPurpose === 'server') return '#server'
-  if (typeof value === 'number') {
-    if (enumerated.has(c.choose)) return '#' + value
-    return value < 0 ? '#negative' : value === 0 ? '#zero' : '#positive'
-  }
-  if (typeof value === 'string' && /^shuffle:[01]$/.test(value)) return value
-  if (cards[value]) return '#name'
-  if (typeof value === 'string' && /^[a-zA-Z][ A-Za-z0-9/-]*$/.test(value) && !/[A-Z0-9]{2}/.test(value)) return value
-  return '#target'
-}
 globalThis.choiceTrial = (c, data, d, i) => {
   if (routeAudit) {
     checkRoutes(c, data, d)
@@ -127,7 +101,7 @@ globalThis.choiceTrial = (c, data, d, i) => {
   const rule = c.card ? selectionKey(c) : source + '/' + selectionKey(c).replace(/^\//, '')
   if (data.g && (data.g.cardPoolVersion ?? 4) < 6) return i
   const n = occurrence++
-  const option = o => classify(o, c)
+  const option = o => answerCategory(rule, o, data, d, c)
   if (trial) {
     if (n !== trial.n || rule !== trial.rule || option(d.options[i]) !== trial.key) return i
     const index = d.options.findIndex(o => option(o) === trial.other)
@@ -136,10 +110,11 @@ globalThis.choiceTrial = (c, data, d, i) => {
     trial.steps = 0
     return index
   }
-  reached.add(rule)
   const answers = [...new Set(d.options.map(option))]
-  if (answers.length < 2) return i
   const key = option(d.options[i])
+  if (!reached.has(rule)) reached.set(rule, new Set())
+  reached.get(rule).add(key)
+  if (answers.length < 2) return i
   for (const name of answers) {
     const scenario = rule + '\t' + name
     if (!offered.has(scenario)) offered.set(scenario, { rule, key: name, candidates: [], example: test.name })
@@ -194,6 +169,19 @@ const registered = catalog()
   .choices.filter(c => c.card)
   .map(selectionKey)
 const unseen = registered.filter(k => !reached.has(k))
+// Independent of the generated witness table. In particular, a disappearing
+// decline must not turn a two-answer question into an untested selector when
+// someone regenerates the table. Keep mandatory selectors in this list too.
+const inventory = 'Decision\tRequired answers\n' + [...reached].map(([rule, keys]) =>
+  rule + '\t' + [...keys].sort().join(' | '),
+).sort().join('\n') + '\n'
+if (process.argv[2] === '--inventory') {
+  process.stdout.write(inventory)
+  process.exitCode = Number(unseen.length > 0 || failed > 0)
+}
+if (['--write', '--check'].includes(process.argv[2]) &&
+    readFileSync('bench/required-answers.tsv', 'utf8') !== inventory)
+  throw Error('Review the required answers against the printed instructions. Compare --inventory to bench/required-answers.tsv.')
 console.error(registered.length, 'registered card decisions')
 console.error(cases.length, 'cases', failed, 'failed.', offered.size, 'branches.', unseen.length, 'unseen')
 const rows = []

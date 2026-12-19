@@ -1,8 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Decision, Piece } from '../../engine/api.ts'
+import { reopen } from './restore.ts'
 import { registry } from '../../registry.ts'
-import { fixture, install, live, add, agenda, start, exercise, pick, pass, use } from '../rulings/corpRulingsHelpers.ts'
+import {
+  fixture,
+  install,
+  live,
+  add,
+  agenda,
+  identity,
+  step,
+  start,
+  run,
+  exercise,
+  pick,
+  pass,
+  use,
+} from '../rulings/corpRulingsHelpers.ts'
 
 // Refuse a legal Corp choice. Never fall through to the first option, which
 // would silently accept some effects and decline others.
@@ -859,4 +874,155 @@ test('Sealed Vault at zero still charges the deposit fee and loses its stored cr
   assert.equal(p.zone, 'discard')
   assert.equal(g.corp.credits, n - 1)
   assert.equal(g.corp.clicks, 2)
+})
+
+test('Moon Pool shuffling an agenda and an operation grants only one advancement', () => {
+  const g = fixture(),
+    pool = live(g, 'moon_pool'),
+    target = install(g, 'ice_wall', 'rd'),
+    operation = add(g, 'hedge_fund', 'discard'),
+    selected = add(g, 'hostile_takeover', 'discard'),
+    spare = add(g, 'project_atlas', 'discard')
+  use(g, pool, d => {
+    if (d.options[0].pickPurpose === 'trash') return decline(d)
+    return pick(d, operation, selected, target)
+  })
+  assert.equal(target.counters.advancement, 1)
+  assert.equal(operation.zone, 'deck')
+  assert.equal(selected.zone, 'deck')
+  assert.equal(spare.zone, 'discard')
+  assert.ok(!spare.faceup)
+})
+
+test('Vaporframe can protect its own remote with ice even though it cannot install into that root', () => {
+  const g = fixture(),
+    v = live(g, 'vaporframe_fabricator'),
+    site = v.server!,
+    inner = install(g, 'ice_wall', site),
+    outer = add(g, 'eli_1_0')
+  g.corp.credits = 0
+  exercise(g.access(v), d => {
+    if (d.side === 'runner') return pick(d, /^Trash/)
+    return pick(d, outer, 'Server 1', 'Decline')
+  })
+  assert.equal(v.zone, 'discard')
+  assert.equal(g.corp.credits, 0)
+  assert.equal(outer.server, site)
+  assert.equal(inner.zone, 'installed')
+})
+
+test('Assembly Lines can pay to install an outer ice, but cannot install an agenda or fire during a run', () => {
+  const g = fixture(),
+    line = live(g, 'advanced_assembly_lines'),
+    inner = install(g, 'ice_wall', 'rd'),
+    outer = add(g, 'eli_1_0'),
+    atlas = add(g, 'project_atlas')
+  const n = g.corp.credits
+  run(g)
+  assert.ok(!registry[line.id].abilities!(g, line, 'corp', 'action').some(o => o.exec))
+  g.run = undefined
+  use(g, line, d => {
+    assert.ok(!d.options.some(o => o.card === atlas.uid))
+    return pick(d, outer, 'R&D', 'Decline')
+  })
+  assert.equal(g.corp.credits, n - 1)
+  assert.equal(line.zone, 'discard')
+  assert.equal(atlas.zone, 'hand')
+  assert.equal(outer.server, 'rd')
+  assert.equal(inner.zone, 'installed')
+})
+
+test('An empty Reconstruction Contract stays quiet in Smart timing but can still pay its trash cost', () => {
+  for (const amount of [0, 2]) {
+    for (const manual of [false, true]) {
+      const g = fixture(),
+        p = live(g, 'reconstruction_contract')
+      p.counters.advancement = amount
+      g.active = 'runner'
+      if (manual) g.apply('corp', 'windows')
+      exercise(g.makeRun('archives'), d => {
+        const i = d.options.findIndex(o => o.card === p.uid && o.kind === 'ability')
+        if (i < 0) return pass(d)
+        assert.equal(d.options[i].playWarning, amount ? 'No target' : 'No advancement counters')
+        return i
+      })
+      assert.equal(p.zone, manual ? 'discard' : 'installed')
+    }
+  }
+})
+
+test('Reconstruction Contract preserves its counters across a save and can advance the Ob install', () => {
+  let g = fixture()
+  identity(g, 'ob_superheavy_logistics_extract_export_excel')
+  const p = live(g, 'reconstruction_contract'),
+    wall = install(g, 'ice_wall', 'rd')
+  p.counters.advancement = 3
+  start(g)
+  step(g, 'ability', p)
+  assert.equal(p.zone, 'discard')
+  for (const label of ['Yes', 'Urtica Cipher', 'Urtica Cipher', '2']) {
+    g = reopen(g)
+    const option = g.project('corp').actions.find(o => o.label === label)
+    if (!option) throw Error('Missing option: ' + label)
+    g.apply('corp', option.key)
+  }
+  const installed = g.installed('corp').find(t => t.id === 'urtica_cipher')
+  assert.ok(installed?.rezzed)
+  assert.equal(installed.counters.advancement, 2)
+  assert.ok(!g.installed('corp').find(t => t.uid === wall.uid)!.counters.advancement)
+  assert.equal(g.corp.discard.filter(t => t.id === p.id).length, 1)
+})
+
+test('A pool 6 Reconstruction Contract save keeps the transfer decision before the trash cost', () => {
+  let g = fixture()
+  Object.assign(g, { cardPoolVersion: 6 })
+  const p = live(g, 'reconstruction_contract'),
+    target = install(g, 'project_atlas', 'new')
+  assert.ok(!registry[p.id].abilities!(g, p, 'corp', 'action').some(o => o.exec))
+  p.counters.advancement = 3
+  start(g)
+  step(g, 'ability', p)
+  assert.equal(p.zone, 'installed')
+  g = reopen(g)
+  g.apply('corp', g.project('corp').actions.find(o => o.label === '2')!.key)
+  assert.equal(g.installed('corp').find(t => t.uid === target.uid)!.counters.advancement, 2)
+  assert.equal(g.corp.discard.filter(t => t.id === p.id).length, 1)
+})
+
+test('Mumbad Construction still spends two credits on an empty transfer and requires the full cost', () => {
+  const g = fixture(),
+    co = live(g, 'mumbad_construction_co'),
+    hidden = install(g, 'project_junebug', 'new')
+  g.corp.credits = 5
+  use(g, co)
+  assert.equal(g.corp.credits, 3)
+  assert.ok(!co.counters.advancement)
+  exercise(g.emit('turnStart'))
+  use(g, co)
+  assert.equal(g.corp.credits, 1)
+  assert.equal(co.counters.advancement, 1)
+  assert.ok(!hidden.counters.advancement)
+  assert.ok(!registry[co.id].abilities!(g, co, 'corp', 'action').some(o => o.exec))
+})
+
+test('Mumbad Construction can resume a transfer to a faceup Runner card without charging twice', () => {
+  for (const version of [6, 7]) {
+    let g = fixture()
+    Object.assign(g, { cardPoolVersion: version })
+    const co = live(g, 'mumbad_construction_co'),
+      ice = live(g, 'ice_wall', 'rd'),
+      target = install(g, 'daily_casts')
+    start(g)
+    const before = g.corp.credits
+    step(g, 'ability', co)
+    assert.equal(g.corp.credits, version === 6 ? before : before - 2)
+    g = reopen(g)
+    const option = g.project('corp').actions.find(o => o.card === target.uid)
+    if (!option) throw Error('Missing faceup target')
+    g.apply('corp', option.key)
+    assert.equal(g.corp.credits, before - 2)
+    assert.equal(g.rig.find(t => t.uid === target.uid)!.counters.advancement, 1)
+    assert.equal(g.installed('corp').find(t => t.uid === co.uid)!.counters.advancement, 0)
+    assert.ok(!g.installed('corp').find(t => t.uid === ice.uid)!.counters.advancement)
+  }
 })

@@ -528,3 +528,48 @@ test('Seraph keeps the quoted tag choice across a reload even when prevention re
     assert.equal(g.runner.hand.length, size)
   }
 })
+
+for (const id of ['akhet', 'slot_machine', 'clairvoyant_monitor'])
+  test(`${cards[id].title} may advance either player’s installed cards, even those with no advance action`, () => {
+    for (const side of ['corp', 'runner']) {
+      const g = fixture(), ice = rez(g, id)
+      const rig = put(g, 'corroder'), root = put(g, 'crisium_grid', 'rd')
+      run(g, ice)
+      play(g.encounterIce(ice), d => {
+        if (d.psiBid) return d.side === 'corp' ? 1 : 0
+        if (!d.prompt?.includes('advancement')) return next(d)
+        return d.options.findIndex(o => o.card === (side === 'runner' ? rig : root).uid)
+      })
+      const amount = id === 'slot_machine' ? 3 : 1
+      assert.equal(rig.counters.advancement ?? 0, side === 'runner' ? amount : 0)
+      assert.equal(root.counters.advancement ?? 0, side === 'corp' ? amount : 0)
+      assert.ok(!root.rezzed)
+    }
+  })
+
+for (const id of ['crick', 'ablative_barrier']) test(`${cards[id].title} distinguishes a free root slot from a paid outer ice slot`, () => {
+  for (const zone of ['discard', 'hand'] as const) for (const outer of [true, false]) {
+    if (zone === 'hand' && id === 'crick') continue
+    const g = fixture()
+    const ice = id === 'crick' ? rez(g, id) : put(g, id, 'hq')
+    const inner = put(g, 'palisade', 'rd')
+    const wall = add(g, 'ice_wall', zone), upgrade = add(g, 'crisium_grid', zone)
+    const agenda = add(g, 'project_atlas')
+    const target = outer ? wall : upgrade
+    const before = g.corp.credits
+    g.runner.extraPoints = 3
+    g.check()
+    const r = run(g, ice)
+    play(id === 'crick' ? g.fireSub(ice, r.subs[0]) : g.rez(ice, Infinity), d => {
+      assert.ok(!d.options.some(o => o.card === agenda.uid))
+      const i = d.options.findIndex(o => o.card === target.uid || o.label === 'R&D')
+      return i >= 0 ? i : next(d)
+    })
+    const site = g.servers.find(s => s.id === 'rd')!
+    assert.deepEqual(site.ice, outer ? [inner, wall] : [inner])
+    assert.deepEqual(site.root, outer ? [] : [upgrade])
+    assert.equal(g.corp.credits, before - Number(outer))
+    assert.equal((outer ? upgrade : wall).zone, zone)
+    assert.equal(agenda.zone, 'hand')
+  }
+})

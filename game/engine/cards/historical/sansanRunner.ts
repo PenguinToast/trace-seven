@@ -23,7 +23,7 @@ import { R, C, defineInstall, needFirstAction } from '../shared/events.ts'
 import { click, ice, ownerTurn, source } from '../shared/gateway.ts'
 import { paid, pay, place, turn } from '../shared/rig.ts'
 import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
-import { abilityDisplay } from '../shared/abilityDisplay.ts'
+import { abilityDisplay, previewTerms } from '../shared/abilityDisplay.ts'
 import { selectCards } from '../shared/selection.ts'
 import { expose } from '../shared/expose.ts'
 import { derez } from '../shared/extras.ts'
@@ -223,24 +223,29 @@ const dream = ask(
   },
 )
 
-const peddlerInstall = cardRule(
-  'street_peddler',
-  ({ g, t }: Target) => g.install(t, undefined, 1),
-  child => child.trash,
-)
+type PeddlerState = Target | CardContext & { held: Piece[]; installing?: Piece }
+const peddlerInstall = cardRule('street_peddler', function* (state: PeddlerState): Flow {
+  const { g, p } = state
+  if ('t' in state) return yield* g.install(state.t, undefined, 1) // Pre-v7 saves.
+  if (!state.installing) return yield* peddler({ g, p, held: state.held })
+  return yield* g.trashMany(state.held.filter(t => t.zone === 'other' && !t.marks.removed), 'game')
+}, (child, state) => 'installing' in state && state.installing ? child.install : child.trash)
 const peddler = ask(
   { card: 'street_peddler', choose: 'install-hosted' },
-  ({ g, p }: CardContext) =>
+  ({ g, p, held }: CardContext & { held?: Piece[] }) =>
     g.pick(
       R,
       install,
-      g.hosted(p).filter(t => g.canInstall(t, 1)),
+      (held ?? g.hosted(p)).filter(t => g.canInstall(t, 1)),
       false,
       p,
       { installDiscount: 1 },
     ),
-  function* ({ g, p }, t) {
-    // The selected card is set aside before the rest of the host tree leaves play.
+  function* ({ g, p, held }, t): Flow {
+    if (held) {
+      if (!t) return yield* g.trashMany(held, 'game')
+      return yield* peddlerInstall.resolve({ g, p, held, installing: t }, g.install(t, undefined, 1))
+    }
     if (t) {
       t.host = undefined
       t.zone = 'other'
@@ -248,6 +253,8 @@ const peddler = ask(
     }
   },
 )
+const peddlerReady = (g: Game, p: Piece) => g.hosted(p).some(t => g.canInstall(t, 1))
+const peddlerOffer = { effect: install, cost: trash }
 const drive = ask(
   { card: 'drive_by', choose: 'expose-remote' },
   ({ g, p }: CardContext) =>
@@ -531,13 +538,25 @@ export const sansanRunner: Record<string, Definition> = {
   brain_cage: { install: cybernetic('core', 1), mod: { handSize: () => 3 } },
   street_peddler: {
     hosts: { side: R, installed: false, limit: 3 },
+    smartStop: ({ game, source }) => peddlerReady(game, source),
     install: function* (g, p) {
       for (const t of g.runner.deck.slice(0, 3)) g.host(p, t, false)
     },
     abilities: paid(
-      { effect: install, cost: trash },
-      (g, p) => peddler({ g, p }),
-      (g, p) => (g.hosted(p).some(t => g.canInstall(t, 1)) ? undefined : msg('No card can be installed now')),
+      previewTerms(peddlerOffer, (g, p) => peddlerReady(g, p)
+        ? peddlerOffer : { effect: trash, detail: msg('No card can be installed now') }),
+      function* (g, p) {
+        if ((g.cardPoolVersion ?? 4) < 7) return yield* peddler({ g, p })
+        // CR 9.5.5. Keep all hosted cards private through the cost checkpoint.
+        // Recheck eligibility after paying, then trash leftovers after installation.
+        const held = g.hosted(p)
+        for (const t of held) {
+          t.host = undefined
+          t.zone = 'other'
+        }
+        return yield* peddlerInstall.resolve({ g, p, held }, g.trashAsCost(p))
+      },
+      (g, p) => (g.cardPoolVersion ?? 4) < 7 && !peddlerReady(g, p) ? msg('No card can be installed now') : undefined,
     ),
   },
   armand_geist_walker_tech_lord: {

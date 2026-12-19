@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { registry } from '../../registry.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
-import { interfaceReason } from '../../engine/breakRequirements.ts'
+import { interfaceReason, printedBreak } from '../../engine/breakRequirements.ts'
 import { add, fixture, exercise, install, live, pass, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
@@ -739,6 +739,24 @@ test('Fawkes splits a variable payment, while Dai V requires two stealth credits
   exercise(choices()[0].exec!())
   assert.ok(r.subs.every(s => s.broken))
   assert.equal(mantle.counters.credit, 0)
+})
+
+test('One stealth credit alone falls short of Architect, adding a pool credit lets Fawkes break it', () => {
+  for (const amount of [1, 2]) {
+    const g = fixture(), ice = live(g, 'architect', 'rd')
+    const fawkes = install(g, 'fawkes'), mantle = install(g, 'mantle')
+    const r = run(g)
+    r.ice = ice
+    r.subs = g.subs(ice).map(s => new EncounterRow(s))
+    const credits = g.runner.credits
+    exercise(registry.fawkes.abilities!(g, fawkes, 'runner', r.phase)[0].exec!(), () => amount - 1)
+    assert.equal(mantle.counters.credit, 0)
+    assert.equal(g.runner.credits, credits - (amount - 1))
+    assert.equal(g.strength(fawkes), 1 + amount)
+    const offer = printedBreak(g, fawkes, registry.fawkes.breaker!, r.phase)
+    assert.ok(offer)
+    assert.equal(!offer.reason, amount === 2)
+  }
 })
 
 test('Saker can return to grip for a derez only after personally breaking every subroutine', () => {

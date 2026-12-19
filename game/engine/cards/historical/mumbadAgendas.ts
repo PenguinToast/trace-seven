@@ -1,9 +1,9 @@
-import type { CardContext, Definition, Effect, Game } from '../../api.ts'
+import type { CardContext, Definition, Effect, Game, Piece } from '../../api.ts'
 import { needRun } from '../../activated.ts'
 import { ask } from '../../effects.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { canAdvance } from '../../pieces.ts'
 import { isTagged } from '../../requirements.ts'
 import { identityAbility } from '../shared/characters.ts'
@@ -32,13 +32,15 @@ const construction = ask(
     g.pick(
       C,
       msg('New remote'),
-      g.corp.hand.filter(t => ['asset', 'upgrade', 'agenda'].includes(t.card.type)),
+      g.corp.hand.filter(t => ['asset', 'upgrade', 'agenda'].includes(t.card.type) &&
+        ((g.cardPoolVersion ?? 4) < 7 || g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))),
       true,
       p,
     ),
   function* ({ g, p }, t) {
     if (!t) return
-    if (p.counters.advancement >= 5 && t.card.type !== 'agenda')
+    // CR 8.5.13d: a card that cannot be rezzed must be revealed.
+    if (p.counters.advancement >= 5 && ((g.cardPoolVersion ?? 4) >= 7 || t.card.type !== 'agenda'))
       return yield* g.installAndRez(t, Infinity, 'agenda', 'new')
     return yield* g.install(t, 'new')
   },
@@ -76,12 +78,18 @@ const augment = ask(
   },
 )
 const bioroids = (g: Game) => g.installed(C).filter(t => !t.rezzed && g.subtype(t, 'bioroid'))
+function sensorTarget(g: Game, p: Piece) {
+  return g.installed(C).find(t => t.rezzed && (p.marks.untilEndOfTurn
+    ? p.marks['bioroid:' + t.uid]
+    : t.marks['sensor:' + p.uid] === g.serial))
+}
 const activate = ask(
   { card: 'sensor_net_activation', choose: 'rez-bioroid' },
   ({ g, p }: CardContext) => g.pick(C, msg('Rez'), bioroids(g), false, p),
   function* ({ g, p }, t) {
     if (t) {
-      t.marks['sensor:' + p.uid] = g.serial
+      if ((g.cardPoolVersion ?? 4) >= 7) g.delayForTurn(p.snapshot({ marks: { ['bioroid:' + t.uid]: 1 } }))
+      else t.marks['sensor:' + p.uid] = g.serial
       return yield* g.rezFreeGroup([t])
     }
   },
@@ -178,11 +186,18 @@ export const mumbadAgendas: Record<string, Definition> = {
       { effect: msg('Rez') },
       msg('Rez'),
       (g, p) => activate({ g, p }),
-      agendaTarget(g => bioroids(g).length > 0, msg('No eligible ice')),
+      agendaTarget(g => bioroids(g).length > 0, msg('No eligible cards')),
     ),
+    when: { turnEnd: (g, p) => (g.cardPoolVersion ?? 4) < 7 || !!p.marks.untilEndOfTurn },
+    orderText: {
+      delayedTurnEnd: (g, p) => {
+        const t = sensorTarget(g, p)
+        return t ? joinMessages([msg('Derez'), cardName(t), g.hiddenMessage(t)]) : msg('No effect if resolved now.')
+      },
+    },
     on: {
       turnEnd: function* (g, p) {
-        const t = g.installed(C).find(q => q.marks['sensor:' + p.uid] === g.serial && q.rezzed)
+        const t = sensorTarget(g, p)
         if (t) return yield* derez(g, t, p)
       },
     },

@@ -525,8 +525,11 @@ export const redRunner: Record<string, Definition> = {
     abilities: click(
       msg('Run HQ or R&D'),
       undefined,
-      (g, p) => stim({ g, p }),
-      g => (g.runner.hand.length < 2 ? msg('Requires 2 cards in grip') : undefined),
+      // Only the click is a cost. With fewer than two cards, resolve the
+      // trash instruction as far as possible, then run (CR 1.2.4, 1.15.2e).
+      (g, p) => (g.cardPoolVersion ?? 4) >= 7 && g.runner.hand.length < 2
+        ? sever({ g, p, n: 2 }) : stim({ g, p }),
+      g => ((g.cardPoolVersion ?? 4) < 7 && g.runner.hand.length < 2 ? msg('Requires 2 cards in grip') : undefined),
     ),
   },
   clan_vengeance: {

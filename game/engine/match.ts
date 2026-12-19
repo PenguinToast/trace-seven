@@ -1132,7 +1132,12 @@ export class Match implements Game {
     return yield* resolveReactions(this, window, this.delayed)
   }
   delayForTurn(p: Piece) {
-    this.delayed.push(p.snapshot({ marks: { ...p.marks, untilEndOfTurn: 1 } }))
+    const delayed = p.snapshot({ marks: { ...p.marks, untilEndOfTurn: 1 } })
+    if (this.cardPoolVersion >= 7) {
+      this.flags.delayedInstances = (this.flags.delayedInstances || 0) + 1
+      delayed.marks.delayedInstance = this.flags.delayedInstances
+    }
+    this.delayed.push(delayed)
   }
   noteVirus(p: Piece) {
     if (this.deckIncludes('runner', d => !!d.tracksVirus) ||

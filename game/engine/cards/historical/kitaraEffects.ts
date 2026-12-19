@@ -1,9 +1,9 @@
 import { cardTypeLabels, chooseCardType } from '../shared/typeChoices.ts'
-import { type CardContext, type Definition, type Piece, type Game, type Effect } from '../../api.ts'
+import { type CardContext, type Definition, type Flow, type Piece, type Game, type Effect } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg, joinMessages } from '../../messages.ts'
 import { counter, corp, runner } from '../../logMessages.ts'
-import { C, R, ability, adv, atStart } from '../shared/assets.ts'
+import { C, R, ability, adv, advancementTransfer, atStart } from '../shared/assets.ts'
 import { addCounters } from '../shared/counters.ts'
 import { needCounter, needUnused } from '../../activated.ts'
 import { canAdvance } from '../../pieces.ts'
@@ -64,33 +64,45 @@ const award = ask(
     if (yes) g.placeAdvancement(p, 1, p)
   },
 )
+// CR 9.5.5–7: set aside the advancement counters while paying the
+// trash cost. Ob can install a new destination before the transfer.
+type Transfer = CardContext & { counters?: number }
 const redistribute = cardRule(
   'reconstruction_contract',
-  function* ({ g, p, t, n }: Target & { n: number }) {
-    g.placeAdvancement(t, n, p)
+  function* ({ g, p, t, n }: CardContext & { t?: Piece; n: number }): Flow {
+    if (t) g.placeAdvancement(t, n, p) // Older matches picked before paying.
+    else if (n) return yield* contract({ g, p, counters: n })
   },
   child => child.trash,
 )
 const quantity = ask(
   { card: 'reconstruction_contract', choose: 'amount' },
-  ({ g, p }: Target) => g.choose(C, msg('Advancement counters'), amounts(adv(p)), p),
-  function* (d, n) {
+  ({ g, p, counters }: Transfer & { t: Piece }) =>
+    g.choose(C, msg('Advancement counters'), amounts(counters ?? adv(p)), p),
+  function* (d, n): Flow {
+    if (d.counters !== undefined) {
+      d.g.placeAdvancement(d.t, n, d.p)
+      return
+    }
     return yield* redistribute.resolve({ ...d, n }, d.g.trashCosts([d.p]))
   },
 )
+const destinations = (g: Game, p: Piece) => g.installed(C).filter(t => t !== p && canAdvance(t))
 const contract = ask(
   { card: 'reconstruction_contract', choose: 'advance' },
-  ({ g, p }: CardContext) =>
-    g.pick(
-      C,
-      msg('Place advancement counters'),
-      g.installed(C).filter(t => t !== p && canAdvance(t)),
-      false,
-      p,
-    ),
-  function* ({ g, p }, t) {
-    if (t) return yield* quantity({ g, p, t })
+  ({ g, p }: Transfer) =>
+    g.pick(C, msg('Place advancement counters'), destinations(g, p), false, p),
+  function* (d, t): Flow {
+    if (t) return yield* quantity({ ...d, t })
   },
+)
+const transferCounters = ability(
+  { effect: msg('Place advancement counters'), cost: trash },
+  msg('Advance'),
+  0,
+  (g, p) => (g.cardPoolVersion ?? 4) < 7 ? contract({ g, p })
+    : redistribute.resolve({ g, p, n: adv(p) }, g.trashCosts([p])),
+  (g, p) => (g.cardPoolVersion ?? 4) < 7 ? needCounter(p, 'advancement') : undefined,
 )
 const sso = ask(
   { card: 'sso_industries_fueling_innovation', choose: 'advance' },
@@ -433,13 +445,7 @@ export const kitaraEffects: Record<string, Definition> = {
   reconstruction_contract: {
     when: { damage: g => !g.flags.netDamage && !g.flags.coreDamage },
     on: { damage: (g, p) => award({ g, p }) },
-    abilities: ability(
-      { effect: msg('Place advancement counters'), cost: trash },
-      msg('Advance'),
-      0,
-      (g, p) => contract({ g, p }),
-      (_g, p) => needCounter(p, 'advancement'),
-    ),
+    abilities: advancementTransfer(transferCounters, destinations),
   },
   credit_kiting: { playRestriction: needCentral, play: (g, p) => kiting.resolve({ g, p }, kite({ g, p })) },
   emergent_creativity: { play: (g, p) => materials({ g, p }) },

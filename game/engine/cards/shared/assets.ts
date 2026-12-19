@@ -1,7 +1,8 @@
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import type { spendCounters } from './abilityRules.ts'
 import { combinedCost, type ActionTerms } from '../../actionTerms.ts'
-import type { CardContext } from '../../api.ts'
+import type { Abilities, CardContext, OfferAbility } from '../../api.ts'
+import { warn } from '../../pieces.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, msg, type Message } from '../../messages.ts'
 import { activated, type Requirement } from '../../activated.ts'
@@ -22,6 +23,20 @@ export const ice = (g: Game) => g.servers.flatMap((t) => t.ice)
 export const plus = (p: Piece, key = 'power', n = 1) => (p.counters[key] = (p.counters[key] || 0) + n)
 
 export const adv = (p: Piece) => p.counters.advancement || 0
+
+// A paid transfer can be used even if nothing will move (CR 9.5.7).
+// Keep those offers in the card menu without opening Smart windows.
+export function advancementTransfer(offer: Abilities, targets: (g: Game, p: Piece) => Piece[]): Abilities {
+  const menu: OfferAbility = (g, p, side, window) => {
+    const options = offer(g, p, side, window)
+    if (options.length && (g.cardPoolVersion ?? 4) >= 7) {
+      if (!adv(p)) warn(options[0], msg('No advancement counters'))
+      else if (!targets(g, p).length) warn(options[0], msg('No target'))
+    }
+    return options
+  }
+  return Object.assign(menu, offer)
+}
 
 export const gain = (n: number): Effect =>
   orderAs({ income: n }, function* (g, p) {

@@ -1,0 +1,1435 @@
+Decision	Required answers
+24_7_news_cycle/agenda	#target
+24_7_news_cycle/forfeit	#target
+419_amoral_scammer/expose	no | yes
+419_amoral_scammer/pay	no | yes
+a_teia_ip_recovery/install-in-other-remote	#target | decline
+a_teia_ip_recovery/remote-to-keep	remote1 | remote2 | remote3
+abaasy/card-to-trash-for-draw	#target | decline
+ablative_barrier/install-non-agenda	decline | discard/ice | discard/root | hand/ice | hand/root
+above_the_law/trash-runner-card	#target | decline
+acacia/credits	no | yes
+accelerated_beta_test/free-install	#target | decline
+accelerated_beta_test/look-at-top	no | yes
+accelerated_diagnostics/operation	#target | decline
+account_siphon/replace-breach	#positive | #zero | breach
+active_policing/pay-for-bonus	no | yes
+ad_blitz/install	asset | ice | upgrade
+adam_compulsive_hacker/omit-directive	#name
+advanced_assembly_lines/install	#target
+advanced_concept_hopper/run-income	#0 | #1 | #2
+aeneas_informant/reveal	no | yes
+aesops_pawnshop/sell	#target | decline
+afterimage/pay-stealth-to-bypass	no | yes
+aggressive_negotiation/add-to-hq	#target
+aggressive_secretary/select-cards	#target
+aggressive_secretary/spring-trap	no | yes
+aggressive_trendsetting/spend-click-to-deny-extra-click	no | yes
+aghora/@ice/deva-from-grip	#target
+aginfusion_new_miracles_for_a_new_world/server	archives | hq | rd | remote1
+airbladex_jsrf_ed/prevent-encounter-ability	no | yes
+airbladex_jsrf_ed/prevent-net-damage	#positive | #zero
+aircheck/run-server	hq | rd
+akhet/card-to-advance	corp | runner
+alarm_clock/run-hq	no | yes
+alarm_clock/spend-clicks-to-bypass	no | yes
+alexa_belsky/prevent	#zero | protect-all | protect-none | protect-some
+algernon/click	no | yes
+algo_trading/invest	#positive | #zero
+alice_merchant_clan_agitator/discard	#target
+allele_repression/archives	#target
+allele_repression/hq	#target
+always_have_a_backup_plan/repeat-run	no | yes
+amani_senai/grip	#target
+amani_senai/trace	no | yes
+amanuensis/spend-power-to-draw	no | yes
+amazon_industrial_zone/rez	no | yes
+amelia_earhart/trash-to-drain-corp	no | yes
+an_offer_you_cant_refuse/accept	no | yes
+an_offer_you_cant_refuse/server	archives | hq | rd
+analog_dreamers/shuffle-root	#target | decline
+anansi/@ice/draw	no | yes
+anansi/arrange-rd	#target
+anansi/runner-draw	no | yes
+anemone/trash-from-hq	#target | decline
+angel_arena/bottom	no | yes
+angelique_garza_correa/pay-to-deal-meat-damage	no | yes
+anoetic_void/pay-and-trash-to-end-run	no | yes
+anoetic_void/trash-from-hand	#target
+ansel_1_0/@ice/trash-runner-card////any	#target
+ansel_1_0/install-from-hq-or-archives	#target | decline
+ansel_2_0/@ice/trash-runner-card////any	#target
+ansel_2_0/remove-card-from-heap	#target
+anson_rose/amount	#positive | #zero
+anvil/card-to-trash-for-protection	#target | decline
+anvil/runner-card-to-trash	#target
+apex_invasive_predator/install-facedown	#target | decline
+api_s_keeper_isobel/counter	#target | decline
+archangel/spring-trap	no | yes
+archer/@ice/trash-runner-card////program	#target
+archer/agenda-to-forfeit	#target
+architect/install-from-top	#target | decline
+architect_deployment_test/free-install-and-rez	agenda | decline | rezzable
+archived_memories/add-to-hq	#target
+archives_interface/remove-instead	no | skip-card | yes
+arella_salvatore/install	#target | decline
+argus_security_protection_guaranteed/tag-or-damage	damage | tag
+arissana_rocha_nahu_street_artist/program-from-grip	#target
+ark_lockdown/name	#name
+armed_intimidation/damage-or-tags	#positive | #zero
+armored_servers/select-cards	#target
+artist_colony/forfeit	#target
+artist_colony/install-card	#target | decline
+asa_group_security_through_vigilance/install-card	#target | decline
+asmund_pudlat/hosted-card-to-return-to-grip	#target | decline
+asmund_pudlat/virus-or-weapon-to-host	#target | decline
+assassin/@ice/trash-runner-card////program	#target
+assimilator/faceup	trash-event | turn-faceup
+atman/power-counters	#positive | #zero
+attini/pay-ice-toll///1	pay | resolve
+attini/pay-ice-toll///2	pay | resolve
+attini/pay-ice-toll///3	pay | resolve
+attitude_adjustment/select-cards	#target | decline
+au_co_the_gold_standard_in_clones/rd-card-to-trash	#target
+au_co_the_gold_standard_in_clones/spend-power-to-look-at-rd	no | yes
+audacity/advance	#target
+audrey_v2/grip-card-for-strength	#target
+authenticator/bypass	no | yes
+awakening_center/rez-hosted	#target | decline
+award_bait/card-to-advance	#target | decline
+award_bait/counter-count	#0 | #1 | #2
+ayla_bios_rahim_simulant_specialist/retrieve	#target
+ayla_bios_rahim_simulant_specialist/select-cards	#target
+azef_protocol/card-to-trash-as-scoring-cost	#target
+azmari_edtech_shaping_the_future/type	agenda | asset | decline | event | hardware | ice | identity | operation | program | resource | upgrade
+back_channels/remote	#target
+backstitching/trash-to-bypass-ice	no | yes
+bacterial_programming/inspect-rd	no | yes
+bacterial_programming/select-cards	#target | decline
+bacterial_programming/top-of-rd	#target
+bacterial_programming/trash-from-rd	#target | decline
+bad_times/memory	virus-0-caissa-0 | virus-0-caissa-1 | virus-0-caissa-2 | virus-1-caissa-0 | virus-1-caissa-1 | virus-2-caissa-0
+bahia_bands/card-mode	draw-2-cards | get-4-credits-for-trashing | install-at-a-1-credit-discount | remove-1-tag
+bahia_bands/install-card	#target
+baker/redirect-server	hq | rd | stay
+baklan_bochkin/power-counters-to-spend	#positive | #zero
+balanced_coverage/predict-top-card-type	agenda | asset | decline | event | hardware | ice | identity | operation | program | resource | upgrade
+balanced_coverage/reveal-for-credits	no | yes
+ballista/trash-program-or-end-run	end | trash
+ballista/trash-runner-card	#target
+bamboo_dome/take	#target
+bamboo_dome/top	#target
+bangun_when_disaster_strikes/install-faceup	no | yes
+bank_job/payout	#positive | #zero | breach
+bankroll/store	no | yes
+barry_baz_wong_tri_maf_veteran/install-from-hand	#target | decline
+bazaar/install-card	#target | decline
+because_i_can/run-server	#server
+because_i_can/shuffle	no | yes
+behold/spring-trap	no | yes
+best_defense/target	#target
+beta_build/install-card	#target | decline
+better_citizen_program/give-tag	no | yes
+biased_reporting/select-cards	#target | decline
+biased_reporting/type	hardware | program | resource
+biawak/end-run-or-decline-trash	end | trash
+biawak/forfeit-for-rez-discount	#target
+biawak/trash-or-end-run	#target | decline
+bifrost_array/repeat-score	#target | decline
+big_deal/card-to-advance	agenda | other
+big_deal/score-agenda	no | yes
+bigger_picture/tag-or-take-credits	tag | take
+bigger_picture/tags-to-remove	#positive | #zero
+bio_modeled_network/prevent-net	no | yes
+biometric_spoofing/prevent	no | yes
+bioroid_efficiency_research/host	#target
+bioroid_work_crew/install	#target
+bishop/host	#target
+black_level_clearance/jack-out	core | jack
+black_orchestra/@ice/install-breaker-from-heap	no | yes
+blackguard/additional-rez-cost	no | yes
+blackmail/run-server	#server
+bling/host-top-of-stack	no | yes
+blockade_runner/return	#target
+bloo_moose/remove	#target | decline
+bloodletter/@ice/runner-program	#target
+bloodletter/mill-or-program	program | stack
+bloom/@ice/fire-copied-subroutine	#1 | #2
+bloom/install-ice	#target | decline
+bloom/server	archives | hq | new | rd
+bloop/@ice/trash-runner-card////program	#target
+bloop/harmonic-ice-to-derez	#target
+blue_sun_powering_the_future/return	#target | decline
+blueberry_diesel/card-to-bottom-of-stack	#target | decline
+bookmark/select-cards	#target | decline
+boomerang/copy-to-shuffle-into-stack	#target | decline
+boomerang/ice-to-mark	#target
+boto/trash-from-hq	#target | decline
+brahman/program-to-stack	#other | #self
+brain_rewiring/credit-count	#negative | #positive | #zero
+bran_1_0/install-inward-ice-for-free	#target | decline
+brasilia_government_grid/derez-to-strengthen-ice	#target | decline
+bravado/run-server	#server | skip
+bribery/run-server	#server
+bring_them_home/pay-for-bonus	no | yes
+broad_daylight/bad-publicity	no | yes
+brute_force_hack/ice	#target
+bryan_stinson/transaction	#target
+buffer_drive/heap-card-to-top-of-stack	#target
+buffer_drive/trashed-card-to-bottom-of-stack	#target | decline
+bug/reveal-draw	no | yes
+builder/advance-ice	#target
+builder/move-outermost	archives | hq | rd
+building_blocks/barrier	#target
+bullfrog/move-to-server	archives | hq | rd
+bulwark/trash-program	#target
+bumi_1_0/@ice/trash-runner-card////program	#target
+bumi_1_0/@ice/trash-runner-card////trojan	#target | decline
+burke_bugs/trash-program	#target
+burner/card-to-place-in-rd	#target
+burner/top-or-bottom-of-rd	bottom | top
+business_as_usual/advance-or-clear-virus-counters	advance | remove-virus
+business_as_usual/clear-virus-counters	#target
+business_as_usual/select-cards	#target | decline
+business_as_usual/use-other-effect	no | yes
+byte/spring-trap	no | yes
+c_i_fund/deposit	#zero | below-six | funded
+cacophony/spend-power-to-sabotage	no | yes
+caldera/prevent-net-core	#positive | #zero
+calibration_testing/advance	#target
+calvin_b4l3y/draw-cards	no | yes
+capstone/select-cards	decline | trash-and-draw | trash-only
+capybara/remove-to-derez-ice	no | yes
+career_fair/install-card	#target
+careful_planning/card	#target
+carnivore/trash-from-hand	#target
+carpe_diem/run-mark	no | yes
+casting_call/agenda	#target
+cataloguer/arrange-rd	#target
+cataloguer/replace-breach-with-rearrangement	no | yes
+caveat_emptor/credits-and-runner-clicks	gain-click | lose-click
+cayambe_grid/pay-to-continue-run	no | yes
+cayambe_grid/protecting-ice-to-advance	#target
+cbi_raid/select-cards	#target
+celebrity_gift/select-cards	#target | decline
+cell_portal/jack-out	no | yes
+cerebral_cast/tag-or-damage	core | tag
+cerebral_overwriter/spring-trap	no | yes
+chain_reaction/runner-card-to-trash	#target
+chain_reaction/select-cards	#target
+chameleon/ice-type	barrier | code gate | sentry
+character_assassination/resource	#target
+charlatan/pay	no | yes
+charlatan/run-server	#server
+charlotte_cacador/spend-advancement-for-credits-and-draw	no | yes
+charm_offensive/rezzed-copy-to-trash	#target | decline
+chatterjee_university/program	#target
+chimera/ice-subtype	barrier | code gate | sentry
+chop_bot_3000/bonus	draw | remove
+chop_bot_3000/sacrifice	#target | decline
+chrysopoeian_skimming/reveal-agenda-or-allow-rd-peek	#target | decline
+citadel_sanctuary/prevent-meat	no | yes
+clairvoyant_monitor/advance-target	corp | runner
+clearinghouse/trash-to-deal-damage	no | yes
+climactic_showdown/protecting-ice-to-trash	#target | decline
+climactic_showdown/server-to-challenge	archives | rd
+clone_chip/install-card	#target
+clone_retirement/remove-bad-publicity	#positive | #zero
+clone_suffrage_movement/operation	#target | decline
+cloud_eater/@ice/trash-runner-card////any	#target
+cloud_eater/trash-tags-or-damage	net | tags | trash
+clyde_van_rite/pay-or-trash	no | yes
+cobra/@ice/trash-runner-card////program	#target
+code_replicator/jack-out	no | yes
+code_replicator/reapproach	no | yes
+code_siphon/program	#target | decline
+code_siphon/replace-breach	no | yes
+cohort_guidance_program/place-advancement	#target
+cohort_guidance_program/trash-from-hq-or-reveal-in-archives	decline | reveal-archives | trash-hq
+cold_read/run-server	#server
+cold_read/used-program	#target
+colossus/installed-card-to-trash	#target
+comet/play-event	#target | decline
+commercialization/advanced-ice	#target
+compile/pile	#0 | #1 | #2
+compile/program	#target | decline
+compile/run-server	#server
+complete_image/runner-card-to-name	#name
+conduit/add-virus-counter	no | yes
+constellation_protocol/from	#target | decline
+constellation_protocol/to	#target
+consulting_visit/search	#target | decline
+consume/optional-reward	#positive | #zero | no | yes
+contaminate/virus	#target
+contract_killer/connection	#target
+contract_killer/mode	damage | trash
+conundrum/@ice/runner-program	#target
+cookbook/add-virus-counter	no | yes
+copycat/copy	#target
+copycat/trash-to-move	no | yes
+cordyceps/ice-on-attacked-server	#target | decline
+cordyceps/ice-to-swap	#target
+corporate_hospitality/card-to-recover	#target
+corporate_town/forfeit-agenda	#target
+corporate_town/trash-resource	#target | decline
+corporate_troubleshooter/pay-for-strength	#positive | #zero
+corporate_troubleshooter/protecting-ice	#target
+cortez_chip/target-ice	#target
+councilman/derez	no | yes
+counter_surveillance/access	#target | hidden
+counter_surveillance/count	#positive | #zero
+counter_surveillance/server	archives | hq | rd
+crash_space/prevent-meat	#positive | #zero
+credit_crash/protect	no | yes
+credit_crash/run-server	#server
+credit_kiting/install-card	#target
+crick/install-from-archives	discard/ice | discard/root
+crowdfunding/recur	no | yes
+crypsis/counter-or-trash	trash | virus
+crypt/install-card	#target | decline
+crypt/optional-reward	no | yes
+cultivate/arrange-rd	#target
+cultivate/card-to-add-to-hq	#target
+cultivate/card-to-trash-from-rd	#target
+cupellation/pay-and-trash-for-extra-accesses	no | yes
+curupira/spend-power-to-bypass	no | yes
+customized_secretary/install-card	#target
+customized_secretary/select-cards	#target | decline
+cyber_cypher/server	archives | hq | rd
+cyber_threat/rez-ice	#target | decline
+cyber_threat/server	archives | hq | rd
+cyberdex_sandbox/purge-virus-counters	no | yes
+cyberdex_virus_suite/purge	no | yes
+daily_business_show/bottom	#target
+daruma/jack-out	no | yes
+daruma/other	#target
+daruma/root	#target
+daruma/swap	no | yes
+darwin/buy-virus-counter	no | yes
+data_breach/again	no | yes
+data_dealer/forfeit	#target
+data_hound/order-stack	#target
+data_hound/trash-from-stack	#target
+data_loop/select-cards	#target
+data_raven/@ice/fire-copied-subroutine	#1
+data_raven/take-tag-or-end-run	end | take-tag
+data_ward/pay-ice-toll///1	pay | resolve
+davinci/install-card	#target
+dean_lister/breaker	#target
+death_and_taxes/optional-reward	no | skip-trashes | yes
+debbie_downtown_moreira/run-server	#server
+decoy/prevent-tag	no | yes
+dedication_ceremony/advance	#target
+deep_red/host	#target | decline
+deep_thought/look	no | yes
+defense_construct/select-cards	#target
+degree_mill/select-cards	#target
+deja_vu/another-virus	#target | decline
+deja_vu/heap-card	#target | decline
+demolition_run/run-server	hq | rd
+descent/agenda-to-shuffle-into-rd	#target | decline
+descent/return-to-hq	no | yes
+detente/access-random-hq-card	no | yes
+detente/host-random-hq-card	no | yes
+detente/select-cards	#target
+deuces_wild/card-mode	draw | gain | run | tag
+deuces_wild/ice	#target
+deuces_wild/run-server	#server
+deus_x/prevent-net-damage	#positive | #zero
+devil_charm/reduce-ice-strength	no | yes
+dewi_subrotoputri_pedagogical_dhalang/flip-identity	no | yes
+dianas_hunt/install	#target | decline
+dianas_hunt/run-server	#server
+digital_rights_management/search-deck	#target | decline
+direct_access/run-server	#server
+direct_access/shuffle-into-stack	no | yes
+director_haas_pet_project/install-card	#target | decline
+dirty_laundry/run-server	#server
+disposable_hq/select-cards	#target | decline
+disrupter/reduce-trace	no | yes
+distract_the_masses/recycle	#target | decline
+distract_the_masses/trash-from-hand	#target | decline
+district_99/grip	#target
+district_99/optional-reward	no | yes
+diversion_of_funds/credits	#positive | #zero | decline
+divert_power/rez	#target | decline
+divert_power/select-cards	#target | decline
+divested_trust/forfeit-agenda	no | skip-window | yes
+diwan/server	archives | hq | rd
+dj_fenris/identity	#target
+djinn/search-stack	#target | decline
+doppelganger/extra-run	no | yes
+doppelganger/run-server	#server
+dorm_computer/run-server	#server
+dr_lovegood/blank	#target
+draco/power-counters	#positive | #zero
+drafter/archives-card-to-return-to-hq	#target | decline
+drive_by/expose-remote	agenda | non-agenda
+drudge_work/reveal	#target
+e3_feedback_implants/break-another	no | yes
+early_bird/run-server	#server
+early_premiere/target	#target | decline
+earth_station_sea_headquarters/remote-to-keep	remote1 | remote2
+eavesdrop/ice	#target
+eden_shard/install-shard	no | yes
+edge_of_world/spring-trap	no | yes
+editorial_division_ad_nihilum/card-to-reveal-from-rd	#target | decline
+editorial_division_ad_nihilum/search-rd	no | yes
+eli_1_0/@ice/fire-copied-subroutine	#1 | #2
+eli_2_0/@ice/draw	no | yes
+elivagar_bifurcation/card-to-derez	#target | decline
+elizabeth_mills/location	#target
+elizas_toybox/rez	#target
+embedded_reporting/operation-for-top-of-rd	#target | decline
+embedded_reporting/spend-agenda-counter	no | skip-window | yes
+embezzle/type	asset | ice | operation | upgrade
+embolus/counter	no | yes
+emergency_shutdown/derez	#target
+emergent_creativity/install-card	#target | decline
+emergent_creativity/select-cards	#target | decline
+eminent_domain/install-from-hq	agenda | rezzable
+eminent_domain/install-from-rd	agenda | decline | rezzable
+eminent_domain/search-rd	no | yes
+empiricist/hq-card-for-top-of-rd	#target | decline
+en_passant/ice	#target
+endless_eula/pay-ice-toll///1	pay | resolve
+endless_hunger/installed-card	#other | #self
+enforcer_1_0/@ice/trash-runner-card////program	#target
+enforcer_1_0/forfeit-agenda	#target
+enforcer_1_0/installed-console	#target
+enforcing_loyalty/target	#target
+engolo/@ice/buy-subtype	no | skip-encounter | yes
+engram_flush/revealed-card-to-trash	#target | decline
+engram_flush/runner-card-type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+equivocation/draw	no | yes
+equivocation/reveal	no | yes
+errand_boy/draw-or-credit	credit | draw
+esa_afontov_eco_insurrectionist/draw-and-sabotage	no | yes
+escher/first-ice	#target | decline
+escher/second-ice	#target | decline
+eureka/install-or-trash	#target | decline
+event_horizon/@ice/trash-runner-card////program	#target
+event_horizon/pay-ice-toll///1	pay | resolve
+event_horizon/pay-ice-toll///2	pay | resolve
+exchange_of_information/corp	#target
+exchange_of_information/runner	#target
+executive_boot_camp/asset	#target | decline
+executive_boot_camp/rez	#target | decline
+executive_search_firm/search	#target | decline
+expert_schedule_analyzer/reveal-hq	no | yes
+explode_a_palooza/access-payout	no | yes
+exploit/select-cards	#target | decline
+exploratory_romp/advanced-card	#target | decline
+exploratory_romp/remove-counters	#positive | #zero
+exploratory_romp/run-server	#server
+express_delivery/card	#target
+extract/card-to-trash-for-credits	#target | decline
+eye_for_an_eye/trash-from-grip	#target
+ezam/move-top-card-to-bottom	no | yes
+ezam/swap-with-ice	#target
+fairchild/@ice/core-or-end	damage | end
+fairchild/pay-ice-toll///1	pay | resolve
+fairchild/pay-ice-toll///2	pay | resolve
+fairchild/trash-to-continue	#target | decline
+fairchild_1_0/@ice/pay-or-trash-own	pay | trash
+fairchild_1_0/@ice/runner-trashes-installed-card	#target
+fairchild_2_0/@ice/pay-or-trash-own	pay | trash
+fairchild_2_0/@ice/runner-trashes-installed-card	#target
+fairchild_3_0/@ice/core-or-end	damage | end
+fairchild_3_0/@ice/pay-or-trash-own	pay | trash
+fairchild_3_0/@ice/runner-trashes-installed-card	#target
+false_echo/rez-or-return	no | yes
+false_echo/trash-to-rez	no | yes
+falsified_credentials/expose	#target
+falsified_credentials/type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+fast_break/draw	#positive | #zero
+fast_break/install	#target | decline
+fast_break/remote	existing-remote | new-remote
+fast_track/agenda	#target | decline
+faust/grip-card	#target
+fawkes/@ice/mixed-boost-amount	additional-credit | stealth-only
+fear_the_masses/select-cards	#target | decline
+federal_fundraising/arrange-rd	#target
+federal_fundraising/draw-extra-card	no | yes
+federal_fundraising/rearrange-rd	no | yes
+feedback_filter/prevent-net-or-core	#positive | #zero
+femme_fatale/ice-to-mark	#target
+femme_fatale/pay-to-bypass	no | yes
+fencer_fueno/pay-credits-to-keep	no | yes
+film_critic/host-agenda	no | yes
+financial_collapse/prevent	#target | decline
+find_the_truth/look	no | yes
+firmware_updates/advance-ice	#target
+flip_switch/copy-to-trash-for-trace	#target | decline
+flip_switch/trash-to-reduce-trace	no | yes
+flower_sermon/card-to-top-of-rd	#target
+flywheel/@ice/draw	no | yes
+focus_group/advancement-count	#positive | #zero
+focus_group/card-to-advance	#target
+focus_group/runner-card-type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+forged_activation_orders/ice	#target
+forged_activation_orders/rez-or-trash	no | yes
+forger/prevent-tag	no | yes
+forked/run-server	#server
+formicary/damage-or-end	no | yes
+formicary/rez-to-move	no | yes
+foxfire/trash-target	link | virtual-resource
+frame_job/forfeit	#target
+fransofia_ward/trash-to-bypass	no | yes
+frantic_coding/program	#target | decline
+freedom_khumalo_crypto_anarchist/virus	#target
+freelance_coding_contract/select-cards	#target | decline
+freelancer/select-cards	#target | decline
+friday_chip/move-counter	#target | decline
+friday_chip/optional-reward	#positive | #zero | no | yes
+friends_in_high_places/install	#target | decline
+fully_operational/card-mode	draw-2-cards | gain-2-credits
+funhouse/take-tag-or-end-run	end | take-tag
+gachapon/select-cards	#target
+gachapon/set-aside-card-to-install	#target | decline
+galahad/@ice/trash-runner-card////program	#target
+galahad/select-cards	#target | decline
+game_over/card-to-save	#target | decline
+game_over/card-type-to-trash	event | hardware | identity | program | resource
+gamedragon_pro/icebreaker-host	#target | decline
+ganked/ice-to-encounter	#target | decline
+gaslight/operation-to-reveal	#target | decline
+gaslight/trash-to-search-for-operation	no | yes
+gatekeeper/draw-count	#0 | #1 | #2 | #3
+gatekeeper/select-cards	#target | decline
+gebrselassie/host	#target
+genetic_resequencing/agenda-counter	#target | decline
+genotyping/recycle	#target | decline
+ghost_branch/spring-trap	no | yes
+giordano_memorial_field/pay	no | yes
+glenn_station/host-from-hq	#target
+globalsec_security_clearance/look	no | yes
+glut_cipher/select-cards	#target
+god_of_war/tag-for-virus	no | yes
+gold_farmer/pay-ice-toll///1	pay | resolve
+gold_farmer/pay-ice-toll///2	pay | resolve
+gpi_net_tap/expose	no | yes
+gpi_net_tap/jack-out	no | yes
+graft/select-cards	#target | decline
+greasing_the_palm/install-card	#target | decline
+greasing_the_palm/remove-tag-to-advance	no | yes
+grim/@ice/trash-runner-card////program	#target
+grubber/pay-ice-toll///1	pay | resolve
+grubber/pay-ice-toll///2	pay | resolve
+guru_davinder/keep	no | yes
+haas_bioroid_architects_of_tomorrow/rez	#target | decline
+haas_bioroid_precision_design/return-from-archives-to-hq	#target | decline
+hades_fragment/bottom-of-deck	#target | decline
+hades_shard/install-shard	no | yes
+hafrun/card-to-prevent-from-breaking	#target
+hafrun/trash-from-hq	#target | decline
+hagen/@ice/trash-runner-card////non-specialist	#target
+hailstorm/heap-card	#target
+hakarl_1_0/card-to-derez-for-bioroid-lock	#target | decline
+hammer/@ice/trash-runner-card////non-specialist	#target
+hammer/@ice/trash-runner-card////resource-or-hardware	hardware | resource
+hangeki/access	no | yes
+hangeki/card	#target
+hannah_wheels_pilintra/run-server	#server
+hansei_review/card-to-trash-from-hq	#target
+harmony_ar_therapy/select-cards	#target | decline
+harvester/select-cards	#target
+hasty_relocation/select-cards	#target
+hatchet_job/target	#target
+hayley_kaplan_universal_scholar/install-card	#target | decline
+heartbeat/prevent	no | yes
+heartbeat/trash-card	#target
+hearts_and_minds/advancement-destination	#target
+hearts_and_minds/advancement-source	#target | decline
+hearts_and_minds/place-extra-advancement	#target | decline
+helheim_servers/trash	#target
+heliamphora/host-instead-of-access	no | skip-card | yes
+helium_3_deposit/power-counters	#0 | #1 | #2
+helium_3_deposit/powered-card	#target | decline
+hellion_alpha_test/resource	#target
+hellion_beta_test/select-cards	#target
+hemorrhage/hq-trash	#target
+herald/advance-card	#target | decline
+herald/advancement-amount	#0 | #1 | #2
+heritage_committee/return	#target
+hermes/unrezzed-card-to-hq	#target
+high_stakes_job/run-server	#server
+hijacked_router/credits	no | yes
+hippo/trash-ice	no | yes
+hollywood_renovation/advance-another	#target | decline
+holmegaard/@ice/trash-runner-card////icebreaker	#target
+hortum/select-cards	#target | decline
+hostage/connection	#target | decline
+hostage/install-card	#target | decline
+housekeeping/trash	#target
+howler/install-bioroid	#target | decline
+humanoid_resources/install	#target | decline
+humanoid_resources/operation-from-hq	#target | decline
+hunter_seeker/trash	#target
+hunting_grounds/prevent-encounter	no | yes
+hush/new-ice-host	#target
+hybrid_release/facedown-card-to-install	#target | decline
+hyoubu_institute_absolute_clarity/grip-or-stack-to-reveal	grip | stack
+hyoubu_precog_manifold/server-to-mark	archives | hq | rd
+hype_machine/card-to-advance	#target
+hyperdriver/remove-for-clicks	no | yes
+ibrahim_salem/forfeit-agenda	#target
+ibrahim_salem/target	#target
+ibrahim_salem/type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+ice_wall/@ice/fire-copied-subroutine	#1
+ichi_1_0/@ice/trash-runner-card////program	#target
+ichi_2_0/@ice/trash-runner-card////program	#target
+idiosyncresis/trash-to-gain-and-drain-credits	no | yes
+ika/host-ice	#target
+illicit_sales/bad-publicity	no | yes
+illumination/install-card	#target | decline
+immolation_script/trash-copy	#target | decline
+in_the_groove/card-mode	draw-1-card | gain-1-credit
+increased_drop_rates/take-tag-to-preserve-bad-publicity	no | yes
+incubator/virus	#target
+independent_thinking/select-cards	#target | decline
+indexing/arrange-rd	#target
+indexing/replace-breach	no | yes
+infiltration/expose	#target
+infiltration/mode	expose | gain
+information_overload/@ice/runner-trashes-installed-card	#target
+information_sifting/pile	#0 | #1 | shuffle:0 | shuffle:1
+information_sifting/select-cards	#target | decline
+injection_attack/breaker	#target
+injection_attack/run-server	#server
+inside_job/run-server	#server
+insight/arrange-rd	#target
+insight/reorder	no | yes
+intake/grip	program | virtual-resource
+into_the_depths/card-mode	charge-an-installed-card | gain-4-credits | install-a-program-from-the-stack
+into_the_depths/install-card	#target | decline
+invasion_of_privacy/select-cards	#target | decline
+inversificator/swap-with-passed	#target | decline
+ip_enforcement/stolen-agenda-to-install	#target
+isaac_liberdade/ice-to-advance	#target | decline
+isabel_mcguire/return	#target
+it_department/ice	#target
+its_a_trap/runner-card	#target
+jackpot/claim	#positive | #zero | decline
+jackpot/store	no | yes
+jackson_howard/recycle	#target | decline
+jaguarundi/spend-clicks-on-ice	resolve | spend
+jailbreak/run-server	hq | rd
+jak_sinclair/run	no | yes
+jak_sinclair/run-server	#server
+jarogniew_mercs/prevent-meat	#positive | #zero
+jeitinho/install-from-heap	no | yes
+jeitinho/score-as-agenda	no | yes
+jemison_astronautics_sacrifice_audacity_success/place-advancement	#target
+jinja_city_grid/install	no | yes
+jinteki_biotech_life_imagined/greenhouse-target	#target
+jinteki_biotech_life_imagined/secret-facility	#0 | #1 | #2
+joshua_b/gain-click	no | yes
+jua/return-card	#target
+jua/select-cards	#target
+jumon/remote-root	#target
+k_p_lynn/tag	end | tag
+kabonesa_wu_netspace_thrillseeker/install	#target | decline
+kabonesa_wu_netspace_thrillseeker/remove	#target
+kakurenbo/trash-from-hand	#target | decline
+kala_ghoda_real_tv/look	no | yes
+kamali_1_0/trash-or-core	#target | decline
+karuna/jack-out	no | yes
+kasi_string/power	no | yes
+katorga_breakout/heap-card-to-return-to-grip	#target
+keegan_lane/program	#target
+key_performance_indicators/card-mode	draw-and-shuffle | gain-2-credits | install-ice-for-free | place-1-advancement-counter
+key_performance_indicators/hq-card-for-rd	#target
+key_performance_indicators/install-card	#target
+keyhole/trash-card	#target
+khan_savvy_skiptracer/install-card	#target | decline
+khusyuk/printed-cost-to-match	#positive | unmatched
+kimberlite_field/rezzed-card-to-trash	#target | decline
+kimberlite_field/runner-card-to-trash	#target
+kingmaking/agenda-for-score-area	#target | decline
+kingmaking/draw-count	#0 | #1 | #2 | #3
+kitsune/card-to-access	#target | decline
+klevetnik/resource-to-blank	#target | decline
+knickknack_obrian/trash-for-credits-and-draw	#target | decline
+knifed/run-server	#server
+knight/ice-host	#target
+knobkierie/virus	#target | decline
+knowledge_seeker/arrange-rd	#target
+kompromat/derez-ice-or-take-bad-publicity	#target | decline
+kompromat/run-server	#server
+konjin/ice-to-encounter	#target | decline
+kraken/ice	#target
+kraken/server	archives | hq | rd
+kuwinda_k4h1u3/trace	no | yes
+la_costa_grid/root-card-to-advance	#target
+laamb/@ice/buy-subtype	no | skip-encounter | yes
+lab_dog/runner-card	#target
+labor_rights/select-cards	#target
+labyrinthine_servers/prevent-jack-out	no | yes
+lady_liberty/agenda	#target
+lago_paranoa_shelter/trash-top-of-stack-to-draw	no | yes
+lakshmi_smartfabrics/agenda	#target
+lamplighter/pay-ice-toll///1	pay | resolve
+lancelot/@ice/trash-runner-card////program	#target
+lancelot/select-cards	#target | decline
+laramy_fisk_savvy_investor/corp-draw	no | yes
+laser_pointer/trash-to-bypass	no | yes
+lat_ethical_freelancer/draw-cards	no | yes
+lawyer_up/remove-tags	#positive | #zero
+lean_and_mean/run-server	#server
+leave_no_trace/run-server	#server
+leela_patel_trained_pragmatist/return-to-hq	#target
+lemuria_codecracker/expose	#target
+leo_construction_labor_solutions/bioroid-to-trash	#target
+let_them_dream/agenda-destination	bottom | hq
+let_them_dream/agenda-to-reveal	#target | decline
+let_them_dream/central-to-search	archives | decline | hq | rd
+lethe/move-from-archives-to-rd	#target | decline
+lethe/top-or-bottom-of-rd	bottom | top
+letheia_nisei/jack-out	no | yes
+letheia_nisei/trash-to-send-runner-outside	no | yes
+leverage/bad-publicity	no | yes
+levy_advanced_research_lab/order-stack	#target
+levy_advanced_research_lab/program	#target | decline
+levy_university/search	#target | decline
+lewi_guilherme/upkeep	no | yes
+liberated_chela/cancel	#target | decline
+liberated_chela/forfeit	#target
+license_acquisition/asset-or-upgrade	#target | decline
+lie_low/draw-or-remove-tags	draw | remove-tags
+lie_low/tags-to-remove	#positive | #zero
+light_the_fire/remote-to-run	#server
+lightning_laboratory/derez-ice	#target
+lightning_laboratory/rez-ice	#target | decline
+lightning_laboratory/rez-ice-for-agenda-counter	no | skip-window | yes
+lily_lockwell/operation	#target | decline
+lilypad/draw-on-install	no | yes
+lionsmane/jack-out-or-suffer-damage	no | yes
+lionsmane/pay-ice-toll///2	pay | resolve
+liquidation/select-cards	#target | decline
+localized_product_line/name	#target | decline
+localized_product_line/select-cards	#target | decline
+logos/search	no | yes
+logos/stack-card	#target
+loki/@ice/copy-other-ice	#target
+loki/copy-ice	#target
+loki/shuffle-grip	no | yes
+london_library/install-program	#target
+london_library/return-program	#target
+long_term_investment/withdraw	#positive | #zero
+longevity_serum/recycle	#target | decline
+longevity_serum/trash-from-hand	#target | decline
+loot_box/pay-ice-toll///1	pay | resolve
+loot_box/stack-card-for-runner	#zero | install-cost | play-cost
+lotus_haze/destination-server	archives | rd | remote1 | remote3
+lotus_haze/upgrade-to-move	#target
+luana_campos/host-bad-publicity	no | yes
+lucky_charm/prevent-run-end	no | yes
+lycan/@ice/trash-runner-card////program	#target
+lycian_multi_munition/@ice/trash-runner-card////program	#target
+lycian_multi_munition/ice-subtypes	barrier | barrier/code gate | barrier/code gate/sentry | barrier/sentry | code gate | code gate/sentry | sentry
+m_i_c/spend-clicks-on-ice	resolve | spend
+mache/optional-reward	no | yes
+macrophage/virus	#target
+mad_dash/run-server	#server
+madani/hosted-program-to-install	#target
+madani/program-to-host	#target | decline
+magdalene_keino_chemutai_cryptarchitect/install-discarded-card	#target | decline
+maglectric_rapid_748_mod/rezzed-card	#target
+maglectric_rapid_748_mod/trash-to-derez	no | yes
+magnet/hosted-program	#target
+making_an_entrance/order-stack	#target
+making_an_entrance/select-cards	#target | decline
+malandragem/bypass-cost	decline | remove | skip-encounter | spend
+malapert_data_vault/non-agenda-to-reveal	#target | decline
+malapert_data_vault/search-rd	no | yes
+malia_z0l0k4/suppress	#target
+mammon/buy-power	#positive | #zero
+mandatory_seed_replacement/swap-ice	#target | decline
+mandatory_seed_replacement/swap-with	#target | decline
+manegarm_skunkworks/spend-clicks-pay-or-end-run	click | end | pay
+marathon/run-server	#server
+marcus_batty/ice	#target
+marilyn_campaign/shuffle	no | yes
+mark_yale/spend	#target
+markus_1_0/@ice/runner-trashes-installed-card	#target
+mass_install/program	#target | decline
+masterwork_v37/hardware-to-install	#target | decline
+matrix_analyzer/card-to-advance	#target | decline
+mavirus/purge-virus-counters	no | yes
+maxwell_james/ice	#target
+maya/bottom	no | yes
+mca_informant/host-condition	#target
+measured_response/pay-to-prevent-meat-damage	no | yes
+media_blitz/copy	#target
+medium/extra-accesses	#positive | #zero
+meeting_of_minds/resource-subtype	connection | virtual
+meeting_of_minds/search-deck	#target | decline
+meeting_of_minds/search-stack-for-resource	no | yes
+meeting_of_minds/select-cards	#target | decline
+melies_u_only_the_brightest/card-to-return-to-hq	#target
+melies_u_only_the_brightest/secret-campus	archives | hq | rd
+melies_u_only_the_brightest/trash-top-card-of-rd	no | yes
+mercia_b4ll4rd/ice-to-install	#target | decline
+mercury_chrome_libertador/extra-access	no | yes
+meridian/@ice/fire-copied-subroutine	#1
+meridian/negative-agenda	end | score
+merlin/@ice/trash-runner-card////program	#target
+merlin/select-cards	#target | decline
+mestnichestvo/spend-advancement-to-drain-credits	no | yes
+metamorph/swap	#target
+metamorph/swap-other	#target
+meteor_mining/income-or-damage	#0 | #1 | #2
+methuselah/trash-hardware-for-hosted-credits	#target | decline
+midori/jack-out	no | yes
+midori/replacement	#target | decline
+mind_game/@ice/fire-copied-subroutine	#1
+mind_game/jack-out	no | yes
+mind_game/server	archives | hq | rd
+mind_game/stack-cost	#target
+minds_eye/optional-reward	no | yes
+mindscaping/card-for-top-of-rd	#target
+mindscaping/card-mode	deal-net-damage-per-tag-up-to-3 | gain-4-credits-draw-2-return-1-to-r-d
+minelayer/install-ice	#target | decline
+mining_accident/pay	no | yes
+miraju/@ice/draw	no | yes
+miraju/jack-out	no | yes
+miraju/shuffle-hq	#target
+mirror/restore	#target | decline
+mirrormorph_endless_iteration/credit-or-distinct-action	action | decline | gain
+misdirection/tags	#positive | #zero
+mitosis/install-card	#target | decline
+mitra_aman/replacement-ice	#target | decline
+mitra_aman/trash-for-credits-and-swap	no | yes
+mkultra/@ice/install-breaker-from-heap	no | yes
+mlinzi/mill-or-damage	damage | mill
+mobius/again	no | yes
+modded/install-card	#target
+monolith/install-program	#target | decline
+monolith/prevent-net-or-core	no | yes
+monolith/prevent-with-program	#target
+moon_pool/card-to-advance	#target | decline
+moon_pool/select-cards	agenda | decline | non-agenda
+moon_pool/trash-from-hand	#target | decline
+moshing/trash-from-hand	#target
+motivation/look-at-stack	no | yes
+mr_hendrik/lose-clicks-to-prevent-core-damage	no | yes
+mr_hendrik/pay-to-deal-core-damage	no | yes
+mr_li/bottom-of-stack	#target
+mti_mwekundu_life_improved/install-ice	#target | decline
+mti_mwekundu_life_improved/jack-out	no | yes
+mu_safecracker/pay-stealth-for-access	no | yes
+muertos_gang_member/derez	#target
+muertos_gang_member/rez	#target | decline
+mumbad_city_grid/swap	#target | decline
+mumbad_city_hall/search	decline | install | play
+mumbad_construction_co/advance	#target
+musaazi/@ice/gain-virus-counter	no | yes
+musaazi/@ice/spend-virus-counter	#other | #self
+muse/non-daemon-program	#target | decline
+muse/search-zone	deck | discard | hand
+museum_of_history/recycle	#target | decline
+mushin_no_shin/new-server	#target
+muslihat_multifarious_marketeer/reveal-and-add-to-grip	no | yes
+mutate/replace	#target
+mutual_favor/icebreaker-from-stack	#target | decline
+mutual_favor/install-or-add-to-grip	no | yes
+mutually_assured_destruction/select-cards	#target | decline
+mycoweb/ice-for-subroutine	#target
+mycoweb/ice-to-rez	#target | decline
+mycoweb/install-ice-from-archives	#target | decline
+mycoweb/subroutine-to-fire	anvil/#1 | anvil/#2 | mycoweb/#1 | mycoweb/#2 | mycoweb/#3 | mycoweb/#4 | tithe/#1 | tithe/#2 | whitespace/#1 | whitespace/#2
+mystic_maemi/trash-random-grip-card-to-keep	no | yes
+nanisivik_grid/archives-ice-to-reveal	#target | decline
+nanisivik_grid/subroutine-to-fire	#positive | #zero
+nanoetching_matrix/gain-credits	no | yes
+nasx/amount	#positive | #zero
+nbn_controlling_the_message/trace	no | yes
+nbn_reality_plus/credits-or-cards	draw | gain
+nebula/@ice/trash-runner-card////program	#target
+negotiator/@ice/trash-runner-card////program	#target
+nerine_2_0/@ice/draw	no | yes
+nero_severn_information_broker/jack-out	no | yes
+nerve_agent/extra-accesses	#positive | #zero
+net_mercur/reward	credit | draw
+net_ready_eyes/boost-breaker	#target
+net_shield/prevent-net	no | yes
+networking/return-to-grip	no | yes
+neurostasis/pay	no | yes
+neurostasis/select-cards	#target
+new_angeles_city_hall/prevent-tags	#positive | #zero
+new_angeles_sol_your_news/current	#target | decline
+new_construction/install-root	agenda | decline | rezzable
+news_team/accept	points | tag
+next_big_thing/recycle	#target | decline
+next_design_guarding_the_net/ice	#target | decline
+next_design_guarding_the_net/server	#server
+next_diamond/@ice/trash-runner-card////any	#target
+next_gold/select-cards	#target
+next_sapphire/draw-count	#positive | #zero
+next_sapphire/select-cards	#target | decline
+next_wave_2/core-damage	no | yes
+nga/spend-power-to-sabotage	no | yes
+nightmare_archive/negative-point-or-core-damage	damage | score
+nihongai_grid/hq	#target
+nihongai_grid/look	no | yes
+nihongai_grid/rd	#target | decline
+no_one_home/effect	no | yes
+no_one_home/prevent	no | yes
+nonequivalent_exchange/give-credits-to-both-players	no | yes
+null_whistleblower/weaken	#target | decline
+nuvem_sa_law_of_the_land/trash-top-of-rd	no | yes
+o_shortage/trash	no | yes
+ob_superheavy_logistics_extract_export_excel/cheaper-card-to-install	#target | decline
+ob_superheavy_logistics_extract_export_excel/pay-additional-rez-cost	no | yes
+ob_superheavy_logistics_extract_export_excel/search-for-cheaper-card	no | yes
+oberth_protocol/forfeit-agenda	#target
+observe_and_destroy/target	#target
+oduduwa/advance-ice	#target | decline
+off_the_books/install-or-add-to-hq	no | yes
+off_the_books/reveal-from-rd	installable | operation
+off_the_books/spend-agenda-counter	no | skip-window | yes
+office_supplies/income	draw | gain
+omar_keung_conspiracy_theorist/server	hq | rd
+on_the_lam/host	#target
+on_the_lam/reduce	#positive | #zero
+open_forum/top	#target
+oppo_research/pay-for-bonus	no | yes
+oracle_may/type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+orion/@ice/copy-other-ice	#target
+orion/@ice/trash-runner-card////program	#target
+otoroshi/advancements	#0 | #1 | #2 | #3
+otoroshi/pay-or-access	access | pay
+otoroshi/root-card	#target | decline
+out_of_the_ashes/run	no | yes
+out_of_the_ashes/run-server	#server
+overclock/run-server	#server
+overseer_matrix/tag	no | skip-trashes | yes
+oversight_ai/host	#target
+owl/@ice/installed-program-to-stack	#target
+pad_factory/advance	#target
+pad_tap/optional-reward	no | yes
+paige_piper/search-copies	#negative | #positive | #zero
+paintbrush/ice	#target
+paintbrush/subtype	barrier | code gate | sentry
+paladin_poemu/installed-card-to-trash	#target
+panchatantra/subtype	academic | advertisement | ai | alliance | ambush | ap | beanstalk | bioroid | black ops | caissa | cast | character | chip | clan | clone | cloud | companion | condition | connection | console | consumer grade | corp | corporation | current | cybernetic | cyborg | daemon | decline | decoder | deep net | deflector | destroyer | deva | digital | directive | division | double | enforcer | executive | expansion | expendable | facility | fracter | g mod | gear | genetics | government | grail | gray ops | harmonic | hostile | icebreaker | industrial | initiative | job | killer | liability | link | location | lockdown | mandate | megacorp | mod | morph | mythic | natural | next | observer | off site | orgcrime | political | priority | psi | public | region | remote | reprisal | research | ritzy | run | sabotage | security | security protocol | seedy | sensie | skip-encounter | source | stealth | subsidiary | sysop | terminal | tracer | transaction | trap | triple | trojan | unorthodox | unsubstantiated | vehicle | virtual | virus | weapon
+pantograph/install-from-grip	#target | decline
+paperclip/@ice/boost-and-break-amount	#below-strength | #meets-strength
+paperclip/@ice/install-breaker-from-heap	no | yes
+paragon/bottom	no | yes
+paragon/look	no | yes
+patch/host-rezzed-ice	#target
+patchwork/discount	#target | decline
+patron/server	archives | hq | rd | skip
+paules_cafe/equipment-to-host	#target
+paules_cafe/hosted-card-to-install	#target
+pawn/host	#target
+pawn/install-card	#grip | #heap
+paywall/pay-ice-toll///1	pay | resolve
+peeping_tom/runner-type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+peeping_tom/tag-or-end	no | yes
+peer_review/card-to-keep-hidden	#target
+pelangi/ice-subtype	advertisement | ambush | ap | barrier | bioroid | code gate | deep net | deflector | destroyer | expendable | grail | harmonic | liability | morph | mythic | next | observer | psi | sentry | tracer | trap
+perfect_recall/hq-card-to-protect	steal | trash
+persephone/mill-for-fired	no | yes
+personal_workshop/host-card	#target
+personal_workshop/spend-power	#target
+personalized_portal/optional-reward	no | yes
+phat_gioan_baotixita/power-for-damage	#positive | #zero
+physarum_entangler/pay-to-bypass	no | yes
+pichacao/gain-click	no | yes
+pinhole_threading/other-root-card-to-access	agenda | non-agenda
+piranhas/@ice/draw	no | yes
+pivot/play-or-install-from-hq	#target | decline
+pivot/search-deck	#target | decline
+plague/optional-reward	no | yes
+plague/server	archives | hq | rd
+plan_b/score	#target | decline
+planned_assault/run-event	#target | decline
+plascrete_carapace/prevent-meat	#positive | #zero
+plutus/additional-rez-cost	no | yes
+plutus/agenda-to-forfeit	#target
+plutus/play-transaction-from-archives	#target | decline
+plutus/select-cards	#target
+poetri_luxury_brands_all_the_rage/install-from-hand	#target | decline
+political_dealings/install	no | yes
+political_graffiti/agenda	#target
+political_operative/target	#target
+polyhistor/draw	no | yes
+pop_up_window/pay-ice-toll///1	pay | resolve
+port_anson_grid/program	#target
+post_truth_dividend/draw-cards	no | yes
+posted_bounty/forfeit	no | yes
+power_grid_overload/trash-target	#target
+power_shutdown/installed-card	hardware | program
+power_shutdown/trash-count	#positive | #zero
+prana_condenser/prevent-net-damage	no | yes
+pravdivost_consulting_political_solutions/card-to-advance	#target | decline
+precognition/arrange-rd	#target
+predictive_planogram/credits-or-draw-order	draw | draw-gain | gain | gain-draw
+preemptive_action/recycle	#target
+pretty_mary_da_silva/extra-rd-access	no | yes
+prey/eat-ice	no | yes
+prey/run-server	#server
+prey/select-cards	#target
+priority_construction/ice	#target
+priority_construction/site	existing-remote | new-remote
+priority_requisition/rez-ice	#target | decline
+prisec/spring-trap	no | yes
+privileged_access/card-mode	install-a-program | install-a-resource
+privileged_access/install-card////program	#target | decline
+privileged_access/install-card////resource	#target | decline
+product_recall/trash	asset | upgrade
+profiteering/bad-publicity	#0 | #1 | #2 | #3
+prognostic_q_loop/inspect-stack	no | yes
+prognostic_q_loop/install-revealed-card	no | yes
+project_ares/select-cards	#target
+project_atlas/search	#target
+project_ingatan/install-from-archives	#target
+project_ingatan/spend-agenda-counter	no | skip-window | yes
+project_junebug/spring-trap	no | yes
+project_kusanagi/gain-subroutine	#target
+project_vitruvius/add-to-hq	#target
+project_yagi_uda/card-to-return-to-hq	#target
+project_yagi_uda/jack-out	no | yes
+project_yagi_uda/replacement-from-hq	#target
+psych_mike/optional-reward	no | yes
+psychokinesis/card	#target | decline
+psychokinesis/remote	existing-remote | new-remote
+pt_untaian_lifes_building_blocks/pay-to-advance	#target | decline
+puffer/power	add | remove
+pulse/spend-clicks-on-ice	resolve | spend
+pup/pay-ice-toll///1	pay | resolve
+pup/pay-ice-toll///2	pay | resolve
+puppet_master/advance-target	#target | decline
+push_your_luck/guess	even | odd
+push_your_luck/secret-wager	#even | #odd | #zero
+pushing_the_envelope/run-server	#server
+qianju_pt/lose-click	no | yes
+quarantine_system/forfeit-cost	#target
+quarantine_system/ice	#target | decline
+queens_gambit/advancements	#positive | #zero
+queens_gambit/unrezzed-card	#target
+quest_completed/access	#target
+rabbit_hole/install-card	#target | decline
+rabbit_hole/search-copy	no | yes
+raman_rai/swap	#target | decline
+ramujan_reliant_550_bmi/prevent-net-or-core	#positive | #zero
+rashida_jaheem/draw	no | yes
+ravana_1_0/@ice/copy-other-ice	#target
+raymond_flint/expose	#target
+read_write_share/host-card-from-grip	#target | decline
+realloc/select-cards	#target
+reanimation_protocol/ice-to-install-and-rez-from-archives	liability | non-liability
+reaper_function/trash-to-deal-net-damage	no | yes
+rebirth/identity	#name
+reboot/select-cards	#target | decline
+reclaim/install-card	#target
+reclaim/trash-grip	#target
+reclamation_order/name	#name
+reclamation_order/select-cards	#target | decline
+recon/jack-out	no | yes
+recon/run-server	#server
+recon_drone/prevent-access	#positive | #zero
+reconstruction_contract/advance	#target
+reconstruction_contract/amount	#positive | #zero
+reconstruction_contract/gain	no | yes
+record_reconstructor/return-to-deck	#target | decline
+recruiting_trip/select-cards	#target | decline
+red_level_clearance/card-mode	draw-2-cards | gain-1-click | gain-2-credits | install-a-non-agenda
+red_level_clearance/install-card	#target
+red_planet_couriers/advance	#target
+red_team/run-server	#server
+reduced_service/power-counters-to-buy	#0 | #1 | #2 | #3 | #4
+reeducation/select-cards	#target | decline
+regenesis/facedown-agenda-to-score	#target | decline
+rejig/card-to-return-to-grip	#target
+rejig/install-card	#target
+remote_enforcement/additional-cost	no | yes
+remote_enforcement/find-ice	#target | decline | shuffle
+remote_enforcement/remote	#server
+replanting/install	#target
+replanting/return	#target
+replicator/copy	#target | decline
+replicator/search	no | yes
+reprise/corp-card-to-return-to-hq	#target
+reprise/make-run	no | yes
+research_grant/additional-score	#target | decline
+reshape/select-cards	#target
+restore/install	agenda | other
+restoring_face/installed	clone | executive | sysop
+restoring_face/remove-publicity	#positive | #zero
+retirement_plan/install-card	#target
+retribution/trash-runner-card	hardware | program
+retrieval_run/replace-breach	#target | decline
+reuse/select-cards	#target | decline
+reverse_infection/purge	no | yes
+rework/recycle	#target
+rex_campaign/payout	badPub | credits
+rigged_results/bypass	#target
+rigged_results/guess	#0 | #1 | #2
+rigged_results/secret-bid	#0 | #1 | #2
+rigging_up/charge-installed-card	no | yes
+rigging_up/install-card	#target
+riot_suppression/damage	no | yes
+rip_deal/recover	no | yes
+rip_deal/select-cards	#target
+rng_key/number	#positive | #zero | decline
+rng_key/prize	draw | gain
+rolodex/order-stack	#target
+rook/host	#target
+rosetta_2_0/install-card	#target | decline
+rosetta_2_0/remove	#target
+rotary/take-tag-for-extra-access	no | yes
+rototurret/@ice/trash-runner-card////program	#target
+roughneck_repair_squad/remove-bad-publicity	no | yes
+rover_algorithm/host-condition	#target
+rubicon_switch/ice	#target
+run_amok/run-server	#server
+run_amok/trash-ice	#target
+running_interference/run-server	#server
+ryo_phoenix_ono_out_of_the_ashes/hq-card-to-trash	#target
+s_dobrado/run-server	#server
+s_dobrado/spend-click-to-bypass	no | yes
+sacrifice/forfeit-cost	#target
+sacrifice_zone_expansion/spend-advancement-for-damage	no | yes
+sacrificial_clone/prevent-all	no | yes
+sadaka/@ice/draw	no | yes
+sadaka/@ice/trash-runner-card////resource	#target
+sadaka/arrange-rd	#target
+sadaka/shuffle-or-order	order | shuffle
+sadaka/trash-hq	#target | decline
+sadyojata/@ice/deva-from-grip	#target
+sagittarius/@ice/trash-runner-card////program	#target
+saisentan/runner-card-type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+salems_hospitality/name	#name
+salvo_testing/deal-damage	no | skip-window | yes
+same_old_thing/event	#target
+sand_storm/new-server	archives | hq | rd
+sapper/@ice/trash-runner-card////program	#target
+saraswati_mnemonics_endless_exploration/install	#target
+saraswati_mnemonics_endless_exploration/server	existing-remote | new-remote
+satellite_uplink/select-cards	#target | decline
+savoir_faire/install-card	#target
+scapegoat/remove-bad-publicity-or-shuffle-card	publicity | shuffle
+scapegoat/runner-card-to-shuffle	#target
+scapenet/chip-or-virtual-card-to-remove	chip | virtual
+scavenge/install-card	#target
+scavenge/installed-program	#target
+scrounge/install-card	#target
+scrounge/program-for-bottom-of-stack	#target | decline
+sds_drone_deployment/program-as-steal-cost	#target
+sds_drone_deployment/program-to-trash	#target
+sealed_vault/deposit	#positive | #zero
+sealed_vault/withdraw	#positive | #zero
+seamless_launch/place-advancement	#target
+searchlight/@ice/fire-copied-subroutine	#1 | #2
+sebastiao_souza_pessoa_activist_organizer/install-from-hand	#target | decline
+secure_and_protect/central-to-protect	archives | hq | rd
+secure_and_protect/ice-from-rd	#target | decline
+security_chip/boost-breaker	cloud-breakers | decline | one-breaker
+security_chip/select-cards	#target | decline
+security_nexus/trace-for-bypass	no | yes
+security_subcontract/trash-ice	#target
+security_testing/server	archives | hq | rd | skip
+seidr_laboratories_destiny_defined/top	#target | decline
+self_growth_program/select-cards	#target
+self_modifying_code/install-card	#target | decline
+semak_samun/end-run-or-take-damage	damage | end
+send_a_message/rez-ice-for-free	#target | decline
+sensie_actors_union/draw	no | yes
+sensie_actors_union/return	#target
+sensor_net_activation/rez-bioroid	ice | root
+seraph/credits-damage-or-tag	credits | net | tag
+sericulture_expansion/place-advancements	#target
+sericulture_expansion/spend-agenda-counter	no | skip-window | yes
+severnius_stim_implant/number	multiple-extra-accesses | one-extra-access
+severnius_stim_implant/select-cards	#target
+severnius_stim_implant/server	hq | rd
+shackleton_grid/deal-damage	no | yes
+shannon_claire/agenda	#target | decline
+shannon_claire/pile	archives | rd
+shattered_remains/select-cards	#target
+shattered_remains/spring-trap	no | yes
+sherlock_1_0/@ice/installed-program-to-stack	#target
+sherlock_2_0/bottom-program	#target
+shi_kyu/amount	#positive | #zero
+shi_kyu/damage-or-agenda	agenda | damage
+shipment_from_kaguya/select-cards	#target | decline
+shipment_from_mirrormorph/install-next	#target | decline
+shipment_from_sansan/amount	#positive | #zero
+shipment_from_tennin/place-advancement	#target
+shipment_from_vladisibirsk/card-to-advance	#target
+shiro/arrange-rd	#target
+shiro/pay-to-deny-breach	no | yes
+shoot_the_moon/select-cards	#target
+shred/reveal-and-trash-to-end-run	no | yes
+sifr/zero	no | yes
+silhouette_stealth_operative/expose	#target | decline
+simulation_reset/recycle	#target
+simulation_reset/trash-from-hand	#target | decline
+simulchip/program-from-heap	#target
+simulchip/program-to-trash	#target
+singularity/run-server	#server
+sipa/swap-with-outermost-ice	#target | decline
+sisyphus_protocol/reencounter-cost	decline | pay | trash
+sisyphus_protocol/trash-from-hq	#target
+siu/trace	no | yes
+sleipnir/@ice/draw	no | yes
+sleipnir/shuffle-card-into-rd	#target | decline
+slipstream/jack-out	no | yes
+slipstream/redirect	#target | decline
+slot_machine/advance-card	corp | runner
+snare/spring-trap	no | yes
+snatch_and_grab/connection	#target
+snatch_and_grab/tag	no | yes
+snitch/escape	no | yes
+snitch/expose	no | yes
+snoop/grip-card	#target
+snowflake/@ice/fire-copied-subroutine	#1
+social_engineering/ice	#target
+solidarity_badge/draw-or-remove-tag	decline | draw | untag
+sorocaban_blade/installed-card-to-trash	#target
+space_camp/advance	#target | decline
+spark_of_inspiration/install-card	#target | decline
+spear_phishing/run-server	#server
+special_order/search-stack	#target | decline
+special_report/select-cards	#target | decline
+spin_doctor/recycle	#target | decline
+spooned/run-server	#server
+sportsmetal_go_big_or_go_home/reward	draw | gain
+spot_the_prey/root	#target
+spot_the_prey/run-server	#server
+spree/host-ice	#target
+spree/run-server	#server
+spree/trojan-to-move	#target
+sprint/recycle	#target
+spy_camera/order-stack	#target
+ssl_endorsement/take-credits	no | yes
+sso_industries_fueling_innovation/advance	#target | decline
+standard_procedure/card-type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+standoff/trash-to-continue	#target | decline
+stargate/rd-card-to-trash	#target
+stavka/@ice/trash-runner-card////program	#target
+stavka/card-to-trash-for-strength	#target | decline
+steelskin_scarring/trash-reward	no | yes
+stegodon_mk_iv/derez-for-credit	#target | decline
+steve_cambridge_master_grifter/remove	#target
+steve_cambridge_master_grifter/select-cards	#target | decline
+stimhack/run-server	#server
+stoke_the_embers/reveal-installed-agenda	no | yes
+street_peddler/install-hosted	#target
+strike_fund/trash-reward	no | yes
+sub_boost/host-rezzed-ice	#target
+subcontract/operation	#target | decline
+subliminal_messaging/recover	no | yes
+success/advance	#target
+success/forfeit-cost	#target
+successful_field_test/install-from-hq	#target | decline
+sudden_commandment/pay-for-bonus	no | yes
+sudden_commandment/play-nonterminal-operation	#target | decline
+sunset/ice-position	#target
+sunset/server	archives | hq | rd | remote1
+superconducting_hub/draw	no | yes
+supercorridor/gain-credits	no | yes
+surat_city_grid/rez	#target | decline
+surfer/swap-adjacent	#inward | #outward
+surge/program	#target
+svyatogor_excavator/card-to-trash-for-credits	#target | decline
+swarm/@ice/trash-runner-card////program	#target
+swarm/pay-ice-toll///1	pay | resolve
+swordsman/trash-ai	#target
+syailendra/card-to-advance	#target | decline
+syn_attack/draw	no | yes
+syn_attack/select-cards	#target
+synapse_global_faster_than_thought/reveal-and-install-from-hq	#target | decline
+sync_rerouting/pay-to-avoid-tag	no | yes
+take_a_dive/run-server	hq | rd
+takobi/boost	#target
+takobi/optional-reward	no | yes
+tallie_perrault/report	no | yes
+tao_salonga_telepresence_magician/first-ice-to-swap	#target | decline
+tao_salonga_telepresence_magician/second-ice-to-swap	#target
+tapestry/@ice/draw	no | yes
+tapestry/hq-card	#target | decline
+targeted_marketing/runner-card	#name
+tatu_bola/swap-with-ice-from-hq	#target | decline
+taurus/@ice/trash-runner-card////hardware	#target
+tech_startup/asset	#target | decline
+tech_startup/search	no | yes
+technoco/optional-reward	no | yes
+tempus/damage	damage | lose
+temujin_contract/server	archives | hq | rd | remote1
+tenma_line/first	#target
+tenma_line/second	#target
+tennin_institute_the_secrets_within/advance	#target | decline
+test_ground/derez	#target
+test_run/program	#target | decline
+test_run/source	heap | stack
+the_all_seeing_i/prevent	no | yes
+the_artist/equipment-to-install	#target
+the_back/heap-card-to-shuffle-into-stack	#target | decline
+the_basalt_spire/recover-card	no | yes
+the_basalt_spire/recover-from-archives	#target
+the_class_act/card-to-bottom-of-stack	#target
+the_foundry_refining_the_process/copy	#target | decline
+the_foundry_refining_the_process/search	no | yes
+the_future_is_now/retrieve-from-deck	#target
+the_helpful_ai/breaker	#target
+the_holo_man/card-to-advance	#target
+the_nihilist/spend-virus-counters-for-draw	no | yes
+the_nihilist/trash-from-rd-to-prevent-draw	no | yes
+the_nihilist/virus-counter-source	#target
+the_noble_path/run-server	#server
+the_price/install-card	#target | decline
+the_price_of_freedom/connection	#target
+the_shadow_net/event	#target
+the_shadow_net/forfeit	#target
+the_supplier/host-card	#target
+the_supplier/install-card	#target | decline
+the_turning_wheel/server	hq | rd
+the_twinning/power-counters-for-extra-access	#positive | #zero
+the_twins/copy	#target | decline
+the_wizards_chest/card-type	hardware | program | resource
+the_wizards_chest/install-for-free	#target | decline
+the_zwicky_group_invisible_hands/draw	no | yes
+thimblerig/swap-ice	#target | decline
+threat_assessment/tags	no | yes
+threat_assessment/target	#target
+thule_subsea_safety_below/pay-to-avoid-core-damage	no | yes
+thunder_art_gallery/install-card	#target | decline
+thunderbolt_armaments_peace_through_power/trash-to-continue-run	#target | decline
+timely_public_release/ice	#target
+timely_public_release/ice-position	#positive | #zero
+tinkering/ice	#target
+titan_transnational_investing_in_your_future/counter	no | yes
+tithonium/@ice/trash-runner-card////program	#target
+tithonium/@ice/trash-runner-card////resource	#target
+tithonium/forfeit	#target
+tocsin/ice-to-reveal-from-rd	#target | decline
+top_hat/position	#positive | decline
+topan_ormas_leader/discounted-install	#target
+tori_hanzo/replace	no | yes
+toshiyuki_sakai/access	no | yes
+toshiyuki_sakai/replacement	#target | decline
+touch_ups/card-to-advance	#target
+touch_ups/grip-cards-to-shuffle-into-stack	#target | decline
+touch_ups/runner-card-type	agenda | asset | event | hardware | ice | identity | operation | program | resource | upgrade
+tracker/server	archives | hq | rd | skip
+trade_in/search	#target | decline
+trade_in/trash-hardware	#target
+tranquility_home_grid/gain-credits-or-draw	draw | gain
+transparency_initiative/host-condition	#target
+tread_lightly/run-server	#server
+trebuchet/@ice/trash-runner-card////any	#target
+tree_line/advance-ice	#target
+tribunal/@ice/runner-trashes-installed-card	#target
+tributary/@ice/draw	no | yes
+tributary/install-ice-from-hq	#target | decline
+tributary/move-to-outermost-position	no | yes
+trick_of_light/counters	#positive | #zero
+trick_of_light/source	#target | decline
+trick_of_light/target	#target
+trickster_taka/take-tag-to-keep	no | yes
+trieste_model_bioroids/rezzed-bioroid-to-mark	#target
+trojan_horse/program	#target
+troll/spend-clicks-on-ice	resolve | spend
+trope/select-cards	#target
+trust_operation/archives-card-to-install-and-rez	agenda | other
+trust_operation/resource-to-trash	#target
+trypano/virus	no | yes
+tsakhia_bankhar_gantulga/server-to-replace-subroutines	archives | decline | hq | rd | remote1
+tsurugi/pay-or-end	end | pay
+tucana/install-and-rez-ice	#target | decline
+tucana/search-rd-for-ice	no | yes
+turing/spend-clicks-on-ice	resolve | spend
+turntable/exchange-agendas	#target | decline
+tyr/@ice/trash-runner-card////any	#target
+tyrs_hand/protect-arrow	#positive | #zero | decline
+tyrs_hand/rez	no | yes
+tyson_observatory/find-hardware	#target | decline
+ultraviolet_clearance/install	#target | decline
+umbrella/active-player-draw	no | yes
+umbrella/inactive-player-draw	no | yes
+under_the_bus/connection	#target
+underdome_irregulars/draw-or-remove-tag	draw | remove-tag
+uninstall/return-to-grip	#target
+unleash/ice-to-rez-for-free	#target
+unleash/subroutine-to-fire	#positive | #zero | decline
+unorthodox_predictions/ice-subtype	#0 | #1 | #2
+unregistered_s_w_35/target	#target
+unsmiling_tsarevna/@ice/draw	no | yes
+unsmiling_tsarevna/pay-runner-to-restrict-breaks	no | yes
+upayoga/@ice/copy-other-ice	#target
+upayoga/@ice/fire-copied-subroutine	#1 | #2
+upya/optional-reward	no | yes
+urban_art_vernissage/return-trojan-to-grip	#target | decline
+utopia_shard/install-shard	no | yes
+valentina_ferreira_carvalho/gain-credits-or-remove-tag	decline | gain | remove-tag
+vamadeva/@ice/deva-from-grip	#target
+vamp/replace-breach	#positive | #zero | breach
+vampyronassa/cards-to-draw	#0 | #1 | #2
+vaporframe_fabricator/free-install-from-hq	decline | protect | root
+vaporframe_fabricator/install-server	#server
+vasilisa/card-to-advance	#target | decline
+vera_ivanovna_shuyskaya/grip-card-to-trash	#target
+vera_ivanovna_shuyskaya/reveal-grip-and-trash	no | yes
+veterans_program/remove-bad-publicity	#0 | #1 | #2
+viktor_1_0/@ice/fire-copied-subroutine	#1 | #2
+virus_breeding_ground/move-counter	#target
+vladisibirsk_city_grid/card-to-receive-advancements	#target
+voter_intimidation/resource	#target
+voting_machine_initiative/spend-counter	no | yes
+wake_up_call/damage	no | yes
+wake_up_call/target	#target
+wall_to_wall/card-mode	advance | done | draw | gain | return
+wall_to_wall/ice-to-advance	#target
+wanton_destruction/spend-clicks	#negative | #positive | #zero
+wari/ice	#match | #miss
+wari/type	barrier | code gate | sentry
+wari/use	no | yes
+warm_reception/derez-partner	#target | decline
+warroid_tracker/select-cards	#target
+watch_the_world_burn/run-server	#server
+watchtower/search-card	#target
+wave/ice-to-reveal	#target | decline
+wave/search-rd-for-ice	no | yes
+weir/grip-card	#target
+wendigo/disable-program	#target
+wetwork_refit/bioroid	#target
+whampoa_reclamation/bottom	#target
+whampoa_reclamation/trash	#target
+whistleblower/agenda-to-steal-for-free	#name
+whistleblower/trash-to-name-agenda	no | yes
+white_hat/select-cards	#target | decline
+wildcat_strike/credits-or-cards-for-runner	draw | gain
+will_o_the_wisp/breaker	#target
+will_o_the_wisp/trash	no | yes
+winchester/@ice/trash-runner-card////hardware	#target
+winchester/@ice/trash-runner-card////program	#target
+window_of_opportunity/derez-protecting-ice	#target
+window_of_opportunity/install-card	#target | decline
+window_of_opportunity/rez-for-free	no | yes
+window_of_opportunity/run-server	#server
+witness_tampering/remove-publicity	#positive | #zero
+woman_in_the_red_dress/draw	no | yes
+working_prototype/return-resource-to-stack	#target
+world_tree/card-to-trash-for-replacement	#target | decline
+world_tree/install-card	#target | decline
+worlds_plaza/asset	#target
+wormhole/@ice/copy-other-ice	#target
+wotan/core-to-continue	core | end
+wotan/pay-ice-toll///2	pay | resolve
+wotan/spend-clicks-on-ice	resolve | spend
+wotan/trash-to-continue	#target | decline
+yagura/top-or-bottom	no | yes
+yusuf/@ice/gain-virus-counter	no | yes
+yusuf/@ice/spend-virus-counter	#other | #self
+zahya_sadeghi_versatile_smuggler/gain-access-credits	no | yes
+zaibatsu_loyalty/prevent-exposure	no | pay | trash
+zaibatsu_loyalty/rez-on-exposure	no | yes
+zamba/optional-reward	no | yes
+zato_city_grid/subroutine-to-fire	#positive | #zero
+zato_city_grid/trash-ice-to-fire-subroutine	no | yes
+zed_2_0/@ice/trash-runner-card////hardware	#target

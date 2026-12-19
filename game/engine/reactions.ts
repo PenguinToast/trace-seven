@@ -447,7 +447,8 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
       }
     }
     const rule = def(card)
-    const note = rule.orderText?.[p.trigger] ?? (g.run?.flags.reactionShortcuts &&
+    const delayed = card.marks.delayedInstance && p.trigger === 'turnEnd' ? rule.orderText?.delayedTurnEnd : undefined
+    const note = delayed ?? rule.orderText?.[p.trigger] ?? (g.run?.flags.reactionShortcuts &&
       rule.declineRest?.timing === p.trigger ? rule.declineRest.hint : undefined)
     if (hint === 'unavailable') option.triggerMessage = msg('Can’t use this ability right now.')
     else if (note) option.triggerMessage = typeof note === 'function' ? note(g, p.card) : note
@@ -472,6 +473,16 @@ function reactionMenu(g: Match, side: Side, list: Pending[]): Decision {
   const options = list.map(({ card, target, trigger, intrinsic }) => {
     const identity = [intrinsic ? trigger : 'on/' + trigger, target?.uid]
     const entry = action('choice', cardName(card), card)
+    // Repeated activations can outlive a single physical source. Keep the
+    // durable activation number even if a different trigger resolves first.
+    if (card.marks.delayedInstance) {
+      identity.push('delayed/' + card.marks.delayedInstance)
+      const copies = list.filter(p => p.card.uid === card.uid && p.card.marks.delayedInstance)
+      if (copies.length > 1) {
+        const earlier = copies.filter(p => p.card.marks.delayedInstance < card.marks.delayedInstance)
+        appendLabel(entry, msg('#{0}', earlier.length + 1))
+      }
+    }
     // Delayed effects retain their public source even after a private move.
     // Two plays can share a UID. Use the opaque play key in the saved answer
     // and show only the relative play number, never a seat's log position.

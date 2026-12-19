@@ -619,3 +619,108 @@ test('A paused manual Savant choice preserves the original batch requirement aft
     assert.equal(back.runner.credits, 10)
   }
 })
+
+test('Surfer follows the encountered barrier inward or outward, changing how many encounters remain', () => {
+  for (const outward of [false, true]) {
+    const g = fixture(), inner = rez(g, 'ice_wall'), middle = rez(g, 'ice_wall'), outer = rez(g, 'ice_wall')
+    const surfer = put(g, 'surfer')
+    put(g, 'corroder')
+    let moved = false
+    play(g.makeRun('hq'), d => {
+      if (d.focus === surfer) return d.options.findIndex(o => o.card === (outward ? outer : inner).uid)
+      if (g.run?.ice === middle && !moved) {
+        const i = d.options.findIndex(o => o.card === surfer.uid)
+        if (i >= 0) { moved = true; return i }
+      }
+      return dynamic(d)
+    })
+    const order = g.servers.find(s => s.id === 'hq')!.ice
+    assert.equal(order[outward ? 2 : 0], middle)
+    assert.equal(g.flags.success, 1)
+    // 2 credits to swap, then one per encounter, including the outer wall.
+    assert.equal(g.runner.credits, outward ? 24 : 26)
+  }
+})
+
+test('Paperclip gains strength even if X falls short and breaks only after reaching the barrier', () => {
+  for (const x of [1, 2]) {
+    const g = fixture(), ice = rez(g, 'wall_of_static'), p = put(g, 'paperclip')
+    const r = run(g, ice)
+    r.phase = 'encounter-ice'
+    use(g, p, r.phase, d => {
+      const price = d.options.findIndex(o => (o.mode ?? o[choiceValue]) === x)
+      return price < 0 ? next(d) : price
+    })
+    assert.equal(g.strength(p), 1 + x)
+    assert.equal(g.runner.credits, 30 - x)
+    assert.equal(r.subs[0].broken, x === 2)
+  }
+})
+
+test('An innermost Pawn may promote a different piece from either grip or heap', () => {
+  for (const fromGrip of [false, true]) {
+    const g = fixture(), ice = put(g, 'ice_wall', 'rd'), pawn = put(g, 'pawn')
+    use(g, pawn)
+    assert.equal(pawn.host, ice)
+    const grip = add(g, 'knight'), heap = add(g, 'rook', 'discard')
+    play(g.makeRun('hq'), d => {
+      const i = d.options.findIndex(o => o.card === (fromGrip ? grip : heap).uid)
+      return i < 0 ? next(d) : i
+    })
+    assert.equal(pawn.zone, 'discard')
+    assert.equal(grip.zone, fromGrip ? 'installed' : 'hand')
+    assert.equal(heap.zone, fromGrip ? 'discard' : 'installed')
+    assert.equal(g.runner.credits, 30)
+  }
+})
+
+test('A self-trashed Endless Hunger still breaks the end-the-run instruction', () => {
+  for (const self of [false, true]) {
+    const g = fixture(), ice = rez(g, 'enigma'), p = put(g, 'endless_hunger'), other = put(g, 'daily_casts')
+    const r = run(g, ice)
+    r.phase = 'encounter-ice'
+    use(g, p, r.phase, d => d.options.findIndex(o => o.card === (self ? p : other).uid))
+    assert.deepEqual(r.subs.map(row => row.broken), [false, true])
+    assert.equal(r.subs[1].by, p)
+    assert.equal(p.zone, self ? 'discard' : 'installed')
+    assert.equal(other.zone, self ? 'installed' : 'discard')
+  }
+})
+
+test('Musaazi and Yusuf pay a counter from the chosen source for either strength or a break', () => {
+  for (const self of [false, true]) for (const id of ['musaazi', 'yusuf']) {
+    const g = fixture(), ice = rez(g, id === 'musaazi' ? 'rototurret' : 'ice_wall')
+    const p = put(g, id), cache = put(g, 'cache'), strength = g.strength(p)
+    p.counters.virus = 3
+    const r = run(g, ice)
+    r.phase = 'encounter-ice'
+    for (const breaking of [false, true]) {
+      const a = options(g, p, r.phase).find(o => !!o.breakCount === breaking)
+      assert.ok(a?.exec)
+      play(a.exec(), d => {
+        const i = d.options.findIndex(o => o.card === (self ? p : cache).uid)
+        return i < 0 ? next(d) : i
+      })
+      const left = breaking ? 1 : 2
+      assert.equal(p.counters.virus, self ? left : 3)
+      assert.equal(cache.counters.virus, self ? 3 : left)
+      assert.equal(g.strength(p), strength + 1)
+      assert.equal(r.subs[0].broken, breaking)
+    }
+  }
+})
+
+test('Wari returns only an exposed match when facedown targets have different subtypes', () => {
+  for (const match of [false, true]) {
+    const g = fixture(), wall = put(g, 'ice_wall', 'rd'), decoy = put(g, 'quandary', 'rd')
+    const p = put(g, 'wari'), target = match ? wall : decoy
+    play(g.makeRun('hq'), d => {
+      const i = d.options.findIndex(o => d.focus === p && (o.label === 'Barrier' || o.card === target.uid))
+      return i < 0 ? next(d) : i
+    })
+    assert.equal(wall.zone, match ? 'hand' : 'installed')
+    assert.equal(decoy.zone, 'installed')
+    assert.equal(p.zone, 'discard')
+    if (!match) assert.equal(g.flags['exposedBy:' + decoy.uid], g.serial)
+  }
+})

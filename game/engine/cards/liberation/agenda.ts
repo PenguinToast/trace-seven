@@ -97,7 +97,16 @@ export const agendaCards: Record<string, Definition> = {
     },
     scoreEffect: (g, p) => p.counters.agenda > 0 || p.marks.used === g.serial,
     score: count(1),
-    when: { runStart: (g, p) => p.counters.agenda > 0, turnEnd: (g, p) => p.marks.used === g.serial },
+    when: {
+      runStart: (_g, p) => !p.marks.untilEndOfTurn && p.counters.agenda > 0,
+      turnEnd: (g, p) => p.marks.used === g.serial && !p.marks.scheduled,
+    },
+    orderText: {
+      delayedTurnEnd: (g, p) => {
+        const site = laboratorySite(g, p)
+        return site ? msg('Derez ice protecting {0}', serverName(site.label)) : msg('No effect if resolved now.')
+      },
+    },
     on: {
       runStart: function* (g, p) {
         const server = g.run!.server
@@ -105,7 +114,10 @@ export const agendaCards: Record<string, Definition> = {
       },
       turnEnd: orderAs((g, p) => laboratorySite(g, p)?.ice.some(t => t.rezzed) ? undefined : 'noTargets', function* (g, p) {
         const site = laboratorySite(g, p)
-        if (!site) return
+        if (!site) {
+          if (p.marks.untilEndOfTurn) finishLaboratory(g, p)
+          return
+        }
         return yield* laboratoryDerez({ g, p })
       }),
     },
@@ -215,6 +227,14 @@ const lightningLaboratoryOnRunStartConfirm = ask({ card: 'lightning_laboratory',
     p.marks.used = g.serial
     spentAgenda(g)
     p.marks['ice:' + server] = g.serial
+    if ((g.cardPoolVersion ?? 4) >= 7) {
+      // Each run creates a separate delayed effect. Keep only its server
+      // on the snapshot. The live agenda still shows pending derezzes.
+      p.marks.scheduled = 1
+      const key = 'pending:' + server
+      p.marks[key] = (p.marks[key] || 0) + 1
+      g.delayForTurn(p.snapshot({ marks: { used: g.serial, ['ice:' + server]: g.serial } }))
+    }
     return yield* laboratoryRez({ g, p })
   })
 
@@ -237,7 +257,24 @@ const lightningLaboratoryRule = cardRule('lightning_laboratory', derezLaboratory
 function* derezLaboratoryIce(data: Laboratory): Flow {
   const ice = data.picked.shift()
   if (ice) return yield* lightningLaboratoryRule.resolve(data, derez(data.g, ice))
-  delete data.p.marks.used
+  finishLaboratory(data.g, data.p)
+}
+
+function finishLaboratory(g: Game, p: Piece) {
+  delete p.marks.used
+  if (!p.marks.untilEndOfTurn) return
+  // A remote can disappear before this effect resolves. Its ID survives
+  // on the snapshot even when there is no longer a server at that site.
+  const site = Object.keys(p.marks).find(key => key.startsWith('ice:'))!
+  const live = g.corp.scored.find(t => t.uid === p.uid)
+  const pending = 'pending:' + site.slice(4)
+  if (!live?.marks[pending] || --live.marks[pending]) return
+  delete live.marks[pending]
+  delete live.marks[site]
+  if (!laboratorySite(g, live)) {
+    delete live.marks.scheduled
+    delete live.marks.used
+  }
 }
 
 const reencounterFee = 1
