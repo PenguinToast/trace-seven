@@ -62,8 +62,22 @@ impl Chance {
     }
 
     pub fn shuffle<T>(&mut self, cards: &mut [T]) {
+        self.shuffle_tracking(cards, None);
+    }
+
+    /// Follow one physical piece through the same swaps, without extra
+    /// samples or a search by print after the shuffle.
+    pub(crate) fn shuffle_tracking<T>(&mut self, cards: &mut [T], mut slot: Option<&mut usize>) {
         for i in (1..cards.len()).rev() {
-            cards.swap(i, self.random(i + 1));
+            let j = self.random(i + 1);
+            cards.swap(i, j);
+            if let Some(k) = slot.as_deref_mut() {
+                if *k == i {
+                    *k = j;
+                } else if *k == j {
+                    *k = i;
+                }
+            }
         }
     }
 }

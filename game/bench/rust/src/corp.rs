@@ -611,17 +611,6 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let next = g.deal.corp.hand.len();
             run.add_hidden_hq(next..next + 1);
             run.recovering = false;
-            // Recovery removes a still-pending Archives access, but does
-            // not change the count when recovering a card already seen.
-            if run.remaining.contains(&i) {
-                run.total -= 1;
-            }
-            run.remaining.retain(|&j| j != i);
-            for j in &mut run.remaining {
-                if *j > i {
-                    *j -= 1;
-                }
-            }
             g.reactions
                 .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
             g.deal.corp.hand.push(g.discard[0].remove(i));

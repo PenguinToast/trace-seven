@@ -444,14 +444,22 @@ pub(crate) fn recycle_options(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub(crate) fn recycle(g: &mut Game, a: Action) -> Result {
+    use crate::run::AccessLocation;
     if a.mode == Some("decline") {
         return Ok(());
     }
     let id = match (a.hand, a.archives) {
         (Some(i), None) if g.deal.corp.hand.get(i).copied() == a.id && a.id.is_some() => {
+            if let Some(r) = &mut g.run {
+                r.move_access(AccessLocation::Hq(i), AccessLocation::Rd(0));
+                r.leave_hq(&[i]);
+            }
             g.deal.corp.hand.remove(i)
         }
         (None, Some(i)) if g.discard[0].get(i).copied() == a.id && a.id.is_some() => {
+            if let Some(r) = &mut g.run {
+                r.move_access(AccessLocation::Archives(i), AccessLocation::Rd(0));
+            }
             let id = g.discard[0].remove(i);
             g.reactions
                 .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
@@ -463,7 +471,13 @@ pub(crate) fn recycle(g: &mut Game, a: Action) -> Result {
     if let Some(samples) = &mut g.samples {
         samples.extend((2..=g.deal.corp.deck.len()).rev());
     }
-    g.deal.shuffle(true);
+    let tracked = g.run.as_mut().and_then(|r| match &mut r.moved_access {
+        Some(AccessLocation::Rd(i)) => Some(i),
+        _ => None,
+    });
+    g.deal
+        .chance
+        .shuffle_tracking(&mut g.deal.corp.deck, tracked);
     Ok(())
 }
 

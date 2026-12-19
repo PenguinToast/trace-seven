@@ -1300,10 +1300,24 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
 // Replacement trashes have already committed before allocating credits.
 // Resume only placement, without replaying trashes or charging another click.
 fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
+    use crate::run::AccessLocation;
     let s = &mut g.servers.sites[pending.site];
     let faceup = reactions::triggers(pending.id).printed_faceup;
     let row = if pending.ice { &mut s.ice } else { &mut s.root };
     let mut seen_hq = false;
+    if let Some(run) = &mut g.run
+        && run.moved_access.is_some()
+        && let Some(from) = match pending.origin {
+            Origin::Rd(i) => Some(AccessLocation::Rd(i)),
+            Origin::Hq(i) => Some(AccessLocation::Hq(i)),
+            Origin::Archives(i) => Some(AccessLocation::Archives(i)),
+            Origin::SetAside => None,
+        }
+    {
+        let instance = std::num::NonZeroU32::new(g.servers.installed_count + 1)
+            .ok_or("Missing installation")?;
+        run.move_access(from, AccessLocation::Installed(instance));
+    }
     match pending.origin {
         Origin::Rd(slot) => {
             g.deal.corp.deck.remove(slot);

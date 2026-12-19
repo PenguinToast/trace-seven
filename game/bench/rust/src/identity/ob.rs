@@ -122,6 +122,10 @@ pub(crate) fn trash_prepared(
         *g.archives_public
             .last_mut()
             .ok_or("Missing access receipt")? = true;
+        g.run
+            .as_mut()
+            .ok_or("Missing interrupted access")?
+            .moved_access = Some(crate::run::AccessLocation::Archives(g.discard[0].len() - 1));
     }
     let trigger = old.id;
     let ob = old.rezzed && available(g);

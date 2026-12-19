@@ -52,6 +52,9 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::EncounterIce if run.encounter.is_none() => "movement",
         Phase::EncounterChoice if crate::encounter::resolving_pass(g) => "movement",
         Phase::EncounterChoice | Phase::Break => "encounter-ice",
+        Phase::AccessChoice if run.include_root.is_some() && run.encounter.is_some() => {
+            "encounter-ice"
+        }
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Identity | Phase::Replace if let Some(off) = g.identity.synapse => off.run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",

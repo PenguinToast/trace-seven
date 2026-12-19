@@ -22,6 +22,17 @@ pub(crate) struct ArchivedIce {
     pub public: bool,
 }
 
+/// A physical card can leave its access zone to start an encounter, then
+/// return before access resolves. A second copy never inherits the decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AccessLocation {
+    Archives(usize),
+    Hq(usize),
+    Rd(usize),
+    Installed(std::num::NonZeroU32),
+    ReturnedRoot(&'static str),
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Run {
     pub server: &'static str,
@@ -91,6 +102,7 @@ pub struct Run {
     // An access may outlive both the accessed card and the encountered
     // ice. Own the continuation here, outside either physical piece.
     pub(crate) access_encounter: Option<CardId>,
+    pub(crate) moved_access: Option<AccessLocation>,
     // A forced encounter during a breach never advances the run route.
     // Bind its projected ice by installation, separately from the access source.
     pub(crate) access_ice: Option<u32>,
@@ -245,6 +257,15 @@ impl Run {
             .unwrap_or(self.server)
     }
 
+    /// The breach and its public origin stay with the original server.
+    /// Only operations on the accessed installation follow its new site.
+    pub(crate) fn root_server(&self) -> &'static str {
+        match self.moved_access {
+            Some(AccessLocation::ReturnedRoot(server)) => server,
+            _ => self.access_server(),
+        }
+    }
+
     pub(crate) fn in_breach(&self) -> bool {
         !self.ended
             && self.other_root.is_none()
@@ -283,7 +304,7 @@ impl Run {
         if self.root
             && let Some(i) = self.slot
         {
-            return trash::grip_cost(g, (self.access_server(), false, i));
+            return trash::grip_cost(g, (self.root_server(), false, i));
         }
         0
     }
@@ -310,7 +331,7 @@ impl Run {
     }
 
     pub(crate) fn leave_hq(&mut self, hand: &[usize]) {
-        if self.access_server() != "hq" || hand.is_empty() {
+        if hand.is_empty() {
             return;
         }
         // Rebase once for a simultaneous move. Printed IDs can repeat.
@@ -321,6 +342,14 @@ impl Run {
             *i -= hand.iter().filter(|&&slot| slot < *i).count();
             true
         };
+        if let Some(AccessLocation::Hq(i)) = &mut self.moved_access
+            && !rebase(i)
+        {
+            self.moved_access = None;
+        }
+        if self.access_server() != "hq" {
+            return;
+        }
         self.accessed_hq.retain_mut(|(i, _)| rebase(i));
         if !self.hidden.is_empty() {
             self.hidden.retain_mut(rebase);
@@ -355,6 +384,35 @@ impl Run {
         }
     }
 
+    /// Keep the current access total fixed. Only the next access counts
+    /// the surviving copies and any later arrivals in their new slots.
+    pub(crate) fn leave_archive(&mut self, slot: usize) {
+        if let Some(AccessLocation::Archives(i)) = self.moved_access {
+            self.moved_access =
+                (i != slot).then_some(AccessLocation::Archives(i - usize::from(i > slot)));
+        }
+        self.remaining.retain_mut(|i| {
+            if *i == slot {
+                return false;
+            }
+            *i -= usize::from(*i > slot);
+            true
+        });
+    }
+
+    /// An interrupted access keeps its original piece even when a card moves
+    /// between piles. Match the departing slot *before* rebasing that pile.
+    pub(crate) fn move_access(&mut self, from: AccessLocation, to: AccessLocation) {
+        if self.moved_access == Some(from) {
+            self.moved_access = Some(to);
+        } else if let Some(AccessLocation::Rd(slot)) = &mut self.moved_access
+            && let AccessLocation::Rd(pos) = to
+            && pos <= *slot
+        {
+            *slot += 1;
+        }
+    }
+
     /// Accesses count opportunities, not a snapshot of the original top cards.
     /// Return true if the draw also moved the card being accessed out of R&D.
     pub(crate) fn central_draw(&mut self, added: std::ops::Range<usize>, left: usize) -> bool {
@@ -384,10 +442,7 @@ impl Run {
             return g.effect.aside.get(i).copied();
         }
         if self.root {
-            return g
-                .servers
-                .get((self.access_server(), false, i))
-                .map(|p| p.id);
+            return g.servers.get((self.root_server(), false, i)).map(|p| p.id);
         }
         match self.access_server() {
             "hq" => g.deal.corp.hand.get(i).copied(),
@@ -746,6 +801,7 @@ pub(crate) fn finish_after_pass(g: &mut Game) -> Result<(), &'static str> {
     if let Some(r) = &mut g.run {
         r.displaced_boosts.clear();
         if r.access_encounter.take().is_some() {
+            r.moved_access = None;
             r.access_ice = None;
             r.archived_ice = None;
             r.encounter = None;
@@ -857,6 +913,33 @@ pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'st
     breach_cards::on_access(g, id)
 }
 
+/// Match the access generator's zone check after the encounter. If the same
+/// piece came back, the original decision resumes without replaying its
+/// on-access effects. Installed is one zone even across different servers.
+pub(crate) fn after_access_encounter(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let r = g.run.as_mut().unwrap();
+    match r.moved_access.take() {
+        Some(AccessLocation::Installed(instance)) if r.root => {
+            let Some((server, false, slot)) = crate::reactions::installed_site(g, instance) else {
+                return next(g);
+            };
+            let r = g.run.as_mut().unwrap();
+            r.moved_access = Some(AccessLocation::ReturnedRoot(server));
+            r.slot = Some(slot);
+        }
+        Some(location @ AccessLocation::Hq(i)) if !r.root && r.access_server() == "hq" => {
+            r.slot = Some(i);
+            r.moved_access = Some(location);
+        }
+        Some(AccessLocation::Rd(i)) if !r.root && r.access_server() == "rd" => r.slot = Some(i),
+        _ => return next(g),
+    }
+    if g.run.as_ref().unwrap().focused(g) != Some(id) {
+        return Err("Missing returned access source");
+    }
+    Ok(())
+}
+
 pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     if g.effect.aside_access && r.outside_run {
@@ -865,6 +948,7 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     r.slot = None;
+    r.moved_access = None;
     r.stolen_focus = None;
     if g.effect.aside_access {
         crate::effects::finish_aside(g);
@@ -911,6 +995,9 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
                 .any(|&i| g.servers.get((r.access_server(), false, i)).is_none())
             {
                 return Err("Missing queued root access");
+            }
+            if r.remaining.iter().any(|&i| i >= g.discard[0].len()) {
+                return Err("Missing queued Archives access");
             }
             g.phase = Phase::SelectAccess;
         }
@@ -1385,33 +1472,30 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
     if g.effect.aside_access {
         return Ok(g.effect.aside.remove(i));
     }
-    let (id, shifted) = if r.root {
-        let old = g
-            .servers
-            .remove_root((r.access_server(), false, i), !terminal);
+    if r.root {
+        let server = r.root_server();
+        let old = g.servers.remove_root((server, false, i), !terminal);
         g.bad_pub += old.extra.hosted_bad_pub;
-        r.leave_root(r.access_server(), i);
+        r.leave_root(server, i);
         return Ok(old.id);
-    } else {
-        match r.access_server() {
-            "hq" => {
-                r.leave_hq(&[i]);
-                return Ok(g.deal.corp.hand.remove(i));
-            }
-            "rd" => (g.deal.corp.deck.remove(i), &mut r.hidden),
-            _ => {
-                g.reactions
-                    .remove_archive(&mut g.archives_public, Some(r), i);
-                (g.discard[0].remove(i), &mut r.remaining)
-            }
+    }
+    match r.access_server() {
+        "hq" => {
+            r.leave_hq(&[i]);
+            Ok(g.deal.corp.hand.remove(i))
         }
-    };
-    for j in shifted {
-        if *j > i {
-            *j -= 1;
+        "rd" => {
+            for j in &mut r.hidden {
+                *j -= usize::from(*j > i);
+            }
+            Ok(g.deal.corp.deck.remove(i))
+        }
+        _ => {
+            g.reactions
+                .remove_archive(&mut g.archives_public, Some(r), i);
+            Ok(g.discard[0].remove(i))
         }
     }
-    Ok(id)
 }
 
 fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str> {
@@ -1514,7 +1598,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
         // depletion of a credit source earlier in the rig.
         if r.root
             && g.servers
-                .get((r.access_server(), false, r.slot.unwrap()))
+                .get((r.root_server(), false, r.slot.unwrap()))
                 .is_some_and(|q| q.extra.hosted_bad_pub > 0)
         {
             return Err("Unsupported Cupellation hosted publicity");
@@ -1612,14 +1696,14 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             let grid = r.root
                 && p.id == "mahkota_langit_grid"
                 && g.servers
-                    .get((r.access_server(), false, r.slot.unwrap()))
+                    .get((r.root_server(), false, r.slot.unwrap()))
                     .unwrap()
                     .rezzed;
             let printed_payout = trash::batch_payout(id) || p.id == "vaporframe_fabricator";
             let payout = printed_payout
                 && r.root
                 && g.servers
-                    .get((r.access_server(), false, r.slot.unwrap()))
+                    .get((r.root_server(), false, r.slot.unwrap()))
                     .unwrap()
                     .rezzed;
             if lampades {
@@ -1640,7 +1724,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             }
             let r = g.run.as_ref().unwrap();
             let listeners = if r.root {
-                let target = (r.access_server(), false, r.slot.unwrap());
+                let target = (r.root_server(), false, r.slot.unwrap());
                 trash::Listeners::collect(g, target)?
             } else {
                 trash::Listeners::default()
@@ -1653,7 +1737,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 && !r.ended
                 && crate::reactions::triggers(id).persistent_listener
             {
-                let server = r.access_server();
+                let server = r.root_server();
                 let site = (server, false, r.slot.unwrap());
                 let snapshot = crate::servers::roots::sources(g)
                     .find_map(|(s, card)| (s == site).then(|| card.clone()));
@@ -1670,7 +1754,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 && p.id == "flagship"
                 && let Some(instance) = r.flagship
                 && g.servers
-                    .get((r.access_server(), false, r.slot.unwrap()))
+                    .get((r.root_server(), false, r.slot.unwrap()))
                     .is_some_and(|p| p.instance == instance)
             {
                 g.run.as_mut().unwrap().retained_flagship = Some(instance);

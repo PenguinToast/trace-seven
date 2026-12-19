@@ -192,7 +192,7 @@ impl Prompt {
                     .archive_candidate
                     .take()
                     .ok_or("Missing Archives candidate")?;
-                let i = r.remaining.remove(index - r.roots.len());
+                let i = r.remaining[index - r.roots.len()];
                 if !g
                     .reactions
                     .remove_archive(&mut g.archives_public, Some(r), i)
@@ -200,9 +200,6 @@ impl Prompt {
                     return Err("Unsupported facedown Heliamphora host");
                 }
                 g.rig.pieces[host].extra_hosts.push(g.discard[0].remove(i));
-                for k in &mut r.remaining {
-                    *k -= usize::from(*k > i);
-                }
                 r.hosted_from_archives.push(host);
                 // A replaced card never became an access. Neither the index
                 // nor first-access effects advance when this happens.

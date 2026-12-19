@@ -267,6 +267,8 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !r.root {
         let id = super::remove_accessed(g, false)?;
         g.archive(id, true);
+        g.run.as_mut().unwrap().moved_access =
+            Some(super::AccessLocation::Archives(g.discard[0].len() - 1));
         return crate::encounter::from_access(g, site, id);
     }
 
@@ -617,6 +619,68 @@ mod tests {
         assert_eq!(r.focused(&g), id("hedge_fund").ok());
         // The credit loss fires but the encounter never passes this ice.
         assert_eq!((g.credits[1], g.tags), (4, 0));
+    }
+
+    #[test]
+    fn drafter_rebases_pending_accesses_and_only_the_original_copy_can_resume() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        let upgrade = id("ganked").unwrap();
+        let op = id("hedge_fund").unwrap();
+        g.archive(op, true);
+        g.deal.corp.hand = vec![upgrade];
+        let mut ice = unrezzed_ice("drafter");
+        ice.rezzed = true;
+        g.servers.sites[2].ice.push(ice);
+        let mut source = unrezzed_ice("ganked");
+        source.instance += 1;
+        g.servers.installed_count = source.instance;
+        g.servers.sites[2].root.push(source);
+        g.run = Some(Run {
+            server: "archives",
+            roots: vec![0],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        choose(&mut g, 0);
+        pick(&mut g, |a| a.site == Some(("archives", true, 0)));
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        assert_eq!(g.discard[0], [op, upgrade]);
+        assert_eq!(g.run.as_ref().unwrap().remaining, [0, 1]);
+        // Recover the earlier pending card. The accessed copy is now at
+        // slot zero, and HQ holds an unrelated copy of exactly that print.
+        pick(&mut g, |a| a.archives == Some(0));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total), (1, 2));
+        assert_eq!(r.remaining, [0]);
+        for original in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| {
+                if original {
+                    a.archives == Some(0)
+                } else {
+                    a.hand == Some(0)
+                }
+            });
+            pick(&mut branch, |a| a.server == Some("hq"));
+            let r = branch.run.as_ref().unwrap();
+            assert_eq!((branch.phase, branch.side), (Phase::Access, Side::Runner));
+            assert_eq!(r.focused(&branch), Some(upgrade));
+            assert_eq!(r.access_server(), "archives");
+            assert_eq!(r.root, original);
+            assert!(r.remaining.is_empty());
+            if original {
+                assert_eq!((r.index, r.total, r.root_server()), (1, 2, "hq"));
+                pick(&mut branch, |a| a.access == Some("trash"));
+                assert!(branch.servers.sites[0].root.is_empty());
+                assert_eq!(branch.discard[0], [upgrade]);
+                assert_eq!(branch.run.as_ref().unwrap().index, 2);
+            } else {
+                assert_eq!((r.index, r.total), (2, 2));
+                assert!(menu(&branch).iter().all(|a| a.access != Some("trash")));
+            }
+        }
     }
 
     #[test]

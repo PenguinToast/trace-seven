@@ -30,7 +30,7 @@ impl Encoder {
                 .checked_sub(g.effect.aside.len())?;
             (11, offset + slot)
         } else if run.root {
-            let (server, _) = self.site(run.access_server());
+            let (server, _) = self.site(run.root_server());
             let position = i16::try_from(slot + 1).ok()?;
             return board
                 .iter()

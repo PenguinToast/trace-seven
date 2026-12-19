@@ -1110,17 +1110,18 @@ impl Stack {
             true
         });
         let rebase = |i: usize| (i != slot).then_some(i - usize::from(i > slot));
-        if let Some(run) = run {
-            for grid in &mut run.persistent {
+        let mut current = run;
+        while let Some(r) = current {
+            // A nested encounter can recover or install an Archives card
+            // before the interrupted breach offers its next access.
+            r.leave_archive(slot);
+            for grid in &mut r.persistent {
                 grid.archive = grid.archive.and_then(rebase);
             }
-            let mut current = Some(run);
-            while let Some(r) = current {
-                r.archived_ice = r.archived_ice.and_then(|ice| {
-                    rebase(ice.slot).map(|slot| crate::run::ArchivedIce { slot, ..ice })
-                });
-                current = r.suspended.as_deref_mut();
-            }
+            r.archived_ice = r.archived_ice.and_then(|ice| {
+                rebase(ice.slot).map(|slot| crate::run::ArchivedIce { slot, ..ice })
+            });
+            current = r.suspended.as_deref_mut();
         }
         // A Yákov payout can refer to another card in the same batch.
         // Losing the label must not remove the listener itself.

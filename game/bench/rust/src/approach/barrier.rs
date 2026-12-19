@@ -83,21 +83,7 @@ pub(crate) fn install_parent(g: &Game) -> Option<Phase> {
 pub(super) fn choose(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
     if let Some(slot) = g.servers.barrier_source {
         let pick = source(g, slot);
-        // HQ follows physical copies in servers::place via leave_hq. In
-        // Archives, remove the pending card without changing this access's
-        // total until the steal reactions finish.
-        if (g.phase == Phase::Agenda || g.servers.rez_resume == Some(Phase::Agenda))
-            && let Some(r) = &mut g.run
-            && r.access_server() == "archives"
-            && let Some(i) = pick.archives
-        {
-            r.remaining.retain(|&j| j != i);
-            for j in &mut r.remaining {
-                if *j > i {
-                    *j -= 1;
-                }
-            }
-        }
+        // Both piles rebase the access queue at physical placement.
         let framed = install_parent(g).is_some();
         servers::install(
             g,

@@ -1,6 +1,6 @@
 //! Combine the two independent edits with the acting seat's prompt marker.
 //! The compact access placeholder is not proof of a focus. Only a visible
-//! prompt whose owner is still in a deck can introduce a new face here.
+//! prompt detached from the board can introduce a new face here.
 use super::{CardId, Encoder, Game, Label, Source, shadow::Link, source};
 use crate::game::Action;
 use crate::tensor::{ACTION, Choice, Face, UNRESOLVED_CURRENT, face};
@@ -14,13 +14,17 @@ pub(super) struct Proposal {
     links: Vec<Link>,
 }
 
-fn deck_prompt(g: &Game, visible: CardId) -> bool {
+fn detached_prompt(g: &Game, visible: CardId) -> bool {
     match source(g, visible) {
         Some(Source::Deck) => true,
         // An explicit R&D reveal or access can give either player a prompt.
         // Never read the slot itself, or infer the visible print from the deck.
         Some(Source::Access) => g.run.as_ref().is_some_and(|r| {
-            r.deck_access(g)
+            // Recovery into HQ resumes the access but does not reveal
+            // the new hand slot. Its public prompt has a distinct handle.
+            (r.deck_access(g)
+                || matches!(r.moved_access,
+                Some(crate::run::AccessLocation::Hq(i)) if r.slot == Some(i)))
                 && r.slot.is_some()
                 && r.access_encounter.is_none()
                 && r.stolen_focus.is_none()
@@ -46,16 +50,16 @@ pub(super) fn predict(
         return Err("Misaligned joint projection");
     }
     let extra = seen
-        .filter(|&id| physical.is_none() && deck_prompt(g, id))
+        .filter(|&id| physical.is_none() && detached_prompt(g, id))
         .map(|id| {
             let mut f = face(Some(id), 18);
             f[15] = 1;
             f[22] = i16::from(crate::servers::requirement(g, id).unwrap_or_default());
             f
         });
-    // A new facedown Archives card can still have a public physical
-    // address while the Runner is prompted. The compact synthetic face
-    // may contain a print, but the projected Archives row stays anonymous.
+    // A new facedown Archives card or a reinstalled root can still have a
+    // public physical address while the Runner is prompted. Keep that row
+    // anonymous even when the synthetic access face contains a print.
     let hidden = seen
         .filter(|&id| {
             physical.is_none()
@@ -65,7 +69,7 @@ pub(super) fn predict(
                 && matches!(source(g, id), Some(Source::Access))
         })
         .and_then(|_| e.access_face(g, &e.board))
-        .filter(|&i| e.board[i][0] == 0 && e.board[i][1] == 7)
+        .filter(|&i| e.board[i][0] == 0 && matches!(e.board[i][1], 7 | 16))
         .map(|i| i + 1);
     let marker = physical
         .or(hidden)
@@ -85,7 +89,10 @@ pub(super) fn predict(
             && (row[1] == 0 || e.board.get(row[1] as usize - 1).is_some_and(|f| f[1] == 18))
         {
             row[0] = 0;
-            row[1] = i16::try_from(slot).map_err(|_| "Archives address out of range")?;
+            row[1] = i16::try_from(slot).map_err(|_| "Access address out of range")?;
+            if row[2] == 0 {
+                row[3..].copy_from_slice(&e.board[slot - 1][2..4]);
+            }
         }
         // The site and position always belong to the destination first.
         if b[3] != 0 {
@@ -622,6 +629,6 @@ mod tests {
         assert_eq!(p.links, [[seen as i16, 2, 1, 2, 0]]);
         assert_eq!(p.extra.unwrap()[22], 4);
         g.run.as_mut().unwrap().server = "archives";
-        assert!(!deck_prompt(&g, seen));
+        assert!(!detached_prompt(&g, seen));
     }
 }

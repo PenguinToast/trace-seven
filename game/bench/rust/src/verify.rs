@@ -527,8 +527,8 @@ impl PromptView {
             if r.root
                 && let Some(slot) = r.slot
             {
-                let p = g.servers.get((r.access_server(), false, slot)).unwrap();
-                focus = p.projection(r.access_server().starts_with("remote"), None);
+                let p = g.servers.get((r.root_server(), false, slot)).unwrap();
+                focus = p.projection(r.root_server().starts_with("remote"), None);
             } else if r.access_server() == "archives"
                 && let Some(i) = r.slot
                 && r.stolen_focus.is_none()

@@ -22,12 +22,107 @@ const pair: [Deck, Deck] = [
 ]
 const seed = 'access-encounter'
 
-type Plan = { ice: string, draw: boolean, trash?: number }
+const moves = ['decline', 'recoverFirst', 'recoverLast', 'recoverThenInstall', 'viaHq',
+  'original', 'twin', 'trash', 'include', 'exclude', 'hand', 'top', 'bottom', 'shuffle'] as const
+type Move = typeof moves[number]
+type Plan = { ice: string, draw: boolean, trash?: number } | { move: Move }
 export const plans: Plan[] = [false, true].flatMap(draw => [
   { ice: unsmiling, draw }, { ice: fly, draw }, { ice: fly, draw, trash: 0 }, { ice: fly, draw, trash: 1 },
 ])
+plans.push(...moves.map(move => ({ move })))
 
-export function probe({ ice, draw, trash }: Plan) {
+// Ganked! trashes itself, then forces an encounter. Drafter can take an
+// earlier pending Archives card, the accessed copy itself, or a different
+// copy in HQ. Only returning the accessed copy to its original zone resumes
+// the first access. Lethe exercises the same rule for either end of R&D.
+function movedAccess(move: Move) {
+  const shuffle = move === 'shuffle'
+  const server = move === 'hand' ? 'hq' : move === 'top' || move === 'bottom' || shuffle ? 'rd' : 'archives'
+  const ice = shuffle ? 'sleipnir' : server === 'rd' ? 'lethe' : 'drafter'
+  const cards = Object.fromEntries(Object.entries(pair[0].cards).map(([k, n]) => [k === unsmiling ? ice : k, n]))
+  const decks: [Deck, Deck] = [{ ...pair[0], cards }, pair[1]]
+  if (shuffle) {
+    // Break only Sleipnir's end-the-run row on each encounter. The
+    // recovered piece must follow the shuffle, even among other copies.
+    const ids: Record<string, string> = { the_twinning: 'bukhgalter', bukhgalter: 'euler' }
+    decks[1] = { ...pair[1], cards: Object.fromEntries(Object.entries(pair[1].cards).map(([k, n]) => [ids[k] ?? k, n])) }
+  }
+  if (!canPair(...decks) || decks.some(deck => validate(deck).length)) throw Error('Invalid recovery registration')
+  const twins = move === 'original' || move === 'twin'
+  const index = twins ? 555 : shuffle ? 17 : server === 'rd' ? 42 : 25
+  const setup = server === 'archives' ? ['hedge_fund', 'ganked', ice] : ice === 'lethe' ? ['hedge_fund', ice] : [ice]
+  const recover = move === 'recoverFirst' || move === 'recoverThenInstall' ? 'hedge_fund'
+    : move === 'recoverLast' || move === 'viaHq' || move === 'hand' ? 'ganked' : undefined
+  const install = server === 'archives' && !['decline', 'recoverFirst', 'recoverLast'].includes(move)
+  const include = move === 'include' || move === 'exclude'
+  let forced = false, resumed = false, installed = 0, offered = false, clicks = 0, broken = false
+  const picks: number[] = []
+  const spec = { seed, index, mode: 'policy' as const, limit: 70 }
+  const game = trace(decks, spec, ({ actions, phase, side, focus, accessing, corp }) => {
+    let i = 0
+    if (phase === 'access' && accessing?.index === 1 && focus?.id === 'ganked') resumed = true
+    if (actions.length > 1) {
+      const a = actions[0]
+      if (phase === 'mulligan') i = actions.findIndex(x => x.kind === 'keep')
+      else if (phase === 'action') {
+        if (side === 'runner' && shuffle && clicks++ < 2)
+          i = actions.findIndex(x => clicks === 1 ? x.kind === 'play' && x.id === 'euler' : x.kind === 'credit')
+        else if (side === 'runner') i = actions.findIndex(x => x.kind === 'run' && x.server === server)
+        else {
+          const id = setup[installed++]
+          i = actions.findIndex(x => id ? x.kind === 'play' && x.id === id && (!x.server || x.server === server)
+            : x.kind === 'credit')
+        }
+      } else if (phase === 'access') i = actions.findIndex(x => x.access === (move === 'trash' ? 'trash' : 'leave'))
+      else if (phase === 'encounter-ice' && shuffle && side === 'runner' && !broken) {
+        i = actions.findIndex(x => x.breakCount === 1)
+        if (i < 0) i = actions.findIndex(x => x.dynamic === 'pump')
+      } else if (phase === 'choice') {
+        if (side === 'runner') {
+          if (a.subIndex !== undefined) {
+            broken = true
+            i = actions.findIndex(x => x.subIndex === 2)
+          } else if (a.answer !== undefined) i = actions.findIndex(x => x.answer === (move !== 'exclude'))
+        } else if (a.server) i = actions.findIndex(x => x.server === (include ? 'archives' : 'hq'))
+        else if (focus?.id === 'ganked' && !forced) {
+          forced = true
+          broken = false
+          i = actions.findIndex(x => x.id === ice)
+        } else if (a.pickPurpose === 'draw') i = actions.findIndex(x => x.answer === false)
+        else if (forced && a.pickPurpose === 'recycle') i = actions.findIndex(x => x.id === 'ganked')
+        else if (forced && ice === 'lethe') {
+          i = a.kind === 'select' ? actions.findIndex(x => x.id === 'ganked') : Number(move === 'bottom')
+        } else if (forced && a.pickPurpose === 'recover' && recover) i = actions.findIndex(x => x.id === recover)
+        else if (forced && a.pickPurpose === 'install' && install) {
+          const copies = actions.filter(x => x.id === 'ganked')
+          if (twins && copies.length !== 2) throw Error('Expected two physical copies')
+          offered = true
+          const hand = move === 'viaHq' || move === 'twin'
+          i = actions.findIndex(x => x.id === 'ganked' && corp.hand.some(p => p.uid === x.card) === hand)
+        } else i = actions.findIndex(x => x.mode === 'decline')
+      } else {
+        i = actions.findIndex(x => x.kind === 'rez' && x.id === ice)
+        if (i < 0) i = actions.findIndex(x => x.kind === 'continue')
+      }
+    }
+    if (i < 0) throw Error('Unexpected ' + phase + ' during ' + move)
+    picks.push(i)
+    return i
+  })
+  for (const row of game) {
+    if (!forced || row.type !== 'step' || row.phase !== 'response') continue
+    if (offered !== install || resumed !== (server !== 'archives' || (install && move !== 'twin')))
+      throw Error('Wrong access resumed after ' + move)
+    let i = 0
+    return Array.from(trace(decks, { ...spec, limit: picks.length, tensors: true, liveIce: true,
+      subroutines: true, captions: true, runHistory: true, accessLinks: true, currentLinks: true }, () => picks[i++]))
+  }
+  throw Error('Missing response after ' + move)
+}
+
+export function probe(plan: Plan) {
+  if ('move' in plan) return movedAccess(plan.move)
+  const { ice, draw, trash } = plan
   if (!canPair(...pair) || pair.some(deck => validate(deck).length)) throw Error('Invalid encounter registration')
   const spec = { seed, index: ice === unsmiling ? 4 : 69, mode: 'policy' as const, limit: 90 }
   const setup = ice === fly ? ['ganked', grid, ice] : ['ganked', ice]

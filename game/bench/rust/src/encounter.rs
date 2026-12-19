@@ -1156,14 +1156,19 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Pending::LetheDestination(i) => {
-            g.reactions
-                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
-            let id = g.discard[0].remove(i);
+            use crate::run::AccessLocation;
             let pos = if a.first_option.unwrap() {
                 0
             } else {
                 g.deal.corp.deck.len()
             };
+            g.run
+                .as_mut()
+                .unwrap()
+                .move_access(AccessLocation::Archives(i), AccessLocation::Rd(pos));
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
+            let id = g.discard[0].remove(i);
             g.deal.corp.deck.insert(pos, id);
         }
         Pending::Bounce => crate::rig::hosts::return_from_ice(g, a.rig.unwrap())?,
@@ -1188,6 +1193,12 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Pending::Recover(_) => {
             if let Some(i) = a.archives {
+                use crate::run::AccessLocation;
+                let pos = g.deal.corp.hand.len();
+                let run = g.run.as_mut().unwrap();
+                run.move_access(AccessLocation::Archives(i), AccessLocation::Hq(pos));
+                // Moving through Archives invalidates the old hand visibility.
+                run.add_hidden_hq(pos..pos + 1);
                 g.reactions
                     .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
                 g.deal.corp.hand.push(g.discard[0].remove(i));
@@ -2042,7 +2053,8 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
 
 fn resume_access(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
-    r.access_encounter
+    let id = r
+        .access_encounter
         .take()
         .ok_or("Missing suspended access")?;
     r.access_ice = None;
@@ -2053,7 +2065,7 @@ fn resume_access(g: &mut Game) -> Result<(), &'static str> {
     g.passed = false;
     g.side = Side::Runner;
     g.phase = Phase::Access;
-    crate::run::next(g)
+    crate::run::after_access_encounter(g, id)
 }
 
 // The ice is visible. Check run-wide and title-based restrictions just

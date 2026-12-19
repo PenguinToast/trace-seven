@@ -14802,6 +14802,36 @@ structured worker from the first update reproduced the second
 checkpoint, choices, referee outcomes, PPO metrics and RNG state.
 Timing fields varied. These checks establish no playing advantage.
 
+### E414 · Preserve the physical access through a forced encounter
+
+When a discard leaves Archives, rebase pending slots in every affected
+run, including suspended ones. Drafter recovering either of two adjacent
+Ganked! copies used to invalidate a slot and crash E411. An access can
+also leave its zone and return during the encounter. Track the copy by
+slot, shuffle swaps and installation identity, independently of the ice
+and the original breached server. Only the same copy in the original
+zone can resume. Keep private HQ identity out of the policy. Tracking
+the shuffle consumes no additional random draws.
+
+Run `bun --preload ./bench/rust/listener_preload.ts bench/rust/access_encounter_probe.ts --verify EXE --listeners`
+from game/ with a listener-audit build. All 22 cases matched through
+return to priority (1,072 steps). The full `reaction_suite.ts` matched
+1,053 cases and 75,480 decisions with all 369 listeners exercised.
+The constructed cases end at the relevant decision. Eleven archived
+games also matched through terminal across 9,888 decisions.
+
+The static Linux build (SHA-256
+`9522631c25e60726fbb6f8503244036fe5e7becdbf854ffa4fdae8422c5f9bc5`)
+replayed these accepted compact 9 tapes with the recorded choices.
+Require exact ordered frame and answer digests per deal, winner,
+step and automatic pass counts. The independent TS checks were
+collected with the original runs.
+
+| Source | Games | Steps | Policy rows | Automatic passes | Differences |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| E392, both seeds and arms | 55,296 | 44,862,492 | 23,805,472 | 21,057,020 | 0 |
+| E398, first nine updates per learner | 15,552 | 12,111,533 | 6,254,263 | 5,857,270 | 0 |
+
 ### E415 · How much CPU staging could overlap the previous learner?
 
 From game/ with Torch and psutil use
