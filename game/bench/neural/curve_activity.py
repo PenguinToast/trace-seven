@@ -102,8 +102,12 @@ def report(attempt, verified):
         study = json.loads(files['study.json'])
         runs = {lane: dict(stats, wall_s=study['performance'][lane]['wall_s'])
                 for lane, stats in device['training'].items()}
-        ages = (120, 240) if spec.root == curve_results.SPAN_ROOT else (16, 40)
-        totals = curve_results.timing(study, files, runs, ages=ages)
+        # Long-lived controllers import this reporter only after the panels.
+        # A 40-update controller may still have the original timing API loaded.
+        if spec.rounds == 240:
+            totals = curve_results.timing(study, files, runs, ages=(120, 240))
+        else:
+            totals = curve_results.timing(study, files, runs)
         require(totals == device['totals'], 'Report clock mismatch')
         clock = study['clock']
         anchor = clock['start'] + (header['start_unix'] - clock['unix_start'])

@@ -20176,3 +20176,68 @@ recent shared staging archives, and exclude the active job.
 Do not count future deletions before readback. See
 [reclaim deployed inputs](CLOUD.md#reclaim-deployed-benchmark-inputs)
 for the linear chain and shared journal procedures.
+
+### E544 · Longer Runner credit did not improve overall Runner transfer
+
+E513 finished 69,120 accepted Scratch games. The ordinary and extended
+arms each trained on 17,280 games per seed with the same opening
+behavior within each pair. At the first update the ordinary credit
+matched before the intervention. Over all 40 updates the extended
+trace flipped the sign of 7.06% and 7.10% of voluntary Runner
+advantages in the two treatments. Their RMS relative to ordinary
+credit on those decisions was 0.9967 and 0.9965. The independent
+auditors returned zero disputes and zero replays in all four arms.
+
+Use `trace_results.py ATTEMPT` for the terminal evidence. The table
+gives wins on two 144-opening development grids. Read the two
+training columns as ordinary / extended. The next column counts
+gained/lost games at update 40. The last two columns show the paired
+change in percentage points and 95% interval within each grid.
+Transfer includes Medium, Guarded and Past. Overlapping aggregates
+share games. No candidate game hit the cap.
+
+| Seat | Rival | Games | Parent | Update 16 | Update 40 | G/L | Seed 719 | Seed 727 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 288 | 176 | 190 / 172 | 185 / 195 | 55/45 | +5.6 [-3.9, 15.0] | +1.4 [-8.5, 11.2] |
+| Corp | Guarded | 288 | 190 | 219 / 214 | 219 / 227 | 37/29 | +2.1 [-5.3, 9.4] | +3.5 [-4.8, 11.8] |
+| Corp | Past | 288 | 159 | 180 / 196 | 192 / 190 | 44/46 | -4.9 [-14.0, 4.3] | +3.5 [-5.7, 12.6] |
+| Corp | Transfer | 864 | 525 | 589 / 582 | 596 / 612 | 136/120 | +0.9 [-3.7, 5.6] | +2.8 [-2.4, 7.9] |
+| Corp | Medium+Guarded | 576 | 366 | 409 / 386 | 404 / 422 | 92/74 | +3.8 [-2.4, 10.0] | +2.4 [-3.9, 8.8] |
+| Corp | Hard | 288 | 83 | 100 / 110 | 125 / 126 | 44/43 | -2.1 [-11.2, 7.1] | +2.8 [-6.1, 11.6] |
+| Runner | Medium | 288 | 134 | 144 / 138 | 151 / 157 | 49/43 | +4.2 [-5.5, 13.8] | +0.0 [-8.9, 8.9] |
+| Runner | Guarded | 288 | 147 | 158 / 175 | 172 / 176 | 35/31 | -4.2 [-11.9, 3.5] | +6.9 [-0.9, 14.8] |
+| Runner | Past | 288 | 196 | 198 / 204 | 217 / 206 | 31/42 | +2.8 [-5.2, 10.7] | -10.4 [-18.8, -2.1] |
+| Runner | Transfer | 864 | 477 | 500 / 517 | 540 / 539 | 115/116 | +0.9 [-3.4, 5.3] | -1.2 [-6.1, 3.8] |
+| Runner | Medium+Guarded | 576 | 281 | 302 / 313 | 323 / 333 | 84/74 | +0.0 [-6.1, 6.1] | +3.5 [-2.8, 9.7] |
+| Runner | Hard | 288 | 72 | 89 / 79 | 97 / 107 | 48/38 | +6.2 [-2.2, 14.7] | +0.7 [-8.7, 10.1] |
+
+At update 16 the Runner picked up 17 transfer wins but lost ten
+against Hard. By update 40 that changed to one fewer transfer win
+and ten more against Hard. The gain of ten against Medium and
+Guarded was offset by eleven losses against Past. The two seeds
+disagree on overall Runner transfer. Corp transfer gained 16 wins,
+but those gains were uncertain on both grids. Keep ordinary credit
+for the longer run. A Hard-only improvement is insufficient for
+selection. Leave confirmation closed.
+
+| GPU | Training s | Accepted games/h | Voluntary decisions/s | Training activity | Panel activity | Through panels activity | Through panels s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,935.99 | 64,265 | 6,740 | 59.80% | 8.24% | 44.44% | 2,757.02 |
+| B | 1,932.93 | 64,366 | 6,683 | 55.42% | 7.88% | 41.06% | 2,769.60 |
+
+The two devices processed 25,967,156 voluntary decisions. Pooling
+the concurrent device clocks gives 64,316 accepted games per GPU-hour
+through training and 45,024 through the five panels. These clocks
+exclude setup and final archive transfer. Each update's two PPO passes
+together averaged 21.46 and 21.84 seconds, above the 15.55 seconds
+allowed per 432 games at 100,000 games/h. The devices sent 534,322,388
+and 534,385,354 snapshot bytes. Sampled activity does not measure
+useful GPU work.
+
+The E513 operator had already loaded the original 40-update timing
+reader when the new activity reporter was installed. Its optional
+activity export failed after the verified results and traffic report
+were saved. Preserve the original timing call for short studies and
+pass the new ages only for 240 updates. The recovered report from
+the recorded device samples matched exactly with both versions of
+the timing reader. No games were rerun.
