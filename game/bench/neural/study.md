@@ -14907,3 +14907,39 @@ On the retained dual worker the order is E398, E406, E417, E416.
 The last two use a shared upload queue. Each comparison still needs
 both terminal archives and its own control receipts before scoring.
 Neither study uses confirmation deals.
+
+### E418 · Compare complete observations across a presentation change
+
+Use the same diagnostic scripts in both trees. Compare research
+`2c8acec4` with its isolated merge of upstream `11c045ee`. The
+upstream changes include localized card references, disabled actions
+and earlier log entries. The active training and panel packages stay
+pinned. For live engine projections, follow typed causes and
+seat-local event ordinals. Legacy log offsets remain a compatibility
+fallback for recordings that lack ordinals.
+
+From game/ with Bun 1.4.4 run the two commands in each tree and
+compare the complete JSON reports including `inputSha256`.
+
+    bun bench/neural/choice_equivalence.ts .neural/shackleton-e393/0030.json --games 54 --stride 17 --perturb 54
+    bun bench/neural/run_inputs.ts .neural/e400-runs.jsonl
+
+- Full v2 and compact 9 matched across 20,085 rows in 54 games,
+  including 16,955 voluntary decisions. The perturbation now also
+  rewrites nested subroutine captions, choice verbs and cost explanations,
+  and removes unavailable-action hints. Neither profile changed a row.
+- Compact 10 matched across 61,067 decisions in 144 games. The two
+  Runner history fields changed 1,513 rows relative to compact 9.
+  Removing displayed log rows and offsets left all compact 10 bytes
+  intact. These tests distinguish a deliberate feature change from
+  renderer drift.
+- Replay E398 streams A0 round 0 and B1 round 8 with `bench/rust/audit.ts`
+  using the same choices and both registrations. All 864 original
+  compact 9 receipts matched upstream. With `structured_runs` enabled
+  on both trees the digests matched one another across 677,835 steps
+  and 347,839 encoded rows. The two profiles differed in 532 games.
+- Hard in both seats against Medium and Guarded reproduced the same
+  48 action traces and results over 9,548 steps. Use development seed
+  `presentation-e418-dev`, indices 0 to 143 by 13, automatic timing.
+  This sample does not guarantee all scripted opponents are insensitive
+  to captions. Continue to key controls by engine and policy source.

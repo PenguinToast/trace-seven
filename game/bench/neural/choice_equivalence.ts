@@ -4,12 +4,15 @@
  * bun bench/neural/choice_equivalence.ts WORKLOAD.json --games 54 --stride 17 --start 0 --perturb 4
  * E360's second disjoint sample uses --games 108 --start 54, also at stride 17.
  * Full v2 sees the same decision schedule. No logits, weights or hidden labels.
+ * Compare inputSha256 on the same tape across engine revisions. Tie counts
+ * alone would miss a change in an observation that still distinguishes actions.
  */
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual as equal, parseArgs } from 'node:util'
 import { type Memory, observeDecision, rememberAction } from '../../ai/memory.ts'
 import { Match } from '../../engine.ts'
-import type { Action, Side, View } from '../../types.ts'
+import type { Action, Face, Player, Side, View } from '../../types.ts'
 import { auditor, type Workload } from '../rust/audit.ts'
 import { forcedPasses, policyObservation, RunHistory } from '../rust/tensor.ts'
 import { encode } from './encode2.ts'
@@ -115,17 +118,29 @@ function count(stats: ReturnType<typeof profile>, view: View, rows: Menu, name: 
 }
 
 export function perturb(v: View): View {
+  // Preserve the printed and granted effects even when the card renderer
+  // replaces every localized subroutine label, including on a hosted copy.
+  function face(f: Face): Face {
+    if (!f.subs && !f.hosted) return f
+    return { ...f, hosted: f.hosted?.map(face),
+      subs: f.subs?.map(s => ({ ...s, label: 'changed subroutine', labelMessage: undefined })) }
+  }
+  const player = (p: Player): Player => ({ ...p, identity: face(p.identity), hand: p.hand.map(face),
+    discard: p.discard.map(face), scored: p.scored.map(face), other: p.other.map(face) })
   return { ...v, prompt: 'changed', promptMessage: undefined, log: [], logMessages: undefined, logCount: undefined,
+    unavailable: undefined, nextUnavailable: undefined, prohibitedRuns: undefined,
+    corp: player(v.corp), runner: player(v.runner), rig: v.rig.map(face), focus: v.focus && face(v.focus),
     // Keep the seat-local ordinal stream, actions and typed causes intact.
     // Collapse all caption positions as if the renderer produced no lines.
     events: v.events?.map(e => ({ ...e, at: 0, offset: undefined })),
     choices: v.choices?.map(c => ({ ...c, effect: '', effectMessage: undefined,
       value: undefined, valueMessage: undefined })),
-    servers: v.servers.map((s, i) => ({ ...s, label: 'changed server ' + i })),
+    servers: v.servers.map((s, i) => ({ ...s, label: 'changed server ' + i, ice: s.ice.map(face), root: s.root.map(face) })),
     effectChoices: v.effectChoices && { ...v.effectChoices,
       rows: v.effectChoices.rows.map((r, i) => ({ ...r, label: 'changed effect ' + i,
         labelMessage: undefined, warning: undefined, warningMessage: undefined })) },
     actions: v.actions.map((a, i) => ({ ...a, label: 'changed ' + i, labelMessage: undefined, message: undefined,
+      pickVerb: 'changed verb', pickVerbMessage: undefined, costExplanation: undefined,
       terms: undefined, triggerText: undefined, triggerMessage: undefined, abilityOrder: undefined })) }
 }
 
@@ -163,6 +178,7 @@ function main() {
     throw Error('Invalid sample bounds')
   const choices: number[][] = read('.choices'), checks = read('.audit').checked
   const sample = new Set<number>()
+  const hashes = { full2: createHash('sha256'), compact9: createHash('sha256') }
   const stats = { games, start, stride, rows: 0, steps: 0, menus: 0, options: 0, perturbed: 0, perturbedRows: 0, reminderRows: 0,
     compact9: profile(), full2: profile(), compact9OnlyGroups: 0, full2OnlyGroups: 0,
     compact9OnlyPairs: 0, full2OnlyPairs: 0 }
@@ -183,6 +199,10 @@ function main() {
       const side = game.actingSeat, v = game.project(side)
       const list = side === 'corp' ? runner.cards : corp.cards
       const actual = current(v, list, choice), alternate = altered?.(perturb(v), list, choice)
+      for (const name of ['compact9', 'full2'] as const) {
+        const { state, board, actions } = actual[name]
+        hashes[name].update(JSON.stringify([deal, steps, side, choice, state, board, actions]) + '\n')
+      }
       if (alternate) {
         // Even a sole encoded action can affect the next observation.
         stats.perturbedRows++
@@ -212,7 +232,8 @@ function main() {
     stats.rows += transcript.length
     stats.steps += steps
   }
-  console.log(JSON.stringify(stats, null, 2))
+  const inputSha256 = { full2: hashes.full2.digest('hex'), compact9: hashes.compact9.digest('hex') }
+  console.log(JSON.stringify({ ...stats, inputSha256 }, null, 2))
   if (stats.compact9.changedRows || stats.full2.changedRows) throw Error('Presentation changed a training observation')
 }
 

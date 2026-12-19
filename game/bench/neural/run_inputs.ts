@@ -1,6 +1,7 @@
 /** Replay E400 development tapes through the actual TS evaluation streams.
  * A tape is an offline assertion only. Each simulator sees its own game. */
 import assert from 'node:assert/strict'
+import { createHash, type Hash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Deck } from '../../catalog.ts'
 import { perturb } from './choice_equivalence.ts'
@@ -50,7 +51,7 @@ function stream(tape: Tape, net: 'manual-compact-9-pass' | 'manual-compact-10-pa
   }
 }
 
-function check(tape: Tape) {
+function check(tape: Tape, hash: Hash) {
   const baseline = stream(tape, 'manual-compact-9-pass')
   const current = stream(tape, 'manual-compact-10-pass')
   const stripped = stream(tape, 'manual-compact-10-pass', true)
@@ -65,6 +66,9 @@ function check(tape: Tape) {
     assert.equal(stripped.game.actingSeat, v.side, at)
     const old = Buffer.from(baseline.row()), actual = current.row()
     assert(actual.equals(stripped.row()), 'Presentation affected input at ' + at)
+    // Bind the whole compact 10 observation, including row boundaries, to
+    // the decision. A renderer change must leave this digest untouched.
+    hash.update(JSON.stringify([tape.seed, current.steps(), v.side, choice, actual.length]) + '\n').update(actual)
     changed += +!old.equals(actual)
     if (turn !== v.turn) {
       turn = v.turn
@@ -97,6 +101,7 @@ function check(tape: Tape) {
 }
 
 if (import.meta.main) {
+  const hash = createHash('sha256')
   const totals = { games: 0, steps: 0, decisions: 0, changed: 0 }
   const seen = new Set<string>()
   for (const path of process.argv.slice(2)) {
@@ -104,12 +109,12 @@ if (import.meta.main) {
       const tape: Tape = JSON.parse(line)
       assert(!seen.has(tape.seed), 'Repeated deal')
       seen.add(tape.seed)
-      totals.changed += check(tape)
+      totals.changed += check(tape, hash)
       totals.games++
       totals.steps += tape.steps
       totals.decisions += tape.choices.length
     }
   }
   assert(totals.games > 0, 'Expected one or more E400 development tapes')
-  console.log(JSON.stringify(totals))
+  console.log(JSON.stringify({ ...totals, inputSha256: hash.digest('hex') }))
 }
