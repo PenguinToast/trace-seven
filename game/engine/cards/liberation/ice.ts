@@ -1,4 +1,5 @@
 import { isTagged, tagCount } from '../../requirements.ts'
+import { def } from '../../pieces.ts'
 import { activated } from '../../activated.ts'
 import { clickAmount, describe, termsOffer } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
@@ -73,7 +74,7 @@ const attini = (arrow: number) => payOr('attini', arrow, 2, 'net1')
 
 const sorocaban = (type: 'program' | 'resource' | 'hardware'): Effect =>
   risk({ trash: true }, function* (g, p) {
-    if (g.run?.boosts['spent:' + p.uid]) return
+    if (g.run?.boosts['spent:' + p.uid] && (g.legacyChoices || def(p).singleRigTrash && g.run.phase === 'encounter-ice')) return
     return yield* liberationIceSorocabanTarget({ g, p, type })
   })
 
@@ -197,7 +198,7 @@ export const iceCards: Record<string, Definition> = {
       multi('barrier', gainThen(1, end)),
     ],
   },
-  sorocaban_blade: { subs: (['resource', 'hardware', 'program'] as const).map(sorocaban) },
+  sorocaban_blade: { singleRigTrash: true, subs: (['resource', 'hardware', 'program'] as const).map(sorocaban) },
   boto: { trashHQ: end, strength: (g) => (threat(g) >= 4 ? 2 : 0), subs: [net(2), trashForEnd, trashForEnd] },
   cloud_eater: {
     when: { encounterEnd: (g, p, t) => p === t },
@@ -280,10 +281,10 @@ export const iceCards: Record<string, Definition> = {
 const liberationIceSorocabanTarget = ask({ card: 'sorocaban_blade', choose: 'installed-card-to-trash' },
   ({ g, p, type }: { g: Game; p: Piece; type: string }) => g.pick('corp', msg('Trash one installed {0}', msg(catalogKey(type))), eligible(g, type), false, p, { purpose: 'trash' }),
   function* ({ g, p }, q): Flow {
-    if (q) {
-      if (g.run) g.run.boosts['spent:' + p.uid] = 1
-      yield* g.trash(q)
-    }
+    if (!q) return
+    // Older saves already consumed the limit before the prevention window.
+    if (g.legacyChoices && g.run) g.run.boosts['spent:' + p.uid] = 1
+    yield* g.trash(q)
   })
 
 const ablativeBarrierRezTarget = ask({ card: 'ablative_barrier', choose: 'install-non-agenda' },

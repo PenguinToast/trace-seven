@@ -102,8 +102,9 @@ export const agendas: Record<string, Definition> = {
   tgtbt: { revealFromRD: true, access: tag() },
   veterans_program: { score: retire('veterans_program', 2) },
   market_research: {
+    legacyStolenActive: true,
     score: function* (g, p) { if (isTagged(g)) g.loadCounters(p, 'agenda', 1, 'score') },
-    stolenActive: true, mod: { points: (_g, p, t) => +(p === t && !!p.counters.agenda) },
+    mod: { points: (_g, p, t) => +(p === t && !!p.counters.agenda) },
   },
   vulcan_coverup: { score: (g, p) => g.damage(2, 'meat', p), steal: publicity },
   napd_contract: { requirement: g => g.corp.badPub + g.mod('extraBadPub'), stealFee: () => 4, ai: { stealCost: { credits: 4 } } },

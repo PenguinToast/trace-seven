@@ -1433,5 +1433,12 @@
       "In Unlimited, cards that used to stall the game when several abilities were available now let you choose which one to use.",
       "During play, card effects count additional tags, but you can spend or remove only tag counters."
     ]
+  },
+  {
+    "id": "agenda-exchange-points",
+    "title": "Scoring after an exchange",
+    "changes": [
+      "In new matches, exchanged agendas keep their counters. Point bonuses that work only in the Corp’s score area no longer count toward the Runner’s score."
+    ]
   }
 ]

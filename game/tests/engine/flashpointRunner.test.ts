@@ -139,17 +139,30 @@ test('Two R&D runs from Data Breach pay Temüjin twice but Obelus draws just onc
   assert.equal(t.counters.credit, 12)
   assert.equal(g.runner.hand.length, 1)
 })
-test('NRDB 81 · Algo Trading grows at six credits and Beth changes reward at fifteen Corp credits', () => {
-  const g = runner(),
-    t = install(g, 'algo_trading')
-  exercise(g.emit('turnStart'), () => 3)
-  exercise(g.emit('turnStart'), () => 3)
-  assert.equal(t.counters.credit, 8)
-  use(g, t)
+test('NRDB 81 · Algo Trading checks its balance when interest resolves, before or after a deposit', () => {
+  for (const first of ['fundDeposit', 'fundInterest']) {
+    const g = runner()
+    const t = install(g, 'algo_trading')
+    exercise(g.emit('turnStart'), () => 3)
+    assert.equal(t.counters.credit, 3)
+    exercise(g.emit('turnStart'), d => {
+      const i = d.options.findIndex(o => o.trigger === first)
+      return i >= 0 ? i : 3
+    })
+    const interest = first === 'fundDeposit' ? 2 : 0
+    assert.equal(t.counters.credit, 6 + interest)
+    assert.equal(g.runner.credits, 24)
+    use(g, t)
+    assert.equal(g.runner.credits, 30 + interest)
+    assert.equal(t.zone, 'discard')
+  }
+})
+test('Beth grants an extra click at fifteen Corp credits', () => {
+  const g = runner()
   install(g, 'beth_kilrain_chang')
   g.corp.credits = 15
   exercise(g.emit('turnStart'))
-  assert.equal(g.runner.clicks, 4)
+  assert.equal(g.runner.clicks, 5)
 })
 test('NRDB 90 104 977 · Omar reaches Archives but redirects the success to R&D, where Top Hat selects position three', () => {
   const g = runner()

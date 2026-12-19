@@ -1,6 +1,6 @@
 import { attachmentSuppression, suppressionMessage } from './suppression.ts'
 import { catalogKey, cardName, msg, type Message } from './messages.ts'
-import { def } from './pieces.ts'
+import { def, runnerScoreActive } from './pieces.ts'
 import { describeSub, displayedIce, displayedSubs, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
 import { winGoal } from './playerStats.ts'
@@ -158,9 +158,9 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
   const pile = (cards: Piece[]) => cards.map((p) => face(p))
   const scoredFace = (p: Piece, side: Side) => {
     const f = face(p)
-    const { stolenActive, scoreEffect } = def(p)
+    const d = def(p), { scoreEffect } = d
     const charged = p.counters.agenda > 0
-    const relevant = (side === 'corp' || !!stolenActive) && (
+    const relevant = (side === 'corp' || runnerScoreActive(g, d)) && (
       typeof scoreEffect === 'function' ? scoreEffect(g, p, side) :
       scoreEffect ? scoreEffect === side : charged
     )

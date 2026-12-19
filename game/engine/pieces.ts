@@ -42,6 +42,12 @@ export function immuneToTrash(p: Piece) {
   return p.rezzed && !!def(p).immuneToTrash
 }
 
+// Matches from before pool 5 gave the Runner a few Corp-only agenda
+// bonuses. Preserve their totals and paid abilities across cold loads.
+export function runnerScoreActive(g: Game, d: RegisteredDefinition) {
+  return !!d.stolenActive || ((g.cardPoolVersion ?? 4) < 5 && !!d.legacyStolenActive)
+}
+
 export function canAdvance(p: Piece) {
   const d = def(p)
   return p.card.type === 'agenda' || !!d.advanceable && (!d.advanceRezzedOnly || p.rezzed) && (!d.advanceUnrezzedOnly || !p.rezzed)

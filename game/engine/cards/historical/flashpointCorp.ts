@@ -1,3 +1,4 @@
+import { creditFund, depositCredits } from '../shared/creditFunds.ts'
 import { namedSub, stampPrefix } from '../../encounterSubs.ts'
 import { cardPool } from '../../cardPool.ts'
 import { cards } from '../../../catalog.ts'
@@ -83,21 +84,10 @@ const report = selectCards(
     return yield* g.draw(C, targets.length)
   },
 )
-function ciInterest(g: Game, p: Piece) {
-  if (p.counters.credit >= 6) g.store(p, 2)
-}
 const ciStart = ask(
   { card: 'c_i_fund', choose: 'deposit' },
   ({ g, p }: CardContext) => g.choose(C, spend, amounts(Math.min(3, g.corp.credits)), p),
-  function* ({ g, p }, n): Flow {
-    if (n) {
-      g.gain(C, -n, p)
-      g.store(p, n)
-    }
-    // Older in-flight deposits include their own interest step.
-    if (!p.marks.separateInterest) ciInterest(g, p)
-    delete p.marks.separateInterest
-  },
+  depositCredits,
 )
 const ciCash = cardRule(
   'c_i_fund',
@@ -399,23 +389,7 @@ export const flashpointCorp: Record<string, Definition> = {
   }),
   special_report: { play: (g, p) => report({ g, p }) },
   c_i_fund: {
-    when: { turnStart: g => g.active === C },
-    // Below 3 hosted credits, the order cannot change the outcome.
-    splitTurnStart: (g, p) => (g.cardPoolVersion ?? 4) >= 5 && p.counters.credit >= 3
-      ? ['fundDeposit', 'fundInterest'] : undefined,
-    on: {
-      turnStart: (g, p) => ciStart({ g, p }),
-      fundDeposit(g, p) {
-        p.marks.separateInterest = 1
-        return ciStart({ g, p })
-      },
-      fundInterest: function* (g, p) { ciInterest(g, p) },
-    },
-    orderText: {
-      fundDeposit: joinMessages([msg('Credit pool'), msg('Place {0}₡', opaque('0–3'))], ' → '),
-      fundInterest: (_g, p) => p.counters.credit >= 6 ? msg('Place {0}₡', 2)
-        : joinMessages([msg('Place {0}₡', 2), msg('No effect if resolved now.')]),
-    },
+    ...creditFund(ciStart),
     abilities: ability(
       { cost: joinMessages([payTwo, trash]), effect: msg('Take {0}₡', opaque('X')) },
       msg('Trash'),

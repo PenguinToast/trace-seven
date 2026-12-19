@@ -16,10 +16,14 @@ test('The Corp can click a stolen 15 Minutes to return it to R&D', () => {
   assert.equal(g.corp.clicks, 3)
 })
 
-test('Turntable transfers the agenda counter and its printed point bonus', () => {
-  for (const id of ['project_beale', 'domestic_sleepers', 'market_research']) {
+// CR 1.13.13, 3.2.3 and 4.5.4. See the Uprising ruling on Megaprix Qualifier.
+test('Turntable preserves hosted counters but their extra point is active only in the Corp score area', () => {
+  for (const id of ['project_beale', 'domestic_sleepers', 'market_research', 'megaprix_qualifier']) {
     const g = board()
     const swap = install(g, 'turntable')
+    if (id === 'megaprix_qualifier') scored(g, id)
+    g.check()
+    const before = g.corp.points
     const p = agenda(g, id)
     p.counters.advancement += 2
     g.runner.tags = 1
@@ -27,14 +31,31 @@ test('Turntable transfers the agenda counter and its printed point bonus', () =>
     if (id === 'domestic_sleepers') use(g, p)
     g.check()
     assert.equal(p.counters.agenda, 1)
-    const points = id === 'domestic_sleepers' ? 1 : 3
-    assert.equal(g.corp.points, points)
+    const bonus = before + p.card.points! + 1
+    assert.equal(g.corp.points, bonus)
     const taken = add(g, 'hostile_takeover', 'deck')
     exercise(g.makeRun('rd'), d => d.focus === swap ? pick(d, p) : pass(d))
     assert.ok(g.corp.scored.includes(taken))
     assert.ok(g.runner.scored.includes(p))
-    assert.equal(g.runner.points, points)
+    assert.equal(p.counters.agenda, 1)
+    assert.equal(g.runner.points, p.card.points)
+    assert.equal(g.project('runner').runner.scored[0].scoreEffect, false)
+    exercise(g.play(add(g, 'exchange_of_information')), d => pick(d, taken, p))
+    g.check()
+    assert.ok(g.corp.scored.includes(p))
+    assert.equal(g.corp.points, bonus)
   }
+})
+
+test('Upgrading an old match menu preserves the bonus on an already exchanged Beale', () => {
+  const g = board(), p = add(g, 'project_beale')
+  Object.assign(g, { cardPoolVersion: 4 })
+  g.addToScore(p, 'runner')
+  p.counters.agenda = 1
+  g.upgradeMenu('beale', 1)
+  g.check()
+  assert.equal(g.runner.points, 3)
+  assert.equal(g.project('runner').runner.scored[0].scoreEffect, true)
 })
 
 test('Each stolen agenda pays its own theft bonus independently of the score text', () => {

@@ -474,7 +474,7 @@ const genesis: Record<string, Definition> = {
     on: { approachIce: (g, p, t) => midoriSwap({ g, p, t: t! }) },
   },
   nbn_the_world_is_yours: { mod: { handSize: () => 1 } },
-  project_beale: { score: overadvance(2), stolenActive: true, mod: { points: (_g, p, t) => t === p ? p.counters.agenda || 0 : 0 } },
+  project_beale: { score: overadvance(2), legacyStolenActive: true, mod: { points: (_g, p, t) => t === p ? p.counters.agenda || 0 : 0 } },
   midseason_replacements: {
     playRestriction: needLastSteal, ...traceOperation('midseason_replacements', 6, {
       consequenceMessage: msg('Give {0} tag', opaque('X')), margin: true, success: (g, p) => g.tag(g.flags.traceMargin, false, p),

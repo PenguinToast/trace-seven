@@ -286,7 +286,10 @@ const kinds = ['resource', 'hardware', 'program'] as const
 const biased = cardRule(
   'biased_reporting',
   function* ({ g, p, n, category }: Count & { category: 'hardware' | 'program' | 'resource' }): Flow {
-    g.gain(R, n, p)
+    // Older pending effects only carried the original selection count.
+    const trashed = p.marks.directTrashes ?? n
+    delete p.marks.directTrashes
+    g.gain(R, trashed, p)
     g.gain(C, 2 * g.rig.filter(t => printed(t)?.type === category).length, p)
   },
   { owns: child => child.trash },
@@ -303,7 +306,10 @@ const reporting = selectCards(
     focus: p,
     gain: 1,
   }),
-  ({ g, p, n }, qs) => biased.resolve({ g, p, n: qs.length, category: kinds[n] }, g.trashMany(qs, R)),
+  ({ g, p, n }, qs) => {
+    if ((g.cardPoolVersion ?? 4) >= 5) p.marks.directTrashes = 0
+    return biased.resolve({ g, p, n: qs.length, category: kinds[n] }, g.trashMany(qs, R))
+  },
 )
 const chooseType = ask(
   { card: 'biased_reporting', choose: 'type' },

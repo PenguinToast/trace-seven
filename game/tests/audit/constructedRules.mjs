@@ -15,7 +15,7 @@ const effects = new Set(
 const menus = new Set('abilities handAbilities discardAbilities accessAbilities grantHost'.split(' '))
 const auxiliary = new Set(
   (
-    'ai when legacySelectionPool resumeStackSearch interrupted turnLimits runLimits firstTrigger choice ' +
+    'ai when legacyStolenActive legacySelectionPool resumeStackSearch interrupted turnLimits runLimits firstTrigger choice ' +
     'orderText strengthReminder strengthLabel smartStop smartRez smartBluff rezBluff purgeBefore fundsRez onSmartPass ' +
     'carryFromDiscard carryFromStart responseInstall installCostResets demandsRunnerClicks approachTargets breachPreview ' +
     'extraOnMultiAccess boostsAdvancedIce chargeBefore threatensTurnStartDamage usesAdvancementsAtTurnStart ' +

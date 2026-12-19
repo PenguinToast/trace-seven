@@ -224,3 +224,50 @@ test('Inazuma prevents jacking out until the next encounter and protects that en
   play(g.jackOut())
   assert.ok(r.ended)
 })
+
+test('Loki copies the three Sorocaban Blade subroutines without copying its trash limit', () => {
+  const g = fixture(), p = rez(g, 'loki')
+  rez(g, 'sorocaban_blade', 'rd')
+  const targets = ['kati_jones', 'desperado', 'corroder'].map(id => put(g, id))
+  run(g, p)
+  play(g.encounterIce(p))
+  assert.deepEqual(targets.map(q => q.zone), ['discard', 'discard', 'discard'])
+})
+
+test('Preventing a Sorocaban Blade trash leaves its limit available for the next row', () => {
+  const g = fixture(), p = rez(g, 'sorocaban_blade')
+  const resource = put(g, 'kati_jones'), guard = put(g, 'fall_guy')
+  const hardware = put(g, 'desperado'), program = put(g, 'corroder')
+  run(g, p)
+  play(g.encounterIce(p), d => {
+    const target = d.options.findIndex(o => o.card === resource.uid)
+    return target < 0 ? next(d) : target
+  })
+  assert.equal(resource.zone, 'installed')
+  assert.equal(guard.zone, 'discard')
+  assert.equal(hardware.zone, 'discard')
+  assert.equal(program.zone, 'installed')
+})
+
+for (const [copy, target] of [['ravana_1_0', 'eli_1_0'], ['upayoga', 'snowflake']])
+  test(`Loki keeps ${cards[copy].title}’s target restrictions when resolving its copied subroutine`, () => {
+    const g = fixture(), p = rez(g, 'loki')
+    const source = rez(g, copy, 'rd'), other = rez(g, target, 'archives')
+    rez(g, 'palisade')
+    const r = run(g, p)
+    let choices = 0
+    play(g.encounterIce(p), d => {
+      if (d.prompt === 'Choose ice') {
+        if (++choices === 1) return d.options.findIndex(o => o.card === source.uid)
+        // Ravana specifies another bioroid. Upayoga can use any psi
+        // ice, including Loki, which has itself gained the psi subtype.
+        const expected = copy === 'upayoga' ? [p, source, other] : [source, other]
+        assert.deepEqual(new Set(d.options.map(o => o.card)), new Set(expected.map(q => q.uid)))
+        return d.options.findIndex(o => o.card === other.uid)
+      }
+      if (choices === 2 && /psi/i.test(d.prompt ?? '') && d.side === 'corp') return 1
+      return next(d)
+    })
+    assert.equal(choices, 2)
+    assert.ok(r.ended)
+  })

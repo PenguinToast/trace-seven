@@ -63,7 +63,7 @@ import { finishRun, makeRun, movementOptions, reportRunStop, runCosts, runOrigin
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit } from './encounter.ts'
 import { Transcript, type GainReceipt, type EventRef, type TrashReceipt } from './transcript.ts'
 import { Resources, basicSource, type AbilityName, type HiddenCost, type ResourceSource } from './resources.ts'
-import { Cascades } from './cascades.ts'
+import { Cascades, LiveCascadeRow } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
 import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
@@ -83,8 +83,8 @@ import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
-import { immuneToTrash, accessOrigin, attachInstalled, prevented, def, printed, programLocked, sub, action, modifierSources, trashDiscount } from './pieces.ts'
-import { iceSubs, refreshSubs } from './encounterSubs.ts'
+import { immuneToTrash, accessOrigin, attachInstalled, prevented, def, printed, programLocked, sub, action, modifierSources, runnerScoreActive, trashDiscount } from './pieces.ts'
+import { EncounterRow, iceSubs, refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
 import {
   responseKey, recordRunPass, priorityStop, nextIce, privateTiming, passAfterDiscard, discardContext, hiddenRoot,
@@ -271,6 +271,12 @@ export class Match implements Game {
   }
   get effectAction() { return this.resources.action }
   private firingIce?: Piece
+  get firingPrint() {
+    const row = this.cascades.current
+    if (!(row instanceof LiveCascadeRow)) return
+    const sub = row.instruction
+    return ruleIndex().subroutines.get(sub instanceof EncounterRow ? sub.instruction : sub)?.ref[0]
+  }
   firingEntry(source: Piece) {
     return this.firingIce === source ? this.cascades.firingEntry() : undefined
   }
@@ -806,7 +812,7 @@ export class Match implements Game {
     } else {
       this.appendServerCards(cards, true)
       for (const p of this.corp.scored) cards.push(p)
-      for (const p of this.runner.scored) if (def(p).stolenActive) cards.push(p)
+      for (const p of this.runner.scored) if (runnerScoreActive(this, def(p))) cards.push(p)
     }
     for (const p of this[side].other) if (p.marks.resolving || p.host && (def(p).hostedCondition || p.marks.guestIdentity && def(p.host).hostsIdentity)) cards.push(p)
   }
@@ -1478,6 +1484,11 @@ export class Match implements Game {
       if (!payTrashGrip(this, p)) direct.delete(p)
     }
     if (!direct.size) return
+    // For "each card trashed this way", count the surviving direct targets
+    // before resolving reactions or trashing their hosted cards by game rule.
+    const source = this.effectSource
+    if (mode !== 'cost' && source?.marks.directTrashes !== undefined)
+      source.marks.directTrashes = direct.size
     const affected = new Set(direct.keys())
     // Losing a host trashes its entire tree by game rule. A child already
     // chosen by the original instruction is trashed only once.
@@ -1497,6 +1508,16 @@ export class Match implements Game {
       return g.finishTrash(direct, mode, receipt, damage, removed)
     })
   private *finishTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef, removed?: Piece, forfeit?: Occurrence): Flow {
+    // Count actual Corp trashes after prevention. Runner payments and
+    // cards losing their host do not consume an ice's encounter limit.
+    const ice = this.firingIce, r = this.run
+    if (!this.legacyChoices && ice && r?.phase === 'encounter-ice' && def(ice).singleRigTrash) {
+      const key = 'spent:' + ice.uid
+      for (const [t, who] of direct) if (who === 'corp' && t.owner === 'runner' && t.zone === 'installed') {
+        if (r.boosts[key]) direct.delete(t)
+        else r.boosts[key] = 1
+      }
+    }
     const group = ++this.trashSerial
     const affected = new Set(direct.keys())
     for (const p of affected) for (const t of this.hosted(p)) if (!t.marks.guestIdentity) affected.add(t)

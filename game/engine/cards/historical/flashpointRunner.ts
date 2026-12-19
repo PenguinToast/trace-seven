@@ -1,3 +1,4 @@
+import { creditFund, depositCredits } from '../shared/creditFunds.ts'
 import { type CardContext, type Definition, type Flow, type Game, type Piece, duringRun } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { preventDamage } from '../../actionTerms.ts'
@@ -173,13 +174,7 @@ const again = ask(
 const invest = ask(
   { card: 'algo_trading', choose: 'invest' },
   ({ g, p }: CardContext) => g.choose(R, cardName(p), amounts(Math.min(g.runner.credits, 3), '₡'), p),
-  function* ({ g, p }, i) {
-    if (i) {
-      g.gain(R, -i, p)
-      g.store(p, i)
-    }
-    if (p.counters.credit >= 6) g.store(p, 2)
-  },
+  depositCredits,
 )
 const trading = cardRule(
   'algo_trading',
@@ -542,7 +537,7 @@ export const flashpointRunner: Record<string, Definition> = {
     on: { runEnd: (g, p) => again({ g, p }) },
   },
   algo_trading: {
-    ...turn((g, p) => invest({ g, p })),
+    ...creditFund(invest),
     abilities: click(
       publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), cost: trash })),
       undefined,

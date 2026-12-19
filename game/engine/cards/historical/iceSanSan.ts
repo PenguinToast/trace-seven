@@ -1,6 +1,6 @@
 import { activated, needCards } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { duringRun, registry, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { needIceType, pumpTerms } from '../../breakRequirements.ts'
 import { ask, cardRule, publishRez } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
@@ -24,16 +24,23 @@ export const fireCopied = ask({ mechanic: 'ice', choose: 'fire-copied-subroutine
   ({ g, p }: CardContext) => g.choose('corp', msg('Choose a subroutine to resolve now'),
     g.subs(p).map((s, i) => ({ value: i, mode: i, ...describeSub(s) })), p, 'fireSub'),
   function*({ g, p }, i): Flow { yield* g.fireSub(p, g.subs(p)[i]) })
+// Target restrictions are part of the subroutine. They survive Hush and
+// travel with the arrow when another piece of ice gains it.
+const copySubtype = (g: Game, p: Piece) =>
+  g.legacyChoices ? def(p).copySubtype : registry[g.firingPrint ?? p.id]?.copySubtype
 const pickCopied = ask({ mechanic: 'ice', choose: 'copy-other-ice' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Choose ice'),
-    defenses(g).filter(q => (q !== p || def(p).copySubtype === 'psi') && q.rezzed && g.subs(q).length && (!def(p).copySubtype || g.subtype(q, def(p).copySubtype!))), false, p),
+  ({ g, p }: CardContext) => {
+    const type = copySubtype(g, p)
+    return g.pick('corp', msg('Choose ice'), defenses(g).filter(q =>
+      (q !== p || type === 'psi') && q.rezzed && g.subs(q).length && (!type || g.subtype(q, type))), false, p)
+  },
   function*({ g }, q): Flow { if (q) yield* fireCopied({ g, p: q }) })
 export const copySub = arrow(function*(g, p): Flow {
   // A closed set of bioroids with only copy arrows has no possible
   // outcome except to finish the loop. Granted arrows can open an exit.
-  if (def(p).copySubtype === 'bioroid' && defenses(g).every(q =>
+  if (copySubtype(g, p) === 'bioroid' && defenses(g).every(q =>
     !q.rezzed || !g.subtype(q, 'bioroid') ||
-    g.subs(q).every(s => def(q).copySubtype === 'bioroid' && s.effect === copySub))) return
+    g.subs(q).every(s => registry[q.id].copySubtype === 'bioroid' && s.effect === copySub))) return
   return yield* pickCopied({ g, p })
 },
   child => child.choice === 'copy-other-ice' || child.choice === 'fire-copied-subroutine' || child.mechanic === 'subroutine')

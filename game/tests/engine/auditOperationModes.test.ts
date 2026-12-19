@@ -219,3 +219,22 @@ test('Mindscaping pays its income, draws two and can return an earlier HQ card i
   assert.equal(g.corp.deck[0], old)
   assert.ok(top.every(t => g.corp.hand.includes(t)))
 })
+
+test('Biased Reporting never pays the Runner for a prevented trash', () => {
+  for (const [second, legacy] of [[false, false], [true, false], [true, true]]) {
+    const g = fixture()
+    if (legacy) Object.assign(g, { cardPoolVersion: 4 })
+    const guard = install(g, 'sacrificial_construct')
+    const safe = install(g, 'cleaver')
+    const surrendered = second ? install(g, 'consume') : undefined
+    const runner = g.runner.credits
+    const corp = g.corp.credits
+    const op = add(g, 'biased_reporting')
+    exercise(g.play(op), d => pick(d, 'Program', safe, surrendered ?? safe, /Done|Decline|Stop/))
+    assert.equal(guard.zone, 'discard')
+    assert.equal(safe.zone, 'installed')
+    if (surrendered) assert.equal(surrendered.zone, 'discard')
+    assert.equal(g.corp.credits, corp - op.card.cost! + 2)
+    assert.equal(g.runner.credits, runner + Number(second) + Number(legacy))
+  }
+})

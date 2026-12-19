@@ -84,7 +84,7 @@ export const lunarAgendas: Record<string, Definition> = {
       resolve: function* ({p},different) { if (different) p.marks.failedPsi = 1 } },
   },
   domestic_sleepers: {
-    stolenActive: true,
+    legacyStolenActive: true,
     abilities: ability({effect:msg('Agenda counter')}, msg('Agenda counter'), 3, scoreCounters(1)),
     mod: { points: (_g,p,t) => +(t === p && !!p.counters.agenda) },
   },

@@ -865,6 +865,7 @@ export type Definition = {
   // source is blank when it derezzes.
   rezMarkPrefix?: string
   stolenActive?: boolean
+  legacyStolenActive?: true
   // Public score-area relevance between windows. By default an agenda
   // with active text remains relevant while it has agenda counters.
   scoreEffect?: Side | ((g: Game, p: Piece, side: Side) => boolean)
@@ -886,6 +887,8 @@ export type Definition = {
   blocksSubSpending?: (g: Game) => boolean
   encounter?: Effect
   subs?: Effect[] | ((g: Game, p: Piece) => Subroutine[])
+  /** The Corp can trash at most one installed Runner card with this ice per encounter. */
+  singleRigTrash?: true
   on?: Record<string, Effect>
   /** This trigger cannot match events caused by its own resolution. */
   nonrecursiveTrigger?: string
@@ -1021,6 +1024,8 @@ export interface Game {
   runner: PlayerState
   /** The card responsible for the currently resolving ability, including copied effects. */
   readonly effectSource?: Piece
+  /** Design that supplied the resolving arrow, even if another ice copied it. */
+  readonly firingPrint?: string
   readonly effectAction?: CardAction
   readonly spendingBlocker?: Piece
   active: Side

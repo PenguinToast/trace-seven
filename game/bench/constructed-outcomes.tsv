@@ -106,8 +106,11 @@ alarm_clock	questions	tests/engine/publicTurnQuestions.test.ts	Start-of-turn ans
 alexa_belsky	abilities	tests/engine/flashpointCorp.test.ts	Belsky randomly leaves one card for each two credits spent	116c03be2b534e807494eab6f8ff67cdb596797516e66d9abdabc31e7d5aae77
 algernon	on.turnEnd	tests/engine/historicalReverie.test.ts	Algernon takes two credits and expires without a successful run; Office Supplies can draw	5550c90b1c6f997b2cf741c56082c4c5e3e44b1ec3745607016a40901420c678
 algernon	on.turnStart	tests/engine/historicalReverie.test.ts	Algernon takes two credits and expires without a successful run; Office Supplies can draw	-
-algo_trading	abilities	tests/engine/flashpointRunner.test.ts	NRDB 81 · Algo Trading grows at six credits and Beth changes reward at fifteen Corp credits	9a8d3fb1b233ac7e63403c5a1bdb877bc7d39ba0fa57ac8784a4fbe310394e10
-algo_trading	on.turnStart	tests/engine/flashpointRunner.test.ts	NRDB 81 · Algo Trading grows at six credits and Beth changes reward at fifteen Corp credits	-
+algo_trading	abilities	tests/engine/flashpointRunner.test.ts	NRDB 81 · Algo Trading checks its balance when interest resolves, before or after a deposit	9a8d3fb1b233ac7e63403c5a1bdb877bc7d39ba0fa57ac8784a4fbe310394e10
+algo_trading	on.fundDeposit	tests/engine/flashpointRunner.test.ts	NRDB 81 · Algo Trading checks its balance when interest resolves, before or after a deposit	-
+algo_trading	on.fundInterest	tests/engine/flashpointRunner.test.ts	NRDB 81 · Algo Trading checks its balance when interest resolves, before or after a deposit	-
+algo_trading	on.turnStart	tests/engine/flashpointRunner.test.ts	NRDB 81 · Algo Trading checks its balance when interest resolves, before or after a deposit	-
+algo_trading	splitTurnStart	tests/engine/flashpointRunner.test.ts	NRDB 81 · Algo Trading checks its balance when interest resolves, before or after a deposit	-
 alias	breaker	tests/rulings/historicalEncounters.test.ts	alias fully breaks veritas for 5	f718c9b20f7adcd5a4b4031ce9232f5663f280ef61be33d5493475b738206e1b
 alias	breaker.pump	tests/rulings/historicalEncounters.test.ts	alias fully breaks veritas for 5	-
 alice_merchant_clan_agitator	on.success	tests/rulings/historicalIdentities.test.ts	NRDB 234 · Alice puts the HQ agenda into Archives before the breach	e02dc87841dd80677f52b3b9bf545d9b502235861910605ac0383e8e29954d98
@@ -397,7 +400,7 @@ beth_kilrain_chang	on.turnStart	tests/rulings/legacyEvents.test.ts	NRDB 80 · Be
 better_citizen_program	on.install	tests/engine/historicalLateAgendas.test.ts	Better Citizen tags once across two installs. Jumon advances remote roots regardless of advanceability	4290bf9efa38b11c7dedc699b604b004ab368532bc56d8a4b30b63b1883e593e
 better_citizen_program	on.played	tests/engine/auditAgendaClaims.test.ts	Playing a run event consumes Better Citizen Program even if an icebreaker is installed afterwards	-
 bhagat	on.success	tests/engine/mumbadRunner.test.ts	Patron replaces a breach and Bhagat trashes R&D at success	33c6520e0554f78681e5bc00b22103e59bba5c35580f989cc6fa57a548b6243d
-biased_reporting	play	tests/engine/redCorp.test.ts	NRDB 258 · Warroid triggers on its own removal and Reporting pays each side for remaining and surrendered cards	ee93c4fe8a9e3334301bb283079d669003c514d09ec4fa4ea450b44916fec9a2
+biased_reporting	play	tests/engine/auditOperationModes.test.ts	Biased Reporting never pays the Runner for a prevented trash	ee93c4fe8a9e3334301bb283079d669003c514d09ec4fa4ea450b44916fec9a2
 biawak	payRez	tests/rulings/corpRulingsAgendas.test.ts	NRDB 1216 1217 · forfeiting Greenmail cannot finance the remaining Biawak rez cost	da736c5f5991ed5ff6565ecce00d638d5eda4d659376424b4dd63611ded7567b
 biawak	rezDiscount	tests/rulings/corpRulingsAgendas.test.ts	NRDB 1216 1217 · forfeiting Greenmail cannot finance the remaining Biawak rez cost	-
 biawak	sub.1	tests/engine/iceCardOutcomes.test.ts	Biawak can trash an installed program or end the run if there is none	-
@@ -1079,7 +1082,7 @@ deus_x	paidPrevention	tests/engine/auditProgramEffects.test.ts	The program lock 
 devadatta_drone	install	tests/rulings/legacyResources.test.ts	NRDB 1273 · Scavenge can reinstall the same Devadatta Drone with fresh counters	1ede096a8cc131090442ace0982a32beef9b5988ae89e191eca678e4f5468ba0
 devadatta_drone	on.breach	tests/engine/runnerCardOutcomes.test.ts	Devadatta Drone and Trick Shot stack to reach the third card of R&D	-
 devil_charm	on.encounter	tests/rulings/rigRulingsAshes.test.ts	NRDB 361 402 587 · Chisel sees static and simultaneous reductions before a paid Leech or the ice encounter toll (fixture)	a442883256037f3c7439d026de514080a9715e27c62eaa40edee85bbe933d75c
-dewi_subrotoputri_pedagogical_dhalang	on.success	tests/engine/outcomesShared.test.ts	Dewi flips for a credit with full memory and flips back to draw only with free memory	2d19b37d2234947d7d987febd99dbae3f60509a0986bd3ffd9884fee3afc563e
+dewi_subrotoputri_pedagogical_dhalang	on.success	tests/engine/outcomesShared.test.ts	Dewi flips for a credit with full memory and flips back to draw only with free memory	7e4fd8be5591b5f5cca43829fc13a5a745c131798dfd7c4aa0b9c0641a705bc3
 dhegdheer	freeHostedMemory	tests/engine/terminalRunner.test.ts	NRDB 208 · Dhegdheer saves credits and MU, Egret adds all classes, and unused MU adds R&D accesses	f5754689eb1b0bc88c7775af497ce9d710de3b5a5af45145fb44e16cfba49b69
 dhegdheer	hostDiscount	tests/rulings/legacyEvents.test.ts	NRDB 224 · Rosetta discounts the full printed cost of a program installed cheaply on Dhegdheer	-
 dianas_hunt	on.encounter	tests/rulings/legacyEvents.test.ts	NRDB 264 · Femme installed by Diana’s Hunt misses the current encounter trigger	b34d254c378df5a49720386d013f29fa0e5ceb2e495b76fc64b597bb42590f94
@@ -1139,9 +1142,8 @@ dna_tracker	sub.3	tests/engine/auditIceRows.test.ts	DNA Tracker #3 · Do 1 net d
 docklands_crackdown	abilities	tests/engine/lunarCorp.test.ts	Docklands charges only the first install and News Now blocks a current only while active	7ce0dd8f0e6ec67524dfc95e110ece4899354142b41467ade1cb9fb3e6ec12ad
 docklands_crackdown	mod.installCost	tests/engine/lunarCorp.test.ts	Docklands charges only the first install and News Now blocks a current only while active	-
 docklands_pass	mod.access	tests/rulings/rigRulingsGateway.test.ts	NRDB 470 · Stargate-like replacement on HQ preserves the Docklands bonus for the next breach (fixture)	d1e8fd23c73cc1d6929c312fdc7d0116bdc2cd117610c5a3ecf4e532192de341
-domestic_sleepers	abilities	tests/engine/historicalAgendas.test.ts	Domestic Sleepers and Order and Chaos agenda actions pay their actual costs	93812fc1494b5dfddf45a717715d78fbf0845d01edfaa84ebc7dd727b55908dc
-domestic_sleepers	mod.points	tests/engine/historicalAgendas.test.ts	Domestic Sleepers and Order and Chaos agenda actions pay their actual costs	-
-domestic_sleepers	stolenActive	tests/engine/auditAgendaClaims.test.ts	Turntable transfers the agenda counter and its printed point bonus	-
+domestic_sleepers	abilities	tests/engine/auditAgendaClaims.test.ts	Turntable preserves hosted counters but their extra point is active only in the Corp score area	93812fc1494b5dfddf45a717715d78fbf0845d01edfaa84ebc7dd727b55908dc
+domestic_sleepers	mod.points	tests/engine/auditAgendaClaims.test.ts	Turntable preserves hosted counters but their extra point is active only in the Corp score area	-
 donut_taganes	mod.playCost	tests/engine/honorRunner.test.ts	Connection payments, Donut surcharge and Bagbiter hand limit. Tri-maf damages only on installed trash	817a7d7cd7b4ccef7861093f5bc6095282599c1b6c3614a7ea812914fd2f412c
 doomscroll	sub.1	tests/engine/iceCardOutcomes.test.ts	Doomscroll counts its own tag before the conditional damage fires	d60045793705ce743ca87685ea11bbac25e6c187d8b2a7d66e5d6b46836ce010
 doomscroll	sub.2	tests/engine/iceCardOutcomes.test.ts	Doomscroll counts its own tag before the conditional damage fires	-
@@ -1192,7 +1194,7 @@ e3_feedback_implants	on.break	tests/rulings/legacyHardware.test.ts	NRDB 1282 · 
 early_bird	play	tests/engine/honorRunner.test.ts	Security Testing replaces the first success on a chosen server. Early Bird returns a click	728c8f76f36ee3867ec8eb8f2e332cbb7c8d4c367d45df9743e420af7a563b32
 early_bird	playRestriction	tests/engine/auditEventCosts.test.ts	early_bird allows a lost click but forbids an earlier action or pre-action click payment	-
 early_premiere	on.turnStart	tests/engine/sansanCorp.test.ts	Early Premiere completes Contract Killer and Ronald Five punishes his own trash	1a571a57f2969d0e5e823123fbde66a5ccb4c46a5301d15cb475e1e584297911
-earth_station_sea_headquarters	abilities	tests/engine/outcomesIdentities.test.ts	Earth Station changes which server is taxed until the Runner succeeds on HQ	93f935e8b6344d002d4cea7907a532b2d3fb8190b666f7a91ee7710031a31230
+earth_station_sea_headquarters	abilities	tests/engine/outcomesIdentities.test.ts	Earth Station changes which server is taxed until the Runner succeeds on HQ	a006875f78b18ffcf3291e1c56b8d2eb677bddf89031acc0840c62ce83313ff3
 earth_station_sea_headquarters	mod.remoteLimit	tests/engine/engine.test.ts	remote limit applies to paid installs and changes when Earth Station flips	-
 earth_station_sea_headquarters	on.success	tests/engine/outcomesIdentities.test.ts	Earth Station changes which server is taxed until the Runner succeeds on HQ	-
 earth_station_sea_headquarters	on.unblanked	tests/rulings/corpRulingsIdentities.test.ts	NRDB 444 · restoring Earth Station game-trashes every other remote including ice (fixture)	-
@@ -1849,7 +1851,7 @@ hortum	advanceable	tests/engine/outcomesSharedValues.test.ts	The basic advance a
 hortum	denyAI	tests/engine/auditIceWindows.test.ts	Hortum bars AI programs at the printed threshold	-
 hortum	sub.1	tests/engine/historicalIce.test.ts	Hortum searches and ends the run only after the advanced mode finishes	-
 hortum	sub.2	tests/engine/historicalIce.test.ts	Hortum searches and ends the run only after the advanced mode finishes	-
-hoshiko_shiro_untold_protagonist	on.turnEnd	tests/rulings/corpRulingsIdentities.test.ts	NRDB 400 · fresh Hoshiko starts front and running empty Archives does not flip her (fixture)	11a142194be3c96f0387c8ece0e32f5460f6110070dd16313b9cef9262f836c1
+hoshiko_shiro_untold_protagonist	on.turnEnd	tests/rulings/corpRulingsIdentities.test.ts	NRDB 400 · fresh Hoshiko starts front and running empty Archives does not flip her (fixture)	f5e052d25173dd0d3a513d4453f9863f21baac0ae859bdd2beadbe4ff07cb17b
 hoshiko_shiro_untold_protagonist	on.turnStart	tests/engine/runnerOrder.test.ts	Hoshiko and Rezeki resolve together unless drawing first would save a credit	-
 hoshiko_shiro_untold_protagonist	reverseIdentity	tests/engine/outcomesIdentities.test.ts	Hoshiko flips on access, draws for a credit next turn, and flips back without access	-
 hostage	play	tests/engine/historicalAgendas.test.ts	NRDB 53 · Two copies of Personality Profiles resolve before Hostage adds the connection	9c30fd8d1fc17eea24798b63fba736774d8e58ba98b7ea280d805cad358502e4
@@ -2091,7 +2093,7 @@ jesminder_sareen_girl_behind_the_curtain	mod.preventTagCost	tests/rulings/histor
 jesminder_sareen_girl_behind_the_curtain	on.beforeTag	tests/engine/mumbadRunner.test.ts	Maya bottoms an accessed card and Jesminder prevents only the first tag in the run	-
 jinja_city_grid	on.cardDrawn	tests/rulings/legacyUpgrades.test.ts	NRDB 282 · Hopper draws before the run position is set so Jinja installs outermost	5d6dad5b8c713146731e38015767f5b9551c751410deed0d52a7362fd0ac247c
 jinja_city_grid	shared.region	tests/engine/auditUpgradeLocations.test.ts	Jinja City Grid replaces the old region in the same root and leaves other upgrades intact	-
-jinteki_biotech_life_imagined	abilities	tests/engine/historicalAgendas.test.ts	Biotech privately chooses one of three sites after redraw and reveals it only on activation	ad458706e030f152876f4c1ca7abcc27a2169d2ad42ccc627247b3d40d426005
+jinteki_biotech_life_imagined	abilities	tests/engine/historicalAgendas.test.ts	Biotech privately chooses one of three sites after redraw and reveals it only on activation	723cd5d702c355c1ba715a3f38ee40538d7cd947786dbb707ed3c6cbb1676a6a
 jinteki_biotech_life_imagined	on.setup	tests/engine/historicalAgendas.test.ts	Biotech privately chooses one of three sites after redraw and reveals it only on activation	-
 jinteki_personal_evolution	on.score	tests/engine/coreCorp.test.ts	Personal Evolution, Nisei and Neural EMP reward a score followed by a failed run	a41f7eabf69418a10021bf42f434d3f437c3f19af4c26b35bc01ba7fa5bd7cf7
 jinteki_personal_evolution	on.steal	tests/engine/auditHardware.test.ts	Personal Evolution inflicts net damage when an agenda is stolen	-
@@ -2446,9 +2448,8 @@ marker	encounterGrantedSub	tests/rulings/historicalEncounters.test.ts	marker cha
 marker	sub.1	tests/rulings/historicalEncounters.test.ts	marker changes the cost of breaking the next Spiderweb	-
 market_forces	play	tests/engine/historicalKitara.test.ts	Economic Warfare has a threshold, while Market Forces pays only credits actually lost	48571da67af730d7842baadf60619c2ed0dcd6783d9b2a96e00db8008d27cd6b
 market_forces	playRestriction	tests/engine/auditOperationTags.test.ts	Tag-gated operations cannot target an untagged Runner even with legal cards in play	-
-market_research	mod.points	tests/engine/historicalAgendas.test.ts	Access tags make Market Research worth another point	69b899463e9232bdd5ca0b24139ebb8980ce43ef8a7c4377b2ae6184ac2fc9e3
-market_research	score	tests/engine/historicalAgendas.test.ts	Access tags make Market Research worth another point	-
-market_research	stolenActive	tests/engine/auditAgendaClaims.test.ts	Turntable transfers the agenda counter and its printed point bonus	-
+market_research	mod.points	tests/engine/auditAgendaClaims.test.ts	Turntable preserves hosted counters but their extra point is active only in the Corp score area	69b899463e9232bdd5ca0b24139ebb8980ce43ef8a7c4377b2ae6184ac2fc9e3
+market_research	score	tests/engine/auditAgendaClaims.test.ts	Turntable preserves hosted counters but their extra point is active only in the Corp score area	-
 markus_1_0	iceBreakCost	tests/engine/auditIceRows.test.ts	Markus 1.0 · Runner breaks chosen subroutines for the printed cost	286058f85debf486e1f66a6782585782c23ca7f3cc117e54b420b7a1c5782f3d
 markus_1_0	sub.1	tests/engine/historicalIce.test.ts	Wendigo blocks the selected program. Markus allows the Runner to trash a different card	-
 markus_1_0	sub.2	tests/engine/auditIceRows.test.ts	Markus 1.0 #2 · End the run.	-
@@ -2528,13 +2529,13 @@ medical_research_fundraiser	play	tests/engine/honorCorp.test.ts	Cerebral Cast le
 medium	on.accessCount	tests/engine/historicalRunner.test.ts	The Maker’s Eye combines with R&D Interface and Medium without spending virus counters	bfd5ab594f412796498f1f1cee80360f1d7f2d96d195a0079371fb3405dee074
 medium	on.success	tests/engine/historicalRunner.test.ts	The Maker’s Eye combines with R&D Interface and Medium without spending virus counters	-
 meeting_of_minds	play	tests/engine/auditEventEffects.test.ts	Meeting of Minds can reveal a Virtual card without searching or revealing a Connection	5b9158c2b7357437b193c45c0d74205cf125c13c7fff9bcc83cb4029a05d41fc
-megaprix_qualifier	mod.points	tests/engine/outcomesSharedValues.test.ts	Backroom Machinations and a second Megaprix Qualifier supply their full agenda points	7ec9566259dcf16386b3e2063564eb651d05fb6448aa605eefa67659ead553b3
-megaprix_qualifier	score	tests/rulings/corpRulingsAgendas.test.ts	NRDB 1114 · an agenda copying Megaprix on-score sees the actual Megaprix (Bifrost fixture)	-
+megaprix_qualifier	mod.points	tests/engine/auditAgendaClaims.test.ts	Turntable preserves hosted counters but their extra point is active only in the Corp score area	7ec9566259dcf16386b3e2063564eb651d05fb6448aa605eefa67659ead553b3
+megaprix_qualifier	score	tests/engine/auditAgendaClaims.test.ts	Turntable preserves hosted counters but their extra point is active only in the Corp score area	-
 melange_mining_corp	abilities	tests/engine/coreCorp.test.ts	Precognition and Anonymous Tip can find Biotic Labor for a Melange activation	caaf8fcc5dfbfea12c3f45f7278c08a8a0ce7d2b7ead99c399c551963976fb77
 melies_city_luxury_line	beforeSteal	tests/engine/agendas.test.ts	NRDB 1331 · an optional agenda cost preserves the R&D secret on decline	9da49c39ad3cd149311987e18e06aa7ea5f9c76af8f4c15f938cd3251b838f80
 melies_city_luxury_line	canSteal	tests/engine/outcomesSharedLegality.test.ts	Required additional costs exclude unaffordable steals and scores	-
 melies_city_luxury_line	score	tests/engine/outcomesCorpAgendas.test.ts	Salvo can damage on its own score and again when Méliès grants a click	-
-melies_u_only_the_brightest	on.actionEnd	tests/rulings/corpRulingsIdentities.test.ts	NRDB 1337 1338 1339 1340 · Méliès secretly predicts the attacked central, including Eru and Maintenance Access	bcaee8a5ee40b0f5e57a2173e67f1bc17882eba5c8e1a62bc079d0f9eca63e83
+melies_u_only_the_brightest	on.actionEnd	tests/rulings/corpRulingsIdentities.test.ts	NRDB 1337 1338 1339 1340 · Méliès secretly predicts the attacked central, including Eru and Maintenance Access	86da6ef780a97baf49a9deb81372725545b6573beaaacc137aebf925c152d219
 melies_u_only_the_brightest	on.success	tests/engine/persistentChoices.test.ts	The secret Méliès campus belongs only to Corp and full-information frames until the identity flips	-
 melies_u_only_the_brightest	on.turnEnd	tests/engine/persistentChoices.test.ts	The secret Méliès campus belongs only to Corp and full-information frames until the identity flips	-
 melies_u_only_the_brightest	questions	tests/engine/publicTurnQuestions.test.ts	The secret campus stays private both while waiting and after it is set	-
@@ -2736,7 +2737,7 @@ near_earth_hub_broadcast_center	on.install	tests/engine/lunarCorp.test.ts	Turtle
 nebula	advanceable	tests/engine/auditIceValues.test.ts	Nebula charges three credits less per advancement, including Satellite Grid	b412ceda672776b927fb130fd9e273a4cc7a0bbe35ef1f94ccd0d5e50a3ff169
 nebula	cost	tests/engine/auditIceValues.test.ts	Nebula charges three credits less per advancement, including Satellite Grid	-
 nebula	sub.1	tests/engine/auditIceRows.test.ts	Nebula #1 · Trash 1 program.	-
-nebula_talent_management_making_stars	on.actionEnd	tests/engine/corpCardOutcomes.test.ts	Nebula’s credit receipt keeps the face that paid it before the identity flipped	8c5b8e26a9eb7a99bbf3a5106fed72196f5beb4c8faf90396ae73a1aa77c82c2
+nebula_talent_management_making_stars	on.actionEnd	tests/engine/corpCardOutcomes.test.ts	Nebula’s credit receipt keeps the face that paid it before the identity flipped	b24e01ff0328b9459b60d1fa95d14623a721fd7fb7a5763ea9a5ed6c8e177fc7
 nebula_talent_management_making_stars	on.played	tests/engine/corpCardOutcomes.test.ts	Flipped Nebula adds a click for the first operation only, in addition to Nanomanagement	-
 nebula_talent_management_making_stars	on.success	tests/engine/outcomesIdentities.test.ts	Nebula earns a credit after an operation and only flips back on HQ or R&D success	-
 negotiator	iceBreakCost	tests/engine/auditIceRows.test.ts	Negotiator · Runner breaks chosen subroutines for the printed cost	54e102bfe40bd1561e964f91835c0ebfed455f7ccb0483848f3964c8c5fa7977
@@ -3198,9 +3199,8 @@ prognostic_q_loop	on.runStart	tests/engine/rigTurnLimits.test.ts	A late copy of 
 project_ares	score	tests/engine/historicalAgendas.test.ts	Ares removes excess targets and Character Assassination trashes a resource without a tag	626b8c3c0a98658570816dc11788aebe43e7260ab85c50e01ca58cdaf6eb7e6b
 project_atlas	abilities	tests/engine/auditAgendaClaims.test.ts	Atlas and Graft complete the shuffle before publicly revealing the cards found in R&D	327dcc269cc5bdbeff928e71b948bc1f40984cedc0cc6b99b0e6f05c3e58c8a3
 project_atlas	score	tests/engine/auditAgendaClaims.test.ts	Atlas and Graft complete the shuffle before publicly revealing the cards found in R&D	-
-project_beale	mod.points	tests/rulings/historicalCorporation.test.ts	NRDB 51 · Sacrifice uses Beale’s increased value and pays only for publicity actually removed	15cbcf317ebc6cd146ff38065904a09032a1303da51864775aafcac80177c630
-project_beale	score	tests/engine/genesisCorp.test.ts	Atlas, Beale, Vitruvius and Braintrust count counters above three even under SanSan	-
-project_beale	stolenActive	tests/engine/auditAgendaClaims.test.ts	Turntable transfers the agenda counter and its printed point bonus	-
+project_beale	mod.points	tests/engine/auditAgendaClaims.test.ts	Upgrading an old match menu preserves the bonus on an already exchanged Beale	15cbcf317ebc6cd146ff38065904a09032a1303da51864775aafcac80177c630
+project_beale	score	tests/engine/auditAgendaClaims.test.ts	Turntable preserves hosted counters but their extra point is active only in the Corp score area	-
 project_ingatan	on.turnEnd	tests/engine/conditionOrder.test.ts	A faceup operation is no Ingatan target, but manual timing still allows spending the counter	d50d826fb2326f1f2c9ca2ded9c0ae30665906cd2ad320a4f9280a16b3ae7a78
 project_ingatan	questions	tests/engine/turnWindowChoices.test.ts	Manual timing can enable an empty-target dividend without blaming the opponent for an interruption	-
 project_ingatan	score	tests/rulings/legacyUpgrades.test.ts	NRDB 1244 · SanSan makes a third advancement on Ingatan excess	-
@@ -3764,7 +3764,8 @@ social_engineering	playRestriction	tests/engine/auditEventCosts.test.ts	social_e
 solidarity_badge	on.trash	tests/engine/outcomesRunnerHardware.test.ts	Demolisher discounts both trashes but it and Solidarity Badge reward only the first	535150a9b4ac658d25453529bc05ae695d8a86394b9201cb2bc8280ebd57285f
 solidarity_badge	on.turnStart	tests/rulings/rigRulingsLiberation.test.ts	NRDB 857 · Removing a tag with Solidarity Badge costs a power counter	-
 solidarity_badge	questions	tests/engine/publicTurnQuestions.test.ts	Start-of-turn answers preserve the ordinary choice, including follow-ups and information from R&D	-
-sorocaban_blade	sub.1	tests/rulings/rigRulingsElevation.test.ts	NRDB 1062 1063 · Sorocaban Blade forces one Corp trash and allows a separate Runner trash from Thunderbolt	3a4c30065ce0b8d38ae38666475d941e7ff9348a75069a122e949e3ede88d99b
+sorocaban_blade	singleRigTrash	tests/engine/iceCardOutcomes.test.ts	Sorocaban Blade can trash one card per encounter, then a different type next time	3a4c30065ce0b8d38ae38666475d941e7ff9348a75069a122e949e3ede88d99b
+sorocaban_blade	sub.1	tests/rulings/rigRulingsElevation.test.ts	NRDB 1062 1063 · Sorocaban Blade forces one Corp trash and allows a separate Runner trash from Thunderbolt	-
 sorocaban_blade	sub.2	tests/engine/iceCardOutcomes.test.ts	Sorocaban Blade can trash one card per encounter, then a different type next time	-
 sorocaban_blade	sub.3	tests/engine/iceCardOutcomes.test.ts	Sorocaban Blade can trash one card per encounter, then a different type next time	-
 space_camp	access	tests/engine/orderCorp.test.ts	Space Camp works in Archives, then Constellation moves a real counter between ice	1550a7bea22ee337bedb3de7ce95eefd79b9a8da758c0cd36c488ca7146eea56
@@ -3940,7 +3941,7 @@ sync_bre	sub.1	tests/rulings/historicalProgramRulings.test.ts	NRDB 976 · Inform
 sync_bre	sub.2	tests/engine/historicalIce.test.ts	SYNC BRE stacks negative central accesses; Holmegaard prevents the attacked breach entirely	-
 sync_bre	trace.1.success	tests/rulings/historicalProgramRulings.test.ts	NRDB 976 · Information Sifting replaces the breach, so SYNC BRE cannot omit the chosen pile’s last access	-
 sync_bre	trace.2.success	tests/engine/historicalIce.test.ts	SYNC BRE stacks negative central accesses; Holmegaard prevents the attacked breach entirely	-
-sync_everything_everywhere	abilities	tests/engine/historicalAgendas.test.ts	SYNC prices only basic actions. The back offers both prices even under Wireless Net Pavilion	1a711a45d939cd9c9bfbf04ab32a7055b29b28ae9b40f2a1bdb1eac25ea70f32
+sync_everything_everywhere	abilities	tests/engine/historicalAgendas.test.ts	SYNC prices only basic actions. The back offers both prices even under Wireless Net Pavilion	2bac4a4f3cac9ecded3b680e9c90232d1a625f06a80dae3b4d3de292c76e9034
 sync_everything_everywhere	mod.removeTagCredits	tests/engine/historicalAgendas.test.ts	SYNC prices only basic actions. The back offers both prices even under Wireless Net Pavilion	-
 sync_everything_everywhere	mod.resourceTrashDiscount	tests/engine/redCorp.test.ts	SYNC can trash without credits on the reverse and pay full price if desired	-
 sync_rerouting	on.runStart	tests/engine/corpCardOutcomes.test.ts	SYNC Rerouting charges the Runner on every run or gives a tag	fe25fd909d13ea6e194188a44d0cfb304db1a86107fb215089227d04b900bff9
