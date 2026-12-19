@@ -17075,3 +17075,32 @@ suggests about 525 GB less logical traffic per 432-game update
 sizes per batch). Cache reuse, extra copies and kernel overhead can
 change the result. The custom CUDA backward, full PPO equivalence
 and wall time remain untested. No change to the training path.
+
+### E472 · Test the late learning rate while keeping AdamW history
+
+Across the eight E398 and E428 Scratch learners, Runner won
+1,104 → 1,209 → 1,204 of 2,304 Medium and Guarded games at transfer,
+6,912 and 17,280 training games. Corp won 1,408 → 1,575 → 1,667.
+The two learners on each grid share openings and the transfer result.
+To check whether smaller updates help Runner while retaining Corp
+progress, preselect lane 0 of both E428 jobs at update 40, irrespective
+of their development scores.
+
+Run `python -IB bench/neural/warm_rate.py E428_ATTEMPT`. The two
+archives, lane receipts and parent bytes passed the offline checks.
+Seed 601 ends at AdamW step 15,112 and seed 613 at 15,522. Fork
+each parent using its original moments and a new common RNG seed and
+deal stream within each pair. Keep two PPO passes, full audit, the
+compact profile and all other learning settings. Compare 3e-6 to
+1.5e-6, with the lower rate in lane 1 for seed 673 and lane 0 for
+677. Set the rate inside the epoch after any lazy queue restore.
+Keep update numbering local to the fork and the AdamW step cumulative.
+
+Compare paired changes at 16 and 40 additional updates on a fresh
+144-opening development grid per pair. Report each seat on Medium
+plus Guarded, the separate opponents, Past and Hard. Check gains,
+losses and throughput as well as net changes. This measures the rate
+effect conditional on two parents. The adapter has three CPU tests,
+including both arms of an interrupted synthetic run with exact model,
+optimizer and RNG recovery. Real optimizer restoration, queue integration
+and the GPU experiment are pending.
