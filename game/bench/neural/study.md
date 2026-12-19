@@ -15916,3 +15916,32 @@ test_cloud_traffic test_async_cloud test_async_snapshot test_snapshot_delta
 test_stream_queue` on Linux from game/bench/neural. All 116 passed,
 including refusal of a modified tar before extraction, a destination
 collision, duplicate names and a changed plan.
+
+### E446 · Check prompt changes over an entire 432-game rotation
+
+Extend E432 to every deal of E393 update 30. Compare research
+`a3906162` against the E426 isolated upstream merge tree using the
+same E432 diagnostic in both. Recheck the engine, card data, AI
+sources and the two encoder files against the respective Git trees.
+With Bun 1.4.4 run the command below for each start index from the
+table. At stride 17 the four sets cover every deal exactly once.
+They include the earlier E432 sample.
+
+    bun bench/neural/choice_equivalence.ts .neural/shackleton-e393/0030.json --games 108 --stride 17 --start INDEX --perturb 108 --reorder
+
+| Start | Steps | Inputs | Voluntary menus | Reordered menus | Moved options | Changed selection index |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 85,959 | 45,110 | 38,379 | 38,269 | 207,770 | 37,367 |
+| 108 | 92,904 | 49,319 | 42,094 | 41,979 | 224,550 | 41,064 |
+| 216 | 91,559 | 51,435 | 44,094 | 43,977 | 240,794 | 43,020 |
+| 324 | 92,086 | 50,586 | 43,486 | 43,367 | 233,120 | 42,420 |
+
+The reports match byte for byte including both complete input
+hashes. The SHA-256 of the four LF-terminated reports concatenated
+in table order is `c662239299156727920e9e0f9e9d6ddf7db1467e281a5b7cf1cd89fc1a3faaef`.
+Removing display logs, rewriting captions and collapsing log positions
+changed zero of 196,450 rows. The separate menu permutation changed
+167,592 menus and moved 906,234 options. Both compact 9 and full v2
+matched after restoring row order, including the remembered actions.
+The ordinal exceptions and sampling limits in E432 still apply.
+See E418 for the separate compact 10 check.
