@@ -183,6 +183,14 @@ searchable where available.
 Run `python3 data/historicalTranslations.py /path/to/nrdb-zh-cards.json` with
 ICU uconv on PATH. The script verifies the snapshot digest and only regenerates
 the print/ keys. Put revisions in local/<code>/title or local/<code>/text.
-The inspector and generated SVG read the same fields. English retains the
-supplied printing. Translated faces crop the supplied illustration and omit
+The inspector and generated SVG read the same fields. Historical English faces use the
+current English wording. Generated faces crop the supplied illustration and omit
 flavor text. Catalog-only cards may fall back to English.
+
+English card titles, subtypes, stats and rules come from the bundled printings.
+We compared the 2,460 supplied entries with NetrunnerDB's current card data on
+2026-12-19. See [NSG's rules and errata](https://nullsignal.games/rules/comp-rules/).
+Card rulings reviewed for the inspector use the version and verification flags
+in data/rulingUpdates.json where newer than the bundled ruling. Older localized
+printings can predate errata. Completeness of the title and text fields alone
+does not establish that every localized instruction reflects a later ruling.

@@ -4,6 +4,7 @@ import type { Locale } from './messages.ts'
 // multiword terms so their component words keep their own definitions.
 export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = {
   ca: {
+    Root: ["l’arrel", "l'arrel"],
     Ice: ['gels'],
     Install: ['instal·lis', 'instal·li', 'instal·lar', 'instal·lada', 'instal·lades', 'instal·lats'],
     'End the run': ['aturar la incursió', 'acaba la incursió'],

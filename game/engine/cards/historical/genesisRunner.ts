@@ -1,3 +1,4 @@
+import { viruses, useVirus } from '../shared/viruses.ts'
 import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { preventDamage } from '../../actionTerms.ts'
@@ -149,13 +150,13 @@ export const genesisRunner: Record<string, Definition> = {
     when: { successfulTrace: duringRun }, on: { successfulTrace: function* (g, p) { return yield* g.damage(1, 'core', p) } },
   },
   imp: {
+    spentVirus: (g, _p, t) => g.trash(t!, true),
     install: place(2, 'virus'),
-    accessAbilities: (g, p, t) => p.counters.virus > 0 && !needUnused(g, p) ? [{
+    accessAbilities: (g, p, t) => viruses(g, p) > 0 && !needUnused(g, p) ? [{
       kind: 'choice', ...labeled(joinMessages([msg('Trash this card'), msg('{0} virus', 1)])), pickVerb: 'Trash',
       exec: function* () {
         p.marks.used = g.serial
-        addCounters(g, p, 'virus', -1)
-        return yield* g.trash(t, true)
+        return yield* useVirus(g, p, 1, t)
       },
     }] : [],
   },
@@ -204,7 +205,7 @@ export const genesisRunner: Record<string, Definition> = {
   andromeda_dispossessed_ristie: { mod: { openingHand: () => 4 } },
   networking: { play: (g, p) => networking.resolve({ g, p, network: 'remove' }, g.removeTags(1, p)) },
   pheromones: {
-    recurringAmount: (_g, p) => p.counters.virus || 0,
+    recurringAmount: (g, p) => viruses(g, p),
     creditFor: g => duringRun(g) && g.run!.server === 'hq',
     when: { success: g => g.run!.server === 'hq' }, on: { success: place(1, 'virus') },
   },
@@ -228,7 +229,7 @@ export const genesisRunner: Record<string, Definition> = {
   },
   indexing: replacement('rd', indexReplace),
   deep_thought: {
-    when: { success: g => g.run!.server === 'rd', turnStart: (g, p) => g.active === R && p.counters.virus >= 3 },
+    when: { success: g => g.run!.server === 'rd', turnStart: (g, p) => g.active === R && viruses(g, p) >= 3 },
     on: { success: place(1, 'virus'), turnStart: (g, p) => deep({ g, p }) },
   },
   new_angeles_city_hall: {

@@ -112,7 +112,7 @@ export const iceCards: Record<string, Definition> = {
   kessleroid: { ai: { untrashable: true }, subs: [end, end], mod: { cannotTrash: (g, p, t) => Number(t === p) } },
   syailendra: {
     advanceable: true,
-    encounter: when((g, p) => adv(p) >= 3, advance),
+    encounter: when((g, p) => adv(p, g) >= 3, advance),
     subs: [advance, loss(2), net(1)],
   },
   flyswatter: { ai: { purgeOnRez: true }, rez: when(attacked, purge), subs: [end] },

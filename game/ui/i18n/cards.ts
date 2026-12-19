@@ -60,7 +60,9 @@ export function literalCardNames(template: string): string[] {
 // Legacy names include ordinary gameplay words such as "Breach". Resolve
 // explicit card slots without rewriting those words in unrelated prose.
 for (const card of Object.values(cards)) {
-  if (historicalIds.has(card.id)) mentions.set(titleKey(card.title), { card })
+  if (!historicalIds.has(card.id)) continue
+  mentions.set(titleKey(card.title), { card })
+  card.faces.forEach((reverse, i) => mentions.set(titleKey(reverse.title), { card, face: i + 1 }))
 }
 
 // Old title-only card slots can use the current system name if no
@@ -91,7 +93,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
   function printed(c: Card, face?: number) {
     if (c.set === 'heist') return t(c.title)
     const key = face ? c.code + '/' + face : c.code
-    return (!face ? archived(c, 'title') : undefined) ?? sheet?.[key] ?? fields?.[key]?.title ?? extra?.[key] ?? (face ? c.faces[face - 1]?.title : c.title)
+    return archived(c, face ? face + '/title' : 'title') ?? sheet?.[key] ?? fields?.[key]?.title ?? extra?.[key] ?? (face ? c.faces[face - 1]?.title : c.title)
   }
   function name(english: string) {
     if (nicknames.has(english)) return t(catalogKey(english))
@@ -118,7 +120,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     const text = archived(c, 'text') ?? (row?.text && !earlierRules.has(c.id) ? row.text : rules(c.text))
     const title = printed(c) ?? c.title
     const faces = c.faces.map((face, i) => ({
-      ...face, title: printed(c, i + 1) ?? face.title, text: rules(face.text),
+      ...face, title: printed(c, i + 1) ?? face.title, text: archived(c, (i + 1) + '/text') ?? rules(face.text),
     }))
     if (!row && title === c.title && text === c.text &&
       faces.every((f, i) => f.title === c.faces[i].title && f.text === c.faces[i].text)) return c

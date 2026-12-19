@@ -90,8 +90,9 @@ export function Editor({ all, put, play, room }: {
   }, [deck.cards, byTitle])
   const deckList = useMemo(() => [identity, ...groups.flatMap(g => g.group)], [identity, groups])
   const inspectDeck = useInspectCards(deckList, inspect)
-  const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity }),
-    [deck.side, deck.format, deck.identity])
+  const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity,
+    cards: deck.format === 'unlimited' && deck.side === 'corp' ? deck.cards : undefined }),
+    [deck.side, deck.format, deck.identity, deck.format === 'unlimited' && deck.side === 'corp' ? deck.cards : undefined])
   const choose = useCallback((identity: string) => edit({ identity }), [edit])
   const actions = { deck: rules, setCount, choose }
   const close = () => { open(''); notify(undefined) }

@@ -110,7 +110,7 @@ for (const card of Object.values(cards)) if (card.formats.includes('open')) card
 for (const c of historicalCards) workshopCards[c.id] = c as Card
 for (const id of historicalRules as string[]) {
   if (!historicalIds.has(id) || cards[id]) throw Error('Invalid historical card: ' + id)
-  cards[id] = workshopCards[id] = { ...workshopCards[id], formats: ['unlimited'] }
+  cards[id] = workshopCards[id] = { ...workshopCards[id], formats: workshopCards[id].set === 'terminal_directive_campaign' ? [] : ['unlimited'] }
 }
 
 // Lookup includes scenario pieces. Enumeration is deliberately restricted
@@ -204,6 +204,24 @@ export function deckCopies(deck: Deck['cards'], known?: Deck['cards']) {
   return copies
 }
 
+export function freeProgramCopy(identity: string, card?: Card) {
+  return identity === 'the_professor_keeper_of_knowledge' && (!card || card.type === 'program')
+}
+
+// Alliance discounts inspect the decklist, never the evolving zones of a match.
+export function printedInfluence(card: Card, counts?: Deck['cards']) {
+  const cost = card.influence ?? 0
+  if (!cost || !counts || !card.subtypes.includes('alliance')) return cost
+  const total = (match: (c: Card) => boolean) => Object.entries(counts).reduce((n, [id, copies]) =>
+    n + (cards[id] && Number.isSafeInteger(copies) && copies > 0 && match(cards[id]) ? copies : 0), 0)
+  const free = card.id === 'mumba_temple' ? total(c => c.type === 'ice') <= 15
+    : card.id === 'museum_of_history' ? total(() => true) >= 50
+    : card.id === 'pad_factory' ? counts.pad_campaign >= 3
+    : card.id === 'mumbad_virtual_tour' ? total(c => c.type === 'asset') >= 7
+    : total(c => c.faction === card.faction && !c.subtypes.includes('alliance')) >= 6
+  return free ? 0 : cost
+}
+
 export function deckStats(deck: Deck) {
   const id = cards[deck.identity]
   let size = 0,
@@ -214,7 +232,7 @@ export function deckStats(deck: Deck) {
     if (!card || !Number.isSafeInteger(n) || n < 1) continue
     size += n
     points += (card.points ?? 0) * n
-    if (card.faction !== id?.faction) influence += n * (card.influence ?? 0)
+    if (card.faction !== id?.faction) influence += (n - +freeProgramCopy(deck.identity, card)) * printedInfluence(card, deck.cards)
   }
   const minimum = id?.minSize ?? 40
   // A constructed Corp needs 18–19 at 40–44, then two more per five cards (CR 1.4.6).

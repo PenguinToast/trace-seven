@@ -13,7 +13,7 @@ import { refreshSubs } from './encounterSubs.ts'
 import type { Match } from './match.ts'
 import { enforceMemory } from './memory.ts'
 import { declinedInArchives, declineRestOption } from './declineRest.ts'
-import { action, def } from './pieces.ts'
+import { action, def, programLocked } from './pieces.ts'
 import { isVisible, publicCard, type Viewer } from './projection.ts'
 import { interchangeableOrder } from './interchangeable.ts'
 import { central, other, sides, type Occurrence } from './state.ts'
@@ -75,7 +75,9 @@ export function verifyMatchedAbility(ability: Pending) {
 // An exception to the active-card rule must apply to this occurrence.
 // A single batch can contain different events (e.g. break and fullBreak).
 function eventSources(g: Match, common: Piece[], event: string, retained?: Piece[]) {
+  if (event === 'replaceBreach') common = common.concat(g.runner.hand.filter(p => def(p).replacesFromGrip))
   if (event === 'beforeBreak') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezBeforeBreak))
+  if (event === 'expose') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).on?.expose))
   if (event === 'beforeExpose') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezBeforeExpose))
   const persistent = g.run?.persistent
   const searchDiscards = ruleIndex().discardEvents.has(event)
@@ -124,8 +126,14 @@ export function earlyQuestion(
   if (r?.flags.useSource && r.source && !common.includes(r.source)) common.push(r.source)
   common.push(...delayed)
   for (const event of nextEvents[window]) {
-    if (ruleIndex().discardEvents.has(event)) return
-    const matches = eventSources(g, common, event).filter(p => {
+    // At turn start the active player resolves their own abilities first.
+    // Never look through their opponent's facedown Archives for a preview.
+    const ownDiscard = event === 'turnStart' && !r
+    if (!ownDiscard && ruleIndex().discardEvents.has(event)) return
+    const sources = ownDiscard
+      ? common.concat(g[side].discard.filter(p => def(p).discardTriggers?.includes(event)))
+      : eventSources(g, common, event)
+    const matches = sources.filter(p => {
       const d = def(p)
       if (!d.on?.[event]) return false
       // Only an inferred question guarantees a public condition that
@@ -189,6 +197,8 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
       const d = def(p)
       const effect = d.on?.[e]
       if (!effect || d.when?.[e]?.(g, p, t) === false) continue
+      if (e === 'encounter' && t && (def(t).noBypass || g.mod('noBypass', t)) && (d.ai?.optional?.kind === 'bypass' || d.ai?.bypassIce)) continue
+      if (programLocked(g, p) && d.paidPrevention && e === 'beforeDamage') continue
       if (e === 'beforeArchivesAccess' && t && declinedInArchives(g, p, t, e)) continue
       if (d.nonrecursiveTrigger === e && resolvingTrigger(g.resolving, p, e)) continue
       // "One or more" matches only once. Preserve the target of a trash

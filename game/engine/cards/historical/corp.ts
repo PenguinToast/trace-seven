@@ -1,3 +1,8 @@
+import { sansanCorp } from './sansanCorp.ts'
+import { orderCorp } from './orderCorp.ts'
+import { lunarCorp } from './lunarCorp.ts'
+import { honorCorp } from './honorCorp.ts'
+import { spinCorp } from './spinCorp.ts'
 import { creationCorp } from './creationCorp.ts'
 import { precedesIce } from '../../timing.ts'
 import { canRez, rezFee } from '../../rez.ts'
@@ -465,4 +470,4 @@ const genesis: Record<string, Definition> = {
   corporate_war: { score: (g, p) => g.gainFrom(p, g.corp.credits >= 7 ? 7 : -g.corp.credits) },
 }
 const recoverVitruvius = toHQ('project_vitruvius', 'discard')
-export const corp: Record<string, Definition> = { ...core, ...genesis, ...creationCorp }
+export const corp: Record<string, Definition> = { ...core, ...genesis, ...creationCorp, ...spinCorp, ...honorCorp, ...lunarCorp, ...orderCorp, ...sansanCorp }

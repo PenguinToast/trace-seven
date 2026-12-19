@@ -6718,3 +6718,11 @@ tests passed after restoring the existing trace payment keys and preserving
 the smaller card-name lists in older games. Earlier fixtures were retained.
 The generated localized faces were spot-checked in four languages. This
 walkthrough did not cover every decision or exercise physical devices.
+
+The next 475 registrations include the rest of Creation and Control,
+Spin, Honor and Profit, Lunar, Order and Chaos and ice from later sets.
+The 2026-12-19 snapshot passed all 3,668 tests and the build. A live
+two-seat walkthrough passed on all 80 configurations above. The Corp
+chose The Tank secretly, the Runner projection concealed the choice,
+the Corp flipped Biotech, and both players opened the current after the
+Runner played it. This did not exercise every other historical prompt.

@@ -218,7 +218,7 @@ test('single fixed-price interfaces break only their printed type and charge onc
   const targets = { barrier: 'boto', 'code gate': 'attini', sentry: 'lionsmane' }
   for (const c of Object.values(cards)) {
     const text = c.text
-    if (text.split('Interface →').length !== 2 || text.includes('can only interface')) continue
+    if (text.split('Interface →').length !== 2 || text.includes('can only interface') || text.includes('instead break')) continue
     const match = /Interface → (\d+)\[credit\]: Break (?:up to )?(\d+) (barrier|code gate|sentry) subroutine/.exec(text)
     if (!match) continue
     for (const [kind, id] of Object.entries(targets)) {

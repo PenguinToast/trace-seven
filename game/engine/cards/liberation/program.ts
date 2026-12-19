@@ -1,3 +1,4 @@
+import { viruses, useVirus, needVirus } from '../shared/viruses.ts'
 import { needHostIce, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { needThreat } from '../shared/events.ts'
 import { needPayment } from '../../requirements.ts'
@@ -51,7 +52,7 @@ export const programCards: Record<string, Definition> = {
   audrey_v2: {
     counterBreak: { counter: audrey.counter, amount: audrey.amount, cost: 1 },
     ai: { discount: audrey },
-    pumpTarget: (g, p) => p.counters.virus > 0,
+    pumpTarget: (g, p) => viruses(g, p) > 0,
     // A private benefit affects the ordering of options only. It must never signal a pause.
     pumpBenefit: (g) => g.runner.hand.some((t) => t.id === 'strike_fund' || t.id === 'steelskin_scarring'),
 
@@ -64,10 +65,10 @@ export const programCards: Record<string, Definition> = {
       customBreak(
         '',
         audrey.amount,
-        (_g, p) => needCounter(p, 'virus'),
+        (g, p) => needVirus(g, p),
         named('{n} virus counter', { n: 1 }),
         function* (g, p) {
-          g.spendBreakCounter(p, 'virus')
+          return yield* useVirus(g, p, 1, undefined, undefined, true)
         },
       ),
       activated({

@@ -116,7 +116,23 @@ export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: 
   const previous = g[side].credits
   g[side].credits = Math.max(0, previous + n)
   g.cascades.balance('credits', side, previous, g[side].credits)
-  return reportPoolChange(g, side, g[side].credits - previous, source, receipt)
+  const change = g[side].credits - previous
+  const outcome = reportPoolChange(g, side, change, source, receipt)
+  if (change < 0) {
+    if (side === 'runner') poolEmpty(g)
+    else for (const t of g.activeCards('runner')) {
+      const reward = def(t).corpLossReward
+      if (reward) g.gain('runner', reward, t)
+    }
+  }
+  return outcome
+}
+
+function poolEmpty(g: Match) {
+  if (g.runner.credits || g.flags.poolEmpty) return
+  const payees = g.activeCards('runner').filter(p => def(p).poolEmptyReward)
+  if (payees.length || g.deckIncludes('runner', d => !!d.poolEmptyReward)) g.flags.poolEmpty = 1
+  for (const p of payees) g.gain('runner', def(p).poolEmptyReward!, p)
 }
 
 export function* gainFrom(g: Match, source: Piece, n: number): Flow {
@@ -446,6 +462,8 @@ export class Payments {
   private spend(g: Match, payment: Payment, accounts: Account[]) {
     const { side, amount } = payment
     const { purpose, target, fees } = creditTerms(payment)
+    if (target && def(target).tracksStealth && purpose === 'ability')
+      target.marks.stealthPaid = Number(accounts.some(a => a.used > 0 && typeof a.source !== 'string' && sub(a.source, 'stealth')))
     const cause = g.resources.payment(purpose, target, fees)
     // A card's separate demands need their own receipt. Ordinary plays,
     // installs and rez costs already have an action entry. Keep the total
@@ -509,6 +527,7 @@ export class Payments {
         default: throw Error('Missing payment receipt')
       }
     }
+    if (side === 'runner' && !g.runner.credits && accounts.some(a => a.source === 'pool' && a.used)) poolEmpty(g)
     if (outside) this.note('spendOutside')
     if (installed) {
       if (companion) g.flags.companion = (g.flags.companion || 0) + 1

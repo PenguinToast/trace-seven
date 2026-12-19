@@ -1,6 +1,7 @@
+import { viruses, useVirus, needVirus } from '../shared/viruses.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { needHostIce, needIce } from '../../breakRequirements.ts'
-import { activated, needCounter } from '../../activated.ts'
+import { activated } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { gainCredits } from '../../actionTerms.ts'
@@ -40,7 +41,7 @@ const virusCard = (fx = virus): Definition => ({
 const botulus = { kind: 'break', amount: 1, counter: 'virus', cost: 1, target: 'host' } as const
 const leech = { kind: 'weaken', amount: 1, counter: 'virus', cost: 1 } as const
 const fermenter = { growth: 1, cashPerCounter: 2 }
-const fermenterPayout = (p: Piece) => (p.counters.virus || 0) * fermenter.cashPerCounter
+const fermenterPayout = (g: Game, p: Piece) => viruses(g, p) * fermenter.cashPerCounter
 const tranquilizer = { growth: 1, derezAt: 3 }
 
 const leechOffer = weakenIceOffer(leech.amount, counter(leech.cost, leech.counter))
@@ -54,45 +55,45 @@ export const programCards: Record<string, Definition> = {
     abilities: toolBreak(
       msg('Break 1 · spend a virus'), botulus.amount, msg('1 virus'),
       function* (g, p) {
-        g.spendBreakCounter(p, botulus.counter, botulus.cost)
+        return yield* useVirus(g, p, botulus.cost, undefined, undefined, true)
       },
-      { target: needHostIce, cost: (_g, p) => needCounter(p, 'virus', botulus.cost) },
+      { target: needHostIce, cost: (g, p) => needVirus(g, p, botulus.cost) },
     ),
   },
   buzzsaw: breaker('code gate', 3, 1, 1, 2),
   cleaver: breaker('barrier', 2, 1, 1, 2),
   fermenter: {
     ai: { virus: fermenter },
-    purgeBefore: { response: (_g, p) => p.counters.virus >= 2 },
+    purgeBefore: { response: (g, p) => viruses(g, p) >= 2 },
     orderText: { turnStart: msg('Place 1 virus counter here.') },
     ...virusCard(),
     abilities: click(
-      publicQuote((_g, p) => ({ ...gainCredits(fermenterPayout(p)), cost: trashSelf.cost })),
+      publicQuote((g, p) => ({ ...gainCredits(fermenterPayout(g, p)), cost: trashSelf.cost })),
       msg('Cash out'),
       function* (g, p) {
-        return yield* fermenterRule.resolve({ g, amount: fermenterPayout(p) }, trashSelf.pay(g, p))
+        return yield* fermenterRule.resolve({ g, amount: fermenterPayout(g, p) }, trashSelf.pay(g, p))
       },
       undefined, { additionalCost: true },
     ),
   },
   leech: {
+    spentVirus: function* (g) { g.boost(g.run!.ice!, -leech.amount) },
     quickAbility: { repeat: true, spend: { type: leech.counter, count: leech.cost } },
     ai: { discount: leech },
     smartStop: runnerTiming.canAffectIce,
-    iceRemoval: (g, p) => ({ reduction: p.counters.virus || 0 }),
+    iceRemoval: (g, p) => ({ reduction: viruses(g, p) }),
     when: { success: (g) => central(g.run?.server) },
     on: { success: virus },
     abilities: activated({
       terms: leechOffer.terms,
-      need: (g, p, _s, phase) => needIce(g, phase) ?? needCounter(p, 'virus', leech.cost),
+      need: (g, p, _s, phase) => needIce(g, phase) ?? needVirus(g, p, leech.cost),
     }, (g, p) => [
       {
         kind: 'ability',
         ...leechOffer,
         pickVerb: 'Weaken',
         exec: function* () {
-          addCounters(g, p, leech.counter, -leech.cost)
-          g.boost(g.run!.ice!, -leech.amount)
+          return yield* useVirus(g, p, leech.cost)
         },
       },
     ]),
@@ -101,23 +102,24 @@ export const programCards: Record<string, Definition> = {
   marjanah: breaker('barrier', 1, 1, (g) => (g.flags.success ? 1 : 2)),
   tranquilizer: {
     ai: { virus: tranquilizer },
-    purgeBefore: { 'start-window': (_g, p) => p.counters.virus >= tranquilizer.derezAt - 1 && !!p.host?.rezzed },
+    purgeBefore: { 'start-window': (g, p) => viruses(g, p) >= tranquilizer.derezAt - 1 && !!p.host?.rezzed },
     hostIce: true,
     ...virusCard(orderAs(
-      (_g, p) => (p.counters.virus || 0) < tranquilizer.derezAt - 1 || !p.host?.rezzed ? 'fixed' : undefined,
+      (g, p) => viruses(g, p) < tranquilizer.derezAt - 1 || !p.host?.rezzed ? 'fixed' : undefined,
       function* (g, p) {
-        if (addCounters(g, p, 'virus') >= tranquilizer.derezAt && p.host?.rezzed) yield* derez(g, p.host)
+        addCounters(g, p, 'virus')
+        if (viruses(g, p) >= tranquilizer.derezAt && p.host?.rezzed) yield* derez(g, p.host)
       },
     )),
   },
   conduit: {
     ai: { access: { server: 'rd', when: 'source', cards: { counter: 'virus' } } },
     accessBonus: (g, p, { success, server }) =>
-      success && server === 'rd' && source(g, p) ? p.counters.virus || 0 : 0,
+      success && server === 'rd' && source(g, p) ? viruses(g, p) : 0,
     abilities: click(msg('Run R&D · extra access per virus'), msg('Run R&D'), runAt('rd')),
     mod: {
       access: (g, p) =>
-        source(g, p) && g.run!.successful && g.run!.flags['breaching:rd'] ? p.counters.virus || 0 : 0,
+        source(g, p) && g.run!.successful && g.run!.flags['breaching:rd'] ? viruses(g, p) : 0,
     },
     when: { runEnd: (g) => !!g.run?.successful && g.run.server === 'rd' },
     on: {

@@ -8,7 +8,8 @@ import { declarationReason } from './persistentChoices.ts'
 import type { Match } from './match.ts'
 import type { Occurrence } from './state.ts'
 
-const extraRez = (g: Match, p: Piece) => p.marks.extraRezTurn === g.serial ? p.marks.extraRez : 0
+const extraRez = (g: Match, p: Piece) =>
+  (p.marks.extraRezTurn === g.serial ? p.marks.extraRez : 0) + (g.run ? g.mod('additionalRezCredits', p) : 0)
 
 function rezAdjustment(g: Match, p: Piece, contribute?: ModifierObserver) {
   const intrinsic = g.abilitiesOf(p).cost?.(g, p) ?? 0
@@ -40,7 +41,8 @@ export const rezCandidate = (p: Piece) =>
   p.zone === 'installed' && !p.rezzed && !p.faceup && p.card.type !== 'agenda'
 
 export function rezReason(g: Match, p: Piece, discount = 0, quote?: ReturnType<typeof rezQuote>) {
-  if (p.marks.noScoreRez === g.serial) return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
+  if (g.run && p.card.type === 'ice' && g.mod('noRezIce', p)) return msg('Cannot rez')
+  if (p.marks.noScoreRez === g.serial || p.marks.noRezThrough >= g.serial) return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
   return g.abilitiesOf(p).rezRestriction?.(g, p, discount) ?? rezShortfallHint(g, p, discount, quote)
 }
 
@@ -212,7 +214,11 @@ function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Pri
   g.resources.anchor(p, 'rez', entry)
   const recurring = d.recurringAmount?.(g, p) ?? d.recurring
   if (recurring) g.store(p, Math.max(0, recurring - (p.counters.credit || 0)), 'rez')
-  if (p.card.type === 'ice') g.heistEffects?.iceRezzed(g)
+  if (p.card.type === 'ice') {
+    g.heistEffects?.iceRezzed(g)
+    if (registry[g.corp.identity.id].tracksFirstIceRez)
+      p.marks.iceRez = g.flags.iceRezzed
+  }
   g.disclose()
   if (p.card.unique)
     return yield* rezzing.resolve({ g, p, batch, rezzed: true }, g.trashMany(

@@ -4,7 +4,7 @@ import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { attacked, central, gain, tag, tagUnless, trashRunner } from '../shared/gateway.ts'
-import { arrow, eligible, end, lockAccess, net, trash } from '../shared/ice.ts'
+import { adv, arrow, eligible, end, lockAccess, net, trash } from '../shared/ice.ts'
 
 const bran: Effect = function* (g, p) {
   if (p.zone !== 'installed') return
@@ -64,7 +64,7 @@ export const iceCards: Record<string, Definition> = {
   },
   pharos: {
     advanceable: true,
-    strength: (_g, p) => (p.counters.advancement >= 3 ? 5 : 0),
+    strength: (g, p) => (adv(p, g) >= 3 ? 5 : 0),
     subs: [tag, end, end],
   },
   palisade: { subs: [end], strength: (_g, p) => (central(p.server) ? 0 : 2) },

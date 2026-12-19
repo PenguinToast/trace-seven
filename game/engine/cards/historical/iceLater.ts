@@ -131,7 +131,7 @@ export const iceLater: Record<string, Definition> = {
       (g, p) => [{ kind: 'ability', ...himitsu, creditCost: 1, exec: () => himitsuPaid.resolve({ g, p }, g.fund('corp', 1, { purpose: 'ability', target: p })) }]),
     subs: [end],
   },
-  swarm: { advanceable: true, rez: badPub, previewSubs: [swarm.effect], printedSubs: () => [], subs: (_g, p) => Array.from({ length: adv(p) }, () => swarm) },
+  swarm: { advanceable: true, rez: badPub, previewSubs: [swarm.effect], printedSubs: () => [], subs: (g, p) => Array.from({ length: adv(p, g) }, () => swarm) },
   wotan: { subs: [spendOr('wotan','end',2), payEnd('wotan',2,3),
     risk({ end: 'unless', trash: true }, (g, p) => wotanProgram({ g, p })),
     risk({ end: 'unless', damage: 1, core: true }, function* (g, p) {

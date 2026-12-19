@@ -10,7 +10,7 @@ import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, creditMessage, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { choiceLabel, counterStrength, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
-import { canAdvance, hasPrintedType as is } from '../../pieces.ts'
+import { def, canAdvance, hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import { choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
@@ -29,7 +29,9 @@ export const attacked = publicCondition((g: Game, p: Piece) => duringRun(g) && p
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 
-export const adv = (p: Piece) => p.counters.advancement ?? 0
+// Virtual counters contribute to values, but cannot be spent or removed.
+export const adv = (p: Piece, g?: Game) =>
+  (p.counters.advancement ?? 0) + (g && p.card.type === 'ice' ? g.mod('virtualAdvancements', p, 'corp') : 0)
 
 export const defenses = (g: Game) => g.servers.flatMap((s) => s.ice)
 
@@ -161,7 +163,7 @@ export const eligible = (g: Game, type: string) => g.installed('runner').filter(
 
 // Optionality and target eligibility are printed text. A save only
 // identifies the printed choice and the ice that is actually firing.
-type TrashTarget = 'any' | 'program' | 'hardware' | 'non-specialist' | 'resource-or-hardware' | 'trojan'
+type TrashTarget = 'resource' | 'icebreaker' | 'any' | 'program' | 'hardware' | 'non-specialist' | 'resource-or-hardware' | 'trojan'
 function trashChoice(cardType: TrashTarget, optional = false) {
   const target = ask({ choose: 'trash-runner-card', mechanic: 'ice', cardType },
     ({ g, p }: CardContext) => g.pick(
@@ -181,6 +183,8 @@ function trashChoice(cardType: TrashTarget, optional = false) {
 }
 
 export const trash = trashChoice('any')
+export const trashResource = trashChoice('resource')
+export const trashBreaker = trashChoice('icebreaker')
 export const trashProgram = trashChoice('program')
 export const trashHardware = trashChoice('hardware')
 export const trashResourceOrHardware = trashChoice('resource-or-hardware')
@@ -337,7 +341,7 @@ function* expelHosted(data: Expel): Flow {
 // CR 9.10.1. A run-long effect survives derezzing or blanking its
 // source. Store bonuses on the affected copies, never on the source.
 export function changeRunStrength(g: Game, source: Piece, ice: Piece, n: number) {
-  if (!duringRun(g)) return
+  if (!duringRun(g) || n < 0 && ice.rezzed && def(ice).cannotLower) return
   const flags = g.run!.flags
   const key = 'strength:' + ice.uid
   flags[key] = (flags[key] ?? 0) + n
@@ -370,34 +374,36 @@ export function customBreak(
   const otherCost = breakCostLabel(cost)
   const type = typeof ice === 'string' ? ice : ''
   const target = typeof ice === 'string' ? { type } : ice
-  const terms = (p: Piece, count?: number) => interfaceTerms(p, type,
+  const terms = (g: Game, p: Piece, count?: number) => interfaceTerms(p, type,
     perSub && count ? msg('Break {0}', count) : breakLabel(count ?? n),
-    perSub ? msg('{0}₡ + {1}', count ?? 'X', otherCost) : otherCost,
+    perSub ? msg('{0}₡ + {1}', count ? count + g.mod('breakFee', p) : 'X', otherCost)
+      : g.mod('breakFee', p) ? msg('{0}₡ + {1}', g.mod('breakFee', p), otherCost) : otherCost,
   )
   return activated({
-    side: 'runner', kind: 'break', publicTerms: (_g, p) => terms(p),
+    side: 'runner', kind: 'break', publicTerms: (g, p) => terms(g, p),
     need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase)
       ?? need(g, p) ?? needStrength(g, p)
-      ?? (perSub ? needPayment(g, 'runner', 1, 'ability', p) : undefined),
+      ?? ((perSub || g.mod('breakFee', p)) ? needPayment(g, 'runner',
+        (perSub ? 1 : typeof cost === 'number' ? cost : 0) + g.mod('breakFee', p), 'ability', p) : undefined),
   }, (g, p) => {
     const r = g.run!, t = r.ice!
     const max = Math.min(
       n,
       g.breakLimit(t, p),
       r.subs.filter((s) => !s.broken && !s.fired).length,
-      perSub ? g.money('runner', 'ability', p) : Infinity,
+      perSub ? g.money('runner', 'ability', p) - g.mod('breakFee', p) : Infinity,
     )
     if (!max) return []
     const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
     return options.map((count) => {
-      const offer = terms(p, count)
+      const offer = terms(g, p, count)
       return {
         kind: 'ability',
         [choiceValue]: 'custom-break/' + count,
         card: p.uid,
         ...labeled(joinMessages([offer.effect, offer.cost!])),
         terms: offer,
-        creditCost: perSub ? count : typeof cost === 'number' ? cost : undefined,
+        creditCost: perSub ? count + g.mod('breakFee', p) : typeof cost === 'number' ? cost + g.mod('breakFee', p) : undefined,
         ...singleBreak(g, p, count, otherCost, pay),
       }
     })
@@ -474,9 +480,9 @@ const stealthBoost = mechanic('stealth-boost', function* ({ g, target, change }:
     g.boost(target, change)
   }, child => child.paying)
 
-export const trace = (origin: Extract<TraceOrigin, { arrow: number }>, base: number, rule: TraceRule) =>
+export const trace = (origin: Extract<TraceOrigin, { arrow: number }>, base: number | ((g: Game, p: Piece) => number), rule: TraceRule) =>
   arrow(risk(conditional(rule.success, 'conditional'), resolveTrace(origin, base)), (child, ice) => {
-    if (child.mechanic === 'trace-effects' || child.mechanic === 'trace' || child.choice === 'bid' && child.position.choice.contest === 'trace') {
+    if (child.mechanic === 'trace-bonus' || child.mechanic === 'trace-effects' || child.mechanic === 'trace' || child.choice === 'bid' && child.position.choice.contest === 'trace') {
       const saved = Reflect.get(child.selection, 'origin')
       return saved?.print === origin.print && saved.arrow === origin.arrow && child.selection.p === ice
     }

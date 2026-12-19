@@ -1,5 +1,6 @@
 import type { Game, ModifierObserver, Piece } from './api.ts'
 import { installReason } from './installPlan.ts'
+import { msg } from './messages.ts'
 import { def, sub } from './pieces.ts'
 import { needClicks, needPayment } from './requirements.ts'
 import { addedCost, menuPrice } from './priceDetails.ts'
@@ -13,7 +14,7 @@ export function playAdjustment(g: Game, p: Piece, observe?: ModifierObserver) {
 }
 
 export function extraClickPrice(g: Game, p: Piece) {
-  const base = sub(p, 'double') ? 1 : sub(p, 'triple') ? 2 : 0
+  const base = sub(p, 'double') ? 1 : sub(p, 'triple') ? 2 : (def(p).extraPlayClicks ?? 0)
   return menuPrice(g, p, base, observe => g.mod('playClicks', p, undefined, observe))
 }
 
@@ -28,6 +29,8 @@ export function playQuote(g: Game, p: Piece, baseClicks = 1) {
 export function playReason(g: Game, p: Piece, quote = playQuote(g, p, 0)) {
   const short = needClicks(quote.clicks, g[p.owner].clicks)
   if (short) return addedCost(undefined, quote.time.parts, short)
+  if (p.owner === 'runner' && sub(p, 'current') && g.mod('noRunnerCurrent'))
+    return msg('Cannot play current events.')
   const restriction = def(p).playRestriction?.(g, p)
   if (restriction) return restriction
   const payment = needPayment(g, p.owner, quote.cost, 'play', p)

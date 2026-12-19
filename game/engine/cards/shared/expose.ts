@@ -4,7 +4,7 @@ import { msg } from '../../messages.ts'
 
 type Target = CardContext & { t: Piece }
 const exposed = mechanic('expose', function* ({ g, p, t }: Target) {
-  if (t.marks.preventExpose) {
+  if (t.marks.preventExpose || g.mod('noExpose', t)) {
     delete t.marks.preventExpose
     return
   }
@@ -17,7 +17,7 @@ export const expose = (g: Game, p: Piece, t: Piece) =>
 
 export function exposeChoice(id: string) {
   return ask({ card: id, choose: 'expose' },
-    ({ g, p }: CardContext) => g.pick('runner', msg('Expose'), g.installed('corp').filter(t => !t.rezzed && !t.faceup), false, p),
+    ({ g, p }: CardContext) => g.pick('runner', msg('Expose'), g.installed('corp').filter(t => !t.rezzed && !t.faceup && !g.mod('noExpose', t)), false, p),
     function* (data, t) {
       if (t) return yield* expose(data.g, data.p, t)
     })

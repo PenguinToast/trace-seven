@@ -36,7 +36,7 @@ export class Interruption {
       if (this.choice === 'funding-source') this.funding = (selection as Allocation).payment
     }
     this.selection = (this.child?.state ?? selection) as { p?: Piece; raid?: object; targets?: Piece[]; side?: string; window?: string; step?: object; state?: { window?: string; type?: string } }
-    this.event = directReactionEvent(this.child, position)
+    this.event = this.mechanic === 'bad-publicity' ? 'badPub' : directReactionEvent(this.child, position)
     const source = this.parent?.control?.source
     if (index === -1) this.source = game.actionInProgress?.target
     else if (typeof source === 'object') this.source = source.card
@@ -84,7 +84,7 @@ export class Interruption {
   get install() { return this.placed || this.installing }
   get rez() { return this.mechanic === 'rez' || this.event === 'rez' }
   get agenda() { return this.mechanic === 'agenda' || this.mechanic === 'mission' || this.event === 'score' || this.event === 'steal' }
-  get access() { return this.mechanic === 'access' || this.mechanic === 'access-card' || this.choice === 'access-card' }
+  get access() { return this.mechanic === 'access' || this.mechanic === 'access-card' || this.choice === 'access-card' || this.choice === 'access-fee' }
   get breach() { return this.mechanic === 'breach' || this.choice === 'access-order' || this.access }
   get running() {
     return this.mechanic === 'run' || this.mechanic === 'encounter' || this.mechanic === 'subroutine' ||
@@ -195,6 +195,7 @@ function enclosingRule(edge: Interruption) {
   switch (edge.event) {
     case 'beforeDraw': return 'draw'
     case 'beforeTag': return 'tag'
+    case 'beforeBadPub': return 'bad-publicity'
     case 'beforeTrace': return 'trace'
     case 'tag': case 'score': case 'steal': return edge.game.missionActive ? 'mission' : undefined
     case 'encounter': case 'encounterEnd': case 'bypass': return 'encounter'

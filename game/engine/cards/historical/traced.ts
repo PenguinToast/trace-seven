@@ -1,7 +1,7 @@
 import type { Definition, Effect, TraceRule } from '../../api.ts'
 import { trace } from '../shared/ice.ts'
 
-export type PrintedTrace = TraceRule & { base: number }
+export type PrintedTrace = TraceRule & { base: Parameters<typeof trace>[1] }
 export function traced(print: string, ...printed: (PrintedTrace | Effect)[]): Definition {
   const traces: Record<number, TraceRule> = {}
   const subs = printed.map((item, index) => {

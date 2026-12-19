@@ -1,4 +1,4 @@
-import type { Game, Piece } from '../../api.ts'
+import { registry, type Game, type Piece } from '../../api.ts'
 import * as L from '../../logMessages.ts'
 import { publicCard } from '../../projection.ts'
 
@@ -29,6 +29,14 @@ export function addCounters(g: Game, target: Piece, type: Counter, amount = 1, s
   }
   crossing?.(entry)
   return total
+}
+
+// Spending a counter is distinct from removing or resetting it.
+export function spentAgenda(g: Game, amount = 1) {
+  for (const p of g.activeCards('corp')) {
+    const income = registry[p.id].agendaCounterIncome
+    if (income) g.gain('corp', amount * income, p)
+  }
 }
 
 export function setCounters(g: Game, target: Piece, type: Counter, total: number) {

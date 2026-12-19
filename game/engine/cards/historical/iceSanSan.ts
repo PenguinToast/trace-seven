@@ -1,0 +1,172 @@
+import { activated, needCards } from '../../activated.ts'
+import { termsOffer } from '../../actionTerms.ts'
+import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { needIceType, pumpTerms } from '../../breakRequirements.ts'
+import { ask, cardRule, publishRez } from '../../effects.ts'
+import { risk } from '../../encounterData.ts'
+import { describeSub } from '../../encounterSubs.ts'
+import * as L from '../../logMessages.ts'
+import { joinMessages, labeled, msg } from '../../messages.ts'
+import { def } from '../../pieces.ts'
+import { needPayment } from '../../requirements.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
+import { addCounters } from '../shared/counters.ts'
+import { link, psi } from '../shared/events.ts'
+import { click } from '../shared/gateway.ts'
+import {
+  adv, advanceable, alternatives, arrow, breaker, core, customBreak, defenses, eligible, end, gain, net,
+  spendOr, tag, trashProgram, when
+} from '../shared/ice.ts'
+import { selectCards } from '../shared/selection.ts'
+import { traced } from './traced.ts'
+
+export const fireCopied = ask({ mechanic: 'ice', choose: 'fire-copied-subroutine' },
+  ({ g, p }: CardContext) => g.choose('corp', msg('Choose a subroutine to resolve now'),
+    g.subs(p).map((s, i) => ({ value: i, mode: i, ...describeSub(s) })), p, 'fireSub'),
+  function*({ g, p }, i): Flow { yield* g.fireSub(p, g.subs(p)[i]) })
+const pickCopied = ask({ mechanic: 'ice', choose: 'copy-other-ice' },
+  ({ g, p }: CardContext) => g.pick('corp', msg('Choose ice'),
+    defenses(g).filter(q => (q !== p || def(p).copySubtype === 'psi') && q.rezzed && g.subs(q).length && (!def(p).copySubtype || g.subtype(q, def(p).copySubtype!))), false, p),
+  function*({ g }, q): Flow { if (q) yield* fireCopied({ g, p: q }) })
+export const copySub = arrow((g, p) => pickCopied({ g, p }),
+  child => child.choice === 'copy-other-ice' || child.choice === 'fire-copied-subroutine' || child.mechanic === 'subroutine')
+const spaceIce: Definition = { advanceable: true, rezDiscount: (g, p) => adv(p, g) * 3 }
+const build = ask({ card: 'builder', choose: 'advance-ice' },
+  ({ g, p }: CardContext) => g.pick('corp', msg('Place 1 advancement counter'), defenses(g).filter(q => q.server === p.server && advanceable(q)), false, p, { purpose: 'advance' }),
+  function*({ g, p }, q): Flow { if (q) g.placeAdvancement(q, 1, p) })
+const buildSub: Effect = (g, p) => build({ g, p })
+const move = ask({ card: 'builder', choose: 'move-outermost' },
+  ({ g, p }: CardContext) => g.choose('corp', msg('Choose a server'), g.servers.map(s => ({ value: s.id, ...labeled(L.server(s)) })), p),
+  function*({ g, p }, i): Flow {
+    const to = g.servers[i], from = g.servers.find(s => s.ice.includes(p))
+    if (!from) return
+    from.ice.splice(from.ice.indexOf(p), 1)
+    to.ice.push(p)
+    p.server = to.id
+    g.logBoard({ kind: 'move', uid: p.uid }, L.line('corp', 'ice',
+      L.text('{card} moves to {server}', { card: L.card(p), server: L.server(to) }), msg('Outermost')))
+  })
+function untilSuccess(g: Game, p: Piece) {
+  if (duringRun(g)) (g.run!.persistent ??= []).push(p.snapshot({ marks: { atSuccess: 1 } }))
+}
+function atSuccess(effect: Effect): Definition {
+  return { persistent: { on: ['success'] }, when: { success: (_g, p) => !!p.marks.atSuccess }, on: { success: effect } }
+}
+const tracking = { base: (g: Game, p: Piece) => adv(p, g), success: tag(), consequenceMessage: msg('Give the Runner 1 tag.') }
+const nextCount = (g: Game) => defenses(g).filter(q => q.rezzed && g.subtype(q, 'next')).length
+const nextTrash = selectCards('next_gold', ({ g, p }: CardContext) => ({
+  count: nextCount(g), focus: p, side: 'corp', verb: 'Trash', purpose: 'trash',
+  prompt: msg('Trash a program'), pieces: eligible(g, 'program')
+}), ({ g }, cards) => g.trashMany(cards, 'corp'))
+const crick = ask({ card: 'crick', choose: 'install-from-archives' },
+  ({ g, p }: CardContext) => g.pick('corp', msg('Install a card'), g.corp.discard.filter(q => g.canInstall(q)), false, p, { installDiscount: 0 }),
+  function*({ g }, q): Flow { if (q) yield* g.install(q) })
+const finishTrash = function*({ g, p }: CardContext): Flow { if (p.zone === 'installed') yield* g.trash(p) }
+function trap(card: 'lab_dog' | 'its_a_trap', type: string): Effect {
+  const done = card === 'lab_dog' ? cardRule('lab_dog', finishTrash, child => child.trash) : cardRule('its_a_trap', finishTrash, child => child.trash)
+  const target = ask({ card, choose: 'runner-card' },
+    ({ g, p }: CardContext) => g.pick('runner', msg('Trash an installed Runner card'), eligible(g, type), false, p, { purpose: 'trash' }),
+    function*(data, q): Flow {
+      if (q) return yield* done.resolve(data, data.g.trashMany([q], 'runner'))
+      return yield* finishTrash(data)
+    })
+  return arrow(risk({ trash: true, selfTrash: true }, (g, p) => target({ g, p })), child => !!child.card || child.choice === 'runner-card' || child.trash)
+}
+const monitor = ask({ card: 'clairvoyant_monitor', choose: 'advance-target' },
+  ({ g, p }: CardContext) => g.pick('corp', msg('Place 1 advancement counter'), [...g.installed('corp'), ...g.installed('runner')], false, p, { purpose: 'advance' }),
+  function*({ g, p }, q): Flow {
+    if (q) g.placeAdvancement(q, 1, p)
+    g.endRun()
+  })
+const forfeit = ask({ card: 'enforcer_1_0', choose: 'forfeit-agenda' },
+  ({ g, p }: CardContext) => g.pick('corp', msg('Forfeit an agenda'), g.corp.scored, false, p, { purpose: 'forfeit', verb: 'Forfeit' }),
+  function*(_data, card): Flow<{ kind: 'forfeit'; card: Piece }> { return publishRez({ kind: 'forfeit', card: card! }) })
+const consoleTarget = ask({ card: 'enforcer_1_0', choose: 'installed-console' },
+  ({ g, p }: CardContext) => g.pick('corp', msg('Trash 1 installed piece of hardware'), eligible(g, 'hardware').filter(q => g.subtype(q, 'console')), false, p, { purpose: 'trash' }),
+  function*({ g }, q): Flow { if (q) yield* g.trash(q) })
+export const iceSanSan: Record<string, Definition> = {
+  wormhole: { ...spaceIce, subs: [copySub] },
+  orion: { ...spaceIce, subs: [trashProgram, copySub, end] },
+  builder: { subs: [buildSub, buildSub], abilities: click({ effect: msg('Outermost') }, undefined, (g, p) => move({ g, p })) },
+  checkpoint: {
+    ...atSuccess((g, p) => g.damage(3, 'meat', p)), rez: g => g.badPublicity(1),
+    ...traced('checkpoint', {
+      base: 5, consequenceMessage: msg('3 meat damage on success'),
+      success: function*(g, p) { untilSuccess(g, p) }
+    })
+  },
+  searchlight: { advanceable: true, ...traced('searchlight', tracking, tracking) },
+  next_gold: {
+    subs: [risk({ damage: 1 }, (g, p) => g.damage(nextCount(g), 'net', p)),
+    risk({ trash: true }, (g, p) => nextTrash({ g, p }))]
+  },
+  bandwidth: {
+    ...atSuccess((g, p) => g.removeTags(1, p)), subs: [risk({ tag: true }, (g, p) => {
+      untilSuccess(g, p)
+      return g.tag(1, false, p)
+    })]
+  },
+  negotiator: { iceBreakCost: 2, subs: [gain(2), trashProgram] },
+  turing: { strength: (_g, p) => p.server?.startsWith('remote') ? 3 : 0, noAIBreak: true, subs: [spendOr('turing', 'end', 3)] },
+  crick: { strength: (_g, p) => p.server === 'archives' ? 3 : 0, subs: [(g, p) => crick({ g, p })] },
+  lab_dog: { subs: [trap('lab_dog', 'hardware')] },
+  its_a_trap: { when: { expose: (_g, p, t) => p === t }, on: { expose: net(2) }, subs: [trap('its_a_trap', '')] },
+  clairvoyant_monitor: {
+    psi: {
+      match: msg('Run continues'), differ: joinMessages([msg('Place 1 advancement counter'), msg('End the run')]),
+      resolve: function*(data, different) { if (different) yield* monitor({ g: data.g, p: data.p }) }
+    },
+    subs: [arrow(risk({ end: 'conditional' }, psi('clairvoyant_monitor')), child => child.mechanic === 'psi' || child.choice === 'bid' || child.choice === 'advance-target')],
+  },
+  lockdown: { subs: [function*(g) { g.flags.noRunnerDraw = 1 }] },
+  quicksand: { encounter: function*(g, p) { addCounters(g, p, 'power') }, strength: (_g, p) => p.counters.power || 0, subs: [end] },
+  enforcer_1_0: {
+    iceBreakCost: -1,
+    rezRestriction: (g, _p, d) => d === Infinity || g.corp.scored.length ? undefined : msg('Forfeit an agenda'),
+    additionalRezCost: (g, p) => forfeit({ g, p }),
+    subs: [trashProgram, core(), risk({ trash: true }, (g, p) => consoleTarget({ g, p })), risk({ trash: true }, g => g.trashMany(eligible(g, 'resource').filter(q => g.subtype(q, 'virtual')), 'corp'))]
+  },
+}
+
+const disposable = (type: string): Definition => ({
+  ...breaker(type, 0, 0, 0, 0), memoryWaived: g => link(g) >= 2,
+  strength: g => eligible(g, 'program').filter(q => g.subtype(q, 'icebreaker')).length,
+  abilities: customBreak(type, 3, () => undefined, trashSelf.cost, trashSelf.pay),
+})
+const types = ['barrier', 'code gate', 'sentry'] as const
+const chooseIce = ask({ card: 'chameleon', choose: 'ice-type' },
+  ({ g, p }: CardContext) => g.choose('runner', msg('Choose ice subtypes'), types.map(t => ({ value: t, ...labeled(msg(t)) })), p),
+  function*({ p }, i): Flow { p.marks.iceType = i })
+const power = termsOffer({ effect: msg('Add 1 power counter'), cost: msg('{0}₡', 2) })
+const study = cardRule('study_guide', function*({ g, p }: CardContext): Flow { addCounters(g, p, 'power') },
+  (child, { p }) => child.pays('runner', p, 2, 'ability'))
+const grip = msg('Trash a card from the grip')
+const pump = pumpTerms({ effect: msg('+{0} strength', 2), cost: grip })
+const faust = cardRule('faust', function*({ g, p, boost }: CardContext & { boost: boolean }): Flow {
+  if (boost) g.boost(p, 2)
+}, child => child.trash)
+const faustDiscard = ask({ card: 'faust', choose: 'grip-card' },
+  ({ g, p }: CardContext & { boost: boolean }) => g.pick('runner', grip, g.runner.hand, false, p, { purpose: 'trash' }),
+  function*(data, q): Flow { if (q && !data.boost) return yield* data.g.trashAsCost(q); if (q) yield* faust.resolve(data, data.g.trashAsCost(q)) })
+export const breakersSanSan: Record<string, Definition> = {
+  eater: { breaker: { ...breaker('all', 1, 1, 1, 1).breaker!, onBreak: function*(g) { if (duringRun(g)) g.run!.flags.noAccess = 1 } } },
+  spike: disposable('barrier'), shiv: disposable('sentry'), crowbar: disposable('code gate'),
+  study_guide: {
+    ...breaker('code gate', 1, 1, 0, 0), strength: (_g, p) => p.counters.power || 0,
+    abilities: activated({ terms: power.terms, need: (g, p) => needPayment(g, 'runner', 2, 'ability', p) }, (g, p) => [
+      { kind: 'ability', ...power, creditCost: 2, exec: () => study.resolve({ g, p }, g.fund('runner', 2, { purpose: 'ability', target: p })) }
+    ])
+  },
+  faust: {
+    ...breaker('all', 0, 0, 0, 0), abilities: alternatives(
+      customBreak('all', 1, g => needCards(g.runner.hand, msg('Grip')), grip, (g, p) => faustDiscard({ g, p, boost: false })),
+      activated({ kind: 'pump', publicTerms: pump, need: g => needCards(g.runner.hand, msg('Grip')) },
+        (g, p, _s, phase) => [{ kind: 'ability', ...termsOffer(pump(g, p, phase)), dynamic: 'pump', exec: () => faustDiscard({ g, p, boost: true }) }]))
+  },
+  chameleon: {
+    install: (g, p) => chooseIce({ g, p }), choice: (_g, p) => ({ effect: msg('Choose ice subtypes'), value: msg(types[p.marks.iceType || 0]) }),
+    abilities: customBreak((g, p) => needIceType(g, types[p.marks.iceType || 0]), 1, (g, p) => needPayment(g, 'runner', 1, 'ability', p), 1,
+      (g, p) => g.fund('runner', 1, { purpose: 'ability', target: p })),
+    on: { turnEnd: when(g => g.active === 'runner', (g, p) => g.uninstall(p, 'hand')) }
+  },
+}

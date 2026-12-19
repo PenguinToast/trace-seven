@@ -1,3 +1,4 @@
+import updates from './data/rulingUpdates.json' with { type: 'json' }
 import { rulingChecks } from './rulingChecks.mjs'
 import { translated } from './ui/i18n/messages.ts'
 import { bundleBrowser } from './ui/bundle.ts'
@@ -61,10 +62,13 @@ for (const row of published) {
   // Mark the correction in the displayed text and preserve the source file.
   if (row.source_row === 581 && row.card_id === 'aniccam')
     value = value.replace('Networking adding itself to HQ', 'Networking adding itself to [the grip]')
+  const update = updates[row.source_row]
+  if (update && source[row.source_row - 1].title !== update.title)
+    throw Error('Ruling source changed at ' + row.source_row)
   ;(index[row.card_id] ??= []).push({
     row: row.source_row,
-    verified: row.nsg_rules_team_verified,
-    value,
+    verified: update?.verified ?? row.nsg_rules_team_verified,
+    value: update?.value ?? value,
     tested: !!cases[row.source_row],
   })
 }

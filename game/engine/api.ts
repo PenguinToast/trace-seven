@@ -226,6 +226,8 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   pickSteps?: View['pickSteps']
   programInstall?: View['programInstall']
   reviewTarget?: boolean
+  // A rule explicitly grants the deciding seat private knowledge of these cards.
+  inspect?: boolean
   priorAccess?: View['priorAccess']
   blockedAccess?: UnavailableAction[]
   pause?: { reason: NonNullable<View['pause']>['reason']; option?: Option }
@@ -340,6 +342,8 @@ export type PickDetails = {
   installHost?: (incoming: Piece) => Piece | undefined
   // Show the target and its consequences even if it is the only free choice.
   reviewTarget?: boolean
+  // A rule explicitly grants the deciding seat private knowledge of these cards.
+  inspect?: boolean
   // The action on the host already named the only card and its price.
   installQuoted?: boolean
   server?: string
@@ -609,7 +613,7 @@ export type CardHints = {
 
 // These terms belong to the printed ability. Both fresh play and a
 // restored transaction consult the same definition, including copies.
-export type TraceRule = { consequenceMessage: Message; success: Effect; failure?: Effect; margin?: true }
+export type TraceRule = { consequenceMessage: Message; success: Effect; failure?: Effect; margin?: true; repeatAt?: number }
 export type CardModes = {
   event: 'play' | 'turnStart' | 'install' | 'success' | 'tag'
   build: (g: Game, p: Piece) => Record<string, {
@@ -622,6 +626,14 @@ export type CardModes = {
 }
 
 export type Definition = {
+  tracksGripPrograms?: true
+  replacesFromGrip?: true
+  variableInstall?: true
+  poolEmptyReward?: number
+  corpLossReward?: number
+  protectHardwareFor?: number
+  tracksBasicDraw?: boolean
+  protectResourceByTrashingSelf?: boolean
   protectRigByTrashingSelf?: boolean
   /** Printed characteristics still apply if the identity's text is blank. */
   reverseIdentity?: { link: number; subtypes: string[] }
@@ -729,6 +741,18 @@ export type Definition = {
   revealFromRD?: boolean
   rezBeforeExpose?: true
   remembersRuns?: true
+  tracksNewRemote?: true
+  tracksBreakers?: true
+  agendaCounterIncome?: number
+  fundsLocalInstall?: true
+  tracksFirstIceRez?: true
+  tracksBasicRun?: true
+  onRunClickLoss?: (g: Game, p: Piece) => void
+  psiIncome?: number
+  firstRootAdvanceIncome?: number
+  firstNetThisRun?: true
+  remembersRunnerTurn?: true
+  onFirstRunnerSpend?: (g: Game, p: Piece, duringAction: boolean) => void
   hostedCondition?: true
   recurringAmount?: (g: Game, p: Piece) => number
   rezAsNonIce?: (g: Game, p: Piece) => boolean
@@ -767,6 +791,7 @@ export type Definition = {
   }
   payExtra?: Effect
   blanksIdentities?: boolean
+  blanksOpponent?: true
   creditFor?: (g: Game, p: Piece, purpose: string, target?: Piece) => boolean
   /** An ability requires credits from Stealth cards. */
   stealthCost?: true
@@ -826,11 +851,25 @@ export type Definition = {
   memoryWaived?: (g: Game) => boolean
   encounterGrantedSub?: Subroutine
   noAIBreak?: true
+  denyAI?: (g:Game,p:Piece)=>boolean
+  onlyEndSub?: true
+  breakTarget?: (g: Game, p: Piece, ice: Piece) => Message | undefined
+  copySubtype?: string
+  noBypass?: true
+  cannotLower?: true
+  immuneToTrash?: true
+  replaceSubtype?: (g: Game, p: Piece, type: string) => boolean | undefined
+  tracksStealth?: true
   remembersClickBreak?: true
   hostIce?: boolean
   hostRezzedIce?: boolean
   requiresRigHost?: boolean
   programHost?: (g: Game, host: Piece, target: Piece) => boolean
+  tracksHeapInstall?: boolean
+  extraPlayClicks?: number
+  sharesViruses?: true
+  protectsVirus?: true
+  spentVirus?: (g: Game, p: Piece, t?: Piece, other?: Piece) => Flow
   freeHostedMemory?: boolean
   tracksVirus?: boolean
   firstDamage?: 'net' | 'meat'
@@ -864,6 +903,7 @@ export type Definition = {
   // future occurrence, before its ordinal has been counted by the engine.
   couldReact?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   nonTrashAccess?: boolean
+  payUnderTrashProhibition?: boolean
   // Only this optional ability can be declined across copies for one window.
   declineRest?: {
     timing: 'access' | 'beforeArchivesAccess' | 'encounter' | 'runStart' | 'score' | 'steal' | 'turnEnd'
@@ -1002,10 +1042,11 @@ export interface Game {
   rez(p: Piece, discount?: number): Flow
   rezFreeGroup(group: Piece[]): Flow
   score(p: Piece): Flow
+  agenda(p: Piece, side: Side, ignoreCosts?: boolean): Flow
   addToScore(p: Piece, side?: Side, bonusPoints?: number): void
   canScore(p: Piece): boolean
   access(p: Piece, scope?: { protectAgenda: Piece }): Flow
-  breach(server: string, scope?: 'off-run'): Flow
+  breach(server: string, scope?: 'off-run', skipRoot?: boolean, firstHQ?: Piece): Flow
   encounterIce(p: Piece): Flow
   fireSub(ice: Piece, sub: Subroutine): Flow
   play(p: Piece, removeAfter?: boolean): Flow

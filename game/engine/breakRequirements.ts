@@ -2,7 +2,7 @@ import { central } from './state.ts'
 import { registry, type Definition, type Game, type Piece, type Value } from './api.ts'
 import { catalogKey, joinMessages, msg, type Message } from './messages.ts'
 import { clickAmount, type ActionTerms } from './actionTerms.ts'
-import { def, hasPrintedType } from './pieces.ts'
+import { def, hasPrintedType, programLocked } from './pieces.ts'
 import { declarationPrints, declarationReason, iceAbilityLock } from './persistentChoices.ts'
 import { iceBreakRestriction, namedReason, needClicks, needPayment, paidTiming, sourcedReason } from './requirements.ts'
 
@@ -53,6 +53,7 @@ export function iceProtection(g: Game, p: Piece, ice: Piece) {
 }
 
 export function cardBreakLock(g: Game, p: Piece) {
+  if (programLocked(g, p)) return msg('Cannot use this program during this run.')
   if (g.run?.flags['noBreak' + p.uid]) return declarationReason(g, 'breakLock', p) ?? noBreak()
   if (!hasPrintedType(p, 'icebreaker')) return breakModifier(g, 'nonBreaker', p, p)
 }
@@ -62,7 +63,8 @@ export function cardBreakLock(g: Game, p: Piece) {
 export function breakRestriction(g: Game, p: Piece, left?: number, max?: number) {
   const { ice, subs } = g.run!
   if (!(left ?? subs.some(s => !s.broken && !s.fired))) return msg('No subroutines left to break.')
-  if (def(ice!).noAIBreak && g.subtype(p, 'ai')) return msg('AI programs cannot break this ice.')
+  if (g.run!.boosts.noBreak) return noBreak()
+  if ((def(ice!).noAIBreak || def(ice!).denyAI?.(g, ice!)) && g.subtype(p, 'ai')) return msg('AI programs cannot break this ice.')
   const prevented = iceProtection(g, p, ice!) ?? cardBreakLock(g, p)
   if (prevented) return prevented
   if ((max ?? g.breakLimit(ice!, p)) <= 0) return sourcedReason(g, printedLimit, ice!, p)
@@ -79,6 +81,8 @@ export const breakerValue = (g: Game, p: Piece, ice: Piece | undefined, v: numbe
 export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Interface) {
   const subtype = needIceType(g, b.type, ice)
   if (subtype) return subtype
+  const target = def(p).breakTarget?.(g, p, ice)
+  if (target) return target
   if (b.target === 'host' && p.host !== ice) return msg('Only on the ice hosting this card.')
   if (b.target === 'chosenServer' && !(g.run && p.marks['server:' + g.run.server])) return msg('Only on the chosen server.')
   if (b.target === 'zero' && g.strength(ice) > 0) return msg('Requires ice with strength {0} or less.', 0)
@@ -123,7 +127,7 @@ export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
   const ice = phase === 'encounter-ice' ? g.run?.ice : undefined
   // A dynamic price can depend on ice the Runner hasn't seen.
   const count = b.breaks
-  const price = ice || typeof b.breakCost === 'number' ? Math.max(0, breakerValue(g, p, ice, b.breakCost)) : undefined
+  const price = ice || typeof b.breakCost === 'number' ? Math.max(0, breakerValue(g, p, ice, b.breakCost)) + (hasPrintedType(p, 'icebreaker') ? (g.run?.flags.breakTax ?? 0) : 0) + g.mod('breakFee', p) : undefined
   const targetReason = breakTargetReason(g, p, b, phase)
   const reason = targetReason ?? needStrength(g, p) ?? needPayment(g, 'runner', price!, 'ability', p)
   const terms = interfaceTerms(p, b.type, breakLabel(count), price === undefined ? undefined : msg('{0}₡', price))
@@ -170,7 +174,7 @@ export function printedPump(g: Game, p: Piece, b: Breaker, phase: string, durati
   const amount = breakerValue(g, p, ice, b.pump)
   if (amount <= 0) return
   const price = Math.max(0, breakerValue(g, p, ice, b.pumpCost))
-  const reason = paidTiming(phase) ?? (b.target === 'chosenServer' && !(g.run && p.marks['server:' + g.run.server])
+  const reason = paidTiming(phase) ?? (programLocked(g, p) ? msg('Cannot use this program during this run.') : undefined) ?? (b.target === 'chosenServer' && !(g.run && p.marks['server:' + g.run.server])
     ? msg('Only on the chosen server.') : needPayment(g, 'runner', price, 'ability', p))
   const offer = { effect: msg('+{0} strength', amount), cost: msg('{0}₡', price) }
   const terms = duration ? withDuration(offer, duration) : pumpTerms(offer)(g, p, phase)

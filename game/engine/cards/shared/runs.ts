@@ -27,6 +27,8 @@ const any = () => true
 // is still public. Reactions (e.g. Capybara) can derez it immediately.
 export function bypass(g: Game, p: Piece, cost?: L.Message, detail?: BoardDetail) {
   const r = g.run!
+  if (r.ice && (def(r.ice).noBypass || g.mod('noBypass', r.ice)))
+    return g.report({ kind: 'run', side: 'runner' }, L.source(r.ice, msg('Cannot bypass this ice.')))
   r.flags.bypass = 1
   const ice = publicCard(r.ice) ? L.text('Bypassed {card}', { card: L.card(r.ice) }) : L.msg('Bypassed ice')
   const via = publicCard(p) || (r.source === p && r.publicSource) ? L.card(p) : undefined

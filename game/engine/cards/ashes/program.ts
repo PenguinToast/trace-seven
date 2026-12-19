@@ -1,5 +1,6 @@
+import { viruses, useVirus, needVirus } from '../shared/viruses.ts'
 import { needPayment } from '../../requirements.ts'
-import { needUnused, needEncounter, needCounter, needCards } from '../../activated.ts'
+import { needUnused, needEncounter, needCards } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { combinedCost } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
@@ -93,7 +94,7 @@ export const programCards: Record<string, Definition> = {
   chisel: {
     ai: { virus: { weakensIce: true } },
     hostIce: true,
-    mod: { strength: (g, p, t) => (t === p.host ? -(p.counters.virus || 0) : 0) },
+    mod: { strength: (g, p, t) => (t === p.host ? -viruses(g, p) : 0) },
     when: { encounter: hostedIce },
     on: {
       encounter: function* (g, p, t) {
@@ -145,6 +146,7 @@ export const programCards: Record<string, Definition> = {
   bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreakRefund(2) },
   gauss: { ...breaker('barrier', 1, 1, 2, 2), strength: (g, p) => (currentTurn(g, p) ? 3 : 0) },
   pelangi: {
+    spentVirus: (g, p) => pelangiChangeSubtypeChoice({ g, p, target: g.run!.ice! }),
     quickAbility: { spend: { type: 'virus', count: 1 } },
     turnLimits: [turnLimit('Add ice subtype')],
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
@@ -154,10 +156,9 @@ export const programCards: Record<string, Definition> = {
       msg('Spend a virus counter to add an ice subtype'),
       function* (g, p) {
         p.marks.used = g.serial
-        addCounters(g, p, 'virus', -1)
-        return yield* pelangiChangeSubtypeChoice({ g, p, target: g.run!.ice! })
+        return yield* useVirus(g, p, 1)
       },
-      (g, p) => needEncounter(g) ?? needUnused(g, p) ?? needCounter(p, 'virus'),
+      (g, p) => needEncounter(g) ?? needUnused(g, p) ?? needVirus(g, p),
       'Add type',
     ),
   },
@@ -180,13 +181,14 @@ export const programCards: Record<string, Definition> = {
   },
   makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreakRefund(1) },
   cordyceps: {
+    spentVirus: function* (g, _p, a, b) { swapIce(g, a!, b!, 'runner') },
     turnLimits: [turnLimit('Ice swap')],
     install: place(2, 'virus'),
     when: {
       success: (g, p) =>
         central(g) &&
         once(g, p) &&
-        p.counters.virus > 0 &&
+        viruses(g, p) > 0 &&
         ice(g).some((q) => q.server === g.run!.server && swapTargets(g, q).length),
     },
     on: {
@@ -328,6 +330,7 @@ const cordycepsSwapIceTarget = ask({ card: 'cordyceps', choose: 'ice-to-swap' },
   function* ({ g, p, firstIce }, b): Flow {
     if (b) {
       p.marks.used = g.serial
+      if (viruses(g, p) > (p.counters.virus || 0)) return yield* useVirus(g, p, 1, firstIce, b)
       p.counters.virus--
       g.logBoard({ kind: 'counter', uid: p.uid, counter: 'virus', amount: -1 }, L.runner(L.text('Runner spends {counter} to swap ice', { counter: L.counter(1, 'virus') }), L.card(p)))
       swapIce(g, firstIce, b, 'runner')

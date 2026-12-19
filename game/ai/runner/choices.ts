@@ -84,6 +84,7 @@ function accessChoice(x: Context, a: Action, source: string) {
     ? 'Save the credits for another run.'
     : 'Access lets you see the card. Leave it where it is to finish this access.')
   if (a.access === 'ability') {
+    if (a.accessSource === 'carnivore') return plan(-1, 'Keep the cards in your grip.')
     if (x.opponent?.list && a.accessSource === 'cupellation' &&
         x.roots.some(f => f.uid === v.focus?.uid) && ((cards[source]?.trash ?? 0) > 1 || installedTrashDamage(x))) {
       const after = a.poolAfter ?? r.credits - Math.max(0, 1 - (v.run?.credits ?? 0))

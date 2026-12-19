@@ -220,9 +220,8 @@ test('NRDB 452 454 455 456 457 458 · Carnivore pays before Loup draws, trashes 
       start = g.runner.hand.length
     r.flags.noTrash = r.flags.noSteal = 1
     exercise(g.access(p), (d) => {
-      assert.equal(d.options.length, 1)
-      assert.match(d.options[0].label, /Leave/)
-      return 0
+      assert.ok(d.options.some(o => o.label.includes('grip only')))
+      return d.options.findIndex(o => o.access === 'leave')
     })
     r.flags.noTrash = r.flags.noSteal = 0
     let selections = 0
@@ -821,4 +820,17 @@ test('CR 9.12.2 · Âu Cơ sees one HQ loss and one damage event even when each 
   assert.equal(id.counters.power, 2)
   install(g, 'ghosttongue')
   assert.equal(id.counters.power, 2)
+})
+
+test('NRDB 457 458 · Under Ansel, Carnivore can pay its full cost once without trashing the accessed card', () => {
+  const g = fixture(), consoleCard = install(g, 'carnivore'), p = add(g, 'palisade', 'deck')
+  const r = run(g), start = g.runner.hand.length
+  r.flags.noTrash = 1
+  exercise(g.access(p), d => d.phase === 'access' ? d.options.findIndex(o => o.accessSource === consoleCard.id) : 0)
+  assert.equal(g.runner.hand.length, start - 2)
+  assert.equal(p.zone, 'deck')
+  exercise(g.access(p), d => {
+    assert.ok(d.options.every(o => o.accessSource !== consoleCard.id))
+    return 0
+  })
 })

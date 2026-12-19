@@ -1,6 +1,6 @@
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
-import { deckStats, fixedList, formats, type Deck } from '../../catalog.ts'
+import { deckStats, freeProgramCopy, fixedList, formats, type Deck } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { DeckRule } from '../formatRules.tsx'
 import type { Message } from '../../engine/messages.ts'
@@ -37,7 +37,8 @@ export function Budget({ deck, errors }: { deck: Deck; errors: Message[] }) {
         <p>{limit === null
           ? <LessonText values={{ minimum }}>{'Your identity requires at least {minimum} cards and has unlimited influence.'}</LessonText>
           : <LessonText values={{ minimum, limit }}>{'Your identity requires at least {minimum} cards and allows {limit} influence.'}</LessonText>}
-          {' '}{t('Each colored dot beside an out-of-faction card costs one influence per copy.')}</p>
+          {' '}{t('Each colored dot beside an out-of-faction card costs one influence per copy.')}
+          {freeProgramCopy(deck.identity) && <> {t('First copy of each program costs no influence')}.</>}</p>
         {corp && <p><LessonText values={{
           size: Math.max(size, minimum), min: required, max: required + 1,
         }}>{'A deck of {size} cards needs {min} or {max} agenda points.'}</LessonText>

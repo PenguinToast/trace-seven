@@ -14,7 +14,7 @@ test('Every printed prevention offer prices the actual reduction, cost and benef
   const covered = new Set<string>()
   function menu(g: ReturnType<typeof fixture>, d: Decision) {
     const actions = d.options.map((o, i) => publicAction(g, o, String(i)))
-    const type = g.flags['damage:meat'] ? 'meat' as const : 'net' as const
+    const type = g.flags['damage:core'] ? 'core' as const : g.flags['damage:meat'] ? 'meat' as const : 'net' as const
     const amount = g.flags['damage:' + type]
     const hit = amount ? { amount, type, prevented: 0 } : undefined
     const shown = preventionMenu(actions, hit)
@@ -99,6 +99,34 @@ test('Every printed prevention offer prices the actual reduction, cost and benef
     assert.equal(h.runner.credits, credits - +(id === 'net_shield'))
     assert.equal(p.zone, id === 'net_shield' ? 'installed' : 'discard')
   }
+  for (const type of ['net', 'core'] as const) {
+    const h = fixture(), filter = put(h, 'feedback_filter')
+    h.runner.credits = 6
+    play(h.damage(2, type), d => Number(menu(h, d).offers.find(o => o.left === 0)!.action.key))
+    assert.equal(h.runner.credits, type === 'net' ? 0 : 6)
+    assert.equal(filter.zone, type === 'net' ? 'installed' : 'discard')
+
+    const m = fixture()
+    put(m, 'monolith')
+    const programs = [add(m, 'cloak'), add(m, 'sahasrara')]
+    play(m.damage(2, type), d => d.options.some(o => o.card) ? 0 : Number(menu(m, d).offers[0].action.key))
+    assert.ok(programs.every(p => p.zone === 'discard'))
+    assert.equal(m.winner, undefined)
+  }
+  {
+    const h = fixture(), clone = put(h, 'sacrificial_clone')
+    const grip = add(h, 'sure_gamble')
+    const hw = put(h, 'akamatsu_mem_chip')
+    const program = put(h, 'cache')
+    const virtual = put(h, 'ice_carver')
+    h.runner.tags = 2
+    play(h.damage(7, 'meat'), d => Number(menu(h, d).offers[0].action.key))
+    assert.ok([hw, clone, grip].every(t => t.zone === 'discard'))
+    assert.equal(program.zone, 'installed')
+    assert.equal(virtual.zone, 'installed')
+    assert.equal(h.runner.tags, 0)
+    assert.equal(h.runner.credits, 0)
+  }
   // Mandatory prevention has no offer and occurs at most once per turn.
   const h = fixture()
   const suit = put(h, 'muresh_bodysuit')
@@ -106,6 +134,20 @@ test('Every printed prevention offer prices the actual reduction, cost and benef
   play(h.damage(1, 'meat'))
   assert.throws(() => play(h.damage(1, 'meat')), () => h.winCondition === 'flatline')
 
+  {
+    const h = fixture(), tori = rez(h, 'tori_hanzo', 'hq')
+    add(h, 'sure_gamble')
+    run(h)
+    const credits = h.corp.credits
+    play(h.damage(3, 'net', tori), d => {
+      const { offers: [offer] } = menu(h, d)
+      assert.equal(offer.left, 0)
+      assert.equal(english(offer.terms.detail!), 'Do 1 core damage')
+      return Number(offer.action.key)
+    })
+    assert.equal(h.runner.core, 1)
+    assert.equal(h.corp.credits, credits - 2)
+  }
   const preventers = new Set(Object.keys(registry).filter(id => registry[id].on?.beforeDamage))
   for (const { card, choose } of catalog().choices)
     if (card && /prevent.*damage/.test(choose)) preventers.add(card)

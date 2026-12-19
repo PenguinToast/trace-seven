@@ -73,7 +73,11 @@ export function identityBlanker(g: Game, active?: readonly Piece[]) {
 
 export function suppressionBy(g: Board, p: Piece, blanking?: Piece):
   { source: { id: string; uid: string }; until: NonNullable<Face['suppressed']>['until'] } | undefined {
-  if (p.zone === 'identity' && blanking) return { source: blanking, until: 'event' }
+  if (p.zone === 'identity') {
+    const opponent = p.owner === 'runner' ? g.corp : g.runner
+    const source = blanking ?? opponent.other.find(t => t.marks.resolving && def(t).blanksOpponent)
+    if (source) return { source, until: 'event' }
+  }
   if (p.zone !== 'installed') return
   if (p.marks.muted) {
     // The declaration survives the source leaving play, until the

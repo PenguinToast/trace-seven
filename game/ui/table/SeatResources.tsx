@@ -1,3 +1,4 @@
+import { cards as designs } from '../../catalog.ts'
 import { memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Face, Side } from '../../types.ts'
@@ -30,12 +31,19 @@ export function DiscardShortcuts({ sides, controls }: { sides: Side[]; controls:
 type ResourceControls = Pick<BoardControls, 'v' | 'editor' | 'lockdown' | 'inspect' | 'open'>
 
 export function ExtraPiles({ side, controls }: { side: Side; controls: ResourceControls }) {
-  const { t, quantity } = useLanguage()
+  const { t, quantity, title: printed } = useLanguage()
   const cards = controls.v[side].other.filter(face => face !== controls.lockdown?.face)
   if (!cards.length) return null
+  const current = cards.find(f => f.otherZone === 'resolving' && !f.facedown && f.id &&
+    designs[f.id]?.subtypes.includes('current'))
   return <div className="extraPiles">
+    {current && <Readout className="bare" icon="resolving" data-pile="current"
+      label={t('Active current') + ' · ' + printed(current)} localizedLabel help="Inspect this card"
+      open={() => controls.inspect({ title: 'Active current', faces: [current], side })}>
+      <Icon name="resolving" /><b className="currentTitle">{printed(current)}</b>
+    </Readout>}
     {Object.entries(extraPiles).map(([key, { title, short, icon, help }]) => {
-      const faces = cards.filter(f => extraPile(f) === key)
+      const faces = cards.filter(f => f !== current && extraPile(f) === key)
       if (!faces.length) return null
       return <Readout key={key} className="bare" data-pile={key} icon={icon} help={help}
         localizedLabel label={t(title) + ' · ' + quantity(faces.length, 'card')}

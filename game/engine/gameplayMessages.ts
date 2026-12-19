@@ -28,7 +28,7 @@ export const iceKinds = [
 export const primaryIceKinds = ['barrier', 'sentry', 'code gate'] as const
 export const primaryIceSets = Array.from({ length: (1 << primaryIceKinds.length) - 1 },
   (_, i) => primaryIceKinds.filter((_, bit) => (1 + i) & (1 << bit)))
-export const stealthChanges = [2, 3, -3, 5] as const
+export const stealthChanges = [2, 3, -3, 5, 7] as const
 export type StealthChange = typeof stealthChanges[number]
 export const counterStrength = 2
 export const pumpCounters = ['power', 'virus'] as const

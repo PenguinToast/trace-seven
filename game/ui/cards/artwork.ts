@@ -20,14 +20,12 @@ export function translatedPrinting(locale: Locale, code: string) {
 }
 
 export function artworkFor(equipped: string[], motion = false, locale: Locale = 'en'): Artwork {
-  const stock = localized[locale]
-  if (!equipped.length && !stock) return originalArt
   const images = new Map<string, string>()
-  if (stock) for (const c of Object.values(cards)) {
+  for (const c of Object.values(cards)) {
     const front = translatedPrinting(locale, c.code)
     if (front) images.set(c.art, front)
     for (const [i, face] of c.faces.entries()) {
-      const path = stock[c.code + '/' + (i + 1)]
+      const path = translatedPrinting(locale, c.code + '/' + (i + 1))
       if (path) images.set(face.art, path)
     }
   }

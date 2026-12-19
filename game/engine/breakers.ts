@@ -1,3 +1,4 @@
+import { viruses } from './purge.ts'
 import type { Interruption } from './interruption.ts'
 import { abilityFlow, mechanic } from './effects.ts'
 import type { Match } from './match.ts'
@@ -15,7 +16,7 @@ import {
   breakRestriction, breakTargetReason, iceBreakReason, type BreakCheck,
   outsideBoost, printedBreak, printedIceBreak, printedPump, withDuration,
 } from './breakRequirements.ts'
-import { action, def, priced } from './pieces.ts'
+import { action, def, priced, programLocked } from './pieces.ts'
 
 // Rank the private menu without deleting a legal activation.
 export function rankPumps(g: Game, all: Option[], encounter: boolean) {
@@ -61,6 +62,7 @@ function pumpOption(g: Game, p: Piece, { terms, price, amount }: NonNullable<Ret
 export function outsidePumps(g: Game, offer: 'all' | 'retained' | 'expiring') {
   const options: Option[] = []
   for (const p of g.rig) {
+    if (programLocked(g, p)) continue
     const d = def(p)
     if (!d.breaker) continue
     const { retained, duration } = outsideBoost(g, p)
@@ -137,7 +139,7 @@ type Activation = { g: Game; p: Piece; ice: Piece; per: number; batch?: Run['sub
 // settle before any unused targets can be checked for a new activation.
 type BreakProgress =
   | { kind: 'pump'; g: Game; p: Piece; amount: number }
-  | (Activation & { kind: 'single'; cost?: PerSubCost })
+  | (Activation & { kind: 'single'; cost?: PerSubCost; fee?: number })
   | (IceBreak & { kind: 'ice'; payment?: { batch?: Run['subs']; action?: CardAction } })
   | (PlannedBreak & { kind: 'plan'; payment?: 'pump' | 'break' })
 
@@ -159,8 +161,17 @@ export function checkBreakerActivation(child: Interruption, origin: 'pump' | 'st
     if (cost.kind === 'pump') return origin === 'pump'
     return cost.kind === 'plan' ? origin === 'planned-break' : origin === 'break' || origin === 'planned-break'
   }
+  if (source && selection.p === source && (
+    mechanic === 'boost-and-break' || child.choice === 'boost-and-break-amount' ||
+    origin === 'pump' && (mechanic === 'mixed-stealth-boost' || child.choice === 'mixed-boost-amount') ||
+    def(source).stealthCost && child.card === source.id && !def(source).tracksStealth))
+    return true
   if (origin === 'pump')
     return !!source && (!!child.card || child.ownChoice) && child.ability
+  if (source && def(source).tracksStealth && child.card === source.id && selection.p === source)
+    return Reflect.get(selection, 'pump') === false
+  if (mechanic === 'break-tax') return !!source && selection.p === source
+  if (source && def(source).onlyEndSub && (child.card === source.id || child.ownChoice)) return selection.p === source
   if (child.event === 'break') return true
   if (child.choice !== 'break-subroutine' && mechanic !== 'subroutine-break' && mechanic !== 'protect-subroutine') return false
   return source ? selection.p === source : selection.p?.card.type === 'ice'
@@ -171,6 +182,12 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
     case 'pump': return state.g.boost(state.p, state.amount)
     case 'single': {
       const { g, p, ice, per, batch, price, cost } = state
+      if (state.fee) {
+        const { fee, ...progress } = state
+        if (g.money('runner', 'ability', p) < fee) return
+        return yield* breaker.resolve({ ...progress, price: fee },
+          g.fund('runner', fee, { purpose: 'ability', target: p, receipt: 'included' }))
+      }
       switch (cost) {
         case 'once-per-run': g.run!.flags[p.uid] = 1; break
         case 'power':
@@ -213,6 +230,10 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
   switch (state.kind) {
     case 'pump': return child.pays('runner', state.p, undefined, 'ability')
     case 'single':
+      if (!state.price && child.choice === 'spend-virus-counter')
+        return child.selection.p === state.p && Reflect.get(child.selection, 'breaking') === true
+      if (!state.price && child.choice === 'grip-card' && child.position.choice.card === state.p.id)
+        return child.selection.p === state.p && Reflect.get(child.selection, 'boost') === false
       return state.price ? child.pays('runner', state.p, state.price, 'ability') : child.trash || child.paying
     case 'ice':
       if (!state.payment) return !!state.pending?.length && breaking
@@ -231,17 +252,18 @@ export function singleBreak(
 ): Pick<Option, 'exec' | 'breakCount' | 'breakQuote' | 'breakSelected'> {
   const r = g.run!, ice = r.ice!
   const perSub = typeof pay === 'string'
+  const fee = g.mod('breakFee', p)
   const use = function* (subs?: number[]): Flow {
     const batch = subs?.map((i) => r.subs[i])
     if (perSub) {
-      const cost = g.fund('runner', per, { purpose: 'ability', target: p, receipt: 'included' })
-      return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: per, cost: pay }, cost)
+      const cost = g.fund('runner', per + fee, { purpose: 'ability', target: p, receipt: 'included' })
+      return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: per + fee, cost: pay }, cost)
     }
-    return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: 0 }, pay(g, p))
+    return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: 0, ...(fee ? { fee } : {}) }, pay(g, p))
   }
-  const breakQuote = quote(g, p, 1, 0, perSub ? per : 0, per)
+  const breakQuote = quote(g, p, 1, 0, fee + (perSub ? per : 0), per)
   if (perSub) breakQuote.exact = per
-  breakQuote.otherCostMessage = perSub ? msg('{0}₡ + {1}', per, otherCost) : otherCost
+  breakQuote.otherCostMessage = perSub || fee ? msg('{0}₡ + {1}', breakQuote.price, otherCost) : otherCost
   breakQuote.otherCost = english(breakQuote.otherCostMessage)
   return { exec: use, breakCount: per, breakSelected: use, breakQuote }
 }
@@ -363,6 +385,26 @@ function* plannedActivation(data: PlannedBreak, first = false): Flow {
   return yield* breaker.resolve({ ...data, kind: 'plan', payment: 'break' }, cost)
 }
 
+const customBreakTax = mechanic('break-tax', function* ({ g, p, position }: { g: Game; p: Piece; position: number; tax: number }): Flow {
+  const action = def(p).abilities?.(g, p, 'runner', 'encounter-ice').filter(o => o.breakCount)[position]
+  if (action?.exec) yield* action.exec()
+}, (child, { p, tax }) => child.pays('runner', p, tax, 'ability'))
+
+// An interface with a non-credit cost still pays any additional fee.
+export function taxedInterface(g: Game, p: Piece, option: Option, position: number) {
+  const tax = g.run?.flags.breakTax
+  if (!tax || !g.subtype(p, 'icebreaker')) return true
+  const total = tax + (option.creditCost ?? 0)
+  if (g.money('runner', 'ability', p) < total) return false
+  option.creditCost = total
+  if (option.terms) option.terms = { ...option.terms, cost: option.terms.cost
+    ? joinMessages([option.terms.cost, msg('{0}₡', tax)], ' + ') : msg('{0}₡', tax) }
+  option.breakQuote = undefined
+  option.breakSelected = undefined
+  option.exec = () => customBreakTax.resolve({ g, p, position, tax }, g.fund('runner', tax, { purpose: 'ability', target: p }))
+  return true
+}
+
 export function breakers(g: Match, abilities: Option[] = []): Option[] {
   const r = g.run!,
     ice = r.ice!,
@@ -386,12 +428,18 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     })
   }
   for (const p of g.rig) {
+    if (programLocked(g, p)) continue
     if (!p.faceup) continue
     const d = def(p)
     const { breaker: standard, counterBreak: rule } = d
     const alternate = alternateInterface(g, p, ice, d)
     const b = alternate ?? standard
     if (!b && !rule) continue
+    if (r.flags.breakTax && rule) {
+      const pump = b && printedPump(g, p, b, 'encounter-ice')
+      if (pump && !pump.reason) opts.push(pumpOption(g, p, pump))
+      continue
+    }
     const special = rule ?? (alternate && d.alternateBreak)
     const manual = special && abilities.find(o => o.card === p.uid && o.breakCount && o.abilityMode === special.mode)
     const money = g.money('runner', 'ability', p)
@@ -402,7 +450,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     const breaks = rule?.amount ?? preferred?.count ?? 0, breakCost = preferred?.price ?? 0
     // A legal manual interface already met any strength or hosting test.
     const diff = manual ? 0 : g.strength(ice) - g.strength(p)
-    const charges = rule ? Math.floor((p.counters[rule.counter] ?? 0) / rule.cost) : Infinity
+    const charges = rule ? Math.floor((rule.counter === 'virus' ? viruses(g, p) : p.counters[rule.counter] ?? 0) / rule.cost) : Infinity
     // This is a preview on the ordinary pump. Trashing each chosen card
     // can open a reaction before the counter-funded break is available.
     if (rule && diff > 0 && charges > 0) {

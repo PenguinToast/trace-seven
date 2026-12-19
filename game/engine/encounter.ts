@@ -22,7 +22,7 @@ export function printedLeft(g: Game, ice: Piece, source: Piece) {
   const key = 'printedLimit:' + ice.uid
   const rule = def(ice).maxPrintedBreak
   const limit = Math.min(
-    typeof rule === 'function' ? rule(g, ice, source) : printedCap(rule, ice.server, ice.counters.advancement),
+    typeof rule === 'function' ? rule(g, ice, source) : printedCap(rule, ice.server, (ice.counters.advancement ?? 0) + (rule?.advancement ? g.mod('virtualAdvancements', ice, 'corp') : 0)),
     g.run?.flags[key] ?? Infinity,
     g.run?.boosts[key] ?? Infinity,
   )
@@ -54,7 +54,8 @@ type Breaking = {
 
 function breakable({ g, r, p }: Breaking, candidates = r.subs) {
   const printed = g.printedLeft(r.ice!, p)
-  return candidates.filter(s => !s.broken && !s.fired && (printed || !s.native))
+  return candidates.filter(s => !s.broken && !s.fired && (printed || !s.native)
+    && (!def(p).onlyEndSub || /^End the run\.?$/i.test(s.label)))
 }
 
 function* chooseBreak(data: Breaking, automatic?: Run['subs']): Flow {
@@ -142,6 +143,8 @@ function* reportBreak({ g, r, p, creditsPaid, indices, action }: Breaking): Flow
   // subroutines than it can break. The ice is the target, not the actor.
   const cost = p === ice ? def(ice).iceBreakCost : undefined
   const broken = indices.length
+  if (broken && g.subtype(p, 'icebreaker') && g.deckIncludes('corp', d => !!d.tracksBreakers))
+    r.flags['breaker:' + p.uid] = 1
   const text = cost === undefined
     ? L.line(p.owner, 'ice', L.text(broken === 1 ? '{card} breaks {n} subroutine' : '{card} breaks {n} subroutines',
         { card: L.card(p), n: broken }), !!creditsPaid && L.amount('credits', L.credits(creditsPaid)))
@@ -288,6 +291,19 @@ export function* encounterIce(g: Match, ice: Piece, passing?: Site, previousRun?
     r.flags.forcedDepth = (r.flags.forcedDepth || 0) + 1
   }
   r.ice = ice
+  if (r.flags.doubleNext) {
+    r.boosts.double = r.flags.doubleNext
+    delete r.flags.doubleNext
+  }
+  if (r.flags.nextUnresolved) {
+    r.boosts.skipFirst = r.flags.nextUnresolved
+    delete r.flags.nextUnresolved
+  }
+  if (r.flags.nextNoBreak) {
+    delete r.flags.nextNoBreak
+    r.boosts.noBreak = 1
+  }
+  delete r.flags.jackUntilEncounter
   r.flags.bypass = 0
   r.flags.noEtr = 0
   g.flags.encounters = (g.flags.encounters || 0) + 1
@@ -350,7 +366,7 @@ function* nextSub(encounter: Encounter): Flow {
   const r = g.run!, ice = r.ice!
   if (r.ended || r.flags.redirected || !ice.rezzed || r.flags.bypass) return yield* finishEncounter(encounter)
   refreshSubs(g)
-  const s = r.subs.find((t) => !t.broken && !t.fired)
+  const s = r.subs.slice(r.boosts.skipFirst || 0).find((t) => !t.broken && !t.fired)
   if (!s) return yield* finishEncounter(encounter)
   encounter.cascade ??= g.cascades.begin(ice)
   const replacement = replacementSub(g)

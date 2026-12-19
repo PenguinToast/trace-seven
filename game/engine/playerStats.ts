@@ -5,7 +5,8 @@ import { sides } from './state.ts'
 import type { Contribution, SampleStat } from './statChanges.ts'
 
 export function winGoal(g: Game & { goal: number }, side: Side, contribute?: ModifierObserver) {
-  return g.goal + g.mod('goal', g[side].identity, side, contribute)
+  return g.goal + g.mod('goal', g[side].identity, side, contribute) +
+    g.mod('sharedGoal', g[side].identity, undefined, contribute)
 }
 
 export function pointValue(g: Game, p: Piece, contribute?: ModifierObserver) {

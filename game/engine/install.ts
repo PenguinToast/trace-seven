@@ -69,7 +69,7 @@ export function* install(
 ): Flow {
   if (!g.canInstall(p, discount)) return
   if (p.owner === 'runner') return yield* installRunner(g, p, discount)
-  const data: CorpInstall = { g, p, discount, position, split: mode === 'split', faceup: installsFaceup(p) }
+  const data: CorpInstall = { g, p, discount, position, split: mode === 'split', faceup: installsFaceup(p) || !!p.marks.installFaceup }
   if (mode === 'revealed') data.revealed = true
   if (server) return yield* reserveSite(data, server)
   return yield* chooseSite(data)
@@ -91,8 +91,12 @@ function* reserveSite(data: CorpInstall, server: string): Flow {
     const num = ++g.installs.lastRemote
     site = { id: 'remote' + num, label: 'Server ' + num, ice: [], root: [] }
     g.servers.push(site)
+    if (def(g.corp.identity).tracksNewRemote || g.deckIncludes('corp', d => !!d.tracksNewRemote) || g.rig.some(t => def(t).tracksNewRemote))
+      p.marks.createdRemote = g.flags.remotesCreated = (g.flags.remotesCreated || 0) + 1
   }
   // An emptied server survives checkpoints during payment and nested installs.
+  if (p.card.type === 'ice' && site.root.some(t => def(t).fundsLocalInstall))
+    p.marks['installing:' + site.id] = 1
   const nested = g.installs.pending.has(site)
   g.installs.pending.add(site)
   // Consume only this installation's plan, before nested reactions can use it.
@@ -116,7 +120,7 @@ const chooseSite = ask({ choose: 'install-destination' }, (data: CorpInstall) =>
 function* chooseReplacements(data: Replacements): Flow {
   const { p, site, replacing } = data
   const row = p.card.type === 'ice' ? site.ice : site.root
-  if (row.length <= replacing.length) return yield* replaceCards(data)
+  if (row.every(t => replacing.includes(t) || t.rezzed && def(t).immuneToTrash)) return yield* replaceCards(data)
   return yield* askReplacement(data)
 }
 
@@ -134,7 +138,7 @@ const askReplacement = ask({ choose: 'install-replacement' }, (data: Replacement
   return g.pick(
     'corp',
     required ? msg('Trash ice to afford this install') : msg('Trash an existing card before installing?'),
-    row.filter((t) => !replacing.includes(t)),
+    row.filter(t => !replacing.includes(t) && !(t.rezzed && def(t).immuneToTrash)),
     !required,
     p,
     { purpose: 'replace' },
@@ -239,6 +243,7 @@ function* placeCorpCard({ g, p, site, position, faceup, nested, revealed, price 
   const origin = { ...installOrigin(g, p), clickCost: g.takeCardClicks(p) }
   g.detach(p)
   p.server = site.id
+  delete p.marks['installing:' + site.id]
   p.marks.notHQ = +(p.zone !== 'hand')
   p.zone = 'installed'
   p.faceup = faceup
@@ -410,7 +415,19 @@ function* trashPrograms({ replacing, ...data }: Programs): Flow {
   return yield* fundRunnerInstall(data)
 }
 
+const variableInstall = ask({ choose: 'variable-install-cost' },
+  ({ g, p, discount }: RunnerInstall) => {
+    const max = Math.max(0, g.money('runner', 'install', p) + discount - g.mod('installCost', p))
+    return g.choose('runner', cardName(p), Array.from({ length: max + 1 },
+      (_, value) => ({ value, ...labeled(msg('{0}₡', value)) })), p)
+  }, function* (data, x): Flow {
+    data.p.marks.x = x
+    return yield* fundRunnerInstall(data)
+  })
+
 function* fundRunnerInstall(data: RunnerInstall): Flow {
+  if (def(data.p).variableInstall && data.p.marks.x === undefined && Number.isFinite(data.discount))
+    return yield* variableInstall(data)
   const { g, p, discount } = data
   const price = quoteInstallFee(g, p, discount, undefined, data.hostPrice)
   const fee = price.paid
@@ -426,6 +443,11 @@ function* placeRunnerCard({ g, p, fee, recurring, origin, price }: RunnerPlaceme
   p.zone = 'installed'
   p.faceup = true
   g.rig.push(p)
+  if (origin.zone === 'hand' && p.card.type === 'program' && (g.rig.some(t => def(t).tracksGripPrograms) ||
+      g.deckIncludes('runner', d => !!d.tracksGripPrograms)))
+    p.marks.gripProgram = g.flags.gripPrograms = (g.flags.gripPrograms || 0) + 1
+  if (origin.zone === 'discard' && p.card.type === 'program' && g.abilitiesOf(g.runner.identity).tracksHeapInstall)
+    p.marks.heapInstall = 1
   const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p) }), ...g.attribution(p)), p,
     { ...origin, clickCost: g.takeCardClicks(p) })
   if (price) recordPrice(g, entry, price)
@@ -485,7 +507,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
   return yield* finishInstall(g, next, hosted)
 }
 
-function* finishInstall(g: Match, p: Piece, conflicts?: Piece[]): Flow {
+export function* finishInstall(g: Match, p: Piece, conflicts?: Piece[]): Flow {
   noteInstall(g, p)
   // Commit to the ability that installed this copy before its reactions
   // can move it or independently install another card.

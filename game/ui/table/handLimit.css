@@ -44,3 +44,11 @@
   white-space: nowrap;
   clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
 }
+
+.extraPiles .currentTitle {
+  display: inline-block;
+  max-width: min(14ch, 19vw);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

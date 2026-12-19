@@ -24,10 +24,11 @@ export function* purge(g: Game, source?: Piece) {
   let total = 0
   for (const p of [...g.installed('corp'), ...g.rig]) {
     if (!infected(p)) continue
-    const amount = p.counters.virus
+    const amount = p.counters.virus - (p.host?.faceup && def(p.host).protectsVirus ? 1 : 0)
+    if (!amount) continue
     removed.push({ uid: p.uid, amount })
     total += amount
-    p.counters.virus = 0
+    p.counters.virus -= amount
   }
   const effect = total ? L.text('Corp purges {counter}', { counter: L.counter(total, 'virus') }) : L.msg('Corp purges virus counters')
   g.report({ kind: 'purge', side: 'corp', removed }, L.corp(effect, source && L.card(source)))
@@ -47,3 +48,12 @@ export function hasPurgeEffect(g: Game) {
     (!g.flags.purges && g.corp.scored.some(reacts))
   )
 }
+
+// Shared counters still belong to one physical card. Purges and effects
+// counting counters anywhere therefore continue to see each exactly once.
+export function sharedVirusPool(g: Game, p: Piece) {
+  return p.zone === 'installed' && p.card.type === 'program' && g.subtype(p, 'virus')
+    ? g.rig.find(t => t !== p && t.faceup && def(t).sharesViruses && t.counters.virus > 0)
+    : undefined
+}
+export const viruses = (g: Game, p: Piece) => (p.counters.virus || 0) + (sharedVirusPool(g, p)?.counters.virus || 0)

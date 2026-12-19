@@ -1,4 +1,11 @@
+import { viruses } from '../shared/viruses.ts'
+import { access } from './access.ts'
+import { orderRunner } from './orderRunner.ts'
+import { lunarRunner } from './lunarRunner.ts'
+import { honorRunner } from './honorRunner.ts'
 import { genesisChoices } from './genesisChoices.ts'
+import { creationRunner } from './creationRunner.ts'
+import { spinRunner } from './spinRunner.ts'
 import { genesisRunner } from './genesisRunner.ts'
 import { exposeChoice } from '../shared/expose.ts'
 import { duringRun, type CardContext, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
@@ -24,21 +31,16 @@ const virus = (g: Game, _p: Piece, t?: Piece) => t?.card.type === 'program' && g
 const breakerCredits: NonNullable<Definition['creditFor']> = (g, _p, purpose, t) =>
   purpose === 'ability' && !!t && g.subtype(t, 'icebreaker')
 const needHQ = (g: Game) => !g.flags['success:hq'] ? msg('Requires a successful run on HQ this turn.') : undefined
-const access = (server: string, amount: number, event = false): Definition => ({
-  mod: { access: (g, p) => g.run?.flags['breaching:' + server] &&
-    (!event || (source(g, p) && g.run.successful && g.run.server === server)) ? amount : 0 },
-  accessBonus: (g, p, view) => view.server === server && (!event || (view.success === server && source(g, p))) ? amount : 0,
-})
 
 function multiaccessVirus(id: string, server: string): Definition {
   const extra = ask({ card: id, choose: 'extra-accesses' }, ({ g, p }: CardContext) =>
-    g.choose(R, cardName(p), Array.from({ length: p.counters.virus }, (_, i) =>
+    g.choose(R, cardName(p), Array.from({ length: viruses(g, p) }, (_, i) =>
       ({ value: i, mode: i, ...labeled(msg('Access {0}', opaque('+' + i))) })), p),
   function* ({ g }, i) { grantAccess(g, i) })
   return {
     when: {
       success: g => g.run!.server === server,
-      accessCount: (g, p) => !!g.run!.flags['breaching:' + server] && p.counters.virus > 1,
+      accessCount: (g, p) => !!g.run!.flags['breaching:' + server] && viruses(g, p) > 1,
     },
     on: { success: place(1, 'virus'), accessCount: function* (g, p) { return yield* extra({ g, p }) } },
   }
@@ -233,7 +235,7 @@ export const runner: Record<string, Definition> = {
   },
   parasite: {
     hostIce: true, hostRezzedIce: true,
-    mod: { strength: (_g, p, t) => p.host === t ? -(p.counters.virus || 0) : 0 },
+    mod: { strength: (g, p, t) => p.host === t ? -viruses(g, p) : 0 },
     when: { weakHost, turnStart: g => g.active === R },
     on: {
       weakHost: function* (g, p) { if (weakHost(g, p)) return yield* g.trash(p.host!) },
@@ -307,6 +309,10 @@ export const runner: Record<string, Definition> = {
   access_to_globalsec: { mod: { link: one } },
   armitage_codebusting: { install: load(12, 'install'), abilities: takeByClick(2) },
 
+  ...creationRunner,
+  ...spinRunner,
+  ...lunarRunner, ...orderRunner,
+  ...honorRunner,
   ...genesisRunner,
   ...genesisChoices,
   liberated_account: { install: load(16, 'install'), abilities: takeByClick(4) },

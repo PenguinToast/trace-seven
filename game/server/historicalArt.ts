@@ -55,15 +55,17 @@ function windowFor(c: Card) {
 }
 
 export function historicalArt(path: string) {
-  const match = /^\/historical\/([\w-]+)\/(\d{5})\.svg$/.exec(path)
+  const match = /^\/historical\/([\w-]+)\/(\d{5}(?:\/\d+)?)\.svg$/.exec(path)
   if (!match) return
-  const locale = translated.find(l => l === match[1]), code = match[2]
+  const locale = match[1] === 'en' ? 'en' : translated.find(l => l === match[1]), code = match[2]
   if (!locale || historicalPrint(locale, code) !== path) return
-  const c = byCode.get(code)!
-  if (!packs.has(locale)) packs.set(locale, JSON.parse(readFileSync(new URL('../data/languages/' + locale + '.json', import.meta.url), 'utf8')))
-  const pack = packs.get(locale)!
-  const label = (s: string) => common[s]?.[translated.indexOf(locale)] ?? pack[s] ?? pack[s[0].toUpperCase() + s.slice(1)] ?? s
-  const field = (s: string) => pack['local/' + code + '/' + s] ?? pack['print/' + code + '/' + s]
+  const [base, reverse] = code.split('/')
+  const design = byCode.get(base)!
+  const c = reverse ? { ...design, ...design.faces[Number(reverse) - 1] } : design
+  if (locale !== 'en' && !packs.has(locale)) packs.set(locale, JSON.parse(readFileSync(new URL('../data/languages/' + locale + '.json', import.meta.url), 'utf8')))
+  const pack = locale === 'en' ? undefined : packs.get(locale)!
+  const label = (s: string) => locale === 'en' ? s[0].toUpperCase() + s.slice(1) : common[s]?.[translated.indexOf(locale)] ?? pack![s] ?? pack![s[0].toUpperCase() + s.slice(1)] ?? s
+  const field = (s: 'title' | 'text') => !pack ? c[s] : pack['local/' + code + '/' + s] ?? pack['print/' + code + '/' + s]
   const title = field('title')
   const rules = field('text') ?? (c.text ? undefined : '')
   if (!title || rules === undefined) throw Error('Missing historical face: ' + locale + ' ' + code)

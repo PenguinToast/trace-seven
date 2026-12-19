@@ -1,3 +1,4 @@
+import { spentAgenda } from '../shared/counters.ts'
 import { activated, needUnused, needCards } from '../../activated.ts'
 import { abilityOffer, payCredits } from '../../actionTerms.ts'
 import { removeTag } from '../shared/abilityRules.ts'
@@ -212,6 +213,7 @@ const lightningLaboratoryOnRunStartConfirm = ask({ card: 'lightning_laboratory',
     p.counters.agenda--
     g.logBoard({ kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 }, L.corp(L.text('Corp spends {counter} to rez ice for free', { counter: L.counter(1, 'agenda') }), L.card(p)))
     p.marks.used = g.serial
+    spentAgenda(g)
     p.marks['ice:' + server] = g.serial
     return yield* laboratoryRez({ g, p })
   })

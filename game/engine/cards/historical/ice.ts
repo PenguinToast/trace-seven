@@ -1,3 +1,10 @@
+import { viruses, useVirus } from '../shared/viruses.ts'
+import { unusedMemory } from '../../memory.ts'
+import { iceSand, breakersSand } from './iceSand.ts'
+import { iceFlashpoint, breakersFlashpoint } from './iceFlashpoint.ts'
+import { iceMumbad, breakersMumbad } from './iceMumbad.ts'
+import { iceSanSan, breakersSanSan } from './iceSanSan.ts'
+import { iceLunar, breakersLunar } from './iceLunar.ts'
 import { iceLater, breakersLater } from './iceLater.ts'
 import { traced, type PrintedTrace } from './traced.ts'
 import { activated, needCounter } from '../../activated.ts'
@@ -8,6 +15,7 @@ import { ask, cardRule, publishRez } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
+import { def } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
 import { needPayment } from '../../requirements.ts'
 import { redirectRun } from '../../run.ts'
@@ -28,8 +36,8 @@ const traceTag = (base: number): PrintedTrace => ({ base, consequenceMessage: ms
 const traceEnd = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('End the run'), success: end })
 const traceCore = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('Do 1 core damage'), success: core() })
 const traceClick = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('The Runner loses [click].'), success: click })
-const armored: Definition = { advanceable: true, strength: (_g, p) => adv(p) }
-const spaceIce: Definition = { advanceable: true, rezDiscount: (_g, p) => 3 * adv(p) }
+const armored: Definition = { advanceable: true, strength: (g, p) => adv(p, g) }
+const spaceIce: Definition = { advanceable: true, rezDiscount: (g, p) => 3 * adv(p, g) }
 const bioroid = { iceBreakCost: -1 }
 const bioroid2 = { iceBreakCost: -2, iceBreakCount: 2 }
 const taggedEnd = when(g => g.runner.tags > 0, end)
@@ -212,7 +220,7 @@ const deusPrevent = ask({ card: 'deus_x', choose: 'prevent-net-damage' },
 const badPub: Effect = function* (g) { yield* g.badPublicity(1) }
 
 export const ice: Record<string, Definition> = {
-  ...iceLater,
+  ...iceLater, ...iceSanSan, ...iceMumbad, ...iceFlashpoint, ...iceSand, ...iceLunar,
   heimdall_1_0: { ...bioroid, subs: [core(), end, end] },
   ichi_1_0: { ...bioroid, ...traced('ichi_1_0', trashProgram, trashProgram, {
     base: 1, consequenceMessage: joinMessages([msg('Do 1 core damage'), msg('Give the Runner 1 tag.')]), success: ichiSuccess,
@@ -302,7 +310,7 @@ export const ice: Record<string, Definition> = {
       if (duringRun(g)) (g.run!.persistent ??= []).push(p.snapshot({ marks: {} }))
     }],
   },
-  woodcutter: { ...gainWhenAdvanced, previewSubs: [woodSub.effect], subs: (_g, p) => Array.from({ length: adv(p) }, () => woodSub) },
+  woodcutter: { ...gainWhenAdvanced, previewSubs: [woodSub.effect], subs: (g, p) => Array.from({ length: adv(p, g) }, () => woodSub) },
   chimera: {
     rezMarkPrefix: 'gained:',
     rez: (g, p) => chimeraType({ g, p }),
@@ -314,14 +322,14 @@ export const ice: Record<string, Definition> = {
     subs: [end],
   },
   uroboros: traced('uroboros', { base: 4, consequenceMessage: msg('No more runs this turn.'), success: noRuns }, traceEnd(4)),
-  tyrant: { ...gainWhenAdvanced, ...repeatEnd((_g, p) => adv(p)) },
+  tyrant: { ...gainWhenAdvanced, ...repeatEnd((g, p) => adv(p, g)) },
   whirlpool: { subs: [risk({ selfTrash: true }, function* (g, p) {
     if (duringRun(g)) g.run!.flags.noJackOut = 1
     if (p.zone === 'installed') yield* g.trash(p)
   })] },
   salvage: {
     ...gainWhenAdvanced, traces: { 1: salvageTag }, previewSubs: [salvageSub.effect],
-    subs: (_g, p) => Array.from({ length: adv(p) }, () => salvageSub),
+    subs: (g, p) => Array.from({ length: adv(p, g) }, () => salvageSub),
   },
   burke_bugs: traced('burke_bugs', {
     base: 0, consequenceMessage: msg('Trash 1 installed program'),
@@ -353,6 +361,7 @@ export const ice: Record<string, Definition> = {
   },
   caduceus: traced('caduceus', { base: 3, consequenceMessage: msg('Gain {0} credits', 3), success: gain(3) }, traceEnd(2)),
   viper: traced('viper', traceClick(3), traceEnd(3)),
+  satellite_grid: { mod: { virtualAdvancements: (_g, p, t) => Number(t?.server === p.server && t?.card.type === 'ice') } },
   pop_up_window: { encounter: gain(1), subs: [payEnd('pop_up_window', 1, 1)] },
   hourglass: { subs: [click, click, click] },
   eli_1_0: { ...bioroid, subs: [end, end] },
@@ -380,7 +389,7 @@ export const ice: Record<string, Definition> = {
   nebula: { ...spaceIce, subs: [trashProgram] },
   fire_wall: { ...armored, subs: [end] },
   cortex_lock: { subs: [risk({ damage: 4 }, function* (g, p) {
-    const unused = g.maxMemory() - g.memory()
+    const unused = unusedMemory(g)
     if (unused > 0) yield* g.damage(unused, 'net', p)
   })] },
   gutenberg: { ...centralBonus('rd'), ...traced('gutenberg', traceTag(7)) },
@@ -440,7 +449,7 @@ const crypsisChoice = ask({ card: 'crypsis', choose: 'counter-or-trash' },
   ], p, 'mode'),
   function* ({ g, p }, trash): Flow {
     if (trash) return yield* g.trash(p)
-    addCounters(g, p, 'virus', -1)
+    return yield* useVirus(g, p, 1)
   })
 
 const targeted = (definition: Definition, target: NonNullable<Definition['breaker']>['target']): Definition =>
@@ -452,7 +461,7 @@ const killer = (price = 1, count = 1, fee = 1, boost = 1) => breaker('sentry', p
 const ai = () => breaker('all', 1, 1, 1, 1)
 
 export const breakers: Record<string, Definition> = {
-  ...breakersLater,
+  ...breakersLater, ...breakersSanSan, ...breakersMumbad, ...breakersFlashpoint, ...breakersSand, ...breakersLunar,
   corroder: fracter(),
   mimic: killer(1, 1, 0, 0),
   wyrm: {
@@ -473,7 +482,7 @@ export const breakers: Record<string, Definition> = {
       const card = defenses(g).find(ice => femmeChosen(p, ice))
       return card && { card, effect: msg('Bypass') }
     },
-    when: { encounter: (_g, p, ice) => !!ice && femmeChosen(p, ice) },
+    when: { encounter: (g, p, ice) => !!ice && !g.mod('noBypass', ice) && !def(ice).noBypass && femmeChosen(p, ice) },
     on: { encounter: function* (g, p) {
       const amount = g.subs(g.run!.ice!).length
       if (amount <= g.money('runner', 'ability', p)) return yield* femmeBypass({ g, p, amount })
@@ -488,7 +497,7 @@ export const breakers: Record<string, Definition> = {
     abilities: spendClick({ effect: msg('Place 1 virus counter here.') }, undefined, function* (g, p) { addCounters(g, p, 'virus') }),
     when: { encounterEnd: broke },
     on: { encounterEnd: function* (g, p) {
-      if (!p.counters.virus) return yield* g.trash(p)
+      if (!viruses(g, p)) return yield* g.trash(p)
       return yield* crypsisChoice({ g, p })
     } },
   },
@@ -502,7 +511,7 @@ export const breakers: Record<string, Definition> = {
   creeper: { ...killer(2), memoryWaived: g => link(g) >= 2 },
   darwin: {
     ...breaker('all', 2, 1, 0, 0),
-    strength: (_g, p) => p.counters.virus || 0,
+    strength: (g, p) => viruses(g, p),
     when: { turnStart: g => g.active === 'runner' },
     on: { turnStart: function* (g, p) {
       if (g.money('runner', 'ability', p)) return yield* darwinGrow({ g, p })

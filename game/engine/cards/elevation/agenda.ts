@@ -1,3 +1,4 @@
+import { spentAgenda } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -27,6 +28,7 @@ function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effec
       if (!accepted) return
       p.counters.agenda--
       g.logBoard({ kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 }, L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p)))
+      spentAgenda(g)
       return yield* grant(g, p)
     },
   })

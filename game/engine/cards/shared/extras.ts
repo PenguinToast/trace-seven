@@ -1,3 +1,4 @@
+import { spentAgenda } from '../shared/counters.ts'
 import { canAdvance } from '../../pieces.ts'
 import { ask } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -76,6 +77,7 @@ export function paid(
         const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -agendaCost } as const
         const payment = g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
           : L.text('Corp spends {counter}', { counter }), L.card(p)))
+        spentAgenda(g, agendaCost)
         yield* fn(g, p, payment)
       },
     },

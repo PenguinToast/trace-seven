@@ -46,7 +46,8 @@ export function cardStrength(g: Match, p: Piece, contribute?: ModifierObserver, 
 }
 
 export function cardSubtype(g: Match, p: Piece, type: string, parts?: Parts): boolean {
-  if (sub(p, type) || p.marks['subtypeTurn:' + type] === g.serial) return true
+  const replacement = p.rezzed && def(p).replaceSubtype ? def(p).replaceSubtype!(g, p, type) : undefined
+  if ((replacement ?? sub(p, type)) || p.marks['subtypeTurn:' + type] === g.serial || p.marks['paint:' + type] === g.serial) return true
   const value = parts ? 1 << displayedIceTypes.indexOf(type) : 0
   if (p.rezzed && p.marks['gained:' + type]) {
     parts?.push({ source: p, value })

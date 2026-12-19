@@ -1394,5 +1394,13 @@
       "In Unlimited, play the seven 2012 faction decks or build your own with cards from the original Core Set, Genesis and Open NSG.",
       "In Deck workshop, browse every archived set. Cards marked Catalog only are available to inspect."
     ]
+  },
+  {
+    "id": "creation-through-chaos",
+    "title": "More early expansions",
+    "changes": [
+      "In Unlimited, build decks with all cards from Creation and Control, Spin, Honor and Profit, Lunar and Order and Chaos.",
+      "On the board, both players can open the active current to read its effects."
+    ]
   }
 ]

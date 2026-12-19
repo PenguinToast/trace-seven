@@ -19,7 +19,15 @@ export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[
       if (sub && !source.marks.grantNext && source.uid !== ice.uid) extra = [...(extra ?? []), sub]
     }
   }
-  return before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
+  for (const source of g.corp.other) {
+    if (source.host !== ice || !def(source).hostedCondition) continue
+    const sub = def(source).encounterGrantedSub
+    if (sub) extra = [...(extra ?? []), sub]
+  }
+  const rows = before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
+  if (r?.phase === 'encounter-ice' && r.boosts.double && displayedIce(r) === ice)
+    return rows.flatMap(row => Array<Subroutine>(1 + r.boosts.double).fill(row))
+  return rows
 }
 
 export class EncounterRow implements EncounterSub {

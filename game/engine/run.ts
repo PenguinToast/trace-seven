@@ -9,7 +9,7 @@ import type { Match } from './match.ts'
 import type { IceOffer } from './priority.ts'
 import type { CardAction, ModifierPart, RunOutcome } from '../types.ts'
 import { addedCost } from './priceDetails.ts'
-import { action, def } from './pieces.ts'
+import { action, def, printed } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
 
@@ -82,7 +82,7 @@ export type RunCharge = { source: Piece; credits: number; clicks: number }
 
 // Menu quotes reuse the active cards across servers. Execution always
 // recalculates both costs after the event or ability has been paid for.
-export function runCosts(g: Game, server: string, sources = g.activeCards('corp')) {
+export function runCosts(g: Game, server: string, sources = g.activeCards('corp'), basic = false) {
   if (g.flags.noMoreRuns) return { fee: Infinity, clicks: 0, restriction: msg('No more runs this turn.') }
   let total = 0, clicks = 0
   let charges: RunCharge[] | undefined
@@ -93,7 +93,7 @@ export function runCosts(g: Game, server: string, sources = g.activeCards('corp'
     // names one anyway, only the restriction belongs in its prompt and log.
     if (restriction) return { fee: Infinity, clicks, restriction, blocker: p }
     const cost = rule.runCost?.(g, p, server) ?? 0
-    const toll = rule.runClicks?.(g, p, server) ?? 0
+    const toll = (rule.runClicks?.(g, p, server) ?? 0) + (basic ? rule.mod?.basicRunClicks?.(g, p) ?? 0 : 0)
     if (!cost && !toll) continue
     charges ??= []
     charges.push({ source: p, credits: cost, clicks: toll })
@@ -161,7 +161,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   if (!site) return
   const attempt = { g, site, source, props }
   if (props?.flags?.freeRun) return yield* beginRun(attempt)
-  const price = runCosts(g, server)
+  const price = runCosts(g, server, undefined, !source)
   const { fee: cost, clicks, restriction } = price
   if (!restriction && !cost && !clicks) return yield* beginRun(attempt)
   if (!canPayRun(price, g.runner.clicks, () => g.money('runner', 'run'))) {
@@ -224,6 +224,7 @@ type Starting = Running & { site: Site }
 
 function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   const server = site.id
+  if (!source && g.deckIncludes('corp', d => !!d.tracksBasicRun)) g.flags.basicRun = 1
   const r = createRun(server, { source, position: site.ice.length, ...props })
   const previousRun = g.run
   g.run = r
@@ -266,6 +267,8 @@ export function* finishRun({ g, previousRun }: Running): Flow {
   clearIntent(g, 'approach-server')
   clearIceIntent(g)
   r.phase = 'run-end'
+  for (const site of g.servers) for (const ice of site.ice)
+    for (const type of ['barrier', 'sentry', 'code gate']) delete ice.marks['paint:' + type]
   r.flags.remainingCredits = r.credits
   if (!r.successful && r.ended) reportRunStop(g, r) // Also covers a vanished server.
   else {
@@ -463,9 +466,13 @@ const onMovementChoice = reply(function* (path: Path, jack: number): Flow {
 export function movementOptions(g: Match) {
   const r = g.run!
   const site = g.servers.find(s => s.id === r.server)!
+  const programCost = g.mod('jackProgram')
+  const short = programCost > 0 && g.rig.filter(t => printed(t)?.type === 'program').length < programCost
   return [
     action('continue', r.position > 1 ? msg('Approach next ice') : msg('Approach {0}', serverName(site.label))),
-    ...(r.flags.noJackOut ? [] : [action('jack-out', msg('Jack out'))]),
+    ...(r.flags.noJackOut || r.flags.jackUntilEncounter || r.flags.stackJack && g.installed('runner').length < r.flags.stackJack || short ? [] : [
+      action('jack-out', programCost ? msg('Trash a program to jack out') : msg('Jack out')),
+    ]),
   ]
 }
 

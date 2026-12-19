@@ -246,7 +246,7 @@ export const iceCards: Record<string, Definition> = {
   },
   akhet: {
     advanceable: true,
-    strength: (g, p) => (adv(p) >= 3 ? 3 : 0),
+    strength: (g, p) => (adv(p, g) >= 3 ? 3 : 0),
     maxPrintedBreak: { limit: 1, advancement: 3 },
     subs: [
       risk({ credit: true }, function* (g, p) {
@@ -258,13 +258,13 @@ export const iceCards: Record<string, Definition> = {
   },
   colossus: {
     advanceable: true,
-    strength: (g, p) => adv(p),
+    strength: (g, p) => adv(p, g),
     subs: [
       risk({ tag: true }, function* (g, p) {
-        yield* g.tag(adv(p) >= 3 ? 2 : 1)
+        yield* g.tag(adv(p, g) >= 3 ? 2 : 1)
       }),
       risk({ trash: true }, function* (g, p) {
-        return yield* colossusTrashTarget({ g, p, remaining: adv(p) >= 3 ? ['program', 'resource'] : ['program'], targets: [] })
+        return yield* colossusTrashTarget({ g, p, remaining: adv(p, g) >= 3 ? ['program', 'resource'] : ['program'], targets: [] })
       }),
     ],
   },

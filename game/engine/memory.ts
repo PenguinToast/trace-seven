@@ -3,8 +3,29 @@ import { msg } from './messages.ts'
 import { def, printed } from './pieces.ts'
 import type { Flow, Game, Piece } from './api.ts'
 
-export const programMemory = (g: Game, p: Piece, host = p.host) =>
-  host?.faceup && def(host).freeHostedMemory || def(p).memoryWaived?.(g) ? 0 : p.card.memory ?? 0
+export function programMemory(g: Game, p: Piece, host = p.host) {
+  if (host?.faceup && def(host).freeHostedMemory || def(p).memoryWaived?.(g)) return 0
+  const memory = p.card.memory ?? 0
+  if (!memory) return 0
+  const type = p.card.subtypes.includes('caissa') ? 'caissa' : p.card.subtypes.includes('virus') ? 'virus' : undefined
+  if (!type) return memory
+  let reserved = g.mod(type + 'Memory', undefined, 'runner')
+  for (const t of g.rig) {
+    if (t === p || reserved <= 0) break
+    if (t.faceup && t.card.subtypes.includes(type) && !def(t).memoryWaived?.(g) && !(t.host?.faceup && def(t.host).freeHostedMemory))
+      reserved -= t.card.memory ?? 0
+  }
+  return Math.max(0, memory - Math.max(0, reserved))
+}
+
+// Unused restricted MU still counts for card text referring to all unused MU.
+export function unusedMemory(g: Game) {
+  const restricted = g.mod('virusMemory', undefined, 'runner') + g.mod('caissaMemory', undefined, 'runner')
+  if (!restricted) return g.maxMemory() - g.memory()
+  const occupied = g.rig.reduce((total, t) => total + (printed(t) &&
+    !(t.host?.faceup && def(t.host).freeHostedMemory) && !def(t).memoryWaived?.(g) ? t.card.memory || 0 : 0), 0)
+  return g.maxMemory() + restricted - occupied
+}
 
 // CR 10.3.1e. A set is inclusion-minimal when removing even the
 // smallest selected program from the set would free too little memory.

@@ -17,15 +17,17 @@ const pantograph: Effect = function* (g, p) {
 export const hardwareCards: Record<string, Definition> = {
   carnivore: {
     ai: { trashWithGrip },
+    payUnderTrashProhibition: true,
     turnLimits: [turnLimit('Trash on access')],
     mod: { mu },
     accessAbilities: (g, p, target) =>
-      once(g, p) && g.runner.hand.length >= trashWithGrip + g.mod('trashGrip', target)
+      once(g, p) && g.runner.hand.length >= trashWithGrip + (g.mod('cannotTrash', target) ? 0 : g.mod('trashGrip', target))
         ? [
             {
               kind: 'choice',
-              ...labeled(msg('{0} · trash 2 cards from grip to trash this card', cardName(p))),
-              pickVerb: 'Trash this + 2 from grip',
+              ...(g.mod('cannotTrash', target)
+                ? labeled(msg('{0} · trash 2 cards from grip only', cardName(p)))
+                : { ...labeled(msg('{0} · trash 2 cards from grip to trash this card', cardName(p))), pickVerb: 'Trash this + 2 from grip' }),
               exec: function* () {
                 p.marks.used = g.serial
                 return yield* carnivoreRule.resolve({ g, target }, carnivoreTrash({ g, p, target }))
@@ -78,6 +80,7 @@ const pantographTarget = ask({ card: 'pantograph', choose: 'install-from-grip' }
     if (t) yield* g.install(t)
   })
 
-const carnivoreTrash = trashFromHand('carnivore', ({ target }: { g: Game; p: Piece; target: Piece }) => ({
-  count: trashWithGrip, hint: msg('Pay this cost to trash {0}.', cardName(target)),
+const carnivoreTrash = trashFromHand('carnivore', ({ g, target }: { g: Game; p: Piece; target: Piece }) => ({
+  count: trashWithGrip, hint: g.mod('cannotTrash', target)
+    ? msg('Trash {0} cards from your grip', trashWithGrip) : msg('Pay this cost to trash {0}.', cardName(target)),
 }))

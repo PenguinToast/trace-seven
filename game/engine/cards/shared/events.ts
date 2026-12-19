@@ -248,6 +248,10 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
     L.source(p, L.msg(corp === runner ? 'Psi bids match' : 'Psi bids differ'),
       L.text('Corp {credits} / Runner {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
+  for (const payer of g.activeCards(C)) {
+    const income = registry[payer.id].psiIncome
+    if (income) g.gain(C, income, payer)
+  }
   return yield* rule.resolve({ g, p }, corp !== runner)
 }, (child, { p, copiedFrom }) => {
   psiRule(copiedFrom ?? p.id)
@@ -687,9 +691,10 @@ export function checkTrace(trace: Trace | ActiveTrace) {
     throw Error('Invalid trace commitments')
 }
 
-export function resolveTrace(origin: TraceOrigin, printed: number): Effect {
+export function resolveTrace(origin: TraceOrigin, printed: number | ((g: Game, p: Piece) => number)): Effect {
   return function* (g, p) {
-    g.flags.trace = printed
+    g.flags.trace = typeof printed === 'number' ? printed : printed(g, p)
+    if ('arrow' in origin) g.flags.trace += g.mod('subTraceStrength', p)
     return yield* tracing.resolve({ g, p, origin }, g.emit('beforeTrace', p))
   }
 }
@@ -745,20 +750,26 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
   const rule = traceRule(data.origin)
+  const bonus = rule.repeatAt !== undefined && strength >= rule.repeatAt
   if (success) {
-    if (g.observes('successfulTrace', p))
-      return yield* traceEffects.resolve({ g, p, origin: data.origin, margin: strength - resistance }, g.emit('successfulTrace', p))
-    if (rule.margin) g.flags.traceMargin = strength - resistance
-    return yield* rule.success(g, p)
+    const result = { g, p, origin: data.origin, margin: strength - resistance, ...(bonus && { bonus: true as const }) }
+    if (g.observes('successfulTrace', p)) return yield* traceEffects.resolve(result, g.emit('successfulTrace', p))
+    return yield* traceSuccess(result)
   }
+  if (bonus) return yield* rule.success(g, p)
   if (rule.failure) return yield* rule.failure(g, p)
 }, (child, data) => {
   checkTrace(data)
   return 'base' in data ? payingBid(child) : child.event === 'beforeTrace'
 })
 
-const traceEffects = mechanic('trace-effects', ({ g, p, origin, margin }: TraceSource & { margin: number }) => {
+const traceBonus = mechanic('trace-bonus', ({ g, p, origin }: TraceSource) =>
+  traceRule(origin).success(g, p), (child, { p, origin }) => traceRule(origin).success.during?.(child, p) ?? child.ability)
+
+function* traceSuccess({ g, p, origin, margin, bonus }: TraceSource & { margin: number; bonus?: true }): Flow {
   const rule = traceRule(origin)
   if (rule.margin) g.flags.traceMargin = margin
-  return rule.success(g, p)
-}, child => child.event === 'successfulTrace')
+  if (bonus) return yield* traceBonus.resolve({ g, p, origin }, rule.success(g, p))
+  return yield* rule.success(g, p)
+}
+const traceEffects = mechanic('trace-effects', traceSuccess, child => child.event === 'successfulTrace')

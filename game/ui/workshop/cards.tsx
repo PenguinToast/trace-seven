@@ -4,7 +4,7 @@ import { catalogKey, formatMessage, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
-import { cardLegality, cards, copyLimit, decks, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
+import { printedInfluence, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
@@ -22,7 +22,7 @@ export function useTitleOrder() {
 
 const iceAndBreakerRoles = new Set(['barrier', 'code gate', 'sentry', 'fracter', 'decoder', 'killer', 'ai'])
 
-type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'>
+type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'> & Partial<Pick<Deck, 'cards'>>
 
 export function restriction(deck: DeckRules, card: Card, t: Translate = formatMessage) {
   if (card.side !== deck.side) return t('{side} only', { side: t(catalogKey(prettify(card.side))) })
@@ -96,8 +96,9 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const id = cards[deck.identity]
   const max = copyLimit(id, card)
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
-  const influence = card.faction !== id.faction && card.type !== 'identity' ? card.influence ?? 0 : 0
-  const perCopy = influence ? t('{0} influence per copy', { 0: influence }) : undefined
+  const influence = card.faction !== id.faction && card.type !== 'identity' ? printedInfluence(card, deck.cards) : 0
+  const exemption = freeProgramCopy(id.id, card) ? ' · ' + t('First copy of each program costs no influence') : ''
+  const perCopy = influence ? t('{0} influence per copy', { 0: influence }) + exemption : undefined
   const dots = influence > 0 && <span className="ws-faction ws-dots" title={perCopy}>
     {Array.from({ length: influence }, (_, i) => <i key={i} />)}
   </span>

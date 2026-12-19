@@ -1,3 +1,4 @@
+import { cardAbilities } from '../../engine/actions.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { registry } from '../../registry.ts'
@@ -358,4 +359,589 @@ test('Howler restores during the install and derezzes the borrowed bioroid when 
   assert.ok(!g.run)
   assert.deepEqual(row.map(p => p.id), [eli.id])
   assert.ok(!row[0].rezzed)
+})
+
+test('Gemini deals its bonus damage even when the Runner matches the trace', () => {
+  const g = fixture()
+  start(g)
+  const ice = live(g, 'gemini', 'rd')
+  g.corp.credits = 20
+  g.runner.credits = 20
+  const hand = g.runner.hand.length
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => d.side === 'corp' ? 3 : 5)
+  assert.equal(g.runner.hand.length, hand - 1)
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => d.side === 'corp' ? 3 : 0)
+  assert.equal(g.runner.hand.length, hand - 3)
+})
+
+test('Mother Goddess tracks odd advancements, rezzed ice, and the loss of a borrowed subtype', () => {
+  const g = fixture()
+  const ice = live(g, 'mother_goddess', 'rd')
+  const wolf = live(g, 'lycan', 'rd')
+  assert.ok(g.subtype(ice, 'sentry'))
+  g.placeAdvancement(wolf, 1, wolf)
+  assert.ok(!g.subtype(ice, 'sentry'))
+  assert.ok(g.subtype(ice, 'code gate'))
+  exercise(g.trash(wolf))
+  assert.ok(!g.subtype(ice, 'code gate'))
+})
+
+test('BlacKat breaks one normally or three when the credit came from a stealth card', () => {
+  for (const stealth of [false, true]) {
+    const g = fixture()
+    const ice = live(g, 'hive', 'rd')
+    const cat = install(g, 'blackat')
+    if (stealth) install(g, 'mantle')
+    g.runner.credits = stealth ? 0 : 1
+    const r = run(g)
+    r.ice = ice
+    r.subs = g.subs(ice).map(s => new EncounterRow(s))
+    g.boost(cat, 10)
+    const stop = registry.blackat.abilities!(g, cat, 'runner', r.phase).find(o => o.breakCount)!
+    exercise(stop.exec!())
+    assert.equal(r.subs.filter(s => s.broken).length, stealth ? 3 : 1)
+    assert.equal(g.runner.credits, 0)
+  }
+})
+
+test('Grail ice reveals any two matching cards and gains their subroutines in the chosen order', () => {
+  for (const id of ['galahad', 'merlin', 'lancelot']) {
+    const g = fixture()
+    const ice = live(g, id, 'rd'), first = add(g, 'merlin'), second = add(g, 'lancelot')
+    const r = run(g)
+    r.ice = ice
+    exercise(registry[id].encounter!(g, ice), d => pick(d, first, second))
+    const subs = g.subs(ice)
+    assert.equal(subs.length, 3)
+    assert.equal(subs[1].effect.subEffect?.damage, 2)
+    assert.ok(subs[2].effect.subEffect?.trash)
+    assert.equal(first.zone, 'hand')
+    run(g)
+    assert.equal(g.subs(ice).length, 1)
+  }
+})
+
+test('Architect cannot be trashed while active. Its first subroutine installs from a private five-card preview', () => {
+  const g = fixture()
+  const architect = live(g, 'architect', 'rd')
+  exercise(g.trashMany([architect], 'runner'))
+  assert.equal(architect.zone, 'installed')
+  const first = add(g, 'ice_wall', 'deck')
+  exercise(g.fireSub(architect, g.subs(architect)[0]), d => pick(d, first, 'HQ', 'Decline'))
+  assert.equal(first.zone, 'installed')
+  assert.ok(!first.rezzed)
+})
+
+test('Wendigo blocks the selected program. Markus allows the Runner to trash a different card', () => {
+  const g = fixture()
+  const wendigo = live(g, 'wendigo', 'rd'), markus = live(g, 'markus_1_0', 'rd')
+  const a = install(g, 'corroder'), b = install(g, 'crypsis')
+  const r = run(g)
+  r.ice = wendigo
+  exercise(g.fireSub(wendigo, g.subs(wendigo)[0]), d => pick(d, a))
+  assert.ok(r.flags['noUse:' + a.uid])
+  r.ice = markus
+  exercise(g.fireSub(markus, g.subs(markus)[0]), d => pick(d, b))
+  assert.equal(b.zone, 'discard')
+  assert.equal(a.zone, 'installed')
+})
+
+test('The Corp can alternate Errand Boy’s credit and draw modes. Winning Troll’s trace costs a click to continue', () => {
+  const g = fixture()
+  const errand = live(g, 'errand_boy', 'rd'), troll = live(g, 'troll', 'rd')
+  const credits = g.corp.credits, hand = g.corp.hand.length
+  exercise(g.fireSub(errand, g.subs(errand)[0]))
+  exercise(g.fireSub(errand, g.subs(errand)[1]), () => 1)
+  assert.equal(g.corp.credits, credits + 1)
+  assert.equal(g.corp.hand.length, hand + 1)
+  const r = run(g)
+  r.ice = troll
+  g.runner.clicks = 2
+  exercise(registry.troll.encounter!(g, troll))
+  assert.equal(g.runner.clicks, 1)
+  assert.ok(!r.ended)
+})
+
+test('Builder can advance either eligible ice. Wormhole can resolve the resulting Searchlight trace', () => {
+  const g = fixture()
+  const builder = live(g, 'builder', 'rd'), light = live(g, 'searchlight', 'rd'), worm = live(g, 'wormhole', 'rd')
+  exercise(g.fireSub(builder, g.subs(builder)[0]), d => pick(d, light))
+  assert.equal(light.counters.advancement, 1)
+  exercise(g.fireSub(worm, g.subs(worm)[0]), d => pick(d, light))
+  assert.equal(g.runner.tags, 1)
+  g.active = 'corp'
+  g.corp.clicks = 2
+  use(g, builder, d => pick(d, 'HQ'))
+  assert.equal(builder.server, 'hq')
+})
+
+test('Crick installs from Archives. NEXT Gold counts rezzed NEXT ice when trashing programs', () => {
+  const g = fixture()
+  const crick = live(g, 'crick', 'archives')
+  const silver = add(g, 'next_silver', 'discard')
+  add(g, 'ice_wall', 'discard')
+  exercise(g.fireSub(crick, g.subs(crick)[0]), d => pick(d, silver, 'HQ', 'Decline'))
+  exercise(g.rez(silver, Infinity))
+  const gold = live(g, 'next_gold', 'rd')
+  const a = install(g, 'corroder'), b = install(g, 'mimic'), c = install(g, 'yog_0')
+  exercise(g.fireSub(gold, g.subs(gold)[1]), d => pick(d, c, b))
+  assert.equal(b.zone, 'discard')
+  assert.equal(c.zone, 'discard')
+  assert.equal(a.zone, 'installed')
+})
+
+test('Turing can consume three clicks to continue. Clairvoyant Monitor advances and ends the run on a mismatch', () => {
+  const g = fixture()
+  const turing = live(g, 'turing', 'rd'), monitor = live(g, 'clairvoyant_monitor', 'rd')
+  const r = run(g)
+  r.ice = turing
+  g.runner.clicks = 3
+  exercise(g.fireSub(turing, g.subs(turing)[0]))
+  assert.equal(g.runner.clicks, 0)
+  assert.ok(!r.ended)
+  r.ice = monitor
+  exercise(g.fireSub(monitor, g.subs(monitor)[0]), d => d.side === 'runner' ? 1 : pick(d, turing))
+  assert.equal(turing.counters.advancement, 1)
+  assert.ok(r.ended)
+})
+
+test('Lab Dog and It’s a Trap both consume themselves, even after the chosen card is trashed', () => {
+  const g = fixture()
+  start(g)
+  const dog = live(g, 'lab_dog', 'rd')
+  const trap = install(g, 'its_a_trap', 'rd')
+  const hand = g.runner.hand.length
+  exercise(g.emit('expose', trap))
+  assert.equal(g.runner.hand.length, hand - 2)
+  exercise(g.rez(trap, Infinity))
+  const hardware = install(g, 'desperado'), program = install(g, 'mimic')
+  install(g, 'mantle')
+  exercise(g.fireSub(dog, g.subs(dog)[0]), d => pick(d, hardware))
+  exercise(g.fireSub(trap, g.subs(trap)[0]), d => pick(d, program))
+  for (const p of [dog, trap, hardware, program]) assert.equal(p.zone, 'discard')
+})
+
+test('Enforcer forfeits the chosen agenda and targets only consoles with its third subroutine', () => {
+  const g = fixture()
+  const ice = install(g, 'enforcer_1_0', 'rd')
+  const console = install(g, 'desperado'), hardware = install(g, 'mantle')
+  const first = scored(g, 'offworld_office')
+  scored(g, 'offworld_office')
+  g.corp.credits = 20
+  exercise(g.rez(ice), d => pick(d, first))
+  assert.ok(!g.corp.scored.includes(first))
+  exercise(g.fireSub(ice, g.subs(ice)[2]), d => pick(d, console))
+  assert.equal(console.zone, 'discard')
+  assert.equal(hardware.zone, 'installed')
+})
+
+test('Chameleon returns after discard. Study Guide buys lasting strength while Faust discards for a single encounter', () => {
+  const g = fixture()
+  start(g)
+  g.active = 'runner'
+  const chameleon = install(g, 'chameleon')
+  exercise(g.emit('turnEnd'), pass)
+  assert.equal(chameleon.zone, 'hand')
+  const guide = install(g, 'study_guide'), faust = install(g, 'faust'), ice = live(g, 'ice_wall', 'rd')
+  const r = run(g)
+  r.ice = ice
+  r.subs = g.subs(ice).map(s => new EncounterRow(s))
+  exercise(registry.study_guide.abilities!(g, guide, 'runner', r.phase)[0].exec!())
+  const hand = g.runner.hand.length, strength = g.strength(faust)
+  const menu = () => registry.faust.abilities!(g, faust, 'runner', r.phase)
+  exercise(menu().find(o => o.dynamic === 'pump')!.exec!())
+  exercise(menu().find(o => o.breakCount)!.exec!())
+  assert.equal(g.strength(faust), strength + 2)
+  assert.equal(g.runner.hand.length, hand - 2)
+  assert.ok(r.subs[0].broken)
+  run(g)
+  assert.equal(g.strength(guide), 1)
+  assert.equal(g.strength(faust), strength)
+})
+
+test('Archangel springs from R&D and resumes its trace inside the interrupted access', () => {
+  let g = fixture()
+  g.active = 'runner'
+  start(g)
+  install(g, 'corroder')
+  const ice = add(g, 'archangel', 'deck')
+  g.corp.credits = 4
+  step(g, 'credit')
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  for (let i = 0; i < 15 && !g.project('corp').traceBid; i++) {
+    const side = g.actingSeat, view = g.project(side)
+    g.apply(side, (view.actions.find(a => a.label === 'Yes') ?? view.actions.find(a => a.kind === 'continue') ?? view.actions[0]).key)
+  }
+  assert.ok(g.project('corp').traceBid)
+  g = reopen(g)
+  for (let i = 0; i < 15 && g.run; i++) {
+    const side = g.actingSeat, view = g.project(side)
+    g.apply(side, (view.actions.find(a => a.label === 'Yes') ?? view.actions.find(a => a.kind === 'continue') ?? view.actions[0]).key)
+  }
+  assert.equal(g.corp.deck[0].id, ice.id)
+  assert.ok(g.runner.hand.some(p => p.id === 'corroder'))
+  assert.ok(!g.run)
+})
+
+test('Harvester discards excess cards and a Deva swap changes the applicable interface condition', () => {
+  const g = fixture()
+  start(g)
+  const ice = live(g, 'harvester', 'rd')
+  exercise(g.fireSub(ice, g.subs(ice)[0]))
+  assert.equal(g.runner.hand.length, g.handSize('runner'))
+  const a = install(g, 'sadyojata'), b = add(g, 'vamadeva')
+  add(g, 'aghora')
+  use(g, a, d => pick(d, b))
+  assert.equal(a.zone, 'hand')
+  assert.equal(b.zone, 'installed')
+  assert.ok(interfaceReason(g, b, ice, registry.vamadeva.breaker!))
+  const wall = live(g, 'ice_wall', 'rd')
+  assert.equal(interfaceReason(g, b, wall, registry.vamadeva.breaker!), undefined)
+})
+
+test('Endless Hunger stops only the end-the-run line. Interrupt taxes it and an ordinary interface', () => {
+  const g = fixture()
+  const interrupt = live(g, 'interrupt_0', 'rd'), ice = live(g, 'enigma', 'rd')
+  const hunger = install(g, 'endless_hunger'), burner = install(g, 'desperado')
+  const r = run(g)
+  r.ice = interrupt
+  exercise(g.fireSub(interrupt, g.subs(interrupt)[0]))
+  r.ice = ice
+  r.subs = g.subs(ice).map(s => new EncounterRow(s))
+  g.boost(hunger, 5)
+  g.runner.credits = 10
+  const menu = () => cardAbilities(g, 'runner', { phase: 'encounter-ice' })
+  const stop = menu().find(a => a.card === hunger.uid && a.breakCount)!
+  assert.equal(stop.creditCost, 1)
+  exercise(stop.exec!(), d => pick(d, burner))
+  assert.ok(r.subs[1].broken && !r.subs[0].broken)
+  assert.equal(burner.zone, 'discard')
+  exercise(g.trash(hunger))
+  const blade = install(g, 'gordian_blade')
+  assert.equal(menu().find(a => a.card === blade.uid && a.breakCount)!.creditCost, 2)
+})
+
+test('Magnet can blank Knight on a new host. Brahman can return itself after a break', () => {
+  const g = fixture()
+  const first = live(g, 'ice_wall', 'rd'), second = live(g, 'ice_wall', 'rd')
+  const a = install(g, 'knight'), b = install(g, 'knight')
+  g.rehost(first, a)
+  g.rehost(second, b)
+  const magnet = install(g, 'magnet', 'rd')
+  exercise(g.rez(magnet, Infinity), d => pick(d, b))
+  assert.equal(b.host, magnet)
+  const r = run(g)
+  r.ice = magnet
+  r.subs = g.subs(magnet).map(s => new EncounterRow(s))
+  assert.ok(!cardAbilities(g, 'runner', { phase: r.phase }).some(o => o.card === b.uid))
+  const brahman = install(g, 'brahman')
+  exercise(g.breakSubs(brahman, 1))
+  exercise(g.emit('encounterEnd', magnet), d => pick(d, brahman))
+  assert.equal(g.runner.deck[0].id, 'brahman')
+})
+
+test('Fairchild’s versions let the Runner choose sliding prices, including trashing instead of paying', () => {
+  const g = fixture()
+  start(g)
+  const a = install(g, 'mimic'), b = install(g, 'corroder')
+  const three = live(g, 'fairchild_3_0', 'rd'), base = live(g, 'fairchild', 'rd')
+  g.runner.credits = 16
+  const r = run(g)
+  r.ice = three
+  exercise(g.fireSub(three, g.subs(three)[0]))
+  exercise(g.fireSub(three, g.subs(three)[1]), d => pick(d, a, /Trash/))
+  assert.equal(a.zone, 'discard')
+  assert.equal(g.runner.credits, 13)
+  r.ice = base
+  for (const s of g.subs(base)) exercise(g.fireSub(base, s), d => pick(d, b, /Pay|core/))
+  assert.ok(!r.ended)
+  assert.equal(b.zone, 'discard')
+  assert.equal(g.runner.credits, 5)
+})
+
+test('Data Ward can be paid on encounter. DNA Tracker drains after damage, and advanced Mausolus ends after tagging', () => {
+  const g = fixture()
+  start(g)
+  const ward = live(g, 'data_ward', 'rd'), dna = live(g, 'dna_tracker', 'rd'), mausolus = live(g, 'mausolus', 'rd')
+  g.runner.credits = 7
+  const r = run(g)
+  r.ice = ward
+  exercise(registry.data_ward.encounter!(g, ward))
+  assert.equal(g.runner.tags, 0)
+  const hand = g.runner.hand.length
+  exercise(g.fireSub(dna, g.subs(dna)[1]))
+  assert.equal(g.runner.hand.length, hand - 1)
+  assert.equal(g.runner.credits, 2)
+  g.placeAdvancement(mausolus, 3, mausolus)
+  exercise(g.fireSub(mausolus, g.subs(mausolus)[2]))
+  assert.ok(r.ended)
+  assert.equal(g.runner.tags, 1)
+})
+
+test('Sherlock and Mind Game send the selected programs to the bottom of the stack', () => {
+  const g = fixture()
+  const first = install(g, 'mimic'), second = install(g, 'corroder'), third = install(g, 'yog_0')
+  const sherlock = live(g, 'sherlock_2_0', 'rd'), mind = live(g, 'mind_game', 'rd')
+  const r = run(g)
+  r.ice = sherlock
+  exercise(g.fireSub(sherlock, g.subs(sherlock)[0]), d => pick(d, first))
+  assert.equal(g.runner.deck.at(-1), first)
+  r.ice = mind
+  exercise(g.fireSub(mind, g.subs(mind)[0]), d => d.side === 'runner' && d.options.length === 3 ? 1 : pick(d, second, 'Yes', 'HQ'))
+  assert.ok(r.ended)
+  assert.equal(r.server, 'hq')
+  assert.equal(g.runner.deck.at(-1), second)
+  assert.equal(third.zone, 'installed')
+})
+
+test('Herald can pay to advance and Macrophage and Bulwark trash chosen programs', () => {
+  const g = fixture()
+  const target = install(g, 'ice_wall', 'hq'), herald = live(g, 'herald', 'rd')
+  exercise(g.fireSub(herald, g.subs(herald)[1]), d => d.options.length === 3 ? 2 : pick(d, target))
+  assert.equal(target.counters.advancement, 2)
+  const virus = install(g, 'crypsis'), b = install(g, 'crypsis'), c = install(g, 'corroder')
+  const macrophage = live(g, 'macrophage', 'rd'), bulwark = live(g, 'bulwark', 'rd')
+  exercise(g.fireSub(macrophage, g.subs(macrophage)[1]), d => pick(d, virus))
+  assert.equal(virus.zone, 'discard')
+  exercise(g.fireSub(bulwark, g.subs(bulwark)[0]), d => pick(d, c))
+  assert.equal(c.zone, 'discard')
+  assert.equal(b.zone, 'installed')
+})
+
+test('Paperclip installs itself from the heap and its chosen boost also bounds the break count', () => {
+  const g = fixture(), ice = live(g, 'hive', 'rd')
+  const clip = add(g, 'paperclip', 'discard')
+  g.runner.credits = 10
+  const r = run(g)
+  r.ice = ice
+  r.subs = g.subs(ice).map(s => new EncounterRow(s))
+  exercise(g.emit('encounter', ice))
+  assert.equal(clip.zone, 'installed')
+  const action = registry.paperclip.abilities!(g, clip, 'runner', r.phase)[0]
+  let choosing = true
+  exercise(action.exec!(), () => choosing ? (choosing = false, 2) : 0)
+  assert.equal(r.subs.filter(s => s.broken).length, 3)
+})
+
+test('Fawkes splits a variable payment, while Dai V requires two stealth credits for the whole ice', () => {
+  const g = fixture(), ice = live(g, 'ice_wall', 'rd')
+  const fawkes = install(g, 'fawkes'), mantle = install(g, 'mantle'), dai = install(g, 'dai_v')
+  const r = run(g)
+  r.ice = ice
+  r.subs = g.subs(ice).map(s => new EncounterRow(s))
+  const strength = g.strength(fawkes)
+  exercise(registry.fawkes.abilities!(g, fawkes, 'runner', r.phase)[0].exec!(), () => 1)
+  assert.equal(g.strength(fawkes), strength + 2)
+  assert.equal(mantle.counters.credit, 0)
+  const choices = () => registry.dai_v.abilities!(g, dai, 'runner', r.phase)
+  assert.equal(choices().length, 0)
+  mantle.counters.credit = 2
+  exercise(choices()[0].exec!())
+  assert.ok(r.subs.every(s => s.broken))
+  assert.equal(mantle.counters.credit, 0)
+})
+
+test('Saker can return to grip for a derez only after personally breaking every subroutine', () => {
+  const g = fixture(), ice = live(g, 'ice_wall', 'rd')
+  const p = install(g, 'saker')
+  const r = run(g)
+  r.ice = ice
+  r.subs = g.subs(ice).map(s => new EncounterRow(s))
+  const menu = () => registry.saker.abilities!(g, p, 'runner', r.phase)
+  assert.equal(menu().length, 0)
+  exercise(g.breakSubs(p, 1))
+  exercise(menu()[0].exec!())
+  assert.equal(ice.rezzed, false)
+  assert.equal(p.zone, 'hand')
+})
+
+test('Kitsune selects the first HQ access, skips roots and trashes itself after the breach', () => {
+  const g = fixture(); start(g)
+  const kitsune = live(g, 'kitsune', 'hq'), aumakua = install(g, 'aumakua'), agenda = add(g, 'offworld_office')
+  const r = run(g); r.ice = kitsune
+  exercise(g.fireSub(kitsune, g.subs(kitsune)[0]), d => pick(d, agenda, /Steal/))
+  assert.equal(kitsune.zone, 'discard')
+  assert.equal(agenda.zone, 'scored')
+  assert.ok(!aumakua.counters.virus && !r.flags.skipRoot)
+  const shiro = live(g, 'shiro', 'rd'); r.ice = shiro
+  const op = add(g, 'hedge_fund'); g.move(op, 'deck')
+  for (const s of g.subs(shiro)) exercise(g.fireSub(shiro, s), d => pick(d, op, 'No', /Leave/))
+  assert.equal(aumakua.counters.virus, 1)
+  assert.ok(!r.flags.skipRoot)
+})
+
+test('Kitsune waits through a private access decision in a live match', () => {
+  let g = fixture()
+  g.active = 'runner'
+  start(g)
+  live(g, 'kitsune', 'hq')
+  const agenda = add(g, 'offworld_office')
+  step(g, 'credit')
+  g.apply('runner', g.project('runner').actions.find(o => o.kind === 'run' && o.server === 'hq')!.key)
+  for (let i = 0; i < 12 && !g.project('corp').actions.some(o => o.card === agenda.uid); i++)step(g, 'continue')
+  g.apply('corp', g.project('corp').actions.find(o => o.card === agenda.uid)!.key)
+  g = reopen(g)
+  g.apply('runner', g.project('runner').actions.find(o => /Steal/.test(o.label))!.key)
+  assert.ok(g.corp.discard.some(q => q.id === 'kitsune'))
+  assert.ok(g.runner.scored.some(q => q.uid === agenda.uid))
+})
+
+test('Hortum searches and ends the run only after the advanced mode finishes', () => {
+  const g = fixture(); start(g)
+  const hortum = live(g, 'hortum', 'rd'), r = run(g); r.ice = hortum
+  const a = install(g, 'aumakua')
+  hortum.counters.advancement = 3
+  const n = g.corp.hand.length, credits = g.corp.credits
+  for (const s of g.subs(hortum)) exercise(g.fireSub(hortum, s))
+  assert.equal(g.corp.credits, credits + 4)
+  assert.equal(g.corp.hand.length, n + 2)
+  assert.ok(r.ended && registry.hortum.denyAI!(g, hortum) && a.zone === 'installed')
+})
+test('Search, stack ordering, damage and hand moves preserve the selected physical cards', () => {
+  const g = fixture(); start(g)
+  const watch = live(g, 'watchtower', 'rd'), tapestry = live(g, 'tapestry', 'rd'), nerine = live(g, 'nerine_2_0', 'rd'), weir = live(g, 'weir', 'rd'), hail = live(g, 'hailstorm', 'rd')
+  const q = g.corp.deck[2], r = run(g)
+  r.ice = watch
+  exercise(g.fireSub(watch, g.subs(watch)[0]), d => pick(d, q))
+  assert.equal(q.zone, 'hand')
+  r.ice = tapestry
+  exercise(g.fireSub(tapestry, g.subs(tapestry)[2]), d => pick(d, q))
+  assert.equal(g.corp.deck[0], q)
+  r.ice = nerine
+  exercise(g.fireSub(nerine, g.subs(nerine)[0]), d => pick(d, 'Yes'))
+  assert.equal(q.zone, 'hand')
+  const grip = g.runner.hand.slice()
+  exercise(g.encounterIce(live(g, 'data_loop', 'rd')), d => pick(d, grip[1], grip[0]))
+  assert.deepEqual(g.runner.deck.slice(0, 2), [grip[1], grip[0]])
+  r.ended = false
+  r.ice = weir
+  exercise(g.fireSub(weir, g.subs(weir)[1]), d => pick(d, grip[2]))
+  assert.equal(grip[2].zone, 'discard')
+  r.ice = hail
+  exercise(g.fireSub(hail, g.subs(hail)[0]), d => pick(d, grip[2]))
+  assert.ok(!g.runner.discard.includes(grip[2]))
+})
+test('The Runner chooses Bloodletter’s victim, while Machicolation and Holmegaard let the Corp choose', () => {
+  const g = fixture(); start(g)
+  const blood = live(g, 'bloodletter', 'rd'), holm = live(g, 'holmegaard', 'rd'), mach = live(g, 'machicolation_b', 'rd')
+  const a = install(g, 'mimic'), b = install(g, 'corroder'), c = install(g, 'daily_casts'), r = run(g)
+  r.ice = blood
+  exercise(g.fireSub(blood, g.subs(blood)[0]), d => pick(d, a))
+  assert.equal(a.zone, 'discard')
+  r.ice = holm
+  exercise(g.fireSub(holm, g.subs(holm)[1]))
+  assert.equal(b.zone, 'discard')
+  r.ice = mach
+  exercise(g.fireSub(mach, g.subs(mach)[0]))
+  assert.equal(c.zone, 'discard')
+})
+test('Counter interfaces charge at turn start and Mammon empties at turn end', () => {
+  const g = fixture(); start(g)
+  const war = install(g, 'god_of_war'), mammon = install(g, 'mammon')
+  g.runner.credits = 5
+  exercise(registry.god_of_war.on!.turnStart(g, war), d => pick(d, 'Yes'))
+  assert.equal(war.counters.virus, 2)
+  exercise(registry.mammon.on!.turnStart(g, mammon), () => 2)
+  assert.equal(g.runner.credits, 3)
+  assert.equal(mammon.counters.power, 2)
+  exercise(registry.mammon.on!.turnEnd(g, mammon))
+  assert.ok(!mammon.counters.power)
+  const ice = live(g, 'authenticator', 'hq'); const r = run(g); r.ice = ice
+  exercise(registry.authenticator.encounter!(g, ice), d => pick(d, 'Yes'))
+  assert.ok(r.flags.bypass)
+  assert.equal(g.runner.tags, 2)
+})
+test('Each disposable bypass works below strength; Flashbang must match to derez instead', () => {
+  for (const [id, target] of [['demara', 'palisade'], ['lustig', 'tithe'], ['abagnale', 'diviner'], ['flashbang', 'tithe']]) {
+    const g = fixture(); start(g)
+    const p = install(g, id), ice = live(g, target, 'rd'), r = run(g)
+    r.ice = ice; r.phase = 'encounter-ice'; r.subs = g.subs(ice).map(s => new EncounterRow(s))
+    r.boosts[p.uid] = id === 'flashbang' ? 5 : -10
+    g.runner.credits = 10
+    const ability = registry[id].abilities!(g, p, 'runner', r.phase)[0]
+    exercise(ability.exec!())
+    if (id === 'flashbang') assert.ok(!ice.rezzed && g.runner.credits === 4)
+    else assert.ok(p.zone === 'discard' && r.flags.bypass)
+  }
+})
+test('Passing a fully broken gate allows one swap; passing a sentry mills R&D only for resolved arrows', () => {
+  const g = fixture(); start(g)
+  const inv = install(g, 'inversificator'), per = install(g, 'persephone')
+  const a = live(g, 'diviner', 'rd'), b = live(g, 'tithe', 'hq'), r = run(g)
+  r.ice = a; r.subs = g.subs(a).map(s => new EncounterRow(s))
+  for (const row of r.subs) { row.broken = true; row.by = inv }
+  exercise(g.emit('passIce', a), d => pick(d, b))
+  assert.equal(a.server, 'hq')
+  r.ice = b; r.lastEncountered = b.marks; r.subs = g.subs(b).map(s => new EncounterRow(s)); r.subs[0].fired = true
+  const stack = g.runner.deck[0], rd = g.corp.deck[0]
+  exercise(g.emit('passIce', b), d => pick(d, 'Yes'))
+  assert.equal(stack.zone, 'discard')
+  assert.equal(rd.zone, 'discard')
+  assert.equal(per.zone, 'installed')
+})
+
+test('SYNC BRE stacks negative central accesses; Holmegaard prevents the attacked breach entirely', () => {
+  const g = fixture(); start(g)
+  const sync = live(g, 'sync_bre', 'rd'), holm = live(g, 'holmegaard', 'rd'), r = run(g)
+  r.server = 'rd'; r.ice = sync
+  for (let i = 0; i < 2; i++)exercise(g.fireSub(sync, g.subs(sync)[1]))
+  assert.equal(r.flags.accessPenalty, 2)
+  r.extra = 1
+  exercise(g.breach('rd'), pass)
+  assert.equal(r.accessed, 0)
+  r.ice = holm
+  exercise(g.fireSub(holm, g.subs(holm)[0]))
+  assert.ok(r.flags.noAccess)
+  const breaches = g.flags['breach:rd']
+  exercise(g.breach('rd'), pass)
+  assert.equal(g.flags['breach:rd'], breaches)
+})
+test('Mass-Driver suppresses the first three subroutines of just the next encounter', () => {
+  const g = fixture(); start(g)
+  const mass = install(g, 'mass_driver'), ice = live(g, 'enigma', 'rd'), r = run(g)
+  r.server = 'rd'
+  exercise(g.emit('fullBreak', mass))
+  exercise(g.encounterIce(ice), pass)
+  assert.ok(!r.ended)
+  exercise(g.encounterIce(ice), pass)
+  assert.ok(r.ended)
+})
+
+test('The Corp can resume choosing a resource or an icebreaker to trash during a live run', () => {
+  for (const [id, victim, bystander] of [
+    ['holmegaard', 'corroder', 'mimic'],
+    ['machicolation_b', 'daily_casts', 'earthrise_hotel'],
+  ]) {
+    let g = fixture()
+    g.active = 'runner'
+    start(g)
+    live(g, id, 'rd')
+    const target = install(g, victim), other = install(g, bystander)
+    step(g, 'credit')
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    for (let i = 0; i < 18 && !g.project('corp').actions.some(a => a.card === target.uid); i++) {
+      const v = g.project(g.project('corp').decision)
+      const a = v.actions.find(o => o.kind === 'continue') ?? v.actions[0]
+      g.apply(v.side, a.key)
+    }
+    g = reopen(g)
+    const offers = g.project('corp').actions
+    assert.ok(offers.some(a => a.card === other.uid))
+    g.apply('corp', offers.find(a => a.card === target.uid)!.key)
+    assert.ok(g.runner.discard.some(t => t.uid === target.uid))
+    assert.ok(g.rig.some(t => t.uid === other.uid))
+  }
+})
+
+test('Satellite Grid projects an advancement on each ice without creating a spendable counter', () => {
+  const g = fixture()
+  const grid = live(g, 'satellite_grid', 'rd')
+  const wall = live(g, 'ice_wall', 'rd'), tyrant = live(g, 'tyrant', 'rd')
+  const other = live(g, 'ice_wall', 'hq')
+  assert.equal(g.strength(wall), g.strength(other) + 1)
+  assert.equal(g.subs(tyrant).length, 1)
+  assert.ok(!tyrant.counters.advancement)
+  exercise(g.trash(grid))
+  assert.equal(g.strength(wall), g.strength(other))
+  assert.equal(g.subs(tyrant).length, 0)
 })

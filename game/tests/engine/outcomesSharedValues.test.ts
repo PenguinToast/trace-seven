@@ -9,7 +9,7 @@ import { add, fixture, label, next, play, put, rez, run } from '../rulings/rigCa
 test('Hardware grants its printed memory only while installed', () => {
   for (const c of Object.values(cards)) {
     const mu = /^\+(\d+)\[mu\]/.exec(c.text)
-    if (!mu || c.type !== 'hardware') continue
+    if (!mu || c.type !== 'hardware' || c.text.includes('Use the MU on')) continue
     const g = fixture()
     play(g.draw('runner', 4))
     const p = put(g, c.id)

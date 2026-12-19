@@ -225,6 +225,7 @@ function phraseMatcher(words: string[]) {
   }
 }
 const allTitles = Object.values(cards).flatMap(card => [card.title, ...card.faces.map(face => face.title)])
+const titleSet = new Set(allTitles)
 const dictionaries = new WeakMap<Language['t'], Dictionary>()
 let english: Dictionary | undefined
 
@@ -269,6 +270,10 @@ function glossary(language?: GlossaryLanguage) {
 // A translated word is a link only if the source used that concept. When
 // two readings are still possible, the guide search offers both instead.
 export function lessonTerms(text: string, seen = new Set<Term>(), language?: GlossaryLanguage, source?: string): Part[] {
+  // Lockdown is a card title and an alias for the longer glossary label.
+  // Explicit glossary labels still take precedence over colliding titles.
+  if (source && titleSet.has(source) && !glossaryTerms.some(t => t.label === source) &&
+      (text === source || text === language?.name(source))) return [{ text }]
   const matchers = glossary(language)
   let allowed: Set<Term> | undefined
   if (language && language.locale !== 'en' && source !== undefined) {

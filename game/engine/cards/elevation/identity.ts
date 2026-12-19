@@ -1,3 +1,4 @@
+import { unusedMemory } from '../../memory.ts'
 import { needRun } from '../../activated.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -40,7 +41,7 @@ function untaianOrder(g: Game) {
 }
 
 const canFlipDewi = (g: Game, back: number) =>
-  back ? g.memory() < g.maxMemory() : g.memory() === g.maxMemory()
+  back ? unusedMemory(g) > 0 : unusedMemory(g) === 0
 
 const auCoFilter = publicQuestion({ card: 'au_co_the_gold_standard_in_clones', choose: 'spend-power-to-look-at-rd' }, {
   optionalWhen: (_g, p) => p.counters.power >= 2,

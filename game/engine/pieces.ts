@@ -13,6 +13,10 @@ export const def = (p: Piece): RegisteredDefinition => {
   return d
 }
 
+export function programLocked(g: Game, p: Piece) {
+  return !!(g.run?.flags['noUse:' + p.uid] || g.run?.flags.noPrograms && p.card.type === 'program')
+}
+
 export function canAdvance(p: Piece) {
   const d = def(p)
   return p.card.type === 'agenda' || !!d.advanceable && (!d.advanceRezzedOnly || p.rezzed) && (!d.advanceUnrezzedOnly || !p.rezzed)

@@ -6,13 +6,13 @@ import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { choiceValue, sourcePiece, type CardWindow, type Flow, type ModifierObserver, type Piece, type Option } from './api.ts'
 import type { Interruption } from './interruption.ts'
-import { breakers, outsidePumps, rankPumps, checkBreakerActivation } from './breakers.ts'
+import { taxedInterface, breakers, outsidePumps, rankPumps, checkBreakerActivation } from './breakers.ts'
 import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import type { EventRef } from './transcript.ts'
 import { priorityPhase, type Stop } from './timing.ts'
-import { canAdvance, action, def, priced, printed, warn } from './pieces.ts'
+import { canAdvance, action, def, priced, printed, warn, programLocked } from './pieces.ts'
 import { rezCandidate, rezQuote, rezReason } from './rez.ts'
 import { addedCost, collectPrice, menuPrice, publicPart, quotePrice, recordPrice } from './priceDetails.ts'
 import { additionalCost, hqRequirement, trashFromHQ, trashResourceCredits, trashResourcePayment } from './actionTerms.ts'
@@ -146,7 +146,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       return yield* g.emit('basicCredit', pl.identity)
     }),
   )
-  if (pl.deck.length)
+  if (pl.deck.length && !(side === 'runner' && !g.runnerDrawLimit()))
     add(
       action(
         'draw',
@@ -155,6 +155,8 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         function* () {
           const bonus = g.mod('basicDraw', pl.identity, side)
           g.flags.basicDraw = (g.flags.basicDraw || 0) + 1
+          if (side === 'corp' && g.rig.some(p => g.abilitiesOf(p).tracksBasicDraw))
+            g.flags.basicCorpDraw = (g.flags['draw:corp'] || 0) + 1
           return yield* g.draw(side, 1 + bonus)
         },
       ),
@@ -194,7 +196,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     let available: number | undefined
     const credits = () => available ??= g.money('runner', 'run')
     for (const s of g.servers) {
-      const cost = runCosts(g, s.id, corp)
+      const cost = runCosts(g, s.id, corp, true)
       if (canPayRun(cost, pl.clicks - 1, credits)) {
         const { fee, clicks } = cost
         const run = action('run', msg('Run {0}', serverName(s.label)), undefined, () => g.makeRun(s.id), s.id)
@@ -323,8 +325,11 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
     }
   for (const p of g.activeCards()) {
     const d = def(p)
+    if (programLocked(g, p)) continue
+    let breakIndex = 0
     for (const a of d.abilities?.(g, p, side, phase) ?? []) {
       const option = { id: p.id, card: p.uid, ...a, [sourcePiece]: p }
+      if (option.breakCount && g.run?.flags.breakTax && !taxedInterface(g, p, option, breakIndex++)) continue
       if (option.playWarningMessage) warn(option, option.playWarningMessage)
       if (d.quickAbility && d.quickAbility.mode === a.abilityMode) {
         const { mode, badge, ...quick } = d.quickAbility

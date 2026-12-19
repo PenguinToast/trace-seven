@@ -16,21 +16,28 @@ test('CR 3.9.5 · every breaker checks ice type, strength and encounter timing b
       const g = fixture(), ice = rez(g, id)
       add(g, 'sure_gamble')
       const p = put(g, card.id)
+      if (p.id === 'dai_v') put(g, 'mantle').counters.credit = 2
       if (p.id === 'umbrella') put(g, 'botulus')
-      if (p.id === 'audrey_v2') p.counters.virus = 1
+      if (p.id === 'switchblade') put(g, 'mantle')
+      if (p.id === 'mammon') p.counters.power = 1
+      if (p.id === 'god_of_war' || p.id === 'audrey_v2') p.counters.virus = 1
       if (p.id === 'matryoshka') g.host(p, add(g, card.id))
       if (p.id === 'tunnel_vision') g.flags['mark:hq'] = 1
       const r = run(g, ice)
       const context = card.title + ' against ' + ice.card.title
       if (p.id === 'knight') g.rehost(ice, p)
       if (p.id === 'wyrm') r.boosts[ice.uid] = -g.strength(ice)
-      const matches = p.id === 'deus_x' ? ice.card.subtypes.includes('ap')
+      const matches = p.id === 'endless_hunger' ? g.subs(ice).some(s => s.label === 'End the run.')
+        : p.id === 'sadyojata' ? ice.card.subtypes.length >= 3
+        : p.id === 'vamadeva' ? g.subs(ice).length === 1
+        : p.id === 'aghora' ? (ice.card.cost ?? 0) >= 5
+        : p.id === 'chameleon' ? subtype === 'fracter' : p.id === 'deus_x' ? ice.card.subtypes.includes('ap')
         : p.id === 'sharpshooter' ? ice.card.subtypes.includes('destroyer')
         : p.id === 'gingerbread' ? ice.card.subtypes.includes('tracer')
         : card.subtypes.includes(subtype) || card.subtypes.includes('ai')
       const menu = () => cardAbilities(g, 'runner', { phase: r.phase }).filter(o => o.card === p.uid)
       // A pump or multi-step shortcut may be legal below strength.
-      const direct = () => menu().some(o => o.breakCount || p.id === 'banner')
+      const direct = () => menu().some(o => o.breakCount || p.id === 'banner' || p.id === 'flashbang' && o.creditCost === 6)
       r.boosts[p.uid] = g.strength(ice) - g.strength(p)
       assert.ok(!direct(), context + ' before the encounter')
       r.phase = 'encounter-ice'

@@ -28,6 +28,7 @@ export const canHostOnIce = (ice: Piece, incoming?: Piece) => ice.rezzed ? !def(
 
 // A facedown Corp card's printed rez cost is never part of its install fee.
 function printedInstallCost(g: Game, p: Piece, server?: string) {
+  if (p.card.type === 'ice' && g.mod('freeIceInstall', p)) return 0
   if (p.owner === 'runner') return p.card.cost ?? 0
   return p.card.type === 'ice' ? g.servers.find(s => s.id === server)?.ice.length ?? 0 : 0
 }
@@ -280,9 +281,11 @@ export function hostedInstallOffer(g: Game, host: Piece, discount: number,
 
 function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: number, split = false) {
   const zone = p.card.type === 'ice' ? 'ice' : 'root'
-  if (!g.servers.find((s) => s.id === server)?.[zone].length) return
+  const row = g.servers.find(s => s.id === server)?.[zone]
+  if (!row?.length || row.some(t => t.rezzed && def(t).immuneToTrash)) return
   const minimum =
-    zone === 'ice' && fee > g.corp.credits ? Math.max(0, fee - g.money('corp', 'install', p)) : 0
+    zone === 'ice' && fee > g.corp.credits ? Math.max(0, fee -
+      g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + server]: 1 } }))) : 0
   a.serverInstall = { server, zone, minimum }
   if (!split) a.serverInstall.cost = fee
   const replacing = conflicts(g, p, server)
@@ -363,6 +366,7 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 }
 
 export function installReason(g: Game, p: Piece, discount = 0) {
+  if (p.card.type === 'ice' && g.mod('noIceInstall', p)) return msg('This card cannot be installed.')
   if (['event', 'operation', 'identity'].includes(p.card.type)) return msg('This card cannot be installed.')
   if (def(p).hostIce && !g.servers.some((s) => s.ice.some(i => canHostOnIce(i, p))))
     return sourcedReason(g, msg('No eligible ice'), g.servers.flatMap(s => s.ice))

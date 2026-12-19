@@ -39,10 +39,10 @@ fresh('engine/restore/position.ts', 'read', fresh('engine/restore/positionLinks.
 // Keep these outside the capture tool. A rule fix can update reviewed
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
-  'recovery/coverage.json': '3f72dfee9a38225aa1d52ef6fdd082cbeee5e161df09319a7614a6bdc0db315e',
-  'recovery/positions.br': 'e99156372e94ebfc9002fd5f0ba1e5f3b8fa949d616bcbc6dee103f2cb20d22a',
-  'recovery/cases.json': 'a91266a89323624093b19dfa15767128c6f6568514dd12302a1b8f81e0f5b4a6',
-  'server/printIds.json': '68f868862fa1a9080e8efdb69007925c1fb95c50c7cd327bc3997e0ddc046f3d',
+  'recovery/coverage.json': '956b74d565e952ae4765910172d81e6dea46c2c3c5e55d81bf53b50b10fb332d',
+  'recovery/positions.br': '81d9a46aa72b98806b0bf4f2a12ebc08debc9ae7783cf078a2b90f74d09ea341',
+  'recovery/cases.json': 'ac2f18d202f31bfe3c0ee5725aace1fed5f7982227636798f14eef4cb37b9651',
+  'server/printIds.json': '7cf027c88b1b3a4d5f5123e83472df968b5c2c14ce528402d067efa202fdcd13',
 }
 for (const [path, digest] of Object.entries(reviewed)) {
   const bytes = readFileSync(new URL(path, import.meta.url))
@@ -203,6 +203,11 @@ function printedBranch(node) {
   // The breach phase and its log message predate the identically named breaker.
   if (node.text === 'breach' || node.text === 'Breach {servers}') return false
   const parent = node.parent
+  if (node.text === 'window' && ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.InKeyword) return false
+  // These lowercase trace fields are event names, never card lookups.
+  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+      (node.text === "expose" && parent.left.getText() === "event" ||
+       node.text === "uninstall" && parent.left.getText() === "this.mechanic")) return false
   if (!cardNames.has(node.text)) return embeddedTitle.test(node.text)
   if (ts.isCaseClause(parent)) return parent.parent.parent.expression.getText() !== 'mode'
   if (ts.isCallExpression(parent)) return ['cardName', 'L.card', 'msg', 'L.msg'].includes(parent.expression.getText())

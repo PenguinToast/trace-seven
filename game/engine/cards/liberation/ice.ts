@@ -172,7 +172,7 @@ export const iceCards: Record<string, Definition> = {
       return yield* treeLineTarget({ g, p })
     }),
     advanceable: true,
-    strength: (g, p) => adv(p),
+    strength: (g, p) => adv(p, g),
     subs: [gainThen(1, end)],
   },
   valentao: {
@@ -267,7 +267,7 @@ export const iceCards: Record<string, Definition> = {
   },
   logjam: {
     advanceable: true,
-    strength: (g, p) => adv(p),
+    strength: (g, p) => adv(p, g),
     rez: orderAs('fixed', function* (g, p) {
       const types = new Set(g.corp.discard.filter((q) => q.faceup).map((q) => q.card.type))
       g.placeAdvancement(p, 1 + types.size, p)

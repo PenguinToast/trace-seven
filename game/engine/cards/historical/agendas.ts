@@ -1,3 +1,5 @@
+import { sansanAgendas } from "./sansanAgendas.ts"
+import { lunarAgendas } from "./lunarAgendas.ts"
 import type { CardContext, Definition, Effect, Flow, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, catalogKey, labeled, msg } from '../../messages.ts'
@@ -57,6 +59,8 @@ const predict = ask({ card: 'unorthodox_predictions', choose: 'ice-subtype' },
     subtypes.map((s, value) => ({ value, ...labeled(msg(catalogKey(s))) })), p),
   function* ({ g }, i) { g.flags['blockSubtype:' + subtypes[i]] = 1 })
 export const agendas: Record<string, Definition> = {
+  ...lunarAgendas,
+  ...sansanAgendas,
   director_haas_pet_project: { score: (g, p) => project({ g, p, server: 'new', left: 3 }) },
   efficiency_committee: {
     score: count(3),

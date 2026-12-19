@@ -1,0 +1,84 @@
+import { activated } from '../../activated.ts'
+import { termsOffer } from '../../actionTerms.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { breakTargetReason, needIce, needStrength, pumpTerms } from '../../breakRequirements.ts'
+import { ask, mechanic } from '../../effects.ts'
+import { cardName, joinMessages, msg } from '../../messages.ts'
+import { needPayment } from '../../requirements.ts'
+import { amounts } from './events.ts'
+import { derez } from './extras.ts'
+import { breaker } from './ice.ts'
+
+const toBottom = mechanic('bottom-stack', function*({ g, p }: CardContext): Flow {
+  const i = g.runner.deck.indexOf(p)
+  if (i >= 0) g.runner.deck.push(...g.runner.deck.splice(i, 1))
+}, child => child.trash)
+export const bottomProgram = (g: Game, p: Piece) => toBottom.resolve({ g, p }, g.uninstall(p, 'deck'))
+
+const returnPaid = mechanic('return-breaker', function*({ g, p, ice, returned }: CardContext & { ice: Piece; returned?: true }): Flow {
+  if (!returned) return yield* returnPaid.resolve({ g, p, ice, returned: true }, g.uninstall(p, 'hand'))
+  if (ice.rezzed) yield* derez(g, ice)
+}, (child, { p, returned }) => returned ? child.trash : child.pays('runner', p, 2, 'ability'))
+const returning = termsOffer({ effect: msg('Derez a card'), cost: joinMessages([msg('{0}₡', 2), msg('Return an installed card to the grip')]) })
+export function hawk(type: string, fee: number, per: number, pump: number, boost: number): Definition {
+  return {
+    ...breaker(type, fee, per, pump, boost),
+    abilities: activated({
+      terms: returning.terms, need: (g, p, _s, phase) => needIce(g, phase) ??
+        (!g.run!.subs.length || !g.subtype(g.run!.ice!, type) || !g.run!.subs.every(s => s.broken && s.by === p) ? msg('Breaking is prevented.') : undefined)
+        ?? needPayment(g, 'runner', 2, 'ability', p)
+    },
+      (g, p) => [{ kind: 'ability', ...returning, creditCost: 2, exec: () => returnPaid.resolve({ g, p, ice: g.run!.ice! }, g.fund('runner', 2, { purpose: 'ability', target: p })) }])
+  }
+}
+
+type Mixed = CardContext & { n: number; boost: number; rest?: true }
+const mixedPaid = mechanic('mixed-stealth-boost', function*({ g, p, n, boost, rest }: Mixed): Flow {
+  if (!rest && n > 1) return yield* mixedPaid.resolve({ g, p, n, boost, rest: true }, g.fund('runner', n - 1, { purpose: 'ability', target: p }))
+  g.boost(p, boost)
+}, (child, { p, n, rest }) => child.pays('runner', p, rest ? n - 1 : 1, rest ? 'ability' : 'stealth'))
+function payMixed(g: Game, p: Piece, n: number, boost: number) {
+  return mixedPaid.resolve({ g, p, n, boost }, g.fund('runner', 1, { purpose: 'stealth', target: p }))
+}
+const mixedVariable = ask({ mechanic: 'ice', choose: 'mixed-boost-amount' },
+  ({ g, p }: CardContext) => g.choose('runner', cardName(p), amounts(g.money('runner', 'ability', p), '₡').slice(1), p),
+  ({ g, p }, i) => payMixed(g, p, i + 1, i + 1))
+export function mixedPump(type: string, fee: number): Definition {
+  const terms = pumpTerms({ effect: msg('+{0} strength', fee ? 4 : 'X'), cost: msg('{0}₡', fee || 'X'), detail: msg('Requires a stealth credit.') })
+  return {
+    stealthCost: true, breaker: { ...breaker(type, 1, 1, 0, 0).breaker!, pumpRun: true },
+    abilities: activated({ kind: 'pump', publicTerms: terms, need: (g, p) => needPayment(g, 'runner', 1, 'stealth', p) ?? needPayment(g, 'runner', fee || 1, 'ability', p) },
+      (g, p, _s, phase) => phase === 'encounter-ice' || phase === 'outside-pump' ? [{
+        kind: 'ability', dynamic: 'pump', ...termsOffer(terms(g, p, phase)), creditCost: fee || 1,
+        exec: () => fee ? payMixed(g, p, fee, 4) : mixedVariable({ g, p })
+      }] : [])
+  }
+}
+
+const heapInstall = ask({ mechanic: 'ice', choose: 'install-breaker-from-heap' },
+  ({ g, p }: CardContext) => g.yes('runner', msg('Install {0}?', cardName(p)), p),
+  function*({ g, p }, yes): Flow { if (yes) yield* g.install(p) })
+type Combined = CardContext & { boost: number; fee: number; type: string; phase: string }
+const combinedPaid = mechanic('boost-and-break', function*({ g, p, boost, type, phase }: Combined): Flow {
+  g.boost(p, boost)
+  if (!breakTargetReason(g, p, { type }, phase) && !needStrength(g, p)) yield* g.breakSubs(p, boost)
+}, (child, { p, fee }) => child.pays('runner', p, fee, 'ability'))
+const payCombined = (data: Combined) => combinedPaid.resolve(data, data.g.fund('runner', data.fee, { purpose: 'ability', target: data.p }))
+const variable = ask({ mechanic: 'ice', choose: 'boost-and-break-amount' },
+  ({ g, p }: CardContext & { type: string; phase: string }) => g.choose('runner', cardName(p), amounts(g.money('runner', 'ability', p), '₡').slice(1), p),
+  (data, i) => payCombined({ ...data, fee: i + 1, boost: i + 1 }))
+export function combinedBreaker(type: string, fee: number): Definition {
+  const amount = fee ? 2 : 'X'
+  const terms = pumpTerms({ effect: joinMessages([msg('+{0} strength', amount), msg('Break up to {0}', amount)]), cost: msg('{0}₡', fee || 'X') })
+  return {
+    discardTriggers: ['encounter'],
+    when: { encounter: (g, p, t) => p.zone === 'discard' && !!t && g.subtype(t, type) && g.canInstall(p) },
+    on: { encounter: (g, p) => heapInstall({ g, p }) },
+    abilities: activated({ kind: 'pump', publicTerms: terms, need: (g, p) => needPayment(g, 'runner', fee || 1, 'ability', p) },
+      (g, p, _s, phase) => phase === 'encounter-ice' || phase === 'outside-pump' ? [{
+        kind: 'ability', ...termsOffer(terms(g, p, phase)), creditCost: fee || 1,
+        ...(!breakTargetReason(g, p, { type }, phase) && !needStrength(g, p) ? { breakCount: fee ? 2 : 1 } : { dynamic: 'pump' as const }),
+        exec: () => fee ? payCombined({ g, p, fee, boost: 2, type, phase }) : variable({ g, p, type, phase })
+      }] : [])
+  }
+}
