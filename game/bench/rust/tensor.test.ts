@@ -4,10 +4,54 @@ import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { basics } from '../../engine/actions.ts'
 import { decisionView } from '../../tests/ai/pilot.ts'
+import { add, fixture as rules, install, live, start, step } from '../../tests/rulings/corpRulingsHelpers.ts'
 import { fixture, put } from '../../tests/rulings/rigCases.ts'
 import type { BoardEvent, View } from '../../types.ts'
 import { encode } from '../neural/encode2.ts'
 import { RunHistory, observation, policyObservation, words } from './tensor.ts'
+
+test('Moving a skip shortcut preserves the ordinary choice code and remembered actions', () => {
+  const archives = rules()
+  start(archives)
+  for (const kind of ['credit', 'credit', 'credit', 'end-turn']) step(archives, kind)
+  step(archives, 'select', archives.corp.hand.find(p => p.id === 'offworld_office'))
+  install(archives, 'cupellation')
+  for (const id of ['hedge_fund', 'hedge_fund', 'mavirus']) add(archives, id, 'discard')
+  stepToRun(archives, 'archives')
+  step(archives, 'continue')
+
+  const encounter = rules()
+  live(encounter, 'palisade', 'rd')
+  install(encounter, 'malandragem').counters.power = 1
+  for (let i = 0; i < 2; i++) install(encounter, 'malandragem')
+  install(encounter, 'cleaver')
+  encounter.active = 'runner'
+  start(encounter)
+  stepToRun(encounter, 'rd')
+
+  function stepToRun(game: Match, server: string) {
+    game.apply('runner', game.project('runner').actions.find(a => a.kind === 'run' && a.server === server)!.key)
+  }
+  for (const [game, mode, code] of [[archives, 'skip-faceup', [-6, -5]], [encounter, 'skip-encounter', [12, -5]]] as const) {
+    const v = game.project('runner'), skip = v.actions.at(-1)!
+    assert.equal(skip.mode, mode)
+    assert.equal(skip.pickPurpose, undefined)
+    const moved = { ...v, actions: [skip, ...v.actions.slice(0, -1)] }
+    for (const version of [9, 10, 11]) {
+      const profile = { forced_passes: true, live_ice: true, subroutines: true, captions: true, run_history: true,
+        access_links: true, current_links: true, structured_runs: version === 10, linked_choices: version === 11 }
+      const read = (view: View) => {
+        const history = new RunHistory(profile.structured_runs)
+        history.afterStep(game)
+        return policyObservation(view, decks['starter-corp'].cards, undefined, profile, history)
+      }
+      const normal = read(v), changed = read(moved)
+      assert.deepEqual(normal.state.slice(44, 46), code)
+      for (const rows of [changed.actions, changed.historyActions!]) rows.push(rows.shift()!)
+      assert.deepEqual(changed, normal)
+    }
+  }
+})
 
 test('The packed policy frame matches the original wire layout for full and compact observations', () => {
   const corp = decks['starter-corp'], runner = decks['starter-runner']

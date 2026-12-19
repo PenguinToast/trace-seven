@@ -17402,3 +17402,37 @@ interval at 70,250 games/h. The other device was idle for part
 of that interval during repair. Use E449 for the concurrent
 benchmark and wait for both E455 terminal receipts before comparing
 the exploration treatment across grids.
+
+### E481 · Preserve compact inputs when a shortcut comes first
+
+The E480 sample missed two real ways to put a shortcut beside the
+ordinary picks. On Archives access, moving the skip option to the
+front changed state columns 44 and 45 from (−6, −5) to (0, 0).
+During encounter trigger ordering, the same move changed (12, −5)
+to (0, 0). Both compact implementations used the first option's
+purpose as the menu purpose. The shortcut has none.
+
+Infer a choice code only when the typed options agree. Ignore untyped
+shortcuts and leave a conflicting or absent purpose neutral. Keep
+the codes, card vocabulary, policy layout, action order and prior
+action representation unchanged. No rendered prompt or caption is
+consulted. The live rule engine and its legal shortcuts are unchanged.
+
+Run `bun test bench/rust/tensor.test.ts` from game/. Both real menus
+retain their original codes, entire state, board, aligned choices
+and memory under profiles 9, 10 and 11. The Rust test exercises the
+two menu shapes directly. This tests encoding, without claiming that
+the Rust simulator generates every shortcut the referee can offer.
+
+Build as in E478 with just the Rust caption change. The static binary
+has SHA-256
+`5eaf0f28260b7375d3faf438868827dbd224ba43c0352fee88ebb8ef2a2e4206`.
+Running E476 on the two **terminal** E455 archives reproduced all
+69,120 games, 56,422,289 steps, 30,014,725 decisions and 26,407,564
+skipped passes against the independent TypeScript receipts. No drift
+on these canonical menus. Keep existing frozen training bundles intact.
+
+Rerun the E480 history comparison on all twelve blocks, applying
+the fix to both the working tree and the isolated upstream merge.
+Both trees passed the shortcut tests. Every compact 10 and 11 hash
+still agreed on all 432 games, including both seats' memory.

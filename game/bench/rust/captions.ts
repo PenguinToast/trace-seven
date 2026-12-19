@@ -38,7 +38,15 @@ function prompt(v: View) {
   if (v.phase === 'mulligan') return 'Keep these five cards or redraw once?'
   if (v.phase === 'access') return 'Access · {0}'
   if (v.phase !== 'choice') return ''
-  switch (v.actions[0]?.pickPurpose) {
+  // A shortcut such as "skip the rest" need not have a pick purpose.
+  // Only a purpose shared by the typed options can describe the menu.
+  let purpose: Action['pickPurpose']
+  for (const a of v.actions) {
+    if (a.pickPurpose === undefined) continue
+    if (purpose !== undefined && purpose !== a.pickPurpose) return
+    purpose = a.pickPurpose
+  }
+  switch (purpose) {
     case 'access': return '@join'
     case 'order': return 'Resolve which ability first?'
     case 'discard': return 'Discard down to {0} cards'

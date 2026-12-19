@@ -60,7 +60,13 @@ fn prompt(g: &Game, menu: &[Action]) -> Option<&'static str> {
         phase if phase.name() != "choice" => return Some(""),
         _ => {}
     }
-    Some(match menu.first()?.purpose? {
+    // Untyped shortcuts do not define the menu. Mixed purposes stay neutral.
+    let mut purposes = menu.iter().filter_map(|a| a.purpose);
+    let purpose = purposes.next()?;
+    if purposes.any(|other| other != purpose) {
+        return None;
+    }
+    Some(match purpose {
         "access" => "@join",
         "order" => "Resolve which ability first?",
         "discard" => "Discard down to {0} cards",
@@ -259,6 +265,30 @@ mod tests {
         assert_eq!(pair("play", None), &[-23, 25]);
         assert_eq!(pair("credit", None), &[9, 20]);
         assert_eq!(hash("a🃏ℵé"), 1_793_278_344);
+    }
+
+    #[test]
+    fn shortcut_placement_does_not_choose_the_prompt() {
+        let mut g = test_game(Side::Runner, &[], 4, 5);
+        g.phase = Phase::Identity;
+        for (purpose, mode, expected) in [
+            ("access", "skip-faceup", [-6, -5]),
+            ("order", "skip-encounter", [12, -5]),
+        ] {
+            let pick = Action {
+                kind: "choice",
+                purpose: Some(purpose),
+                ..Default::default()
+            };
+            let skip = Action {
+                kind: "choice",
+                mode: Some(mode),
+                ..Default::default()
+            };
+            for menu in [[pick, skip], [skip, pick]] {
+                assert_eq!(encode(&g, &menu)[48..50], expected);
+            }
+        }
     }
 
     #[test]
