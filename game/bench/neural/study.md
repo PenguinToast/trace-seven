@@ -19086,3 +19086,40 @@ That covers 69,120 games and 56,521,374 rule steps in 121.01 s of
 fixed-choice replay. The replay checks regressions on a previously
 accepted population. It cannot establish coverage on new deals or
 measure training throughput.
+
+### E519 · How often does a PPO update see mostly one seat?
+
+Run `batch_exposure.py --exe .neural/linux-e509/trace7-debug-windows.exe`
+with the training Python from game/. Replay each of the eight independent
+Scratch learners' first 432 accepted games in E510 and E516, including
+both practice deals per learner. Reconstruct both shuffles from the
+original seed. Match final RNG state, live and allocated board, menu
+and step counts, and voluntary choices. Preserve all recurrent blocks
+and the partial final batch exactly once.
+
+Across both passes 552/1,372 full E428 batches and 544/1,370 full
+E398 batches drew over 90% of their 64 blocks from one seat. For
+each pass, compare the voluntary Runner fraction over a sliding
+window of optimizer steps to that pass's overall fraction on full
+batches. Average the RMS deviations in percentage points over the
+eight passes in each cohort.
+
+| Order | E428, 4 steps | E398, 4 steps | E428, 10 steps | E398, 10 steps |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 14.32 | 14.14 | 7.61 | 7.04 |
+| Exchange blocks within shape limits | 14.19 | 14.00 | 7.56 | 6.97 |
+| Greedy over all batches | 4.61 | 5.06 | 3.37 | 3.26 |
+| Greedy within groups of 16 | 5.26 | 5.62 | 3.56 | 3.58 |
+| Interleave intact queues | 7.15 | 7.32 | 3.17 | 3.06 |
+
+Globally greedy ordering concentrated the one-sided batches at the
+end of training passes. Their share grew from 5.9% to 76.1% between
+the first and last fifth on E428, and 7.3% to 69.6% on E398.
+Instead retain shuffled order within two queues divided by the sign
+of the deviation from the overall voluntary Runner fraction. Choose
+the head that brings cumulative Runner counts closest to target,
+breaking ties by original order. Leave zero-choice groups in place.
+This moved blocks by 1.14 and 1.12 batch positions on average,
+kept all batch shapes and cost about 14 ms per pass on CPU before
+verification. It measures seat exposure only. Test the effect on
+learning independently.
