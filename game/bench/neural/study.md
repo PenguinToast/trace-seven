@@ -12907,3 +12907,125 @@ passed.
 Keep E344 and the queued E367 under their original hashes. Their
 independent TypeScript checks still reject such differences before
 learning. Use the new binary in future packages.
+
+### E369 · Separate GPU activity during play, optimization and development
+
+After both terminal receipts, add `--load --json` to the E344 or
+E367 result command. Preserve the ordinary result path for a restored
+or interrupted run. Never use a missing measurement as a zero.
+Check the launch, archives, registered deals, accepted updates,
+recovery files, opponent logs, controls and comparisons as before.
+
+Use the worker file times within the checked archives. Bound each
+arm between its trainer arguments and last ready marker. These are
+interior windows for telemetry. Continue to use the full measured
+training wall clock for speed, including startup and saves. Bound
+each update separately between its predecessor and ready marker
+with 10 ms slack on each edge. Compare consecutive durations with
+the worker monotonic clock. Reject a segment change or a discrepancy
+above 20 ms. The largest observed discrepancy in the 90 consecutive
+E344 pairs was 2.07 ms. Training starts and timer records share a
+host. No workstation or SSH timestamps enter this alignment.
+
+Use the guaranteed interior of the primary native rollout and of
+the two PPO passes. Count streamed verification during collection
+in the first phase. Leave late verification, credit, recovery, staging
+and saves outside both phases. Measure each evaluation from its
+plan to its report. Require a full polling interval on each side
+of a sample and the device's active worker flag. The other device
+may be between trials. Report busy time as sampled GPU activity.
+It cannot measure useful arithmetic throughput or memory bandwidth.
+
+The candidate and control counters come from separate arena records.
+Require all challenger games even on a warm cache. In both two-deal
+rehearsals each order had 128 live candidate games, 14 cold controls
+and 98 hits over eight panels. No confirmation deals enter this reader.
+
+The fifth E344 backup also exposed a second occurrence of E368
+in B control round 9, deal 179. Only step 359 differed in the original
+tape. The inner ice had a public address of 54. With the same fixed
+Linux executable the original and independently repaired games matched
+through 1,193 and 2,152 steps. Replay with `wsl.exe -d Ubuntu --exec
+python3 -B .neural/diagnostic-e368/gen5/linux.py` from `game/`.
+
+### E370 · Half the training examples sped up PPO with a Runner tradeoff
+
+Run `python -B bench/neural/sample_replicates.py ATTEMPT --controller
+ATTEMPT/campaign.log --load --json` on E344 attempt
+`attempt-88a2593482e24a27955a4f0dd61c2218`. Two independent Scratch
+seeds, opposite orders, fresh development panels. Each arm trained
+on 6,912 games per seed with matching first credit and action tapes.
+All 41,472 games were accepted including three recoveries. E368 and
+E369 cover the two disputed tapes. No capped outcomes occurred.
+Each seat played all 144 openings per seed against each rival.
+Confirmation stays sealed.
+
+| Treatment | Choices in two passes | Games/GPU-hour A | B | Pooled | Voluntary/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full | 100% | 48,774 | 48,870 | 48,822 | 4,932 |
+| Uniform | 50.0% | 53,430 | 55,069 | 54,237 | 5,465 |
+| Priority | 50.0% | 60,807 | 60,078 | 60,441 | 6,098 |
+
+Pool equal volumes over both complete trainer clocks. Priority
+increased throughput by 23.8% while sampling half the available
+voluntary decisions across two passes. Uniform always ran second.
+PPO time alone fell further for uniform, but collection took longer.
+Do not attribute differences in collection entirely to the optimizer.
+
+| Seat and group | Games | Direct | Hard control | Full | Uniform | Priority |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp Medium | 288 | 163 | 217 | 170 | 176 | 177 |
+| Corp Guarded | 288 | 183 | 252 | 218 | 216 | 216 |
+| Corp Past | 288 | 145 | 208 | 192 | 171 | 180 |
+| Corp Hard | 288 | 82 | 166 | 108 | 109 | 109 |
+| Runner Medium | 288 | 141 | 187 | 156 | 152 | 146 |
+| Runner Guarded | 288 | 160 | 210 | 170 | 167 | 161 |
+| Runner Past | 288 | 184 | 210 | 189 | 182 | 195 |
+| Runner Hard | 288 | 91 | 122 | 97 | 93 | 93 |
+
+Through 3,456 games, the full, uniform and priority transfer counts
+out of 864 were 529, 544 and 514 as Corp and 504, 476 and 484 as
+Runner. The corresponding Hard counts out of 288 were 96, 106 and
+101 as Corp and 91, 87 and 96 as Runner. Endpoints below compare
+priority minus full, in points with paired 95% intervals within seed.
+
+| Endpoint | Seed 419 | Seed 431 |
+| --- | ---: | ---: |
+| Corp Medium + Guarded | +2.43 [−3.47, 8.33] | −0.69 [−6.49, 5.10] |
+| Corp transfer including Past | 0.00 [−5.39, 5.39] | −1.62 [−6.45, 3.21] |
+| Corp Hard | +3.47 [−5.47, 12.41] | −2.78 [−11.62, 6.06] |
+| Runner Medium + Guarded | −1.04 [−6.54, 4.46] | −5.56 [−11.36, 0.25] |
+| Runner transfer including Past | +0.69 [−4.01, 5.40] | −3.70 [−8.86, 1.45] |
+| Runner Hard | −2.78 [−10.96, 5.40] | 0.00 [−7.73, 7.73] |
+
+Priority lost 19 Runner wins relative to full across Medium and
+Guarded and gained six against Past. Hard fell by four. On Medium
+and Guarded the mean Runner gain from conversion per 1,000 games
+was .63, .45 and .15 points for full, uniform and priority. The same
+short gains normalized per training hour were 30.69, 25.06 and 9.00
+points. For Corp those rates were 51.52, 62.80 and 71.33 points.
+These are short-run slopes. No extrapolation or claim of a
+statistically established loss. Keep both complete passes as the
+reference. Test systems changes with full learning coverage first.
+
+| Interior activity | A, polls | B, polls | Both |
+| --- | ---: | ---: | ---: |
+| Primary play | 35.2%, 202 | 35.3%, 188 | 35.3% |
+| PPO | 70.1%, 189 | 69.1%, 177 | 69.6% |
+| All training | 45.5%, 681 | 43.9%, 676 | 44.7% |
+| Development | 9.1%, 643 | 8.3%, 624 | 8.7% |
+
+Active-device means with evaluation included were 27.5% and 26.5%.
+Across both devices training took 2,760.3 s, the 16 panels 2,597.3 s
+from plan to report. The 18,432 live challenger games took 2,412.4
+arena seconds, including 1,324.0 in simulator receive and decode.
+Past accounted for 878.4 arena seconds. Each seed generated 1,008
+controls once and reused 7,056. Keep all candidate games and identity
+checks. Prioritize testing panel overlap with independent work and
+watch contention with the TypeScript verifiers.
+
+From first dispatch to both freezes speed was 27,131 games/GPU-hour.
+Through the final verified receipt it was 26,237. All 12 generations
+totaled 10,286,728,476 bytes. R2 copied 7,381,975,040 bytes internally.
+The final two alone reused 98.49% and required 42,132,237 new bytes
+from the worker. Full operator readback remains part of verification.

@@ -118,7 +118,7 @@ def receipts(controller, attempt, *, study=None):
     return result
 
 
-def read_archive(path, job, expected, *, cache_hashes=None, extended=False):
+def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stamps=None):
     """Bounded regular GNU/PAX members. Retain only small local evidence."""
     prefix = job['outputs'][0] + '/'
     roots = tuple(path+'/' for path in job['outputs'])
@@ -148,6 +148,8 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False):
                     'Unexpected, duplicate or oversized output')
             seen.add(path)
             key = path.removeprefix(prefix)
+            if stamps is not None and path.startswith(prefix):
+                stamps[key] = entry.mtime
             if path.startswith(prefix) and not key.endswith('.pt'):
                 remaining -= entry.size
                 limit = 16 if extended and key == 'workload.json' else 8

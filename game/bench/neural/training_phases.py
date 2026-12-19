@@ -87,11 +87,11 @@ def joint_load(path, jobs):
     return _timed_load(path, jobs, None)
 
 
-def slot_load(path, jobs, slot):
-    """Use the entire half-open trainer windows on one GPU, regardless of the other."""
+def slot_load(path, jobs, slot, *, interior=False):
+    """Use one GPU regardless of the other. Optionally exclude a poll at each boundary."""
     if slot not in (0, 1):
         raise ValueError('Expected a dual GPU slot')
-    return _timed_load(path, [j for j in jobs if j['slot'] == slot], slot)
+    return _timed_load(path, [j for j in jobs if j['slot'] == slot], slot, interior=interior)
 
 
 def phase_load(path, trial, slot, events):

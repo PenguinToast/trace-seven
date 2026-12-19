@@ -4,7 +4,9 @@ from itertools import combinations
 import json
 from pathlib import Path
 from statistics import fmean
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bounded_replicates as bounded
 from bounded_replicates import SAMPLE, SAMPLE_REGISTRATIONS
 from dual_report import digest, require
@@ -88,9 +90,12 @@ def results(evaluated, runs, order, recorded, *, protocol=SAMPLE):
                        differences={pair: points(rows[i]) for pair, rows in differences.items()})
 
 
-def trial(attempt, job, pins, sha, *, protocol=SAMPLE, registrations=SAMPLE_REGISTRATIONS, check=coverage):
+def trial(attempt, job, pins, sha, *, protocol=SAMPLE, registrations=SAMPLE_REGISTRATIONS, check=coverage,
+          load=False):
     name, cache = job['name'], {}
-    files, hashes = heads.read_archive(attempt / (name+'.tar.gz'), job, sha, cache_hashes=cache, extended=True)
+    stamps = {} if load else None
+    files, hashes = heads.read_archive(attempt / (name+'.tar.gz'), job, sha, cache_hashes=cache, extended=True,
+                                       stamps=stamps)
     queue, study, args, order = bounded.provenance(job, pins, files, hashes, protocol=protocol)
     rounds = heads.workload(files['workload.json'], name, protocol, links='current')
     ordered = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
@@ -104,19 +109,27 @@ def trial(attempt, job, pins, sha, *, protocol=SAMPLE, registrations=SAMPLE_REGI
     require(len(set(mid.values()) | set(study['checkpoints'].values()) | {queue['past']}) == 9,
             'Repeated training checkpoint')
     evaluated = bounded.panels(files, cache, study, args, queue['past'], protocol=protocol, midpoints=mid)
-    return dict(name=name, seed=args['training_seed'], deals=args['deals'], archive=sha, device=queue['device'],
-                order=order, checkpoints=study['checkpoints'], midpoints=mid, workload=study['workload'],
-                past=queue['past'], controls=evaluated['full'][0]['controls'], training=runs,
-                opening={k: openings['control'][k] for k in ('rollout', 'behavior', 'actions')},
-                capped_nonwins={k: sum(len(d.capped) for d in games) for k, (_, games) in evaluated.items()},
-                rows=list(results(evaluated, runs, order, study['comparisons'], protocol=protocol)))
+    result = dict(
+        name=name, seed=args['training_seed'], deals=args['deals'], archive=sha, device=queue['device'],
+        order=order, checkpoints=study['checkpoints'], midpoints=mid, workload=study['workload'],
+        past=queue['past'], controls=evaluated['full'][0]['controls'], training=runs,
+        opening={k: openings['control'][k] for k in ('rollout', 'behavior', 'actions')},
+        capped_nonwins={k: sum(len(d.capped) for d in games) for k, (_, games) in evaluated.items()},
+        rows=list(results(evaluated, runs, order, study['comparisons'], protocol=protocol)))
+    if load:
+        from native_activity import measure, panel_work, windows
+        slot = list(protocol.seeds).index(name)
+        result['load'] = measure(attempt/'load.jsonl', slot, windows(files, stamps, order, protocol.rounds))
+        result['panel_work'] = panel_work(files, order, heads.GAMES)
+    return result
 
 
-def report(attempt, controller, *, protocol=SAMPLE, registrations=SAMPLE_REGISTRATIONS, check=coverage):
+def report(attempt, controller, *, protocol=SAMPLE, registrations=SAMPLE_REGISTRATIONS, check=coverage,
+           load=False):
     jobs, pins = heads.plan(attempt.parent, study=protocol)
     hashes = heads.receipts(controller, attempt, study=protocol)
     a, b = [trial(attempt, j, pins, hashes[j['name']], protocol=protocol, registrations=registrations,
-                  check=check) for j in jobs]
+                  check=check, load=load) for j in jobs]
     require(all(a['checkpoints'][k] == b['checkpoints'][k] for k in ('full', 'direct'))
             and a['past'] == b['past'] and a['order'] == b['order'][::-1]
             and a['workload'] != b['workload'] and a['opening']['rollout'] != b['opening']['rollout']
@@ -148,8 +161,11 @@ def main():
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--controller', type=Path, required=True)
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--load', action='store_true', help='Attribute interior GPU polls by phase')
     args = parser.parse_args()
-    data = report(args.attempt, args.controller)
+    if args.load and not args.json:
+        parser.error('Use --load with --json')
+    data = report(args.attempt, args.controller, load=args.load)
     if args.json:
         print(json.dumps(data, allow_nan=False))
         return

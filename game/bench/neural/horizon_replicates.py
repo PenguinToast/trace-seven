@@ -349,14 +349,14 @@ def critic_coverage(runs, openings):
             'Inconsistent opening Runner population, targets or weighted credit')
 
 
-def report(attempt, controller, *, partial=False, halves=False):
+def report(attempt, controller, *, partial=False, halves=False, load=False):
     if attempt.parent.name == NATIVE_QUEUE:
         import sample_replicates
         from horizon_inputs import ORIGINS, SCRATCH
         from horizon_spec import HORIZON, HORIZON_REGISTRATIONS
         require(not partial and not halves, 'Native Horizon requires complete receipts and both panels')
         data = sample_replicates.report(attempt, controller, protocol=HORIZON,
-                                       registrations=HORIZON_REGISTRATIONS, check=critic_coverage)
+                                       registrations=HORIZON_REGISTRATIONS, check=critic_coverage, load=load)
         first = data['repeats'][0]
         return dict(data, training_parent=ORIGINS[SCRATCH],
                     evaluation_references=dict(full=first['checkpoints']['full'], past=first['past']))
@@ -384,13 +384,16 @@ def main():
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--halves', action='store_true',
                         help='Recompute paired early, late and overall gains without Past, and against Hard')
+    parser.add_argument('--load', action='store_true', help='Attribute interior E367 GPU polls by phase')
     args = parser.parse_args()
+    if args.load and (args.preflight or not args.json or args.path.parent.name != NATIVE_QUEUE):
+        parser.error('Use --load with --json and E367 terminal receipts')
     if args.halves and (not args.json or args.preflight):
         parser.error('Use --halves with --json and terminal receipts')
     if args.preflight:
         print(json.dumps(preflight(args.path), allow_nan=False))
         return
-    data = report(args.path, args.controller, partial=args.partial, halves=args.halves)
+    data = report(args.path, args.controller, partial=args.partial, halves=args.halves, load=args.load)
     if args.json:
         print(json.dumps(data, allow_nan=False))
         return
