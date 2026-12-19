@@ -19,14 +19,14 @@ COPY --link game/package.json game/appearance.ts game/cardStyles.ts game/catalog
 COPY --link game/historicalPrints.ts ./
 COPY --link game/data/historicalCards.json game/data/historicalRules.json game/data/setIndex.json ./data/
 COPY --link game/data/historicalOverprints.json game/data/historicalCaptions.json game/data/historicalPaper.json game/data/historicalHD.json game/data/creditPath.json ./data/
-COPY --link game/data/poolPrintings.json game/data/earlierRules.json game/data/copyCaptions.json game/data/reprintPaper.json game/data/reprintSources.json game/data/printedTitles.json game/data/gameTitles.json game/data/translations.json ./data/
+COPY --link game/data/poolPrintings.json game/data/earlierRules.json game/data/copyCaptions.json game/data/reprintPaper.json game/data/reprintEmblems.json game/data/reprintSources.json game/data/printedTitles.json game/data/gameTitles.json game/data/translations.json ./data/
 COPY --link game/ui/printedGlyphs.ts ./ui/
 COPY --link game/ui/cards/printedEmphasis.ts game/ui/cards/names.ts ./ui/cards/
 COPY --link library/raw/netrunnerdb-cards.json ../library/raw/
 COPY --link game/data/languages/ ./data/languages/
 COPY --link game/ui/i18n/messages.ts game/ui/i18n/common.ts game/ui/i18n/cards.ts game/ui/i18n/slots.ts ./ui/i18n/
-COPY --link game/server/historicalArt.ts game/server/printFrame.ts game/server/corpPrintFrame.ts game/server/runnerPrintFrame.ts game/server/reprintFrame.ts ./server/
-COPY --link game/data/cards.json game/data/cardArt.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json game/data/formatHistory.json ./data/
+COPY --link game/server/historicalArt.ts game/server/frameColor.ts game/server/reprintEmblem.ts game/server/printFrame.ts game/server/corpPrintFrame.ts game/server/runnerPrintFrame.ts game/server/reprintFrame.ts ./server/
+COPY --link game/data/cards.json game/data/cardArt.json game/data/compactPrints.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json game/data/formatHistory.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
 COPY --link game/engine/messages.ts game/engine/messageFormat.ts ./engine/
@@ -95,7 +95,7 @@ COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
 # The checkout builds Heist faces from source paintings. Neither its
 # renderer nor its inputs are needed by the release or packed tests.
-COPY --link --exclude=systemArt.ts --exclude=historicalArt.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
+COPY --link --exclude=systemArt.ts --exclude=historicalArt.ts --exclude=frameColor.ts --exclude=reprintEmblem.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
     --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/ui/i18n/messages.ts game/ui/i18n/lobby.ts ./ui/i18n/

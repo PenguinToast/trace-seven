@@ -1,5 +1,6 @@
 import { sleeveArt, locationMats, locationThumb, characterPortraits } from '../appearance.ts'
 import { styleArtPaths } from '../cardStyles.ts'
+import compact from '../data/compactPrints.json' with { type: 'json' }
 import translatedArt from '../data/translatedArt.json' with { type: 'json' }
 import { workshopCards as cards, historicalIds } from '../catalog.ts'
 import { historicalPrintPaths } from '../historicalPrints.ts'
@@ -26,7 +27,7 @@ export function mediaPaths() {
     ...scenePaths(),
     '/voice/silence.mp3', ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
     ...systemArtPaths, ...historicalPrintPaths(),
-    ...styleArtPaths,
+    ...styleArtPaths, ...Object.values(compact),
   ])
   // Derive the inventory from the catalog. Walking only the supplied
   // translations would let a missing face silently show an English scan.

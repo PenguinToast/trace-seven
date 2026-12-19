@@ -1,9 +1,22 @@
 import { readFile } from 'node:fs/promises'
 import type { Plugin } from 'esbuild-wasm'
+import compact from './data/compactPrints.json' with { type: 'json' }
 import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
 import { historicalPrintPairs } from './historicalPrints.ts'
 import translatedArt from './data/translatedArt.json' with { type: 'json' }
 import type { PrintImages } from './ui/cards/printings.ts'
+
+// Resolve registered thumbnails before emitting either language packs or
+// the browser-only catalog. Replay versions still hash the original paths.
+function printUrls(media: MediaEntry[]) {
+  const paths = new Map(media.map(entry => [entry.path, mediaPath(entry)]))
+  for (const [source, replacement] of Object.entries(compact)) {
+    const url = paths.get(replacement)
+    if (!url || !paths.has(source)) throw Error('Unpublished stock printing: ' + replacement)
+    paths.set(source, url)
+  }
+  return paths
+}
 
 export function namedMediaUrls(media: MediaEntry[]) {
   return Object.fromEntries(media
@@ -16,7 +29,7 @@ export function namedMediaUrls(media: MediaEntry[]) {
 // corrected SVG faces that replace a translated scan. Old sets and alternate
 // printings belong to a separate index for each language (including English).
 export function printingData(media: MediaEntry[], split = true) {
-  const paths = new Map(media.map(entry => [entry.path, mediaPath(entry)]))
+  const paths = printUrls(media)
   function published(path: string) {
     const url = paths.get(path)
     if (!url) throw Error('Unpublished printing: ' + path)
@@ -39,7 +52,7 @@ export function printingData(media: MediaEntry[], split = true) {
 // Only the browser copy uses CDN URLs. The server's logical card catalog
 // is part of the replay fingerprint and must remain identical across builds.
 export function browserPrintings(media: MediaEntry[], split = false): Plugin {
-  const paths = new Map(media.map(entry => [entry.path, mediaPath(entry)]))
+  const paths = printUrls(media)
   return {
     name: 'browser-printed-art',
     setup(build) {

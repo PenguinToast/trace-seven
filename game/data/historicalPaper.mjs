@@ -10,17 +10,18 @@ import { cards, historicalIds } from '../catalog.ts'
 import { runnerFrame } from '../server/runnerPrintFrame.ts'
 import { corpFrame } from '../server/corpPrintFrame.ts'
 import { reprintFrame } from '../server/reprintFrame.ts'
+import { frameGrade } from '../server/frameColor.ts'
 import sources from './reprintSources.json' with { type: 'json' }
 import { checkoutMediaPath } from '../server/mediaManifest.ts'
 
 const width = 300, height = 419
 const groups = new Map()
 const reprints = process.argv.includes('--reprints')
-if (reprints) for (const [code, {id, art}] of Object.entries(sources)) {
+if (reprints) for (const [code, {id, art, large}] of Object.entries(sources)) {
   const c = cards[id], frame = reprintFrame(c, code)
   const key = [code.slice(0, 2), c.type, c.faction, frame.title.box[1]].join('/')
   if (!groups.has(key)) groups.set(key, [])
-  groups.get(key).push({ code, frame, art })
+  groups.get(key).push({ code, frame, art: code.startsWith('32') ? large : art, grade: frameGrade(c, code) })
 }
 else for (const id of historicalIds) {
   const c = cards[id]
@@ -30,17 +31,66 @@ else for (const id of historicalIds) {
     const frame = (c.side === 'corp' ? corpFrame : runnerFrame)(c, code)
     const key = [c.type, c.faction, frame.title.box[1]].join('/')
     if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push({ code, frame, art: face.art })
+    groups.get(key).push({ code, frame, art: face.art, grade: frameGrade(c, code) })
   }
 }
 
-function scan(art) {
-  const ppm = execFileSync('djpeg', ['-rgb', checkoutMediaPath(art)])
+// Bring each contributor into the same sRGB palette before combining it
+// with other printings. Use the same interpolation and clipping as the SVG.
+function matchInk(rgb, ink) {
+  if (!ink) return
+  if (ink.length === 12) {
+    for (let i = 0; i < rgb.length; i += 3) {
+      const r = rgb[i], g = rgb[i + 1], b = rgb[i + 2]
+      for (let j = 0; j < 12; j += 4)
+        rgb[i + j / 4] = r * ink[j] + g * ink[j + 1] + b * ink[j + 2] + 255 * ink[j + 3]
+    }
+  } else {
+    const ramps = [0, 9, 18].map(start => Array.from({ length: 256 }, (_, value) => {
+      const x = 8 * value / 255, j = start + Math.floor(x)
+      return 255 * (ink[j] + (x % 1) * (ink[start + Math.ceil(x)] - ink[j]))
+    }))
+    for (let i = 0; i < rgb.length; i++) rgb[i] = ramps[i % 3][rgb[i]]
+  }
+}
+
+// The orange and green booster watermarks are dark enough to look
+// like letters after resampling. Gather uninked samples at the native
+// resolution, where the paper always has one bright channel.
+function boosterPaper(path, red) {
+  const ppm = execFileSync('dwebp', [path, '-quiet', '-ppm', '-o', '-'], { maxBuffer: 3000000 })
+  const header = 'P6\n750 1050\n255\n'
+  if (ppm.toString('ascii', 0, header.length) !== header) throw Error('Unexpected booster scan')
+  const src = ppm.subarray(header.length)
+  const rgb = new Float32Array(width * height * 3), counts = new Uint8Array(width * height)
+  for (let y = 1; y < 1049; y++) for (let x = 1; x < 749; x++) {
+    const i = 3 * (750 * y + x)
+    // Leave a margin around the old ink to exclude antialiasing.
+    let clean = true
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const j = i + 3 * (750 * dy + dx)
+      if (src[j + (red ? 0 : 1)] < (red ? 215 : 172)) clean = false
+    }
+    if (!clean) continue
+    const p = Math.floor((y + .5) * height / 1050) * width + Math.floor((x + .5) * width / 750)
+    for (let c = 0; c < 3; c++) rgb[3 * p + c] += src[i + c]
+    counts[p]++
+  }
+  for (let i = 0; i < rgb.length; i++) rgb[i] /= counts[Math.floor(i / 3)] || 1
+  return { rgb, counts }
+}
+
+function scan({ code, art, grade }) {
+  if (code === '32001' || code === '32003') return boosterPaper(checkoutMediaPath(art), code === '32001')
+  const path = checkoutMediaPath(art)
+  const ppm = art.endsWith('.webp')
+    ? execFileSync('dwebp', [path, '-quiet', '-resize', '300', '419', '-ppm', '-o', '-'])
+    : execFileSync('djpeg', ['-rgb', path])
   const header = /^P6\n300 (\d+)\n255\n/.exec(ppm.subarray(0, 24).toString('ascii'))
   if (!header || ppm.length !== header[0].length + 900 * Number(header[1]))
     throw Error('Unrecognized scan ' + art)
   const h = Number(header[1])
-  const rgb = new Uint8Array(width * height * 3)
+  const rgb = new Uint8ClampedArray(width * height * 3)
   for (let y = 0; y < height; y++) {
     const start = header[0].length + 900 * Math.floor((y + .5) * h / height)
     rgb.set(ppm.subarray(start, start + 900), 900 * y)
@@ -57,6 +107,7 @@ function scan(art) {
       ink[k + stride] = ink[k] + total
     }
   }
+  matchInk(rgb, grade)
   return { rgb, ink }
 }
 
@@ -90,8 +141,8 @@ function panel(out, scans, box) {
     const top = Math.max(0, y - 2) * stride, bottom = Math.min(height, y + 3) * stride
     const l = Math.max(0, x - 2), r = Math.min(width, x + 3)
     let n = 0
-    for (const { rgb, ink } of scans) {
-      if (ink[bottom+r] - ink[bottom+l] !== ink[top+r] - ink[top+l]) continue
+    for (const { rgb, ink, counts } of scans) {
+      if (counts ? !counts[p] : ink[bottom+r] - ink[bottom+l] !== ink[top+r] - ink[top+l]) continue
       for (let c = p * 3; c < p * 3 + 3; c++) pixels[c] += rgb[c]
       if (++n === 3) break
     }
@@ -134,7 +185,7 @@ const file = join(dir, 'paper.ppm')
 process.on('exit', () => rmSync(dir, { recursive: true }))
 const plates = []
 for (const group of groups.values()) {
-  const scans = group.map(({art}) => scan(art))
+  const scans = group.map(scan)
   const paper = new Uint8ClampedArray(3 * width * height).fill(255)
   for (const name of ['title','subtitle','type','rules','credit']) {
     const fields = group.map(c => c.frame[name]).filter(Boolean)

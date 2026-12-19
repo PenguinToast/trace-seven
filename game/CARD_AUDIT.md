@@ -155,9 +155,27 @@ The [HD generator](data/historicalHD.mjs) writes enlarged bases to a separate pr
 
 The [offline compositor](data/historicalDetail.cpp) aligns ImageGen detail with the supplied illustrations at four resolutions. It adds a limited amount of local brightness variation where colors and edges agree. The original scan supplies the palette, printed values and credits. Early Anarch, Criminal and Shaper Runner emblems receive a faction-specific correction to match later printings. The 41 historical Runner portraits have matching compact images. The [image index](data/historicalHD.json) pins source and delivery hashes. Builds and games use the checked-in assets without running a model.
 
+The [frame color profiles](server/frameColor.ts) match shared FFG ink to later prints of the same frame. They apply by printing code, independently of locale and game identity. Both sizes use the same sRGB mapping on the bezel and opaque insignia. The illustration cutouts include equipment that extends over the frame. Portrait edges blend into the frame. Four Corp identities reuse central emblems in Revised Core and share its palette. Rebuild **both** paper files after changing a profile. The paper generator applies the same mapping to each contributor before combining them, so an early scan cannot tint a later card's translated text panel.
+
+The modern print templates use existing marks and trims from the library. From `game/`, use these commands with libjpeg-turbo and libwebp when updating the sources.
+
+- `node data/reprintEmblems.mjs` checks the compact System Update 2021 emblems against their System Gateway counterparts and extracts the matching HD marks.
+- `node data/boosterThumbnails.mjs` derives the seven compact Midnight Sun Booster images from the published HD trim. Run `node --experimental-strip-types data/historicalPaper.mjs --reprints` to rebuild the corresponding text backgrounds.
+- `node --experimental-strip-types data/compactPrints.mjs` matches Uprising remasters, Vantage Point Shaper badges and a Catalan trim. Only the browser's print URLs change. The original images and game catalog stay intact.
+
 To prepare an enlargement, run `node --experimental-strip-types data/historicalHD.mjs --preview /tmp/bases 12061` from `game/`. The compositor documents its commands and sheet format. Use original bases and a separate destination. Check the protected frame regions and compare each result with the source before updating the image index. Generated fine details can differ from the original and small printed credits can remain soft.
 
 The media export rejects absent stock printings, missing game text or plates, unexpected symbols, wrong enlargement hashes and incomplete staged inventories. The bundle keeps both size digests in language order. Card definitions, replay fingerprints and saved choices do not contain image URLs from that bundle.
+
+### Frame and emblem checks
+
+The color review covered 2,275 distinct face codes. This includes alternate printings, reverses and teaching cards. Three of the 620 modern stock faces also occur among the 1,658 historical and reprint templates. Compare like frames within a print family. Published editions can differ in logo design, illustration, watermark and crop. For localized scans, compare peers in the same edition and honor embedded color profiles before measuring drift.
+
+Across 455 corrected non-identity prints and 40 controls, a Chromium comparison at both native sizes found no changes in 72.7 million illustration-center samples. Mean RGB difference from matching later HD emblems fell from 6.02 to 2.81 channel levels on Corp cards and 5.25 to 1.81 on Runner cards. Chromium and WebKit also compared all 99 English historical identity faces at both sizes. All 53.2 million protected interior samples matched. Illustration edges were spot-checked. Old scans can still differ in trim, texture and fine detail.
+
+The 7,440 translated modern stock faces were checked at representative frame and emblem locations. The 36 replacement HD emblems matched their source interiors exactly. German Midnight Sun Booster checks covered the header, rules, credits and watermark at both sizes. The minimum contrast across the text rectangles of the 64 rebuilt backgrounds was 6.18 to 1.
+
+The renderer matched all 43,102 export digests. Board, printing and zoom checks passed across 45 Chromium and 35 WebKit profiles in all 13 locales, including short landscape phones and every iPhone Duo layout. All 15 modern substitutions resolved at both sizes across the 80 profiles. The checks used emulated pointer hit testing and DOM activation. Physical devices are untested.
 
 ### Printing checks
 

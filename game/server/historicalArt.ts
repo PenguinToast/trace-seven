@@ -16,6 +16,8 @@ import { translated } from '../ui/i18n/messages.ts'
 import { checkoutMediaPath } from './mediaManifest.ts'
 import { corpFrame } from './corpPrintFrame.ts'
 import { runnerFrame } from './runnerPrintFrame.ts'
+import { frameScan } from './frameColor.ts'
+import { reprintEmblem } from './reprintEmblem.ts'
 import { reprintFrame } from './reprintFrame.ts'
 import { overprint, xml } from './printFrame.ts'
 
@@ -86,6 +88,8 @@ function scan(art: string, code: string, large: boolean) {
   const key = code.replace('/', '-')
   const ref = enlarged[key]
   const published = reprints[code]?.large
+  if (code.startsWith('32') && (!ref?.small || !published?.endsWith('/' + ref.hd + '.webp')))
+    throw Error('Incorrect booster source: ' + code)
   const restored = large ? !published : !!ref?.small
   const path = restored ? '/historical-hd/' + key + (large ? '.webp' : '-small.webp')
     : large && published ? published : art
@@ -146,6 +150,8 @@ export function historicalArt(path: string) {
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 419" preserveAspectRatio="none" ' +
     dimensions + ' xml:lang="' +
     locale + '" lang="' + locale + '"><title>' + xml(title) + '</title>' +
-    '<image width="300" height="419" preserveAspectRatio="none" href="' + image + '"/>' +
+    frameScan(c, code, image) +
+    (large && code.startsWith('31') && c.side === 'runner' && c.faction !== 'neutral_runner'
+      ? reprintEmblem(code) : '') +
     (paint.length ? overprint(paint, paper) : '') + '</svg>'
 }
