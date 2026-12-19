@@ -116,6 +116,7 @@ test('A sealed bid cannot change the other pilot’s roll. Repeating a decision 
     next()
     const v = next(first)
     const roll = policyRoll('same-deal', v)
+    assert.equal(policyRoll('same-deal', { ...v, logCount: v.logCount! + 40 }), roll)
     const chooseBid = () => choose(v, 'hard', {}, { bellona: 1, adrian_seis: 1 }, true, policyRoll('same-deal', v))
     const key = chooseBid()
     assert.equal(chooseBid(), key)

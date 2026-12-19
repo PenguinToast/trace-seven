@@ -1,7 +1,7 @@
 /** Development-only run ledger. Never attached to a decision or encoder. */
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { eventOffset, eventStart, eventsSince } from '../../engine/logWindow.ts'
+import { coversEvents, eventCursor, eventsSince, type EventCursor } from '../../engine/eventWindow.ts'
 import type { Memory } from '../../ai.ts'
 import { observeCards, rememberCards } from '../../ai/revealed.ts'
 import type { Action, BoardEvent, CardAccess, Face, RunStart, View } from '../../types.ts'
@@ -136,8 +136,7 @@ export class AuditedMatch extends Match {
   private auditCurrent?: ReturnType<typeof begin>
   private auditRows: ReturnType<typeof begin>[] = []
   private auditStep = 0
-  private auditLog = 0
-  private auditOffset = 0
+  private auditCursor: EventCursor = { eventCount: 0 }
   private auditAccesses = 0
   private auditActions = 0
   private auditTurns = new Set<number>()
@@ -147,7 +146,7 @@ export class AuditedMatch extends Match {
     if (v.side !== 'runner' || v.decision !== 'runner') throw Error('Runner projection required')
     this.auditView = v
     const prior = this.auditKnowledge.revealed
-    if (prior && prior.at < eventStart(v)) this.auditRetained = undefined
+    if (prior && !coversEvents(v, prior.cursor)) this.auditRetained = undefined
     observeCards(v, this.auditKnowledge)
     if (this.auditKnowledge.revealed?.top[0] !== this.auditRetained) this.auditRetained = undefined
     const read = this.auditCurrent?.reads.at(-1)
@@ -203,7 +202,8 @@ export class AuditedMatch extends Match {
     // calls, policy evaluations, random draws or entries in either memory.
     const history = this.transcript.project('runner')
     const row = this.auditOpportunities.at(-1)
-    for (const event of eventsSince(history, this.auditLog, this.auditOffset)) {
+    if (!coversEvents(history, this.auditCursor)) throw Error('Run audit missed board events')
+    for (const event of eventsSince(history, this.auditCursor)) {
       if (row) recordEvent(row, event)
       if ((event.kind === 'shuffle' || event.kind === 'draw' || event.kind === 'mulligan') && event.side === 'corp')
         this.auditRetained = undefined
@@ -235,8 +235,7 @@ export class AuditedMatch extends Match {
       }
     }
     if (row?.nextCorp && this.winner) row.nextCorp.complete = true
-    this.auditLog = history.logCount
-    this.auditOffset = eventOffset(history) ?? 0
+    this.auditCursor = eventCursor(history)
     if (this.auditCurrent) {
       this.auditCurrent.accesses += this.auditAccesses
       this.auditCurrent.pointGain += this.runner.points - points

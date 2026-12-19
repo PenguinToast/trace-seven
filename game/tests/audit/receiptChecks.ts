@@ -49,14 +49,10 @@ export function checkCauses(view: View, previous?: View) {
   const events = previous ? boardEvents(previous, view) : view.events ?? []
   for (const event of events) {
     assert.ok(Number.isSafeInteger(event.at) && event.at >= 0 && event.at <= count, 'Invalid event ordinal')
-    let cause = event.cause
-    if (event.offset) check(cause, event.at, event.kind)
-    else {
-      assert.equal(cause, undefined, 'Duplicate cause on ' + event.kind)
-      const line = view.logMessages![event.at - count + view.log.length - 1]
-      assert.ok(line, 'No caption for ' + event.kind)
-      cause = line.cause
-    }
+    const line = !event.offset && view.logMessages![event.at - count + view.log.length - 1]
+    const cause = event.cause
+    check(cause, event.at, event.kind)
+    if (line) assert.deepEqual(cause, line.cause, 'Caption and event disagree on ' + event.kind)
     if ('role' in event) assert.deepEqual(cause, { kind: 'entry', at: event.owner }, 'Wrong action cause on ' + event.kind)
     if ('source' in event && event.source) {
       const source = rootCause(view, cause)
@@ -123,7 +119,9 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
     if (event.kind === 'transfer' && event.revealed) {
       const at = event.revealAt ?? event.at
       assert.ok(at <= event.at)
-      if (parent(at)) assert.ok(view.events?.some(e => e.kind === 'reveal' && e.at === at), 'Missing reveal')
+      const first = view.events![0]
+      if (at > first.at || (at === first.at && !first.offset))
+        assert.ok(view.events!.some(e => e.kind === 'reveal' && e.at === at), 'Missing reveal')
       if (viewer !== 'omni' && viewer !== event.side) assert.equal(event.handUid, undefined, 'Private transfer exposed')
     }
     if (event.kind === 'trash') {

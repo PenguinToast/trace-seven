@@ -1,3 +1,4 @@
+import { eventRewind } from '../../engine/eventWindow.ts'
 import { advanceTotals, finishTotals, type MatchTotals, type TotalsState } from '../../engine/matchStats.ts'
 import { rival, type Tape } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
@@ -23,8 +24,7 @@ export function matchStats(tape: Tape): MatchStats | undefined {
   for (const [step, view] of views.entries()) {
     const before = views[step - 1]
     if (perspective !== 'omni' && view.side !== perspective) return
-    if (before && (before.winner || view.turn < before.turn ||
-        (before.logCount !== undefined && view.logCount !== undefined && view.logCount < before.logCount))) return
+    if (before && (before.winner || view.turn < before.turn || eventRewind(before, view))) return
     state = advanceTotals(state, view, moves?.[step], (e, turn) => {
       const server = view.servers.find(s => s.id === e.from) ?? before?.servers.find(s => s.id === e.from)
       agendas.push({ step, turn, side: e.side, id: e.id, points: e.points, server: server?.label })

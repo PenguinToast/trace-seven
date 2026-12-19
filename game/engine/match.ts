@@ -3312,7 +3312,7 @@ export class Match implements Game {
     const active = this.activeCards()
     const { face, pile, player, suppressed } = boardView(this, viewer, active)
     const choices = choiceView(this, viewer, active)
-    const { log, logMessages, logCount, eventSpan, events, boardReceipts, statChanges } = this.transcript.project(viewer)
+    const { log, logMessages, logCount, eventCount, events, boardReceipts, statChanges } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
     const clickChanges = this.resources.clickChanges(viewer, !!statChanges)
     const advancements = this.resources.advancements(viewer)
@@ -3393,7 +3393,7 @@ export class Match implements Game {
         ice: pile(ice),
         root: pile(root),
       })),
-      log, logMessages, logCount, eventSpan, events,
+      log, logMessages, logCount, eventCount, events,
       ...(d.psiBid && { psiBid: { ...d.psiBid } }),
       ...(d.traceBid && { traceBid: { ...d.traceBid } }),
       ...(this.incoming && !this.winner && { incomingDamage: this.incomingDamage(viewer) }),

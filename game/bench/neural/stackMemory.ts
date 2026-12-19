@@ -1,9 +1,9 @@
 /** Offline, per-seat knowledge of the Runner's next draws. */
 import { cards } from '../../catalog.ts'
-import { eventOffset, eventStart, eventsSince } from '../../engine/logWindow.ts'
+import { atCursor, coversEvents, eventCursor, eventsSince, type EventCursor } from '../../engine/eventWindow.ts'
 import type { BoardEvent, Side, View } from '../../types.ts'
 
-export type StackMemory = { side: Side; at: number; offset: number; size: number; top: string[] }
+export type StackMemory = { side: Side; cursor: EventCursor; size: number; top: string[] }
 
 // A public reveal from the stack can also be the result of a search.
 // Only these effects explicitly reveal an ordered prefix and leave it in
@@ -12,12 +12,10 @@ const reveals = new Set(['prognostic_q_loop', 'hyoubu_institute_absolute_clarity
 
 export function observeStack(v: View, previous?: StackMemory): StackMemory {
   if (v.corp.deckOrder || v.runner.deckOrder || !v.decklist) throw Error('Expected a seat projection')
-  const end = v.logCount, offset = eventOffset(v) ?? 0
-  const next: StackMemory = { side: v.side, at: end ?? -1, offset, size: v.runner.deck, top: [] }
-  if (end === undefined) return next
-  const start = eventStart(v)
-  if (previous && (previous.side !== v.side || previous.at < start || previous.at > end ||
-      (previous.at === end && previous.offset > offset))) return next
+  const cursor = eventCursor(v)
+  const next: StackMemory = { side: v.side, cursor, size: v.runner.deck, top: [] }
+  if ((cursor.eventCount ?? cursor.logCount) === undefined) return next
+  if (previous && (previous.side !== v.side || !previous.cursor || !coversEvents(v, previous.cursor))) return next
   let size = previous?.size, top = previous?.top ?? []
   function forget() {
     top = []
@@ -45,15 +43,19 @@ export function observeStack(v: View, previous?: StackMemory): StackMemory {
   }
   // Silent movements can follow the last line even if logCount hasn't
   // changed. Always advance the cursor, including when knowledge expires.
-  for (const e of eventsSince(v, previous?.at ?? start, previous?.offset)) event(e)
+  for (const e of previous ? eventsSince(v, previous.cursor) : v.events ?? []) event(e)
   if ((size === undefined || size === next.size) && top.length <= next.size) next.top = top
   return next
+}
+
+export function stackMatches(v: View, stack: StackMemory) {
+  return stack.side === v.side && stack.size === v.runner.deck && atCursor(v, stack.cursor)
 }
 
 // A hypothetical game begins with a separate transcript. Keep the root
 // seat's disclosures only. Never replay the synthetic setup over them.
 export function rebaseStack(v: View, prior: StackMemory): StackMemory {
   const next = observeStack(v)
-  if (prior.side !== v.side || prior.size !== next.size || next.at < 0) throw Error('Incompatible stack')
+  if (prior.side !== v.side || prior.size !== next.size || (v.eventCount ?? v.logCount) === undefined) throw Error('Incompatible stack')
   return { ...next, top: prior.top.slice() }
 }

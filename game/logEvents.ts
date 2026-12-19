@@ -1,8 +1,22 @@
 import type { BoardEvent, Side, View } from './types.ts'
 import type { StructuredLog } from './engine/logMessages.ts'
 import { legacyLog } from './engine/legacyLog.ts'
-import { boardEvents, firstNewLine } from './engine/logWindow.ts'
-export { boardEvents } from './engine/logWindow.ts'
+import { boardEvents, eventRewind } from './engine/eventWindow.ts'
+import { firstNewLine } from './engine/logWindow.ts'
+export { boardEvents }
+
+// Current boards carry only the decision's own click, counter and move
+// receipts. Older recordings may retain facts from preceding decisions.
+export function boardReceipts(before: View, after: View) {
+  if (before === after || eventRewind(before, after)) return
+  const facts = after.boardReceipts
+  if (after.eventCount === undefined) return facts?.filter(r => r.at > (before.logCount ?? 0))
+  // Local rule projections can observe the same decision in progress.
+  // Each receipt is immutable and the engine only appends until reset.
+  const prior = before.boardReceipts
+  if (facts && prior?.length && facts[prior.length - 1] === prior.at(-1)) return facts.slice(prior.length)
+  return facts
+}
 
 // Installs and moves share a public destination. If a copy moves
 // twice in one decision only the last arrival can own its final slot.
@@ -10,8 +24,8 @@ export function hostMoves(before: View, after: View, events = boardEvents(before
   const moves = new Map<string, { host: string; at: number }>()
   for (const e of events)
     if (e.kind === 'install' && e.uid && e.host) moves.set(e.uid, { host: e.host, at: e.at })
-  for (const r of after.boardReceipts ?? [])
-    if (r.kind === 'move' && r.host && r.at > (moves.get(r.uid)?.at ?? before.logCount ?? 0))
+  for (const r of boardReceipts(before, after) ?? [])
+    if (r.kind === 'move' && r.host && r.at >= (moves.get(r.uid)?.at ?? 0))
       moves.set(r.uid, { host: r.host, at: r.at })
   return moves
 }
@@ -34,7 +48,7 @@ export function newLogMessages(previous: Window | undefined, current: Window) {
   return n ? logWindow(current).slice(-n) : []
 }
 
-export function newEvents(previous: Window | undefined, current: Window): string[] {
+export function newLogLines(previous: Window | undefined, current: Window): string[] {
   return previous ? current.log.slice(firstNewLine(previous, current)) : current.log
 }
 
@@ -44,7 +58,7 @@ export function collectLog(views: Iterable<Window>, structured = false) {
   const events: (string | StructuredLog)[] = []
   let previous: Window | undefined
   for (const view of views) {
-    for (const event of (structured ? newLogMessages : newEvents)(previous, view)) events.push(event)
+    for (const event of (structured ? newLogMessages : newLogLines)(previous, view)) events.push(event)
     previous = view
   }
   return events
@@ -58,7 +72,7 @@ export function replayLogTail(views: readonly Window[], index: number, rows: num
   const lines: (string | StructuredLog)[] = []
   let previous: string | undefined
   for (let i = index; i >= 0; i--) {
-    const added = (structured ? newLogMessages : newEvents)(views[i - 1], views[i])
+    const added = (structured ? newLogMessages : newLogLines)(views[i - 1], views[i])
     for (let j = added.length - 1; j >= 0; j--) {
       const line = added[j]
       const raw = typeof line === 'string' ? line : line.raw

@@ -7,7 +7,8 @@ import { damageCalculationMessage } from './damageCalculation.ts'
 import { drawnCards } from './drawFeedback.ts'
 import { breakMessage, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
-import { boardEvents, eventMessage } from '../../logEvents.ts'
+import { boardEvents, boardReceipts, eventMessage } from '../../logEvents.ts'
+import { eventRewind } from '../../engine/eventWindow.ts'
 import { movementOwner, resourceBank } from '../../engine/recordedLinks.ts'
 import { hostChanges } from './hosted.ts'
 import { sides } from '../../protocol.ts'
@@ -199,7 +200,7 @@ function counterMessage({ kind, amount }: CounterDelta) {
 
 function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>,
     events: BoardEvent[], boosted: string | undefined, consecutive: boolean) {
-  const facts = current.boardReceipts?.filter(r => r.at > (previous.logCount ?? 0))
+  const facts = boardReceipts(previous, current)
   const arrivals = hostChanges(previous, current, events, consecutive)
   const complete = recordedMotion(current, consecutive)
   const stats = new Map<string, StatChange[]>()
@@ -738,8 +739,7 @@ function clickFeedback(previous: View, current: View, side: Side, nextTurn: bool
 }
 
 export function boardChanges(previous: View, current: View, consecutive = true): BoardChange[] {
-  if (previous === current || previous.side !== current.side ||
-      (current.logCount ?? Infinity) < (previous.logCount ?? 0)) return []
+  if (previous === current || previous.side !== current.side || eventRewind(previous, current)) return []
   const changes: BoardChange[] = []
   const now = locations(current)
   const { toHand, toDeck, boosted, events } = resolvedChanges(previous, current, changes, now)
@@ -753,8 +753,8 @@ export function boardChanges(previous: View, current: View, consecutive = true):
       side, target, ...(message && { ...labeled(message), standalone: target + ' balance' }),
     })
     const clicks = clickFeedback(previous, current, side, nextTurn, consecutive)
-    const facts = current.boardReceipts?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
-      r.side === side && r.at > (previous.logCount ?? 0) ? [r] : []) ?? []
+    const facts = boardReceipts(previous, current)?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
+      r.side === side ? [r] : []) ?? []
     for (const event of events) if ((event.kind === 'play' || event.kind === 'purge') && event.side === side && event.clickCost)
       facts.push({ kind: 'clickCost', side, at: event.at, amount: -event.clickCost })
     // The mat shows the balance. Each action owns its price even when a

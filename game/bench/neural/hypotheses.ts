@@ -1,11 +1,12 @@
 /** Offline joint belief examples. The scoring path sees only projections and sampled positions. */
 import type { Context } from '../../ai/context.ts'
+import { knownCards } from '../../ai/revealed.ts'
 import type { OpponentList } from '../../ai/opponent.ts'
 import { cards } from '../../catalog.ts'
 import type { Match } from '../../engine.ts'
 import type { View } from '../../types.ts'
 import { dimensions, encode } from './encode2.ts'
-import type { StackMemory } from './stackMemory.ts'
+import { stackMatches, type StackMemory } from './stackMemory.ts'
 import type { World } from './worlds.ts'
 
 export type Description = { state: number[]; board: number[][]; slots: number[][] }
@@ -39,11 +40,11 @@ function evidence(board: number[][], fields: number[]) {
 
 export function describe(x: Context, opponent: OpponentList, ages: Map<string, number>, stack?: StackMemory): Description {
   const { v, m } = x
-  if (stack && (stack.side !== v.side || stack.size !== v.runner.deck || stack.at !== (v.logCount ?? -1)))
+  if (stack && !stackMatches(v, stack))
     throw Error('Stale stack observations')
   updateAges(x, ages)
   const other = v[rival(v)].hand
-  const revealed = m.revealed?.side === v.side ? m.revealed : undefined
+  const revealed = knownCards(v, m)
   // A remembered title guarantees at least one copy. A currently visible
   // copy of that title can already account for that observation.
   const held = [...new Set(revealed?.hand)].filter(id => !other.some(f => f.id === id))

@@ -1,5 +1,14 @@
 # Trace Seven · Beta test results
 
+## Independent event history · December 18, 2026
+
+All 3,308 tests passed with gameplay auditing and three workers. An earlier run crossed a minute boundary between two lobby timestamps in the private spectator test. The full rerun passed with that test unchanged.
+
+- The [match audit](tests/audit/logGames.ts) checked 176 games with 174 decks, 45,635 decisions and 182,540 projections. Each of the four viewers received all events from the current move and an unchanged suffix of earlier events. Covered all 30 event types. The [window tests](tests/engine/eventWindow.test.ts) also checked caption churn, a silent batch of 64, missed frames, rewinds and private R&D accesses.
+- All 84 frozen recovery checks passed. The historical comparisons reconstruct the original caption-sized windows in the test harness. Expected outcomes and saved fixtures are unchanged. Read-only preflight found 24 unchanged local positions, 55 eligible for a menu refresh and none blocked. The production build, types, save contracts, 12 language packs and release history passed. The restarted local server returned the exact built manifest, JavaScript and CSS.
+- In 80 background Chromium and WebKit configurations, both seats passed Deep Dive’s two steals and win, Orbital Superiority’s tag, damage and flatline, and Skip and Escape. English and translations rotated across layouts. The sampled effects and controls fit, including on short landscape phones and every Duo layout.
+- Checked an ice break and consecutive HQ accesses to identical agendas in all 80 configurations. Another 30 runs removed captions and zeroed caption positions, including safe areas, both square layouts and rotation during access. A repeated snapshot scheduled just one hosted Hush arrival in all 80. The illustrated flight appeared in 33, with offscreen motion eligible to be skipped. These checks used a local board harness. Physical devices, audible playback and screen readers were outside the pass.
+
 ## Independent action history · December 18, 2026
 
 - All 3,300 tests passed with gameplay auditing and two workers. The production build, types, save schemas, release history and 12 language packs passed. After restart, port 4310 served the built manifest and byte-identical JavaScript and CSS.
@@ -378,7 +387,7 @@ npm run build
 
 Call `responsive(name, walk)` with the interactions for the feature you changed. Each layout gets its own server and disposable database schema. Use `open(path, peer)` for a signed-in player, `open(path)` for a guest and `press(locator)` for taps or clicks. The runner checks the viewport and display overrides. Include assertions for the visible result and layout of your own controls. Keep the sizes here and in the runner in sync.
 
-The two mixed-input runs bring the total to 68. In both, `press` clicks with the mouse and `mixedPrimary` identifies the primary device. Check that moving the mouse still reveals controls and previews. For a hand card, check both its lift and the matching preview. To switch inputs in the same session, use Chromium’s `Input.dispatchTouchEvent` and then move the mouse again. Enabling Playwright’s `hasTouch` here would turn off mouse hover.
+The two mixed-input runs bring the total to 80. In both, `press` clicks with the mouse and `mixedPrimary` identifies the primary device. Check that moving the mouse still reveals controls and previews. For a hand card, check both its lift and the matching preview. To switch inputs in the same session, use Chromium’s `Input.dispatchTouchEvent` and then move the mouse again. Enabling Playwright’s `hasTouch` here would turn off mouse hover.
 
 - Start with the built game and isolated test accounts. [Mute browser audio](tests/audit/muteAudio.js) before loading the page. Use real taps and clicks, and verify the result of each action. Include the relevant signed-in, guest, empty, error and permission states.
 - Turn the same session sideways and back with a selection or dialog open. Check that state survives, text wraps, and controls stay reachable after scrolling. Check focus, dismissal and the return path. For navigation changes, also open a link in a fresh tab, reload it and try Back and Forward.

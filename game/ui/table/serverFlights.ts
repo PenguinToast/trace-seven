@@ -1,5 +1,5 @@
 import { Component, type RefObject } from 'react'
-import { boardEvents } from '../../logEvents.ts'
+import { boardEvents, eventRewind } from '../../engine/eventWindow.ts'
 import type { View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { settledCenter } from './glide.ts'
@@ -143,7 +143,7 @@ export class ServerFlights extends Component<Props> {
 
   getSnapshotBeforeUpdate(previous: Props) {
     const { row, view } = this.props
-    if (view === previous.view || !row.current || row.current.closest('.still')) return null
+    if (view === previous.view || eventRewind(previous.view, view) || !row.current || row.current.closest('.still')) return null
     if (previous.view.accessing?.from === 'hq' && previous.view.focus)
       captureHQTurn(row.current, previous.view.focus.uid)
     if (view.winner) return null
@@ -176,7 +176,10 @@ export class ServerFlights extends Component<Props> {
   }
 
   componentDidUpdate(previous: Props, _state: unknown, flights: Flight[] | null) {
-    if (flights || this.props.view.logCount !== previous.view.logCount || this.props.view.winner) this.clear()
+    const { view } = this.props
+    const next = view.eventCount !== previous.view.eventCount ||
+      (view.eventCount === undefined && view.logCount !== previous.view.logCount)
+    if (flights || next || view.winner) this.clear()
     for (const flight of flights ?? []) {
       const stop = animateFlight(this.props.row.current!, flight)
       if (stop) this.stops.push(stop)

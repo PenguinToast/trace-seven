@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as L from '../../engine/logMessages.ts'
-import { boardEvents, eventCaption, newEvents } from '../../logEvents.ts'
+import { boardEvents, eventCaption, newLogLines } from '../../logEvents.ts'
 import { add, exercise, fixture, live, pass, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
@@ -29,7 +29,7 @@ test('Petty Cash goes to Archives from HQ and leaves the game when replayed from
       assert.deepEqual(end.cause, { kind: 'card', id: played.id, uid: played.uid, playAt: play.at })
       assert.equal(eventCaption(v, end), undefined)
       const playLog = ['corp plays Petty Cash', 'corp gains 5 credits · Petty Cash']
-      assert.deepEqual(newEvents(before[seat], v), zone === 'hand' ? playLog : [
+      assert.deepEqual(newLogLines(before[seat], v), zone === 'hand' ? playLog : [
         'corp spends 1 click · Petty Cash', ...playLog, 'corp gains 1 click · Petty Cash',
       ])
       if (zone === 'discard') assert.equal(v.corp.other.at(-1)?.otherZone, 'removed')
@@ -119,6 +119,7 @@ test('Spin Doctor reports one public batch without identifying either chosen cop
       assert.equal(v.corp.discard.length, 2 - count)
       assert.deepEqual(v.events!.filter(e => e.kind === 'shuffle'), [{
         kind: 'shuffle', side: 'corp', source: spin.id, at: v.logCount, action,
+        cause: { kind: 'card', id: spin.id, uid: spin.uid },
         ...(count ? { from: 'discard', count } : {}),
       }])
       if (seat === 'runner' || seat === 'spectator') assert.ok(!JSON.stringify(v).includes(down.id))

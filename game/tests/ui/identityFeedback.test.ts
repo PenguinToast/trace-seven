@@ -100,7 +100,8 @@ test('Precision Design logs only an accepted return and uses the Archives visibi
       assert.equal(at, waiting[seat]!.logCount! + 1)
       assert.ok(action?.kind === 'ability' && action.id === precision && action.uid === id.uid)
       assert.deepEqual(returns[0].action, action)
-      assert.deepEqual(data, { kind: 'recover', side: 'corp', source: precision, ...(ownerView && { handUid: archive.uid }) })
+      assert.deepEqual(data, { kind: 'recover', side: 'corp', source: precision,
+        cause: { kind: 'card', id: precision, uid: id.uid }, ...(ownerView && { handUid: archive.uid }) })
       assert.deepEqual(after[0].landings, [{ side: 'corp', zone: 'hand', label: 'Archives → HQ' }])
       const rows = summarizeChanges(waiting[seat]!, done[seat]!).rows
       assert.equal(rows.filter(r => r.label.includes('HQ')).length, 1)

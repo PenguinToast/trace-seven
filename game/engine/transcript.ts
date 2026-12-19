@@ -21,9 +21,8 @@ function sourceName(source?: Piece) {
   return source && L.card(source)
 }
 
-// Keep a rolling window and every entry from the latest decision. Events
-// and their prose share a seat-local ordinal so a private entry leaves
-// no gap in the other player's sequence.
+// Trimming one stream cannot change the other. Private observations
+// advance only the audiences that receive them.
 export class History {
   readonly viewer: Viewer
   private origin: () => LogOrigin
@@ -37,7 +36,8 @@ export class History {
   statChanges?: StatChange[]
   count = 0
   previous = 0
-  floor = 0
+  eventCount: number | undefined = 0
+  private previousEvents = 0
   private offset = 0
 
   hasSeatView(side: Side) {
@@ -51,26 +51,29 @@ export class History {
     this.logMessages.push({ ...text, cause, ...(action && { action }) })
     this.offset = 0
     const at = ++this.count
-    if (event) this.events.push(Object.freeze({ ...event, at, ...(action && { action }) }))
+    if (event) this.append({ ...event, at, cause, ...(action && { action }) })
   }
 
   silent(event: SeatEvent, origin = this.origin()) {
     const cause = projectOrigin(origin, this.viewer)
     const action = originAction(origin)
-    this.events.push(Object.freeze({ ...event, cause, ...(action && { action }), at: this.count, offset: ++this.offset }))
+    this.append({ ...event, cause, ...(action && { action }), at: this.count, offset: ++this.offset })
+  }
+
+  private append(event: BoardEvent) {
+    this.eventCount = (this.eventCount ?? this.events.length) + 1
+    this.events.push(Object.freeze(event))
   }
 
   endStep() {
     const keep = Math.max(18, this.count - this.previous)
     if (this.logMessages.length > keep) this.logMessages.splice(0, this.logMessages.length - keep)
-    this.floor = Math.max(this.floor, this.count - keep)
-    let expired = 0
-    while (expired < this.events.length) {
-      const { at, offset } = this.events[expired]
-      if (at > this.floor || (at === this.floor && offset)) break
-      expired++
-    }
-    if (expired) this.events.splice(0, expired)
+    // A restored legacy position begins counting from its retained suffix.
+    this.eventCount ??= this.events.length
+    const added = this.eventCount - this.previousEvents
+    const expired = this.events.length - Math.max(18, added)
+    if (added && expired > 0) this.events.splice(0, expired)
+    this.previousEvents = this.eventCount
     this.previous = this.count
   }
 }
@@ -533,7 +536,8 @@ export class Transcript {
     if (!history) throw Error('Public history is unavailable')
     const { count, logMessages, events, boardReceipts } = history
     return {
-      log: logMessages.map(m => m.raw), logMessages: logMessages.slice(), logCount: count, eventSpan: count - history.floor, events: events.length ? events.slice() : undefined,
+      log: logMessages.map(m => m.raw), logMessages: logMessages.slice(), logCount: count,
+      eventCount: history.eventCount, events: events.length ? events.slice() : undefined,
       statChanges: history.statChanges,
       boardReceipts: boardReceipts.length ? boardReceipts.slice() : undefined,
     }

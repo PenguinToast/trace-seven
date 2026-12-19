@@ -1,3 +1,4 @@
+import { eventCursor, eventsSince } from '../engine/eventWindow.ts'
 import { central } from '../engine/state.ts'
 /** Paired self-play. The pilots see only their own seats. See bench/heist-results.md. */
 import { createHash } from 'node:crypto'
@@ -46,7 +47,7 @@ function play(h: Heist, seed: string, policy: Policy) {
   let peakRemotes = 0, sabotage = 0, archiveAgenda = false
   const lines = { hqAccess: 0, rdAccess: 0, archiveRuns: 0, eventRuns: 0, sigRuns: 0,
     wakeCounters: 0, clicksRefunded: 0, iceTrashed: 0, replaced: 0 }
-  let at = 0
+  let cursor = eventCursor(g.transcript.project('runner'))
   let steps = 0, decisions = 0, offered = false
   const tag = [seed, h.signature, h.security, h.rule, h.first, policy, h.job].join(',')
   while (!g.winner) {
@@ -77,10 +78,8 @@ function play(h: Heist, seed: string, policy: Policy) {
         agendaSupport.add(source.id)
     }
     // Count accesses and declared runs, including redirected and stopped runs.
-    // The event window repeats older entries. Only this step's log rows are new.
     const report = g.transcript.project('runner')
-    for (const event of report.events ?? []) {
-      if (event.at <= at) continue
+    for (const event of eventsSince(report, cursor)) {
       if (event.kind === 'damage' && event.source) damageSources.add(event.source)
       if ((event.kind === 'play' || event.kind === 'install') && event.id && event.side === 'runner')
         played.add(event.id)
@@ -94,7 +93,7 @@ function play(h: Heist, seed: string, policy: Policy) {
       if (event.start?.sourceId === h.signature) lines.sigRuns++
       if (event.start?.sourceId && cards[event.start.sourceId]?.type === 'event') lines.eventRuns++
     }
-    at = report.logCount
+    cursor = eventCursor(report)
   }
   const final = g.project('runner').heist!
   const learned = final.scouted?.length ? report(h, seed, final.scouted) : {}

@@ -85,8 +85,8 @@ function job(game: Game, links: PositionLinks, context?: RestoreContext) {
   })
 }
 
-// Only the ongoing event ordinal is absent from the board. Read every
-// audience's own event stream, including earlier private reveals.
+// The board stores each audience’s event count and tail, including
+// private reveals. Only the current silent caption offset lives here.
 function transcript(game: Game, boards: Boards): Codec<Wire<typeof history>> {
   return {
     write(t) {
@@ -106,7 +106,8 @@ function transcript(game: Game, boards: Boards): Codec<Wire<typeof history>> {
         Object.assign(h, {
           logMessages: board.logMessages, events: board.events ?? [], count: board.logCount,
           boardReceipts: board.boardReceipts ?? [], statChanges: board.statChanges,
-          previous: board.logCount, floor: board.logCount! - board.log.length, offset: offsets[h.viewer],
+          previous: board.logCount, offset: offsets[h.viewer],
+          eventCount: board.eventCount, previousEvents: board.eventCount ?? board.events?.length ?? 0,
         })
       }
       return result

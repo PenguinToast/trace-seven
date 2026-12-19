@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { eventCursor } from '../../engine/eventWindow.ts'
 import { choose, type Memory } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { branch } from '../../ai/simulation/position.ts'
@@ -138,12 +139,12 @@ test('Both seats sample only the registered copies and respect partial R&D and h
     const view = g.project(side)
     const title = g[rival].hand[0].id
     const top = [g.corp.deck[0].id, '', g.corp.deck[2].id]
-    const memory: Memory = { revealed: { side, top, size: view.corp.deck, at: view.logCount!, offset: 0,
+    const memory: Memory = { revealed: { side, top, size: view.corp.deck, cursor: eventCursor(view),
       hand: [title], handSize: view[rival].hand.length } }
     const x = observeDecision(view, 2, memory, list)
     const draws = worlds(x, list, 5)
     assert.equal(draws.length, 5)
-    const stack = { side, at: view.logCount!, offset: 0, size: view.runner.deck,
+    const stack = { side, cursor: eventCursor(view), size: view.runner.deck,
       top: g.runner.deck.slice(0, 2).map(p => p.id) }
     const reserved = worlds(x, list, 5, 0, stack)
     assert.equal(reserved.length, 5)

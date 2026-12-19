@@ -249,7 +249,8 @@ const traversal = shape({ iceAhead: count, reached: bool, bypassed: opt(token) }
 const viewShape = shape({
   side, active: side, decision: side, turn: count, phase: text, corp: player, runner: player, rig: faces,
   servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),
-  actions: list(action, 4096), log: expanded(list(text, 1024)), logMessages: opt(list(object, 1024)), logCount: opt(count), eventSpan: opt(count), events: opt(list(byKind(events), 2048)),
+  actions: list(action, 4096), log: expanded(list(text, 1024)), logMessages: opt(list(object, 1024)), logCount: opt(count),
+  eventCount: opt(count), events: opt(list(byKind(events), 2048)),
   responses: opt(list(action, 4096)), responding: opt(side),
   centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   successfulRun: opt(v => v === true),
@@ -330,21 +331,34 @@ const viewShape = shape({
   })),
 } satisfies Fields<Omit<View, 'unavailable' | 'nextUnavailable' | 'prohibitedRuns' | 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
 
-// Captioned events and owned resource changes borrow their caption's cause.
-// Silent events follow their ordinal and may refer to that same line.
-function validCauses({ logMessages, logCount, events, resources, statChanges, boardReceipts,
+// The event tail and caption window expire independently. Older recordings
+// carry a captioned event's cause only on its line.
+function validCauses({ logMessages, logCount, eventCount, events, resources, statChanges, boardReceipts,
   agendaWin, winner, resultAction, side, corp, runner }: View) {
   const end = logCount ?? 0
   const start = end - (logMessages?.length ?? 0)
-  if (agendaWin?.at !== undefined && (agendaWin.at > end || !events?.some(e =>
-      e.at === agendaWin.at && (e.kind === 'score' || e.kind === 'steal') && e.side === winner && e.id === agendaWin.source))) return false
+  const size = events?.length ?? 0
+  if (eventCount !== undefined && eventCount < size) return false
+  const first = events?.[0]
+  const expired = (at: number) => {
+    if (eventCount === undefined) return at <= start
+    // The first counted tail can inherit an older, already clipped window.
+    if (eventCount === size && at > start) return false
+    return !first || at < first.at || (at === first.at && !!first.offset)
+  }
+  if (agendaWin?.at !== undefined) {
+    if (!winner || agendaWin.at > end) return false
+    const clipped = eventCount !== undefined && expired(agendaWin.at)
+    if (!clipped && !events?.some(e => e.at === agendaWin.at && (e.kind === 'score' || e.kind === 'steal') &&
+        e.side === winner && e.id === agendaWin.source)) return false
+  }
   const linked = (cause: EffectCause, through: number): boolean => {
     if (cause.kind === 'entry') return cause.at <= through
     if (cause.kind === 'sources') return cause.sources.every(source => linked(source, through))
     if (cause.kind !== 'card' || cause.playAt === undefined) return true
     // The owner may have expired. If still visible it must be the
     // announced play of this copy, not an adjacent private action.
-    return cause.playAt <= through && (cause.playAt <= start || !!events?.some(e =>
+    return cause.playAt <= through && (expired(cause.playAt) || !!events?.some(e =>
       e.at === cause.playAt && e.kind === 'play' && e.id === cause.id && e.uid === cause.uid))
   }
   // A public action can outlast every caption in this window. Its key
@@ -366,9 +380,11 @@ function validCauses({ logMessages, logCount, events, resources, statChanges, bo
     !events?.some(e => !consistent(e.action, e.cause) ||
       (e.kind === 'look' && ((e.side !== side && !(corp.deckOrder && runner.deckOrder)) ||
         e.ids.some(id => cards[id]?.side !== e.deck))) ||
-      (e.kind === 'play' && e.grantedBy && (!e.action || e.grantedBy.key === e.action.key || !consistent(e.grantedBy))) ||
+      (e.kind === 'play' && e.grantedBy && (!e.action || e.cause?.kind === 'hidden' ||
+        e.grantedBy.key === e.action.key || !consistent(e.grantedBy))) ||
       (e.action && e.kind === 'play' && (e.action.kind !== 'play' || e.action.id !== e.id || e.action.uid !== e.uid)) ||
-      (e.cause && (!e.offset || e.at > end || !linked(e.cause, e.at)))) &&
+      (e.cause && ((!e.offset && eventCount === undefined) || e.at > end ||
+        !linked(e.cause, e.offset ? e.at : e.at - 1)))) &&
     !boardReceipts?.some(({ action }) => !consistent(action)) &&
     !statChanges?.some(({ cause, action }) => !consistent(action, cause) || !linked(cause, end)) &&
     !resources?.some(({ cause, owner, action }) => !consistent(action, cause) ||

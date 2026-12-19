@@ -1,7 +1,7 @@
 import { useCardArt } from '../cards/artwork.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { View } from '../../types.ts'
-import { boardEvents } from '../../logEvents.ts'
+import { boardEvents, eventRewind } from '../../engine/eventWindow.ts'
 import { playBreakSound } from '../audio.ts'
 import { groupBreaks } from './breakFeedback.ts'
 import { animateIceFaces } from './iceRez.ts'
@@ -37,8 +37,7 @@ export function useIceMotion(view: View, timeline: string) {
     previous.current = view
     if (view === p) return
     const { rez, signal } = effects.current
-    if (view.winner || document.documentElement.classList.contains('still') ||
-        (view.logCount ?? 0) < (p.logCount ?? 0)) {
+    if (view.winner || document.documentElement.classList.contains('still') || eventRewind(p, view)) {
       cancel(rez)
       cancel(signal)
       stopSignal.current?.()
