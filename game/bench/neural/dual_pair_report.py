@@ -178,6 +178,7 @@ COMBINED_ORDERS = {'no-prefill-first': ('no-prefill', 'combined'), 'combined-fir
 LEARNER_REFERENCE = '1234a88e4b7dc9fdff657231d899ec6d801b6d551c8a2a616dd6058f6b754d7d'
 LEARNER_LABELS = {'padding_over_segment': 'Padding/segment',
                   'padding_over_no_prefill': 'Padding/no-prefill',
+                  'no_prefill_over_referee': 'E248/E308 referee',
                   'no_prefill_over_menu': 'No-prefill/menu',
                   'no_prefill_over_combined': 'No-prefill/combined'}
 
@@ -188,9 +189,20 @@ def check_learner_reference(output):
     require(fingerprint(ref) == LEARNER_REFERENCE, 'Changed E269/E288 workload, action tape or checkpoint storage')
 
 
+def check_referee(result, mode, manifest):
+    from referee_bench import MODES
+    script = '.neural/actor-a-source/bench/rust/' + MODES[mode]
+    require(result['referee_sha256'] == manifest[script] and result['referee_calls'] == ROUNDS,
+            'Expected the pinned TS referee once per streamed round')
+
+
 def learner_bench(args):
-    require(sum(args.count(flag) for flag in ('--menu-order', '--combined-order', '--prefill-order', '--segment-order')) <= 1,
+    require(sum(args.count(flag) for flag in ('--referee-order', '--menu-order', '--combined-order',
+                                             '--prefill-order', '--segment-order')) <= 1,
             'Mixed learner treatments')
+    if '--referee-order' in args:
+        import referee_bench
+        return referee_bench
     if '--menu-order' in args:
         import menu_pointer
         return menu_pointer
@@ -326,8 +338,13 @@ def report(attempt, controller, *, load=False):
     prefill = any('--prefill-order' in j['args'] for j in plan['jobs'])
     combined = any('--combined-order' in j['args'] for j in plan['jobs'])
     menu = any('--menu-order' in j['args'] for j in plan['jobs'])
-    learner = segment or prefill or combined or menu
-    if menu:
+    referee = any('--referee-order' in j['args'] for j in plan['jobs'])
+    learner = segment or prefill or combined or menu or referee
+    if referee:
+        from menu_plan import REFEREE_LAUNCH, REFEREE_ORDERS, REFEREE_PLAN
+        prefix, flag, orders = 'referee', '--referee-order', REFEREE_ORDERS
+        expected, launch = ('cloud-referee-e310', REFEREE_PLAN), REFEREE_LAUNCH
+    elif menu:
         from menu_plan import MENU_LAUNCH, MENU_ORDERS, MENU_PLAN
         prefix, flag, orders = 'menu', '--menu-order', MENU_ORDERS
         expected, launch = ('cloud-menu-e300', MENU_PLAN), MENU_LAUNCH
@@ -401,9 +418,11 @@ def report(attempt, controller, *, load=False):
             if load:
                 from native_load import capture
                 clocks.append(capture(files, stamps, slot, i, result))
+            if referee:
+                check_referee(result, mode, inputs[2])
             arms.append(result)
         if learner:
-            control_mode = 'no-prefill' if combined or menu else 'padding'
+            control_mode = 'no-prefill' if combined or menu or referee else 'padding'
             first = arms[0]['mode'] == control_mode
         else:
             first = pair in ('dense-first', 'serial-first', 'stock-first')
@@ -426,7 +445,8 @@ def report(attempt, controller, *, load=False):
         ratios['ppo'] = control['iterations']['ppo_s'] / treatment['iterations']['ppo_s']
         expected = dict(wall_s=ratios['process'], iterations_s=ratios['iterations'], ppo_s=ratios['ppo'])
         if learner:
-            metric = ('no_prefill_over_menu' if menu else 'no_prefill_over_combined' if combined else
+            metric = ('no_prefill_over_referee' if referee else 'no_prefill_over_menu' if menu else
+                      'no_prefill_over_combined' if combined else
                       'padding_over_no_prefill' if prefill else 'padding_over_segment')
             for window in ('warm', 'iterations'):
                 a, b = control[window], treatment[window]

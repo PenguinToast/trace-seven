@@ -27,14 +27,15 @@ class MenuPlanTest(unittest.TestCase):
         self.rounds = [dict(games=1, parallel=1, pairs=[[{}, {}]], seed=str(i)) for i in range(2)]
         self.workload.write_text(json.dumps(dict(rounds=self.rounds)))
 
-    def trial(self, order, corrupt=None):
+    def trial(self, order, corrupt=None, *, referee=False):
         output = self.workload.parent / (corrupt or order)
         args = self.harness.arguments([str(self.workload), str(output), '--lane', 'scratch',
                                        '--exe', __file__, '--checkpoint', __file__, '--parallel', '1',
-                                       '--seed', '53', '--catalogue-padding', '--menu-order', order])
+                                       '--seed', '53', '--catalogue-padding',
+                                       '--referee-order' if referee else '--menu-order', order])
 
         def launch(cmd, *, stdout, **kwargs):
-            self.assertEqual(Path(cmd[3]).name, 'menu_pointer.py')
+            self.assertEqual(Path(cmd[3]).name, 'referee_bench.py' if referee else 'menu_pointer.py')
             self.assertIn('--overlap-credit', cmd)
             self.assertIn('--catalogue-padding', cmd)
             mode, folder = cmd[4], Path(cmd[6])
@@ -45,7 +46,7 @@ class MenuPlanTest(unittest.TestCase):
 
             save('args.json', dict(output=str(folder), catalogue_padding=True, overlap_credit=True))
             for i, spec in enumerate(self.rounds):
-                change = corrupt if i == 0 and mode == 'menu' else None
+                change = corrupt if i == 0 and mode in ('menu', 'referee') else None
                 key = f'{i:04}'
                 save(key + '.json', dict(spec, forced_passes=True, captions=True, run_history=True))
                 save(key + '.choices.json', [[int(change == 'choices')]])
@@ -59,6 +60,10 @@ class MenuPlanTest(unittest.TestCase):
                 rows = [dict(arena=arena), dict(actor=meter.result('stock')),
                         dict(iteration=i, teacher_free=True, games=1, decisions=1, corp_wins=1,
                              behavior_sha256='b'*64, rollout_sha256='a'*64)]
+                if referee:
+                    fast = mode == 'referee' and change != 'swap'
+                    rows.insert(0, dict(referee='audit_fast.ts' if fast else 'audit.ts',
+                                        script_sha256=('a' if fast else 'b')*64))
                 for _ in range(2):
                     if mode == 'menu':
                         rows.append(dict(menu_reads=dict(forward=1, backward=1, board=3, actions=2)))
@@ -84,6 +89,30 @@ class MenuPlanTest(unittest.TestCase):
             self.assertEqual(report['no_prefill_over_menu']['ppo_s'], 2.)
             self.assertEqual(report['no_prefill_over_menu']['staging_ppo_s'], 5 / 3)
             self.assertEqual(report['checkpoints'][0], report['checkpoints'][1])
+
+    def test_offline_verifier_check_binds_the_specific_script_and_all_rounds(self):
+        from dual_pair_report import ROUNDS, check_referee
+        manifest = {'.neural/actor-a-source/bench/rust/audit_fast.ts': 'a'*64,
+                    '.neural/actor-a-source/bench/rust/audit.ts': 'b'*64}
+        row = dict(referee_sha256='a'*64, referee_calls=ROUNDS)
+        check_referee(row, 'referee', manifest)
+        with self.assertRaisesRegex(ValueError, 'pinned TS referee'):
+            check_referee(row, 'no-prefill', manifest)
+        with self.assertRaisesRegex(ValueError, 'pinned TS referee'):
+            check_referee(dict(row, referee_calls=ROUNDS-1), 'referee', manifest)
+
+    def test_referee_runs_compare_both_orders_and_refuse_script_or_action_drift(self):
+        old = prefill_plan.scripts()[menu_plan.PREFIX + 'submission_bench.py']
+        exec(compile(menu_plan.harness(old, referee=True), self.harness.__file__, 'exec'), vars(self.harness))
+        for order, modes in menu_plan.REFEREE_ORDERS.items():
+            report = self.trial(order, referee=True)
+            self.assertEqual(tuple(r['mode'] for r in report['runs']), modes)
+            self.assertEqual(report['no_prefill_over_referee']['ppo_s'], 1.)
+            self.assertEqual(report['checkpoints'][0], report['checkpoints'][1])
+        for corrupt in ('swap', 'choices', 'checkpoint'):
+            with self.subTest(corrupt=corrupt), self.assertRaises(ValueError):
+                self.trial('referee-first', corrupt, referee=True)
+            self.assertFalse((self.workload.parent / corrupt / 'comparison.json').exists())
 
     def test_drift_in_any_earlier_update_prevents_paired_result(self):
         for key, reason in [('checkpoint', 'Different checkpoint'), ('choices', 'Different schedules'),

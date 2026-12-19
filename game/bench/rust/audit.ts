@@ -35,9 +35,14 @@ class TranscriptMismatch extends Error {
   }
 }
 
+// In-process benchmark controls only. A workload cannot request either:
+// 'reference' uses the original policy observation, 'registrations' keeps
+// the cached audit packer. Both project every sole Continue.
+type AuditMode = 'audit' | 'reference' | 'registrations'
+
 /** Check the registrations once per worker, then replay each global deal
  * independently. No batches, seeds or referee state enter the policy bytes. */
-function prepare(spec: Workload, mode: 'audit' | 'reference') {
+function prepare(spec: Workload, mode: AuditMode) {
   if (!spec || typeof spec.seed !== 'string' || !spec.seed ||
       !Number.isSafeInteger(spec.games) || spec.games < 1 || spec.games > 0xffffffff ||
       !Array.isArray(spec.pairs) || !spec.pairs.length ||
@@ -56,9 +61,8 @@ function prepare(spec: Workload, mode: 'audit' | 'reference') {
       corp.format === runner.format ? corp.format : undefined, timing, 'headless')
     const previous: Partial<Record<Side, number[]>> = {}
     const history = spec.run_history ? new RunHistory() : undefined
-    // The uncached benchmark path cannot be selected by a workload.
     function packer(opponent: Deck['cards']) {
-      if (mode === 'audit') return auditPacker(opponent, spec, history)
+      if (mode !== 'reference') return auditPacker(opponent, spec, history)
       return (v: View, prior: readonly number[] | undefined, choice: number) => {
         const row = policyObservation(v, opponent, prior, spec, history)
         return { packed: words(row), selected: (row.historyActions ?? row.actions)[choice] }
@@ -112,7 +116,7 @@ function checkTranscript(deal: number, choices: readonly number[], complete: boo
 }
 
 /** A whole-game replay, or a one-shot diagnostic digest for complete=false. */
-export function auditor(spec: Workload, mode: 'audit' | 'reference' = 'audit') {
+export function auditor(spec: Workload, mode: AuditMode = 'audit') {
   const start = prepare(spec, mode)
   return ({ deal, choices, complete }: Request) => {
     checkDeal(spec, deal)

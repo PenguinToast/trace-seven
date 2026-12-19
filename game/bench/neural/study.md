@@ -10841,3 +10841,63 @@ It cannot make a dependent learner start before its own update
 has finished. Keep the two-pass algorithm, independent rule
 checks and checkpoint ancestry intact. Use a separate new plan
 to test any benefit with the Rust simulator and E307–308 verifier.
+
+### E310 · Test the independent verifier in complete Rust training
+
+#### Local benchmark
+
+From `game/`, run the following and repeat with `--control reference`.
+
+```sh
+bun --no-env-file --no-install bench/rust/audit_speed.ts --workers 1 --repeat 2 --warmup 6 --games 144 --stride 19 --control registrations .neural/actor-e272/segment-a/0000.json .neural/coverage-e195c/scratch/0000.json
+```
+
+Both controls project all actions. The registrations control
+retains E307, isolating the sole Continue optimization. The
+reference control uses uncached policy observations, including
+the complete current-links path. The two comparisons overlap in
+what they measure. Keep their ratios separate.
+
+| Local control | Compact 6 s | Compact 9 s | Pooled throughput gain |
+| --- | ---: | ---: | ---: |
+| Registrations | 30.228 → 23.915 | 35.563 → 29.137 | +24.0% |
+| Reference | 33.359 → 25.198 | 42.489 → 30.255 | +36.8% |
+
+Each comparison matched all 288 original receipts on both passes.
+An independent count on 24 games showed exactly 19,953 projected
+views on the registrations path and 10,262 on the optimized one.
+The difference equalled the 9,691 singleton Continues. Changing
+an archived digest made the benchmark stop.
+
+#### End-to-end comparison
+
+Use `python -B bench/neural/menu_plan.py --referee` and repeat
+with `--check`. Building needs the original E248 inputs and
+the local Git object for d817edb2. The 614-file payload contains
+the original E248 referee and the E308 pair of audit and tensor
+modules under separate filenames. Both arms share the same Match
+implementation with the new acting-seat method. Only E308 uses
+it. Select the referee within the disposable training process,
+never from a game or a policy. Use the unchanged E288 learner
+with allocation prefill disabled only inside PPO.
+
+Run four 432-game updates in each arm, reversing the order
+between devices. Require the same independent verification,
+actor, rollout digests, graph activity, credit, optimizer and
+two PPO passes. Use `dual_pair_report.py ATTEMPT --controller
+ATTEMPT/campaign.log --load --json` on the completed attempt.
+Check the TS script hash against the input manifest on every
+round and the actions and tensor storage against E269/E288.
+Report `no_prefill_over_referee` process and warm ratios,
+native and audit waits, peak memory and device activity.
+A faster single worker can leave total throughput unchanged
+if the actor already hides verification. No new strength
+evidence comes from these repetitions.
+
+The two CPU orders used the E297 two-game fixture, seed 53,
+two updates, two audit workers, parallelism two, one CPU thread,
+the E248 Scratch parent and local E195c executable. The 2,447
+steps, 1,293 voluntary choices, action tapes and both checkpoint
+files exactly reproduced the original local E288 pair. No
+repairs were needed. Rechecking the unmodified E300 package
+also reproduced its launch digest.
