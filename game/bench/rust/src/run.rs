@@ -371,22 +371,20 @@ impl Run {
         }
     }
     pub(crate) fn add_hidden_hq(&mut self, added: std::ops::Range<usize>) {
-        if self.access_server() == "hq" {
+        if self.accessing_pile("hq") {
             self.hidden.extend(added);
         }
     }
 
-    /// Before the first access, access_counted() reads the entire pile.
-    /// Later arrivals leave the current total fixed until next() recounts.
-    fn accessing_archives(&self) -> bool {
-        self.index > 0
-            && !self.ended
-            && self.other_root.is_none()
-            && self.access_server() == "archives"
+    /// Before the first access, access_counted() reads the entire pile. A
+    /// draw or recovery during an encounter or success window cannot start
+    /// a partial candidate list or cap the pending central allowance.
+    fn accessing_pile(&self, server: &str) -> bool {
+        self.index > 0 && !self.ended && self.other_root.is_none() && self.access_server() == server
     }
 
     pub(crate) fn add_archives(&mut self, slots: std::ops::Range<usize>) {
-        if self.accessing_archives() && self.adrian != Some(true) {
+        if self.accessing_pile("archives") && self.adrian != Some(true) {
             self.remaining.extend(slots);
         }
     }
@@ -423,7 +421,7 @@ impl Run {
     /// Accesses count opportunities, not a snapshot of the original top cards.
     /// Return true if the draw also moved the card being accessed out of R&D.
     pub(crate) fn central_draw(&mut self, added: std::ops::Range<usize>, left: usize) -> bool {
-        if self.access_server() != "rd" {
+        if !self.accessing_pile("rd") {
             self.add_hidden_hq(added);
             return false;
         }
@@ -1626,7 +1624,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
         let r = g.run.as_mut().unwrap();
         // The breach visits a physical card in a particular zone. A root
         // hosted at Archives is still new if it later enters the discard.
-        if !r.root && r.accessing_archives() && !g.effect.aside_access {
+        if !r.root && r.accessing_pile("archives") && !g.effect.aside_access {
             r.hosted_from_archives.push(k);
         }
         let hosted = remove_accessed(g, false)?;
@@ -1778,7 +1776,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             if grid {
                 r.removed_grid = Some(r.access_server());
             }
-            if r.root && r.accessing_archives() {
+            if r.root && r.accessing_pile("archives") {
                 // Access permission follows the physical card, but a visit
                 // belongs to its zone. Even under Adrian's restriction the
                 // selected root itself is still eligible in Archives.
@@ -2346,6 +2344,54 @@ mod tests {
         after_success(&mut g).unwrap();
         assert!(g.run.is_none());
         assert!(!g.servers.sites[0].root[0].seen);
+    }
+
+    #[test]
+    fn hq_changes_before_the_breach_do_not_spend_accesses() {
+        let mut g = test_game(Side::Runner, &[], 4, 10);
+        g.identities[1] = id("ryo_phoenix_ono_out_of_the_ashes").unwrap();
+        crate::rig::place(&mut g, id("manuel_lattes_de_moura").unwrap(), 0, None).unwrap();
+        g.tags = 1;
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap(); 2];
+        g.run = Some(Run {
+            server: "hq",
+            fired_subroutine: true,
+            ..Default::default()
+        });
+        // Drafter recovers a card during the encounter. Ryo can trash
+        // that card or an older one before Manuel grants the extra access.
+        g.deal.corp.hand.push(id("seamless_launch").unwrap());
+        g.run.as_mut().unwrap().add_hidden_hq(2..3);
+        g.phase = Phase::ApproachServer;
+        breach(&mut g).unwrap();
+        for slot in [2, 0] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.hand == Some(slot));
+            let r = branch.run.as_ref().unwrap();
+            assert_eq!((r.index, r.total, r.central), (1, 2, 1));
+            let first = r.slot.unwrap();
+            pick(&mut branch, |a| a.access == Some("leave"));
+            let r = branch.run.as_ref().unwrap();
+            assert_eq!((r.index, r.total, r.slot), (2, 2, Some(1 - first)));
+        }
+    }
+
+    #[test]
+    fn drawing_before_access_count_does_not_cap_a_later_rd_breach() {
+        let mut g = test_game(Side::Runner, &[], 4, 10);
+        let mut r = Run {
+            server: "rd",
+            central: 2,
+            ..Default::default()
+        };
+        // Only one card remains after a draw. Another instruction adds
+        // a card back to R&D before the first access.
+        assert!(!r.central_draw(0..1, 1));
+        g.run = Some(r);
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 2];
+        begin_access(&mut g).unwrap();
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total, r.central), (1, 2, 1));
     }
 
     #[test]

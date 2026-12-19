@@ -18150,3 +18150,192 @@ two learners through its latest saved marker, including verification
 and both passes. They measure the pinned E475 run. E496 replay has
 no optimization or inference and cannot establish training speed.
 Leave the running and queued experiments on their original binaries.
+
+### E497 · Time the ordered actor's CPU route check on real frames
+
+The ordered path needs to know how many board slots write to the same
+destination on each channel. A null link still writes a zero to its
+own slot. Count those writers and validate nonzero links before choosing
+a GPU kernel. In the E470 combined phases those checks took 11.87 and
+12.98 seconds across eight updates per GPU. Removing the entire check
+would save at most that much of the native time before overlap.
+
+Build the standalone library separately from the simulator. Use rustc
+1.97.0 for the Windows pilot and 1.97.1 on Linux. From game/ run
+
+    rustc --edition 2024 -O --crate-type cdylib -C codegen-units=1 bench/rust/actor_guard.rs --out-dir .neural/guard-e497
+    python -B bench/neural/guard_replay.py --library LIBRARY --exe E489 --pairs 2 A0 B1 A1 B0
+
+Use the four full E495 rotations in that order. Verify their markers,
+inputs and accepted actions. Check equality before timing each frame,
+then run both orders twice. Sum times and divide by four for one pass
+over the workload. On Windows with six simulation threads and one
+Torch thread, 1,728 games produced 5,248 frames, 771,088 decision rows
+and 14,720,470 nonzero sends. Both implementations matched on every
+peak, send count and route. The ordered kernel covered 766,387 rows,
+the wider route 1,160 and the dynamic fallback 3,541. Peak writers
+reached 32. There were no changed inputs.
+
+NumPy took 1.365 seconds and the Rust library took 0.204 seconds
+(6.70 times faster) for the check alone. There was no inference or
+learning in this timing. Verify valid, malformed and padded frames with
+`test_actor_guard.py` and `TRACE7_ACTOR_GUARD` pointing at the library.
+Also checked the pinned Linux build through ctypes on boards of 4,
+256, 257 and 1,024 pieces, including bad sizes and destinations.
+
+### E498 · Measure the check inside the original two-pass experiment
+
+Use `guard_plan.py`, then `--check`, with the E470 inputs, E459
+simulator and E497 library. Preserve the E428 Scratch parent and
+original two learners per GPU. Only change which CPU check runs,
+with the same instrumentation in both arms. Each device runs the
+opposite order in fresh processes, four updates of 432 games per
+learner per arm. This gives 6,912 games per implementation across
+both devices. Each arm keeps the ordered actor, queued PPO, two passes
+and independent TS verification. Hash the ordered frame dimensions,
+peaks and sends per update. Require actual actor routing and a clean
+comparison without repairs. Check the trajectories, optimizer and
+model tensors against the other arm and the E470 reference.
+
+The 648-file package has launch SHA-256
+`e0e95eb73529667c0c297fa48d1e54b67788f59e2cf1e647fa101306e7d98aee`.
+The transfer allowlist adds the single Linux library path.
+`guard_plan.py --cpu-smoke WINDOWS_E459` ran both orders inside the
+assembled package. The pilot measures checks on packed uploads.
+It cannot exercise the CUDA route. Each arm matched on eight games
+per device including 2,853 and 3,953 voluntary decisions and 1,999
+and 2,641 frames respectively. No repairs or disputes.
+
+Queued after E494 on the retained worker, subject to verified prior
+results, transfer headroom and the existing watchdog. Use
+`guard_results.py ATTEMPT` on both terminal archives. Report elapsed
+ratios only on exact parity, separately for guard, collection and
+device wall including launch and saves. No promotion or strength
+inference from this run.
+
+### E499 · Count central accesses after the success window
+
+In E475 warm-b lane 1 update 24, deal 77, Drafter returned a card
+to HQ during the encounter. Ryo trashed it before the first access.
+The native engine counted only the returned card, spent the ordinary
+access and left just Manuel's extra access. Start maintaining the
+candidate list only once a pile is being accessed. A draw from R&D
+before that point also cannot permanently cap a future breach.
+Test both choices of which card to trash, and an R&D draw followed
+by a refill.
+
+The rejected B tape ended in a Corp win after 1,121 steps. The
+first 102 chosen moves match the independent replacement. The access
+count diverges at step 320 and the old answer on step 321 is illegal
+under the correct menu. The accepted game ended in a Runner win at
+322 steps. At update 26, deal 209, the same interaction led to a
+premature run end. The first 556 decisions and 361 forced passes
+agree before the original choice becomes illegal. Continuing with
+Continue where possible and the first legal option otherwise
+reproduced the TS continuation for 1,560 steps and 173 chance
+samples. The separate accepted game ended after 760 steps.
+
+Warm-a lane 0 update 24, deal 77 uses a different seed. Ryo again
+trashed the recovered card. The rejected engine forced a root access
+instead of offering the choice between the root and HQ. The first
+694 frames agree. At step 1,054 a legal index has a different meaning
+and the next index is illegal. The corrected binary matches the
+1,459-step continuation and 1,014-step independent replacement,
+including 96 and 95 chance samples. In all three cases the TS
+verifier caught the dispute and replaced the game before PPO. A
+diagnostic continuation is never a learning target.
+
+Build as in E478. The normalized source map digest is
+`b907288bc2774cf10d3d4f80a8fe6b7ac25bb84a8c8b7c0e6ecec0e07e9f75fe`
+and the Linux binary digest is
+`470dac491faee8bb489d1ae3226f676ac280c749ef4a5bbe2d1c6dc39ba12214`.
+Run `curve_replay.py ATTEMPT --exe SIM --sha256 DIGEST --workers 7 --snapshot ARCHIVE`
+on each verified E475 backup. Every earlier ready marker was
+unchanged in generation six. These terminal training backups include
+all 160 updates. Count each accepted game once, even if present in
+several snapshots.
+
+| Job | Updates | Games | Encoded decisions | Forced passes | Voluntary decisions | Games/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| warm-a | 80 | 34,560 | 15,480,612 | 13,033,042 | 13,372,770 | 62,792 |
+| warm-b | 80 | 34,560 | 15,805,135 | 13,471,051 | 13,651,349 | 62,026 |
+
+All 57,789,840 rule steps in the accepted tapes matched. The original
+collectors needed one retirement and three disputed games replaced.
+The rates follow E496 and include independent verification and both
+passes, from the common start on each device through its last saved
+training marker. Exclude development matches. The original E475 jobs
+processed 6,749 and 6,806 voluntary decisions per second. None of
+these rates measure the replay build.
+
+The mean sum of the two PPO pass timers per update was 22.03 and
+22.18 seconds on A and B. At 100,000 accepted games per hour, 432
+games allow 15.552 seconds. Even if everything else were hidden
+behind learning, those two passes would need roughly 30% less time
+under the current one-learner-at-a-time schedule. Use coordinator
+gates for the collection and staging breakdown when available.
+
+### E500 · Do card counts predict matchup difficulty beyond identity?
+
+Run `python -B bench/neural/registration_signal.py` with one BLAS
+thread. Use only authenticated self-play results, dropping the two
+fixed lessons per update. Fit the E492 identity forecast on the first
+16 E449 A updates, 13,760 games across 48 identities. Use signed copy
+counts for 563 non-identity prints, positive for Corp and negative for
+Runner. Project those counts off the two identities. Fit ridge with
+penalty 1,000 to the remaining error in signed outcomes. Clip the
+corrected forecast to the signed unit range. Measure Brier score on
+Corp win probabilities. Lower is better.
+
+| Test | Games | Identity | With cards | Paired change and 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| Last 24 updates of E449 B | 20,640 | .22191 | .20840 | −.01352 [−.01462, −.01238] |
+| Neither list in training, both predictors refit | 5,148 | .22625 | .21235 | −.01390 [−.01678, −.01071] |
+| E465 mix-a control | 17,200 | .22210 | .21084 | −.01127 [−.01296, −.00944] |
+| E465 mix-b control | 17,200 | .22173 | .21055 | −.01118 [−.01244, −.00991] |
+
+For the unseen lists check, split by exact identity and registration
+signature into four folds. Drop fitting games containing either held
+list and score only games where both belong to the held fold. An
+identity missing in a training fold received the seat mean in 38
+games. Resample paired rotations 2,500 times conditional on the
+fits and policies.
+
+Across E465 updates 1–39 the two arms changed the winner on 37.6%
+of paired games with absolute signed forecast below .2, 32.6% from
+.2 to below .6, and 19.5% from .6 upward. These results make
+registration-aware matchmaking worth testing after E494. They do
+not establish a learning gain. Keep the forecast out of the policy
+and rewards. No Hard outcomes or confirmation data entered the fit.
+
+### E501 · Check the cached verifier and stable menu positions
+
+Repeat the E495 command on the same four tapes, locally and in the
+isolated merge including upstream `11c045ee`. Use a separate compact 9
+`auditPacker` per seat in each game. Give it the altered acting view,
+the remapped selection and its own previously restored action. Compare
+every packed int16 and the selected memory row with the independent
+full projection. This tests the prefix cache when absolute references
+need restoring, even after moving the selected option.
+
+All 42,027 decisions matched, including 41,835 uses of a previously
+seen frozen registration object. Both trees agreed on every count
+and all three observation hashes. The structured-history comparison
+still covers the 38,544 skipped Continues.
+
+Reversing the distinguishable options moved 35,638 selected indices.
+As a diagnostic, sort by the encoded action and then its remembered
+row. Compare every resulting slot after undoing the permutation.
+All slots mapped back to identical policy and memory inputs. In each
+profile, 41 menus contained a total of 194 slots that still pointed at
+different physical copies. This included 26 recorded selections.
+Resolving typed references to visible board positions within ties
+did not reduce either count. Never sort raw card handles, use wire
+keys for ranking or add a hidden deck position to disambiguate.
+
+These counts describe the same taped moves. They do not compare
+freshly sampled games. The diagnostic has no effect on a job's
+existing sampler, audit hashes or historical rivals. Keep each
+scripted rival pinned to its own source. In particular the historical
+Guarded player reads English choice text, so invariance of the neural
+encoder does not establish invariance of that evaluation opponent.

@@ -71,7 +71,7 @@ def build(root, jobs, extra, bun):
                 elif not safe(name) or not (
                     re.fullmatch(r'\.neural/[\w-]+-source/[\w./-]+\.(?:ts|py|json)', name) or
                     re.fullmatch(r'\.neural/(?:long-[def]|study|native-b|native-c2)/[\w./-]+\.(?:pt|json|jsonl)', name)
-                    or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so') or exe):
+                    or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so') or exe):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
