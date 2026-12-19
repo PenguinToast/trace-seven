@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -36,7 +37,7 @@ function Inventory({ counts, opponent }: {
         const group = ids.filter(id => cards[id].type === type)
         if (!group.length) return null
         return <section key={type}>
-          <h3>{locale === 'en' ? headings[type] : t(type)} <span>{group.reduce((sum, id) => sum + counts[id], 0)}</span></h3>
+          <h3>{locale === 'en' ? headings[type] : t(catalogKey(type))} <span>{group.reduce((sum, id) => sum + counts[id], 0)}</span></h3>
           {group.map(id => {
             const name = card(cards[id]).title
             const button = <button key={id} className="bare copyTitle" data-preview={cards[id].art}

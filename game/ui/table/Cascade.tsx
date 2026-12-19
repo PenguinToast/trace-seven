@@ -1,5 +1,5 @@
 import { damage } from '../../engine/logMessages.ts'
-import { english, joinMessages, msg, named } from '../../engine/messages.ts'
+import { signedValue, english, joinMessages, msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -23,10 +23,10 @@ function outcome(effect: CascadeEffect) {
     return effect.side === 'corp' ? joinMessages([msg('Corp'), balance], ' ') : balance
   }
   const delta = effect.after - effect.before
-  return msg(Math.abs(delta) === 1 ? '{0} tag' : '{0} tags', (delta > 0 ? '+' : '−') + Math.abs(delta))
+  return msg(Math.abs(delta) === 1 ? '{0} tag' : '{0} tags', signedValue(delta))
 }
 
-const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' }
+const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' } as const
 
 function CascadeRows({ cascade: c, named: showName, runContinues, id, read, folded }: {
   cascade: Cascade; named?: boolean; runContinues?: boolean

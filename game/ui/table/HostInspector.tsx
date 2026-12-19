@@ -1,3 +1,4 @@
+import { titleMessage } from '../cards/names.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
@@ -40,7 +41,7 @@ export function HostInspector({ host, zone, controls }: { host: Face; zone: Tabl
       <div className="hostRows">
         {rows.map(({ face, parent, ability }) => {
           const nested = parent !== host
-          const caption = [nested && translate(msg('On {0}', title(parent))), hostedStatus(face, t)].filter(Boolean).join('\n')
+          const caption = [nested && translate(msg('On {0}', titleMessage(parent))), hostedStatus(face, t)].filter(Boolean).join('\n')
           return <div key={face.uid} data-nested={nested || undefined} data-source={!!ability || undefined}>
             <BoardCard face={face} controls={controls} owner={cards[face.id ?? '']?.side ?? 'runner'} zone={zone}
               copyNumber={copies.get(face.uid)} hostCaption={caption} />

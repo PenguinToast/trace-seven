@@ -1,3 +1,4 @@
+import { pending, visibleLimit } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useState } from 'react'
 import { bugTextLimit, type BugReport } from '../protocol.ts'
@@ -42,9 +43,9 @@ export function ReportForm({ page, position, shown, online, close }: {
   const [sending, send] = useState(false)
   const [error, fail] = useState<string | Message>('')
   const [receipt, received] = useState('')
-  const canSend = online && !sending && !!description.trim()
+  const blocked = pending(!online || sending) || visibleLimit(!description.trim(), 'input')
   async function submit() {
-    if (!canSend) return
+    if (blocked) return
     send(true)
     fail('')
     try {
@@ -69,7 +70,7 @@ export function ReportForm({ page, position, shown, online, close }: {
         onChange={e => write(e.target.value)} />
     </label>
     {label && <label className="linkPosition">
-      <input type="checkbox" checked={link} disabled={sending} onChange={e => attach(e.target.checked)} />
+      <input type="checkbox" checked={link} disabled={pending(sending)} onChange={e => attach(e.target.checked)} />
       <span>{t('Link this match position')}<span>{translate(label)}</span></span>
     </label>}
     <p className="reportNote">{t('The server operator receives your report, page name, build and window size privately.')}
@@ -81,7 +82,7 @@ export function ReportForm({ page, position, shown, online, close }: {
     <div className="reportActions">
       {description.length > bugTextLimit - 300 && <small>{description.length} / {bugTextLimit}</small>}
       <button type="button" onClick={close}>{sending ? t('Close') : t('Cancel')}</button>
-      <button type="submit" className="primary" disabled={!canSend}>{sending ? t('Sending…') : t('Send report')}</button>
+      <button type="submit" className="primary" disabled={blocked}>{sending ? t('Sending…') : t('Send report')}</button>
     </div>
     <div className="reportCommunity">
       {t('Prefer a public discussion?')}

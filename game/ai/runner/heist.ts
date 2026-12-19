@@ -108,7 +108,7 @@ function routeReason(x: Context, type: keyof typeof routes) {
   if (x.v.heist!.contract && x.v.heist!.pushing && !x.v.heist!.project)
     return msg('Install a breaker for the {0} guarding {1}.', msg(type), serverMessage(serverName(theftTarget(x.v.heist!.contract))))
   if (x.v.heist!.project) {
-    const breaker = { barrier: 'fracter', 'code gate': 'decoder', sentry: 'killer' }[type]
+    const breaker = ({ barrier: 'fracter', 'code gate': 'decoder', sentry: 'killer' } as const)[type]
     const tip = msg('Get a {0} for the {1} on Server 1.', msg(breaker), msg(type))
     return (x.v.heist!.projectAdvancement ?? 0) >= 2 ? joinMessages([tip, msg('The Corp may score next turn.')], ' ') : tip
   }

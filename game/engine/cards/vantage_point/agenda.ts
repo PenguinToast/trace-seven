@@ -29,7 +29,7 @@ export const agendaCards: Record<string, Definition> = {
   melies_city_luxury_line: {
     ai: { stealCost: { clicks: stealClicks } },
     canSteal: (g) => g.runner.clicks >= stealClicks,
-    stealLabel: 'spend 1 click',
+    stealLabel: msg('spend 1 click'),
     beforeSteal: function* (g, p) {
       g.spendClicks('runner', stealClicks, p)
     },

@@ -1,5 +1,5 @@
 import { registry, type Definition, type Game, type Piece, type Value } from './api.ts'
-import { joinMessages, msg, type Message } from './messages.ts'
+import { catalogKey, joinMessages, msg, type Message } from './messages.ts'
 import { clickAmount, type ActionTerms } from './actionTerms.ts'
 import { def, hasPrintedType } from './pieces.ts'
 import { declarationPrints, declarationReason, iceAbilityLock } from './persistentChoices.ts'
@@ -97,7 +97,7 @@ export function breakTargetReason(g: Game, p: Piece, target: Interface | BreakCh
 export function interfaceTerms(p: Piece, type: string, effect: Message, cost?: Message) {
   const { breaker, alternateBreak } = registry[p.id]
   if (alternateBreak && breaker && alternateBreak.type !== breaker.type)
-    return { effect, cost, detail: msg(type) }
+    return { effect, cost, detail: msg(catalogKey(type)) }
   return { effect, cost }
 }
 

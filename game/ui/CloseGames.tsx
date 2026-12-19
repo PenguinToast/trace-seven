@@ -1,3 +1,4 @@
+import { visibleLimit } from './disabled.ts'
 import { useEffect, useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
 import { errorMessage } from '../engine/messageError.ts'
@@ -105,7 +106,7 @@ export function CloseGames({ close }: { close: () => void }) {
           : <p>{t('Choose which games to end. Multiplayer games start unchecked.')}</p>}
         <div className="row wrap">
           <strong aria-live="polite">{t('{n} of {total} selected', { n: chosen.length, total: games.length })}</strong>
-          {!review && <button className="bare" disabled={!chosen.length} onClick={() => select(new Set())}>{t('Clear selection')}</button>}
+          {!review && <button className="bare" disabled={visibleLimit(!chosen.length, 'selection')} onClick={() => select(new Set())}>{t('Clear selection')}</button>}
         </div>
         <div className="closeGameList">
           {review ? chosen.map(g => <div key={g.id} className="closeGame"><GameName game={g} date={date} /></div>)
@@ -125,7 +126,7 @@ export function CloseGames({ close }: { close: () => void }) {
             <button className="primary" onClick={concede}>{t('Concede selected')}</button>
           </> : <>
             <button onClick={close}>{t('Cancel')}</button>
-            <button className="primary" disabled={!chosen.length} onClick={() => show('review')}>{t('Review selection')}</button>
+            <button className="primary" disabled={visibleLimit(!chosen.length, 'selection')} onClick={() => show('review')}>{t('Review selection')}</button>
           </>}
         </div>
       </>}

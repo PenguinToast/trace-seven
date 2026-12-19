@@ -89,7 +89,7 @@ export const upgradeCards: Record<string, Definition> = {
 
     advanceable: true,
     abilities: ability(
-      describe('Move 2 advancement counters', {
+      describe(msg('Move 2 advancement counters'), {
         effect: msg('Place {0} counters', vladisibirskCounters), cue: 'move',
         cost: msg('Spend {0} advancement counters', vladisibirskCounters),
         detail: joinMessages([msg('Once per turn'), msg('Choose another card you can advance in this server’s root.')]),

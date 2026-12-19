@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
@@ -143,7 +144,7 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
       )}</div>}
       <div className="ws-count">
         <span aria-live="polite" aria-atomic="true">{quantity(matches.length, 'card')}
-          {!filters.all && <span> · {t(prettify(deck.side))} · {t(formats[deck.format])}</span>}
+          {!filters.all && <span> · {t(catalogKey(prettify(deck.side)))} · {t(formats[deck.format])}</span>}
         </span>
         <label className="ws-sort">{t('Sort')}
           <Select aria-label={t('Sort cards')} value={sort} onChange={e => order(e.target.value)}>
@@ -171,7 +172,7 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
     </div>
     {dialog === 'help' && <SearchHelp runner={deck.side === 'runner'} example={reset} close={close} />}
     {dialog === 'filters' && <FilterDialog hits={hits} f={filters}
-      scope={t(prettify(deck.side)) + ' · ' + t(formats[deck.format])} query={query} clearQuery={() => find('')}
+      scope={t(catalogKey(prettify(deck.side))) + ' · ' + t(formats[deck.format])} query={query} clearQuery={() => find('')}
       change={change} count={matches.length} close={close} />}
   </article>
 }

@@ -1,3 +1,4 @@
+import { pending } from '../disabled.ts'
 import { useState } from 'react'
 import { errorMessage } from '../../engine/messageError.ts'
 import type { DraftSummary } from '../../puzzles/author.ts'
@@ -78,7 +79,7 @@ export function Publication({
             {removedComments}
             <div className="puzzleRow">
               <button onClick={() => ask(false)}>{t('Cancel')}</button>
-              <button disabled={busy} onClick={() => apply('private')}>
+              <button disabled={pending(busy)} onClick={() => apply('private')}>
                 {t('Unpublish')}
               </button>
             </div>
@@ -87,7 +88,7 @@ export function Publication({
           <>
             <div className="puzzleVisibility">
               {(['link', 'public'] as const).map(v => (
-                <button type="button" key={v} disabled={busy} aria-pressed={choice === v} onClick={() => choose(v)}>
+                <button type="button" key={v} disabled={pending(busy)} aria-pressed={choice === v} onClick={() => choose(v)}>
                   <Icon name={v === 'link' ? 'lock' : 'lobby'} />
                   <span>
                     <strong>{t(v === 'link' ? 'Private link' : 'Public')}</strong>
@@ -109,7 +110,7 @@ export function Publication({
               <p>{t('New players need the private link. Existing attempts remain playable.')}</p>
             )}
             {!unchanged && (
-              <button className="primary" disabled={busy} onClick={() => apply(choice)}>
+              <button className="primary" disabled={pending(busy)} onClick={() => apply(choice)}>
                 {t(busy ? 'Saving…' : pub ? 'Update publication' : 'Publish puzzle')}
               </button>
             )}
@@ -121,7 +122,7 @@ export function Publication({
                 <div className="puzzleRow">
                   <ShareLink id={pub.id} accessKey={pub.key} />
                   <button
-                    disabled={busy}
+                    disabled={pending(busy)}
                     onClick={() => {
                       fail('')
                       ask(true)

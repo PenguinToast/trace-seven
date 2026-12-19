@@ -1,3 +1,6 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
+import { opaque } from '../../engine/messageFormat.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import { cards, fixedList, validate } from '../../catalog.ts'
@@ -45,7 +48,7 @@ export function Briefing(props: BriefingProps) {
         <>
           {result && (
             <div className="resolution" data-voice={chapter.winLine.speaker}>
-              <h3>{t(milestone(chapter.mission, winCondition(attempt)))}</h3>
+              <h3>{t(catalogKey(milestone(chapter.mission, winCondition(attempt))))}</h3>
               <Replays key={attempt.id} level={voiceLevel}>
                 <Voice line={chapter.winLine} />
               </Replays>
@@ -87,21 +90,21 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
   return (
     <>
       {result && <p><LessonText>{chapter.debrief}</LessonText></p>}
-      {stale && <p>{t('{name} needs edits in the Deck workshop. The chapter deck is selected.', { name: all[deck].name })}</p>}
+      {stale && <p>{t('{name} needs edits in the Deck workshop. The chapter deck is selected.', { name: opaque(all[deck].name) })}</p>}
       {!chapter.fullGame && key !== chapter.deck && (
         <p className="substitution">
-          {t('This chapter is set up for {name}. Your deck only gets preset cards it contains. Some objectives may be harder or impossible with a different deck.', { name: t(decks[chapter.deck].name) })}
+          {t('This chapter is set up for {name}. Your deck only gets preset cards it contains. Some objectives may be harder or impossible with a different deck.', { name: t(catalogKey(decks[chapter.deck].name)) })}
         </p>
       )}
       <details className="loadout" open={!!result}>
         <summary>
           {t('Deck, strategy & difficulty')}
-          <span>{decks[key] ? t(all[key].name) : all[key].name} · {t(skillName(skill))}</span>
+          <span>{decks[key] ? t(catalogKey(all[key].name)) : all[key].name} · {t(skillName(skill))}</span>
           {number === 1 && <span>
             {t('{player} is Iara’s identity card. {enemy} is {opponent}’s.', {
               player: identityName(card(cards[all[key].identity]).title),
               enemy: identityName(card(cards[decks[chapter.enemyDeck].identity]).title),
-              opponent: t(chapter.opponent),
+              opponent: t(catalogKey(chapter.opponent)),
             })}
           </span>}
         </summary>
@@ -116,7 +119,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
             <Level value={skill} change={setLevel} />
             <details className="enemy-plan">
               <summary>{t('Opponent strategy')}</summary>
-              <small>{t(decks[chapter.enemyDeck].name)}</small>
+              <small>{t(catalogKey(decks[chapter.enemyDeck].name))}</small>
               <p><LessonText>{decks[chapter.enemyDeck].plan ?? ''}</LessonText></p>
             </details>
           </div>
@@ -136,7 +139,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
             })
           }
         >
-          {result ? t('Retry match') : t('Play as {name}', { name: protagonist(chapter, t) })}
+          {result ? t('Retry match') : t('Play as {name}', { name: display(protagonist(chapter, t)) })}
           <Icon name="arrow" />
         </button>
         {lesson && (

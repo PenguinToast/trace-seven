@@ -78,7 +78,7 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'arissana_rocha_nahu_street_artist',
       { caption: 'Install a program', clickCost: 0, oncePerTurn: true },
-      describe('Install a program during the run · Only trojans stay', {
+      describe(msg('Install a program during the run · Only trojans stay'), {
         effect: msg('Install a program from your grip'), cue: 'install', cost: msg('Install cost'),
         detail: msg('Trash at run end unless it’s a trojan'),
       }),

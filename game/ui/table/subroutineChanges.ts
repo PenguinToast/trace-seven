@@ -1,4 +1,4 @@
-import { english, joinMessages, msg, type Message } from '../../engine/messages.ts'
+import { signedValue, english, joinMessages, msg, type Message } from '../../engine/messages.ts'
 import type { Face } from '../../types.ts'
 import { titleMessage } from '../cards/names.ts'
 
@@ -66,7 +66,7 @@ function describe(before: Rows, after: Rows) {
   const rewrites = incoming.length - Math.max(delta, 0)
   const repeated = rows.length === count && !(delta && rewrites) && rows.every(r => r.label === rows[0].label)
     ? rows[0] : undefined
-  const subs = msg(count === 1 ? '{0} subroutine' : '{0} subroutines', delta ? (delta > 0 ? '+' : '−') + count : count)
+  const subs = msg(count === 1 ? '{0} subroutine' : '{0} subroutines', delta ? signedValue(delta) : count)
   const captionMessage = !delta ? msg('{0} changed', subs)
     : rewrites ? joinMessages([subs, msg('{0} changed', rewrites)]) : subs
   return {

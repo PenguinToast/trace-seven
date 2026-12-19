@@ -1,3 +1,6 @@
+import { catalogKey } from './i18n/messages.ts'
+import { opaque } from '../engine/messageFormat.ts'
+import { visibleLimit } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
@@ -108,18 +111,18 @@ export function Editor({ all, put, play, room }: {
     if (action === 'delete') {
       draft.deleteDeck(id)
       if (key === id && !dirty) reset(session + 1)
-      if (!active) notify({ message: t('Deleted {name}', { name: saved.name }) })
+      if (!active) notify({ message: t('Deleted {name}', { name: opaque(saved.name) }) })
     } else if (action === 'rename') {
       draft.rename(id, name)
-      if (!active) notify({ message: t('Renamed to {name}', { name }), id })
+      if (!active) notify({ message: t('Renamed to {name}', { name: opaque(name) }), id })
     } else {
       const next = draft.duplicate(active ?? saved, name, !!active)
-      if (!active) notify({ message: t('Created {name}', { name }), id: next })
+      if (!active) notify({ message: t('Created {name}', { name: opaque(name) }), id: next })
     }
     setChange(undefined)
   }
   const copy = conflict || !!library[key]
-  const name = library[key]?.name === deck.name ? t(deck.name) : deck.name
+  const name = library[key]?.name === deck.name ? t(catalogKey(deck.name)) : deck.name
   const saveLabel = t(copy ? 'Save copy' : !dirty ? 'Saved' : errors.length ? 'Save draft' : 'Save')
   function replace(next: string | Deck) {
     confirm(undefined)
@@ -157,7 +160,7 @@ export function Editor({ all, put, play, room }: {
         <button className="ws-id" data-preview={portrait} aria-label={t('Inspect') + ' ' + title}
           onClick={() => inspectDeck(identity)}><IdentityImage src={portrait} /></button>
         <div>
-          <span>{t(prettify(deck.side))} · {t(factionName(identity.faction))}</span>
+          <span>{t(catalogKey(prettify(deck.side)))} · {t(factionName(identity.faction))}</span>
           <div className="ws-name-line">
             <button className="ws-name bare" aria-label={t('Edit deck')} title={t('Edit deck')}
               onClick={() => open('edit')}><strong>{name || t('Untitled deck')}</strong><Glyph name="edit" /></button>
@@ -190,7 +193,7 @@ export function Editor({ all, put, play, room }: {
     <footer className="workshop-save">
       <Budget deck={deck} errors={errors} />
       <div className="row">
-        <button className="primary" disabled={!dirty && !copy} onClick={() => draft.commit()}>{saveLabel}</button>
+        <button className="primary" disabled={visibleLimit(!dirty && !copy, 'unchanged')} onClick={() => draft.commit()}>{saveLabel}</button>
         {errors.length ? <DisabledButton label={t('Test')} reason={translate(errors[0])}>
           <Glyph name="play" /> {t('Test')}
         </DisabledButton> : <button title={t('Test in Skirmish')}
@@ -215,7 +218,7 @@ export function Editor({ all, put, play, room }: {
       <button {...openLibrary}>{t('Choose another deck')}</button>
     </Modal> : pending && <Modal close={() => confirm(undefined)} label={t('Unsaved changes')}>
       <h2>{t('Save changes?')}</h2>
-      <p>{t('Switching decks will replace your draft of {name}.', { name })}</p>
+      <p>{t('Switching decks will replace your draft of {name}.', { name: opaque(name) })}</p>
       <div className="row wrap">
         <button className="primary" onClick={() => { draft.commit(); replace(pending) }}>{t('{save} & switch', { save: saveLabel })}</button>
         <button onClick={() => replace(pending)}>{t('Discard changes')}</button>

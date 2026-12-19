@@ -247,7 +247,7 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const coverageTypes = ['agenda', 'asset', 'ice', 'operation', 'upgrade', 'program', 'resource', 'hardware', 'event', 'identity']
+const coverageTypes = ['agenda', 'asset', 'ice', 'operation', 'upgrade', 'program', 'resource', 'hardware', 'event', 'identity'] as const
 const cybersandHarvesterRule = cardRule('cybersand_harvester', function* ({ g, amount }: { g: Game; amount: number }): Flow {
   income(C, amount).apply(g)
 }, { owns: child => child.trash })

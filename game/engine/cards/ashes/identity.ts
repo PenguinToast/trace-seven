@@ -63,7 +63,7 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'hyoubu_institute_absolute_clarity',
       { caption: 'Reveal a card', clickCost: 1 },
-      'Reveal 1 card from the grip at random or the top card of the stack',
+      msg('Reveal 1 card from the grip at random or the top card of the stack'),
       function* (g, p) {
         return yield* hyoubuRevealChoice({ g, p })
       },

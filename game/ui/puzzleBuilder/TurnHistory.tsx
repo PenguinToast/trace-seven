@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { cards } from '../../catalog.ts'
 import { gainCredits } from '../../engine/actionTerms.ts'
 import { abilityKind } from '../../engine/abilityIdentity.ts'
@@ -19,8 +20,8 @@ export function TurnHistory({ puzzle: p, change }: { puzzle: Puzzle; change: (p:
   const other = otherActions(flags)
   const apply = (flags: Record<string, number>) => change(withGroupedFlags(p, flags))
   const fact = ({ key, label, detail, server, once }: typeof actionHistory[number]): Item => ({
-    key, once, label: key === 'action:credit' ? translate(gainCredits(1).effect) : t(label),
-    detail: [detail && t(detail), server && siteTitle(server, t)].filter(Boolean).join(' · '),
+    key, once, label: key === 'action:credit' ? translate(gainCredits(1).effect) : t(catalogKey(label)),
+    detail: [detail && t(catalogKey(detail)), server && siteTitle(server, t)].filter(Boolean).join(' · '),
     count: flags[key],
     set(n) {
       const next = { ...flags }
@@ -81,7 +82,7 @@ export function TurnHistory({ puzzle: p, change }: { puzzle: Puzzle; change: (p:
         update(copy)
       } })
       for (const { stamp, label: ability } of turnStamps[slot.id] ?? []) {
-        uses.push({ key: key + ':' + stamp, source, once: true, label: t(ability),
+        uses.push({ key: key + ':' + stamp, source, once: true, label: t(catalogKey(ability)),
           count: +(slot.marks?.[stamp] === serial), set(n) {
             const copy = { ...slot }, marks = { ...copy.marks }
             if (n) marks[stamp] = serial

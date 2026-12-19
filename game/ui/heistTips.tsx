@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { display } from './i18n/slots.ts'
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useLanguage } from './i18n/language.tsx'
@@ -31,7 +33,7 @@ type Lesson = keyof typeof lessons
 const ordered = Object.keys(lessons) as Lesson[]
 const boundary = 'main, dialog'
 
-function BorrowTip({ card, earned }: { card: string; earned: boolean }) {
+function BorrowTip({ card, earned }: { card: ReturnType<HeistText['kitName']>; earned: boolean }) {
   const { t, inline } = useLanguage()
   const label = t('borrow {card}', { card })
   const borrow = <Readout key="borrow" className="lessonTerm" label={label} localizedLabel heading={t('Loan')}
@@ -61,12 +63,12 @@ function lessonText(lesson: Lesson, target: HTMLElement, { t, kitName, list }: H
       return [heading, t('You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.', { card: kitName(stock), name, site })]
     const missing = heistMissing ? heistMissing.split(' ').map(kitName) : []
     const goal = value === 'journalist' ? t('Publish the stolen agenda on the Audit trail to meet Vera.')
-      : t('Keep {kit} at debrief to meet {name}.', { kit: list(missing), name })
+      : t('Keep {kit} at debrief to meet {name}.', { kit: display(list(missing)), name })
     return [heading, [goal, missing.length > 1 && t('Keep one per heist, even after a loss.'),
       t('This unlocks {card} for every heist.', { card: kitName(stock) })].filter(Boolean).join(' ')]
   }
-  const name = value ? lesson === 'watch' ? raidServer(value, t) : t(value) : ''
-  return [t(title), typeof body === 'function' ? body(name, t) : t(body ?? invitationHelp, { name })]
+  const name = value ? lesson === 'watch' ? raidServer(value, t) : t(catalogKey(value)) : ''
+  return [t(title), typeof body === 'function' ? body(name, t) : t(body ?? invitationHelp, { name: display(name) })]
 }
 
 function findTargets(scope: HTMLElement) {

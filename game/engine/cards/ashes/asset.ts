@@ -150,7 +150,7 @@ export const assetCards: Record<string, Definition> = {
   vaporframe_fabricator: {
     turnLimits: [turnLimit('Free install')],
     abilities: click(
-      'Install from HQ ignoring costs',
+      msg('Install from HQ ignoring costs'),
       msg('Install'),
       function* (g, p) {
         yield* install(g, p, Infinity, false, false)

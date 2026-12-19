@@ -1,7 +1,7 @@
 import { gainCredits, payCredits, type ActionTerms } from '../../actionTerms.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask } from '../../effects.ts'
-import { joinMessages, labeled, msg, type Message } from '../../messages.ts'
+import { opaque, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
@@ -36,7 +36,7 @@ export function campaignText(installment: number, afterTrash?: Message) {
   return { turnStart: (_g: Game, p: Piece) => {
     const left = p.counters.credit
     if (left > installment) return msg('Gain {0}₡.', installment)
-    return joinMessages([msg('{0}₡', '+' + left), msg('Trash this card'), ...(afterTrash ? [afterTrash] : [])])
+    return joinMessages([msg('{0}₡', opaque('+' + left)), msg('Trash this card'), ...(afterTrash ? [afterTrash] : [])])
   } }
 }
 

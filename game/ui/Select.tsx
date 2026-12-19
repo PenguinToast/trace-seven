@@ -1,8 +1,9 @@
+import { type NativeControl } from './disabled.ts'
 import { createElement, useLayoutEffect, useRef, type ComponentProps } from 'react'
 
 // The browser mirrors the current option into selectedcontent. An explicit
 // button lets the label ellipsize without clipping the chevron or the picker.
-export function Select({ children, ...props }: ComponentProps<'select'>) {
+export function Select({ children, ...props }: NativeControl<ComponentProps<'select'>>) {
   const label = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     // Chromium keeps the old clone when only the option text changes (e.g.

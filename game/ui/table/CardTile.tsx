@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { display as displayText } from '../i18n/slots.ts'
 import { memo, type CSSProperties } from 'react'
 import { msg } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
@@ -41,7 +43,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
   const copy = copyNumber ? translate(msg('Copy #{0}', copyNumber)) : undefined
   const limitNote = abilityLimitNote(f, t)
   const replaceHint = replace && t('Drag onto a program to review replacing it')
-  const note = [copy, actionHint, dragHint && t(dragHint), replaceHint, choiceNote].filter(Boolean).join(' · ')
+  const note = [copy, actionHint, dragHint && t(catalogKey(dragHint)), replaceHint, choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   return (
     <span
@@ -65,7 +67,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
     >
       {quote && <span aria-hidden="true" className="rigDropLabel">{richText(translate(msg('Host · {0}₡', quote.cost)))}</span>}
       {!quote && programDrop && <span aria-hidden="true" className="programTarget" data-drop={programDrop}
-        data-program-target={f.uid} data-drop-label={t('Replace {0}…', { 0: name + (copyNumber ? ' #' + copyNumber : '') })} />}
+        data-program-target={f.uid} data-drop-label={t('Replace {0}…', { 0: displayText(name + (copyNumber ? ' #' + copyNumber : '')) })} />}
       <button
         data-uid={f.uid}
         data-suppressed={f.suppressed?.source}

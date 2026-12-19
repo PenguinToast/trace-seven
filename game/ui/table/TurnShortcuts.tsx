@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { cardMention } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
@@ -12,7 +13,7 @@ import './turnShortcuts.css'
 type Props = { board: BoardControls; keyboard: TableShortcuts }
 
 export function turnPassHelp(v: BoardControls['v'], t: ReturnType<typeof useLanguage>['t']) {
-  const owner = { 0: t(capitalize(v.active)) }
+  const owner = { 0: t(catalogKey(capitalize(v.active))) }
   return v.side === 'runner'
     ? t('Pass now and at future {0} turn starts for the same abilities and costs, even with new programs in your heap or rig. Cancel anytime.', owner)
     : t('Pass now and at future {0} turn starts while the opportunity stays the same. Cancel at the table anytime.', owner)
@@ -72,7 +73,7 @@ export function KeptPasses({ board }: Pick<Props, 'board'>) {
   return <div className="keptPasses" role="group" aria-label={t('Remembered turn-start passes')}>
     <Glyph name="lock" /> {t('Pass at start')}
     {board.turnPasses!.map(side => {
-      const name = t(capitalize(side))
+      const name = t(catalogKey(capitalize(side)))
       const label = t('Stop passing at the start of {0} turns', { 0: name })
       return <button key={side} disabled={board.disabled} aria-label={label} title={label}
         data-action={'forget-turn/' + side} onClick={() => board.pressed('forget-turn/' + side)}>

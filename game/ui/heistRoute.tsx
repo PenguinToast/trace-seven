@@ -1,3 +1,6 @@
+import { catalogKey } from './i18n/messages.ts'
+import { display } from './i18n/slots.ts'
+import { visibleLimit } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { canDraft } from '../heist/drafts.ts'
@@ -35,7 +38,7 @@ function SecurityPicker({ h, playable, level }: { h: Heist; playable: Security; 
   const [open, show] = useState(false)
   const r = responseFor(h)
   const close = () => show(false)
-  const guards = [raidServer('remote1', t)]
+  const guards: string[] = [raidServer('remote1', t)]
   if (h.security === 2) guards.push(list([t('HQ'), t('R&D')], 'disjunction'))
   if (h.security >= 3) guards.push(t('R&D'), list([t('HQ'), t('Archives')], 'disjunction'))
   const setup = t('{n} ice', { n: guards.length }) + ' · ' + finaleBudget(h) + '₡'
@@ -52,13 +55,13 @@ function SecurityPicker({ h, playable, level }: { h: Heist; playable: Security; 
         <h2>{t('Security')} · {t('Headquarters')}</h2>
         <p><LessonText>You meet the Corp in the first raid. Security changes the finale. The ice in raids stays the same.</LessonText></p>
         <div className="securityOptions" role="group" aria-label={t('Security')}>
-          {levels.map((rank, i) => <button key={rank} disabled={i >= playable} aria-pressed={i + 1 === h.security}
+          {levels.map((rank, i) => <button key={rank} disabled={visibleLimit(i >= playable, 'status')} aria-pressed={i + 1 === h.security}
             aria-label={t('Security {0}', { 0: rank })} onClick={() => level(i + 1 as Security)}>
             {i >= playable && <Glyph name="lock" />} {rank}</button>)}
         </div>
         <div className="securitySetup" aria-live="polite">
           <strong><Glyph name="corp" /> {t('Corp')} · {setup}</strong>
-          <span><LessonText values={{ 0: guards.join(' + ') }}>{'Ice protecting {0}'}</LessonText></span>
+          <span><LessonText values={{ 0: display(guards.join(' + ')) }}>{'Ice protecting {0}'}</LessonText></span>
           {r && <span><LessonContent>{watchText(raidServer(r.target, t), t)}</LessonContent></span>}
           {h.security === 4 && <span>{t('At Security IV, a commander takes over the finale.')} <LessonText>One piece of ice starts rezzed.</LessonText></span>}
         </div>
@@ -132,7 +135,7 @@ function Relay({ h, borrow }: { h: Heist; borrow?: (id: string) => void }) {
     {borrow && <label>{t((h.edition ?? 0) >= 13 ? 'Breaker in hand · pay to install' : 'Borrow a breaker')}
       <Select value={loan} onChange={e => borrow(e.target.value)}>
         {runnerFor(h).breakers.map((id, i) => <option key={id} value={id}>
-          {kitName(id)} · {t(['Barrier', 'Code gate', 'Sentry'][i])}
+          {kitName(id)} · {t(catalogKey(['Barrier', 'Code gate', 'Sentry'][i]))}
         </option>)}
       </Select>
     </label>}

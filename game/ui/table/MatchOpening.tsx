@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
@@ -28,11 +29,11 @@ function usePortrait({ snap, chapter }: Props, side: Side) {
   const h = snap.brief.heist
   const id = identityName(title(face))
   let art = identityArt(face, cardArt)
-  let hero = id
+  let hero: string = id
   let credit = role + ' · ' + name
   let crop: 'identity' | 'radio' | 'desk' | 'portrait' | 'landscape' = 'identity'
   if (chapter) {
-    hero = self ? protagonist(chapter, t) : t(chapter.opponent)
+    hero = self ? protagonist(chapter, t) : t(catalogKey(chapter.opponent))
     credit = role + (self ? ' · ' + t('You') : '')
     // Use the same portraits as the seat. Keep a generic opponent's
     // actual identity illustration when the story supplies no character.
@@ -73,9 +74,9 @@ function goalLine({ snap, chapter }: Props) {
   const { brief: b, view } = snap
   if (b.heist) {
     const site = raid(b.heist)
-    return msg(site ? missionGoal(site) : goals[b.heist.job])
+    return msg(catalogKey(site ? missionGoal(site) : goals[b.heist.job]))
   }
-  if (chapter && view.mission && !chapter.fullGame) return msg(openingGoals[view.mission.id])
+  if (chapter && view.mission && !chapter.fullGame) return msg(catalogKey(openingGoals[view.mission.id]))
   return msg('First to {0} agenda points.', view[b.side].goal)
 }
 

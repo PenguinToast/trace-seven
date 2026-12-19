@@ -1,3 +1,4 @@
+import { opaque } from '../../engine/messageFormat.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { rival } from '../../protocol.ts'
 import { Portrait } from '../account/Personalize.tsx'
@@ -45,7 +46,7 @@ export function RoomJoinNotice({ conn, nav }: { conn: Connection; nav: Navigatio
         {player.portrait ? <Portrait name={player.portrait} /> : <Glyph name={side} />}
       </span>
       <div>
-        <strong>{t('{player} joined as {side}', { player: playerName(player), side: t(sideName(side)) })}</strong>
+        <strong>{t('{player} joined as {side}', { player: opaque(playerName(player)), side: t(sideName(side)) })}</strong>
         <bdi title={room.title}>{room.title}</bdi>
       </div>
       <button type="button" className="roomJoinReturn" onClick={() => {

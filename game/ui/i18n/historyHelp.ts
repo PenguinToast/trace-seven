@@ -2,6 +2,18 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const historyHelp = messages({
+  'Show {area}': [
+    'Mostra {area}', '{area} anzeigen', 'Mostrar {area}', 'Afficher {area}', 'Mostra {area}', '{area}を表示',
+    '{area} 표시', 'Pokaż {area}', 'Mostrar {area}', 'Показать {area}', '显示{area}', '顯示{area}',
+  ],
+  'Corp view': [
+    'Vista de la Corp', 'Konzernsicht', 'Vista de la Corp', 'Vue de la Corpo', 'Vista della Corp', 'コーポ視点',
+    '기업 시점', 'Widok Korpo', 'Visão da Corp', 'Вид Корпа', '公司视角', '公司視角',
+  ],
+  'Runner view': [
+    'Vista del Runner', 'Runnersicht', 'Vista del Runner', 'Vue du Runner', 'Vista del Runner', 'ランナー視点',
+    '러너 시점', 'Widok Runnera', 'Visão do Runner', 'Вид Бегущего', '潜袭者视角', '潛襲者視角',
+  ],
   'Review earlier decisions.': [
     'Revisa les decisions anteriors.', 'Sieh dir frühere Entscheidungen an.', 'Revisa las decisiones anteriores.',
     'Consultez les décisions précédentes.', 'Rivedi le decisioni precedenti.', 'これまでの選択を確認します。',

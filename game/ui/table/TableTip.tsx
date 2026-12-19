@@ -1,3 +1,4 @@
+import { display } from '../i18n/slots.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLanguage } from '../i18n/language.tsx'
@@ -124,7 +125,7 @@ export function TableTip({ tip, controls, open }: {
     <section className="tableTip" data-tip={tip.id} ref={panel}>
       <small id="tipKind">{t('Optional shortcut')}</small>
       <h3 id="tipHeading">{t(tip.title)}</h3>
-      <p id="tipMessage">{t(tip.message, { key: tip.key ?? '' })} {instruction && t(instruction)}</p>
+      <p id="tipMessage">{t(tip.message, { key: display(tip.key ?? '') })} {instruction && t(instruction)}</p>
       <footer>
         <button data-dismiss-tip onClick={tip.dismiss}>{t('Got it')}</button>
         {open && <button className="bare" onClick={() => { tip.dismiss(); open(tip.id) }}>{t('Field guide')} · {t('Tips')}</button>}

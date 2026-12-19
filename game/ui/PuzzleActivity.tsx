@@ -1,3 +1,4 @@
+import { pending, type NativeDisabled, visibleLimit } from './disabled.ts'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { errorMessage } from '../engine/messageError.ts'
@@ -39,7 +40,7 @@ type Activity = {
   id: string
   title: string
   account: SessionControl
-  disabled: boolean
+  disabled: NativeDisabled
   summary?: ReturnType<typeof usePuzzleSummaries>
 }
 
@@ -83,7 +84,7 @@ function Totals({ stats }: { stats: PuzzleSummaryStats }) {
   </div>
 }
 
-function Comment({ item, remove, disabled }: { item: PuzzleComment; remove(): void; disabled: boolean }) {
+function Comment({ item, remove, disabled }: { item: PuzzleComment; remove(): void; disabled: NativeDisabled }) {
   const { t, locale } = useLanguage()
   const [confirm, ask] = useState(false)
   const date = new Date(item.at)
@@ -195,14 +196,14 @@ function Discussion({ id, title, account, disabled, summary, close }: Activity &
             </label>
             <div>
               <small>{message.length} / {puzzleCommentLimit}</small>
-              <button type="submit" disabled={busy || !message.trim()}>{t('Post comment')}</button>
+              <button type="submit" disabled={pending(busy) || visibleLimit(!message.trim(), 'input')}>{t('Post comment')}</button>
             </div>
           </form> : <div className="commentSignIn">
             {t('Sign in to comment.')} <AccountButton account={account} online={!disabled} />
           </div>}
           {comments && <div className="puzzleComments">
-            {comments.comments.map(item => <Comment key={item.n} item={item} disabled={busy} remove={() => remove(item.n)} />)}
-            {comments.more && <button disabled={busy} onClick={() => void run(() => read(comments.comments.at(-1)!.n))}>
+            {comments.comments.map(item => <Comment key={item.n} item={item} disabled={pending(busy)} remove={() => remove(item.n)} />)}
+            {comments.more && <button disabled={pending(busy)} onClick={() => void run(() => read(comments.comments.at(-1)!.n))}>
               {t('Load more')}
             </button>}
           </div>}
@@ -210,7 +211,7 @@ function Discussion({ id, title, account, disabled, summary, close }: Activity &
       </>}
       {loading && <p role="status">{t('Loading…')}</p>}
       {error && <div ref={alert} role="alert">
-        {diagnostic(error)} <button disabled={busy} onClick={() => void run(() => refresh())}>{t('Try again')}</button>
+        {diagnostic(error)} <button disabled={pending(busy)} onClick={() => void run(() => refresh())}>{t('Try again')}</button>
       </div>}
     </section>
   </Modal>

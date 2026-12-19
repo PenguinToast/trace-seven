@@ -1,3 +1,4 @@
+import { display } from '../i18n/slots.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useState } from 'react'
 import { canViewReplay, rival, type Brief, type ReplayResponse, type Tape } from '../../protocol.ts'
@@ -48,11 +49,11 @@ export function ExportReplay({ game, close }: { game: Brief; close: () => void }
   return <Modal label={tr("Export replay")} close={close}>
     <h2>{tr('Export replay')}</h2>
     {game.replayExpiresAt !== undefined && <p className="exportDeadline">{tr('Online copy expires {date}.', {
-      date: new Date(game.replayExpiresAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }),
+      date: display(new Date(game.replayExpiresAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })),
     })}</p>}
     {canViewReplay(game, rival(game.side))
       ? <Perspectives value={view} bothSides={game.shared} disabled={false} choose={side => { ready(undefined); choose(side) }} />
-      : <span><Glyph name="lock" /> {tr(sideName(game.side) + ' view')} · {game.heist
+      : <span><Glyph name="lock" /> {tr(`${sideName(game.side)} view` as const)} · {game.heist
         ? tr('Prep replays keep the Corp’s defenses hidden.') : tr('Your opponent hasn’t shared their view.')}</span>}
     <div className="archiveDownloads">
       {!result ? <p role="status">{tr('Preparing replay…')}</p>

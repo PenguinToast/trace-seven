@@ -1,7 +1,7 @@
 import { cardCounterKinds, counterOn, type CardCounter } from '../../cardCounters.ts'
 import type { Language } from '../i18n/translator.ts'
 import { attachmentSuppression, suppressionMessage } from '../../engine/suppression.ts'
-import { english, joinMessages, msg, named } from '../../engine/messages.ts'
+import { opaque, english, joinMessages, msg, named } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import { titleMessage } from './names.ts'
@@ -52,7 +52,7 @@ export function cardStats(
       case 'virus': return named(n === 1 ? '{n} virus counter' : '{n} virus counters', { n })
       case 'badPub': return named(n === 1 ? '{n} bad publicity counter' : '{n} bad publicity counters', { n })
       case 'hosted': return msg(n === 1 ? '{0} hosted card' : '{0} hosted cards', n)
-      default: return msg('{0} {1}', n, name + (n === 1 ? '' : 's'))
+      default: return msg('{0} {1}', n, opaque(name + (n === 1 ? '' : 's')))
     }
   }
   const add = (kind: string, count: number, name: string, showZero = false) => {

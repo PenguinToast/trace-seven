@@ -1,4 +1,4 @@
-import type { Translate } from './i18n/messages.ts'
+import { catalogKey, type Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import type { Heist } from '../heist/model.ts'
 import { iceName, planFor, type IceClass } from '../heist/plans.ts'
@@ -27,12 +27,12 @@ export function GridReport({ h, compact }: { h: Heist; compact?: boolean }) {
 }
 
 export function iceReport(ice: IceClass, t: Translate) {
-  return t('The R&D report covers the entire finale deck. 11 of its 15 pieces of ice are {type}.', { type: t(iceName(ice).toLowerCase()) })
+  return t('The R&D report covers the entire finale deck. 11 of its 15 pieces of ice are {type}.', { type: t(catalogKey(iceName(ice).toLowerCase())) })
 }
 
 export function FinaleIntel({ h, open }: { h: Heist; open?: () => void }) {
   const { t, names } = useLanguage()
-  const plan = planFor(h, t)
+  const plan = planFor(h, { t, names })
   const ice = h.dossier?.ice
   const scout = h.job !== 'hq'
   if (!open && !plan && !ice && !scout && !gridShift(h)) return null
@@ -41,10 +41,10 @@ export function FinaleIntel({ h, open }: { h: Heist; open?: () => void }) {
       {t('View finale intel')} <Glyph name="arrow" /></button> : <small>{t('Finale intel')}</small>}
     <div className="intelReports">
       {plan ? <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)}
-        help={t('HQ report.') + ' ' + names(plan.summary)}>
+        help={t('HQ report.') + ' ' + plan.summary}>
         <Glyph name="hq" />{t(plan.title)} · {t(plan.focus)}
       </Readout> : <span className="intelUnknown"><Glyph name="hq" />{t(scout ? 'HQ breach reveals plan' : 'Plan unknown')}</span>}
-      {ice ? <Readout className="heistTipLink" label={t('Main ice') + ' · ' + t(iceName(ice).toLowerCase())} help={iceReport(ice, t)}>
+      {ice ? <Readout className="heistTipLink" label={t('Main ice') + ' · ' + t(catalogKey(iceName(ice).toLowerCase()))} help={iceReport(ice, t)}>
         <Glyph name="rd" />{t(iceName(ice))} {t('· 11 of 15')}
       </Readout> : <span className="intelUnknown"><Glyph name="rd" />{t(scout ? 'R&D breach reveals ice' : 'Ice unknown')}</span>}
       <GridReport h={h} />

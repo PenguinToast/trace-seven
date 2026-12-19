@@ -27,7 +27,7 @@ const chooseCampus = publicQuestion({ card: 'melies_u_only_the_brightest', choos
     msg('Secretly choose a campus'),
     p.card.faces.map((f, i) => {
       const effect = cardName({ id: p.id, title: f.title, face: i + 1 })
-      const detail = msg(['HQ', 'R&D', 'Archives'][i])
+      const detail = msg((['HQ', 'R&D', 'Archives'] as const)[i])
       return { value: i, mode: central[i], ...describe(joinMessages([effect, detail]), { effect, detail }) }
     }),
     p,

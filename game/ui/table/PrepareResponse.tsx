@@ -1,3 +1,4 @@
+import type { NativeDisabled } from '../disabled.ts'
 import { AbilityGrid } from './AbilityGrid.tsx'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -19,7 +20,7 @@ type Props = {
   keyboard: TableShortcuts
   view: View
   offer: NonNullable<View['prepare']>
-  disabled: boolean
+  disabled: NativeDisabled
   choose: (key: string) => void
 }
 

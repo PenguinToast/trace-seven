@@ -1,4 +1,4 @@
-import { formatMessage, type Translate } from './i18n/messages.ts'
+import { catalogKey, type Translate } from './i18n/messages.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { cards } from '../catalog.ts'
 import type { Brief } from '../protocol.ts'
@@ -10,11 +10,11 @@ import { puzzleGoalMessage } from '../puzzles/messages.ts'
 import type { PuzzleListing } from '../puzzles/listing.ts'
 import { openingSide } from '../puzzles/types.ts'
 import { normalize } from '../searchText.ts'
-import type { Language } from './i18n/translator.ts'
+import { language, type Language } from './i18n/translator.ts'
 
-export const levels = ['Introductory', 'Intermediate', 'Advanced', 'Expert']
+export const levels = ['Introductory', 'Intermediate', 'Advanced', 'Expert'] as const
 export const goals = { steal: 'Steal', score: 'Score', points: 'Agenda points', flatline: 'Flatline', trash: 'Trash cards' }
-export const statuses = { unsolved: 'Unsolved', new: 'Unplayed', live: 'In progress', retry: 'Attempted', solved: 'Solved' }
+export const statuses = { unsolved: 'Unsolved', new: 'Unplayed', live: 'In progress', retry: 'Attempted', solved: 'Solved' } as const
 export type Filters = {
   side: '' | PuzzleListing['side']
   level: number
@@ -27,7 +27,7 @@ export const puzzlePageSize = 18
 export type PuzzleVisit = { section?: 'community' | 'mine'; loaded?: number; filters: Filters; top: number; page?: number; daily?: number; slot?: number | 'shuffle' }
 
 export function puzzleTitle(p: PuzzleListing, t: Translate) {
-  return isCommunityPuzzle(p.id) ? p.title : t(p.title)
+  return isCommunityPuzzle(p.id) ? p.title : t(catalogKey(p.title))
 }
 
 export function puzzleDuration(p: Pick<PuzzleListing, 'turns' | 'side' | 'active'>, t: Translate) {
@@ -41,7 +41,7 @@ export function puzzleFailure(p: PuzzleListing, condition?: WinCondition) {
 }
 
 type PuzzleLanguage = Pick<Language, 'card' | 't' | 'translate'>
-const original: PuzzleLanguage = { t: formatMessage, card: c => c, translate: english }
+const original: PuzzleLanguage = language('en')
 
 const indexes = new WeakMap<PuzzleLanguage, WeakMap<PuzzleListing, string>>()
 function searchable(p: PuzzleListing, language: PuzzleLanguage) {

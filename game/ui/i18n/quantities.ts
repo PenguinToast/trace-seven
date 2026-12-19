@@ -1,8 +1,8 @@
 import { symbolWords, type GameSymbol } from '../symbols.ts'
 import type { Message } from '../../engine/messages.ts'
-import type { Locale, Translate } from './messages.ts'
+import { catalogKey, type Locale, type Translate } from './messages.ts'
 
-const plurals = { card: 'cards', deck: 'decks', issue: 'issues', identity: 'identities', choice: 'choices' }
+const plurals = { card: 'cards', deck: 'decks', issue: 'issues', identity: 'identities', choice: 'choices' } as const
 type Unit = keyof typeof plurals
 
 // Standalone counts in lists and filters. A noun in a sentence may need
@@ -108,7 +108,7 @@ export function quantities(locale: Locale, t: Translate, phrase: (english: strin
     // pack template if there is no corresponding singular or plural.
     const variant = '{' + slot + '} ' + unit + (form === 'one' ? '' : 's')
     if (key !== variant) {
-      const template = t(variant)
+      const template = t(catalogKey(variant))
       if (template !== variant) return template
     }
   }

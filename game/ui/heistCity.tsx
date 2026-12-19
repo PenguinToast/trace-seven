@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { LessonContent } from './table/LessonText.tsx'
 import { useRef, useState } from 'react'
 import { Modal } from './shared.tsx'
@@ -87,7 +88,7 @@ export function City({ c, attempt, signature, plan }: { c: Collection; attempt: 
   const [visiting, visit] = useState(false)
   const [detail, inspect] = useState<string>()
   const inspector = useRef<HTMLDivElement>(null)
-  const statusText = (status: string) => status === '1/2' ? '1/2 ' + t('signatures') : t(status)
+  const statusText = (status: string) => status === '1/2' ? '1/2 ' + t('signatures') : t(catalogKey(status))
   const planAction = (label: string, help: string, action: () => void, tip?: string) =>
     <div className="cityAction">
       <button className="cityPlan" data-heist-tip={tip} data-heist-value={pick} data-state={status}

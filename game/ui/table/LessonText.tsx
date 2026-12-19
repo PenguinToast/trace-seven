@@ -1,6 +1,7 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { serverName } from '../../engine/messages.ts'
 import type { MessagePart } from '../i18n/log.ts'
-import type { MessageValues } from '../i18n/messages.ts'
+import { display, type DisplayText } from '../i18n/slots.ts'
 import { memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { identityName, title as printedTitle } from '../cards/names.ts'
@@ -17,9 +18,9 @@ const icons = /(\{(?:launch|info|click|replay|chevrons|check|pause)\})/
 // Translated instructions retain canonical card names. Split the sentence
 // after translation so languages can put the links in a different order.
 // Only the current view can provide a target for a board highlight.
-export const LessonText = memo(function LessonText({ children, values, ...props }: Props & { children: string; values?: MessageValues }) {
+export const LessonText = memo(function LessonText({ children, values, ...props }: Props & { children: string; values?: Record<string, DisplayText | number> }) {
   const { t } = useLanguage()
-  return <LessonContent {...props} localizeNames source={children}>{t(children, values)}</LessonContent>
+  return <LessonContent {...props} localizeNames source={children}>{t(catalogKey(children), values)}</LessonContent>
 })
 
 // Only free-form lessons need to recover links by spelling. For structured
@@ -49,7 +50,7 @@ export const LessonContent = memo(function LessonContent({ children: text, refer
       ? (part === identityName(printedTitle(ref.face)) ? identityName(local, printedTitle(ref.face)) : local) : part
     const where = [...new Set(ref.copies.map(c => language.translate(c.location)))].join(' · ')
     return (before, after) => <button key={i} className="boardRef" type="button" data-card-ref={ref.key}
-      aria-label={t('Locate {name}', { name: label })} aria-description={where}>{linkLabel(label, before, after)}</button>
+      aria-label={t('Locate {name}', { name: display(label) })} aria-description={where}>{linkLabel(label, before, after)}</button>
   }), language.locale)
 })
 

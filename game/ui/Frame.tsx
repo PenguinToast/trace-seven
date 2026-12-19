@@ -1,3 +1,4 @@
+import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CloseGames } from './CloseGames.tsx'
@@ -41,7 +42,7 @@ export function connectionWarning(online: boolean, opponentOffline?: boolean) {
 
 function Signal({ warning }: { warning?: string }) {
   const { t } = useLanguage()
-  return <small className={'signal' + (warning ? ' off' : '')}>{t(warning || 'Connected')}</small>
+  return <small className={'signal' + (warning ? ' off' : '')}>{t(catalogKey(warning || 'Connected'))}</small>
 }
 
 const signInReasons = {
@@ -77,7 +78,7 @@ function MatchNotice({ message, nav, close }: { message: string; nav: Navigation
   const title = t(unavailable ? 'Table unavailable' : message === matchErrors.expired ? 'Match expired' : 'Open match limit')
   return <Modal label={title} close={close}>
     <h2>{title}</h2>
-    <p role="alert">{t(unavailable ? 'This match may have expired or belong to another account.' : message)}</p>
+    <p role="alert">{t(catalogKey(unavailable ? 'This match may have expired or belong to another account.' : message))}</p>
     {message !== matchErrors.opponentFull && <div className="row wrap">
       {limit && <button className="primary" aria-haspopup="dialog" onClick={() => pick(true)}>{t('Close games')}</button>}
       <button className={limit ? undefined : 'primary'} onClick={() => nav.browseArchive({ query: '', status: 1, page: 0, top: 0 })}>
@@ -134,7 +135,7 @@ export function PlayNavigation({ frame, title, side, back, destination, warning,
       <div className="playContext"><small>{title}</small><Signal warning={warning} /></div>
       {room && <RoomDetails snap={room} offline={!frame.conn.online} compact />}
       <div className="playLinks">
-        <button className="bare" onClick={back}><Icon name="back" />{t(destination)}</button>
+        <button className="bare" onClick={back}><Icon name="back" />{t(catalogKey(destination))}</button>
         <button className="bare" aria-haspopup="dialog" onClick={log}><Icon name="log" />{t('Match log')}</button>
         <AppTools {...frame} close={close} />
       </div>
@@ -232,7 +233,7 @@ export function Frame({
         {page === 'home' && conn.release
           ? <BuildBadge info={conn.release} online={conn.online} />
           : room ? <RoomTitle title={title} snap={room} offline={!conn.online} />
-          : <small key={destination} className="context" title={page === 'table' ? title : undefined}>{page === 'table' ? title : t(title)}</small>}
+          : <small key={destination} className="context" title={page === 'table' ? title : undefined}>{page === 'table' ? title : t(catalogKey(title))}</small>}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <Signal warning={connectionWarning(conn.online, opponentOffline)} />

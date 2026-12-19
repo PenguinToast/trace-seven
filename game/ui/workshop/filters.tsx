@@ -1,4 +1,5 @@
-import type { Translate } from '../i18n/messages.ts'
+import { visibleLimit } from '../disabled.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Card } from '../../catalog.ts'
@@ -34,8 +35,8 @@ type Facet = (typeof facets)[number]
 function facetName(facet: Facet, id: string, all: boolean, t: Translate) {
   if (!id) return t('Any')
   if (facet === 'subtype') return typeLabel(id, t)
-  if (facet === 'set') return t(prettify(id))
-  if (all && id.startsWith('neutral')) return t(prettify(id))
+  if (facet === 'set') return t(catalogKey(prettify(id)))
+  if (all && id.startsWith('neutral')) return t(catalogKey(prettify(id)))
   return t(factionName(id))
 }
 
@@ -50,7 +51,7 @@ function facetChoices(hits: Card[], f: Filters, facet: Facet, t: Translate, loca
       counts.set(id, (counts.get(id) ?? 0) + 1)
   }
   return [...counts].map(([id, count]) =>
-    ({ id, count, name: id ? facetName(facet, id, f.all, t) : t('Any ' + facet) })
+    ({ id, count, name: id ? facetName(facet, id, f.all, t) : t(`Any ${facet}` as const) })
   ).sort((a, b) => !a.id ? -1 : !b.id ? 1 : a.name.localeCompare(b.name, locale))
 }
 
@@ -84,7 +85,7 @@ export function FilterDialog({ hits, scope, query, clearQuery, f, change, count,
       <div className="ws-facets" role="group" aria-label={t('Filter by')}>
         {facets.map(key => <button key={key} aria-pressed={key === facet}
           onClick={() => { browse(key); search('') }}>
-          {t(prettify(key))}
+          {t(catalogKey(prettify(key)))}
           <span data-selected={!!f[key]}>{facetName(key, f[key], f.all, t)}</span>
         </button>)}
       </div>
@@ -99,7 +100,7 @@ export function FilterDialog({ hits, scope, query, clearQuery, f, change, count,
             }} />
           {text && <button aria-label={t('Clear search')} onClick={() => search('')}><Glyph name="close" /></button>}
         </div>}
-        <div className="ws-choices" key={text} role="radiogroup" aria-label={t(prettify(facet))}>
+        <div className="ws-choices" key={text} role="radiogroup" aria-label={t(catalogKey(prettify(facet)))}>
           {choices.map(({ id, count, name }) => <label key={id} data-faction={facet === 'faction' && id || undefined}>
             <input type="radio" name={facet} checked={id === f[facet]} onChange={() => select(id)}
               aria-label={name} aria-description={quantity(count, 'card')} />
@@ -118,7 +119,7 @@ export function FilterDialog({ hits, scope, query, clearQuery, f, change, count,
         <label><input type="checkbox" checked={f.all} onChange={e => change({ ...f, all: e.target.checked })} />{t('Entire catalog, including banned cards')}</label>
       </div>
       <footer>
-        <button disabled={!text && !Object.values(f).some(Boolean)}
+        <button disabled={visibleLimit(!text && !Object.values(f).some(Boolean), 'selection')}
           onClick={() => { search(''); change(emptyFilters) }}>{t('Clear filters')}</button>
         <button className="primary" aria-live="polite" onClick={close}>{t('Show')} {quantity(count, 'card')}</button>
       </footer>

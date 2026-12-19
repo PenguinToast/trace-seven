@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import { useEffect, useMemo, useState } from 'react'
@@ -95,13 +97,13 @@ export function Campaign({
       <Scene shot={scene.art} speaker={scene.reading || phase === 'response' ? scene.cue.speaker : ''} />
       <header>
         <small>
-          {t(scene.time)} · <span>{t(scene.location)}</span>
+          {t(catalogKey(scene.time))} · <span>{t(catalogKey(scene.location))}</span>
         </small>
         <h2>
-          <span className="chapterNumber">{two(number)}</span> {t(chapter.title)}
+          <span className="chapterNumber">{two(number)}</span> {t(catalogKey(chapter.title))}
         </h2>
         <div className="chapter-nav">
-          {scene.reading && <span>{t('Playing {name}', { name: pointOfView(chapter, t) })}</span>}
+          {scene.reading && <span>{t('Playing {name}', { name: display(pointOfView(chapter, t)) })}</span>}
           <button aria-haspopup="dialog" onClick={() => read(number)}>
             {t('Recap & journal')}
           </button>
@@ -120,7 +122,7 @@ export function Campaign({
         </article>
       ) : checking || error ? (
         <article className="narrow panel briefing" role="status">
-          {error ? <><p>{t(error)}</p><button onClick={retry}>{t('Retry')}</button></>
+          {error ? <><p>{t(catalogKey(error))}</p><button onClick={retry}>{t('Retry')}</button></>
             : <p>{t(online ? 'Checking chapter progress…' : 'Reconnecting…')}</p>}
         </article>
       ) : phase === 'brief' ? (
@@ -132,19 +134,19 @@ export function Campaign({
         />
       ) : phase === 'choice' && choice ? (
         <article className="narrow panel">
-          <h2>{t(choice.prompt)}</h2>
+          <h2>{t(catalogKey(choice.prompt))}</h2>
           {choice.options.map((o) => (
             <div className="choice" key={o.value} data-voice={o.portrait}>
               <button
                 onClick={() => write({ phase: 'response', flags: { ...flags, [choice.key]: o.value } })}
               >
                 {o.portrait && <i className="portrait" aria-hidden="true" />}
-                <strong>{t(o.label)}</strong>
-                <span>{o.deck ? keywordText(o.note, undefined, true) : t(o.note)}</span>
+                <strong>{t(catalogKey(o.label))}</strong>
+                <span>{o.deck ? keywordText(o.note, undefined, true) : t(catalogKey(o.note))}</span>
               </button>
               {o.deck && (
                 <button className="bare" onClick={() => setReview(o.deck!)}>
-                  {t('Preview {name}', { name: t(decks[o.deck].name) })} <Glyph name="launch" />
+                  {t('Preview {name}', { name: t(catalogKey(decks[o.deck].name)) })} <Glyph name="launch" />
                 </button>
               )}
             </div>

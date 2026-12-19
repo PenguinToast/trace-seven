@@ -1,3 +1,4 @@
+import type { NativeDisabled } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { rewindBlock, rival, type Brief, type RoomInfo } from '../../protocol.ts'
@@ -12,7 +13,7 @@ type Offer = 'share' | 'rematch' | 'swapRematch'
 
 export function ResultOffers({ b, disabled, nav, room }: {
   b: Brief
-  disabled: boolean
+  disabled: NativeDisabled
   nav: Navigation
   room?: RoomInfo
 }) {
@@ -54,7 +55,7 @@ export function ResultOffers({ b, disabled, nav, room }: {
   }
   const incoming = matchOffered && !b.rematched
   const sameSide = t('Play {0} again', { 0: t(sideName(b.side)) })
-  const switchSides = t('Switch to ' + sideName(other))
+  const switchSides = t(`Switch to ${sideName(other)}` as const)
   return (
     <section className="resultOffers" aria-label={t('Multiplayer options')}>
       <div className="replayAccess" aria-live="polite">

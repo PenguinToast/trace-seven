@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { glossaryForms } from '../i18n/glossaryForms.ts'
 import { cards } from '../../catalog.ts'
@@ -153,7 +154,7 @@ const subtypes = new Map([
 export const glossaryTerms = [...new Set(forms.values())]
 
 export function definitionText(term: Term, { t, names }: Pick<Language, 't' | 'names'>) {
-  return names(t(term.help))
+  return names(t(catalogKey(term.help)))
 }
 
 export function glossaryEntry(label: string) {
@@ -178,7 +179,7 @@ export function findTerms(query: string, language?: GlossaryLanguage) {
     const rank = alias === name ? 0 : alias.startsWith(name) ? 1 : alias.includes(' ' + name) ? 2 : 3
     for (const term of terms) if (rank < (hits.get(term) ?? 3)) hits.set(term, rank)
   }
-  const label = ({ label }: Term) => language ? language.t(label) : label
+  const label = ({ label }: Term) => language ? language.t(catalogKey(label)) : label
   return [...hits.keys()].sort((a, b) => hits.get(a)! - hits.get(b)! || label(a).localeCompare(label(b), language?.locale))
 }
 
@@ -241,8 +242,8 @@ function glossary(language?: GlossaryLanguage) {
   for (const [form, term] of forms) {
     add(form, term)
     if (language) {
-      add(language.t(form), term)
-      add(language.t(term.label), term)
+      add(language.t(catalogKey(form)), term)
+      add(language.t(catalogKey(term.label)), term)
     }
   }
   if (language) for (const [label, variants] of Object.entries(glossaryForms[language.locale] ?? {})) {

@@ -1,4 +1,4 @@
-import { joinMessages, msg } from '../../engine/messages.ts'
+import { catalogKey, joinMessages, msg } from '../../engine/messages.ts'
 import { type Artwork } from '../cards/artwork.ts'
 import type { Brief } from '../../protocol.ts'
 import { jobNames, raid, raidCount, type Heist } from '../../heist/model.ts'
@@ -26,7 +26,7 @@ export const heistStage = (h: Heist) =>
   h.job === 'hq' ? msg('Finale') : msg('Raid {0} / {1}', h.stage, raidCount(h))
 
 export function boundaryHeading(b: Brief, chapter?: Chapter) {
-  if (chapter) return msg('Chapter {0} · {1}', b.chapter!, msg(chapter.title))
+  if (chapter) return msg('Chapter {0} · {1}', b.chapter!, msg(catalogKey(chapter.title)))
   if (!b.heist) return msg(b.room ? 'Multiplayer' : 'Skirmish')
   const h = b.heist
   const site = raid(h)

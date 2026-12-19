@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { animationGoals, winReminder } from '../../achievements.ts'
 import { animatedCards, cardAnimations, type AnimatedCard, type CardAnimation, type CardAnimations } from '../../cardAnimations.ts'
@@ -126,7 +127,7 @@ export function AnimationPicker({ current, select, rewards, side = 'runner', act
   const preview = inspect && locked(inspect) ? inspect : undefined
   const challenge = preview && animationGoals[preview]
   const name = preview ?? current[id]
-  const reset = <button className="bare animationReset" disabled={!animatedCards.some(k => current[k])}
+  const reset = <button className="bare animationReset" disabled={visibleLimit(!animatedCards.some(k => current[k]), 'unchanged')}
     onClick={() => { inspectLocked(undefined); select(Object.fromEntries(animatedCards.map(k => [k, undefined]))) }}>
     <Glyph name="undo" />{t('Reset all animations')}
   </button>
@@ -177,7 +178,7 @@ function AnimationDialog({ profile, side, status, close }: Props & { close: () =
     {status && <small role="status">{status}</small>}
     <div>
       <button className="bare" onClick={e => dismissMenu(e.currentTarget, close)}>{t('Cancel')}</button>
-      <button className="primary" disabled={animatedCards.every(k => saved[k] === current[k])}
+      <button className="primary" disabled={visibleLimit(animatedCards.every(k => saved[k] === current[k]), 'unchanged')}
         onClick={e => { profile.setAppearance({ cardAnimations: edits }); dismissMenu(e.currentTarget, close) }}>{t('Save')}</button>
     </div>
   </>

@@ -1,5 +1,5 @@
 import { cards } from '../../catalog.ts'
-import { msg } from '../../engine/messages.ts'
+import { catalogKey, msg } from '../../engine/messages.ts'
 import type { Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
@@ -42,7 +42,7 @@ function caption(parent: HTMLElement, { id }: CardLoss, recap = false) {
   if (c.type === 'agenda' && c.points != null)
     block(label, 'lossPoints', motionText(msg(c.points === 1 ? '{0} point' : '{0} points', c.points)))
   else if (recap)
-    block(label, 'lossKind', typeLabel(c.type, key => motionText(msg(key))))
+    block(label, 'lossKind', typeLabel(c.type, key => motionText(msg(catalogKey(key)))))
   return label
 }
 

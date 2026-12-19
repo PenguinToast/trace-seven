@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { View } from '../../types.ts'
 import { pickMotion } from '../cards/pickMotion.ts'
@@ -34,7 +36,7 @@ export function TriggerAbility({ board, entry, badge, shared }: {
     data-printed-rule={!shared && !a.triggerIncome && !a.triggerMessage && !a.triggerText || undefined}
     aria-label={text(t('Resolve') + ' ' + source)} aria-description={text(detail)}
     verb={shared ? t('Resolve') : effect}
-    detail={badge && <mark>{t(badge)}</mark>} onClick={() => board.pressed(a.key)} />
+    detail={badge && <mark>{t(catalogKey(badge))}</mark>} onClick={() => board.pressed(a.key)} />
 }
 
 function rowAt(list: HTMLOListElement, _x: number, y: number) {
@@ -96,7 +98,7 @@ export function TriggerOrder({ board, entries, initial, order, children }: {
     {children}
     <small id={hint} role="status" hidden={picked === undefined}>{picked === undefined
       ? t('Drag or tap numbers to reorder.')
-      : t('Choose a position for {0}.', { 0: label(rows[picked]) })}</small>
+      : t('Choose a position for {0}.', { 0: display(label(rows[picked])) })}</small>
     <ol ref={list} {...guards} aria-label={t('Resolve from top to bottom')} onKeyDown={e => {
       if (e.key === 'Escape' && picked !== undefined) {
         e.stopPropagation()
@@ -110,7 +112,7 @@ export function TriggerOrder({ board, entries, initial, order, children }: {
         return <li key={entry.a.key} data-drag={i === drag?.from || undefined}
           data-drop={i !== drag?.to || i === drag.from ? undefined : i < drag.from ? 'before' : 'after'}>
           <button className="triggerNumber" title={t(dragHint)} aria-describedby={hint}
-            aria-label={picked !== undefined ? t('Move to {0}', { 0: '#' + (i + 1) })
+            aria-label={picked !== undefined ? t('Move to {0}', { 0: display('#' + (i + 1)) })
               : t('Move') + ' ' + source + ' · #' + (i + 1)}
             aria-keyshortcuts="ArrowUp ArrowDown Home End" aria-pressed={rows.length > 2 ? i === picked : undefined}
             onPointerDown={e => grab(e, i)} onClick={() => tap(i)}

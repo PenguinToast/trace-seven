@@ -1,4 +1,4 @@
-import { joinMessages, msg } from '../../engine/messages.ts'
+import { signedValue, joinMessages, msg } from '../../engine/messages.ts'
 import type { BoardEvent, Face, TrashEvent } from '../../types.ts'
 
 export type Award = Extract<BoardEvent, { kind: 'score' | 'steal' | 'addToScore' }>
@@ -17,7 +17,7 @@ export function departingHQ(event: Award | TrashEvent, hand: Face[], focus?: Fac
 }
 
 export function agendaPointMessage(n: number) {
-  const amount = (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n)
+  const amount = n === 0 ? '0' : signedValue(n)
   return msg(Math.abs(n) === 1 ? '{0} point' : '{0} points', amount)
 }
 

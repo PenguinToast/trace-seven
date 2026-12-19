@@ -1,4 +1,7 @@
+import { display } from '../i18n/slots.ts'
 import { msg, serverName, type Message } from '../../engine/messages.ts'
+import { puzzleServerLimit } from '../../puzzles/types.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { createContext, useContext, useMemo, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
@@ -230,10 +233,14 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             </section>
           )
         })}
-        {(newRemote || editor) && (
+        {editor && !editor.newServer ? (
+          <DisabledButton className="site addSite pbNewServer" label={t('New server')}
+            reason={display(t('Limit') + ' · ' + puzzleServerLimit + ' ' + t('servers'))}>
+            <strong><Glyph name="plus" /></strong> {t('New server')}
+          </DisabledButton>
+        ) : (newRemote || editor) && (
           <button
             className={'site target addSite' + (editor ? ' pbNewServer' : '')}
-            disabled={!!editor && !editor.newServer}
             aria-haspopup={editor ? 'dialog' : undefined}
             data-site="new"
             {...control(newRemote)}

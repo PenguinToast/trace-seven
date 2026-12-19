@@ -5,7 +5,7 @@ import type { Match } from './match.ts'
 import { additionalCost, paymentAmount, signedCost } from './actionTerms.ts'
 import { namedReason } from './requirements.ts'
 import type { EventRef } from './transcript.ts'
-import { cardName, cardReference, joinMessages, msg, type Message } from './messages.ts'
+import { catalogKey, cardName, cardReference, joinMessages, msg, type Message } from './messages.ts'
 
 // Save only the public printing as it was when the price was quoted.
 // A null source represents an observed adjustment with no public name.
@@ -106,7 +106,7 @@ export function quotePrice(base: number, parts: PricePart[]): Price {
 
 export function publicPart({ source, amount }: PricePart): ModifierPart {
   const label = source === null ? msg('Card ability')
-    : typeof source === 'string' ? msg(source) : cardName(printedFace(source.print, source.face))
+    : typeof source === 'string' ? msg(catalogKey(source)) : cardName(printedFace(source.print, source.face))
   return { label, amount }
 }
 

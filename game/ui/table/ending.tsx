@@ -1,8 +1,10 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { damage, points as pointCount, tags as tagCount } from '../../engine/logMessages.ts'
 import { msg, serverName } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { winCondition } from '../../outcomes.ts'
-import type { ReactNode } from 'react'
+import type { ReactNode, ReactElement } from 'react'
+import type { DisplayText } from '../i18n/slots.ts'
 import { cards } from '../../catalog.ts'
 import type { MissionView, View } from '../../types.ts'
 import type { Exercise } from '../../story/course.ts'
@@ -100,8 +102,8 @@ export function cause(v: View, language: Language, lesson?: Exercise): Cause {
     if (!hit) return { message: t('The Runner flatlined. This recording has no detailed outcome. Check the final moves in the match log.') }
     if (hit.kind === 'damage') {
       const cards = language.quantity(hit.grip, 'card')
-      const inline = (key: string, values: Record<string, ReactNode>) =>
-        language.inline(key, values).map((part, i) => typeof part === 'string'
+      const inline = (key: string, values: Record<string, DisplayText | ReactElement>) =>
+        language.inline(catalogKey(key), values).map((part, i) => typeof part === 'string'
           ? <LessonContent key={i}>{part}</LessonContent> : part)
       const amount = <b key="damage" className="fatalAmount" data-damage={hit.type}>
         <LessonContent>{language.translate(damage(hit.amount, hit.type))}</LessonContent>
@@ -167,7 +169,7 @@ export function cause(v: View, language: Language, lesson?: Exercise): Cause {
       const count = v.mission.progress[1]
       if (site && count) return { message: t('The Runner breached {server} {times} times.', { server: language.translate(serverName(site.label)), times: count }) }
     }
-    return { message: t(v.reason ?? 'Mission failed') + '.' }
+    return { message: t(catalogKey(v.reason ?? 'Mission failed')) + '.' }
   }
   if (condition === 'concession')
     return { message: t(v.winner === 'runner' ? 'The Corp conceded.' : 'The Runner conceded.') }
@@ -178,5 +180,5 @@ export function cause(v: View, language: Language, lesson?: Exercise): Cause {
       source: 'superdeep_borehole',
       message: t('The Corp took the last bad publicity counter from this asset.'),
     }
-  return { message: language.text(t(v.reason ?? 'Match ended')) }
+  return { message: language.text(t(catalogKey(v.reason ?? 'Match ended'))) }
 }

@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
@@ -51,7 +52,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
     : v.phase === 'choice' ? t('Resolving a choice')
     : v.phase === 'access' ? t('Accessing a card')
     : translate(phase)
-  const detail = paused ? t(paused) : offline ? t('Offline') + ' · ' + t('Seat reserved')
+  const detail = paused ? t(catalogKey(paused)) : offline ? t('Offline') + ' · ' + t('Seat reserved')
     : [server && translate(serverName(server)), activity].filter(Boolean).join(' · ')
   return (
     <div className="opponentStatus" role="status" aria-atomic="true">

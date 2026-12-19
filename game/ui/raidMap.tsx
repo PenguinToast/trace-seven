@@ -1,4 +1,5 @@
-import type { Translate } from './i18n/messages.ts'
+import { display } from './i18n/slots.ts'
+import { catalogKey, type Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { nextHeist, raid, raidCount, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type Site } from '../heist/model.ts'
 import { district, districts, finalSites, freightCredits, gridStrength, localLift, nextChoices, hasRoutes, routePosition } from '../heist/routes.ts'
@@ -51,7 +52,7 @@ function Report({ h, site }: { h: Heist; site: Site }) {
     : closed ? '+' + safeExitCredits + '₡' : t(result === 'lost' ? 'Job lost' : 'Corp scored')
   const credits = t('+{n}₡ in the finale.', { n: safeExitCredits })
   const help = (result === 'lost' ? t('No loot.') : t('Loot') + ' · ' + kitName(site.loot) + '.') + ' ' +
-    (owned ? audit ? payloadText(h.payload, t) + '. ' + t('The system is offline.') : t(spec.boon)
+    (owned ? audit ? payloadText(h.payload, t) + '. ' + t('The system is offline.') : t(catalogKey(spec.boon))
       : closed ? t('{name} is offline.', { name: t(spec.name) }) + ' ' + credits
       : (result === 'scored' ? credits + ' ' : '') + t('Corp') + ' · ' + t(spec.name) + '. ' + t(spec.threat))
   return <div className="raidMarker" {...marker(h, site)} data-state={owned ? 'taken' : closed ? 'off' : 'corp'}>
@@ -133,7 +134,7 @@ export function RouteNotice({ h, committed }: { h: Heist; committed: boolean }) 
   if (other) {
     const system = systems[other.system]
     const power = weakened && other.grid ? t(iceName(weakened)) + ' −' + gridStrength + ' · ' + t(iceName(other.grid)) + ' +' + gridStrength : ''
-    const label = [lift, locked ? t('{name} only', { name: names }) : t('Finale'), power].filter(Boolean).join(' · ')
+    const label = [lift, locked ? t('{name} only', { name: display(names) }) : t('Finale'), power].filter(Boolean).join(' · ')
     const help = <>{t(missionName(other))} {t('· Corp gets')} {t(system.name)}. {t(system.threat)}
       {power && ' ' + t('The ice strength changes last through the finale, even if you trash the upgrade.')}</>
     return <Readout className="routeChip" localizedLabel label={label} help={help}>
@@ -216,12 +217,12 @@ export function RaidMap({ h, choices, collection, target, choose, preview, trace
     const detail = <span className="siteReport">
       <span>{offline ? t('Disconnected · System offline') : past ? t('Bypassed · System offline') : blocked ? t('Cut off on this route · Corp upgrade') :
         (selected ? t(choose ? 'Selected' : 'In progress') : available ? t('Available now') : t('Raid') + ' ' + stage) + ' · ' + schedule(h, s.job, t)}{urgentAudit(h, s) && ' ' + t('· Advanced agenda')}</span>
-      <span>{t(missionGoal(s))}</span>
+      <span>{t(catalogKey(missionGoal(s)))}</span>
       <span>{t('Loot ·')} {kitName(s.loot)}{newCard && ' ' + t('· New signature')}
         {available && !first && pinnedOpening(h) && !canDraft(h) && <><br />{lootSwap(h, s.loot, language)}</>}
       </span>
-      <span>{contact && contact + ' · '}{s.audit ? payloadText(undefined, t) : t(spec.name) + ' · ' + t(shortPower[s.system])}</span>
-      {!past && !offline && <span>{t(routed && stage < 3 ? 'If lost or scored' : 'Corp')} · {t(shortThreat[s.system])}</span>}
+      <span>{contact && contact + ' · '}{s.audit ? payloadText(undefined, t) : t(spec.name) + ' · ' + t(catalogKey(shortPower[s.system]))}</span>
+      {!past && !offline && <span>{t(routed && stage < 3 ? 'If lost or scored' : 'Corp')} · {t(catalogKey(shortThreat[s.system]))}</span>}
       {local && <span>{t('Lift +{n}₡ in finale', { n: freightCredits })}</span>}
       {s.job === 'relay' && !h.dossier?.ice && <span>{t('HQ and R&D have consecutive ice types in the cycle barrier → code gate → sentry → barrier.')}</span>}
       {s.job === 'exchange' && <span>{t('Extra accesses and repeat visits count.')}</span>}

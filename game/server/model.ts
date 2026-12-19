@@ -206,9 +206,10 @@ export function matchCosmetics(m: Match) {
 }
 export function scopedPoint(point: RecordedPoint, s: Side): HistoryPoint {
   const { rev, side, turn, phase } = point
-  const label = side === s ? point.label : side === 'corp' ? 'Corp decision' : 'Runner decision'
+  const hidden = side === 'corp' ? 'Corp decision' : 'Runner decision'
+  const label = side === s ? point.label : hidden
   // Even the acting player may not see an event from the other player's log.
-  return { rev, side, turn, phase, label, labelMessage: side === s ? point.labelMessage : msg(label) }
+  return { rev, side, turn, phase, label, labelMessage: side === s ? point.labelMessage : msg(hidden) }
 }
 export function isSolo(m: Match) {
   return !m.room && !!seat(m, 'AI')

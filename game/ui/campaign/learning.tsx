@@ -1,3 +1,4 @@
+import { catalogKey } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Side } from '../../types.ts'
@@ -12,8 +13,7 @@ import { LessonContent, LessonText, useLessonNames } from '../table/LessonText.t
 // Two possible endings of one position. Trying either is independent
 // of starting a match, resuming a lesson or recording course progress.
 function AgendaExample() {
-  const { t, inline } = useLanguage()
-  const names = useLessonNames()
+  const { t, title, inline } = useLanguage()
   const [winner, choose] = useState<Side>()
   const goal = 'The {corp} scores agendas to earn points. The {runner} can steal them first to claim the points instead.'
   return <>
@@ -26,9 +26,10 @@ function AgendaExample() {
       }).map((part, i) => typeof part === 'string' ? <LessonContent key={i} source={goal}>{part}</LessonContent> : part)}</p>
     </div>
     <div className="agendaRace">
-      <p>{inline('Only one side gets Offworld Office’s {points}.', {
+      <p>{inline('Only one side gets {card}’s {points}.', {
+        card: title({ id: 'offworld_office' }),
         points: <b key="points"><Glyph name="points" /> {t('2 points')}</b>,
-      }).map(part => typeof part === 'string' ? names(part) : part)}</p>
+      })}</p>
       <p role="status">{t(winner === 'corp' ? '5 + 2 = 7. The Corp wins.' :
         winner === 'runner' ? '5 + 2 = 7. The Runner wins.' :
         'Imagine a 5–5 tie. Try either ending.')}</p>
@@ -69,7 +70,7 @@ export function Learn({
     return (
       <li key={e.key} className={e.side}>
         {e.section && <h3><LessonText>{e.section}</LessonText></h3>}
-        <button aria-current={active ? 'step' : undefined} aria-description={names(t(e.learns))}
+        <button aria-current={active ? 'step' : undefined} aria-description={names(t(catalogKey(e.learns)))}
           onClick={() => play(e)}>
           <span className="courseNumber">{i + 1}</span>
           <span className="courseTitle">

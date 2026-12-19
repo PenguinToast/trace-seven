@@ -1,3 +1,5 @@
+import { display } from '../i18n/slots.ts'
+import { visibleLimit } from '../disabled.ts'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { banners, characterPortraits, corpPortraits, illustrations, isCharacterPortrait, isIllustration,
   isLocationMat, locationThumb, playmats, portraitCards, runnerPortraits,
@@ -21,12 +23,12 @@ import { Readout } from '../table/Readout.tsx'
 import type { PlayerProfile } from './player.tsx'
 import './personalize.css'
 
-const locations: Record<LocationMat, string> = {
+const locations = {
   'New Angeles': 'The Beanstalk at sunset',
   Heinlein: 'A lunar mining colony',
   Mumbad: 'Kala Ghoda after the rain',
   'Station One': 'A maglev hub on Mars',
-}
+} as const satisfies Record<LocationMat, string>
 
 export function playmatStyle(name: Playmat, thumb = false): CSSProperties {
   const path = thumb && isLocationMat(name) ? locationThumb(name) : playmats[name]
@@ -92,7 +94,7 @@ export function ProfileBanner({ name, art, editing, status, tools, children }: {
   </header>
 }
 
-const portraitGroups = { art: 'Illustrations', runner: 'Runner', corp: 'Corp' }
+const portraitGroups = { art: 'Illustrations', runner: 'Runner', corp: 'Corp' } as const
 
 export function usePortraitLabel() {
   const { t, card } = useLanguage()
@@ -224,7 +226,7 @@ function Categories({ options, tab, pick }: {
         onClick={e => { opener.current = e.currentTarget; e.currentTarget.focus({ preventScroll: true }); choose(true) }}>
         <span className="pcThumb" key={tab}>{thumb}</span>{label}<Glyph name="chevron" />
       </button>
-      <Readout className="pcCategoryHelp" label={label} localizedLabel aria-label={t('{0} details', { 0: label })}
+      <Readout className="pcCategoryHelp" label={label} localizedLabel aria-label={t('{0} details', { 0: display(label) })}
         aria-describedby={'pc-' + tab} heading={label + ' · ' + value} help={visibility[tab]}>
         <Glyph name="info" />
       </Readout>
@@ -308,7 +310,7 @@ export function Personalize({ name, profile, nav }: { name: string; profile: Pla
       <button className="bare" onClick={() => finish(false)} aria-label={t('Cancel')} title={t('Cancel')}>
         <Glyph name="close" /><span>{t('Cancel')}</span>
       </button>
-      <button className="primary" disabled={!changed} onClick={() => finish(true)}>{t('Save')}</button>
+      <button className="primary" disabled={visibleLimit(!changed, 'unchanged')} onClick={() => finish(true)}>{t('Save')}</button>
     </div>
     {pending && <Modal menu label={t('Unsaved changes')} close={() => prompt(undefined)}>
       <h2>{t('Save changes?')}</h2>

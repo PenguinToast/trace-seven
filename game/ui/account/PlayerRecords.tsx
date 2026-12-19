@@ -1,3 +1,6 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { opaque } from '../../engine/messageFormat.ts'
+import { display } from '../i18n/slots.ts'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { matchSummary } from '../../matchSearch.ts'
@@ -26,7 +29,7 @@ function useLabels() {
   const name = (id: string) => cards[id] ? identityName(card(cards[id]).title, cards[id].title) : t('Identity')
   const num = (v?: number) => v === undefined ? '—' : v.toLocaleString(locale)
   const percent = (n: number, total: number) => total ? (n / total).toLocaleString(locale, { style: 'percent' }) : '—'
-  const wl = (r: { wins: number; games: number }) => t('{wins} W · {losses} L', { wins: num(r.wins), losses: num(r.games-r.wins) })
+  const wl = (r: { wins: number; games: number }) => t('{wins} W · {losses} L', { wins: display(num(r.wins)), losses: display(num(r.games-r.wins)) })
   const finish = (k?: WinCondition | 'other') => k && k !== 'other' ? translate(winMessage(k)) : t('Other')
   return { name, num, percent, wl, finish, t, locale }
 }
@@ -35,7 +38,7 @@ const rows = {
   agendas: 'Agenda cards', broken: 'Subroutines broken', fired: 'Subroutines fired',
   spent: 'Credits spent', nonPool: 'Paid outside the pool', draws: 'Cards drawn',
   installs: 'Cards installed', plays: 'Operations / events', basicCredit: 'Clicks for 1 credit', basicDraw: 'Clicks to draw',
-}
+} as const
 
 function Scorecards({ records, record, group, expanded, toggle, hidden }: {
   records: ModeRecord; record: PlayerRecord; group: Group; expanded: boolean; toggle(): void; hidden: boolean
@@ -51,11 +54,11 @@ function Scorecards({ records, record, group, expanded, toggle, hidden }: {
   function coverage(r: PlayerRecord, metric?: PlayerMetric) {
     const n = metric ? r.totals?.coverage[metric] : r.totals?.games
     if (metric && (n === undefined || n === r.totals?.games)) return
-    return <span className="pcCoverage">{t('Games with totals · {n} / {total}', { n: num(n ?? 0), total: num(r.games) })}</span>
+    return <span className="pcCoverage">{t('Games with totals · {n} / {total}', { n: display(num(n ?? 0)), total: display(num(r.games)) })}</span>
   }
   function stat(label: string, r: PlayerRecord, key: PlayerMetric, side?: Side) {
     return <span className={'pcStat ' + (side || '')} key={label}>
-      <strong>{num(r.totals?.values[key])}</strong> {t(label)}{coverage(r,key)}
+      <strong>{num(r.totals?.values[key])}</strong> {t(catalogKey(label))}{coverage(r,key)}
     </span>
   }
   const scope = <span className="pcRow pcMeta">{coverage(record)}{hidden && <Audience audience="private" />}</span>
@@ -123,20 +126,20 @@ function RecentRow({ game, frame }: { game: RecentGame; frame: SessionFrame }) {
   }
   return <>
     <div className="pcGame">
-      <span className="pcStack"><strong className={g.side === g.winner ? 'pcWin' : 'pcLoss'}>{t(status)}</strong>
+      <span className="pcStack"><strong className={g.side === g.winner ? 'pcWin' : 'pcLoss'}>{t(catalogKey(status))}</strong>
         <time dateTime={date.toISOString()}>{day}</time></span>
       {seat(g.side)}{seat(enemy)}
       <span className="pcStack pcScore">{g.score && <strong>{g.score[g.side]}–{g.score[enemy]}</strong>}{finish(winCondition(g))}</span>
-      <button className="pcToggle bare" aria-expanded={open} aria-label={[t(status), day, t(sideName(g.side)), opponent].join(' · ')}
+      <button className="pcToggle bare" aria-expanded={open} aria-label={[t(catalogKey(status)), day, t(sideName(g.side)), opponent].join(' · ')}
         onClick={() => expand(!open)}><Glyph name="chevron" /></button>
     </div>
     {open && <div className="pcDetail">
       <div className="pcRow">
-        <div className="pcStack">{t('Record against {name}', { name: opponent })}<strong>{wl(vs)}</strong></div>
+        <div className="pcStack">{t('Record against {name}', { name: opaque(opponent) })}<strong>{wl(vs)}</strong></div>
         <div className="pcActions">
           {blocked ? ['Result', 'Replay'].map(label =>
-            <DisabledButton key={label} label={t(label)} reason={t('Connecting to your saved games…')}>
-              {label === 'Replay' && <Glyph name="replay" />}{t(label)}
+            <DisabledButton key={label} label={t(catalogKey(label))} reason={t('Connecting to your saved games…')}>
+              {label === 'Replay' && <Glyph name="replay" />}{t(catalogKey(label))}
             </DisabledButton>) : <>
             <button onClick={() => expired ? show(true) : frame.nav.profileMatch(g.id,false)}>{t('Result')}</button>
             {expired ? <span>{t('Replay expired')}</span> : <button onClick={() => frame.nav.profileMatch(g.id,true)}>

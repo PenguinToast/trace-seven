@@ -1,4 +1,4 @@
-import { english, msg, named, type Message } from './engine/messageFormat.ts'
+import { catalogKey, opaque, english, msg, named, type Message } from './engine/messageFormat.ts'
 import cardData from './data/cards.json' with { type: 'json' }
 import deckData from './data/decks.json' with { type: 'json' }
 import restrictionData from './data/banLists.json' with { type: 'json' }
@@ -45,7 +45,10 @@ export type Deck = {
 }
 
 export const decks: Record<string, Deck> = Object.assign(Object.create(null), deckData)
-export const formats: Record<string, string> = {
+// Keep the set of labels finite even for a runtime format or faction ID.
+function labelsById<Label extends string>(labels: Record<string, Label>) { return labels }
+
+export const formats = labelsById({
   starter: 'First game',
   boosted: 'Boosted starter',
   system_gateway: 'System Gateway',
@@ -53,10 +56,10 @@ export const formats: Record<string, string> = {
   startup: 'Startup',
   standard: 'Standard',
   open: 'Open NSG',
-}
+})
 export const fixedList = (format: string) => format === 'starter' || format === 'boosted'
 
-export const factions: Record<string, string> = {
+export const factions = labelsById({
   anarch: 'Anarch',
   criminal: 'Criminal',
   shaper: 'Shaper',
@@ -64,7 +67,7 @@ export const factions: Record<string, string> = {
   jinteki: 'Jinteki',
   nbn: 'NBN',
   weyland_consortium: 'Weyland',
-}
+})
 
 type BanList = (typeof restrictionData)[keyof typeof restrictionData] & { heading: Message; restrictions: Message[] }
 export const banLists: Partial<Record<string, BanList>> = Object.create(null)
@@ -74,7 +77,7 @@ for (const [format, list] of Object.entries(restrictionData)) {
   const version = list.name.lastIndexOf(' ')
   banLists[format] = {
     ...list,
-    heading: msg('{0} {1}', msg(list.name.slice(0, version)), list.name.slice(version + 1)),
+    heading: msg('{0} {1}', msg(catalogKey(list.name.slice(0, version))), opaque(list.name.slice(version + 1))),
     restrictions: cap === null
       ? []
       : [msg('{0} allows at most {1} agendas worth 3 or more printed points. Count every copy.', msg(formats[format]), cap)],
@@ -251,7 +254,7 @@ export function deckIssues(deck: Deck): Message[] {
   for (const [key, n] of entries) {
     const c = cards[key]
     if (!c) {
-      errors.push(msg('Unknown card {0}.', key))
+      errors.push(msg('Unknown card {0}.', opaque(key)))
       continue
     }
     if (c.type === 'identity' || c.side !== side) errors.push(msg('Remove {0} from your {1} deck.', cardName(c), msg(side)))

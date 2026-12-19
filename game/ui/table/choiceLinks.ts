@@ -2,7 +2,7 @@ import { msg, serverName } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { rigCopies } from '../../decisionLabels.ts'
 import type { Face, View } from '../../types.ts'
-import { identityName } from '../cards/names.ts'
+import { titleMessage, identityName } from '../cards/names.ts'
 
 export type ChoiceEnd = { key?: string; name: string; label: string; face?: Face; location?: string }
 export type ChoiceLink = { key: string; from: ChoiceEnd; to: ChoiceEnd; effect: string }
@@ -23,12 +23,12 @@ export function choiceLinks(v: View, language: Language, docked?: Face) {
   const faces = new Map<string, ChoiceEnd>()
   const servers = new Map<string, ChoiceEnd>()
   const hosted = new Set<string>()
-  function add(face: Face, location?: string, label?: string, hidden = 'Facedown card') {
+  function add(face: Face, location?: string, label?: string, hidden: 'Facedown card' | 'Facedown ice' = 'Facedown card') {
     const name = face.id ? title(face) : t(hidden)
     faces.set(face.uid, { key: face.uid, face, name, location, label: label ?? compact(name) })
     for (const child of face.hosted ?? []) {
       hosted.add(child.uid)
-      add(child, translate(msg('Hosted on {0}', name)))
+      add(child, translate(msg('Hosted on {0}', face.id ? titleMessage(face) : msg(hidden))))
     }
   }
   if (docked) add(docked)

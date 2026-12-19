@@ -1,3 +1,4 @@
+import { pending as pendingRequest } from '../disabled.ts'
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../engine/messageError.ts'
 import type { Message } from '../../engine/messages.ts'
@@ -168,5 +169,5 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     return play(lines[i].moves.length, undefined, { index: i, lines: next })
   }
 
-  return { mode, board, review, reviews, verified, lines, index, capture, setCapture, cursor, branch, previous, history, busy, error, fail, edit, play, setDefense, show, restore, finishEdits }
+  return { mode, board, review, reviews, verified, lines, index, capture, setCapture, cursor, branch, previous, history, busy: pendingRequest(busy), error, fail, edit, play, setDefense, show, restore, finishEdits }
 }

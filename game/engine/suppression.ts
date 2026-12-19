@@ -7,7 +7,7 @@ const durations = {
   run: 'while this run targets this server',
   corpTurn: 'until the end of this turn',
   nextCorpTurn: 'through the end of the next Corp turn',
-}
+} as const
 
 // The source and duration here are already visible to this seat.
 export function suppressionMessage({ source, until }: NonNullable<Face['suppressed']>) {

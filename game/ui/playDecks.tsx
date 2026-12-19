@@ -1,3 +1,6 @@
+import { catalogKey } from './i18n/messages.ts'
+import { opaque } from '../engine/messageFormat.ts'
+import { type NativeDisabled } from './disabled.ts'
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
@@ -40,7 +43,7 @@ function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
       {mention(deck.plan?.trim() ? deckPlan(summary, language) : summary)}
       {opponent && sparring[id] && <details>
         <summary>{t('How to face this deck')}</summary>
-        {mention(names(t(sparring[id].counter)))}
+        {mention(names(t(catalogKey(sparring[id].counter))))}
       </details>}
     </div>
   </>
@@ -54,7 +57,7 @@ export function DeckPreview({ id, deck, opponent, row }: Preview & { row?: Brows
   const [open, expand] = useState(false)
   const preview = useRef<HTMLDivElement>(null)
   const card = cards[deck.identity]
-  const name = library[id] ? t(deck.name) : deck.name
+  const name = library[id] ? t(catalogKey(deck.name)) : deck.name
   const identity = secondaryIdentity(name, localize(card).title, card.title)
   const subtitle = <><span className="ws-faction">{t(faction(deck))}</span>{identity && ' · ' + identity}</>
   const expanded = row ? row.expanded : open
@@ -76,7 +79,7 @@ export function DeckPreview({ id, deck, opponent, row }: Preview & { row?: Brows
       </> : <div><h3>{name}</h3>{subtitle}</div>}
     </div>
     {!row && <div className="deckExtras">
-      <button className="seatDetails bare" aria-expanded={expanded} aria-label={t('{0} details', { 0: name })}
+      <button className="seatDetails bare" aria-expanded={expanded} aria-label={t('{0} details', { 0: opaque(name) })}
         onClick={() => expand(!open)}>
         <Glyph name="chevron" />{t(open ? 'Hide details' : 'Deck details')}
       </button>
@@ -104,7 +107,7 @@ type Choices = {
   opponent?: boolean
   format?: string
   workshop?: () => void
-  disabled?: boolean
+  disabled?: NativeDisabled
 }
 
 function indexDecks(lists: Library, language: Language) {
@@ -113,7 +116,7 @@ function indexDecks(lists: Library, language: Language) {
     .map(([id, deck]) => {
       const group = deckGroup(id)
       const words = normalize([deck.name, deckGroups[group], t(deckGroups[group]), formats[deck.format], t(formats[deck.format]), deck.plan,
-        library[id] && t(deck.name), deck.plan && deckPlan(deck.plan, language)].join(' '))
+        library[id] && t(catalogKey(deck.name)), deck.plan && deckPlan(deck.plan, language)].join(' '))
       return { id, deck, group, words }
     })
     .sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
@@ -186,7 +189,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
             <DeckPreview deck={deck} id={id} opponent={opponent} row={{
               query, expanded: expanded === id, toggle: () => expand(expanded === id ? '' : id),
               action: <button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
-                aria-label={t('Use') + ' ' + (library[id] ? t(deck.name) : deck.name)} onClick={() => use(id)}>
+                aria-label={t('Use') + ' ' + (library[id] ? t(catalogKey(deck.name)) : deck.name)} onClick={() => use(id)}>
                 {id === selected ? <><Glyph name="check" />{t('Current')}</> : t('Use')}
               </button>,
             }} />

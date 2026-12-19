@@ -8,7 +8,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { Modal, dismissMenu } from '../shared.tsx'
 import { useCardArt } from './artwork.ts'
 
-const filters = { all: 'All', runner: 'Runner', corp: 'Corp', unlocked: 'Unlocked' }
+const filters = { all: 'All', runner: 'Runner', corp: 'Corp', unlocked: 'Unlocked' } as const
 type Filter = keyof typeof filters
 const compact = animatedCards.length <= 6
 

@@ -1,3 +1,4 @@
+import { visibleLimit } from './disabled.ts'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { animationAchievements, winReminder, type AnimationAchievement } from '../achievements.ts'
@@ -250,7 +251,7 @@ export function Achievements({ frame: { profile, conn }, heist }: { frame: Sessi
       </div>
     </header>
     <ChoiceGroup className="rewardFilters pcModes" value={filter} role="group" aria-label={t('Filter achievements')}>
-      {filters.map(f => <button key={f} aria-pressed={filter === f} disabled={!available(f)} onClick={() => {
+      {filters.map(f => <button key={f} aria-pressed={filter === f} disabled={visibleLimit(!available(f), 'count')} onClick={() => {
         change(f)
         expandGoals(true)
         expandPrints(true)

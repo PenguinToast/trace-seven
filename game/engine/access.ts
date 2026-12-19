@@ -1,6 +1,6 @@
 import { abilityFlow, reply, domainQuestion, mechanic } from './effects.ts'
 import { cards } from '../catalog.ts'
-import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
+import { catalogKey, opaque, cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Decision, type Flow, type Site, type Piece, type Option } from './api.ts'
 import { ruleOrigin, type ActionOrigin } from './logOrigin.ts'
@@ -365,7 +365,7 @@ function restrictionHint(id: string, verb: 'steal' | 'trash', rule: Restriction)
     case 'access': return msg('{0} prevents stealing or trashing this agenda on this access.', printName(rule.source))
     case 'copies': return msg('{0} protects every copy of {1} for the rest of the run.', printName(rule.source), printName(id))
     case 'prohibited': return msg('You can’t {0} this card on this access.', action)
-    case 'additionalCost': return msg('Can’t steal · you must {0}.', msg(registry[id].stealLabel!))
+    case 'additionalCost': return msg('Can’t steal · you must {0}.', registry[id].stealLabel!)
     case 'credits': return msg('Can’t steal · need {0}₡ · {1}₡ available.', rule.fee, rule.available)
     case 'fee': return msg('{0} · +{1}₡ to steal.', joinMessages(rule.sources.map(printName), ', '), rule.amount)
     case 'grip': {
@@ -391,7 +391,7 @@ function archivesStealHint(g: Match, p: Piece) {
   const fee = (d.stealFee?.(g, p) ?? 0) + g.mod('stealCost', p)
   if (g.mod('stealGrip', p)) return
   if (fee && !d.stealLabel) return 'Access · ' + fee + '₡ to steal'
-  if (!fee && d.stealLabel) return 'Access · ' + d.stealLabel + ' to steal'
+  if (!fee && d.stealLabel) return 'Access · ' + english(d.stealLabel) + ' to steal'
 }
 
 // A free steal is mandatory. Offer a decline only when there is an
@@ -415,7 +415,7 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[], unavailab
   const blocked = d.canSteal?.(g, p) === false
   if (available < fee) restrictions.push({ reason: 'credits', fee, available })
   if (blocked) restrictions.push(d.stealLabel ? { reason: 'additionalCost' } : restriction(g, p))
-  const costs = [...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [msg(d.stealLabel)] : []), ...gripMessages(grip)]
+  const costs = [...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [d.stealLabel] : []), ...gripMessages(grip)]
   if (grip > g.runner.hand.length || available < fee || blocked) {
     const missing = restrictions.filter(r => r.reason === 'credits' || r.reason === 'additionalCost' || (r.reason === 'grip' && r.short))
     if (missing.length) unavailable?.push({
@@ -453,7 +453,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
     if (change && canTrash) {
       const discounts = fees.map(t => cardName(t))
       if (g.heistEffects?.trashDiscount) discounts.push(msg(g.heistEffects.trashDiscount))
-      notes.push(msg('{0} · {1}₡ to trash.', joinMessages(discounts, ', '), change > 0 ? '+' + change : change))
+      notes.push(msg('{0} · {1}₡ to trash.', joinMessages(discounts, ', '), change > 0 ? opaque('+' + change) : change))
     }
     const bonus = Math.min(cost, r?.flags.trashCredits || 0)
     const available = g.money('runner', 'trash', p) + bonus
@@ -495,7 +495,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
         [choiceValue]: JSON.stringify(['use', tool.uid, option[choiceValue]]),
         ...labeled(joinMessages([option.labelMessage, ...gripMessages(cost)])),
         pickVerb: option.pickVerb && option.pickVerb + describeGrip(cost),
-        pickVerbMessage: option.pickVerb ? joinMessages([option.pickVerbMessage ?? msg(option.pickVerb), ...gripMessages(cost)]) : undefined,
+        pickVerbMessage: option.pickVerb ? joinMessages([option.pickVerbMessage ?? msg(catalogKey(option.pickVerb)), ...gripMessages(cost)]) : undefined,
         exec: () => {
           payGrip(g, cost, sources)
           if (tool.card.type === 'hardware') g.payments.note('usedHardware')

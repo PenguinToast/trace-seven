@@ -1,4 +1,6 @@
-import { formatMessage, type Translate } from './i18n/messages.ts'
+import { display } from './i18n/slots.ts'
+import { pending as pendingRequest, visibleLimit } from './disabled.ts'
+import { catalogKey, formatMessage, type Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { overdriveId, overdriveRewards, overdriveTargets } from '../heist/overdrive.ts'
 import { systems } from '../heist/systems.ts'
@@ -88,10 +90,10 @@ export function AbandonHeist({ match, close, complete }: {
   return <Modal label={t('Abandon heist')} close={() => { if (!busy) close() }}>
     <h2>{t('Abandon this heist?')}</h2>
     <p>{t('This discards your current loot and intel. Your Safehouse stays intact.')}</p>
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <p role="alert">{t(catalogKey(error))}</p>}
     <div className="row">
-      <button disabled={busy} onClick={close}>{t('Cancel')}</button>
-      <button className="heistAbandonConfirm" disabled={busy} onClick={abandon}>
+      <button disabled={pendingRequest(busy)} onClick={close}>{t('Cancel')}</button>
+      <button className="heistAbandonConfirm" disabled={pendingRequest(busy)} onClick={abandon}>
         {t(busy ? 'Abandoning…' : 'Abandon heist')}
       </button>
     </div>
@@ -121,7 +123,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const next = active && !live && !completed ? nextHeist(active, match?.winner === 'runner' ? raid(active)?.loot : undefined) : active
   const hasBrief = !!match || !c.attempts
   const attempted = active?.attempt ?? c.attempts + 1
-  const caption = live ? t('Resume {name}', { name: t(currentMission(active).name) })
+  const caption = live ? t('Resume {name}', { name: t(catalogKey(currentMission(active).name)) })
     : match ? heistNext(match, c, t) : t(c.attempts ? 'Plan a heist' : 'Plan first raid')
   const last = nav.games.find(m => m.heist?.attempt === c.attempts && !m.heistAbandoned && ended(m))
   const key = usePlanKey()
@@ -143,7 +145,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
         <button className="primary" onClick={() => live ? nav.watch(match!.id) : nav.go('heist')}>
           {caption}<Icon name="arrow" />
         </button>
-        {active && !completed && <button className="bare heistAbandon" disabled={!conn.online}
+        {active && !completed && <button className="bare heistAbandon" disabled={pendingRequest(!conn.online)}
           aria-haspopup="dialog" onClick={() => askAbandon(true)}>{t('Abandon heist')}</button>}
       </div>
     </header>
@@ -155,7 +157,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
         <Glyph name={contactsOpen ? 'back' : 'camp'} />{t(contactsOpen ? 'Overview' : 'Contacts')}
       </button> : <div className="safeProgress">
         {crew.length}/{contactIds.length} {t('contacts')} · {upcoming
-          ? <Readout className="bare nextDeckUnlock" label="Next deck unlock" help={t(upcoming.reward)}>
+          ? <Readout className="bare nextDeckUnlock" label="Next deck unlock" help={t(catalogKey(upcoming.reward))}>
               {stockLevel(c)}/{upcoming.count} {t('signatures')} <Glyph name="info" />
             </Readout>
           : t('Security') + ' ' + levels[tier - 1]}
@@ -200,7 +202,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
   const { t } = language
   const earned = view?.heist
   if (earned?.scouts) h = { ...h, scouts: earned.scouts, dossier: { plan: earned.plan, ice: earned.ice } }
-  const plan = planFor(h, t)
+  const plan = planFor(h, language)
   const archives = archiveGuard(h)
   const ice = h.dossier?.ice
   const boss = bossFor(h)
@@ -230,25 +232,25 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
     {h.edition && (h.security > 1 || reinforced(h, 'hq') || reinforced(h, 'rd')) && <div className="heistLinks heistGuards" aria-label={t("Starting ice")}>
       {(['hq', 'rd'] as const).map(server => {
         const name = server === 'hq' ? 'HQ' : 'R&D', id = knownDefense(h, server)
-        return id ? <CardLink key={server} id={id} note={t(name) + (moved === server ? ' ' + t('inner') : '') + ' · ' + t(cards[id].subtypes[0])} /> :
+        return id ? <CardLink key={server} id={id} note={t(name) + (moved === server ? ' ' + t('inner') : '') + ' · ' + t(catalogKey(cards[id].subtypes[0]))} /> :
           <span key={server}><LessonContent>{t(name) + ' · ' + t(id === null ? (moved === server ? 'Diverted ice only' : 'No ice') : view?.heist?.scouted?.includes(server) ? 'Pending' : 'Unknown')}</LessonContent></span>
       })}
       {archives && (archives.ice
-        ? <CardLink id={archives.ice} note={t('Archives') + ' · ' + t(cards[archives.ice].subtypes[0])} />
+        ? <CardLink id={archives.ice} note={t('Archives') + ' · ' + t(catalogKey(cards[archives.ice].subtypes[0]))} />
         : <span><LessonText>Archives · Ice</LessonText></span>)}
     </div>}
     {!usesEquipment(h) && h.security === 1 && <p>{t('No starting ice. The same ice can appear at every site.')}</p>}
     {(!!ids.length || plan || security) && <section>
       <h3>{[security && t(rules[h.rule].title), plan && t('Corp plan'), !!ids.length && t('Known ice')].filter(Boolean).join(' · ')}</h3>
       {security && <SecurityRule h={h} />}
-      {plan && <p><LessonContent localizeNames>{plan.summary}</LessonContent></p>}
+      {plan && <p><LessonContent>{plan.summary}</LessonContent></p>}
       <div className={'heistLinks' + (fitting ? ' heistIceList' : '')}>{ids.map(id => {
         const card = cards[id]
         // Printed values only. The Corp can still advance or modify the ice.
         const n = card.text.match(/\[subroutine\]/g)?.length ?? 0
         const note = fitting && card.strength != null && n
-          ? t(card.subtypes[0]) + ' · ' + t('Base') + ' ' + card.strength + ' · ' + n + ' ' + t(n === 1 ? 'sub' : 'subs')
-          : t(card.subtypes[0])
+          ? t(catalogKey(card.subtypes[0])) + ' · ' + t('Base') + ' ' + card.strength + ' · ' + n + ' ' + t(n === 1 ? 'sub' : 'subs')
+          : t(catalogKey(card.subtypes[0]))
         return <CardLink key={id} id={id} note={note} />
       })}</div>
     </section>}
@@ -323,14 +325,14 @@ function Mission({ h, pushing }: { h: Heist; pushing?: boolean }) {
 }
 
 export function HeistTracker({ heist: h, view, details }: { heist: Heist; view: View; details: () => void }) {
-  const { t, names } = useLanguage()
+  const { t, title: cardTitle } = useLanguage()
   if (h.sites) return <RaidTrack h={h} view={view} details={details} jeitinho={hasJeitinho(h)} />
   const { pushing, progress, ice, plan } = view.heist!
   const route = raidRoute(view)
-  const title = view.winner ? t(jobNames[h.job]) : h.job === 'hq' ? names(t(hasJeitinho(h) ? '7 points or Jeitinho' : 'Steal 7 points'))
+  const title = view.winner ? t(jobNames[h.job]) : h.job === 'hq' ? (hasJeitinho(h) ? t('7 points or {card}', { card: cardTitle({ id: 'jeitinho' }) }) : t('Steal 7 points'))
     : pushing ? t('Breach Server 1') : progress === 2 ? t('Leave or push?') : h.job === 'lab' ? t('R&D') + ' · ' + progress + '/2 ' + t('turns')
     : t(progress ? 'Breach HQ' : 'Breach Archives')
-  return <button className="objectiveTrack" aria-haspopup="dialog" onClick={details} title={t(goals[h.job])}>
+  return <button className="objectiveTrack" aria-haspopup="dialog" onClick={details} title={t(catalogKey(goals[h.job]))}>
     <span className="objectiveHead">
       <span>{h.job === 'hq' && <Glyph name="diamond" />} {t(jobNames[h.job])}</span>
       {h.job === 'hq' ? <span>{view.turn ? t('Turn') + ' ' + view.turn : t('Setup')}</span> : <PrepTimer view={view} />}
@@ -458,7 +460,7 @@ function Equipment({ h, pending, choose, intel, pack }: {
       {h.sites && <button className="bare mobileGearIntel" aria-haspopup="dialog" onClick={intel}>
         {intelClass ? t(iceName(intelClass)) + ' · ' + t('11 of 15') : t('Main ice unknown')} {t('· Finale intel')} <Glyph name="arrow" />
       </button>}
-      {!!spares.length && <button className="packSpare" aria-haspopup="dialog" disabled={!!pending}
+      {!!spares.length && <button className="packSpare" aria-haspopup="dialog" disabled={visibleLimit(!!pending, 'selection')}
         onClick={e => { e.currentTarget.focus({ preventScroll: true }); pack() }}>
         <Glyph name={spare ? 'swap' : 'plus'} />{t(spare ? 'Change spare' : 'Pack spare')}
       </button>}
@@ -469,7 +471,7 @@ function Equipment({ h, pending, choose, intel, pack }: {
       {(['barrier', 'code gate', 'sentry'] as const).map(ice => {
         const { id, against } = breakerAdvice(h, ice)
         const alt = alternateFor(h, id)
-        const label = t('Break {type}', { type: t(against) })
+        const label = t('Break {type}', { type: t(catalogKey(against)) })
         return <div className="heistLane" key={ice} role="group" aria-label={label}>
           <small>{label}</small>
           {pick(id)}{alt && pick(alt)}
@@ -480,7 +482,7 @@ function Equipment({ h, pending, choose, intel, pack }: {
         {tools.map(pick)}
       </div>
     </div>
-    <span className="srOnly" role="status">{!!omitted?.length && t('Left out of your Headquarters deck · {cards}', { cards: list(omitted.map(kitName)) })}</span>
+    <span className="srOnly" role="status">{!!omitted?.length && t('Left out of your Headquarters deck · {cards}', { cards: display(list(omitted.map(kitName))) })}</span>
     <div className="heistLinks gearFallbacks">
       {opensWithBoomerang(h) && <small>{names(t('Boomerang starts in hand'))}</small>}
       {Object.entries(runnerFor(h).fallbacks).map(([id, n]) => <CardLink key={id} id={id} note={n + '×'} />)}
@@ -595,7 +597,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     !resume && targets.length ? <span className="raidVariants">{targets.map(site =>
       <span key={site.job} inert={site.job !== h.job}>{t('Enter {name}', { name: t(urgentAudit(h, site) ? 'urgent Audit' : missionName(site)) })}</span>
     )}</span> :
-    t(resume ? 'Resume {name}' : 'Enter {name}', { name: t(mission.name) }) +
+    t(resume ? 'Resume {name}' : 'Enter {name}', { name: t(catalogKey(mission.name)) }) +
       (!resume && timedFinale(h) ? ' · ' + finaleTurns + ' ' + t('turns') : '')
 
   const lockedSignature = !!previous || starters.length === 1
@@ -663,7 +665,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       const kit = unlockFor(id)
       const note = (id === previous?.bonusCard ? 'Bonus · ' : '') + (c.unlocked.includes(kit) ? 'Owned' : 'New')
       return <HeistCard key={id} id={id} selected={id === picked} select={() => chooseLoot(id)}
-        note={t(note)} h={h} unlock={kit} />
+        note={t(catalogKey(note))} h={h} unlock={kit} />
     })}
   </div>
 
@@ -690,7 +692,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           chosen={reward === picked} owned={c.unlocked.includes(options[0])} /> :
           previous && h.sites && <span className="raidByline">{language.names(runnerFor(h).title)} · {kitName(h.signature)}</span>}
         {match && !done && <button className="bare heistAbandon" aria-haspopup="dialog"
-          disabled={!conn.online} onClick={() => askAbandon(true)}>{t('Abandon heist')}</button>}
+          disabled={pendingRequest(!conn.online)} onClick={() => askAbandon(true)}>{t('Abandon heist')}</button>}
       </div>
     </header>
 
@@ -747,14 +749,14 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
         </section>
         <aside>
           <small>{t('Next ·')} {t(jobNames[h.job])}</small>
-          <h3>{t(goals[h.job])}</h3>
+          <h3>{t(catalogKey(goals[h.job]))}</h3>
           {h.job !== 'hq' && <p>{prepTurns} {t('Runner turns before lockdown.')}</p>}
           <Intel h={h} />
           {!finale && <Mission h={h} />}
         </aside>
       </> : <>
         <section>
-          {h.sites ? <><h2>{t(goals.hq)}</h2><Network h={h} /><Opening h={h} /></> : <Mission h={h} />}
+          {h.sites ? <><h2>{t(catalogKey(goals.hq))}</h2><Network h={h} /><Opening h={h} /></> : <Mission h={h} />}
           {canRefit && <Refit h={h} choose={refit} />}
         </section>
         <aside>
@@ -774,7 +776,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
         <Sideboard h={h} gains={gains} reset={!!sideboard && !usable} save={edit}
           sparesFirst={spareMenu} closeSpares={() => showSpares(false)} />
       </section>}
-      {conn.heistProblem && <p role="status" className="heistProblem">{t(conn.heistProblem)}</p>}
+      {conn.heistProblem && <p role="status" className="heistProblem">{t(catalogKey(conn.heistProblem))}</p>}
       {pending ? <div className="heistReplace" role="group" aria-label={t("Replace equipment")}>
         <span aria-live="polite">{t('Swap in')} {kitName(pending)}</span>
         {gear.map(id => <button key={id} onClick={() => chooseGear(id)}>{t('Replace')} {kitName(id)}</button>)}
@@ -782,8 +784,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       </div> : <>
         <DeckButton h={h} gains={gains} complete={!finale || (fitting && validGear(gear, h))} save={editable ? edit : undefined} />
         {preview.length ? <button className="primary routeReturn" onClick={() => trace([])}>
-          <Icon name="back" />{t('Back to {name}', { name: t(mission.name) })}
-        </button> : <button className="primary" disabled={!conn.online || !!conn.heistProblem || (fitting && !validGear(gear, h))}
+          <Icon name="back" />{t('Back to {name}', { name: t(catalogKey(mission.name)) })}
+        </button> : <button className="primary" disabled={pendingRequest(!conn.online) || visibleLimit(!!conn.heistProblem || (fitting && !validGear(gear, h)), 'status')}
           onClick={e => advance(e.currentTarget)}>{done && picked ? <span className="keepKit" key={picked}>{action}</span> : action}<Icon name="arrow" /></button>}
       </>}
     </footer>

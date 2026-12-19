@@ -1,4 +1,4 @@
-import { formatMessage } from '../engine/messageFormat.ts'
+import { catalogKey, formatMessage } from '../engine/messageFormat.ts'
 import { winCondition } from '../outcomes.ts'
 import type { Brief } from '../protocol.ts'
 import { breakerSlot, runnerFor, sideboardFor } from './kits.ts'
@@ -41,7 +41,7 @@ export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | '
   if (!reveal) return
   const gap = missingBreaker(h, reveal.ice)
   if (gap) return {
-    title: t('11 of 15 pieces of ice were {0}', { 0: t(gap.against) }),
+    title: t('11 of 15 pieces of ice were {0}', { 0: t(catalogKey(gap.against)) }),
     text: t(h.dossier?.ice
       ? 'Your equipment and six editable cards had no permanent breaker for this class.'
       : 'Your equipment and six editable cards had no permanent breaker for this class. The R&D report was missing.'),
@@ -56,7 +56,10 @@ export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | '
   const threat = control(h).corp
   if (reveal.plan === 'assets' && threat.includes('salvage')) {
     const { name } = systems.salvage
-    return { title: t(`Clinic kept ${name}`), text: t(`At the end of your turn, ${name} pays the Corp 1₡ per occupied remote.`) }
+    return {
+      title: t('Clinic kept {0}', { 0: t(name) }),
+      text: t('At the end of your turn, {0} pays the Corp 1₡ per occupied remote.', { 0: t(name) }),
+    }
   }
   const lane = threat.includes('index') ? 'R&D' : threat.includes('switchboard') ? 'HQ' : undefined
   if (lane && (m.score?.runner ?? 7) < 5) {

@@ -164,7 +164,7 @@ const scapegoatMode = ask({ card: 'scapegoat', choose: 'remove-bad-publicity-or-
     msg('Choose what the Corp gets to do'),
     [
       { value: 'publicity', ...labeled(msg('Remove {0} bad publicity', Math.min(g.corp.badPub, 2))) },
-      { value: 'shuffle', ...describe(g.rig.length ? 'Corp picks 1 installed card to shuffle into your stack' : 'Shuffle into stack · nothing installed', {
+      { value: 'shuffle', ...describe(msg(g.rig.length ? 'Corp picks 1 installed card to shuffle into your stack' : 'Shuffle into stack · nothing installed'), {
         effect: msg('Shuffle 1 installed card into your stack'),
         detail: msg(g.rig.length ? 'Corp chooses' : 'No eligible installed card'),
       }) },

@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { display, type LocalizedTitle, type DisplayText } from './i18n/slots.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useState } from 'react'
@@ -67,19 +69,19 @@ const tips: Record<string, string> = {
 }
 // English abbreviations keep narrow kit captions readable. A translated
 // title always takes precedence, and inspection uses the full card name.
-function kitTitle({ id, title }: Card) {
+function kitTitle({ id, title }: Card & { title: LocalizedTitle }, names: (key: string) => DisplayText) {
   if (title !== cards[id].title) return title
-  return id === 'tsakhia_bankhar_gantulga' ? 'Bankhar' : id === 'wake_implant_v2a_jrj' ? 'WAKE Implant' : title
+  return id === 'tsakhia_bankhar_gantulga' ? names('Bankhar') : id === 'wake_implant_v2a_jrj' ? names('WAKE Implant') : title
 }
 
 export type HeistText = ReturnType<typeof useHeistText>
 
 export function useHeistText() {
-  const { t, phrase, list, card, names } = useLanguage()
+  const { t, title, phrase, list, card, names } = useLanguage()
   const cardName = (id: string) => card(cards[id]).title
-  const kitName = (id: string) => kitTitle(card(cards[id]))
+  const kitName = (id: string) => kitTitle(card(cards[id]), names)
   const runnerName = (id: RunnerKey) => names(runnerKitFor(id).title)
-  return { t, phrase, list, card, cardName, kitName, runnerName, names }
+  return { t, title, phrase, list, card, cardName, kitName, runnerName, names }
 }
 
 // Each successful pickup replaces the next slot in the fixed-size deck.
@@ -90,8 +92,8 @@ export function lootSwap(h: Heist, loot: string, { t, kitName, list }: HeistText
     ? ['2 ' + kitName('verbal_plasticity')] : ['1 ' + kitName('sure_gamble'), '1 ' + kitName('clean_getaway')]
   if (extra) outgoing.push('1 ' + kitName('daily_casts'))
   return t('{incoming} replace {outgoing}.', {
-    incoming: (extra ? '3 ' : '2 ') + kitName(loot),
-    outgoing: list(outgoing),
+    incoming: display((extra ? '3 ' : '2 ') + kitName(loot)),
+    outgoing: display(list(outgoing)),
   })
 }
 
@@ -99,12 +101,12 @@ export function gainHelp(g: ChoiceGain, { t, kitName, list }: HeistText) {
   const names = list(g.cards.map(kitName), 'disjunction')
   if (g.from === 'loot') return t('{card} joined your deck. For the rest of this heist, you can choose {names} as your support card.', {
     card: kitName(g.kit),
-    names,
+    names: display(names),
   })
   const source = g.from === 'alternates'
     ? t('Your collection unlocked alternate breakers. They become available after raid 1 of each heist.')
     : t('Finishing your first raid unlocks spare breakers, even on a loss.')
-  return source + ' ' + t('Choose {names} as your support card to start with it in hand. Pay to install it.', { names })
+  return source + ' ' + t('Choose {names} as your support card to start with it in hand. Pay to install it.', { names: display(names) })
 }
 
 function SabotageTip() {
@@ -130,7 +132,7 @@ function GearBadge({ state }: { state: GearState }) {
 }
 
 export function CardLink({ id, note, state, thumbnail }: { id: string; note?: string; state?: GearState; thumbnail?: boolean }) {
-  const { card: localize, t } = useLanguage()
+  const { card: localize, t, names } = useLanguage()
   const [detail, show] = useState(false)
   const card = localize(cards[id])
   const art = useCardArt()(card.art)
@@ -138,7 +140,7 @@ export function CardLink({ id, note, state, thumbnail }: { id: string; note?: st
     <button className={thumbnail ? 'heistLink cityReward' : 'heistLink'} data-preview={art} aria-label={t('Inspect') + ' ' + card.title}
       aria-description={state ? t(gearStates[state].label) : note} aria-haspopup="dialog" onClick={() => show(true)}>
       {thumbnail && <i aria-hidden="true" style={{ backgroundImage: 'url(' + art + ')' }} />}
-      {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : kitTitle(card)}
+      {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : kitTitle(card, names)}
       {state && <GearBadge state={state} />}
     </button>
     {detail && <HeistDetails id={id} close={() => show(false)} />}
@@ -150,7 +152,7 @@ export function Kit({ id, h }: { id: string; h?: Heist }) {
   const kit = kitFor(h ?? { edition: heistEdition }, id)
   const local = factionSupport(id, factionOf(h?.runner ?? 'criminal'))
   return <>
-    <p>{names(t(kit.plan))}</p>
+    <p>{names(t(catalogKey(kit.plan)))}</p>
     {!h && local ? <>
       <p>{t('One shared support card and one from your faction.')}</p>
       <div className="heistLinks">
@@ -171,7 +173,7 @@ export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, selec
   const [inspect, show] = useState(false)
   const c = card(cards[id])
   const art = useCardArt()(c.art)
-  const tip = tipKey && names(t(tipKey))
+  const tip = tipKey && names(t(catalogKey(tipKey)))
   const inspectLabel = t('Inspect') + ' ' + c.title
   const read = () => show(true)
   return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>
@@ -186,7 +188,7 @@ export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, selec
       <span className="heistArt" style={{ backgroundImage: 'url(' + art + ')' }} />
       <span className="heistCaption">
         {note && <small>{note}</small>}
-        <strong>{kitTitle(c)}{states?.map(state => <GearBadge key={state} state={state} />)}</strong>
+        <strong>{kitTitle(c, names)}{states?.map(state => <GearBadge key={state} state={state} />)}</strong>
         {!preview && tip && <span>{tip}</span>}
       </span>
       {selected && !states && <span className="heistChosen"><Glyph name="check" /></span>}

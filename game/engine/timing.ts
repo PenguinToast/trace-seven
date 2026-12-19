@@ -14,7 +14,7 @@ export const stops = {
   movement: 'Before jack out',
   inward: 'Between pieces of ice',
   'approach-server': 'Before approaching server',
-}
+} as const
 export type Stop = keyof typeof stops
 // Only the first applicable event may supply a question for this window.
 export const nextEvents = {
@@ -33,7 +33,7 @@ export const priorityPhase = (window: Stop) => window === 'inward' ? 'movement' 
 export const timingPolicies = { smart: 'Smart', able: 'If able', always: 'Always', pass: 'Pass' } as const
 export type Policy = keyof typeof timingPolicies
 // These choices occur while resolving an action. They can't be passed.
-export const timingChoices = { ...stops, payment: 'Choose credit sources', 'program-install': 'Choose programs to trash' }
+export const timingChoices = { ...stops, payment: 'Choose credit sources', 'program-install': 'Choose programs to trash' } as const
 export type TimingChoice = keyof typeof timingChoices
 export type Policies = Partial<Record<TimingChoice, Policy>>
 export type InitialTiming = Partial<Record<Side, Pick<View, 'manualWindows' | 'stops'>>>

@@ -76,7 +76,7 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'topan_ormas_leader',
       { caption: 'Install · suffer 1 meat', clickCost: 1, oncePerTurn: true },
-      'Install · save 2 credits, suffer 1 meat damage',
+      msg('Install · save 2 credits, suffer 1 meat damage'),
       function* (g, p) {
         return yield* topanInstallTarget({ g, p })
       },

@@ -1,3 +1,4 @@
+import { catalogKey, opaque } from './messages.ts'
 import { noteInstall, noteOccurrence } from './turnHistory.ts'
 import { recordAbilityUses } from './abilityIdentity.ts'
 import { positionCopies } from '../puzzles/locations.ts'
@@ -105,7 +106,7 @@ export function placePuzzle(g: Game, p: Puzzle) {
   if (g.active !== p.side) g.log(L.turn(g.turn, g.active))
   // Treat player titles as text, even when they resemble a translation key.
   const title = isCommunityPuzzle(p.id) || p.title.startsWith('@') || p.title.includes('{')
-    ? L.msg('{0}', p.title) : L.msg(p.title)
+    ? L.msg('{0}', opaque(p.title)) : L.msg(catalogKey(p.title))
   g.log(L.event(L.msg('Puzzle'), title))
   return remote
 }

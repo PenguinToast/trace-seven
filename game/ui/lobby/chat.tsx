@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { pending, visibleLimit } from '../disabled.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { rival, type ChatLine, type RoomInfo, type SpectatorRoom } from '../../protocol.ts'
@@ -94,12 +96,12 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
         aria-label={t(room ? 'Room message' : 'Lobby message')}
         placeholder={t(room ? 'Message the room' : 'Message the lobby')}
         onChange={e => { edit(e.currentTarget.value); report('') }} />
-      <button aria-label={t('Send message')} disabled={!ready || sending || !draft.trim()}
+      <button aria-label={t('Send message')} disabled={pending(!ready || sending) || visibleLimit(!draft.trim(), 'input')}
         onMouseDown={e => e.preventDefault()}>
         {sending ? <Icon name="resolving" /> : t('Send')}
       </button>
     </form>}
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <p role="alert">{t(catalogKey(error))}</p>}
   </section>
   if (watching) return panel
   return <>

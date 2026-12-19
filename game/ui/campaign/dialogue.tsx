@@ -1,4 +1,5 @@
-import type { Translate } from '../i18n/messages.ts'
+import { visibleLimit } from '../disabled.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import { cast, chapterCount, storyVersion, type Chapter, type Line } from '../../story/index.ts'
@@ -17,8 +18,8 @@ function Readout({ label, text }: NonNullable<Line['readout']>) {
   const { t } = useLanguage()
   return (
     <div className="readout">
-      <strong>{t(label)}</strong>
-      {t(text)}
+      <strong>{t(catalogKey(label))}</strong>
+      {t(catalogKey(text))}
     </div>
   )
 }
@@ -109,7 +110,7 @@ function Context({ chapter, save, line }: { chapter: Chapter; save: Save; line: 
   if (phase === 'opening' && !line)
     return number > 1 ? (
       <aside className="scene-context">
-        <b>{t('Story so far')}</b> {t(chapter.recap)}
+        <b>{t('Story so far')}</b> {t(catalogKey(chapter.recap))}
       </aside>
     ) : null
   if (phase !== 'opening' && phase !== 'closing') return null
@@ -182,7 +183,7 @@ export function SceneReader({
       <Context key={line} chapter={chapter} save={save} line={line} />
       {selected && (
         <aside className="scene-context">
-          <b>{t('Your choice')}</b> {t(selected.label)}
+          <b>{t('Your choice')}</b> {t(catalogKey(selected.label))}
         </aside>
       )}
       <article className="dialogue" data-voice={cue.speaker} data-body={body}>
@@ -202,7 +203,7 @@ export function SceneReader({
               <button
                 className="bare previousLine"
                 aria-label={t('Previous line')}
-                disabled={!line}
+                disabled={visibleLimit(!line, 'position')}
                 onClick={() => turnPage(line - 1)}
               >
                 <Glyph name="previous" />

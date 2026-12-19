@@ -1,6 +1,6 @@
 import { cards } from '../catalog.ts'
 import { clicks, counter, credits, tags } from '../engine/logMessages.ts'
-import { cardName, joinMessages, msg, named, serverName, type Message } from '../engine/messages.ts'
+import { opaque, cardName, joinMessages, msg, named, serverName, type Message } from '../engine/messages.ts'
 import { serverLabel } from '../engine/state.ts'
 import type { IntelFact, ZoneRange } from './intel.ts'
 import type { Puzzle, PuzzleCounter } from './types.ts'
@@ -49,10 +49,10 @@ function zoneLabel({ zone, server, hosts, start, count, whole }: ZoneRange, isCo
     : zone === 'ice' || zone === 'root' ? msg(zone === 'ice' ? 'Ice protecting {0}' : 'Root of {0}', site(server!))
     : zone === 'grip' ? msg('Grip') : zone === 'stack' ? msg('Stack') : zone === 'heap' ? msg('Heap')
     : zone === 'rig' ? msg('Rig') : site(zone)
-  const range = '#' + start + (count > 1 ? '–' + (start + count - 1) : '')
+  const range = opaque('#' + start + (count > 1 ? '–' + (start + count - 1) : ''))
   if (hosts) {
     const path = hosts.map(({ position, id }, i) => {
-      const location = joinMessages([i ? msg('Hosted') : name, msg('{0}', '#' + position)], ' ')
+      const location = joinMessages([i ? msg('Hosted') : name, msg('{0}', opaque('#' + position))], ' ')
       return id ? joinMessages([location, cardName(cards[id])]) : location
     })
     path.push(count ? joinMessages([msg('Hosted'), msg('{0}', range)], ' ') : msg('Hosted'))

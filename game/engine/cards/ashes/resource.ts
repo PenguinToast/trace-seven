@@ -152,7 +152,7 @@ export const resourceCards: Record<string, Definition> = {
     on: { encounter: earned },
     abilities: ability(
       {
-        cost: combinedCost(trashSelf.cost, named('{n} power counters', { n: 'X' })),
+        cost: combinedCost(trashSelf.cost, named('{n} power counters', { n: 'X' as const })),
         effect: msg('Derez this ice if its strength is X or less'),
         detail: msg('Take {0} tag either way.', bochkinTags),
       },
@@ -270,7 +270,7 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'host',
         ability(
-          describe('Spend 1 click to host equipment', {
+          describe(msg('Spend 1 click to host equipment'), {
             effect: msg('Host a card faceup'), cue: 'host', detail: chooseEquipment,
           }),
           function* (g, p) {

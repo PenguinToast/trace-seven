@@ -1,3 +1,4 @@
+import { pending as pendingRequest } from '../disabled.ts'
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../engine/messageError.ts'
 import type { DraftSummary, PuzzleDraft } from '../../puzzles/author.ts'
@@ -154,14 +155,14 @@ export function DraftEditor({
           <h2>{t('Unsaved changes')}</h2>
           <p role="alert">{diagnostic(error)}</p>
           <div className="puzzleRow">
-            <button disabled={copying || !conn.online} onClick={() => save(() => show(false))}>
+            <button disabled={pendingRequest(copying || !conn.online)} onClick={() => save(() => show(false))}>
               {t('Try again')}
             </button>
-            <button disabled={copying || !conn.online} onClick={saveCopy}>
+            <button disabled={pendingRequest(copying || !conn.online)} onClick={saveCopy}>
               {t('Save a copy')}
             </button>
             <button
-              disabled={copying}
+              disabled={pendingRequest(copying)}
               onClick={() => {
                 tab.set(storageKey, null)
                 leave()

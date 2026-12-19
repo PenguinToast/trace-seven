@@ -1,4 +1,4 @@
-import { cardAlias, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
+import { opaque, cardAlias, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
 // Show the same consequence when starting a run and on its source ribbon.
 export const programRunEffects = {
@@ -62,7 +62,7 @@ export function choiceAsMessage(message: ChoiceMessage): Message {
         : named(message.type === 'power' ? '{n} power counter' : '{n} virus counter', { n: 1 })
       const change = message.kind === 'counterPump' ? '+' + counterStrength
         : (message.change < 0 ? '−' : '+') + Math.abs(message.change)
-      return named('Spend {credits} for {change} strength', { credits, change })
+      return named('Spend {credits} for {change} strength', { credits, change: opaque(change) })
     }
   }
 }

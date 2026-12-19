@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { pending } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Component, useEffect, useLayoutEffect, useState } from 'react'
 import { replaySignIn, type Brief, type ReplayResponse, type Snapshot } from '../protocol.ts'
@@ -39,8 +41,8 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
       : <main className="sheet">
         {error ? <>
           <h2>{tr('Can’t open this replay')}</h2>
-          <p role="alert">{tr(error)}</p>
-          {accessKey && <button onClick={() => again(n => n + 1)} disabled={!online}>{tr('Try again')}</button>}
+          <p role="alert">{tr(catalogKey(error))}</p>
+          {accessKey && <button onClick={() => again(n => n + 1)} disabled={pending(!online)}>{tr('Try again')}</button>}
           <button onClick={home}>{tr('Home')}</button>
         </> : <p role="status">{online ? tr('Loading shared replay…') : tr('Connecting…')}</p>}
       </main>}
@@ -96,7 +98,7 @@ function ReplayFailure({ frame }: { frame: SessionFrame }) {
   return <Frame {...frame} title={title} back={back}>
     <main className="sheet">
       <p role="alert">{t('This version of Trace Seven can’t display a position in this replay.')}</p>
-      <button onClick={back}>{t(destination)}</button>
+      <button onClick={back}>{t(catalogKey(destination))}</button>
     </main>
   </Frame>
 }

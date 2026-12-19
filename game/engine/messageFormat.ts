@@ -8,6 +8,13 @@ export function formatMessage(text: string, values?: MessageValues) {
 }
 export type Translate = typeof formatMessage
 
+// Explicitly literal wire data (e.g. a player-supplied puzzle title or
+// formatted amount). The brand is checked at authoring time only. A string
+// is never searched for card names or reinterpreted as another template.
+declare const opaqueValue: unique symbol
+export type OpaqueString = string & { readonly [opaqueValue]: true }
+export function opaque(value: string): OpaqueString { return value as OpaqueString }
+
 // Only public, already projected values belong here. Literal argument strings
 // (including player names) are never interpreted as templates or translated.
 export interface Message { key: string; args?: Record<string, Message | string | number> }
@@ -32,4 +39,14 @@ export function english({ key, args }: Message): string {
   for (const [name, value] of Object.entries(args))
     values[name] = typeof value === 'object' ? english(value) : value
   return formatMessage(key, values)
+}
+
+// Data-driven labels such as a chapter heading, glossary term or server
+// error use exact catalog lookup. Never pass a card name, player input
+// or an assembled sentence here. Interpolate those through typed slots.
+declare const catalogValue: unique symbol
+export type CatalogKey = string & { readonly [catalogValue]: true }
+
+export function catalogKey(key: string): CatalogKey {
+  return key as CatalogKey
 }

@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { pending } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { storyPlace, type useProfile } from '../profile.ts'
@@ -52,7 +54,7 @@ export function ProfilePanel({
       )}
       {profile.error && (
         <>
-          <p role="alert">{tr(profile.error)}</p>
+          <p role="alert">{tr(catalogKey(profile.error))}</p>
           <button onClick={profile.retry}>{tr('Retry sync')}</button>
         </>
       )}
@@ -67,16 +69,16 @@ export function ProfilePanel({
       </section>
       {linkedEmail && <p>{tr('Sign-in email ·')} {linkedEmail}</p>}
       <button onClick={() => choose('display-name')}>{tr('Change display name')}</button>
-      <button onClick={() => choose('password')}>{tr(passwordAction)}</button>
+      <button onClick={() => choose('password')}>{tr(catalogKey(passwordAction))}</button>
       {hasPassword && <button onClick={() => choose('code')}>{tr('Replace recovery key')}</button>}
       <button
         className="bare"
-        disabled={busy}
+        disabled={pending(busy)}
         onClick={() => (dirty ? choose('logout') : submit('logout'))}
       >
         {tr('Sign out')}
       </button>
-      <button className="bare" disabled={busy} onClick={() => choose('logout-all')}>
+      <button className="bare" disabled={pending(busy)} onClick={() => choose('logout-all')}>
         {tr('Sign out all devices…')}
       </button>
     </>
@@ -131,7 +133,7 @@ export function Recovery({
         >
           {tr('Copy key')}
         </button>
-        <span role="status">{tr(status)}</span>
+        <span role="status">{tr(catalogKey(status))}</span>
         <button className="primary" onClick={done}>
           {tr('I saved my key')}
         </button>

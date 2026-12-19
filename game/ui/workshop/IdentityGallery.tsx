@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { cardLegality, cards, decks, fixedList, formats, type Card } from '../../catalog.ts'
@@ -36,7 +37,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
       <IdentityArt card={card} inspect={() => inspect(card)} />
       <div>
         <button className="bare pickIdentity" aria-pressed={selected} aria-label={t('Select') + ' ' + title}
-          disabled={!legal || (fixed && selected)} onClick={() => pick(card)}>
+          disabled={visibleLimit(!legal || (fixed && selected), 'status')} onClick={() => pick(card)}>
           <strong>{identityName(title, card.title)}</strong>
           {selected && <Glyph name="check" />}
         </button>

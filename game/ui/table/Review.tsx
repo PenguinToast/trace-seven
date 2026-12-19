@@ -1,3 +1,4 @@
+import { pending as pendingRequest, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -254,7 +255,7 @@ export function ReviewControls({ b, online, review, log, references }: {
   if (!playback) return <div className="scrub" role="group" aria-label={tr("Final board")}>
     <div className="reviewTools">
       {result}
-      <button autoFocus disabled={!online || loading} onClick={() => replay?.(b.side, true)}>
+      <button autoFocus disabled={pendingRequest(!online || loading)} onClick={() => replay?.(b.side, true)}>
         {loading ? tr('Loading…') : tr('Previous move')}
       </button>
       {events}
@@ -275,7 +276,7 @@ export function ReviewControls({ b, online, review, log, references }: {
     <div className="replayCaption">
       <small className={move.actor}>{solution ? tr('Solution') : group}{actor && <span>{actor}</span>}</small>
       {replay && <ShareReplay game={b} move={index} view={tape.perspective} legacy={!tape.moves}
-        disabled={!online || loading} pause={() => play(false)} />}
+        disabled={pendingRequest(!online || loading)} pause={() => play(false)} />}
       {reported !== undefined && <button className="reportJump" aria-label={tr("Jump to reported move")}
         title={tr('Jump to reported move') + ' · ' + reported} onClick={() => step(reported)}><Glyph name="bug" /></button>}
       <button className="bare" aria-haspopup="dialog" aria-label={tr("Browse moves")} onClick={() => {
@@ -300,21 +301,21 @@ export function ReviewControls({ b, online, review, log, references }: {
       <Select aria-label={tr("Playback speed")} title={tr("Playback speed")} value={speed} onChange={e => setSpeed(+e.target.value)}>
         {[0.5, 1, 2, 4].map(s => <option key={s} value={s}>{s}×</option>)}
       </Select>
-      <button className="bare" title={tr("Previous move (←)")} aria-label={tr("Previous move")} disabled={!index}
+      <button className="bare" title={tr("Previous move (←)")} aria-label={tr("Previous move")} disabled={visibleLimit(!index, 'position')}
         onClick={() => step(index - 1)}><Glyph name="back" /></button>
       <button className="playMove" aria-label={playbackLabel}
         title={!playing && index === last ? tr('Play from start') : playbackLabel}
-        disabled={!last || loading} onClick={toggle}>
+        disabled={pendingRequest(loading) || visibleLimit(!last, 'position')} onClick={toggle}>
         <Glyph name={playing ? 'pause' : index === last ? 'replay' : 'play'} />
       </button>
-      <button className="bare" title={tr("Next move (→)")} aria-label={tr("Next move")} disabled={index === last}
+      <button className="bare" title={tr("Next move (→)")} aria-label={tr("Next move")} disabled={visibleLimit(index === last, 'position')}
         onClick={() => step(index + 1, true)}><Glyph name="arrow" /></button>
       <span>{index}/{last}</span>
     </div>
     <div className="reviewTools">
       {result}
       {solution ? <span /> : !replay ? <span title={tr(viewTitle)}>{perspective}</span>
-        : canViewReplay(b, rival(b.side)) ? <Perspectives value={tape.perspective} bothSides={b.shared} disabled={!online || loading}
+        : canViewReplay(b, rival(b.side)) ? <Perspectives value={tape.perspective} bothSides={b.shared} disabled={pendingRequest(!online || loading)}
         choose={view => { play(false); replay(view) }} />
         : <span title={b.heist ? tr('Prep replays keep the Corp’s defenses hidden.') : tr('Your opponent hasn’t shared their view.')}><Glyph name="lock" /> {perspective}</span>}
       {both && <button title={tr("Flip board")} aria-label={tr("Flip board")} onClick={() => { seek(index); flip(rival(near)) }}><Glyph name="swap" /></button>}

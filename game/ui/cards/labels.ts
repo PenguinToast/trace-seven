@@ -1,4 +1,4 @@
-import type { Translate } from '../i18n/messages.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 
 import { factions } from '../../catalog.ts'
 export { factions }
@@ -10,6 +10,6 @@ export const prettify = (s: string) => s === 'ai' || s === 'ap' ? s.toUpperCase(
 // Subtype keys are lowercase. "ai" describes an icebreaker while
 // "AI" is the computer opponent.
 export function typeLabel(type: string, t: Translate) {
-  const label = t(type)
+  const label = t(catalogKey(type))
   return label === type ? prettify(type) : label
 }

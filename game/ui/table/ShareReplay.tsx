@@ -1,3 +1,6 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
+import { type NativeDisabled, pending } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -13,7 +16,7 @@ import './shareReplay.css'
 type Options = { game: Brief; move?: number; legacy?: boolean; view?: Tape['perspective'] }
 
 export function ShareReplay({ game, move, legacy, view, disabled, pause, label }: Options & {
-  disabled: boolean; pause?: () => void; label?: boolean
+  disabled: NativeDisabled; pause?: () => void; label?: boolean
 }) {
   const { t } = useLanguage()
   const [open, show] = useState(false)
@@ -95,30 +98,30 @@ function Sharing({ game, move = 0, legacy, view, close }: Options & { close: () 
       <h2>{t('Share replay')}</h2>
       {link === undefined && !error && <p role="status">{t('Checking link…')}</p>}
       {link !== undefined && <>
-        {chooseView && <Perspectives value={perspective} choose={choose} disabled={busy} />}
+        {chooseView && <Perspectives value={perspective} choose={choose} disabled={pending(busy)} />}
         <p>{perspective === 'omni' ? t('Both hands, facedown cards and deck order are visible.')
           : t('The link shows the {side} view, including private cards and decisions.', { side: t(sideName(perspective)) })}
           {game.room && ' ' + t('Your opponent’s private view and table chat stay out of the link.')}</p>
-        <label><input type="checkbox" checked={guests} disabled={busy} onChange={e => allow(e.target.checked)} />
+        <label><input type="checkbox" checked={guests} disabled={pending(busy)} onChange={e => allow(e.target.checked)} />
           {t('Allow guests to watch')}</label>
         <p className="shareScope">{guests ? t('Anyone with the link') : t('Any signed-in player with the link')} {t('can watch and download the entire replay.')}
-          {until && ' ' + t('Access ends {0}.', { 0: new Date(until).toLocaleDateString(locale) })}</p>
+          {until && ' ' + t('Access ends {0}.', { 0: display(new Date(until).toLocaleDateString(locale)) })}</p>
         {move > 0 && <label><input type="checkbox" checked={moment} onChange={e => startHere(e.target.checked)} />
           {t('Start at move')} {move}</label>}
         {game.room && !link && !rewindBlock(game) && <p>{t('Creating a link permanently closes rewind for both players.')}</p>}
         {changed && <p>{t('Replacing this link disables all earlier links you made for this replay, including links to other moves.')}</p>}
         {url ? <div className="replayAddress">
           <input ref={address} aria-label={t('Replay link')} readOnly value={url} onFocus={selectAddress} onClick={selectAddress} />
-          <button className="primary" disabled={busy} onClick={copy}>
+          <button className="primary" disabled={pending(busy)} onClick={copy}>
             <Glyph name={copied === url ? 'check' : 'copy'} />{copied === url ? t('Copied') : t('Copy link')}
           </button>
-        </div> : <button className="primary" disabled={busy} onClick={() => save()}>
+        </div> : <button className="primary" disabled={pending(busy)} onClick={() => save()}>
           {link ? t('Replace link') : t('Create link')}
         </button>}
-        {link && <button className="bare" disabled={busy} onClick={() => save(true)}>{t('Revoke link')}</button>}
+        {link && <button className="bare" disabled={pending(busy)} onClick={() => save(true)}>{t('Revoke link')}</button>}
       </>}
-      {notice && <p role="status">{t(notice)}</p>}
-      {error && <p role="alert">{t(error)}</p>}
+      {notice && <p role="status">{t(catalogKey(notice))}</p>}
+      {error && <p role="alert">{t(catalogKey(error))}</p>}
     </div>
   </Modal>
 }

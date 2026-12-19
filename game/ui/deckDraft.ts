@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type { Deck } from '../catalog.ts'
-import { formatMessage, type Translate } from './i18n/messages.ts'
+import { catalogKey, formatMessage, type Translate } from './i18n/messages.ts'
 import { library } from '../lists.ts'
 import type { Library } from './deckPicker.tsx'
 import { sameJson, uid, useStored } from './storage.ts'
@@ -19,7 +19,7 @@ function resolveDraft({ base, d }: Draft, latest?: Deck) {
 export function copyName(deck: Deck, all: Library, t: Translate = formatMessage, id?: string) {
   const names = new Set(Object.values(all).map(d => d.name))
   const copy = t('copy')
-  const source = id && library[id]?.name === deck.name ? t(deck.name) : deck.name
+  const source = id && library[id]?.name === deck.name ? t(catalogKey(deck.name)) : deck.name
   const stem = source.trim().replace(/ \(([^()]+?)(?: \d+)?\)$/, (suffix, label) =>
     label === copy || label === 'copy' ? '' : suffix) || t('Untitled deck')
   for (let n = 1; ; n++) {

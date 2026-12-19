@@ -1,3 +1,6 @@
+import { catalogKey } from './i18n/messages.ts'
+import { display } from './i18n/slots.ts'
+import { pending, type NativeDisabled } from './disabled.ts'
 import { errorMessage } from '../engine/messageError.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Pagination } from './Pagination.tsx'
@@ -48,7 +51,7 @@ function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
   const [busy, load] = useState(false)
   const [error, report] = useState<ReturnType<typeof errorMessage>>('')
   return <>
-    <button onClick={() => picker.current?.click()} disabled={busy} title={t('Open a .json or .json.gz replay on this device')}>
+    <button onClick={() => picker.current?.click()} disabled={pending(busy)} title={t('Open a .json or .json.gz replay on this device')}>
       <Glyph name="folder" /> {t(busy ? 'Opening replay…' : 'Open replay file')}
     </button>
     <input ref={picker} hidden type="file" accept=".json,.gz,application/json,application/gzip"
@@ -73,7 +76,7 @@ export function SavedResult({ game, close }: { game: Brief; close: () => void })
   const { mode, opponent, status } = matchSummary(game, t)
   return <Modal label={t('Match result')} close={close}>
     <small>{mode}</small>
-    <h2>{t(status)}{game.reason && ' · ' + t(game.reason)}</h2>
+    <h2>{t(catalogKey(status))}{game.reason && ' · ' + t(catalogKey(game.reason))}</h2>
     <section className="matchStats savedResult">
       <div className="savedSeats">{sides.map(side =>
         <Seat key={side} g={game} side={side} name={side === game.side ? t('You') : opponent} />
@@ -88,7 +91,7 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
   game: Brief
   date: Intl.DateTimeFormat
   time: Intl.DateTimeFormat
-  disabled: boolean
+  disabled: NativeDisabled
   restored: boolean
   open: (to: 'board' | 'replay') => void
   showResult: (game: Brief) => void
@@ -99,7 +102,7 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
   const expired = replayExpired(g)
   const until = g.openExpiresAt === undefined ? g.guestExpiresAt ?? g.replayExpiresAt
     : Math.min(g.openExpiresAt, g.guestExpiresAt ?? Infinity)
-  const deadline = until ? t('Expires {date}', { date: date.format(until) + ' · ' + time.format(until) }) : undefined
+  const deadline = until ? t('Expires {date}', { date: display(date.format(until) + ' · ' + time.format(until)) }) : undefined
   const reason = expired ? g.reason : detail
   return <article className="matchRecord">
     <header>
@@ -111,12 +114,12 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
     <Seat g={g} side={g.side} name={t('You')} />
     <Seat g={g} side={rival(g.side)} name={opponent} />
     <div className="recordStatus" data-status={status}>
-      <strong>{status === 'Expired' ? phrase('Expired', 'Expired match') : t(status)}</strong>
-      {reason && (g.winner ? t(reason) : reason)}
+      <strong>{status === 'Expired' ? phrase('Expired', 'Expired match') : t(catalogKey(status))}</strong>
+      {reason && (g.winner ? t(catalogKey(reason)) : reason)}
     </div>
     {status === 'Expired' && g.openExpiresAt !== undefined ? <footer className="expired">
       <time dateTime={new Date(g.openExpiresAt).toISOString()}
-        aria-label={t('Expired {date}', { date: date.format(g.openExpiresAt) + ' · ' + time.format(g.openExpiresAt) })}>
+        aria-label={t('Expired {date}', { date: display(date.format(g.openExpiresAt) + ' · ' + time.format(g.openExpiresAt)) })}>
         <span>{date.format(g.openExpiresAt)}</span> · <span>{time.format(g.openExpiresAt)}</span>
       </time>
     </footer> : expired ? <footer className="expired">
@@ -131,15 +134,15 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
         <button disabled={disabled} title={deadline} onClick={() => open('replay')}>
           <Glyph name="replay" /> {t('Replay')}
         </button>
-        <ShareReplay game={g} disabled={disabled || restored} />
-        <button disabled={disabled || restored} aria-haspopup="dialog" aria-label={t('Export replay')}
+        <ShareReplay game={g} disabled={disabled || pending(restored)} />
+        <button disabled={disabled || pending(restored)} aria-haspopup="dialog" aria-label={t('Export replay')}
           title={t('Export replay')} onClick={() => exportGame(g)}>
           <Glyph name="download" />
         </button>
       </>}
       {until !== undefined && (g.openExpiresAt || g.guestExpiresAt || until - Date.now() < 14 * 86_400_000) && (
         <span className="recordDeadline" title={deadline}>
-          {t(g.openExpiresAt || g.guestExpiresAt ? 'Game expires {date}' : 'Replay expires {date}', { date: date.format(until) })}
+          {t(g.openExpiresAt || g.guestExpiresAt ? 'Game expires {date}' : 'Replay expires {date}', { date: display(date.format(until)) })}
         </span>
       )}
     </footer>}
@@ -232,7 +235,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
   const { loaded, rows, error, waiting } = useHistoryPage(filter, online, nav)
   const results = loaded?.results
   const current = loaded?.filter === filter ? loaded.results : undefined
-  const disabled = !current || !online
+  const disabled = pending(!current || !online)
   const main = useRef<HTMLElement>(null)
   const scroll = useRef(archive?.top)
   const turn = useRef(false)
@@ -301,7 +304,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
       </div>
     </div>}
     {!online ? <p role="status">{t('Connecting to your saved games…')}</p>
-      : error ? <p role="alert">{t(error)} <button onClick={() => nav.browseArchive(position())}>{t('Try again')}</button></p>
+      : error ? <p role="alert">{t(catalogKey(error))} <button onClick={() => nav.browseArchive(position())}>{t('Try again')}</button></p>
       : !current && waiting && <p className="archiveLoading" role="status">{t('Loading matches…')}</p>}
     {empty && online && <div className="archiveEmpty">
       <p>{t('No matches saved yet.')}</p>

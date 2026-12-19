@@ -1,3 +1,5 @@
+import { display } from '../i18n/slots.ts'
+import { visibleLimit } from '../disabled.ts'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Funding } from '../../types.ts'
@@ -96,7 +98,7 @@ export function FundingPanel({ payment, board, actions, log }: {
             </span>
           </div>
           {editable ? <fieldset className="fundingStep" disabled={disabled}>
-            <button disabled={amount <= min} aria-label={t('Spend one less') + ' · ' + name}
+            <button disabled={visibleLimit(amount <= min, 'count')} aria-label={t('Spend one less') + ' · ' + name}
               onClick={() => adjust(i, amount - 1)}>−</button>
             <input type="text" inputMode="numeric" role="spinbutton" value={input?.value ?? amount}
               aria-label={t('Credits to spend') + ' · ' + name} aria-valuemin={min} aria-valuemax={max}
@@ -121,25 +123,25 @@ export function FundingPanel({ payment, board, actions, log }: {
                   adjust(i, Math.max(min, Math.min(max, amount + (e.key === 'ArrowUp' ? 1 : -1))))
                 }
               }} />
-            <button disabled={amount >= max} aria-label={t('Spend one more') + ' · ' + name}
+            <button disabled={visibleLimit(amount >= max, 'count')} aria-label={t('Spend one more') + ' · ' + name}
               onClick={() => adjust(i, amount + 1)}>+</button>
           </fieldset> : s.assigned != null && <strong>{richText(amount + '₡')}</strong>}
           {input?.invalid && <span className="fundingRestriction" role="alert">{richText(min + '–' + max + '₡')}</span>}
           {s.rewards && <span className="fundingBonus">{t('Spending from this card can trigger {0}.',
-            { 0: language.list(s.rewards.map(id => language.title({ id }))) })}</span>}
+            { 0: display(language.list(s.rewards.map(id => language.title({ id })))) })}</span>}
         </div>
       })}
     </div>
     <div className="fundingFooter">
       {editing && <>
-        <button className="fundingClear" disabled={disabled || !split.amounts.slice(at).some(Boolean)}
+        <button className="fundingClear" disabled={disabled || visibleLimit(!split.amounts.slice(at).some(Boolean), 'selection')}
           title={t('Set editable amounts to zero')} aria-description={t('Set editable amounts to zero')}
           onClick={() => { setEntry(undefined); setDraft(clearedSplit(payment)) }}>{t('Clear')}</button>
-        <button className="fundingSuggested" disabled={disabled || !changed}
+        <button className="fundingSuggested" disabled={disabled || visibleLimit(!changed, 'unchanged')}
           title={t('Use suggested split')} aria-description={t('Use suggested split')}
           onClick={() => { setEntry(undefined); setDraft(undefined) }}>{t('Suggested')}</button>
       </>}
-      {editing || action ? <button className="primary" {...control(action)} disabled={disabled || !action || entry?.invalid}
+      {editing || action ? <button className="primary" {...control(action)} disabled={disabled || visibleLimit(!action || entry?.invalid, 'input')}
         data-incomplete={left > 0 || undefined} aria-describedby={hints} aria-label={text(wholeSplit ? paymentLabel : action!.label)}
         onClick={pay}>
         <span aria-live="polite">{richText(paymentLabel)}</span>

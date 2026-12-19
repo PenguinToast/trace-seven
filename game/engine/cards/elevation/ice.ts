@@ -4,7 +4,7 @@ import { choiceLabels } from '../modeLabels.ts'
 import { publish } from '../../effects.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, catalogKey, labeled, msg, serverName } from '../../messages.ts'
 import { serverLabel } from '../../state.ts'
 import { choiceLabel, type TrashType } from '../../gameplayMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -46,7 +46,7 @@ const trashOrEnd = (type: TrashType): Effect =>
     return yield* trashOrEndResolveTarget({ g, p, type })
   })
 
-const resolveOther = (kind: string) => arrow(
+const resolveOther = (kind: 'sentry' | 'code gate') => arrow(
   (g, p) => mycowebChooseSubroutineTarget({ g, p, kind }),
   (child, ice) => {
     if (child.choice === 'ice-for-subroutine') return Reflect.get(child.selection, 'kind') === kind
@@ -149,7 +149,7 @@ const mycowebChooseSubroutineTarget = ask({ card: 'mycoweb', choose: 'ice-for-su
     const opts = defenses(g).filter(
       t => t.rezzed && g.subtype(t, kind) && g.subs(t).length && (kind !== 'code gate' || t !== p),
     )
-    return g.pick('corp', msg('Resolve a subroutine on a {0}', msg(kind)), opts, false, p)
+    return g.pick('corp', msg('Resolve a subroutine on a {0}', msg(catalogKey(kind))), opts, false, p)
   },
   function* ({ g }, q): Flow {
     if (!q) return

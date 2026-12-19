@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { visibleLimit } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { RunnerRoster } from './heistRunners.tsx'
@@ -35,7 +37,7 @@ export function RunnerPicker({ h, runner, collection }: {
   const current = runnerFor(h)
   const fixed = !collection.attempts
   return <>
-    <button className="heistSide" data-heist-slot="runner" aria-label={fixed ? names(t('Your Runner · Zahya')) : t('Choose Runner')} aria-description={t(current.summary)}
+    <button className="heistSide" data-heist-slot="runner" aria-label={fixed ? names(t('Your Runner · Zahya')) : t('Choose Runner')} aria-description={t(catalogKey(current.summary))}
       aria-haspopup="dialog" onClick={() => show(true)}>
       <Art id={current.identity} />
       <span><small>{t(factions[cards[current.identity].faction])} {t('· Runner')}</small><strong key={current.identity}>{names(current.title)}</strong></span>
@@ -252,7 +254,7 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
               list.length ? pinLabel : t('Use + to add or swap.')}</strong>
             <div className="boardTargets" role="group" aria-label={t(incoming ? 'Replace one copy' : 'Support card')}>
               {active.map(id => <div key={id}>
-                <button className="pinChoice" disabled={!canReplace(id)}
+                <button className="pinChoice" disabled={visibleLimit(!canReplace(id), 'selection')}
                   data-heist-tip={!incoming && pinnedOpening(h) && id === list[0] ? 'six' : undefined}
                   aria-label={incoming ? swapLabel(id) : t('Start with {card}', { card: cardName(id) })}
                   aria-pressed={incoming ? undefined : id === list[0]} onClick={() => incoming ? remove(id) : update(startWith(list, id))}>
@@ -291,7 +293,7 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
         </button>}
         {!incoming && !outgoing && browse && <>
           <div className="boardBrief">
-            <strong>{t(mission.name)}</strong> · <LessonText>{mission.goal}</LessonText>
+            <strong>{t(catalogKey(mission.name))}</strong> · <LessonText>{mission.goal}</LessonText>
             {(plan || h.dossier?.ice) && <div>{t('Finale ·')} {[plan && t(plan.title) + ' · ' + t(plan.focus), h.dossier?.ice && t('Main ice') + ' · ' + t(h.dossier.ice) + ' (' + t('11 of 15') + ')'].filter(Boolean).join(' · ')}</div>}
             {archives && <div>
               <LessonText>{watch?.triggered && watch.target === 'hq' ? 'HQ gets the ice from Server 1' : 'HQ starts open'}</LessonText>
@@ -300,12 +302,12 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
             {!!rig.length && <div>{t('Installed ·')} {rig.map(cardName).join(' · ')}</div>}
           </div>
           <div className="boardIntro">{t('Use + to add or swap.')}{h.job !== 'hq' && ' ' + t('Your six cards carry over between jobs.')}</div>
-          {next && <p className="boardNext">{t('At')} {next.count} {t('signatures ·')} {t(next.reward)}</p>}
+          {next && <p className="boardNext">{t('At')} {next.count} {t('signatures ·')} {t(catalogKey(next.reward))}</p>}
           {!!h.guests?.length && !guests.length && <p className="boardNext">{t('Guest cards come from mastered Runners. Cards already in your kit appear only once.')}</p>}
           {recipes.length > 1 && <><small>{t('Presets')} · {t('Replace all six')}</small><div className="boardPresets" role="group" aria-label={t("Presets")}>
             {recipes.map(([key, ids]) => <button key={key}
               aria-pressed={matches(ids)}
-              onClick={() => update(ids)}>{key === 'faction' && (h.edition ?? 0) >= 6 ? names(runner.title) : t(presetName[key])}</button>)}
+              onClick={() => update(ids)}>{key === 'faction' && (h.edition ?? 0) >= 6 ? names(runner.title) : t(catalogKey(presetName[key]))}</button>)}
           </div></>}
         </>}
         {!incoming && (outgoing || browse) && groups.filter(group => group.ids.some(id => groups.find(g => g.ids.includes(id)) === group)).map(group => <section key={group.label}>
@@ -335,13 +337,13 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
                     : card.subtypes.includes('console') && list.some(k => k !== id && cards[k].subtypes.includes('console'))
                       ? t('Only one console at a time')
                       : spares.includes(id) ? (rig.includes(id) ? t('Already installed') : guaranteed.includes(id) ? t('Already in hand') :
-                        [t(breakerLabel(h, id)) + ' · ' + card.cost + '₡', replaces ? t('Replaces {card}', { card: kitName(replaces) }) : breakerTips[id] && t(breakerTips[id])].filter(Boolean).join(' · ')) : hints[id] && keywordText(hints[id], undefined, true)}</span>
+                        [t(catalogKey(breakerLabel(h, id))) + ' · ' + card.cost + '₡', replaces ? t('Replaces {card}', { card: kitName(replaces) }) : breakerTips[id] && t(catalogKey(breakerTips[id]))].filter(Boolean).join(' · ')) : hints[id] && keywordText(hints[id], undefined, true)}</span>
               </button>
               {outgoing ? <button className="boardSwap" onClick={() => remove(outgoing, id)}
                 aria-label={t('Replace {old} with {new}', { old: kitName(outgoing), new: card.title })}>
                 <Glyph name="swap" />
               </button> : <>
-                <button aria-label={t('Remove') + ' ' + card.title} disabled={!count}
+                <button aria-label={t('Remove') + ' ' + card.title} disabled={visibleLimit(!count, 'count')}
                   onClick={() => remove(id)}><Glyph name="minus" /></button>
                 <span aria-label={count + ' ' + t('copies')}>{count}</span>
                 {blocked ? <DisabledButton label={addLabel} reason={blocked}><Glyph name="plus" /></DisabledButton>
@@ -357,7 +359,7 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
       <div className="boardSave">
         {incoming || outgoing ? <button onClick={() => update(list)}>{t('Cancel')}</button> : <>
           {deck && <button aria-haspopup="dialog" onClick={() => setView(true)}>{t('View deck')}</button>}
-          <button className="primary" disabled={!validSideboard(list, h)} onClick={() => { save(list); close() }}>
+          <button className="primary" disabled={visibleLimit(!validSideboard(list, h), 'count')} onClick={() => { save(list); close() }}>
             {list.length === 6 ? t('Apply') : t('Add {n} more', { n: 6 - list.length })}
           </button>
         </>}
@@ -429,7 +431,7 @@ function OpeningPicker({ h, lead, selected, groups, choose, fresh, reset, instal
             const lost = after && before.find(x => copies(before, x) > copies(after, x))
             const note = [installed.includes(id) && t('Also installed'), fresh.includes(id) && t('New'),
               lost && t('Replace one {card}', { card: kitName(lost) }),
-              breaker && t(breakerLabel(h, id)), cards[id].cost + '₡'].filter(Boolean).join(' · ')
+              breaker && t(catalogKey(breakerLabel(h, id))), cards[id].cost + '₡'].filter(Boolean).join(' · ')
             return <HeistCard key={id} id={id} note={note} slot={lead ? 'lead' : 'support'}
               tipKey={hints[id]} selected={selected === id} select={() => { choose(id); close() }} />
           })}</div>

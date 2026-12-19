@@ -1,3 +1,5 @@
+import { catalogKey } from './i18n/messages.ts'
+import { pending } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useState } from 'react'
@@ -88,8 +90,8 @@ export function Practice({ all, solo, initial, online, workshop }: {
           {t(sparringLabels[set])}
         </button>)}
       </ChoiceGroup>
-      {key !== selection.id && <p role="status">{t('Your saved deck')} {selected ? t('needs edits') : t('was deleted')}. {t(deck.name)} {t('is selected.')}</p>}
-      {enemy && !all[enemy] && <p role="status">{t('The opponent’s saved deck was deleted.')} {library[against] ? t(bots[against].name) : bots[against].name} {t('is selected.')}</p>}
+      {key !== selection.id && <p role="status">{t('Your saved deck')} {selected ? t('needs edits') : t('was deleted')}. {t(catalogKey(deck.name))} {t('is selected.')}</p>}
+      {enemy && !all[enemy] && <p role="status">{t('The opponent’s saved deck was deleted.')} {library[against] ? t(catalogKey(bots[against].name)) : bots[against].name} {t('is selected.')}</p>}
       <div className="duel matchSeats">
         {[key, against].map((id, i) => {
           const d = all[id]
@@ -116,7 +118,7 @@ export function Practice({ all, solo, initial, online, workshop }: {
       {deck.format !== bots[against].format && <p><LessonText>Skirmish checks each deck against its own format. Play to 7 agenda points.</LessonText></p>}
       <div className="row practice-start">
         <Level value={level} change={setLevel} skirmish />
-        <button className="primary" disabled={!online || dealing} onClick={async () => {
+        <button className="primary" disabled={pending(!online || dealing)} onClick={async () => {
           deal(true)
           try {
             await solo({ deck, enemy: bots[against] === library[against] ? against : bots[against], side, level })

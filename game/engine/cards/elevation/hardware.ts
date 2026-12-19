@@ -118,7 +118,7 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'host',
         click(
-          describe('Spend 1 click to host programs from your grip', {
+          describe(msg('Spend 1 click to host programs from your grip'), {
             effect: msg('Host programs faceup'), cue: 'host',
             detail: msg('Choose any number from your grip. They stay uninstalled.'),
           }),

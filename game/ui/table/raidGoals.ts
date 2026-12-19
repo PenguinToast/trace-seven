@@ -1,4 +1,6 @@
-import type { Translate } from '../i18n/messages.ts'
+import type { Language } from '../i18n/translator.ts'
+import { display } from '../i18n/slots.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { theftTarget } from '../../heist/contacts.ts'
 import type { HeistView } from '../../heist/rules.ts'
 import { breachRoutes, deadline, raidGoal } from '../../heist/timing.ts'
@@ -16,15 +18,15 @@ export function bonusTargets(raid: HeistView) {
 }
 
 export function raidServer(id: string, t: Translate) {
-  if (id === 'remote') return t('a remote')
-  if (id.startsWith('remote')) return t('Server {n}', { n: id.slice(6) })
-  return central(id) ? t(serverLabel(id)) : id
+  if (id === 'remote') return display(t('a remote'))
+  if (id.startsWith('remote')) return display(t('Server {n}', { n: display(id.slice(6)) }))
+  return display(central(id) ? t(catalogKey(serverLabel(id))) : id)
 }
 
 export function bonusGoal(view: View, t: Translate) {
   const names = bonusTargets(view.heist!).map(id => raidServer(id, t))
   if (view.heist!.project) return names.length ? t('Steal the Audit agenda from {server}', { server: names[0] }) : t('Find and steal the Audit agenda')
-  return names.length ? t('Breach {servers}', { servers: names.join(' ' + t('and') + ' ') }) : t('Both centrals breached')
+  return names.length ? t('Breach {servers}', { servers: display(names.join(' ' + t('and') + ' ')) }) : t('Both centrals breached')
 }
 
 export function warehouseHint(view: View, t: Translate) {
@@ -33,46 +35,47 @@ export function warehouseHint(view: View, t: Translate) {
     return t('HQ') + ' · ' + t(warehouseGuards(edition, view.corp.identity.id).hq)
 }
 
-export function liveGoal(view: View, jeitinho: boolean, t: Translate) {
+export function liveGoal(view: View, jeitinho: boolean, { t, title, names }: Pick<Language, 't' | 'title' | 'names'>) {
   const { job, pushing, progress, targets } = view.heist!
-  if (view.winner) return t(view.reason ?? 'Job over')
+  if (view.winner) return names(t(catalogKey(view.reason ?? 'Job over')))
   if (job === 'hq') {
     const { goal, points, scored, hand, clicks } = view.runner
     const left = goal - points
     const amount = t(points ? (left === 1 ? '1 more point' : '{n} more points') : left === 1 ? '1 agenda point' : '{n} agenda points', { n: left })
+    const alternative = () => t('{points} or {card}', { points: display(amount), card: title({ id: 'jeitinho' }) })
     const runs = view.heist!.centralRuns
     if (runs) {
       const count = scored.filter(c => c.id === 'jeitinho').length
       const installed = view.rig.some(c => c.id === 'jeitinho')
       if (runs.length === 3) {
-        if (installed) return t(count === 2 ? 'Jeitinho · Win available at turn end' : 'Jeitinho ready at turn end')
+        if (installed) return t(count === 2 ? '{card} · Win available at turn end' : '{card} ready at turn end', { card: title({ id: 'jeitinho' }) })
         if (count === 2 && view.actions.some(a => a.kind === 'play' && a.id === 'jeitinho'))
-          return t('Jeitinho · 2/3 scored · All centrals run')
-        if (view.actions.some(a => a.kind === 'play' && a.id === 'deep_dive')) return t('Deep Dive ready')
+          return t('{card} · 2/3 scored · All centrals run', { card: title({ id: 'jeitinho' }) })
+        if (view.actions.some(a => a.kind === 'play' && a.id === 'deep_dive')) return t('{card} ready', { card: title({ id: 'deep_dive' }) })
       }
       if (runs.length && runs.length < 3 && clicks && (installed || hand.some(c => c.id === 'deep_dive'))) {
         const need = view.servers.filter(s => centralIds.includes(s.id) && !runs.includes(s.id))
-        return (installed ? 'Jeitinho' : 'Deep Dive') + ' · ' + t('Need {servers}', { servers: need.map(s => t(s.label)).join(' + ') })
+        return title({ id: installed ? 'jeitinho' : 'deep_dive' }) + ' · ' + t('Need {servers}', { servers: display(need.map(s => t(catalogKey(s.label))).join(' + ')) })
       }
-      return t('{points} or Jeitinho', { points: amount }) + ' ' + count + '/3'
+      return alternative() + ' ' + count + '/3'
     }
-    return t(jeitinho ? '{points} or Jeitinho' : 'Steal {points}', { points: amount })
+    return jeitinho ? alternative() : t('Steal {points}', { points: display(amount) })
   }
   if (view.heist!.project === 'stolen' && progress === 2) return t('Choose a payout')
   if (pushing) return bonusGoal(view, t)
   if (view.heist!.project) {
     if (progress === 2) return t('Both centrals breached')
     const missing = ['hq', 'rd'].filter(id => targets.includes(id)).map(id => raidServer(id, t))
-    return t('Breach {servers}', { servers: missing.join(' + ') }) + (view.heist!.project === 'stolen' ? ' · ' + t('Agenda stolen') : view.heist!.project === 'scored' ? ' · ' + t('Loot + credits') : '')
+    return t('Breach {servers}', { servers: display(missing.join(' + ')) }) + (view.heist!.project === 'stolen' ? ' · ' + t('Agenda stolen') : view.heist!.project === 'scored' ? ' · ' + t('Loot + credits') : '')
   }
   if (progress === raidGoal(job)) return t('Objective met')
-  if (job === 'exchange') return t('HQ or R&D · {n} accesses', { n: progress + '/' + raidGoal(job) })
-  if (job === 'switchyard') return t('Breach {servers}', { servers: targets.map(id => raidServer(id, t)).join(' + ') })
+  if (job === 'exchange') return t('HQ or R&D · {n} accesses', { n: display(progress + '/' + raidGoal(job)) })
+  if (job === 'switchyard') return t('Breach {servers}', { servers: display(targets.map(id => raidServer(id, t)).join(' + ')) })
   const route = breachRoutes[job]
   if (route) {
     const remaining = route.slice(progress).map(id => raidServer(id, t))
     const repeat = route.slice(0, progress).includes(route[progress])
-    return t(repeat ? 'Breach {servers} again' : 'Breach {servers}', { servers: remaining.join(' → ') })
+    return t(repeat ? 'Breach {servers} again' : 'Breach {servers}', { servers: display(remaining.join(' → ')) })
   }
   if (job === 'vault') {
     if (!progress) return t('Breach 2 different remotes')

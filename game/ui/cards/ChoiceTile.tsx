@@ -1,3 +1,4 @@
+import type { NativeDisabled } from '../disabled.ts'
 import { useCallback, type ComponentProps, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
@@ -64,7 +65,11 @@ type Props = {
   row?: boolean
   compact?: boolean
   matches?: boolean
-  button: ComponentProps<'button'> & { [key: `data-${string}`]: string | boolean | undefined }
+  button: Pick<ComponentProps<'button'>, 'onClick' | 'aria-label' | 'aria-description' | 'aria-pressed' | 'aria-keyshortcuts' | 'aria-haspopup'> & {
+    disabled?: NativeDisabled
+    'aria-disabled'?: NativeDisabled
+    [key: `data-${string}`]: string | boolean | undefined
+  }
   inspect: () => void
   children?: ReactNode
 }
@@ -88,7 +93,10 @@ export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive
       data-destructive={destructive || undefined} onContextMenu={e => inspectMenu(e, inspect)}>
       <button {...button} className={compact ? 'offerFace' : (discard ? 'markDiscard' : 'pickCard') + (row ? '' : ' choiceFace')}
         data-preview={discard ? undefined : art}
-        onClick={e => e.shiftKey || e.ctrlKey ? inspect() : button.onClick?.(e)}>
+        onClick={e => {
+          if (e.shiftKey || e.ctrlKey) inspect()
+          else if (!button['aria-disabled']) button.onClick?.(e)
+        }}>
         {row ? image : <span className="choiceArt">{image}</span>}
         {marked && <span className="choiceMark" data-binding={button['data-keycap']}>
           {marked === true ? <Glyph name="check" /> : marked}

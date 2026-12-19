@@ -1,3 +1,5 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { cast, chapterCount, getChapter, type Line } from '../../story/index.ts'
@@ -17,7 +19,7 @@ function Passage({ label, lines, body }: { label: string; lines: Line[]; body: b
       <h3>{label}</h3>
       {lines.map((l, i) => (
         <div key={i} data-voice={l.speaker}>
-          {(l.time || l.location) && <h4>{[l.time, l.location].map(s => s && t(s)).filter(Boolean).join(' · ')}</h4>}
+          {(l.time || l.location) && <h4>{[l.time, l.location].map(s => s && t(catalogKey(s))).filter(Boolean).join(' · ')}</h4>}
           <Voice line={l} />
         </div>
       ))}
@@ -59,7 +61,7 @@ export function Journal({
         {Array.from({ length: chapterCount }, (_, i) => (
           <button
             key={i}
-            disabled={i >= number}
+            disabled={visibleLimit(i >= number, 'position')}
             className={journal === i + 1 ? 'primary' : ''}
             aria-current={journal === i + 1 || undefined}
             aria-label={t('Chapter') + ' ' + (i + 1)}
@@ -72,13 +74,13 @@ export function Journal({
           </button>
         ))}
       </ChoiceGroup>
-      <h2 key={journal}>{t(chapter.title)}</h2>
+      <h2 key={journal}>{t(catalogKey(chapter.title))}</h2>
       <small>
-        {t(chapter.time)} · {t(chapter.location)}
+        {t(catalogKey(chapter.time))} · {t(catalogKey(chapter.location))}
       </small>
       <div className="journal-recap" key={'recap-' + journal}>
         <h3>{t(journal === 1 ? 'Where it starts' : 'Story so far')}</h3>
-        <p>{t(chapter.recap)}</p>
+        <p>{t(catalogKey(chapter.recap))}</p>
       </div>
       <details className="journal-cast" data-body={hasBody(journal, after)}>
         <summary>{t('Who’s who')}</summary>
@@ -110,7 +112,7 @@ export function Journal({
             <MissionStory chapter={chapter} journal />
             {after && (
               <div className="resolution" data-voice={chapter.winLine.speaker}>
-                <h3>{t(milestone(chapter.mission, save.outcomes?.[journal]))}</h3>
+                <h3>{t(catalogKey(milestone(chapter.mission, save.outcomes?.[journal])))}</h3>
                 <Voice line={chapter.winLine} />
               </div>
             )}
@@ -119,7 +121,7 @@ export function Journal({
         <Passage label={t('After the match')} body={hasBody(journal, true)} lines={afterMatch} />
         {response && (
           <Passage
-            label={t('Your choice') + ' · ' + t(response.label)}
+            label={t('Your choice') + ' · ' + t(catalogKey(response.label))}
             body={hasBody(journal, true)}
             lines={[response.response]}
           />

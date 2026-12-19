@@ -4,7 +4,7 @@ import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
 import type { RegisteredDefinition } from './publicQuestion.ts'
 import type { AccessHint } from './accessHints.ts'
-import { cardName, english, labeled, msg, type Message } from './messages.ts'
+import { opaque, cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Card, CardTitle } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
@@ -246,7 +246,7 @@ export const choiceValue = Symbol('choiceValue')
 // The decimal string is the rule identity. Keep the numeric
 // amount available in the deciding player's menu even if the label changes.
 export const amounts = (max: number, unit = '') =>
-  Array.from({ length: max + 1 }, (_, n) => ({ value: String(n), ...labeled(msg('{0}', n + unit)), mode: n }))
+  Array.from({ length: max + 1 }, (_, n) => ({ value: String(n), ...labeled(msg('{0}', opaque(n + unit))), mode: n }))
 
 export type RuleChoice = {
   value: string | number
@@ -355,7 +355,7 @@ export function choosePrints(
   prompt: Message,
   prints: (Card | Piece)[],
   focus?: Piece,
-  alternative?: string,
+  alternative?: Message,
   details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>,
 ): Offer<number> {
   return offer(() => choosePrint.open({ side, prompt, prints, focus, alternative, details }), i => i)
@@ -363,7 +363,7 @@ export function choosePrints(
 
 export const choosePrint = { open:
   ({ side, prompt, prints, focus, alternative, details }: {
-    side: Side; prompt: Message; prints: (Card | Piece)[]; focus?: Piece; alternative?: string
+    side: Side; prompt: Message; prints: (Card | Piece)[]; focus?: Piece; alternative?: Message
     details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>
   }): Decision => {
     const options: Option[] = prints.map((print) => {
@@ -376,7 +376,7 @@ export const choosePrint = { open:
       }
       return option
     })
-    if (alternative) options.push({ kind: 'choice', ...labeled(msg(alternative)), mode: 'decline', [choiceValue]: 'decline' })
+    if (alternative) options.push({ kind: 'choice', ...labeled(alternative), mode: 'decline', [choiceValue]: 'decline' })
     return {
       side, phase: 'choice', ...promptFields(prompt), focus, options,
       pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
@@ -791,7 +791,7 @@ export type Definition = {
   faceup?: boolean
   requirement?: Value
   stealFee?: Value
-  stealLabel?: string
+  stealLabel?: Message
   canSteal?: (g: Game, p: Piece) => boolean
   scoreRestriction?: (g: Game, p: Piece) => Message | undefined
   beforeSteal?: Effect

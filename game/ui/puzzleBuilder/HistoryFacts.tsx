@@ -1,3 +1,4 @@
+import { visibleLimit } from '../disabled.ts'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
@@ -97,7 +98,7 @@ export function HistoryFacts({ name, items, side }: { name: string; items: Histo
     <div className="ps-historyBar">
       <b>{name}</b>
       <button type="button" aria-haspopup="dialog" aria-label={t('Add') + ' · ' + name}
-        disabled={!options.length} onClick={() => search('')}><Icon name="plus" />{t('Add')}</button>
+        disabled={visibleLimit(!options.length, 'count')} onClick={() => search('')}><Icon name="plus" />{t('Add')}</button>
     </div>
     <HistoryList items={selected} />
     {query !== undefined && createPortal(

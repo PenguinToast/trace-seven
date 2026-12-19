@@ -2,7 +2,7 @@ import { puzzlePause, puzzleSelection, replyOption } from '../puzzles/recording.
 import { isDeepStrictEqual } from 'node:util'
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
-import { msg, type Message } from '../engine/messages.ts'
+import { catalogKey, msg, type Message } from '../engine/messages.ts'
 import { moveMessage } from '../engine/playbackMove.ts'
 import { isPreferenceKey } from '../engine/timing.ts'
 import { boardMoveKey, sides, type BoardPlan } from '../protocol.ts'
@@ -241,6 +241,6 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       return output(false, msg('This win did not reach every reply. Check the conditions and replay the line.'))
     if (validCount < line.length)
       return output(false, msg('Step {0} · {1} is no longer available.', validCount + 1, moveMessage(line[validCount])))
-    return output(false, msg(e instanceof Invalid || e instanceof InvalidPick ? e.message : 'That action is unavailable'))
+    return output(false, e instanceof Invalid || e instanceof InvalidPick ? msg(catalogKey(e.message)) : msg('That action is unavailable'))
   }
 }

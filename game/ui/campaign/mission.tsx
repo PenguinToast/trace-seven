@@ -1,4 +1,5 @@
-import type { Translate } from '../i18n/messages.ts'
+import { display } from '../i18n/slots.ts'
+import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import type { ReactNode } from 'react'
@@ -45,11 +46,11 @@ export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?:
     <div className="mission-story">
       <small>
         {t(journal ? '{player} vs. {opponent}' : 'Playing {player} vs. {opponent}', {
-          player: pointOfView(chapter, t),
-          opponent: t(chapter.opponent),
+          player: display(pointOfView(chapter, t)),
+          opponent: t(catalogKey(chapter.opponent)),
         })}
       </small>
-      <Heading>{t(chapter.objective)}</Heading>
+      <Heading>{t(catalogKey(chapter.objective))}</Heading>
       {chapter.stakes && <p><LessonText>{chapter.stakes}</LessonText></p>}
     </div>
   )
@@ -135,13 +136,13 @@ export function Orders({
 export function FullGame({ turn, details, chapter }: { turn: number; details: () => void; chapter: Chapter }) {
   const { t } = useLanguage()
   return (
-    <button className="objectiveTrack" onClick={details} aria-haspopup="dialog" title={t(chapter.objective)}>
+    <button className="objectiveTrack" onClick={details} aria-haspopup="dialog" title={t(catalogKey(chapter.objective))}>
       <span className="objectiveHead">
         <span><Glyph name="diamond" /> {t('Full game')}</span>
         <span>{turn ? t('Turn') + ' ' + turn : t('Setup')}</span>
       </span>
       <span className="objectiveBody">
-        <strong>{t(chapter.title)}</strong>
+        <strong>{t(catalogKey(chapter.title))}</strong>
       </span>
     </button>
   )
@@ -236,7 +237,7 @@ export function Tracker({
       data-show-progress={lesson && checks.length === 1 || undefined}
       onClick={details}
       aria-haspopup="dialog"
-      aria-description={names(t(describeGoal(mission.id, lesson)))}
+      aria-description={names(t(catalogKey(describeGoal(mission.id, lesson))))}
     >
       <span className="objectiveHead">
         <span><Glyph name="diamond" /> {t(lesson ? 'Lesson goal' : 'Objective')}</span>

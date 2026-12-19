@@ -1,3 +1,4 @@
+import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { alwaysReviewPrograms, pauseSettings, stops, timingChoices, timingMode, timingModes, type Stop, type TimingChoice } from '../../engine/timing.ts'
 import type { View } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -23,7 +24,7 @@ const windowHelp = {
 
 type Props = {
   view: Pick<View, 'side' | 'stops' | 'manualFunding' | 'manualWindows'>
-  disabled?: boolean
+  disabled?: NativeDisabled
   pressed: (key: string) => void
 }
 
@@ -47,7 +48,7 @@ export function TimingOptions({ view: v, disabled, pressed }: Props) {
         aria-label={t('{0} details', { 0: name })} help={help} preferAbove>
         {name}
       </Readout>
-      <Select aria-label={name} disabled={disabled || v.manualWindows} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
+      <Select aria-label={name} disabled={disabled || visibleLimit(v.manualWindows, 'selection')} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
         {Object.entries(timingModes(id)).map(([policy, label]) =>
           <option key={policy} value={policy}>{t(label)}</option>)}
       </Select>

@@ -1,3 +1,6 @@
+import { catalogKey } from '../i18n/messages.ts'
+import { pending } from '../disabled.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { LessonText } from './LessonText.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
@@ -40,13 +43,13 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
   const h = b.heist
   const site = h && raid(h)
   const location = chapter?.location ?? (h && (site ? missionName(site) : jobNames[h.job]))
-  const detail = chapter?.time ? t(chapter.time) : h && t('Security {0}', { 0: levels[h.security - 1] })
+  const detail = chapter?.time ? t(catalogKey(chapter.time)) : h && t('Security {0}', { 0: levels[h.security - 1] })
   return <div className="resultScene">
     <div className="resultFrame">
       {chapter ? <StoryPainting shot={chapterShot(chapter)} /> : <SiteScene job={site?.job ?? 'headquarters'} />}
       <div className="resultStamp">
         <small>{detail}</small>
-        <strong>{location && t(location)}</strong>
+        <strong>{location && t(catalogKey(location))}</strong>
       </div>
     </div>
   </div>
@@ -88,6 +91,7 @@ export function MatchResult({
   }, condition)
   const available = canViewReplay(b, b.side)
   const canPlay = available && (online || !!review.file) && !review.loading
+  const replayLabel = t(b.room ? 'Replay' : 'Full replay')
   const scroll = useRef<HTMLDivElement>(null)
   const [more, expand] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -109,10 +113,10 @@ export function MatchResult({
     : win && chapter && b.mission ? milestone(b.mission, condition)
     : win ? 'Victory' : 'Defeat'
   const context = [
-    puzzle ? puzzleTitle(puzzle, t) : lesson ? t(lesson.name) : (chapter || b.heist) && translate(boundaryHeading(b, chapter)),
+    puzzle ? puzzleTitle(puzzle, t) : lesson ? t(catalogKey(lesson.name)) : (chapter || b.heist) && translate(boundaryHeading(b, chapter)),
     !puzzle && view.turn > 0 && t('Turn') + ' ' + view.turn,
     explain && condition === 'points' && view.winner ? t('Target {n}', { n: view[view.winner].goal }) :
-      !puzzle && !complete && !raidResult && !b.heistAbandoned && view.reason && t(view.reason.split(' · ')[0]),
+      !puzzle && !complete && !raidResult && !b.heistAbandoned && view.reason && t(catalogKey(view.reason.split(' · ')[0])),
   ].filter(Boolean).join(' · ')
   const moving = !!boundary?.animate
   const film = boundary?.style === 'crosscut'
@@ -152,7 +156,7 @@ export function MatchResult({
       <article className={'panel matchStats ' + b.winner}>
         <div className="recapScroll" ref={scroll} data-multiplayer={!!b.room || undefined}>
           <ScoreHeader view={view} points={points}
-            heading={<h1 className={chapter || b.heist || lesson || puzzle ? 'milestone' : undefined}>{t(heading)}</h1>}
+            heading={<h1 className={chapter || b.heist || lesson || puzzle ? 'milestone' : undefined}>{t(catalogKey(heading))}</h1>}
             context={context} />
           {awards}
           {b.heist && <HeistResult m={b} />}
@@ -161,7 +165,7 @@ export function MatchResult({
             {snap.viewing && <RoomTitle snap={snap} offline={!online} />}
           </div>}
           {snap.botTier !== undefined && <p className="resultOpponent">
-            {t('Adaptive · Finished on')} {t(adaptiveSkill(snap.botTier))}
+            {t('Adaptive · Finished on')} {t(catalogKey(adaptiveSkill(snap.botTier)))}
           </p>}
           {outcome && (
             <div className="resolution" data-voice={outcome.speaker}>
@@ -186,7 +190,7 @@ export function MatchResult({
               {t('Rewind to an earlier decision or retry from the briefing, where you can lower the difficulty.')}
             </p>
           )}
-          {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={!online || !!snap.rewind} />}
+          {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={pending(!online || !!snap.rewind)} />}
         </div>
         <div className="resultActions" data-expanded={more || undefined}>
           {nav.route.fromProfile && <button onClick={() => go('profile')}>{t('My profile')}</button>}
@@ -194,16 +198,17 @@ export function MatchResult({
             <button onClick={() => go('archive')}>{t('Match history')}</button>
           )}
           {!puzzle && <button data-review="board" onClick={() => { leave('board'); review.finalBoard() }}>{t('Final board')}</button>}
-          <button data-review="replay" disabled={!canPlay}
+          {!available ? <DisabledButton label={replayLabel} reason={t('Replay expired')}>{replayLabel}</DisabledButton> :
+          <button data-review="replay" disabled={pending(!canPlay)}
             onClick={() => { leave('replay'); review.replay(b.side) }}>
-            {t(review.loading ? 'Loading…' : b.room ? 'Replay' : 'Full replay')}
-          </button>
+            {review.loading ? t('Loading…') : replayLabel}
+          </button>}
           {puzzle ? <button className="primary" onClick={review.closeStats}>{t('Back to puzzle')}</button>
           : b.runId === 'lessons' ? (
             <>
               {fromBriefing && <button className={complete ? 'primary' : ''} onClick={() => go('camp')}>{t('Return to briefing')}</button>}
               {next && <button className={fromBriefing ? '' : 'primary ' + next.side} onClick={() => startLesson(next)}>
-                {t(next.side === b.side ? 'Next' : next.side === 'corp' ? 'Switch to Corp' : 'Switch to Runner')} · {t(next.name)}
+                {t(next.side === b.side ? 'Next' : next.side === 'corp' ? 'Switch to Corp' : 'Switch to Runner')} · {t(catalogKey(next.name))}
               </button>}
               {complete && !next && !fromBriefing && <button className="primary" onClick={() => go('camp')}>{t('Second Shift campaign')}</button>}
               {!win && lesson && (
@@ -219,7 +224,7 @@ export function MatchResult({
           ) : b.heist ? (
             <button className="primary runner" onClick={() => go('heist')}>{heistNext(b, heistCollection, t)}</button>
           ) : !b.room && (
-            <button className="primary" disabled={!online} onClick={() => nav.soloRematch(b)}>{t('Rematch')}</button>
+            <button className="primary" disabled={pending(!online)} onClick={() => nav.soloRematch(b)}>{t('Rematch')}</button>
           )}
           {!puzzle && <>
             <div className="resultTalk" data-retry={!!continueStory && !win || undefined}>
@@ -231,7 +236,8 @@ export function MatchResult({
             {more && <>
               <span className="actionBreak" />
               {b.runId === 'lessons' && <button onClick={() => open('learn')}>{t('Back to lessons')}</button>}
-              <ShareReplay game={b} disabled={!online || !available} label />
+              {available ? <ShareReplay game={b} disabled={pending(!online)} label />
+                : <DisabledButton label={t('Share replay')} reason={t('Replay expired')}>{t('Share replay')}</DisabledButton>}
               <ReportButton open={() => open('report')} />
             </>}
           </>}

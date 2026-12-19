@@ -40,7 +40,7 @@ const hush: Effect = function* (g, p) {
 const begemotCore = 1
 const gripCopy = (g: Game, p: Piece) => g.runner.hand.find(t => t.id === p.id)
 const hyperbaricCost = 2
-const hyperbaricOffer = describe('Pay 2 credits to place 1 power counter', {
+const hyperbaricOffer = describe(msg('Pay 2 credits to place 1 power counter'), {
   effect: msg('Add 1 power counter'), cost: msg('{0}₡', hyperbaricCost), cue: 'charge',
 })
 
@@ -203,7 +203,7 @@ export const programCards: Record<string, Definition> = {
         '',
         999,
         (g, p) => g.hosted(p).some(t => t.id === p.id && t.faceup) ? undefined : msg('Requires a faceup hosted copy.'),
-        'flip one copy',
+        msg('flip one copy'),
         'flip-copy',
       ),
     ),

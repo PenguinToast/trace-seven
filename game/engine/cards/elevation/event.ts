@@ -133,7 +133,7 @@ const lieLowResolveModeChoice = ask({ card: 'lie_low', choose: 'draw-or-remove-t
     [
       { value: 'draw', ...labeled(msg('Draw 4 cards')) },
       { value: 'remove-tags', ...(g.runner.tags ? labeled(msg('Remove up to 2 tags')) :
-        describe('Remove tags · no tags', { effect: msg('Remove up to 2 tags'), detail: msg('No tags') })) },
+        describe(msg('Remove tags · no tags'), { effect: msg('Remove up to 2 tags'), detail: msg('No tags') })) },
     ],
     p, 'mode',
   ),
