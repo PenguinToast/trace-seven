@@ -94,7 +94,28 @@ def slot_load(path, jobs, slot):
     return _timed_load(path, [j for j in jobs if j['slot'] == slot], slot)
 
 
+def _windows(jobs):
+    """A job can pause for several evaluation panels between training blocks."""
+    for job in jobs:
+        if not job['blocks']:
+            raise ValueError('Expected training blocks')
+        start = end = None
+        for block in job['blocks']:
+            left, right = _seconds(block['start']), _seconds(block['end'])
+            if left >= right or (end is not None and left < end):
+                raise ValueError('Invalid training block order')
+            # Adjacent commands form one continuous window. A gap of any
+            # length must break the CPU delta, even between consecutive polls.
+            if left != end:
+                if end is not None:
+                    yield job['slot'], start, end
+                start = left
+            end = right
+        yield job['slot'], start, end
+
+
 def _timed_load(path, jobs, slot):
+    windows = list(_windows(jobs))
     with path.open(encoding='utf8') as f:
         header = json.loads(next(f))
         rows = [json.loads(line) for line in f if line.endswith('\n')]
@@ -123,16 +144,15 @@ def _timed_load(path, jobs, slot):
         # Keep boundary polls out of the simultaneous measurements only.
         when = start + t
         margin = interval if slot is None else 0
-        inside = [j for j in jobs if j['blocks'][0]['start'] + margin <= when
-                  < j['blocks'][-1]['end'] - margin]
+        inside = [(i, device) for i, (device, left, right) in enumerate(windows)
+                  if left + margin <= when < right - margin]
         expected = {0, 1} if slot is None else {slot}
-        if len(inside) != len(expected) or {j['slot'] for j in inside} != expected or 'error' in row:
+        if len(inside) != len(expected) or {device for _, device in inside} != expected or 'error' in row:
             samples.append({})
             continue
-        pair = tuple(j['name'] for j in inside)
-        if window != pair:
+        if window != inside:
             samples.append({})
-            window = pair
+            window = inside
         if (set(row['gpu']) != set(ids) or len(row['busy']) != 2
                 or any(type(active) is not bool for active in row['busy'])
                 or any(set(r) != set(METRICS) or type(r['util_pct']) not in (int, float)

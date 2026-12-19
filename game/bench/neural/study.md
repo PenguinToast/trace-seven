@@ -10562,3 +10562,60 @@ to match E269/E288 action sequences and checkpoint tensor bytes,
 graph use, credit, actor dispatch and measured shapes. Count cold
 startup and compilation as well as warm performance. Do not promote
 this change on kernel timing alone.
+
+### E301 · Recent helps Runner more than Corp over 16,384 games
+
+Both E253 Scratch pairs finished the eight scheduled blocks. All
+six terminal archives including the two worker comparisons verified.
+Run `structure_replicates.py ATTEMPT --controller ATTEMPT/campaign.log
+--sensitivity --load --json` and compare all four prefixes with the
+E298 reader. The independent recalculation in
+`.neural/turn-e298/check301.py` matches every trial, opening count,
+opponent, checkpoint and paired delta. No panel caps. Use the same
+144 development openings for both arms of a seed and distinct
+openings between E and F. Pool only equal budgets. Do not add games
+across checkpoints for uncertainty estimates.
+
+| Endpoint wins E + F | Parent | GRU | Recent | Difference E / F | Hard control |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp vs Hard /288 | 113 | 115 | 121 | +10 / −4 | 164 |
+| Runner vs Hard /288 | 88 | 91 | 104 | +13 / 0 | 124 |
+| Corp vs Medium /288 | 193 | 205 | 198 | −10 / +3 | 224 |
+| Runner vs Medium /288 | 142 | 143 | 149 | +5 / +1 | 182 |
+| Corp vs Guarded /288 | 205 | 215 | 203 | −2 / −10 | 240 |
+| Runner vs Guarded /288 | 162 | 167 | 182 | +5 / +10 | 210 |
+| Corp vs Past /288 | 189 | 191 | 194 | +5 / −2 | 214 |
+| Runner vs Past /288 | 186 | 183 | 201 | −1 / +19 | 185 |
+
+Recent minus GRU against Medium and Guarded over successive 4,096
+game increments was −16, +6, −19, −19 for Corp and −3, +23, +16,
++21 for Runner per 576. Conditional paired 95% intervals for Corp
+at the endpoint were −9.92 to +1.59 pp and −9.14 to +4.28 pp.
+Runner intervals were −3.33 to +10.28 and −3.02 to +10.65 pp.
+The Runner gain against Hard on E (+9.03 pp, +0.19 to +17.86)
+did not repeat on F (0 pp, −10.22 to +10.22). Leave GRU as the
+reference. Compare memory span on both new E298 seeds. Avoid
+choosing the peak or fitting a seat-specific rule to these deals.
+
+| GPU and arm | Training s | Games/h | Voluntary/s | Rollout s | PPO s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 GRU | 1,274.26 | 46,288 | 1,766 | 864.77 | 378.85 |
+| 1 GRU | 1,272.01 | 46,369 | 1,798 | 863.12 | 375.34 |
+| 0 Recent | 1,251.53 | 47,128 | 1,836 | 807.49 | 408.16 |
+| 1 Recent | 1,238.51 | 47,624 | 1,837 | 813.26 | 393.60 |
+
+Training time includes startup and saves, excluding interleaved
+development panels and asynchronous transfers. These are full TS
+training runs. Both references went first. Tiny kernel checks ran in
+selected low-use periods during Recent. Attribute no causal speedup
+to the memory. PPO was slower in both cases.
+
+The original load reader spanned the gaps between training blocks,
+counting 2,952 seconds of simultaneous work despite at most 2,525
+training seconds per GPU. Split blocks at every gap and break CPU
+deltas there, including gaps shorter than the polling interval.
+Recomputed simultaneous coverage was 1,216 polls over 2,415.90 s.
+GPU activity averaged 34.73% and 34.28%, with 15.59 of 30.72 CPU
+equivalents. Recalculate older multi-block load reports before
+reuse. Training clocks and wins are unaffected. E288's separate
+interior measurements reproduced exactly.

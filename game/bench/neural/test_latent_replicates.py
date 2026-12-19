@@ -65,6 +65,40 @@ class LatentTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Overlapping'):
             latent.training_load(self.attempt, data)
 
+    def test_interleaved_panels_in_one_arm_are_not_training_even_while_both_devices_busy(self):
+        from gpu_load import METRICS
+
+        self.attempt.mkdir()
+        lanes = [[seed + '-scratch-base'] for seed in latent.SEEDS]
+        (self.attempt.parent / 'lanes.json').write_text(json.dumps(lanes))
+        trials = []
+        for i, seed in enumerate(latent.SEEDS):
+            # Adjacent commands at 105 must not pay a second poll margin.
+            # Only slot 0 evaluates in [109, 113), while slot 1 keeps training.
+            blocks = [dict(start=101, end=105), dict(start=105, end=109),
+                      dict(start=109 if i else 113, end=119)]
+            trials.append(dict(seed=seed, training=dict(base=dict(blocks=blocks))))
+        data = dict(complete=True, trials=trials, attempt=self.attempt.name,
+                    archives={lane[0]: 'a'*64 for lane in lanes})
+        ids = ['a', 'b']
+        rows = [dict(gated=True, interval=1, start_unix=100, devices=ids),
+                dict(identity={uid: dict(uuid=uid) for uid in ids})]
+        for t in range(1, 19):
+            rows.append(dict(t=t, busy=[True, True], container={},
+                             gpu={uid: dict.fromkeys(METRICS, 100 if 9 <= t < 13 else 20) for uid in ids}))
+        (self.attempt / 'load.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in rows))
+        stats = latent.training_load(self.attempt, data)
+        both = stats['simultaneous']
+        self.assertEqual(stats['same_arm']['base'], both)
+        self.assertEqual((both['samples'], both['sampled_s']), (10, 8))
+        self.assertEqual([g['util_pct']['mean'] for g in both['gpu']], [20, 20])
+        self.assertEqual([(s['samples'], s['sampled_s']) for s in stats['by_slot']], [(14, 12), (18, 17)])
+        # No monitor poll falls in this shorter gap. Its enclosing sample
+        # interval must still be excluded when integrating elapsed time.
+        trials[0]['training']['base']['blocks'][0]['end'] = 104.5
+        slot = latent.training_load(self.attempt, data)['by_slot'][0]
+        self.assertEqual((slot['samples'], slot['sampled_s']), (14, 11))
+
     def test_attempt_bound_prefix_with_interleaved_device_lines_and_pending_backups(self):
         text = (self.launch + self.receipts(2)
                 + f"latents-a-pair-base-copy backed up 1 0 {'e'*64} 4.0\n"
