@@ -19938,3 +19938,42 @@ collection, verification, saves and process exit. Keep the ordinary
 lookups. As in E536, the second run on each device finished sooner.
 The small differences may reflect run order. No evaluation games or
 additional policy training are claimed from these repeated schedules.
+
+### E540 · Check entire fresh rotations without displayed history
+
+The two E513 generation 1 archives were
+`589f8324f75862544e992727c23e4b25ecbeb852ef2ca55de2b719b78b3e8023`
+and
+`d14cb2a47ff918851082136fc56918f01d1f92fc019a38f12b849361e6235fe3`.
+Check each with `curve_replay.py --snapshot` using the E534 Linux
+training binary. Verify the original E511 campaign and the two
+ordered PPO passes in each marker. The initial 864 games passed
+the original referee without replay or dispute and reproduced all
+678,277 steps including 330,287 automatic passes in E534.
+
+Use the verified lane0/0000 input, actions and audit files from
+each archive. Repeat the two commands in E526 with 54 games,
+stride 1 and starts 0, 54, …, 378. Perturb all 54 games in every
+shard. Check the totals against the individual receipt counts.
+
+| Study | Policy rows | Voluntary | Selected positions moved | Steps | Cached registrations | Unresolved selected slots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Trace A | 175,090 | 154,474 | 150,849 | 340,347 | 174,226 | 132 |
+| Trace B | 172,900 | 152,020 | 148,436 | 337,930 | 172,036 | 122 |
+
+There were zero changes after restoring the correspondence between
+legal choices in compact 9 and full v2. This included 1,633 rows with
+reminders. Compact 9, 10 and 11 matched their own alternative history
+streams throughout, including skipped passes. Rebuilding run history
+from new structured Runner events alone gave the same result. On
+each compact profile, 2,024 slots remained tied even with local
+visible links. All swaps involved physical copies, including the
+254 selected slots in the table. A new seeded draw may resolve a
+tie to a different copy. The recorded move sequence stayed fixed.
+
+Check the same markers with `runner_trace.check`. A ran the
+ordinary control and B used the longer Runner credit. Sign changes
+against ordinary credit were 7,158/109,849 on A (calculated only)
+and 6,898/108,387 on B (applied). These are different training
+seeds. The other lane of each pair and the development panels
+are required to estimate the effect on playing strength.
