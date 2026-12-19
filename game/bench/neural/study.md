@@ -21782,3 +21782,73 @@ and reviewed zero old updates. A changed prefix or failed case still
 stops the diagnostic. These checks cannot authorize training or
 retirement. E542's post-run phase and pass reports now use its
 120/240 schedule and long-window checkpoint verifier.
+
+### E581 · Can the critic rank two moves on a separate continuation?
+
+Twin-a previously tested action rankings by changing a single
+choice. E547 and E572 used observational forecasts. Here play
+**both** legal moves of a binary decision with **two independent
+sets of future policy draws**. Test each forecast against the
+other set's observed result. This separates predicting the effect
+of the move from predicting the luck of a particular continuation.
+
+Use the first 112 deals from each of the two E428 A opening
+schedules. Assign one target per deal before play. Each eight-deal
+block includes both seats and all four skips of 4, 16, 32 and 64
+voluntary choices. Take that seat's first subsequent binary decision.
+Reconstruct the exact prefix with the archived choices. Use the
+frozen Scratch parent for both seats in CPU FP32. Preserve each
+seat's recurrent memory and force just the selected menu index.
+Within a draw, match future policy uniforms by seat and voluntary
+ordinal. Keep the same deal and engine seed throughout. A different
+move can change the later windows and chance calls.
+
+From game/ use one Torch and BLAS thread, hidden CUDA, Bun on PATH,
+the E556 Windows simulator and the E453c and E428 evidence. Use a
+fresh ignored destination for collection.
+
+```text
+python -IB bench/neural/paired_forks.py .neural/paired-e581 --games 112
+python -IB bench/neural/fork_report.py .neural/paired-e581 --sha256 d48830070cd338cabdfb0d2c94fd02e49897683dd86b3c07c3d54403d82f065f
+```
+
+Independent TS audits and fixed-action Rust readback matched all
+896 branches over 695,020 rule steps. Of 224 assigned games,
+211 reached the target and contributed 844 branches. The other
+13 ended with their original actions. The four histories matched
+through every target observation. Maximum absolute change in
+probability or value at the target was below .00000078.
+
+| Paired comparison | Corp | Runner |
+| --- | ---: | ---: |
+| Eligible positions | 106 | 105 |
+| Different move, same draws, winner changed | 57/212 | 72/210 |
+| Different move, independent draws | 59/212 | 88/210 |
+| Same move, independent draws | 63/212 | 76/210 |
+| Shared minus independent flips, points | −0.94 [−7.55, +5.66] | −7.62 [−15.24, −0.93] |
+| Product of win differences across draws | −.019 [−.085, +.038] | +.057 [−.010, +.124] |
+
+At each lag take the difference in the same seat's predicted
+win probabilities, using the exact result if it has already ended.
+Swap the two draws and average the errors within each deal. Compare
+mean squared error against predicting zero difference. Negative
+changes favor prediction. Use 4,000 paired bootstrap samples at
+the deal level. The intervals are exploratory and conditional on
+the frozen seats, chosen positions and hidden worlds.
+
+| Later voluntary choices | Corp change and 95% interval | Runner change and 95% interval | Terminal substitutions C / R |
+| --- | ---: | ---: | ---: |
+| 1 | +.00264 [−.00562, +.01094] | +.01021 [+.00082, +.02304] | 8 / 0 |
+| 2 | +.00604 [−.00574, +.01869] | +.00674 [−.00374, +.01933] | 10 / 0 |
+| 8 | +.00206 [−.01493, +.02078] | +.00950 [−.00360, +.02293] | 22 / 0 |
+| 32 | +.07584 [+.02582, +.14575] | +.02622 [+.00623, +.04866] | 92 / 22 |
+
+As a post hoc directional check, playing the pre-action favorite
+instead of the other move gave +2.36 [−4.25, +8.96] points for
+Corp and −4.76 [−13.33, +3.81] for Runner. All eight intervals
+for choosing by the sign of the other draw's forecast also crossed
+zero. A changed winner alone is weak evidence for a training
+label. Sharing draws reduced noise for Runner in this sample,
+but full rollouts remain expensive. Do not use a single paired
+result or the raw critic gap as a preference target. These games
+contribute zero training updates or strength-panel wins.
