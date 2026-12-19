@@ -1117,7 +1117,13 @@ or pending freeze. Verify the remote SHA-256 and retain the log as
 in `campaign.log`. Never issue a completion receipt for that job
 or use the rejected run in a speed comparison. Both lanes must
 reach the barrier before starting an independent plan. Check the
-evidence again on reattachment. Other errors still stop the sequence.
+evidence again on reattachment. The E304/E309 timing driver can
+also reject an explicit CUDA allocator-limit failure, including
+when run as a standalone pair. Require the nested CUDA error with
+a reported GiB allowance and the final trainer failure. An unrelated
+training exception, a physical OOM without that allowance, a declared
+output, or an unpaired pipeline cannot take this path. Other errors
+still stop the sequence.
 
 ### Stage and verify retained inputs
 

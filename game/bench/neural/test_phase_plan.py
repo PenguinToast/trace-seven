@@ -1,4 +1,4 @@
-"""Check the isolated E304 build using tiny synthetic frozen inputs."""
+"""Check the isolated E309 build using tiny synthetic frozen inputs."""
 from hashlib import sha256
 import json
 from pathlib import Path

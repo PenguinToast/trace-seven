@@ -1,4 +1,4 @@
-"""E304. Alternate two independent E253 Scratch trainers on one GPU.
+"""E309. Alternate two independent E253 Scratch trainers on one GPU.
 
 Run only from the disposable frozen package. The parent never imports Torch.
 Both modes replay the first E and F training blocks. No weights are promoted.
@@ -17,6 +17,8 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 SEEDS = {'recent-e': 367, 'recent-f': 373}
+ACTOR_LIMIT = .37
+LEARNER_LIMIT = .56
 ORDERS = {'serial-first': ('serial', 'overlap'), 'overlap-first': ('overlap', 'serial')}
 TRAIN = '187181d089a4ae11a82d3ac43202d3290ac1dc9b5a0beb2329b9d8b4c14013f9'
 # SHA-256 over the two original action streams, final tensor stores,
@@ -96,11 +98,19 @@ def train_block(folder, seed, overlap, smoke):
             sha256((HERE / 'train.py').read_bytes()).hexdigest() == TRAIN, 'Changed E253 trainer')
     if not smoke:
         require(torch.cuda.device_count() == 1 and '4090' in torch.cuda.get_device_name(), 'Expected one 4090')
-        # Bound both caching allocators. Leave room for both CUDA contexts.
-        torch.cuda.set_per_process_memory_fraction(.44)
+        # No two learners run together. Reserve space for both CUDA contexts.
+        torch.cuda.set_per_process_memory_fraction(ACTOR_LIMIT)
     output = folder / seed / 'weights.pt'
     original_jobs, original_report = train.rollout_jobs, train.report
     index = None
+    graphs = None
+
+    original_play = train.play
+
+    def play(*args, **kwargs):
+        nonlocal graphs
+        graphs = kwargs['graphs']
+        return original_play(*args, **kwargs)
 
     def mark(tag):
         if not smoke:
@@ -119,21 +129,33 @@ def train_block(folder, seed, overlap, smoke):
     def observe(**values):
         original_report(**values)
         if 'rollout_seconds' in values:
+            if not smoke:
+                # All training graph counters have already been recorded.
+                # Keep captures for the second collection. Release them
+                # only once there will be no more inference by this child.
+                torch.cuda.synchronize()
+                if index >= 2:
+                    for graph in graphs.values():
+                        graph.entries.clear()
+                torch.cuda.empty_cache()
             mark('collected')
             if overlap:
                 (folder / f'collected-{index}').touch(exist_ok=False)
                 rendezvous(folder, 'saved', index)
+            if not smoke:
+                torch.cuda.set_per_process_memory_fraction(LEARNER_LIMIT)
             mark('learning')
         elif 'iteration_seconds' in values:
-            if not smoke and overlap:
+            if not smoke:
                 torch.cuda.synchronize()
                 torch.cuda.empty_cache()
+                torch.cuda.set_per_process_memory_fraction(ACTOR_LIMIT)
             mark('saved')
             if overlap:
                 (folder / f'saved-{index}').touch(exist_ok=False)
             original_report(snapshot=evidence(output))
 
-    train.rollout_jobs, train.report = begin, observe
+    train.play, train.rollout_jobs, train.report = play, begin, observe
     train.main(train.arguments(command(seed, output, smoke)))
 
 

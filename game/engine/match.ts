@@ -3191,6 +3191,16 @@ export class Match implements Game {
   get actingSeat(): Side {
     return this.current.side
   }
+  // A headless referee can replay a compulsory pass without building a
+  // board. decisionView maps these options one-for-one in wire order.
+  // Return only the public key and leave all validation to apply().
+  soleContinueKey(side: Side): string | undefined {
+    const d = this.current
+    if (!this.headless || this.winner || side !== d.side ||
+        !this.manualWindows.corp || !this.manualWindows.runner ||
+        d.options.length !== 1 || d.options[0].kind !== 'continue') return
+    return this.wireKey(0)
+  }
   get preparedSide() { return this.prepared?.side }
   project(viewer: Viewer, includeDeck = true, offerResponses = true): View {
     const d = this.current,

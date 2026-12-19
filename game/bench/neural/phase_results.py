@@ -1,4 +1,4 @@
-"""Verify both orders of the E304 rollout/learning overlap experiment."""
+"""Verify both orders of the E309 rollout/learning overlap experiment."""
 import argparse
 import json
 import math
@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import index_replicates as index
-from phase_bench import ORDERS, check_case, compare, digest, require
+from phase_bench import ACTOR_LIMIT, LEARNER_LIMIT, ORDERS, check_case, compare, digest, require
 import phase_plan
 from training_phases import slot_load
 
@@ -29,9 +29,12 @@ def summarize(rows, order, slot, load):
         require(.85 * duration <= samples['sampled_s'] <= duration + .1, 'Incomplete activity samples')
         clocks = dict(rollout=0., learning=0.)
         for run in trial['runs']:
-            require(type(run['peak_mib']) is int and 0 < run['peak_mib'] <= 11000, 'Unexpected GPU allocation')
+            require(type(run['peak_mib']) is int and 0 < run['peak_mib'] <= 24576 * LEARNER_LIMIT, 'Unexpected GPU allocation')
             for i in (0, 4):
-                r, c, p, s = [e['clock'] for e in run['phases'][i:i+4]]
+                phases = run['phases'][i:i+4]
+                r, c, p, s = [e['clock'] for e in phases]
+                require(all(0 < e['reserved'] <= 24576 * 2**20 * ACTOR_LIMIT for e in phases),
+                        'Unexpected memory at actor boundary')
                 clocks['rollout'] += c - r
                 clocks['learning'] += s - p
         overlap = check_case(trial)
@@ -47,7 +50,7 @@ def summarize(rows, order, slot, load):
 
 
 def report(attempt):
-    require(attempt.parent.resolve() == phase_plan.TARGET.resolve(), 'Expected E304')
+    require(attempt.parent.resolve() == phase_plan.TARGET.resolve(), 'Expected E309')
     pinned = phase_plan.build(check=True)
     queue, _ = phase_plan.jobs()
     hashes = index.receipts(attempt/'campaign.log', attempt, pinned['launch'], [j['name'] for j in queue])

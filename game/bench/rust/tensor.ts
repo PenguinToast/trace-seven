@@ -48,13 +48,18 @@ export function policyMagic(p: PolicyProfile) {
     Number(!!p.current_links)) + Number(!!p.forced_passes)
 }
 
-export function forcedPasses(game: Match, steps: number) {
+export function forcedPasses(game: Match, steps: number, useHeadlessKey = false) {
   let passes = 0
   while (!game.winner) {
     if (steps + passes >= POLICY_LIMIT) throw Error('Incomplete manual game')
-    const side = game.actingSeat, view = game.project(side)
-    if (view.actions.length !== 1 || view.actions[0].kind !== 'continue') return { passes, view }
-    game.apply(side, view.actions[0].key)
+    const side = game.actingSeat
+    let key = useHeadlessKey ? game.soleContinueKey(side) : undefined
+    if (key === undefined) {
+      const view = game.project(side)
+      if (view.actions.length !== 1 || view.actions[0].kind !== 'continue') return { passes, view }
+      key = view.actions[0].key
+    }
+    game.apply(side, key)
     passes++
   }
   return { passes, view: undefined }

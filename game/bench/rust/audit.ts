@@ -87,7 +87,7 @@ function prepare(spec: Workload, mode: 'audit' | 'reference') {
         game.apply(side, v.actions[choice].key)
         steps++
         if (spec.forced_passes) {
-          const next = forcedPasses(game, steps)
+          const next = forcedPasses(game, steps, mode === 'audit')
           steps += next.passes
           passes += next.passes
           view = next.view

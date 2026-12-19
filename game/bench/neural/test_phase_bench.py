@@ -45,6 +45,12 @@ class SchedulingTests(unittest.TestCase):
             with patch.object(phase_results, 'slot_load', return_value=dict(sampled_s=20)):
                 with self.assertRaisesRegex(RuntimeError, 'activity samples'):
                     phase_results.summarize(rows, 'serial-first', 1, None)
+            bad = deepcopy(rows)
+            for record in bad[:2]:
+                record['runs'][0]['phases'][3]['reserved'] = 10 * 2**30
+            with patch.object(phase_results, 'slot_load', return_value=dict(sampled_s=62)):
+                with self.assertRaisesRegex(RuntimeError, 'actor boundary'):
+                    phase_results.summarize(bad, 'serial-first', 1, None)
             for k in ('metrics', 'graphs', 'deals', 'rollouts', 'snapshots'):
                 bad = deepcopy(p)
                 bad['runs'][1]['proof'][k] = ['changed', 'bytes']

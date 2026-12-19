@@ -10774,3 +10774,70 @@ matched their archived receipts.
 
 435 of 576 paired timings improved. Only single-worker verification
 was measured. Existing frozen payloads keep their original referee.
+
+### E308 · Remove projection work for forced Continues
+
+The headless verifier asks Match for the current acting seat's
+sole Continue key. Require a live game and both manual timing
+settings. Derive the public key from the existing generation.
+When there is any choice, project the entire view. Keep a single
+non-Continue decision in the policy input too. Apply every action
+with the ordinary engine, including the same step limit and forced
+pass count. The baseline referee and policy wire keep projecting
+every window. There is no player-facing timing change.
+
+Replay the E307 deals against the registration-cached verifier
+at commit 353fed01. Interleave both arms per deal and reverse
+the lead on repetition two. Exclude six disjoint warmups per
+profile. Both repetitions matched every archived receipt.
+
+| Two repetitions | Cached s | Skip forced views s | Rows/s gain |
+| --- | ---: | ---: | ---: |
+| Compact 6 | 31.049 | 24.867 | +24.9% |
+| Compact 9 | 33.639 | 27.719 | +21.4% |
+| Pooled | 64.688 | 52.587 | +23.0% |
+
+A single local Bun 1.4.4 worker went from 3,686 to 4,534 policy
+rows/s. 557 of 576 paired games ran faster. Use the within-run
+control because other local work varied. Keep this separate from
+the E307 estimate and any future end-to-end result.
+
+A separate replay compared every acting seat and wire key on
+228,451 steps. All matched. The optimized path projected 119,222
+policy rows and skipped exactly 109,229 singleton Continue views
+(70,397 Corp and 38,832 Runner). The opposite seat never received
+a key. Local diagnostic drivers are under
+`bench/rust/target/continue301/`. Use `bench.ts 144 2` and
+`proof.ts 144` with the two schedule stems from E307. The committed
+audit tests also compare against the full policy wire.
+
+### E309 · Reserve GPU memory according to the phase
+
+E304 hit its per-process CUDA allocation limit in the PPO readout.
+Both trainers requested another 96 MiB with 10.38 GiB allowed.
+The serial device still had 12.66 GiB free. The overlapping device
+had 6.14 GiB free, with 6.47 GiB used by the other process.
+The PyTorch errors reported 4.97 GiB in private pools. Both
+attempts ended before comparison. Preserve both logs and count
+zero timing or strength evidence. No usable weights were lost.
+The attempt under `cloud-phase-e304` remains pinned to 353fed01.
+
+Build a fresh `cloud-phase-e309` with `phase_plan.py` and verify
+with `phase_plan.py --check`. Retain the 599 E253 inputs, all
+historical digests and the E304 schedule. Both serial and
+overlapping arms now allow 37% per actor and 56% for the single
+active learner. Lower that limit before signalling a completed
+save. Leave at least 7% outside the two PyTorch allocators.
+Synchronize and return unused cache blocks during each handoff.
+Keep captured graphs across the two collections, then release
+them after the final replay counters are recorded. Require the
+same rollout, replay counters, AdamW state, model and learning
+metrics. The timing reader checks the smaller memory envelope at
+the handoff boundaries too. Compare process clocks only after
+both terminal receipts and device samples pass `phase_results.py`.
+
+The intervention measures independent jobs sharing each GPU.
+It cannot make a dependent learner start before its own update
+has finished. Keep the two-pass algorithm, independent rule
+checks and checkpoint ancestry intact. Use a separate new plan
+to test any benefit with the Rust simulator and E307–308 verifier.

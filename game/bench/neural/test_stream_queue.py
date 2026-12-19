@@ -166,6 +166,33 @@ class StreamTests(unittest.TestCase):
                 stream.collect_rejection(None, job, budget)
             self.assertEqual(path.read_bytes(), b'other attempt')
 
+    def test_standalone_rejection_requires_two_disposable_phase_lanes(self):
+        for (job,) in self.plans[0]:
+            job.spec.update(args=[stream.PHASE_TRIAL], outputs=[])
+        self.assertFalse(self.schedule().probes)
+        self.plans = self.plans[:1]
+        self.assertEqual(self.schedule().probes, {self.job.key})
+        self.job.spec['outputs'] = ['.neural/weights']
+        self.assertFalse(self.schedule().probes)
+        self.job.spec.update(args=['.neural/time-a-source/bench/neural/slots_worker.py'], outputs=[])
+        self.assertFalse(self.schedule().probes)
+
+    def test_phase_benchmark_requires_an_explicit_cuda_allocator_limit(self):
+        job = self.job
+        job.spec.update(args=[stream.PHASE_TRIAL], outputs=[])
+        job.archive._records = Mock(return_value=[])
+        for cause in [b'ValueError: malformed workload', b'torch.OutOfMemoryError: CUDA out of memory.',
+                      b'torch.OutOfMemoryError: CUDA out of memory. GPU 0, 10.38 GiB allowed; occupied']:
+            raw = cause + b'\nRuntimeError: Trainer process failed\n'
+            digest = sha256(raw).hexdigest()
+            data = f'{digest}  reports/{job.name}.log\n{b64encode(raw).decode()}'
+            with patch.object(stream.d, 'execute', return_value=data):
+                if b'allowed' in cause:
+                    self.assertEqual(stream.collect_rejection(None, job, Mock()), digest)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'Unrecognized nested'):
+                        stream.collect_rejection(None, job, Mock())
+
     def test_slots_rejects_only_a_change_in_its_verified_signature(self):
         job = self.job
         job.spec.update(args=['.neural/time-a-source/bench/neural/slots_worker.py'], outputs=[])

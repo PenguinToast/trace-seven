@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { decks } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
 import type { Side } from '../../types.ts'
 import { auditor, chunkRound, type Workload } from './audit.ts'
 import { trace } from './oracle.ts'
@@ -44,6 +45,42 @@ function run(script: string, workload: Workload, input: Buffer | string, args: s
     rmdirSync(dir)
   }
 }
+
+test('Only fully manual headless play can use the acting seat’s sole Continue key', () => {
+  const [corp, runner] = work.pairs[0]
+  const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
+  const match = (presentation: 'full' | 'headless') => new Match(work.seed + '/0', corp, runner,
+    undefined, undefined, false, corp.format, timing, presentation)
+  const live = match('full'), replay = match('headless')
+  const passes = new Set<Side>()
+  let optionalPass = false, otherSingleton = false
+  for (const step of trace(work.pairs[0], { seed: work.seed, index: 0, mode: 'random', limit: 6000 })) {
+    if (step.type !== 'step') continue
+    const { side, choice } = step, { actions } = live.project(side)
+    const key = replay.soleContinueKey(side)
+    const only = actions.length === 1 && actions[0].kind === 'continue'
+    assert.equal(key, only ? actions[0].key : undefined)
+    assert.equal(replay.soleContinueKey(side === 'corp' ? 'runner' : 'corp'), undefined)
+    assert.equal(live.soleContinueKey(side), undefined)
+    if (only && !passes.has(side)) {
+      passes.add(side)
+      for (const seat of ['corp', 'runner'] as const) {
+        replay.applyTiming({ side: seat, settings: { manualWindows: false } })
+        assert.equal(replay.soleContinueKey(side), undefined)
+        replay.applyTiming({ side: seat, settings: { manualWindows: true } })
+      }
+    }
+    optionalPass ||= !only && actions.some(a => a.kind === 'continue')
+    otherSingleton ||= !only && actions.length === 1
+    replay.apply(side, key ?? actions[choice].key)
+    live.apply(side, actions[choice].key)
+  }
+  assert.equal(passes.size, 2)
+  assert.ok(optionalPass && otherSingleton)
+  assert.ok(live.winner)
+  assert.equal(replay.winner, live.winner)
+  assert.equal(replay.soleContinueKey(replay.actingSeat), undefined)
+})
 
 for (const version of [2, 6, 7, 8, 9]) for (const forced of [false, true]) {
   test('accepted transcript matches policy wire for compact-' + version + ' with forced pass bypass ' + forced, () => {
@@ -88,6 +125,7 @@ for (const version of [2, 6, 7, 8, 9]) for (const forced of [false, true]) {
     const check = auditor(spec)
     const expected = { deal: 0, digest: hash.digest('hex'), steps, passes, winner }
     assert.deepEqual(check({ deal: 0, choices, complete: true }), expected)
+    if (forced) assert.deepEqual(auditor(spec, 'reference')({ deal: 0, choices, complete: true }), expected)
     const round = chunkRound(spec, 1)
     const head = { generation: 1, deal: 0 }
     let at = 0

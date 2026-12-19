@@ -58,7 +58,9 @@ def launch(ssh, job, uid):
 
 
 # Only independent replay measurements that never produce weights.
+PHASE_TRIAL = '.neural/recent-source/bench/neural/phase_bench.py'
 REPLAY_ERRORS = {
+    PHASE_TRIAL: b'RuntimeError: Trainer process failed',
     '.neural/time-a-source/bench/neural/edge_scatter.py':
         b'RuntimeError: Changed parameters, moments, metrics or FP32 probe',
     '.neural/time-a-source/bench/neural/partial_graph.py':
@@ -86,6 +88,13 @@ def collect_rejection(ssh, job, budget):
     if (not raw or len(raw) > 65536 or header.split() != [digest, base + '.log']
             or raw.splitlines()[-1] != expected):
         raise RuntimeError('Unrecognized or corrupted benchmark failure')
+    if job.spec['args'][0] == PHASE_TRIAL:
+        # A nested trainer can fail for many reasons. Only an allocator
+        # limit in this no-output timing trial is a recognized negative.
+        errors = [line for line in raw.splitlines() if b'Error: ' in line]
+        if (len(errors) != 2 or not errors[0].startswith(b'torch.OutOfMemoryError: CUDA out of memory.')
+                or b'GiB allowed;' not in errors[0] or errors[-1] != expected):
+            raise RuntimeError('Unrecognized nested trainer failure')
     path = job.folder / (job.name + '.failed.log')
     if not path.exists():
         with path.open('xb') as out:
@@ -118,6 +127,11 @@ class Schedule:
         self.probes = {plan[0][0].key for plan in plans
                        if all(len(lane) == 1 and lane[0].spec['outputs'] == []
                               and lane[0].spec['args'][0] in REPLAY_ERRORS for lane in plan)}
+        # A standalone disposable timing pair also drains both lanes
+        # and has no successor inside this schedule.
+        if not paired and (len(plans) != 1 or any(
+                lane[0].spec['args'][0] != PHASE_TRIAL for lane in plans[0])):
+            self.probes.clear()
         self.finished = {}
         self.setup = {}
         self.background = []
@@ -217,7 +231,7 @@ class Schedule:
                             announced = True
                             if status == '0':
                                 pending = True
-                            elif (status == '1' and self.boundary is not None and job.key in self.probes
+                            elif (status == '1' and job.key in self.probes
                                   and not history and not intent.exists()):
                                 digest = collect_rejection(ssh, job, self.budget)
                                 with self.lock:

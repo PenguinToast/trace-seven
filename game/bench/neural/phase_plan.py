@@ -1,4 +1,4 @@
-"""Freeze the two opposite-order E304 timings locally from the E253 archive.
+"""Freeze the two opposite-order E309 timings locally from the E253 archive.
 
 From game/ run python -B bench/neural/phase_plan.py, then repeat with --check.
 Both jobs are disposable. Only the benchmark driver is new in the payload.
@@ -19,10 +19,10 @@ from index_replicates import fingerprint
 from segment_plan import members, read_plan, windows_json
 
 SOURCE = Path('.neural/cloud-recent-e253')
-TARGET = Path('.neural/cloud-phase-e304')
+TARGET = Path('.neural/cloud-phase-e309')
 MODULE = '.neural/recent-source/bench/neural/phase_bench.py'
-PLAN = '4d1cd1b5411991083e4e837e9035cf6adca8123ec2da4bf85ddbab042341bad3'
-LAUNCH = '87bc238137c07436194268dae4eac4f59b4ba4ca01b79b3c182b212df87c4052'
+PLAN = '3d3dfa005d4984b4802be26c3746f38f324cfd2dc632ae18813ff0b20f4d291c'
+LAUNCH = '05d85cd7dfc2f0b4470187775b49a36b949f52431071d1d62e71609f779b163f'
 
 
 def jobs():
@@ -59,13 +59,13 @@ def verify(root, original, manifest, data):
             or (root / 'jobs.json').read_bytes() != windows_json(plan)
             or (root / 'lanes.json').read_bytes() != windows_json(groups)
             or (root / 'files.json').read_bytes() != json.dumps(files, sort_keys=True).encode()):
-        raise ValueError('Changed E304 commands, lanes or input manifest')
+        raise ValueError('Changed E309 commands, lanes or input manifest')
     members(root, plan, files)
     result = dict(plan=fingerprint([plan, groups, files]), launch=dual_queue.plan(root)[1],
                   inputs=plan['inputs'], worker=digest, files=len(files),
                   bytes=(root / 'inputs.tar.gz').stat().st_size)
     if (result['plan'], result['launch']) != (PLAN, LAUNCH):
-        raise ValueError('Unexpected E304 pins ' + json.dumps(result))
+        raise ValueError('Unexpected E309 pins ' + json.dumps(result))
     return result
 
 
