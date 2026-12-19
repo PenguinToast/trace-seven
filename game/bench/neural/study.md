@@ -17157,3 +17157,43 @@ Against Hard, final scores by own deck family varied from 11 to 114
 wins out of 144 as Corp and 34 to 74 as Runner. These are repeated
 development matchups. They do not establish generalization to new decks.
 Keep the confirmation schedule sealed.
+
+### E474 · Replay evaluation in pairs with a fixed control cache
+
+E449 ran the transfer panel first, followed by four evaluations of
+trained weights in sequence on each GPU. For the common interval from
+two seconds inside the first warm start to two seconds before the last
+warm finish on both devices, 291 samples of the container counters
+showed a mean of 12.67 CPU cores, p95 18.55 and zero throttled periods
+under a 30.72-core quota. Double the peak would exceed that quota.
+Measure contention on both devices together.
+
+At unchanged execution times, pairing the two endpoints and then
+the two midpoints would save 613.8 GPU-seconds in total. This follows
+from summing the shorter time per pair on each device. The resulting
+51,575 accepted games per GPU-hour through evaluation is a scheduling
+estimate. With proportional slowdown the warm pairs would break even
+at 1.98 times the longer job per pair.
+
+From game/ run `python -IB bench/neural/prepare_panels.py` to rehearse
+or add `--keep` for a new private `.neural/panel-replay-e474` directory.
+The preparation verifies the original E449 input manifest, both sealed
+terminal archives, all ten physical checkpoint files, eight control
+caches, 40 logs and 21,600 exported game rows including repeated control
+rows. It copies only weights and frozen inputs into the two replay trees.
+The local rehearsal passed with empty caches in all four workspaces.
+It uses no GPU and does not load a model.
+
+On the isolated Linux worker put the replay root on PATH for the same
+absolute Bun executable. From each mode directory run
+`python -IB ../paired_panels.py MODE JOB`, binding window-a and window-b
+to separate GPUs. Start both devices in the same mode. Wait for both to
+finish before changing modes and reverse the order on a fresh replication.
+Each arm generates its own fixed controls in the direct panel, then reuses
+all 1,008 per warm panel. Both modes run each panel in a fresh process
+with the original per-rival population, order and partitioning. From the
+replay root use `python -IB paired_panels.py compare JOB serial paired`.
+Compare the last child exit, actual panel overlaps, container throttling
+and complete row hashes. Historical cache IDs depend on the runtime
+path. Fresh IDs must agree across both arms, with all cached outcomes
+checked. Live GPU timing and equivalence are pending.
