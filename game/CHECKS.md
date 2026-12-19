@@ -1,5 +1,14 @@
 # Trace Seven · Beta test results
 
+## Naming cards · December 19, 2026
+
+- Exercised all six naming effects with live engine offers in Chromium and WebKit across 13 languages and all 80 [responsive configurations](#responsive-ui-checks). All 6,240 picker cases passed, including short landscape, Duo, square, mixed input, safe areas and hinges. Checked focus, counts, grouping, search, stable search position and submitting the original action key. Checked lone and paired results, including a pair split across two groups.
+- In disposable two-player games, tested desktop and touch search, progressive scrolling, clearing an empty result, inspection, View board, reopening and committing. The opponent received no private question or suggestions. An Unlimited menu of 2,014 titles rendered 36 initially. With one result on a 390 × 844 phone, the dialog measured 316 CSS pixels high, down from 680.
+- All 12 translated languages had designs sharing a name. Verified distinct labels across 2,018 designs in every language. The [regular language check](tests/checkLanguages.ts) requires exact matches for the displayed, translated and English names and any alias. In Spanish, both Conducto designs preceded a partial match. Both seats saw the chosen design on the board. Japanese and English searches found the same card in a Japanese match.
+- The board reminder passed 1,040 layout and language combinations with the longest local title, another active choice, and a run in progress. Tested opening the list, inspecting the named design and returning. The broad layout checks used placeholder images. Separate matches and screenshots used real artwork. Physical devices, native on-screen keyboards and screen readers were outside this check.
+- Verified unchanged action keys, saving and reopening a choice, replay compatibility, and the separate choice of physical copies after naming. Suggestions use the perspective’s visible cards and recent events. Older reveals can leave that window. Unstructured legacy reminders keep their existing text.
+- The production build, `npm run check` and 1,144 focused tests passed in an isolated checkout. Reran the multiplayer tests after the build supplied their required media manifest. Rebuilt the local client and repeated the two-player Spanish and English cases after routing the English qualifier through the shared title resolver.
+
 ## Historical Skirmish presets · December 19, 2026
 
 - Verified 25 NetrunnerDB publication IDs, sides, identities and card counts against the AI tour archive and the published lists. The [rotation and list manifest](data/formatHistory.py) passed its archive check. Nine tournament pairs cover the 36 previously empty Standard editions, including 14 without a list. Beyoken’s seven decks pass all 39 Eternal editions.

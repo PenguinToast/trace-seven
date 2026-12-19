@@ -731,6 +731,8 @@ While a choice is pending, tap an unrelated card on the board to read it above t
 
 Tap the portrait or name above the question to inspect the card that prompted it. When a subroutine gives you a tag and Sebastião offers an install, tap the row with the tag to see the ice and its subroutines. When choosing a breaker during a run, the ice type and strength stay visible beside the choices.
 
+**Name a card** lists the titles allowed by the game’s rules. Relevant cards visible to you or revealed in recent play appear first. For a discard pile effect, that group comes from the heap or Archives. A known title doesn’t tell you whether a copy is still in the opponent’s hand. Search by English or translated name, an alternate spelling, type or subtype. Exact names come first within each group. If two cards share a translated title, the English name distinguishes them. Tap ⓘ to inspect a card or **View board** to look around without answering. Select a row to commit the name. For an ongoing effect, tap the name on the turn divider to see which card named it and inspect either card.
+
 Hover over a visible card to read it up close. During access the preview sits beside the decision panel when space allows, keeping the choices in view. In your hand it opens above the cards if it fits, so you can move along the fan. Hold a card on a touchscreen to keep it enlarged after you lift your finger.
 
 Cards overlap more as your hand fills. A faded edge and an arrow mean there are more cards on that side. Swipe along the hand or use the arrow to see them. The arrow disappears at the end. Opening a card’s actions keeps it in view unless you need to pick a target elsewhere on the board.

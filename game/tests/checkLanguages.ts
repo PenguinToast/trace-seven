@@ -11,6 +11,8 @@ import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
 import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
 import { literalCardNames } from '../ui/i18n/cards.ts'
+import { nameMatch, namingTitle } from '../ui/cards/nameMatches.ts'
+import { normalize } from '../searchText.ts'
 import { shortClauses } from '../ui/i18n/abilityShort.ts'
 import { glossaryEntry, lessonTerms, type Term } from '../ui/table/lessonTerms.ts'
 import { cards, factions, setNames } from '../catalog.ts'
@@ -173,9 +175,27 @@ const ordinaryPileNames: Partial<Record<Locale, Record<string, string[]>>> = {
   fr: { Grip: ['main'] },
   ru: { Grip: ['рука', 'руке', 'руки', 'руку', 'рукой'], Heap: ['сброс', 'сброса', 'сбросе', 'сбросу', 'сбросом'] },
 }
+// A single tap commits a declaration. Every design must have a distinct
+// label, even where two official translations use the very same title.
+function checkNames(lang: ReturnType<typeof language>) {
+  const labels = new Map<string, string>()
+  for (const c of Object.values(cards)) {
+    const local = lang.card(c)
+    const label = namingTitle(c, lang).normalize()
+    const previous = labels.get(label)
+    if (previous) problems.push(lang.locale + ' · indistinguishable names for ' + previous + ' and ' + c.id)
+    labels.set(label, c.id)
+    for (const name of new Set([label, c.title, local.title, local.alias])) {
+      if (name && nameMatch(c, normalize(name), lang) !== 'exact')
+        problems.push(lang.locale + ' · cannot find ' + c.id + ' by ' + name)
+    }
+  }
+}
+checkNames(language('en'))
 for (const locale of translated) {
   const catalog: Catalog = JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8'))
   const lang = language(locale, catalog)
+  checkNames(lang)
   const { t, hasKey, card } = lang
   for (const label of Object.keys(glossaryForms[locale] ?? {}))
     if (glossaryEntry(label)?.label !== label) problems.push(locale + ' · unknown glossary term ' + label)

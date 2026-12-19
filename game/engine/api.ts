@@ -229,6 +229,7 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   prohibitedRuns?: View['prohibitedRuns']
   focus?: Piece
   pickSteps?: View['pickSteps']
+  naming?: View['naming']
   programInstall?: View['programInstall']
   reviewTarget?: boolean
   // A rule explicitly grants the deciding seat private knowledge of these cards.

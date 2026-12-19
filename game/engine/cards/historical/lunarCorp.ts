@@ -1,11 +1,11 @@
-import { nameablePrints, earlyMarketingPool } from '../../cardPool.ts'
+import { nameCard, earlyMarketingPool } from '../../cardPool.ts'
 import { needPayment, tagCount } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { addCounters } from '../shared/counters.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { needUnused, needCounter } from '../../activated.ts'
 import { cards } from '../../../catalog.ts'
-import { choosePrint, abilityMode, historicalModes, type CardContext, type Decision, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { abilityMode, historicalModes, type CardContext, type Decision, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule, domainQuestion, reply } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
@@ -79,8 +79,7 @@ const foundry = ask({ card: 'the_foundry_refining_the_process', choose: 'search'
 // An unmarked legacy prompt predates the final Unlimited expansion.
 type Naming = CardContext & { constructed?: true }
 const name = domainQuestion({ card: 'targeted_marketing', choose: 'runner-card' },
-  ({ g, p }: Naming) => choosePrint.open({ side: C, prompt: msg('Name a card'), focus: p,
-    prints: nameablePrints(g, true) }),
+  ({ g, p }: Naming) => nameCard(g, p, 'runner', { historical: true }),
   reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
     p.marks['named:' + id] = 1

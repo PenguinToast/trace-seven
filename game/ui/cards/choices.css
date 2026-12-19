@@ -553,3 +553,31 @@
 @media(max-width:540px) and (max-height:730px), (max-height:480px) {
   .orderFace span { padding: 0; font-size: 14px }
 }
+
+/* Anchor the top edge, including on a split display. Filtering can then
+   shorten the sheet without moving the field under the player's pointer. */
+dialog[open]:has(> div > .nameSheet) {
+  --name-pad: clamp(14px, 3vw, 24px);
+  padding: var(--name-pad);
+  --name-height: min(704px, 94dvh, var(--dialog-height));
+  margin-block: calc(8px + (var(--dialog-height) - var(--name-height)) / 2) auto;
+}
+.pickSheet.nameSheet {
+  height: auto;
+  max-height: calc(var(--name-height) - 2 * var(--name-pad) - 2px);
+}
+.nameSheet .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.nameSheet .pickSummary > * { flex: none; }
+.nameSheet h2 { display: flex; align-items: baseline; gap: 6px; }
+.nameSheet h2 small { flex: 0 0 4ch; margin-left: auto; text-align: right; font: 1rem bar; letter-spacing: normal; color: var(--dim); }
+.nameSheet .pickList { height: auto; scrollbar-gutter: stable; }
+.nameSheet .pickList[data-columns='1'] { grid-template-columns: minmax(0, 1fr); }
+.nameSheet .pickList[data-columns='2'] { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(216px, 44%)), 1fr)); }
+.nameSheet .pickList > :is(h3, button) { grid-column: 1 / -1; }
+.nameSheet .pickList h3 { margin: 0; color: var(--dim); font: 1.05rem cond; }
+.nameSheet .pickList h3:not(:first-child) { border-top: 1px solid var(--line); padding-top: 6px; }
+.nameSheet .pickList .pickCard { grid-template-columns: 43px minmax(0, 1fr); }
+.nameSheet .pickList .pickCard img { width: 43px; height: auto; }
+@media (min-width: 540px) and (max-height: 480px), (vertical-viewport-segments: 2) {
+  dialog[open]:has(> div > .nameSheet) { --name-pad: 14px; }
+}

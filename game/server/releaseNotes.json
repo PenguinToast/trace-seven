@@ -1560,5 +1560,12 @@
     "changes": [
       "In Hard Skirmish, the Corp finds new card combinations to score agendas or flatline the Runner. It also saves credits to rez ice. The Runner combines cards to get past ice and reach an agenda."
     ]
+  },
+  {
+    "id": "name-card-choices",
+    "title": "Name a card",
+    "changes": [
+      "When you name a card, relevant cards you’ve seen appear first. You can still search for any eligible card."
+    ]
   }
 ]

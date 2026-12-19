@@ -110,6 +110,27 @@
   margin-left: 4px;
 }
 .table .divider:has(.relay) > .choiceBadge { max-width: min(20%, 120px); }
+.declaration {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 6px;
+  min-width: 0;
+}
+.declaration > .divider { flex: 1 auto; min-width: 0; max-width: 100%; }
+.declaration > .choiceBadge {
+  height: auto;
+  max-width: 100%;
+  min-height: 32px;
+  font-size: 15px;
+  line-height: 1.2;
+  text-transform: none;
+}
+.declaration .choicePlate { height: auto; min-height: 28px; gap: 6px; padding-right: 9px; }
+.declaration .choicePlate img { height: 26px; }
+.declaration .choicePlate > span { white-space: normal; overflow-wrap: anywhere; padding-block: 3px; }
+.declaration .choicePlate b { flex: none; }
 .table .choiceBadge:is(:hover,:focus-visible,[data-linked]), .table [data-linked] > .choiceBadge, .table [data-linked] > .roots .node > .choiceBadge {
   --ink: #96f5ff;
   filter: drop-shadow(0 0 6px #63dfffa3);

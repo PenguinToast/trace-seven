@@ -1,5 +1,5 @@
 import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
-import { nameablePrints } from '../../cardPool.ts'
+import { nameCard } from '../../cardPool.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { clickAmount, describe } from '../../actionTerms.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
@@ -11,7 +11,7 @@ import { prevented, printed } from '../../pieces.ts'
 import { sourcedReason } from '../../requirements.ts'
 import { preventScoring } from '../../agenda.ts'
 import { paidAdvancements } from '../shared/amountSuggestions.ts'
-import { choosePrint, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
 import type { CardContext, Decision, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -418,10 +418,7 @@ const completeImageName = reply(function* ({ g, p }: CardContext, { decision, in
 // Rebuild the public catalogue at the question. Neither a deck list nor
 // hundreds of print references belong to a pending naming effect.
 const runnerLibrary = domainQuestion({ card: 'complete_image', choose: 'runner-card-to-name' }, ({ g, p }: CardContext) =>
-  choosePrint.open({
-    side: C, prompt: msg('Name a card'), focus: p,
-    prints: nameablePrints(g),
-  }), completeImageName, true)
+  nameCard(g, p, 'runner'), completeImageName, true)
 
 const completeImageRule = cardRule('complete_image', function* (state: { g: Game; p: Piece; namedCard: string; damage: Piece[] }): Flow {
   const { g, p, namedCard } = state

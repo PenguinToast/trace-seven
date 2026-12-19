@@ -12,6 +12,7 @@ import { useFaceArt } from '../table/presentation.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { Glyph } from '../icons.tsx'
+import { NameCards } from './NameCards.tsx'
 import { ChoiceSource } from './ChoiceSource.tsx'
 import { QuickArchives } from './QuickArchives.tsx'
 import { ChoiceTile, useFullArt } from './ChoiceTile.tsx'
@@ -84,6 +85,12 @@ export function CardChooser({
   const inspect = (face: Face, action?: Action) => setDetail({ face, key: action?.key })
   const closeDetail = () => setDetail(undefined)
   const sheet = useRef<HTMLDivElement>(null)
+  // Let showModal finish assigning its initial focus. Don't open a soft
+  // keyboard automatically on phones or tablets.
+  useLayoutEffect(() => {
+    if (view.naming && matchMedia('(pointer: fine)').matches)
+      sheet.current?.querySelector('input')?.focus({ preventScroll: true })
+  }, [view.naming])
   const lastStep = useRef<{ step: number; id: string; from: DOMRect } | undefined>(undefined)
   const steps = view.pickSteps
   const step = steps?.findIndex(s => !s.id)
@@ -169,7 +176,9 @@ export function CardChooser({
     remaining: (string | undefined)[]
   }>()
   const places = cardLocations(view)
-  const notes = choiceLabels(view, items.map(({ a }) => a), language)
+  // Naming offers reference catalogue titles, so there are no physical
+  // copies, locations or quoted costs to disambiguate.
+  const notes = view.naming ? undefined : choiceLabels(view, items.map(({ a }) => a), language)
   const source = view.focus ?? resolvingCard(view)
   const group = draft?.group
   // Keep the chosen title in place so the next one doesn't slide under a
@@ -214,7 +223,9 @@ export function CardChooser({
   }
   return (
     <Modal close={scope ? archives.cancel : close} wide={large || !!quick} label={ordering ? t('Arrange R&D') : prompt}>
-      {quick ? <QuickArchives key={view.archivesQuote} board={board} items={items} inspect={inspect}
+      {view.naming ? <NameCards sheet={sheet} view={view} items={items} prompt={prompt} source={source ?? signature}
+        inspect={inspect} choose={choose} close={close} shortcuts={shortcuts} disabled={disabled} />
+      : quick ? <QuickArchives key={view.archivesQuote} board={board} items={items} inspect={inspect}
         manual={() => setManual(true)} disabled={disabled} /> :
       <div className="pickSheet" ref={sheet} data-trash={trash || undefined} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
@@ -289,7 +300,7 @@ export function CardChooser({
             const spot = places.get(face.uid)
             const copy = handCopies?.get(face.uid) ?? spot?.copy
             const location = sharedZone || zone === a.label ? '' : spot?.copy ? t('Rig') : zoneLabel(spot, language)
-            const note = (hand || spot?.copy ? undefined : notes.get(a)) ??
+            const note = (hand || spot?.copy ? undefined : notes?.get(a)) ??
               [location, ...cardStats(face, { language }).map(s => s.description)].filter(Boolean).join(' · ')
             const detail = [note, (!table || installing) && c && t(catalogKey((installing && programRole(c.id)) || c.type)),
               matches && t(catalogKey(matches))].filter(Boolean).join(' · ')

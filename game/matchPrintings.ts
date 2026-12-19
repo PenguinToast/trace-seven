@@ -1,17 +1,9 @@
 import { isPrinting, type Printings } from './poolPrintings.ts'
 import type { Face, View } from './types.ts'
 
-// Call only on the final perspective, never on the engine or the raw frame.
-// A printing identifies a design in the registered deck. A name in a prompt,
+// Visit physical cards known to this perspective. A name in a prompt,
 // declaration, rule or chat message isn't evidence that a copy exists.
-export function visiblePrintings(all: Printings | undefined, view: Partial<View>,
-  ...lists: (Record<string, number> | undefined)[]): Printings | undefined {
-  if (!all) return
-  const pins: Printings = {}
-  if (!Object.keys(all).length) return pins
-  const add = (id?: string) => {
-    if (id && !pins[id] && all[id] && isPrinting(id, all[id])) pins[id] = all[id]
-  }
+export function disclosedCards(view: Partial<View>, add: (id?: string) => void) {
   function face(f: Face) {
     add(f.id)
     add(f.seenId)
@@ -23,7 +15,6 @@ export function visiblePrintings(all: Printings | undefined, view: Partial<View>
     player.discard.forEach(face)
     player.scored.forEach(face)
     player.other.forEach(face)
-    player.deckOrder?.forEach(add)
   }
   view.rig?.forEach(face)
   for (const site of view.servers ?? []) {
@@ -56,6 +47,21 @@ export function visiblePrintings(all: Printings | undefined, view: Partial<View>
     }
     add(e.action?.id)
   }
+}
+
+// Call only on the final perspective, never on the engine or the raw frame.
+// Authorized decklists and full-information decks can also carry printings.
+export function visiblePrintings(all: Printings | undefined, view: Partial<View>,
+  ...lists: (Record<string, number> | undefined)[]): Printings | undefined {
+  if (!all) return
+  const pins: Printings = {}
+  if (!Object.keys(all).length) return pins
+  const add = (id?: string) => {
+    if (id && !pins[id] && all[id] && isPrinting(id, all[id])) pins[id] = all[id]
+  }
+  disclosedCards(view, add)
+  view.corp?.deckOrder?.forEach(add)
+  view.runner?.deckOrder?.forEach(add)
   for (const list of [view.decklist, ...lists]) if (list) Object.keys(list).forEach(add)
   return pins
 }

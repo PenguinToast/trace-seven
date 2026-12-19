@@ -1,15 +1,24 @@
-import { msg, serverName } from '../../engine/messages.ts'
+import { msg, serverName, type Message } from '../../engine/messages.ts'
+import { namedCard } from '../../engine/logMessages.ts'
+import { cards, cardReference, requiresCardId } from '../../catalog.ts'
 import type { Language } from '../i18n/translator.ts'
 import { rigCopies } from '../../decisionLabels.ts'
 import type { Face, View } from '../../types.ts'
 import { titleMessage, identityName } from '../cards/names.ts'
+import { namingTitle } from '../cards/nameMatches.ts'
 
 export type ChoiceEnd = { key?: string; name: string; label: string; face?: Face; location?: string }
 export type ChoiceLink = { key: string; from: ChoiceEnd; to: ChoiceEnd; effect: string }
-export type LinkGroup = { key: string; label: string; portrait?: Face; links: ChoiceLink[]; note: string }
+export type LinkGroup = { key: string; label: string; portrait?: Face; links: ChoiceLink[]; note: string; named?: true }
 const describe = (end: ChoiceEnd) => [end.name, end.location].filter(Boolean).join(' · ')
 // Use a quoted alias on a short plate, keeping the printed name in the inspector.
 const compact = (name: string) => name.match(/["“]([^"”]+)["”]/)?.[1] ?? identityName(name)
+
+function declaration(m?: Message) {
+  if (m?.key !== '@card' || typeof m.args?.[0] !== 'string') return
+  if (m.args.id !== undefined) return cardReference(m)
+  if (!requiresCardId(m.args[0])) return namedCard(m.args[0])
+}
 
 // Locate a physical card in this seat's projection. Store neither the printed
 // name of hidden ice nor its position at the moment the choice was made.
@@ -67,15 +76,23 @@ export function choiceLinks(v: View, language: Language, docked?: Face) {
       key: source, name, label: compact(name), face: { uid: source, id },
     }
     const target = card ? faces.get(card) : server ? servers.get(server) : undefined
-    const fallback = value ? translate(choice.valueMessage ?? msg('@legacy', value)) : t('Chosen card')
+    // A declared name is a public design, never a link to a physical copy.
+    const named = card || server ? undefined : declaration(choice.valueMessage)
+    const fallback = named?.id && !named.face ? namingTitle(cards[named.id], language)
+      : value ? translate(choice.valueMessage ?? msg('@legacy', value)) : t('Chosen card')
     const to: ChoiceEnd = target ?? { name: fallback, label: fallback }
+    if (named) to.face = { uid: '', id: named.id, face: named.face }
     const link = { key: JSON.stringify([source, card, server, value]), from, to, effect }
     links.push(link)
     register(from.key, to, link)
     if (from.key !== to.key) register(to.key, from, link)
     // Events, scored agendas and identities don't always have a visible
     // card. Keep their choices available from the turn divider as well.
-    if (!faces.has(source) || hosted.has(source)) register('rail', { ...from, label: to.label }, link)
+    const rail = groups.get('rail')
+    if (named && !rail?.named) groups.set('rail', {
+      key: 'rail', named: true, label: to.name, portrait: from.face, links: [link, ...(rail?.links ?? [])], note: '',
+    })
+    else if (named || !faces.has(source) || hosted.has(source)) register('rail', { ...from, label: to.label }, link)
   }
   for (const s of v.servers) {
     if (groups.has('server:' + s.id) || s.root.some(f => groups.has(f.uid))) separate.push(s.id)

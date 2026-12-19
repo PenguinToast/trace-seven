@@ -1,5 +1,5 @@
 import { setDerezzed } from '../../pieces.ts'
-import { publicPrints } from '../../cardPool.ts'
+import { nameCard } from '../../cardPool.ts'
 import { previewTerms } from '../shared/abilityDisplay.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { needPayment } from '../../requirements.ts'
@@ -18,7 +18,7 @@ import { encountersThisRun, runLimit } from '../../runLimits.ts'
 import { cards } from '../../../catalog.ts'
 import type { Card } from '../../../catalog.ts'
 import { hostedInstallChoices, hostedInstallOffer, hostedInstallTerms } from '../../installPlan.ts'
-import { abilityMode, choosePrint, duringRun, orderAs } from '../../api.ts'
+import { abilityMode, duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Decision, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
 import { link } from '../shared/events.ts'
@@ -500,10 +500,7 @@ const whistleblowerTrashResource = reply(function* ({ g, p }: CardContext, { dec
 })
 
 const whistleblowerAgenda = domainQuestion({ card: 'whistleblower', choose: 'agenda-to-steal-for-free' }, ({ g, p }: CardContext) =>
-  choosePrint.open({
-    side: R, prompt: msg('Steal which agenda for free?'), focus: p,
-    prints: publicPrints(g).filter(q => q.type === 'agenda'),
-  }), whistleblowerTrashResource, true)
+  nameCard(g, p, 'agenda', { prompt: msg('Steal which agenda for free?') }), whistleblowerTrashResource, true)
 
 const cafeInstallTarget = ask({ card: 'paules_cafe', choose: 'hosted-card-to-install' },
   ({ g, p, discount }: { g: Game; p: Piece; discount: number }) => g.pick(

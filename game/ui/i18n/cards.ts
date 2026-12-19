@@ -117,6 +117,8 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
     const translated = t(catalogKey(text))
     return text === translated ? text : names(translated)
   }
+  // Title searches don't need to translate the rules and every reverse face.
+  const cardAlias = (c: Card) => fields?.[c.code]?.alias ?? archived(c, 'alias')
   function card(c: Card): LocalizedCard {
     if (locale === 'en') return c
     const cached = cache.get(c)
@@ -127,9 +129,10 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
     const faces = c.faces.map((face, i) => ({
       ...face, title: printed(c, i + 1) ?? face.title, text: archived(c, (i + 1) + '/text') ?? rules(face.text),
     }))
-    if (!row && title === c.title && text === c.text &&
+    const alias = cardAlias(c)
+    if (!row && !alias && title === c.title && text === c.text &&
       faces.every((f, i) => f.title === c.faces[i].title && f.text === c.faces[i].text)) return c
-    const result = { ...c, ...row, alias: row?.alias ?? archived(c, 'alias'), title, text, faces, gameTranslation: !!extra?.[c.code] || (text !== row?.text && text !== c.text) }
+    const result = { ...c, ...row, alias, title, text, faces, gameTranslation: !!extra?.[c.code] || (text !== row?.text && text !== c.text) }
     cache.set(c, result)
     return result
   }
@@ -143,6 +146,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
     return label && label !== c.title ? label : printed(c) ?? c.title
   }
   return {
+    cardAlias,
     card: card as (c: Card) => ResolvedCard,
     title: title as (f: Parameters<typeof title>[0]) => LocalizedTitle,
     name: name as (english: string) => LocalizedTitle | undefined,

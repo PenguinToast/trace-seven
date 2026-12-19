@@ -8,15 +8,15 @@ import { CopyBadge } from '../table/AbilityButton.tsx'
 import { abilityLimitNote } from './AbilityLimits.tsx'
 import { compactName } from './names.ts'
 
-export function ChoiceSource({ face, copy, inspect, reacting, onBoard, suffix = '', icon = 'info' }: {
-  face: Face; inspect: () => void; reacting?: boolean; onBoard?: boolean
+export function ChoiceSource({ face, copy, inspect, reacting, onBoard, showPile = !onBoard, suffix = '', icon = 'info' }: {
+  face: Face; inspect: () => void; reacting?: boolean; onBoard?: boolean; showPile?: boolean
   suffix?: string; icon?: 'info' | 'launch'; copy?: number
 }) {
   const { t, title } = useLanguage()
   const art = useFaceArt()(face)
   const card = cards[face.id!]
   const identity = card.type === 'identity'
-  const pile = !onBoard && face.otherZone ? extraPiles[face.otherZone] : undefined
+  const pile = showPile && face.otherZone ? extraPiles[face.otherZone] : undefined
   const name = title(face)
   return <button className={'bare ' + (onBoard ? 'pickContext ' : 'pickSource ') + card.side}
     data-identity-signature={identity ? face.id : undefined} data-limit-note={abilityLimitNote(face, t)}

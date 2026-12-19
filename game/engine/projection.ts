@@ -292,11 +292,12 @@ export function decisionView(
   revealed: Piece | undefined, wireKey: (index: number) => string,
 ): Pick<View,
   'actions' | 'programInstall' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
-  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices' | 'prohibitedRuns'> {
+  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices' | 'prohibitedRuns' | 'naming'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
   const key = index === undefined ? undefined : wireKey(index)
   return {
+    ...(d.naming && { naming: d.naming }),
     ...(d.pause && { pause: { reason: d.pause.reason, key } }),
     prompt: d.prompt,
     promptMessage: d.promptMessage,

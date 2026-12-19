@@ -74,7 +74,9 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
   const source = v.run?.replacement?.source ?? v.runSource ?? (!v.run && chosen?.id &&
     Array.from(menu.targets.values()).some(a => a.card === chosen.uid && a.runTargets?.length)
     ? { uid: chosen.uid, id: chosen.id } : undefined)
-  return <div className={'divider ' + v.active}>
+  const rail = controls.links.groups.get('rail')
+  const badge = <ChoiceBadge group={rail} controls={controls} />
+  const ribbon = <div className={'divider ' + v.active}>
     <span className="turnRail" aria-hidden />
     {source && cards[source.id] ? <Relay key={source.uid} source={source} controls={controls} stage={stage} /> :
       <small className={v.run ? 'runphase' : ''}>
@@ -83,6 +85,9 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
           : <span className="turnTitle">{turn}</span>}
       </small>}
     <span className="turnRail" aria-hidden />
-    <ChoiceBadge group={controls.links.groups.get('rail')} controls={controls} />
+    {!rail?.named && badge}
   </div>
+  // Reserve the turn ribbon for payment and run animations. A named
+  // card can wrap beside it or move below it without covering the stage.
+  return rail?.named ? <div className="declaration">{ribbon}{badge}</div> : ribbon
 }

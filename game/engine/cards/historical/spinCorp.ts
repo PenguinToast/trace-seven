@@ -1,7 +1,7 @@
 import { cards } from '../../../catalog.ts'
-import { nameablePrints } from '../../cardPool.ts'
+import { nameCard } from '../../cardPool.ts'
 import * as L from '../../logMessages.ts'
-import { choosePrint, abilityMode, historicalModes, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { abilityMode, historicalModes, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule, offer, type Offer } from '../../effects.ts'
 import type { Match } from '../../match.ts'
 import { cardName, labeled, msg, opaque } from '../../messages.ts'
@@ -148,10 +148,7 @@ const name = ask({ card: 'reclamation_order', choose: 'name' },
   ({ g, p }: CardContext): Offer<Piece | string | undefined> => {
     if ((g.cardPoolVersion ?? 4) < 6)
       return g.pick(C, msg('Add a card to HQ'), g.corp.discard.filter(t => t.id !== p.id), true, p)
-    return offer(() => choosePrint.open({
-      side: C, prompt: msg('Name a card'), focus: p,
-      prints: nameablePrints(g, true).filter(t => t.id !== p.id),
-    }), (i, decision) => decision.options[i].id!)
+    return offer(() => nameCard(g, p, 'archives', { historical: true, exclude: p.id }), (i, decision) => decision.options[i].id!)
   },
   function* ({ g, p }, chosen): Flow {
     if (typeof chosen === 'string') g.log(L.corp(L.text('Corp names {card}', { card: L.card(cards[chosen]) })))

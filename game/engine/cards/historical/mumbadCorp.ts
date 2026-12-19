@@ -1,7 +1,6 @@
-import { nameablePrints } from '../../cardPool.ts'
+import { nameCard } from '../../cardPool.ts'
 import { cards } from '../../../catalog.ts'
 import {
-  choosePrint,
   duringRun,
   type CardContext,
   type Decision,
@@ -396,12 +395,7 @@ const raman = ask(
 const hospitality = domainQuestion(
   { card: 'salems_hospitality', choose: 'name' },
   ({ g, p }: CardContext) =>
-    choosePrint.open({
-      side: C,
-      prompt: msg('Name a card'),
-      focus: p,
-      prints: nameablePrints(g, true),
-    }),
+    nameCard(g, p, 'runner', { historical: true }),
   reply(function* ({ g }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
     g.log(L.corp(L.text('Corp names {card}', { card: L.card(cards[id]) })))

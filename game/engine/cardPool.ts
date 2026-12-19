@@ -2,6 +2,8 @@ import { cards, cardLegality, historicalFormat, type Card } from '../catalog.ts'
 import firstPools from './cardPool2026.json' with { type: 'json' }
 import { iceKinds, iceKinds2026 } from './gameplayMessages.ts'
 import { currentCardPool, lastUnversionedPool } from './poolVersion.ts'
+import { choosePrint, type Decision, type Piece } from './api.ts'
+import { msg, type Message } from './messages.ts'
 
 // IDs are permanent. Never repoint a version or regenerate its manifest
 // from the current catalog. Public choices can be reconstructed even when
@@ -98,12 +100,21 @@ export function publicPrints(g: PublicGame) {
 // Choosing a title does not target any object in play. Use the public
 // membership pinned to this match, never either player's actual list.
 // Older choices were restricted to Runner cards other than identities.
-export function nameablePrints(g: PublicGame, historical = false) {
+function nameablePrints(g: PublicGame, historical = false) {
   const pool = cardPool(g)
   if ((g.cardPoolVersion ?? lastUnversionedPool) < 6)
     return (historical ? pool.all : publicPrints(g)).filter(c => c.side === 'runner' && c.type !== 'identity')
   const format = g.publicFormat ?? (historical ? 'unlimited' : 'open')
   return pool.all.filter(c => pool.includesDesign(c.id, format))
+}
+
+// Keep the eligible menu in its pinned order. The deciding seat can
+// prioritize disclosed titles without changing or signing another offer.
+export function nameCard(g: PublicGame, focus: Piece, naming: NonNullable<Decision['naming']>,
+  { historical, exclude, prompt = msg('Name a card') }: { historical?: boolean; exclude?: string; prompt?: Message } = {}): Decision {
+  const names = naming === 'agenda' ? publicPrints(g).filter(c => c.type === 'agenda') : nameablePrints(g, historical)
+  const prints = exclude ? names.filter(c => c.id !== exclude) : names
+  return { ...choosePrint.open({ side: focus.owner, prompt, prints, focus }), naming }
 }
 
 // Only a public build, previously saved pin, or an old naming decision

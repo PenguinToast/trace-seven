@@ -377,7 +377,8 @@ export function cardChoices(v: View, actions: Action[]) {
   // An automatic picker always reopens from the prompt, even with one
   // card left. Its opener must never turn into a one-tap payment.
   const offer = !visible ? undefined : automatic || items.length > 1 ? 'picker' : 'card'
-  const prompt = hand && items.every(({ a }) => a.pickPurpose === 'install') &&
+  const prompt = v.naming === 'agenda' ? msg('Name an agenda')
+    : hand && items.every(({ a }) => a.pickPurpose === 'install') &&
     v.focus?.id === 'sebastiao_souza_pessoa_activist_organizer'
     ? msg('Install a Connection for 2₡ less?') : undefined
   return { items, hand, alternatives, offBoard, automatic, offer, prompt }

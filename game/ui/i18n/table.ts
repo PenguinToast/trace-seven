@@ -1,4 +1,5 @@
 import { tableActions } from './tableActions.ts'
+import { naming } from './naming.ts'
 import { triggerOrder } from './triggerOrder.ts'
 import { subroutineChoices } from './subroutineChoices.ts'
 import { abilityRestrictions } from './abilityRestrictions.ts'
@@ -16,6 +17,7 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  ...naming,
   ...abilityTerms,
   ...abilityShort,
   ...triggerOrder,

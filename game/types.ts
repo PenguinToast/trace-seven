@@ -755,6 +755,8 @@ export type View = {
   pickGroup?: { minimum?: number; commit: string; commitMessage?: Message; distinct?: boolean; remainder?: string; remainderMessage?: Message }
   pickHint?: string
   pickHintMessage?: Message
+  /** Live title picker. The group suggests useful names, never limits eligibility. */
+  naming?: 'heap' | 'archives' | 'runner' | 'agenda'
   // Private destinations for a sequence of picks. Completed steps name prints only.
   pickSteps?: { zone: string; zoneMessage?: Message; task: string; taskMessage?: Message; id?: string }[]
   pickProgress?: { picked: string[]; limit: number; orderedPrints?: string[] }
