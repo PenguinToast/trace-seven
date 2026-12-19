@@ -138,7 +138,7 @@ export const creationRunner: Record<string, Definition> = {
     payExtraRestriction: g => programs(g).length ? undefined : msg('Trash 1 installed program'),
     payExtra: (g, p) => scavengeCost({ g, p }), play: (g, p) => scavenge({ g, p }),
   },
-  levy_ar_lab_access: { play: function* (g, p) {
+  levy_ar_lab_access: { ai: { resetStack: { draw: 5 } }, play: function* (g, p) {
     for (const q of [...g.runner.hand, ...g.runner.discard]) g.move(q, 'deck', R, 'shuffle')
     g.shuffle(R)
     return yield* levy.resolve({ g, p }, g.draw(R, 5))
@@ -178,7 +178,7 @@ export const creationRunner: Record<string, Definition> = {
     on: { rez: function* (g, p) { g.store(p, 1) } } },
   dirty_laundry: { play: runOn('dirty_laundry'), when: { runEnd: (g, p) => source(g, p) && g.run!.successful },
     on: { runEnd: gain(5) } },
-  same_old_thing: { abilities: activated(oldOffer.action, (g, p) => [{
+  same_old_thing: { ai: { heapEvent: { replayClicks: 2 } }, abilities: activated(oldOffer.action, (g, p) => [{
     kind: 'ability', ...oldOffer.offer(g, p), exec: function* () {
       g.spendClicks(R, 2, p)
       return yield* oldRule.resolve({ g, p }, g.trashAsCost(p))

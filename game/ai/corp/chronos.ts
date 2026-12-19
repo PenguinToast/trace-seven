@@ -1,4 +1,5 @@
 import type { Action, Face } from '../../types.ts'
+import { cardHints } from '../../registry.ts'
 import type { Context } from '../context.ts'
 import { classes, supports } from '../encounters.ts'
 import { heapBreakers } from '../specialBreakers.ts'
@@ -12,7 +13,7 @@ const programs = ['simulchip', 'clone_chip', 'test_run', 'scavenge', 'retrieval_
 const recycle = ['deja_vu', 'levy_ar_lab_access', 'labor_rights', 'trope']
 const recovery = [...programs, ...recycle, 'same_old_thing']
 const threats = new Set(['medium', 'conduit', 'r_d_interface', 'hq_interface', 'the_turning_wheel',
-  'data_leak_reversal', 'parasite', 'd4v1d', 'blackmail', 'stimhack', 'film_critic', 'feedback_filter'])
+  'data_leak_reversal', 'parasite', 'd4v1d', 'blackmail', 'stimhack', 'feedback_filter'])
 
 // The first point of damage shows the actual grip. Look for a missing
 // breaker that opens our ice, especially the last copy. Avoid enabling
@@ -29,7 +30,7 @@ function target(x: Context, id: string, heap: boolean) {
     const last = opponent?.list && opponent.possible(id) <= Number(!heap)
     return (gap ? 10 : 5) + (last ? 2 : 0)
   }
-  if (threats.has(id) || recovery.includes(id)) return 8
+  if (threats.has(id) || recovery.includes(id) || cardHints[id]?.hostInsteadOfSteal) return 8
   if (id === 'sure_gamble' || id === 'account_siphon') return 6
   return 2
 }

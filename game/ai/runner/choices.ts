@@ -476,13 +476,13 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     const decision = prepChoice(x, a, f?.id ?? a.id ?? '')
     if (decision) return decision
   }
-  if (v.focus?.id === 'film_critic' && a.answer !== undefined && v.accessing?.id) {
+  if (cardHints[v.focus?.id ?? '']?.hostInsteadOfSteal && a.answer !== undefined && v.accessing?.id) {
     const { id, from } = v.accessing, site = x.server(from)
     const rule = cardHints[id], wins = r.points + stealValue(id, from === 'archives') >= r.goal
     const fee = stealFee(x, counters(site?.root.find(f => f.id === id)), site)
     const payment = paySteal(x, { hand: r.hand.length, credits: r.credits,
       runCredits: v.run?.credits ?? 0, clicks: r.clicks, afterRun: 0 }, id, fee, site)
-    const host = !payment || (id === 'the_future_perfect' && (!site || !remote(site))) ||
+    const host = !payment || (rule?.psiToStealUninstalled && (!site || !remote(site))) ||
       (!wins && (fee || stealGrip(id, site) || rule?.stealCost || rule?.stealDamage || rule?.stolenPoints ||
         afterSteal(x, r.clicks, r.credits).damage || scoreDamage(x) ||
         (x.opponent?.list && x.opponent.possible('punitive_counterstrike'))))

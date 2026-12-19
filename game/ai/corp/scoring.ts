@@ -1,3 +1,4 @@
+import { quote } from '../resources.ts'
 import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
@@ -60,7 +61,7 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
   if (clicks >= needed && bank >= Math.max(needed ? 1 : 0, needed - refund)) return basic
   const target = { agenda: f, server: s, install, fromHQ, needed }
   let best = install ? undefined : advanceRefund(x, f)
-  const scored = c.scored.filter(t => t.id === 'astroscript_pilot_program' || t.id === 'elective_upgrade')
+  const scored = c.scored.filter(t => cardHints[t.id!]?.agendaAction)
   for (const p of [...c.hand, ...x.roots, ...scored]) {
     if (m.usedTools?.includes(p.uid)) continue
     const t = accelerator(x, p, target)
@@ -131,7 +132,31 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
     uid: p.uid, clicks, amount, cost: cost + (p.rezzed ? 0 : (spec(p).cost ?? 0)),
   })
   const { corp, runner } = x.v
-  const capacity = cardHints[p.id!]?.recycleAdvance
+  const hint = cardHints[p.id!]
+  // Use the same public effects as the sequence search for simple
+  // one-card projections. A live discount already affects an installed
+  // agenda. Click locks and older-target rules need a longer schedule.
+  if (hint?.localScoreDiscount)
+    return s.root.includes(p) && !p.suppressed && (install || !p.rezzed)
+      ? tool(0, hint.localScoreDiscount) : undefined
+  if (hint?.agendaAction && corp.scored.includes(p)) {
+    const effect = hint.agendaAction
+    if (!counters(p, 'agenda') || p.suppressed || effect.locksAdvance) return
+    if (effect.advance) return tool(0, effect.advance)
+    const use = x.v.actions.find(a => a.card === p.uid && a.kind === 'ability')
+    if (use && effect.clicks) return tool((use.clickCost ?? 1) - effect.clicks, 0)
+  }
+  const place = hint?.placeCounters
+  if (place && !place.olderTarget || hint?.gainClicks) {
+    const { action, cost, clicks } = quote(x, p)
+    if (hint?.conditionalPlay && !action) return
+    const earned = hint?.gainClicks === 'stolenAgendas' ? runner.scored.length : hint?.gainClicks ?? 0
+    const paid = place?.amount === 'payUpToTags' ? Math.min(needed, runner.tags ?? 0) : 0
+    const amount = typeof place?.amount === 'number' ? place.amount : paid
+    if (amount || earned > clicks) return { uid: p.uid, clicks: clicks - earned, amount, cost: cost + paid }
+    return
+  }
+  const capacity = hint?.recycleAdvance
   if (capacity) {
     // Pay one click to install from HQ. The agenda being scored cannot
     // also supply a counter, and faceup Archives cards cannot be recycled.
@@ -162,27 +187,8 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
           corp.points + (spec(agenda).points ?? 0) >= corp.goal)
         return tool(1, 2, 1)
       return
-    case 'sansan_city_grid':
-      // The live requirement already includes a rezzed grid after installation.
-      return s.root.includes(p) && !p.suppressed && (install || !p.rezzed) ? tool(0, 1) : undefined
     case 'calibration_testing':
       return s.root.includes(p) && !p.suppressed ? tool(0, 1) : undefined
-    case 'astroscript_pilot_program':
-    case 'elective_upgrade':
-      if (!corp.scored.includes(p) || !counters(p, 'agenda') || p.suppressed) return
-      if (p.id === 'elective_upgrade')
-        return x.v.actions.some(a => a.card === p.uid && a.kind === 'ability') ? tool(-1, 0) : undefined
-      return tool(0, 1)
-    case 'shipment_from_sansan':
-      return tool(2, 2)
-    case 'shipment_from_kaguya':
-      return tool(1, 1)
-    case 'shipment_from_tennin':
-      return x.v.actions.some(a => a.card === p.uid && a.kind === 'play') ? tool(1, 2) : undefined
-    case 'psychographics': {
-      const n = Math.min(needed, runner.tags ?? 0)
-      return n ? tool(1, n, n) : undefined
-    }
     case 'audacity': {
       const discard = corp.hand.filter(t => t !== p && t.uid !== agenda.uid)
       return discard.length >= 2 && (!discard.some(isAgenda) || corp.points + scoringPoints(x, agenda) >= corp.goal)
@@ -196,15 +202,8 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
         : stock.reduce((n, t) => n + counters(t), 0)
       return amount ? tool(p.id === 'trick_of_light' ? 1 : 3, amount) : undefined
     }
-    case 'game_changer':
-      return runner.scored.length > 1 ? tool(1 - runner.scored.length, 0) : undefined
-    case 'biotic_labor':
-    case 'nanomanagement':
-      return tool(-1, 0)
     case 'big_deal':
       return needed <= 4 ? tool(1, 4) : undefined
-    case 'shipment_from_vladisibirsk':
-      return (runner.tags ?? 0) >= 2 ? tool(1, 4) : undefined
     case 'flood_the_market': {
       // Humanoid supplies an operation play after both installs. The
       // additional cost of a double still applies without a live discount.
@@ -496,11 +495,15 @@ function relieveHQ(x: Context, f: Face, tax: number, reserve: number, advances: 
   return !central.stop && central.tax <= r.credits + 2 && central.tax < tax
 }
 
+export function overadvancePoints(f: Face, total: number) {
+  const batch = cardHints[f.id!]?.overadvancePoints
+  return batch ? Math.floor(Math.max(0, total - (spec(f).advancement ?? 0)) / batch) : 0
+}
+
 export function scoringPoints(x: Context, f: Face) {
   const limit = cardHints[f.id!]?.drawForAgenda
   const bonus = !!limit && x.v.corp.hand.some(t => t.uid !== f.uid && isAgenda(t) && (spec(t).points ?? 0) <= limit)
-  const beale = f.id === 'project_beale' ? Math.floor(Math.max(0, counters(f) - 3) / 2) : 0
-  return (spec(f).points ?? 0) + Number(bonus) + beale
+  return (spec(f).points ?? 0) + Number(bonus) + overadvancePoints(f, counters(f))
 }
 
 // Count damage before prevention. A score can finish the game below the

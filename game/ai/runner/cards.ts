@@ -232,6 +232,8 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     if (id === 'alarm_clock' && v.decklist?.wake_implant_v2a_jrj)
       return plan(6.5, 'Use the free HQ run to charge Wake Implant.')
   }
+  const reset = cardHints[id]?.resetStack
+  if (reset) return plan(r.deck <= reset.draw ? 9 : -2, 'Recycle the heap before running out of cards.')
   if (cardHints[id]?.allCentrals) return plan(20, 'Use the three successful central runs this turn.')
   switch (id) {
     case 'marrow':
@@ -260,8 +262,6 @@ export function playValue(x: Context, a: Action, id: string): Plan {
       return plan(8.6, moneyReason)
     case 'running_hot':
       return plan(x.runnerStyle().sabotage && r.hand.length > 2 ? 9 : 2, 'Exchange damage for extra actions.')
-    case 'ashen_epilogue':
-      return plan(r.deck < 7 ? 9 : -2, 'Recycle the heap before running out of cards.')
     case 'the_price':
     case 'rigging_up':
     case 'spark_of_inspiration':

@@ -4,8 +4,9 @@ import type { Context } from '../context.ts'
 import { budget, resources } from '../resources.ts'
 import { search, type Budget, type Move } from '../search.ts'
 import { counters, isAgenda, left, plan, spec, type Pick } from '../shared.ts'
-import { scoringPoints } from './scoring.ts'
+import { overadvancePoints, scoringPoints } from './scoring.ts'
 import { type Progress, scoreSteps } from './scoreSteps.ts'
+import { tagSteps } from './tagSteps.ts'
 
 type State = Budget & Progress
 
@@ -16,11 +17,17 @@ function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], 
   const { actions, corp: c } = x.v
   const installing = c.hand.includes(target), need = left(target)
   if (need < 1) return
-  const points = scoringPoints(x, target), win = c.points + points >= c.goal
-  if (!win && best.score >= 27) return
+  const hint = cardHints[target.id!]
+  const base = scoringPoints(x, target)
+  const payoff = hint?.giveTags && !x.v.runner.tags && x.v.runner.credits >= 4 &&
+    c.hand.find(t => cardHints[t.id!]?.drainTaggedCredits)
+  if (best.score >= 27 && !payoff && !hint?.overadvancePoints && c.points + base < c.goal) return
   const steps = scoreSteps<State>(x, target)
   if (!steps) return
   const { progress, moves } = steps
+  if (c.hand.some(f => cardHints[f.id!]?.placeCounters?.amount === 'payUpToTags') &&
+      !x.v.rig.some(f => !f.suppressed && !f.facedown && cardHints[f.id!]?.beforeTag))
+    moves.push(...tagSteps<State>(x))
   const start: State = { ...budget(x), ...progress }
 
   // Compare an exposed install with banking in HQ for a fast score.
@@ -32,7 +39,7 @@ function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], 
   const wait = installing && c.deck > 0 && (expose || bank || probe) && c.hand.length <= c.handSize &&
     !cardHints[target.id!]?.advancement
   if (wait) moves.push({ label: 'next turn', action: credit, step(s) {
-    if (s.next || s.installed || s.clicks && !credit || s.spent || s.drawn >= c.deck || s.grip > c.handSize ||
+    if (s.next || s.installed || s.clicks && !credit || s.spent || s.tags !== start.tags || s.drawn >= c.deck || s.grip > c.handSize ||
         !probe && s.credits + s.clicks <= start.credits) return
     return { ...s, next: true, credits: s.credits + s.clicks, locked: false, clicks: 3, grip: s.grip + 1, drawn: s.drawn + 1 }
   } })
@@ -44,22 +51,28 @@ function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], 
   const creditLimit = !c.identity.suppressed && cardHints[c.identity.id!]?.handSizeFromCredits
   const line = search(start, moves, s => {
     if (!s.installed || s.need > 0) return
+    const points = base + overadvancePoints(target, counters(target) + (s.added ?? 0)) -
+      overadvancePoints(target, counters(target))
+    const win = c.points + points >= c.goal
     if (!win && creditLimit && c.deck > 2 && s.credits + c.handSize - c.credits < Math.max(4, s.grip)) return
-    const cost = c.credits - s.credits + (start.grip + s.drawn - s.grip) + 2 * s.spent - 2 * s.clicks
-    return (s.next ? 14 : win ? 59 : 27 + points) - Math.max(-16, Math.min(24, cost)) / 32
+    const cost = c.credits - s.credits + (start.grip + s.drawn - s.grip) + 4 * s.spent +
+      (s.powerSpent ?? 0) - 2 * s.clicks
+    const drain = payoff && s.clicks && s.credits >= (spec(payoff).cost ?? 0)
+    const reward = Number(!!hint?.agendaAction?.advance) + (drain ? 4 : 0)
+    return (s.next ? 14 : win ? 59 : 27 + points + reward) - Math.max(-16, Math.min(24, cost)) / 32
   }, probe ? 64 : undefined)
-  if (!line || !probe && !line.path.some(label => {
+  if (!line || !probe && !steps.discount && !line.path.some(label => {
     const hint = cardHints[label]
-    return hint?.placeCounters || hint?.agendaAction || hint?.gainClicks
+    return hint?.placeCounters || hint?.agendaAction || hint?.gainClicks || hint?.localScoreDiscount
   })) return
   return line
 }
 
 export function scoreDiscovery(x: Context, best: Pick, probe = false): Pick {
   const c = x.v.corp
-  if (!c.clicks && !probe || best.action.kind === 'score' || best.score >= 45 || x.m.cannotScore) return best
+  if (best.action.kind === 'score' || best.score >= 45 || x.m.cannotScore) return best
   const accelerates = (f: Face) => cardHints[f.id!]?.placeCounters || cardHints[f.id!]?.gainClicks
-  if (!probe && !c.hand.some(accelerates) &&
+  if (!probe && !c.hand.some(accelerates) && !x.roots.some(f => cardHints[f.id!]?.localScoreDiscount) &&
       !c.scored.some(f => cardHints[f.id!]?.agendaAction && counters(f, 'agenda'))) return best
   const installed = x.roots.filter(isAgenda)
   // Until target selection is unambiguous, leave multi-agenda board
@@ -75,7 +88,7 @@ export function scoreDiscovery(x: Context, best: Pick, probe = false): Pick {
     tried.add(f.id!)
     const line = scoreLine(x, f, best, income, probe)
     if (!line || line.value <= pick.score) continue
-    pick = { action: line.action, sequence: [...line.path, 'score ' + f.id],
+    pick = { action: line.action, ...(probe && { sources: line.sources, nextTurn: line.state.next }), sequence: [...line.path, 'score ' + f.id],
       ...plan(line.value, line.state.next ? 'Keep the agenda in HQ for a score with a fresh set of clicks.'
         : 'Finish scoring before the Runner gets a turn.') }
   }

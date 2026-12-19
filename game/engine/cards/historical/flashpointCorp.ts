@@ -438,6 +438,7 @@ export const flashpointCorp: Record<string, Definition> = {
     }),
   },
   jinteki_potential_unleashed: {
+    ai: { millOnNetDamage: 1 },
     when: { damage: g => !!g.flags.netDamage },
     on: { damage: g => g.trashMany(g.runner.deck.slice(0, 1), C) },
   },

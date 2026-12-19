@@ -36,7 +36,19 @@ export function meatShield(v: View) {
 
 export function stealGrip(id: string, site?: Server) {
   const extra = site?.root.some(f => f.id === 'ben_musashi' && f.rezzed && !f.suppressed) ? 2 : 0
-  return extra + (id === 'obokata_protocol' ? 4 : 0)
+  return extra + (cardHints[id]?.stealDamageCost ?? 0)
+}
+export function emptyAgendaHost(v: View) {
+  let open = false
+  visitRig(v, f => {
+    if (cardHints[f.id!]?.hostInsteadOfSteal && !f.suppressed && !f.facedown && !f.hosted?.length) open = true
+  })
+  return open
+}
+// Mandatory access damage is not a cost of stealing.
+export function costlySteal(id: string) {
+  const h = cardHints[id]
+  return !!(h?.stealCost || h?.stealDamage || h?.stealDamageCost || h?.psiToStealUninstalled || h?.stolenPoints)
 }
 export function canPayHistoricalSteal(v: View, id: string, grip: number) {
   if (grip < stealGrip(id)) return false
@@ -73,7 +85,8 @@ export function historicalPrevention(x: Context, a: Action) {
   const { v } = x
   if (v.side !== 'runner') return
   const id = v.focus?.id, r = v.runner
-  if (a.id === 'film_critic' && a.kind === 'ability' && x.face(a.card)?.hosted?.length)
+  const host = cardHints[a.id!]?.hostInsteadOfSteal
+  if (host && a.kind === 'ability' && (a.clickCost ?? host.clicks) === host.clicks && x.face(a.card)?.hosted?.length)
     return plan(48, 'Add an agenda to your score area')
   if (id === 'on_the_lam' && typeof a.mode === 'number' && !v.funding)
     return plan(a.mode * 5, 'Use the optional effect this card offers.')

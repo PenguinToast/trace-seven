@@ -225,7 +225,7 @@ export const runner: Record<string, Definition> = {
     when: { install: virus },
     on: { install: function* (g) { return yield* g.trashMany(g.corp.deck.slice(0, 1), 'corp') } },
   },
-  deja_vu: { play: function* (g, p) { return yield* recover({ g, p }) } },
+  deja_vu: { ai: { heapEvent: { toGrip: true } }, play: function* (g, p) { return yield* recover({ g, p }) } },
   demolition_run: {
     play: runOn('demolition_run', s => s.id === 'hq' || s.id === 'rd'),
     accessAbilities: (g, p, t) => source(g, p) ? [{

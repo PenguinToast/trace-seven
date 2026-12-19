@@ -264,6 +264,7 @@ const secondHalf: Record<string, Definition> = {
   docklands_crackdown: { abilities: loadPower(2), mod: { installCost: (g, p, t) => t?.owner === R &&
     !['program', 'hardware', 'resource'].some(type => g.flags['install:' + type]) ? p.counters.power || 0 : 0 } },
   hostile_infrastructure: {
+    ai: { netOnCorpTrash: 1 },
     when: { trash: (_g, _p, t) => t?.owner === C && !!t.marks.runnerTrash },
     on: { trash: (g, p) => g.damage(1, 'net', p) },
   },

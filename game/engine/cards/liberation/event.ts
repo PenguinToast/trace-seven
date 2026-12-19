@@ -281,6 +281,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   ashen_epilogue: {
+    ai: { resetStack: { remove: 5, draw: 5 } },
     play: function* (g, p) {
       for (const q of [...g.runner.hand, ...g.runner.discard]) g.move(q, 'deck')
       g.shuffle(R)

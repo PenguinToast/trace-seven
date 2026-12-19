@@ -79,6 +79,7 @@ export const lunarAgendas: Record<string, Definition> = {
   medical_breakthrough: { stolenActive: true, mod: { advancement: (_g, p, t) => t?.id === p.id ? -1 : 0 } },
   philotic_entanglement: { score: (g,p) => g.damage(g.runner.scored.length, 'net', p) },
   the_future_perfect: {
+    ai: { psiToStealUninstalled: true },
     revealFromRD: true,
     access: function* (g,p) {
       delete p.marks.failedPsi

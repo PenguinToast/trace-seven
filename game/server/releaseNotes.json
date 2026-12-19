@@ -1567,5 +1567,12 @@
     "changes": [
       "When you name a card, relevant cards you’ve seen appear first. You can still search for any eligible card."
     ]
+  },
+  {
+    "id": "hard-skirmish-combo-draws",
+    "title": "Drawing for a combo",
+    "changes": [
+      "In Hard Skirmish, both bots weigh the odds of drawing several cards they need for a combo. Against damage decks, the Runner checks how many cards it can replace before risking another run."
+    ]
   }
 ]

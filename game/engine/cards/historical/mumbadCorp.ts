@@ -300,9 +300,7 @@ const firstHalf: Record<string, Definition> = {
   },
   dedication_ceremony: { play: (g, p) => ceremony({ g, p }) },
   mumba_temple: { recurring: 2, creditFor: (_g, _p, purpose) => purpose === 'rez' },
-  museum_of_history: atStart(function* (g, p) {
-    yield* museum({ g, p })
-  }),
+  museum_of_history: { ...atStart((g, p) => museum({ g, p })), ai: { shuffleArchivesAtStart: true } },
   advanced_assembly_lines: {
     rez: gain(3),
     abilities: ability(
@@ -340,6 +338,7 @@ const firstHalf: Record<string, Definition> = {
   clone_suffrage_movement: unprotected((g, p) => clone({ g, p })),
   bio_ethics_association: {
     ...unprotected((g, p) => g.damage(1, 'net', p)),
+    ai: { turnStartNetIfOpen: 1 },
     threatensTurnStartDamage: (g, p) => !iceAt(g, p.server).length,
   },
   political_dealings: {

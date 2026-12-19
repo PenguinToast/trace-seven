@@ -8,16 +8,88 @@ Architect combines short tactical searches, estimates based on card text and dec
 
 The pilot grades the legal menu, then [searches](ai/search.ts) for a better sequence. A move has a precondition, a change to the small projected state, an optional physical source that can be spent once, and an optional live offer. Only a live offer can start the sequence. Later moves can become affordable along the way. The search merges states with the same balances, timing and spent copies, and visits at most 256 states and eight steps per search. It stores no game-engine snapshot. Offline reviews show a forecast when the search changes the move or supplies a search target. The pilot commits one decision and evaluates the actual board again.
 
-- Both sides use [resource effects](ai/resources.ts). The [Corp](ai/corp/discovery.ts) can use the same [agenda steps](ai/corp/scoreSteps.ts) to get points or to trigger tags or damage before another attack. Spending a counter that forbids basic advancement changes which later actions are possible. It can keep an agenda in HQ and bank for a fast score next turn. The search replaces the separate Biotic Labor, Efficiency Committee and Shipment schedule.
-- The [Runner](ai/runner/discovery.ts) tests setups against the existing run and steal estimates. The rig, memory, grip, money and remaining clicks after setup must support the attack. It also looks for a way to clear dangerous tags when basic income alone is too slow. It distinguishes known points from a promising unrevealed remote or a blocked multiaccess route.
-- [Drawing or searching](ai/dig.ts) uses the same goals. Subtract accounted-for cards from the starting list, then test which remaining prints unlock a continuation **after paying for the draw**. If the count doesn't reconcile, skip this estimate. Weight the best usable result by the chance of finding it without replacement. Count known R&D positions separately and price a miss, including hand overflow. An eligible search can find a particular remaining print. Only its immediate target is kept in private seat memory, and only the matching legal prompt can use it. A speculative draw awards no agenda points.
+- Both sides use [resource effects](ai/resources.ts). The [Corp](ai/corp/discovery.ts) can use the same [agenda steps](ai/corp/scoreSteps.ts) to get points or to trigger tags or damage before another attack. Spending a counter that forbids basic advancement changes which later actions are possible. It can keep an agenda in HQ and bank for a fast score next turn. A rez on the scoring server can reduce the requirement. Both goals can now use [tag steps](ai/corp/tagSteps.ts), including stored powers, required tags and a limited trace budget. The scorer considers extra points from overadvancing and whether a temporary tag leaves time for a payoff. The attack search can forfeit an agenda to replay another score trigger, losing the sacrificed card's benefits.
+- The [Runner](ai/runner/discovery.ts) tests setups against the existing run and steal estimates. The rig, memory, grip, money and remaining clicks after setup must support the attack. It also looks for a way to clear dangerous tags when basic income alone is too slow. It distinguishes known points from a promising unrevealed remote or a blocked multiaccess route. [Stack recovery](ai/runner/recycle.ts) can combine a shuffle event with a return from the heap or a replay ability and the [same funding steps](ai/runner/setup.ts) used to prepare a run.
+- [Drawing or searching](ai/dig.ts) uses the same goals. Subtract accounted-for cards from the starting list, then test which remaining prints unlock a continuation **after paying for the draw**. If the count doesn't reconcile, skip this estimate. A viable sequence must consume each missing copy, including any duplicates already held. [Hand probabilities](ai/drawOdds.ts) account for repeated titles, overlapping ways to succeed and known R&D positions. Each unordered hand sampled without replacement earns the value of its best usable line once. The miss estimate accounts for hand overflow. Two searches can compose when both targets fit their respective filters and both costs and charges are available. Only the first target is kept in private seat memory, and only the matching legal prompt can use it. A speculative draw awards no agenda points.
 - [Funding ice](ai/corp/fundedDefense.ts) compares current offers against the cost of useful stops inside the attacked server and on a scoring remote. It considers the Runner's ways through, non-credit rez costs, and when an income payment arrives. No combination of cards in the decklist is required.
 
-New cards can join existing searches by exposing [single-card facts](engine/cards/README.md#planning-effects). Coverage depends on which effects we model. Tactical rules still handle unmodeled costs, variable targets, complex choices and longer strategies. A forecast can fail if a later prompt picks a different target, a hidden card interrupts the play or the Runner disrupts the next turn. Digging evaluates one missing print at a time, up to eight candidates per provider, two searches and three draws. It does not assume a particular hidden order or jointly value two unknown pieces. The action values used alongside those probabilities are heuristics. The Runner limits the number of route estimates, and projected plays may use printed costs until the live menu prices them.
+New cards can join existing searches by exposing [single-card facts](engine/cards/README.md#planning-effects). Coverage depends on which effects we model. Tactical rules still handle unmodeled costs, variable targets, complex choices and longer strategies. A forecast can fail if a later prompt picks a different target, a hidden card interrupts the play or the Runner disrupts the next turn. The pilot compares up to three draw offers, a repeat of a basic draw, two search sources and their feasible pairs. Per draw it probes up to eight single titles, 16 pairs and eight triples. It prioritizes likely combinations and treats unexplored hands as misses. The odds are exact for the combinations it found. The forecast allows for two consecutive basic draws but can stop after the first. It doesn't evaluate a general tree of future draws and searches. The action values used alongside those probabilities are heuristics. The Runner limits the number of route estimates, and projected plays may use printed costs until the live menu prices them.
+
+### Why the Runner lost to the Potential Unleashed grinder
+
+At `21af40c0` the Runner lost 38 of 44 studied games against the classic grinder. It finished 35 of those losses with an empty stack, including 28 flatlines. The extra card lost per instance of net damage makes many cheap runs expensive over time. An empty stack also makes grip costs for steals hard to meet. Three paired replays of `effects-pu-1` illustrate different ways to lose.
+
+- Against Fisk in round two, changing only the Corp's turn-one Melange install to a credit restored a Runner win by exhaustion on turn 18. With the install, Dirty Laundry switched from HQ to R&D. Later the Runner spent six cards using Faust against Komainu and flatlined at six points.
+- Against Kit in round zero, changing only the Corp's turn-13 Melange activation to Celebrity Gift restored a Runner win on points the next turn. In the losing game Snare! was waiting on R&D at the last click. The Runner policies had made the same decisions on the common prefix.
+- With Hayley in round three, changing only the Runner's turn-21 Technical Writer cash-out to a draw restored a win with nine points on turn 25. Forcing the cash-out on the earlier Runner against the same Corp produced a 6–8 loss. The alternative plan got Film Critic into play. Without it, the Runner later couldn't pay the grip cost on Obokata Protocol.
+
+These substitutions use hindsight to diagnose the decisions. The bot can't tell which unobserved card is on top. The [new risk estimate](ai/runner/grinder.ts) uses unlocated damaging copies, the number of cards accessed, known prizes, credit and grip costs, repeat damage through ice and available recovery clicks. It rewards cheap fresh accesses before defenses go up. An available agenda host changes the costs of taking a prize. Mandatory damage on access still applies. Occupied, facedown or suppressed hosts offer no protection. The strategy is available to other identities with damaging access effects.
+
+With the Corp fixed at `21af40c0`, these are Runner results on the classic grinder. Run `CLASSICS=only CORP=pu-grinder CORP_PILOT="$B" RUNNER_PILOT="$P" ./with-bun bun bench/historicalSkirmish.ts 5 grinder-confirm-3` once per Runner pilot P. Use `4 effects-pu-1` for the diagnostic.
+
+| Classic deals | Runner wins | Runner wins on points | Flatlines | Runner losses with empty stack |
+| --- | ---: | ---: | ---: | ---: |
+| 44 reused | 6 → 5 | 4 → 4 | 31 → 24 | 35 → 35 |
+| 55 fresh | 9 → 15 | 4 → 9 | 32 → 25 | 36 → 34 |
+
+The fresh comparison changed 13 losses to wins and seven wins to losses. The pilot still lost most games. Surviving a run and taking an agenda can compete for the same window. The revised Hayley played Levy on turn ten with five cards in hand, eight in the stack and three clicks left. The Corp scored Obokata next turn. Forcing just a run on the advanced remote first let her find a breaker, host the agenda for three points and reset the stack a turn later. She still flatlined on turn 22. The pilot estimated a 99.7% chance of an agenda, but the unseen ice might have been Komainu with an active House of Knives. That flatline risk left the run rated 1.92 against 16.1 for recovery. The setup search skips routes behind unrezzed ice. This can leave a real scoring window uncontested even when the pilot identifies the prize.
+
+### Independent damage and comparison decks
+
+Run the [archive preparation](#replaying-the-public-deck-tour) to create the tour index and shards. Use the same rules for every pilot. Here B is `21af40c0` and C includes the search for multiple pieces. The Corp is the first letter. Set B to the absolute path of that checkout's `game/ai.ts`. Use the current benchmark evidence collector with the old rules for exact replication.
+
+```sh
+./with-bun bun bench/nrdbTour.ts sample /tmp/tour/pool
+python3 -B bench/nrdbHoldout.py prepare /tmp/tour/pool /tmp/effects
+python3 -B bench/nrdbAttrition.py prepare /tmp/tour/pool /tmp/effects /tmp/pressure
+C="$PWD/ai.ts"
+play_pressure() {
+  SEQUENCES=1 CORP_PILOT="$2" RUNNER_PILOT="$3" ./with-bun bun bench/nrdbTour.ts play /tmp/pressure/attrition.jsonl > "/tmp/pressure/attrition-$1.jsonl"
+}
+play_pressure BB "$B" "$B"
+play_pressure BC "$B" "$C"
+play_pressure CB "$C" "$B"
+play_pressure CC "$C" "$C"
+python3 -B bench/nrdbAttrition.py report /tmp/pressure
+python3 -B bench/nrdbAttrition.py paths /tmp/pressure
+```
+
+The [split](bench/nrdbAttrition.py) assigns 240 deals to each of six Corp families. The last three exclude the marked damage packages. Each of 120 Potential Unleashed lists plays two opponents. The remaining 1,200 Corp and all 1,440 Runner lists are distinct. Publication years differ by at most one. No original tour pairing, prior paired panel, exact Worlds or classic fixture, or development list from this round is in this panel. These are new matches and shuffles held out of tuning. The original tour had played the archive and its grinder experiment had used every eligible Potential Unleashed list. This round's grinder development used separate lists. The deal file has SHA-256 `91c63f9bb694f4c0901fabf0039b313508ee006d724ffd0d49f69bc639321dc5`.
+
+The paired 95% intervals account for the two opponents per Potential Unleashed list by widening the score interval where clustering by Corp within family gives a larger standard error. They are approximate and unadjusted for multiple comparisons. Identical initial shuffles can yield different later draws after an action changes. An empty stack means zero cards at game end. Depletion is neither necessary nor sufficient for a flatline.
+
+All 5,760 games finished. Here the Corp stays at B. Each cell reads previous → candidate. The counts of changed Runner wins and their intervals were identical against Corp C.
+
+| Public lists | Runner wins | Change in percentage points [95%] | Flatlines | Runner losses with empty stack |
+| --- | ---: | ---: | ---: | ---: |
+| Potential Unleashed | 76 → 87 | +4.6 [−2.0, +11.1] | 76 → 82 | 115 → 100 |
+| Other net damage grinders | 79 → 73 | −2.5 [−7.1, +1.9] | 86 → 90 | 64 → 75 |
+| Tag and bag | 61 → 60 | −0.4 [−2.3, +1.2] | 90 → 91 | 6 → 6 |
+| Fast advance | 87 → 87 | 0.0 [−1.9, +1.9] | 8 → 8 | 8 → 9 |
+| Glacier | 84 → 80 | −1.7 [−4.8, +1.1] | 24 → 21 | 22 → 22 |
+| Asset spam | 86 → 85 | −0.4 [−2.6, +1.6] | 40 → 38 | 17 → 19 |
+| All 1,440 | 473 → 472 | −0.1 [−1.5, +1.4] | 324 → 330 | 232 → 231 |
+
+The Runner lost 17 fewer Potential Unleashed games on points, enough to offset six more flatlines. This fit the classic list's fresh win direction, though flatlines went in opposite directions. Wins against other packages declined by 12 in total. Changing the Corp alone flipped four wins each way against either Runner. With Runner B, both Corp pilots won 967 games. These results do not establish a general gain for either seat.
+
+Against the other grinders, 13 of the 17 lost wins were flatlines. The Runner gained 11 elsewhere. In 12 of those 17 losses its first changed decision was a run or run event. Reverting just that decision restored five wins. In `attrition-v1-169c3608cf44ae9880ae`, Whizzard took two points from HQ on turn four and later flatlined. Spending two pool credits and three recurring credits to trash Hostile Infrastructure first restored an 8–2 win on turn ten. Early offense against cheap centrals can crowd out income or denial.
+
+### What the extra planning achieved
+
+Against B, the Runner recommended a stack reset in 22 games, executed one within the forecast window in 20, and won seven of those. Eighteen of 18 concrete forecasts and nine of 11 draw-contingent forecasts reached a reset. Successive forecasts can lead to the same shuffle. These examples show the mechanism in multiple packages. Other decisions differed too.
+
+- `attrition-v1-7e4e825a75ee4a06d791` against Potential Unleashed. Geist installed and used Same Old Thing to replay Levy on turn 20, rebuilt the stack to 32 and won 7–6 on turn 27.
+- `attrition-v1-3fc31618f7065469419c` against glacier. Smoke drew for Levy on turn 18, restored 23 cards and won 9–0. The previous Runner had flatlined on turn ten.
+
+Joint draws were rare. Against B, the Corp reported four draws with possible pairs in three games. It changed course after the first of two consecutive draws twice. One of the other two draws hit a singleton alternative. None hit a pair. Replaying those three deals with only singleton searches enabled preserved the two Corp wins. No Runner draw with a joint forecast changed the move in this panel. A forecast can be absent when the menu already preferred the same draw.
+
+The [Corp](tests/ai/corpDig.test.ts), [Runner](tests/ai/runnerDig.test.ts), [heap recovery](tests/ai/recycle.test.ts) and [paired search](tests/ai/tutorDiscovery.test.ts) scenarios use real engine offers. They demonstrate successful combinations of two or three missing pieces, partial knowledge, substitutions, repeated copies, hidden-order independence and boundaries on funds, clicks, charges and draws. [Odds tests](tests/ai/drawOdds.test.ts) compare overlapping alternatives with enumerated hands. These checks establish capability. The public sample gives little evidence yet about the value of seeking multiple pieces.
+
+## Earlier effect search at `21af40c0`
 
 ### RP opening decisions
 
-In these comparisons, A is the older pilot at `88e9a942`, B is the previous pilot at `ec47e124`, and C includes the effect search.
+In these comparisons, A is the older pilot at `88e9a942`, B is the previous pilot at `ec47e124`, and C refers to the initial effect search in `21af40c0`.
 
 In the earlier 62 public RP deals against Runner A, switching the Corp from A to B lost 11 wins and gained seven. In those 11 losses B conceded 24 steals from HQ, 14 from R&D, two from remotes and one from Archives. Ten first disagreements happened on turn one. Letting A pick just the first differing action, then returning control to B, recovered nine wins. All five cases of first ice switching from R&D to HQ were among them.
 
@@ -41,7 +113,7 @@ In this deal C put Quandary on HQ and won 8–2. Changing just that decision to 
 
 ### Family holdout
 
-Use the [public archive preparation](#replaying-the-public-deck-tour) below, then run in `game/`. The [split](bench/nrdbHoldout.py) fixes the decks and shuffle seeds before candidate tuning. Use the same engine for all configurations. `A` refers to the pilot at `88e9a942`, `B` to `ec47e124`, and `C` to this update. The first letter selects the Corp. Set `A` and `B` to the corresponding absolute paths to `game/ai.ts`.
+Use the [public archive preparation](#replaying-the-public-deck-tour) below, then run in `game/`. The [split](bench/nrdbHoldout.py) fixes the decks and shuffle seeds before candidate tuning. Use the same engine for all configurations. `A` refers to the pilot at `88e9a942`, `B` to `ec47e124`, and `C` to the initial search. Run the commands in that checkout. The first letter selects the Corp. Set `A` and `B` to the corresponding absolute paths to `game/ai.ts`.
 
 ```sh
 python3 -B bench/nrdbHoldout.py prepare /tmp/tour/pool /tmp/effects
@@ -116,7 +188,7 @@ The frozen candidate hit the 4,000-decision cap on `sequence-v1-rp-fcab86533b6bf
 
 With the Runner's stack empty, the Corp kept three six-advance agendas in HQ while recycling income and waiting for a safer remote. Its normal two-turn forecast could never finish one. From turn 30, the existing longer scoring plan is now also available when the stack is empty, the Corp holds enough agenda points in HQ and remotes to win, and its bank covers all outstanding rezzes and the remaining advances with 20 credits to spare. No identity or recycling mechanism is required. In the retest the Corp scored on turn 32 and won 9–4 in 696 decisions. This is a repair on a seen example.
 
-We replayed all 123 public games with Corp C that hit the cap or reached turn 30. This covered every game in the main comparison that could have changed. All finished. One balanced deal flipped to a Corp win against both Runners. One RP deal against B flipped to a Runner win. With the correction the balanced Corp totals are 592 and 594, RP totals are 333/400 against A (B won 323) and 266/400 against B (B won 273). Making News totals are unchanged. Use the frozen results above to judge transfer. To reproduce them with the shipping code, omit only the `canRace(x, f)` disjunct from [glacierPlan](ai/corp/glacierPlan.ts) in the candidate copy.
+We replayed all 123 public games with Corp C that hit the cap or reached turn 30. This covered every game in the main comparison that could have changed. All finished. One balanced deal flipped to a Corp win against both Runners. One RP deal against B flipped to a Runner win. With the correction the balanced Corp totals are 592 and 594, RP totals are 333/400 against A (B won 323) and 266/400 against B (B won 273). Making News totals are unchanged. Use the frozen results above to judge transfer. To reproduce them with `21af40c0`, omit only the `canRace(x, f)` disjunct from [glacierPlan](ai/corp/glacierPlan.ts) in the candidate copy.
 
 ## Planning across turns in Skirmish
 
@@ -125,7 +197,7 @@ Architect works backward from a possible score or flatline. It estimates the cli
 | Plan | Decisions |
 | --- | --- |
 | [Glacier and Replicating Perfection](ai/corp/glacierPlan.ts) | Budget for ice and upgrades before committing to an agenda. Count the click for a central run, even one the Runner abandons. Save a Nisei counter for an expensive repeat trip. Fixed six-advance agendas can start concealed, then use two full turns of advances. |
-| [NBN](ai/corp/tagPlanning.ts) | Price a grid, Astro counters and Psychographics together. Fund setup and keep the pieces for a follow-up score or tag kill. The [ice estimate](ai/corp/defense.ts) distinguishes the threat of tags from the cost of getting past them. |
+| [Tag planning](ai/corp/tagPlanning.ts) | Fund setup and keep the pieces for a follow-up score or tag kill. The search prices local discounts, tags and stored placements together. The [ice estimate](ai/corp/defense.ts) distinguishes the threat of tags from the cost of getting past them. |
 | [Potential Unleashed and damage](ai/corp/grinder.ts) | Compare the Runner's remaining stack and grip with available damage. Use the discard pile and [Chronos Protocol](ai/corp/chronos.ts) to deny recovery. The [Runner](ai/runner/grinder.ts) can protect a stack reset, conserve cards and contest repeatable damage. |
 | [Asset engines](ai/corp/assetPlan.ts) | Finance rezzes before searching, recycling and stacking scoring threats. Transfer counters from Mumbad Construction Co. when they fund a score. |
 | [Weyland](ai/corp/weylandPlan.ts) | Use Jemison forfeits, time Oberth rezzes, recover credits with Blue Sun and defend an Off the Grid server through HQ. |

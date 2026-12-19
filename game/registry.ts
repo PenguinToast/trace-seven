@@ -51,7 +51,7 @@ export const { rezBluffs, discardEvents } = installRules()
 export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
-type PublicHints = CardHints & Pick<Definition, 'firstRunEventRefund' | 'extraPlayClicks'> & {
+type PublicHints = CardHints & Pick<Definition, 'firstRunEventRefund' | 'extraPlayClicks' | 'stealDamageCost'> & {
   skipsCentralAccess?: boolean
   conditionalPlay?: boolean
   beforeTag?: boolean
@@ -64,9 +64,10 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
     const historical = historicalHints[id]
     const beforeTag = cards[id]?.side === 'runner' && !!d.on?.beforeTag
     const beforeDamage = cards[id]?.side === 'runner' && !!d.on?.beforeDamage
-    if (!historical && !d.ai && !skipsCentralAccess && !d.firstRunEventRefund && !beforeTag && !beforeDamage) return []
+    if (!historical && !d.ai && !skipsCentralAccess && !d.firstRunEventRefund && !beforeTag && !beforeDamage && !d.stealDamageCost) return []
     return [[id, {
       ...historical, ...d.ai,
+      ...(d.stealDamageCost && { stealDamageCost: d.stealDamageCost }),
       ...(beforeTag && { beforeTag }), ...(beforeDamage && { beforeDamage }),
       ...((d.playRestriction || d.payExtraRestriction) && { conditionalPlay: true }),
       ...(d.extraPlayClicks && { extraPlayClicks: d.extraPlayClicks }),

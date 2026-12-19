@@ -4,7 +4,7 @@ import type { Context } from '../context.ts'
 import { quote } from '../resources.ts'
 import type { Budget, Move } from '../search.ts'
 import { counters, left, spec } from '../shared.ts'
-import { incomeOnAdvance, scoringBlocked } from './scoring.ts'
+import { incomeOnAdvance, overadvancePoints, scoringBlocked } from './scoring.ts'
 
 export type Progress = {
   tags: number
@@ -13,6 +13,10 @@ export type Progress = {
   locked: boolean
   spent: number
   next: boolean
+  forfeited?: string
+  powerSpent?: number
+  added?: number
+  traced?: boolean
 }
 
 function placements<State extends Budget & Progress>(x: Context, target: Face, installing: boolean): Move<State>[] {
@@ -26,10 +30,17 @@ function placements<State extends Budget & Progress>(x: Context, target: Face, i
     moves.push({ source: f.uid, label: f.id!, action, step(s) {
       const variable = place.amount === 'payUpToTags'
       if (!s.installed || s.need <= 0 || s.next && (variable || hint.conditionalPlay)) return
-      const amount = typeof place.amount === 'number' ? place.amount :
+      let amount = typeof place.amount === 'number' ? place.amount :
         Math.min(s.tags, s.need, s.credits - cost)
+      const batch = cardHints[target.id!]?.overadvancePoints
+      if (variable && batch && amount >= s.need) {
+        const placed = counters(target) + (s.added ?? 0)
+        const possible = overadvancePoints(target, placed + Math.min(s.tags, s.credits - cost))
+        const useful = Math.min(possible, c.goal - c.points - (spec(target).points ?? 0))
+        if (useful > 0) amount = Math.max(amount, (spec(target).advancement ?? 0) + batch * useful - placed)
+      }
       if (amount <= 0) return
-      return { ...s, need: s.need - amount, clicks: s.clicks - clicks,
+      return { ...s, added: (s.added ?? 0) + amount, need: s.need - amount, clicks: s.clicks - clicks,
         credits: s.credits - cost - (variable ? amount : 0), grip: s.grip - 1 }
     } })
   }
@@ -44,8 +55,8 @@ function placements<State extends Budget & Progress>(x: Context, target: Face, i
     const uses = effect.once ? 1 : Math.min(3, counters(f, 'agenda'))
     for (let i = 0; i < uses; i++) moves.push({
       source: f.uid + '/' + i, label: f.id!, action, step(s) {
-        if (s.clicks < clicks || effect.advance && (!s.installed || s.need <= 0)) return
-        return { ...s, need: s.need - (effect.advance ?? 0), clicks: s.clicks - clicks + (effect.clicks ?? 0),
+        if (s.forfeited === f.uid || s.clicks < clicks || effect.advance && (!s.installed || s.need <= 0)) return
+        return { ...s, added: (s.added ?? 0) + (effect.advance ?? 0), need: s.need - (effect.advance ?? 0), clicks: s.clicks - clicks + (effect.clicks ?? 0),
           locked: s.locked || !!effect.locksAdvance, spent: s.spent + 1 }
       },
     })
@@ -60,30 +71,44 @@ export function scoreSteps<State extends Budget & Progress>(x: Context, target: 
   const offers = installing ? actions.filter(a => a.kind === 'play' && a.card === target.uid && !a.secondary) : []
   // A live room modifier already changes the installed agenda's price.
   // Apply it exactly once when projecting an install from HQ.
-  let install = offers.find(a => a.server === 'new'), discount = 0
+  let install = offers.find(a => a.server === 'new'), discount = 0, rank = 0
+  const modifier = (f: Face) => f.suppressed ? 0 : cardHints[f.id!]?.localScoreDiscount ?? 0
   for (const a of offers) {
     const room = x.server(a.server)
     if (!room || room.root.some(f => spec(f).type !== 'upgrade')) continue
-    const n = room.root.reduce((total, f) => total + (f.rezzed && !f.suppressed
-      ? cardHints[f.id!]?.localScoreDiscount ?? 0 : 0), 0)
-    if (n > discount) { install = a; discount = n }
+    const live = room.root.reduce((n, f) => n + (f.rezzed ? modifier(f) : 0), 0)
+    const pending = room.root.some(f => !f.rezzed && modifier(f))
+    const value = live + Number(pending) / 2
+    if (value > rank) { install = a; discount = live; rank = value }
   }
   if (installing && !install) return
   const locked = c.scored.some(f => cardHints[f.id!]?.agendaAction?.locksAdvance && x.m.usedTools?.includes(f.uid))
   const need = left(target) - discount
   const progress: Progress = { tags: x.v.runner.tags ?? 0, installed: !installing, need, locked, spent: 0, next: false }
   const moves = placements<State>(x, target, installing)
+  const room = install ? x.server(install.server) : x.v.servers.find(s => s.root.includes(target))
+  for (const f of room?.root ?? []) {
+    const amount = modifier(f)
+    if (!amount || f.rezzed) continue
+    const action = actions.find(a => a.kind === 'rez' && a.card === f.uid)
+    const cost = action?.creditCost ?? spec(f).cost ?? 0
+    if (!action && cost <= c.credits) continue
+    moves.push({ source: f.uid, label: f.id!, action, step(s) {
+      if (!s.installed || s.need <= 0 || s.credits < cost) return
+      return { ...s, need: s.need - amount, credits: s.credits - cost }
+    } })
+  }
   const advance = actions.find(a => a.kind === 'advance' && a.card === target.uid)
   const fee = advance?.creditCost ?? 1, refund = counters(target) ? 0 : incomeOnAdvance(x)
   if (advance || installing || !c.credits)
     moves.push({ label: 'advance', action: advance, step(s) {
       if (!s.installed || s.need <= 0 || s.locked || s.credits < fee) return
-      return { ...s, clicks: s.clicks - 1, need: s.need - 1,
-        credits: s.credits - fee + (s.need === need ? refund : 0) }
+      return { ...s, added: (s.added ?? 0) + 1, clicks: s.clicks - 1, need: s.need - 1,
+        credits: s.credits - fee + (s.added ? 0 : refund) }
     } })
   if (install) moves.push({ source: target.uid, label: 'install ' + target.id, action: install,
     step: s => ({ ...s, clicks: s.clicks - 1, credits: s.credits - (install.installCost ?? 0),
       grip: s.grip - 1, installed: true }) })
 
-  return { progress, moves }
+  return { progress, moves, discount }
 }

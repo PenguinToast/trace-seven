@@ -5,11 +5,11 @@ import { meatBonus, meatShield, operationHit } from '../historicalDamage.ts'
 import { budget, quote, resources } from '../resources.ts'
 import { type Budget, type Move, search } from '../search.ts'
 import { counters, isAgenda, plan, printedScoreDamage, spec, threat, visitRig, type Pick } from '../shared.ts'
-import { traceBoostNeeded } from '../trace.ts'
 import { scoreSteps, type Progress } from './scoreSteps.ts'
+import { replayTags, tagSteps } from './tagSteps.ts'
 import { damage } from './tactics.ts'
 
-type Attack = Budget & Progress & { remaining: number; shield: number; traced: boolean }
+type Attack = Budget & Progress & { remaining: number; shield: number }
 
 export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
   if (best.score >= 79) return best
@@ -33,12 +33,15 @@ export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
   const start: Attack = { ...budget(x), tags: r.tags ?? 0, remaining: r.hand.length, shield: meatShield(v), traced: false,
     need: 0, installed: false, next: false, locked: false, spent: 0 }
   const bonus = meatBonus(v)
+  const replay = c.hand.some(f => cardHints[f.id!]?.forfeitReplayScore) ? replayTags(c.scored) : undefined
+  const lost = replay?.sacrifice && !replay.sacrifice.suppressed
+    ? cardHints[replay.sacrifice.id!]?.scoredMeatBonus ?? 0 : 0
   const moves: Move<Attack>[] = []
   let possible = 0, canTag = !!start.tags, needsTag = true
 
   function hit(s: Attack, n: number, type: DamageType): Attack {
     const meat = type === 'meat'
-    const amount = n + (meat ? bonus : 0)
+    const amount = n + (meat ? bonus - (s.forfeited ? lost : 0) : 0)
     const blocked = meat ? Math.min(s.shield, amount) : 0
     return { ...s, remaining: s.remaining - amount + blocked, shield: s.shield - blocked }
   }
@@ -46,26 +49,34 @@ export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
   for (const f of c.hand) {
     const id = f.id!, h = cardHints[id]
     if (!h || spec(f).type !== 'operation' || spec(f).subtypes.includes('terminal')) continue
-    const tagged = h.tagDamage, direct = h.directDamage, response = h.successDamage, give = h.giveTags
-    const tags = give?.base ?? Number((h.avoidSuccessTag ?? 0) > r.credits)
-    if (!(tagged?.type || direct || response || tags && !avoidsTags)) continue
+    if (!avoidsTags && h.forfeitReplayScore && replay?.effect && replay.sacrifice) {
+      const { action, clicks, cost } = quote(x, f)
+      if (!action) continue
+      const { effect, sacrifice } = replay
+      canTag = true
+      moves.push({ label: id, source: f.uid, action, step(s) {
+        if (s.forfeited || s.tags && effect.ifUntagged) return
+        return { ...s, tags: s.tags + effect.base, clicks: s.clicks - clicks, credits: s.credits - cost,
+          grip: s.grip - 1, forfeited: sacrifice.uid }
+      } })
+      continue
+    }
+    const tagged = h.tagDamage, direct = h.directDamage, response = h.successDamage
+    if (!(tagged?.type || direct || response)) continue
     if (response && (r.credits >= response.preventCost || threat(v) < response.threat)) continue
-    const minimum = tagged?.minimum ?? Number(!!tagged || !!give?.requiresTag || !!direct?.requiresTag)
+    const minimum = tagged?.minimum ?? Number(!!tagged || !!direct?.requiresTag)
     const { action, clicks, cost } = quote(x, f)
     // Tags can unlock plays. Other restrictions (such as a run last
     // turn) require a live offer. Don't invent an unavailable target.
     if (!action && (!minimum || start.tags >= minimum && start.clicks >= clicks && start.credits >= cost)) continue
-    const trace = give?.trace
-    const price = cost + (trace === undefined ? 0 : traceBoostNeeded(v, trace))
     const base = direct?.base ?? response?.damage ?? 0
     const type = direct?.type ?? tagged?.type ?? 'meat'
-    if (tags && !minimum) canTag = true
     if (base && !minimum) needsTag = false
     if (base || tagged) possible += (tagged?.max ?? base) + (type === 'meat' ? bonus : 0)
     moves.push({ label: id, source: f.uid, action, step(s) {
-      if (s.tags < minimum || s.clicks < clicks || s.credits < price || trace !== undefined && s.traced) return
-      const next = { ...s, clicks: s.clicks - clicks, credits: s.credits - price, grip: s.grip - 1,
-        tags: s.tags + tags - Number(!!tagged?.spendsTag), traced: s.traced || trace !== undefined }
+      if (s.tags < minimum || s.clicks < clicks || s.credits < cost) return
+      const next = { ...s, clicks: s.clicks - clicks, credits: s.credits - cost, grip: s.grip - 1,
+        tags: s.tags - Number(!!tagged?.spendsTag) }
       const n = tagged ? operationHit(id, s.tags) : base
       return n ? hit(next, n, type) : next
     } })
@@ -79,23 +90,23 @@ export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
     possible += h.repeatable ? Infinity : h.base + (h.type === 'meat' ? bonus : 0)
     if (!h.requiresTag) needsTag = false
     moves.push({ label: f.id!, source: h.repeatable ? undefined : f.uid, action, step(s) {
-      if (h.requiresTag && !s.tags) return
+      if (s.forfeited === f.uid || h.requiresTag && !s.tags) return
       return hit({ ...s, clicks: s.clicks - 1 }, h.base, h.type)
     } })
   }
-  if (!avoidsTags) for (const action of v.actions) {
-    const h = cardHints[action.id!]?.giveTags
-    if (!h?.power || action.kind !== 'ability') continue
-    canTag = true
-    for (let i = 0; i < Math.min(8, counters(x.face(action.card), 'power')); i++)
-      moves.push({ source: action.card + '/' + i, label: action.id!, action, step: s => ({ ...s, tags: s.tags + h.base }) })
+  if (!avoidsTags) {
+    const saved = tagSteps<Attack>(x)
+    if (saved.length) canTag = true
+    moves.push(...saved)
   }
 
   let income: Move<Attack>[] | undefined
   function finish(initial: Attack, extra: Move<Attack>[] = []): Pick | undefined {
     income ??= resources<Attack>(x, s => s.remaining)
-    const line = search(initial, moves.concat(extra, income), s => s.remaining < 0 ? 79 : undefined, limit)
-    if (line) return { ...plan(line.value, damage), action: line.action, sequence: line.action === best.action ? undefined : line.path }
+    const line = search(initial, moves.concat(extra, income),
+      s => s.remaining < 0 ? 79 - Number(!!s.forfeited) : undefined, limit)
+    if (line) return { ...plan(line.value, damage), action: line.action,
+      ...(limit && { sources: line.sources }), sequence: line.action === best.action ? undefined : line.path }
   }
   if (possible > start.remaining && (!needsTag || canTag)) {
     const finishNow = finish(start)
@@ -104,7 +115,7 @@ export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
 
   // Track one scoring target at a time. An operation or stored counter
   // consumed to finish the agenda cannot be used again to fund a hit.
-  const accelerates = c.hand.some(f => cardHints[f.id!]?.gainClicks || cardHints[f.id!]?.placeCounters) ||
+  const accelerates = x.roots.some(f => cardHints[f.id!]?.localScoreDiscount) || c.hand.some(f => cardHints[f.id!]?.gainClicks || cardHints[f.id!]?.placeCounters) ||
     c.scored.some(f => counters(f, 'agenda') && cardHints[f.id!]?.agendaAction)
   for (const f of [...x.roots, ...c.hand]) {
     const id = f.id!, h = cardHints[id]

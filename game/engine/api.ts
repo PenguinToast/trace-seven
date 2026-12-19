@@ -498,10 +498,15 @@ export type BreakDiscount = {
   gripPump?: number
 }
 export type CardHints = {
+  /** Shuffle the grip and heap into the stack, remove the top cards, then draw. */
+  resetStack?: { draw: number; remove?: number }
+  /** Recover any event from the heap or play it through a click ability. */
+  heapEvent?: { toGrip: true } | { replayClicks: number }
+  locksHeap?: true
   /** A remote run must follow a central run in the same turn, successful or not. */
   requiresCentralRun?: true
   /** Search the deck and add one matching card to hand. Ability costs exclude counters checked by the menu. */
-  searchToHand?: { type?: string; subtype?: string; ability?: { clicks: number; credits: number } }
+  searchToHand?: { type?: string; subtype?: string; ability?: { clicks: number; credits: number; counter?: string } }
   /** What a different bid buys, before paying for either secret bid. */
   psi?: 'endRun' | 'accessOnlySource' | 'repeatIce' | 'forceEncounter' | 'coreInsteadOfNet'
   /** Payoff for the first core damage this turn, if the Runner survives. */
@@ -611,6 +616,14 @@ export type CardHints = {
   placeCounters?: { amount: number | 'payUpToTags'; olderTarget?: true }
   /** Reduction of advancement requirements in this server while rezzed. */
   localScoreDiscount?: number
+  /** Extra point per complete batch above the printed requirement. */
+  overadvancePoints?: number
+  /** A tagged Runner loses the credits in their pool. */
+  drainTaggedCredits?: true
+  /** Forfeit one scored agenda, then replay another's when-scored ability. */
+  forfeitReplayScore?: true
+  /** Base strength of a trace that gives one tag per point of winning margin. */
+  traceMarginTags?: number
   /** Effect of spending one scored agenda counter. */
   agendaAction?: { advance?: number; clicks?: number; locksAdvance?: true; once?: true }
   /** Pool income, draws or clicks from one installed card's activation. */
@@ -653,11 +666,21 @@ export type CardHints = {
   coreStrength?: true
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
+  millOnNetDamage?: number
+  /** Repeatable effects while the asset is active. */
+  turnStartNetIfOpen?: number
+  netOnCorpTrash?: number
+  shuffleArchivesAtStart?: true
+  runnerDrawCap?: number
   stealDamage?: { base: number; perCorpCopy?: true }
   /** On every nonwinning steal, pay both costs or suffer core damage. */
   eachSteal?: { core: number; credits: number; clicks: number }
   /** Printed costs paid before a steal, including a winning one. */
   stealCost?: { credits?: number; clicks?: number; trashProgram?: true }
+  /** Host an accessed agenda in an empty slot, then spend clicks to score it without stealing. */
+  hostInsteadOfSteal?: { clicks: number }
+  /** An uninstalled copy can only be stolen after matching a psi bid. */
+  psiToStealUninstalled?: true
   discount?: BreakDiscount
   /** Trade a program for one in the heap at this install discount. */
   heapSwapDiscount?: number

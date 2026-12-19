@@ -1,7 +1,7 @@
 import { scoreDiscovery } from './corp/scoreDiscovery.ts'
 import { fundedDefense } from './corp/fundedDefense.ts'
 import { corpDiscovery } from './corp/discovery.ts'
-import { cardHints } from '../registry.ts'
+import { damageDiscovery } from './corp/damageDiscovery.ts'
 import { runnerDiscovery } from './runner/discovery.ts'
 import { traceBid } from './trace.ts'
 import { historicalPrevention } from './historicalDamage.ts'
@@ -170,12 +170,10 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number, re
     if (x.hard && x.skirmish)
       prepared = record(review, 'effect search', x.v.side === 'runner'
         ? runnerDiscovery(x, prepared) : corpDiscovery(x, prepared))
-    // The short scorer also replaces the old scripted click-and-placement
-    // schedule used by Medium and hints. It needs no registered lists.
-    else if (x.v.side === 'corp' && !x.v.mission && !x.v.heist &&
-        (cardHints[x.v.corp.identity.id!]?.handSizeFromCredits ||
-          [...x.v.corp.scored, ...x.v.corp.hand].some(f => cardHints[f.id!]?.agendaAction?.locksAdvance)))
-      prepared = record(review, 'effect search', scoreDiscovery(x, prepared))
+    // Medium and hints can also combine concrete offers. They do
+    // not speculate about cards that a future draw might provide.
+    else if (x.v.side === 'corp' && !x.v.mission && !x.v.heist)
+      prepared = record(review, 'effect search', scoreDiscovery(x, damageDiscovery(x, prepared)))
   }
   if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
   return prepared

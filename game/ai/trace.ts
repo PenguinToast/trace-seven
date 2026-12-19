@@ -1,3 +1,4 @@
+import { cardHints } from '../registry.ts'
 import type { Action, TraceBid, View } from '../types.ts'
 import type { Context } from './context.ts'
 import { contestAccess } from './psi.ts'
@@ -6,7 +7,7 @@ import { lethalTagDamage } from './corp/tactics.ts'
 import { bypassBlocked, price } from './encounters.ts'
 import { meatBonus, meatShield, stolenLastTurn } from './historicalDamage.ts'
 import { tagDamage } from './runner/targets.ts'
-import { counters, has, isAgenda, left, plan, spec, visitRig } from './shared.ts'
+import { counters, isAgenda, left, plan, spec, visitRig } from './shared.ts'
 
 const linkCards = new Set([
   'access_to_globalsec', 'borrowed_satellite', 'cybertrooper_talut', 'dyson_mem_chip', 'forger',
@@ -62,7 +63,7 @@ function stakes(x: Context, t: TraceBid, runnerCash: number) {
     if (v.side === 'corp' || !hit || hit * (1 + c.clicks) > r.hand.length + shield) return Infinity
     return 2 * hit
   }
-  if (id === 'hard_hitting_news' || id === 'midseason_replacements')
+  if (id === 'hard_hitting_news' || cardHints[id]?.traceMarginTags !== undefined)
     return v.side === 'corp' || tagDamage(x, (r.tags ?? 0) + 4, true) > r.hand.length ? Infinity : 14
   if (tags.has(id)) {
     if (v.side === 'corp' && id === 'sea_source') return Infinity
@@ -114,7 +115,7 @@ export function traceBid(x: Context) {
     if (evade) {
       const pool = Math.max(0, evade.mode - f.runner)
       if (pool <= stakes(x, t, v.runner.credits - pool)) bid = evade.mode
-    } else if (t.id === 'midseason_replacements' && !t.runnerFirst) {
+    } else if (cardHints[t.id]?.traceMarginTags !== undefined && !t.runnerFirst) {
       // Partial resistance still reduces the number of tags.
       bid = max
     }
@@ -128,8 +129,8 @@ export function traceBid(x: Context) {
     // Strength five adds an effect even when the trace fails.
     if (repeat.has(t.id) && value > 0 && max >= 5 - t.base && f.corp + 2 * value >= 5 - t.base)
       bid = Math.max(bid, 5 - t.base)
-    if (t.id === 'midseason_replacements' && need <= cap) {
-      bid = midseasonBid(x, need, max, f.corp, t.base - resistance)
+    if (cardHints[t.id]?.traceMarginTags !== undefined && need <= cap) {
+      bid = marginBid(x, need, max, f.corp, t.base - resistance)
     }
   }
   const action = bids.find(a => a.mode === bid) ?? bids[0]
@@ -138,7 +139,7 @@ export function traceBid(x: Context) {
 
 // Buy extra tags only after checking whether a smaller guaranteed
 // margin would leave enough money for a damage finish this turn.
-function midseasonBid(x: Context, need: number, max: number, recurring: number, margin: number) {
+function marginBid(x: Context, need: number, max: number, recurring: number, margin: number) {
   const { v } = x
   const top = Math.max(need, Math.min(max, 5 - margin))
   for (let n = need; n <= top && v.corp.clicks; n++) {
@@ -148,33 +149,36 @@ function midseasonBid(x: Context, need: number, max: number, recurring: number, 
     } }
     if (v.corp.hand.some(f => lethalTagDamage(after, f, 'now'))) return n
   }
-  const score = midseasonScore(x, v.corp.credits, v.corp.clicks, margin, recurring, max)
+  const score = marginScore(x, v.corp.credits, v.corp.clicks, margin, recurring, max)
   if (score) return score.bid
-  return Math.max(need, Math.min(top, max - (has(v.corp.hand, 'scorched_earth') ? 3 : 0)))
+  const hits = v.corp.hand.filter(f => cardHints[f.id!]?.tagDamage?.type && spec(f).type === 'operation')
+  const reserve = hits.length ? Math.min(...hits.map(f => spec(f).cost ?? 0)) : 0
+  return Math.max(need, Math.min(top, max - reserve))
 }
 
-export function replacementScore(x: Context, price: number) {
+export function traceScore(x: Context, price: number, base: number, clicks: number) {
   const { corp, runner } = x.v
   const cash = corp.credits - price
   const f = funds(x.v, true)
-  return midseasonScore(x, cash, corp.clicks - 1, 6 - f.link - runner.credits - f.runner, f.corp, cash + f.corp)
+  return marginScore(x, cash, corp.clicks - clicks, base - f.link - runner.credits - f.runner, f.corp, cash + f.corp)
 }
 
-// Each point of trace margin buys one tag, but Psychographics needs
-// another pool credit per advancement. Bid for complete points only.
-function midseasonScore(x: Context, cash: number, clicks: number,
+// Each point of trace margin buys one tag. Turning it into an
+// advancement costs another credit. Bid for complete points only.
+function marginScore(x: Context, cash: number, clicks: number,
   margin: number, recurring: number, max: number) {
   const { corp: c, runner: r } = x.v
   const installed = x.roots.find(isAgenda)
-  if (clicks < (installed ? 1 : 2) || !has(c.hand, 'psychographics')) return
+  if (clicks < (installed ? 1 : 2) || !c.hand.some(f => cardHints[f.id!]?.placeCounters?.amount === 'payUpToTags')) return
   let best: { bid: number; points: number } | undefined
   const goal = c.goal - c.points
   for (const f of installed ? [installed] : c.hand.filter(isAgenda)) {
     if (scoringBlocked(x, f, !installed) || left(f) <= 0) continue
     const base = scoringPoints(x, f)
-    const extra = f.id === 'project_beale' ? Math.max(0, goal - base) : 0
+    const batch = cardHints[f.id!]?.overadvancePoints ?? 0
+    const extra = batch ? Math.max(0, goal - base) : 0
     for (let bonus = 0; bonus <= extra; bonus++) {
-      const tokens = bonus ? Math.max(left(f), 3 + bonus * 2 - counters(f)) : left(f)
+      const tokens = bonus ? Math.max(left(f), (spec(f).advancement ?? 0) + bonus * batch - counters(f)) : left(f)
       const bid = Math.max(0, Math.max(1, tokens - (r.tags ?? 0)) - margin)
       if (bid > max || cash - Math.max(0, bid - recurring) < tokens) break
       const points = Math.min(goal, base + bonus)

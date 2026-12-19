@@ -6,10 +6,11 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
 import { remainingDeck } from '../remaining.ts'
+import { costlySteal, stealGrip } from '../historicalDamage.ts'
 import { counters, has, iceBlank, isAgenda, plan, type Plan, remote, skip, spec, stealValue, strength } from '../shared.ts'
 import { breakerValue, installValue, moneyGoal, setupReason } from './cards.ts'
 import { bestRun } from './runs.ts'
-import { lethalTagOperation, runClicks } from './targets.ts'
+import { lethalTagOperation, runClicks, stealFee } from './targets.ts'
 
 const economy = 'Fund the next install or run with fewer clicks.'
 const search = 'Prefer useful tools and breakers for the ice already on the table.'
@@ -27,6 +28,11 @@ export function lethalInstall(x: Context, id: string, fromGrip: boolean) {
 export function historicalRig(x: Context, id: string) {
   const { v } = x, r = v.runner
   const facing = (...ids: string[]) => ids.some(key => x.opponent?.list?.[key] || x.opponent?.seen[key])
+  if (cardHints[id]?.hostInsteadOfSteal) {
+    const costly = Object.keys(x.opponent?.list ?? x.opponent?.seen ?? {}).some(costlySteal) ||
+      v.servers.some(s => stealFee(x, 0, s) || stealGrip('', s))
+    return costly ? 8.6 : 4
+  }
   switch (id) {
     case 'r_d_interface': case 'hq_interface': case 'medium': case 'nerve_agent':
     case 'sneakdoor_beta': case 'the_turning_wheel': case 'keyhole': case 'gang_sign': return 7.7
@@ -43,7 +49,6 @@ export function historicalRig(x: Context, id: string) {
     case 'parasite': return v.servers.some(s => s.ice.some(f => f.rezzed &&
       !has(f.hosted ?? [], id))) ? 7.5 : -1
     case 'clot': return x.opponent?.list && facing('biotic_labor', 'sansan_city_grid', 'astroscript_pilot_program') ? 8 : 5
-    case 'film_critic': return facing('obokata_protocol', 'napd_contract', 'the_future_perfect', 'ikawah_project', 'fetal_ai') ? 8.6 : 4
     case 'plascrete_carapace': return facing('boom', 'scorched_earth', 'punitive_counterstrike', 'end_of_the_line') ? 8.4 : x.opponent?.list ? 0 : 4
     case 'prepaid_voicepad': return r.deck >= 8 ? 8.1 : 2
     case 'data_folding': return (r.maxMemory ?? 4) - (r.memory ?? 0) >= 2 ? 7 : 2
@@ -103,7 +108,6 @@ export function historicalEvent(x: Context, id: string): Plan | undefined {
     case 'guinea_pig': return r.hand.length <= 2 && r.clicks >= 3 && r.deck >= 2 ? plan(7, economy) : skip
     case 'calling_in_favors': return v.rig.filter(f => spec(f)?.subtypes.includes('connection')).length >= 3 ? plan(7, economy) : skip
     case 'lawyer_up': return plan(r.tags ? 15 : r.deck >= 3 && r.hand.length < r.handSize ? 5 : 0, setupReason)
-    case 'levy_ar_lab_access': return plan(r.deck < 5 ? 9 : -3, 'Recycle the heap before running out of cards.')
     case 'amped_up': return plan(r.handSize > 3 && r.hand.length >= 3 ? 7.2 : 0,
       'Exchange damage for extra actions.')
     case 'hostage': return stackTutor(x, 'connection')
@@ -156,7 +160,7 @@ function replayValue(x: Context, id: string, clicks: number) {
   if ((cards[id].cost ?? 0) > r.credits) return 0
   if (id === blackmail && !publicity(x)) return 0
   if (x.skirmish && resetStack(id)) return resetPriority(x)
-  if (id === 'levy_ar_lab_access' && r.deck < 5) return 9
+  if (resetStack(id) && r.deck < 5) return 9
   if (cards[id].subtypes.includes('run')) {
     // Reconstruct a single event click from the resources left after
     // paying for Same Old Thing. The event does not come out of grip.
@@ -174,6 +178,17 @@ export function historicalAbility(x: Context, a: Action, f: Face): Plan | undefi
   const need = r.credits < moneyGoal(x)
   const refill = r.deck > 0 && r.hand.length < r.handSize
   const click = a.singleClick || a.clickCost
+  const replay = cardHints[id]?.heapEvent
+  if (replay && 'replayClicks' in replay) {
+    // Save the only heap play if the shuffle must wait for more cash.
+    const last = !v.rig.some(t => t.uid !== f.uid && !t.facedown && !t.suppressed && cardHints[t.id!]?.heapEvent)
+    if (x.skirmish && last && !r.hand.some(t => resetStack(t.id!)) &&
+        r.discard.some(t => resetStack(t.id!) && (!resetPriority(x) || (spec(t).cost ?? 0) > r.credits))) return skip
+    let best = 0
+    for (const event of new Set(r.discard.filter(t => spec(t)?.type === 'event').map(t => t.id!)))
+      best = Math.max(best, replayValue(x, event, r.clicks - replay.replayClicks))
+    return best >= 6 ? plan(best - 1, search) : skip
+  }
   switch (id) {
     case 'kati_jones':
       if (a.abilityMode === 'load') return n < 9 ? plan(need ? 5.6 : 2, economy) : skip
@@ -208,16 +223,6 @@ export function historicalAbility(x: Context, a: Action, f: Face): Plan | undefi
         (spec(t).cost ?? 0) <= r.credits) ? plan(6.5, search) : skip
     case 'street_peddler': return f.hosted?.some(t => t.id && spec(t).type !== 'event' &&
       (spec(t).cost ?? 0) <= r.credits + 1 && tutorValue(x, t.id) >= 3) ? plan(7, search) : skip
-    case 'same_old_thing': {
-      // Keep the last heap play if it is the only way to replay the reset.
-      if (x.skirmish && !r.hand.some(t => resetStack(t.id!)) &&
-          r.discard.some(t => resetStack(t.id!) && (!resetPriority(x) || (spec(t).cost ?? 0) > r.credits)) &&
-          v.rig.filter(t => t.id === 'same_old_thing').length === 1) return skip
-      let best = 0
-      for (const id of new Set(r.discard.filter(t => spec(t)?.type === 'event').map(t => t.id!)))
-        best = Math.max(best, replayValue(x, id, r.clicks - 2))
-      return best >= 6 ? plan(best - 1, search) : skip
-    }
     case 'gravedigger': case 'data_leak_reversal': return v.corp.deck ? plan(v.corp.deck <= r.clicks ? 40 : 6.1,
       'A single successful breach lets you check every card in Archives.') : skip
     case 'hades_shard': return v.corp.discard.some(isAgenda) || v.corp.discard.filter(t => !t.id).length >= 4
@@ -356,7 +361,10 @@ export function historicalChoice(x: Context, a: Action, source: string, id: stri
     const replay = recoverBlackmail(x, false)
     if (replay.score >= 6) return replay
   }
-  if (source === 'same_old_thing' && cards[id]?.type === 'event')
+  const recovery = cardHints[source]?.heapEvent, reset = cardHints[id]?.resetStack
+  if (a.kind === 'select' && x.skirmish && recovery && reset && resetPriority(x))
+    return plan(16 - (reset.remove ?? 0) / 100, 'Recycle the heap before running out of cards.')
+  if (recovery && 'replayClicks' in recovery && cards[id]?.type === 'event')
     return plan(replayValue(x, id, r.clicks), search)
   // Older pickers expose the prints in a search without an explicit
   // install/recover purpose. Only rank the candidates the seat can see.

@@ -44,6 +44,56 @@ test('A stored search finds a tag multiplier enabler before the two remaining cl
   assert.equal(g.winner, 'corp')
 })
 
+test('Atlas needs two counters to fetch both the tags and the lethal hit before spending either click', () => {
+  for (const charges of [1, 2]) {
+    const g = fixture('nbn_making_news')
+    g.active = 'corp'
+    const atlas = put(g, 'project_atlas', 'new')
+    atlas.counters.advancement = 3 + charges
+    play(g.score(atlas))
+    g.runner.tags = 1
+    for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+    g.corp.clicks = 2
+    g.corp.credits = 2
+    add(g, 'big_brother', 'deck')
+    add(g, 'high_profile_target', 'deck')
+    const picks = turn(g, { hedge_fund: 8, project_atlas: 1, big_brother: 1, high_profile_target: 1 })
+    const fetches = (p: Pick) => p.sequence?.filter(s => s.startsWith('fetch ')) ?? []
+    if (charges === 1) {
+      assert.ok(picks.every(p => fetches(p).length < 2))
+      assert.notEqual(g.winner, 'corp')
+      continue
+    }
+    const searches = fetches(picks[0])
+    assert.deepEqual([...searches].sort(), ['fetch big_brother', 'fetch high_profile_target'])
+    assert.equal(searches[0], 'fetch ' + picks[0].tutor)
+    assert.deepEqual(picks[0].sequence!.slice(-2), ['big_brother', 'high_profile_target'])
+    assert.equal(atlas.counters.agenda ?? 0, 0)
+    assert.equal(g.winner, 'corp')
+  }
+})
+
+test('Fast Track must take the winning agenda so the Atlas counter can take the click source', () => {
+  const g = fixture()
+  g.active = 'corp'
+  const atlas = put(g, 'project_atlas', 'new')
+  atlas.counters.advancement = 4
+  play(g.score(atlas))
+  g.corp.extraPoints = g.goal - 3
+  g.check()
+  g.corp.clicks = 3
+  g.corp.credits = 6
+  add(g, 'fast_track')
+  add(g, 'biotic_labor', 'deck')
+  add(g, 'clone_retirement', 'deck')
+  const picks = turn(g, { hedge_fund: 8, project_atlas: 1, fast_track: 1, biotic_labor: 1, clone_retirement: 1 })
+  assert.deepEqual(picks.filter(p => p.tutor).map(p => [p.action.id, p.tutor]).sort(), [
+    ['fast_track', 'clone_retirement'], ['project_atlas', 'biotic_labor'],
+  ])
+  assert.equal(picks[0].sequence?.at(-1), 'score clone_retirement')
+  assert.equal(g.winner, 'corp')
+})
+
 test('An icebreaker search combines with a spare click and a second install for a winning steal', () => {
   const g = fixture(), prize = put(g, 'ikawah_project', 'new')
   prize.faceup = true

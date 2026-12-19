@@ -9,7 +9,7 @@ export type Move<S extends Budget> = {
   action?: Action
   step: (before: S) => S | undefined
 }
-export type Line<S> = { action: Action; path: string[]; value: number; state: S }
+export type Line<S> = { action: Action; path: string[]; sources: string[]; value: number; state: S }
 type Node<S> = { state: S; used: bigint; parent?: Node<S>; via?: string; first?: Action; depth: number }
 
 // Breadth first over small, seat-visible resource states. Different orders of
@@ -49,5 +49,7 @@ export function search<S extends Budget>(start: S, moves: Move<S>[], goal: (s: S
   if (!winner?.first) return
   const path: string[] = []
   for (let n = winner; n.parent; n = n.parent) path.push(n.via!)
-  return { action: winner.first, path: path.reverse(), value, state: winner.state }
+  const spent: string[] = []
+  for (const [id, bit] of sources) if (winner.used & bit) spent.push(id)
+  return { action: winner.first, path: path.reverse(), sources: spent, value, state: winner.state }
 }

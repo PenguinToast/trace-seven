@@ -5,6 +5,7 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { corpTraits } from '../traits.ts'
+import { overadvancePoints } from './scoring.ts'
 import { spendsLastTurns } from './drawCount.ts'
 import { acceleration, damage, economy } from './tactics.ts'
 
@@ -105,10 +106,6 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
     case 'accelerated_diagnostics':
       return safeDraw(x, 3) && (has(x.roots, 'jackson_howard') || has(x.roots, 'spin_doctor') ||
         x.rd?.[0] && spec({ id: x.rd[0], uid: '' })?.type === 'operation') ? plan(5, search) : skip
-    case '24_7_news_cycle':
-      return c.clicks >= 2 && !r.tags && c.scored.length >= 2 && has(c.scored, 'breaking_news') &&
-        c.hand.some(t => corpTraits.tagPayoff.has(t.id!) && (spec(t).cost ?? 0) <= c.credits)
-        ? plan(11, damage) : skip
     case 'back_channels': return cash(x, 3 * Math.max(0, ...x.roots.filter(t => !isAgenda(t)).map(t => counters(t))))
     case 'liquidation':
       return c.credits < 5 && x.roots.filter(t => t.rezzed && spec(t).type === 'asset').length >= 3
@@ -320,11 +317,11 @@ export function historicalAbility(x: Context, a: Action, f: Face) {
 // protect R&D, or strand a hosted agenda. Respect the live trash price.
 export function historicalResource(x: Context, f?: Face) {
   if (!f || f.suppressed) return
+  if (cardHints[f.id!]?.hostInsteadOfSteal) return plan(f.hosted?.length ? 16 : 6, protect)
   const c = x.v.corp
   switch (f.id) {
     case 'the_black_file': return plan(c.points >= c.goal ? 80 : 8, protect)
     case 'data_leak_reversal': return plan(c.deck <= 6 ? 18 : 10, protect)
-    case 'film_critic': return plan(f.hosted?.length ? 16 : 6, protect)
     case 'the_turning_wheel':
     case 'kati_jones':
     case 'temujin_contract': return plan(c.credits >= 5 ? 8 : 4, defend)
@@ -374,11 +371,11 @@ export function historicalChoice(x: Context, a: Action, f?: Face) {
     if (id === 'jinteki_biotech_life_imagined') return plan(a.mode === 2 ? 8 : 0, acceleration)
     if (id === 'power_shutdown') return plan(a.mode === shutdownCost(x) ? 9 : 0, defend)
     if (id === 'ad_blitz' || id === 'recruiting_trip') return plan(a.mode === 1 ? 9 : 0, search)
-    if (id === 'psychographics') {
+    if (cardHints[id]?.placeCounters?.amount === 'payUpToTags') {
       const agenda = x.roots.find(isAgenda)
       if (!agenda) return skip
       const total = a.mode + counters(agenda)
-      const bonus = agenda.id === 'project_beale' ? Math.floor(Math.max(0, total - 3) / 2) : 0
+      const bonus = overadvancePoints(agenda, total)
       const useful = Math.min(bonus, Math.max(0, v.corp.goal - v.corp.points - points(agenda)))
       // Buy complete extra points. Otherwise only pay for needed counters.
       return plan(Math.min(a.mode, left(agenda)) + 2 * useful - 0.1 * a.mode, acceleration)
@@ -396,9 +393,6 @@ export function historicalChoice(x: Context, a: Action, f?: Face) {
     case 'consulting_visit':
     case 'graft': return plan(tutor(x, f), search)
     case 'hangeki': return isAgenda(f) ? skip : plan(Math.min(30, accessDamage(x, f.id, f)), damage)
-    case '24_7_news_cycle':
-      return plan(a.pickPurpose === 'forfeit' ? (f.id === 'breaking_news' ? 0 : 10 - points(f)) :
-        Number(f.id === 'breaking_news') * 10, damage)
     case 'back_channels': return isAgenda(f) ? skip : plan(3 * counters(f), economy)
     case 'reuse':
     case 'liquidation':

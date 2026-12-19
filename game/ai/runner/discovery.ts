@@ -1,122 +1,24 @@
 import { cards } from '../../catalog.ts'
 import { msg, serverName } from '../../engine/messages.ts'
 import { cardHints } from '../../registry.ts'
-import type { Action, Face, Server } from '../../types.ts'
+import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { dig } from '../dig.ts'
-import { activeBreakers, classes, iceEffects, supports } from '../encounters.ts'
-import { budget, resources } from '../resources.ts'
-import { search, type Budget, type Move } from '../search.ts'
+import { classes, iceEffects, supports } from '../encounters.ts'
+import { search } from '../search.ts'
 import { counters, has, plan, remote, spec, type Pick } from '../shared.ts'
 import { breakerValue } from './cards.ts'
 import { accessWidth } from './closing.ts'
 import { coreCost } from './core.ts'
-import { basicCards } from './draw.ts'
+import { opening, project, setup, type State } from './setup.ts'
 import { availableDraws } from './grinder.ts'
 import { pointsInReach } from './prizes.ts'
+import { recoverStack } from './recycle.ts'
 import { run } from './runs.ts'
 import { bypassCount, suitable, tagDamage } from './targets.ts'
 
-type State = Budget & {
-  spent: string[]
-  installed: string[]
-  activations: Record<string, number>
-  memory: number
-  tags: number
-  basic?: boolean
-}
-
-// Only active, offered abilities can supply resources. Counter pools
-// belong to a physical copy, even if two abilities share the same name.
-function payout(action: Action, f: Face, deck: number): Move<State> | undefined {
-  const label = f.id!, hint = cardHints[label], cash = counters(f, 'credit')
-  const clear = typeof hint?.clearTag === 'object' && (action.abilityMode === 'remove-tag' || action.abilityMode === 'extra-clicks')
-    ? hint.clearTag : undefined
-  const power = hint?.powerIncome
-  const ability = hint?.economyAction
-  if ((!ability && !clear && !power) || ability?.mode && ability.mode !== action.abilityMode) return
-  const rate = ability?.credits ?? clear?.credits ?? power?.gain ?? 0
-  const clicks = action.clickCost ?? ability?.clicks ?? Number(!power)
-  const limit = power ? counters(f, 'power') : !ability?.repeat ? 1 :
-    ability.fromCounters ? Math.ceil(cash / rate) : Infinity
-  return { action, label, source: limit === 1 ? f.uid : undefined, step(s) {
-    const used = s.activations[f.uid] ?? 0
-    if (used >= limit || clicks > s.clicks) return
-    const n = Math.min(ability?.draw ?? 0, deck - s.drawn)
-    const stored = cash + (ability?.storesOnInstall ?? 0) * s.installed.length
-    const credits = ability?.fromCounters ? Math.min(rate, stored - rate * used) :
-      ability?.takeAll ? rate + stored : rate
-    const leaves = clear || ability?.trash || ability?.fromCounters && stored <= rate * (used + 1)
-    return { ...s, credits: s.credits + credits, clicks: s.clicks + (clear?.clicks ?? (ability?.gainClicks ?? 0) - clicks),
-      drawn: s.drawn + n, grip: s.grip + n, tags: Math.max(0, s.tags - Number(!!clear)),
-      spent: leaves ? [...s.spent, f.uid].sort() : s.spent,
-      activations: limit > 1 && limit < Infinity ? { ...s.activations, [f.uid]: used + 1 } : s.activations }
-  } }
-}
-
-function setup(x: Context) {
-  const { v } = x, r = v.runner
-  const deck = Math.min(r.deck, availableDraws(x))
-  const moves: Move<State>[] = resources<State>(x).map(move => ({ ...move, step(s: State) {
-    const next = move.step(s)
-    if (!next || !move.source) return next
-    const overflow = Math.max(0, next.drawn - deck)
-    return { ...next, drawn: next.drawn - overflow, grip: next.grip - overflow,
-      spent: [...next.spent, move.source].sort() }
-  } }))
-  for (const action of v.actions) {
-    if (action.kind === 'draw') {
-      const first = basicCards(x, 1)
-      moves.push({ action, label: 'draw', step(s) {
-        const n = Math.min(s.basic ? 1 : first, deck - s.drawn)
-        if (n) return { ...s, clicks: s.clicks - 1, basic: true, grip: s.grip + n, drawn: s.drawn + n }
-      } })
-    }
-    if (action.kind !== 'ability' || action.secondary) continue
-    const f = x.face(action.card)
-    const move = f?.id && payout(action, f, deck)
-    if (move) moves.push(move)
-  }
-  for (const f of r.hand) {
-    const id = f.id!, card = spec(f)
-    if (card?.cost == null || coreCost(id) || !(classes[id] ||
-        cardHints[id]?.access && (card.type === 'hardware' || card.type === 'program'))) continue
-    if (card.unique && has(v.rig, id)) continue
-    const action = v.actions.find(a => a.kind === 'play' && a.card === f.uid && !a.secondary)
-    if (!action && (card.cost <= r.credits || cardHints[id]?.conditionalPlay) || action?.playWarningMessage) continue
-    const price = action?.installCost ?? action?.creditCost ?? card.cost
-    moves.push({ label: id, action, source: f.uid, step(s) {
-      const memory = s.memory + (card.memory ?? 0)
-      if (memory > (r.maxMemory ?? 4) || card.unique && s.installed.some(uid => x.face(uid)?.id === id)) return
-      // The first install may consume a discount. Never use it twice.
-      const cost = s.installed.length ? Math.max(price, card.cost!) : price
-      return { ...s, credits: s.credits - cost, clicks: s.clicks - (action?.clickCost ?? 1), memory,
-        grip: s.grip - 1, installed: [...s.installed, f.uid].sort() }
-    } })
-  }
-  return moves
-}
-
-function project(x: Context, s: State): Context {
-  const { v } = x, r = v.runner
-  const hand = r.hand.filter(f => !s.spent.includes(f.uid) && !s.installed.includes(f.uid))
-  // An unseen draw is a damage buffer. It cannot become a guessed
-  // breaker or event. Re-plan on the actual hand after every action.
-  while (hand.length < s.grip) hand.push({ uid: '' })
-  const rig = v.rig.filter(f => !s.spent.includes(f.uid)).concat(s.installed.map(uid => x.face(uid)!))
-  const runner = { ...r, hand, credits: s.credits, clicks: s.clicks, tags: s.tags,
-    deck: r.deck - s.drawn, memory: s.memory }
-  const next = { ...v, rig, runner }
-  return { ...x, v: next, breakers: activeBreakers(next) }
-}
-
 type Route = { site: Server; via: string; known: boolean }
 type Goal = Route & { score: number; prize?: number }
-
-function opening(x: Context): State {
-  const r = x.v.runner
-  return { ...budget(x), spent: [], installed: [], activations: {}, memory: r.memory ?? 0, tags: r.tags ?? 0 }
-}
 
 function routesTo(x: Context, site: Server, known: boolean): Route[] {
   const events = x.v.actions.flatMap(a => a.kind === 'play' && !a.secondary && a.id &&
@@ -127,23 +29,24 @@ function routesTo(x: Context, site: Server, known: boolean): Route[] {
 
 // Reuse the same priced attacks in both the deterministic search and
 // the hypothetical branch where a particular missing piece was drawn.
-function pursue(x: Context, best: Pick, routes: Route[], estimates: { left: number }, draw?: Face) {
+function pursue(x: Context, best: Pick, routes: Route[], estimates: { left: number }, drawn?: Face[]) {
   const start = opening(x)
   // Do not count a first-draw bonus again in a hypothetical hand.
-  if (draw) start.basic = true
+  if (drawn) start.basic = true
   const futureValue = new Map<string, number>()
   if (routes.some(t => !t.known && !remote(t.site)))
     for (const f of x.v.runner.hand) if (f.id && classes[f.id]) futureValue.set(f.uid, breakerValue(x, f.id) / 2)
-  const end = draw ? Math.max(0, estimates.left - 24) : 0
+  const end = drawn ? Math.max(0, estimates.left - 24) : 0
   function value(s: State) {
     if (s.clicks < 1 || estimates.left <= end) return
-    const used = !draw || s.installed.includes(draw.uid) || s.spent.includes(draw.uid)
-    if (!used && !spec(draw)?.subtypes.includes('run')) return
+    // The last unspent piece may be the run event itself.
+    const left = drawn?.filter(f => !s.installed.includes(f.uid) && !s.spent.includes(f.uid))
+    if (left?.length && (left.length > 1 || !spec(left[0])?.subtypes.includes('run'))) return
     const next = s === start ? x : project(x, s)
     let goal: Goal | undefined
     for (const route of routes) {
       const { site, via, known } = route
-      if (!used && via !== draw?.id) continue
+      if (left?.length && via !== left[0].id) continue
       if (via && ((cards[via].cost ?? 0) > s.credits || !has(next.v.runner.hand, via))) continue
       if (estimates.left <= end) break
       estimates.left--
@@ -157,26 +60,27 @@ function pursue(x: Context, best: Pick, routes: Route[], estimates: { left: numb
     }
     return goal
   }
-  const direct = draw && value(start)
-  if (direct) return { goal: direct, path: [direct.via, direct.site.id] }
+  const direct = drawn && value(start)
+  if (direct) return { goal: direct, path: [direct.via, direct.site.id], sources: [drawn![0].uid] }
   const goals = new Map<State, Goal>()
   const line = search(start, setup(x), s => {
     const goal = value(s)
     if (goal) goals.set(s, goal)
     return goal?.score
-  }, draw ? 32 : 256)
+  }, !drawn ? 256 : drawn.length === 1 ? 32 : 64)
   if (line) {
     const goal = goals.get(line.state)!
-    return { goal, action: line.action, path: [...line.path, goal.via || 'run', goal.site.id] }
+    const sources = line.sources
+    const event = drawn && goal.via && x.v.runner.hand.find(f => f.id === goal.via && !sources.includes(f.uid))
+    if (event) sources.push(event.uid)
+    return { goal, action: line.action, path: [...line.path, goal.via || 'run', goal.site.id], sources }
   }
 }
 
-function missingPiece(x: Context, best: Pick, routes: Route[]) {
-  // A multi-card draw may be truncated, changing the hit probability.
-  if (availableDraws(x) < x.v.runner.deck) return best
+function missingPieces(x: Context, best: Pick, routes: Route[]) {
   const sites = routes.filter(t => !t.via)
-  const estimates = { left: 128 }
-  return dig(x, best, id => {
+  const single = { left: 128 }, joint = { left: 128 }
+  function candidate(id: string) {
     const hint = cardHints[id]
     if (coreCost(id)) return false
     if (classes[id])
@@ -187,11 +91,22 @@ function missingPiece(x: Context, best: Pick, routes: Route[]) {
     if (hint?.access && typeof hint.access.cards === 'number') return sites.some(({ site }) => !remote(site))
     return sites.some(({ site }) => (hint?.runIncome?.funding || site.ice.length && bypassCount(x.v, id)) &&
       suitable(x, id, site))
-  }, (after, draw) => {
-    if (!estimates.left || !after.v.runner.clicks) return
-    const paths = sites.flatMap(({ site, known }) => routesTo(after, site, known))
-    const follow = pursue(after, best, paths, estimates, draw)
-    if (follow) return { value: follow.goal.score, path: follow.path }
+  }
+  return dig(x, best, {
+    candidate, drawLimit: availableDraws(x),
+    feasible(needs, clicks) {
+      const events = needs.filter(id => cards[id].subtypes.includes('run')).length
+      if (events > 1 || needs.some((id, i) => classes[id] && needs.indexOf(id) !== i)) return false
+      return clicks + events >= needs.length + 1 || needs.some(id => cardHints[id]?.gainClicks) ||
+        x.v.runner.hand.some(f => cardHints[f.id!]?.gainClicks) || x.v.rig.some(f => cardHints[f.id!]?.economyAction?.gainClicks)
+    },
+    evaluate(after, drawn) {
+      const estimates = drawn.length > 1 ? joint : single
+      if (!estimates.left || !after.v.runner.clicks) return
+      const paths = sites.flatMap(({ site, known }) => routesTo(after, site, known))
+      const follow = pursue(after, best, paths, estimates, drawn)
+      if (follow) return { value: follow.goal.score, path: follow.path, sources: follow.sources }
+    },
   })
 }
 
@@ -222,7 +137,7 @@ function blockedAccess(x: Context, best: Pick) {
       sequence: line.action === best.action ? undefined : line.path,
     }
   }
-  return routes.length && r.clicks >= 3 && r.deck ? missingPiece(x, best, routes) : best
+  return routes.length && r.clicks >= 3 && r.deck ? missingPieces(x, best, routes) : best
 }
 
 // Look for points that the short preparation rules miss. A committed
@@ -231,6 +146,7 @@ function blockedAccess(x: Context, best: Pick) {
 export function runnerDiscovery(x: Context, best: Pick): Pick {
   const { v } = x, r = v.runner, need = r.goal - r.points
   if ((best.prize ?? 0) >= need) return best
+  best = recoverStack(x, best)
   const initial = best.action
   const routes: Route[] = []
   for (const site of v.servers) {
@@ -267,7 +183,7 @@ export function runnerDiscovery(x: Context, best: Pick): Pick {
   const line = pursue(x, best, routes, { left: 128 })
   if (!line?.action) {
     if (rescue || best.prize || r.clicks < 2 || !r.deck) return best
-    return missingPiece(x, best, routes)
+    return missingPieces(x, best, routes)
   }
   const { goal } = line
   const why = (goal.prize ?? 0) >= need

@@ -1,4 +1,4 @@
-import { grinderAction } from './grinder.ts'
+import { grinderAction, resetStack } from './grinder.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import { havenCards } from '../../heist/systems.ts'
@@ -152,7 +152,7 @@ function defendRetaliation(x: Context, a: Action, id: string) {
     if (!r.deck || hand >= r.handSize) return skip
     if (r.clicks > 1 && hand + runShield(x) + successDraw(x) >= 3)
       return plan(2.5, 'Keep a card in reserve for net damage.')
-  } else if (!drawEvent && id !== 'ashen_epilogue' && !cards[id]?.subtypes.includes('run') &&
+  } else if (!drawEvent && !resetStack(id) && !cards[id]?.subtypes.includes('run') &&
       hand <= need && (!r.deck || r.clicks === 1)) {
     return plan(-1, 'Save this card to absorb damage on the Corp turn.')
   }
@@ -193,7 +193,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     const drawEvent = a.kind === 'play' && (id === 'vrcation' || id === 'steelskin_scarring')
     if (r.deck && hand < need && r.clicks <= need - hand && (a.kind === 'draw' || drawEvent))
       return plan(drawEvent ? 15 : 13, 'Refill your grip to survive meat damage on the Corp turn.')
-    if (a.kind === 'play' && !drawEvent && id !== 'ashen_epilogue' && id !== 'lie_low' &&
+    if (a.kind === 'play' && !drawEvent && !resetStack(id) && id !== 'lie_low' &&
         hand <= need && (!r.deck || r.clicks === 1))
       return plan(-1, 'Save this card to survive meat damage on the Corp turn.')
     if (a.kind === 'play' && id === 'airbladex_jsrf_ed')

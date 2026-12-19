@@ -243,7 +243,7 @@ const core: Record<string, Definition> = {
     on: { turnEnd: (g, p) => g.removeTags(2, p) },
   },
   anonymous_tip: { ai: { refill: { draw: 3 } }, play: g => g.draw(C, 3) },
-  closed_accounts: { playRestriction: needTag, play: function* (g, p) { g.gain(R, -g.runner.credits, p) } },
+  closed_accounts: { ai: { drainTaggedCredits: true }, playRestriction: needTag, play: function* (g, p) { g.gain(R, -g.runner.credits, p) } },
   psychographics: {
     ai: { placeCounters: { amount: 'payUpToTags' } },
     variableCost: (g, p, mod) => {
@@ -411,7 +411,7 @@ const genesis: Record<string, Definition> = {
     abilities: ability({ effect: msg('Trace {0}', 2), detail: traceTag.consequenceMessage }, msg('Trace {0}', 2), 1,
       resolveTrace({ print: 'restructured_datapool' }, 2)),
   },
-  project_atlas: { ai: { searchToHand: { ability: { clicks: 0, credits: 0 } } }, score: overadvance(1), abilities: paid({ effect: msg('Search for a card to reveal') }, msg('Search R&D?'),
+  project_atlas: { ai: { searchToHand: { ability: { clicks: 0, credits: 0, counter: 'agenda' } } }, score: overadvance(1), abilities: paid({ effect: msg('Search for a card to reveal') }, msg('Search R&D?'),
     (g, p) => atlas({ g, p }), agendaTarget(g => g.corp.deck.length > 0, msg('No eligible cards'))) },
   encryption_protocol: { mod: { trashCost: (_g, _p, t) => +(t?.zone === 'installed') } },
   jinteki_replicating_perfection: {
@@ -495,8 +495,9 @@ const genesis: Record<string, Definition> = {
     on: { approachIce: (g, p, t) => midoriSwap({ g, p, t: t! }) },
   },
   nbn_the_world_is_yours: { mod: { handSize: () => 1 } },
-  project_beale: { score: overadvance(2), legacyStolenActive: true, mod: { points: (_g, p, t) => t === p ? p.counters.agenda || 0 : 0 } },
+  project_beale: { ai: { overadvancePoints: 2 }, score: overadvance(2), legacyStolenActive: true, mod: { points: (_g, p, t) => t === p ? p.counters.agenda || 0 : 0 } },
   midseason_replacements: {
+    ai: { traceMarginTags: 6 },
     playRestriction: needLastSteal, ...traceOperation('midseason_replacements', 6, {
       consequenceMessage: msg('Give {0} tag', opaque('X')), margin: true, success: (g, p) => g.tag(g.flags.traceMargin, false, p),
     }),

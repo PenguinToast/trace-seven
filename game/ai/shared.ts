@@ -18,8 +18,12 @@ export type Plan = {
 export type Pick = Plan & {
   action: Action
   sequence?: string[]
+  objective?: 'reset'
+  /** Internal continuation evidence. Source UIDs distinguish physical copies. */
+  sources?: string[]
+  nextTurn?: boolean
   tutor?: string
-  dig?: { probability: number; outs: string[]; draws: number }
+  dig?: { probability: number; outs: string[]; sets?: string[][]; draws: number; followDraw?: boolean }
 }
 // Analysis uses the canonical description. The hint panel can translate
 // parameterized reasons in the current language, even after a locale switch.

@@ -173,3 +173,64 @@ test('Either guaranteed transaction pays for a new central stop without sacrific
     assert.equal(m.corp.credits, 8)
   }
 })
+
+test('A score replay can use a one-tag agenda and split lethal damage over two operations', () => {
+  const m = fixture('nbn_making_news')
+  const headline = add(m, 'tomorrows_headline')
+  m.addToScore(headline, 'corp')
+  m.addToScore(add(m, 'project_beale'), 'corp')
+  m.corp.credits = 6
+  m.runner.tags = 0
+  for (let i = 0; i < 5; i++) add(m, 'sure_gamble')
+  add(m, '24_7_news_cycle')
+  add(m, 'scorched_earth')
+  add(m, 'scorched_earth')
+  assert.throws(() => turn(m), () => m.winner === 'corp')
+  assert.deepEqual(m.corp.scored, [headline])
+})
+
+test('Either stored tags or a saved agenda counter can pair with a facedown grid for an immediate score', () => {
+  for (const power of [false, true]) {
+    const m = fixture('nbn_making_news')
+    const grid = put(m, 'sansan_city_grid', 'new')
+    const agenda = add(m, 'corporate_sales_team')
+    if (power) {
+      const raven = rez(m, 'data_raven', 'rd')
+      raven.counters.power = 2
+      add(m, 'psychographics')
+    } else {
+      const scored = add(m, 'astroscript_pilot_program')
+      m.addToScore(scored, 'corp')
+      scored.counters.agenda = 1
+    }
+    m.corp.credits = power ? 9 : 8
+    turn(m)
+    assert.ok(m.corp.scored.includes(agenda))
+    assert.equal(grid.rezzed, true)
+  }
+})
+
+test('A tagging operation can replace stored power counters for a score in three clicks', () => {
+  const m = fixture('nbn_making_news')
+  const agenda = add(m, 'project_beale')
+  const tags = add(m, 'big_brother')
+  add(m, 'psychographics')
+  m.corp.credits = 3
+  m.runner.tags = 1
+  turn(m)
+  assert.ok(m.corp.scored.includes(agenda))
+  assert.equal(tags.zone, 'discard')
+  assert.equal(m.corp.credits, 0)
+})
+
+test('The Corp cannot spend a scored ability after forfeiting its only copy for a tag', () => {
+  const m = fixture('nbn_making_news')
+  m.addToScore(add(m, 'private_security_force'), 'corp')
+  m.addToScore(add(m, 'tomorrows_headline'), 'corp')
+  for (let i = 0; i < 4; i++) add(m, 'sure_gamble')
+  const cycle = add(m, '24_7_news_cycle')
+  add(m, 'scorched_earth')
+  turn(m)
+  assert.equal(cycle.zone, 'hand')
+  assert.equal(m.corp.scored.length, 2)
+})
