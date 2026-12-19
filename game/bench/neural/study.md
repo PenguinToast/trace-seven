@@ -20848,3 +20848,86 @@ updates and fixed divisors. Corp improved in both cohorts. The two
 Runner changes, +.00382 and +.00522, individually include zero in
 their intervals. Agreement here measures transfer of update direction.
 Only a fresh paired training comparison can establish playing strength.
+
+### E556 · Test main-phase actor weighting in two new Scratch pairs
+
+After E549, run a paired test of E555 on fresh deals. The two
+standard-rate E475 endpoints and their AdamW state stay separate.
+In each pair both lanes use the same parent, seed, registrations,
+deal schedule and first rollout. A uses seed 839 and weights lane 1.
+B uses seed 853 and weights lane 0. Both arms use E552 Rust,
+independent full TypeScript verification and replacement of any
+disputed games before staging. Forty rounds of 432 accepted games
+per lane give 69,120 games across the two pairs.
+
+Apply the fixed factors only to voluntary actor advantages after
+credit, before staging the two ordered PPO passes. Give phase 2
+a factor of two divided by the E555 divisor and other phases one
+divided by that divisor. Use only the seat and phase codes in the
+compact observation header. Leave forced choices, all legal menus,
+behavior, recurrent histories, returns and critic unchanged. Keep
+3e−6 learning rate, .003 entropy and .2 KL coefficient in both arms.
+The ordinary arm computes but discards the same counterfactual.
+
+Keep the original behavior digest. Record the prospective ordinary
+and weighted advantage digests, selected digest, seat counts and
+squared advantages separately. Check every restored prefix, both
+opening alternatives and the terminal receipts. Evaluate at updates
+16 and 40 with the same grouped schedule as E549. Use paired wins
+by seat and opponent, deck effects, transfer on Medium, Guarded and
+Past, and time including and excluding development panels. Evaluate
+Hard separately. No confirmation openings enter this experiment.
+
+From game/ with the pinned Bun on PATH, use
+`python -IB bench/neural/phase_weight_plan.py` once and then `--check`.
+The sealed plan is
+`9456d594634b2de1bd4f0954bc06f704b9f8627eacafc9ac520bb6086c6686a8`.
+The launch is
+`0feac5a379d88e41ee906942f9ce1d791fb6f4b8b7b8e32381ce693c053ef8b0`.
+The payload contains 636 files. The launch includes the phase
+worker and the common panel runner. Verify results with
+`phase_weight_results.py ATTEMPT` when both archives close.
+
+For CPU rehearsals use `window_rehearsal.py .neural/FRESH --phase
+--exe WINDOWS_ACTOR --slot 0 --counts 5` and a different directory
+with slot 1 and count 6. The E552 Windows binary SHA-256 was
+`88b381ff711e6a88dfacf3a11562988a3fa7cb8c2ad02ddfa6ec6b8bca6a7191`.
+Five and six restored markers omitted one and two older snapshots.
+Both resumed jobs matched uninterrupted training and all five panels
+each, including all 16 phase receipts on 11,729 voluntary decisions.
+These are small CPU checks with four updates per lane.
+
+The operator now admits the E549 and E556 workers to the same
+sparse snapshot validation as other window runs. The earlier E549
+controller would have rejected its first archive before validation.
+Restarted only the unclaimed E549 waiter using `peer_follow.py group`
+with its original arguments and `--resume-wait`. This checks exactly
+the unchanged selection and empty lock under exclusive ownership,
+then requires the same predecessor, lease and job evidence. The
+E549 plan, launch and selection hashes stayed unchanged. Queued
+`peer_follow.py phase` behind E549 on the same supervised lease.
+Neither the CPU rehearsal nor queue admission determines strength.
+
+### E557 · Shared feature casts saved memory with mixed timing
+
+E525 finished on both GPUs. `join_retry_results.py ATTEMPT` and
+`--activity` verified both terminal archives. Both arms matched each
+other and the same-simulator E470 reference through the two PPO
+passes and saved tensors. The older E428 reference differs in four
+updates. Keep that distinct from the matched result. There were
+6,912 games and 2,440,348 voluntary decisions per mode without a
+repair or dispute. These are reused speed trials.
+
+| GPU | Order | Cast | Training s | PPO s | Games/h | Activity | Peak MiB |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | Ordinary | 219.85 | 169.22 | 56,592 | 48.77% | 6,923 |
+| A | 2 | Shared | 212.50 | 164.27 | 58,548 | 48.77% | 6,440 |
+| B | 1 | Shared | 216.30 | 168.06 | 57,521 | 43.19% | 6,280 |
+| B | 2 | Ordinary | 213.36 | 164.99 | 58,312 | 47.23% | 6,735 |
+
+The two devices overlapped for 430.32 seconds. Shared casts ran on
+5,638 batches. Peak memory fell by 483 and 455 MiB. Accepted games
+per GPU-hour rose from 57,439 to 58,030 (+1.03%) and voluntary
+decisions/s from 5,633 to 5,691. A gained 3.46% and B lost 1.36%.
+Both devices were faster in their second phase. Retain ordinary
+casts and revisit sharing if memory limits batch size.

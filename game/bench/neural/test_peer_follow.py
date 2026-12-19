@@ -1,4 +1,5 @@
-"""E541 admission and peer input boundaries. No leases, models or sockets."""
+"""Study admission and peer input boundaries. No leases, models or sockets."""
+from contextlib import chdir
 import json
 from pathlib import Path
 import sys
@@ -8,15 +9,144 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cloud_queue
+import group_plan
 import input_delta
 import lean_plan
 import lean_results
 import peer_follow
 import peer_plan
+import phase_weight_plan
 import retire_rounds
 
 
 class PeerAdmission(unittest.TestCase):
+    def test_resume_only_the_original_unclaimed_waiter(self):
+        follow = peer_follow.follow
+        root, previous, proof = peer_follow.predecessor('group')
+        with (TemporaryDirectory() as tmp, chdir(tmp),
+              patch.object(follow, 'pinned'), patch.object(follow.d.lease, 'available', return_value=True),
+              patch.object(follow.d.v, 'watching', return_value=True),
+              patch.object(group_plan, 'build', return_value=dict(launch=group_plan.LAUNCH)),
+              patch.object(peer_follow, 'room', return_value=2_000_000_000),
+              patch.object(follow, 'wait_turn') as turn, patch.object(follow.d.queue, 'wait_for_idle') as idle,
+              patch.object(peer_follow, 'admit', return_value=True) as admit,
+              patch.object(peer_follow, 'signed_off', return_value=True) as signed,
+              patch.object(follow, 'run', side_effect=InterruptedError) as run):
+            receipt = Path('.neural/project/lease/lease.json').absolute()
+            folder = group_plan.TARGET.resolve()/('attempt-'+'a'*32)
+            after = root.resolve()/('attempt-'+'b'*32)
+            for p in (receipt.parent, folder, after):
+                p.mkdir(parents=True)
+            lease = dict(id=123, gpus=2, observed=True)
+            receipt.write_text(json.dumps(lease))
+            receipt.with_suffix('.project').touch()
+            receipt.with_suffix('.idle').touch()
+            prior = after/'selection.json'
+            follow.d.lease._save_marker(prior, follow.selection(after, receipt, previous, 123))
+            sequence = follow.sequence(folder, group_plan.LAUNCH, after, ())
+            args = (folder, after, receipt, 123, Path('unused'))
+            with follow._claim(folder):
+                follow.pin_sequence(sequence, receipt, 123, write=True)
+                peer_follow.launch('group', *args, resume_wait=True)
+                with self.assertRaisesRegex(RuntimeError, 'Cannot claim'):
+                    peer_follow.launch('group', *args, resume_wait=True, run=True)
+            with self.assertRaises(RuntimeError):
+                peer_follow.launch('group', *args, run=True)
+            with self.assertRaises(RuntimeError):
+                peer_follow.launch('phase', *args, resume_wait=True, run=True)
+            for name in ('claimed.json', 'sequence.json', 'staging', 'outbox'):
+                extra = folder/name
+                extra.touch()
+                with self.assertRaises(RuntimeError):
+                    peer_follow.launch('group', *args, resume_wait=True, run=True)
+                extra.unlink()
+            for path in (prior, folder/'selection.json', receipt):
+                raw = path.read_bytes()
+                path.write_bytes(raw + b' ')
+                with self.assertRaises(RuntimeError):
+                    peer_follow.launch('group', *args, resume_wait=True, run=True)
+                path.write_bytes(raw)
+            run.assert_not_called()
+            before = {p.name: (p.stat().st_ino, p.read_bytes()) for p in folder.iterdir()}
+            with (patch.object(follow, 'pin_sequence', wraps=follow.pin_sequence) as pins,
+                  self.assertRaises(InterruptedError)):
+                peer_follow.launch('group', *args, resume_wait=True, run=True)
+            self.assertEqual([c.kwargs['write'] for c in pins.call_args_list], [False, False])
+            self.assertEqual(before, {p.name: (p.stat().st_ino, p.read_bytes()) for p in folder.iterdir()})
+            turn.assert_called_once_with(folder, receipt, 123, after)
+            idle.assert_called_once_with(receipt, folder.parent)
+            admit.assert_called_once_with('group', receipt, lease)
+            signed.assert_called_once_with('group', after, proof, recover_probe=False)
+            run.assert_called_once_with(folder, receipt, group_plan.LAUNCH, 123, args[-1],
+                                        after=after, quoted=True, retire_window=previous)
+
+    def test_phase_requires_both_terminal_group_archives_and_verified_updates(self):
+        root, launch, proof = peer_follow.predecessor('phase')
+        self.assertEqual((root, launch, proof), (group_plan.TARGET, group_plan.LAUNCH, 'group.verified.json'))
+        with TemporaryDirectory() as tmp:
+            attempt = Path(tmp).resolve()/root.name/'example'
+            attempt.mkdir(parents=True)
+            self.assertFalse(peer_follow.signed_off('phase', attempt, proof))
+            log = [f'dual plan {root.name} {launch}', 'attempt example']
+            devices = []
+            for slot, name in enumerate(('group-a', 'group-b')):
+                archive = attempt/(name+'.tar.gz')
+                archive.write_bytes(name.encode())
+                sha = peer_follow.follow.d.digest(archive)
+                log.extend([f'device {slot} {name}', f'{name} completed 10 80 {sha} verified'])
+                devices.append(dict(job=name, archive=sha,
+                                    training={lane: dict(updates=40, games=17280) for lane in ('lane0', 'lane1')}))
+            report = dict(games_per_arm={'16': 6912, '40': 17280}, devices=devices)
+            (attempt/proof).write_text(json.dumps(report))
+            campaign = attempt/'campaign.log'
+            campaign.write_text('\n'.join(log[:-1]))
+            with self.assertRaisesRegex(ValueError, 'Missing terminal receipts'):
+                peer_follow.signed_off('phase', attempt, proof)
+            campaign.write_text('\n'.join(log))
+            self.assertTrue(peer_follow.signed_off('phase', attempt, proof))
+            devices[0]['training']['lane1']['updates'] -= 1
+            (attempt/proof).write_text(json.dumps(report))
+            with self.assertRaises(RuntimeError):
+                peer_follow.signed_off('phase', attempt, proof)
+            devices[0]['training']['lane1']['updates'] += 1
+            (attempt/proof).write_text(json.dumps(report))
+            archive.write_bytes(b'changed')
+            with self.assertRaises(RuntimeError):
+                peer_follow.signed_off('phase', attempt, proof)
+
+    def test_grouped_forks_validate_sparse_snapshots(self):
+        import window_archive
+        a, b = group_plan.jobs()
+        phase = phase_weight_plan.jobs()[0]
+        for job, driver in [(a, 'queue_group.py'), (phase, 'queue_phase.py')]:
+            self.assertEqual(cloud_queue.harness_for(job), driver)
+            with patch.object(window_archive, 'validate', return_value={'count': 80}) as verify:
+                self.assertEqual(cloud_queue.window_manifest(Path('snapshot'), job, True)[0], 80)
+                verify.assert_called_once_with(Path('snapshot'), job, terminal=True)
+            altered = job['args'].copy()
+            altered[5] = b['args'][5]
+            with self.assertRaises(ValueError):
+                cloud_queue.harness_for(dict(job, args=altered))
+
+    def test_actor_study_uses_its_own_worker_and_shared_panels(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = root/'inputs.tar.gz'
+            payload.write_bytes(b'fixture')
+            jobs = phase_weight_plan.jobs()
+            plan = dict(version=1, image=cloud_queue.IMAGE, inputs=cloud_queue.digest(payload), jobs=jobs)
+            (root/'jobs.json').write_text(json.dumps(plan))
+            (root/'lanes.json').write_text(json.dumps([[j['name']] for j in jobs]))
+            _, _, files = peer_follow.follow.d.plan(root)
+            workers = tuple(f.name for f in files[2:])
+            self.assertEqual(workers, phase_weight_plan.WORKERS)
+            self.assertEqual(workers[2:4], ('queue_phase.py', 'group_panels.py'))
+            self.assertNotIn('queue_group.py', workers)
+            jobs[1]['args'][-1] = group_plan.EXE
+            (root/'jobs.json').write_text(json.dumps(plan))
+            with self.assertRaisesRegex(ValueError, 'E552'):
+                peer_follow.follow.d.plan(root)
+
     def test_warm_parent_is_named_per_pair_and_past_is_reserved(self):
         for group in ('ab', 'cd'):
             spec = peer_plan.study(group)

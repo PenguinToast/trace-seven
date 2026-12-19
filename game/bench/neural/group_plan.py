@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 import cloud_queue
 import dual_queue
 from dual_report import digest, require
-import group_entropy as entropy
+import group_entropy as adapter
 from index_replicates import fingerprint
 from ordered_curve_plan import PREFIX
 from queue_group import EXE, PARENTS, PAST, PAST_SHA, ROUNDS, SCRIPTS, SEEDS, SIM, TREATMENT, WORKLOADS, job
@@ -43,65 +43,69 @@ def overlay(folder):
     expected = files.copy()
     for initial, name in zip(source.SEEDS, SEEDS, strict=True):
         old, new = parent_file(initial), parent_file(name)
-        require(new not in files and files[old] == PARENTS[name] == entropy.PARENTS[name]['checkpoint'],
+        require(new not in files and files[old] == PARENTS[name] == adapter.PARENTS[name]['checkpoint'],
                 'Unexpected E475 weights')
         (folder/new).parent.mkdir()
         (folder/old).rename(folder/new)
         expected[new] = expected.pop(old)
-    for name, data in [('native.py', entropy.inject((folder/PREFIX/'native.py').read_bytes())),
-                       ('warm_rate.py', Path(entropy.__file__).read_bytes().replace(b'\r\n', b'\n'))]:
+    for name, data in [('native.py', adapter.inject((folder/PREFIX/'native.py').read_bytes())),
+                       ('warm_rate.py', Path(adapter.__file__).read_bytes().replace(b'\r\n', b'\n'))]:
         (folder/PREFIX/name).write_bytes(data)
         expected[PREFIX+name] = digest(data)
     require(all(expected[PREFIX+k] == v for k, v in SCRIPTS.items()), 'Changed exploration settings')
     return base, expected
 
 
-def verify(root, base, expected, dest):
+def verify(root, base, expected, dest, study=None):
+    if study is None:
+        study = sys.modules[__name__]
     plan, lanes, files = read_plan(root)
-    require(plan == dict(base, jobs=jobs(), inputs=plan['inputs']) and files == expected
-            and lanes == [[k] for k in SEEDS] and SEEDS == entropy.SEEDS and ROUNDS == 40
-            and TREATMENT == entropy.TREATMENT and len(set(WORKLOADS.values())) == 2
+    require(plan == dict(base, jobs=study.jobs(), inputs=plan['inputs']) and files == expected
+            and lanes == [[k] for k in study.SEEDS] and study.SEEDS == study.adapter.SEEDS and study.ROUNDS == 40
+            and study.TREATMENT == study.adapter.TREATMENT and len(set(study.WORKLOADS.values())) == 2
             and (root/'jobs.json').read_bytes() == windows_json(plan)
             and (root/'lanes.json').read_bytes() == windows_json(lanes)
             and (root/'files.json').read_bytes() == json.dumps(files, sort_keys=True).encode(),
-            'Changed entropy trial')
+            'Changed matched trial')
     members(root, plan, files, overlay=dest)
     src = dest/'.neural/bounded-ab-source'
     _, launch, payload = dual_queue.plan(root)
-    require(tuple(p.name for p in payload[2:]) == WORKERS
+    require(tuple(p.name for p in payload[2:]) == study.WORKERS
             and control_reference(src, 'controls.py') == REFERENCE, 'Changed panel runner or controls')
-    for name in SEEDS:
+    for name in study.SEEDS:
         raw = subprocess.check_output(['bun', src/'bench/rust/policy_probe.ts', '--seed', name+'-0',
-                                       '--rounds', str(ROUNDS), '--shards', '1', '--shard', '0'])
+                                       '--rounds', str(study.ROUNDS), '--shards', '1', '--shard', '0'])
         rows = json.loads(raw)['rounds']
-        require(digest(raw) == WORKLOADS[name+'-0'] == WORKLOADS[name+'-1'] and len(rows) == ROUNDS
+        require(digest(raw) == study.WORKLOADS[name+'-0'] == study.WORKLOADS[name+'-1'] and len(rows) == study.ROUNDS
                 and all(r['seed'] == f'{name}-0/{i}/0' and r['games'] == len(r['pairs']) == 432
                         for i, r in enumerate(rows))
                 and digest(json.dumps([r['pairs'] for r in rows], separators=(',', ':')).encode()) == REGISTRATIONS,
                 'Changed deal streams or registrations')
     pins = dict(plan=fingerprint([plan, lanes, files]), launch=launch, reference=REFERENCE,
                 files=len(files), bytes=(root/'inputs.tar.gz').stat().st_size)
-    require((pins['plan'], launch) == (PLAN, LAUNCH), 'E549 pins '+str(pins))
+    require((pins['plan'], launch) == (study.PLAN, study.LAUNCH), study.TARGET.name+' pins '+str(pins))
     return pins
 
 
-def build(check=False):
-    require(Path.cwd() == HERE.parents[1] and all(p.resolve() == p.absolute() for p in (TARGET, source.TARGET)),
+def build(check=False, *, study=None):
+    if study is None:
+        study = sys.modules[__name__]
+    require(Path.cwd() == HERE.parents[1] and all(p.resolve() == p.absolute() for p in (study.TARGET, study.source.TARGET)),
             'Expected canonical game paths')
-    if not check and os.path.lexists(TARGET):
-        raise FileExistsError(TARGET)
-    with tempfile.TemporaryDirectory(dir=TARGET.parent.resolve()) as temp:
-        folder = Path(temp)/TARGET.name/'overlay'
-        base, expected = overlay(folder)
-        root = TARGET if check else Path(temp)/TARGET.name
+    if not check and os.path.lexists(study.TARGET):
+        raise FileExistsError(study.TARGET)
+    with tempfile.TemporaryDirectory(dir=study.TARGET.parent.resolve()) as temp:
+        folder = Path(temp)/study.TARGET.name/'overlay'
+        base, expected = study.overlay(folder)
+        root = study.TARGET if check else Path(temp)/study.TARGET.name
         if not check:
-            cloud_queue.build(root, [dict(j, inputs=[j['args'][0]]) for j in jobs()], expected, folder/'bun')
-            (root/'lanes.json').write_bytes(windows_json([[k] for k in SEEDS]))
+            cloud_queue.build(root, [dict(j, inputs=[j['args'][0]]) for j in study.jobs()], expected, folder/'bun')
+            (root/'lanes.json').write_bytes(windows_json([[k] for k in study.SEEDS]))
             (root/'jobs.json').write_bytes(windows_json(read_plan(root)[0]))
-        pins = verify(root, base, expected, Path(temp)/'check')
+        pins = verify(root, base, expected, Path(temp)/'check', study)
         if not check:
             folder.rename(Path(temp)/'assembled')
-            root.rename(TARGET)
+            root.rename(study.TARGET)
         return pins
 
 

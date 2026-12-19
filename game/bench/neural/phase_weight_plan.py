@@ -1,0 +1,90 @@
+"""E556. Two independent late Scratch forks with fixed main-phase actor weights."""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dual_queue
+from dual_report import digest, require
+import group_plan as source
+from index_replicates import fingerprint
+from ordered_curve_plan import PREFIX
+import phase_actor as adapter
+from queue_phase import EXE, PARENTS, PAST, PAST_SHA, ROUNDS, SCRIPTS, SEEDS, SIM, TREATMENT, WORKLOADS, job
+from segment_plan import members, read_plan
+from warm_plan import parent_file, REFERENCE
+
+
+TARGET = Path('.neural/cloud-phase-e556')
+WORKERS = tuple('queue_phase.py' if name == 'queue_group.py' else name for name in source.WORKERS)
+PLAN = '9456d594634b2de1bd4f0954bc06f704b9f8627eacafc9ac520bb6086c6686a8'
+LAUNCH = '0feac5a379d88e41ee906942f9ce1d791fb6f4b8b7b8e32381ce693c053ef8b0'
+
+
+def hooks(native, warm):
+    """Keep the sealed warm restore and insert one adjustment after adjudication."""
+    require(digest(native) == source.SCRIPTS['native.py'] and digest(warm) == source.SCRIPTS['warm_rate.py'],
+            'Changed E549 workers')
+    text = native.decode()
+    for old, new in [
+        ('        # Stage only the final, credited batch after all repairs and audits.',
+         '        from phase_actor import adjust\n'
+         "        phase_weights = adjust(sequences, len(results), decisions, warm['phase_weight'])"),
+        ('dict(warm_rate=warm, effective_entropy=', 'dict(warm_rate=warm, phase_weights=phase_weights, effective_entropy='),
+    ]:
+        require(text.count(old) == 1, 'Changed E549 phase hook')
+        text = text.replace(old, new)
+    shared = warm.decode()
+    header = shared[shared.index('from copy import'):shared.index('from span_parents import')]
+    body = shared[shared.index('def stage('):shared.index('def inject(')]
+    content = (header + 'from phase_actor import SEEDS, PARENTS, TREATMENT, assignment, require, verify\n'
+               + shared[shared.index('\nPROFILE ='):shared.index('SEEDS = ')] + '\n\n'
+               + body.rstrip().replace(' entropy ', ' phase ') + '\n')
+    scripts = {'native.py': text.encode(), 'warm_rate.py': content.encode(),
+               'phase_actor.py': Path(adapter.__file__).read_bytes().replace(b'\r\n', b'\n')}
+    for name, data in scripts.items():
+        compile(data, name, 'exec')
+    return scripts
+
+
+def jobs():
+    return [job([PREFIX+'native_trial.py', '.neural/'+name, '--window-curve', '40',
+                 '--scratch', parent_file(name), '--past', PAST, '--exe', EXE]) for name in SEEDS]
+
+
+def overlay(folder):
+    base, lanes, files = read_plan(source.TARGET)
+    require(fingerprint([base, lanes, files]) == source.PLAN and dual_queue.plan(source.TARGET)[1] == source.LAUNCH
+            and files[source.EXE] == source.SIM and files[PAST] == PAST_SHA, 'Changed E549 package')
+    members(source.TARGET, base, files, overlay=folder)
+    expected = files.copy()
+    for initial, name in zip(source.SEEDS, SEEDS, strict=True):
+        old, new = parent_file(initial), parent_file(name)
+        require(new not in files and files[old] == PARENTS[name] == adapter.PARENTS[name]['checkpoint'],
+                'Unexpected E475 weights')
+        (folder/new).parent.mkdir()
+        (folder/old).rename(folder/new)
+        expected[new] = expected.pop(old)
+    src = folder/PREFIX
+    for name, data in hooks((src/'native.py').read_bytes(), (src/'warm_rate.py').read_bytes()).items():
+        (src/name).write_bytes(data)
+        expected[PREFIX+name] = digest(data)
+    data = Path('.neural/linux-e552/trace7-sim').read_bytes()
+    require(EXE not in expected and digest(data) == SIM, 'Changed E552 Linux build')
+    (folder/source.EXE).unlink()
+    del expected[source.EXE]
+    (folder/EXE).write_bytes(data)
+    expected[EXE] = SIM
+    require(all(expected[PREFIX+k] == v for k, v in SCRIPTS.items()), 'Changed phase scripts')
+    return base, expected
+
+
+def build(check=False):
+    return source.build(check, study=sys.modules[__name__])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true')
+    print(json.dumps(build(parser.parse_args().check)))

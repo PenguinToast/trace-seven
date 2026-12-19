@@ -288,8 +288,11 @@ def paired_digest(update, arm, epochs):
 
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
-    if protocol.root == 'cloud-group-e549':
-        from group_entropy import assignment
+    if protocol.root in ('cloud-group-e549', 'cloud-phase-e556'):
+        if protocol.root == 'cloud-phase-e556':
+            from phase_actor import assignment
+        else:
+            from group_entropy import assignment
         expected = assignment(seed, arm, workload)
         require(protocol.key == 'sample' and protocol.arms[arm] == {}
                 and timer.get('warm_rate') == expected and timer.get('effective_lr') == 3e-6

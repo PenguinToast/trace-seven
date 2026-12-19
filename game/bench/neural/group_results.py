@@ -51,8 +51,8 @@ def protocol():
                    launch=plan.LAUNCH, reference=plan.REFERENCE)
 
 
-def training(files, seed, lane, coefficient):
-    expected = entropy.assignment(seed, lane, digest(files[lane+'-workload.json']))
+def training(files, seed, lane, coefficient, *, adapter=entropy, check=None):
+    expected = adapter.assignment(seed, lane, digest(files[lane+'-workload.json']))
     require(expected['entropy'] == coefficient, 'Swapped entropy arms')
     age = expected['parent']['adam_steps']
     steps, metrics = {'0': age}, []
@@ -63,6 +63,8 @@ def training(files, seed, lane, coefficient):
                 and timer.get('effective_entropy') == coefficient and timer.get('ppo_no_prefill') is True
                 and not any({'warm_rate', 'effective_entropy'} & item.keys() for item in log[:-1]),
                 'Changed optimizer, parent or entropy bonus')
+        if check:
+            check(log, expected)
         age += sum(p['backward'] for p in timer['ordered_ppo']['passes'])
         if i+1 in (16, 40):
             steps[str(i+1)] = age
@@ -97,20 +99,23 @@ def detail(files, panels, *, slot):
 
 def report(attempt, controller=None):
     import group_plan as plan
-    spec = protocol()
+    return grouped_report(attempt, controller, plan, protocol(), detail, 'Higher exploration bonus .009 minus .003.')
+
+
+def grouped_report(attempt, controller, plan, spec, inspect, note):
     jobs, pins = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
     devices = [base.device(attempt, j, receipts[j['name']], i, pins, plan, spec, grouped=True,
                            scripts=plan.SCRIPTS, coverage=coverage, window_check=terminal,
-                           matched=True, detail=partial(detail, slot=i)) for i, j in enumerate(jobs)]
-    pooled, summary = paired_curves(devices, SEEDS, plan.PARENTS)
+                           matched=True, detail=partial(inspect, slot=i)) for i, j in enumerate(jobs)]
+    pooled, summary = paired_curves(devices, plan.SEEDS, plan.PARENTS)
     if pooled is not None:
         elapsed = sum(d['totals']['through_panels_s'] for d in devices)
         require(pooled['games'] == 69120, 'Incomplete exposure')
         pooled.update(through_panels_gpu_seconds=elapsed, through_panels_games_h=pooled['games']*3600/elapsed,
                       through_panels_voluntary_s=pooled['decisions']/elapsed)
     return dict(devices=devices, pooled=pooled, summary=summary, games_per_arm={'16': 6912, '40': 17280},
-                note='Higher exploration bonus .009 minus .003. Each parent uses its own development grid. '
+                note=note+' Each parent uses its own development grid. '
                      'The epoch 2 diagnostics weight per-update log means by voluntary choices. '
                      'Through-panel times include startup and the last exit. Resumed runs omit timing.')
 

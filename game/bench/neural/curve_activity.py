@@ -87,7 +87,7 @@ def measure(study, samples, totals, *, grouped=False):
 
 def report(attempt, verified):
     spec = curve_results.study_for(attempt.parent)
-    grouped = spec.root == group_clock.ROOT
+    grouped = spec.root in group_clock.ROOTS
     jobs, _ = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(attempt/'campaign.log', attempt, study=spec)
     with (attempt/'load.jsonl').open() as stream:

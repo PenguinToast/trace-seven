@@ -1,4 +1,4 @@
-"""Run one E541 pair, E542, E546 or E549 after its pinned predecessor on the retained lease.
+"""Run one E541 pair, E542, E546, E549 or E556 after its pinned predecessor on the retained lease.
 
 The operator starts one process per group. Use --run only after CPU recovery
 has passed. This launcher cannot create, switch, renew or end a rental.
@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'phase':
+        import group_plan
+        return group_plan.TARGET, group_plan.LAUNCH, 'group.verified.json'
     if group == 'group':
         import switch_plan
         return switch_plan.TARGET, switch_plan.LAUNCH, 'switch.verified.json'
@@ -57,19 +60,24 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group in ('switch', 'group'):
+    if group in ('switch', 'group', 'phase'):
         import heads_replicates
         if group == 'switch':
             import span_results as reader
             ages = (120, 240)
-        else:
+        elif group == 'group':
             import switch_results as reader
+            ages = (16, 40)
+        else:
+            import group_results as reader
             ages = (16, 40)
         spec = reader.protocol()
         terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
-        check(data['games_per_seed'] == {str(n): n*432 for n in ages}
+        counts = 'games_per_arm' if group == 'phase' else 'games_per_seed'
+        check(data[counts] == {str(n): n*432 for n in ages}
               and [item['job'] for item in data['devices']] == list(spec.seeds)
               and all(item['archive'] == terminal[item['job']]
+                      and (earlier/(item['job']+'.tar.gz')).resolve(strict=True) == earlier/(item['job']+'.tar.gz')
                       and follow.d.digest(earlier/(item['job']+'.tar.gz')) == item['archive']
                       and set(item['training']) == {'lane0', 'lane1'}
                       and all(lane['games'] == ages[-1]*432 and lane['updates'] == ages[-1]
@@ -114,9 +122,27 @@ def admit(group, receipt, lease):
     return True
 
 
-def launch(group, folder, after, receipt, instance, tools, *, run=False):
+def waiting_files(folder, identity):
+    """Only an unclaimed waiter can reuse its selection and original lock inode."""
+    check(folder.is_dir() and not folder.is_symlink() and folder.resolve(strict=True) == folder
+          and {p.name for p in folder.iterdir()} == {'selection.json', 'uploads.lock'},
+          'Expected only the original selection and lock')
+    pin, lock = folder/'selection.json', folder/'uploads.lock'
+    check(all(p.is_file() and not p.is_symlink() and p.resolve(strict=True) == p and p.stat().st_nlink == 1
+              for p in (pin, lock)) and lock.stat().st_size == 0
+          and pin.read_bytes() == json.dumps(identity, allow_nan=False).encode(),
+          'Changed waiter, predecessor or lease')
+    return tuple((s.st_dev, s.st_ino) for s in (folder.stat(), pin.stat(), lock.stat()))
+
+
+def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
-    if group == 'group':
+    check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
+    if group == 'phase':
+        import phase_weight_plan as plan
+        import phase_weight_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'group':
         import group_plan as plan
         import group_results as reader
         protocol, build = reader.protocol, plan.build
@@ -145,19 +171,31 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
               and json.loads(receipt.read_bytes()) == lease, 'Unexpected or unavailable worker')
 
     safe()
-    check(not os.path.lexists(folder) and folder.parent == plan.TARGET.resolve()
+    check((resume_wait or not os.path.lexists(folder)) and folder.parent == plan.TARGET.resolve()
           and after.resolve(strict=True) == after and receipt.resolve(strict=True) == receipt
-          and after.parent == expected.resolve() and plan.LAUNCH == protocol().launch
-          and follow.predecessor(folder, receipt, instance, after)['plan'] == previous, 'Wrong project or plans')
-    follow.selection(folder, receipt, plan.LAUNCH, instance)
+          and after.parent == expected.resolve() and plan.LAUNCH == protocol().launch, 'Wrong project or plans')
+    prior = follow.predecessor(folder, receipt, instance, after)
+    check(prior['plan'] == previous, 'Wrong predecessor plan')
+    identity = dict(follow.selection(folder, receipt, plan.LAUNCH, instance), after=prior)
+    if resume_wait:
+        original = waiting_files(folder, identity)
     check(build(check=True)['launch'] == plan.LAUNCH, 'Changed worker package')
     sequence = follow.sequence(folder, plan.LAUNCH, after, ())
     print('Verified', group, 'raw transfer headroom', room(receipt), flush=True)
     if not run:
+        if resume_wait:
+            follow.pin_sequence(sequence, receipt, instance, write=False)
         return
-    folder.mkdir()
-    with follow._claim(folder):
-        follow.pin_sequence(sequence, receipt, instance, write=True)
+    if resume_wait:
+        check(waiting_files(folder, identity) == original, 'Waiter changed during validation')
+    else:
+        folder.mkdir()
+    with follow._claim(folder) as lock:
+        if resume_wait:
+            check(waiting_files(folder, identity) == original
+                  and os.path.samestat(os.fstat(lock.fileno()), (folder/'uploads.lock').stat()),
+                  'Waiter changed before claim')
+        follow.pin_sequence(sequence, receipt, instance, write=not resume_wait)
         follow.wait_turn(folder, receipt, instance, after)
         d.queue.wait_for_idle(receipt, folder.parent)
         print('Waiting for prior evidence and sufficient lease and bandwidth', flush=True)
@@ -169,13 +207,15 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
             if admit(group, receipt, lease) and signed_off(group, after, proof, recover_probe=time.monotonic() >= deadline):
                 break
             time.sleep(20)
+        if resume_wait:
+            check(waiting_files(folder, identity) == original, 'Waiter changed during handoff')
         follow.pin_sequence(sequence, receipt, instance, write=False)
         # E532 has no training weights. E542 retires superseded weights online.
         follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
-                   retire_window=previous if group in ('cd', 'span', 'group') else None)
+                   retire_window=previous if group in ('cd', 'span', 'group', 'phase') else None)
 
     result = reader.report(folder)
-    prefix = group if group in ('switch', 'span', 'group') else 'peer'
+    prefix = group if group in ('switch', 'span', 'group', 'phase') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
@@ -190,12 +230,13 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)
     p.add_argument('--instance', type=int, required=True)
     p.add_argument('--ssm-tools', type=Path, required=True)
+    p.add_argument('--resume-wait', action='store_true', help='Reuse an unclaimed E549 waiter on the original lease')
     p.add_argument('--run', action='store_true')
     a = p.parse_args()
-    launch(a.group, a.folder, a.after, a.receipt, a.instance, a.ssm_tools, run=a.run)
+    launch(a.group, a.folder, a.after, a.receipt, a.instance, a.ssm_tools, run=a.run, resume_wait=a.resume_wait)

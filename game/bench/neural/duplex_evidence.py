@@ -75,11 +75,14 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
     span = protocol.root == bounded.SPAN_ROOT
-    if protocol.root == 'cloud-group-e549':
-        from queue_group import PARENTS, SEEDS
+    if protocol.root in ('cloud-group-e549', 'cloud-phase-e556'):
+        if protocol.root == 'cloud-phase-e556':
+            from queue_phase import PARENTS, SEEDS
+        else:
+            from queue_group import PARENTS, SEEDS
         require(matched and seeds == SEEDS and job in PARENTS
                 and expected['initial'] == expected['parent'] == PARENTS[job],
-                'Changed entropy parent or seed')
+                'Changed matched parent or seed')
     elif protocol.root == 'cloud-switch-e546':
         from queue_switch import PARENTS, SEEDS
         require(not matched and seeds == SEEDS and job in PARENTS and len(set(seeds[job])) == 2

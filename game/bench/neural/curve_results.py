@@ -66,6 +66,9 @@ def study_for(root):
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
+    if root.name == group_clock.PHASE:
+        import phase_weight_results
+        return phase_weight_results.protocol()
     if root.name == group_clock.ROOT:
         import group_results
         return group_results.protocol()
@@ -160,7 +163,7 @@ def schedule(raw, label, plan, spec):
 
 def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, coverage=None, window_check=None,
            matched=False, detail=None, grouped=False):
-    require(grouped is (spec.root == group_clock.ROOT), 'Mismatched grouped evaluation protocol')
+    require(grouped is (spec.root in group_clock.ROOTS), 'Mismatched grouped evaluation protocol')
     name, args, cache = job['name'], job['args'], {}
     seeds = plan.SEEDS[name]
     require(('--window-curve' in args) == (window_check is not None), 'Mismatched terminal verifier')
