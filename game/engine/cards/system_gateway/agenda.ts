@@ -4,6 +4,7 @@ import { preventScoring } from '../../agenda.ts'
 import { shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game } from '../../api.ts'
+import { scoreCredits } from '../shared/extras.ts'
 import { gain, ice, tag, trashRunner } from '../shared/gateway.ts'
 
 const both = (f: Effect): Definition => ({ score: f, steal: f })
@@ -32,7 +33,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   tomorrows_headline: both(tag),
   above_the_law: { score: trashRunner('above_the_law', ['resource'], true) },
-  offworld_office: { score: gain(7) },
+  offworld_office: scoreCredits(7, gain),
   orbital_superiority: {
     ai: { tagDamage: { max: orbitalDamage, onScore: true } },
     score: function* (g, p) {

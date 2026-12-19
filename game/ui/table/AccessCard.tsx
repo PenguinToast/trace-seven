@@ -1,9 +1,11 @@
+import { AbilityGrid, abilityGroups } from './AbilityGrid.tsx'
 import { joinMessages, msg, serverName } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
-import type { Action, Face, View } from '../../types.ts'
+import type { Action, Face, UnavailableAction, View } from '../../types.ts'
+import { UnavailableButton, unavailableKey } from '../cards/Unavailable.tsx'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
@@ -209,15 +211,15 @@ export type AccessCopy = { number: number; detail: string; hint?: string }
 
 // Keep distinct choices and their original board shortcuts. Only group the
 // copies when the same ability has the same terms on every displayed copy.
-export function AccessCommands({ v, actions, button }: {
-  v: View; actions: Action[]; button: (a: Action, copy?: AccessCopy) => ReactNode
+export function AccessCommands({ v, actions, blocked, button }: {
+  v: View; actions: Action[]; blocked?: UnavailableAction[]; button: (a: Action, copy?: AccessCopy) => ReactNode
 }) {
   const language = useLanguage()
   const { t, translate, title } = language
   const copies = rigCopies(v.rig)
   const groups = copyGroups(actions, a => a.accessUid && copies.has(a.accessUid) && a.accessSource && a.pickVerb
     ? JSON.stringify([a.accessSource, a.access, a.label, a.pickPurpose, a.pickVerb, a.creditCost, a.poolAfter]) : undefined)
-  return groups.map(group => {
+  const commands = groups.map(group => {
     const first = group[0]
     if (group.length === 1) return button(first)
     const name = title({ id: first.accessSource })
@@ -227,7 +229,7 @@ export function AccessCommands({ v, actions, button }: {
     const temporary = first.pickPurpose === 'host' ? v.choices?.filter(c =>
       c.leavesAtRunEnd && group.some(a => a.accessUid === c.card)) ?? [] : []
     return <div key={first.key} className="accessCopies" role="group" aria-label={language.text(name + ' · ' + verb)}>
-      <div className="abilityOffers accessOptions">
+      <AbilityGrid className="accessOptions">
         {group.map(a => {
           const uid = a.accessUid!
           const linked = temporary.find(c => c.card === uid)
@@ -238,9 +240,16 @@ export function AccessCommands({ v, actions, button }: {
             hint: linked && detail + ' · ' + translate(linked.effectMessage ?? msg('@legacy', linked.effect)),
           })
         })}
-      </div>
+      </AbilityGrid>
     </div>
   })
+  // Leave keeps its keyboard shortcut. Show unpayable basic routes
+  // beside it, before any alternate tools; these have no move keys.
+  blocked?.forEach((action, i) => commands.splice(action.access === 'steal' ? 0 : 1, 0,
+    <UnavailableButton key={unavailableKey(v.focus!, action, i)} action={action} className="blockedAccess">
+      {({ verb, cost }) => <span className="accessRoute"><b>{richText(verb)}</b>{cost && richText(cost)}</span>}
+    </UnavailableButton>))
+  return abilityGroups(commands)
 }
 
 export function AccessCard({ face, access, inspect }: { face: Face; access: Access; inspect: () => void }) {

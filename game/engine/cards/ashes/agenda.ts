@@ -13,7 +13,7 @@ import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { addCounters, setCounters } from '../shared/counters.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { advance, agendaGainOrder, agendaLimit, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
+import { advance, agendaGainOrder, agendaLimit, all, both, count, forfeit, free, installRez, isCorp, once, paid, scoreCredits } from '../shared/extras.ts'
 
 const programs = (g: Game) => g.rig.filter((t) => printed(t)?.type === 'program')
 const otherQualifier = (g: Game, p: Piece) =>
@@ -156,7 +156,7 @@ export const agendaCards: Record<string, Definition> = {
       needUnused,
     ),
   },
-  bellona: { ai: { stealCost: { credits: bellonaFee } }, score: gain(5), stealFee: () => bellonaFee },
+  bellona: { ai: { stealCost: { credits: bellonaFee } }, ...scoreCredits(5), stealFee: () => bellonaFee },
   transport_monopoly: {
     turnLimits: [agendaLimit('Prevent run success')],
     smartStop: ({ game, window }) =>

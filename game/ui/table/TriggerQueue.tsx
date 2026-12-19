@@ -7,11 +7,30 @@ import type { BoardControls } from './useTableControls.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
 import { compactName } from '../cards/names.ts'
-import { TriggerAbility, TurnOrder } from './TurnOrder.tsx'
+import { TriggerAbility, TriggerOrder } from './TriggerOrder.tsx'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
 
 export type TriggerEntry = { a: Action; face: Face; name: string; copy?: number; detail: string; place: string }
+
+// A remembered list identifies cards. A batch may offer the same card
+// once per target, in menu order. Draft and submit the distinct wire keys.
+function orderedKeys(entries: TriggerEntry[], cards: string[]) {
+  if (entries.length !== cards.length) return
+  const keys = new Map<string, string[]>()
+  for (const { a, face } of entries) {
+    const group = keys.get(face.uid)
+    if (group) group.push(a.key)
+    else keys.set(face.uid, [a.key])
+  }
+  const result: string[] = []
+  for (const uid of cards) {
+    const key = keys.get(uid)?.shift()
+    if (!key) return
+    result.push(key)
+  }
+  return result
+}
 
 // Eligibility, amounts and consequences come from the current menu.
 // Share a description only when the effects actually read alike.
@@ -47,9 +66,14 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
     const full = label(a)
     const count = counts?.get(a)
     const copy = count ? undefined : copies.get(f.uid)
-    const place = copy && detailed ? sourceDetails(v, f, language) :
+    const where = copy && detailed ? sourceDetails(v, f, language) :
       count || copy ? '' : site ? translate(site) : full === name ? '' :
       full.startsWith(name + ' · ') ? full.slice(name.length + 3) : full
+    // When the site or copy replaces the menu suffix, retain the target
+    // the engine appended to distinguish two triggers on the same card.
+    const last = a.labelMessage?.key === '@join' && a.labelMessage.args?.[1]
+    const target = (site || copy) && typeof last === 'object' && last.key === '@card' ? translate(last) : ''
+    const place = [where, target].filter(Boolean).join(' · ')
     const amount = a.triggerIncome
     const held = amount && f.counters?.credit
     const detail = amount
@@ -64,7 +88,7 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
     return <div className="triggerGroup" key={JSON.stringify([a.id, name, detail])}>
       {many && detail && <div className="triggerCaption">{richText(detail)}</div>}
       <div className={many ? 'triggerCopies' : ''}>
-        {group.map(entry => <TriggerAbility key={entry.a.card} board={board} entry={entry}
+        {group.map(entry => <TriggerAbility key={entry.a.key} board={board} entry={entry}
           shared={many && !!detail} />)}
       </div>
     </div>
@@ -74,9 +98,7 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
   const income = groups(payouts)
   const total = payouts.reduce((sum, e) => sum + e.a.triggerIncome!, 0)
   const order = v.reaction?.order
-  const sequence = new Set(order?.cards)
-  const complete = order && sequence.size === order.cards.length && sequence.size === entries.length &&
-    entries.every(e => sequence.has(e.face.uid))
+  const sequence = order && orderedKeys(entries, order.cards)
   const collect = translate(payouts.length < entries.length ? msg('Collect {0}₡ first', total) : msg('Collect {0}₡', total))
   // Numbers on the art identify copies, regardless of the drafted order.
   // Corp copies use their root locations instead. Identify partial groups
@@ -94,15 +116,15 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
         <span>{richText(collect)}{income.length > 1 && ' · ' + payouts.length + ' ' + t('payouts')}</span>
         <small>{sources}</small>
       </button>
-      {!complete && <button data-hint={!show && payouts.some(e => control(e.a)['data-hint']) || undefined} aria-expanded={show} onClick={() => setShow(!show)}>
+      {!sequence && <button data-hint={!show && payouts.some(e => control(e.a)['data-hint']) || undefined} aria-expanded={show} onClick={() => setShow(!show)}>
         {show ? t('Hide') : t('Pick one')} <Glyph name="chevron" />
       </button>}
     </div>
-    {show && !complete && income.map(renderGroup)}
+    {show && !sequence && income.map(renderGroup)}
   </section>
   return <div className="triggerQueue">
-    {complete
-      ? <TurnOrder key={JSON.stringify([board.decisionId, order.cards])} entries={entries} order={order} board={board}>{bulk}</TurnOrder>
+    {order && sequence
+      ? <TriggerOrder key={JSON.stringify([board.decisionId, sequence])} entries={entries} initial={sequence} order={order} board={board}>{bulk}</TriggerOrder>
       : <>{bulk}{groups(combine ? entries.filter(e => !e.a.triggerIncome) : entries).map(renderGroup)}</>}
   </div>
 }

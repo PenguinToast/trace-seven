@@ -21,7 +21,8 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
     if (!selected.every(a => a !== undefined) || selected[0] !== first || new Set(selected).size !== selected.length) return
     const keys = selected.map(a => a.key)
     if ('orderKeys' in bundle)
-      return view.reaction?.order && selected.length === options.length ? { orderKeys: keys } : undefined
+      return selected.length === view.reaction?.order?.cards.length && selected.every(a => a.trigger)
+        ? { orderKeys: keys } : undefined
     validatePicks({ ...view, options: view.actions }, selected, a => a.card ?? a.key, !!view.reaction?.order)
     return { pickKeys: keys }
   }

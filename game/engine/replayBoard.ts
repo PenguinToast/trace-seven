@@ -284,7 +284,7 @@ const viewShape = shape({
   choices: opt(list(shape({ source: token, id: card, card: opt(token), leavesAtRunEnd: opt(v => v === true), server: opt(token), value: opt(text), valueMessage: opt(object), effect: caption, effectMessage: opt(object) }))),
   reaction: opt(shape({ ordering: opt(bool), source: opt(card), parent: opt(card), pending: opt(list(card)),
     order: opt(shape({ cards: list(token), previous: bool, added: list(token), changed: list(token), missing: count })),
-    queued: opt(list(shape({ id: card, uid: token }))),
+    queued: opt(list(shape({ id: card, uid: token, subject: opt(card) }))),
   })),
   runSource: opt(piece),
   run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer), replacement: replacement(piece),

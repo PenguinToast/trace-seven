@@ -1,3 +1,4 @@
+import { AbilityGrid } from './AbilityGrid.tsx'
 import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -261,7 +262,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: 
   return <>
     {shared && shared.uid !== heading?.uid &&
       <ChoiceSource face={shared} copy={offers[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
-    <div className="abilityOffers breakOffers" aria-live="polite">
+    <AbilityGrid className="breakOffers" aria-live="polite">
       {entries.map(({ a, face, name, copy, amount, reserve, cost, price, math }) => {
         return (
           <AbilityButton key={a.key} controls={controls} face={face} copy={copy} shared={!!shared} verb={verb}
@@ -300,6 +301,6 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: 
             if (e.detail < 2 || controls.repeatOffer === a) controls.pressed(a.key)
           }} />
       })}
-    </div>
+    </AbilityGrid>
   </>
 }

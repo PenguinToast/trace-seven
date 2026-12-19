@@ -1,8 +1,9 @@
 .abilityOffers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin-top: 4px; }
-/* Fixed tracks keep repriced offers under the pointer. */
-.abilityOffers:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* A trailing offer can use the spare column. Break quotes stay in place. */
-.abilityOffers > .abilityOffer:last-child:nth-child(odd):not(:has(.breakConfirm)) { grid-column: 1 / -1; }
+.abilityOffers:has(> .abilitySlot) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.abilitySlot { display: grid; grid-template-columns: minmax(0, 1fr); grid-column: 1 / -1; }
+.abilitySlot > .abilityOffer:has(.abilityInspect) { min-height: 48px; }
+.abilitySlot[data-tile] { grid-column: auto; }
+.abilityOffers[data-sizing] > .abilitySlot { grid-column: 1; }
 .abilityOffer { position: relative; display: grid; min-width: 0; container-type: inline-size; }
 .table .desk .abilityOffer .abilityUse {
   display: grid;
@@ -69,13 +70,8 @@
 @media (max-height: 640px) {
   .table .desk .abilityOffer .abilityUse { min-height: 48px; padding-block: 2px; }
 }
-.table .desk .task .commands > :is(.abilityOffer, [data-ability-tip]) { grid-column: 1 / -1; flex: 1 1 100%; }
-.table .desk .task .commands:has(> :nth-child(3 of .abilityOffer, [data-ability-tip], .modeResolved)) {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.table .desk .task .commands:has(> :nth-child(3 of .abilityOffer, [data-ability-tip], .modeResolved)) > :is(.abilityOffer, [data-ability-tip], .modeResolved) {
-  grid-column: auto;
-}
+.table .desk .task .commands > :is(.abilityOffers, .abilityOffer, [data-ability-tip]) { grid-column: 1 / -1; flex: 1 1 100%; }
+.commands > .abilityOffers { margin: 0; min-width: 0; }
 /* Keep the warning or surcharge popover clear of the price. */
 .table .desk [data-ability-tip] .abilityUse { padding-bottom: 30px; }
 .table .desk [data-ability-tip] > button[popovertarget] { top: auto; bottom: 0; height: 30px; }
@@ -114,7 +110,8 @@
   padding: 7px 10px; min-height: 44px; line-height: 1.2;
   grid-template-columns: minmax(0, 1fr) fit-content(44%);
 }
-.table .desk .task .abilityOffer[data-shared] .abilityUse[data-keycap] { padding-left: 32px; }
+/* Showing keyboard positions must not change the order they refer to. */
+.table .desk .task .abilityOffer[data-shared] .abilityUse[data-keycap]:not([data-sizing] *) { padding-left: 32px; }
 .abilityOffer[data-shared] .abilityLabel { display: block; grid-column: 1; min-height: 0; }
 .abilityOffer[data-shared] .abilityLabel:lang(ja) { line-break: normal; }
 .abilityOffer[data-shared] .abilityLabel > span { display: block; font-size: 1em; color: inherit; }

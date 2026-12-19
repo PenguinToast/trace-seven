@@ -7,7 +7,7 @@ import { privateBoard } from '../server/model.ts'
 import type { Match } from '../engine.ts'
 import type { Action } from '../types.ts'
 import type { TableProps } from '../ui/table/useTableControls.ts'
-import { add, fixture, identity, install, live, scored, start, step } from './rulings/corpRulingsHelpers.ts'
+import { add, agenda, fixture, identity, install, live, scored, start, step } from './rulings/corpRulingsHelpers.ts'
 
 register('./audit/tsx.mjs', import.meta.url)
 // The browser build adds bold/italic spans to printed rules.
@@ -52,6 +52,13 @@ function check(g: Match, name: string, role: (a: Action) => Role | undefined,
   const expected = view.actions.filter(role)
   assert.ok(expected.length, name)
   assert.deepEqual(actions.map(b => b['data-action']).sort(), expected.map(a => a.key).sort(), name)
+  const triggers = expected.filter(a => a.trigger)
+  if (triggers.length > 1) {
+    assert.equal(view.reaction?.order?.cards.length, triggers.length, name)
+    assert.equal(buttons.filter(b => b.class === 'triggerNumber').length, triggers.length, name)
+    assert.deepEqual(actions.filter(b => b.class.includes('resolveTrigger')).map(b => b['data-action']).sort(),
+      triggers.map(a => a.key).sort(), name)
+  }
   for (const a of expected) {
     const b = actions.find(b => b['data-action'] === a.key)!
     const label = name + ' · ' + a.label
@@ -170,6 +177,19 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
 {
   const g = fixture()
   g.active = 'runner'
+  start(g)
+  add(g, 'bellona', 'deck')
+  g.runner.credits = 4
+  rd(g)
+  step(g, 'continue')
+  const buttons = check(g, 'Blocked R&D steal', a => a.access === 'leave' ? 'primary' : undefined)
+  const steal = buttons.find(b => b['aria-disabled'] === 'true' && b['aria-label']?.startsWith('Steal'))
+  assert.ok(steal?.class.includes('unavailableAction') && steal['aria-describedby'] && !steal['data-action'])
+}
+
+{
+  const g = fixture()
+  g.active = 'runner'
   install(g, 'malandragem')
   install(g, 'malandragem')
   live(g, 'palisade', 'rd')
@@ -195,6 +215,16 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
   live(g, 'clearinghouse').counters.advancement = 1
   keep(g)
   check(g, 'Mixed payouts', () => 'ability')
+}
+
+{
+  const g = fixture()
+  live(g, 'vera_ivanovna_shuyskaya')
+  const office = agenda(g, 'offworld_office')
+  start(g)
+  step(g, 'score', office)
+  const buttons = check(g, 'Agenda scored', a => a.trigger === 'score' ? 'ability' : undefined)
+  assert.equal(buttons.filter(b => b['data-action']).length, 2)
 }
 
 {

@@ -15,7 +15,7 @@ const locations = {
   servers: '.serverrow .sitename[data-action], .serverrow .siteRun, .serverrow .addSite',
   board: ':is(.rig, .serverrow, .scoreTray) .face.available:not(.lit, [data-blocked])',
   actions: [
-    '.commands [data-action]', '.commands > button', '.basicActions [data-action]', '.triggerPayouts > div:first-child button', '.turnOrder > button',
+    '.commands [data-action]', '.commands > button', '.basicActions [data-action]', '.triggerPayouts > div:first-child button', '.triggerOrder > button',
     '.breakPicker button:not([popovertarget], .abilityInspect)', '.traceBid fieldset button:not(.traceStep button)', '.fundingPanel [data-action]',
     '.abilityUse', '.leaveDamage', '.windowPlay', '.windowTools button', '.commitDiscards', '.respondNow',
   ].join(', '),

@@ -227,6 +227,7 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   programInstall?: View['programInstall']
   reviewTarget?: boolean
   priorAccess?: View['priorAccess']
+  blockedAccess?: UnavailableAction[]
   pause?: { reason: NonNullable<View['pause']>['reason']; option?: Option }
   pickGroup?: View['pickGroup']
   pickProgress?: View['pickProgress']

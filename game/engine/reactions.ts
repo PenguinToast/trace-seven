@@ -25,7 +25,7 @@ export type ReactionWindow = Occurrence & {
   conflicts?: Piece[] // Mandatory removals after matching install reactions.
 }
 
-type Pending = {
+export type Pending = {
   card: Piece
   trigger: string
   intrinsic?: true
@@ -322,9 +322,15 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
   const plan = viewer === d.side ? suspendedOrder(g, d.side) : undefined
   if (plan?.pending) {
     const active = g.activeCards(d.side)
-    if (plan.pending.every(p => sourceValid(p, active))) {
-      const ids = new Map(plan.pending.map(({card}) => [card.uid, card.id]))
-      view.queued = plan.turnOrder!.queued.map(uid => ({uid, id: ids.get(uid)!}))
+    const pending = plan.pending
+    if (!windowClosed(g, plan.event) && pending.every(p => sourceValid(p, active))) {
+      const matches = plan.turnOrder!.queued.map(q =>
+        typeof q === 'string' ? pending.find(p => p.card.uid === q) : pending.includes(q) ? q : undefined)
+      if (matches.every(p => p !== undefined)) view.queued = matches.map(p => {
+        const { uid, id } = p.card
+        const repeated = p.card === plan.activeCard || pending.some(o => o !== p && o.card === p.card)
+        return repeated && publicCard(p.target) ? { uid, id, subject: p.target.id } : { uid, id }
+      })
     }
   }
   if (d.phase !== 'choice') return view.queued ? view : undefined
@@ -546,7 +552,10 @@ function orderDecision({ reactions, ready }: ReactionOrder): Decision {
     for (const card of declines)
       decision.options.push({ ...declineRestOption(card, mode), [sourcePiece]: card })
   }
-  if (turnOrder) decision.turnOrder = turnOrder
+  if (turnOrder) {
+    decision.turnOrder = turnOrder
+    if (!reactions.learnOrder) turnOrder.offer(decision.options, offered)
+  }
   return decision
 }
 
@@ -599,7 +608,7 @@ function* nextReaction(reactions: Reactions): Flow {
       const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
       if (pick !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[pick]))
       const { card, target } = ready[0]
-      if (!reactions.batch && !reactions.learnOrder && !reactions.turnOrder && ready.length === list.length &&
+      if (!reactions.batch && !reactions.learnOrder && ready.length === list.length &&
           ready.every(p => matchingCopy(p, event, card.id, target)) &&
           interchangeableOrder(g, explainOrder(g, reactionMenu(side, ready), ready, false))) {
         reactions.ordered = true
@@ -615,8 +624,9 @@ function* nextReaction(reactions: Reactions): Flow {
     // The existing saved list identifies the copies, even after a restart.
     if (g.run && !g.manualTiming(side) && declineSources(reactions, ready))
       g.run.flags.reactionShortcuts = 1
-    if (reactions.learnOrder)
-      reactions.turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, orderDecision(order).options)
+    reactions.turnOrder ??= reactions.learnOrder
+      ? new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, orderDecision(order).options)
+      : new TurnOrder()
     return yield* chooseOrder(order)
   }
 }

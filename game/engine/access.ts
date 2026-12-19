@@ -5,7 +5,7 @@ import * as L from './logMessages.ts'
 import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Decision, type Flow, type Site, type Piece, type Option } from './api.ts'
 import { ruleOrigin, type ActionOrigin } from './logOrigin.ts'
 import type { Access, Match } from './match.ts'
-import type { View } from '../types.ts'
+import type { UnavailableAction, View } from '../types.ts'
 import { poolAfter } from './payments.ts'
 import { def, modifierSources } from './pieces.ts'
 import { isVisible } from './projection.ts'
@@ -396,7 +396,7 @@ function archivesStealHint(g: Match, p: Piece) {
 
 // A free steal is mandatory. Offer a decline only when there is an
 // additional cost. Card abilities can still replace the normal access.
-function stealOptions(g: Match, p: Piece, restrictions: Restriction[]): Option[] {
+function stealOptions(g: Match, p: Piece, restrictions: Restriction[], unavailable?: UnavailableAction[]): Option[] {
   const leave: Option = { ...basicAccess('leave'), ...labeled(msg('Leave card')) }
   if (p.card.type !== 'agenda') return [leave]
   if (g.protectedBy(p) || g.run?.flags.noSteal) {
@@ -415,12 +415,20 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[]): Option[]
   const blocked = d.canSteal?.(g, p) === false
   if (available < fee) restrictions.push({ reason: 'credits', fee, available })
   if (blocked) restrictions.push(d.stealLabel ? { reason: 'additionalCost' } : restriction(g, p))
-  if (grip > g.runner.hand.length || available < fee || blocked) return [leave]
+  const costs = [...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [msg(d.stealLabel)] : []), ...gripMessages(grip)]
+  if (grip > g.runner.hand.length || available < fee || blocked) {
+    const missing = restrictions.filter(r => r.reason === 'credits' || r.reason === 'additionalCost' || (r.reason === 'grip' && r.short))
+    if (missing.length) unavailable?.push({
+      access: 'steal', terms: { effect: msg('Steal'), cost: joinMessages(costs) },
+      reason: joinMessages(missing.map(r => restrictionHint(p.id, 'steal', r)), ' '),
+    })
+    return [leave]
+  }
   const steal: Option = {
     ...basicAccess('steal'),
     creditCost: fee,
     poolAfter: poolAfter(g, 'runner', fee, available),
-    ...labeled(joinMessages([msg('Steal {0}', cardName(p)), ...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [msg(d.stealLabel)] : []), ...gripMessages(grip)])),
+    ...labeled(joinMessages([msg('Steal {0}', cardName(p)), ...costs])),
     exec: function* () {
       payGrip(g, grip, sources)
       return yield* g.payFee(fee, fees, 'steal')
@@ -429,7 +437,7 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[]): Option[]
   return fee || grip || d.beforeSteal ? [steal, leave] : [steal]
 }
 
-function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Message[], step?: BreachStep) {
+function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Message[], step?: BreachStep, unavailable?: UnavailableAction[]) {
   const r = g.run
   const { grip, sources } = gripCost(g, p, 'trashGrip')
   const prohibited = !!g.mod('cannotTrash', p)
@@ -438,23 +446,31 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
     if (prohibited) notes.push(restrictionHint(p.id, 'trash', restriction(g, p)))
     else if (grip) notes.push(restrictionHint(p.id, 'trash', gripRestriction(g, grip, sources)))
   }
-  if (canTrash && p.card.trash != null) {
+  if (p.zone !== 'discard' && !prohibited && p.card.trash != null && (canTrash || unavailable)) {
     const fees: Piece[] = []
     const cost = Math.max(0, p.card.trash + g.mod('trashCost', p, undefined, card => fees.push(card)))
     const change = cost - p.card.trash
-    if (change) {
+    if (change && canTrash) {
       const discounts = fees.map(t => cardName(t))
       if (g.heistEffects?.trashDiscount) discounts.push(msg(g.heistEffects.trashDiscount))
       notes.push(msg('{0} · {1}₡ to trash.', joinMessages(discounts, ', '), change > 0 ? '+' + change : change))
     }
     const bonus = Math.min(cost, r?.flags.trashCredits || 0)
     const available = g.money('runner', 'trash', p) + bonus
-    if (available < cost) notes.push(msg('Trash costs {0}₡ · {1}₡ available.', cost, available))
-    else options.push({
+    const costs = [msg('{0}₡', cost), ...gripMessages(grip)]
+    if (!canTrash || available < cost) {
+      const missing = canTrash ? [] : [restrictionHint(p.id, 'trash', gripRestriction(g, grip, sources))]
+      if (available < cost) {
+        const reason = msg('Trash costs {0}₡ · {1}₡ available.', cost, available)
+        if (canTrash) notes.push(reason)
+        missing.push(reason)
+      }
+      unavailable?.push({ access: 'trash', terms: { effect: msg('Trash'), cost: joinMessages(costs) }, reason: joinMessages(missing, ' ') })
+    } else options.push({
       ...basicAccess('trash'),
       creditCost: cost - bonus,
       poolAfter: bonus ? undefined : poolAfter(g, 'runner', cost, available),
-      ...labeled(joinMessages([msg('Trash'), msg('{0}₡', cost), ...gripMessages(grip)])),
+      ...labeled(joinMessages([msg('Trash'), ...costs])),
       exec: function* () {
         payGrip(g, grip, sources)
         if (bonus && r) r.flags.trashCredits -= bonus
@@ -490,11 +506,11 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
   }
 }
 
-function accessChoices(g: Match, p: Piece, step?: BreachStep) {
+function accessChoices(g: Match, p: Piece, step?: BreachStep, unavailable?: UnavailableAction[]) {
   const restrictions: Restriction[] = []
-  const options = stealOptions(g, p, restrictions)
+  const options = stealOptions(g, p, restrictions, unavailable)
   const notes = restrictions.map(rule => restrictionHint(p.id, 'steal', rule))
-  offerAccessAbilities(g, p, options, notes, step)
+  offerAccessAbilities(g, p, options, notes, step, unavailable)
   return { options, notes, restrictions }
 }
 
@@ -540,11 +556,13 @@ function automaticAccess(g: Match, p: Piece, step?: BreachStep): AccessResult | 
 }
 
 function accessMenu(g: Match, p: Piece, step?: BreachStep): Decision {
-  const { options, notes } = accessChoices(g, p, step)
+  const blockedAccess: UnavailableAction[] = []
+  const { options, notes } = accessChoices(g, p, step, blockedAccess)
   const hint = automaticHint(step?.automaticCount)
   const hints = hint ? [...notes, hint] : notes
   return {
     phase: 'access', side: 'runner', ...promptFields(msg('Access · {0}', cardName(p))), focus: p, options, priorAccess: priorView(step?.breach.priorAccess),
+    ...(blockedAccess.length && { blockedAccess }),
     ...hintFields(hints.length ? joinMessages(hints, ' ') : undefined),
   }
 }

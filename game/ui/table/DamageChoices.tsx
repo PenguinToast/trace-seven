@@ -1,3 +1,4 @@
+import { AbilityGrid } from './AbilityGrid.tsx'
 import { damage } from '../../engine/logMessages.ts'
 import { msg } from '../../engine/messages.ts'
 import type { Face } from '../../types.ts'
@@ -23,7 +24,7 @@ export function DamageChoices({ board, source, copy, menu, oddEnds }: {
   const shared = offers.length > 1
   return <>
     {shared && <ChoiceSource face={source} onBoard copy={copy} inspect={() => readSource(board, source)} />}
-    <div className="abilityOffers">
+    <AbilityGrid fixed>
       {offers.map(({ action: a, left, terms }) => {
         const note = [terms.detail && translate(terms.detail), left > 0 && t('{0} incoming', { 0: left }), warning(left)]
           .filter(Boolean).join(' · ')
@@ -32,7 +33,7 @@ export function DamageChoices({ board, source, copy, menu, oddEnds }: {
           data-kind={a.kind} {...board.control(a)} disabled={board.disabled}
           onClick={e => { if (e.detail < 2) board.pressed(a.key) }} />
       })}
-    </div>
+    </AbilityGrid>
     <PanelCommand layout="leaveDamage" data-kind={skip.kind} {...board.control(skip)} disabled={board.disabled}
       onClick={e => { if (e.detail < 2) board.pressed(skip.key) }}>
       {board.v.side === 'corp' ? t('Leave {damage}', { damage: translate(pending) }) : translate(msg('Take {0}', pending))}
