@@ -7,9 +7,32 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from curve_recoveries import cases, pairs
 from dual_report import digest
+from published_window import remaining
 
 
 class RecoveryPairsTest(unittest.TestCase):
+    def test_new_backups_only_skip_the_identical_verified_receipt_prefix(self):
+        def snapshot(n):
+            return dict(job_sha256='a'*64, initial='b'*64, count=n,
+                        markers={f'lane{i%2}/{i//2:04d}': f'{i:064x}' for i in range(n)})
+
+        listener = ('c'*64, 'd'*64)
+        stems, cursor = remaining(snapshot(3), listener)
+        self.assertEqual(stems, ['lane0/0000', 'lane1/0000', 'lane0/0001'])
+        self.assertEqual(remaining(snapshot(3), listener, cursor), ([], cursor))
+        new, end = remaining(snapshot(5), listener, cursor)
+        self.assertEqual(new, ['lane1/0001', 'lane0/0002'])
+        self.assertEqual(end, remaining(snapshot(5), listener)[1])
+        changed = snapshot(5)
+        changed['markers']['lane1/0000'] = 'd'*64
+        for bad in (changed, snapshot(2), dict(snapshot(5), initial='e'*64),
+                    dict(snapshot(5), job_sha256='f'*64)):
+            with self.assertRaisesRegex(ValueError, 'prefix'):
+                remaining(bad, listener, cursor)
+        for changed_build in [('a'*64, listener[1]), (listener[0], 'a'*64)]:
+            with self.assertRaisesRegex(ValueError, 'build'):
+                remaining(snapshot(5), changed_build, cursor)
+
     def cases(self, replayed, disputed):
         raw = json.dumps(dict(replayed=replayed, disputed=disputed)).encode()
         marker = json.dumps(dict(files={'.audit.json': digest(raw)})).encode()

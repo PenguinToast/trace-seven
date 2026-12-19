@@ -455,7 +455,7 @@ impl Choice {
                 if a.answer == Some(true)
                     && let Some(i) = super::install::target(g)?
                 {
-                    *g.rig.pieces[i].virus.get_or_insert(0) += 1;
+                    hosts::add_virus(g, i, 1);
                 }
             }
             Self::Nga(i) => {

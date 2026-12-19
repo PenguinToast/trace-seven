@@ -20,6 +20,7 @@ mod equipment;
 pub(crate) mod fire;
 pub(crate) mod heap;
 pub(crate) mod hosts;
+use hosts::remove_modifier;
 mod install;
 mod nested;
 pub(crate) mod run_end;
@@ -1104,9 +1105,7 @@ fn place_paid(
     });
     // The current encounter caches host modifiers on entry. A program
     // installed during that window can also weaken a different layer.
-    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
-        e.bonus += hosts::contribution(g.rig.pieces.last().unwrap(), e.site);
-    }
+    hosts::apply_modifier(g, g.rig.pieces.len() - 1);
     g.rig.nested.installed(g.rig.pieces.len() - 1);
     if crate::reactions::triggers(id).on_before_draw.is_some() {
         g.deal.class_act = true;
@@ -2803,14 +2802,6 @@ pub(crate) fn trash_for_prompt(g: &mut Game, i: usize) -> Option<usize> {
         trash::hardware(g, slot);
     }
     entered
-}
-
-fn remove_modifier(g: &mut Game, i: usize) {
-    // When ice itself leaves, outer_install handles its old coordinates.
-    // Here the program is leaving and the host is staying put.
-    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
-        e.bonus -= hosts::contribution(&g.rig.pieces[i], e.site);
-    }
 }
 
 /// Runner-selected trash during an encounter can change the current ice's

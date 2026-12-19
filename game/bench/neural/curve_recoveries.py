@@ -1,11 +1,11 @@
-"""Check original recoveries and accepted replacements from a terminal Scratch curve.
+"""Check original recoveries and accepted replacements from a published Scratch curve.
 
 From game/ run python -IB bench/neural/curve_recoveries.py ATTEMPT --exe LISTENER --sha256 PIN
 after verifying that study. Each case is evaluated against the current TS
 oracle. No weights are loaded and no provisional tape is changed.
 """
 import argparse
-from hashlib import file_digest
+from hashlib import file_digest, sha256 as hash_bytes
 import json
 from pathlib import Path
 import subprocess
@@ -16,6 +16,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curve_results
 from dual_report import digest, require
 import heads_replicates as heads
+
+
+def oracle_hash():
+    """Invalidate incremental evidence on a changed referee, trace writer or Node version."""
+    from controls import reference_hash
+    here = Path(__file__).resolve()
+    h = hash_bytes(reference_hash().encode())
+    h.update(subprocess.check_output(['node', '--version']).strip())
+    for path in [here, here.with_name('published_window.py'), *sorted((here.parents[1]/'rust').glob('*.ts'))]:
+        h.update(path.name.encode()+b'\0'+path.read_bytes().replace(b'\r\n', b'\n')+b'\0')
+    return h.hexdigest()
 
 
 def cases(files, stem):
@@ -76,33 +87,48 @@ def review(files, stem, modes, exe):
             yield from rows
 
 
-def run(attempt, exe, sha256):
+def run(attempt, exe, sha256, *, window_job=None, after=None):
     def pinned():
         with exe.open('rb') as stream:
             require(file_digest(stream, 'sha256').hexdigest() == sha256, 'Wrong listener binary')
     pinned()
     spec = curve_results.study_for(attempt.parent)
     jobs, _ = heads.plan(attempt.parent, study=spec)
-    receipts = heads.receipts(attempt/'campaign.log', attempt, study=spec)
     counts = dict(updates=0, cases=0, steps=0, failed=0)
+    if window_job is None:
+        require(after is None, 'Partial recovery needs a specific job')
+        receipts = heads.receipts(attempt/'campaign.log', attempt, study=spec)
+    else:
+        import published_window
+        jobs = [j for j in jobs if j['name'] == window_job]
+        require(len(jobs) == 1, 'Unknown recovery job')
     for job in jobs:
         name = job['name']
-        files, _ = heads.read_archive(attempt/(name+'.tar.gz'), job, receipts[name], extended=True, curve=True)
-        for lane in curve_results.LANES:
-            for i in range(spec.rounds):
-                stem = f'{lane}/{i:04d}'
-                counts['updates'] += 1
-                modes = cases(files, stem)
-                if not modes:
-                    continue
-                pinned()
-                for row in review(files, stem, modes, exe):
-                    counts['cases'] += row['kind'] == 'accepted'
-                    counts['failed'] += not row['result']['passed']
-                    counts['steps'] += row['evidence']['steps']
-                    print(json.dumps(dict(job=name, stem=stem, **row)), flush=True)
+        if window_job is None:
+            files, _ = heads.read_archive(attempt/(name+'.tar.gz'), job, receipts[name], extended=True, curve=True)
+            stems = [f'{lane}/{i:04d}' for lane in curve_results.LANES for i in range(spec.rounds)]
+        else:
+            files, manifest, sha = published_window.read(attempt, job)
+            receipts = {name: sha}
+            oracle = oracle_hash()
+            stems, cursor = published_window.remaining(manifest, (sha256, oracle), after)
+            counts.update(markers=manifest['count'], terminal=manifest['terminal'], oracle=oracle)
+        for stem in stems:
+            counts['updates'] += 1
+            modes = cases(files, stem)
+            if not modes:
+                continue
+            pinned()
+            for row in review(files, stem, modes, exe):
+                counts['cases'] += row['kind'] == 'accepted'
+                counts['failed'] += not row['result']['passed']
+                counts['steps'] += row['evidence']['steps']
+                print(json.dumps(dict(job=name, stem=stem, **row)), flush=True)
         del files
     pinned()
+    if window_job is not None and not counts['failed']:
+        require(oracle_hash() == oracle, 'Oracle changed during verification')
+        counts['cursor'] = cursor
     return dict(archives=receipts, listener=sha256, **counts)
 
 
@@ -111,7 +137,10 @@ if __name__ == '__main__':
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--sha256', required=True)
+    parser.add_argument('--window-job', help='Inspect this job through its latest verified backup')
+    parser.add_argument('--after', help='Cursor from a passing check on the same job and listener')
     args = parser.parse_args()
-    totals = run(args.attempt, args.exe.resolve(strict=True), args.sha256)
+    totals = run(args.attempt, args.exe.resolve(strict=True), args.sha256,
+                 window_job=args.window_job, after=args.after)
     print(json.dumps(totals))
     sys.exit(int(totals['failed'] > 0))

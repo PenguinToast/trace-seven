@@ -1,7 +1,6 @@
 """Measure repeated play on matched deals from verified archives, without rerunning games."""
 import argparse
 from collections import Counter
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -114,29 +113,18 @@ def peer_window(attempt, *, records=None):
     """Count only complete update pairs from the latest published E541 snapshots."""
     from bounded_replicates import PEER_GROUPS
     import peer_plan
-    import window_archive
+    import published_window
     require(attempt.parent.name in PEER_GROUPS, 'Expected an E541 attempt')
     plan = peer_plan.study(PEER_GROUPS[attempt.parent.name])
     study = curve_results.study_for(attempt.parent)
     jobs, _ = heads.plan(attempt.parent, study=study)
-    log = (attempt/'campaign.log').read_text().splitlines()
     previous = Counter()
     result = {}
     for job in jobs:
         name = job['name']
-        path = attempt/(name+'.tar.gz')
-        manifest = window_archive.validate(path, job)
+        files, manifest, sha = published_window.read(attempt, job)
         count = manifest['count']
         require(count >= 2, 'No complete pair yet')
-        with path.open('rb') as source:
-            sha = hashlib.file_digest(source, 'sha256').hexdigest()
-        # Publication can race the reader. Only use a published generation and
-        # require the same bytes, including its validated manifest, on readback.
-        prefix = name+(' completed ' if manifest['terminal'] else ' backed up ')
-        require(any(line.removeprefix(prefix).split()[1:3] == [str(count), sha] for line in log
-                    if line.startswith(prefix)), 'Unpublished snapshot')
-        files, _ = heads.read_archive(path, job, sha, extended=True, curve=True)
-        require(files['window.json'] == window_archive.encode(manifest), 'Snapshot changed while reading')
         schedule = curve_results.schedule(files['lane0-workload.json'], name+'-0', plan, study)
         current = Counter()
         paired = compare(files, count//2, 432, records=current, schedule=schedule, peer_seed=plan.SEEDS[name][0])

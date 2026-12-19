@@ -21281,3 +21281,98 @@ indices 0–95. Piping the traces into `LISTENER verify -` completed
 all 367 games with zero stops, tensor differences or rule failures
 over 168,054 varied and 64,294 standard steps. These games are
 parity tests only. Keep the original builds for the sealed queue.
+
+### E568 · Check new recoveries as each snapshot closes
+
+Use the [incremental recovery procedure](CLOUD.md) on the trusted
+operator. The same reader now supports the partial overlap audit and
+per-job recovery review. Check the sparse archive and its marker
+commitments against the published digest before reading any traces.
+The cursor covers a prefix of the alternating updates, including a
+single leading lane. Bind it to the job, initial weights, marker
+hashes, listener binary, Node version and referee sources. Discard
+the cursor if those change. A failing review provides no new cursor.
+Keep the full terminal checks and the per-game TypeScript referee
+before PPO. This skips only repeat diagnostic work.
+
+The fourth E541 backups A `02bd86501a11` and B `0963c0964592`
+contained 53 and 55 markers respectively. Each job had one common
+start time across its lanes. From that time to its last recorded
+save, including the two replacements, the partial observations were
+
+| Device | Accepted games | Learner decisions | Seconds | Games/h | Decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 22,896 | 7,795,541 | 1,354.24 | 60,865 | 5,756 |
+| B | 23,760 | 8,074,761 | 1,396.78 | 61,238 | 5,780 |
+
+The time includes the two PPO passes. Peer moves receive no learner
+credit. These estimates exclude remaining work, setup before the
+segment, panel and final publication costs. Use the terminal clocks
+for comparisons. No confirmation results are involved.
+
+There were 45,792 games in completed pairs, with 44,161 distinct
+referee transcripts. Excluding the two matching opening batches,
+767 of 22,032 matched pairs (3.48%) played identically. The two
+seeds shared no transcript. The other 864 accepted games were still
+unpaired in these snapshots. E566's cross-study comparison covers
+only the earlier 30,240-game sample.
+
+The A recovery was lane 1, update 21, deal 414. During the Palisade
+encounter Gachapon installed Chisel and Cookbook added a counter.
+At step 115 the TypeScript strength was 1 and Rust still showed 2.
+The listener binary `52525808fe2d` failed on the original and the
+replacement at the same point, so the incremental check published
+no cursor. The training referee had replaced the native game before
+PPO. The two trajectories each ended in a Runner win at 383 steps.
+
+Use one operation to remove the old hosted modifier and restore
+the new contribution after the counter or host changes. Visit the
+active encounter and suspended layers. This keeps other strength
+adjustments intact. Cover Cookbook acceptance and decline, the
+ordinary Chisel effect, installation, trash and purge while the
+outer ice is suspended during a forced encounter.
+
+The listener SHA-256
+`d35714df2180ca8aa92f97dd072c46bbd8ac75fb3115dfe315fb01ecdaab257e`
+passed all 766 steps and 768 states and listener checks on A. The
+same build passed B's 2,804 steps from E567. Rechecking each backup
+with its cursor yielded zero updates and zero replays. A new E567
+rotation with the seed `e568-fresh-POOL` passed 271 varied and 96
+standard games (176,288 and 62,594 steps). These checks use local
+builds. Leave the supervised jobs and their input hashes unchanged.
+
+### E569 · Carry hosted and printed counter effects through movement
+
+The E568 review exposed a second way to observe an outdated cache.
+Install Chromatophores on Sandstone so the Corp can use Sisyphus
+Protocol to repeat the encounter. With one counter Sandstone has
+strength 5. With the second it has 4. Using Mavirus to purge during
+the repeated encounter raises its strength to 6. Both paths used
+to restore 5 when the earlier movement window returned.
+
+Change the cached bonus on every layer for that ice instance, keeping
+other boosts and reductions. The regression plays through both branches
+and checks the resumed movement state. This is a local diagnostic.
+The incident did not require another training game.
+
+The final listener SHA-256
+`c53356e7b4d15e8a707e3023b4f86b3c0ec8029a7d5fee7c1bbac0b79b0b199f`
+rechecked both recoveries from E568. The two 383-step paths agree on
+the winner but take a different choice at step 117. Require both
+transcripts to match their respective referee evidence. All four
+paths passed over 3,570 steps.
+
+Run `bun --preload ./bench/rust/listener_preload.ts
+bench/rust/reaction_suite.ts --listeners --current-links
+--physical-orders --verify LISTENER`. All 1,053 scenarios agreed
+over 75,480 steps. The 122 alternate physical orderings matched
+over 12,196 more steps. The default and listener builds passed
+1,193 and 1,196 Rust tests respectively, plus formatting and Clippy.
+
+The fifth E541 snapshots A `00540691171b` and B `7a1456e49110`
+added 17 markers each. Passing the final build's two cursors from
+the fourth snapshots checked only those 34 new markers and found no
+further recoveries. The backups covered 61,344 verified games in
+total. A reached 30,240 games in 1,779.84 seconds (61,164/h), B
+31,104 in 1,817.74 seconds (61,600/h) using E568's partial clock.
+Keep these separate from terminal performance and strength results.

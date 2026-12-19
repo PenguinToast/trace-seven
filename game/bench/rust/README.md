@@ -2460,3 +2460,10 @@ until the selection and draw complete, then send it to its normal
 destination. See E567 in the [training study](../neural/study.md)
 for the interrupted Skimming choice, Ashen Epilogue cleanup and
 full-game comparisons.
+
+For hosted strength modifiers, update every encounter layer affected
+by installation, removal, rehosting or counter changes. Use
+`rig::hosts::add_virus` when a counter can change the host's strength.
+A forced encounter can suspend another ice or the same ice. See E568
+in the [training study](../neural/study.md) for a mid-encounter
+installation and the incremental archive checks.

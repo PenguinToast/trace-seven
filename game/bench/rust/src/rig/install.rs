@@ -255,12 +255,12 @@ fn printed(g: &mut Game, a: Action) -> Result {
         return Err("Stale Runner install trigger");
     }
     g.rig.installs.last_mut().unwrap().intrinsic = false;
-    let p = &mut g.rig.pieces[i];
-    let id = p.id;
     // A listener may already have added counters to this card, e.g. Cookbook.
     if let Some(n) = saved.virus {
-        *p.virus.get_or_insert(0) += n;
+        hosts::add_virus(g, i, n);
     }
+    let p = &mut g.rig.pieces[i];
+    let id = p.id;
     if let Some(n) = saved.power {
         *p.power.get_or_insert(0) += n;
     }

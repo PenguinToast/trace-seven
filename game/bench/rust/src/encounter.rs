@@ -155,6 +155,31 @@ pub fn strength(e: &Encounter) -> i16 {
     card(e.ice).strength.unwrap_or(0) + e.bonus - e.reduction
 }
 
+impl Encounter {
+    /// Counter changes follow the physical ice across repeated encounters.
+    pub(crate) fn adjust_ice_bonus(&mut self, delta: i16) {
+        let instance = self.instance;
+        self.each_layer_mut(|e| {
+            if e.instance == instance {
+                e.bonus += delta;
+            }
+        });
+    }
+
+    /// A repeated encounter can have two strength caches for the same ice.
+    /// A forced one can interrupt another ice whose modifiers also change.
+    pub(crate) fn each_layer_mut(&mut self, mut visit: impl FnMut(&mut Encounter)) {
+        let mut layer = self;
+        loop {
+            visit(layer);
+            layer = match &mut layer.outer {
+                Some(Outer::Priority(parent) | Outer::Movement(parent, _)) => parent,
+                None => break,
+            };
+        }
+    }
+}
+
 /// Counter placement is not a basic advance action. Keep the live strength
 /// delta (including Isaac's first-counter boost) without losing run modifiers.
 pub(crate) fn place_advancement(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -174,18 +199,15 @@ pub(crate) fn place_advancement(g: &mut Game, site: Site) -> Result<(), &'static
             && ice.advancement == 3
             && !crate::rig::hosts::attached(g, site, "hush");
         let delta = bonus(g) - before;
-        let mut layer = g.run.as_mut().unwrap().encounter.as_mut();
-        while let Some(e) = layer {
-            if e.site == site {
-                e.bonus += delta;
-                if limit {
-                    e.printed_limit = Some(1);
+        if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
+            e.each_layer_mut(|e| {
+                if e.site == site {
+                    e.bonus += delta;
+                    if limit {
+                        e.printed_limit = Some(1);
+                    }
                 }
-            }
-            layer = match &mut e.outer {
-                Some(Outer::Priority(outer) | Outer::Movement(outer, _)) => Some(outer),
-                None => None,
-            };
+            });
         }
     }
     Ok(())
@@ -2998,6 +3020,45 @@ mod tests {
     }
 
     #[test]
+    fn repeated_sandstone_restores_live_strength_when_movement_resumes() {
+        let mut g = equipped("sandstone", &["cleaver"]);
+        // Chromatophores makes this barrier eligible for Sisyphus.
+        crate::rig::place(
+            &mut g,
+            id("chromatophores").unwrap(),
+            0,
+            Some(("hq", true, 0)),
+        )
+        .unwrap();
+        g.scored[0].push(id("sisyphus_protocol").unwrap());
+        let mut mavirus = g.servers.sites[0].ice[0].clone();
+        mavirus.id = id("mavirus").unwrap();
+        mavirus.instance = 2;
+        g.servers.sites[0].root.push(mavirus);
+        g.credits = [10, 30];
+        let mut g = begin(g);
+        assert_eq!(strength(current(&g)), 5);
+        select(&mut g, |a| a.dynamic == Some("auto-pump-and-break"));
+        fire(&mut g);
+        select(&mut g, |a| a.mode == Some("pay"));
+        assert_eq!(strength(current(&g)), 4);
+        for purge in [true, false] {
+            let mut branch = g.clone();
+            if purge {
+                pass(&mut branch);
+                select(&mut branch, |a| a.id == id("mavirus").ok());
+                pass(&mut branch);
+            }
+            let expected = if purge { 6 } else { 4 };
+            assert_eq!(strength(current(&branch)), expected);
+            select(&mut branch, |a| a.dynamic == Some("auto-pump-and-break"));
+            fire(&mut branch);
+            assert_eq!(branch.phase, Phase::Movement);
+            assert_eq!(strength(current(&branch)), expected);
+        }
+    }
+
+    #[test]
     fn stop_in_repeated_encounter_drains_pass_before_ending_the_run() {
         let mut g = before_run("whitespace", &[]);
         g.scored[0] = vec![id("sisyphus_protocol").unwrap(); 2];
@@ -3383,6 +3444,60 @@ mod tests {
         assert_eq!((run.index, run.total, run.passed_ice), (2, 2, 0));
         assert_eq!(run.visible_access(&g), id("hedge_fund").ok());
         assert_eq!(g.discard[0], [id("ganked").unwrap(), id("rime").unwrap()]);
+    }
+
+    #[test]
+    fn cookbook_reprices_encountered_ice_before_gachapon_resumes() {
+        let mut g = equipped("palisade", &["cookbook", "gachapon"]);
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 6];
+        g.deal.runner.deck[0] = id("chisel").unwrap();
+        let mut g = begin(g);
+        let before = strength(current(&g));
+        select(&mut g, |a| a.kind == "ability");
+        select(&mut g, |a| a.other == Some(0));
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        if g.phase == Phase::Program {
+            select(&mut g, |a| a.kind == "choice");
+        }
+        for yes in [false, true] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.answer == Some(yes));
+            assert_eq!(strength(current(&branch)), before - i16::from(yes));
+            assert_eq!(
+                menu(&branch).iter().filter(|a| a.other.is_some()).count(),
+                5
+            );
+        }
+    }
+
+    #[test]
+    fn forced_encounter_preserves_counter_changes_on_the_outer_host() {
+        let mut g = before_run("konjin", &[]);
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.id = id("palisade").unwrap();
+        inner.instance = 2;
+        g.servers.sites[1].ice.push(inner);
+        let mut g = begin(g);
+        let outer_site = current(&g).site;
+        let before = strength(current(&g));
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        let inner = strength(current(&g));
+        crate::rig::place(&mut g, id("chisel").unwrap(), 0, Some(outer_site)).unwrap();
+        crate::rig::hosts::add_virus(&mut g, 0, 1);
+        let outer_strength = |g: &Game| match &current(g).outer {
+            Some(Outer::Priority(parent)) => strength(parent),
+            _ => panic!("Expected a nested Konjin encounter"),
+        };
+        assert_eq!(outer_strength(&g), before - 1);
+        assert_eq!(strength(current(&g)), inner);
+        let mut purged = g.clone();
+        crate::rig::hosts::purge(&mut purged).unwrap();
+        assert_eq!(outer_strength(&purged), before);
+        crate::rig::runner_trash(&mut g, 0);
+        assert_eq!(outer_strength(&g), before);
+        assert_eq!(strength(current(&g)), inner);
     }
 
     #[test]

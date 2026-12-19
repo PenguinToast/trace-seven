@@ -106,15 +106,30 @@ pub(super) fn rehost(g: &mut Game, i: usize, site: Site) -> Result<(), &'static 
         g.rig.pieces[i].host = Some(site);
         return hush(g, i);
     }
-    let p = &mut g.rig.pieces[i];
-    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
-        e.bonus -= contribution(p, e.site);
-        p.host = Some(site);
-        e.bonus += contribution(p, e.site);
-    } else {
-        p.host = Some(site);
-    }
+    remove_modifier(g, i);
+    g.rig.pieces[i].host = Some(site);
+    apply_modifier(g, i);
     Ok(())
+}
+
+/// Keep unrelated run boosts and reductions when a hosted program changes
+/// during an encounter. The source of a counter need not be the program.
+pub(super) fn remove_modifier(g: &mut Game, i: usize) {
+    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
+        e.each_layer_mut(|e| e.bonus -= contribution(&g.rig.pieces[i], e.site));
+    }
+}
+
+pub(super) fn apply_modifier(g: &mut Game, i: usize) {
+    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
+        e.each_layer_mut(|e| e.bonus += contribution(&g.rig.pieces[i], e.site));
+    }
+}
+
+pub(crate) fn add_virus(g: &mut Game, i: usize, n: u16) {
+    remove_modifier(g, i);
+    *g.rig.pieces[i].virus.get_or_insert(0) += n;
+    apply_modifier(g, i);
 }
 
 /// Every detach, including a return to grip or a memory trash, runs this
@@ -196,11 +211,11 @@ pub(crate) fn purge_then(
             && card(p.id).id == "sandstone"
             && !suppressed
         {
-            e.bonus += i16::from(p.extra.virus.unwrap_or(0));
+            e.adjust_ice_bonus(i16::from(p.extra.virus.unwrap_or(0)));
         }
-        for p in &g.rig.pieces {
-            if p.host == Some(e.site) && card(p.id).id == "chisel" {
-                e.bonus += p.virus.unwrap_or(0) as i16;
+        for i in 0..g.rig.pieces.len() {
+            if card(g.rig.pieces[i].id).id == "chisel" {
+                remove_modifier(g, i);
             }
         }
     }
@@ -274,7 +289,7 @@ pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str
 /// A return to grip or stack detaches the installed copy without trashing
 /// it. Nanuq replaces either destination with removal from the game.
 pub(super) fn uninstall(g: &mut Game, i: usize) -> Option<CardId> {
-    super::remove_modifier(g, i);
+    remove_modifier(g, i);
     let id = super::remove_source(g, i);
     if card(id).id == "nanuq" {
         g.servers.removed.push(id);
@@ -318,7 +333,7 @@ pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Op
     }
 }
 
-pub(super) fn contribution(p: &super::Installed, site: Site) -> i16 {
+fn contribution(p: &super::Installed, site: Site) -> i16 {
     let Some(host) = p.host.filter(|host| host.0 == site.0) else {
         return 0;
     };

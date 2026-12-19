@@ -1169,6 +1169,24 @@ with `baseline_results.py ATTEMPT` after completion. Keep both arm
 digests for every update to verify the selected Runner advantage,
 including across sparse checkpoint restores.
 
+To investigate recovered games before an experiment finishes, read a
+published archive locally. The listener is a separate diagnostic
+build. This command never updates a learner or a recovery point.
+
+```sh
+python -IB bench/neural/curve_recoveries.py ATTEMPT --exe LISTENER --sha256 PIN --window-job JOB
+```
+
+Only a successful check returns a `cursor`. On a later backup of
+the same job add `--after CURSOR` to check just the newly committed
+updates. Use a separate cursor for each job. An odd marker count
+includes the leading lane's newest update. If the job, initial
+weights, listener, referee or earlier receipts change, investigate
+and check from the beginning without `--after`. Publication in flight
+can fail the archive digest check. Wait for the receipt and retry.
+The result covers recovery cases. Always use the study's terminal
+verifier for the full training and strength report.
+
 To move a large input transfer off the critical path of a later
 independent run, first check the three consecutive attempt directories.
 

@@ -229,8 +229,7 @@ impl Prompt {
                     }
                     Chisel => {
                         if strength(current(g)) > 0 {
-                            *g.rig.pieces[i].virus.get_or_insert(0) += 1;
-                            current_mut(g).bonus -= 1;
+                            rig::hosts::add_virus(g, i, 1);
                         } else if !protected_ice(g) {
                             // The removed host closes this encounter's remaining matches.
                             g.reactions.close_encounter(current(g).instance)?;
@@ -346,7 +345,7 @@ fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
         "sandstone" => {
             let n = p.extra.virus.get_or_insert(0);
             *n = n.checked_add(1).ok_or("Too many virus counters")?;
-            current_mut(g).bonus -= 1;
+            current_mut(g).adjust_ice_bonus(-1);
         }
         "starlit_knight" if g.tags > 0 => {
             let instance = p.instance;
