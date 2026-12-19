@@ -2,6 +2,7 @@
  * Start from the live acting projection. Privileged oracle data is never used. */
 import { cards } from '../../catalog.ts'
 import type { Match } from '../../engine.ts'
+import { coversEvents, eventsSince } from '../../engine/eventWindow.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { dimensions, encode } from '../neural/encode2.ts'
 import { enrich } from './live.ts'
@@ -17,6 +18,7 @@ export const HISTORY_PROFILE = 'manual-compact-6'
 export const CORP_PROFILE = 'manual-compact-7'
 export const ACCESS_PROFILE = 'manual-compact-8'
 export const CURRENT_PROFILE = 'manual-compact-9'
+export const STRUCTURED_PROFILE = 'manual-compact-10'
 export const POLICY_MAGIC = 0x37545003
 // Long manual games can repeatedly access an entire Archives. Match the
 // transport and audit limits in src/policy.rs and neural/native_audit.py.
@@ -31,24 +33,27 @@ export type PolicyProfile = {
   corp_text?: boolean
   access_links?: boolean
   current_links?: boolean
+  structured_runs?: boolean
 }
 
 export function validProfile(p: PolicyProfile) {
-  const flags = [p.live_ice, p.subroutines, p.captions, p.run_history, p.corp_text, p.access_links, p.current_links]
+  const flags = [p.forced_passes, p.live_ice, p.subroutines, p.captions, p.run_history, p.corp_text, p.access_links,
+    p.current_links, p.structured_runs]
   return flags.every(x => x === undefined || typeof x === 'boolean') &&
     (!p.subroutines || p.live_ice === true) && (!p.captions || p.subroutines === true) &&
     (!p.run_history || p.captions === true) && (!p.corp_text || p.run_history === true) &&
-    (!p.access_links || (p.run_history === true && !p.corp_text)) && (!p.current_links || p.access_links === true)
+    (!p.access_links || (p.run_history === true && !p.corp_text)) && (!p.current_links || p.access_links === true) &&
+    (!p.structured_runs || (p.current_links === true && p.forced_passes === true))
 }
 
 export function policyMagic(p: PolicyProfile) {
   if (!validProfile(p)) throw Error('Invalid observation profile')
   return POLICY_MAGIC + 4 * (Number(!!p.live_ice) + Number(!!p.subroutines) + Number(!!p.captions) +
     Number(!!p.run_history) + Number(!!p.corp_text) + 2 * Number(!!p.access_links) +
-    Number(!!p.current_links)) + Number(!!p.forced_passes)
+    Number(!!p.current_links) + Number(!!p.structured_runs)) + Number(!!p.forced_passes)
 }
 
-export function forcedPasses(game: Match, steps: number, useHeadlessKey = false) {
+export function forcedPasses(game: Match, steps: number, useHeadlessKey = false, history?: RunHistory) {
   let passes = 0
   while (!game.winner) {
     if (steps + passes >= POLICY_LIMIT) throw Error('Incomplete manual game')
@@ -60,6 +65,7 @@ export function forcedPasses(game: Match, steps: number, useHeadlessKey = false)
       key = view.actions[0].key
     }
     game.apply(side, key)
+    history?.afterStep(game)
     passes++
   }
   return { passes, view: undefined }
@@ -145,35 +151,69 @@ function reduce(v: View, { state, board, actions }: ReturnType<typeof encode>, p
   return { state, board: faces, actions }
 }
 
-/** One per game, advanced only by encoded Runner decisions. The handles
- * match public observations across prompts and never become features. */
+/** One per game. Root ages advance only at encoded Runner decisions.
+ * The handles match public observations and never become features. */
 export class RunHistory {
   private turn?: number
   private target?: string
   private runs = new Map<string, number>()
   private reached = new Set<string>()
   private roots = new Map<string, number>()
+  private eventCount = 0
+  readonly structured: boolean
+
+  constructor(structured = false) {
+    this.structured = structured
+  }
+
+  // Compact 10 consumes the Runner's typed stream even when the Corp
+  // acts or a sole Continue skips inference. Keep only the aggregates.
+  afterStep(game: { transcript: Pick<Match['transcript'], 'eventWindow'> }) {
+    if (!this.structured) return
+    const window = game.transcript.eventWindow('runner')
+    const cursor = { eventCount: this.eventCount }
+    if (window.eventCount === undefined || !coversEvents(window, cursor))
+      throw Error('Incomplete Runner event history')
+    for (const e of eventsSince(window, cursor)) {
+      if (e.kind === 'turn' && e.side === 'corp') {
+        this.runs.clear()
+        this.reached.clear()
+      } else if (e.kind === 'run' && e.start) {
+        // A redirect can change the outcome server without a second start.
+        const site = e.start.server
+        this.runs.set(site, (this.runs.get(site) ?? 0) + 1)
+      } else if (e.kind === 'successfulRun') {
+        if (e.outcome?.kind !== 'success') throw Error('Missing successful run outcome')
+        this.reached.add(e.outcome.server)
+      }
+    }
+    this.eventCount = window.eventCount
+  }
 
   observe(v: View, { state, board }: ReturnType<typeof compact>) {
     if (v.side !== 'runner') return
-    if (this.turn !== v.turn) {
-      this.turn = v.turn
-      this.target = undefined
-      this.runs.clear()
-      this.reached.clear()
+    if (this.structured) {
+      if (this.eventCount !== v.eventCount) throw Error('Stale Runner event history')
+    } else {
+      if (this.turn !== v.turn) {
+        this.turn = v.turn
+        this.target = undefined
+        this.runs.clear()
+        this.reached.clear()
+      }
+      const target = v.run?.server
+      if (target !== undefined) {
+        if (target !== this.target) this.runs.set(target, (this.runs.get(target) ?? 0) + 1)
+        if (v.run?.phase === 'success' || v.run?.phase === 'breach' || v.run?.phase === 'access')
+          this.reached.add(target)
+      }
+      this.target = target
     }
     if (v.phase === 'action') {
       const roots = new Map<string, number>()
       for (const s of v.servers) for (const p of s.root) roots.set(p.uid, this.roots.get(p.uid) ?? v.turn)
       this.roots = roots
     }
-    const target = v.run?.server
-    if (target !== undefined) {
-      if (target !== this.target) this.runs.set(target, (this.runs.get(target) ?? 0) + 1)
-      if (v.run?.phase === 'success' || v.run?.phase === 'breach' || v.run?.phase === 'access')
-        this.reached.add(target)
-    }
-    this.target = target
     state[28] = +!!v.successfulRun
     state[29] = +!!v.centralRuns?.includes('hq')
     state[30] = +!!v.centralRuns?.includes('rd')
@@ -366,10 +406,16 @@ function projectedLinks(v: View, base: ReturnType<typeof compact>, full: ReturnT
   return { base, focus, links, row: { state: base.state, board: board.concat(tail), actions } }
 }
 
+function checkHistory(profile: PolicyProfile, history?: RunHistory) {
+  if (!!profile.structured_runs !== !!history?.structured || (profile.structured_runs && !profile.current_links))
+    throw Error('Mismatched structured run history')
+}
+
 /** Policy, referee and expanded replay share the same current-menu rule.
  * Keep the compact 8 selection in zone 22 even if compact 9 relinks it. */
 export function policyObservation(v: View, opponent: List, previous: readonly number[] | undefined,
   profile: PolicyProfile, history?: RunHistory): ReturnType<typeof observation> {
+  checkHistory(profile, history)
   if (profile.current_links) {
     if (!history || !validProfile(profile)) throw Error('Current links require compact 8')
     const { row, base } = inspectLinks(v, opponent, previous, history)
@@ -388,6 +434,7 @@ export function auditObservation(v: View, opponent: List, previous: readonly num
   profile: PolicyProfile, history?: RunHistory): ReturnType<typeof observation> {
   if (!profile.current_links || v.focus !== undefined)
     return policyObservation(v, opponent, previous, profile, history)
+  checkHistory(profile, history)
   if (!history || !validProfile(profile)) throw Error('Current links require compact 8')
   const full = encode(v, opponent, {}, previous)
   const compact = reduce(v, { state: full.state, board: full.board.map(b => b.slice()),

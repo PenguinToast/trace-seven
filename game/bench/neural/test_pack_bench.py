@@ -33,9 +33,12 @@ def archive(root, version):
     if version >= 8:
         args.update(access_links=True)
         schedule.update(access_links=True)
-    if version == 9:
+    if version >= 9:
         args.update(current_links=True)
         schedule.update(current_links=True)
+    if version == 10:
+        args.update(structured_runs=True)
+        schedule.update(structured_runs=True)
     return args, schedule
 
 
@@ -46,7 +49,7 @@ def write(root, args, schedule):
 
 class ArchiveProfileTest(unittest.TestCase):
     def test_capture_retains_old_captions_runner_history_and_implied_corp_history(self):
-        for version in (5, 6, 7, 8, 9):
+        for version in (5, 6, 7, 8, 9, 10):
             with self.subTest(version=version), TemporaryDirectory() as folder:
                 root = Path(folder)
                 args, schedule = archive(root, version)
@@ -66,7 +69,8 @@ class ArchiveProfileTest(unittest.TestCase):
                         spec = native.manual_schema(config.runtime, config.forced_passes,
                                                     True, True, True, config.run_history, config.corp_text,
                                                     getattr(config, 'access_links', False),
-                                                    getattr(config, 'current_links', False))
+                                                    getattr(config, 'current_links', False),
+                                                    getattr(config, 'structured_runs', False))
                     self.assertEqual(spec['profile'], args['profile'])
                     config.output.mkdir()
                     (config.output / '0000.audit.json').write_bytes(b'{}')
@@ -101,6 +105,9 @@ class ArchiveProfileTest(unittest.TestCase):
                 (9, {}, dict(access_links=False)),
                 (9, {}, dict(current_links=False)),
                 (9, dict(access_links=False), {}),
+                (9, {}, dict(structured_runs=True)),
+                (10, {}, dict(structured_runs=False)),
+                (10, dict(structured_runs=1), {}),
             ):
                 args, schedule = archive(root, version)
                 write(root, args | flags, schedule | worker)

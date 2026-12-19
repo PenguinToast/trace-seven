@@ -607,6 +607,12 @@ fn start(
         _ => 0,
     };
     g.rig.note_run(server);
+    if let Some(runs) = &mut g.structured_runs {
+        let counts = runs.entry(server).or_default();
+        counts[0] = counts[0]
+            .checked_add(1)
+            .ok_or("Too many public run starts")?;
+    }
     #[cfg(feature = "listener-audit")]
     if let Some(events) = &mut g.run_events {
         events.push(("start", server));
@@ -966,6 +972,10 @@ fn reach_server(g: &mut Game) -> Result<(), &'static str> {
     }
     r.central = 1;
     r.successful = true;
+    if let Some(runs) = &mut g.structured_runs {
+        // A redirect can succeed at a server with zero starts.
+        runs.entry(server).or_default()[1] = 1;
+    }
     #[cfg(feature = "listener-audit")]
     if let Some(events) = &mut g.run_events {
         events.push(("success", server));

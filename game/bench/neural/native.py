@@ -35,6 +35,12 @@ POLICY_MAGIC = 0x37545003
 SCRIPT = Path(__file__).resolve().parents[1] / 'rust' / 'policy.ts'
 
 
+def manual_features(spec):
+    """Preserve the same feature flags for primary, recovery and sharded streams."""
+    return {k: spec.get(k, False) for k in ('live_ice', 'subroutines', 'captions', 'run_history',
+                                           'corp_text', 'access_links', 'current_links', 'structured_runs')}
+
+
 def read(pipe, size):
     data = pipe.read(size)
     if len(data) != size:
@@ -44,7 +50,7 @@ def read(pipe, size):
 
 class Driver:
     def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False, captions=False,
-                 run_history=False, corp_text=False, access_links=False, current_links=False,
+                 run_history=False, corp_text=False, access_links=False, current_links=False, structured_runs=False,
                  on_complete=None, chunks=None, defer_hashes=False, keep_frame=False, lists_wire=False):
         self.registrations = None
         self.wire_offset = 0
@@ -66,15 +72,11 @@ class Driver:
         self.captions = captions
         self.run_history = run_history
         self.corp_text = corp_text
+        self.structured_runs = structured_runs
         self.current_links = current_links
         self.access_links = access_links
-        history_profile(corp_text, access_links, current_links)
-        if access_links and not run_history:
-            raise ValueError('Access links require history without Corp text')
-        if corp_text and not run_history:
-            raise ValueError('Corp text requires history')
-        if run_history and not captions:
-            raise ValueError('Run history requires captions')
+        manual_profile(forced_passes, live_ice, subroutines, captions, run_history,
+                       corp_text, access_links, current_links, structured_runs)
         self.shadow = shadow
         self.hashes = [hashlib.sha256() for _ in jobs] if shadow or audit else None
         if defer_hashes and self.hashes is None:
@@ -94,7 +96,7 @@ class Driver:
         source = self.process.stdout
         header = read(source, HEADER.size)
         magic, size, n, done = HEADER.unpack(header)
-        offset = 28 if self.current_links else 24 if self.access_links else 4 * (
+        offset = 32 if self.structured_runs else 28 if self.current_links else 24 if self.access_links else 4 * (
             self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text)
         if (magic != POLICY_MAGIC + offset + 2*self.shadow + self.forced_passes + self.wire_offset
                 or size > 2**29 or done > len(self.active)
@@ -221,15 +223,7 @@ class Manual:
         self.digests = None
         self.workload = workload
         self.spec = json.loads(workload.read_bytes())
-        if (any(type(self.spec.get(k, False)) is not bool for k in ('live_ice', 'subroutines', 'captions', 'run_history',
-                                                                        'corp_text', 'access_links', 'current_links'))
-                or self.spec.get('current_links') and not self.spec.get('access_links')
-                or self.spec.get('access_links') and (not self.spec.get('run_history') or self.spec.get('corp_text'))
-                or self.spec.get('corp_text') and not self.spec.get('run_history')
-                or self.spec.get('run_history') and not self.spec.get('captions')
-                or self.spec.get('captions') and not self.spec.get('subroutines')
-                or self.spec.get('subroutines') and not self.spec.get('live_ice')):
-            raise ValueError('Invalid observation profile')
+        manual_profile(self.spec.get('forced_passes', False), **manual_features(self.spec))
         self.exe, self.reference = exe, reference
         self.trace = None
         if self.spec.get('ordinals') != retry:
@@ -249,11 +243,7 @@ class Manual:
                [self.exe, 'shadow-policy' if self.shadow else 'policy', self.workload])
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             driver = Driver(proc, jobs, self.spec['parallel'], self.spec['forced_passes'],
-                            shadow=self.shadow, audit=self.retry is not None, live_ice=self.spec.get('live_ice', False),
-                            subroutines=self.spec.get('subroutines', False), captions=self.spec.get('captions', False),
-                            run_history=self.spec.get('run_history', False), corp_text=self.spec.get('corp_text', False),
-                            access_links=self.spec.get('access_links', False),
-                            current_links=self.spec.get('current_links', False),
+                            shadow=self.shadow, audit=self.retry is not None, **manual_features(self.spec),
                             lists_wire=self.shadow and os.environ.get('TRACE7_WIRE_LISTS') == '1',
                             chunks=self.audit if getattr(self.audit, 'chunk_size', None) else None,
                             on_complete=self.audit.submit if self.audit else None, defer_hashes=self.defer_hashes)
@@ -286,11 +276,13 @@ class Manual:
 
 
 def manual_profile(forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False,
-                   corp_text=False, access_links=False, current_links=False):
+                   corp_text=False, access_links=False, current_links=False, structured_runs=False):
     if any(type(f) is not bool for f in (forced_passes, live_ice, subroutines, captions, run_history,
-                                         corp_text, access_links, current_links)):
+                                         corp_text, access_links, current_links, structured_runs)):
         raise ValueError('Expected boolean manual profile flags')
-    linked = history_profile(corp_text, access_links, current_links)
+    linked = history_profile(corp_text, access_links, current_links, structured_runs)
+    if structured_runs and not forced_passes:
+        raise ValueError('Structured runs require forced passes')
     if access_links and not run_history:
         raise ValueError('Access links require history')
     if corp_text and not run_history:
@@ -307,9 +299,9 @@ def manual_profile(forced_passes, live_ice=False, subroutines=False, captions=Fa
 
 
 def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False,
-                  corp_text=False, access_links=False, current_links=False):
+                  corp_text=False, access_links=False, current_links=False, structured_runs=False):
     profile = manual_profile(forced_passes, live_ice, subroutines, captions, run_history,
-                             corp_text, access_links, current_links)
+                             corp_text, access_links, current_links, structured_runs)
     return dict(schema(2, runtime), profile=profile)
 
 
@@ -569,13 +561,22 @@ def _schedule(args):
         return native_schedule
 
 
+def _check_structured(args):
+    if getattr(args, 'structured_runs', False):
+        if not args.forced_passes or not getattr(args, 'current_links', False):
+            raise ValueError('--structured-runs requires --forced-passes and current links')
+        if any(hasattr(args, k) for k in ('paired_actor', 'block_sample', 'runner_critic')):
+            raise ValueError('Compact 9 treatments cannot use --structured-runs')
+
+
 def run(args):
+    _check_structured(args)
     _check_runner_critic(args)
     _check_block_sample(args)
     _check_robust_actor(args)
     _check_recent(args)
     if getattr(args, 'current_links', False) and args.epochs and not (args.reference or args.audit_workers):
-        raise ValueError('Compact 9 native updates require independent TypeScript verification')
+        raise ValueError('Current-link native updates require independent TypeScript verification')
     if getattr(args, 'overlap_credit', False) and not (args.stream_audit and args.audit_workers):
         raise ValueError('Overlapping credit requires a streaming audit')
     if getattr(args, 'staggered_audit', False) and getattr(args, 'audit_chunk', None) != 128:
@@ -605,6 +606,7 @@ def _train(args, audit_session):
     rng = np.random.default_rng(args.seed)
     corp_text = getattr(args, 'corp_text', False)
     current_links = getattr(args, 'current_links', False)
+    structured_runs = getattr(args, 'structured_runs', False)
     access_links = getattr(args, 'access_links', False)
     run_history = args.run_history or corp_text or access_links
     captions = args.captions or run_history
@@ -631,9 +633,14 @@ def _train(args, audit_session):
     subroutines = args.subroutines or captions
     live_ice = args.live_ice or subroutines
     spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, run_history,
-                         corp_text, access_links, current_links)
+                         corp_text, access_links, current_links, structured_runs)
     raw = args.workload.read_bytes()
     rounds = schedules(json.loads(raw), args.iterations, args.parallel)
+    for source in rounds:
+        if (type(source.get('structured_runs', False)) is not bool or source.get('structured_runs')
+                and (not structured_runs or source.get('current_links') is not True
+                     or source.get('forced_passes') is not True)):
+            raise ValueError('Structured workload requires --structured-runs, current links and forced passes')
     resume = getattr(args, 'resume', None)
     boundary = None
     if resume or getattr(args, 'resumable', False):
@@ -735,6 +742,8 @@ def _train(args, audit_session):
             info['current_links'] = True
         elif info.get('current_links'):
             raise ValueError('Current link workload requires --current-links')
+        if structured_runs:
+            info['structured_runs'] = True
         if run_history:
             info['run_history'] = True
         elif info.get('run_history'):
@@ -1004,6 +1013,8 @@ def arguments(argv=None):
                    help='Use compact 8 with projected access sources and compact 6 history')
     p.add_argument('--current-links', action='store_true', default=argparse.SUPPRESS,
                    help='Use compact 9 with current projected references and compact 8 history')
+    p.add_argument('--structured-runs', action='store_true', default=argparse.SUPPRESS,
+                   help='Use compact 10 with current links and exact Runner server history. Requires --forced-passes')
     p.add_argument('--run-history', action='store_true',
                    help='Use compact v6 with observed Runner history, including the v5 features')
     p.add_argument('--captions', action='store_true',
@@ -1071,7 +1082,10 @@ def arguments(argv=None):
                    help='Weight for predicting next-observation changes during PPO (default 0.2, zero disables)')
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args(argv)
+    if getattr(opt, 'structured_runs', False):
+        opt.current_links = True
     try:
+        _check_structured(opt)
         _check_runner_critic(opt)
         _check_block_sample(opt)
         _check_robust_actor(opt)

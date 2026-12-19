@@ -839,6 +839,67 @@ mod tests {
     }
 
     #[test]
+    fn structured_runs_follow_public_starts_and_success_even_between_observations() {
+        let mut g = test_game(Side::Runner, &["maintenance_access"], 4, 8);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.track_public_runs();
+        let mut memory = RunHistory::default();
+        let totals = |g: &Game, memory: &mut RunHistory| {
+            history(g, memory)
+                .1
+                .into_iter()
+                .filter(|r| r[1] == 14)
+                .map(|r| [r[16], r[17]])
+                .collect::<Vec<_>>()
+        };
+        // Maintenance Access starts at Archives and approaches HQ instead.
+        // Consume all intervening passes without encoding a single frame.
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pass(&mut g, 7);
+        assert_eq!(totals(&g, &mut memory), [[0, 1], [0, 0], [1, 0]]);
+        pick(&mut g, |a| a.access == Some("leave"));
+        pass(&mut g, 2);
+        for starts in 1..=2 {
+            pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            pass(&mut g, 7);
+            assert_eq!(totals(&g, &mut memory), [[starts, 1], [0, 0], [1, 0]]);
+            pick(&mut g, |a| a.access == Some("leave"));
+            pass(&mut g, 2);
+        }
+        pick(&mut g, |a| a.kind == "end-turn");
+        pass(&mut g, 1);
+        // Even before the next turn, the Corp cannot see this Runner feature.
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(totals(&g, &mut memory), [[0, 0]; 3]);
+        pass(&mut g, 2);
+        assert_eq!((g.active, g.side), (Side::Corp, Side::Runner));
+        assert_eq!(totals(&g, &mut memory), [[0, 0]; 3]);
+    }
+
+    #[test]
+    fn structured_runs_do_not_count_flagship_access_as_success() {
+        let mut g = test_game(Side::Corp, &["flagship"], 1, 8);
+        g.track_public_runs();
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        g.servers.sites[0].root[0].rezzed = true;
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.kind == "end-turn");
+        pass(&mut g, 6);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g, 7);
+        let hq = |g: &Game| {
+            let (_, rows) = history(g, &mut RunHistory::default());
+            let row = rows.iter().find(|r| r[1] == 14 && r[10] == 1).unwrap();
+            [row[16], row[17]]
+        };
+        assert_eq!(hq(&g), [1, 0]);
+        // The pre-existing observation heuristic remains unchanged.
+        g.structured_runs = None;
+        assert_eq!(hq(&g), [1, 1]);
+    }
+
+    #[test]
     fn history_dates_roots_by_observation_not_private_serial_or_hidden_print() {
         let mut g = test_game(Side::Corp, &["regolith_mining_license"], 1, 8);
         pick(&mut g, |a| a.kind == "play" && a.server == Some("new"));

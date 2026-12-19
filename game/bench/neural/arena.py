@@ -399,7 +399,9 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         stats['readback_bytes'] = 0
         spec = getattr(simulator, 'spec', {})
         profile = history_profile(spec.get('corp_text', False), spec.get('access_links', False),
-                                  spec.get('current_links', False))
+                                  spec.get('current_links', False), spec.get('structured_runs', False))
+        if spec.get('structured_runs') and spec.get('forced_passes') is not True:
+            raise ValueError('Structured runs require forced passes')
         if not spec.get('run_history'):
             if spec.get('corp_text') or spec.get('access_links'):
                 raise ValueError('Packed profile requires run history')

@@ -5,9 +5,9 @@ import { Match } from '../../engine.ts'
 import { basics } from '../../engine/actions.ts'
 import { decisionView } from '../../tests/ai/pilot.ts'
 import { fixture, put } from '../../tests/rulings/rigCases.ts'
-import type { View } from '../../types.ts'
+import type { BoardEvent, View } from '../../types.ts'
 import { encode } from '../neural/encode2.ts'
-import { RunHistory, observation, words } from './tensor.ts'
+import { RunHistory, observation, policyObservation, words } from './tensor.ts'
 
 test('The packed policy frame matches the original wire layout for full and compact observations', () => {
   const corp = decks['starter-corp'], runner = decks['starter-runner']
@@ -102,6 +102,44 @@ test('Runner history counts observed target changes and reaches, never Corp obse
   assert.deepEqual(observe('archives')[2], [2, 1, 0])
   v.turn++
   assert.deepEqual(observe('archives').slice(0, 3), [[0, 0, 0], [0, 0, 0], [1, 0, 0]])
+})
+
+test('Compact 10 counts typed starts and outcomes across passes without advancing root or action history', () => {
+  const old = { live_ice: true, subroutines: true, captions: true, run_history: true, access_links: true,
+    current_links: true, forced_passes: true }
+  const profile = { ...old, structured_runs: true }
+  const v = historyView(), list = decks['starter-corp'].cards
+  const history = new RunHistory(true), legacy = new RunHistory()
+  const step = (eventCount: number, events: BoardEvent[]) => history.afterStep({ transcript: {
+    eventWindow(side) {
+      assert.equal(side, 'runner')
+      return { eventCount, events }
+    },
+  } })
+  v.eventCount = 0
+  const first = policyObservation(v, list, undefined, profile, history)
+  assert.deepEqual(first, policyObservation(v, list, undefined, old, legacy))
+  const prior = first.historyActions![0]
+  const encode = () => policyObservation(v, list, prior, profile, history)
+  assert.throws(() => policyObservation(v, list, prior, profile, legacy), /Mismatched/)
+  const start: BoardEvent = { kind: 'run', side: 'runner', start: { server: 'hq' }, at: 0 }
+  step(1, [start])
+  step(1, [start])
+  step(2, [start, start])
+  step(3, [{ kind: 'run', side: 'runner', at: 0,
+    redirect: { from: 'hq', fromIceAhead: 1, server: 'rd', iceAhead: 0 } }])
+  step(4, [{ kind: 'successfulRun', at: 0, remote: false, outcome: { kind: 'success', server: 'rd', iceAhead: 0 } }])
+  assert.throws(encode, /Stale Runner/)
+  v.eventCount = 4
+  const expected = policyObservation(v, list, prior, old, legacy)
+  const sites = expected.board.filter(row => row[1] === 14)
+  sites[0][16] = 2
+  sites[1][17] = 1
+  assert.deepEqual(encode(), expected)
+  step(5, [{ kind: 'turn', side: 'corp', at: 0, turn: ++v.turn }])
+  v.eventCount = 5
+  assert.deepEqual(encode(), policyObservation(v, list, prior, old, legacy))
+  assert.throws(() => step(7, [start]), /Incomplete Runner/)
 })
 
 test('Runner roots age only across consecutive action observations of the same projected handle', () => {

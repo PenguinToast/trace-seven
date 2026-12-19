@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
 from inference import RolloutGraphs, estimate_shapes
 from model import batch_rows
-from native import POLICY_LIMIT, Manual, initialize, manual_schema
+from native import POLICY_LIMIT, Manual, initialize, manual_features, manual_schema
 
 
 @torch.inference_mode()
@@ -111,10 +111,7 @@ def run(args):
     torch.use_deterministic_algorithms(True)
     torch.set_float32_matmul_precision('high')
     spec = json.loads(args.file.read_bytes())
-    profile = manual_schema(args.runtime, spec['forced_passes'], spec.get('live_ice', False),
-                            spec.get('subroutines', False), spec.get('captions', False), spec.get('run_history', False),
-                            spec.get('corp_text', False), spec.get('access_links', False),
-                            spec.get('current_links', False))
+    profile = manual_schema(args.runtime, spec['forced_passes'], **manual_features(spec))
     model, teacher_free = initialize(args, profile, args.device)
     model.eval()
     choices = json.loads(args.file.with_suffix('.choices.json').read_bytes())

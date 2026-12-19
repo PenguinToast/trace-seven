@@ -14,7 +14,7 @@ import { choose as historical } from '../guarded.ts'
 import * as first from './encode.ts'
 import * as second from './encode2.ts'
 import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE, ACCESS_PROFILE,
-  CURRENT_PROFILE, RunHistory, observation, inspectLinks } from '../rust/tensor.ts'
+  CURRENT_PROFILE, STRUCTURED_PROFILE, RunHistory, observation, inspectLinks } from '../rust/tensor.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
 import { breakerLesson, curriculum, openingHandicap } from './curriculum.ts'
@@ -44,7 +44,7 @@ type Probe = { compact: boolean; forcedPasses: boolean; liveIce?: boolean; subro
   captions?: boolean; runHistory?: boolean; corpText?: boolean; accessLinks?: boolean }
 type Base = typeof COMPACT_PROFILE | typeof LIVE_PROFILE | typeof SUB_PROFILE | typeof TEXT_PROFILE
   | typeof HISTORY_PROFILE | typeof CORP_PROFILE | typeof ACCESS_PROFILE | typeof CURRENT_PROFILE
-type Profile = Base | `${Base}-pass`
+type Profile = Base | `${Base | typeof STRUCTURED_PROFILE}-pass`
 type Pilots<T> = Partial<Record<'net' | 'past', T>>
 type Options = {
   breakerProbe?: BreakerVariant
@@ -150,15 +150,16 @@ function pilotProfiles(config: Options) {
     throw Error('Invalid timing probe')
   if (profiles === undefined) return
   if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) throw Error('Invalid pilot profiles')
-  const modes: Pilots<Probe & { currentLinks: boolean }> = {}
+  const modes: Pilots<Probe & { currentLinks: boolean; structuredRuns: boolean }> = {}
   for (const [pilot, profile] of Object.entries(profiles)) {
     if ((pilot !== 'net' && pilot !== 'past') || typeof profile !== 'string') throw Error('Invalid pilot profile')
     const forcedPasses = profile.endsWith('-pass')
     const base = forcedPasses ? profile.slice(0, -5) : profile
+    const structuredRuns = base === STRUCTURED_PROFILE && forcedPasses
     if (base !== COMPACT_PROFILE && base !== LIVE_PROFILE && base !== SUB_PROFILE && base !== TEXT_PROFILE &&
-        base !== HISTORY_PROFILE && base !== CORP_PROFILE && base !== ACCESS_PROFILE && base !== CURRENT_PROFILE)
+        base !== HISTORY_PROFILE && base !== CORP_PROFILE && base !== ACCESS_PROFILE && base !== CURRENT_PROFILE && !structuredRuns)
       throw Error('Unknown compact profile')
-    const currentLinks = base === CURRENT_PROFILE
+    const currentLinks = base === CURRENT_PROFILE || structuredRuns
     const corpText = base === CORP_PROFILE, accessLinks = base === ACCESS_PROFILE || currentLinks
     const runHistory = base === HISTORY_PROFILE || corpText || accessLinks
     const captions = base === TEXT_PROFILE || runHistory
@@ -167,7 +168,8 @@ function pilotProfiles(config: Options) {
         !!probe.subroutines !== subroutines || !!probe.captions !== captions || !!probe.runHistory !== runHistory ||
         !!probe.corpText !== corpText || !!probe.accessLinks !== accessLinks))
       throw Error('Timing probe disagrees with compact profile')
-    modes[pilot] = { compact: true, forcedPasses, liveIce, subroutines, captions, runHistory, corpText, accessLinks, currentLinks }
+    modes[pilot] = { compact: true, forcedPasses, liveIce, subroutines, captions, runHistory, corpText, accessLinks,
+      currentLinks, structuredRuns }
   }
   if (!modes.net && !modes.past) return
   if (config.version !== 2 || config.manual !== true || config.selective || config.file || config.training ||
@@ -382,7 +384,11 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
   const targets: Record<Side, Buffer[]> = { corp: [], runner: [] }
   let prefix: number[][] | undefined
   const timing = probe && { prompts: 0, choices: 0, passes: 0 }
-  const history = (profiles ? profiles.net?.runHistory || profiles.past?.runHistory : probe?.runHistory) ? new RunHistory() : undefined
+  // Only the Runner's profile determines its server facts. A compact 10
+  // Corp playing a frozen compact 9 Runner must leave its memory unchanged.
+  const runnerMode = job.runner === 'net' || job.runner === 'past' ? profiles?.[job.runner] : undefined
+  const history = (profiles ? profiles.net?.runHistory || profiles.past?.runHistory : probe?.runHistory)
+    ? new RunHistory(runnerMode?.structuredRuns) : undefined
   const audit = game instanceof AuditedMatch ? game : undefined
   const events = game instanceof MilestoneMatch ? game : undefined
   if (events && [job.corp, job.runner].some(p => p !== 'net' && p !== 'past'))
@@ -390,13 +396,14 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
   let steps = 0
   while (!game.winner && steps < limit) {
     const side = game.actingSeat, pilot = job[side]
-    // The compact-pass challenger already skips GRU and history on a sole
-    // Continue. Only omit its unused projection. Full Past and scripted
+    // The compact-pass challenger already skips GRU and previous action
+    // on a sole Continue. Only omit its unused projection. Full Past and scripted
     // opponents still observe every prompt, including compulsory passes.
     if (fastContinues && pilot === 'net') {
       const key = game.soleContinueKey(side)
       if (key !== undefined) {
         game.apply(side, key)
+        history?.afterStep(game)
         steps++
         continue
       }
@@ -418,6 +425,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
           previous[side] = observed.actions[0]
         }
         game.apply(side, v.actions[0].key)
+        history?.afterStep(game)
         steps++
         continue
       }
@@ -550,6 +558,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
     } else {
       game.apply(side, choose(v, pilot, memory[side], pilot === 'hard' ? list : undefined, true, policyRoll(deal, v, game.decisionNumber)))
     }
+    history?.afterStep(game)
     steps++
   }
   const hashes = [corp, runner].map(d => createHash('sha256')

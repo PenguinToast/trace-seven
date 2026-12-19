@@ -28,6 +28,7 @@ fn forced_passes_preserve_every_choice_and_terminal() {
             corp_text: false,
             access_links: false,
             current_links: false,
+            structured_runs: false,
             games: 1,
             parallel: 1,
             seed: "pass".into(),
@@ -283,6 +284,7 @@ struct Workload {
     corp_text: bool,
     access_links: bool,
     current_links: bool,
+    structured_runs: bool,
     games: usize,
     parallel: usize,
     seed: String,
@@ -302,9 +304,10 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
         (true, 8),
         (false, 9),
         (true, 9),
+        (true, 10),
     ] {
         let access_links = version >= 8;
-        let current_links = version == 9;
+        let current_links = version >= 9;
         let spec = Workload {
             forced_passes: bypass,
             live_ice: true,
@@ -314,6 +317,7 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
             corp_text: false,
             access_links,
             current_links,
+            structured_runs: version == 10,
             games: 2,
             parallel: 2,
             seed: "parallel".into(),
@@ -379,6 +383,13 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
                     assert_eq!(counts, if deal == 0 { [1, 0, 0] } else { [0, 1, 0] });
                     if data[4 + 3] == 4 {
                         // Runner access
+                        if spec.structured_runs {
+                            let success: Vec<_> = board(&data)
+                                .filter(|row| row[1] == 14)
+                                .map(|row| row[17])
+                                .collect();
+                            assert_eq!(success, counts);
+                        }
                         let action = 52 + 32 * data[0] as usize;
                         let source = data[action + 2] as usize;
                         let face = board(&data).nth(source - 1).unwrap();
@@ -410,6 +421,7 @@ fn policy_memory_is_private_to_each_seat_and_resets_when_a_slot_is_reused() {
         corp_text: false,
         access_links: false,
         current_links: false,
+        structured_runs: false,
         games: 3,
         parallel: 2,
         seed: "history".into(),

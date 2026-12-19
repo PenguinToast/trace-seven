@@ -229,6 +229,9 @@ pub struct Game {
     // Corp operations are public. Ordinary discards from HQ are facedown.
     pub(crate) archives_public: Vec<bool>,
     pub(crate) reactions: crate::reactions::Stack,
+    // Compact 10 only. Public original starts and declared success per stable
+    // server name, independent of the current run and observed policy frames.
+    pub(crate) structured_runs: Option<std::collections::BTreeMap<&'static str, [i16; 2]>>,
     #[cfg(feature = "listener-audit")]
     pub(crate) listener_tape: Option<Vec<String>>,
     /// Public run events in resolution order, drained after each applied action.
@@ -262,6 +265,7 @@ impl Game {
             discard: Default::default(),
             archives_public: Vec::new(),
             reactions: Default::default(),
+            structured_runs: None,
             #[cfg(feature = "listener-audit")]
             listener_tape: None,
             #[cfg(feature = "listener-audit")]
@@ -285,6 +289,11 @@ impl Game {
             revealed: None,
             samples: None,
         })
+    }
+
+    /// Enable at deal creation for compact 10. No event tape is required.
+    pub fn track_public_runs(&mut self) {
+        self.structured_runs.get_or_insert_default();
     }
 
     // Issuaq's counters survive identity blanking. Only its contribution
@@ -475,6 +484,11 @@ impl Game {
         self.serial += 1;
         crate::rig::draw::refresh(self);
         self.turn += side.is_corp() as u32;
+        if side.is_corp()
+            && let Some(runs) = &mut self.structured_runs
+        {
+            runs.clear();
+        }
         self.clicks[side as usize] = if side.is_corp() {
             3u8.saturating_add_signed(std::mem::take(&mut self.delayed.next_clicks))
         } else {

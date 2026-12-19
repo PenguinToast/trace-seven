@@ -48,7 +48,7 @@ test('Run event audit leaves both pilots and all normal observations unchanged',
 // Follow the same legal game in a separate referee, remembering only the
 // requests each recurrent pilot actually receives. Install and run into ice.
 function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play>[1],
-  expected: Record<Side, 'hard' | 'full' | `${2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}${'' | '-pass'}`>, leaveHqOpen = false) {
+  expected: Record<Side, 'hard' | 'full' | '10-pass' | `${2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}${'' | '-pass'}`>, leaveHqOpen = false) {
   const start = setup(options)
   const { game, lists, deal, corp } = start(job.index)
   if (options.pool === 'starter') assert.equal(corp.identity, decks[options.timingProbe ? 'built' : 'starter-corp'].identity)
@@ -56,13 +56,14 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
   let reply = stream.next()
   const previous: Partial<Record<Side, number[]>> = {}
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
-  const history = new RunHistory()
+  const history = new RunHistory(expected.runner === '10-pass')
   let changedChoice = false, resumed = false
   let prompts = 0, choices = 0, passes = 0, live = 0, visits = 0, redirects = 0
   for (let step = 0; step < options.maxSteps; step++) {
     const side = game.actingSeat, v = game.project(side), list = lists[side], mode = expected[side]
     if (mode === 'hard') {
       game.apply(side, choose(v, 'hard', memory[side], list, true, policyRoll(deal, v, game.decisionNumber)))
+      history.afterStep(game)
       continue
     }
     prompts++
@@ -73,6 +74,7 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
         previous[side] = observation(v, list, previous[side], true, true, true, history, false, true).actions[0]
       }
       game.apply(side, v.actions[0].key)
+      history.afterStep(game)
       continue
     }
     assert.ok(!reply.done && 'row' in reply.value)
@@ -80,7 +82,7 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
     assert.equal(reply.value.side, side)
     const x = mode === 'full' && observeDecision(v, 'hard', memory[side], list)
     const version = Number(mode.split('-')[0])
-    const linked = version === 9 || (options.currentLinks && job[side] === 'net')
+    const linked = version >= 9 || (options.currentLinks && job[side] === 'net')
       ? inspectLinks(v, list, previous[side], history) : undefined
     const row = linked ? linked.row : x ? encode(v, list, memory[side], previous[side])
       : observation(v, list, previous[side], version >= 3, version >= 4, version >= 5,
@@ -104,6 +106,7 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
     previous[side] = (linked?.base ?? row).actions[i]
     if (x) rememberAction(x, v.actions[i], memory[side])
     game.apply(side, v.actions[i].key)
+    history.afterStep(game)
     reply = stream.next(i)
   }
   assert.ok(reply.done)
@@ -141,8 +144,21 @@ test('compact 9 reads projected actions automatically and retains compact 8 hist
   }
 })
 
-test('fast Continues omit only the compact challenger view while preserving every key, input and rule step', () => {
-  const cfg = { ...config, pool: 'dev', profiles: { net: 'manual-compact-9-pass' }, maxSteps: 135 } as const
+test('Compact 10 consumes Runner events only for the pilot with that profile', () => {
+  const cfg = { ...config, pool: 'dev', profiles: { net: 'manual-compact-10-pass', past: 'manual-compact-9-pass' },
+    maxSteps: 135 } as const
+  for (const [corp, runner] of [['net', 'past'], ['past', 'net']] as const) {
+    const result = check(cfg, { index: 0, corp, runner }, {
+      corp: corp === 'net' ? '10-pass' : '9-pass', runner: runner === 'net' ? '10-pass' : '9-pass',
+    })
+    assert.ok(result.passes > 0 && result.visits > 0)
+  }
+  assert.throws(() => setup({ ...cfg, profiles: { net: 'manual-compact-10' as never } }), /Unknown compact/)
+})
+
+for (const net of ['manual-compact-9-pass', 'manual-compact-10-pass'] as const)
+test('fast Continues preserve every key, input and rule step for ' + net, () => {
+  const cfg = { ...config, pool: 'dev', profiles: { net }, maxSteps: 135 } as const
   for (const opponent of ['past', 'hard'] as const) for (const seat of ['corp', 'runner'] as const) {
     const job = { index: 0, corp: seat === 'corp' ? 'net' : opponent, runner: seat === 'runner' ? 'net' : opponent } as const
     const trace = (fast: boolean) => {

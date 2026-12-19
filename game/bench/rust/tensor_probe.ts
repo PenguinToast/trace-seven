@@ -53,7 +53,7 @@ function frame(bytes: Buffer) {
     if (!current) {
       if (started++ !== id || id >= spec.games) throw Error('Unexpected new deal')
       current = { game: new Match(seed, corp, runner, undefined, undefined, false, corp.format, timing, 'headless'),
-        step: 0, passes: 0, previous: {}, history: spec.run_history ? new RunHistory() : undefined }
+        step: 0, passes: 0, previous: {}, history: spec.run_history ? new RunHistory(spec.structured_runs) : undefined }
       active.set(id, current)
     }
     const { game, previous, step } = current
@@ -82,10 +82,11 @@ function frame(bytes: Buffer) {
     previous[side] = (row.historyActions ?? row.actions)[pick]
     answers.writeUInt32LE(pick, i * 4)
     game.apply(side, v.actions[pick].key)
+    current.history?.afterStep(game)
     pos += 2 * size
     current.step++
     if (spec.forced_passes) {
-      const { passes, view } = forcedPasses(game, current.step)
+      const { passes, view } = forcedPasses(game, current.step, false, current.history)
       current.step += passes
       current.passes += passes
       current.view = view

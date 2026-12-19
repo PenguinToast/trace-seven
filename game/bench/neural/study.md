@@ -14392,3 +14392,40 @@ ordinary overlap and serial evaluation. Hold the panel layout,
 cold controls, seeds and learner constant. Compare full elapsed time
 through both evaluation and training, verifying decisions, outcomes
 and weights. Keep the locked E392 and E398 schedules unchanged.
+
+### E402 · Train with exact seat-visible run history
+
+`manual-compact-10-pass` is an opt-in observation profile. For the
+Runner only, server column 16 counts actual starts at the original
+destination this turn. Column 17 records a declared success at the
+final destination. A redirect does not count as another start. A
+breach without success no longer sets that bit. TS consumes the
+Runner's structured event window after every applied move and rejects
+gaps. Rust updates two counters at the corresponding rules transitions.
+Neither changes previous-answer encoding, root age, the GRU clock,
+legal moves, the Corp inputs or the two deck registrations. Existing
+profiles and checkpoints keep their original meaning.
+
+From game/ run `python -B bench/neural/current_replay.py --structured-runs --runtime bun --workers 6 --repeat 2 --exe SIM .neural/nanisivik-e392/0023.json .neural/edge390-trash/0014.json .neural/shackleton-e393/0030.json`
+with the release policy binary. Both profiles matched the independent
+TS wire for all 1,296 E400 tapes and repeated exactly in reversed order.
+The projection changed for 263, 266 and 261 games respectively. All
+586,083 answers, 500,836 bypassed passes and terminal results held.
+These are fixed actions, with no claim about learned play.
+
+For a matched comparison, call `horizon_inputs.prepare(Path.cwd(), model.schema(2, 'bun'))`
+in an isolated workspace containing the two E367 originals. Use
+`python -B bench/neural/native_trial.py OUTPUT --run-order structured-first --training-seed 569 --seed runs-402-a --deals runs-402-dev-a --scratch .neural/long-f/horizon-scratch.pt --past .neural/long-d/horizon-past.pt --runtime bun --exe SIM --packed-rollout --defer-hashes --persistent-audit`.
+Use `current-first` for the reverse order. Both arms start from the
+same original teacher-free Scratch parameters with fresh optimizer
+state. The neutralized full policies are evaluation only. Keep the
+manual two-seat development grid, fixed controls and two audited PPO
+passes per arm. For standalone native training use
+`--structured-runs --forced-passes` with an independent referee.
+
+The CPU rehearsal used `--smoke --iterations 2 --device cpu --games 1 --parallel 1 --workers 1 --threads 2`.
+All eight games verified with zero retries, four updates and five
+miniature panels. The first rehearsal was discarded when a concurrent
+source edit tripped the evaluation guard. Strength and sustained
+throughput remain unmeasured for this profile. No active training job
+or confirmation suite switched profiles.

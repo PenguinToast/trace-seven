@@ -88,3 +88,20 @@ def transfer(source, path, base, profile, teacher_free):
     data = dict(state, schema=dict(base, profile=profile),
                 metadata=dict(teacher_free=True, transfer_from=ORIGINS[SCRATCH], profile=profile))
     write(path, data)
+
+
+def transfer_runs(source, past, path, base, profile):
+    """Start both E402 arms from the same full parent, with a fresh optimizer.
+
+    Compact 10 deliberately changes two server fields. Do not grant it
+    historical schema equivalence or initialize from either evaluation copy.
+    """
+    from model import CURRENT_PROFILE, STRUCTURED_PROFILE
+    if (profile not in (CURRENT_PROFILE + '-pass', STRUCTURED_PROFILE + '-pass')
+            or source != Path(REFERENCES[SCRATCH]) or past != Path(REFERENCES[PAST])):
+        raise ValueError('Expected pinned E367 inputs and a paired run history profile')
+    state = origin(Path.cwd(), SCRATCH, base)
+    verify(source, base, evaluation(state, SCRATCH, base))
+    verify(past, base, evaluation(origin(Path.cwd(), PAST, base), PAST, base))
+    write(path, dict(state, schema=dict(base, profile=profile),
+                     metadata=dict(teacher_free=True, transfer_from=ORIGINS[SCRATCH], profile=profile)))

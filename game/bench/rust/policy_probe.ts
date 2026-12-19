@@ -54,6 +54,8 @@ export function* replay(work: Schedule, choices: number[][], deal?: number, pref
       (deal === undefined || !Number.isSafeInteger(prefixSteps) || prefixSteps < 1 || prefixSteps > POLICY_LIMIT))
     throw Error('A diagnostic prefix requires a single deal and a valid rule step count')
   const { seed, games, pairs } = work
+  if (work.structured_runs !== undefined && work.structured_runs !== false)
+    throw Error('Compact 10 requires pass bypass. Use tensor_probe.ts or audit.ts instead of expanded replay')
   if ((work.current_links !== undefined && typeof work.current_links !== 'boolean') ||
       (work.current_links && !work.access_links)) throw Error('Current links require compact 8')
   if ((work.access_links !== undefined && typeof work.access_links !== 'boolean') ||

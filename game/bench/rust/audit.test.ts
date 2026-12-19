@@ -82,16 +82,17 @@ test('Only fully manual headless play can use the acting seat’s sole Continue 
   assert.equal(replay.soleContinueKey(replay.actingSeat), undefined)
 })
 
-for (const version of [2, 6, 7, 8, 9]) for (const forced of [false, true]) {
+for (const version of [2, 6, 7, 8, 9, 10]) for (const forced of [false, true]) {
+  if (version === 10 && !forced) continue
   test('accepted transcript matches policy wire for compact-' + version + ' with forced pass bypass ' + forced, () => {
     const spec = { ...work, games: 1, forced_passes: forced,
       ...(version >= 6 && { live_ice: true, subroutines: true, captions: true, run_history: true }),
       ...(version === 7 && { corp_text: true }), ...(version >= 8 && { access_links: true }),
-      ...(version === 9 && { current_links: true }) }
+      ...(version >= 9 && { current_links: true }), ...(version === 10 && { structured_runs: true }) }
     const choices: number[] = []
     // The random deal selects relinked actions, exercising what the next
     // menu remembers even when the referee skipped intermediate Continues.
-    const options = { seed: work.seed, index: 0, mode: version === 9 ? 'random' as const : 'runs' as const, limit: 6000 }
+    const options = { seed: work.seed, index: 0, mode: version >= 9 ? 'random' as const : 'runs' as const, limit: 6000 }
     let steps = 0
     for (const row of trace(work.pairs[0], options)) {
       if (row.type !== 'step') continue
@@ -137,7 +138,8 @@ for (const version of [2, 6, 7, 8, 9]) for (const forced of [false, true]) {
     assert.deepEqual(round.accept({ ...head, offset: at, choices: choices.slice(at), complete: true }), expected)
     assert.equal(round.seal(), 1)
     if (version >= 6) {
-      const old = auditor({ ...spec, run_history: false, corp_text: false, access_links: false, current_links: false })
+      const old = auditor({ ...spec, run_history: false, corp_text: false, access_links: false, current_links: false,
+        structured_runs: false })
       assert.notEqual(old({ deal: 0, choices, complete: true }).digest, expected.digest)
     }
     if (version === 9) {
@@ -341,4 +343,8 @@ test('reject malformed or illegal transcripts and bind the chosen index even on 
   assert.throws(() => auditor({ ...history, current_links: true }), /Invalid audit workload/)
   assert.throws(() => auditor({ ...history, access_links: true, current_links: 1 as never }), /Invalid audit workload/)
   assert.throws(() => auditor({ ...history, access_links: true, current_links: true, corp_text: true }), /Invalid audit workload/)
+  const linked = { ...history, access_links: true, current_links: true, structured_runs: true }
+  assert.throws(() => auditor(linked), /Invalid audit workload/)
+  assert.throws(() => auditor({ ...linked, current_links: false, forced_passes: true }), /Invalid audit workload/)
+  assert.throws(() => auditor({ ...linked, forced_passes: true, structured_runs: 1 as never }), /Invalid audit workload/)
 })

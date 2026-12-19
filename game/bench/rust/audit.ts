@@ -60,7 +60,7 @@ function prepare(spec: Workload, mode: AuditMode) {
     const game = new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, timing, 'headless')
     const previous: Partial<Record<Side, number[]>> = {}
-    const history = spec.run_history ? new RunHistory() : undefined
+    const history = spec.run_history ? new RunHistory(spec.structured_runs) : undefined
     function packer(opponent: Deck['cards']) {
       if (mode !== 'reference') return auditPacker(opponent, spec, history)
       return (v: View, prior: readonly number[] | undefined, choice: number) => {
@@ -89,9 +89,10 @@ function prepare(spec: Workload, mode: AuditMode) {
         hash.update(word)
         previous[side] = selected
         game.apply(side, v.actions[choice].key)
+        history?.afterStep(game)
         steps++
         if (spec.forced_passes) {
-          const next = forcedPasses(game, steps, mode === 'audit')
+          const next = forcedPasses(game, steps, mode === 'audit', history)
           steps += next.passes
           passes += next.passes
           view = next.view

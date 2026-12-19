@@ -77,8 +77,12 @@ impl RunHistory {
                 *field = i16::from(g.rig.successful_centrals & bit != 0);
             }
         }
-        let server = g.run.as_ref().filter(|r| !r.outside_run).map(|r| r.server);
-        self.visit(server, g.turn, state[24])?;
+        // Profiles 6–9 infer visits only from observations. Compact 10
+        // counts public events even during skipped priority windows.
+        if g.structured_runs.is_none() {
+            let server = g.run.as_ref().filter(|r| !r.outside_run).map(|r| r.server);
+            self.visit(server, g.turn, state[24])?;
+        }
         let action = g.phase == Phase::Action;
         for row in board.chunks_exact_mut(32) {
             if !matches!(row[1], 14 | 16) {
@@ -87,7 +91,9 @@ impl RunHistory {
             let site = usize::try_from(row[2] - 1).map_err(|_| "Invalid history server")?;
             let s = g.servers.sites.get(site).ok_or("Missing history server")?;
             if row[1] == 14 {
-                if let Some(t) = self.targets.iter().find(|t| t.server == s.id) {
+                if let Some(runs) = &g.structured_runs {
+                    row[16..18].copy_from_slice(runs.get(s.id).unwrap_or(&[0, 0]));
+                } else if let Some(t) = self.targets.iter().find(|t| t.server == s.id) {
                     row[16] = t.visits;
                     row[17] = i16::from(t.reached);
                 }

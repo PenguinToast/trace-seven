@@ -41,7 +41,8 @@ def archived_round(run, iteration, games=None):
     path = run / f'{iteration:04d}.json'
     schedule = json.loads(path.read_bytes())
     # Linked profiles imply history even when the CLI flag is off.
-    flags = ('current_links', 'access_links', 'corp_text', 'run_history', 'captions', 'subroutines', 'live_ice', 'forced_passes')
+    flags = ('structured_runs', 'current_links', 'access_links', 'corp_text', 'run_history',
+             'captions', 'subroutines', 'live_ice', 'forced_passes')
     if any(type(getattr(args, k, False)) is not bool for k in flags):
         raise ValueError('Invalid compact profile flags')
     args.corp_text = getattr(args, 'corp_text', False)
@@ -50,12 +51,13 @@ def archived_round(run, iteration, games=None):
     worker = dict(corp_text=args.corp_text, access_links=links, run_history=args.run_history, captions=True,
                   subroutines=True, live_ice=True, forced_passes=True)
     worker['current_links'] = getattr(args, 'current_links', False)
+    worker['structured_runs'] = getattr(args, 'structured_runs', False)
     expected = native.manual_profile(**worker)
     if (args.profile != expected or not (args.captions or args.run_history) or not args.forced_passes
             or any(schedule.get(k, False) is not v for k, v in worker.items())
             or args.belief_mode != 'none' or args.transfer or args.reference or not args.audit_workers
             or not args.stream_audit or not args.repair_mismatches):
-        raise ValueError('Use an audited compact 5–9 pass native run with matching checkpoint and schedule')
+        raise ValueError('Use an audited compact 5–10 pass native run with matching checkpoint and schedule')
     if games is not None:
         if not 0 < games <= schedule['games']:
             raise ValueError('Invalid game count for this workload')

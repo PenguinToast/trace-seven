@@ -42,6 +42,8 @@ struct Workload {
     #[serde(default)]
     current_links: bool,
     #[serde(default)]
+    structured_runs: bool,
+    #[serde(default)]
     forced_passes: bool,
     games: usize,
     warmup: usize,
@@ -190,6 +192,9 @@ impl Workload {
         }
         if self.current_links && !self.access_links {
             return Err("Current links require compact 8 access links".into());
+        }
+        if self.structured_runs && (!self.current_links || !self.forced_passes) {
+            return Err("Structured runs require compact 9 current links and forced passes".into());
         }
         if self.run_history && !self.captions {
             return Err("Run history requires caption observations".into());
@@ -491,6 +496,14 @@ mod tests {
         assert!(spec.provisional_pairs().is_err());
         spec.access_links = true;
         assert!(spec.provisional_pairs().is_ok());
+        assert!(!spec.structured_runs);
+        spec.structured_runs = true;
+        assert!(spec.provisional_pairs().is_err());
+        spec.forced_passes = true;
+        assert!(spec.provisional_pairs().is_ok());
+        spec.current_links = false;
+        assert!(spec.provisional_pairs().is_err());
+        spec.current_links = true;
         spec.corp_text = true;
         assert!(spec.provisional_pairs().is_err());
     }
@@ -520,12 +533,14 @@ mod tests {
             (8, true),
             (9, false),
             (9, true),
+            (10, true),
         ] {
             let (live, subs) = (version >= 3, version >= 4);
             spec.run_history = version >= 6;
             spec.corp_text = version == 7;
             spec.access_links = version >= 8;
-            spec.current_links = version == 9;
+            spec.current_links = version >= 9;
+            spec.structured_runs = version == 10;
             spec.captions = version >= 5;
             spec.subroutines = subs;
             spec.live_ice = live;

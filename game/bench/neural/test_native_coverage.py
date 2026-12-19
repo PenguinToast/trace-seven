@@ -31,7 +31,8 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(profile_flags('manual-compact-7-pass'), ('--corp-text',))
         self.assertEqual(profile_flags('manual-compact-8-pass'), ('--access-links',))
         self.assertEqual(profile_flags('manual-compact-9-pass'), ('--current-links',))
-        for invalid in ('manual-compact-8', 'manual-compact-9', 'manual-compact-10-pass', None):
+        self.assertEqual(profile_flags('manual-compact-10-pass'), ('--structured-runs',))
+        for invalid in ('manual-compact-8', 'manual-compact-9', 'manual-compact-10', 'manual-compact-11-pass', None):
             self.assertRaises(ValueError, profile_flags, invalid)
 
     def test_one_stop_one_dispute_one_unchanged(self):

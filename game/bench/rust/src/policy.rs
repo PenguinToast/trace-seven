@@ -209,7 +209,8 @@ impl<'a> Session<'a> {
                 + u32::from(spec.corp_text)
                 // Compact 8 branches from 6 and skips the Corp text profile.
                 + 2 * u32::from(spec.access_links)
-                + u32::from(spec.current_links))
+                + u32::from(spec.current_links)
+                + u32::from(spec.structured_runs))
             + 2 * u32::from(self.provisional)
             + u32::from(spec.forced_passes);
         let terminal = if spec.forced_passes { 4 } else { 3 };
@@ -234,10 +235,13 @@ impl<'a> Session<'a> {
                     let [corp, runner] = &self.pairs[next % self.pairs.len()];
                     // The slot and wire ID are local to this stream. Only
                     // the referee's chance sequence uses the archived seed.
-                    let game = match &spec.replay_seeds {
+                    let mut game = match &spec.replay_seeds {
                         Some(seeds) => Game::new(&seeds[next], corp, runner)?,
                         None => Game::new(&format!("{}/{}", spec.seed, next), corp, runner)?,
                     };
+                    if spec.structured_runs {
+                        game.track_public_runs();
+                    }
                     *slot = Some(Slot {
                         deal: next,
                         game,

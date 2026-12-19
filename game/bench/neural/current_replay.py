@@ -1,6 +1,7 @@
-"""Verify the compact 8 and 9 training wires on the same archived choices.
+"""Verify two training profiles on the same archived choices.
 
-Run on complete compact 6, 8 or 9 manual rounds. The original archive must
+Use --structured-runs on a forced-pass round to compare 9 and 10 instead
+of 8 and 9. The original archive must
 first replay without recovery. Fresh TypeScript audits check each alternate
 projection. Timings exclude inference, learning and recovery.
 """
@@ -40,13 +41,16 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def compare(path, exe, runtime, workers, repeat):
+def compare(path, exe, runtime, workers, repeat, *, structured_runs=False):
     files = [path, path.with_suffix('.choices.json'), path.with_suffix('.audit.json'), exe]
     inputs = list(map(digest, files))
     spec = json.loads(path.read_bytes())
     if (not spec.get('run_history') or spec.get('corp_text') or 'ordinals' in spec
             or repeat < 1 or workers < 1):
-        raise ValueError('Expected a complete compact 6, 8 or 9 workload')
+        raise ValueError('Expected a complete manual workload with Runner history and no Corp text')
+    if structured_runs and spec.get('forced_passes') is not True:
+        raise ValueError('Structured runs require a forced-pass workload')
+    versions = (9, 10) if structured_runs else (8, 9)
     source = replay(path, exe)
     if source['games'] != source['complete']:
         raise ValueError(f'Incomplete source replay {source}')
@@ -57,11 +61,14 @@ def compare(path, exe, runtime, workers, repeat):
     # traversal warms both paths. Alternate the order on subsequent pairs.
     with TemporaryDirectory() as tmp:
         for r in range(repeat + 1):
-            for version in ((9, 8) if r % 2 else (8, 9)):
+            for version in (versions[::-1] if r % 2 else versions):
                 wire = Path(tmp) / f'v{version}.json'
                 if not r:
-                    wire.write_text(json.dumps(dict(spec, access_links=True, current_links=version == 9)),
-                                    encoding='utf8')
+                    config = dict(spec, access_links=True, current_links=version >= 9)
+                    config.pop('structured_runs', None)
+                    if version == 10:
+                        config['structured_runs'] = True
+                    wire.write_text(json.dumps(config), encoding='utf8')
                 sim = Manual(wire, exe, shadow=True)
                 ends, elapsed = drive(sim, choices)
                 results = sealed(sim, choices, original, ends)
@@ -76,7 +83,7 @@ def compare(path, exe, runtime, workers, repeat):
                     logs.append(dict(repeat=r, version=version, seconds=elapsed))
     if inputs != list(map(digest, files)):
         raise ValueError('Replay inputs changed during the test')
-    differences = sum(a != b for a, b in zip(evidence[8], evidence[9], strict=True))
+    differences = sum(a != b for a, b in zip(*(evidence[v] for v in versions), strict=True))
     return dict(seed=spec['seed'], inputs=inputs, source=source, warm=logs, audit_s=audit,
                 changed_games=differences, digests={k: hashlib.sha256(''.join(v).encode()).hexdigest()
                                                    for k, v in evidence.items()})
@@ -89,6 +96,8 @@ if __name__ == '__main__':
     p.add_argument('--runtime', default='bun')
     p.add_argument('--workers', type=positive, default=6)
     p.add_argument('--repeat', type=positive, default=2)
+    p.add_argument('--structured-runs', action='store_true', help='Compare 9-pass and 10-pass')
     args = p.parse_args()
     for path in args.rounds:
-        print(json.dumps(compare(path, args.exe, args.runtime, args.workers, args.repeat)), flush=True)
+        print(json.dumps(compare(path, args.exe, args.runtime, args.workers, args.repeat,
+                                 structured_runs=args.structured_runs)), flush=True)

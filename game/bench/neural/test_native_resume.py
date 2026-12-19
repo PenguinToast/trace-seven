@@ -113,6 +113,34 @@ class NativeResumeTest(unittest.TestCase):
         self.assertEqual(metadata['resume']['workload_sha256'], digest(self.workload))
         self.assertFalse(list(restart.output.glob('*.partial')))
 
+    def test_structured_transfer_and_resume_are_bound_to_the_exact_history_profile(self):
+        from model import checkpoint_profile
+        parent = self.folder / 'parent.pt'
+        model = native.Policy(SPEC, width=16, depth=2, mechanics=True)
+        native.save(parent, model, native.native_optimizer(model, .001), 1, teacher_free=True)
+        args = self.args('v10', '--structured-runs', '--transfer', '--checkpoint', parent, '--resumable')
+        with patch.object(native, 'schema', return_value=SPEC):
+            self.spec = native.manual_schema('bun', True, True, True, True, True,
+                                             access_links=True, current_links=True, structured_runs=True)
+        self.simulate(args)
+        checkpoint = args.output / '0000.pt'
+        self.assertEqual(checkpoint_profile(checkpoint), 'manual-compact-10-pass')
+        workload = json.loads((args.output/'0000.json').read_bytes())
+        self.assertTrue(all(workload[k] is True for k in ('structured_runs', 'current_links', 'access_links',
+                                                        'forced_passes', 'captions', 'run_history')))
+        restart = ['--resume', checkpoint, '--resume-sha256', digest(checkpoint)]
+        restored = self.args('restore-v10', '--structured-runs', *restart)
+        self.simulate(restored)
+        end = [torch.load(f/'0002.pt', map_location='cpu', weights_only=True)
+               for f in (args.output, restored.output)]
+        self.assertTrue(end[0]['metadata']['teacher_free'])
+        self.assert_identical(*end)
+        self.spec = dict(SPEC, profile='manual-compact-9-pass')
+        with self.assertRaises(ValueError):
+            self.simulate(self.args('wrong', '--current-links', *restart))
+        with self.assertRaises(ValueError):
+            native.initialize(self.args('relabel', '--checkpoint', checkpoint, '--transfer'), self.spec, 'cpu')
+
     def test_recent_scratch_only_fork_is_neutral_and_resumes_learned_memory(self):
         parent = self.folder / 'parent.pt'
         model = native.Policy(self.spec, width=16, depth=2, mechanics=True)

@@ -34,7 +34,8 @@ while (true) {
       if (!Number.isSafeInteger(ordinal) || ordinal < 0) throw Error('Invalid deal ordinal')
       const game = new Match(spec.seed + '/' + ordinal, c, r, undefined, undefined, false,
         c.format === r.format ? c.format : undefined, timing, 'headless')
-      lanes[i] = { id, game, step: 0, passes: 0, previous: {}, history: spec.run_history ? new RunHistory() : undefined }
+      lanes[i] = { id, game, step: 0, passes: 0, previous: {},
+        history: spec.run_history ? new RunHistory(spec.structured_runs) : undefined }
     }
     const slot = lanes[i]
     if (!slot) continue
@@ -49,9 +50,10 @@ while (true) {
       if (!v.actions[choice]) throw Error('Invalid policy index')
       previous[side] = (row.historyActions ?? row.actions)[choice]
       game.apply(side, v.actions[choice].key)
+      slot.history?.afterStep(game)
       slot.step++
       if (spec.forced_passes) {
-        const { passes, view } = forcedPasses(game, slot.step)
+        const { passes, view } = forcedPasses(game, slot.step, false, slot.history)
         slot.passes += passes
         slot.step += passes
         slot.view = view
