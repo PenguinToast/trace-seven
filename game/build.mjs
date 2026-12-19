@@ -140,7 +140,9 @@ console.log(
     ' missing',
 )
 await writeFile('media-manifest.json', media)
-const { js, css, namedMedia } = await bundleBrowser(entries, { entryPoints: ['main.tsx'] })
+const { js, css, namedMedia, packs } = await bundleBrowser(entries, { entryPoints: ['main.tsx'] }, true)
+await mkdir('public/packs', { recursive: true })
+for (const [key, body] of packs) await writeFile('public/packs/' + key + '.json', body)
 await writeFile('public/game.js', js)
 await writeFile('public/game.css', css)
 let html = (await readFile('index.html', 'utf8')).replace(/href="(\/[\w./-]+\.(?:ico|svg|png))"/g,

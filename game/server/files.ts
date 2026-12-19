@@ -66,8 +66,11 @@ for (const locale of translated)
 for (const guide of guides)
   assets.set(guidePaths[guide], resolve(root, 'public/pages/' + guide + '.html'))
 const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css)$/
+// Build-produced JSON stays at the game origin, including in R2 mode.
+// Check the exact body before allowing an immutable cache entry.
+const packPath = /^\/packs\/((?:locale|art|historical)-[a-z]{2}(?:-Han[st])?)\/([a-f0-9]{64})\.json$/
 export function isAssetPath(path: string) {
-  return assets.has(path) || discovery.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path) || !!parsePath(path)
+  return assets.has(path) || discovery.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path) || packPath.test(path) || !!parsePath(path)
 }
 const locked = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
@@ -111,7 +114,8 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
   }
   // Cloud Connector handles only canonical, query-free asset paths. Keep
   // every other /static/ request a non-cacheable miss at the game origin.
-  if (url.startsWith('/static/') && req.url !== url) return void res.writeHead(404).end()
+  const pack = packPath.exec(url)
+  if ((pack || url.startsWith('/static/')) && req.url !== url) return void res.writeHead(404).end()
   const canonical = objects.get(url)
   const entry = canonical ?? media.get(url)
   const bundle = staticBundle.exec(url)
@@ -139,7 +143,8 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     return
   }
   const route = !entry && !bundle ? parsePath(url) : undefined
-  const path = entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
+  const path = pack ? resolve(root, 'public/packs', pack[1] + '.json')
+    : entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
     : checkoutMediaPath(logical)
     : assets.get(bundle ? '/game.' + bundle[2] : url) ?? (route && (route.page === 'home' ? homeShell : gameShell))
   if (!path) return void res.writeHead(404).end()
@@ -176,10 +181,10 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     const art = logical.startsWith('/art/')
     const hash = await contentHash(path, file, stat)
     const oldBundle = (url === '/game.js' || url === '/game.css') && req.url?.startsWith(url + '?v=')
-    if ((oldBundle && req.url !== url + '?v=' + hash) || (bundle && bundle[1] !== hash) ||
+    if ((oldBundle && req.url !== url + '?v=' + hash) || (bundle && bundle[1] !== hash) || (pack && pack[2] !== hash) ||
         ((art || canonical) && hash !== entry?.sha256))
       return void res.writeHead(404).end()
-    const cache = art || canonical || bundle ? 'public,max-age=31536000,immutable' : 'no-cache'
+    const cache = art || canonical || bundle || pack ? 'public,max-age=31536000,immutable' : 'no-cache'
     const tag = `W/"${hash}"`
     if (matchesETag(req, tag))
       return void res.writeHead(304, { ETag: tag, 'Cache-Control': cache }).end()

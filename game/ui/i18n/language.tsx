@@ -20,8 +20,9 @@ type Settings = Language & {
   logClock: LogClockFormat
   setLogClock: (format: LogClockFormat) => void
 }
+const english = language('en')
 const LanguageContext = createContext<Settings>({
-  ...language('en'), setLocale: () => {}, logClock: 'auto', setLogClock: () => {},
+  ...english, setLocale: () => {}, logClock: 'auto', setLogClock: () => {},
 })
 export const useLanguage = () => useContext(LanguageContext)
 
@@ -34,16 +35,16 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const locale = preferredLocale(preference, browser)
   // Keep the old screen mounted while switching languages. Ignore a
   // slower response if the player has since chosen another language.
-  const [strings, show] = useState(() => language(locale))
+  const [strings, show] = useState(english)
   const [failed, fail] = useState(false)
   const [attempt, retry] = useState(0)
   useEffect(() => {
     let current = true
     fail(false)
-    if (locale === 'en') show(language('en'))
+    if (locale === 'en') show(english)
     else loadLanguage(locale).then(
       next => { if (current) show(next) },
-      () => { if (current) { show(language(locale)); fail(true) } },
+      () => { if (current) fail(true) },
     )
     return () => { current = false }
   }, [locale, attempt])

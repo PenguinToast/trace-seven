@@ -151,6 +151,8 @@ After you’ve started a game on a phone or tablet, Home offers a one-time guide
 
 On both public game domains, the browser loads these files from `/static/<sha256>.<ext>` on the same host. Cloudflare serves them from R2 through its CDN. Local play serves the same URLs from disk. PostgreSQL stores no browser bundles.
 
+The game server also serves generated JSON from `public/packs` at `/packs/<name>/<sha256>.json`. The script pins each digest, and both the server and browser verify the bytes. These URLs cache for a year. A tab from an earlier release can keep using unchanged or cached packs. If the server has replaced a pack that the tab has never downloaded, refresh to get the new version. See the [cold load measurements and benchmark](COLD_LOAD.md).
+
 The lockfile pins npm versions and integrity checksums. The build reads card art, card text and rulings from the sibling [library](../library/README.md) and [reference index](../reference/README.md). Gameplay needs no external services or model credentials.
 
 ## What’s new
@@ -1025,7 +1027,9 @@ Run `python3 data/generate.py` to index the library. After implementing a design
 
 Consult the [terminology audit](TERMINOLOGY.md) for glossary sources, printing codes and language-specific choices. Match the names players see on the board, in the Field Guide and on their printed cards.
 
-The [language picker](ui/i18n/language.tsx) stores the device preference and follows browser language changes. The [translator](ui/i18n/translator.ts) combines the interface messages, gameplay text, locale-specific lists and [printed card resolver](ui/i18n/cards.ts). It downloads and compiles each selected [language file](data/languages) once per page. A failed download leaves the built-in messages available and can be retried.
+The [language picker](ui/i18n/language.tsx) stores the device preference and follows browser language changes. English is available immediately. The [translator](ui/i18n/translator.ts) loads the selected language's interface and gameplay text, card titles and current printing URLs together. The last working language stays on screen during a switch or a failed download. Retry from Settings. A switch preserves the active match and reuses packs already loaded on the page.
+
+The [browser build](ui/bundle.ts) keeps the English card records for all sets together so deck checks, searches and recordings can refer to any card. It downloads a language's historical art index only when an older printing is used, including a pinned printing in a Standard game. The first image and its full-size preview can use the named image routes while the index loads or if it fails. The release server redirects those routes to the published images. The server catalog and replay data retain their original paths.
 
 Add short interface messages in the [locale order](ui/i18n/messages.ts). Pass values separately, as in `t('Locate {name}', { name: title })`. The formatter substitutes values once, so names containing dollar signs or braces stay literal. For ambiguous labels, use `phrase('Match', 'Bids match')` or `phrase('Match', 'Match trace strength')`. The first argument is the English label. The second selects a translation specific to that use. A campaign line can supply a `meaning` the same way while keeping its recording and English subtitle intact.
 

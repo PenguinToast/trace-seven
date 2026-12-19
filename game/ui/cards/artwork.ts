@@ -77,26 +77,20 @@ export function previewArt(art: Artwork, el: HTMLElement, thumb: string) {
 }
 
 const reprints = new Map<string, Card>()
-for (const id of Object.keys(cardPrintings)) {
-  const card = cards[id]
-  reprints.set(card.art, card)
-  reprints.set(fullArt(card.art), card)
+const stockCodes = new Map<string, string>()
+for (const card of Object.values(cards)) {
+  if (cardPrintings[card.id]) {
+    reprints.set(card.art, card)
+    reprints.set(fullArt(card.art), card)
+  } else stockCodes.set(card.art, card.code)
+  for (const [i, face] of card.faces.entries()) stockCodes.set(face.art, card.code + '/' + (i + 1))
 }
 
 // Only visible art paths enter the resolver. Every deck shares the stock
-// lookup and viewer preferences. Resolve reprints lazily in each scope.
+// lookup and viewer preferences. Don't request historical prints just
+// because an old card exists in the catalog.
 export function artworkFor(equipped: string[], motion = false, locale: Locale = 'en', choices: Printings = {}): ScopedArtwork {
   const images = new Map<string, string>()
-  for (const c of Object.values(cards)) {
-    if (!cardPrintings[c.id]) {
-      const front = translatedPrinting(locale, c.code)
-      if (front) images.set(c.art, front)
-    }
-    for (const [i, face] of c.faces.entries()) {
-      const path = translatedPrinting(locale, c.code + '/' + (i + 1))
-      if (path) images.set(face.art, path)
-    }
-  }
   for (const id of equipped) {
     for (const print of styleCatalog.get(id)?.prints ?? []) {
       const c = cards[print.card]
@@ -109,6 +103,12 @@ export function artworkFor(equipped: string[], motion = false, locale: Locale = 
     const resolve = (art: string) => {
       const known = images.get(art) ?? cache.get(art)
       if (known) return known
+      const stock = stockCodes.get(art)
+      if (stock) {
+        const image = translatedPrinting(locale, stock) ?? art
+        images.set(art, image)
+        return image
+      }
       const c = reprints.get(art)
       if (!c) return art
       const { code } = selectedPrint(c, c.side === 'corp' ? corp : runner, choices[c.id])

@@ -1,0 +1,21 @@
+import { printArt } from './printArt.ts'
+import { formatChecks } from './formatChecks.ts'
+import { deckSelection } from './deckSelection.ts'
+import { formatFields } from './formatFields.ts'
+import { common } from './common.ts'
+import { shell } from './shell.ts'
+import { workshop } from './workshop.ts'
+import { lobby } from './lobby.ts'
+import { table } from './table.ts'
+import { historyHelp } from './historyHelp.ts'
+import { playerHistory } from './playerHistory.ts'
+import { historicalPilot } from './historicalPilot.ts'
+import { soloChoices } from './soloChoices.ts'
+import { puzzleSetup } from './puzzleSetup.ts'
+import { puzzleReplies } from './puzzleReplies.ts'
+import { editor } from './editor.ts'
+import { community } from './community.ts'
+import { authorErrors } from './authorErrors.ts'
+
+export const rows = { ...common, ...shell, ...workshop, ...printArt, ...lobby, ...deckSelection, ...formatFields, ...formatChecks, ...table, ...historyHelp, ...puzzleSetup, ...soloChoices, ...historicalPilot, ...playerHistory, ...editor, ...puzzleReplies, ...community, ...authorErrors, Identity: common.identity }
+export const englishKeys = new Set(Object.keys(rows))

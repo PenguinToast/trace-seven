@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { build, type BuildOptions } from 'esbuild-wasm'
-import { browserPrintings, namedMediaUrls } from '../browserPrintings.ts'
-import { historicalDigests } from '../historicalPrints.ts'
+import { browserPrintings, namedMediaUrls, printingData } from '../browserPrintings.ts'
+import { localeData, localeRows } from './localeData.ts'
 import { cards } from '../catalog.ts'
 import { advanceable, assetTriggers, breakerRates, cardHints, hosting, icePreview, lockdowns, supported, turnActions, turnStamps } from '../registry.ts'
 import type { MediaEntry } from '../server/mediaManifest.ts'
@@ -9,12 +10,22 @@ import { printedEmphasis } from './cards/printedEmphasis.ts'
 
 // CSS Module names belong to one build. Each entry point must use its
 // own matching script and stylesheet, including the board walkthroughs.
-export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOptions, 'entryPoints' | 'stdin' | 'format'>) {
+export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOptions, 'entryPoints' | 'stdin' | 'format'>, split = false) {
   const printings = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json', 'utf8')).data
   const named = namedMediaUrls(entries)
   function namedMedia(path: string) {
     if (!Object.hasOwn(named, path)) throw Error('Media URL outside the published manifest: ' + path)
     return named[path]
+  }
+
+  const packs = new Map<string, string>()
+  const hashes: Record<string, string> = {}
+  if (split) {
+    for (const [key, value] of Object.entries({ ...printingData(entries), ...await localeData() })) {
+      const body = JSON.stringify(value)
+      packs.set(key, body)
+      hashes[key] = createHash('sha256').update(body).digest('hex')
+    }
   }
 
   const { outputFiles } = await build({
@@ -33,11 +44,12 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
     define: {
       'process.env.NODE_ENV': '"production"',
       CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, printings)),
-      HISTORICAL_DIGESTS: JSON.stringify(historicalDigests(new Map(entries.map(e => [e.path, e.sha256])))),
+      ...(split && { BROWSER_PACKS: JSON.stringify(hashes) }),
       MEDIA_URLS: JSON.stringify(named),
     },
     plugins: [
-      browserPrintings(entries),
+      browserPrintings(entries, split),
+      ...(split ? [localeRows()] : []),
       {
         name: 'catalog',
         setup(b) {
@@ -65,5 +77,5 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
   const css = cssFile.text.replace(
     /url\(\s*(['"]?)(\/[\w./-]+)\1\s*\)/g, (_, _quote, path) => 'url(' + namedMedia(path) + ')',
   )
-  return { js: js.text, css, namedMedia }
+  return { js: js.text, css, namedMedia, packs }
 }

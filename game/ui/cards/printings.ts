@@ -1,6 +1,7 @@
 import { formatSpec, workshopCards, type Card } from '../../catalog.ts'
 import { cardPrintings } from '../../poolPrintings.ts'
-import { historicalImages } from '../../historicalPrints.ts'
+import { historicalPrint } from '../../historicalPrints.ts'
+import { browserDataEnabled, loadPack } from '../../browserData.ts'
 import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
 import type { Locale } from '../i18n/messages.ts'
 import { rememberPrintSizes } from './cardArt.ts'
@@ -33,15 +34,40 @@ export function selectedPrint(card: Card, format?: string, pin?: string) {
   return prints.find(p => p.code === code) ?? card
 }
 
-const localized: Partial<Record<Locale, Record<string, string>>> = translatedArt
+export type PrintImages = Record<string, string | [thumb: string, full: string]>
+const localized: Partial<Record<Locale, PrintImages>> = translatedArt
+export async function loadTranslatedArt(locale: Exclude<Locale, 'en'>) {
+  localized[locale] = await loadPack<PrintImages>('art-' + locale)
+}
+
+// A pinned or historical print can appear in any format. Resolve its
+// logical URL immediately (the game origin redirects to CDN storage),
+// and warm just this locale's immutable URLs for subsequent prints.
+// Keep the logical route usable even when the index download fails.
+const archives = new Map<Locale, PrintImages>()
+function archive(locale: Locale) {
+  if (!browserDataEnabled) return
+  if (!archives.has(locale)) {
+    archives.set(locale, {})
+    loadPack<PrintImages>('historical-' + locale).then(
+      prints => archives.set(locale, prints),
+      () => archives.delete(locale),
+    )
+  }
+  return archives.get(locale)
+}
+
 export function translatedPrinting(locale: Locale, code: string) {
-  const pair = historicalImages(locale, code)
-  if (pair) {
-    rememberPrintSizes(pair[0], pair[1])
-    return pair[0]
+  let printing = localized[locale]?.[code]
+  const thumb = historicalPrint(locale, code)
+  if (thumb && !Array.isArray(printing)) {
+    printing = archive(locale)?.[code] ?? [thumb, historicalPrint(locale, code, true)!]
+  }
+  if (Array.isArray(printing)) {
+    rememberPrintSizes(printing[0], printing[1])
+    return printing[0]
   }
   if (locale === 'en') return
-  const printing = localized[locale]?.[code]
   if (!printing) throw Error('Missing card printing: ' + locale + ' ' + code)
   return printing
 }

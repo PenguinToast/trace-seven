@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 SITES = ("https://traceseven.net", "https://netrunner.penguintoast.net")
 MIME = {"game.js": {"text/javascript", "application/javascript"}, "game.css": {"text/css"}}
 MAX_OBJECT = 8 * 1024**2
-# Only the game script includes the full printing and localized image indexes.
+# Outgoing releases can still have the full printing indexes in game.js.
 BUNDLE_LIMITS = {"game.js": 12 * 1024**2, "game.css": MAX_OBJECT}
 
 

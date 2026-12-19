@@ -81,10 +81,11 @@ const earlierRules = new Set(previousRules)
 
 // Localize the visible printing only. IDs, action strings, deck serialization
 // and the underlying catalog used by the rules and replay engine stay intact.
-export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
-  const fields = printings[locale]
-  const sheet = sheets[locale]
-  const extra = supplied[locale]
+export function cardTranslations(locale: Locale) {
+  return { fields: printings[locale], sheet: sheets[locale], extra: supplied[locale] }
+}
+export function cardLanguage(locale: Locale, t: Translate = formatMessage, translations = cardTranslations(locale)) {
+  const { fields, sheet, extra } = translations
   const cache = new WeakMap<Card, LocalizedCard>()
   function archived(c: Card, field: string) {
     if (locale === 'en' || !historicalIds.has(c.id)) return

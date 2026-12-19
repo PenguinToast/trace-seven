@@ -1,35 +1,21 @@
-import { printArt } from './printArt.ts'
-import { formatChecks } from './formatChecks.ts'
-import { deckSelection } from './deckSelection.ts'
-import { formatFields } from './formatFields.ts'
 import type { Message } from '../../engine/messages.ts'
 import { display, type DisplayText } from './slots.ts'
 import { catalogKey, formatMessage, translated, type Locale, type Translate } from './messages.ts'
-import { cardLanguage } from './cards.ts'
+import { cardLanguage, type cardTranslations } from './cards.ts'
 import { messageParts, placeSlots } from './log.ts'
 import { text as expandSymbols } from '../symbols.ts'
 import { quantities } from './quantities.ts'
-import { common } from './common.ts'
-import { shell } from './shell.ts'
-import { workshop } from './workshop.ts'
-import { lobby } from './lobby.ts'
-import { table } from './table.ts'
-import { historyHelp } from './historyHelp.ts'
-import { playerHistory } from './playerHistory.ts'
-import { historicalPilot } from './historicalPilot.ts'
-import { soloChoices } from './soloChoices.ts'
-import { puzzleSetup } from './puzzleSetup.ts'
-import { puzzleReplies } from './puzzleReplies.ts'
-import { editor } from './editor.ts'
-import { community } from './community.ts'
-import { authorErrors } from './authorErrors.ts'
+import { englishKeys, rows } from './rows.ts'
+import { browserDataEnabled, loadPack } from '../../browserData.ts'
+import { loadTranslatedArt } from '../cards/printings.ts'
 
-export const rows = { ...common, ...shell, ...workshop, ...printArt, ...lobby, ...deckSelection, ...formatFields, ...formatChecks, ...table, ...historyHelp, ...puzzleSetup, ...soloChoices, ...historicalPilot, ...playerHistory, ...editor, ...puzzleReplies, ...community, ...authorErrors, Identity: common.identity }
+export { rows }
 
 export type Catalog = Record<string, string>
+export type LocalePack = { catalog: Catalog; cards: ReturnType<typeof cardTranslations> }
 export const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()
 
-export function language(locale: Locale, catalog?: Catalog) {
+export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['cards']) {
   // Reject damaged templates before substituting anything. A missing key
   // stays literal, even if its wording resembles a command or a card.
   const entries = new Map<string, string>()
@@ -47,7 +33,7 @@ export function language(locale: Locale, catalog?: Catalog) {
     return key === 'runner' ? 'Runner' : key === 'corp' ? 'Corp'
       : key === 'Runner decision' || key === 'Corp decision' ? key.toLowerCase() : undefined
   }
-  const hasKey = (key: string) => locale === 'en' ? Object.hasOwn(rows, key) : entries.has(key) || entries.has(alias(key) ?? key)
+  const hasKey = (key: string) => locale === 'en' ? englishKeys.has(key) : entries.has(key) || entries.has(alias(key) ?? key)
   function exact(key: string, args?: Record<string, unknown>): string {
     if (locale === 'en') return key
     const target = quantityTemplate(key, args) ?? entries.get(key)
@@ -73,7 +59,7 @@ export function language(locale: Locale, catalog?: Catalog) {
   // takes precedence, and only this source uses line-by-line lookup.
   const rules = (key: string) => !hasKey(key) && key.includes('\n')
     ? key.split('\n').map(line => t(catalogKey(line))).join('\n') : t(catalogKey(key))
-  const { title, card, name, names, rulingNames } = cardLanguage(locale, rules)
+  const { title, card, name, names, rulingNames } = cardLanguage(locale, rules, cards)
   const parts = (message: Message, systems?: ReadonlyMap<string, string>) =>
     messageParts(message, exact, title, name, systems)
   const translate = (message: Message) => display(parts(message).map(part => part.text).join(''))
@@ -92,16 +78,23 @@ export type Language = ReturnType<typeof language>
 // The socket, saves and replays stay in English. Fetch and compile only
 // the chosen language, sharing pending requests and evicting failures.
 const packs = new Map<Locale, Promise<Language>>()
+async function download(locale: Exclude<Locale, 'en'>) {
+  if (browserDataEnabled) {
+    const [pack] = await Promise.all([loadPack<LocalePack>('locale-' + locale), loadTranslatedArt(locale)])
+    return language(locale, pack.catalog, pack.cards)
+  }
+  const response = await fetch('/languages/' + locale + '.json')
+  if (!response.ok) throw Error('Language download failed')
+  const data: unknown = await response.json()
+  if (!data || typeof data !== 'object' || Array.isArray(data) || Object.values(data).some(v => typeof v !== 'string'))
+    throw Error('Invalid language data')
+  return language(locale, data as Catalog)
+}
+
 export function loadLanguage(locale: Exclude<Locale, 'en'>) {
   const pending = packs.get(locale)
   if (pending) return pending
-  const request = fetch('/languages/' + locale + '.json').then(async response => {
-    if (!response.ok) throw Error('Language download failed')
-    const data: unknown = await response.json()
-    if (!data || typeof data !== 'object' || Array.isArray(data) || Object.values(data).some(v => typeof v !== 'string'))
-      throw Error('Invalid language data')
-    return language(locale, data as Catalog)
-  }).catch(error => {
+  const request = download(locale).catch(error => {
     packs.delete(locale)
     throw error
   })

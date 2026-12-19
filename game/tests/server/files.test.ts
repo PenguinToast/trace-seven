@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, type TestContext } from 'node:test'
@@ -167,6 +168,25 @@ test('Current bundles cache under the exact content hash and unknown versions re
     assert.equal(stale.status, 404)
     assert.equal(stale.headers.get('location'), null)
     assert.equal(stale.headers.get('cache-control'), 'no-store')
+  }
+})
+
+test('Lazy packs stay available at the game origin and cannot mix releases or languages', async t => {
+  const get = await host(t, true)
+  for (const key of ['locale-zh-Hant', 'art-zh-Hant', 'historical-en']) {
+    const bytes = await readFile(new URL('../../public/packs/' + key + '.json', import.meta.url))
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    const path = '/packs/' + key + '/' + hash + '.json'
+    const current = await get(path)
+    assert.equal(current.status, 200)
+    assert.equal(current.headers.get('content-type'), 'application/json')
+    assert.match(current.headers.get('cache-control')!, /immutable/)
+    assert.deepEqual(Buffer.from(await current.arrayBuffer()), bytes)
+    for (const stale of [path.replace(hash, '0'.repeat(64)), path.replace(/zh-Hant|en/, 'fr'), path + '?v=old']) {
+      const miss = await get(stale, { headers: { 'If-None-Match': '*' } })
+      assert.equal(miss.status, 404)
+      assert.equal(miss.headers.get('cache-control'), 'no-store')
+    }
   }
 })
 
