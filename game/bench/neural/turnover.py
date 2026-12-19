@@ -1,6 +1,6 @@
 """E430. Did later Scratch training gain and lose wins on the same openings?
 
-From game/: python -B bench/neural/turnover.py [--root .neural] [--json]
+From game/: python -B bench/neural/turnover.py [--root .neural] [--json] [--ordered]
 Use the original verified dev archives only. Checkpoint bytes are hashed, never
 deserialized. E398 shares each grid between two learners. The four E392/E383
 control grids are a separate, shorter-window sensitivity check.
@@ -32,6 +32,10 @@ SOURCES = {
         'recent-i': 'e931cf253709ecb1e87dbee701a3a306888bc667fec5f79ce8bbc6be7c6afaaf',
         'recent-j': '278da2641497e226b138d8a0a8c109260681e64023e5da2f5135ab764cdb6875'},
 }
+# Independent E428 replication, two learners per fresh grid, common transfer.
+ORDERED = {
+    'ppo-428-a': '52965d57717712d8ae4c5b140d497a4ea5a26c84bd7444d770a24e77c4cf0ffd',
+    'ppo-428-b': 'c65cc6cad44c9f4f315fdf5fdf11e1108462f88b6f29fde9d16c07939c311ac8'}
 PARENT = '5bf66678dd7cb15d7ea410abc8376f41cb47396deba8b77e3b4d7a2d71b9667c'
 RIVALS = ('medium', 'guarded', 'past')
 
@@ -68,7 +72,7 @@ def panel(rows, name, checkpoint, games=144):
 def read_grid(root, name, sha):
     paths = list(root.glob('attempt-*/'+name+'.tar.gz'))
     require(len(paths) == 1, 'Expected one original archive for '+name)
-    curve = name.startswith('curve-')
+    curve = name.startswith('curve-') or name in ORDERED
     job = dict(name=name, outputs=['.neural/'+name, '.neural/'+name+'-controls'])
     files, hashes = read_archive(paths[0], job, sha, extended=True, curve=curve)
     require(hashes['scratch.pt'] == PARENT, 'Changed transfer checkpoint')
@@ -146,9 +150,10 @@ def aggregate(rows):
     return totals
 
 
-def report(root):
+def report(root, *, ordered=False):
     grids = {}
-    for folder, pins in SOURCES.items():
+    sources = {'cloud-ordered-curve-e428': ORDERED} if ordered else SOURCES
+    for folder, pins in sources.items():
         pair = {key: read_grid(root/folder, key, sha) for key, sha in pins.items()}
         a, b = pair
         for name, other in ((a, b), (b, a)):
@@ -156,6 +161,9 @@ def report(root):
     result = {}
     for seat in SIDES:
         rows = {name: grid[seat] for name, grid in grids.items()}
+        if ordered:
+            result[seat] = dict(grids=rows, e428=aggregate(list(rows.values())))
+            continue
         main = aggregate([row for name, row in rows.items() if name.startswith('curve-')])
         controls = aggregate([row for name, row in rows.items() if not name.startswith('curve-')])
         correlations = {}
@@ -171,19 +179,21 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path('.neural'))
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--ordered', action='store_true', help='Use the two E428 archives only')
     args = parser.parse_args()
-    report_data = report(args.root)
+    report_data = report(args.root, ordered=args.ordered)
     if args.json:
         print(json.dumps(report_data, indent=2, allow_nan=False))
     else:
-        print('Medium + Guarded. E398 updates 16 to 40, fresh controls 16 to 32.')
+        print('Medium + Guarded. E428 updates 16 to 40.' if args.ordered else
+              'Medium + Guarded. E398 updates 16 to 40, fresh controls 16 to 32.')
         print('Grid        Seat    Games    Wins    Gained Lost  Lane r   Paired 95% pp within grid')
         for seat, data in report_data.items():
             for name, row in data['grids'].items():
                 print(f"{name:11} {seat:7} {row['games']:4}   {row['before']}-{row['after']}   "
                       f"{row['gains']:4} {row['losses']:4}  {row['agreement'].get('correlation', '-')!s:7}  "
                       f"{row['paired95_pp']}")
-            for group in ('e398', 'controls'):
+            for group in (('e428',) if args.ordered else ('e398', 'controls')):
                 r = data[group]
                 print(f"{seat} {group} net wins by pre-training duration third "
                       f"(same rival {r['same_rival']}, other rival {r['other_rival']}, other grid {r['other_grid']})")

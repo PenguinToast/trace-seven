@@ -16713,3 +16713,124 @@ against the uninterrupted pilots, then compare all five small
 development panels per device. Both checks passed. Use the original
 E455 analysis and thresholds. Only the new launch follows E449 under
 the existing supervised dual lease and the E458 bandwidth guard.
+
+### E461 · Four more Scratch runs show a slower second stage for Runner
+
+Use `ordered_curve_results.py ATTEMPT` from game/ with the E428
+attempt. Pass its attempt and verified JSON to `curve_activity.py`
+and `curve_traffic.py` as in E433. Use `turnover.py --ordered --json`
+for the independently matched opening changes. Verify both complete
+backups by SHA-256.
+
+- A is `52965d57717712d8ae4c5b140d497a4ea5a26c84bd7444d770a24e77c4cf0ffd`.
+- B is `c65cc6cad44c9f4f315fdf5fdf11e1108462f88b6f29fde9d16c07939c311ac8`.
+
+**Training and evaluation.** E428 accepted 69,120 games in 3,979.87
+GPU-seconds including verification, five recoveries, both PPO passes,
+and saves. That gives 62,523 games per GPU-hour and 6,543 voluntary
+decisions per GPU-second. All 60,958 forward and backward minibatch
+pairs ran. Four updates used the original link operation and none
+used the full dense fallback. These are different seeds, openings
+and simulator builds from E398, which ran at 60,072 games per GPU-hour.
+The throughput difference of 4.1% is descriptive.
+
+| 4090 | Games/h training | Through evaluation | Active training | Active panels | Active overall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 62,511 | 44,221 | 57.03% | 8.11% | 42.69% |
+| B | 62,534 | 43,676 | 55.98% | 7.98% | 41.47% |
+
+Active percentages sample device activity through the last panel.
+E398 measured 72.60% and 70.92% in training. The higher useful rate
+on E428 despite lower activity illustrates why games per GPU-hour
+and generalization are the main measures. Learning overlapped
+collection for 1,787 and 1,757 seconds. Per 432-game update the two
+PPO passes averaged 22.26 seconds, rollout 20.06, credit 2.90, staging
+4.14 and saves 0.04. Do not add the overlapping phase times.
+The learner is still on the critical path. R2 received 4.878 GB of
+new payload over the two runs. E449-style checkpoint retention would
+have needed an estimated 1.182 GB on this schedule.
+
+**Playing strength.** Every row reports wins out of 576 per seat.
+Two learners share each of two independent 144-opening grids, so
+the totals count the direct score on each grid twice. No capped games.
+Each of eight repeat panels reused all 1,008 reference games. Every
+candidate game ran. These are development results only.
+
+| Opponent | Corp direct | 6,912 | 17,280 | Runner direct | 6,912 | 17,280 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 320 | 362 | 366 | 244 | 278 | 278 |
+| Guarded | 398 | 436 | 462 | 306 | 334 | 326 |
+| Past | 330 | 371 | 407 | 404 | 415 | 404 |
+| Hard | 154 | 204 | 244 | 136 | 157 | 161 |
+
+Against Medium and Guarded, compare updates 16 and 40 as in E430.
+Resample whole openings within each grid, keeping the two learners
+and both opponents together. Report 95% intervals in percentage
+points conditional on the learners.
+
+| Seat | Grid | Before | After | Gained | Lost | Paired interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | A | 386 | 419 | 99 | 66 | +1.39 to +10.24 |
+| Corp | B | 412 | 409 | 82 | 85 | −4.86 to +3.99 |
+| Runner | A | 322 | 320 | 86 | 88 | −5.21 to +4.51 |
+| Runner | B | 290 | 284 | 89 | 95 | −6.25 to +4.17 |
+
+Runner gained 175 wins and lost 183 over the second stage. E398 had
+172 gains and 169 losses. Gains over Hard in the new second stage
+were −3, −2, +12 and −3 for seeds 601, 607, 613 and 617. The aggregate
+gain of four comes from one learner. At the endpoint Corp won 42.4%
+and Runner 28.0% against Hard. Keep testing changes to learning and
+replicating across openings. Neither seat approaches the 70% goal.
+Confirmation remains sealed.
+
+### E462 · Ordered actor replay on both 4090s
+
+Read both E442 reports with `actor_cuda_results.py ATTEMPT`. Both
+passed the BF16 screen. Outputs, recurrent state and sampled actions
+matched across arms and sampled actions matched the archived draws.
+The 333,702 rows include late small batches and all 20 dynamic batches.
+Add the four warm repetitions per arm. Include packing, CPU guards,
+forward and readback. Sampling and sample hashing are outside the timer.
+
+| Workload | Stock seconds | Ordered seconds | Speedup | Voluntary decisions/s, stock → ordered |
+| --- | ---: | ---: | ---: | ---: |
+| A0 | 18.711 | 13.248 | 1.412× | 31,114 → 43,942 |
+| B1 | 17.461 | 12.026 | 1.452× | 33,738 → 48,984 |
+
+The guard cost 1.234 and 1.260 seconds across four warm repetitions.
+The ordered path already won after paying that cost. The cold pair
+took 5.64 vs 3.82 seconds on A and 4.90 vs 3.92 on B. Both graph sets
+shared a process. Do not interpret allocator peaks as isolated
+footprints. This qualifies the actor for a matched integrated test.
+It does not change any frozen training run or establish a gain in
+accepted games per hour. The E461 learner time limits the likely
+gain from accelerating collection alone.
+
+### E463 · Weight averaging did not repeat its Runner gain
+
+Read the E440 CPU development evidence with `policy_pair_results.py`.
+Each cell gives first parent, second parent and averaged policy wins.
+Each grid contains 144 openings. Use 288 outcomes for Medium plus
+Guarded and 144 for each individual opponent. Pair by opening within
+each grid. Each comparison used the fixed control cache.
+
+| Seat | Opponent | A, 541 and 547 | B, 557 and 563 |
+| --- | --- | --- | --- |
+| Runner | Medium + Guarded | 137 / 159 / 151 | 146 / 154 / 146 |
+| Runner | Medium | 66 / 85 / 71 | 63 / 72 / 74 |
+| Runner | Guarded | 71 / 74 / 80 | 83 / 82 / 72 |
+| Runner | Past | 97 / 102 / 110 | 99 / 95 / 99 |
+| Runner | Hard | 49 / 42 / 47 | 44 / 52 / 50 |
+| Corp | Medium + Guarded | 193 / 198 / 195 | 210 / 211 / 216 |
+| Corp | Medium | 82 / 85 / 86 | 95 / 99 / 95 |
+| Corp | Guarded | 111 / 113 / 109 | 115 / 112 / 121 |
+| Corp | Past | 100 / 92 / 96 | 98 / 105 / 107 |
+| Corp | Hard | 65 / 62 / 56 | 57 / 61 / 51 |
+
+On the primary Runner comparison against Medium and Guarded,
+averaging weights changed win rate from the two parents' average by
++1.04 points on A (paired 95% interval −3.97 to +6.06) and −1.39 on
+B (−6.80 to +4.03). Against Hard, Corp lost 5.21 points on A and
+5.56 on B, with both intervals crossing zero. Runner gained 1.04
+and 1.39, also uncertain. The primary effect failed to replicate.
+Keep the individual policies and leave averaging off by default.
