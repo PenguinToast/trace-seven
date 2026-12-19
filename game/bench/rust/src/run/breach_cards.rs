@@ -1052,6 +1052,37 @@ mod tests {
     }
 
     #[test]
+    fn divested_agenda_reenters_the_random_hq_pool_with_a_fresh_hidden_identity() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        let office = id("offworld_office").unwrap();
+        g.deal.corp.hand = vec![office, office];
+        g.deal.chance = crate::deal::Chance::new("hq7");
+        g.scored[0].push(id("divested_trust").unwrap());
+        g.points = [1, 0];
+        g.run = Some(Run {
+            server: "hq",
+            central: 2,
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| {
+            a.purpose == Some("forfeit") && a.answer == Some(true)
+        });
+        assert_eq!(g.deal.corp.hand, [office, office]);
+        let r = g.run.as_ref().unwrap();
+        let next = r.slot.unwrap();
+        assert_eq!(r.hidden, [1 - next]);
+        assert_eq!(r.accessed_hq, [(next, office)]);
+        let hand: Vec<_> = g.visible_hand(Side::Corp).collect();
+        assert_eq!(hand[next], Some(office));
+        assert_eq!(hand[1 - next], None);
+        pick(&mut g, |a| a.access == Some("steal"));
+        assert_eq!(g.points, [0, 2]);
+        assert_eq!(g.deal.corp.hand, [office]);
+    }
+
+    #[test]
     fn divested_trust_chooses_the_forfeited_copy_and_does_not_cancel_send_a_message() {
         let trust = id("divested_trust").unwrap();
         let mut g = rd(&["offworld_office"]);

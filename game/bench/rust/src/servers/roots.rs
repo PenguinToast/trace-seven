@@ -1194,14 +1194,13 @@ fn recover_stolen(g: &mut Game, p: Prompt, slot: usize) -> Result<(), &'static s
     {
         return Err("Unsupported Divested Trust income or lingering operation");
     }
-    let run = g.run.as_mut().unwrap();
-    let stolen = run.stolen_focus.ok_or("Missing Divested Trust recovery")?;
+    let stolen = g
+        .run
+        .as_ref()
+        .and_then(|r| r.stolen_focus)
+        .ok_or("Missing Divested Trust recovery")?;
     if g.scored[0].get(slot) != Some(&p.id) || g.scored[1].last() != Some(&stolen) {
         return Err("Missing Divested Trust score area card");
-    }
-    // The same copy cannot be accessed again in the current HQ breach.
-    if run.access_server() == "hq" && run.central > 0 {
-        return Err("Unsupported Divested Trust during HQ multiaccess");
     }
     let score = g.scored[1].len() - 1;
     let points = if g.identity.agendas.vacheron.iter().any(|&(i, _)| i == score) {
@@ -1213,8 +1212,15 @@ fn recover_stolen(g: &mut Game, p: Prompt, slot: usize) -> Result<(), &'static s
     g.servers.removed.push(g.scored[0].remove(slot));
     g.points[0] -= 1;
     crate::corp::agendas::removed(g, Side::Corp, slot);
-    g.reactions.recover_agenda(score, g.deal.corp.hand.len());
+    let returned = g.deal.corp.hand.len();
+    g.reactions.recover_agenda(score, returned);
     g.deal.corp.hand.push(g.scored[1].remove(score));
+    // Moving from score to a hidden zone assigns a fresh identity in TS.
+    // Include that slot in later random accesses without marking it seen.
+    g.run
+        .as_mut()
+        .unwrap()
+        .add_hidden_hq(returned..returned + 1);
     g.points[1] -= points;
     crate::corp::agendas::removed(g, Side::Runner, score);
     crate::corp::income(g, 5);
@@ -2150,7 +2156,19 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Step::Leo => {
             p.restore(g);
             let timing = WindowTiming::capture(g);
-            trash_installed(g, a.site.unwrap());
+            let site = a.site.ok_or("Missing LEO target")?;
+            // The stop can be prevented or pause on a run-end prompt.
+            // Settle position and the physical encounter before slots shift.
+            if site.1 {
+                crate::encounter::outer_install(g, site.0, &[site.2]);
+            }
+            let old = trash_installed(g, site);
+            if site.1
+                && let Some(r) = &mut g.run
+                && r.approached_ice == Some(old.instance)
+            {
+                r.vacated = true;
+            }
             g.identity.corp_used = Some(g.serial);
             g.side = Side::Runner;
             g.passed = false;

@@ -620,6 +620,67 @@ mod tests {
     }
 
     #[test]
+    fn leo_trash_rebases_only_the_surviving_ice_before_the_run_end_install() {
+        let mut g = game("bumi_1_0", &["hannah_wheels_pilintra", "eru_ayase_pessoa"]);
+        let inner = g.servers.sites[0].ice.pop().unwrap();
+        let mut middle = inner.clone();
+        middle.instance = 2;
+        let mut outer = inner.clone();
+        outer.instance = 3;
+        outer.rezzed = false;
+        let mut root = inner.clone();
+        root.instance = 4;
+        root.id = id("wage_workers").unwrap();
+        g.servers.installed_count = 4;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            root: vec![root],
+            ice: vec![inner, middle, outer],
+        });
+        g.identities[0] = id("leo_construction_labor_solutions").unwrap();
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        play(&mut g, "play");
+        play(&mut g, "continue");
+        play(&mut g, "continue");
+        let run = menu(&g)
+            .into_iter()
+            .find(|a| a.ability_mode == Some("run"))
+            .unwrap();
+        g.apply(run).unwrap();
+        g.apply(menu(&g)[0]).unwrap();
+        // Pass the unrezzed outer copy, then enter the middle encounter.
+        for _ in 0..11 {
+            play(&mut g, "continue");
+        }
+        assert_eq!(g.phase, crate::game::Phase::EncounterIce);
+        play(&mut g, "continue");
+        play(&mut g, "ability");
+        for (ice, slot, position, marked) in [
+            (true, 1, 2, None),
+            (true, 0, 1, Some(1)),
+            (false, 0, 2, Some(2)),
+        ] {
+            let mut branch = g.clone();
+            let trash = menu(&branch)
+                .into_iter()
+                .find(|a| a.site == Some(("remote1", ice, slot)))
+                .unwrap();
+            branch.apply(trash).unwrap();
+            let r = branch.run.as_ref().unwrap();
+            assert!(r.ended);
+            assert_eq!(r.position, position);
+            assert_eq!(branch.phase, crate::game::Phase::RigChoice);
+            let (board, _) = frame(&branch, None);
+            let markers: Vec<_> = board
+                .iter()
+                .filter(|row| row[1] == 15 && row[16] == 1)
+                .map(|row| row[3])
+                .collect();
+            assert_eq!(markers.as_slice(), marked.as_slice());
+        }
+    }
+
+    #[test]
     fn removing_an_inner_envelopment_does_not_mark_the_already_passed_outer_ice() {
         let mut g = game("envelopment", &[]);
         let mut outer = g.servers.sites[0].ice[0].clone();

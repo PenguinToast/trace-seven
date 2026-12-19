@@ -14943,3 +14943,31 @@ compare the complete JSON reports including `inputSha256`.
   `presentation-e418-dev`, indices 0 to 143 by 13, automatic timing.
   This sample does not guarantee all scripted opponents are insensitive
   to captions. Continue to key controls by engine and policy source.
+
+### E419 · Two different recoveries in the second E398 A learner
+
+Use zero-based updates and deals from the verified generation at 54
+updates. Replay each primary trace and its TS replacement separately.
+
+- Update 19, deal 194 stopped in Rust on accepting Divested Trust
+  during a multiaccess. An initial assumption that the recovered copy
+  kept its visited identity gave a three-card sample space in place of
+  four. Moving a scored agenda into a hidden zone in TS assigns a new
+  identity. Append it to the remaining HQ pool without identifying it to
+  the Runner. The test checks both the remaining slots and the Runner's
+  visible hand with identical prints.
+- Update 22, deal 18 had the same outcome and length in both engines
+  but different policy bytes. LEO trashed the encountered Bumi, then
+  a run-end installation interrupted cleanup. Another ice inherited
+  the encounter marker. Update the position before removing ice, and
+  mark a vacated approach by instance. Check removing the active ice,
+  another copy and a Bioroid in the root at the same index.
+
+In a Windows listener-audit build the four terminal TS traces matched
+across 5,461 steps, including ordered menus, compact 9 inputs, chance
+and listener checks. The first trace used its 577 recorded choices
+(1,031 steps) followed by a deterministic TS continuation to 1,585 steps.
+Its accepted replacement took 1,046. The other primary and replacement
+took 2,161 and 669. An alternate ice selection also matched for 1,476
+steps. All 1,053 cases in the listener suite matched for 75,480
+decisions. Keep the original accepted games and locked worker builds intact.
