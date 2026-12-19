@@ -4,7 +4,7 @@ import { choosePrints, duringRun, type CardContext, type Definition, type Effect
 import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import { namedSub } from '../../encounterSubs.ts'
-import { canHostOnIce } from '../../installPlan.ts'
+import { affordableSite, canHostOnIce, waiveInstallCost } from '../../installPlan.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
@@ -13,7 +13,7 @@ import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { derez } from '../shared/extras.ts'
 import { click } from '../shared/gateway.ts'
-import { adv, arrow, breaker, core, customBreak, defenses, eligible, end, eSub, loss, net, payEnd, payOr, spendOr, stealthPump, trashProgram, when } from '../shared/ice.ts'
+import { adv, arrow, breaker, canPayIceDamage, core, customBreak, defenses, eligible, end, eSub, loss, net, payEnd, payOr, spendOr, stealthPump, trashProgram, when } from '../shared/ice.ts'
 import { traced, type PrintedTrace } from './traced.ts'
 
 const bioroid = { iceBreakCost: -1 }
@@ -45,9 +45,10 @@ function usePower(effect: Message, resolve: Effect) {
 const zed = when(g => !!g.run?.flags.clickBreak, core())
 const singleAccess: Effect = function* (g) { if (duringRun(g)) g.run!.flags.singleAccess = 1 }
 const minelayer = ask({ card: 'minelayer', choose: 'install-ice' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Install ice from HQ for free'),
-    g.corp.hand.filter(q => q.card.type === 'ice'), true, p, { server: p.server, installDiscount: Infinity }),
-  function* ({ g, p }, q): Flow { if (q) yield* g.install(q, p.server, Infinity) })
+  ({ g, p }: CardContext) => g.pick('corp', (g.cardPoolVersion ?? 4) >= 6 ? msg('Install ice') : msg('Install ice from HQ for free'),
+    g.corp.hand.filter(q => q.card.type === 'ice' && affordableSite(g, q, p.server!, waiveInstallCost(g))),
+    true, p, { server: p.server, installDiscount: waiveInstallCost(g) }),
+  function* ({ g, p }, q): Flow { if (q) yield* g.install(q, p.server, waiveInstallCost(g)) })
 const howler = cardRule('howler', function* ({ g, p, q, ending }: CardContext & { q: Piece; ending?: true }): Flow {
   if (ending) {
     if (q.rezzed && p.marks[q.uid]) yield* derez(g, q)
@@ -95,7 +96,7 @@ const top = ask({ card: 'yagura', choose: 'top-or-bottom' },
   function* ({ g }, move): Flow { if (move) placeOnDeck(g, g.corp.deck[0], 'bottom') })
 const wotanProgram = ask({ card: 'wotan', choose: 'trash-to-continue' },
   ({ g, p }: CardContext) => g.pick('runner', joinMessages([msg('Trash a program'), msg('End the run')], ' / '),
-    eligible(g, 'program'), true, p, { purpose: 'trash' }),
+    eligible(g, 'program'), true, p, { purpose: 'trash', ...((g.cardPoolVersion ?? 4) >= 6 && { declineLabel: 'End the run' }) }),
   function* ({ g }, q): Flow { if (!q) g.endRun(); else yield* g.trashAsCost(q) })
 const wotanCore = ask({ card: 'wotan', choose: 'core-to-continue' },
   ({ g, p }: CardContext) => g.choose('runner', cardName(p), [
@@ -136,7 +137,7 @@ export const iceLater: Record<string, Definition> = {
   wotan: { subs: [spendOr('wotan','end',2), payEnd('wotan',2,3),
     risk({ end: 'unless', trash: true }, (g, p) => wotanProgram({ g, p })),
     risk({ end: 'unless', damage: 1, core: true }, function* (g, p) {
-      if (!g.runner.hand.length) return g.endRun()
+      if (!g.runner.hand.length || !canPayIceDamage(g, 1, 'core')) return g.endRun()
       yield* wotanCore({ g, p })
     }),
   ] },

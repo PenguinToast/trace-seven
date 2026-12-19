@@ -39,12 +39,26 @@ function installModifiers(g: Game, p: Piece, observe?: ModifierObserver) {
   return intrinsic + g.mod('installCost', p, undefined, observe)
 }
 
-function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver, server?: string) {
-  let tax = p.card.type === 'ice' && server && !p.marks.innermostInstall && g.servers.find(s => s.id === server)?.ice.length
-    ? g.mod('outerIceTax', p, undefined, observe) : 0
+// CR 1.16.5. Infinity waives all costs. A waiver of only the main
+// install cost leaves any additional cost required by the server.
+export const waiveInstallCost = (g: Game) => (g.cardPoolVersion ?? 4) >= 6 ? Number.MAX_SAFE_INTEGER : Infinity
+
+function serverTax(g: Game, p: Piece, server?: string, observe?: ModifierObserver) {
+  let tax = 0
   if (p.owner === 'corp' && server) for (const q of g.rig) {
     if (def(q).taxChosenServer && q.marks['server:' + server]) { tax++; observe?.(q, 1) }
   }
+  return tax
+}
+
+const additionalInstall = (g: Game, p: Piece, server?: string) =>
+  (g.cardPoolVersion ?? 4) >= 6 ? serverTax(g, p, server) : 0
+
+function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver, server?: string) {
+  const outerTax = p.card.type === 'ice' && server && !p.marks.innermostInstall && g.servers.find(s => s.id === server)?.ice.length &&
+    ((g.cardPoolVersion ?? 4) < 6 || !g.mod('freeIceInstall', p))
+    ? g.mod('outerIceTax', p, undefined, observe) : 0
+  const tax = outerTax + serverTax(g, p, server, observe)
   const perProgram = def(p).discountPerProgram
   let reduction = 0
   if (perProgram) for (const q of g.rig) if (q.faceup) reduction += perProgram(q)
@@ -59,11 +73,12 @@ function installPrice(g: Game, p: Piece, discount: number, server?: string) {
 }
 
 export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
-  return Math.max(0, installPrice(g, p, discount, server))
+  return discount === Infinity ? 0 : Math.max(additionalInstall(g, p, server), installPrice(g, p, discount, server))
 }
 
 const installQuote = (g: Game, p: Piece, discount = 0, server?: string) =>
-  menuPrice(g, p, printedInstallCost(g, p, server), observe => installAdjustment(g, p, observe, server), server?.startsWith('host/') ? Infinity : discount)
+  menuPrice(g, p, printedInstallCost(g, p, server), observe => installAdjustment(g, p, observe, server),
+    server?.startsWith('host/') ? Infinity : discount, additionalInstall(g, p, server))
 
 export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
   const base = printedInstallCost(g, p, server)
@@ -74,7 +89,7 @@ export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: s
   // The chosen host's reduction is already included in the offer.
   const granted = discount + (host?.amount ?? 0)
   if (granted) parts.push(grantedAdjustment(cause, -granted))
-  return quotePrice(base, parts)
+  return quotePrice(base, parts, additionalInstall(g, p, server))
 }
 
 export function iceHost(g: Game, id: string) {
@@ -95,6 +110,24 @@ export function destinations(g: Game, p: Piece) {
       .map(t => ({ id: 'host/' + t.uid, label: s.label })))),
     ...(g.servers.length - 3 < limit ? [{ id: 'new', label: 'New remote' }] : []),
   ].filter((t) => def(p).location?.(t.id) ?? true)
+}
+
+// Installing ice may include trashing existing ice first. Only the
+// untrashable defenders impose an unavoidable positional surcharge.
+export function affordableSite(g: Game, p: Piece, id: string, discount = 0, fee?: number) {
+  if ((g.cardPoolVersion ?? 4) < 6 || discount === Infinity) return true
+  const price = fee ?? installFee(g, p, discount, id)
+  if (price <= g.corp.credits) return true
+  const row = p.card.type === 'ice' && g.servers.find(s => s.id === id)?.ice
+  let minimum = price
+  if (row && row.length) {
+    const removable = row.filter(i => !immuneToTrash(i)).length
+    minimum -= removable
+    if (removable === row.length && !p.marks.innermostInstall) minimum -= g.mod('outerIceTax', p)
+    minimum = Math.max(minimum, additionalInstall(g, p, id))
+  }
+  return minimum <= g.corp.credits || minimum <=
+    g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + id]: 1 } }))
 }
 
 function installHosts(g: Game, p: Piece) {
@@ -288,11 +321,20 @@ function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: n
   const zone = p.card.type === 'ice' ? 'ice' : 'root'
   const row = g.servers.find(s => s.id === server)?.[zone]
   if (!row?.length || row.some(immuneToTrash)) return
-  const minimum =
+  // With an outer-ice tax, removing the last defender also eliminates
+  // that tax. Preserve the ordinary linear quote for the other cases.
+  const tax = (g.cardPoolVersion ?? 4) >= 6 && zone === 'ice' && fee > row.length &&
+    !p.marks.innermostInstall ? g.mod('outerIceTax', p) : 0
+  let minimum =
     zone === 'ice' && fee > g.corp.credits ? Math.max(0, fee -
       g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + server]: 1 } }))) : 0
+  if (tax && minimum > row.length && minimum <= row.length + tax) minimum = row.length
   a.serverInstall = { server, zone, minimum }
   if (!split) a.serverInstall.cost = fee
+  if (zone === 'ice' && fee && !split) {
+    const emptyCost = Math.max(additionalInstall(g, p, server), fee - row.length - tax)
+    if (emptyCost !== Math.max(0, fee - row.length)) a.serverInstall.emptyCost = emptyCost
+  }
   const replacing = conflicts(g, p, server)
   if (replacing.length) {
     a.replaces = replacing.map(title)
@@ -351,6 +393,7 @@ export function installDestination(
   discount = 0,
   split = false,
 ): Offer<string> {
+  sites = sites.filter(site => affordableSite(g, p, site.id, discount))
   const menu = (): Decision => {
     const options = sites.map((site) => {
       const a = action('choice', destinationName(g, site), undefined, undefined, site.id)
@@ -361,6 +404,9 @@ export function installDestination(
     return { side: p.owner, phase: 'choice', ...promptFields(question), focus: p, options }
   }
   return offer(menu, index => sites[index].id, () => {
+    // No valid site in the caller's restricted set. Do not redirect the
+    // install to an unrestricted server or open a decision with no options.
+    if (!sites.length) return { value: '' }
     if (sites.length !== 1 || !freeDestination(menu().options[0])) return
     if (!g.manualTiming(p.owner)) return { value: sites[0].id }
   })
@@ -379,7 +425,7 @@ export function installReason(g: Game, p: Piece, discount = 0) {
     return sourcedReason(g, msg('No eligible ice'), g.servers.flatMap(s => s.ice))
   if (def(p).requiresRigHost && !installHosts(g, p).length) return msg('No eligible installed card')
   if (programMemory(g, p) > g.maxMemory()) return msg('Exceeds your memory limit.')
-  if (p.owner === 'corp' && !g.destinations(p).length) return msg('No eligible server.')
+  if (p.owner === 'corp' && !g.destinations(p).some(s => affordableSite(g, p, s.id, discount))) return msg('No eligible server.')
   return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p) + discountFunding(g, p))
 }
 
@@ -420,6 +466,7 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
   for (const s of g.destinations(p)) {
     const quote = installQuote(g, p, 0, s.id)
     const fee = quote.cost
+    if (!affordableSite(g, p, s.id, 0, fee)) continue
     const a = priced(action('play', joinMessages([msg('Install {0}', cardName(p)), destinationName(g, s)], ' → '), p, () => g.install(p, s.id), s.id), fee)
     if (quote.added) a.costExplanation = addedCost(quote.parts)
     quoteServerInstall(g, a, p, s.id, fee)

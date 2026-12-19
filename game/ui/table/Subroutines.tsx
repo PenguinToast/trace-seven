@@ -109,7 +109,9 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   }
   const actions = n ? sources.toSorted((a, b) => rank(a) - rank(b)) : full
   const prices = useBreakPrices(controls, actions, live, full)
-  const heading = full.length || prices.entries.length > 1 ? prices.effect
+  const incomplete = n && !actions.length && offers.some(a => a.breakQuote.fixedBatch && canBreak(a.breakQuote, picked, true))
+  const heading = incomplete ? msg('Select one more subroutine')
+    : full.length || prices.entries.length > 1 ? prices.effect
     : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
     : max < live ? msg('Select up to {0} to break', max)
     : msg(markAll ? 'Select breaks' : 'Select subroutines to break')
@@ -131,7 +133,7 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
         const selected = picked.includes(i)
         const available = manual.length
           ? !!action
-          : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i]))
+          : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i], true))
         if (sub.broken || sub.fired) return <SubStatus sub={sub} index={i} key={i} />
         const terms = new Set<Term>()
         const instruction = translate(sub.labelMessage ?? msg('@legacy', sub.label))

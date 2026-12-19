@@ -6,7 +6,7 @@ import type { Interruption } from './interruption.ts'
 import type { CardAction, CascadeRow } from '../types.ts'
 import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
-import { promptFields, choiceValue, type Flow, type Game, type Piece, type Run, type Site, type Subroutine, type Option } from './api.ts'
+import { promptFields, choiceValue, type BreakTargets, type ManualBreak, type Flow, type Game, type Piece, type Run, type Site, type Subroutine, type Option } from './api.ts'
 import type { Match } from './match.ts'
 import { def, encounterAbility } from './pieces.ts'
 import { breakRestriction } from './breakRequirements.ts'
@@ -38,19 +38,21 @@ export function breakLimit(g: Game, ice: Piece, source: Piece) {
   const budget = perRow ? Math.floor(g.runner.hand.length / perRow) : Infinity
   return left === Infinity ? budget : Math.min(budget, left + g.run!.subs.filter(s => !s.native && !s.broken && !s.fired).length)
 }
-export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs'], creditsPaid = 0, action?: CardAction): Flow {
+export function* breakSubs(g: Match, p: Piece, n: number, targets?: BreakTargets, creditsPaid = 0, action?: CardAction): Flow {
   const r = g.run!,
     ice = r.ice!
-  const remaining = (Array.isArray(auto) ? auto : r.subs).filter((s) => !s.broken && !s.fired)
+  const remaining = (Array.isArray(targets) ? targets : r.subs).filter((s) => !s.broken && !s.fired)
   const max = g.breakLimit(ice, p)
   if (!n || breakRestriction(g, p, remaining.length, max)) return
   n = Math.min(n, remaining.length, max)
-  return yield* chooseBreak({ g, r, p, n, creditsPaid, indices: [], action }, auto ? remaining : undefined)
+  const data: Breaking = { g, r, p, n, creditsPaid, indices: [], action }
+  if (typeof targets === 'string') data.selection = targets
+  return yield* chooseBreak(data, targets && !data.selection ? remaining : undefined)
 }
 
 type Breaking = {
   g: Match; r: Run; p: Piece; n: number; creditsPaid: number; indices: number[]
-  action?: CardAction
+  action?: CardAction; selection?: ManualBreak
 }
 
 function breakable({ g, r, p }: Breaking, candidates = r.subs) {
@@ -59,11 +61,14 @@ function breakable({ g, r, p }: Breaking, candidates = r.subs) {
     && (!def(p).onlyEndSub || /^End the run\.?$/i.test(s.label)))
 }
 
+const canStop = ({ indices, selection }: Breaking) =>
+  selection === 'optional' || (indices.length > 0 && selection !== 'exact')
+
 function* chooseBreak(data: Breaking, automatic?: Run['subs']): Flow {
   while (data.indices.length < data.n) {
     const remaining = breakable(data, automatic)
     if (!remaining.length) break
-    if (!automatic && (remaining.length > 1 || data.indices.length > 0))
+    if (!automatic && (remaining.length > 1 || canStop(data)))
       return yield* breakChoice(data)
     recordBreak(data, remaining[0])
   }
@@ -78,14 +83,14 @@ const onBreakChoice = reply(function* (data: Breaking, i: number): Flow {
 })
 
 const breakChoice = domainQuestion({ choose: 'break-subroutine' }, (data: Breaking) => {
-  const { g, r, p, indices } = data
+  const { g, r, p } = data
   const ice = r.ice!, remaining = breakable(data), replacement = replacementSub(g)
   const options: Option[] = remaining.map((s) => {
     const subIndex = r.subs.indexOf(s)
     const { labelMessage } = describeSub(replacement ?? s, r.flags.noEtr)
     return { kind: 'choice', ...labeled(msg('↳ {0}', labelMessage)), subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
   })
-  if (indices.length) options.push({ kind: 'choice', ...labeled(msg('Done')), mode: 'done', [choiceValue]: 'done' })
+  if (canStop(data)) options.push({ kind: 'choice', ...labeled(msg('Done')), mode: 'done', [choiceValue]: 'done' })
   return { side: 'runner', phase: 'choice', ...promptFields(msg('Break a subroutine · {0}', cardName(ice))), focus: p, options }
 }, onBreakChoice)
 
@@ -101,6 +106,7 @@ function recordBreak({ g, p, r, indices }: Breaking, s: Run['subs'][number]) {
 // before reporting the break, which also keeps full-break reactions honest.
 function* finishBreak(data: Breaking): Flow {
   const { g, r, indices } = data
+  if (!indices.length) return
   if (r.flags.gripRunCost || g.servers.some(s => s.root.some(t => def(t).rezBeforeBreak && def(t).when?.beforeBreak?.(g, t, r.ice)))) {
     for (const i of indices) r.boosts['breaking:' + i] = 1
     return yield* protectBreak.resolve(data, g.emit('beforeBreak', r.ice))

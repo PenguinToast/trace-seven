@@ -485,6 +485,7 @@ export const breakers: Record<string, Definition> = {
   yog_0: decoder(0, 1, 0, 0),
   aurora: fracter(2, 1, 2, 3),
   femme_fatale: {
+    declineRest: { timing: 'encounter', since: 6 },
     ...killer(1, 1, 2),
     install: (g, p) => femmeTarget({ g, p }),
     choice: (g, p) => {

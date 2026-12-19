@@ -12,7 +12,7 @@ import { noteOccurrence } from './turnHistory.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import type { Match } from './match.ts'
 import { enforceMemory } from './memory.ts'
-import { declinedInArchives, declineRestOption } from './declineRest.ts'
+import { declinedInArchives, declineRestOption, declineTiming } from './declineRest.ts'
 import { action, def, programLocked } from './pieces.ts'
 import { isVisible, publicCard, type Viewer } from './projection.ts'
 import { interchangeableOrder } from './interchangeable.ts'
@@ -214,7 +214,7 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
       if (!effect || e === d.staticTrigger || d.when?.[e]?.(g, p, t) === false) continue
       if (e === 'encounter' && t && (def(t).noBypass || g.mod('noBypass', t)) && (d.ai?.optional?.kind === 'bypass' || d.ai?.bypassIce)) continue
       if (programLocked(g, p) && d.paidPrevention && e === 'beforeDamage') continue
-      if (e === 'beforeArchivesAccess' && t && declinedInArchives(g, p, t, e)) continue
+      if ((e === 'beforeArchivesAccess' || e === 'access') && t && declinedInArchives(g, p, t, e)) continue
       if (d.nonrecursiveTrigger === e && resolvingTrigger(g.resolving, p, e)) continue
       // "One or more" matches only once. Preserve the target of a trash
       // instruction even if it changes zones during subsequent reactions.
@@ -468,12 +468,23 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
   return d
 }
 
-function reactionMenu(side: Side, list: Pending[]): Decision {
-  const options = list.map(({ card, target, trigger, intrinsic }) => ({
-    ...action('choice', cardName(card), card), pickPurpose: 'order' as const,
-    trigger, [sourcePiece]: card,
-    [choiceValue]: JSON.stringify([intrinsic ? trigger : 'on/' + trigger, target?.uid]),
-  }))
+function reactionMenu(g: Match, side: Side, list: Pending[]): Decision {
+  const options = list.map(({ card, target, trigger, intrinsic }) => {
+    const identity = [intrinsic ? trigger : 'on/' + trigger, target?.uid]
+    const entry = action('choice', cardName(card), card)
+    // Delayed effects retain their public source even after a private move.
+    // Two plays can share a UID. Use the opaque play key in the saved answer
+    // and show only the relative play number, never a seat's log position.
+    if (g.cardPoolVersion >= 6 && card.playAction) {
+      const plays = [...new Set(list.flatMap(p =>
+        p.card.id === card.id && p.card.playAction ? [p.card.playAction.key] : []))]
+      if (plays.length > 1) {
+        identity.push(card.playAction.key)
+        appendLabel(entry, msg('#{0}', plays.indexOf(card.playAction.key) + 1))
+      }
+    }
+    return { ...entry, pickPurpose: 'order' as const, trigger, [sourcePiece]: card, [choiceValue]: JSON.stringify(identity) }
+  })
   // Grouping requires the same trigger and target on every option.
   return { side, phase: 'choice', orderSubject: list[0].target, ...promptFields(msg('Resolve which ability first?')), options }
 }
@@ -537,14 +548,14 @@ function* startReactions({ queue, ...window }: Matched): Flow {
 
 // A decline must have no other effect. Only opted-in printed abilities
 // at one occurrence can share an answer across copies.
-function declineSources({ event, batch }: Reactions, ready: Pending[]) {
+function declineSources({ g, event, batch }: Reactions, ready: Pending[]) {
   if (batch || (event !== 'encounter' && event !== 'beforeArchivesAccess')) return
   const target = ready[0].target
   if (event === 'beforeArchivesAccess' && (target?.zone !== 'discard' || !target.faceup)) return
   if (ready.some(p => p.target !== target || p.trigger !== event)) return
   const seen = new Set<string>(), repeated = new Map<string, Piece>()
   for (const { card, intrinsic } of ready) {
-    if (intrinsic || def(card).declineRest?.timing !== event) continue
+    if (intrinsic || declineTiming(g, card) !== event) continue
     if (seen.has(card.id)) repeated.set(card.id, card)
     seen.add(card.id)
   }
@@ -569,17 +580,20 @@ export function reactionAnswers<T>(g: Match, focus: Piece | undefined, offer: Of
   const { flags, resolving } = g
   const count = flags.declineCopies || flags.jointDecline
   if (!count || !focus || resolving?.activeCard !== focus ||
-      def(focus).declineRest?.timing !== resolving.event ||
+      declineTiming(g, focus) !== resolving.event ||
       !resolving.pending?.length || count !== resolving.pending.length + 1) return offer
   const { event, pending } = resolving
-  if (!pending.every(p => matchingCopy(p, event, focus.id, pending[0].target))) return offer
-  const mode = event === 'encounter' ? 'skip-encounter' : event === 'beforeArchivesAccess' ? 'skip-card' : 'skip-window'
+  if (event === 'trash') {
+    if (!resolving.remaining?.batch || !pending.every(p => !p.intrinsic && p.card === focus && p.trigger === event)) return offer
+  } else if (!pending.every(p => matchingCopy(p, event, focus.id, pending[0].target))) return offer
+  const mode = event === 'trash' ? 'skip-trashes' : event === 'encounter' ? 'skip-encounter' :
+    event === 'beforeArchivesAccess' ? 'skip-card' : 'skip-window'
   let original: Decision, decline: number
   return {
     ...offer,
     open() {
       original = offer.open()
-      decline = original.options.findIndex(o => o.answer === false || o.mode === 'decline')
+      decline = original.options.findIndex(o => o.answer === false || o.mode === 'decline' || o[choiceValue] === 'decline')
       if (decline < 0) return original
       const options = original.options.slice()
       if (!flags.declineCopies) options.splice(decline, 1)
@@ -604,7 +618,7 @@ type ReactionOrder = { reactions: Reactions; ready?: Pending[] }
 function orderDecision({ reactions, ready }: ReactionOrder): Decision {
   const { g, side, event, batch, turnOrder, list } = reactions
   const offered = ready ?? list
-  const decision = explainOrder(g, reactionMenu(side, offered), offered, batch)
+  const decision = explainOrder(g, reactionMenu(g, side, offered), offered, batch)
   const declines = g.run?.flags.reactionShortcuts && declineSources(reactions, offered)
   if (declines) {
     const mode = event === 'encounter' ? 'skip-encounter' : 'skip-card'
@@ -666,6 +680,28 @@ function* nextReaction(reactions: Reactions): Flow {
       if (!reactions.list.length) continue
     }
     const { list } = reactions
+    // Simultaneous trashes can award one optional counter per card. Only
+    // coalesce identical, target-independent rewards on one physical copy
+    // once this player's remaining abilities have no ordering alternatives.
+    if (reactions.batch && list.length > 1 && !g.manualTiming(side) && g.cardPoolVersion >= 6) {
+      const first = list[0], effect = matchedEffect(first)
+      if (effect.repeatCounters && list.every(e => e.card === first.card &&
+          e.trigger === first.trigger && matchedEffect(e) === effect)) {
+        const count = list.length
+        list.length = 0
+        reactions.changed = true
+        return yield* resolveAbility(reactions, first, count)
+      }
+      // A payment or payout may itself trigger abilities. Resolve each
+      // acceptance separately. Only a decline covers the other identical
+      // offers; an intervening effect or another copy keeps its own order.
+      if ((event === 'trash' || event === 'damage') && declineTiming(g, first.card) === 'trash' &&
+          list.every(e => !e.intrinsic && e.card === first.card && e.trigger === 'trash' && matchedEffect(e) === effect)) {
+        reactions.ordered = true
+        g.flags.jointDecline = list.length
+        return yield* takeReaction(reactions, 0)
+      }
+    }
     // Offers that use the determined central quota (Rip Deal) follow
     // choices that increase that quota, such as Nerve Agent.
     const adjusting = event === 'accessCount' && !g.legacyChoices && list.some(e => def(e.card).usesAccessQuota)
@@ -686,9 +722,9 @@ function* nextReaction(reactions: Reactions): Flow {
       const { card, target } = ready[0]
       if (!reactions.batch && !reactions.learnOrder && ready.length === list.length &&
           ready.every(p => matchingCopy(p, event, card.id, target)) &&
-          interchangeableOrder(g, explainOrder(g, reactionMenu(side, ready), ready, false))) {
+          interchangeableOrder(g, explainOrder(g, reactionMenu(g, side, ready), ready, false))) {
         reactions.ordered = true
-        if (def(card).declineRest?.timing === event &&
+        if (event !== 'trash' && declineTiming(g, card) === event &&
             (event !== 'beforeArchivesAccess' || target?.zone === 'discard' && target.faceup))
           g.flags.jointDecline = ready.length
         return yield* takeReaction(reactions, 0)
@@ -728,11 +764,11 @@ const encounterInterrupt = mechanic('encounter-ability', function* (
   return yield* resolveAbility(reactions, pending)
 }, child => child.event === 'beforeEncounter')
 
-function* resolveAbility(reactions: Reactions, entry: Pending): Flow {
+function* resolveAbility(reactions: Reactions, entry: Pending, copies?: number): Flow {
   const { card, target } = entry
   const effect = matchedEffect(entry)
   const { g, event, list, ordered, turnOrder } = reactions
-  const ability = g.controlled(card.owner, () => effect(g, card, target), card)
+  const ability = g.controlled(card.owner, () => copies ? effect.repeatCounters!(g, card, copies) : effect(g, card, target), card)
   const concealed = publicCard(card) ? undefined : true
   const occurrence: Trigger = list.length || reactions.opposing.length
     ? { g, concealed, remaining: reactions }

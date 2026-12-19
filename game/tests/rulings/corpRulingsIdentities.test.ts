@@ -57,6 +57,9 @@ test('NRDB 382 825 · MirrorMorph bonus has no intervening rez and terminal play
     step(g, 'draw')
     step(g, 'play', terminal ? op : calvin)
     if (terminal) {
+      const rewards = g.project('corp').actions
+      assert.ok(!rewards.some(a => a.mode === 'action'))
+      g.apply('corp', rewards.find(a => a.mode === 'gain')!.key)
       assert.equal(g.corp.clicks, 0)
       assert.equal(g.corp.credits, 11)
     } else {
@@ -1066,7 +1069,7 @@ test('NRDB 1337 1338 1339 1340 · Méliès secretly predicts the attacked centra
     g.active = 'runner'
     g.runner.clicks = 3
     let correct = false
-    add(g, 'hedge_fund', 'deck')
+    const top = add(g, 'hedge_fund', 'deck')
     const chooser = (d: Decision) => {
       if (d.side === 'corp' && d.prompt?.startsWith('Trash ')) correct = true
       return pass(d)
@@ -1075,6 +1078,7 @@ test('NRDB 1337 1338 1339 1340 · Méliès secretly predicts the attacked centra
     else if (mode !== 'no run') exercise(g.play(add(g, 'maintenance_access')), chooser)
     if (mode === 'eru') assert.ok(g.flags['breach:rd'])
     assert.equal(correct, mode === 'eru' || mode === 'maintenance')
+    assert.equal(top.zone, 'deck')
     assert.equal(p.marks.face ?? 0, mode === 'no run' ? 0 : choice + 1)
     const funds = g.corp.credits
     exercise(g.emit('actionEnd'))

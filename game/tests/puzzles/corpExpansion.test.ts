@@ -168,7 +168,7 @@ test('Perfect Pitch leaves a Criminal card in the grip to charge Storgotic Reson
   for (const events of [true, false]) {
     const g = deal('perfect-pitch')
     move(g, 'play', 'touch_ups')
-    move(g, events ? /^event$/ : /^program$/)
+    move(g, events ? /^event$/i : /^program$/i)
     move(g, events ? /Sure Gamble/ : /Carmen/)
     move(g, events ? /Jailbreak/ : /Cleaver/)
     assert.equal(g.corp.credits, 5)

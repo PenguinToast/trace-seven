@@ -247,8 +247,12 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   if (a.serverInstall || a.pickPurpose === 'install' && (a.card || a.server) ||
       a.kind === 'play' && a.id && !['event', 'operation'].includes(cards[a.id]?.type)) {
     // The ice quote assumes the Corp keeps every existing layer.
-    if (a.serverInstall?.zone === 'ice' && a.serverInstall.cost !== undefined && plan.trashInstalled?.length)
-      quote.credits = Math.max(0, a.serverInstall.cost - plan.trashInstalled.length)
+    if (a.serverInstall?.zone === 'ice' && a.serverInstall.cost !== undefined && plan.trashInstalled?.length) {
+      const { cost, emptyCost } = a.serverInstall
+      const n = plan.trashInstalled.length
+      quote.credits = emptyCost !== undefined && n === view.servers.find(s => s.id === destination)?.ice.length
+        ? emptyCost : Math.max(emptyCost ?? 0, cost - n)
+    }
     return { kind: 'install', actor, card: a.card || a.id ? card : source ?? card, server: destination,
       removed: plan.trashInstalled?.length ? plan.trashInstalled.map(id => visible(view, id)) : undefined, ...quote }
   }

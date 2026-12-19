@@ -1,6 +1,7 @@
 import { duringRun, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule, publishRez } from '../../effects.ts'
 import { finishInstall } from '../../install.ts'
+import { waiveInstallCost } from '../../installPlan.ts'
 import type { Match } from '../../match.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { accessOrigin, canAdvance, printed } from '../../pieces.ts'
@@ -182,7 +183,7 @@ export const sansanCorp: Record<string, Definition> = {
     noSteal: (g, p, t) => +(!!t && accessOrigin(t) === p.server && !g.runner.scored.some(q => q.id === t.id)) } },
   back_channels: { play: (g, p) => channels({ g, p }) },
   cybernetics_court: { mod: { handSize: () => 4 } },
-  team_sponsorship: { on: { score: (g, p) => install(g, p, 999, true) } },
+  team_sponsorship: { on: { score: (g, p) => install(g, p, (g.cardPoolVersion ?? 4) >= 6 ? waiveInstallCost(g) : 999, true) } },
   chronos_protocol_selective_mind_mapping: { mod: { chooseFirstNet: () => 1 } },
   genetics_pavilion: { mod: { limitTwoDraws: () => 1 } },
   franchise_city: { mod: { revealAccess: (_g, _p, t) => +(t?.card.type === 'agenda') },

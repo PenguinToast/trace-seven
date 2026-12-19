@@ -266,3 +266,29 @@ test('The Twinning can spend a counter earned from paying for Cupellation during
       'Runner spends 1 power counter for 1 extra HQ access · The Twinning',
     ])
 })
+
+test('Repeated optional abilities can pass together without spending the copies on future encounters', () => {
+  for (const [id, ice, heap] of [
+    ['paperclip', 'ice_wall', true], ['black_orchestra', 'enigma', true], ['mkultra', 'neural_katana', true],
+    ['panchatantra', 'ice_wall', false], ['laamb', 'enigma', false], ['engolo', 'ice_wall', false],
+    ['femme_fatale', 'ice_wall', false],
+  ] as const) {
+    const g = fixture()
+    for (let i = 0; i < 8; i++) add(g, 'sure_gamble')
+    const wall = rez(g, ice)
+    const copies = Array.from({ length: 2 }, () => heap ? add(g, id, 'discard') : put(g, id))
+    if (id === 'femme_fatale') for (const p of copies) p.marks[wall.uid] = wall.marks['femme:' + p.uid] = 1
+    const money = g.runner.credits
+    for (let n = 0; n < 2; n++) {
+      let skips = 0
+      play(g.makeRun('hq'), d => {
+        const skip = d.options.findIndex(o => o.mode === 'skip-encounter' && o.id === id)
+        if (skip >= 0) { skips++; return skip }
+        return next(d)
+      })
+      assert.equal(skips, 1, id)
+      assert.ok(copies.every(p => p.zone === (heap ? 'discard' : 'installed') && !p.marks.used && !p.marks.painted))
+      assert.equal(g.runner.credits, money)
+    }
+  }
+})

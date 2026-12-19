@@ -116,7 +116,8 @@ breakersSand.mammon = {
 for (const [id, counter] of [['mammon', 'power'], ['god_of_war', 'virus']] as const)
   breakersSand[id].abilities = customBreak('all', 1, (g, p) => counter === 'virus' ? needVirus(g,p) : needCounter(p, counter), L.counter(1, counter), function*(g, p) { if (counter === 'virus') yield* useVirus(g, p, 1, undefined, undefined, true); else g.spendBreakCounter(p, counter) })
 breakersSand.savant = {
-  ...breaker('code gate', 2, 2, 0, 0), strength: g => Math.max(unusedMemory(g), 0), alternateBreak: { type: 'sentry', cost: 2, enabled: () => true },
+  breaker: { ...breaker('code gate', 2, 2, 0, 0).breaker!, fixedBatch: true },
+  strength: g => Math.max(unusedMemory(g), 0), alternateBreak: { type: 'sentry', cost: 2, enabled: () => true },
   abilities: customBreak('sentry', 1, (g, p) => needPayment(g, 'runner', 2, 'ability', p), 2, (g, p) => g.fund('runner', 2, { purpose: 'ability', target: p }))
 }
 const flash = termsOffer({ effect: msg('Derez'), cost: msg('Pay {0}₡', 6) })

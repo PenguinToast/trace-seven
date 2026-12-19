@@ -1,8 +1,11 @@
 import { stackSearch } from '../shared/stackSearch.ts'
+import { cardTypeLabels, cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { access } from './access.ts'
-import { type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { choiceValue, type CardContext, type Definition, type EncounterSub, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { gainCredits } from '../../actionTerms.ts'
+import { gainCredits, termsOffer } from '../../actionTerms.ts'
+import { breakTargetReason } from '../../breakRequirements.ts'
+import { describeSub, displayedSubs, replacementSub } from '../../encounterSubs.ts'
 import { activated, needEncounter, needUnused } from '../../activated.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -53,7 +56,47 @@ const bug = ask({ card: 'bug', choose: 'reveal-draw' },
   ({ g, p }: Target) => g.yes(R, { prompt: cardName(p), yesTerms: { effect: msg('Reveal'), cost: msg('{0}₡', 2) } }, p),
   function* (data, yes) { if (yes) return yield* bugReveal.resolve(data, pay(data.g, data.p, 2)) })
 const unbroken = (g: Game) => g.run?.subs.filter(s => !s.fired && !s.broken).length ?? 0
-const grapple = cardRule('grappling_hook', ({ g, p }: CardContext) => g.breakSubs(p, Math.max(0, unbroken(g) - 1)), child => child.trash)
+// CR 9.8.6b. The exception is a target, even if it was already broken.
+// Preserve its identity through the trash payment. Older positions selected
+// the subroutines to break after paying and recorded no exception.
+const grapple = cardRule('grappling_hook', ({ g, p, keep }: CardContext & { keep?: EncounterSub }) => {
+  if (!keep) return g.breakSubs(p, Math.max(0, unbroken(g) - 1))
+  const rest = g.run!.subs.filter(s => s !== keep && !s.broken && !s.fired)
+  return g.breakSubs(p, rest.length, rest)
+}, child => child.trash)
+const hookTerms = { effect: msg('Break all but 1 subroutine'), cost: msg('Trash this card') }
+const legacyHook = (g: Game) => (g.cardPoolVersion ?? 4) < 6
+const originalHook = paid(hookTerms, (g, p) => grapple.resolve({ g, p }, g.trashAsCost(p)))
+function exceptions(g: Game, p: Piece) {
+  const { ice, subs } = g.run!
+  const live = subs.filter(s => !s.broken && !s.fired)
+  const printed = live.filter(s => s.native).length
+  const max = g.breakLimit(ice!, p), maxPrinted = g.printedLeft(ice!, p)
+  return subs.filter(s => {
+    const skip = !s.broken && !s.fired
+    const count = live.length - Number(skip)
+    return count > 0 && count <= max && printed - Number(skip && !!s.native) <= maxPrinted
+  })
+}
+const hook = activated({ terms: hookTerms, need: (g, p, _s, phase) => {
+  const blocked = msg('Cannot break with this ability')
+  if (legacyHook(g)) return needEncounter(g) ??
+    (unbroken(g) > 1 && g.breakLimit(g.run!.ice!, p) >= unbroken(g) - 1 ? undefined : blocked)
+  return breakTargetReason(g, p, { type: 'all' }, phase) ?? (exceptions(g, p).length ? undefined : blocked)
+} }, (g, p, side, phase) => {
+  if (legacyHook(g)) return originalHook(g, p, side, phase)
+  const r = g.run!
+  const descriptions = displayedSubs(g, r.ice!, replacementSub(g), describeSub)
+  return exceptions(g, p).map(keep => {
+    const i = r.subs.indexOf(keep)
+    const detail = keep.broken ? msg('Broken') : descriptions[i].labelMessage
+    return {
+      kind: 'ability', [choiceValue]: 'keep/' + r.ice!.uid + '/' + i,
+      ...termsOffer({ cost: hookTerms.cost, effect: msg('Break all except #{0}', i + 1), detail }),
+      exec: () => grapple.resolve({ g, p, keep }, g.trashAsCost(p)),
+    }
+  })
+})
 type Wager = CardContext & { amount: number }
 const odds = cardRule('push_your_luck', function* ({ g, p, amount, won }: Wager & { won: boolean }) {
   if (won) g.gain(R, amount * 2, p)
@@ -90,15 +133,18 @@ const mass = cardRule('mass_install', function* (data: CardContext & { n: number
   if (data.n) return yield* massPick(data)
 }, child => child.install)
 const predict = cardRule('oracle_may', function* ({ g, p }: CardContext) { g.gain(R, 2, p) }, child => child.draw)
-const predictions = [msg('Event'), msg('Program'), msg('Resource'), msg('Hardware')]
+const legacyPredictions = [msg('Event'), msg('Program'), msg('Resource'), msg('Hardware')]
 const oracle = ask({ card: 'oracle_may', choose: 'type' },
-  ({ g, p }: CardContext) => g.choose(R, cardName(p), predictions.map(m => ({ value: m.key, ...labeled(m) })), p),
+  ({ g, p }: CardContext) => (g.cardPoolVersion ?? 4) < 6
+    ? g.choose(R, cardName(p), legacyPredictions.map(m => ({ value: m.key, ...labeled(m) })), p)
+    : g.choose(R, chooseCardType, cardTypeOptions, p),
   function* ({ g, p }, i): Flow {
-    g.log(L.source(p, predictions[i]))
+    const prediction = (g.cardPoolVersion ?? 4) < 6 ? legacyPredictions[i] : Object.values(cardTypeLabels)[i]
+    g.log(L.source(p, prediction))
     const t = g.runner.deck[0]
     if (!t) return
     g.revealCards(R, [t], { by: p })
-    if (t.card.type === predictions[i].key.toLowerCase()) return yield* predict.resolve({ g, p }, g.draw(R, 1))
+    if (t.card.type === prediction.key.toLowerCase()) return yield* predict.resolve({ g, p }, g.draw(R, 1))
     return yield* g.trash(t)
   })
 
@@ -131,9 +177,7 @@ export const honorRunner: Record<string, Definition> = {
   }) },
   bug: { playRestriction: needHQ, when: { cardDrawn: (g, p, t) => t?.owner === C && money(g, p) >= 2 },
     on: { cardDrawn: function* (g, p, t) { if (money(g, p) >= 2 && t?.zone === 'hand') return yield* bug({ g, p, t }) } } },
-  grappling_hook: { abilities: paid({ effect: msg('Break all but 1 subroutine'), cost: msg('Trash this card') },
-    (g, p) => grapple.resolve({ g, p }, g.trashAsCost(p)), (g, p) => needEncounter(g) ??
-      (unbroken(g) > 1 && g.breakLimit(g.run!.ice!, p) >= unbroken(g) - 1 ? undefined : msg('Cannot break with this ability'))) },
+  grappling_hook: { abilities: hook },
   push_your_luck: { play: (g, p) => luck({ g, p }) },
   security_testing: {
     choice: (g, p) => {

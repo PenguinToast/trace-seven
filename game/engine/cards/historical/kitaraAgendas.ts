@@ -1,6 +1,8 @@
 import { def } from '../../pieces.ts'
+import { affordableSite } from '../../installPlan.ts'
 import { needUnused } from '../../activated.ts'
 import {
+  choiceValue,
   choosePrints,
   waiveRezCredits,
   type CardContext,
@@ -10,7 +12,7 @@ import {
   type Game,
   type Piece,
 } from '../../api.ts'
-import { ask, cardRule } from '../../effects.ts'
+import { ask, cardRule, offer, type Offer } from '../../effects.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { firstRunEvent } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -124,7 +126,8 @@ const armed = ask(
 )
 
 type Target = CardContext & { t: Piece }
-const sites = (g: Game, t: Piece) => g.destinations(t).filter(s => s.id === 'new' || s.id.startsWith('remote'))
+const sites = (g: Game, t: Piece) => g.destinations(t).filter(s =>
+  (s.id === 'new' || s.id.startsWith('remote')) && affordableSite(g, t, s.id))
 const forfeit = ask(
   { card: 'remote_enforcement', choose: 'additional-cost' },
   ({ g, t }: Target) => g.yes(C, msg('Rez'), t),
@@ -144,29 +147,38 @@ const remote = cardRule(
 )
 const location = ask(
   { card: 'remote_enforcement', choose: 'remote' },
-  ({ g, t }: Target) =>
-    g.choose(
-      C,
-      msg('Where should {0} be installed?', cardName(t)),
-      sites(g, t).map((s, value) => ({ value, ...labeled(serverName(s.label)) })),
-      t,
-    ),
+  ({ g, t }: Target): Offer<number | string> =>
+    (g.cardPoolVersion ?? 4) >= 6
+      ? g.installDestination(t, msg('Where should {0} be installed?', cardName(t)), sites(g, t))
+      : g.choose(
+          C,
+          msg('Where should {0} be installed?', cardName(t)),
+          sites(g, t).map((s, value) => ({ value, ...labeled(serverName(s.label)) })),
+          t,
+        ),
   function* (data, i) {
     const { g, t } = data
-    return yield* remote.resolve(data, g.install(t, sites(g, t)[i].id))
+    return yield* remote.resolve(data, g.install(t, typeof i === 'number' ? sites(g, t)[i].id : i))
   },
 )
 const enforce = ask(
   { card: 'remote_enforcement', choose: 'find-ice' },
-  ({ g, p }: CardContext) =>
-    g.pick(
-      C,
-      msg('Install ice'),
-      g.corp.deck.filter(t => t.card.type === 'ice' && !!sites(g, t).length),
-      true,
-      p,
-    ),
+  ({ g, p }: CardContext): Offer<Piece | 'shuffle' | undefined> => {
+    const ice = g.corp.deck.filter(t => t.card.type === 'ice' &&
+      ((g.cardPoolVersion ?? 4) < 6 || g.canInstall(t)) && !!sites(g, t).length)
+    if ((g.cardPoolVersion ?? 4) < 6) return g.pick(C, msg('Install ice'), ice, true, p)
+    // Skipping the optional search leaves R&D untouched. Starting the
+    // search and finding nothing shuffles it, even with eligible ice.
+    const pick = g.pick(C, msg('Install ice'), ice, true, p,
+      { declineLabel: msg('Skip search'), emptyHint: msg('No eligible ice') })
+    return offer(() => {
+      const d = pick.open()
+      d.options.push({ kind: 'choice', ...labeled(msg('Shuffle only')), mode: 'shuffle', [choiceValue]: 'shuffle' })
+      return d
+    }, (i, d) => d.options[i].mode === 'shuffle' ? 'shuffle' : pick.take(i, d), pick.begin)
+  },
   function* ({ g, p }, t) {
+    if (t === 'shuffle') { g.shuffle(C); return }
     if (t) {
       g.move(t, 'other')
       g.shuffle(C)

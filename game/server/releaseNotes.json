@@ -1463,5 +1463,14 @@
     "changes": [
       "In Skirmish, the bots use classic cards to score agendas in one turn or access more cards per run. Both sides now weigh how much to spend on traces."
     ]
+  },
+  {
+    "id": "fewer-repeated-choices",
+    "title": "Fewer repeated choices",
+    "changes": [
+      "In new games with Smart timing, you can skip more optional abilities on faceup cards in Archives for one breach, or on matching copies for one ice encounter.",
+      "When several cards are trashed together in new games, Smart timing lets you choose how many counters to take or decline repeated offers from the same card at once.",
+      "When breaking subroutines in new games, the board now shows which choices require an exact number of breaks and which let you stop early."
+    ]
   }
 ]

@@ -1,3 +1,4 @@
+import { cardTypeLabels, chooseCardType } from '../shared/typeChoices.ts'
 import { preventsDamageCost } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { abilityMode, type Game, type Definition, type CardContext, type Piece } from '../../api.ts'
@@ -8,7 +9,7 @@ import { def } from '../../pieces.ts'
 import { purge, sharedVirusPool, viruses } from '../../purge.ts'
 import { needIce, breakRestriction } from '../../breakRequirements.ts'
 import { namedSub } from '../../ruleIndex.ts'
-import { counter } from '../../logMessages.ts'
+import { corp, counter } from '../../logMessages.ts'
 import { click as loseClick, encounterBonus } from '../shared/ice.ts'
 import { C, R, ability, adv, atStart } from '../shared/assets.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -19,8 +20,7 @@ import { bypass } from '../shared/runs.ts'
 import { selectCards, shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
 
 type Target = CardContext & { t: Piece }
-const trash = msg('Trash this card'),
-  program = msg('Program')
+const trash = msg('Trash this card')
 const cash = (n: number) => msg('Gain {0} credits', n)
 const lewi = ask(
   { card: 'lewi_guilherme', choose: 'upkeep' },
@@ -395,22 +395,15 @@ const riot = ask(
     actionChange(g, p, -3)
   },
 )
-const standardTypes = ['event', 'resource', 'program', 'hardware', 'asset', 'ice', 'operation', 'upgrade', 'agenda', 'identity']
+const standardTypes = ['event', 'resource', 'program', 'hardware', 'asset', 'ice', 'operation', 'upgrade', 'agenda', 'identity'] as const
 const standard = ask(
   { card: 'standard_procedure', choose: 'card-type' },
   ({ g, p }: CardContext) =>
-    g.choose(
-      C,
-      cardName(p),
-      [msg('Event'), msg('Resource'), program, msg('Hardware'),
-        ...(g.legacyChoices ? [] : [msg('Asset'), msg('Ice'), msg('Operation'), msg('Upgrade'), msg('Agenda'), msg('Identity')]),
-      ].map((label, i) => ({
-        value: standardTypes[i],
-        ...labeled(label),
-      })),
-      p,
-    ),
+    g.choose(C, (g.cardPoolVersion ?? 4) >= 6 ? chooseCardType : cardName(p),
+      standardTypes.slice(0, g.legacyChoices ? 4 : standardTypes.length)
+        .map(value => ({ value, ...labeled(cardTypeLabels[value]) })), p),
   function* ({ g, p }, type) {
+    if ((g.cardPoolVersion ?? 4) >= 6) g.log(corp(cardTypeLabels[standardTypes[type]]))
     g.revealCards(R, g.runner.hand, { by: p })
     g.gain(
       C,
@@ -558,6 +551,7 @@ export const kitara: Record<string, Definition> = {
   reverse_infection: { play: (g, p) => infection({ g, p }) },
   personalized_portal: atStart((g, p) => portal.resolve({ g, p }, g.draw(R, 1))),
   death_and_taxes: {
+    declineRest: { timing: 'trash', since: 6 },
     when: {
       install: (_g, _p, t) => t?.owner === R,
       trash: (_g, _p, t) => !!t?.marks.fromInstalled && !t.marks.byGame && !t.marks.byCorp,

@@ -10,7 +10,7 @@ import type { UnavailableAction, View } from '../types.ts'
 import { poolAfter } from './payments.ts'
 import { def, modifierSources, programLocked } from './pieces.ts'
 import { isVisible } from './projection.ts'
-import { declineFaceupDiscards, declinedInArchives, declineRestOption } from './declineRest.ts'
+import { declineFaceupDiscards, declinedInArchives, declineRestOption, declineTiming } from './declineRest.ts'
 
 export type BreachStep = {
   breach: Breach
@@ -45,11 +45,16 @@ function optionalArchivesAbility(g: Match, tool: Piece, p: Piece) {
   return d.nonTrashAccess && !declinedInArchives(g, tool, p) && d.accessAbilities?.(g, tool, p).some(o => o.exec)
 }
 
+function accessTrigger(g: Match, tool: Piece, p: Piece) {
+  const d = def(tool)
+  return d.on?.access && !declinedInArchives(g, tool, p) && d.when?.access?.(g, tool, p) !== false
+}
+
 function observedAccess(g: Match, p: Piece, observers: Piece[], ignoreRecords = false) {
   return observers.some(t => {
     const d = def(t)
     return beforeArchivesAccess(g, t, p) ||
-      (d.on?.access && !(ignoreRecords && d.recordsAccess) && d.when?.access?.(g, t, p) !== false) ||
+      (!(ignoreRecords && d.recordsAccess) && accessTrigger(g, t, p)) ||
       optionalArchivesAbility(g, t, p)
   })
 }
@@ -147,7 +152,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
     const smart = !r.flags.accessPenalty && !excluded && !individualOrder && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualTiming('runner')
     const observers = smart ? archivesObservers(g) : []
     shortcuts = observers.some(t => {
-      const timing = def(t).declineRest?.timing
+      const timing = declineTiming(g, t)
       return timing === 'access' || timing === 'beforeArchivesAccess'
     })
     for (const p of g.corp.discard) {
@@ -264,9 +269,9 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
     const offered = new Set<string>()
     for (const t of g.activeCards('runner')) {
       if (offered.has(t.id)) continue
-      const timing = def(t).declineRest?.timing
+      const timing = declineTiming(g, t)
       // Earlier saved menus could decline access abilities but not replacements.
-      const canUse = timing === 'access' ? optionalArchivesAbility
+      const canUse = timing === 'access' ? def(t).on?.access ? accessTrigger : optionalArchivesAbility
         : timing === 'beforeArchivesAccess' && shortcuts >= 2 ? beforeArchivesAccess : undefined
       if (!canUse) continue
       let eligible = 0

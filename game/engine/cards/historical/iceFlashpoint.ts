@@ -11,7 +11,7 @@ import { needPayment } from '../../requirements.ts'
 import { redirectRun } from '../../run.ts'
 import { addCounters } from '../shared/counters.ts'
 import { amounts, psi } from '../shared/events.ts'
-import { adv, advanceable, arrow, breaker, core, eligible, end, gain, gainThen, net, payEnd, payOr, purge, tag, trashProgram, when } from '../shared/ice.ts'
+import { adv, advanceable, arrow, breaker, canPayIceDamage, core, eligible, end, gain, gainThen, net, payEnd, payOr, purge, tag, trashProgram, when } from '../shared/ice.ts'
 import { combinedBreaker, hawk, mixedPump, bottomProgram } from '../shared/conditionalBreakers.ts'
 import { trashOwn } from './iceLunar.ts'
 import { traced } from './traced.ts'
@@ -43,11 +43,12 @@ const coreOrEnd = ask({ mechanic: 'ice', choose: 'core-or-end' },
     { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } }
   ], p, 'mode'), function*({ g, p, corp }, stop): Flow { if (stop) g.endRun(); else yield* g.damage(1, 'core', p, !corp) })
 const damageOrEnd = (corp: boolean) => arrow(risk({ damage: 1, end: 'conditional' }, function*(g, p) {
-  if (!corp && !g.runner.hand.length) return g.endRun()
+  if (!corp && (!g.runner.hand.length || !canPayIceDamage(g, 1, 'core'))) return g.endRun()
   yield* coreOrEnd({ g, p, corp })
 }), child => child.choice === 'core-or-end' || child.damage)
 const trashEnd = ask({ card: 'fairchild', choose: 'trash-to-continue' },
-  ({ g, p }: CardContext) => g.pick('runner', msg('Trash an installed Runner card'), g.installed('runner'), true, p, { purpose: 'trash' }),
+  ({ g, p }: CardContext) => g.pick('runner', msg('Trash an installed Runner card'), g.installed('runner'), true, p,
+    { purpose: 'trash', ...((g.cardPoolVersion ?? 4) >= 6 && { declineLabel: 'End the run' }) }),
   function*({ g }, q): Flow { if (q) yield* g.trashAsCost(q); else g.endRun() })
 const sherlock = ask({ card: 'sherlock_2_0', choose: 'bottom-program' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Move to bottom'), eligible(g, 'program'), false, p),
@@ -63,11 +64,13 @@ const bulwark = ask({ card: 'bulwark', choose: 'trash-program' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash a program'), eligible(g, 'program'), false, p, { purpose: 'trash' }),
   function*({ g }, q): Flow { if (q) yield* g.trashMany([q], 'runner') })
 const heraldPlace = cardRule('herald', function*({ g, p, q, n }: CardContext & { q: Piece; n: number }): Flow { g.placeAdvancement(q, n, p) }, (child, { n }) => child.pays('corp', undefined, n))
+const heraldPrompt = (g: Game) => (g.cardPoolVersion ?? 4) < 6
+  ? msg('Place 1 advancement counter') : msg('Place {0} advancement counters', '0–2')
 const heraldAmount = ask({ card: 'herald', choose: 'advancement-amount' },
-  ({ g, q }: CardContext & { q: Piece }) => g.choose('corp', msg('Place 1 advancement counter'), amounts(Math.min(g.money('corp'), 2), '₡'), q),
+  ({ g, q }: CardContext & { q: Piece }) => g.choose('corp', heraldPrompt(g), amounts(Math.min(g.money('corp'), 2), '₡'), q),
   function*(data, n): Flow { if (n) yield* heraldPlace.resolve({ ...data, n }, data.g.fund('corp', n)) })
 const herald = ask({ card: 'herald', choose: 'advance-card' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Place 1 advancement counter'), g.installed('corp').filter(advanceable), true, p, { purpose: 'advance' }),
+  ({ g, p }: CardContext) => g.pick('corp', heraldPrompt(g), g.installed('corp').filter(advanceable), true, p, { purpose: 'advance' }),
   function*(data, q): Flow { if (q) yield* heraldAmount({ ...data, q }) })
 const virus = ask({ card: 'macrophage', choose: 'virus' },
   ({ g, p, remove }: CardContext & { remove: boolean }) => g.pick('corp', remove ? msg('Remove a card in the heap from the game') : msg('Trash a program'),
@@ -138,7 +141,7 @@ const charged = (type: string, price: number): Definition => ({
   on: { fullBreak: function*(g, p) { addCounters(g, p, 'power') } },
 })
 const daiPaid = cardRule('dai_v', function*({ g, p }: CardContext): Flow { yield* g.breakSubs(p, 999, true) }, (child, { p }) => child.pays('runner', p, 2, 'stealth'))
-const dai = termsOffer({ effect: msg('Break any number'), cost: L.credits(2, true) })
+const dai = termsOffer({ effect: msg('Break all subroutines'), cost: L.credits(2, true) })
 export const breakersFlashpoint: Record<string, Definition> = {
   nfr: charged('barrier', 1), sunya: charged('sentry', 2),
   golden: hawk('sentry', 2, 2, 2, 4), saker: hawk('barrier', 1, 1, 2, 2), peregrine: hawk('code gate', 1, 1, 3, 3),

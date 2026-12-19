@@ -1,3 +1,4 @@
+import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { addCounters } from '../shared/counters.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -58,17 +59,19 @@ const runnerTypes = [
   { value: 'resource', ...labeled(msg('Resource')) },
 ] satisfies { value: 'event' | 'program' | 'hardware' | 'resource'; label: string }[]
 
+const typeOptions = (g: Game) => (g.cardPoolVersion ?? 4) < 6 ? runnerTypes : cardTypeOptions
 const typeKey = (p: Piece, type: string) => 'cardType:' + p.uid + ':' + type
 const chosen = (g: Game, p: Piece) =>
-  runnerTypes.find(({ value }) => g.run?.boosts[typeKey(p, value)])?.value ?? 'none'
+  typeOptions(g).find(({ value }) => g.run?.boosts[typeKey(p, value)])?.value ?? 'none'
 
 function chooseType(card: 'saisentan' | 'engram_flush'): Effect {
   const select = ask({ card, choose: 'runner-card-type' },
-    ({ g, p }: CardContext) => g.choose('corp', msg('Choose a Runner card type'), runnerTypes, p),
+    ({ g, p }: CardContext) => g.choose('corp',
+      (g.cardPoolVersion ?? 4) < 6 ? msg('Choose a Runner card type') : chooseCardType, typeOptions(g), p),
     function* ({ g, p }, i): Flow {
-      const type = runnerTypes[i]
+      const options = typeOptions(g), type = options[i]
       const boosts = g.run!.boosts
-      for (const { value } of runnerTypes) delete boosts[typeKey(p, value)]
+      for (const { value } of options) delete boosts[typeKey(p, value)]
       boosts[typeKey(p, type.value)] = 1
       g.log(L.corp(L.msg('Corp chooses {0}', type.labelMessage), L.card(p)))
     })
@@ -79,7 +82,10 @@ function chooseType(card: 'saisentan' | 'engram_flush'): Effect {
 
 const chosenType = (effect: Message): Definition['choice'] => (g, p) => {
   const value = chosen(g, p)
-  if (value !== 'none') return { value: msg(value), effect }
+  const runner = runnerTypes.find(o => o.value === value)
+  if (runner) return { value: msg(runner.value), effect }
+  const type = cardTypeOptions.find(o => o.value === value)
+  if (type) return { value: type.labelMessage, effect }
 }
 
 const revealedCards = (g: Game, p: Piece) => g.runner.hand.filter(t => is(t, chosen(g, p)))

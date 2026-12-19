@@ -3,6 +3,7 @@ import test from 'node:test'
 import { cards } from '../../catalog.ts'
 import { cardAbilities, windowAbilities } from '../../engine/actions.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
+import { canBreak } from '../../engine/breakPlan.ts'
 import { add, fixture, label, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
 const printed = Object.values(cards).filter(c => c.type === 'program' && c.subtypes.includes('icebreaker'))
@@ -309,7 +310,6 @@ test('Three virtual resources unlock Utae’s repeatable interface without consu
 test('GameDragon Pro retains strength bought between encounters with variable or stealth costs', () => {
   for (const [id, price, stealth, boost] of [
     ['blackat', 2, 0, 1], ['blackat', 1, 1, 2], ['switchblade', 0, 1, 7],
-    ['paperclip', 1, 0, 1], ['mkultra', 3, 0, 2], ['black_orchestra', 3, 0, 2],
   ] as const) {
     const g = fixture(), p = put(g, id), ice = rez(g, 'ice_wall')
     assert.equal(put(g, 'gamedragon_pro').host, p)
@@ -447,4 +447,98 @@ test('Crescentus trashes itself to derez the encountered ice only after the last
   assert.equal(p.zone, 'discard')
   assert.ok(!ice.rezzed)
   assert.equal(g.runner.credits, 28)
+})
+
+test('Savant selects pairs against code gates, or all remaining rows when fewer are available', () => {
+  const { g, p, menu, broken } = encounter('savant', 'code gate')
+  const quote = windowAbilities(g, 'runner', 'encounter-ice').find(o => o.card === p.uid && o.breakQuote)?.breakQuote
+  assert.ok(quote)
+  assert.equal(canBreak(quote, [1]), false)
+  assert.equal(canBreak(quote, [1, 2]), true)
+  assert.equal(canBreak(quote, [1, 2, 4]), false)
+  assert.equal(canBreak(quote, [0, 1, 2, 3, 4]), true)
+  for (const n of [2, 4, 5]) {
+    const a = menu().find(o => o.breakCount)
+    assert.ok(a?.exec)
+    play(a.exec(), d => {
+      assert.ok(!d.options.some(o => o.label === 'Done'))
+      return 0
+    })
+    assert.equal(broken(), n)
+  }
+  assert.equal(g.runner.credits, 24)
+})
+
+test('Paying X to break X requires distinct targets through manual selection', () => {
+  for (const [id, type] of [['lobisomem', 'barrier'], ['utae', 'code gate'], ['matryoshka', 'sentry']]) {
+    const { g, p, r, menu, broken } = encounter(id, type)
+    if (id === 'lobisomem') p.counters.power = 1
+    if (id === 'matryoshka') g.host(p, add(g, id))
+    const a = menu().find(o => o.breakCount === 2)
+    assert.ok(a?.exec, id)
+    play(a.exec(), d => {
+      assert.ok(!d.options.some(o => o.label === 'Done'))
+      return 1
+    })
+    assert.equal(broken(), 2, id)
+    assert.ok(r.subs[1].broken && r.subs[2].broken)
+    assert.equal(g.runner.credits, 28)
+    assert.ok(!menu().some(o => o.breakCount), id)
+  }
+})
+
+test('CR 9.5.6 · a combined pump needs the matching encounter but the Runner can leave every row intact', () => {
+  for (const [id, type] of [['black_orchestra', 'code gate'], ['paperclip', 'barrier'], ['mkultra', 'sentry']]) {
+    const { g, ice, p, r, menu, broken } = encounter(id, 'mythic', 1)
+    assert.equal(put(g, 'gamedragon_pro').host, p)
+    assert.equal(menu().length, 0)
+    ice.card.subtypes.push(type)
+    r.phase = 'movement'
+    assert.ok(!windowAbilities(g, 'runner', 'movement').some(o => o.card === p.uid))
+    r.phase = 'encounter-ice'
+    const strength = g.strength(p)
+    ice.card.strength = strength + 1
+    play(menu()[0].exec!(), d => {
+      const done = label(d, /^Done$/)
+      return done < 0 ? next(d) : done
+    })
+    assert.equal(broken(), 0)
+    const boosts = g.project('corp').events?.flatMap(e => e.kind === 'run' && e.boost ? [e.boost] : [])
+    assert.equal(boosts?.at(-1)?.matched, strength + 1, id)
+    assert.equal(g.runner.credits, id === 'paperclip' ? 29 : 27)
+    play(g.emit('encounterEnd', ice))
+    r.boosts = {}
+    assert.equal(g.strength(p), strength + (id === 'paperclip' ? 1 : 2))
+  }
+})
+
+test('Savant uses the pair price on a sentry code gate while still offering the single-row option', () => {
+  const { g, ice, p, menu, broken } = encounter('savant', 'code gate', 4)
+  ice.card.subtypes.push('sentry')
+  const full = windowAbilities(g, 'runner', 'encounter-ice').find(o =>
+    o.card === p.uid && o.dynamic === 'auto-pump-and-break')
+  assert.ok(full?.exec)
+  assert.ok(menu().some(o => o.breakCount === 1))
+  assert.ok(menu().some(o => o.breakCount === 2))
+  assert.equal(full.creditCost, 4)
+  play(full.exec())
+  assert.equal(broken(), 4)
+  assert.equal(g.runner.credits, 26)
+})
+
+test('Archived combined breakers can still resolve an earlier movement-window strength purchase', () => {
+  for (const id of ['black_orchestra', 'mkultra', 'paperclip']) {
+    const { g, p, r, broken } = encounter(id, 'barrier', 1)
+    Object.assign(g, { cardPoolVersion: 5 })
+    assert.equal(put(g, 'gamedragon_pro').host, p)
+    r.phase = 'movement'
+    const before = g.strength(p)
+    const boost = windowAbilities(g, 'runner', 'movement').find(o => o.card === p.uid && o.dynamic === 'pump')
+    assert.ok(boost?.exec, id)
+    play(boost.exec())
+    r.phase = 'encounter-ice'
+    assert.equal(g.strength(p), before + (id === 'paperclip' ? 1 : 2), id)
+    assert.equal(g.runner.credits, id === 'paperclip' ? 29 : 27)
+    assert.equal(broken(), 0)
+  }
 })

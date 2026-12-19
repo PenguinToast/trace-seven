@@ -130,7 +130,7 @@ const action = shape({
   gripPump: opt(ordinal), gripBreak: opt(shape({ ...breakQuote, cards: ordinal })),
   serverInstall: opt(shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,
-    required: opt(list(token)), cost: opt(integer), inwardFrom: opt(token),
+    required: opt(list(token)), cost: opt(integer), emptyCost: opt(count), inwardFrom: opt(token),
   })),
 } satisfies Fields<Omit<Action, 'programTargets' | 'programInstall' | 'earlyAnswer' | 'keepTurnPass' | 'message' | 'terms' | 'abilityOrder' | 'costExplanation'>>)
 

@@ -45,8 +45,13 @@ const heliumAmount = ask({ card: 'helium_3_deposit', choose: 'power-counters' },
   ({ g, t }: CardContext & { t: Piece }) => g.choose(C, msg('Power counters'), amounts(2), t),
   function* ({ g, p, t }, n) { addCounters(g, t, 'power', n, p) })
 const helium = ask({ card: 'helium_3_deposit', choose: 'powered-card' },
-  ({ g, p }: CardContext) => g.pick(C, msg('Power counters'), [...new Set([...g.activeCards(), ...g.installed(C)])]
-    .filter(t => t.counters.power > 0), true, p),
+  ({ g, p }: CardContext) => {
+    // CR 1.15.2c. With no zone specified the card must be installed.
+    const targets = (g.cardPoolVersion ?? 4) < 6
+      ? [...new Set([...g.activeCards(), ...g.installed(C)])]
+      : [...g.installed('runner'), ...g.installed(C)]
+    return g.pick(C, msg('Power counters'), targets.filter(t => t.counters.power > 0), true, p)
+  },
   function* (data, t) { if (t) return yield* heliumAmount({ ...data, t }) })
 const eligible = (g: Game) => g.installed(C).filter(t => t.card.type === 'ice' && canAdvance(t))
 const firmware = ask({ card: 'firmware_updates', choose: 'advance-ice' },

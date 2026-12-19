@@ -174,7 +174,8 @@ const dreamReveal = ask({ card: 'let_them_dream', choose: 'agenda-to-reveal' },
     'corp',
     msg('Reveal an agenda'),
     g.corp[zone].filter((t) => t.card.type === 'agenda'),
-    true,
+    // CR 8.7.2e permits failing a filtered search only in a deck.
+    zone === 'deck' || (g.cardPoolVersion ?? 4) < 6,
     p,
     {
       verb: 'Reveal',

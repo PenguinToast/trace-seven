@@ -1,6 +1,6 @@
 import { resolveTrace, type TraceOrigin } from './events.ts'
 import { activated, needCounter } from '../../activated.ts'
-import { needPayment } from '../../requirements.ts'
+import { needPayment, preventsDamageCost } from '../../requirements.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { breakLabel, breakTargetReason, interfaceTerms, needIce, needIceType, needStrength, pumpTerms, type BreakCheck } from '../../breakRequirements.ts'
 import { publicCondition } from '../../publicQuestion.ts'
@@ -26,6 +26,12 @@ export function arrow(effect: Effect, during: NonNullable<Effect['during']>) {
 }
 
 export const attacked = publicCondition((g: Game, p: Piece) => duringRun(g) && p.server === g.run!.server)
+
+// CR 1.16.1. Optional prevention cannot interrupt payment. A mandatory
+// prevention effect or insufficient cards in the grip rules out that cost.
+// Earlier pools keep their original offers when restoring a decision.
+export const canPayIceDamage = (g: Game, n: number, type: 'net' | 'core') =>
+  (g.cardPoolVersion ?? 4) < 6 || g.runner.hand.length >= n && !preventsDamageCost(g, type)
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 
@@ -385,14 +391,14 @@ export const switchPump = (type: string, cost: number, n: number) => breaker(typ
 // Non-credit and mixed costs are deliberately paid one activation at a time.
 export function customBreak(
   ice: string | BreakCheck, n: number, need: BreakCheck,
-  cost: number | Message, pay: Effect | PerSubCost,
+  cost: number | Message, pay: Effect | PerSubCost, fixedBatch = false,
 ): NonNullable<Definition['abilities']> {
   const perSub = typeof pay === 'string'
   const otherCost = breakCostLabel(cost)
   const type = typeof ice === 'string' ? ice : ''
   const target = typeof ice === 'string' ? { type } : ice
   const terms = (g: Game, p: Piece, count?: number) => interfaceTerms(p, type,
-    perSub && count ? msg('Break {0}', count) : breakLabel(count ?? n),
+    (perSub || fixedBatch) && count ? msg('Break {0}', count) : breakLabel(count ?? n),
     perSub ? msg('{0}₡ + {1}', count ? count + g.mod('breakFee', p) : 'X', otherCost)
       : g.mod('breakFee', p) ? msg('{0}₡ + {1}', g.mod('breakFee', p), otherCost) : otherCost,
   )
@@ -421,7 +427,7 @@ export function customBreak(
         ...labeled(joinMessages([offer.effect, offer.cost!])),
         terms: offer,
         creditCost: perSub ? count + g.mod('breakFee', p) : typeof cost === 'number' ? cost + g.mod('breakFee', p) : undefined,
-        ...singleBreak(g, p, count, otherCost, pay),
+        ...singleBreak(g, p, count, otherCost, pay, fixedBatch),
       }
     })
   })
@@ -478,7 +484,8 @@ const sharedInstallFromResolveTarget = ask({ choose: 'install-corp-card' },
   ({ g, p, archives, free }: IceSource & { archives: boolean; free: boolean }) => g.pick(
     'corp',
     msg('Install a card'),
-    (archives ? [...g.corp.hand, ...g.corp.discard] : g.corp.hand).filter(c => g.canInstall(c, free ? 999 : 0)),
+    (archives ? [...g.corp.hand, ...g.corp.discard] : g.corp.hand).filter(c =>
+      g.canInstall(c, !free ? 0 : (g.cardPoolVersion ?? 4) >= 6 ? Infinity : 999)),
     true,
     p,
     { installDiscount: free ? 999 : 0 },

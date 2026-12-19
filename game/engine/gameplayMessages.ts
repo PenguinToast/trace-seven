@@ -6,12 +6,13 @@ export const programRunEffects = {
   stargate: msg('Instead of breaching R&D, reveal 3 · Trash 1'),
 }
 
-const declineModes = ['skip-faceup', 'skip-encounter', 'skip-card', 'skip-window'] as const
+const declineModes = ['skip-faceup', 'skip-encounter', 'skip-card', 'skip-window', 'skip-trashes'] as const
 export type DeclineMode = typeof declineModes[number]
 export function isDeclineRestMode(mode: unknown): mode is DeclineMode {
   return typeof mode === 'string' && declineModes.includes(mode as DeclineMode)
 }
 export function declineRestMessage(mode: DeclineMode, title: Message) {
+  if (mode === 'skip-trashes') return msg('Skip {0} for these trashes', title)
   if (mode === 'skip-window') return msg('Skip {0} this time', title)
   if (mode === 'skip-card') return msg('Skip {0} for this card', title)
   return mode === 'skip-faceup'

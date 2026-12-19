@@ -139,7 +139,7 @@ type Activation = { g: Game; p: Piece; ice: Piece; per: number; batch?: Run['sub
 // settle before any unused targets can be checked for a new activation.
 type BreakProgress =
   | { kind: 'pump'; g: Game; p: Piece; amount: number }
-  | (Activation & { kind: 'single'; cost?: PerSubCost; fee?: number })
+  | (Activation & { kind: 'single'; cost?: PerSubCost; fee?: number; fixedBatch?: true })
   | (IceBreak & { kind: 'ice'; payment?: { batch?: Run['subs']; action?: CardAction } })
   | (PlannedBreak & { kind: 'plan'; payment?: 'pump' | 'break' })
 
@@ -195,7 +195,11 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
           break
         case 'flip-copy': g.turnFace(g.hosted(p).find(t => t.id === p.id && t.faceup)!, false); break
       }
-      if (!batch || available(g, p, ice, batch)) return yield* g.breakSubs(p, per, batch, price)
+      if (!batch || available(g, p, ice, batch)) {
+        // CR 1.15.2e. A paid X selects X distinct subroutines if possible.
+        const exact = !!state.fixedBatch || ((g.cardPoolVersion ?? 4) >= 6 && !!cost)
+        return yield* g.breakSubs(p, per, batch ?? (exact ? 'exact' : undefined), price)
+      }
       return
     }
     case 'ice': {
@@ -248,7 +252,7 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
 // The caller has checked the card's requirements. Both paths use its normal
 // payment, including trash effects and delayed abilities, exactly once.
 export function singleBreak(
-  g: Game, p: Piece, per: number, otherCost: Message, pay: Effect | PerSubCost,
+  g: Game, p: Piece, per: number, otherCost: Message, pay: Effect | PerSubCost, fixedBatch = false,
 ): Pick<Option, 'exec' | 'breakCount' | 'breakQuote' | 'breakSelected'> {
   const r = g.run!, ice = r.ice!
   const perSub = typeof pay === 'string'
@@ -259,10 +263,11 @@ export function singleBreak(
       const cost = g.fund('runner', per + fee, { purpose: 'ability', target: p, receipt: 'included' })
       return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: per + fee, cost: pay }, cost)
     }
-    return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: 0, ...(fee ? { fee } : {}) }, pay(g, p))
+    return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: 0, ...(fixedBatch && { fixedBatch: true }), ...(fee ? { fee } : {}) }, pay(g, p))
   }
   const breakQuote = quote(g, p, 1, 0, fee + (perSub ? per : 0), per)
   if (perSub) breakQuote.exact = per
+  if (fixedBatch) breakQuote.fixedBatch = true
   breakQuote.otherCostMessage = perSub || fee ? msg('{0}₡ + {1}', breakQuote.price, otherCost) : otherCost
   breakQuote.otherCost = english(breakQuote.otherCostMessage)
   return { exec: use, breakCount: per, breakSelected: use, breakQuote }
@@ -325,6 +330,9 @@ type PlannedBreak = {
 }
 
 function alternateInterface(g: Game, p: Piece, ice: Piece, { breaker, alternateBreak }: Definition) {
+  // Against ice with both subtypes Savant can still break a single sentry
+  // row manually. Its automatic plan should use the equally priced pair.
+  if ((g.cardPoolVersion ?? 4) >= 6 && breaker?.fixedBatch && g.subtype(ice, breaker.type)) return
   if (breaker && alternateBreak && g.subtype(ice, alternateBreak.type) && alternateBreak.enabled(g, p))
     return { ...breaker, type: alternateBreak.type, breaks: 1, breakCost: alternateBreak.cost }
 }
@@ -494,6 +502,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       const spend = times * pumpCost
       const afford = Math.min(charges, breakCost ? Math.floor((money - spend) / breakCost) : left)
       const breakQuote = quote(g, p, afford, spend, breakCost, breaks)
+      if (preferred?.fixedBatch) breakQuote.fixedBatch = true
       if (counterBoost) breakQuote.counterBoost = counterBoost
       if (rule) breakQuote.breakCounter = { type: rule.counter, count: rule.cost }
       selective = { breakSelected: quick, breakQuote }
@@ -527,7 +536,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       opts.push({
         ...priced(action('ability', terms.effect, p, function* () {
           const cost = g.fund('runner', price, { purpose: 'ability', target: p, receipt: 'included' })
-          return yield* breaker.resolve({ kind: 'single', g, p, ice, per, price }, cost)
+          return yield* breaker.resolve({ kind: 'single', g, p, ice, per, price, ...(ordinary.fixedBatch && { fixedBatch: true }) }, cost)
         }), price),
         ...(!alternate && selective),
         ...(!alternate && hasFull && { fullBreakActivation: true as const }),

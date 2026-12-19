@@ -147,6 +147,8 @@ export type BreakQuote = {
   otherCost?: string
   otherCostMessage?: Message
   exact?: number
+  // Each activation needs a full batch unless fewer legal targets remain.
+  fixedBatch?: true
 }
 type ChoicePurpose =
   | 'optional' | 'accessLimit'
@@ -207,6 +209,8 @@ export type Action = {
     minimum: number
     required?: string[]
     cost?: number
+    // Cost after removing all ice, and the floor for partial removals.
+    emptyCost?: number
     inwardFrom?: string
   }
   // Price and capacity of the offered activation. A selective break

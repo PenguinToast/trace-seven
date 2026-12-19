@@ -29,7 +29,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
   const faceArt = useFaceArt()
   const [optional, choose] = useState<string[]>([])
   const [detail, inspect] = useState<Face>()
-  const { server, zone, required = [], minimum, cost, inwardFrom } = action.serverInstall!
+  const { server, zone, required = [], minimum, cost, emptyCost, inwardFrom } = action.serverInstall!
   const site = view.servers.find((s) => s.id === server)!
   const ice = zone === 'ice'
   // On a destination choice focus is the new card. On a fixed-server pick
@@ -43,6 +43,8 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
   const anchor = inwardFrom && site.ice.find((f) => f.uid === inwardFrom)
   const trash = [...required, ...optional]
   const n = trash.length
+  const fee = !ice || cost === undefined ? cost :
+    n === installed.length && emptyCost !== undefined ? emptyCost : Math.max(emptyCost ?? 0, cost - n)
   const toggle = (id: string) =>
     choose((chosen) => chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
   const heading = translate(msg(ice ? 'Protect {0}' : 'Install in {0}', serverName(site.label)))
@@ -122,10 +124,10 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
           })}
         </ol>
         <div className="installBill" aria-live="polite" aria-atomic="true">
-          {cost === undefined ? (
+          {fee === undefined ? (
             <span>{t('Cost depends on how the install and rez discount is split.')}</span>
           ) : (
-            <>{t('Install cost')} <strong>{richText((ice ? Math.max(0, cost - n) : cost) + '₡')}</strong></>
+            <>{t('Install cost')} <strong>{richText(fee + '₡')}</strong></>
           )}
         </div>
         <div className="row">

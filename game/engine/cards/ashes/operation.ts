@@ -1,4 +1,5 @@
-import { publicPrints } from '../../cardPool.ts'
+import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
+import { nameablePrints } from '../../cardPool.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { clickAmount, describe } from '../../actionTerms.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
@@ -199,23 +200,28 @@ export const operationCards: Record<string, Definition> = {
 }
 
 const focusGroupChooseAmountChoice = ask({ card: 'focus_group', choose: 'runner-card-type' },
-  ({ g }: CardContext) => g.choose(C, msg('Choose a Runner card type'),
-    types.map(value => ({ value, ...labeled(msg(value)) }))),
+  ({ g }: CardContext) => (g.cardPoolVersion ?? 4) >= 6
+    ? g.choose(C, chooseCardType, cardTypeOptions)
+    : g.choose(C, msg('Choose a Runner card type'), types.map(value => ({ value, ...labeled(msg(value)) }))),
   function* ({ g, p }, answer): Flow {
-    const type = types[answer]
+    const { value: type, labelMessage } = cardTypeOptions[answer]
+    if ((g.cardPoolVersion ?? 4) >= 6) g.log(L.corp(labelMessage))
     reveal(g, g.runner.hand)
     const max = Math.min(g.corp.credits, g.runner.hand.filter(q => q.card.type === type).length)
     if (max) return yield* focusGroupAmount({ g, p, max })
   })
 
+// CR 1.8.2 includes identity among Runner card types. Neither a starting
+// identity nor one hosted on DJ Fenris is installed in the rig.
+const gameOverTypes = [...types, 'identity'] as const
 const gameOverTargets = (g: Game, type: string) => g.rig.filter(q => printed(q)?.type === type && !g.subtype(q, 'icebreaker'))
 const gameOverChooseTargetsChoice = ask({ card: 'game_over', choose: 'card-type-to-trash' },
   ({ g }: CardContext) => {
-    const groups = types.map(type => gameOverTargets(g, type))
+    const options = (g.cardPoolVersion ?? 4) >= 6 ? gameOverTypes : types
     return g.choose(C,
       msg('{0} · Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.', cardAlias('Game Over')),
-      types.map((type, i) => {
-        const effect = msg(type), count = groups[i].length
+      options.map(type => {
+        const effect = msg(type), count = gameOverTargets(g, type).length
         return { value: type, mode: type, ...describe(joinMessages([effect, msg('{0}', count)]), {
           effect, detail: msg(count === 1 ? '{0} card' : '{0} cards', count),
         }) }
@@ -223,7 +229,7 @@ const gameOverChooseTargetsChoice = ask({ card: 'game_over', choose: 'card-type-
     )
   },
   function* ({ g, p }, index): Flow {
-    const type = types[index]
+    const type = gameOverTypes[index]
     return yield* saveGameOverCards({ g, p, type, targets: gameOverTargets(g, type), spared: [] })
   })
 
@@ -413,7 +419,7 @@ const completeImageName = reply(function* ({ g, p }: CardContext, { decision, in
 const runnerLibrary = domainQuestion({ card: 'complete_image', choose: 'runner-card-to-name' }, ({ g, p }: CardContext) =>
   choosePrint.open({
     side: C, prompt: msg('Name a card'), focus: p,
-    prints: publicPrints(g).filter(c => c.side === R && c.type !== 'identity'),
+    prints: nameablePrints(g),
   }), completeImageName, true)
 
 const completeImageRule = cardRule('complete_image', function* (state: { g: Game; p: Piece; namedCard: string; damage: Piece[] }): Flow {

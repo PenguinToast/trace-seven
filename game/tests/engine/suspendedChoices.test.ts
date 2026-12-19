@@ -22,7 +22,7 @@ test('Focus Group remembers the chosen amount while waiting for an advancement t
     g.flags.lastSuccess = 1
     step(g, 'credit') // Refresh the action menu with Focus Group playable.
     step(g, 'play', operation)
-    choose(g, a => a.label === 'event')
+    choose(g, a => a.label.toLowerCase() === 'event')
     choose(g, a => a.mode === amount)
     return { g, target }
   }

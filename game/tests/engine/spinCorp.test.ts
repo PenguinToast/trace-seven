@@ -221,7 +221,7 @@ test('Reclamation Order only recovers copies of one card, and Isabel returns an 
   const b = add(g, 'ice_wall', 'discard')
   const other = add(g, 'hedge_fund', 'discard')
   g.corp.clicks = 3
-  exercise(g.play(add(g, 'reclamation_order')), d => pick(d, a, b, other))
+  exercise(g.play(add(g, 'reclamation_order')), d => pick(d, a, b, other, a.card.title))
   assert.equal(a.zone, 'hand')
   assert.equal(b.zone, 'hand')
   assert.equal(other.zone, 'discard')

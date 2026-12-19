@@ -1,6 +1,7 @@
 import type { Translate } from '../engine/messageFormat.ts'
 import type { Side } from '../types.ts'
 import { currentSolutionVersion, type PublishedPuzzle } from './types.ts'
+import { currentCardPool } from '../engine/poolVersion.ts'
 
 // The seed is independent of the title and stays the same through every edit.
 export function blank(side: Side, t: Translate): PublishedPuzzle {
@@ -10,6 +11,7 @@ export function blank(side: Side, t: Translate): PublishedPuzzle {
   return {
     id: 'draft-' + seed,
     solutionVersion: currentSolutionVersion,
+    solutionPool: currentCardPool,
     title: t('New puzzle'),
     side,
     corp,

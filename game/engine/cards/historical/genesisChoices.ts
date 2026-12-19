@@ -39,7 +39,9 @@ const feedback = cardRule('e3_feedback_implants', function* ({ g, p }: CardConte
   return yield* g.breakSubs(p, 1, undefined, 1)
 }, child => child.paying)
 const feedbackOffer = ask({ card: 'e3_feedback_implants', choose: 'break-another' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Break 1 · 1₡'), p),
+  ({ g, p, declineForBreak }: CardContext & { declineForBreak?: boolean }) => g.yes(R, {
+    prompt: msg('Break 1 · 1₡'), repeatDuringBreak: declineForBreak ? 'break' : undefined,
+  }, p),
   function* ({ g, p }, yes) {
     if (yes) return yield* feedback.resolve({ g, p }, pay(g, p, 1))
   })
@@ -66,6 +68,10 @@ const snitchExpose = ask({ card: 'snitch', choose: 'expose' },
     g.run!.flags[p.uid] = 1
     return yield* snitch.resolve({ g, p }, expose(g, p, t))
   })
+// A heap replay can keep the same card UID. Each play returns its own
+// installation, even when the Runner reverses the turn-end trigger order.
+const testKey = (g: Game, p: Piece) => 'return:' + ((g.cardPoolVersion ?? 4) >= 6 && p.playAction ? p.playAction.key : p.uid)
+const testTarget = (g: Game, p: Piece) => g.rig.find(q => q.marks[testKey(g, p)] === g.serial)
 const testProgram = stackSearch('test_run', ask({ card: 'test_run', choose: 'program' },
   ({ g, p, stack }: CardContext & { stack: boolean }) => g.pick(R, msg('Choose a card to install'),
     (stack ? g.runner.deck : g.runner.discard).filter(t => t.card.type === 'program' && g.canInstall(t, Infinity)),
@@ -77,7 +83,7 @@ const testProgram = stackSearch('test_run', ask({ card: 'test_run', choose: 'pro
     }
     if (!q) return
     p.marks.untilEndOfTurn = 1
-    q.marks['return:' + p.uid] = g.serial
+    q.marks[testKey(g, p)] = g.serial
     return yield* g.install(q, undefined, Infinity)
   }))
 const testPile = ask({ card: 'test_run', choose: 'source' }, ({ g, p }: CardContext) =>
@@ -134,7 +140,9 @@ export const genesisChoices: Record<string, Definition> = {
   e3_feedback_implants: {
     conditionalBreak: true,
     when: { break: canBreak }, on: { break: function* (g, p) {
-      if (canBreak(g, p)) return yield* feedbackOffer({ g, p })
+      if (canBreak(g, p)) return yield* feedbackOffer({
+        g, p, ...((g.cardPoolVersion ?? 4) >= 6 && g.groupBreakDeclines(R) && { declineForBreak: true }),
+      })
     } },
   },
   joshua_b: {
@@ -147,8 +155,12 @@ export const genesisChoices: Record<string, Definition> = {
   },
   test_run: {
     play: (g, p) => testPile({ g, p }),
+    orderText: { turnEnd: (g, p) => {
+      const target = testTarget(g, p)
+      return target ? joinMessages([msg('Return a card to the top of your stack'), cardName(target)]) : msg('No effect if resolved now.')
+    } },
     on: { turnEnd: function* (g, p) {
-      const target = g.rig.find(q => q.marks['return:' + p.uid] === g.serial)
+      const target = testTarget(g, p)
       if (target) return yield* g.uninstall(target, 'deck')
     } },
   },

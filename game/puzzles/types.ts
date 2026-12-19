@@ -83,6 +83,7 @@ export type PuzzleIntel = string | ResourceSelection | { side: 'runner'; resourc
 
 export type Puzzle = {
   solutionVersion?: number
+  solutionPool?: number
   id: string
   title: string
   side: Side

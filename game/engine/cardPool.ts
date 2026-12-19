@@ -1,12 +1,12 @@
 import { cards, cardLegality, historicalFormat, type Card } from '../catalog.ts'
 import firstPools from './cardPool2026.json' with { type: 'json' }
 import { iceKinds, iceKinds2026 } from './gameplayMessages.ts'
+import { currentCardPool, lastUnversionedPool } from './poolVersion.ts'
 
 // IDs are permanent. Never repoint a version or regenerate its manifest
 // from the current catalog. Public choices can be reconstructed even when
 // the workshop grows or an old format rotates.
-export const currentCardPool = 5
-const lastUnversionedPool = 4
+export { currentCardPool, lastUnversionedPool }
 export const earlyMarketingPool = 3
 type PublicGame = { readonly cardPoolVersion?: number; readonly publicFormat?: string }
 
@@ -33,6 +33,7 @@ function buildPool(manifest: typeof firstPools, version: number) {
     subtypes: Object.freeze(subtypes),
     iceSubtypes: version < 5 ? iceKinds : iceKinds2026,
     has: (id: string) => membership.has(id),
+    includesDesign: (id: string, format: string) => !!membership.get(id)?.formats.includes(format),
     rootPrice: Math.max(...all.filter(c => c.type === 'asset' || c.type === 'upgrade').map(c => c.cost ?? 0)),
     defense(id: string, identity: string, format: string | undefined) {
       const entry = membership.get(id)
@@ -72,6 +73,7 @@ function historicalPool(pool: Pool, format: string, version: number): Pool {
     modern: Object.freeze(pool.modern.filter(c => ids.has(c.id))),
     subtypes: Object.freeze(pool.subtypes.filter(type => types.has(type))),
     has: (id: string) => ids.has(id),
+    includesDesign: (id: string, announced: string) => announced === format && ids.has(id),
     rootPrice: Math.max(0, ...all.filter(c => c.type === 'asset' || c.type === 'upgrade').map(c => c.cost ?? 0)),
     defense: (id: string, identity: string, announced: string | undefined) =>
       announced === format && ids.has(id) && !firstPools.fixedCorp.includes(identity),
@@ -91,6 +93,17 @@ export function soloCardFormat(corp: string, runner: string) {
 export function publicPrints(g: PublicGame) {
   const pool = cardPool(g)
   return g.publicFormat === 'unlimited' || g.publicFormat?.startsWith('history:') ? pool.all : pool.modern
+}
+
+// Choosing a title does not target any object in play. Use the public
+// membership pinned to this match, never either player's actual list.
+// Older choices were restricted to Runner cards other than identities.
+export function nameablePrints(g: PublicGame, historical = false) {
+  const pool = cardPool(g)
+  if ((g.cardPoolVersion ?? lastUnversionedPool) < 6)
+    return (historical ? pool.all : publicPrints(g)).filter(c => c.side === 'runner' && c.type !== 'identity')
+  const format = g.publicFormat ?? (historical ? 'unlimited' : 'open')
+  return pool.all.filter(c => pool.includesDesign(c.id, format))
 }
 
 // Only a public build, previously saved pin, or an old naming decision

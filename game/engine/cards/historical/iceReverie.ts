@@ -25,6 +25,7 @@ import { needPayment, isTagged, preventsDamageCost } from '../../requirements.ts
 import { canRez, rezFee } from '../../rez.ts'
 import { amounts } from '../shared/events.ts'
 import { arrow, breaker, customBreak, defenses, end, gain, gainThen, loss, net, swapIce, when } from '../shared/ice.ts'
+import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { selectCards } from '../shared/selection.ts'
 
 const meridian = ask(
@@ -37,7 +38,7 @@ const meridian = ask(
         { value: 'score', ...labeled(msg('Add to your score area for −1 agenda point')) },
         {
           value: 'end',
-          ...labeled(joinMessages([msg('Gain {0}₡', 4), msg('End the run')])),
+          ...labeled(joinMessages([(g.cardPoolVersion ?? 4) >= 6 ? L.gain('corp', 4) : msg('Gain {0}₡', 4), msg('End the run')])),
           subEffect: { end: 'run' },
         },
       ],
@@ -171,19 +172,23 @@ const peek = namedSub(['peeping_tom', 'type'], {
   ),
 })
 const types = ['event', 'program', 'hardware', 'resource'] as const
+const tomOptions = (g: Game) => (g.cardPoolVersion ?? 4) < 6
+  ? types.map(type => ({ value: type, ...labeled(msg(type)) })) : cardTypeOptions
 const tom = ask(
   { card: 'peeping_tom', choose: 'runner-type' },
   ({ g, p }: CardContext) =>
     g.choose(
       'corp',
-      cardName(p),
-      types.map(type => ({ value: type, ...labeled(msg(type)) })),
+      (g.cardPoolVersion ?? 4) < 6 ? cardName(p) : chooseCardType,
+      tomOptions(g),
       p,
       'mode',
     ),
   function* ({ g, p }, i): Flow {
+    const type = tomOptions(g)[i]
+    if ((g.cardPoolVersion ?? 4) >= 6) g.log(L.corp(L.msg('Corp chooses {0}', type.labelMessage), L.card(p)))
     g.revealCards('runner', g.runner.hand, { by: p })
-    const n = g.runner.hand.filter(q => q.card.type === types[i]).length
+    const n = g.runner.hand.filter(q => q.card.type === type.value).length
     ;((g.run!.gainedSubs ??= {})[p.uid] ??= []).push(...Array(n).fill(peek))
     refreshSubs(g)
   },
@@ -238,7 +243,9 @@ const damage = ask(
 const triple = ask(
   { card: 'slot_machine', choose: 'advance-card' },
   ({ g, p }: CardContext) =>
-    g.pick('corp', msg('Place {0} advancement counters', 3), g.installed('corp'), false, p, { purpose: 'advance' }),
+    g.pick('corp', msg('Place {0} advancement counters', 3),
+      (g.cardPoolVersion ?? 4) < 6 ? g.installed('corp') : [...g.installed('corp'), ...g.installed('runner')],
+      false, p, { purpose: 'advance' }),
   function* ({ g, p }, q): Flow {
     if (q) g.placeAdvancement(q, 3, p)
   },
@@ -418,6 +425,7 @@ const copiedAbilities: OfferAbility = (g, p, side, phase) => {
             () => undefined,
             price,
             () => g.fund('runner', price, { purpose: 'ability', target: p }),
+            use.fixedBatch,
           )(g, p, side, phase).map(o => grantAbility(g, q, o, 'interface')),
         )
       }

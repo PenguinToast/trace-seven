@@ -156,6 +156,7 @@ test('Let Them Dream routes the chosen central by ID, even if a different option
   const g = fixture()
   const score = agenda(g, 'let_them_dream')
   const archived = add(g, 'offworld_office', 'discard')
+  const other = add(g, 'hostile_takeover', 'discard')
   start(g)
   step(g, 'score', score)
   const v = g.project('corp')
@@ -168,7 +169,16 @@ test('Let Them Dream routes the chosen central by ID, even if a different option
   assert.equal(menu.targets.get('archives'), search)
   assert.deepEqual(menu.primary, [decline])
   g.apply('corp', menu.targets.get('archives')!.key)
-  assert.ok(g.project('corp').actions.some(a => a.card === archived.uid))
+  // Once committed to Archives, the Corp must reveal an eligible agenda.
+  // Two candidates keep the private choice open even in Smart timing.
+  const choices = g.project('corp').actions
+  assert.deepEqual(new Set(choices.map(a => a.card)), new Set([archived.uid, other.uid]))
+  assert.ok(!g.project('runner').log.some(line => line.includes('Offworld Office')))
+  g.apply('corp', choices.find(a => a.card === archived.uid)!.key)
+  assert.ok(g.project('runner').log.some(line => line.includes('reveals Offworld Office')))
+  g.apply('corp', g.project('corp').actions.find(a => a.mode === 'hq')!.key)
+  assert.ok(g.corp.hand.includes(archived))
+  assert.ok(g.corp.discard.includes(other))
 })
 
 test('A grip drop uses that copy and its legal destinations, without bypassing lesson choices', () => {

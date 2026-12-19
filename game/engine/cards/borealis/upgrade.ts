@@ -8,7 +8,7 @@ import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
-import { def, prevented } from '../../pieces.ts'
+import { def, immuneToTrash, prevented } from '../../pieces.ts'
 import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect, purge } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
@@ -229,7 +229,7 @@ const zatoCityGridRule = cardRule('zato_city_grid', function* (state: ZatoCityGr
       const { g, p, t } = state
       const { index, sub } = g.run!.encounterInstruction!
       delete g.run!.encounterInstruction
-      if (g.run!.flags.preventEncounter) return
+      if (g.run!.flags.preventEncounter || ((g.cardPoolVersion ?? 4) >= 6 && immuneToTrash(t))) return
       return yield* zatoTrashIceConfirm({ g, p, t, subroutineNumber: index + 1, sub })
     }
     case 'trash': {

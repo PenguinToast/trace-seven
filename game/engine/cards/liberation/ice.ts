@@ -15,12 +15,13 @@ import { choiceLabel, primaryIceKinds, primaryIceSets } from '../../gameplayMess
 import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece, RezPayment, Run, Site } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, RezPayment, RuleChoice, Run, Site } from '../../api.ts'
 import {
   arrow,
   adv,
   attacked,
   click,
+  canPayIceDamage,
   core,
   defenses,
   eSub,
@@ -209,6 +210,7 @@ export const iceCards: Record<string, Definition> = {
     on: {
       encounterEnd: oncePass(function* (g, p) {
         if (p.marks.rez !== g.serial) return
+        if (cloudEaterOptions(g).length === 1) return yield* trash(g, p)
         return yield* cloudEaterOnEncounterEndChoice({ g, p })
       }),
     },
@@ -247,6 +249,7 @@ export const iceCards: Record<string, Definition> = {
   },
   seraph: {
     encounter: function* (g, p) {
+      if (seraphOptions(g).length === 1) return yield* loss(seraphLoss)(g, p)
       return yield* seraphEncounterChoice({ g, p })
     },
     subs: [loss(3), net(2), tag()],
@@ -343,24 +346,27 @@ const lycianMultiMunitionRezChoice = ask({ card: 'lycian_multi_munition', choose
     for (const name of primaryIceKinds) p.marks['gained:' + name] = Number(types.includes(name))
   })
 
+const canPayIceTag = (g: Game) => (g.cardPoolVersion ?? 4) < 6 || !g.mod('preventTagCost')
+const cloudEaterOptions = (g: Game): RuleChoice[] => [
+  { value: 'trash', ...describe(choiceLabels.cloud_eater.trash, {
+    cue: 'trash', effect: msg('Trash an installed Runner card'),
+    detail: msg(g.installed('runner').length ? 'Corp chooses' : 'No eligible installed card'),
+  }) },
+  ...(canPayIceTag(g) ? [{ value: 'tags', ...labeled(choiceLabels.cloud_eater.tags), subEffect: { tag: true as const } }] : []),
+  ...(canPayIceDamage(g, 3, 'net') ? [{ value: 'net', ...labeled(choiceLabels.cloud_eater.net), subEffect: { damage: 3 } }] : []),
+]
 const cloudEaterOnEncounterEndChoice = ask({ card: 'cloud_eater', choose: 'trash-tags-or-damage' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
     cardName(p),
-    [
-      { value: 'trash', ...describe(choiceLabels.cloud_eater.trash, {
-        cue: 'trash', effect: msg('Trash an installed Runner card'),
-        detail: msg(g.installed('runner').length ? 'Corp chooses' : 'No eligible installed card'),
-      }) },
-      { value: 'tags', ...labeled(choiceLabels.cloud_eater.tags), subEffect: { tag: true } },
-      { value: 'net', ...labeled(choiceLabels.cloud_eater.net), subEffect: { damage: 3 } },
-    ],
+    cloudEaterOptions(g),
     p,
     'mode',
   ),
   function* ({ g, p }, n): Flow {
-    if (n === 0) yield* trash(g, p)
-    else if (n === 1) yield* g.tag(2, true, p)
+    const mode = cloudEaterOptions(g)[n].value
+    if (mode === 'trash') yield* trash(g, p)
+    else if (mode === 'tags') yield* g.tag(2, true, p)
     else yield* g.damage(3, 'net', p, true)
   })
 
@@ -401,21 +407,23 @@ const tributarySubsTarget = ask({ card: 'tributary', choose: 'install-ice-from-h
   })
 
 const seraphLoss = 3
+const seraphOptions = (g: Game): RuleChoice[] => [
+  { value: 'credits', ...describe(choiceLabels.seraph.credits, { effect: msg('Lose {0}₡', seraphLoss) }) },
+  ...(canPayIceDamage(g, 2, 'net') ? [{ value: 'net', ...labeled(choiceLabels.seraph.net), subEffect: { damage: 2 } }] : []),
+  ...(canPayIceTag(g) ? [{ value: 'tag', ...labeled(choiceLabels.seraph.tag), subEffect: { tag: true as const } }] : []),
+]
 const seraphEncounterChoice = ask({ card: 'seraph', choose: 'credits-damage-or-tag' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
     cardName(p),
-    [
-      { value: 'credits', ...describe(choiceLabels.seraph.credits, { effect: msg('Lose {0}₡', seraphLoss) }) },
-      { value: 'net', ...labeled(choiceLabels.seraph.net), subEffect: { damage: 2 } },
-      { value: 'tag', ...labeled(choiceLabels.seraph.tag), subEffect: { tag: true } },
-    ],
+    seraphOptions(g),
     p,
     'mode',
   ),
   function* ({ g, p }, n): Flow {
-    if (n === 0) yield* loss(seraphLoss)(g, p)
-    else if (n === 1) yield* g.damage(2, 'net', p, true)
+    const mode = seraphOptions(g)[n].value
+    if (mode === 'credits') yield* loss(seraphLoss)(g, p)
+    else if (mode === 'net') yield* g.damage(2, 'net', p, true)
     else yield* g.tag(1, true, p)
   })
 

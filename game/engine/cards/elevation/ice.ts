@@ -15,6 +15,7 @@ import {
   adv,
   advanceable,
   attacked,
+  canPayIceDamage,
   core,
   defenses,
   eligible,
@@ -97,6 +98,7 @@ export const iceCards: Record<string, Definition> = {
     maxPrintedBreak: (g, p, t) => (is(t, 'fracter') ? Infinity : 0),
     subs: [
       risk({ end: 'unless', damage: 3 }, function* (g, p) {
+        if (!canPayIceDamage(g, 3, 'net')) return g.endRun()
         return yield* semakResolveSubroutineChoice({ g, p })
       }),
     ],

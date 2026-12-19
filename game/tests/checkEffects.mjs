@@ -5,9 +5,12 @@ import { createHash } from 'node:crypto'
 import { join, sep } from 'node:path'
 import ts from 'typescript'
 import '../engine.ts'
-import '../registry.ts'
+import { registry } from '../registry.ts'
+import { checkRepeatedChoices } from './audit/repeatedChoices.mjs'
 import { cards } from '../catalog.ts'
 import { catalog } from '../engine/effects.ts'
+
+checkRepeatedChoices(registry)
 
 // Start with an empty module cache. Following the real import graph also
 // catches a pack pulled in indirectly by a shared utility or re-export.

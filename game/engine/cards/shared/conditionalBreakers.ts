@@ -1,7 +1,7 @@
 import { activated } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { breakTargetReason, needIce, needStrength, pumpTerms } from '../../breakRequirements.ts'
+import { breakTargetReason, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { ask, mechanic } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
@@ -61,7 +61,11 @@ const heapInstall = ask({ mechanic: 'ice', choose: 'install-breaker-from-heap' }
 type Combined = CardContext & { boost: number; fee: number; type: string; phase: string }
 const combinedPaid = mechanic('boost-and-break', function*({ g, p, boost, type, phase }: Combined): Flow {
   g.boost(p, boost)
-  if (!breakTargetReason(g, p, { type }, phase) && !needStrength(g, p)) yield* g.breakSubs(p, boost)
+  if (!breakTargetReason(g, p, { type }, phase) && !needStrength(g, p)) {
+    // The boost already changed the game state, so "up to" includes zero.
+    const selection = (g.cardPoolVersion ?? 4) >= 6 ? 'optional' : undefined
+    yield* g.breakSubs(p, boost, selection)
+  }
 }, (child, { p, fee }) => child.pays('runner', p, fee, 'ability'))
 const payCombined = (data: Combined) => combinedPaid.resolve(data, data.g.fund('runner', data.fee, { purpose: 'ability', target: data.p }))
 const variable = ask({ mechanic: 'ice', choose: 'boost-and-break-amount' },
@@ -72,10 +76,15 @@ export function combinedBreaker(type: string, fee: number): Definition {
   const terms = pumpTerms({ effect: joinMessages([msg('+{0} strength', amount), msg('Break up to {0}', amount)]), cost: msg('{0}₡', fee || 'X') })
   return {
     ...breaker(type, 0, 0, 0, 0),
+    declineRest: { timing: 'encounter', since: 6 },
     discardTriggers: ['encounter'],
     when: { encounter: (g, p, t) => p.zone === 'discard' && !!t && g.subtype(t, type) && g.canInstall(p) },
     on: { encounter: (g, p) => heapInstall({ g, p }) },
-    abilities: activated({ kind: 'pump', publicTerms: terms, need: (g, p) => needPayment(g, 'runner', fee || 1, 'ability', p) },
+    // CR 9.5.6a,c applies to the entire combined ability, even if a
+    // separate effect would let this program retain the strength increase.
+    abilities: activated({ kind: 'pump', publicTerms: terms, need: (g, p, _s, phase) =>
+      ((g.cardPoolVersion ?? 4) >= 6 ? needIce(g, phase) ?? needIceType(g, type) : undefined) ??
+      needPayment(g, 'runner', fee || 1, 'ability', p) },
       (g, p, _s, phase) => phase === 'encounter-ice' || phase === 'outside-pump' ? [{
         kind: 'ability', ...termsOffer(terms(g, p, phase)), creditCost: fee || 1,
         ...(!breakTargetReason(g, p, { type }, phase) && !needStrength(g, p) ? { breakCount: fee ? 2 : 1 } : { dynamic: 'pump' as const }),

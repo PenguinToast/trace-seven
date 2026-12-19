@@ -1,6 +1,6 @@
 import { creditFund, depositCredits } from '../shared/creditFunds.ts'
 import { namedSub, stampPrefix } from '../../encounterSubs.ts'
-import { cardPool } from '../../cardPool.ts'
+import { nameablePrints } from '../../cardPool.ts'
 import { cards } from '../../../catalog.ts'
 import {
   choosePrint,
@@ -145,7 +145,7 @@ const lock = domainQuestion(
       side: C,
       prompt: msg('Name a card'),
       focus: p,
-      prints: cardPool(g).all.filter(q => q.side === R && q.type !== 'identity'),
+      prints: nameablePrints(g, true),
     }),
   reply(function* ({ g }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!

@@ -58,7 +58,7 @@ export function pricedChoice(d: Decision, o: Option) {
 const targets = (items?: string[]) => items && [...items].sort()
 function breakTerms(q?: BreakQuote) {
   return q && [q.ice, [...q.eligible].sort(), q.native && [...q.native].sort(),
-    q.nativeLimit, q.max, q.boost, q.price, q.per, q.clicks, q.exact, q.counterBoost, q.breakCounter]
+    q.nativeLimit, q.max, q.boost, q.price, q.per, q.clicks, q.exact, q.counterBoost, q.breakCounter, ...(q.fixedBatch ? [true] : [])]
 }
 
 export function wireTerms(o: Option | Action) {
@@ -69,7 +69,8 @@ export function wireTerms(o: Option | Action) {
     breakTerms(o.breakQuote), o.gripPump, breakTerms(o.gripBreak), o.gripBreak?.cards,
     o.installCost, o.fixedServer, targets(o.replaces), targets(o.runTargets), targets(o.iceHosts),
     o.rigHosts?.map(t => [t.uid, t.cost]).sort(), o.programInstall, targets(o.programTargets),
-    site && [site.server, site.zone, site.minimum, targets(site.required), site.cost, site.inwardFrom],
+    site && [site.server, site.zone, site.minimum, targets(site.required), site.cost, site.inwardFrom,
+      ...(site.emptyCost === undefined ? [] : [site.emptyCost])],
   ]
 }
 

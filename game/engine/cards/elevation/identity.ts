@@ -1,5 +1,6 @@
 import { unusedMemory } from '../../memory.ts'
 import { needRun } from '../../activated.ts'
+import { needRemovableTag } from '../../requirements.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -188,7 +189,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* synapseGlobalFasterThanThoughtRule.resolve({ g }, g.removeTags(1, p))
       },
-      needTag,
+      g => (g.cardPoolVersion ?? 4) >= 6 ? needRemovableTag(g) : needTag(g),
     ),
   },
   bangun_when_disaster_strikes: {

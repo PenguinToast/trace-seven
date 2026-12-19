@@ -1,5 +1,5 @@
 import { enforceMemory } from '../../memory.ts'
-import { type CardContext, type Definition, type Flow, type Game, type Piece, type Effect } from '../../api.ts'
+import { optionalWhen, type CardContext, type Definition, type Flow, type Game, type Piece, type Effect } from '../../api.ts'
 import { activated, needUnused } from '../../activated.ts'
 import { cardRule, ask } from '../../effects.ts'
 import { cardName, msg, labeled, joinMessages } from '../../messages.ts'
@@ -610,17 +610,18 @@ export const kitaraRuns: Record<string, Definition> = {
   },
   overseer_matrix: {
     persistent: { on: ['trash'] },
+    declineRest: { timing: 'trash', since: 6 },
     when: {
       trash: (g, p, t) =>
         !!t?.marks.runnerTrash &&
-        g.money(C) > 0 &&
+        ((g.cardPoolVersion ?? 4) >= 6 || g.money(C) > 0) &&
         !!(
           g.flags['trashedRoot:' + p.server + ':' + t.uid] === t.marks.trashBatch ||
           (p.server === 'hq' && t.marks.fromHand) ||
           (p.server === 'rd' && t.marks.fromDeck)
         ),
     },
-    on: { trash: (g, p) => matrix({ g, p }) },
+    on: { trash: optionalWhen(g => (g.cardPoolVersion ?? 4) < 6 || g.money(C) > 0, (g, p) => matrix({ g, p })) },
   },
   pad_tap: {
     when: { firstCorpIncome: () => true },

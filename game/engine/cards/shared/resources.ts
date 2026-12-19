@@ -115,11 +115,13 @@ export const startCredit: Effect = orderAs('fixed', function* (g, p) {
 })
 
 export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
-  if (!id) return yield* chooseGridMove(g, p)
+  // An activated move has already been paid for. End-of-turn moves
+  // call chooseGridMove directly and remain optional.
+  if (!id) return yield* chooseGridMove(g, p, p)
   if (inRoot(g, p)) return yield* moveTo({ g, p }, gridSites(g, p).findIndex(t => t.id === id))
 }
 
-type GridMove = CardContext
+type GridMove = CardContext & { required?: boolean }
 const gridSites = (g: Game, p: Piece) => g.servers.filter(s => s.id !== p.server)
 const inRoot = (g: Game, p: Piece) => !!server(g, p)?.root.includes(p)
 function* moveTo({ g, p }: GridMove, index: number): Flow {
@@ -149,17 +151,20 @@ export const breachMain = (g: Game) => !!(g.run?.flags['breaching:hq'] || g.run?
 
 export const ownRun = (g: Game, p: Piece) => g.run?.source === p
 
-function gridChoices({ g, p }: GridMove) {
+function gridChoices({ g, p, required }: GridMove) {
+  const options = gridSites(g, p).map(s => ({ value: s.id, ...labeled(serverName(s.label)) }))
+  if (!required) options.push({ value: 'decline', ...labeled(msg('Decline')) })
   return g.choose(
     C,
     msg('Move {0}?', cardName(p)),
-    [...gridSites(g, p).map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })), { value: 'decline', ...labeled(msg('Decline')) }],
+    options,
     p,
     'moveUpgrade',
   )
 }
 
 export const chooseGridMove = publicQuestion({ choose: 'move-grid' }, {
+  data: (g, p, paid): GridMove => paid === p && (g.cardPoolVersion ?? 4) >= 6 ? { g, p, required: true } : { g, p },
   canAsk: inRoot,
   order: g => g.observes('moveGrid') ? undefined : 'moveGrid',
   offer: gridChoices,

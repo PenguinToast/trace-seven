@@ -7,6 +7,7 @@ import { trashFromHand } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game } from '../../api.ts'
 import { attacked } from '../shared/gateway.ts'
+import { searchToHQ } from '../shared/deck.ts'
 
 const toll = 5
 const tollClicks = 2
@@ -126,11 +127,7 @@ const malapertReveal = ask({ card: 'malapert_data_vault', choose: 'non-agenda-to
     p,
   ),
   function* ({ g }, q): Flow {
-    if (q) {
-      g.revealCards('corp', [q])
-      g.move(q, 'hand')
-    }
-    g.shuffle('corp')
+    searchToHQ(g, q ? [q] : [], true, 6)
   })
 
 const anoeticTrash = trashFromHand('anoetic_void', () => ({

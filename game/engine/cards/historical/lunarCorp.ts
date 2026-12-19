@@ -1,4 +1,4 @@
-import { cardPool, earlyMarketingPool } from '../../cardPool.ts'
+import { nameablePrints, earlyMarketingPool } from '../../cardPool.ts'
 import { needPayment, tagCount } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -79,7 +79,7 @@ const foundry = ask({ card: 'the_foundry_refining_the_process', choose: 'search'
 type Naming = CardContext & { constructed?: true }
 const name = domainQuestion({ card: 'targeted_marketing', choose: 'runner-card' },
   ({ g, p }: Naming) => choosePrint.open({ side: C, prompt: msg('Name a card'), focus: p,
-    prints: cardPool(g).all.filter(q => q.side === R && q.type !== 'identity') }),
+    prints: nameablePrints(g, true) }),
   reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
     p.marks['named:' + id] = 1
@@ -157,6 +157,11 @@ export const lunarCorp: Record<string, Definition> = {
   cerebral_static: { blanksOpponent: true },
   targeted_marketing: {
     legacySelectionPool: selection => selection?.constructed ? undefined : earlyMarketingPool,
+    choice: (g, p) => {
+      if ((g.cardPoolVersion ?? 4) < 6) return
+      const id = Object.keys(p.marks).find(key => key.startsWith('named:'))?.slice(6)
+      if (id) return { value: cardName(cards[id]), effect: msg('Gain {0}₡', 10) }
+    },
     play: (g, p) => name({ g, p, constructed: true }),
     when: { played: named, install: (g, p, t) => !!t?.faceup && named(g, p, t) }, on: { played: marketingIncome, install: marketingIncome } },
   paywall_implementation: { on: { success: function* (g, p) { g.gain(C, 1, p) } } },

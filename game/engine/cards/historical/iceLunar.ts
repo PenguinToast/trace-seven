@@ -7,6 +7,7 @@ import { breakTargetReason, needStrength } from '../../breakRequirements.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import { namedSub } from '../../encounterSubs.ts'
+import { waiveInstallCost } from '../../installPlan.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
@@ -67,8 +68,9 @@ const wendigo = ask({ card: 'wendigo', choose: 'disable-program' },
 const architect = ask({ card: 'architect', choose: 'install-from-top' },
   ({ g, p }: CardContext) => {
     const fromTop = g.corp.deck.slice(0, 5)
-    return g.pick('corp', msg('Install a card'), fromTop.filter(q => g.canInstall(q, Infinity)), true, p, { fromTop, installDiscount: Infinity })
-  }, function*({ g }, q): Flow { if (q) yield* g.install(q, undefined, Infinity) })
+    const installDiscount = waiveInstallCost(g)
+    return g.pick('corp', msg('Install a card'), fromTop.filter(q => g.canInstall(q, installDiscount)), true, p, { fromTop, installDiscount })
+  }, function*({ g }, q): Flow { if (q) yield* g.install(q, undefined, waiveInstallCost(g)) })
 const errand = ask({ card: 'errand_boy', choose: 'draw-or-credit' },
   ({ g, p }: CardContext) => g.choose('corp', cardName(p), [
     { value: 'credit', ...labeled(msg('Gain {0}₡', 1)) },

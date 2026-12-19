@@ -502,6 +502,7 @@ export const sansanRunner: Record<string, Definition> = {
     }),
   },
   immolation_script: {
+    declineRest: { timing: 'beforeArchivesAccess', since: 6 },
     play: runAt('archives'),
     when: {
       beforeArchivesAccess: (g, p, t) =>
@@ -604,6 +605,7 @@ export const sansanRunner: Record<string, Definition> = {
     },
   },
   film_critic: {
+    declineRest: { timing: 'access', since: 6 },
     hosts: { side: C, installed: false, limit: 1, accepts: t => t.type === 'agenda' },
     when: { access: (g, p, t) => t?.card.type === 'agenda' && !g.hosted(p).length },
     on: { access: (g, p, t) => film({ g, p, t: t! }) },

@@ -49,7 +49,7 @@ export const identityCards: Record<string, Definition> = {
   mirrormorph_endless_iteration: trigger(
     'action',
     function* (g, p) {
-      if (g.flags.terminal) {
+      if (g.flags.terminal && (g.cardPoolVersion ?? 4) < 6) {
         g.gain(C, 1)
         return
       }
@@ -128,19 +128,20 @@ const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration',
     msg('After {0} different actions', 3),
     [
       { value: 'gain', ...termsOffer(mirrormorphIncome.terms) },
-      { value: 'action', ...termsOffer({
+      ...(!g.flags.terminal ? [{ value: 'action', ...termsOffer({
         effect: choiceLabels.mirrormorph_endless_iteration.action,
         detail: msg('Costs {0} less', clickAmount(mirrormorphDiscount)),
-      }) },
+      }) }] : []),
+      ...((g.cardPoolVersion ?? 4) >= 6 ? [{ value: 'decline', ...labeled(msg('Decline')) }] : []),
     ],
     p,
     'mode',
   ),
   function* ({ g, p }, answer): Flow {
-    if (answer) {
+    if (answer === 1 && !g.flags.terminal) {
       g.distinctAction = { fallbackCredits: mirrormorphIncome.amount, source: p }
       g.changeClicks('corp', mirrormorphDiscount, p)
-    } else mirrormorphIncome.apply(g)
+    } else if (!answer) mirrormorphIncome.apply(g)
   })
 
 const hyoubuRevealChoice = ask({ card: 'hyoubu_institute_absolute_clarity', choose: 'grip-or-stack-to-reveal' },

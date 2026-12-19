@@ -1,5 +1,5 @@
 import { ruleIndex } from './ruleIndex.ts'
-import { currentCardPool, soloCardFormat } from './cardPool.ts'
+import { currentCardPool, lastUnversionedPool, soloCardFormat } from './cardPool.ts'
 import { firstBreakerIncrease } from './breakRequirements.ts'
 import { cardSubtype, cardStrength } from './cardStats.ts'
 import { ruleOrigin, originAction, projectOrigin, type ActionOrigin, type LogOrigin, type PrivateCard } from './logOrigin.ts'
@@ -41,6 +41,7 @@ import type {
   PlayerState,
   Site,
   Run,
+  BreakTargets,
   Flow,
   Decision,
   Definition,
@@ -417,7 +418,10 @@ export class Match implements Game {
       timing = puzzle.timing
       // Reconstruct saved choices at their original timing. A new attempt
       // at the same puzzle gets the full menu like any other new game.
-      if (puzzle.replay) this.timingVersion = puzzle.solutionVersion ?? 1
+      if (puzzle.replay) {
+        this.timingVersion = puzzle.solutionVersion ?? 1
+        this.cardPoolVersion = puzzle.solutionPool ?? lastUnversionedPool
+      }
     }
     if (spec && 'mission' in spec && spec.mission) this.mission = new Mission(spec.mission)
     if (spec?.heist) {
@@ -1009,7 +1013,7 @@ export class Match implements Game {
       if (!this.manualTiming(side)) return { value: 0 }
     }))
   }
-  private usedOptional(side: Side, focus?: Piece) {
+  usedOptional(side: Side, focus?: Piece) {
     if (side === 'runner' && this.run && focus?.card.type === 'hardware' && focus.zone === 'installed')
       this.payments.note('usedHardware')
   }
@@ -3364,8 +3368,8 @@ export class Match implements Game {
   breakLimit(ice: Piece, source: Piece): number {
     return breakLimit(this, ice, source)
   }
-  breakSubs(p: Piece, n: number, auto?: true | Run['subs'], creditsPaid?: number, action?: CardAction): Flow {
-    return breakSubs(this, p, n, auto, creditsPaid, action)
+  breakSubs(p: Piece, n: number, targets?: BreakTargets, creditsPaid?: number, action?: CardAction): Flow {
+    return breakSubs(this, p, n, targets, creditsPaid, action)
   }
   private stopRun(r: Run, cause?: Piece | 'jack', row?: CascadeRow, action?: CardAction) {
     if (r.ended) return

@@ -83,6 +83,7 @@ function search(id: string, subtype: 'virus' | 'icebreaker'): Effect {
 }
 
 const modded = defineInstall('modded', R, ({ g, p }: CardContext) => ({
+  optional: (g.cardPoolVersion ?? 4) < 6,
   cards: g.runner.hand.filter(hwProg), discount: 3, source: p,
 }))
 const rabbit = searchAndInstall('rabbit_hole', ({ g, p }: CardContext) => ({

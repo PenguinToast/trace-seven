@@ -86,6 +86,12 @@ test('Nested programs are active while held copies stay out of memory and respec
     { actor: 'runner', kind: 'approach', server: 'remote1' },
     { actor: 'runner', kind: 'steal', card: { id: 'offworld_office' }, credits: 0 },
   ]
+  // Old solutions explicitly chose the last row. With exact X breaks
+  // that row is forced once only one remains. Both lines must play back.
+  const older = { ...puzzle, solutionPool: undefined }
+  assert(puzzleAuthorPlay({ puzzle: older, mode: 'record' }).verified)
+  assert.equal(restorePlayback(playbackTape(puzzleSolution(validateDraft(older)))).views.at(-1)!.winner, 'runner')
+  puzzle.moves = puzzle.moves.filter((_, i) => i !== 3)
   assert(puzzleAuthorPlay({ puzzle, mode: 'record' }).verified)
   const tape = restorePlayback(playbackTape(puzzleSolution(validateDraft(puzzle))))
   const start = tape.views[0]

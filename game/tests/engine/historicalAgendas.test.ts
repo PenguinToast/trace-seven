@@ -219,16 +219,21 @@ test('The barrier and gate bonuses count only rezzed ice for payout and update s
   }
 })
 
-test('Helium replenishes Labyrinthine and spending one counter locks further jack outs', () => {
+test('Helium cannot replenish scored Labyrinthine Servers, which locks further jack outs for one counter', () => {
   const g=fixture(), p=agenda(g,'labyrinthine_servers')
   exercise(g.score(p))
-  exercise(g.score(agenda(g,'helium_3_deposit')),d => d.options.some(t => t.card===p.uid) ? pick(d,p) : 2)
-  assert.equal(p.counters.power,4)
+  const armor = install(g, 'plascrete_carapace')
+  exercise(g.score(agenda(g, 'helium_3_deposit')), d => {
+    assert.ok(!d.options.some(t => t.card === p.uid))
+    return pick(d, armor, '2')
+  })
+  assert.equal(armor.counters.power, 6)
+  assert.equal(p.counters.power,2)
   const r=run(g)
   exercise(g.jackOut(),d => d.options.findIndex(t=>t.answer))
   assert.equal(r.flags.noJackOut,1)
   exercise(g.jackOut())
-  assert.equal(p.counters.power,3)
+  assert.equal(p.counters.power,1)
 })
 
 test('Bifrost repeats Chronos without rescoring it, and License installs and rezzes from Archives', () => {

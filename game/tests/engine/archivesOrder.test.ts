@@ -403,3 +403,102 @@ test('Accessing Mavirus before trashing the root can protect Audrey’s new coun
     assert.equal(audrey.counters.virus ?? 0, purgeFirst ? 1 : 0)
   }
 })
+
+test('A single Archives decline preserves actual steals, other titles and the next breach', () => {
+  const { g, r } = archives()
+  const devices = [install(g, 'archives_interface'), install(g, 'archives_interface')]
+  const film = install(g, 'film_critic')
+  const pile = Array.from({ length: 15 }, () => add(g, 'hedge_fund', 'discard'))
+  const agendas = [add(g, 'offworld_office', 'discard'), add(g, 'offworld_office', 'discard')]
+  const skipped: string[] = []
+  exercise(g.breach('archives'), d => {
+    const skips = d.options.filter(o => o.mode === 'skip-faceup')
+    if (skips.length) {
+      if (!skipped.length) assert.deepEqual(skips.map(o => o.accessSource).sort(), ['archives_interface', 'film_critic'])
+      skipped.push(skips[0].accessSource!)
+      return d.options.indexOf(skips[0])
+    }
+    assert.ok(!d.focus || ![film, ...devices].includes(d.focus))
+    return d.phase === 'access' ? d.options.findIndex(o => o.access === 'steal') : 0
+  })
+  assert.equal(skipped.length, 2)
+  assert.equal(r.accessed, 17)
+  assert.ok(agendas.every(p => p.zone === 'scored'))
+  assert.equal(g.runner.points, 4)
+  assert.ok(devices.every(p => !p.marks.breach))
+  assert.deepEqual(g.hosted(film), [])
+  exercise(g.breach('archives'), d => {
+    if (d.options[0].pickPurpose === 'access')
+      return pile[0].zone === 'discard' ? idx(d, pile[0]) : d.options.findIndex(o => o.mode === 'skip-faceup')
+    return 0
+  })
+  assert.equal(pile[0].marks.removed, 1)
+  assert.equal(pile.filter(p => p.zone === 'discard').length, 14)
+  assert.equal(r.accessed, 31)
+})
+
+test('Immolation can pass on faceup targets without trashing the installed ice', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const wall = live(g, 'ice_wall', 'hq')
+  const copies = [add(g, 'ice_wall', 'discard'), add(g, 'ice_wall', 'discard')]
+  const event = add(g, 'immolation_script')
+  let shortcuts = 0
+  exercise(g.play(event), d => {
+    const skip = d.options.findIndex(o => o.mode === 'skip-faceup' && o.accessSource === event.id)
+    if (skip >= 0) { shortcuts++; return skip }
+    assert.ok(!d.options.some(o => o.card === wall.uid && o.kind === 'select'))
+    return pass(d)
+  })
+  assert.equal(shortcuts, 1)
+  assert.equal(wall.zone, 'installed')
+  assert.ok(copies.every(p => p.zone === 'discard'))
+  assert.equal(event.zone, 'discard')
+})
+
+test('Older Archives orders keep their original offers and manual play keeps individual answers', () => {
+  for (const manual of [false, true]) {
+    const { g, r } = archives()
+    if (manual) g.manualWindows.runner = true
+    else Object.assign(g, { cardPoolVersion: 5 })
+    const tool = install(g, 'archives_interface')
+    for (let n = 0; n < 3; n++) add(g, 'hedge_fund', 'discard')
+    let offers = 0
+    exercise(g.breach('archives'), d => {
+      assert.ok(!d.options.some(o => o.mode === 'skip-faceup'))
+      if (d.focus === tool) {
+        offers++
+        return d.options.findIndex(o => o.answer === false)
+      }
+      return 0
+    })
+    assert.equal(offers, 3)
+    assert.equal(r.accessed, 3)
+  }
+})
+
+test('Passing both Archives Interfaces for one card keeps both removals available for later cards', () => {
+  const { g, r } = archives()
+  const devices = [install(g, 'archives_interface'), install(g, 'archives_interface')]
+  const agenda = add(g, 'offworld_office', 'discard')
+  const junk = [add(g, 'hedge_fund', 'discard'), add(g, 'ice_wall', 'discard')]
+  let declines = 0
+  exercise(g.breach('archives'), d => {
+    if (d.options[0].pickPurpose === 'access') return agenda.zone === 'discard' ? idx(d, agenda) : 0
+    if (d.phase === 'access') return d.options.findIndex(o => o.access === 'steal' || o.access === 'leave')
+    if (d.focus && devices.includes(d.focus)) {
+      if (agenda.zone === 'discard') {
+        declines++
+        return d.options.findIndex(o => o.mode === 'skip-card')
+      }
+      return d.options.findIndex(o => o.answer === true)
+    }
+    return 0
+  })
+  assert.equal(declines, 1)
+  assert.equal(agenda.zone, 'scored')
+  assert.equal(g.runner.points, 2)
+  assert.equal(r.accessed, 1)
+  assert.ok(junk.every(p => p.marks.removed))
+  assert.ok(devices.every(p => p.marks.breach))
+})

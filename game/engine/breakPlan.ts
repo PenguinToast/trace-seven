@@ -12,10 +12,11 @@ export function breakCost(quote: BreakQuote, count: number) {
   }
 }
 
-export function canBreak(quote: BreakQuote, subs: number[]) {
+export function canBreak(quote: BreakQuote, subs: number[], picking = false) {
   return (
     subs.length > 0 && subs.length <= quote.max &&
     (quote.exact === undefined || quote.exact === subs.length) &&
+    (!quote.fixedBatch || picking || subs.length === quote.max || subs.length % quote.per === 0) &&
     new Set(subs).size === subs.length &&
     subs.every((i) => quote.eligible.includes(i)) &&
     (quote.nativeLimit === undefined ||

@@ -1,6 +1,6 @@
 import { catalogKey } from '../i18n/messages.ts'
 import { type NativeDisabled, visibleLimit } from '../disabled.ts'
-import { msg } from '../../engine/messages.ts'
+import { cardName, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
@@ -93,6 +93,8 @@ export function CardChooser({
   }, [step])
   const needle = normalize(search)
   const { items, alternatives, hand } = choices
+  const skips = alternatives.filter(a => a.mode === 'skip-faceup' && a.accessSource)
+  const grouped = skips.length >= 2
   const inspectedPick = detail?.key && items.find(({ a, face }) => a.key === detail.key && face.uid === detail.face.uid)
   const ordering = draft?.ordering
   const shortcuts = keyboard?.live && keyboard.enabled && !ordering && !disabled ? keyboard : undefined
@@ -334,11 +336,20 @@ export function CardChooser({
               aria-keyshortcuts={finish} data-keycap={finish && shortcuts?.hints ? keyLabel(finish) : undefined}
               onClick={() => commit(draft.keys)}>
               {richText(translate(draft.labelMessage))}
-            </button> : alternatives.map(a => (
-            <button data-action={a.key} data-skip={a.mode === 'skip-faceup' || undefined} key={a.key} disabled={disabled} onClick={() => choose(a)}>
-              {richText(optionLabel(a))}
-            </button>
-          ))}
+            </button> : <>
+            {alternatives.filter(a => !grouped || !skips.includes(a)).map(a => (
+              <button data-action={a.key} data-skip={a.mode === 'skip-faceup' || undefined} key={a.key} disabled={disabled} onClick={() => choose(a)}>
+                {richText(optionLabel(a))}
+              </button>
+            ))}
+            {grouped && <div className="pickSkips">
+              <span>{t('Faceup discards this breach')}</span>
+              {skips.map(a => <button key={a.key} data-action={a.key} data-skip aria-label={optionLabel(a)}
+                disabled={disabled} onClick={() => choose(a)}>
+                {richText(translate(msg('Skip {0}', cardName(cards[a.accessSource!]))))}
+              </button>)}
+            </div>}
+          </>}
         </div>
       </div>
       {detail && (

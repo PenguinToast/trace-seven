@@ -12,6 +12,7 @@ import { supported } from '../../registry.ts'
 import { privateBoard } from '../../server/model.ts'
 import { board, cardChoices, discardPrompt, earlyChoicePass, identityButtonActions, panelActions } from '../../ui/table/board.ts'
 import { basicOffers } from '../../ui/table/basicOffers.ts'
+import { pickDraft } from '../../ui/cards/pickDraft.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { choiceLabels } from '../../ui/table/choiceLabels.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
@@ -19,7 +20,7 @@ import { traceOffers } from '../../ui/table/traceBids.ts'
 
 // Prefer special controls to fallback menus when counting. Check the exact
 // offer objects, never reconstruct a selection from a name, index or effect.
-function routes(v) {
+export function routes(v) {
   const reached = new Map()
   const add = (a, path) => { if (!reached.has(a)) reached.set(a, path) }
   const discard = discardPrompt(v, v.actions)
@@ -49,6 +50,10 @@ function routes(v) {
         add(copy, 'equivalent-copy')
       }
     }
+  }
+  if (v.programInstall && picks && pickDraft(v, picks, [], () => {})?.canCommit) {
+    const keep = picks.alternatives.find(a => a.mode === 'decline')
+    if (keep) add(keep, 'keep-programs')
   }
   const menu = board(v, actions)
   const pass = earlyChoicePass(v)
@@ -189,4 +194,4 @@ function measure() {
   }
 }
 if (process.env.NR_ROUTE_DIR) instrument(process.env.NR_ROUTE_DIR)
-else measure()
+else if (import.meta.main) measure()

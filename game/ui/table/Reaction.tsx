@@ -78,6 +78,9 @@ export function repeatedOffer(view: View, actions: Action[]) {
   return {
     count,
     label(a: Action) {
+      // One source can react repeatedly to a trash batch. Keep the
+      // individual cost and effect visible instead of calling it a copy.
+      if (skip.mode === 'skip-trashes') return a === skip ? a.labelMessage : undefined
       if (a === skip) return a.mode === 'skip-card' ? msg('Skip all for this card')
         : a.mode === 'skip-encounter' ? msg('Skip all this encounter') : msg('Skip all this time')
       // Older pending decisions retain their original per-copy decline.

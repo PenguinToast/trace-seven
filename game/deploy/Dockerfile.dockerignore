@@ -25,6 +25,7 @@
 !game/story/**/*.ts
 !game/tests/**/*.ts
 !game/tests/audit/tsx.mjs
+!game/tests/audit/repeatedChoices.mjs
 !game/tests/server/printIds.json
 !game/tests/recovery/continuation.mjs
 !game/tests/recovery/installation.mjs

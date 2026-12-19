@@ -4,6 +4,13 @@ import { def } from './pieces.ts'
 import { declineRestMessage, type DeclineMode } from './gameplayMessages.ts'
 import { cardName, labeled } from './messages.ts'
 
+// A saved order picker must expose exactly the same legal shortcuts after
+// restart. Adding a shortcut to an older title is a pool change.
+export function declineTiming(g: Match, p: Piece) {
+  const rule = def(p).declineRest
+  if (rule && (g.cardPoolVersion ?? 4) >= (rule.since ?? 1)) return rule.timing
+}
+
 const declineKey = (tool: string, p: Piece) => 'decline:' + tool + ':' + p.uid
 
 // A decline covers only the faceup discards in the current menu and breach.
@@ -13,7 +20,7 @@ export function declineFaceupDiscards(g: Match, tool: string, visible: Piece[]) 
 }
 
 export function declinedInArchives(g: Match, tool: Piece, p: Piece, timing: 'access' | 'beforeArchivesAccess' = 'access') {
-  return def(tool).declineRest?.timing === timing &&
+  return declineTiming(g, tool) === timing &&
     p.zone === 'discard' && p.faceup && !!g.flags['breach:archives'] &&
     g.run?.flags[declineKey(tool.id, p)] === g.flags['breach:archives']
 }

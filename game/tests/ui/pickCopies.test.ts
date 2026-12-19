@@ -55,7 +55,9 @@ test('Touch-ups can choose the same revealed title twice without publishing grip
   const copies = [add(g, 'cleaver'), add(g, 'cleaver'), add(g, 'cleaver')]
   start(g)
   step(g, 'play', op)
-  g.apply('corp', g.project('corp').actions.find(a => a.label === 'program')!.key)
+  const type = g.project('corp').actions.find(a => a.label.toLowerCase() === 'program')
+  assert.ok(type, 'The Corp can name Program before looking at the grip')
+  g.apply('corp', type.key)
   for (const count of [3, 2]) {
     const { items, alternatives } = picker(g)
     assert.equal(items.length, 1)

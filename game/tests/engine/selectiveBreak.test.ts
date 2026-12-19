@@ -449,3 +449,19 @@ test('Endurance pays by activation and never spends a second pair on only two ro
     assert.deepEqual(breaks(g, 'runner').map(b => b.indices), subs.length === 2 ? [[0, 2]] : [[0, 1], [2]])
   }
 })
+
+test('Declining extra breaks during a plan spends only the quote and prompts again on the next plan', () => {
+  const g = position('endless_eula', ['corroder', 'e3_feedback_implants'], { credits: 20 })
+  const before = g.runner.credits
+  select(g, [0, 1], 'corroder')
+  assert.match(g.project('runner').prompt!, /skips repeats/)
+  g.apply('runner', key(g, a => a.answer === false))
+  assert.equal(g.run!.subs.filter(s => s.broken).length, 2)
+  assert.equal(g.runner.credits, before - 2)
+  select(g, [2, 3], 'corroder')
+  const saved = reopen(g)
+  assert.match(saved.project('runner').prompt!, /skips repeats/)
+  saved.apply('runner', key(saved, a => a.answer === false))
+  assert.equal(saved.run!.subs.filter(s => s.broken).length, 4)
+  assert.equal(saved.runner.credits, before - 4)
+})

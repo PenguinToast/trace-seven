@@ -124,6 +124,11 @@ export type EncounterSub = Subroutine & {
 export type RunPhase =
   | 'initiation' | 'approach-ice' | 'encounter-ice' | 'movement'
   | 'approach-server' | 'success' | 'breach' | 'access' | 'run-end'
+// A supplied list or true executes an automatic break. Manual targeting
+// defaults to at least one row, unless the instruction specifies otherwise.
+export type ManualBreak = 'exact' | 'optional'
+export type BreakTargets = true | Run['subs'] | ManualBreak
+
 export type Run = {
   declarations?: RunChoice[]
   gainedSubs?: Record<string, Subroutine[]>
@@ -429,6 +434,8 @@ export type OrderHint = OrderClass | ((g: Game, p: Piece, target?: Piece) => Ord
 export type RunEventCost = { event: Piece; cost: number; blanksIdentities?: boolean }
 export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
+  // Opt in only for fixed, target-independent optional counter placements.
+  repeatCounters?: (g: Game, p: Piece, copies: number) => Flow
   order?: OrderHint
   subEffect?: SubEffect
   // The installed arrow owns any special restrictions on its interruption.
@@ -979,6 +986,7 @@ export type Definition = {
     pump: number | Value
     breakCost: number | Value
     breaks: number
+    fixedBatch?: true
     target?: 'marked' | 'hostServer' | 'trojan' | 'zero' | 'central' | 'outermost' | 'innermost' | 'equal' | 'host' | 'chosenServer'
     onBreak?: Effect
   }
@@ -996,8 +1004,10 @@ export type Definition = {
   paysAccessTrashCost?: boolean
   payUnderTrashProhibition?: boolean
   // Only this optional ability can be declined across copies for one window.
+  // 'trash' instead covers identical rewards on one copy for a single batch.
   declineRest?: {
-    timing: 'access' | 'beforeArchivesAccess' | 'encounter' | 'runStart' | 'score' | 'steal' | 'turnEnd'
+    since?: number
+    timing: 'access' | 'beforeArchivesAccess' | 'encounter' | 'runStart' | 'score' | 'steal' | 'turnEnd' | 'trash'
     hint?: Message
     // The effect is identical when this copy is the subject of the trigger.
     sameOnSelf?: true
@@ -1068,6 +1078,7 @@ export interface Game {
   boost(p: Piece, change: number | (() => void), payment?: EventRef): void
   delayForTurn(p: Piece): void
   noteVirus(p: Piece): void
+  usedOptional(side: Side, focus?: Piece): void
   groupBreakDeclines(side: Side): boolean
   manualTiming(side: Side): boolean
   choiceMenu(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Decision
@@ -1159,7 +1170,7 @@ export interface Game {
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
   jackOut(): Flow
   endRun(): void
-  breakSubs(p: Piece, n: number, auto?: true | Run['subs'], creditsPaid?: number): Flow
+  breakSubs(p: Piece, n: number, targets?: BreakTargets, creditsPaid?: number): Flow
   emit(event: string, target?: Piece): Flow
   forfeitReactions(p: Piece, side: Side, hosted: Piece[]): Flow
   successfulTrace(target: Piece, trace: import('./trace.ts').TraceResult): Flow

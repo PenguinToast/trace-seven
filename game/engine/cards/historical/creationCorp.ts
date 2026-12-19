@@ -3,7 +3,7 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { describeSub, replacementSub } from '../../encounterSubs.ts'
 import type { Match } from '../../match.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
 import { canRez } from '../../rez.ts'
 import { ability, adv, cashOut, atStart, power } from '../shared/assets.ts'
@@ -56,11 +56,17 @@ const protectArrow = ask({ card: 'tyrs_hand', choose: 'protect-arrow' },
   ({ g, p }: CardContext) => {
     const run = g.run!
     return g.choose(C, msg('Prevent'), [
-      ...protectedArrows(g).map(index => ({
-        value: index, subIndex: index,
-        ...labeled(describeSub(replacementSub(g) ?? run.subs[index], run.flags.noEtr).labelMessage),
-        terms: { cost: msg('Trash this card'), effect: msg('Prevent') },
-      })),
+      ...protectedArrows(g).map(index => {
+        const detail = describeSub(replacementSub(g) ?? run.subs[index], run.flags.noEtr).labelMessage
+        return {
+          value: index, subIndex: index, ...labeled(detail),
+          terms: {
+            cost: msg('Trash this card'),
+            effect: joinMessages([msg('Protect'), msg('Subroutine {0}', index + 1)]),
+            detail,
+          },
+        }
+      }),
       { value: 'decline', ...labeled(msg('Decline')) },
     ], p)
   },

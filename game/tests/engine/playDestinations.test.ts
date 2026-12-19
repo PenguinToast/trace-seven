@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as L from '../../engine/logMessages.ts'
+import { semanticIds } from '../../engine/choices.ts'
 import { eventNumber } from '../../engine/eventWindow.ts'
+import { publicAction } from '../../engine/projection.ts'
 import { boardEvents, eventCaption, newLogLines } from '../../logEvents.ts'
-import { add, exercise, fixture, live, pass, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, install, live, pass, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
 test('Petty Cash goes to Archives from HQ and leaves the game when replayed from Archives', () => {
@@ -55,9 +57,19 @@ test('Delayed effects keep distinct plays of one copy after a private move and a
   game.move(event, 'hand')
   assert.notEqual(event.uid, uid)
   assert.equal(event.playEntry, undefined)
-  for (const g of [game, reopen(game)]) {
+  let identities: string[] | undefined
+  for (const [first, g] of [game, reopen(game)].entries()) {
     const modes = ['draw-1-card', 'gain-1-credit']
     exercise(g.install(add(g, 'cleaver')), d => {
+      if (d.options[0].trigger === 'install') {
+        const ids = semanticIds(d)
+        if (first) assert.deepEqual(ids, identities)
+        else identities = ids
+        const offered = d.options.map(o => publicAction(g, o, ''))
+        assert.deepEqual(offered.map(o => o.label), ['In the Groove · #1', 'In the Groove · #2'])
+        assert.ok(!JSON.stringify(offered).includes(event.uid))
+        return first
+      }
       if (!d.effectChoices) return 0
       const mode = modes.shift()
       return d.options.findIndex(o => o.mode === mode)
@@ -69,12 +81,65 @@ test('Delayed effects keep distinct plays of one copy after a private move and a
       assert.equal(plays.length, 2)
       assert.ok(plays.every(e => e.action?.uid === uid))
       assert.notEqual(plays[0].action?.key, plays[1].action?.key)
+      if (first) plays.reverse()
       assert.deepEqual(view.logMessages!.slice(-2).map(e => e.action), plays.map(e => e.action))
       assert.deepEqual(view.logMessages!.slice(-2).map(e => e.cause),
         plays.map(e => ({ kind: 'card', id, uid, playAt: e.at })))
       if (seat === 'corp' || seat === 'spectator') assert.ok(!JSON.stringify(view).includes(event.uid))
     }
   }
+})
+
+test('Replaying Test Run lets the Runner choose which program returns to the top last after reconnecting', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  g.runner.credits = 10
+  install(g, 'same_old_thing')
+  const event = add(g, 'test_run')
+  add(g, 'corroder', 'discard')
+  add(g, 'mimic', 'discard')
+  start(g)
+  const view = () => g.project('runner')
+  const select = (id: string) => {
+    const option = view().actions.find(a => a.id === id || a.label === id)
+    assert.ok(option, id + ': ' + view().actions.map(a => a.label))
+    g.apply('runner', option.key)
+  }
+  step(g, 'play', event)
+  select('Heap')
+  select('corroder')
+  select('same_old_thing')
+  select('Heap')
+  step(g, 'credit')
+  step(g, 'end-turn')
+  const options = view().actions
+  assert.deepEqual(options.map(a => a.card), [event.uid, event.uid])
+  assert.match(options[0].triggerText!, /Corroder/)
+  assert.match(options[1].triggerText!, /Mimic/)
+  for (const [first, game] of [g, reopen(g)].entries()) {
+    assert.deepEqual(game.project('runner').actions, options)
+    game.apply('runner', options[first].key)
+    const top = game.runner.deck.slice(0, 2).map(t => t.id)
+    assert.deepEqual(top, first ? ['corroder', 'mimic'] : ['mimic', 'corroder'])
+    assert.equal(game.rig.length, 0)
+  }
+})
+
+test('A version 5 Test Run saved with a copy-based return mark still returns its program', () => {
+  const g = fixture(true)
+  Object.assign(g, { cardPoolVersion: 5 })
+  g.active = 'runner'
+  const event = add(g, 'test_run')
+  const program = add(g, 'mimic', 'discard')
+  start(g)
+  step(g, 'play', event)
+  g.apply('runner', g.project('runner').actions.find(a => a.label === 'Heap')!.key)
+  assert.equal(program.marks['return:' + event.uid], g.serial)
+  const restored = reopen(g)
+  for (let i = 0; i < 3; i++) step(restored, 'credit')
+  step(restored, 'end-turn')
+  assert.equal(restored.runner.deck[0].id, 'mimic')
+  assert.equal(restored.rig.length, 0)
 })
 
 test('Spin Doctor leaves the game before the Archives choice without trashing or exposing the selected cards', () => {

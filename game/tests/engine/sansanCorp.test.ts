@@ -135,7 +135,10 @@ test('Early Premiere completes Contract Killer and Ronald Five punishes his own 
   const t = live(g, 'contract_killer')
   live(g, 'early_premiere')
   t.counters.advancement = 1
+  const credits = g.corp.credits
   exercise(g.emit('turnStart'), d => pick(d,t))
+  assert.equal(t.counters.advancement, 2)
+  assert.equal(g.corp.credits, credits - 1)
   const kati = install(g, 'kati_jones')
   install(g, 'daily_casts')
   g.corp.clicks = 2

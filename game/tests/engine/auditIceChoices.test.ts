@@ -111,7 +111,7 @@ for (const cost of [1, 2, 3]) test(`Fairchild ${cost}.0 charges the printed pric
   const { g, resolve } = encounter('fairchild_' + cost + '_0')
   const card = put(g, 'corroder')
   g.runner.credits = cost
-  resolve(0, d => d.options.findIndex(o => o.creditCost === cost))
+  resolve(0, d => d.options.findIndex(o => o.creditCost === cost || o.card === card.uid))
   assert.equal(card.zone, 'installed')
   assert.equal(g.runner.credits, 0)
   resolve(1)

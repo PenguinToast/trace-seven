@@ -674,6 +674,7 @@ const paint = ask(
 function painter(base: Definition, type: 'barrier' | 'code gate'): Definition {
   return {
     ...base,
+    declineRest: { timing: 'encounter', since: 6 },
     when: { encounter: (g, p) => p.marks.painted !== g.serial && g.money('runner', 'ability', p) >= 2 },
     on: { encounter: (g, p) => paint({ g, p, type }) },
   }

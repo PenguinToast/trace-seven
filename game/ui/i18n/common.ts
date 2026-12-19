@@ -4,6 +4,18 @@ import { messages } from './messages.ts'
 // Portuguese, Russian, Simplified Chinese, Traditional Chinese.
 export const common = messages({
   NEXT: ['NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT', 'NEXT'],
+  'Select one more subroutine': [
+    'Tria una altra subrutina', 'Eine weitere Subroutine wählen', 'Elige otra subrutina',
+    'Choisissez une routine de plus', 'Scegli un’altra subroutine', 'サブルーチンをもう1つ選ぶ',
+    '서브루틴 1개 더 선택', 'Wybierz jeszcze jedną podprocedurę', 'Escolha mais uma sub-rotina',
+    'Выберите ещё одну подпрограмму', '再选择一条子程序', '再選擇一條子程序',
+  ],
+  'Break all except #{0}': [
+    'Trenca-les totes excepte la {0}', 'Alle außer Nr. {0} brechen', 'Romper todas excepto la {0}',
+    'Neutraliser toutes sauf la n° {0}', 'Infrangi tutte tranne la n. {0}', '{0}番以外をすべてブレイク',
+    '{0}번을 제외하고 모두 브레이크', 'Złam wszystkie oprócz nr {0}', 'Quebrar todas exceto a nº {0}',
+    'Взломать все, кроме № {0}', '破解除第{0}条以外的所有子程序', '破解除第{0}條以外的所有子程序',
+  ],
   'Full ruling': [
     'Resolució completa', 'Vollständige Regelantwort', 'Aclaración completa', 'Décision complète', 'Chiarimento completo',
     '裁定全文', '판정 전문', 'Pełne orzeczenie', 'Decisão completa', 'Полное разъяснение', '完整裁定', '完整裁定',

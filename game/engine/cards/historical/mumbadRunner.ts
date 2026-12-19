@@ -583,6 +583,7 @@ export const mumbadRunner: Record<string, Definition> = {
     on: { accessEnd: (g, p, t) => maya({ g, p, t: t! }) },
   },
   panchatantra: {
+    declineRest: { timing: 'encounter', since: 6 },
     when: { encounter: (g, p) => !needUnused(g, p) },
     on: { encounter: (g, p, t) => pancha({ g, p, t: t! }) },
   },

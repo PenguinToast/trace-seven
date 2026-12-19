@@ -7,7 +7,7 @@ import { cardName, labeled, msg } from '../../messages.ts'
 import { canAdvance } from '../../pieces.ts'
 import { isTagged } from '../../requirements.ts'
 import { identityAbility } from '../shared/characters.ts'
-import { addCounters } from '../shared/counters.ts'
+import { addCounters, spentAgenda } from '../shared/counters.ts'
 import { C, R, psi } from '../shared/events.ts'
 import { agendaTarget, derez, paid } from '../shared/extras.ts'
 import { grantSub, net } from '../shared/ice.ts'
@@ -49,6 +49,7 @@ const vote = ask(
   function* ({ g, p }, ok) {
     if (ok) {
       addCounters(g, p, 'agenda', -1)
+      if ((g.cardPoolVersion ?? 4) >= 6) spentAgenda(g)
       if (g.runner.clicks) g.changeClicks(R, -1, p)
     }
   },

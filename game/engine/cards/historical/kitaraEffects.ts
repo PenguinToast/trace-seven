@@ -1,3 +1,4 @@
+import { cardTypeLabels, chooseCardType } from '../shared/typeChoices.ts'
 import { type CardContext, type Definition, type Piece, type Game, type Effect } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg, joinMessages } from '../../messages.ts'
@@ -131,6 +132,7 @@ const needCentral = (g: Game) =>
     ? undefined
     : msg('Requires a successful run on a central server this turn.')
 const kite = defineInstall('credit_kiting', R, ({ g, p }: CardContext) => ({
+  optional: (g.cardPoolVersion ?? 4) < 6,
   source: p,
   cards: g.runner.hand,
   discount: 8,
@@ -171,6 +173,7 @@ const cryptSearch = searchAndInstall('crypt', ({ g, p }: CardContext) => ({
 }))
 const crypt = cardRule('crypt', cryptSearch, child => child.trash)
 const fromHeap = defineInstall('reclaim', R, ({ g, p }: CardContext) => ({
+  optional: (g.cardPoolVersion ?? 4) < 6, // CR 1.15.2e and 1.16.4b. This is not a deck search.
   source: p,
   cards: g.runner.discard.filter(t => equipment(t) || (t.card.type === 'resource' && g.subtype(t, 'virtual'))),
 }))
@@ -242,28 +245,24 @@ const horse = ask(
     if (t) return yield* g.trashMany([t], C)
   },
 )
-const typeLabels = [
-  msg('Asset'),
-  msg('Ice'),
-  msg('Operation'),
-  msg('Upgrade'),
-  msg('Agenda'),
-  msg('Event'),
-  msg('Program'),
-  msg('Hardware'),
-  msg('Resource'),
-]
-const types = ['asset', 'ice', 'operation', 'upgrade', 'agenda', 'event', 'program', 'hardware', 'resource']
+// Preserve stored type indexes and the four choices on Embezzle.
+const types = ['asset', 'ice', 'operation', 'upgrade', 'agenda', 'event', 'program', 'hardware', 'resource', 'identity'] as const
+const typeLabels = types.map(type => cardTypeLabels[type])
 const nameOptions = (from: number, to: number) =>
   typeLabels.slice(from, to).map((label, i) => ({ value: types[i + from], ...labeled(label) }))
+const azmariOptions = (g: Game) => [
+  ...nameOptions(5, 9),
+  ...((g.cardPoolVersion ?? 4) >= 6 ? [...nameOptions(0, 5), ...nameOptions(9, 10)] : []),
+]
 const azmari = ask(
   { card: 'azmari_edtech_shaping_the_future', choose: 'type' },
   ({ g, p }: CardContext) =>
-    g.choose(C, msg('Choose a card type'), [...nameOptions(5, 9), { value: 'decline', ...labeled(msg('Decline')) }], p),
+    g.choose(C, chooseCardType, [...azmariOptions(g), { value: 'decline', ...labeled(msg('Decline')) }], p),
   function* ({ g, p }, i) {
-    if (i < 4) {
-      p.marks.namedType = i + 5
-      g.log(corp(typeLabels[i + 5]))
+    const selected = azmariOptions(g)[i]
+    if (selected) {
+      p.marks.namedType = types.indexOf(selected.value)
+      g.log(corp(selected.labelMessage))
     }
   },
 )
@@ -299,7 +298,7 @@ const credentials = ask(
 )
 const forge = ask(
   { card: 'falsified_credentials', choose: 'type' },
-  ({ g, p }: CardContext) => g.choose(R, msg('Choose a card type'), nameOptions(0, 5), p),
+  ({ g, p }: CardContext) => g.choose(R, chooseCardType, nameOptions(0, (g.cardPoolVersion ?? 4) >= 6 ? types.length : 5), p),
   function* ({ g, p }, n) {
     g.log(runner(typeLabels[n]))
     return yield* credentials({ g, p, n })
@@ -512,6 +511,10 @@ export const kitaraEffects: Record<string, Definition> = {
     },
   },
   azmari_edtech_shaping_the_future: {
+    choice: (g, p) => {
+      const value = typeLabels[p.marks.namedType]
+      if ((g.cardPoolVersion ?? 4) >= 6 && value) return { value, effect: msg('Gain {0}₡', 2) }
+    },
     when: { turnEnd: g => g.active === C, install: named, played: named },
     on: { turnEnd: (g, p) => azmari({ g, p }), install: paidName, played: paidName },
   },

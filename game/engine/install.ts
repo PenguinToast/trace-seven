@@ -5,7 +5,7 @@ import type { Decision, Flow, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { programInstallTotals } from '../programInstall.ts'
 import { programMemory } from './memory.ts'
-import { iceHost, affordableInstall, affordableHosts, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
+import { iceHost, affordableInstall, affordableHosts, affordableSite, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
 import { noteInstall } from './turnHistory.ts'
 import { immuneToTrash, def, installsFaceup, trashDiscount } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
@@ -76,13 +76,13 @@ export function* install(
   }
   const data: CorpInstall = { g, p, discount, position, split: mode === 'split', faceup: installsFaceup(p) || !!p.marks.installFaceup }
   if (mode === 'revealed') data.revealed = true
-  if (server) return yield* reserveSite(data, server)
+  if (server !== undefined) return yield* reserveSite(data, server)
   return yield* chooseSite(data)
 }
 
 function* reserveSite(data: CorpInstall, server: string): Flow {
   const { g, p } = data
-  if (!g.destinations(p).some((s) => s.id === server)) return
+  if (!g.destinations(p).some(s => s.id === server) || !affordableSite(g, p, server, data.discount)) return
   if (p.zone === 'hand') g.flags.installedHQ = 1
   const host = iceHost(g, server)
   if (host) {
@@ -201,11 +201,14 @@ function* prepareCost(data: AtSite): Flow {
 }
 
 // CR 1.16.2f and 8.5.16d. Install and rez can use different funds.
-function defaultDiscount({ g, p, discount: total }: AtSite) {
+function defaultDiscount({ g, p, site, discount: total }: AtSite) {
   const hosted = g.money('corp', 'install', p) - g.corp.credits
+  // Don't sacrifice part of the rez discount for an additional cost
+  // that the install discount cannot reduce.
+  const remaining = (g.cardPoolVersion ?? 4) >= 6 ? installFee(g, p, total, site.id) : 0
   return Math.min(
     total,
-    p.marks.fullCost,
+    p.marks.fullCost - remaining,
     Math.max(p.marks.fullCost - hosted, total - (p.card.cost ?? 0), 0),
   )
 }

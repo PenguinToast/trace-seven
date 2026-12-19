@@ -1,9 +1,13 @@
-import { abilityMode, historicalModes, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
-import { ask, cardRule } from '../../effects.ts'
+import { cards } from '../../../catalog.ts'
+import { nameablePrints } from '../../cardPool.ts'
+import * as L from '../../logMessages.ts'
+import { choosePrint, abilityMode, historicalModes, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
+import { ask, cardRule, offer, type Offer } from '../../effects.ts'
 import type { Match } from '../../match.ts'
 import { cardName, labeled, msg, opaque } from '../../messages.ts'
 import { accessOrigin, printed } from '../../pieces.ts'
 import { playQuote, playReason } from '../../playPlan.ts'
+import { waiveInstallCost } from '../../installPlan.ts'
 import { purge } from '../../purge.ts'
 import { needPayment } from '../../requirements.ts'
 import { ability, adv, atStart, cashOut, install } from '../shared/assets.ts'
@@ -133,8 +137,19 @@ const reclaim = selectCards('reclamation_order', ({ g, p, t }: Target) => ({
   for (const q of cards) g.move(q, 'hand')
 })
 const name = ask({ card: 'reclamation_order', choose: 'name' },
-  ({ g, p }: CardContext) => g.pick(C, msg('Add a card to HQ'), g.corp.discard.filter(t => t.id !== p.id), true, p),
-  function* ({ g, p }, t): Flow { if (t) return yield* reclaim({ g, p, t }) })
+  ({ g, p }: CardContext): Offer<Piece | string | undefined> => {
+    if ((g.cardPoolVersion ?? 4) < 6)
+      return g.pick(C, msg('Add a card to HQ'), g.corp.discard.filter(t => t.id !== p.id), true, p)
+    return offer(() => choosePrint.open({
+      side: C, prompt: msg('Name a card'), focus: p,
+      prints: nameablePrints(g, true).filter(t => t.id !== p.id),
+    }), (i, decision) => decision.options[i].id!)
+  },
+  function* ({ g, p }, chosen): Flow {
+    if (typeof chosen === 'string') g.log(L.corp(L.text('Corp names {card}', { card: L.card(cards[chosen]) })))
+    const t = typeof chosen === 'string' ? g.corp.discard.find(q => q.id === chosen) : chosen
+    if (t) return yield* reclaim({ g, p, t })
+  })
 
 export const spinCorp: Record<string, Definition> = {
   celebrity_gift: { play: (g, p) => celebrity({ g, p }) },
@@ -186,7 +201,7 @@ export const spinCorp: Record<string, Definition> = {
     remembersRuns: true, playRestriction: g => g.flags.lastRuns ? undefined : msg('The Runner must have run last turn.'),
     play: (g, p) => shutdownAmount({ g, p }),
   },
-  interns: { play: (g, p) => install(g, p, Infinity, true, false) },
+  interns: { play: (g, p) => install(g, p, waiveInstallCost(g), true, false) },
   rex_campaign: { rez: function* (g, p) { g.loadCounters(p, 'power', 3, 'rez') },
     ...atStart(function* (g, p) { if (!addCounters(g, p, 'power', -1)) return yield* rex.resolve({ g, p }, g.trash(p)) }),
   },

@@ -295,10 +295,13 @@ const atlas = ask({ card: 'project_atlas', choose: 'search' },
   })
 
 const moveCount = ask({ card: 'trick_of_light', choose: 'counters' },
-  ({ g, p, from }: Target & { from: Piece }) => g.choose(C, msg('Move'), amounts(Math.min(2, adv(from))), p),
+  ({ g, p, from }: Target & { from: Piece }) => g.choose(C,
+    (g.cardPoolVersion ?? 4) >= 6 ? msg('Move advancement counters') : msg('Move'), amounts(Math.min(2, adv(from))), p),
   function* ({ g, t, from }, n): Flow { if (n) g.moveAdvancement(from, t, n) })
 const moveFrom = ask({ card: 'trick_of_light', choose: 'source' },
-  ({ g, p, t }: Target) => g.pick(C, msg('Move counters to another card'), all(g).filter(q => q !== t && adv(q)), true, p),
+  ({ g, p, t }: Target) => g.pick(C,
+    (g.cardPoolVersion ?? 4) >= 6 ? msg('Move advancement counters from') : msg('Move counters to another card'),
+    all(g).filter(q => q !== t && adv(q)), true, p),
   function* (data, from): Flow { if (from) return yield* moveCount({ ...data, from }) })
 const moveTo = ask({ card: 'trick_of_light', choose: 'target' },
   ({ g, p }: CardContext) => g.pick(C, msg('Move the advancement to'), all(g).filter(advanceable), false, p),

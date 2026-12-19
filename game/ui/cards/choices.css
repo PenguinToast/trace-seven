@@ -147,13 +147,27 @@
 .pickTile .pickInfo { position: absolute; top: 1px; right: 1px; padding: 0; width: 34px; height: 34px }
 .pickFooter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px }
 .pickFooter .bare { margin-right: auto }
-.pickFooter:has([data-skip] + [data-skip]) [data-skip] {
-  flex: 1 1 180px;
-  min-width: 0;
-  text-wrap: balance;
+.pickSkips {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 5px;
 }
-@media (max-width: 480px) {
-  .pickFooter:has([data-skip] + [data-skip]) [data-skip] { flex-basis: 100%; }
+.pickSkips span { grid-column: 1 / -1; font: 1rem/1.15 cond; color: var(--c) }
+.pickSkips button { min-width: 0; overflow-wrap: anywhere }
+.pickSheet:has(.pickSkips) .pickFooter {
+  min-height: 0;
+  max-height: min(63dvh, calc(.63 * var(--dialog-height)));
+  gap: 4px;
+  overflow: auto;
+  align-content: start;
+  padding: 4px;
+}
+@media (max-height: 430px) {
+  .pickSheet:has(.pickSkips) { row-gap: 4px }
+  .pickSheet:has(.pickSkips) .pickSummary { gap: 2px }
+  .pickSheet:has(.pickSkips) .pickFooter { gap: 2px }
+  .pickSkips { row-gap: 3px }
 }
 @media(max-height: 430px) {
   .pickSheet { max-height: none }

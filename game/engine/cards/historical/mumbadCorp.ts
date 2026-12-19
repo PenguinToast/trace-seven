@@ -1,4 +1,4 @@
-import { cardPool } from '../../cardPool.ts'
+import { nameablePrints } from '../../cardPool.ts'
 import { cards } from '../../../catalog.ts'
 import {
   choosePrint,
@@ -14,7 +14,7 @@ import {
 import { ask, cardRule, domainQuestion, reply } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { printed } from '../../pieces.ts'
 import { needPayment } from '../../requirements.ts'
@@ -27,6 +27,7 @@ import { needTag, psi } from '../shared/events.ts'
 import { iceAt } from '../shared/extras.ts'
 import { swapIce } from '../shared/ice.ts'
 import { selectCards } from '../shared/selection.ts'
+import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { forfeiture } from './sansanCorp.ts'
 
 type Target = CardContext & { t: Piece }
@@ -398,7 +399,7 @@ const hospitality = domainQuestion(
       side: C,
       prompt: msg('Name a card'),
       focus: p,
-      prints: cardPool(g).all.filter(q => q.side === R && q.type !== 'identity'),
+      prints: nameablePrints(g, true),
     }),
   reply(function* ({ g }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
@@ -488,7 +489,6 @@ const resource = ask(
     if (t) return yield* g.trashMany([t], C)
   },
 )
-const types = ['event', 'hardware', 'program', 'resource']
 const salemTarget = ask(
   { card: 'ibrahim_salem', choose: 'target' },
   ({ g, p, type }: CardContext & { type: string }) =>
@@ -498,7 +498,7 @@ const salemTarget = ask(
       g.runner.hand.filter(q => q.card.type === type),
       false,
       p,
-      { inspect: true },
+      { inspect: true, purpose: (g.cardPoolVersion ?? 4) >= 6 ? 'trash' : undefined },
     ),
   function* ({ g }, t): Flow {
     if (t) return yield* g.trashMany([t], C)
@@ -509,17 +509,17 @@ const salem = ask(
   ({ g, p }: CardContext) =>
     g.choose(
       C,
-      msg('Choose a card type'),
-      [msg('Event'), msg('Hardware'), msg('Program'), msg('Resource')].map((name, i) => ({
-        value: types[i],
-        ...labeled(name),
-      })),
+      chooseCardType,
+      // Preserve the four original choices for older matches.
+      (g.cardPoolVersion ?? 4) >= 6 ? cardTypeOptions : cardTypeOptions.slice(0, 4),
       p,
     ),
   function* ({ g, p }, i): Flow {
+    const named = cardTypeOptions[i]
+    if ((g.cardPoolVersion ?? 4) >= 6) g.log(L.source(p, named.labelMessage))
     g.disclose()
     g.log(L.source(p, ...g.runner.hand.map(t => L.card(t))), C)
-    return yield* salemTarget({ g, p, type: types[i] })
+    return yield* salemTarget({ g, p, type: named.value })
   },
 )
 const zealous = cardRule('zealous_judge', ({ g, p }: CardContext) => g.tag(1, false, p), {

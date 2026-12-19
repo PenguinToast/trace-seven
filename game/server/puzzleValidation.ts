@@ -4,6 +4,7 @@ import { abilityKind } from '../engine/abilityIdentity.ts'
 import { positionCopies } from '../puzzles/locations.ts'
 import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
 import { actionHistory, turnHistory } from '../puzzles/turnHistory.ts'
+import { currentCardPool, lastUnversionedPool } from '../engine/poolVersion.ts'
 import { hostedCards, idOf, openingSerial, currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleIntelLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle, type PuzzleSelection, type Slot } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
 import { parseStop, stops } from '../engine/timing.ts'
@@ -115,7 +116,8 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side active timing difficulty art intel hints insight target clicks turns corp runner rig servers flags abilitiesUsed moves replies preferWhen decisions defense alternatives solutionVersion')
+  const p = object(value, 'puzzle', 'id title side active timing difficulty art intel hints insight target clicks turns corp runner rig servers flags abilitiesUsed moves replies preferWhen decisions defense alternatives solutionVersion solutionPool')
+  require(p.solutionPool === undefined || integer(p.solutionPool, lastUnversionedPool, currentCardPool), 'solution pool')
   require(p.solutionVersion === undefined || integer(p.solutionVersion, 2, currentSolutionVersion), 'solution version')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id

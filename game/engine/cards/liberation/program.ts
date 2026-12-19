@@ -137,7 +137,8 @@ export const programCards: Record<string, Definition> = {
   laser_pointer: {
     declineRest: { timing: 'encounter' },
     ai: { optional: { kind: 'bypass', cost: 'trash' } },
-    when: { encounter: (g, p, t) => is(t, 'ap') || is(t, 'destroyer') || is(t, 'observer') },
+    when: { encounter: (g, _p, t) => !!t && ['ap', 'destroyer', 'observer'].some(type =>
+      (g.cardPoolVersion ?? 4) >= 6 ? g.subtype(t, type) : is(t, type)) },
     on: {
       encounter: function* (g, p) {
         return yield* laserPointerOnEncounterConfirm({ g, p })
