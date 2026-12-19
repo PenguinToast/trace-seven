@@ -48,6 +48,11 @@ class UpdateTransferTest(unittest.TestCase):
         np.testing.assert_allclose(action + response + other, a)
         self.assertEqual((action[0], response[0], other[0]), (1, 1, 0))
         self.assertEqual(action[6], a[6])
+        rows[:, 6] = [.95, .97, .99, .96]
+        bands = split(rows, 1, probability=True)
+        np.testing.assert_allclose(bands[4], action)
+        np.testing.assert_allclose(bands[7], response)
+        np.testing.assert_allclose(bands[[5, 6]], 0)
         rows[1, 2] = 1
         b = score(rows, 1)
         self.assertAlmostEqual(b[10], .847*(-.1-.9*1.1), places=6)

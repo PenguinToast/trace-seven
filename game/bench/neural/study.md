@@ -18942,3 +18942,121 @@ All 74 tests passed together on the isolated merge tree
 `origin/main` at `11c045ee`, with the seven changed TypeScript files
 overlaid. These tests leave the serving engine, active compact
 profiles, pinned evaluation rivals and already sealed jobs unchanged.
+
+### E516 · Replicate the response result across four earlier Scratch learners
+
+Repeat E510 with `curve-a` and `curve-b` in place of the two
+`ppo-428` jobs. Write `curve-a-1.npz` and `curve-b-1.npz` beside the
+earlier scores. Use `update_alignment.py .neural/update-e510 --original`.
+These are E398's first updates from the same parent, with training
+seeds 541, 547, 557 and 563 in place of 601, 607, 613 and 617. The
+earlier simulator and PPO implementation also differed. Keep the two
+samples separate. E509 verified all 1,728 tapes without recovery.
+The 1,720 ordinary games had 591,900 voluntary choices.
+
+| Seat | Signal or phase | Choices | Own score | Sibling score [95%] |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Actor | 171,395 | .779 | .169 [.129, .208] |
+| Corp | Outcome | 171,395 | 1.290 | .292 [.106, .474] |
+| Corp | Action | 73,466 | 1.227 | .316 [.238, .393] |
+| Corp | Response | 28,575 | .128 | .026 [−.022, .076] |
+| Runner | Actor | 420,505 | .308 | .142 [.124, .159] |
+| Runner | Outcome | 420,505 | .282 | .010 [−.105, .129] |
+| Runner | Action | 90,223 | .943 | .448 [.381, .514] |
+| Runner | Response | 107,484 | .030 | −.003 [−.016, .009] |
+
+Sibling actor scores remained positive overall for both seats in
+each of four learners. The action signal replicated. The negative
+Corp response score and positive Runner outcome score from E510
+did not. The response score was again near zero as Runner.
+
+**How much reflects already predictable decisions?** Split by the
+parent's probability of the recorded action. Use the same full
+credits, then group contributions by phase and probability. This
+exploratory split uses the actor score and unadjusted E510 intervals.
+Running the analysis both ways preserved the earlier results exactly.
+The two bands recombine to their phase totals in both seats.
+
+| Sample | Runner phase | Probability | Choices | Own | Sibling [95%] |
+| --- | --- | --- | ---: | ---: | ---: |
+| E428 | Action | ≤ .95 | 86,602 | .915 | .410 [.350, .470] |
+| E428 | Action | > .95 | 4,729 | .027 | .020 [.000, .044] |
+| E428 | Response | ≤ .95 | 13,544 | .247 | .021 [−.074, .131] |
+| E428 | Response | > .95 | 94,738 | .002 | −.0004 [−.003, .002] |
+| E398 | Action | ≤ .95 | 85,631 | .992 | .471 [.400, .541] |
+| E398 | Action | > .95 | 4,592 | .029 | .014 [−.007, .033] |
+| E398 | Response | ≤ .95 | 12,970 | .256 | −.011 [−.119, .087] |
+| E398 | Response | > .95 | 94,514 | −.001 | −.002 [−.004, .001] |
+
+The parent gave more than .95 probability to 87.49% and 87.93%
+of the recorded responses. For action choices these figures were
+5.18% and 5.09%. Even within the less predictable band, responses
+gained probability in the fitted direction on the same games with
+little detectable agreement across games. The broad bands leave
+different menus and amounts of uncertainty within each group.
+That limits causal interpretation. Keep the decision windows,
+recurrent updates and full trajectories. Test general changes to
+credit and representation before considering any sampling changes.
+
+### E517 · Log loss gained mostly against Past and lost against Hard
+
+E484 finished without restarts. Rerun `soft_results.py ATTEMPT` after
+both terminal receipts. The computed proof matched the operator's
+independent copy. All E514 training archive members were unchanged
+apart from the updated `window.json`. Final archive SHA-256s are
+`d481af62f43006ef1d499e4dae1ec9946ff7b59746ec6ee392bc26e24ee4bc5c`
+and
+`4f9325280d9840f567f473bf5a32cb71c17d55aa3123aefda0df5e27e3af02dc`.
+Each grid generated 1,008 controls once, with full reuse on all
+four warm panels. No games reached the cap.
+
+Compare the scaled log loss with ordinary squared error after
+17,280 training games per learner. Both arms used the same
+teacher-free parent and schedules within each grid. Counts combine
+the grids. Gains and losses compare the paired games. Each grid's
+difference and 95% interval are in percentage points, clustered
+by opening. Transfer combines Medium, Guarded and Past. M+G removes
+the frozen neural opponent. Hard remains separate.
+
+| Seat | Opponent | Games per arm | Ordinary | Log loss | Gains/losses | A | B |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 288 | 197 | 194 | 38/41 | −.7 [−9.2, 7.8] | −1.4 [−10.0, 7.2] |
+| Corp | Guarded | 288 | 233 | 239 | 32/26 | +2.8 [−5.2, 10.7] | +1.4 [−5.3, 8.1] |
+| Corp | Past | 288 | 190 | 206 | 47/31 | +8.3 [0.0, 16.6] | +2.8 [−5.8, 11.4] |
+| Corp | Transfer | 864 | 620 | 639 | 117/98 | +3.5 [−1.4, 8.4] | +.9 [−3.5, 5.3] |
+| Corp | M+G | 576 | 430 | 433 | 70/67 | +1.0 [−4.7, 6.8] | 0.0 [−5.5, 5.5] |
+| Corp | Hard | 288 | 129 | 112 | 40/57 | −6.9 [−15.5, 1.6] | −4.9 [−15.1, 5.4] |
+| Runner | Medium | 288 | 148 | 156 | 50/42 | +7.6 [−.8, 16.1] | −2.1 [−12.0, 7.9] |
+| Runner | Guarded | 288 | 163 | 155 | 30/38 | −1.4 [−9.6, 6.8] | −4.2 [−11.9, 3.5] |
+| Runner | Past | 288 | 189 | 208 | 46/27 | +3.5 [−5.0, 12.0] | +9.7 [1.9, 17.5] |
+| Runner | Transfer | 864 | 500 | 519 | 126/107 | +3.2 [−1.5, 8.0] | +1.2 [−3.7, 6.0] |
+| Runner | M+G | 576 | 311 | 311 | 80/80 | +3.1 [−2.8, 9.1] | −3.1 [−9.5, 3.3] |
+| Runner | Hard | 288 | 94 | 89 | 41/46 | −.7 [−9.4, 8.1] | −2.8 [−12.0, 6.5] |
+
+At update 16, log loss trailed 587 to 607 on Corp transfer and
+led 501 to 497 on Runner transfer. Against Hard it led 107 to 106
+as Corp and trailed 84 to 90 as Runner. At update 40 it gained 38
+transfer wins, 35 against Past. Hard results were lower in all four
+seat and grid comparisons. Each Hard interval includes zero.
+Keep squared error for the reference. Neither the calibration probe
+nor one frozen rival justifies changing the training default.
+
+Run `curve_activity.py` and `curve_traffic.py` on the verified results.
+The clocks below include training through child exit, including
+verification, recovery, both PPO passes and saves. Activity is the
+mean sampled fraction of time kernels ran.
+
+| GPU | Training seconds | Accepted games/h | Voluntary decisions/s | Training activity | Panel activity | Through panels |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,977.62 | 62,912 | 6,524 | 56.7% | 8.4% | 42.1% |
+| B | 1,975.58 | 62,977 | 6,549 | 56.1% | 7.7% | 41.4% |
+
+Across 3,953.20 GPU seconds and 25,840,679 voluntary decisions the
+pooled rate was 62,945 accepted games per GPU hour. Including all
+five panels per GPU it was 43,833. E488 tests evaluation concurrency.
+Collection and learning overlapped across independent learners.
+Their respective mean times per update were 22.79 and 24.28 seconds
+on A, 22.24 and 24.24 seconds on B. Reaching 100,000 requires a mean
+of 15.55 seconds per 432 accepted games through training. Both
+stages exceed that. Total observed snapshot traffic was 534,081,458
+and 534,394,406 bytes. Confirmation remains sealed.

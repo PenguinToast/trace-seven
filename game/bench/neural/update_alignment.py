@@ -44,12 +44,20 @@ def score(rows, side):
     return contributions(rows, side)[1].sum(0)
 
 
-def split(rows, side):
+def split(rows, side, *, probability=False):
     # state[3] encodes the seat-visible phase. Keep credit on the complete
     # chronological history and apply the partition to contributions only.
     phase, values = contributions(rows, side)
-    return np.array([values.sum(0), values[phase == 2].sum(0), values[phase == 6].sum(0),
-                     values[(phase != 2) & (phase != 6)].sum(0)])
+    groups = [values.sum(0), values[phase == 2].sum(0), values[phase == 6].sum(0),
+              values[(phase != 2) & (phase != 6)].sum(0)]
+    if probability:
+        # Probability of the recorded move under the parent, not max probability.
+        chosen = rows[(rows[:, 1] == side) & (rows[:, 2] > 1), FIELDS.index('prob')]
+        require(np.all((chosen >= 0) & (chosen <= 1)), 'Invalid parent probability')
+        for code in (2, 6):
+            for mask in (chosen <= .95, chosen > .95):
+                groups.append(values[(phase == code) & mask].sum(0))
+    return np.array(groups)
 
 
 def blocks(rows):
@@ -58,7 +66,7 @@ def blocks(rows):
     games, counts = np.unique(rows[:, 0], return_counts=True)
     require(np.array_equal(games, np.arange(430)), 'Expected all ordinary games')
     ordered = rows[rows[:, 0].argsort(kind='stable')]
-    return np.array([[split(group, seat) for seat in (0, 1)]
+    return np.array([[split(group, seat, probability=True) for seat in (0, 1)]
                      for group in np.split(ordered, counts.cumsum()[:-1])])
 
 
@@ -112,6 +120,10 @@ def report(folder, original=False):
         report[name] = summarize(rows[:, :, i, 0], bool(i))
         report[name]['exploratory'] = {label: summarize(rows[:, :, i, j], bool(i))
                                        for j, label in enumerate(('action', 'response', 'rest'), 1)}
+        report[name]['by_chosen_probability'] = {
+            phase: {band: summarize(rows[:, :, i, j+k], bool(i))
+                    for k, band in enumerate(('at_most_95', 'above_95'))}
+            for phase, j in (('action', 4), ('response', 6))}
     return report
 
 
