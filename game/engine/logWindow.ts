@@ -21,6 +21,10 @@ export function firstNewLine(previous: Window | undefined, current: Window) {
 
 // Recover events across a missed frame while they are still in the window.
 // An older recording without structured events can still display the log.
+export function eventStart(view: Pick<View, 'logCount' | 'log' | 'eventSpan'>) {
+  return Math.max(0, (view.logCount ?? 0) - (view.eventSpan ?? view.log.length))
+}
+
 export function eventOffset(view: Pick<View, 'events' | 'logCount'>) {
   const last = view.events?.at(-1)
   return last?.at === view.logCount ? last?.offset : undefined

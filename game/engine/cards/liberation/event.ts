@@ -304,12 +304,7 @@ const chrysopoeianSkimmingPlayTarget = ask({ card: 'chrysopoeian_skimming', choo
       g.revealCards(C, [q])
       g.changeClicks(R, 1, p)
       yield* g.draw(R, 1)
-    } else
-      g.report(
-        { kind: 'reveal', side: R },
-        L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(g.corp.deck.slice(0, 3))),
-        R,
-      )
+    } else g.lookAtTop(C, g.corp.deck.slice(0, 3), { side: R, revealed: true })
   })
 
 type EyeForAnEyeProgress =

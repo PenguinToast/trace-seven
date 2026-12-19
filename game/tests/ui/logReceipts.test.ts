@@ -539,7 +539,9 @@ test('An identical gain by the same breaker keeps its detail after the refund, e
   const view = g.project('runner')
   const end = view.logCount!
   const lines = logWindow(view).slice(-2)
-  assert.deepEqual(lines[0], lines[1])
+  const { action, ...refund } = lines[0]
+  assert.ok(action?.kind === 'ability' && action.uid === breaker.uid)
+  assert.deepEqual(refund, lines[1])
   // The break event itself can be outside this window. Only the marked
   // refund can omit a duplicate detail, even with identical captions.
   const clipped = { ...view, log: view.log.slice(-2), logMessages: lines, events: [] }

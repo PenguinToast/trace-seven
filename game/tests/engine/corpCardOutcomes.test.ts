@@ -17,6 +17,11 @@ test('Hansei Review and Corporate Hospitality move a chosen card out of HQ and b
 test('Sudden Commandment can play a Government Subsidy just drawn from R&D', () => {
   const g = fixture(), subsidy = add(g, 'government_subsidy', 'deck')
   play(g.play(add(g, 'sudden_commandment')), d => pick(d, subsidy))
+  const [parent, child] = g.moveOutcomes.filter(e => e.kind === 'play')
+  assert.equal(parent.action?.id, 'sudden_commandment')
+  assert.equal(child.action?.uid, subsidy.uid)
+  assert.deepEqual(child.grantedBy, parent.action)
+  assert.notEqual(child.action?.key, parent.action?.key)
   assert.equal(subsidy.zone, 'discard')
   assert.equal(g.corp.hand.length, 1)
   assert.equal(g.corp.credits, 34)

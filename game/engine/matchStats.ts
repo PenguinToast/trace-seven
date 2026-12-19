@@ -7,9 +7,9 @@ type RunTotals = { runs: number; successfulRuns: number; broken: number; fired: 
 type Details = Record<Side, SeatTotals> & RunTotals
 export type MatchTotals = Record<Side, Partial<SeatTotals & BasicClicks>> & Partial<RunTotals>
 
-// Compact recordings omit the rendered log. Only the turn markers in
-// their structured entries are needed to separate setup from play.
-export type StatsView = Pick<View, 'turn' | 'logCount' | 'events' | 'receipts'> & {
+// Typed turn events separate setup from play. Older recordings supply
+// that boundary in the structured caption for the start of a turn.
+export type StatsView = Pick<View, 'turn' | 'logCount' | 'eventSpan' | 'events' | 'receipts'> & {
   log?: readonly string[]
   logMessages?: readonly { turn?: number }[]
   resources?: readonly Pick<ResourceChange, 'side' | 'reason' | 'kind' | 'amount'>[]
@@ -59,13 +59,21 @@ export function advanceTotals(previous: TotalsState | undefined, view: StatsView
   if (logCount !== undefined) state.logCount = logCount
   const offset = eventOffset(view)
   if (offset) state.offset = offset
-  const totals = receiptTotals(previous, view, width)
+  const totals = receiptTotals(previous, view, view.eventSpan ?? width)
   if (totals) state.details = totals
   if (!totals && !award) return state
   const events = previous ? eventsSince(view, previous.logCount, previous.offset) : view.events ?? []
   // The final mulligan and first mandatory draw can share one move.
-  const header = turn !== previous?.turn ? view.logMessages?.findLastIndex(m => m.turn === turn) : undefined
-  const boundary = header !== undefined && header >= 0 && logCount !== undefined ? logCount - width + header + 1 : 0
+  let boundary = 0
+  if (turn !== previous?.turn) {
+    const start = events.find(e => e.kind === 'turn' && e.turn === turn)
+    if (start) boundary = start.at
+    else if (logCount !== undefined) {
+      // Older recordings stored the turn marker only on the caption.
+      const header = view.logMessages?.findLastIndex(m => m.turn === turn) ?? -1
+      if (header >= 0) boundary = logCount - width + header + 1
+    }
+  }
   for (const e of events) {
     const eventTurn = e.at < boundary ? previous?.turn ?? 0 : turn
     if ((e.kind === 'score' && e.side === 'corp') || (e.kind === 'steal' && e.side === 'runner')) {

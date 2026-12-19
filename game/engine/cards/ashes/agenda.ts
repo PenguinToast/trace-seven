@@ -48,7 +48,7 @@ export const agendaCards: Record<string, Definition> = {
     interrupted: (_, child) => !child.install,
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top, ' / ')), 'corp')
+      g.lookAtTop('corp', top, { text: L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top, ' / ')) })
       return yield* architectInstallFreeTarget({ g, p })
     },
   },
@@ -168,6 +168,7 @@ export const agendaCards: Record<string, Definition> = {
       msg('Prevent'),
       function* (g, _p, payment) {
         g.run!.flags.noSuccess = 1
+        g.run!.noSuccessAction = g.effectAction
         g.run!.noSuccessEntry = payment
       },
       (g, p) => needRun(g) ?? needUnused(g, p),

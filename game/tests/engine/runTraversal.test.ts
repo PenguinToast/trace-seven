@@ -31,6 +31,9 @@ test('Lucky Charm either lets Palisade end the run or gives the Runner a chance 
       const stop = v.events!.find(e => e.kind === 'run' && e.outcome)!
       assert.deepEqual(captionCause(v, stop.at), prevent
         ? { kind: 'rule', rule: 'jack-out' } : { kind: 'entry', at: v.cascades![0].owner })
+      const fired = v.events!.find(e => e.action?.kind === 'subroutine' && e.action.uid === ice.uid)
+      assert.ok(fired?.action)
+      assert.deepEqual(stop.action, prevent ? undefined : fired.action)
       assert.deepEqual(outcomes(v), [prevent
         ? { kind: 'jack', server: 'rd', iceAhead: 1 }
         : { kind: 'ice', server: 'rd', iceAhead: 2, sourceId: ice.id, sourceUid: ice.uid }])
@@ -156,6 +159,7 @@ test('A played run event is public, but a source in a hidden zone exposes neithe
   for (const seat of ['corp', 'runner'] as const) {
     const v = g.project(seat)
     const concealed = v.events!.findLast(e => e.kind === 'run' && e.start)!
+    assert.equal(concealed.action, undefined)
     assert.deepEqual(captionCause(v, concealed.at), seat === 'corp' ? { kind: 'hidden' } : { kind: 'card', id: event.id })
     assert.deepEqual(starts(v), [
       { server: 'archives', sourceUid: publicUid, sourceId: event.id },

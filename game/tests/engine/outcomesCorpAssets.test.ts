@@ -171,8 +171,13 @@ test('Superdeep Borehole wins only after the sixth bad publicity counter leaves 
   assert.throws(() => exercise(g.emit('turnStart')))
   assert.equal(g.winner, 'corp')
   assert.equal(g.reason, borehole.card.title)
-  assert.deepEqual(g.project('runner').logMessages!.findLast(l => l.kind === 'result')?.cause,
+  const end = g.project('runner')
+  const activations = end.logMessages!.flatMap(({ action, kind }) =>
+    kind !== 'result' && action?.uid === borehole.uid ? [action.key] : [])
+  assert.equal(new Set(activations).size, 6)
+  assert.deepEqual(end.logMessages!.findLast(l => l.kind === 'result')?.cause,
     { kind: 'card', id: borehole.id, uid: borehole.uid })
+  assert.equal(end.resultAction?.key, activations.at(-1))
   assert.equal(g.corp.badPub, 6)
 })
 

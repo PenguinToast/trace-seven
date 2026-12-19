@@ -84,15 +84,31 @@ test('Deep Dive names only its own public list, even with a complete deck order 
   assert.ok(before.omni && after.omni)
   const events = boardEvents(before.omni, after.omni)
   const aside = events.find(e => e.kind === 'aside')!
-  const legacy = { ...after.omni, logMessages: undefined }
-  assert.deepEqual(publicPileBatches(events, legacy), [])
-  assert.ok(zoneMoves(events, before.omni, legacy).transfers.some(m => m.destination === 'aside'))
+  const uncaptioned = { ...after.omni, logMessages: undefined }
+  const [direct] = publicPileBatches(events, uncaptioned)
+  assert.deepEqual(direct.ids, ids)
+  assert.equal(direct.source?.id, 'deep_dive')
+  const legacy = { ...aside, ids: undefined, action: undefined }
+  assert.deepEqual(publicPileBatches([legacy], after.omni)[0].ids, ids)
+  assert.deepEqual(publicPileBatches([legacy], uncaptioned), [])
+  assert.ok(zoneMoves([legacy], before.omni, uncaptioned).transfers.some(m => m.destination === 'aside'))
   // A silent event can't borrow the list at the same cursor.
-  assert.deepEqual(publicPileBatches([{ ...aside, offset: 1 }], after.omni), [])
+  assert.deepEqual(publicPileBatches([{ ...legacy, offset: 1 }], after.omni), [])
   // "Capacitor" without its explicit ID could be the old Heist system.
   const ambiguous = JSON.parse(JSON.stringify(after.omni.logMessages,
     (key, value) => key === 'id' && value === 'capacitor' ? undefined : value))
-  assert.deepEqual(publicPileBatches(events, { ...after.omni, logMessages: ambiguous }), [])
+  assert.deepEqual(publicPileBatches([legacy], { ...after.omni, logMessages: ambiguous }), [])
+})
+
+test('private notes cannot divide one public pile or merge consecutive plays of the same copy', () => {
+  const view = { ...fixture().project('runner'), logMessages: undefined }
+  const action = { kind: 'play', id: 'ashen_epilogue', uid: 'card1', key: 'first-play-key' } as const
+  const event = { kind: 'remove', side: 'runner', zone: 'deck', id: 'cleaver', action } as const
+  const groups = publicPileBatches([
+    { ...event, at: 1 }, { ...event, at: 4 },
+    { ...event, at: 5, action: { ...action, key: 'next-play-key2' } },
+  ], view)
+  assert.deepEqual(groups.map(g => [g.source?.uid, g.ids.length]), [['card1', 2], ['card1', 1]])
 })
 
 test('Gachapon shows only the committed remainder as removed, preserving duplicate copies', () => {
@@ -145,7 +161,12 @@ test('Private R&D looks never become public reveals, including in open recording
   const decline = g.project('corp').actions.find(a => a.mode === 'decline')
   if (decline) g.apply('corp', decline.key)
   const after = g.frame()
-  assert.ok(boardEvents(before.runner, after.runner).some(e => e.kind === 'reveal'))
+  const ids = g.corp.deck.slice(0, 3).map(c => c.id)
+  for (const seat of ['runner', 'omni', 'corp', 'spectator'] as const) {
+    const looks = boardEvents(before[seat]!, after[seat]!).flatMap(e => e.kind === 'look' ? [e.ids] : [])
+    assert.deepEqual(looks, seat === 'runner' || seat === 'omni' ? [ids] : [])
+  }
+  assert.ok(!g.moveOutcomes.some(e => String(e.kind) === 'look'))
   expectPublic(before, after)
 })
 

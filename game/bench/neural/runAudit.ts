@@ -1,6 +1,7 @@
 /** Development-only run ledger. Never attached to a decision or encoder. */
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { eventOffset, eventStart, eventsSince } from '../../engine/logWindow.ts'
 import type { Memory } from '../../ai.ts'
 import { observeCards, rememberCards } from '../../ai/revealed.ts'
 import type { Action, BoardEvent, CardAccess, Face, RunStart, View } from '../../types.ts'
@@ -50,6 +51,11 @@ function opportunity(v: View, move: Action, before: Snapshot) {
 type Opportunity = ReturnType<typeof opportunity>
 
 function recordEvent(row: Opportunity, event: BoardEvent) {
+  if (event.kind === 'turn' && event.turn === row.turn + 1) {
+    if (event.side === 'corp') row.nextCorp = { scores: 0, points: 0, servers: [], complete: false }
+    else if (row.nextCorp) row.nextCorp.complete = true
+    return
+  }
   if (row.nextCorp) {
     // Count scoring events, not net changes in points. A later score at
     // the same address need not be the original advanced card.
@@ -141,8 +147,7 @@ export class AuditedMatch extends Match {
     if (v.side !== 'runner' || v.decision !== 'runner') throw Error('Runner projection required')
     this.auditView = v
     const prior = this.auditKnowledge.revealed
-    if (prior && v.logCount !== undefined && prior.at < v.logCount - v.log.length)
-      this.auditRetained = undefined
+    if (prior && prior.at < eventStart(v)) this.auditRetained = undefined
     observeCards(v, this.auditKnowledge)
     if (this.auditKnowledge.revealed?.top[0] !== this.auditRetained) this.auditRetained = undefined
     const read = this.auditCurrent?.reads.at(-1)
@@ -196,26 +201,9 @@ export class AuditedMatch extends Match {
     const result = super.apply(...args)
     // Read only completed, Runner-visible events. No extra Match.project
     // calls, policy evaluations, random draws or entries in either memory.
-    const { events, logCount, logMessages } = this.transcript.project('runner')
-    // A single decision can move through a turn boundary. Merge the visible
-    // turn headers with their event receipts by seat-local log ordinal.
+    const history = this.transcript.project('runner')
     const row = this.auditOpportunities.at(-1)
-    const base = logCount - logMessages.length
-    let at = Math.max(base, this.auditLog)
-    const through = (end: number) => {
-      if (!row || row.nextCorp?.complete) return
-      while (at < end) {
-        const line = logMessages[at++ - base]
-        if (line.turn !== row.turn + 1) continue
-        if (line.side === 'corp') row.nextCorp = { scores: 0, points: 0, servers: [], complete: false }
-        if (line.side === 'runner' && row.nextCorp) row.nextCorp.complete = true
-      }
-    }
-    for (const event of events ?? []) {
-      // Some changes, including a shuffle without a caption, have only a
-      // seat-local offset at the previous log ordinal.
-      if (event.at < this.auditLog || (event.at === this.auditLog && (event.offset ?? 0) <= this.auditOffset)) continue
-      through(event.at)
+    for (const event of eventsSince(history, this.auditLog, this.auditOffset)) {
       if (row) recordEvent(row, event)
       if ((event.kind === 'shuffle' || event.kind === 'draw' || event.kind === 'mulligan') && event.side === 'corp')
         this.auditRetained = undefined
@@ -246,11 +234,9 @@ export class AuditedMatch extends Match {
         run.stolenPoints += event.points ?? 0
       }
     }
-    through(logCount)
     if (row?.nextCorp && this.winner) row.nextCorp.complete = true
-    this.auditLog = logCount
-    const last = events?.at(-1)
-    this.auditOffset = last?.at === logCount ? last.offset ?? 0 : 0
+    this.auditLog = history.logCount
+    this.auditOffset = eventOffset(history) ?? 0
     if (this.auditCurrent) {
       this.auditCurrent.accesses += this.auditAccesses
       this.auditCurrent.pointGain += this.runner.points - points

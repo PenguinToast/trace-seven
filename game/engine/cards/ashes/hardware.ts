@@ -404,12 +404,7 @@ const safecrackerPayStealthConfirm = ask({ card: 'mu_safecracker', choose: 'pay-
 const qLoopLookAtStackConfirm = ask({ card: 'prognostic_q_loop', choose: 'inspect-stack' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Privately look at the top 2 cards of your stack?'), p),
   function* ({ g }, answer): Flow {
-    if (answer)
-      g.report(
-        { kind: 'reveal', side: 'runner' },
-        L.event(L.msg('Top of stack'), L.list(g.runner.deck.slice(0, 2))),
-        'runner',
-      )
+    if (answer) g.lookAtTop('runner', g.runner.deck.slice(0, 2), { revealed: true })
   })
 
 const prognosticQLoopRule = cardRule('prognostic_q_loop', function* ({ g }: { g: Game }): Flow {

@@ -9,6 +9,27 @@ import { compactView, restoreView } from '../../engine/recordedMessages.ts'
 const viewers = ['runner', 'corp', 'omni', 'spectator'] as const
 const result = (v: View) => v.logMessages!.findLast(line => line.kind === 'result')!.cause
 
+test('Extra captions in either perspective do not change action identity or the winning outcome', () => {
+  function finish(extra: boolean) {
+    const g = fixture(true)
+    g.corp.extraPoints = g.goal - 1
+    g.runner.tags = 1
+    const op = add(g, 'backroom_machinations')
+    start(g)
+    if (extra) {
+      g.log(L.source(op, L.card(op)), 'corp')
+      g.log(L.turn(g.turn, 'corp'))
+    }
+    step(g, 'play', op)
+    const play = g.moveOutcomes.find(e => e.kind === 'play')!.action!
+    assert.equal(play.uid, op.uid)
+    assert.deepEqual(g.moveOutcomes.find(e => e.kind === 'addToScore')!.action, play)
+    for (const viewer of viewers) assert.deepEqual(g.project(viewer).resultAction, play)
+    return play
+  }
+  assert.deepEqual(finish(true), finish(false))
+})
+
 test('R&D exhaustion belongs to the attempted draw, including an operation with a private log offset', () => {
   const g = fixture(true)
   const op = add(g, 'sprint')
@@ -62,6 +83,8 @@ test('Vacheron and Issuaq win on the counter receipt that changes the points or 
       assert.equal(v.agendaWin, undefined)
       assert.deepEqual(result(v), { kind: 'entry', at: counter.at })
       assert.deepEqual(captionCause(v, counter.at), { kind: 'card', id: source.id, uid: source.uid })
+      assert.equal(counter.action?.uid, source.uid)
+      assert.deepEqual(v.resultAction, counter.action)
     }
   }
 })

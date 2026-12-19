@@ -60,13 +60,19 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     // oracle unchanged by hashing exactly the fields release 183 published.
     const restored = game.project('omni')
     assert.deepEqual(packBoard(restored), written.boards.omni, 'Cold restore at revision ' + rev)
+    delete restored.resultAction
     delete restored.receipts
     delete restored.boardReceipts
     delete restored.statChanges
     if (!restored.clickChanges?.some(c => c.source)) delete restored.clickChanges
     delete restored.runner.memorySources
-    restored.logMessages = restored.logMessages?.map(({ cause, ...caption }) => caption)
-    restored.events = restored.events?.map(({ cause, ...event }) => {
+    restored.logMessages = restored.logMessages?.map(({ cause, action, ...caption }) => caption)
+    const events = restored.events?.filter(e => e.kind !== 'turn' && e.kind !== 'order' && (e.kind !== 'look' || e.revealed))
+    restored.events = events?.map(({ cause, action, ...event }) => {
+      if (event.kind === 'look') return { kind: 'reveal', side: event.side, at: event.at }
+      if (event.kind === 'play') delete event.grantedBy
+      if (event.kind === 'aside') delete event.ids
+      if (event.kind === 'run') delete event.replacedBy
       if (event.kind === 'play' || event.kind === 'purge') return { ...event, clickCost: undefined }
       if (event.kind === 'resolve') return { ...event, owner: undefined }
       if (event.kind === 'forfeit') return { ...event, points: undefined }
@@ -78,7 +84,9 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       if (event.kind === 'run' && event.boost) return { ...event, boost: { ...event.boost, paymentAt: undefined } }
       return event
     })
+    if (!restored.events?.length) delete restored.events
     for (const change of restored.resources ?? []) {
+      delete change.action
       delete change.cause
       delete change.owner
       delete change.fundingAt

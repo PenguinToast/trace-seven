@@ -2,7 +2,7 @@ import type { Piece } from '../api.ts'
 import { abilityKind, abilityPrefix as prefix, recordAbilityUses, type AbilityUse } from '../abilityIdentity.ts'
 import type { ResourceSource } from '../resources.ts'
 import type { PositionLinks } from './positionLinks.ts'
-import { type Codec, type Wire, count, either, expect, flags, integer, list, literal, shape, string, textOr } from './positionSchema.ts'
+import { type Codec, type Wire, count, either, expect, flags, integer, list, literal, shape, string, textOr, cardAction } from './positionSchema.ts'
 
 // Action repetition belongs to a physical copy and printed mode, even
 // after a zone change gives that copy a different private handle. Only
@@ -54,7 +54,7 @@ export function currentAction({ piece }: PositionLinks) {
   // current card handle needs only its visibility marker.
   const source = either(v => typeof v === 'string',
     literal('credit', 'remove-tag', 'advance', 'trash-resource', 'run', 'backup'),
-    shape({}, { card: piece, slot: textOr(literal(true)), audience: literal('corp', 'runner', 'omni'),
+    shape({}, { card: piece, action: cardAction, slot: textOr(literal(true)), audience: literal('corp', 'runner', 'omni'),
       cost: literal('access', 'install', 'score', 'rez', 'expend', 'play', 'bank') }))
   const wire = shape({
     kind: literal('credit', 'draw', 'remove-tag', 'advance', 'trash-resource', 'run', 'purge', 'ability',

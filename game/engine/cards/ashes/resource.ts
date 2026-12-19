@@ -181,7 +181,7 @@ export const resourceCards: Record<string, Definition> = {
       beforeDraw: function* (g, p) {
         used(g, p)
         const options = g.runner.deck.slice(0, g.flags.drawing + 1)
-        if (options.length) g.log(L.event(L.msg('Top of stack'), L.list(options)), R)
+        if (options.length) g.lookAtTop(R, options)
         return yield* classActBottomCardTarget({ g, p })
       },
     },

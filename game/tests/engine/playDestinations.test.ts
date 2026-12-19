@@ -63,6 +63,9 @@ test('Delayed effects keep distinct plays of one copy after a private move and a
       const view = g.project(seat)
       const plays = view.events!.filter(e => e.kind === 'play' && e.uid === uid)
       assert.equal(plays.length, 2)
+      assert.ok(plays.every(e => e.action?.uid === uid))
+      assert.notEqual(plays[0].action?.key, plays[1].action?.key)
+      assert.deepEqual(view.logMessages!.slice(-2).map(e => e.action), plays.map(e => e.action))
       assert.deepEqual(view.logMessages!.slice(-2).map(e => e.cause),
         plays.map(e => ({ kind: 'card', id, uid, playAt: e.at })))
       if (seat === 'corp' || seat === 'spectator') assert.ok(!JSON.stringify(view).includes(event.uid))
@@ -103,6 +106,8 @@ test('Spin Doctor reports one public batch without identifying either chosen cop
     start(g)
     step(g, 'ability', spin)
     const before = g.project('runner')
+    const action = before.events!.find(e => e.kind === 'remove' && e.uid === spin.uid)!.action
+    assert.ok(action?.kind === 'ability' && action.uid === spin.uid)
     if (count) {
       step(g, 'select', up)
       assert.ok(!boardEvents(before, g.project('runner')).some(e => e.kind === 'shuffle'))
@@ -113,7 +118,7 @@ test('Spin Doctor reports one public batch without identifying either chosen cop
       assert.equal(v.corp.deck, before.corp.deck + count)
       assert.equal(v.corp.discard.length, 2 - count)
       assert.deepEqual(v.events!.filter(e => e.kind === 'shuffle'), [{
-        kind: 'shuffle', side: 'corp', source: spin.id, at: v.logCount,
+        kind: 'shuffle', side: 'corp', source: spin.id, at: v.logCount, action,
         ...(count ? { from: 'discard', count } : {}),
       }])
       if (seat === 'runner' || seat === 'spectator') assert.ok(!JSON.stringify(v).includes(down.id))
@@ -201,7 +206,8 @@ test('SYNC Rerouting stays active for the Runner turn and enters Archives at the
   assert.equal(v.corp.other[0].otherZone, 'resolving')
   assert.ok(!v.events?.some(e => e.kind === 'resolve'))
   step(g, 'end-turn')
-  const [end, draw] = boardEvents(v, g.project('runner'))
+  const [end, turn, draw] = boardEvents(v, g.project('runner'))
   assert.ok(end.kind === 'resolve' && end.uid === lockdown.uid && end.destination === 'discard')
+  assert.ok(turn.kind === 'turn' && turn.side === 'corp')
   assert.ok(draw.kind === 'draw' && !draw.uids)
 })

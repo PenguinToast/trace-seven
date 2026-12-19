@@ -18,7 +18,23 @@ test('A public finale requires the actual outcome and the side entitled to that 
     assert.equal(finaleFor({ ...recording, winCondition }), undefined)
 })
 
-test('Undertow follows only the play that granted the winning steal in this viewer’s log', () => {
+test('Undertow follows the action that granted the winning steal, even without captions or a play window', () => {
+  const runner = { deep_dive: 'Undertow' } as const
+  const resultAction = { kind: 'play', key: 'p1', uid: 'event1', id: 'deep_dive' } as const
+  const win = {
+    winner: 'runner', winCondition: 'points', resultAction,
+    agendaWin: { source: 'send_a_message', from: 'rd', previous: 6 },
+  } as const
+  assert.equal(finaleFor(win, { runner }), 'deep_dive')
+  assert.equal(finaleFor(win), undefined)
+  assert.equal(finaleFor({ ...win, winner: 'corp' }, { runner }), undefined)
+  assert.equal(finaleFor({ ...win, winCondition: 'wrongGoal' }, { runner }), undefined)
+  const agendaWin = { ...win.agendaWin, deepDive: 2 as const }
+  for (const action of [{ ...resultAction, kind: 'ability' as const }, { ...resultAction, id: 'jailbreak' }])
+    assert.equal(finaleFor({ ...win, agendaWin, resultAction: action }, { runner }), undefined)
+})
+
+test('Earlier Undertow replays use the linked winning steal in that viewer’s log', () => {
   const runner = { deep_dive: 'Undertow' } as const
   const steal = { kind: 'score', raw: 'Steal', message: msg('Steal') } as const
   const cause = { kind: 'card', id: 'deep_dive', uid: 'event1', playAt: 8 } as const

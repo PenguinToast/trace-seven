@@ -118,7 +118,7 @@ test('Prāna Condenser interrupts Tithe without reporting prevented damage or it
 test('Bankhar replaces the printed instruction and lethal damage closes the cascade without exposing the grip', () => {
   const g = fixture()
   live(g, 'pharos', 'rd')
-  install(g, 'tsakhia_bankhar_gantulga')
+  const bankhar = install(g, 'tsakhia_bankhar_gantulga')
   g.active = 'runner'
   exercise(g.emit('turnStart'), d => pick(d, 'R&D'))
   g.runner.hand.length = 0
@@ -129,6 +129,10 @@ test('Bankhar replaces the printed instruction and lethal damage closes the casc
   const cascade = result(g)
   assert.equal(cascade.complete, true)
   assert.deepEqual(cascade.rows.map(r => r.status), ['fired', 'skipped', 'skipped'])
+  const fired = g.moveOutcomes.findLast(e => e.kind === 'run' && e.replacedBy)
+  assert(fired?.kind === 'run' && fired.replacedBy?.uid === bankhar.uid)
+  assert.equal(fired.action?.uid, ice.uid)
+  assert.deepEqual(g.project('runner').resultAction, fired.action)
   assert.match(cascade.rows[0].label, /Bankhar/)
   assert.deepEqual(cascade.rows[0].effects, [{ kind: 'damage', type: 'net', amount: 1 }])
 })

@@ -46,6 +46,25 @@ function pair(servers: Puzzle['servers'], hand = ['overclock', 'sure_gamble'], d
   return { game, move, settle, shuffle }
 }
 
+test('The run ledger counts scores on the following Corp turn without turn captions', () => {
+  const base = findPuzzle('pressure-test')!
+  const position: Puzzle = { ...base, clicks: 1, rig: [],
+    corp: { ...base.corp, scored: [], deck: ['hedge_fund', 'sprint'] },
+    servers: [{ id: 'remote1', root: [{ id: 'offworld_office', counters: { advancement: 4 } }] }] }
+  const { corp, runner } = puzzleDecks(position)
+  const g = new AuditedMatch('turn-audit', corp, runner, undefined, { position, restore: () => {} })
+  const project = g.transcript.project.bind(g.transcript)
+  g.transcript.project = seat => ({ ...project(seat), log: [], logMessages: [] })
+  for (const kind of ['credit', 'end-turn', 'score', 'credit', 'credit', 'credit', 'end-turn']) {
+    const v = g.project(g.actingSeat)
+    if (v.side === 'runner') g.observeRunner(v)
+    const move = v.actions.find(a => a.kind === kind)
+    assert.ok(move, kind)
+    g.apply(v.side, move.key)
+  }
+  assert.deepEqual(g.runSummary().opportunities[0].nextCorp, { scores: 1, points: 2, servers: ['remote1'], complete: true })
+})
+
 test('Only previously observed, retained R&D prints enter the pre-run audit, even after a silent shuffle', () => {
   // Same print on every card. A correct reset cannot use a title change.
   const { game, move, settle, shuffle } = pair([], [], ['hedge_fund', 'hedge_fund'])

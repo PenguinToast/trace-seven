@@ -83,8 +83,14 @@ export function position(g, d = g.winner ? null : g.current, frame) {
   return digest([g.active, g.turn, g.serial, g.winner, g.winCondition, d ? committedPsiBids(positionAt(d)) : undefined, g.randomIndex,
     player(g.corp), player(g.runner), g.rig.map(piece), g.servers.map(s => [s.id, s.ice.map(piece), s.root.map(piece)]),
     r && [r.server, r.ice?.uid, r.position, r.phase, r.credits, r.subs.map(s => [s.broken, s.fired])],
-    (views ?? sides.map(side => g.transcript.project(side))).map(v => v.events?.map(e =>
-      [e.kind, e.side, e.id, e.uid, e.uids, e.amount, e.corp, e.runner])),
+    (views ?? sides.map(side => g.transcript.project(side))).map(v => {
+      // These observations were caption-only in the frozen format.
+      // Preserve every original event and the independent board comparison.
+      const events = v.events?.map(e => e.kind === 'look' && e.revealed ? { kind: 'reveal', side: e.side } : e)
+        .filter(e => e.kind !== 'look' && e.kind !== 'order' && e.kind !== 'turn')
+      return events?.length ? events.map(e =>
+        [e.kind, e.side, e.id, e.uid, e.uids, e.amount, e.corp, e.runner]) : undefined
+    }),
     d && [d.side, selectionKey(positionAt(d).choice), semanticIds(d), ...views.map(view)]])
 }
 

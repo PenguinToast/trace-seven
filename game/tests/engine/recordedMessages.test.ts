@@ -99,6 +99,51 @@ test('recorded causes can precede the log window but cannot disclose hidden prin
   }
 })
 
+test('public actions survive compact playback and expired captions without naming a hidden granting card', () => {
+  const action = { kind: 'play', id: 'deep_dive', uid: 'runner1', key: 'first-play-key' } as const
+  const { id, uid } = action
+  const line = { ...event(msg('Card ability')), cause: { kind: 'hidden' } as const, action }
+  const cause = { kind: 'card', id, uid, playAt: 1 } as const
+  const original = {
+    ...fixture().frame().runner, logCount: 1, log: [line.raw], logMessages: [line],
+    events: [
+      { kind: 'play', at: 1, side: 'runner', id, uid, action },
+      { kind: 'aside', at: 1, offset: 1, side: 'corp', from: 'deck', ids: ['offworld_office'], cause, action },
+    ],
+    boardReceipts: [{ kind: 'clickCost', at: 1, side: 'runner', amount: -1, action }],
+    statChanges: [{ stat: 'points', side: 'runner', from: 5, to: 7, cause, action }],
+    resources: [{ kind: 'credits', side: 'runner', amount: -2, owner: 'payment', cause, action,
+      source: 'Deep Dive', sourceMessage: cardAlias('Deep Dive'), sourceId: id, sourceUid: uid }],
+    winner: 'runner', resultAction: action,
+  } satisfies import('../../types.ts').View
+  const board = { ...packBoard(original), actions: [] }
+  checkStoredBoard(board)
+  assert.ok(view(board, positionBudget(playbackVersion)))
+  const restored = restoreView(JSON.parse(JSON.stringify(board)))
+  for (const field of ['logMessages', 'events', 'boardReceipts', 'statChanges', 'resources', 'resultAction'] as const)
+    assert.deepEqual(restored[field], original[field])
+  const rolled = { ...board, logMessages: [], events: [] }
+  checkStoredBoard(rolled)
+  assert.ok(view(rolled, positionBudget(playbackVersion)))
+
+  for (const patch of [
+    { winner: undefined }, { resultAction: { ...action, kind: 'ability' } },
+    { boardReceipts: [{ ...board.boardReceipts![0], action: { ...action, uid: 'runner2' } }] },
+    { resources: [{ ...board.resources![0], action: { ...action, id: 'jailbreak' } }] },
+    { events: [{ ...board.events![0], uid: 'runner2' }] },
+    { runner: { ...board.runner, hand: [{ uid }] } },
+  ]) {
+    const invalid = { ...board, ...patch }
+    assert.throws(() => checkStoredBoard(invalid))
+    assert.equal(view(invalid, positionBudget(playbackVersion)), false)
+  }
+  for (const invalid of [
+    { kind: 'hidden' }, { kind: 'ability' }, { uid: undefined }, { id: 'unknown' }, { key: 'short' }, { key: 'first/play/key' },
+    { private: 'original copy' },
+  ]) assert.throws(() => restoreLog({ ...compactLog(line), action: { ...action, ...invalid } }))
+  assert.throws(() => restoreLog({ ...compactLog(line), cause: { kind: 'hidden', action } }))
+})
+
 test('a saved effect borrows only its own disclosed print or copy and keeps independent funding and ownership', () => {
   const cause = { kind: 'card', id: 'funhouse', uid: 'ice1' } as const
   const parent = { kind: 'entry', at: 1 } as const

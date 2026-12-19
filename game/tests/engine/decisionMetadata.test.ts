@@ -412,9 +412,11 @@ test('Stargate offers each revealed position in order without tracking other R&D
     assert.ok(d.options.every((a) => a.cardPick && !a.card))
     for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
       const reveal = g.project(seat).events!.find(e => e.kind === 'reveal')!
+      assert.ok(reveal.action?.key)
       assert.deepEqual(reveal, {
         kind: 'reveal', side: 'runner', ids: [first.id, second.id, third.id],
         from: 'deck', source: gate.id, at: reveal.at,
+        action: { kind: 'ability', key: reveal.action.key, id: gate.id, uid: gate.uid },
       })
     }
     return 2
@@ -431,10 +433,14 @@ test('Chrysopoeian Skimming’s private look does not broadcast a public reveal'
   exercise(g.operation(add(g, 'chrysopoeian_skimming'), 0), pass)
   const runner = g.project('runner')
   assert.ok(runner.log.some(line => line.startsWith('Top of R&D · ' + top.card.title)))
-  const peek = runner.events!.find(e => e.kind === 'reveal')!
-  assert.deepEqual(peek, { kind: 'reveal', side: 'runner', at: peek.at })
+  const peek = runner.events!.find(e => e.kind === 'look')!
+  const action = runner.events!.find(e => e.kind === 'play' && e.id === 'chrysopoeian_skimming')!.action
+  assert.ok(action)
+  assert.deepEqual(peek, { kind: 'look', side: 'runner', deck: 'corp', revealed: true,
+    ids: g.corp.deck.slice(0, 3).map(p => p.id), at: peek.at, action })
+  assert.ok(!JSON.stringify(g.moveOutcomes).includes(top.id))
   for (const seat of ['corp', 'spectator'] as const)
-    assert.ok(!g.project(seat).events?.some(e => e.kind === 'reveal'))
+    assert.ok(!g.project(seat).events?.some(e => e.kind === 'look' || e.kind === 'reveal'))
 })
 
 test('A public reveal cannot identify a different copy or a private selection from a group', () => {

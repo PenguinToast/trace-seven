@@ -338,7 +338,9 @@ test('Runner replays preserve Sprint’s HQ shuffle without linking either card 
     return view.events!.find(e => e.kind === 'shuffle')!
   }
   const shuffle = await replay()
-  assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at })
+  const action = before.events!.find(e => e.kind === 'play' && e.id === sprint.id)!.action
+  assert.equal(action?.uid, sprint.uid)
+  assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at, action })
   after.events = after.events!.map(e => e.kind === 'shuffle' ? { kind: e.kind, side: e.side, at: e.at } : e)
   assert.deepEqual(await replay(), { kind: 'shuffle', side: 'corp', at: shuffle.at })
 })
@@ -392,6 +394,8 @@ test('Earlier reveal logs remain readable without synthesizing public cards from
   assert.deepEqual(b.events, view.events)
   assert.deepEqual(zoneMoves(boardEvents(a, b), a, b).reveals, [])
   view.events = [{ kind: 'reveal', side: 'runner', at: view.logCount!, ids: ['not-a-card'] }]
+  await assert.rejects(importReplay(json(recordingBeforeReveals)), /move 1/)
+  view.events = [{ kind: 'look', side: 'corp', deck: 'corp', at: view.logCount!, ids: ['hedge_fund'] }]
   await assert.rejects(importReplay(json(recordingBeforeReveals)), /move 1/)
 })
 

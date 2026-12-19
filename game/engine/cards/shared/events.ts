@@ -568,7 +568,8 @@ export function* setAsideAccess(g: Game, n: number, secondAccess?: Piece): Flow 
     g.move(q, 'other')
     q.marks.setAsideRD = 1
   }
-  if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck' }, L.event(L.msg('Set aside faceup'), L.list(set)))
+  if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck', ids: set.map(p => p.id) },
+    L.event(L.msg('Set aside faceup'), L.list(set)))
   const data = { g, set, secondAccess }
   if (g.run?.flags.onlyAccess) return yield* offerSecond(data)
   return yield* firstSetAside(data)

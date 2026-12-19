@@ -7,6 +7,7 @@ import { agendaRoom, lethalScore } from '../../ai/corp/scoring.ts'
 import { observeDecision, rememberAction } from '../../ai/memory.ts'
 import { centralPrizes } from '../../ai/runner/prizes.ts'
 import { scoreExposure } from '../../ai/runner/targets.ts'
+import { placeOnDeck } from '../../engine/cards/shared/deck.ts'
 import type { Action, Side } from '../../types.ts'
 import { add, fixture, next, play, put, rez, use } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
@@ -182,7 +183,9 @@ test('A filtered private look remembers skipped operations without giving the Ru
   const memory: Memory = {}, list = { sure_gamble: 8 }
   use(g, g.corp.identity, 'action', d => {
     const v = decisionView(g, d)
+    delete v.logMessages
     const x = observeDecision(v, 'hard', memory, list)
+    assert.deepEqual(x.rd, ['hedge_fund', 'ping', 'hedge_fund'])
     const decline = v.actions.find(a => a.mode === 'decline')!
     rememberAction(x, decline, memory)
     return v.actions.indexOf(decline)
@@ -197,6 +200,12 @@ test('A filtered private look remembers skipped operations without giving the Ru
   const before = g.corp.credits
   play(g.abilitiesOf(coverage).on!.turnStart!(g, coverage), hardPilot(g, 'corp', list, memory))
   assert.equal(g.corp.credits, before + 2)
+  // Moving a card within R&D changes no pile size and names no print.
+  assert.equal(observeDecision(menu(g), 'hard', memory, list).rd?.[0], 'ping')
+  placeOnDeck(g, g.corp.deck[0], 'bottom')
+  const reordered = menu(g)
+  delete reordered.logMessages
+  assert.deepEqual(observeDecision(reordered, 'hard', memory, list).rd, [])
 })
 
 test('A remembered damage operation is worth drawing with exactly enough clicks to fund and play it', () => {

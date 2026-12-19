@@ -4,7 +4,7 @@ import { isCardAnimations } from '../cardAnimations.ts'
 import type { Match as Game } from '../engine.ts'
 import { overdriveRewards } from '../heist/overdrive.ts'
 import { seatAnimations, sides } from '../protocol.ts'
-import type { Frame, View } from '../types.ts'
+import type { Frame, PublicOutcome, View } from '../types.ts'
 import type { Match } from './model.ts'
 import { check } from './validation.ts'
 
@@ -44,8 +44,8 @@ export function resumeDive(m: Match, game: Game) {
 
 // Called inside the move transaction only. No evaluator runs on restore,
 // playback or rewind. Publish awards with the committed board on every pod.
-export async function recordRewards(db: Client, m: Match, before: View, after: Frame, runnerSince?: number) {
-  const goals = earnedAchievements(m, before, after, runnerSince)
+export async function recordRewards(db: Client, m: Match, before: View, after: Frame, outcomes: readonly PublicOutcome[]) {
+  const goals = earnedAchievements(m, before, after, outcomes)
   if (goals) {
     const candidates = m.rewardCandidates ??= []
     for (const side of sides) for (const id of goals[side] ?? []) {

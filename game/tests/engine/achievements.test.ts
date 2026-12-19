@@ -22,17 +22,24 @@ test('A three-central turn can qualify both Runner goals with one last-click, la
   play(basics(g, 'runner', []).find(o => o.kind === 'play' && o.card === gamble.uid)!.exec!())
   const after = g.frame()
   const match = { seats, revision: 17 }
-  assert.deepEqual(earnedAchievements(match, before, after), { runner: ['full_house', 'all_in'] })
+  // Neither the public play nor its prerequisites need a log window.
+  for (const v of [before, after.runner]) {
+    v.log = []
+    delete v.logMessages
+    delete v.logCount
+    delete v.events
+  }
+  assert.deepEqual(earnedAchievements(match, before, after, g.moveOutcomes), { runner: ['full_house', 'all_in'] })
   for (const scored of [before.runner.scored.slice(1), [...before.runner.scored, before.runner.scored[0]]])
-    assert.deepEqual(earnedAchievements(match, { ...before, runner: { ...before.runner, scored } }, after), { runner: ['all_in'] })
+    assert.deepEqual(earnedAchievements(match, { ...before, runner: { ...before.runner, scored } }, after, g.moveOutcomes), { runner: ['all_in'] })
   assert.equal(earnedAchievements(match, after.runner, after), undefined, 'cannot reuse a previous play')
   for (const runner of [
     { ...before.runner, credits: 6 }, { ...before.runner, clicks: 2 },
     { ...before.runner, hand: before.runner.hand.concat(before.runner.hand) },
-  ]) assert.equal(earnedAchievements(match, { ...before, runner, centralRuns: ['hq', 'rd'] }, after), undefined)
+  ]) assert.equal(earnedAchievements(match, { ...before, runner, centralRuns: ['hq', 'rd'] }, after, g.moveOutcomes), undefined)
   for (const practice of [{ puzzle: 'test' }, { chapter: 1 }, { runId: 'lessons' },
     { seats: { ...seats, runner: { ...seats.runner, owner: 'AI' } } }])
-    assert.equal(earnedAchievements({ ...match, ...practice }, before, after), undefined)
+    assert.equal(earnedAchievements({ ...match, ...practice }, before, after, g.moveOutcomes), undefined)
 })
 
 test('Triple lock needs a rezzed piece on each central. Bull run cannot span turns.', () => {
@@ -48,12 +55,14 @@ test('Triple lock needs a rezzed piece on each central. Bull run cannot span tur
   const fund = () => {
     const hedge = add(g, 'hedge_fund')
     const before = g.project('corp')
+    const start = g.moveOutcomes.length
     play(basics(g, 'corp', []).find(o => o.kind === 'play' && o.card === hedge.uid)!.exec!())
+    const outcomes = g.moveOutcomes.slice(start)
     match.revision++
     if (match.revision === 3)
       assert.deepEqual(earnedAchievements(structuredClone(match),
-        { ...before, runner: { ...before.runner, points: before.corp.points + 2 } }, g.frame()), { corp: ['triple_lock'] })
-    return earnedAchievements(match, before, g.frame())
+        { ...before, runner: { ...before.runner, points: before.corp.points + 2 } }, g.frame(), outcomes), { corp: ['triple_lock'] })
+    return earnedAchievements(match, before, g.frame(), outcomes)
   }
   assert.equal(fund(), undefined)
   g.turn++
@@ -72,7 +81,7 @@ test('Full palette counts installed programs on ice, but not facedown or stored 
   g.runner.clicks = 1
   const before = g.project('runner')
   play(basics(g, 'runner', []).find(o => o.card === commission.uid && o.kind === 'play')!.exec!())
-  const goals = () => earnedAchievements({ seats, revision: 3 }, before, g.frame())
+  const goals = () => earnedAchievements({ seats, revision: 3 }, before, g.frame(), g.moveOutcomes)
   assert.deepEqual(goals(), { runner: ['full_palette'] })
   before.runner.clicks = 2
   assert.equal(goals(), undefined)
@@ -92,7 +101,7 @@ test('Nothing to lose uses the grip before the Corp chooses money or cards', () 
     const strike = add(g, 'wildcat_strike')
     const before = g.project('runner')
     play(g.play(strike), () => answer)
-    const goals = () => earnedAchievements({ seats, revision: 4 }, before, g.frame())
+    const goals = () => earnedAchievements({ seats, revision: 4 }, before, g.frame(), g.moveOutcomes)
     assert.deepEqual(goals(), { runner: ['nothing_to_lose'] })
     before.runner.tags = 0
     assert.equal(goals(), undefined)
@@ -110,7 +119,7 @@ test('Junk bonds requires exactly seven credits and two bad publicity before the
   const fund = add(g, 'vulture_fund')
   const before = g.project('corp')
   play(g.play(fund))
-  const goals = () => earnedAchievements({ seats, revision: 5 }, before, g.frame())
+  const goals = () => earnedAchievements({ seats, revision: 5 }, before, g.frame(), g.moveOutcomes)
   assert.deepEqual(goals(), { corp: ['junk_bonds'] })
   before.corp.badPub = 1
   assert.equal(goals(), undefined)
@@ -131,6 +140,8 @@ test('Hat trick needs the third Jeitinho finish, even when the acting view belon
     const frame = g.frame()
     if (n === 3) {
       const award = frame.corp.events!.findLast(e => e.kind === 'score')!
+      assert.equal(award.action?.id, 'jeitinho')
+      assert.deepEqual(frame.runner.resultAction, award.action)
       assert.deepEqual(frame.corp.logMessages!.findLast(l => l.kind === 'result')?.cause, { kind: 'entry', at: award.at })
     }
     assert.deepEqual(earnedAchievements({ seats, revision: n }, before, frame), n === 3 ? { runner: ['hat_trick'] } : undefined)
@@ -193,7 +204,7 @@ test('Only a fresh Chastushka sabotage taking a card from R&D qualifies for Burn
     play(g.play(event))
     const after = g.frame()
     const match = { seats, revision: 7 }
-    assert.deepEqual(earnedAchievements(match, before, after), hq === 3 ? { runner: ['burn_after_reading'] } : undefined)
+    assert.deepEqual(earnedAchievements(match, before, after, g.moveOutcomes), hq === 3 ? { runner: ['burn_after_reading'] } : undefined)
     assert.equal(earnedAchievements(match, after.runner, after), undefined)
     if (hq === 3) {
       assert.equal(g.corp.deck.length, 0)

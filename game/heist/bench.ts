@@ -87,7 +87,7 @@ function play(h: Heist, seed: string, policy: Policy) {
       if (event.kind === 'trash' && event.zone === 'installed' && cards[event.id ?? '']?.type === 'ice')
         lines.iceTrashed++
       if (event.kind !== 'run') continue
-      if (report.log.at(event.at - report.logCount - 1)?.includes('Bankhar replaces')) lines.replaced++
+      if (event.replacedBy?.id === 'tsakhia_bankhar_gantulga') lines.replaced++
       if (event.access?.from === 'hq') lines.hqAccess++
       if (event.access?.from === 'rd') lines.rdAccess++
       if (event.start?.server === 'archives') lines.archiveRuns++

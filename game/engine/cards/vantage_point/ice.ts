@@ -120,7 +120,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const q = g.corp.deck[0]
         if (!q) return
-        g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.card(q)), 'corp')
+        g.lookAtTop('corp', [q])
         return yield* ezamBottom({ g, q })
       },
       upAll(1),
@@ -143,7 +143,7 @@ export const iceCards: Record<string, Definition> = {
       },
       arrow(function* (g, p) {
         const options = g.corp.deck.slice(0, 4)
-        g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(options)), 'corp')
+        g.lookAtTop('corp', options)
         return yield* knowledgeSeekerRule.resolve({ action: 'arrange', ordered: [], g }, orderKnowledgeSeeker({ g, top: options, source: p }))
       }, child => !!child.card && Reflect.get(child.selection, 'action') === 'arrange'),
       end,
