@@ -359,6 +359,12 @@ The goal was to review every major part of the app on an unfolded screen. Keep f
 
 The walkthroughs used emulated input, development builds and disposable matches. Retried interrupted loads, mismatched asset versions and taps inside the repeat guard. The production build, type and language checks and release history passed. Verified the served scripts and styles and repeated guest setup, hand persistence and a match resize in both browsers on port 4310. Physical thumb reach, native pickers, on-screen keyboards, screen readers, external sign-in and every story or card branch remain unverified.
 
+### Compact Run labels
+
+Clicking or tapping Run, clicking or tapping the open area of HQ and pressing Enter on its name each started exactly one run across the 80 configurations. Three Chromium windows 320px tall passed on retry after scrolling settled. Repeated the tap outside the label in a live match on the rebuilt client.
+
+Tried both hands at the six flat sizes. The plain English tab measured 41×24 CSS pixels with 13px text. Checked paid runs, cost and warning tips, prohibited runs and card inspection. Opening help or inspecting ice did not start a run. Input was emulated.
+
 ## Responsive UI checks
 
 Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.
