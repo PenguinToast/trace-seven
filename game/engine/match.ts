@@ -3312,9 +3312,12 @@ export class Match implements Game {
   get actingSeat(): Side {
     return this.current.side
   }
-  // Position of the pending decision on this branch. Reissuing a menu
-  // replaces its wire keys but keeps this saved generation.
-  get decisionNumber() { return this.generation }
+  // Zero-based position within this turn's click actions or psi games.
+  // A split priority window, pass or funding choice is still part of
+  // the same play. Input generation tracks stale menus separately.
+  get decisionNumber() {
+    return (this.current.psiBid ? this.flags.psiGames : this.flags.actions) ?? 0
+  }
   get preparedSide() { return this.prepared?.side }
   project(viewer: Viewer, includeDeck = true, offerResponses = true): View {
     const d = this.current,

@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Bot choices and Smart timing · December 18, 2026
+
+- Played 24 pairs of seeded games with Hard on both seats. In one copy, toggled a stop twice before each sampled action or a hold twice before each sampled bid. All 6,044 chosen plays, 3,244 samples and 24 winners matched across 6,488 extra inputs. The [action test](tests/ai/variation.test.ts) also checked actual passes in separate priority windows and rejected stale menu keys. The [bid test](tests/ai/psi.test.ts) compared repeated contests, manual payments, cold reloads and the next action.
+- All 3,320 tests passed with gameplay auditing. The [match audit](tests/audit/logGames.ts) covered 176 games, two targeted decisions and 177,700 board projections. The historical board comparison omits Diviner’s newer condition label when checking the original release 183 hashes. Current boards are still compared in full.
+- Read-only recovery found 23 unchanged local positions, 56 eligible for a menu refresh and none blocked. The type check, save contracts, 12 language packs, release history and production build passed. After restart, port 4310 served the matching engine version, JavaScript, CSS and manifest.
+
 ## Payments and dependent effects · December 18, 2026
 
 - The [match audit](tests/audit/logGames.ts) checked 45,470 decisions from 176 games and two targeted decisions, with 174 decks and four perspectives. It verified 181,880 board projections, 239,032 details and 549 breaks. All 31 event types, ten board detail types and five resource types appeared.
