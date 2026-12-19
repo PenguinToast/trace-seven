@@ -128,6 +128,69 @@ export function orderCoverage(branches = false) {
   }
 }
 
+type Menu = Extract<Row, { type: 'step' }>['actions']
+
+// The referee can order different triggers together or offer multiple
+// copies of one print. Distinguish a repeated source with different
+// subjects from two sources. Some actions carry no public address at all.
+function orderKind(menu: Menu) {
+  if (menu[0]?.pickPurpose !== 'order') return
+  if (new Set(menu.map(a => a.trigger)).size > 1) return 'mixed'
+  const repeats = menu.filter(a => a.id && menu.some(b => b !== a && b.id === a.id))
+  if (!repeats.length) return
+  if (repeats.some(a => !a.card)) return 'ambiguous'
+  if (new Set(repeats.map(a => a.card)).size === repeats.length) return 'copies'
+  if (repeats.every(a => a.triggerSubject) &&
+      new Set(repeats.map(a => a.card + '/' + a.triggerSubject)).size === repeats.length) return 'subjects'
+  return 'ambiguous'
+}
+
+// Count exact menus, not pairs of names. A different earlier choice is
+// a different occurrence even if both printed cards remain in place.
+// Expand only the verified baseline, never a tree of random suffixes.
+export function physicalOrders() {
+  const menus = new Map<string, {
+    kind: NonNullable<ReturnType<typeof orderKind>>
+    selected: Set<number>
+    options: Alternative[]
+  }>()
+  function record(rows: Row[], discover: boolean) {
+    const game = rows[0]
+    if (game?.type !== 'game') throw Error('Expected a reaction trace')
+    const choices: number[] = []
+    for (const r of rows) {
+      if (r.type !== 'step') continue
+      const kind = orderKind(r.actions)
+      if (kind) {
+        const key = JSON.stringify([game, choices, r.actions])
+        if (!menus.has(key) && discover) {
+          const labels = r.actions.map(a => [a.trigger, a.id, a.card, a.triggerSubject].join(':'))
+          const options = labels.map((label, i) =>
+            alternative(rows, r.step, i, kind, labels.join('+'), i + '/' + label))
+          menus.set(key, { kind, selected: new Set(), options })
+        }
+        menus.get(key)?.selected.add(r.choice)
+      }
+      choices.push(r.choice)
+    }
+  }
+  return {
+    baseline: (rows: Row[]) => record(rows, true),
+    checked: (rows: Row[]) => record(rows, false),
+    alternatives: () => [...menus.values()].flatMap(m => m.options.filter((_, i) => !m.selected.has(i))),
+    summary() {
+      const counts: Record<string, { menus: number; options: number; selected: number }> = {}
+      for (const { kind, options, selected } of menus.values()) {
+        const group = counts[kind] ??= { menus: 0, options: 0, selected: 0 }
+        group.menus++
+        group.options += options.length
+        group.selected += selected.size
+      }
+      return counts
+    },
+  }
+}
+
 // Include the terminal row even for a truncated prefix. A choice can
 // generate and resolve a whole new window after the last recorded menu.
 export function listenerCounts(rows: Row[]) {

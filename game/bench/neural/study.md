@@ -15300,3 +15300,25 @@ together with 16 small-fixture games, 7,458 observations, 22 backward
 batches and all ten miniature panels. All eight updates took the
 ordered path. This exercises scheduling, audits and coverage on CPU.
 Only E425 has measured CUDA parity so far.
+
+### E429 · Check ordering by physical source and target
+
+Run the E424 listener suite with `--physical-orders` in this tree
+and in the E426 merge tree with the two updated test drivers. Use
+the same E424 executable. Both runs passed with the same 53 report
+lines after normalizing CRLF. The original 52 lines also agree with
+E424. These are compact 9 comparisons from legal openings.
+
+| Original menus | Menus | First choices before | First choices after |
+| --- | ---: | ---: | ---: |
+| Different triggers | 9 | 15 | 19 |
+| Multiple copies | 49 | 68 | 114 |
+| Different subjects | 20 | 24 | 66 |
+| No unique visible address | 16 | 17 | 47 |
+
+Keep the exact preceding decisions as part of the key. The 122
+additional branches matched all 12,196 decisions including repeated
+prefixes, 12,318 listener checkpoints and 335 windows. This covers
+all 246 first options in these 94 observed menus. For the last group
+we verify only the selected index. The continuation is bounded at
+24 more decisions, so use complete games for long-range effects.

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { dimensions } from '../neural/encode2.ts'
-import { orderCoverage, replayCurrent } from './reaction_check.ts'
+import { probe as flux } from './flux_probe.ts'
+import { orderCoverage, physicalOrders, replayCurrent } from './reaction_check.ts'
 import { plans, probe } from './run_start_probe.ts'
 import { plans as stealPlans, probe as steal } from './steal_order_probe.ts'
 import { CORP_PROFILE, CURRENT_PROFILE } from './tensor.ts'
@@ -37,6 +38,47 @@ test('Changing the reaction tensor profile cannot hide a changed chance tape', (
   assert.ok(step.type === 'step' && step.chance.length)
   rows[1] = { ...step, chance: [] }
   assert.throws(() => replayCurrent(rows), /Changed reaction trace/)
+})
+
+test('Two copies of Tiered Subscription keep distinct choices after either Runner order', () => {
+  const coverage = physicalOrders()
+  const games = [...plans()].filter(p => p.name === 'cash').map(p => replayCurrent(probe(p)))
+  for (const rows of games) coverage.baseline(rows)
+  coverage.baseline(games[0]) // The same menu on the same prefix counts once.
+  // Both games have the same first two menus. The last turn reaches
+  // the same printed choices through two different Runner decisions.
+  assert.deepEqual(coverage.summary(), { copies: { menus: 4, options: 8, selected: 4 } })
+  const missing = coverage.alternatives()
+  assert.equal(missing.length, 4)
+  for (const [i, plan] of missing.entries()) {
+    const rows = plan.replay(), at = plan.step + 1
+    const original = games[i === 3 ? 1 : 0]
+    const before = original[at], after = rows[at]
+    assert.ok(before.type === 'step' && after.type === 'step')
+    const first = before.actions[before.choice], other = after.actions[after.choice]
+    assert.equal(first.id, 'tiered_subscription')
+    assert.equal(other.id, first.id)
+    assert.deepEqual([first.card, other.card], ['remote1.root.0', 'remote2.root.0'])
+    assert.deepEqual(rows.slice(0, at), original.slice(0, at))
+    coverage.checked(rows)
+  }
+  assert.deepEqual(coverage.summary(), { copies: { menus: 4, options: 8, selected: 8 } })
+  assert.equal(coverage.alternatives().length, 0)
+})
+
+test('Resolving fullBreak before break makes the Flux charge eligible', () => {
+  const coverage = physicalOrders()
+  coverage.baseline(replayCurrent(flux('curupira', false)))
+  const [swap] = coverage.alternatives()
+  const branch = swap.replay()
+  const order = branch[swap.step + 1], offer = branch[swap.step + 2]
+  assert.ok(order.type === 'step' && offer.type === 'step')
+  assert.equal(order.actions[order.choice].trigger, 'fullBreak')
+  assert.ok(offer.view.focus && 'id' in offer.view.focus && offer.view.focus.id === 'flux_capacitor')
+  assert.ok(offer.actions.some(a => a.id === 'curupira'))
+  assert.deepEqual(coverage.summary(), { mixed: { menus: 1, options: 2, selected: 1 } })
+  coverage.baseline(replayCurrent(flux('curupira', true)))
+  assert.equal(coverage.alternatives().length, 0)
 })
 
 test('The pending steal prompt links to retained Tucana, separate from its recovered HQ copy', () => {

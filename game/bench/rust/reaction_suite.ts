@@ -50,7 +50,7 @@ import { check as operation_rez } from './operation_rez_probe.ts'
 import { check as unleash } from './unleash_probe.ts'
 import { check as publicity } from './publicity_probe.ts'
 import { check as operation } from './operation_probe.ts'
-import { listenerCounts, orderCoverage, reactionCases } from './reaction_check.ts'
+import { listenerCounts, orderCoverage, physicalOrders, reactionCases } from './reaction_check.ts'
 import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
 const suites = {
@@ -64,8 +64,11 @@ const suites = {
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: { verify: { type: 'string' }, listeners: { type: 'boolean' },
-    'current-links': { type: 'boolean' } } })
+    'current-links': { type: 'boolean' }, 'physical-orders': { type: 'boolean' } } })
   if (!values.verify) throw Error('Expected --verify EXE')
+  if (values['physical-orders'] && (!values['current-links'] || !values.listeners))
+    throw Error('--physical-orders requires --current-links and --listeners')
+  const physical = values['physical-orders'] ? physicalOrders() : undefined
   // Discover branches from the TS menus even if compact 9 cannot encode
   // one of them. Only successful Rust comparisons count toward coverage.
   const branches = orderCoverage(true)
@@ -79,6 +82,7 @@ if (import.meta.main) {
     onTrace: values['current-links'] ? branches.onMatch : undefined,
     onMatch(rows: Parameters<typeof orders.onMatch>[0]) {
       orders.onMatch(rows)
+      physical?.baseline(rows)
       matchedSteps += rows.length - 2
       if (!values.listeners) return
       const counts = listenerCounts(rows)
@@ -143,4 +147,27 @@ if (import.meta.main) {
   }
   console.log(JSON.stringify({ cases, steps, failures, ...(options.currentLinks && { tensorProfile: CURRENT_PROFILE, matchedSteps }),
     runStartOrderPairs: orders.pairs('runStart') }))
+
+  // Keep the E424 report separate. No failed or unverified baseline can
+  // seed the supplemental sweep or contribute to its coverage.
+  if (physical && !process.exitCode) {
+    const before = physical.summary(), alternatives = physical.alternatives()
+    if (!alternatives.length) throw Error('Expected untested physical reaction orders')
+    let matchedSteps = 0, checked = 0, windows = 0
+    const check = reactionCases(alternatives, plan => plan.replay(), true)
+    const results = check({
+      verify: values.verify, quiet: true, currentLinks: true, listeners: true,
+      onMatch(rows) {
+        physical.checked(rows)
+        matchedSteps += rows.length - 2
+        const counts = listenerCounts(rows)
+        checked += counts.checked
+        windows += counts.windows
+      },
+    })
+    const remaining = physical.alternatives().length
+    console.log(JSON.stringify({ suite: 'physical_orders', ...results, matchedSteps, checked, windows,
+      before, after: physical.summary(), remaining }))
+    if (remaining) process.exitCode = 1
+  }
 }

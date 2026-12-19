@@ -1388,6 +1388,14 @@ bun --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --li
 bun --preload ./bench/rust/listener_preload.ts bench/rust/steal_order_probe.ts --case 92 --listeners --current-links --verify EXE
 ```
 
+Append `--physical-orders` to the first command to try every untested
+first option in each ordering menu encountered on the original paths.
+The key includes the opening, preceding choices and complete ordered
+menu. This catches duplicate copies and different targets of a single
+trigger. When there is no distinct visible address, only the option
+index is checked. Each alternative replays the prefix and follows up
+to 24 further decisions. The sweep does not enumerate all permutations.
+
 The following accepted trajectories caught regressions that short
 scenarios missed. Replay with `policy_probe.ts --workload ROUND.json
 --choices ROUND.choices.json --deal INDEX` and send the output to
