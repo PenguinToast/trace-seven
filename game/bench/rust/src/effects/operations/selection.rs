@@ -598,12 +598,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             let targets: Vec<_> = (0..g.rig.pieces.len())
                 .filter(|&i| candidate(g, i))
                 .collect();
-            if targets.len() > 1 {
-                return Err("Unsupported simultaneous Game Over trash");
-            }
-            if let Some(&i) = targets.first() {
-                roots::corp_trash(g, i)?;
-            }
+            roots::utility::corp_trash_batch(g, &targets)?;
             if g.rig.memory() > g.rig.max_memory() {
                 return Err("Unsupported memory overflow after Game Over");
             }

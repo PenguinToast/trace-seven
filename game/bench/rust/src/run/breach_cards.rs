@@ -321,7 +321,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some((id, _)) = crate::reactions::access_trash(g) {
         let mut menu = vec![];
         options(g, &mut menu);
-        if g.side != Side::Corp || !menu.contains(&a) {
+        if card(id).id != "vaporframe_fabricator" || g.side != Side::Corp || !menu.contains(&a) {
             return Err("Invalid Corp trash payout");
         }
         if let Some(hand) = r.vaporframe {
@@ -334,17 +334,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             // Vaporframe excludes after choosing a non-ice card.
             if !menu.is_empty() {
                 return Ok(());
-            }
-        } else if a.answer == Some(true) {
-            if card(id).id == "calvin_b4l3y" {
-                if g.deal.draw(true, 2).is_err() {
-                    g.winner = Some(Side::Runner);
-                    g.phase = Phase::Finished;
-                    g.reason = Some("exhaustion");
-                    return Ok(());
-                }
-            } else {
-                g.credits[0] += 2;
             }
         }
         return finish_reward(g);
@@ -530,8 +519,6 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         let purpose = match name {
             Some("mr_hendrik") if g.side == Side::Runner => None,
             Some("mavirus") => Some("purge"),
-            Some("calvin_b4l3y") => Some("draw"),
-            Some("nanoetching_matrix") => None,
             None => None,
             _ => Some("optional"),
         };

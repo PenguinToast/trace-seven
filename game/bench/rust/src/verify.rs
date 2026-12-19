@@ -667,9 +667,8 @@ impl PromptView {
         }
         if crate::reactions::ordering(g) {
             focus = Value::Null;
-        } else if let Some(agenda) = crate::run::trash::trend(g) {
-            focus =
-                json!({"id":print(agenda), "advancement":crate::servers::requirement(g, agenda)});
+        } else if let Some(offer) = crate::run::trash::Offer::current(g) {
+            focus = offer.focus(g);
         }
         Self { focus, accessing }
     }

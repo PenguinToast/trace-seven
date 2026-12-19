@@ -12682,3 +12682,29 @@ rose from 20.94 to 39.27 s and 20.11 to 36.95 s. Neither single pair
 establishes a repeatable improvement. Retain the original actor.
 Prioritize measuring independent learning streams under overlap and
 reducing the cost of both PPO passes.
+
+### E363 · Resume trash reactions from the selected source
+
+Use the active reaction frame for Calvin and Nanoetching Matrix
+during access or a Runner trash batch. Obtain the actual discarded
+copy, provide its legal answers, resolve draw or credits and resume
+the interrupted window. No outstanding access is required. Keep
+Vaporframe and Plaza outside access guarded. For Game Over, move all
+direct program targets before hosted descendants. Preserve attribution
+for Corp trash and Runner self-trash. Unsupported simultaneous
+non-program and opaque hosted removals still require referee recovery.
+
+With the listener binary at `.neural/e358-rules/post.exe`, repeat
+the E358 Bun invocation with `after.ts`, then `saves-full.ts`. All
+nine accepted recoveries matched through terminal (8,677 steps).
+Six provisional prefixes matched on 2,747 recorded steps and reached
+4,795 steps with generated continuations. Four further Game Over
+payment and ordering branches matched to terminal. Keep these separate
+from the accepted training count. The original Crew, Event Horizon
+and Seraph disputes still differ. No archived evidence was rewritten.
+
+Both Rust modes passed formatting, Clippy and 1,110 ordinary or 1,113
+listener tests. With the same preload run `bench/rust/reaction_suite.ts
+--listeners --verify .neural/e358-rules/post.exe`. All 1,039 scenarios
+and 74,802 steps matched, covering 369 of 369 listener registrations.
+Keep existing queued comparisons on their pinned executables.

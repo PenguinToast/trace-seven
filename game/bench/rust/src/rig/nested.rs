@@ -1373,6 +1373,50 @@ mod tests {
     }
 
     #[test]
+    fn game_over_trashes_unsaved_programs_together_then_their_hosted_cards() {
+        let mut runner = test_game(Side::Runner, &["muse", "gauss", "cupellation"], 4, 15);
+        install_first(&mut runner);
+        pick(&mut runner, |a| a.first_option.is_none());
+        pick(&mut runner, |a| a.hand == Some(0));
+        assert_eq!(runner.rig.nested.child(0), Some(1));
+        pass(&mut runner);
+        pass(&mut runner);
+        install_first(&mut runner);
+        pick(&mut runner, |a| a.mode == Some("decline"));
+        let wage = id("wage_workers").unwrap();
+        runner.rig.pieces[2].cupellation = Some(wage);
+        let mut g = test_game(Side::Corp, &["game_over"], 3, 15);
+        g.rig = runner.rig;
+        g.rig.stole = true;
+        g.credits[RUNNER] = 3;
+        install_first(&mut g);
+        pick(&mut g, |a| a.mode == Some("program"));
+        // A hosted icebreaker is safe from direct targeting, but still
+        // leaves play with its host if Muse is not saved.
+        assert_eq!(
+            menu(&g).iter().filter_map(|a| a.rig).collect::<Vec<_>>(),
+            [0, 2]
+        );
+        let mut spare = g.clone();
+        pick(&mut spare, |a| a.rig == Some(0));
+        assert_eq!(spare.credits[RUNNER], 0);
+        assert_eq!(spare.rig.nested.child(0), Some(1));
+        assert_eq!(spare.discard[RUNNER], [id("cupellation").unwrap()]);
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.rig.pieces.is_empty() && g.rig.nested.links.is_empty());
+        assert_eq!(
+            g.discard[RUNNER],
+            ["muse", "cupellation", "gauss"].map(|name| id(name).unwrap())
+        );
+        for branch in [g, spare] {
+            assert_eq!(branch.discard[0], [wage, id("game_over").unwrap()]);
+            assert_eq!(branch.rig.trashed_own, None);
+            assert_eq!(branch.rig.trashed_program, Some(branch.serial));
+            assert_eq!((branch.bad_pub, branch.phase), (1, Phase::Response));
+        }
+    }
+
+    #[test]
     fn simulchip_cost_removes_muse_and_hosted_program_before_the_selected_hardware() {
         let mut g = test_game(
             Side::Runner,

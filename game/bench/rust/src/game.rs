@@ -344,8 +344,8 @@ impl Game {
         if crate::reactions::ordering(self) {
             return crate::reactions::options(self, out);
         }
-        if crate::run::trash::trend(self).is_some() {
-            return crate::run::yes_no(out);
+        if let Some(offer) = crate::run::trash::Offer::current(self) {
+            return offer.options(out);
         }
         let player = self.side as usize;
         match self.phase {
@@ -779,8 +779,8 @@ impl Game {
         if crate::reactions::ordering(self) {
             return crate::reactions::choose(self, a);
         }
-        if crate::run::trash::trend(self).is_some() {
-            return crate::run::trash::answer_trend(self, a);
+        if let Some(offer) = crate::run::trash::Offer::current(self) {
+            return offer.answer(self, a);
         }
         let corp = self.side.is_corp();
         let seat = self.side as usize;

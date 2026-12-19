@@ -302,8 +302,8 @@ pub fn focus(g: &Game) -> Value {
     if crate::reactions::ordering(g) {
         return Value::Null;
     }
-    if let Some(agenda) = crate::run::trash::trend(g) {
-        return json!({"id": card(agenda).id, "advancement": crate::servers::requirement(g, agenda)});
+    if let Some(offer) = crate::run::trash::Offer::current(g) {
+        return offer.focus(g);
     }
     let e = current(g);
     match &e.pending {

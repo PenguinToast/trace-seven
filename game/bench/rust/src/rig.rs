@@ -1229,6 +1229,11 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
 // Only explicit targets count toward the memory requirement. Their
 // hosted descendants follow the chosen cards into the heap, once each.
 fn trash_programs(g: &mut Game, selected: &mut Vec<usize>) {
+    append_children(g, selected);
+    remove_programs(g, selected);
+}
+
+fn append_children(g: &Game, selected: &mut Vec<usize>) {
     let mut k = 0;
     while k < selected.len() {
         for child in g.rig.nested.children(selected[k]) {
@@ -1238,6 +1243,9 @@ fn trash_programs(g: &mut Game, selected: &mut Vec<usize>) {
         }
         k += 1;
     }
+}
+
+fn remove_programs(g: &mut Game, selected: &mut [usize]) {
     for &i in selected.iter() {
         // A replacement during an encounter and mandatory memory cleanup
         // both remove the entire set, including hosted descendants. Account
@@ -2794,6 +2802,31 @@ pub(crate) fn runner_trash(g: &mut Game, i: usize) {
 pub(crate) fn lose_to_corp(g: &mut Game, i: usize) {
     remove_modifier(g, i);
     forced_trash(g, i);
+}
+
+/// Move the direct targets before their hosted descendants. This uses the
+/// same batch ordering as a memory replacement, but never a Runner cost.
+pub(crate) fn lose_programs_to_corp(
+    g: &mut Game,
+    mut slots: Vec<usize>,
+) -> Result<(), &'static str> {
+    append_children(g, &mut slots);
+    for &i in &slots {
+        let p = &g.rig.pieces[i];
+        if card(p.id).kind != Kind::Program
+            || p.copies != 0
+            || !p.extra_hosts.is_empty()
+            || !g.rig.nested.held(i).is_empty()
+        {
+            // Detached contents handled by remove_source would otherwise
+            // enter the heap in reverse slot order, after the descendants.
+            return Err("Unsupported simultaneous Corp trash targets");
+        }
+    }
+    let own = g.rig.trashed_own;
+    remove_programs(g, &mut slots);
+    g.rig.trashed_own = own;
+    Ok(())
 }
 
 fn forced_trash(g: &mut Game, i: usize) {

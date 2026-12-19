@@ -79,10 +79,24 @@ pub(crate) fn charge_storgotic(g: &mut Game, site: Site) -> Result<(), &'static 
 }
 
 pub(crate) fn corp_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    corp_trash_batch(g, &[i])
+}
+
+pub(crate) fn corp_trash_batch(g: &mut Game, targets: &[usize]) -> Result<(), &'static str> {
+    // Only the directly targeted cards have a Corp trash receipt. Hosted
+    // children enter the heap with them but are removed by the game.
     let faction = &card(g.identities[1]).faction;
-    let hit = !faction.starts_with("neutral") && &card(g.rig.pieces[i].id).faction == faction;
-    crate::rig::lose_to_corp(g, i);
+    let hit = !faction.starts_with("neutral")
+        && targets
+            .iter()
+            .any(|&i| &card(g.rig.pieces[i].id).faction == faction);
+    match targets {
+        [] => return Ok(()),
+        [i] => crate::rig::lose_to_corp(g, *i),
+        _ => crate::rig::lose_programs_to_corp(g, targets.to_vec())?,
+    }
     if hit && let Some(site) = faction_trash(g) {
+        crate::reactions::immediate(g, "trash", g.servers.get(site).unwrap().id);
         charge_storgotic(g, site)?;
     }
     Ok(())

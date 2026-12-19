@@ -186,17 +186,19 @@ pub(crate) fn batch(
     let first = g.servers.installed_trash.replace(g.serial) != Some(g.serial);
     let start = g.discard[0].len();
     let mut retained = Vec::new();
+    let mut active = Vec::with_capacity(targets.len());
     for i in 0..targets.len() {
         let site = targets[i];
         let p = g.servers.get(site).ok_or("Missing trash target")?;
         if g.rig.pieces.iter().any(|q| q.host == Some(site)) {
             return Err("Unsupported hosted cards in Runner trash batch");
         }
-        let active = !site.1 && p.rezzed && !crate::rig::fire::blank(g, site.0);
-        if active && triggers(p.id).trash {
+        let live = !site.1 && p.rezzed && !crate::rig::fire::blank(g, site.0);
+        if live && triggers(p.id).trash && Offer::asset(p.id).is_none() {
             return Err("Unsupported active printed trash payout outside access");
         }
-        let keep = active && matches_root(p.id, site.0, site.0, first)?;
+        active.push(live);
+        let keep = live && matches_root(p.id, site.0, site.0, first)?;
         let old = roots::archive_installed(g, site);
         if keep {
             retained.push((site.0, old.id, Source::removed_root(g, old.id)?));
@@ -212,7 +214,8 @@ pub(crate) fn batch(
         let slot = start + i;
         let id = g.discard[0][slot];
         if triggers(id).trash && (ice || !crate::rig::fire::blank(g, server)) {
-            w.push(Source::archive(g, slot)?, "trash", inert);
+            let source = Source::archive(g, slot)?;
+            w.push(source, "trash", if active[i] { printed } else { inert });
         }
         if i == 0 {
             runner_listeners(g, &mut w)?;
@@ -273,6 +276,12 @@ fn inert(g: &mut Game, _: Action) -> Result<(), &'static str> {
 fn printed(g: &mut Game, a: Action) -> Result<(), &'static str> {
     // A nested ability can change the legal hand before this offer.
     let id = a.id.ok_or("Missing printed trash ability")?;
+    // Calvin and Matrix have no access-specific work. Preserve the parent
+    // timing (including run-end) and let the selected Archives copy own
+    // the question. The window resumes its own continuation on either answer.
+    if Offer::asset(id).is_some() {
+        return Ok(());
+    }
     if card(id).id == "public_access_plaza" {
         if crate::identity::take_tag(g)? {
             g.identity.breach_tag = Some(crate::identity::BreachTag::Plaza);
@@ -329,30 +338,78 @@ fn installed(g: &mut Game, a: Action) -> Result<(), &'static str> {
     reactions::resume(g)
 }
 
-// The offer belongs to the selected scored copy. It may be made during
-// access, encounter, success, run-end, or a Runner event outside a run.
-pub(crate) fn trend(g: &Game) -> Option<CardId> {
-    if !matches!(
-        g.phase,
-        Phase::Trigger | Phase::EncounterChoice | Phase::AccessChoice
-    ) || !reactions::current(g, "trash")
-    {
-        return None;
-    }
-    let id = reactions::running_corp_score(g)?;
-    (triggers(id).on_trash == Some(Trash::Trend)).then_some(id)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Offer {
+    Trend(CardId),
+    Draw(CardId),
+    Gain(CardId),
 }
 
-pub(crate) fn answer_trend(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if g.side != Side::Runner || a.kind != "choice" {
-        return Err("Invalid Aggressive Trendsetting choice");
+impl Offer {
+    fn asset(id: CardId) -> Option<Self> {
+        match card(id).id.as_str() {
+            "calvin_b4l3y" => Some(Self::Draw(id)),
+            "nanoetching_matrix" => Some(Self::Gain(id)),
+            _ => None,
+        }
     }
-    if a.answer.ok_or("Missing Aggressive Trendsetting answer")? {
-        g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("Missing Runner click")?;
-    } else {
-        g.delayed.next_clicks += 1;
+
+    // Only the current frame's physical source can own this question.
+    // An interrupted parent must never take over a child prompt.
+    pub(crate) fn current(g: &Game) -> Option<Self> {
+        if !matches!(
+            g.phase,
+            Phase::Trigger | Phase::EncounterChoice | Phase::AccessChoice
+        ) || !reactions::current(g, "trash")
+        {
+            return None;
+        }
+        if g.side == Side::Corp {
+            return Self::asset(*g.discard[0].get(reactions::running_archive(g)?)?);
+        }
+        let id = reactions::running_corp_score(g)?;
+        (triggers(id).on_trash == Some(Trash::Trend)).then_some(Self::Trend(id))
     }
-    reactions::resume(g)
+
+    pub(crate) fn focus(self, g: &Game) -> serde_json::Value {
+        use serde_json::json;
+        match self {
+            Self::Trend(id) => {
+                json!({"id":card(id).id, "advancement":crate::servers::requirement(g, id)})
+            }
+            Self::Draw(id) | Self::Gain(id) => json!({"id":card(id).id}),
+        }
+    }
+
+    fn choice(self, answer: bool) -> Action {
+        Action {
+            kind: "choice",
+            answer: Some(answer),
+            purpose: matches!(self, Self::Draw(_)).then_some("draw"),
+            ..Action::default()
+        }
+    }
+
+    pub(crate) fn options(self, out: &mut Vec<Action>) {
+        out.extend([self.choice(true), self.choice(false)]);
+    }
+
+    pub(crate) fn answer(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
+        let yes = a.answer.ok_or("Missing trash answer")?;
+        if a != self.choice(yes) {
+            return Err("Invalid trash answer");
+        }
+        match self {
+            Self::Trend(_) if yes => {
+                g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("Missing Runner click")?;
+            }
+            Self::Trend(_) => g.delayed.next_clicks += 1,
+            Self::Draw(_) if yes && !crate::effects::draw_corp(g, 2) => return Ok(()),
+            Self::Gain(_) if yes => g.credits[0] += 2,
+            _ => {}
+        }
+        reactions::resume(g)
+    }
 }
 
 fn finish(g: &mut Game, id: CardId, draw: bool) -> Result<(), &'static str> {
@@ -453,7 +510,7 @@ mod tests {
             .unwrap();
             assert_eq!(branch.discard[0].len(), 1 + usize::from(pay));
             assert_eq!(branch.deal.runner.deck.len(), deck + 2 * usize::from(pay));
-            assert_eq!(trend(&branch), Some(trend_id));
+            assert_eq!(Offer::current(&branch), Some(Offer::Trend(trend_id)));
             assert_eq!(menu(&branch).len(), 2);
             for deny in [false, true] {
                 let mut end = branch.clone();
@@ -465,7 +522,52 @@ mod tests {
                 assert_eq!(end.phase, Phase::Response);
                 assert_eq!(end.clicks[1], u8::from(!deny));
                 assert_eq!(end.delayed.next_clicks, i8::from(!deny));
-                assert!(trend(&end).is_none());
+                assert!(Offer::current(&end).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn batch_orders_retained_asset_offers_and_returns_to_the_interrupted_effect() {
+        for (name, draw) in [("calvin_b4l3y", true), ("nanoetching_matrix", false)] {
+            let mut g = installed_cards(&["yakov_erikovich_avdakov", name]);
+            let asset = id(name).unwrap();
+            g.archive(asset, true); // An older copy is not the source.
+            g.phase = Phase::Effect;
+            let balance = g.credits[0];
+            let hand = g.deal.corp.hand.len();
+            batch(&mut g, vec![("rd", false, 0), ("remote1", false, 0)], |g| {
+                g.phase = Phase::Response;
+                g.side = Side::Runner;
+                Ok(())
+            })
+            .unwrap();
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            for action in order {
+                let mut branch = g.clone();
+                branch.apply(action).unwrap();
+                assert_eq!(branch.side, Side::Corp);
+                assert_eq!(reactions::running_archive(&branch), Some(2));
+                assert_eq!(
+                    branch.credits[0],
+                    balance + 2 * i16::from(action.id != Some(asset))
+                );
+                let answers = menu(&branch);
+                assert_eq!(answers.len(), 2);
+                for a in answers {
+                    let mut end = branch.clone();
+                    assert_eq!(a.purpose, draw.then_some("draw"));
+                    end.apply(a).unwrap();
+                    let yes = a.answer.unwrap();
+                    assert_eq!(end.credits[0], balance + 2 + 2 * i16::from(yes && !draw));
+                    assert_eq!(
+                        end.deal.corp.hand.len(),
+                        hand + 2 * usize::from(yes && draw)
+                    );
+                    assert_eq!((end.phase, end.side), (Phase::Response, Side::Runner));
+                    assert!(Offer::current(&end).is_none());
+                }
             }
         }
     }

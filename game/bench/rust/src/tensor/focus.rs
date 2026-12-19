@@ -39,7 +39,7 @@ fn source(g: &Game, visible: CardId) -> Option<Source> {
     if card(visible).kind == Kind::Identity {
         return Some(Source::Identity(card(visible).side));
     }
-    if crate::run::trash::trend(g).is_some() {
+    if crate::run::trash::Offer::current(g).is_some() {
         return crate::reactions::running_source(g);
     }
     match g.phase {
