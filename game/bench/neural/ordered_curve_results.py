@@ -53,13 +53,13 @@ def coverage(files, runs):
     return result
 
 
-def report(attempt, controller=None):
+def report(attempt, controller=None, *, detail=None):
     source = Path(ordered_learner.__file__).read_bytes().replace(b'\r\n', b'\n')
     require(digest(source) == plan.SCRIPTS['ordered_learner.py'], 'Changed PPO coverage verifier')
     jobs, pins = heads.plan(attempt.parent, study=PROTOCOL)
     receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=PROTOCOL)
     return base.summarize([base.device(attempt, j, receipts[j['name']], i, pins, plan, PROTOCOL,
-                                       scripts=plan.SCRIPTS, coverage=coverage)
+                                       scripts=plan.SCRIPTS, coverage=coverage, detail=detail)
                            for i, j in enumerate(jobs)])
 
 

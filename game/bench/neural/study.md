@@ -17104,3 +17104,56 @@ effect conditional on two parents. The adapter has three CPU tests,
 including both arms of an interrupted synthetic run with exact model,
 optimizer and RNG recovery. Real optimizer restoration, queue integration
 and the GPU experiment are pending.
+
+### E473 · Read all six development grids through the original verifiers
+
+Run `python -IB bench/neural/replicated_curves.py` from game/. E449
+finished with all 69,120 games accepted (25,950,173 voluntary choices),
+two replays and one dispute in the first lane. All ten development panels
+completed with zero caps. Each terminal had five measured policy files.
+The other 76 hashes per device are commitments to omitted updates.
+Both devices sent 1.071 GB in total across seven backup generations each.
+
+| Concurrent RTX 4090 | Accepted games/h | Choices/s | Training active | Panel active | Games/h including panels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 65,621 | 6,868 | 60.6% | 8.5% | 45,543 |
+| B | 66,137 | 6,873 | 57.2% | 8.0% | 45,967 |
+| Per GPU, pooled | 65,878 | 6,870 | 58.9% | 8.2% | 45,754 |
+
+E398 and E428 measured 60,072 and 62,523 accepted games per GPU-hour.
+The development grids, learners and deployments changed. These are
+observations across runs. E449 panels and the short gaps around them
+accounted for 30.5% of the elapsed GPU time through evaluation. Activity
+averaged 43.4% through panels. The training clock includes rollout,
+independent replay, recovery, both PPO passes and saves, and excludes
+transfer setup. The activity percentages are sampled kernel activity.
+
+All three archive pairs passed their original readers again. Each grid
+has two learners with different training seeds and one shared initial
+transfer and matched Hard control. Count the initial and control results
+twice for comparable denominators. Each single-opponent row covers 1,728
+games at each point across 12 learners. The final two columns count
+paired changes from 6,912 to 17,280 games, matching rival within opening.
+
+| Seat | Rival | Transfer | 6,912 | 17,280 | Hard control | Gained | Lost |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 29.1% | 35.0% | 40.3% | 60.1% | 319 | 226 |
+| Corp | Medium | 53.6% | 62.5% | 63.4% | 75.9% | 295 | 280 |
+| Corp | Guarded | 67.0% | 74.3% | 79.3% | 89.7% | 235 | 148 |
+| Corp | Past | 55.4% | 65.3% | 69.5% | 75.1% | 302 | 229 |
+| Runner | Hard | 25.7% | 31.7% | 33.3% | 39.9% | 268 | 239 |
+| Runner | Medium | 44.2% | 47.7% | 49.7% | 60.1% | 303 | 270 |
+| Runner | Guarded | 52.3% | 56.7% | 56.4% | 74.5% | 225 | 230 |
+| Runner | Past | 69.1% | 70.7% | 71.2% | 78.5% | 243 | 234 |
+
+Against Hard, late Corp gains were positive on six of six grids, Runner
+on four. Against Medium and Guarded the paired net wins per 576 games
+were +21, +41, +33, −3, +6, +4 for Corp and +1, +2, −2, −6, +11, +22
+for Runner in study and device order. E449 alone accounts for +33
+of the pooled +28 Runner wins. The weak late Runner trend has substantial
+variation across grids. Test rate and exploration with paired learners.
+
+Against Hard, final scores by own deck family varied from 11 to 114
+wins out of 144 as Corp and 34 to 74 as Runner. These are repeated
+development matchups. They do not establish generalization to new decks.
+Keep the confirmation schedule sealed.

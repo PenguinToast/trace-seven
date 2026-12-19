@@ -69,14 +69,14 @@ def protocol():
                    launch=plan.LAUNCH, reference=plan.REFERENCE)
 
 
-def report(attempt, controller=None):
+def report(attempt, controller=None, *, detail=None):
     import window_plan as plan
     from ordered_curve_results import coverage
     spec = protocol()
     jobs, pins = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
     result = base.summarize([base.device(attempt, job, receipts[job['name']], i, pins, plan, spec,
-                                         scripts=plan.SCRIPTS, coverage=coverage, window_check=terminal)
+                                         scripts=plan.SCRIPTS, coverage=coverage, window_check=terminal, detail=detail)
                              for i, job in enumerate(jobs)])
     result['note'] += (' Per device, five physical checkpoints verified, including the common transfer. '
                        'The other 76 digests are marker commitments only.')

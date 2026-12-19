@@ -177,12 +177,13 @@ def summarize(devices):
                      'Throughput excludes evaluation and transferred model setup. Restarted clocks are omitted.')
 
 
-def report(attempt, controller=None):
+def report(attempt, controller=None, *, detail=None):
     import curve_plan as plan
     spec = protocol(plan)
     jobs, pins = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
-    return summarize([device(attempt, j, receipts[j['name']], i, pins, plan, spec) for i, j in enumerate(jobs)])
+    return summarize([device(attempt, j, receipts[j['name']], i, pins, plan, spec, detail=detail)
+                      for i, j in enumerate(jobs)])
 
 
 if __name__ == '__main__':
