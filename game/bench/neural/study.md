@@ -14532,3 +14532,31 @@ run several seconds slower. This host lacks the rental's CPU quota
 and the replay delivered full games to each worker at once. Check
 the entire queue window with learner, GPU and real cold panels
 before changing priorities.
+
+### E406 · Combine ordered reductions during two-pass PPO
+
+E373, E377 and E399 separately measured gradients for menu pointers,
+host and server links, and catalogue reads. Combine them under the
+same two concurrent Scratch processes per GPU used in E349. Keep
+the action order, accepted games, complete independent TS audit,
+learner, model, losses and two passes fixed. Count staging and setup.
+The actor stays unchanged. Each PPO pass must see the same coverage
+in all three reductions. Require equal actions, receipts, gradients
+in the preflights, training diagnostics, generator state, model and
+optimizer checkpoint digests. Keep the original menu-first wire
+name for the combined arm. Reverse which arm runs first on GPU 1.
+
+Run `python -B bench/neural/ordered_plan.py` from game/ to build,
+then `--check` to recheck the frozen 623-member input package. For
+CPU rehearsal use the extracted driver with `--cpu-smoke` and
+`--order control-first`, then `--order menu-first` in a fresh process.
+Both orders reproduced four games and 1,293 choices per learner,
+with the same final digest across all eight processes. Each combined
+worker counted six backward batches, 308,016 board slots and 119,824
+action slots in each implementation.
+
+The CUDA pair is queued after E398. Use
+`python -B bench/neural/ordered_plan.py --results ATTEMPT` on the
+operator for the complete comparison. Timing copies add zero new
+training games. CPU agreement alone cannot establish CUDA parity
+or a throughput gain.
