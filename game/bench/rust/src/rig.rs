@@ -3008,7 +3008,9 @@ pub(crate) fn vacated_paid_window(g: &Game, phase: &str) -> bool {
         "encounter-ice" => g.run.as_ref().is_some_and(|r| r.encounter.is_none()),
         _ => false,
     };
-    vacant && !crate::reactions::install_parent(g).is_some_and(|p| p.run_phase() == phase)
+    vacant
+        && install_phase(g) != Some(phase)
+        && !crate::reactions::install_parent(g).is_some_and(|p| p.run_phase() == phase)
 }
 
 pub fn choice_phase(g: &Game) -> &'static str {

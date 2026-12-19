@@ -4117,9 +4117,33 @@ mod tests {
     }
 
     #[test]
+    fn nested_runner_install_keeps_rez_timing_after_envelopment_leaves() {
+        let mut g = before_run("envelopment", &["boomerang"]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.identities[1] = id(crate::rig::offers::BARRY).unwrap();
+        let replacement = id("event_horizon").unwrap();
+        g.deal.corp.deck = vec![replacement];
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.answer == Some(true));
+        select(&mut g, |a| a.kind == "select" && a.id == Some(replacement));
+        select(&mut g, |a| a.server == Some("hq"));
+        let phase = |g: &Game| crate::run::run_phase(g, g.run.as_ref().unwrap());
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+        assert_eq!(phase(&g), "encounter-ice");
+        select(&mut g, |a| a.hand == Some(0));
+        assert_eq!(phase(&g), "encounter-ice");
+        select(&mut g, |a| a.purpose == Some("markIce"));
+        assert_eq!((g.phase, phase(&g)), (Phase::Movement, "movement"));
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+    }
+
+    #[test]
     fn ob_after_crew_displacement_keeps_movement_through_search_and_install() {
         let mut g = equipped("palisade", &["arruaceiras_crew"]);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.identities[1] = id(crate::rig::offers::BARRY).unwrap();
+        g.deal.runner.hand.push(id("boomerang").unwrap());
         let mut inner = g.servers.sites[0].ice[0].clone();
         inner.id = id("event_horizon").unwrap();
         inner.instance = 2;
@@ -4144,6 +4168,8 @@ mod tests {
             (|a: &Action| a.answer == Some(true)) as fn(&Action) -> bool,
             |a| a.kind == "select",
             |a| a.server == Some("rd"),
+            |a| a.hand == Some(0),
+            |a| a.purpose == Some("markIce"),
         ] {
             assert_eq!(
                 crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),

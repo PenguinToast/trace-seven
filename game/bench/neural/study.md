@@ -16658,3 +16658,38 @@ requires separate inspection. Dense archive rules stay unchanged.
 The Linux fixtures include unsafe files, changed markers, missing
 weights and a successful scoped retirement. No live sparse files
 were retired during this check.
+
+### E459 · Keep the suspended phase through Runner install choices
+
+Inspect E428 B1 round 39, zero-based deal 208. After the encountered
+ice left, the Corp installed and rezzed another piece of ice. The
+Runner then installed a program. At step 398 its nested choice to
+mark ice exposed movement a step early. The old release disagreed
+on one game in 432. The raw actions already matched the replacement.
+
+Record the visible timing when entering a Runner install from a rig
+or program choice. While that install owns the phase, skip the second
+vacancy check. Resume the suspended reaction after choosing a target.
+Test both directions. The ice leaving mid-encounter preserves encounter
+timing. Removing it during the earlier Crew interaction preserves
+movement. No prompt wording or log projection identifies the phase.
+
+- Source map SHA-256 is `bf019be1a45fda7b5446670f6fbd3e47b322c6e7786e27a974f2282310f56214`.
+- Static Linux x86-64 musl SHA-256 is `2296c4bc7dec6e2eccee0839484f624833cb5275fff93721d9ada8f3d1d050a9`.
+- Windows release SHA-256 is `c19d353a11ad1be1d8ad14229e1d444e895bdce117ee2b80eb235ff35bcd558f`.
+
+The corrected release matched all 773 steps and the original TS
+digest for deal 208. Repeat E457's static replay using generation 6
+of both E428 archives. All five original cases and the accepted
+replacements agreed, including the recorded extensions of stopped
+prefixes. All 69,120 accepted games matched across 56,799,355 steps,
+30,091,560 encoded decisions and 26,707,795 forced passes. This is
+fixed-action coverage of these runs only.
+
+Run `current_replay.py --linked-choices` on A0 round 25 and B0
+round 30 with E457 and B1 round 39 with E459. Fresh TS checks
+matched compact 9 and 11 for all 1,296 games. The profiles produced
+different inputs in 7, 5 and 11 games respectively. E459 on Windows
+also matched all 1,102,312 archived steps of those three rounds.
+All 1,145 ordinary and 1,148 listener-instrumented Rust tests passed
+along with scoped formatting and all-feature Clippy.
