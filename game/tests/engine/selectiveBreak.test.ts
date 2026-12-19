@@ -83,6 +83,25 @@ function checkActivations(g: Match, id: string, count: number) {
   assert.deepEqual(keys[0], keys[1])
 }
 
+test('Selecting the only subroutine costs the same as the immediate break, including strength', () => {
+  for (const selected of [false, true]) {
+    const g = position('palisade', ['gauss'])
+    const v = g.project('runner')
+    const full = v.actions.find(a => a.dynamic === 'auto-pump-and-break')!
+    const quote = v.actions.find(a => a.breakQuote)!.breakQuote!
+    assert.deepEqual(quote.eligible, [0])
+    assert.equal(quote.boost, 2)
+    assert.equal(breakCost(quote, 1).credits, full.creditCost)
+    if (selected) {
+      assert.throws(() => select(g, [1]), InvalidBreak)
+      select(g, [0])
+    } else g.apply('runner', full.key)
+    assert.equal(g.runner.credits, 7)
+    assert.equal(g.project('runner').phase, 'movement')
+    assert.deepEqual(breaks(g, 'corp').map(b => [b.indices, b.full]), [[[0], true]])
+  }
+})
+
 test('Arissana’s Euler quotes only the boost on its install turn, even with no credits left to break', () => {
   for (const manual of [false, true]) {
     const g = position('hafrun', [], { duringRun: 'euler', credits: 3 })

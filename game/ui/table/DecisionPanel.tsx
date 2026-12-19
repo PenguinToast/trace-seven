@@ -15,6 +15,7 @@ import { MatchButton } from './TablePreferences.tsx'
 import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan, type AccessCopy } from './AccessCard.tsx'
+import { PanelCommand } from './PanelCommand.tsx'
 import { AbilityButton, CopyBadge, readSource } from './AbilityButton.tsx'
 import { buttonTerms } from './buttonTerms.ts'
 import { encounterOffers, preventionMenu } from './encounterOffers.ts'
@@ -240,8 +241,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   }</p>
   const coach = !chosen && !advice && coaching
   const prevention = !chosen && !guide && !instruction && !review && onMove && focus?.id && preventionMenu(list, v.incomingDamage)
-  const damageIce = prevention && incoming && cascade && !cascade.complete && cascade.ice.id === incoming.source &&
+  const damageIce = incoming && cascade && !cascade.complete && cascade.ice.id === incoming.source &&
     cascade.rows.some(r => r.status === 'resolving') ? cascade.ice : undefined
+  // The waiting seat sees the public hit, not the opponent's prevention menu.
+  const waitingIce = opponentMove && !instruction && !review && !v.prompt && !focus &&
+    damageIce && encountered?.uid === damageIce.uid && encountered.id === damageIce.id ? encountered : undefined
+  const damageHeading = !!damageIce && (!!prevention || !!waitingIce)
   const firing = damageIce && encountered?.uid === damageIce.uid && cascade && !cascade.standalone
     ? encountered.subs?.[cascade.rows.findIndex(r => r.status === 'resolving')] : undefined
   const inlineHeader = v.window === 'encounter-ice' && encountered?.id && !chosen && !instruction && !opponentMove && !manual.length && !v.prompt &&
@@ -385,18 +390,18 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       return help ? <ActionWithTip key={a.key} help={help} ability>{use}</ActionWithTip> : use
     }
     const button = (
-      <button
-        className={
+      <PanelCommand
+        tone={
           fires || caution || a.kind === 'jack-out'
             ? 'warn'
-            : option ? '' : a.kind === 'dynamic-ability' ||
+            : option ? undefined : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
               (!offer && !hasCue && !choosingSite && list.length === 1 && !a.emptyPurge &&
                 !shortcut && !(basicTurn && offers?.credit)) ||
               (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
             ? 'primary'
-            : ''
+            : undefined
         }
         key={a.key}
         {...control(a)}
@@ -429,7 +434,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         ) : route ? (
           <span className="accessRoute"><b>{richText(route.title)}</b>{richText(route.detail)}</span>
         ) : caption}
-      </button>
+      </PanelCommand>
     )
     return help ? <ActionWithTip key={a.key} help={help}>{button}</ActionWithTip> : button
   }
@@ -440,7 +445,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     read={face => readSource(controls.board, face)}
     runContinues={!!v.run?.preventedStop && !!v.run.traversal && v.run.phase !== 'run-end' && !v.winner}
     alsoFired={v.cascades?.filter(c => c !== cascade && c.standalone && c.complete)}
-    hideHeading={!!damageIce}
+    hideHeading={damageHeading}
     inspect={cascadeFocus ? () => open('detail') : undefined} />
   const hasLog = chat.layout !== 'compact' && !review?.playback && !puzzle && (!scripted || review)
   const showLog = hasLog && (keepLog || (!focus && !funding))
@@ -455,7 +460,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   )
   if (puzzle && v.winner) return <aside className="desk" inert={covered}>{puzzle}{match.editor?.finished}</aside>
   const focusLink = () => focus && print && (
-    <button className="bare focusCard" data-preview={faceArt(print)} data-seen={seenStatus(focus, language)}
+    <button className="bare focusCard" aria-haspopup="dialog" data-preview={faceArt(print)} data-seen={seenStatus(focus, language)}
       data-limit-note={abilityLimitNote(focus, t)} onClick={() => open('detail')}>
       {faceArt(print) && <img key={print.id} src={faceArt(print)} alt="" />}
       <CopyBadge copy={headingCopy} />
@@ -601,8 +606,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
         {result && !chosen && <PsiResult key={eventNumber(v, result) ?? result.at} event={result}
           nextChoice={!psi && v.phase === 'choice' && focus?.uid === result.uid && !!v.prompt} />}
-        {incoming && !damageIce && <IncomingDamage threat={incoming} grip={v.runner.hand.length}
-          source={incoming.source && prose(cards[incoming.source].title, true)} />}
+        {waitingIce && <div className="inlineIce">
+          <ChoiceSource face={waitingIce} onBoard suffix={' · ' + t('Resolving')} inspect={() => readSource(controls.board, waitingIce)} />
+          <small><IceStats ice={waitingIce} /></small>
+        </div>}
+        {incoming && !(prevention && damageIce) && <IncomingDamage threat={incoming} grip={v.runner.hand.length}
+          source={!waitingIce && incoming.source && prose(cards[incoming.source].title, true)} />}
         {!opponentMove && !chosen && !instruction && !incoming && !psi && !trace &&
           <ReactionPath view={v} named={signature?.id ?? focus?.id} counted={!!repeated} />}
         {onMove && !chosen && !review && !instruction && <QueuedOrder board={controls.board} />}
@@ -624,7 +633,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && !inlineHeader && !prevention && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
+          {showStage && !inlineHeader && !waitingIce && !prevention && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
             <h3 className={picks?.items[0]?.a.earlyAnswer ? 'targetPrompt' : undefined}>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
@@ -676,7 +685,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               </button>
           )}
           {v.pickHint && !duplicateHint && <div className="pickHint"><LessonContent references={references} source={v.pickHint}>{language.parts(v.pickHintMessage ?? msg('@legacy', v.pickHint))}</LessonContent></div>}
-          {!chosen && !inlineHeader && !prevention && encountered?.id && (
+          {!chosen && !inlineHeader && !waitingIce && !prevention && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{title(encountered)} · </b>}<IceStats ice={encountered} /></small>
           )}
           {!picker && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
@@ -726,7 +735,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               : prose(advice.reason)}
           </div>
         )}
-        {((basicTurn && !instruction) || damageIce) && resolution}
+        {((basicTurn && !instruction) || damageHeading) && resolution}
         {prevention && <DamageChoices board={controls.board} menu={prevention} source={focus} copy={locations?.get(focus.uid)?.copy}
           oddEnds={!!firing?.subEffect?.endOnOddCost} />}
         {sharedFace && !heading && <ChoiceSource face={sharedFace} copy={locations?.get(sharedFace.uid)?.copy}
@@ -788,7 +797,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           {chosen && shown.map(a => <InstallReviewButton key={a.key} board={controls.board} action={a} />)}
           {rez && menu.cards.has(rez) && btn(rez)}
           {approach && (
-            <Readout className="passOnApproach" {...keyboard.button(rez ? 'rezPass' : 'approachPass')}
+            <PanelCommand shortcut="approach" {...keyboard.button(rez ? 'rezPass' : 'approachPass')}
               localizedLabel label={text(approachLabel)} aria-haspopup={false}
               aria-describedby={passDestination ? passDestinationId : undefined}
               help={rez ? 'Rez this ice and pass priority once before the encounter. A new play or reveal restores your usual pauses.' :
@@ -797,7 +806,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               open={() => pressed(approach.key, false, { passOnApproach: true })}>
               <span><Glyph name="fastForward" /> {richText(approachLabel)}</span>
               {passDestination && <span className="passDestination" id={passDestinationId}>{translate(passDestination)}</span>}
-            </Readout>
+            </PanelCommand>
           )}
           {shortcut}
           {!guide && (!selecting || !!fullBreaks.length) && !!menu.extra.length && (
@@ -813,7 +822,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         {chosen && ambushAsset(chosen.id) && list.some(a => a.kind === 'rez') && (
           <p className="cue">{prose('This ambush works while facedown. Rezzing reveals it to the Runner.')}</p>
         )}
-        {!basicTurn && !damageIce && (trace && resolution
+        {!basicTurn && !damageHeading && (trace && resolution
           ? <details className="traceSubs"><summary>{t('Subroutines')}</summary>{resolution}</details>
           : resolution)}
         {(picker || access) && coach}

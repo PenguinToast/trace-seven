@@ -239,7 +239,6 @@ export function singleBreak(
     }
     return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: 0 }, pay(g, p))
   }
-  if (r.subs.length < 2) return { exec: use, breakCount: per, breakSelected: use }
   const breakQuote = quote(g, p, 1, 0, perSub ? per : 0, per)
   if (perSub) breakQuote.exact = per
   breakQuote.otherCostMessage = perSub ? msg('{0}₡ + {1}', per, otherCost) : otherCost
@@ -443,14 +442,12 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       }
       const spend = times * pumpCost
       const afford = Math.min(charges, breakCost ? Math.floor((money - spend) / breakCost) : left)
-      if (r.subs.length > 1) {
-        const breakQuote = quote(g, p, afford, spend, breakCost, breaks)
-        if (counterBoost) breakQuote.counterBoost = counterBoost
-        if (rule) breakQuote.breakCounter = { type: rule.counter, count: rule.cost }
-        selective = { breakSelected: quick, breakQuote }
-        if (token) Object.assign(token, selective)
-        if (manual) Object.assign(manual, selective)
-      }
+      const breakQuote = quote(g, p, afford, spend, breakCost, breaks)
+      if (counterBoost) breakQuote.counterBoost = counterBoost
+      if (rule) breakQuote.breakCounter = { type: rule.counter, count: rule.cost }
+      selective = { breakSelected: quick, breakQuote }
+      if (token) Object.assign(token, selective)
+      if (manual) Object.assign(manual, selective)
       const total = spend + Math.ceil(left / breaks) * breakCost
       if (left <= max && left <= afford * breaks && money >= total) {
         const full = action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick)

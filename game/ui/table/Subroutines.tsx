@@ -105,7 +105,7 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   }
   const actions = n ? sources.toSorted((a, b) => rank(a) - rank(b)) : full
   const prices = useBreakPrices(controls, actions, live, full)
-  const heading = full.length || prices.entries.length > 1 ? n ? msg('Break {0}', n) : msg('Break all')
+  const heading = full.length || prices.entries.length > 1 ? prices.effect
     : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
     : max < live ? msg('Select up to {0} to break', max)
     : msg(markAll ? 'Select breaks' : 'Select subroutines to break')
@@ -164,15 +164,15 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
         )
       })}
       {!!(actions.length || other.length) && <BreakButtons controls={controls} prices={prices} keyboard={keyboard} disabled={disabled}
-        other={other.filter(o => !actions.some(a => a.key === o.key))} />}
+        heading={controls.chosen} other={other.filter(o => !actions.some(a => a.key === o.key))} />}
     </fieldset>
   )
 }
 
 function useBreakPrices(controls: BoardControls, actions: Action[], live?: number, full: Action[] = []) {
-  const { t, title, translate, text } = useLanguage()
+  const { title, translate, text } = useLanguage()
   const n = controls.breaks.picked.length
-  const verb = n || live === 1 ? translate(msg('Break {0}', n || 1)) : t('Break all')
+  const effect = n || live === 1 ? msg('Break {0}', n || 1) : msg('Break all')
   const source = useMemo(() => {
     const locations = cardLocations(controls.v)
     const installed = [...locations.values()].filter(s => s.face.hostedState === 'installed')
@@ -202,7 +202,7 @@ function useBreakPrices(controls: BoardControls, actions: Action[], live?: numbe
     const original = n && a.abilityMode !== 'trash' && full.find(f => f.card === a.card)
     return { a, ...source(a), ...quote(a, n), reserve: original ? quote(original, 0).amount : undefined }
   })
-  return { entries, n, source, verb, sharedKey: entries.some(e => e.payment) }
+  return { entries, n, source, effect, verb: translate(effect), sharedKey: entries.some(e => e.payment) }
 }
 
 type Prices = ReturnType<typeof useBreakPrices>

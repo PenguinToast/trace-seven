@@ -3,6 +3,7 @@ import { msg } from '../../engine/messages.ts'
 import type { Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { richText } from '../richText.tsx'
+import { PanelCommand } from './PanelCommand.tsx'
 import { AbilityButton, readSource } from './AbilityButton.tsx'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
 import { damageRisk, type preventionMenu } from './encounterOffers.ts'
@@ -32,10 +33,10 @@ export function DamageChoices({ board, source, copy, menu, oddEnds }: {
           onClick={e => { if (e.detail < 2) board.pressed(a.key) }} />
       })}
     </div>
-    <button className="leaveDamage" data-kind={skip.kind} {...board.control(skip)} disabled={board.disabled}
+    <PanelCommand layout="leaveDamage" data-kind={skip.kind} {...board.control(skip)} disabled={board.disabled}
       onClick={e => { if (e.detail < 2) board.pressed(skip.key) }}>
       {board.v.side === 'corp' ? t('Leave {damage}', { damage: translate(pending) }) : translate(msg('Take {0}', pending))}
       {warning(hit.amount) && <span className="damageRisk">{warning(hit.amount)}</span>}
-    </button>
+    </PanelCommand>
   </>
 }

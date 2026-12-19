@@ -158,6 +158,8 @@ button.subNumber {
 .breakChipPrice svg { width: .87em; height: .95em; vertical-align: -.1em; }
 .breakMath { grid-column: 1; color: #c5dfe0; font: .93em/1.1 cond; text-wrap: balance; }
 .breakAmount { white-space: nowrap; }
+.quoteSlot .gripAmount { white-space: normal; }
+.gripAmount > span { white-space: nowrap; }
 .breakAmount svg { width: .95em; height: 1em; vertical-align: -.1em; }
 .breakSum { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .breakSum .breakMath { font-size: .94em; font-variant-numeric: inherit; white-space: nowrap; }
