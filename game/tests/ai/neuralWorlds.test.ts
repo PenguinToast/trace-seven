@@ -74,11 +74,25 @@ test('Mitosis locks both installs this turn and leaves legal hidden assets behin
   play(g, 'play', 'mitosis')
   play(g, 'select', 'nico_campaign')
   play(g, 'select', 'spin_doctor')
-  const { synthetic } = sample().copy
+  const locked = sample()
+  const { synthetic } = locked.copy
   const roots = synthetic.servers.flatMap(s => s.root)
   assert.equal(roots.length, 2)
   assert.deepEqual(synthetic.choices?.map(t => t.card), roots.map(f => f.uid))
   assert.ok(!synthetic.actions.some(a => a.kind === 'rez'))
+  const choices = locked.x.v.choices!
+  for (const choice of choices) {
+    choice.effect = 'Localized reminder'
+    delete choice.effectMessage
+  }
+  choices.reverse()
+  for (const world of locked.draws) {
+    const restored = branch(locked.x, world)
+    assert.ok(restored)
+    assert.ok(!restored.synthetic.actions.some(a => a.kind === 'rez'))
+  }
+  choices[0].source = 'missing'
+  assert.equal(branch(locked.x, locked.draws[0]), undefined)
   play(g, 'credit')
   play(g, 'end-turn')
   const { view, draws } = sample()
@@ -118,6 +132,11 @@ test('Klevetnik persists through Corp turn without a second payout and expires b
   assert.equal(copy.synthetic.runner.credits, 8)
   assert.deepEqual(copy.synthetic.rig[0].suppressed, { source: 'klevetnik', until: 'nextCorpTurn' })
   assert.equal(copy.synthetic.choices?.[0].card, copy.synthetic.rig[0].uid)
+  const choice = x.v.choices![0]
+  choice.effect = ''
+  delete choice.effectMessage
+  for (const world of draws)
+    assert.deepEqual(branch(x, world)?.synthetic.rig[0].suppressed, copy.synthetic.rig[0].suppressed)
   assert.equal(branch({ ...x, v: { ...x.v, choices: undefined } }, draws[0]), undefined)
   play(g, 'credit')
   play(g, 'credit')

@@ -469,12 +469,19 @@ export function branch(x: Context, w: World) {
     if (synthetic.actions.length !== v.actions.length) return
     const matches = new Set(v.actions.map(resolve))
     if (matches.has(undefined) || matches.size !== v.actions.length) return
+    // Compare restored declarations by their physical links. The duration of
+    // a suppression is checked by restoreRestrictions, never by its reminder.
+    // A value-only declaration has no reconstructible target in this sampler.
+    const pending = [...(synthetic.choices ?? [])]
     for (const choice of v.choices ?? []) {
-      if (!synthetic.choices?.some(t => t.id === choice.id && t.server === choice.server &&
-          t.value === choice.value && t.card === (choice.card ? address(choice.card) : undefined) &&
-          (choice.id !== 'mitosis' && choice.id !== 'klevetnik' ||
-            t.source === address(choice.source) && t.effect === choice.effect))) return
+      const source = address(choice.source), card = choice.card && address(choice.card)
+      if (!source || (choice.card && !card) || (!card && !choice.server)) return
+      const index = pending.findIndex(t => t.id === choice.id && t.source === source &&
+        t.server === choice.server && t.card === card && t.leavesAtRunEnd === choice.leavesAtRunEnd)
+      if (index < 0) return
+      pending.splice(index, 1)
     }
+    if (pending.length) return
   }
   return { g, mem, resolve, synthetic }
 }

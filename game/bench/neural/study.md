@@ -13958,3 +13958,25 @@ final checks. Exclude the interrupted run from uninterrupted timing
 comparisons. The new E392 worker stores diagnostics in separate
 append-only log files and checks trainer exit before launching a
 deferred panel.
+
+### E391b · Restore hidden worlds independently of reminder text
+
+Open-list search reconstructs installations and lasting declarations
+before testing the legal menu. Previously, replacing only the English
+Mitosis reminder changed a fixture from four valid worlds to zero.
+Compare the multiset of visible physical source and target links,
+server IDs and run-end flags after restoration. The restoration step
+checks the typed suppression lifetime. Reject missing links, missing
+or extra effects, ambiguous targets and declarations for which the
+sampler has no reconstructible card or server. A rendered value
+cannot stand in for the missing rule.
+
+The four Mitosis samples survive changed text and reversed reminder
+order, with both rezzes still locked. All four Klevetnik samples
+preserve the suppression without the reminder. Missing-source and
+missing-suppression cases fail closed. All 75 focused tests passed.
+This only affects search with registered lists. The training actors
+do not use this sampler for ordinary self-play. Leave the historical
+rivals and their controls pinned. The Hard and Medium optional-loop
+guard still includes projected text and Guarded reads prose. These
+are evaluation dependencies separate from the policy tensors.
