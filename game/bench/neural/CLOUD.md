@@ -1184,6 +1184,27 @@ list. Keep all local packages, terminal archives and deployed inputs
 until the entire chain drains. Recovery checks earlier plans even
 when their own jobs have finished.
 
+### Optional parallel R2 readback
+
+The default uses a single GET per archive. For experiments with
+large individual reads, set `TRACE7_R2_PARALLEL_READ=1` on the
+operator before starting the controller. This affects archives at
+least 256 MiB. Four workers read successive 8 MiB ranges. Each GET
+requires the same ETag and checks the returned span, total size
+and actual bytes. Hash and stage all bytes in order. A changed or
+missing object, malformed range, short read or wrong SHA-256 prevents
+publication. No credential or extra download goes to the trainer.
+
+E383's 1.87 GB terminal archives took 27.30 and 24.72 seconds
+individually with a single GET, versus 13.72 and 20.42 seconds with
+ranges. Alternate which path runs first. For both objects together
+the parallel path ran first and took 20.42 seconds, then the two
+ordinary GETs took 15.50 seconds. These measurements include local
+staging and fsync. They exclude tar inspection and publication.
+They depend on network load and possible caching. Keep single GETs
+for the ordinary paired workflow. Both paths read every byte and
+verify the same complete object hash.
+
 ### Reclaim completed worker checkpoints
 
 For a drained standalone dual experiment with one native job per

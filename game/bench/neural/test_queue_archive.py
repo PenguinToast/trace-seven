@@ -1,6 +1,7 @@
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tarfile
@@ -23,6 +24,32 @@ class ObjectStore(Store):
     def get_object(self, *, Bucket, Key):
         response = super().get_object(Bucket=Bucket, Key=Key)
         return dict(response, ETag=sha256(self.objects[Key]).hexdigest()[:24])
+
+
+class RangeStore(ObjectStore):
+    fault = None
+
+    def get_object(self, *, Bucket, Key, Range=None, IfMatch=None):
+        if Range is None:
+            return super().get_object(Bucket=Bucket, Key=Key)
+        data = self.objects[Key]
+        tag = sha256(data).hexdigest()[:24]
+        if IfMatch != tag:
+            raise AssertionError('Missing generation fence')
+        self.call('range', Bucket, Key)
+        start, end = map(int, Range.removeprefix('bytes=').split('-'))
+        chunk = data[start:end+1]
+        response = dict(ETag=tag, ContentLength=len(chunk), ContentRange=f'bytes {start}-{end}/{len(data)}')
+        if start == 16:
+            if self.fault == 'short':
+                chunk = chunk[:-1]
+            if self.fault == 'extra':
+                chunk += b'x'
+            if self.fault == 'corrupt':
+                chunk = bytes([chunk[0]^1]) + chunk[1:]
+            if self.fault in response:
+                response[self.fault] = 'changed'
+        return dict(response, Body=io.BytesIO(chunk))
 
 
 class QueueTests(unittest.TestCase):
@@ -54,6 +81,26 @@ class QueueTests(unittest.TestCase):
         self.assertNotEqual(path, self.out)
         with tarfile.open(path, 'r|gz') as tar:
             self.assertEqual([m.name for m in tar], ['results.json'])
+
+    @patch.dict(os.environ, TRACE7_R2_PARALLEL_READ='1')
+    @patch('queue_archive._PARALLEL_MIN', 64)
+    @patch('queue_archive._PART', 16)
+    def test_ordered_ranges_preserve_prior_until_complete_verification(self):
+        self.client = self.archive.client = RangeStore()
+        self.out.write_bytes(b'prior')
+        args = self.uploaded(1, True)
+        for fault in ('short', 'extra', 'corrupt', 'ETag', 'ContentLength', 'ContentRange'):
+            with self.subTest(fault=fault):
+                self.client.fault = fault
+                with self.assertRaises(ValueError):
+                    self.archive.accept_external(*args, self.fail)
+                self.assertEqual(self.out.read_bytes(), b'prior')
+                self.assertNotIn(self.archive._key(1), self.client.objects)
+        self.client.fault = None
+        self.client.calls.clear()
+        self.archive.accept_external(*args, self.validate)
+        self.assertEqual(sum(op == 'range' for op, _ in self.client.calls), (args[3]+15)//16)
+        self.assertEqual(self.out.read_bytes(), self.path.read_bytes())
 
     def test_accept_external_reads_payload_once_and_replaces_after_marker(self):
         for step in range(1, 5):

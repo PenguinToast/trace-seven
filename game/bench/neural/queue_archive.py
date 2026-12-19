@@ -3,7 +3,10 @@
 The caller builds and validates the tar contents. This layer transports opaque
 bytes and never extracts files or follows paths supplied by object storage.
 """
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -25,6 +28,55 @@ def _digest(value):
 
 def _encode(record):
     return json.dumps(record, sort_keys=True, separators=(',', ':')).encode()
+
+
+_PART = 8 << 20
+_PARALLEL_MIN = 256 << 20
+
+
+def _ranges(client, bucket, key, record, target):
+    """Read the whole object in order with at most four outstanding ranges.
+
+    Only the operator writes to the staging file. The ETag is a generation
+    fence, never the integrity check. Discard the stage on any exception.
+    """
+    size = record['size']
+    head = client.head_object(Bucket=bucket, Key=key)
+    etag = head.get('ETag')
+    if not etag or head.get('ContentLength') != size:
+        raise ValueError('Missing or changed R2 snapshot')
+
+    def part(offset):
+        stop = min(offset + _PART, size)
+        span = f'{offset}-{stop-1}'
+        response = client.get_object(Bucket=bucket, Key=key, Range='bytes='+span, IfMatch=etag)
+        with closing(response['Body']) as body:
+            if (response.get('ContentRange') != f'bytes {span}/{size}' or response.get('ETag') != etag
+                    or response.get('ContentLength') != stop-offset):
+                raise ValueError('Unexpected R2 snapshot range')
+            chunk = body.read(stop-offset)
+            if len(chunk) != stop-offset or body.read(1):
+                raise ValueError('Wrong snapshot range length')
+            return chunk
+
+    digest = sha256()
+    offsets = iter(range(0, size, _PART))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending = deque()
+        for _ in range(4):
+            if (offset := next(offsets, None)) is not None:
+                pending.append(pool.submit(part, offset))
+        while pending:
+            data = pending.popleft().result()
+            digest.update(data)
+            if target is not None and target.write(data) != len(data):
+                raise OSError('Incomplete local staging write')
+            del data
+            if (offset := next(offsets, None)) is not None:
+                pending.append(pool.submit(part, offset))
+    if digest.hexdigest() != record['sha256']:
+        raise ValueError('Snapshot SHA-256 mismatch')
+    return etag
 
 
 class QueueArchive:
@@ -100,6 +152,8 @@ class QueueArchive:
         return records
 
     def _read(self, record, target=None):
+        if record['size'] >= _PARALLEL_MIN and os.getenv('TRACE7_R2_PARALLEL_READ') == '1':
+            return _ranges(self.client, self.bucket, self._payload(record), record, target)
         response = self.client.get_object(Bucket=self.bucket, Key=self._payload(record))
         with closing(response['Body']) as body:
             if _copy(body, target, record['size']) != {k: record[k] for k in ('size', 'sha256')}:
