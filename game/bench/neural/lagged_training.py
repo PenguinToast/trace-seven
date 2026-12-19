@@ -1,4 +1,4 @@
-"""E392 terminal training evidence. Read only authenticated logs and hashes.
+"""E392 and E423 terminal training evidence. Read only authenticated logs and hashes.
 
 The caller validates the queue, transfer, registration schedule and archive.
 The worker checks equality of opening model and optimizer tensors. Their
@@ -18,7 +18,13 @@ from dual_report import require
 from duplex_evidence import _recovery
 from lagged_proof import verify_rotation
 from native_audit import _can_replace
-from queue_lagged import PAIRS, WORKER
+import queue_lagged
+
+
+def rotation_arms(key):
+    require(key in ('rotation', 'corp-lag'), 'Unknown rotation protocol')
+    flags = dict(corp_rival_only=True) if key == 'corp-lag' else {}
+    return {arm: dict(rival_lag=lag, **flags) for arm, lag in (('control', 0), ('older', 8))}
 
 
 def _same(left, right):
@@ -65,7 +71,7 @@ def _verify(files, hashes, key, i, spec, marker, identity, evidence):
     return counts, proof
 
 
-def _arm(files, hashes, queue, arm, perf, specs, seed, protocol, seen):
+def _arm(files, hashes, queue, arm, perf, specs, seed, protocol, seen, verify):
     identity, saved = _worker(queue, hashes, arm, seed, protocol)
     require(_same(json.loads(files[arm+'/args.json']), saved), arm+' changed worker arguments')
     names = [f'{arm}/{i:04d}' for i in range(len(specs))]
@@ -75,10 +81,13 @@ def _arm(files, hashes, queue, arm, perf, specs, seed, protocol, seen):
             arm+' missing or stale training artifacts')
     wall, clocks, prior, segments = 0., {}, [], []
     logs, counts, second = [], [], []
+    excluded = dict(rival_decisions=0, current_excluded_decisions=0) if protocol.key == 'corp-lag' else {}
     for i, (key, spec) in enumerate(zip(names, specs, strict=True)):
         marker = json.loads(files[key+'.ready.json'])
         log = marker['log']
-        evidence = verify_rotation(arm, i, seed, spec['games'], identity['initial'], prior, log)
+        evidence = verify(arm, i, seed, spec['games'], identity['initial'], prior, log)
+        for k in excluded:
+            excluded[k] += evidence[k]
         count, proof = _verify(files, hashes, key, i, spec, marker, identity, evidence)
         if i == 0:
             opening = proof
@@ -113,17 +122,24 @@ def _arm(files, hashes, queue, arm, perf, specs, seed, protocol, seen):
             and bounded.same_time(perf['games_s'], stats['games_per_hour']/3600)
             and bounded.same_time(perf['decisions_s'], stats['decisions_per_second'])
             and all(bounded.same_time(perf[k], t) for k, t in audit.items()), arm+' inconsistent summary')
-    stats.update(totals, segments=len(segments), peak_MiB=peak, epoch2=second, **audit)
+    stats.update(totals, segments=len(segments), peak_MiB=peak, epoch2=second, **audit, **excluded)
     return stats, clocks, opening
 
 
 def training(files, hashes, queue, study, order, specs, seed, protocol):
     """Check both arms against their own histories and a common opening."""
     name = Path(queue['args'][0]).name
-    require(protocol.key == 'rotation' and len(specs) == protocol.rounds == 32 and queue['worker'] == WORKER
-            and _same(protocol.arms, {'control': {'rival_lag': 0}, 'older': {'rival_lag': 8}})
-            and PAIRS.get(name) == (seed, tuple(order)) and protocol.seeds[name] == seed
-            and queue['args'][:3] == ['.neural/'+name, '--rotation-order', order[0]+'-first']
+    source, verify = queue_lagged, verify_rotation
+    if protocol.key == 'corp-lag':
+        import queue_corp_lag as source
+        from corp_lag_proof import verify_rotation as verify
+        require({k for k in hashes if k.endswith('.ready.json')} ==
+                {f'{arm}/{i:04d}.ready.json' for arm in ('control', 'older') for i in range(32)},
+                'Unexpected Corp-only commit set')
+    require(len(specs) == protocol.rounds == 32 and queue['worker'] == source.WORKER
+            and _same(protocol.arms, rotation_arms(protocol.key))
+            and source.PAIRS.get(name) == (seed, tuple(order)) and protocol.seeds[name] == seed
+            and queue['args'][:3] == ['.neural/'+name, '--'+protocol.key+'-order', order[0]+'-first']
             and tuple(study['performance']) == tuple(order) and type(study['resumed']) is bool
             and all(s['games'] == 432 and s['seed'] == f'{name}/{i}/0' for i, s in enumerate(specs)),
             'Changed rotation protocol, arm order or restart status')
@@ -131,7 +147,7 @@ def training(files, hashes, queue, study, order, specs, seed, protocol):
     runs, clocks, proof = {}, {}, {}
     for arm in order:
         runs[arm], clocks[arm], proof[arm] = _arm(files, hashes, queue, arm, study['performance'][arm],
-                                                 specs, seed, protocol, seen)
+                                                 specs, seed, protocol, seen, verify)
         require(study['resumed'] or runs[arm]['segments'] == 1, arm+' hidden restart')
     first = proof['control']
     require(_same(first, proof['older']) and _same(first['opening'], study['opening']),

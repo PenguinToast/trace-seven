@@ -15104,3 +15104,50 @@ devices the two-pass rate was 60,072 accepted games per GPU-hour and
 five panels the rate was 43,079 games per GPU-hour. These clocks exclude
 packaging, deployment, final archive transfer and the gap between jobs.
 The training rate needs a further 1.66× to reach 100,000.
+
+### E423 · Change the Corp opponent alone
+
+E412's eight-update rival improved Runner transfer against Medium
+and Guarded on both seeds but weakened Corp. E422's extra training
+helped Corp far more than Runner. Test whether the older opposing Corp
+can improve Runner without a comparable cost to Corp. Keep both sides
+on the same shared policy and report any spillover to the other seat.
+
+Return to the same E367 transfer. Use compact 9, two PPO passes,
+384 slots and 12 TS auditors. Seed 593 runs control first, 599 runs
+older first. Each arm gets 32 updates of 432 starts. In each update
+the same 324 games supply both seats. Another 54 games train Runner
+against a separate Corp clone. The remaining 54 train Corp against the
+current Runner. Both arms mask the other seat in these last two groups,
+giving 378 eligible games per seat. The control refreshes its Corp
+clone each update. The treatment takes the same arm's checkpoint
+eight updates earlier, using the common transfer until available.
+All four learners are teacher-free. Evaluation opponents supply no
+updates. Independently verify the assignment, the narrower dispatch
+mask, the accepted tapes and the same-arm checkpoint chain.
+
+Compare older minus current at 13,824 games on Runner against Medium
+and Guarded together. Inspect both seed estimates and paired 95%
+intervals. Flag a Corp decline of three points or more on either
+seed. An interval reaching below that margin leaves the cost uncertain.
+Use 6,912 games to assess learning speed. Report the opponents
+individually, Past, Hard and training time separately. Generate new
+controls on each 144-opening development grid. Keep confirmation sealed.
+
+The Windows CPU rehearsal with E420 ran both orders, 64 accepted
+games, 160 live panel games, 28 new controls and 112 reuses. A separate
+32-game run reproduced byte-identical checkpoints after restarting
+both arms. These rehearsals reach a one-update difference. Synthetic
+32-round chains test the full lag and reject changed dispatch evidence.
+
+Before any GPU run, replace E420 with E424 for both arms. Assemble
+from game/ with `python -B bench/neural/corp_lag_plan.py` in the
+training environment. Check all 633 inputs with `--check`. Use
+`python -B bench/neural/corp_lag_results.py ATTEMPT` on the operator
+after both archive receipts. Neither arm accepts the E392 simulator
+exception. The original E392 package and reader reproduce their
+prior pins and results.
+
+Only one in seven eligible Runner seats directly faces the clone.
+The matched comparison is within E423. New seeds, simulator and
+inference batches preclude a paired comparison with E392.

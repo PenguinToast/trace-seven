@@ -11,21 +11,21 @@ from dual_report import digest
 from horizon_spec import HORIZON
 from lagged_proof import _roles
 from lagged_training import _worker, training
-from queue_lagged import command, PAIRS, WORKER
+import queue_lagged
 from test_lagged_proof import receipt
 
 
 PROTOCOL = replace(HORIZON, rounds=32, key='rotation', exe='.neural/progress-e385',
-                   seeds={name: seed for name, (seed, _) in PAIRS.items()},
+                   seeds={name: seed for name, (seed, _) in queue_lagged.PAIRS.items()},
                    arms={'control': {'rival_lag': 0}, 'older': {'rival_lag': 8}})
 
 
-def fixture():
-    name = 'rotation-b'
-    seed, order = PAIRS[name]
-    args = SimpleNamespace(directory=PurePosixPath('.neural', name), exe=PROTOCOL.exe,
+def fixture(name='rotation-b', protocol=PROTOCOL, driver=queue_lagged):
+    seed, order = driver.PAIRS[name]
+    corp_only = protocol.key == 'corp-lag'
+    args = SimpleNamespace(directory=PurePosixPath('.neural', name), exe=protocol.exe,
                            iterations=32, slots=384, training_seed=seed, smoke=False, order=order)
-    queue = dict(args=[str(args.directory), '--rotation-order', 'older-first'], worker=WORKER,
+    queue = dict(args=[str(args.directory), '--'+protocol.key+'-order', order[0]+'-first'], worker=driver.WORKER,
                  torch='2.9.1', parent='f'*64, past='a'*64)
     specs = [dict(seed=f'{name}/{i}/0', games=432, parallel=384, pairs=[[j, j] for j in range(432)])
              for i in range(32)]
@@ -39,10 +39,9 @@ def fixture():
 
     audit = dict(native_s=1., replayed=[], verified=432, disputed=[], streamed=True,
                  recovery_s=.25, audit_s=.5)
-    checked = [dict(deal=j, winner='corp', steps=3, passes=1, digest='d'*64) for j in range(432)]
     for arm in order:
-        ident, saved = _worker(queue, hashes, arm, seed, PROTOCOL)
-        ident['args'] = command(args, arm)
+        ident, saved = _worker(queue, hashes, arm, seed, protocol)
+        ident['args'] = driver.command(args, arm)
         save(arm+'/args.json', saved)
         logs, diagnostics = [], []
         for i, spec in enumerate(specs):
@@ -50,6 +49,14 @@ def fixture():
             save(key+'.json', spec)
             hashes[key+'.pt'] = digest(key.encode())
             choices = [[0, 1] for _ in range(432)]
+            if corp_only:
+                from lagged_credit import rotation
+                roles = rotation(432, seed, i)
+                for j, role in enumerate(roles):
+                    if role == 'runner':
+                        choices[j].append(1)
+            checked = [dict(deal=j, winner='corp', steps=len(tape)+1, passes=1, digest='d'*64)
+                       for j, tape in enumerate(choices)]
             save(key+'.choices.json', choices)
             verify = dict(audit)
             if not i:
@@ -70,6 +77,11 @@ def fixture():
             rot.update(roles_sha256=_roles(seed, i, 432), rival_version=version, rival_sha256=rival,
                        all_decisions=864, seats={s: dict(rows=378, seats=378, decisions=378, excluded=54)
                                                  for s in ('corp', 'runner')})
+            if corp_only:
+                active = [r if r == 'corp' else None for r in roles]
+                rot.update(corp_rival_only=True, dispatch_sha256=digest(json.dumps(
+                    active, separators=(',', ':')).encode()), all_decisions=918)
+                rot['seats']['runner']['excluded'] = 108
             update.update(iteration=i, games=432, decisions=756, forced_passes=432,
                           decisions_per_second=378., corp_wins=432)
             for event in p, q:
@@ -82,6 +94,8 @@ def fixture():
             if not i:
                 study['opening'] = dict(decisions=756, all_decisions=864, rows=756,
                     **{k: obj[k] for obj in (rot, update) for k in obj if k.endswith('_sha256')})
+                if corp_only:
+                    study['opening'].update(all_decisions=918, rival_decisions=54, current_excluded_decisions=108)
             diagnostics.append(dict(iteration=i, **{k: q['ppo'][k] for k in
                                                     ('choices', 'entropy', 'behavior_kl', 'clip_fraction')}))
             committed = {k[len(key):]: h for k, h in hashes.items() if k.startswith(key+'.')}
@@ -97,8 +111,10 @@ def fixture():
         study['performance'][arm] = dict(games=432*32, steps=1296*32, decisions=756*32, all_decisions=864*32,
             rows=756*32, peak_MiB=2000, timing_segments=2, epoch2=diagnostics, wall_s=256., iterations_s=224.,
             native_s=32., audit_s=16., recovery_s=8., disputed=1, replayed=2, games_s=432/8, decisions_s=756/8)
+        if corp_only:
+            study['performance'][arm].update(steps=(3*432+54)*32, all_decisions=918*32)
     return dict(files=files, hashes=hashes, queue=queue, study=study, order=order, specs=specs, seed=seed,
-                protocol=PROTOCOL)
+                protocol=protocol)
 
 
 class LaggedTrainingTest(unittest.TestCase):
