@@ -1,5 +1,6 @@
 import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { isTagged } from '../../requirements.ts'
+import { pointValue } from '../../playerStats.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { abilityOffer, describe, gainCredits, preventDamage } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -90,10 +91,17 @@ export const operationCards: Record<string, Definition> = {
   },
   ip_enforcement: {
     ai: { tagTarget: 'stolenAgenda' },
-    variableCost: (g, p, mod, waiveAdditional) => ({
-      max: Math.min(waiveAdditional ? Infinity : g.runner.tags, g.money(C, 'play', p) - mod),
-      prompt: waiveAdditional ? msg('spend how many credits?') : msg('Pay X credits and remove X tags'), purpose: 'recoverAgenda',
-    }),
+    variableCost: (g, p, mod, waiveAdditional) => {
+      const max = Math.min(waiveAdditional ? Infinity : g.runner.tags, g.money(C, 'play', p) - mod)
+      // X matches printed points, which can differ from the Runner's score.
+      const candidates = g.runner.scored.flatMap(t => {
+        const x = t.card.points
+        return x != null && x >= 0 && x <= max ? [{ x, value: pointValue(g, t) }] : []
+      })
+      const suggested = candidates.sort((a, b) => b.value - a.value || a.x - b.x)[0]?.x
+      return { max, suggested, purpose: 'recoverAgenda',
+        prompt: waiveAdditional ? msg('spend how many credits?') : msg('Pay X credits and remove X tags') }
+    },
     payExtra: function* (g, p) {
       yield* g.removeTags(p.marks.x, p)
     },

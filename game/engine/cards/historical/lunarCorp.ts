@@ -16,6 +16,7 @@ import { canRez, rezFee, rezFreeGroup } from '../../rez.ts'
 import { ability, adv, atStart, ice, paidTrap } from '../shared/assets.ts'
 import { threatened } from '../shared/corpTiming.ts'
 import { amounts, C, needTag, R, resolveTrace } from '../shared/events.ts'
+import { takeAmounts } from '../shared/amountSuggestions.ts'
 import { selectCards } from '../shared/selection.ts'
 
 type Target = CardContext & { t: Piece }
@@ -95,7 +96,7 @@ const vault = cardRule('sealed_vault', function* ({ g, p, cash }: CardContext & 
   return yield* deposit({ g, p })
 }, { owns: child => child.paying || child.trash })
 const withdraw = ask({ card: 'sealed_vault', choose: 'withdraw' },
-  ({ g, p }: CardContext & { trash?: true }) => g.choose(C, msg('Take {0}₡', opaque('X')), amounts(p.counters.credit || 0), p),
+  ({ g, p }: CardContext & { trash?: true }) => g.choose(C, msg('Take {0}₡', opaque('X')), takeAmounts(p.counters.credit || 0), p),
   function* ({ g, p, trash }, n): Flow {
     if (trash) return yield* vault.resolve({ g, p, cash: n }, g.trashAsCost(p))
     g.withdraw(p, n)

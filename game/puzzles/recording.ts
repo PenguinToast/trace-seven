@@ -1,13 +1,14 @@
 import { breakCost } from '../engine/breakPlan.ts'
 import { orderedFundingPlan } from '../engine/fundingPlan.ts'
-import { opaque, joinMessages, msg } from '../engine/messages.ts'
+import { cards } from '../catalog.ts'
+import { cardName, creditMessage, opaque, joinMessages, msg } from '../engine/messages.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import type { BoardPlan } from '../protocol.ts'
 import { parseStop, pauseForKey, pauseSettings, timingMode, toggleFunding } from '../engine/timing.ts'
 import { jsonEncoder, stableJSON } from '../stableJSON.ts'
-import type { Face, FundingPlan, MovePlan, View } from '../types.ts'
+import type { ArchivesPlan, Face, FundingPlan, MovePlan, View } from '../types.ts'
 import { positionCopies } from './locations.ts'
-import type { PuzzleBundle, PuzzleMove } from './types.ts'
+import type { PuzzleArchivesPick, PuzzleBundle, PuzzleMove } from './types.ts'
 
 export const withoutUIDs = jsonEncoder(key => key === 'uid')
 export const withoutCopyIds = (record: PlaybackMove): PlaybackMove => JSON.parse(withoutUIDs(record))
@@ -44,6 +45,18 @@ export function replyOption(move: PuzzleMove, view: View, key: string, plan?: Bo
   const host = plan?.rigHost && action?.rigHosts?.find(h => h.uid === plan.rigHost)
   const parts = [moveMessage(record.kind === 'install' && host ? { ...record, credits: host.cost } : record)]
   const actor = 'runner'
+  if (b && 'archives' in b) {
+    parts.length = 0
+    const namedCopy = ({ id, slot }: { id: string; slot: string }) =>
+      joinMessages([cardName(cards[id]), msg('#{0}', opaque(slot.split('.').slice(1).join('.')))], ' ')
+    for (const { source, target, tools, steal } of b.archives) {
+      const tool = source && tools.find(t => t.slot === source.slot)
+      parts.push(tool ? joinMessages([
+        namedCopy(tool), msg(tool.action === 'host' ? 'Host' : 'Remove from game'),
+        namedCopy(target), ...(tool.price ? [creditMessage(tool.price)] : []),
+      ]) : msg(steal ? 'Steal {0}' : 'Access {0}', namedCopy(target)))
+    }
+  }
   if (b && 'runServer' in b) parts.push(moveMessage({ kind: 'run', actor, server: b.runServer }))
   if (b && 'iceHost' in b) {
     const [server, , position] = b.iceHost.slot.split('.')
@@ -66,12 +79,54 @@ export function replyOption(move: PuzzleMove, view: View, key: string, plan?: Bo
 
 type Choice = { key: string; move: PuzzleMove }
 
+// Store the public quote with portable slots. A scripted opponent must
+// recheck even unselected tools before declining them on another board.
+export function puzzleArchives(view: View, picks: ArchivesPlan): PuzzleArchivesPick[] | undefined {
+  if (view.side !== 'runner' || !picks.length || new Set(picks.map(p => p.key)).size !== picks.length) return
+  const copies = new Map(Array.from(positionCopies<Face>(view, c => c.hosted),
+    ([slot, c]) => [c.uid, c.id ? { slot, id: c.id } : undefined]))
+  const actions = new Map(view.actions.map(a => [a.key, a]))
+  const result: PuzzleArchivesPick[] = []
+  const used = new Set<string>()
+  let cost = 0
+  for (const pick of picks) {
+    const a = actions.get(pick.key)
+    const target = a?.card && copies.get(a.card)
+    if (!target || !a?.archives || !/^archives\.\d+$/.test(target.slot)) return
+    const row: PuzzleArchivesPick = { target, safe: a.archives.safe, tools: [] }
+    if (a.archives.steal) row.steal = true
+    for (const { uid, ...tool } of a.archives.tools) {
+      const copy = copies.get(uid)
+      if (!copy || copy.id !== tool.id) return
+      row.tools.push({ ...tool, slot: copy.slot })
+      if (pick.source === uid) {
+        if (used.has(uid)) return
+        used.add(uid)
+        // As on the board, a quoted use may have alternative funding.
+        // Don't assume those credits can fund a second use as well.
+        if (cost && tool.price && cost + tool.price > view.runner.credits + (view.run?.credits ?? 0)) return
+        cost += tool.price
+        row.source = copy
+      }
+    }
+    if (pick.source !== undefined && !row.source) return
+    row.tools.sort((a, b) => a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : 0)
+    result.push(row)
+  }
+  return result
+}
+
 // Attach the board selection to the exact button in the current offer.
 // Both the solver and the opponent use this path.
 export function puzzleSelection(view: View, key: string, plan: BoardPlan, options: Choice[]): PuzzleMove | undefined {
   if (plan.fundingPlan) return puzzlePayment(view, key, plan.fundingPlan)?.move
   const first = options.find(o => o.key === key)
   if (!first) return
+  if (plan.archives) {
+    if (plan.archives.quote !== view.archivesQuote || plan.archives.picks[0]?.key !== key) return
+    const archives = puzzleArchives(view, plan.archives.picks)
+    return archives && { ...first.move, bundle: { archives } }
+  }
   const bundle = puzzleBundle(view, plan, options)
   return bundle && { ...first.move, bundle }
 }

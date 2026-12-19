@@ -8,7 +8,8 @@ import { gripBreakProblem } from '../gripBreak.ts'
 import type { BoardPlan } from '../protocol.ts'
 import { programInstallTotals } from '../programInstall.ts'
 import { stableJSON } from '../stableJSON.ts'
-import type { Action, Face, View } from '../types.ts'
+import type { Action, ArchivesPlan, Face, View } from '../types.ts'
+import { puzzleArchives } from './recording.ts'
 import { positionCopies } from './locations.ts'
 import type { PuzzleBundle, PuzzleCopy, PuzzleMove } from './types.ts'
 
@@ -33,6 +34,21 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
   function resolve({ slot, id }: Pick<PuzzleCopy, 'slot'> & { id?: string }) {
     const card = copies.get(slot)
     return card && card.id === id ? card.uid : undefined
+  }
+  if ('archives' in bundle) {
+    const archives: ArchivesPlan = []
+    const actions = new Map(view.actions.filter(a => a.archives).map(a => [a.card, a]))
+    for (const row of bundle.archives) {
+      const target = resolve(row.target), source = row.source && resolve(row.source)
+      const pick = target && actions.get(target)
+      if (!pick || row.source && !source) return
+      archives.push({ key: pick.key, ...(source && { source }) })
+    }
+    if (archives[0]?.key !== first.key) return
+    const quoted = puzzleArchives(view, archives)
+    if (view.archivesQuote && quoted && stableJSON(quoted) === stableJSON(bundle.archives))
+      return { archives: { quote: view.archivesQuote, picks: archives } }
+    return
   }
   if ('runServer' in bundle || 'iceHost' in bundle || 'rigHost' in bundle) {
     const plan = 'runServer' in bundle ? { runServer: bundle.runServer } :

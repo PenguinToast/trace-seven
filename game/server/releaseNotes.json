@@ -1481,5 +1481,14 @@
       "When a card offers many amounts, you can jump to either limit or choose an exact amount before confirming.",
       "During an ice encounter, choose an extra paid break or the subroutine to leave intact on the ice itself. When preventing a break, you can see both cards involved."
     ]
+  },
+  {
+    "id": "archives-quick-picks",
+    "title": "Quick picks and suggested amounts",
+    "changes": [
+      "In Archives with Smart timing, choose which faceup cards to host or remove from the game, then access the rest with one confirmation. Play pauses if a cost, an available choice or what you can see changes.",
+      "On the board, cards can suggest an amount. Tap a number for short ranges, or drag the slider or type a value for longer ones. Secret wagers start blank.",
+      "During an ice encounter, subroutine rows stay in place after each extra paid break. A quick double tap can no longer pay for the next row."
+    ]
   }
 ]

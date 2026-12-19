@@ -47,8 +47,14 @@
 .subChoice .subRow { width: 100%; padding-inline: 6px 33px; gap: 7px; background: #122939; }
 .subChoice .subRow:has(.subBreakPrice) { row-gap: 2px; }
 .subChoice .subRow:has(.subBreakPrice) .subNumber { grid-row: span 2; }
-.subBreakPrice { color: var(--c); }
-/* Keep the source and Skip visible while the eligible rows scroll. */
+/* Repeated paid breaks must never slide a new target under the pointer.
+   Reserve space for the price and both statuses, even when a label wraps. */
+.subBreakPrice { display: grid; color: var(--c); }
+.subBreakPrice > span { grid-area: 1 / 1; }
+.subBreakPrice > [aria-hidden] { visibility: hidden; }
+.paidSubScroll .subChoice .subRow:is(.wasBroken,.wasFired) { background: #0e202d; }
+.paidSubScroll .wasFired .subBreakPrice { color: var(--dim); }
+/* Keep the source and Skip visible while the rows scroll. */
 .tablePage .desk .task:has([data-skip-break]) {
   display: flex; flex-direction: column; flex-shrink: 1;
   > :not(.paidSubScroll) { flex: none; }

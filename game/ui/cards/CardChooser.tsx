@@ -13,6 +13,7 @@ import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { Glyph } from '../icons.tsx'
 import { ChoiceSource } from './ChoiceSource.tsx'
+import { QuickArchives } from './QuickArchives.tsx'
 import { ChoiceTile, useFullArt } from './ChoiceTile.tsx'
 import { Details, Modal, richText, text } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
@@ -97,9 +98,12 @@ export function CardChooser({
   const skips = alternatives.filter(a => a.mode === 'skip-faceup' && a.accessSource)
   const archives = useArchivesPicks(view, skips)
   const scope = archives.scope
+  const [manual, setManual] = useState(false)
+  const hasQuick = board && !board.taught && !!view.archivesQuote && items.some(item => item.a.archives)
+  const quick = hasQuick && !manual
   const inspectedPick = detail?.key && items.find(({ a, face }) => a.key === detail.key && face.uid === detail.face.uid)
   const ordering = draft?.ordering
-  const shortcuts = keyboard?.live && keyboard.enabled && !ordering && !disabled ? keyboard : undefined
+  const shortcuts = keyboard?.live && keyboard.enabled && !ordering && !disabled && !quick ? keyboard : undefined
   const finish = draft?.canCommit ? shortcuts?.binding('end') : undefined
   useLayoutEffect(() => {
     if (!shortcuts) return
@@ -209,7 +213,9 @@ export function CardChooser({
     return completion ? translate(completion) : actionLabel(a)
   }
   return (
-    <Modal close={scope ? archives.cancel : close} wide={large} label={ordering ? t('Arrange R&D') : prompt}>
+    <Modal close={scope ? archives.cancel : close} wide={large || !!quick} label={ordering ? t('Arrange R&D') : prompt}>
+      {quick ? <QuickArchives key={view.archivesQuote} board={board} items={items} inspect={inspect}
+        manual={() => setManual(true)} disabled={disabled} /> :
       <div className="pickSheet" ref={sheet} data-trash={trash || undefined} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
           {(signature || source?.id || pool) && <div className="pickSources">
@@ -220,6 +226,7 @@ export function CardChooser({
           <ReactionPath view={view} named={signature?.id ?? source?.id} />
           {steps && <PickSteps steps={steps} />}
           <h2>{ordering ? t('Arrange the top of R&D') : richText(prompt)}</h2>
+          {hasQuick && !scope && <button data-archives-quick onClick={() => setManual(false)}>{t('Quick picks')}</button>}
           {wholePool && !(flipChoices && wholePool.destination === 'reveal') &&
             <PoolTitle batch={wholePool} named={[signature?.id, source?.id]} />}
           {ice && !foldIce && <div className="pickIce">
@@ -351,7 +358,7 @@ export function CardChooser({
               choose={choose} commit={commit} />}
           </>}
         </div>
-      </div>
+      </div>}
       {detail && (
         <Modal wide close={closeDetail} label={title(detail.face)}>
           <Details card={cards[detail.face.id || '']} face={detail.face}

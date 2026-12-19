@@ -102,6 +102,18 @@ After the following changes, the [board routing audit](tests/audit/interactionRo
 
 The browser operated the changed controls. Setup, some unchanged target and amount selectors and the other seat's intervening actions used the match API. Timed-out layouts passed on repeat after waiting for the matching board revision, dismissing the first-install tip or allowing more time for mixed input. These were headless checks. No physical devices, screen readers or visual sweep of every card in every language were used.
 
+### Archives Quick picks, suggested amounts and repeated breaks
+
+Each of the three board interactions passed on all 80 responsive configurations in English and the 12 language packs, including the short landscape and Duo layouts. These 1,040 combinations per interaction used the game table in Chromium and WebKit. They checked labels, hit targets and the commands sent by the controls. Play tests applied these commands and checked their effects. The larger sweeps used DOM events. Selected layouts also received simulated keyboard, touch and pointer input.
+
+The menu audit checked 152,036 actions across 17,205 decisions for all 2,014 designs with no routing errors. Changing each of 2,747 answers in turn broke a gameplay assertion. All 1,645 scenarios passed with the original answers restored. The Wanton Destruction test also changed the suggestion, removed the preview and reversed the options. The saved offer still matched, and the original signed choice still spent one click and trashed one HQ card.
+
+- [Archives](tests/engine/archivesQuick.test.ts) covered a paid host on a particular copy, a replacement before access, free steals, the ordinary access path and the manual skip controls. A purge, a change in affordability and an additional payment each interrupted the sequence. [Server tests](tests/server/archivesQuick.test.ts) covered a changed price elsewhere in the menu, a stale quote, restart, private replay and rewind. [Puzzle tests](tests/server/puzzleShortcuts.test.ts) checked source copies across different deals. Moving a discard to a host no longer makes it count as an access outside Archives for Maw or Aeneas Informant. Cards installed in the root still qualify.
+- [Amount controls](tests/ui/amountChoices.test.ts) exercised separate confirmation, breach and decline, legal values with a gap, exact input, rotation and discounted X. The large wager with 1,000 credits was an English stress case in the game. [Run events](tests/engine/amountCardChoices.test.ts), [breakers](tests/engine/breakerAmounts.test.ts) and [Corp cards](tests/engine/operationAmounts.test.ts) checked the suggested amounts and the resulting payments and effects. A private wager starts blank. No suggestion is used as an automatic answer.
+- With E3, [one paid break](tests/audit/browserSequences.mjs) leaves its numbered row in place. A second tap there cannot buy the next row. A deliberate tap on a different row still works. Long lists, wrapped labels, both skip scopes and source inspection were included. WebKit needed the same skip button to remain mounted to preserve the bottom scroll position.
+
+These were emulated layouts and inputs. Physical screens, on-screen keyboards and screen-reader output remain unverified.
+
 ## Earlier audits
 
 For the subsequent review of multi-step choices across 63 cards, see the [walkthroughs and follow-up changes](CHOICE_AUDIT.md). The full-pool results below describe the earlier build.

@@ -2,24 +2,88 @@
   grid-column: 1 / -1;
   flex: 1 1 100%;
 }
-.amountChoices, .amountChoices [role=group], .amountSubmit {
+.amountChoices, .amountChoices > [role=group], .amountSubmit {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 5px;
   font-variant-numeric: tabular-nums;
 }
-.amountHeading { color: var(--dim); font: 1rem/1.16 cond; text-align: center; }
-.amountStep {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr;
-  gap: 3px;
+.amountHeading { display: flex; align-items: center; color: var(--dim); font: 1rem/1.16 cond; }
+.amountHeading strong { margin-left: auto; color: #ffda86; font-weight: normal; }
+.table .task .amountChoices > .panelCommand:not(:hover) {
+  background: transparent;
+  border-color: transparent;
 }
-.table .task .amountStep > :is(button,select) {
+.amountSegments { display: flex; border: 1px solid #45616f; }
+.table .task .amountSegments button {
+  flex: 1 1 0;
   min-width: 0;
-  min-height: 40px;
-  padding: 3px;
+  min-height: 44px;
+  border: 0;
+  padding: 2px;
   font: 1.1rem cond;
+}
+.table .task .amountSegments button:not(:hover) { background: transparent; }
+.table .task .amountSegments button[aria-pressed=true] {
+  background: #274250;
+  color: #ffda86;
+  box-shadow: inset 0 -3px var(--c);
+}
+.amountRail { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) 54px; gap: 10px; }
+.amountTrack { position: relative; min-height: 44px; padding: 0 6px; }
+.amountTrack:has(input:focus-visible) { outline: 2px solid #ffe497; }
+.amountTrack .traceMeter { margin: 12px 0 8px; height: 9px; }
+.amountTrack .traceMeter i { width: var(--marker); transition: none; }
+.amountTrack .traceMeter span {
+  background: repeating-linear-gradient(to right, transparent 0 calc(var(--cell) - var(--division)), #102333 calc(var(--cell) - var(--division)) var(--cell));
+}
+.amountTrack .traceMeter b {
+  left: var(--marker);
+  width: 3px;
+  top: -6px;
+  bottom: -5px;
+  box-shadow: 0 0 0 1px #112838, 0 0 9px #fff8;
+  transition: none;
+}
+.amountTrack .traceMeter b::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 11px;
+  height: 7px;
+  background: white;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.amountBounds { display: flex; justify-content: space-between; margin: 0 -6px; font: 15px/1 cond; color: var(--dim); }
+/* The native range handles pointer capture and accessibility. Its thumb
+   travels exactly between the end marks of the trace meter. */
+.table .amountTrack input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.amountTrack input::-webkit-slider-thumb { appearance: none; width: 12px; height: 42px; }
+.amountTrack input::-moz-range-thumb { width: 12px; height: 42px; border: 0; }
+.table .amountEntry {
+  width: 100%;
+  height: 44px;
+  min-width: 0;
+  padding: 2px;
+  font: 1.3rem cond;
+  color: #ffda86;
+  background: #152d3c;
+  border: 1px solid #345b66;
+  border-bottom: 2px solid var(--c);
   text-align: center;
 }
-.table .task .amountStep select { color: #ffda86; }
+.table .amountEntry[aria-invalid=true] { color: #ffb796; border-color: #ffb796; }

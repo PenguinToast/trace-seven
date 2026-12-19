@@ -571,6 +571,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // Stop shortcuts at an unexpected payment, reaction or lesson prompt.
   // Never retain an intent to answer a later question.
   async function move(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
+    if (plan.archives) check(s === 'runner' && !key.startsWith('next/'))
     if (key.startsWith('next/') || !runnerShortcut(plan)) return moveOne(m, s, key, plan)
     check(s === 'runner')
     await head(m)
@@ -584,6 +585,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     for (const step of boardMoves(game, key, plan, !!guided)) {
       checkRevision(m.revision)
       await moveOne(m, s, step.key, step.plan)
+      if (plan.archives && !canRecord(m.revision)) break
     }
   }
 

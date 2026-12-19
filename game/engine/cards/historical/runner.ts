@@ -29,7 +29,7 @@ import { addCounters } from '../shared/counters.ts'
 import { defineInstall, draw, hwProg, link, R, searchAndInstall } from '../shared/events.ts'
 import { central, click, gain, ice, load, opMoney, source, takeByClick } from '../shared/gateway.ts'
 import { derez, firstHQ, place, turn } from '../shared/rig.ts'
-import { bypass, grantAccess, replaceBreach, runAt, runEvent, runOn } from '../shared/runs.ts'
+import { bypass, corpLossPreview, grantAccess, replaceBreach, runAt, runEvent, runOn } from '../shared/runs.ts'
 import { virusWeakener } from '../system_gateway/program.ts'
 
 type Target = CardContext & { t: Piece }
@@ -94,12 +94,17 @@ const searchRabbit = ask({ card: 'rabbit_hole', choose: 'search-copy' },
   function* (data, yes) { if (yes) return yield* rabbit(data) })
 
 const siphon = ask({ card: 'account_siphon', choose: 'replace-breach' },
-  ({ g, p }: CardContext) => g.choose(R, cardName(p), [
-    { value: 'breach', mode: 'breach', ...labeled(msg('Breach HQ')) },
-    ...Array.from({ length: Math.min(5, g.corp.credits) + 1 }, (_, i) => ({
-      value: i, mode: i, ...labeled(joinMessages([msg('Gain {0}₡', 2 * i), msg('Take 2 tags')])),
-    })).reverse(),
-  ], p),
+  ({ g, p }: CardContext) => {
+    const max = Math.min(5, g.corp.credits)
+    return g.choose(R, cardName(p), [
+      { value: 'breach', mode: 'breach', ...labeled(msg('Breach HQ')) },
+      ...Array.from({ length: max + 1 }, (_, i) => {
+        const label = joinMessages([msg('Gain {0}₡', 2 * i), msg('Take 2 tags')])
+        const preview = joinMessages([corpLossPreview(g, i), label])
+        return { value: i, mode: i, ...labeled(label), amountOffer: { value: i, preferred: i === max, preview, replaces: true } }
+      }).reverse(),
+    ], p)
+  },
   function* ({ g, p }, i) {
     if (!i) return
     replaceBreach(g, p)

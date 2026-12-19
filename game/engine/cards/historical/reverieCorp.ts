@@ -18,7 +18,8 @@ import type { Match } from '../../match.ts'
 import { C, R, adv, ability, atStart, gain, power } from '../shared/assets.ts'
 import { addCounters } from '../shared/counters.ts'
 import { derez } from '../shared/extras.ts'
-import { amounts, resolveTrace } from '../shared/events.ts'
+import { resolveTrace } from '../shared/events.ts'
+import { drawAmounts } from '../shared/amountSuggestions.ts'
 import { selectCards } from '../shared/selection.ts'
 import { fits, swapRoots } from './iceKitara.ts'
 
@@ -120,7 +121,7 @@ const fastPick = ask(
 )
 const fastDraw = ask(
   { card: 'fast_break', choose: 'draw' },
-  ({ g, p, n }: Fast) => g.choose(C, msg('Draw'), amounts(n), p),
+  ({ g, p, n }: Fast) => g.choose(C, msg('Draw'), drawAmounts(g, n), p),
   function* (d, n) {
     return yield* fast.resolve(d, d.g.draw(C, n))
   },

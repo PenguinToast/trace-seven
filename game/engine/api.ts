@@ -671,7 +671,7 @@ export type Definition = {
   resumeStackSearch?: (data: StackSearch) => Flow
   tracksGripPrograms?: true
   replacesFromGrip?: true
-  variableInstall?: true
+  variableInstall?: { heading: Message; zero?: Message }
   poolEmptyReward?: number
   corpLossReward?: number
   protectHardwareFor?: number
@@ -844,7 +844,7 @@ export type Definition = {
   runCost?: (g: Game, p: Piece, server: string) => number
   runClicks?: (g: Game, p: Piece, server: string) => number
   variableCost?: (g: Game, p: Piece, modifier: number, waiveAdditional?: true) => {
-    max: number; prompt: Message; purpose?: Action['pickPurpose']
+    max: number; prompt: Message; purpose?: Action['pickPurpose']; suggested?: number
   }
   payExtra?: Effect
   blanksIdentities?: boolean
@@ -1010,6 +1010,9 @@ export type Definition = {
     since?: number
     timing: 'access' | 'beforeArchivesAccess' | 'encounter' | 'runStart' | 'score' | 'steal' | 'turnEnd' | 'trash'
     hint?: Message
+    // Archives Quick picks may answer this printed yes/no question on
+    // exactly the quoted target. Without a question, use the access menu.
+    quick?: { action: 'host' | 'remove'; question?: string }
     // The effect is identical when this copy is the subject of the trigger.
     sameOnSelf?: true
   }
@@ -1138,6 +1141,7 @@ export interface Game {
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
   removeFromGame(p: Piece, text?: L.StructuredLog): void
   accessDamage(): boolean
+  accessedInArchives(p: Piece): boolean
   switchIdentity(id: string): void
   startWithCard(id: string, side: 'runner'): void
   installFacedown(cards: Piece[], source: Piece): Flow

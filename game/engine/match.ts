@@ -773,6 +773,12 @@ export class Match implements Game {
     return this.accessing?.piece === p && this.accessing.access.from !== accessOrigin(p)
   }
   accessDamage() { return !!this.incoming?.id && this.incoming.id === this.accessing?.piece.id }
+  // A card can leave its original zone before the access ends, e.g. when
+  // hosted on Film Critic. The root of Archives is outside the discard pile.
+  accessedInArchives(p: Piece) {
+    if (this.cardPoolVersion < 7 || this.accessing?.piece !== p) return p.zone === 'discard'
+    return this.accessing.access.from === 'archives' && !this.accessedRoot
+  }
   // Paying a trash cost need not trash the accessed card (Salsette Slums).
   // Credits restricted to actually trashing cards do not use this test.
   paysTrashCost(purpose: string, target?: Piece, type?: string) {
@@ -2269,11 +2275,12 @@ export class Match implements Game {
     })
   private static readonly chooseVariableCost = ask({ choose: 'variable-cost' },
     ({ g, p, adjustment, parts, waiveAdditional }: VariableCost) => {
-      const { max, prompt, purpose } = def(p).variableCost!(g, p, adjustment, waiveAdditional)
+      const { max, prompt, purpose, suggested } = def(p).variableCost!(g, p, adjustment, waiveAdditional)
       const minimum = waiveAdditional ? 0 : g.mod('additionalPlayCost', p)
       const offers = amounts(max).map(o => ({
         ...o, amountOffer: {
           value: o.mode,
+          preferred: o.mode === suggested,
           pay: parts ? quotePrice(o.mode, parts, minimum).paid : Math.max(0, o.mode + adjustment),
         },
       }))
@@ -3527,8 +3534,8 @@ export class Match implements Game {
     }
     const access = Object.freeze({ id: p.id, from: accessOrigin(p), index: step?.index ?? 1, total: step?.total })
     const source = this.accessedRoot
-    if (this.mission) {
-      this.mission.begin()
+    if (this.mission || this.cardPoolVersion >= 7 && access.from === 'archives') {
+      this.mission?.begin()
       this.accessedRoot = this.servers.find((s) => s.root.includes(p))?.id
     }
     const data = { g: this, p, access, source, step, run: this.run, zone: p.zone, previous: this.accessing, protectedRun }
@@ -3625,6 +3632,14 @@ export class Match implements Game {
 
   *finishAccess(data: Access, result?: AccessResult): Flow {
     const { p, previous, source, step, protectedRun } = data
+    // Older saves tracked the root only for missions. If resumed during a
+    // root access, the breach still identifies the original installed copy.
+    if (this.cardPoolVersion >= 7 && this.accessing?.piece === p &&
+        this.accessing.access.from === 'archives' && !this.accessedRoot) {
+      const visited = step?.breach.visited
+      if (!visited?.has(p.uid + ':discard') && (p.zone === 'installed' || visited?.has(p.uid + ':installed')))
+        this.accessedRoot = 'archives'
+    }
     if (result?.kind !== 'stolen' && result?.kind !== 'trashed' && this.accessing?.piece === p && this.observes('accessEnd', p))
       return yield* Match.accessCardResolution.resolve(
         { g: this, p, previous, source, step, protectedRun, result, event: 'accessEnd' }, this.emit('accessEnd', p))
@@ -3712,7 +3727,7 @@ export class Match implements Game {
   }
   get reissuedMenu() { return this.reissued !== undefined }
   private get wireGeneration() { return this.reissued ?? this.generation }
-  signChoice(kind: 'offer' | 'prepare' | 'respond' | 'next', value: unknown) {
+  signChoice(kind: 'offer' | 'prepare' | 'respond' | 'next' | 'archives', value: unknown) {
     if (!this.wire) return
     const { version, scope, branch } = this.wire
     return createHmac('sha256', choiceKeys.get(this) ?? this.seed)
@@ -3754,6 +3769,20 @@ export class Match implements Game {
     const selected = keys.map(k => d.options[this.wireIndex(side, k)])
     const pick = selected[0]?.mode === 'skip-faceup' ? planArchivesDeclines(this, d, selected) : planPicks(d, selected)
     return (step: number) => pick(this.current, step)
+  }
+  // Authenticate the complete offer once, independently of ordinary access
+  // keys. Reordering the menu or translating a label cannot change its price.
+  archivesQuote() {
+    const d = this.current
+    if (d.side !== 'runner' || !d.options.some(o => o.archives)) return
+    const rows = d.options.map(o => stableJSON([pricedChoice(d, o), wireTerms(o),
+      o.archives?.safe, o.archives?.steal, o.archives?.tools.map(tool => stableJSON(tool)).sort()])).sort()
+    return this.signChoice('archives', [d.funding?.cost, rows])
+  }
+
+  watchArchivesDecisions() {
+    const barrier = this.disclosure
+    return () => this.disclosure === barrier ? this.current : undefined
   }
   // The offered menu stays valid. These preferences first affect automatic
   // decisions reached after the outstanding choice.
@@ -4080,6 +4109,7 @@ export class Match implements Game {
       ...(this.accessing && (!this.accessing.audience || viewer === 'runner' || viewer === 'omni') &&
         { accessing: this.accessing.access }),
       ...decision,
+      ...(side === 'runner' && decision.actions.some(a => a.archives) && { archivesQuote: this.archivesQuote() }),
     }
     if (!this.headless && viewer === side && !this.winner && this.serial)
       explainCardActions(this, view, d, active, suppressed)

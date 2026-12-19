@@ -11,7 +11,7 @@ import { addCounters } from '../shared/counters.ts'
 import { defineRDOrder, needAllCentrals, R } from '../shared/events.ts'
 import { click, gain, load, source } from '../shared/gateway.ts'
 import { derez, money, paid, pay, place } from '../shared/rig.ts'
-import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
+import { corpLossPreview, replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 
 type Target = CardContext & { t: Piece }
@@ -92,12 +92,19 @@ const vampDrain = cardRule('vamp', function* ({ g, p, amount }: CardContext & { 
   return yield* g.tag(1)
 }, child => child.paying)
 const vampReplace = ask({ card: 'vamp', choose: 'replace-breach' },
-  ({ g, p }: CardContext) => g.choose(R, cardName(p), [
-    { value: 'breach', mode: 'breach', ...labeled(msg('Breach HQ')) },
-    ...Array.from({ length: money(g, p) + 1 }, (_, i) => ({
-      value: i, mode: i, ...labeled(joinMessages([msg('{0}₡', i), msg('{0} tag', +!!i)])),
-    })),
-  ], p),
+  ({ g, p }: CardContext) => {
+    const max = money(g, p), useful = Math.min(max, g.corp.credits)
+    return g.choose(R, cardName(p), [
+      { value: 'breach', mode: 'breach', ...labeled(msg('Breach HQ')) },
+      ...Array.from({ length: max + 1 }, (_, i) => ({
+        value: i, mode: i, ...labeled(joinMessages([msg('{0}₡', i), msg('{0} tag', +!!i)])),
+        amountOffer: {
+          value: i, preferred: i === useful, replaces: true,
+          preview: i ? joinMessages([msg('Pay {0}₡', i), corpLossPreview(g, i), msg('Take 1 tag')]) : msg('Pay {0}₡', 0),
+        },
+      })),
+    ], p)
+  },
   function* ({ g, p }, i) {
     if (!i) return
     replaceBreach(g, p)

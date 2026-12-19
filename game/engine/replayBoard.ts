@@ -125,9 +125,15 @@ const action = shape({
   clickCost: opt(integer), singleClick: opt(v => v === true), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickVerbMessage: opt(object),
   pickPurpose: opt(token), trigger: opt(token), triggerSubject: opt(token),
   triggerText: opt(text), triggerMessage: opt(object), triggerIncome: opt(count), defaultDecline: opt(bool),
-  amountOffer: opt(shape({ value: count, pay: opt(count) })),
+  amountOffer: opt(shape({
+    value: count, pay: opt(count), heading: opt(object), preview: opt(object),
+    preferred: opt(bool), deliberate: opt(bool), replaces: opt(bool),
+  })),
   mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
+  archives: opt(shape({ safe: bool, steal: opt(v => v === true), tools: list(shape({
+    uid: token, id: card, action: oneOf('host', 'remove'), price: count, safe: bool, replace: bool,
+  })) })),
   abilityIndex: opt(integer), deckPosition: opt(count), pickByTitle: opt(bool),
   fullBreakActivation: opt(bool), breakQuote: opt(shape(breakQuote)),
   gripPump: opt(ordinal), gripBreak: opt(shape({ ...breakQuote, cards: ordinal })),
@@ -335,7 +341,7 @@ const viewShape = shape({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
   })),
-} satisfies Fields<Omit<View, 'unavailable' | 'nextUnavailable' | 'prohibitedRuns' | 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
+} satisfies Fields<Omit<View, 'archivesQuote' | 'unavailable' | 'nextUnavailable' | 'prohibitedRuns' | 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
 
 // The event tail and caption window expire independently. Older recordings
 // carry a captioned event's cause only on its line.

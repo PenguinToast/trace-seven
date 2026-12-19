@@ -27,7 +27,7 @@ accelerated_beta_test/look-at-top	no	tests/engine/auditAgendaChoices.test.ts	acc
 accelerated_beta_test/look-at-top	yes	tests/engine/auditAgendaChoices.test.ts	Declining to install after looking with Accelerated Beta Test trashes the entire inspected batch	no
 accelerated_diagnostics/operation	#target	tests/engine/auditOperationCosts.test.ts	Accelerated Diagnostics waives tag costs, keeping printed play restrictions and credit costs	decline
 accelerated_diagnostics/operation	decline	tests/engine/auditOperationOptional.test.ts	Declining Accelerated Diagnostics trashes all three cards; declining Genotyping leaves the next two in Archives	#target
-account_siphon/replace-breach	#positive	tests/engine/historicalRunner.test.ts	Account Siphon drains only available credits, replaces HQ access, pays Gabriel and allows a Decoy	breach
+account_siphon/replace-breach	#positive	tests/engine/amountCardChoices.test.ts	account_siphon suggests the largest productive drain and previews both credit pools	breach
 account_siphon/replace-breach	#zero	tests/engine/auditEventBranches.test.ts	account_siphon taking zero still replaces the breach	breach
 account_siphon/replace-breach	breach	tests/engine/auditEventBranches.test.ts	account_siphon lets the Runner breach and steal instead of using the alternative effect	#positive
 active_policing/pay-for-bonus	no	tests/engine/auditOperationOptional.test.ts	active_policing permits skipping a legal install while preserving mandatory effects	yes
@@ -41,7 +41,7 @@ advanced_concept_hopper/run-income	#0	tests/rulings/legacyUpgrades.test.ts	NRDB 
 advanced_concept_hopper/run-income	#1	tests/engine/historicalAgendas.test.ts	The first run offers income. Voting Machine spends finite counters, and Sales Team pays on both turns	#0
 advanced_concept_hopper/run-income	#2	tests/engine/auditAgendaChoices.test.ts	Advanced Concept Hopper and Stegodon can decline at run start without affecting the encounter	#0
 aeneas_informant/reveal	no	tests/engine/auditRigAlternatives.test.ts	Aeneas can leave an R&D card secret by declining its credit	yes
-aeneas_informant/reveal	yes	tests/engine/redRunner.test.ts	Möbius grants credits on the second success and both accesses can inform	no
+aeneas_informant/reveal	yes	tests/engine/archivesQuick.test.ts	Hosting discarded cards never triggers Maw or Aeneas Informant. An Archives root upgrade still triggers both.	no
 aesops_pawnshop/sell	#target	tests/engine/historicalRunner.test.ts	Sacrificial Construct can protect two targets in a simultaneous trash, but cannot prevent Aesop’s cost	decline
 aesops_pawnshop/sell	decline	tests/engine/auditRigChoices.test.ts	Declining aesops_pawnshop at turn start preserves cards, counters and clicks	#target
 afterimage/pay-stealth-to-bypass	no	tests/engine/auditProgramChoices.test.ts	afterimage can leave the ice unbypassed without paying the optional cost	yes
@@ -160,7 +160,7 @@ asmund_pudlat/virus-or-weapon-to-host	decline	tests/rulings/actionRulingsBoreali
 assassin/@ice/trash-runner-card////program	#target	tests/engine/auditIceRows.test.ts	Assassin #2 · Trace[4]. If successful, trash 1 program.	omit effect
 assimilator/faceup	trash-event	tests/engine/auditRigTargets.test.ts	Assimilator can select either a facedown event or hardware, leaving the other untouched	turn-faceup
 assimilator/faceup	turn-faceup	tests/engine/auditRigTargets.test.ts	Assimilator can select either a facedown event or hardware, leaving the other untouched	trash-event
-atman/power-counters	#positive	tests/engine/historicalIce.test.ts	Atman and Draco buy strength when entering play. Darwin must pay again each turn	#zero
+atman/power-counters	#positive	tests/engine/breakerAmounts.test.ts	Atman ignores unrezzed ice. Changing the suggestion does not change the signed choices or force a payment.	#zero
 atman/power-counters	#zero	tests/engine/auditProgramChoices.test.ts	Atman can start at zero. Puffer can accept another power counter instead of shedding one	#positive
 attini/pay-ice-toll///1	pay	tests/engine/auditIceRows.test.ts	Attini #1 · Do 1 net damage unless the Runner pays 2[credit].	resolve
 attini/pay-ice-toll///1	resolve	tests/engine/auditIceRows.test.ts	Attini #1 · Do 1 net damage unless the Runner pays 2[credit].	pay
@@ -560,7 +560,7 @@ cyber_threat/server	rd	tests/engine/auditEventBranches.test.ts	Kraken can target
 cyberdex_sandbox/purge-virus-counters	no	tests/engine/auditAgendaChoices.test.ts	cyberdex_sandbox can decline its optional effect even with cards eligible on the board	yes
 cyberdex_sandbox/purge-virus-counters	yes	tests/engine/agendas.test.ts	NRDB 450, 697, 1364 · scoring with empty virus counters, insufficient credits or excess advances	no
 cyberdex_virus_suite/purge	no	tests/engine/auditUpgradeChoices.test.ts	cyberdex_virus_suite can decline the optional access effect independently of mandatory effects	yes
-cyberdex_virus_suite/purge	yes	tests/engine/orderCorp.test.ts	Housekeeping fires once per turn and Cyberdex purges on access or paid self-trash	no
+cyberdex_virus_suite/purge	yes	tests/engine/archivesQuick.test.ts	A purge interrupts the plan, and cards added facedown during the breach never get Quick picks	no
 daily_business_show/bottom	#target	tests/engine/lunarCorp.test.ts	NRDB 19 · Multiple Daily Business Shows bottom only cards in the first draw each turn	other target
 daruma/jack-out	no	tests/engine/auditUpgradeChoices.test.ts	Daruma can stay in place, or trade HQ for the root and let the Runner continue	yes
 daruma/jack-out	yes	tests/engine/historicalReverie.test.ts	Daruma swaps a root card with HQ and grants the Runner a jack-out	no
@@ -645,7 +645,7 @@ distract_the_masses/trash-from-hand	decline	tests/engine/auditOperationOptional.
 district_99/grip	#target	tests/engine/historicalReverie.test.ts	Guinea Pig and District 99 count a multi-card trash once and return a faction card	other target
 district_99/optional-reward	no	tests/engine/auditRigChoices.test.ts	A trash need not put counters on district_99	yes
 district_99/optional-reward	yes	tests/engine/historicalReverie.test.ts	Guinea Pig and District 99 count a multi-card trash once and return a faction card	no
-diversion_of_funds/credits	#positive	tests/engine/auditEventEffects.test.ts	Diversion of Funds transfers only credits the Corp actually loses and skips the HQ steal	#zero
+diversion_of_funds/credits	#positive	tests/engine/amountCardChoices.test.ts	diversion_of_funds suggests the largest productive drain and previews both credit pools	#zero
 diversion_of_funds/credits	#zero	tests/engine/auditEventBranches.test.ts	diversion_of_funds taking zero still replaces the breach	#positive
 diversion_of_funds/credits	decline	tests/engine/auditEventBranches.test.ts	diversion_of_funds lets the Runner breach and steal instead of using the alternative effect	#zero
 divert_power/rez	#target	tests/engine/historicalReverie.test.ts	Divert Power discounts a chosen rez; Drudge Work and Attitude Adjustment return selected agendas to R&D	decline
@@ -825,7 +825,7 @@ falsified_credentials/type	operation	tests/engine/auditEventBranches.test.ts	Fal
 falsified_credentials/type	program	tests/engine/auditIdentityOptional.test.ts	Naming a Runner card type or identity with Falsified Credentials still exposes the card but earns nothing	asset
 falsified_credentials/type	resource	tests/engine/auditIdentityOptional.test.ts	Naming a Runner card type or identity with Falsified Credentials still exposes the card but earns nothing	asset
 falsified_credentials/type	upgrade	tests/engine/auditEventBranches.test.ts	Falsified Credentials rewards a matching agenda or upgrade but not a wrong guess	asset
-fast_break/draw	#positive	tests/rulings/historicalCorporation.test.ts	NRDB 344 · Fast Break fixes draw count before drawing, while later installs are optional	#zero
+fast_break/draw	#positive	tests/engine/operationAmounts.test.ts	Fast Break reserves the next mandatory draw	#zero
 fast_break/draw	#zero	tests/engine/auditOperationOptional.test.ts	fast_break permits skipping a legal install while preserving mandatory effects	#positive
 fast_break/install	#target	tests/engine/auditOperationTargets.test.ts	fast_break can use a new remote or the existing protected server	decline
 fast_break/install	decline	tests/engine/auditOperationOptional.test.ts	fast_break permits skipping a legal install while preserving mandatory effects	#target
@@ -850,7 +850,7 @@ femme_fatale/pay-to-bypass	no	tests/engine/auditProgramChoices.test.ts	femme_fat
 femme_fatale/pay-to-bypass	yes	tests/engine/auditProgramChoices.test.ts	femme_fatale can leave the ice unbypassed without paying the optional cost	no
 fencer_fueno/pay-credits-to-keep	no	tests/engine/auditRigChoices.test.ts	fencer_fueno can be trashed instead of paying its upkeep even if affordable	yes
 fencer_fueno/pay-credits-to-keep	yes	tests/engine/outcomesRunnerResources.test.ts	Fueno can take upkeep from the pool; Poemu forces a trash at three hosted credits	no
-film_critic/host-agenda	no	tests/engine/auditRigChoices.test.ts	film_critic can decline while still scoring the stolen agenda	yes
+film_critic/host-agenda	no	tests/engine/archivesQuick.test.ts	Quick access steals a free agenda and honors the next paid host assignment	yes
 film_critic/host-agenda	yes	tests/engine/archivesPlan.test.ts	An Archives plan skips only the offered tools on the selected copies. The next agenda can still be hosted.	no
 financial_collapse/prevent	#target	tests/engine/flashpointCorp.test.ts	Financial Collapse accepts a resource, Hatchet Job returns hardware and Enforcing Loyalty trashes an out-of-faction card	decline
 financial_collapse/prevent	decline	tests/engine/auditOperationHistory.test.ts	Financial Collapse and Observe and Destroy meet at the six-credit cutoff and the latter spends a removable tag	#target
@@ -1318,7 +1318,7 @@ loki/shuffle-grip	no	tests/engine/auditIceOptional.test.ts	Loki offers shuffling
 loki/shuffle-grip	yes	tests/engine/auditIceOptional.test.ts	Loki offers shuffling the entire grip instead of ending the run	no
 london_library/install-program	#target	tests/engine/sansanRunner.test.ts	Comet can play a follow-up Game Day. Tyson finds hardware and London Library lends a non-virus program	other target
 london_library/return-program	#target	tests/engine/auditResources.test.ts	A combined action menu distinguishes banking, taking, hosting, installing and gaining a click	omit effect
-long_term_investment/withdraw	#positive	tests/engine/redCorp.test.ts	Investment accumulates capital, the Factory yields cards but costs publicity and Honeyfarm drains a credit	#zero
+long_term_investment/withdraw	#positive	tests/engine/operationAmounts.test.ts	Withdrawing suggests taking all hosted credits	#zero
 long_term_investment/withdraw	#zero	tests/engine/auditAssetOptional.test.ts	Withdrawing zero from Long-Term Investment or Sealed Vault consumes the click but keeps the savings	#positive
 longevity_serum/recycle	#target	tests/engine/groupPick.test.ts	Longevity Serum trashes its HQ choices together before a separate Archives choice	decline
 longevity_serum/recycle	decline	tests/engine/auditAgendaChoices.test.ts	longevity_serum can leave the cards in HQ, R&D and Archives unclaimed when scored	#target
@@ -1914,8 +1914,8 @@ posted_bounty/forfeit	yes	tests/engine/coreCorp.test.ts	Hostile Takeover unlocks
 power_grid_overload/trash-target	#target	tests/engine/genesisCorp.test.ts	Net Police scales with link, and trace margins control hardware targets and tags	omit effect
 power_shutdown/installed-card	hardware	tests/engine/auditOperationTargets.test.ts	Retribution and Power Shutdown can trash either programs or hardware with appropriate cost limits	program
 power_shutdown/installed-card	program	tests/engine/auditOperationTargets.test.ts	Retribution and Power Shutdown can trash either programs or hardware with appropriate cost limits	hardware
-power_shutdown/trash-count	#positive	tests/engine/auditOperationTargets.test.ts	Retribution and Power Shutdown can trash either programs or hardware with appropriate cost limits	#zero
-power_shutdown/trash-count	#zero	tests/engine/auditOperationOptional.test.ts	Power Shutdown can trash zero R&D cards and force the Runner to trash a free program	#positive
+power_shutdown/trash-count	#positive	tests/engine/amountCardChoices.test.ts	Power Shutdown suggests only enough cards to reach a public target, or zero if none is reachable	#zero
+power_shutdown/trash-count	#zero	tests/engine/amountCardChoices.test.ts	Power Shutdown suggests only enough cards to reach a public target, or zero if none is reachable	#positive
 prana_condenser/prevent-net-damage	no	tests/engine/auditAssetOptional.test.ts	Declining Prāna Condenser or Reconstruction Contract allows all damage and adds no counters	yes
 prana_condenser/prevent-net-damage	yes	tests/engine/cascades.test.ts	Prāna Condenser interrupts Tithe without reporting prevented damage or its own payout as ice	no
 pravdivost_consulting_political_solutions/card-to-advance	#target	tests/rulings/corpRulingsIdentities.test.ts	NRDB 693 694 695 · Pravdivost can improve the approached trap after all paid and jack-out windows	decline
@@ -2631,7 +2631,7 @@ valentina_ferreira_carvalho/gain-credits-or-remove-tag	decline	tests/engine/cond
 valentina_ferreira_carvalho/gain-credits-or-remove-tag	gain	tests/engine/auditRigChoices.test.ts	Valentina may gain credits even with a tag available to remove	remove-tag
 valentina_ferreira_carvalho/gain-credits-or-remove-tag	remove-tag	tests/engine/conditionOrder.test.ts	Valentina keeps Decline distinct from removing an existing tag	gain
 vamadeva/@ice/deva-from-grip	#target	tests/rulings/historicalProgramRulings.test.ts	NRDB 1080 1085 1093 164 165 166 · A Deva may swap with another copy at capacity, trashing its hardware	omit effect
-vamp/replace-breach	#positive	tests/engine/auditEventBranches.test.ts	Vamp can spend the last credits even when the Corp has fewer	breach
+vamp/replace-breach	#positive	tests/engine/amountCardChoices.test.ts	vamp suggests the largest productive drain and previews both credit pools	breach
 vamp/replace-breach	#zero	tests/engine/auditEventBranches.test.ts	vamp taking zero still replaces the breach	breach
 vamp/replace-breach	breach	tests/engine/auditEventBranches.test.ts	vamp lets the Runner breach and steal instead of using the alternative effect	#zero
 vampyronassa/cards-to-draw	#0	tests/engine/auditIceOptional.test.ts	Vampyronassa can draw zero, one or two of the top cards	#1
@@ -2666,7 +2666,7 @@ wall_to_wall/card-mode	gain	tests/engine/auditAssetOptional.test.ts	Wall to Wall
 wall_to_wall/card-mode	return	tests/engine/publicTurnQuestions.test.ts	Wall to Wall keeps its public activation after returning to HQ and resuming each choice	draw
 wall_to_wall/ice-to-advance	#target	tests/engine/auditAssetModes.test.ts	With another rezzed asset Wall to Wall can advance ice, but cannot follow up by drawing	omit effect
 wanton_destruction/spend-clicks	#negative	tests/engine/auditEventBranches.test.ts	wanton_destruction lets the Runner breach and steal instead of using the alternative effect	#zero
-wanton_destruction/spend-clicks	#positive	tests/engine/auditEventBranches.test.ts	Wanton Destruction can spend all remaining clicks on a smaller HQ	#negative
+wanton_destruction/spend-clicks	#positive	tests/engine/amountCardChoices.test.ts	Wanton Destruction suggests emptying HQ without spending excess clicks	#negative
 wanton_destruction/spend-clicks	#zero	tests/engine/auditEventBranches.test.ts	wanton_destruction taking zero still replaces the breach	#negative
 wari/ice	#match	tests/engine/auditProgramChoices.test.ts	Wari returns only an exposed match when facedown targets have different subtypes	#miss
 wari/ice	#miss	tests/engine/auditProgramChoices.test.ts	Wari returns only an exposed match when facedown targets have different subtypes	#match
@@ -2685,7 +2685,7 @@ wave/ice-to-reveal	decline	tests/engine/auditIceTriggers.test.ts	Wave distinguis
 wave/search-rd-for-ice	no	tests/engine/auditIceTriggers.test.ts	Wave distinguishes declining the search from searching without taking an ice	yes
 wave/search-rd-for-ice	yes	tests/engine/auditIceTriggers.test.ts	Wave distinguishes declining the search from searching without taking an ice	no
 weir/grip-card	#target	tests/engine/historicalIce.test.ts	Search, stack ordering, damage and hand moves preserve the selected physical cards	other target
-wendigo/disable-program	#target	tests/engine/historicalIce.test.ts	Wendigo blocks the selected program. Markus allows the Runner to trash a different card	other target
+wendigo/disable-program	#target	tests/engine/archivesQuick.test.ts	Wendigo blocks only the named Cupellation. Its other installed copy can still host.	other target
 wetwork_refit/bioroid	#target	tests/engine/flashpointCorp.test.ts	Architects rezzes a second bioroid, and Wetwork puts core damage before native subroutines	other target
 whampoa_reclamation/bottom	#target	tests/engine/redCorp.test.ts	Defense Construct lifts only facedown cards and Whampoa puts a discarded card on the bottom	other target
 whampoa_reclamation/trash	#target	tests/engine/redCorp.test.ts	Defense Construct lifts only facedown cards and Whampoa puts a discarded card on the bottom	other target

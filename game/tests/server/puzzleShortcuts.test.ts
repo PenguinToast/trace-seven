@@ -161,3 +161,22 @@ test('The published opponent and solution replay the same targeted run and selec
   }
   assert.fail('Runner did not finish the scripted turn')
 })
+
+test('A Runner script in a Corp puzzle can host one specific Archives copy and decline the others', () => {
+  const { puzzle, capture, record } = opening()
+  puzzle.clicks = 2
+  puzzle.rig = ['cupellation']
+  puzzle.corp.discard = ['ice_wall', 'ice_wall', 'hedge_fund']
+  record(capture().view.actions.find(a => a.kind === 'run' && a.server === 'archives')!.key)
+  if (!capture().view.actions.some(a => a.archives)) record(capture().view.actions.find(a => a.kind === 'continue')!.key)
+  const v = capture().view
+  const copies = v.actions.filter(a => a.id === 'ice_wall' && a.archives)
+  record(copies[0].key, { archives: { quote: v.archivesQuote!,
+    picks: [{ key: copies[0].key }, { key: copies[1].key, source: v.rig[0].uid }],
+  } })
+  const draft = validateDraft(JSON.parse(JSON.stringify(puzzle)))
+  const { view } = puzzleAuthorPlay({ puzzle: draft, mode: 'record', capture: true })
+  assert.equal(view.runner.credits, v.runner.credits - 1)
+  assert.equal(view.rig[0].hosted![0].uid, copies[1].card)
+  assert.ok(view.corp.discard.some(c => c.uid === copies[0].card))
+})

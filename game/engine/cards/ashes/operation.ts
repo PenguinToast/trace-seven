@@ -10,6 +10,7 @@ import { cards } from '../../../catalog.ts'
 import { prevented, printed } from '../../pieces.ts'
 import { sourcedReason } from '../../requirements.ts'
 import { preventScoring } from '../../agenda.ts'
+import { paidAdvancements } from '../shared/amountSuggestions.ts'
 import { choosePrint, orderAs } from '../../api.ts'
 import type { CardContext, Decision, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
@@ -24,7 +25,6 @@ import {
   defineInstall,
   installRemote,
   defineModes,
-  amounts,
   remove,
   psi,
   resolveTrace,
@@ -362,7 +362,8 @@ const digitalRightsManagementRule = cardRule('digital_rights_management', functi
   }, { owns: child => child.choice === 'search-deck' })
 
 const focusGroupAmount = ask({ card: 'focus_group', choose: 'advancement-count' },
-  ({ g, max }: { g: Game; p: Piece; max: number }) => g.choose(C, msg('Pay for how many advancements?'), amounts(max)),
+  ({ g, max }: { g: Game; p: Piece; max: number }) =>
+    g.choose(C, msg('Pay for how many advancements?'), paidAdvancements(g, max)),
   function* ({ g, p }, amount): Flow {
     if (!amount) return
     return yield* focusGroupPayTarget({ g, p, amount })

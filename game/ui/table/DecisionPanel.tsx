@@ -332,6 +332,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const pair = !chosen && upfrontPair(focus?.id, commandsShown)
   const amounts = !chosen && !guide && !advice && !instruction && !preventing && !offer &&
     amountOffers(v, commandsShown)
+  const genericEffect = layout === 'effects' && (repeatTitle || !v.prompt ||
+    (focus && v.promptMessage?.key === '@card' && v.prompt === printedTitle(focus)))
+  const amountPrompt = amounts && genericEffect && !targetPrompt && !ordering && !v.winner && amounts.heading()
   const { full: fullBreaks, other: runAbilities } = encounterOffers(
     panelOffers.filter(a => list.includes(a)), quickOffers, controls.board.fullGrip, !!chosen, liveSubs ?? 0)
   const windowAction = !guide && !advice && !picker && !decidingEarly && opportunity?.source &&
@@ -409,7 +412,10 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         option?.gain, option?.detail ?? (terms?.detail && translate(terms.detail)),
         option?.warning ?? (a.playWarningMessage && translate(a.playWarningMessage)), left != null && hint]
         .filter(Boolean).join(' · ')
-      const use = <AbilityButton key={a.key} controls={controls.board} face={face} name={name}
+      // Keep this button mounted between successive paid breaks. WebKit
+      // clamps the rows' scroll offset if the footer briefly disappears.
+      const key = skipBreak ? 'skip:' + face.uid : a.key
+      const use = <AbilityButton key={key} controls={controls.board} face={face} name={name}
         copy={number} shared={!!shared && shared.uid === face.uid}
         verb={first ? richText(language.label(first)) : row ? <EffectLabel row={row}>{richText(effect)}</EffectLabel> : richText(effect)}
         price={payment ? <InlinePrice payment={payment} /> : cost && <strong>{richText(cost)}</strong>}
@@ -424,7 +430,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         aria-description={help?.description ?? hint} aria-haspopup={help?.warning ? 'dialog' : undefined}
         disabled={visibleLimit(!!guide && !instruction?.practice && a !== taught, 'selection')}
         onClick={e => { if (e.detail < 2 || controls.board.repeatOffer === a) pressed(a.key) }} />
-      return help ? <ActionWithTip key={a.key} help={help} ability>{use}</ActionWithTip> : use
+      return help ? <ActionWithTip key={key} help={help} ability>{use}</ActionWithTip> : use
     }
     const button = (
       <PanelCommand
@@ -670,7 +676,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && !inlineHeader && !waitingIce && !preventing && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
+          {showStage && !amountPrompt && !inlineHeader && !waitingIce && !preventing && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
             <h3 className={picks?.items[0]?.a.earlyAnswer ? 'targetPrompt' : undefined}>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
@@ -682,8 +688,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
                 ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={pending.length}>{pending.length} {t('pending')}</small></span> : t('Choose what resolves next')
                 : targetPrompt
                 ? <LessonContent references={references} source={english(targetPrompt)}>{language.parts(targetPrompt)}</LessonContent>
-                : layout === 'effects' && (repeatTitle || !v.prompt || (focus && v.promptMessage?.key === '@card' && v.prompt === printedTitle(focus)))
-                ? t('Choose one effect')
+                : genericEffect
+                ? t(amounts ? 'Choose a number' : 'Choose one effect')
                 : pair ? translate(pair.condition)
                 : v.prompt
                 ? <LessonContent references={references} source={v.prompt}>{language.parts(v.promptMessage ?? msg('@legacy', v.prompt))}</LessonContent>

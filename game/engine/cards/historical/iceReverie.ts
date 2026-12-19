@@ -24,6 +24,7 @@ import { def } from '../../pieces.ts'
 import { needPayment, isTagged, preventsDamageCost } from '../../requirements.ts'
 import { canRez, rezFee } from '../../rez.ts'
 import { amounts } from '../shared/events.ts'
+import { drawAmounts } from '../shared/amountSuggestions.ts'
 import { arrow, breaker, customBreak, defenses, end, gain, gainThen, loss, net, swapIce, when } from '../shared/ice.ts'
 import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -80,7 +81,7 @@ const returnThree = cardRule(
 )
 const drawThree = ask(
   { card: 'gatekeeper', choose: 'draw-count' },
-  ({ g, p }: CardContext) => g.choose('corp', msg('Draw'), amounts(3), p),
+  ({ g, p }: CardContext) => g.choose('corp', msg('Draw'), drawAmounts(g, 3), p),
   function* (data, n): Flow {
     if (n) yield* returnThree.resolve(data, data.g.draw('corp', n))
     else yield* agendas(data)

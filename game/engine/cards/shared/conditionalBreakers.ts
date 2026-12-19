@@ -1,9 +1,10 @@
 import { activated } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece, RuleChoice } from '../../api.ts'
 import { breakTargetReason, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { ask, mechanic } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
+import { def } from '../../pieces.ts'
 import { needPayment } from '../../requirements.ts'
 import { amounts } from './events.ts'
 import { derez } from './extras.ts'
@@ -40,8 +41,21 @@ const mixedPaid = mechanic('mixed-stealth-boost', function*({ g, p, n, boost, re
 function payMixed(g: Game, p: Piece, n: number, boost: number) {
   return mixedPaid.resolve({ g, p, n, boost }, g.fund('runner', 1, { purpose: 'stealth', target: p }))
 }
+function boostAmounts(g: Game, p: Piece, combined: boolean) {
+  const choices: RuleChoice[] = amounts(g.money('runner', 'ability', p), '₡').slice(1)
+  const r = g.run, breaker = def(p).breaker
+  if (!breaker || !r?.ice?.rezzed || r.ended || breakTargetReason(g, p, breaker, r.phase)) return choices
+  const gap = g.strength(r.ice) - g.strength(p)
+  if (gap > choices.length) return choices
+  // Paperclip's X buys strength and breaks up to X rows. Fawkes buys
+  // strength for the run and pays separately to break each subroutine.
+  const rows = combined ? Math.min(g.breakLimit(r.ice, p), r.subs.filter(s => !s.broken && !s.fired).length) : 0
+  const value = Math.min(choices.length, Math.max(gap, rows))
+  if (value > 0) choices[value - 1].amountOffer = { value, preferred: true }
+  return choices
+}
 const mixedVariable = ask({ mechanic: 'ice', choose: 'mixed-boost-amount' },
-  ({ g, p }: CardContext) => g.choose('runner', cardName(p), amounts(g.money('runner', 'ability', p), '₡').slice(1), p),
+  ({ g, p }: CardContext) => g.choose('runner', cardName(p), boostAmounts(g, p, false), p),
   ({ g, p }, i) => payMixed(g, p, i + 1, i + 1))
 export function mixedPump(type: string, fee: number): Definition {
   const terms = pumpTerms({ effect: msg('+{0} strength', fee ? 4 : 'X'), cost: msg('{0}₡', fee || 'X'), detail: msg('Requires a stealth credit.') })
@@ -69,7 +83,7 @@ const combinedPaid = mechanic('boost-and-break', function*({ g, p, boost, type, 
 }, (child, { p, fee }) => child.pays('runner', p, fee, 'ability'))
 const payCombined = (data: Combined) => combinedPaid.resolve(data, data.g.fund('runner', data.fee, { purpose: 'ability', target: data.p }))
 const variable = ask({ mechanic: 'ice', choose: 'boost-and-break-amount' },
-  ({ g, p }: CardContext & { type: string; phase: string }) => g.choose('runner', cardName(p), amounts(g.money('runner', 'ability', p), '₡').slice(1), p),
+  ({ g, p }: CardContext & { type: string; phase: string }) => g.choose('runner', cardName(p), boostAmounts(g, p, true), p),
   (data, i) => payCombined({ ...data, fee: i + 1, boost: i + 1 }))
 export function combinedBreaker(type: string, fee: number): Definition {
   const amount = fee ? 2 : 'X'

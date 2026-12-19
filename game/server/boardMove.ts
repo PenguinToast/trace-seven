@@ -27,6 +27,19 @@ export function parseMove(side: Side, p: Fields) {
   const selective = prefix === movePrefix.break
   const discard = prefix === movePrefix.discard
   const canTarget = decisionKey.test(key) || /^next\/\d+\.[\w-]{43}$/.test(key)
+  if (prefix === movePrefix.archives || p.archives !== undefined) {
+    const archives = p.archives
+    check(prefix === movePrefix.archives && side === 'runner' && decisionKey.test(key) &&
+      trashInstalled === undefined && isRecord(archives) && typeof archives.quote === 'string' &&
+      /^[\w-]{43}$/.test(archives.quote) && Object.keys(archives).length === 2, 'Invalid card selection')
+    const { picks } = archives
+    check(Array.isArray(picks) && picks.length > 0 && picks.length <= 512 &&
+      picks.every(pick => isRecord(pick) && plain(pick.key, 256) && decisionKey.test(pick.key) &&
+        (pick.source === undefined || identifier(pick.source)) &&
+        Object.keys(pick).every(field => field === 'key' || field === 'source')) &&
+      picks[0].key === key && new Set(picks.map(pick => pick.key)).size === picks.length, 'Invalid card selection')
+    plan.archives = { quote: archives.quote, picks }
+  }
   if (prefix === movePrefix.reviewPrograms || p.reviewPrograms !== undefined) {
     check(prefix === movePrefix.reviewPrograms && side === 'runner' && canTarget &&
       (p.reviewPrograms === true || identifier(p.reviewPrograms)) && trashInstalled === undefined, 'Invalid install plan')

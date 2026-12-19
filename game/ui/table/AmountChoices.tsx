@@ -1,51 +1,125 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Action } from '../../types.ts'
 import type { Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { visibleLimit } from '../disabled.ts'
-import { Select } from '../Select.tsx'
+import { richText } from '../shared.tsx'
+import { observeLayout } from './observeLayout.ts'
 import type { amountOffers } from './amountOffers.ts'
+import './tracePanel.css'
 import './amountChoices.css'
 
 export function AmountChoices({ menu, button }: {
   menu: NonNullable<ReturnType<typeof amountOffers>>
   button: (action: Action, label?: Message, main?: boolean) => ReactNode
 }) {
-  const { t } = useLanguage()
-  const { options, alternatives, initial, replaces, caption } = menu
-  const [key, select] = useState(initial)
-  const heading = useId()
-  const index = Math.max(options.findIndex(o => o.action.key === key), 0)
-  const current = options[index]
+  const { t, translate } = useLanguage()
+  const { options, alternatives, initial, caption } = menu
+  const [key, select] = useState<string | undefined>(initial)
+  const [edit, type] = useState<string>()
+  const shell = useRef<HTMLDivElement>(null)
+  const [width, resize] = useState(0)
+  useLayoutEffect(() => {
+    const node = shell.current!
+    return observeLayout(() => resize(node.clientWidth), node)
+  }, [])
+  const heading = useId(), label = t('Choose a number')
   const last = options.length - 1
-  // Step only between offered amounts. A restriction may leave holes, and
-  // choosing an amount must never itself send a payment or replace a breach.
-  function step(i: number, symbol?: string) {
-    const entry = options[i]
-    const label = symbol === '−' ? t('Previous amount') : symbol === '+' ? t('Next amount')
-      : t('Choose {amount}', { amount: entry.amount })
-    return <button type="button" aria-label={label}
-      disabled={visibleLimit(!entry || i === index, 'position')}
-      onClick={() => select(entry.action.key)}>{symbol ?? entry.amount}</button>
+  const min = options[0].amount, max = options[last].amount
+  const typed = edit?.normalize('NFKC')
+  const index = typed === undefined ? options.findIndex(o => o.action.key === key)
+    : /^\d+$/.test(typed) ? options.findIndex(o => o.amount === Number(typed)) : -1
+  const current = options[index]
+  const prompt = menu.heading?.(current?.amount)
+  const discount = options.reduce((best, o) => Math.max(best, o.amount - (o.action.amountOffer?.pay ?? o.amount)), 0)
+  const invalid = edit !== undefined && !current
+  const segments = !last || width >= 2 + options.length * Math.max(44, 10 * String(max).length + 8)
+  const hole = max - min === last + 1
+    ? options.find((o, i) => o.amount > min + i)!.amount - 1 : undefined
+
+  function choose(i: number) {
+    type(undefined)
+    select(options[i].action.key)
   }
-  return <div className="amountChoices">
-    {alternatives.map(a => button(a))}
-    <div role="group" aria-labelledby={replaces ? heading : undefined}>
-      {replaces && <div id={heading} className="amountHeading">{t('Instead of breaching')}</div>}
-      {last < 2 ? options.map(({ action, amount }) => button(action, caption(amount, action))) : <>
-        <div className="amountStep">
-          {step(0)}
-          {step(index - 1, '−')}
-          <Select aria-label={t('Choose a number')} value={current.action.key} onChange={e => select(e.target.value)}>
-            {options.map(({ amount, action }) => <option key={action.key} value={action.key}>{amount}</option>)}
-          </Select>
-          {step(index + 1, '+')}
-          {step(last)}
-        </div>
-        <div className="amountSubmit" aria-live="polite" aria-atomic="true">
-          {button(current.action, caption(current.amount, current.action), true)}
-        </div>
-      </>}
+  // Move through the legal offers. Neither dragging, typing nor changing
+  // layout submits an action. Invalid text cannot silently pay an old amount.
+  function navigate(e: KeyboardEvent, from = index) {
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? last :
+      e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? Math.max(0, from - 1) :
+      e.key === 'ArrowRight' || e.key === 'ArrowUp' ? Math.min(last, from + 1) : undefined
+    if (next === undefined) return
+    e.preventDefault()
+    e.stopPropagation()
+    choose(next)
+    if (segments) shell.current?.querySelectorAll<HTMLButtonElement>('.amountSegments button')[next]?.focus()
+  }
+
+  // Above three pixels per division every legal value gets its own notch.
+  // With hundreds of choices show major divisions and keep one-step keys.
+  const space = Math.max(1, width - 76)
+  const interval = last * 3 <= space ? 1 : 10 ** Math.ceil(Math.log10(last * 3 / space))
+  const groupedHole = interval > 1 && hole !== undefined
+  const end = last + Number(groupedHole)
+  const at = current ? groupedHole ? current.amount - min : index : 0
+  function slide(position: number) {
+    choose(groupedHole && position + min > hole ? position - 1 : position)
+  }
+  const percent = (n: number) => 100 * n / Math.max(1, end) + '%'
+  return <div className="amountChoices" ref={shell}>
+    <div role="group" aria-labelledby={prompt || discount ? heading : undefined}>
+      {(prompt || discount > 0) && <div id={heading} className="amountHeading">
+        {prompt ? richText(translate(prompt)) : 'X'}
+        {discount > 0 && <strong>{richText('−' + discount + '₡')}</strong>}
+      </div>}
+      {last === 0 && current ? null : segments ?
+        <div className="amountSegments" role="group" aria-label={label}>
+          {options.map(({ amount, action }, i) =>
+            <button type="button" key={action.key} aria-pressed={i === index}
+              aria-label={t('Choose {amount}', { amount })} onKeyDown={e => navigate(e, i)}
+              onClick={() => choose(i)}>{amount}</button>)}
+        </div> :
+        <div className="amountRail">
+          <div className="amountTrack">
+            <div className="traceMeter" aria-hidden="true" style={{
+              '--cell': percent(interval), '--marker': percent(at),
+              '--division': space * interval >= end * 7 ? '2px' : '1px',
+            } as CSSProperties}>
+              {current && <i />}<span />{current && <b />}
+            </div>
+            <div className="amountBounds" aria-hidden="true">
+              <span>{min}</span>{interval > 1 && <span>×{interval}</span>}
+              {hole !== undefined && <span>≠ {hole}</span>}<span>{max}</span>
+            </div>
+            <input type="range" min={0} max={end} step={1} value={at} aria-label={label}
+              aria-valuetext={current ? String(current.amount) : label}
+              onChange={e => slide(e.currentTarget.valueAsNumber)}
+              onPointerUp={e => { if (!current) slide(e.currentTarget.valueAsNumber) }}
+              onKeyDown={e => navigate(e)} />
+          </div>
+          <input type="text" className="amountEntry" inputMode="numeric" role="spinbutton"
+            value={edit ?? current?.amount ?? ''} autoComplete="off" placeholder="—"
+            aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={current?.amount}
+            aria-invalid={invalid || undefined} onFocus={e => e.currentTarget.select()}
+            onChange={e => type(e.currentTarget.value)}
+            onBlur={() => { if (edit !== undefined && current) choose(index) }}
+            onKeyDown={e => {
+              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') navigate(e)
+              else if (e.key === 'Escape' || e.key === 'Enter') {
+                e.preventDefault()
+                e.stopPropagation()
+                if (e.key === 'Escape') type(undefined)
+                else if (current) shell.current?.querySelector<HTMLButtonElement>('.amountSubmit button')?.focus()
+              }
+            }} />
+        </div>}
+      <div className="amountSubmit" aria-live="polite" aria-atomic="true"
+        onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}>
+        {current ? button(current.action, caption(current.amount, current.action), true)
+          : <button type="button" className="panelCommand" disabled={visibleLimit(!current, 'input')}>
+              {label}{invalid && ' · ' + min + '–' + max}
+            </button>}
+      </div>
     </div>
+    {alternatives.map(a => button(a))}
   </div>
 }

@@ -12,7 +12,7 @@ import { source } from '../shared/gateway.ts'
 import { expose } from '../shared/expose.ts'
 import { mayGain } from '../shared/optionalRewards.ts'
 import { click } from '../shared/rig.ts'
-import { runAt, replaceBreach } from '../shared/runs.ts'
+import { corpLossPreview, runAt, replaceBreach } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import { central } from '../../state.ts'
 import type { Match } from '../../match.ts'
@@ -356,13 +356,19 @@ const glut = selectCards(
 )
 const divert = ask(
   { card: 'diversion_of_funds', choose: 'credits' },
-  ({ g, p }: CardContext) =>
-    g.choose(
-      R,
-      cardName(p),
-      [...amounts(Math.min(5, g.corp.credits)), { value: 'decline', ...labeled(msg('Decline')) }],
-      p,
-    ),
+  ({ g, p }: CardContext) => {
+    const max = Math.min(5, g.corp.credits)
+    return g.choose(R, cardName(p), [
+      ...amounts(max).map(o => ({
+        ...o,
+        amountOffer: {
+          value: o.mode, preferred: o.mode === max, replaces: true,
+          preview: joinMessages([corpLossPreview(g, o.mode), msg('Gain {0}₡', o.mode)]),
+        },
+      })),
+      { value: 'decline', ...labeled(msg('Decline')) },
+    ], p)
+  },
   function* ({ g, p }, n) {
     if (n > Math.min(5, g.corp.credits)) return
     replaceBreach(g, p)

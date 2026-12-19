@@ -1,5 +1,5 @@
 import { reply, ask, domainQuestion, mechanic, publish, positionAt } from './effects.ts'
-import { cardName, labeled, msg } from './messages.ts'
+import { cardName, joinMessages, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Decision, Flow, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
@@ -429,9 +429,13 @@ const variableInstall = ask({ choose: 'variable-install-cost' },
   ({ g, p, discount }: RunnerInstall) => {
     const adjustment = g.mod('installCost', p) - discount
     const max = Math.max(0, g.money('runner', 'install', p) - adjustment)
+    const { heading, zero } = def(p).variableInstall!
     return g.choose('runner', cardName(p), Array.from({ length: max + 1 },
-      (_, value) => ({ value, amountOffer: { value, pay: Math.max(0, value + adjustment) },
-        ...labeled(msg('{0}₡', value)) })), p)
+      (_, value) => {
+        const pay = Math.max(0, value + adjustment)
+        const preview = value === 0 && zero ? joinMessages([zero, msg('Pay {0}₡', pay)]) : undefined
+        return { value, amountOffer: { value, pay, heading, preview }, ...labeled(msg('{0}₡', value)) }
+      }), p)
   }, function* (data, x): Flow {
     data.p.marks.x = x
     return yield* fundRunnerInstall(data)

@@ -24,6 +24,7 @@ import { searchToHQ } from '../shared/deck.ts'
 import { advanceRoot, encounterRez, endRunWindow, threatened } from '../shared/corpTiming.ts'
 import { advanceable, amounts, C, defineRDOrder, ice, link, needLastSteal, needLastSuccess, needTag, R, resolveTrace } from '../shared/events.ts'
 import { advance, agendaTarget, all, count, forfeit, free, iceAt, paid } from '../shared/extras.ts'
+import { advancesToScore } from '../shared/amountSuggestions.ts'
 import { campaignText, gain, ice as defenses, load, opMoney, take, takeByClick } from '../shared/gateway.ts'
 import { end, tag, swapIce } from '../shared/ice.ts'
 import { pickGroup, selectCards, shuffleIntoRD } from '../shared/selection.ts'
@@ -236,7 +237,10 @@ const core: Record<string, Definition> = {
   anonymous_tip: { ai: { refill: { draw: 3 } }, play: g => g.draw(C, 3) },
   closed_accounts: { playRestriction: needTag, play: function* (g, p) { g.gain(R, -g.runner.credits, p) } },
   psychographics: {
-    variableCost: (g, p, mod) => ({ max: Math.min(tagCount(g), g.money(C, 'play', p) - mod), prompt: msg('Pay for how many advancements?') }),
+    variableCost: (g, p, mod) => {
+      const max = Math.min(tagCount(g), g.money(C, 'play', p) - mod)
+      return { max, suggested: advancesToScore(g, max), prompt: msg('Pay for how many advancements?') }
+    },
     play: (g, p) => advance(p.marks.x, true)(g, p),
   },
   sea_source: {

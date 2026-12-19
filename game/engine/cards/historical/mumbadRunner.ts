@@ -579,6 +579,7 @@ export const mumbadRunner: Record<string, Definition> = {
   },
   maya: {
     mod: { mu: () => 2 },
+    couldReact: { accessEnd: (_g, _p, t) => !t || t.zone === 'deck' },
     when: { accessEnd: (g, p, t) => !needUnused(g, p) && t?.zone === 'deck' },
     on: { accessEnd: (g, p, t) => maya({ g, p, t: t! }) },
   },

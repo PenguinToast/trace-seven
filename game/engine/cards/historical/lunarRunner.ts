@@ -215,7 +215,9 @@ export const lunarRunner: Record<string, Definition> = {
   },
   astrolabe: { mod: { mu: () => 1 }, tracksNewRemote: true, when: { install: (_g, _p, t) => !!t?.marks.createdRemote },
     on: { install: g => g.draw(R, 1) } },
-  angel_arena: { variableInstall: true, cost: (_g, p) => p.marks.x || 0,
+  angel_arena: {
+    variableInstall: { heading: msg('Power counters'), zero: msg('Trash this card') },
+    cost: (_g, p) => p.marks.x || 0,
     install: function* (g, p) {
       if (!p.marks.x) return yield* g.trash(p)
       g.loadCounters(p, 'power', p.marks.x, 'install')

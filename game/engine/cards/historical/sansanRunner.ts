@@ -625,7 +625,7 @@ export const sansanRunner: Record<string, Definition> = {
     },
   },
   film_critic: {
-    declineRest: { timing: 'access', since: 6 },
+    declineRest: { timing: 'access', since: 6, quick: { action: 'host', question: 'host-agenda' } },
     hosts: { side: C, installed: false, limit: 1, accepts: t => t.type === 'agenda' },
     when: { access: (g, p, t) => t?.card.type === 'agenda' && !g.hosted(p).length },
     on: { access: (g, p, t) => film({ g, p, t: t! }) },

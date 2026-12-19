@@ -111,6 +111,12 @@ export type Player = {
 export type Server = { marked?: boolean; id: string; label: string; ice: Face[]; root: Face[] }
 // Indices always refer to the complete list on this ice, including broken rows.
 export type BreakPlan = { ice: string; subs: number[] }
+export type ArchivesPlan = { key: string; source?: string }[]
+export type ArchivesOffer = {
+  safe: boolean
+  steal?: true
+  tools: { uid: string; id: string; action: 'host' | 'remove'; price: number; safe: boolean; replace: boolean }[]
+}
 // Every unassigned account, in any order. A card source is its physical UID.
 export type FundingPlan = { source: string; amount: number }[]
 // Only one plan may accompany a move. IDs refer to physical cards.
@@ -256,9 +262,18 @@ export type Action = {
   pickPurpose?: ChoicePurpose
   // Seat-visible quantity and optional final credit payment, independent of
   // the action key, recorded mode and private answer identity.
-  amountOffer?: { value: number; pay?: number }
+  amountOffer?: {
+    value: number
+    pay?: number
+    heading?: Message
+    preview?: Message
+    preferred?: boolean
+    deliberate?: boolean
+    replaces?: boolean
+  }
   mode?: string | number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
+  archives?: ArchivesOffer
   accessSource?: string
   accessUid?: string
   answer?: boolean
@@ -686,6 +701,8 @@ export type View = {
   rig: Face[]
   servers: Server[]
   actions: Action[]
+  // Live authorization for an Archives plan. Ordinary order keys are unchanged.
+  archivesQuote?: string
   // Acting seat only. Each copy keeps its own action key and board target.
   interchangeable?: string[][]
   // Only the waiting seat sees these. An empty list still permits a bluff.

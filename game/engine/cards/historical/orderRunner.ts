@@ -2,7 +2,7 @@ import { type CardContext, type Definition, type Effect, type Flow, type Game, t
 import { ask, cardRule } from '../../effects.ts'
 import { preventDamage } from '../../actionTerms.ts'
 import { activated, needCounter } from '../../activated.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, opaque } from '../../messages.ts'
 import { counter } from '../../logMessages.ts'
 import { pointValue } from '../../playerStats.ts'
 import { unusedMemory } from '../../memory.ts'
@@ -21,8 +21,15 @@ const maxx = cardRule('maxx_maximum_punk_rock', ({ g }: CardContext) => g.draw(R
 const destroy = ask({ card: 'wanton_destruction', choose: 'spend-clicks' },
   ({ g, p }: CardContext) => g.choose(R, msg('Trash from HQ'), [
     { value: -1, ...labeled(msg('Breach HQ')) },
-    ...Array.from({ length: g.runner.clicks + 1 }, (_, n) => ({ value: n, amountOffer: { value: n },
-      ...labeled(n === 1 ? msg('{0} click', n) : msg('{0} clicks', n)) })),
+    ...Array.from({ length: g.runner.clicks + 1 }, (_, n) => {
+      const count = Math.min(n, g.corp.hand.length)
+      const preview = count ? msg('{0}[click] · Trash {1} at random', n, count)
+        : joinMessages([msg('{0}', opaque(n + '[click]')), msg('Trash {0} from HQ', 0)])
+      return {
+        value: n, ...labeled(n === 1 ? msg('{0} click', n) : msg('{0} clicks', n)),
+        amountOffer: { value: n, preferred: n === Math.min(g.runner.clicks, g.corp.hand.length), preview, replaces: true },
+      }
+    }),
   ], p),
   function* ({ g, p }, i) {
     if (!i) return
@@ -122,7 +129,7 @@ export const orderRunner: Record<string, Definition> = {
     hosts: { side: R, installed: true, limit: 1, accepts: t => t.type === 'program' && t.subtypes.includes('virus') },
     programHost: (g, p, t) => t.card.type === 'program' && g.subtype(t, 'virus') && !g.hosted(p).length },
   archives_interface: {
-    declineRest: { timing: 'beforeArchivesAccess', since: 6 },
+    declineRest: { timing: 'beforeArchivesAccess', since: 6, quick: { action: 'remove', question: 'remove-instead' } },
     when: { beforeArchivesAccess: (g, p, t) => !!t && p.marks.breach !== archivesKey(g) },
     on: { beforeArchivesAccess: function* (g, p, t) { if (t?.zone === 'discard') return yield* exclude({ g, p, t }) } },
   },

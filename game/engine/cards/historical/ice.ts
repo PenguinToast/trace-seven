@@ -17,8 +17,8 @@ import { iceLater, breakersLater } from './iceLater.ts'
 import { traced, type PrintedTrace } from './traced.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { termsOffer, preventDamage } from '../../actionTerms.ts'
-import { choosePrints, duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
-import { needIce, needStrength } from '../../breakRequirements.ts'
+import { choosePrints, duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece, type RuleChoice } from '../../api.ts'
+import { breakRestriction, needIce, needStrength } from '../../breakRequirements.ts'
 import { ask, cardRule, publishRez } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import * as L from '../../logMessages.ts'
@@ -101,6 +101,31 @@ const portalLeave = ask({ card: 'cell_portal', choose: 'jack-out' },
 const chumActive = (g: Game, p: Piece) =>
   !!p.marks.nextEncounter && p.marks.nextEncounter === g.run?.boosts.encounterIndex
 
+// Atman needs exact strength. Only use rezzed ice, including its public
+// modifiers, and account for any strength Atman has before buying counters.
+function atmanAmount(g: Game, p: Piece, max: number) {
+  const base = g.strength(p)
+  const classic = Math.max(0, Math.min(max, 4 - base))
+  const target = (ice: Piece) => {
+    if (!ice.rezzed || def(ice).noAIBreak || def(ice).denyAI?.(g, ice)) return
+    const n = g.strength(ice) - base
+    if (n >= 0 && n <= max) return n
+  }
+  const r = g.run
+  if (r?.ice?.rezzed && !r.ended &&
+      (r.phase === 'approach-ice' || r.phase === 'encounter-ice' && !breakRestriction(g, p))) {
+    const now = target(r.ice)
+    if (now !== undefined) return now
+  }
+  const matches = new Map<number, number>()
+  for (const ice of defenses(g)) {
+    const n = target(ice)
+    if (n !== undefined) matches.set(n, (matches.get(n) ?? 0) + 1)
+  }
+  return [...matches].sort(([a, countA], [b, countB]) =>
+    countB - countA || Math.abs(a - classic) - Math.abs(b - classic) || a - b)[0]?.[0] ?? classic
+}
+
 // Installation and rez use the same one-credit-per-counter quote. Preserve
 // the chosen amount through any funding-source selection.
 function buyPower(card: 'atman' | 'draco', side: 'corp' | 'runner'): Effect {
@@ -108,7 +133,15 @@ function buyPower(card: 'atman' | 'draco', side: 'corp' | 'runner'): Effect {
     if (p.zone === 'installed') addCounters(g, p, 'power', n)
   }, (child, { p, n }) => child.pays(side, p, n, 'ability'))
   const amount = ask({ card, choose: 'power-counters' },
-    ({ g, p }: CardContext) => g.choose(side, msg('Pay for power counters'), amounts(g.money(side, 'ability', p), '₡'), p),
+    ({ g, p }: CardContext) => {
+      const max = g.money(side, 'ability', p)
+      const choices: RuleChoice[] = amounts(max, '₡')
+      if (card === 'atman') {
+        const value = atmanAmount(g, p, max)
+        choices[value].amountOffer = { value, preferred: true }
+      }
+      return g.choose(side, msg('Pay for power counters'), choices, p)
+    },
     function* ({ g, p }, n): Flow {
       if (n) return yield* paid.resolve({ g, p, n }, g.fund(side, n, { purpose: 'ability', target: p }))
     })

@@ -1,7 +1,7 @@
 import { needRun, needUnused } from '../../activated.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
 import { immuneToTrash } from '../../pieces.ts'
 import { tagCount } from '../../requirements.ts'
 import { ability } from '../shared/assets.ts'
@@ -33,8 +33,18 @@ const rewire = cardRule(
 )
 const spend = ask(
   { card: 'brain_rewiring', choose: 'credit-count' },
-  ({ g, p }: CardContext) =>
-    g.choose(C, cardName(p), [...amounts(g.money(C)), { value: -1, ...labeled(msg('Decline')) }], p),
+  ({ g, p }: CardContext) => {
+    const max = g.money(C), grip = g.runner.hand.length
+    const move = joinMessages([msg('Grip'), msg('Bottom of stack')], ' → ')
+    const options = amounts(max).map(o => ({
+      ...o, amountOffer: {
+        value: o.mode, preferred: o.mode === Math.min(max, grip),
+        heading: joinMessages([move, msg('{0}', Math.min(o.mode, grip))]),
+        preview: joinMessages([msg('Pay {0}₡', o.mode), named('Runner draws {n} card', { n: 1 })]),
+      },
+    }))
+    return g.choose(C, cardName(p), [...options, { value: -1, ...labeled(msg('Decline')) }], p)
+  },
   function* ({ g, p }, n) {
     if (n <= g.money(C)) return yield* rewire.resolve({ g, p, n }, g.fund(C, n))
   },

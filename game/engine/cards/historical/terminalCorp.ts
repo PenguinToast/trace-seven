@@ -4,7 +4,8 @@ import { labeled, msg } from '../../messages.ts'
 import { ability, atStart, C, gain, R, runnerTrash } from '../shared/assets.ts'
 import { passAllRez, threatened } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
-import { amounts, central } from '../shared/events.ts'
+import { central } from '../shared/events.ts'
+import { takeAmounts } from '../shared/amountSuggestions.ts'
 import { campaignText, load, take } from '../shared/gateway.ts'
 const attacked = (g: Game, p: Piece) => g.run?.server === p.server
 const top = ask(
@@ -100,7 +101,7 @@ const lynn = ask(
 )
 const invest = ask(
   { card: 'long_term_investment', choose: 'withdraw' },
-  ({ g, p }: CardContext) => g.choose(C, msg('Take credits'), amounts(p.counters.credit), p),
+  ({ g, p }: CardContext) => g.choose(C, msg('Take credits'), takeAmounts(p.counters.credit), p),
   function* ({ g, p }, n): Flow {
     g.withdraw(p, n)
   },

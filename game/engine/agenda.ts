@@ -20,12 +20,16 @@ export function advancementAdjustment(g: Match, p: Piece, observe?: ModifierObse
   return intrinsic + g.mod('advancement', p, undefined, observe)
 }
 
-export function scoreReason(g: Match, p: Piece) {
+export function scoreRestriction(g: Match, p: Piece) {
   if (g.flags.noScore) return declarationReason(g, 'scoreLock') ?? msg('Prevented this turn.')
   if (p.marks.noScore === g.serial) return declarationReason(g, 'scoreLock', p) ?? msg('Prevented this turn.')
   if (p.marks.noScoreRez === g.serial || p.marks.lockUntilCorpTurn) return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
   if (p.installed === g.serial && g.mod('blockFastScore')) return msg('Installed this turn.')
-  const restriction = g.abilitiesOf(p).scoreRestriction?.(g, p)
+  return g.abilitiesOf(p).scoreRestriction?.(g, p)
+}
+
+export function scoreReason(g: Match, p: Piece) {
+  const restriction = scoreRestriction(g, p)
   if (restriction) return restriction
   const { cost, parts } = menuPrice(g, p, p.card.advancement ?? 0, observe => advancementAdjustment(g, p, observe))
   if ((p.counters.advancement || 0) >= cost) return

@@ -484,12 +484,15 @@ const empty = (g: Game, p: Piece) => !g.runner.hand.length && !needUnused(g, p)
 const less = (g: Game) =>
   1 + (g.flags.blackHat || 0) + g.run!.extra + (g.run!.flags['access:hq'] || 0) + g.mod('access', undefined, R)
 const debtor = (g: Game, p: Piece) => dadiana.resolve({ g, p }, g.trash(p))
+const mayReactOutsideArchives = (g: Game, _p: Piece, t?: Piece) =>
+  (g.cardPoolVersion ?? 4) < 7 || !t || !g.accessedInArchives(t)
 export const redRunner: Record<string, Definition> = {
   pushing_the_envelope: boost('pushing_the_envelope', g => g.runner.hand.length <= 2),
   lean_and_mean: boost('lean_and_mean', g => programs(g).length <= 3),
   maw: {
     mod: { mu: () => 2 },
-    when: { accessEnd: (g, p, t) => t?.zone !== 'discard' && !needUnused(g, p) },
+    couldReact: { accessEnd: mayReactOutsideArchives },
+    when: { accessEnd: (g, p, t) => !!t && !g.accessedInArchives(t) && !needUnused(g, p) },
     on: {
       accessEnd: function* (g, p, accessed) {
         mark(g, p)
@@ -604,7 +607,8 @@ export const redRunner: Record<string, Definition> = {
     ),
   },
   aeneas_informant: {
-    when: { accessEnd: (_g, _p, t) => !!t && t.card.trash != null && t.zone !== 'discard' },
+    couldReact: { accessEnd: mayReactOutsideArchives },
+    when: { accessEnd: (g, _p, t) => !!t && t.card.trash != null && !g.accessedInArchives(t) },
     on: { accessEnd: (g, p, t) => inform({ g, p, t: t! }) },
   },
   rosetta_2_0: {
@@ -654,7 +658,7 @@ export const redRunner: Record<string, Definition> = {
     creditFor: g => duringRun(g) && g.run!.server === 'hq',
   },
   bug_out_bag: {
-    variableInstall: true,
+    variableInstall: { heading: msg('Power counters') },
     cost: (_g, p) => p.marks.x || 0,
     install: function* (g, p) {
       g.loadCounters(p, 'power', p.marks.x || 0, 'install')

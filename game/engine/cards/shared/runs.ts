@@ -2,7 +2,7 @@ import type { BoardDetail } from '../../../types.ts'
 import type { CardContext, RunEventCost } from '../../api.ts'
 import { reply, ask, offer, resolved, type cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, labeled, msg, serverName, type Message } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, named, opaque, serverName, type Message } from '../../messages.ts'
 import { orderAs, wrapEffect, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
 import { runFunds } from '../../payments.ts'
 import { def, warn } from '../../pieces.ts'
@@ -34,6 +34,9 @@ export function bypass(g: Game, p: Piece, cost?: L.Message, detail?: BoardDetail
   const via = publicCard(p) || (r.source === p && r.publicSource) ? L.card(p) : undefined
   return g.report({ kind: 'run', side: 'runner', bypass: true }, L.line('runner', 'ice', ice, via, cost), undefined, detail)
 }
+
+export const corpLossPreview = (g: Game, n: number) =>
+  named('Corp loses {credits}', { credits: opaque(Math.min(g.corp.credits, n) + '₡') })
 
 // Record the public source only once its replacement is committed. An
 // optional offer (Cataloguer) and an off-run breach are separate actions.

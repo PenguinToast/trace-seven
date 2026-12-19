@@ -191,6 +191,20 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
           else require(b.ice === undefined, path)
           items(b.cards, path, 1, b.subs.length ? 512 : 1).forEach(copy)
         }
+      } else if ('archives' in bundle) {
+        require(side !== p.side && (draft || side === 'runner'), path)
+        for (const v of items(bundle.archives, path, 1, 512)) {
+          const pick = object(v, path, 'target source safe tools steal')
+          copy(pick.target)
+          if (pick.source !== undefined) copy(pick.source)
+          require(typeof pick.safe === 'boolean' && (pick.steal === undefined || pick.steal === true), path)
+          for (const t of items(pick.tools, path, 0, 512)) {
+            const tool = object(t, path, 'slot id action price safe replace')
+            copy({ slot: tool.slot, id: tool.id })
+            require((tool.action === 'host' || tool.action === 'remove') &&
+              integer(tool.price, 0, 9999) && typeof tool.safe === 'boolean' && typeof tool.replace === 'boolean', path)
+          }
+        }
       } else if ('orderKeys' in bundle || 'pickKeys' in bundle) {
         const key = 'orderKeys' in bundle ? 'orderKeys' : 'pickKeys'
         bundle[key] = items(bundle[key], path, 1, 512).map(m => {

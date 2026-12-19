@@ -20,7 +20,8 @@ import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { ruleIndex } from '../../ruleIndex.ts'
 import { redirectRun } from '../../run.ts'
 import { addCounters } from '../shared/counters.ts'
-import { actionChange, amounts, defineRDOrder, psi } from '../shared/events.ts'
+import { actionChange, defineRDOrder, psi } from '../shared/events.ts'
+import { drawAmounts } from '../shared/amountSuggestions.ts'
 import { derez } from '../shared/extras.ts'
 import { click as spendClick } from '../shared/gateway.ts'
 import {
@@ -360,7 +361,7 @@ const jua = selectCards(
 const nextCount = (g: Game) => defenses(g).filter(q => q.rezzed && g.subtype(q, 'next')).length
 const nextDraw = ask(
   { card: 'next_sapphire', choose: 'draw-count' },
-  ({ g, p }: CardContext) => g.choose('corp', msg('Draw'), amounts(nextCount(g)), p),
+  ({ g, p }: CardContext) => g.choose('corp', msg('Draw'), drawAmounts(g, nextCount(g)), p),
   function* ({ g }, n): Flow {
     if (n) yield* g.draw('corp', n)
   },

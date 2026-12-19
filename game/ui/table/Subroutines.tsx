@@ -82,7 +82,7 @@ export function SubStatus({ sub, index }: {
 }
 
 export function SubroutineChoice({ sub, index: i, verb, action, controls, selected, disabled,
-  unavailable, numbered, note, description, preview, onSelect }: {
+  unavailable, numbered, note, description, preview, resolved, onSelect }: {
   index: number
   sub: NonNullable<Face['subs']>[number]
   verb: string
@@ -95,6 +95,7 @@ export function SubroutineChoice({ sub, index: i, verb, action, controls, select
   note?: ReactNode
   description?: string
   preview?: 'break' | 'broken' | 'fired'
+  resolved?: 'Broken' | 'Fired'
   onSelect: (event: MouseEvent) => void
 }) {
   const language = useLanguage()
@@ -111,7 +112,10 @@ export function SubroutineChoice({ sub, index: i, verb, action, controls, select
   </>
   return (
     <div className="subChoice" data-preview-state={preview}>
-      {unavailable ? <DisabledButton className="subRow" data-sub={i} label={label}
+      {resolved ? <div className={'subRow was' + resolved} data-sub={i} role="group"
+        aria-label={translate(msg('Subroutine {0}', i + 1))}>
+        {body}
+      </div> : unavailable ? <DisabledButton className="subRow" data-sub={i} label={label}
         reason={unavailable}>
         {body}
       </DisabledButton> : <button
@@ -148,7 +152,6 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   const language = useLanguage()
   const { t: tr, translate } = language
   const { breaks, pressed } = controls
-  const lastRowTap = useRef<{ x: number; y: number; at: number } | undefined>(undefined)
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
   const numbered = !manual.length && keyboard.binding('subs') && keyboard.group !== 'actions'
@@ -173,7 +176,18 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
     : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
     : max < live ? msg('Select up to {0} to break', max)
     : msg(markAll ? 'Select breaks' : 'Select subroutines to break')
-  const paid = manual.some(a => a.paidSub)
+  const paid = manual.find(a => a.paidSub)?.paidSub
+  const cost = paid && translate(joinMessages([msg('Break'), msg('{0}₡', paid.price)]))
+  const paidRows = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    // On a short screen the already broken rows can fill the whole pane.
+    // Reveal a priced row once, then keep the player's scroll on repeats.
+    const pane = paidRows.current
+    const first = pane?.querySelector('button.subRow[data-action]')
+    if (!pane || !first) return
+    const box = pane.getBoundingClientRect(), row = first.getBoundingClientRect()
+    if (row.bottom > box.bottom) pane.scrollTop += row.top - box.top
+  }, [paid?.ice])
   const picker = (
     <fieldset className="breakPicker" disabled={!controls.repeatOffer && disabled} aria-label={tr("Ice subroutines")}>
       {!manual.length && (
@@ -189,26 +203,25 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
       )}
       {ice.subs!.map((sub, i) => {
         const action = manual.find(a => a.subIndex === i || a.paidSub?.eligible.includes(i))
-        const cost = action?.paidSub && translate(joinMessages([msg('Break'), msg('{0}₡', action.paidSub.price)]))
         const selected = picked.includes(i)
         const available = manual.length
           ? !!action
           : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i], true))
-        if (sub.broken || sub.fired) return paid ? null : <SubStatus sub={sub} index={i} key={i} />
+        const resolved = sub.broken ? 'Broken' : sub.fired ? 'Fired' : undefined
+        if (resolved && !paid) return <SubStatus sub={sub} index={i} key={i} />
         return <SubroutineChoice key={i} index={i} sub={sub} controls={controls} action={action}
+          resolved={resolved}
           numbered={!!numbered && keyboard.keys[slots[i]] === String(i + 1)}
           selected={manual.length ? undefined : selected} disabled={disabled}
           verb={tr(action ? 'Break' : 'Select')}
-          note={cost && <span className="subBreakPrice">{richText(cost)}</span>}
-          description={cost && language.text(cost)}
+          note={cost && (resolved || action?.paidSub) && <span className="subBreakPrice">
+            <span aria-hidden={resolved ? true : undefined}>{richText(cost)}</span>
+            <span aria-hidden={resolved !== 'Broken' || undefined}>{tr('Broken')}</span>
+            <span aria-hidden={resolved !== 'Fired' || undefined}>{tr('Fired')}</span>
+          </span>}
+          description={action?.paidSub && cost && language.text(cost)}
           unavailable={available ? undefined : tr(n ? 'No single ability can break these together' : 'Cannot break with this ability')}
-          onSelect={event => {
-            // A broken row may shrink under a second tap. Touch browsers
-            // can restart the click count when a different row moves there.
-            const last = lastRowTap.current
-            if (action?.paidSub && event.detail && last && event.timeStamp - last.at < 350 &&
-                Math.hypot(event.clientX - last.x, event.clientY - last.y) < 12) return
-            lastRowTap.current = event.detail ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : undefined
+          onSelect={() => {
             if (action?.paidSub) pressed(action.key, false, { breakPlan: { ice: ice.uid, subs: [i] } })
             else if (action) pressed(action.key)
             else if (max === 1 && !selected) breaks.pick([i])
@@ -219,7 +232,7 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
         heading={controls.chosen} other={other.filter(o => !actions.some(a => a.key === o.key))} />}
     </fieldset>
   )
-  return paid ? <div className="paidSubScroll">{picker}</div> : picker
+  return paid ? <div className="paidSubScroll" ref={paidRows}>{picker}</div> : picker
 }
 
 function useBreakPrices(controls: BoardControls, actions: Action[], live?: number, full: Action[] = []) {

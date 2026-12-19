@@ -2,11 +2,12 @@ import type { Match } from './engine.ts'
 import type { BoardPlan } from './protocol.ts'
 import type { Action, MovePlan, View } from './types.ts'
 import { InvalidPick } from './engine/errors.ts'
+import { archivesMoves } from './archivesMoves.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { boardEvents } from './engine/eventWindow.ts'
 
 export function runnerShortcut(plan?: BoardPlan) {
-  return !!(plan?.runServer || plan?.iceHost || plan?.rigHost || plan?.gripBreak)
+  return !!(plan?.runServer || plan?.iceHost || plan?.rigHost || plan?.gripBreak || plan?.archives)
 }
 
 // Check the offer before playing the first move. A puzzle can reach
@@ -37,7 +38,11 @@ function targetFollowUp(before: View, next: View, play: Action, { runServer, ice
 // target or unspent grip card survives an intervening question.
 export function* boardMoves(game: Match, key: string, plan: BoardPlan = {}, guided = false):
   Generator<{ key: string; plan?: MovePlan }> {
-  if (plan.gripBreak) yield* gripBreakMoves(game, key, plan.gripBreak)
+  if (plan.archives) {
+    if (guided || Object.keys(plan).length !== 1 || !plan.archives.quote ||
+        plan.archives.quote !== game.archivesQuote()) throw new InvalidPick('Invalid card selection')
+    yield* archivesMoves(game, key, plan.archives.picks)
+  } else if (plan.gripBreak) yield* gripBreakMoves(game, key, plan.gripBreak)
   else if (plan.runServer || plan.iceHost || plan.rigHost) {
     const before = game.project('runner', false, false)
     const play = before.actions.find(a => a.key === key)

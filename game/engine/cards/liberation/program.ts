@@ -210,7 +210,8 @@ export const programCards: Record<string, Definition> = {
   ),
   heliamphora: {
     hosts: { side: 'corp', installed: false },
-    declineRest: { timing: 'beforeArchivesAccess', hint: msg('Host this card instead of accessing it.') },
+    declineRest: { timing: 'beforeArchivesAccess', hint: msg('Host this card instead of accessing it.'),
+      quick: { action: 'host', question: 'host-instead-of-access' } },
     ai: { onPurge: heliamphora },
     when: {
       beforeArchivesAccess: (g, p, t) =>
@@ -234,7 +235,7 @@ export const programCards: Record<string, Definition> = {
     accessBonus: (g, p, { server }) =>
       server === 'hq' && g.hosted(p).length ? cupellationAccess : 0,
     nonTrashAccess: true,
-    declineRest: { timing: 'access' },
+    declineRest: { timing: 'access', quick: { action: 'host' } },
     accessAbilities: (g, p, t) =>
       !is(t, 'agenda') && money(g, p) > 0 && !g.hosted(p).length
         ? [

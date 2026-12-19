@@ -153,7 +153,7 @@ async function decide(
   switch (op) {
     case 'move': {
       const { key, plan } = parseMove(side, p)
-      if (plan.passOnApproach || plan.keepTurnPass || plan.gripBreak) check(!guidedLesson(m), 'Follow the lesson one step at a time.')
+      if (plan.passOnApproach || plan.keepTurnPass || plan.gripBreak || plan.archives) check(!guidedLesson(m), 'Follow the lesson one step at a time.')
       if (key === 'free-play' && m.lesson && !m.room) {
         check(!m.unguided, 'This lesson is already in free play.')
         m.unguided = true

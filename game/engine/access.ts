@@ -1,15 +1,16 @@
 import { preventsDamageCost } from './requirements.ts'
-import { ask, abilityFlow, reply, domainQuestion, mechanic } from './effects.ts'
+import { ask, abilityFlow, reply, domainQuestion, mechanic, positionAt } from './effects.ts'
 import { cards } from '../catalog.ts'
 import { catalogKey, opaque, cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Decision, type Flow, type Site, type Piece, type Option } from './api.ts'
 import { ruleOrigin, type ActionOrigin } from './logOrigin.ts'
 import type { Access, Match } from './match.ts'
-import type { UnavailableAction, View } from '../types.ts'
+import type { ArchivesOffer, UnavailableAction, View } from '../types.ts'
 import { poolAfter } from './payments.ts'
 import { def, modifierSources, programLocked } from './pieces.ts'
 import { accessCardDisplay } from './projection.ts'
+import { interchangeableOrder } from './interchangeable.ts'
 import { declineFaceupDiscards, declinedInArchives, declineRestOption, declineTiming } from './declineRest.ts'
 
 export type BreachStep = {
@@ -48,6 +49,60 @@ function optionalArchivesAbility(g: Match, tool: Piece, p: Piece) {
 function accessTrigger(g: Match, tool: Piece, p: Piece) {
   const d = def(tool)
   return d.on?.access && !declinedInArchives(g, tool, p) && d.when?.access?.(g, tool, p) !== false
+}
+
+// Smart may offer a single yes/no question on the first of several
+// interchangeable copies. Do not promise a physical copy it cannot reach.
+function selectableTriggers(g: Match, target: Piece, cards: Piece[], trigger: string) {
+  if (cards.length < 2 || !cards.every(c => c.id === cards[0].id)) return cards
+  const options: Option[] = cards.map(c => ({
+    kind: 'choice', trigger, card: c.uid, [sourcePiece]: c, ...labeled(cardName(c)),
+  }))
+  return interchangeableOrder(g, { side: 'runner', phase: 'choice', orderSubject: target, options })
+    ? cards.slice(0, 1) : cards
+}
+
+// Quotes describe only the next known choice. Actual costs and timing
+// still come from the ordinary trigger and access menus.
+export function archivesOffer(g: Match, p: Piece, observers = archivesObservers(g)): ArchivesOffer | undefined {
+  if (p.zone !== 'discard' || !p.faceup || p.owner !== 'corp') return
+  const tools: ArchivesOffer['tools'] = []
+  const before = observers.filter(c => beforeArchivesAccess(g, c, p))
+  const after = observers.filter(c => accessTrigger(g, c, p) && !def(c).recordsAccess)
+  const known = (c: Piece) => c.owner === 'runner' && c.faceup && !programLocked(g, c, true) &&
+    !!def(c).declineRest?.quick?.question
+  const replaceSafe = before.every(known)
+  const bypass = g.runner.identity.marks['burn:' + p.id] ||
+    (p.card.type === 'agenda' && g.run?.freeStealTitles?.has(p.id))
+  let accessSafe = replaceSafe && !bypass && !accessAbility(g, p) && after.every(known) && !g.observes('accessEnd', p)
+  for (const c of observers) {
+    const d = def(c)
+    if (!d.nonTrashAccess || c.owner !== 'runner' || bypass || programLocked(g, c, true) || declinedInArchives(g, c, p)) continue
+    const choices = d.accessAbilities?.(g, c, p).filter(a => a.exec)
+    if (!choices?.length) continue
+    const quote = d.declineRest?.quick, a = choices[0]
+    if (!quote || !c.faceup || choices.length !== 1 || a.pickPurpose !== 'host' || a.creditCost == null) {
+      accessSafe = false
+      continue
+    }
+    tools.push({ uid: c.uid, id: c.id, action: quote.action, price: a.creditCost, replace: false, safe: true })
+  }
+  for (const t of tools) t.safe = accessSafe
+  for (const replace of [true, false]) {
+    if (!replace && bypass) continue
+    const sources = replace ? before : after
+    if (!sources.length || !sources.every(known)) continue
+    for (const c of selectableTriggers(g, p, sources, replace ? 'beforeArchivesAccess' : 'access')) {
+      const { action } = def(c).declineRest!.quick!
+      tools.push({ uid: c.uid, id: c.id, action, price: 0, replace, safe: replace ? replaceSafe : accessSafe })
+    }
+  }
+  if (!accessSafe || p.card.type !== 'agenda') return { safe: accessSafe, tools }
+  const steal = stealOptions(g, p, [])
+  if (steal.length === 1 && steal[0].access === 'steal' && steal[0].creditCost === 0 &&
+      !def(p).steal && !def(p).on?.steal && !g.observes('steal', p))
+    return { safe: true, steal: true, tools }
+  return { safe: false, tools }
 }
 
 function observedAccess(g: Match, p: Piece, observers: Piece[], ignoreRecords = false) {
@@ -206,7 +261,7 @@ function* nextAccess(breach: Breach): Flow {
       // not reapply timing policy or copy either central pile into the save.
       const pending = { breach, automatic: automatic.length ? automatic.map(p => p.uid) : undefined }
       // Older pending orders keep their exact offer and keys on recovery.
-      if (order.shortcuts) r.flags.archivesShortcuts = 2
+      if (order.shortcuts) r.flags.archivesShortcuts = g.cardPoolVersion >= 7 ? 3 : 2
       return yield* chooseOrder(pending)
     }
     return yield* takeAccess(order, 0)
@@ -233,6 +288,20 @@ function* remainingArchives(batch: ArchivesBatch): Flow {
 type AccessOrder = { breach: Breach; automatic?: string[] }
 function offeredAccess({ breach, automatic }: AccessOrder) {
   return accessCandidates(breach, new Set(automatic))
+}
+
+// Spending the last tool can return a plain discard to Smart's automatic
+// tail. It will still count. Never step past an observer that might care
+// which card was accessed first, a steal reaction or a scenario objective.
+export function deferredArchives(order: Decision, card: Piece) {
+  if (card.zone !== 'discard' || !card.faceup || card.card.type === 'agenda') return false
+  const pos = positionAt(order)
+  if (pos.choice.choose !== 'access-order') return false
+  const { breach } = pos.selection as AccessOrder
+  const { g } = breach
+  if (!g.groupSources('runner') || g.observes('steal') || g.observes('accessEnd', card) ||
+      archivesObservers(g).some(t => !def(t).declineRest?.quick)) return false
+  return accessCandidates(breach).automatic.includes(card)
 }
 
 function automaticHint(count?: number) {
@@ -265,6 +334,14 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
     })
   const shortcuts = g.run!.flags.archivesShortcuts
   if (server === 'archives' && shortcuts) {
+    if (shortcuts >= 3) {
+      const observers = archivesObservers(g)
+      if (observers.some(c => def(c).declineRest?.quick))
+        visible.forEach((p, i) => {
+          const offer = archivesOffer(g, p, observers)
+          if (offer) options[i].archives = offer
+        })
+    }
     const discards = visible.filter(p => p.zone === 'discard' && p.faceup)
     const offered = new Set<string>()
     for (const t of g.activeCards('runner')) {

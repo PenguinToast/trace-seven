@@ -2,6 +2,7 @@ import { ruleIndex } from '../../engine/ruleIndex.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
+import { boardMoves } from '../../boardMoves.ts'
 import type { Match as Game } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { eSub, grantSub } from '../../engine/cards/shared/ice.ts'
@@ -12,7 +13,7 @@ import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
 import { packBoard, playbackWriter, restorePlayback, visibleMove } from '../../engine/playback.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
-import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
+import { archiveStep, expandArchive, offerFingerprint, readStored, verifyPosition } from '../../server/boardStorage.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
 import type { Match } from '../../server/model.ts'
@@ -86,6 +87,8 @@ test('An older Archives picker keeps its keys. A later hosting decline survives 
   // An old build stored the same order without the new shortcut.
   delete game.run!.flags.archivesShortcuts
   const frame = game.frame(false)
+  delete frame.runner.archivesQuote
+  for (const a of frame.runner.actions) delete a.archives
   assert.equal(frame.runner.actions.pop()!.mode, 'skip-faceup')
   const menu = game.menu().slice(0, -1)
   const { bytes } = archiveStep({ frame, menu, build: 'older-archives' }, { kind: 'opening' }, 0, undefined, game)
@@ -120,6 +123,41 @@ test('An older Archives picker keeps its keys. A later hosting decline survives 
   }
 })
 
+test('Archives prices protect the whole plan independently of individual access keys', () => {
+  const game = deal(table)
+  start(game)
+  for (const kind of ['credit', 'credit', 'credit', 'end-turn']) step(game, kind)
+  step(game, 'select', game.corp.hand.find(p => p.id === 'offworld_office'))
+  install(game, 'cupellation')
+  install(game, 'heliamphora')
+  const selected = add(game, 'hedge_fund', 'discard')
+  const other = add(game, 'ice_wall', 'discard')
+  game.apply('runner', game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'archives')!.key)
+  step(game, 'continue')
+  const before = game.project('runner')
+  const quote = before.archivesQuote!
+  assert.ok(quote)
+  assert.equal(game.project('corp').archivesQuote, undefined)
+  assert.ok(!('archivesQuote' in packBoard(before)))
+  const fingerprint = offerFingerprint(before, game.menu())
+  const key = before.actions.find(a => a.card === selected.uid)!.key
+  const { options }: Decision = Reflect.get(game, 'current')
+  const tools = options.find(o => o.card === other.uid)!.archives!.tools
+  options.reverse()
+  tools.reverse()
+  assert.equal(game.archivesQuote(), quote)
+  options.reverse()
+  tools.reverse()
+  tools[0].price++
+  assert.throws(() => boardMoves(game, key, { archives: { quote, picks: [{ key }] } }).next())
+  const updated = game.project('runner')
+  assert.equal(offerFingerprint(updated, game.menu()), fingerprint)
+  assert.deepEqual(updated.actions.map(a => a.key), before.actions.map(a => a.key))
+  tools[0].price--
+  game.apply('runner', key)
+  assert.ok(game.project('runner').actions.length)
+})
+
 test('A saved Cupellation-only picker gains the Heliamphora shortcut on its next decision', () => {
   let game = deal(table)
   start(game)
@@ -134,6 +172,8 @@ test('A saved Cupellation-only picker gains the Heliamphora shortcut on its next
 
   game.run!.flags.archivesShortcuts = 1
   const frame = game.frame(false)
+  delete frame.runner.archivesQuote
+  for (const a of frame.runner.actions) delete a.archives
   assert.equal(frame.runner.actions.pop()!.accessSource, 'heliamphora')
   const menu = game.menu().slice(0, -1)
   const { bytes } = archiveStep({ frame, menu, build: 'cupellation-only' }, { kind: 'opening' }, 0, undefined, game)

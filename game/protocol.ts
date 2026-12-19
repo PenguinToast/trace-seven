@@ -1,6 +1,6 @@
 import type { BasicClicks, PlaybackMove } from './engine/playbackMove.ts'
 import { sanitizeCardAnimations, type CardAnimations } from './cardAnimations.ts'
-import type { MovePlan, View, Side, Winner, MissionId } from './types.ts'
+import type { ArchivesPlan, MovePlan, View, Side, Winner, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Flags } from './story/index.ts'
 import type { LessonKey, LessonTopic, LessonFeature } from './story/lessons.ts'
@@ -10,14 +10,17 @@ import type { Reading } from './story/cardReadings.ts'
 export const movePrefix = {
   order: 'order/', pick: 'pick/', discard: 'discard/', break: 'break/', run: 'run/', host: 'host/', approach: 'approach/',
   reviewPrograms: 'review-programs/', keepTurn: 'keep-turn/', gripBreak: 'grip-break/', fund: 'fund/',
+  archives: 'archives/',
 } as const
 // The server expands these shortcuts into ordinary, individually recorded moves.
 export type BoardPlan = MovePlan & {
   runServer?: string; iceHost?: string; rigHost?: string
   gripBreak?: { ice?: string; subs: number[]; cards: string[] }
+  archives?: { quote: string; picks: ArchivesPlan }
 }
 export function boardMoveKey(key: string, plan: BoardPlan) {
-  const prefix = plan.orderKeys ? movePrefix.order : plan.pickKeys ? movePrefix.pick : plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break
+  const prefix = plan.archives ? movePrefix.archives
+    : plan.orderKeys ? movePrefix.order : plan.pickKeys ? movePrefix.pick : plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break
     : plan.fundingPlan ? movePrefix.fund : plan.gripBreak ? movePrefix.gripBreak : plan.passOnApproach ? movePrefix.approach : plan.keepTurnPass ? movePrefix.keepTurn
     : plan.reviewPrograms ? movePrefix.reviewPrograms : plan.runServer ? movePrefix.run : plan.iceHost || plan.rigHost ? movePrefix.host : ''
   return prefix + key

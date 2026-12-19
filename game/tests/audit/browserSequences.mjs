@@ -2,7 +2,7 @@
 // real engine commands from the UI, and check where the chosen copies end up.
 import assert from 'node:assert/strict'
 import { privateBoard } from '../../server/model.ts'
-import { add, rez } from '../rulings/rigCases.ts'
+import { add, fixture as rig, put, rez } from '../rulings/rigCases.ts'
 import { fixture, install, step } from '../rulings/corpRulingsHelpers.ts'
 import { deal } from './browserDeals.mjs'
 
@@ -10,6 +10,44 @@ export async function walkthrough(p, press, sent, touch) {
   const button = name => p.getByRole('button', { name, exact: true })
   const face = piece => p.locator('.face[data-uid="' + piece.uid + '"]')
   const confirm = p.locator('[data-commit-picks]:visible').last()
+  {
+    const g = rig(), id = crypto.randomUUID()
+    const ice = rez(g, 'ansel_1_0', 'hq')
+    put(g, 'e3_feedback_implants')
+    g.program = g.makeRun('hq')
+    g.next()
+    const click = g.project('runner').actions.find(a => a.breakQuote)
+    g.apply('runner', click.key, { breakPlan: { ice: ice.uid, subs: [2] } })
+    const credits = g.runner.credits
+    const render = revision => p.evaluate(s => window.show(s.view, s.id, s.revision),
+      { view: privateBoard(g.project('runner'), 'runner'), id, revision })
+    const rows = p.locator('.paidSubScroll .subRow')
+    const paid = async index => {
+      const commands = await sent()
+      assert.equal(commands.length, 1)
+      const [{key, plan}] = commands
+      assert.deepEqual(plan.breakPlan.subs, [index])
+      g.apply('runner', key, plan)
+    }
+    await render(0)
+    await p.evaluate(() => document.fonts.ready)
+    await rows.nth(1).scrollIntoViewIfNeeded()
+    const box = await rows.nth(1).boundingBox()
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    const here = () => touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)
+    await here()
+    await paid(1)
+    await render(1)
+    // A repeated tap must land on the broken row, never the next payment.
+    await here()
+    assert.deepEqual(await sent(), [])
+    assert.deepEqual(await rows.nth(1).boundingBox(), box)
+    assert.equal(g.runner.credits, credits - 1)
+    await press(rows.first())
+    await paid(0)
+    assert.equal(g.runner.credits, credits - 2)
+    assert.ok(g.run.subs.every(s => s.broken))
+  }
   // Both buttons pass now. Only one may remember the pass. Check the
   // rendered emphasis too, including CSS applied by tooltip wrappers.
   for (const keep of [false, true]) {

@@ -7,7 +7,7 @@ import { gainCredits, termsOffer } from '../../actionTerms.ts'
 import { breakTargetReason } from '../../breakRequirements.ts'
 import { describeSub, displayedSubs, replacementSub } from '../../encounterSubs.ts'
 import { activated, needEncounter, needUnused } from '../../activated.ts'
-import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { def } from '../../pieces.ts'
 import { firstRunEvent, isRunEvent } from '../../turnLimits.ts'
@@ -112,7 +112,11 @@ const guess = ask({ card: 'push_your_luck', choose: 'guess' },
   })
 const luck = ask({ card: 'push_your_luck', choose: 'secret-wager' },
   ({ g, p }: CardContext) => g.choose(R, cardName(p), Array.from({ length: money(g, p) + 1 },
-    (_, value) => ({ value, amountOffer: { value }, ...labeled(msg('{0}₡', value)) })).filter(o => o.value !== 2 || !g.mod('noSecretTwo')), p),
+    (_, value) => ({
+      value, ...labeled(msg('{0}₡', value)),
+      amountOffer: { value, deliberate: true, heading: msg('Secret bid'),
+        preview: joinMessages([msg('Pay {0}₡', value), value % 2 ? msg('Odd') : msg('Even')]) },
+    })).filter(o => o.value !== 2 || !g.mod('noSecretTwo')), p),
   function* ({ g, p }, amount) { return yield* guess({ g, p, amount: amount >= 2 && g.mod('noSecretTwo') ? amount + 1 : amount }) })
 const test = ask({ card: 'security_testing', choose: 'server' },
   ({ g, p }: CardContext) => g.choose(R, msg('Choose a server'), [

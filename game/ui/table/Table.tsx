@@ -58,7 +58,8 @@ function TableView(match: TableProps) {
     if (!motion.hands.reduce) void prepareRunTrails()
   }, [b.id, motion.hands.reduce])
   const { v, guide, cancel } = board
-  const lastTap = useRef<{ x: number; y: number; at: number }>(undefined)
+  const lastTap = useRef<{ x: number; y: number; at: number; beforePaidRow?: boolean }>(undefined)
+  const touchStart = useRef<{ x: number; y: number; at: number }>(undefined)
   useChoiceEcho(board, motion.table)
   useLivePointers(match, controls, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
@@ -106,29 +107,39 @@ function TableView(match: TableProps) {
       data-viewing={match.snap.perspective}
       data-phase={v.phase}
       data-damage={hit?.lethal ? hit.type : undefined}
-      onPointerDownCapture={() => {
+      onPointerDownCapture={e => {
         keyboardMove.current = false
+        // WebKit can move a synthesized click toward the new button's
+        // center, even for two touches at exactly the same screen position.
+        touchStart.current = e.pointerType === 'touch'
+          ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
       }}
+      onPointerCancelCapture={() => { touchStart.current = undefined }}
       onClickCapture={e => {
         // Touch and replaced buttons can restart the browser's click count.
         // Don't let a burst spill into a new action at the same location.
         const previous = lastTap.current
         lastTap.current = undefined
+        const touch = touchStart.current
+        touchStart.current = undefined
         if (!e.detail || e.shiftKey || e.ctrlKey || !match.command || match.editor || review ||
             board.planning || guide || controls.lesson.scripted) return
         const button = (e.target as Element).closest('button')
         if (!button) return
         const key = button.dataset.action
-        const tap = { x: e.clientX, y: e.clientY, at: e.timeStamp }
-        if (previous && tap.at - previous.at < 350 && Math.hypot(tap.x - previous.x, tap.y - previous.y) < 12 &&
+        const action = key ? v.actions.find(a => a.key === key) : undefined
+        const tap = touch && e.timeStamp - touch.at < 500
+          ? touch : { x: e.clientX, y: e.clientY, at: e.timeStamp }
+        if (previous && (!previous.beforePaidRow || action?.paidSub) &&
+            tap.at - previous.at < 350 && Math.hypot(tap.x - previous.x, tap.y - previous.y) < 12 &&
             (!key || key !== board.repeatOffer?.key)) {
           lastTap.current = tap
           e.preventDefault()
           e.stopPropagation()
           return
         }
-        const action = key && v.actions.find(a => a.key === key)
-        if (action && canBuffer(v, action)) lastTap.current = tap
+        if (action && (canBuffer(v, action) || action.paidSub)) lastTap.current = tap
+        else if (button.hasAttribute('data-sub')) lastTap.current = { ...tap, beforePaidRow: true }
       }}
       className={'table ' + side + (review ? ' replay' : '') + (guide ? ' guided' : '')}
       onClick={(e) => {

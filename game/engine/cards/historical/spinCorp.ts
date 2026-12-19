@@ -78,7 +78,15 @@ const shutdownTarget = ask({ card: 'power_shutdown', choose: 'installed-card' },
   function* ({ g }, t): Flow { if (t) return yield* g.trashMany([t], R) })
 const shutdown = cardRule('power_shutdown', shutdownTarget, child => child.trash)
 const shutdownAmount = ask({ card: 'power_shutdown', choose: 'trash-count' },
-  ({ g, p }: CardContext) => g.choose(C, msg('How many cards?'), amounts(g.corp.deck.length), p),
+  ({ g, p }: CardContext) => {
+    // The Runner chooses the target. Mill only enough to reach the cheapest
+    // visible target. hwProg excludes facedown cards before reading any cost.
+    const min = Math.min(...g.rig.filter(hwProg).map(t => t.card.cost ?? 0))
+    const preferred = min <= g.corp.deck.length ? min : 0
+    return g.choose(C, msg('How many cards?'), amounts(g.corp.deck.length).map(o => ({
+      ...o, amountOffer: { value: o.mode, preferred: o.mode === preferred, preview: msg('Trash {0} from R&D', o.mode) },
+    })), p)
+  },
   ({ g, p }, cost) => shutdown.resolve({ g, p, cost }, g.trashMany(g.corp.deck.slice(0, cost), C)))
 
 const rexPayout = ask({ card: 'rex_campaign', choose: 'payout' },

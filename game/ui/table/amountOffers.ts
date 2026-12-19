@@ -6,7 +6,6 @@ import { joinMessages, msg, named, opaque } from '../../engine/messages.ts'
 export function amountOffers(v: View, actions: Action[]) {
   if (v.phase !== 'choice' || v.traceBid || v.psiBid || v.funding || v.effectChoices || v.incomingDamage ||
     actions.length !== v.actions.length) return
-  const source = v.focus?.id
   const options: { amount: number; action: Action }[] = []
   const alternatives: Action[] = []
   for (const action of actions) {
@@ -24,29 +23,31 @@ export function amountOffers(v: View, actions: Action[]) {
     options.push({ amount, action })
   }
   const replaces = alternatives.some(a => a.mode === 'breach' || a.labelMessage?.key === 'Breach HQ') ||
-    source === 'diversion_of_funds'
-  if (!options.length || (!replaces && options.length < 5 && !options[0].action.amountOffer)) return
-  const initial = options[0].action.key
+    options.some(o => o.action.amountOffer?.replaces)
+  if (!options.length || (!replaces && options.length < 5 && !options.some(o => o.action.amountOffer))) return
   options.sort((a, b) => a.amount - b.amount)
   if (options.some((o, i) => o.amount === options[i - 1]?.amount)) return
+
+  // Suggestions belong to the ability and can only point at offered keys.
+  // With no suggestion, take the largest free X or the lowest positive
+  // amount. A secret wager needs a deliberate choice, including zero.
+  const deliberate = options.some(o => o.action.amountOffer?.deliberate)
+  const preferred = options.find(o => o.action.amountOffer?.preferred)
+  const free = options.findLast(o => o.amount > 0 && o.action.amountOffer?.pay === 0)
+  const initial = deliberate ? undefined :
+    (preferred ?? free ?? options.find(o => o.amount > 0) ?? options[0]).action.key
+  function heading(n?: number) {
+    if (replaces) return msg('Instead of breaching')
+    return (n === undefined ? options[0] : options.find(o => o.amount === n))?.action.amountOffer?.heading
+  }
   function caption(n: number, action: Action) {
     const label = action.labelMessage!
+    if (action.amountOffer?.preview) return action.amountOffer.preview
     if (action.amountOffer?.pay !== undefined)
       return joinMessages([msg('{0}', opaque('X = ' + n)), msg('Pay {0}₡', action.amountOffer.pay)])
-    if (source === 'wanton_destruction') {
-      const count = Math.min(n, v.corp.hand.length)
-      return count ? msg('{0}[click] · Trash {1} at random', n, count)
-        : joinMessages([msg('{0}', opaque(n + '[click]')), msg('Trash {0} from HQ', 0)])
-    }
-    if (source === 'power_shutdown') return msg('Trash {0} from R&D', n)
-    const loss = () => named('Corp loses {credits}', { credits: opaque(Math.min(v.corp.credits, n) + '₡') })
-    if (source === 'diversion_of_funds') return joinMessages([loss(), msg('Gain {0}₡', n)])
-    if (source === 'account_siphon') return joinMessages([loss(), label])
-    if (source === 'vamp') return n ? joinMessages([msg('Pay {0}₡', n), loss(), msg('Take 1 tag')]) : msg('Pay {0}₡', 0)
-    if (source === 'brain_rewiring' || source === 'push_your_luck' ||
-      v.promptMessage?.key === 'spend how many credits?' ||
+    if (v.promptMessage?.key === 'spend how many credits?' ||
       (label.key === '{0}' && label.args?.[0] === n + '₡')) return msg('Pay {0}₡', n)
     if (label.key === '{0}') return named('Choose {amount}', { amount: n })
   }
-  return { options, alternatives, replaces, initial, caption }
+  return { options, alternatives, replaces, initial, heading, caption }
 }

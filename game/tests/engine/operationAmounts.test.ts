@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { Decision } from '../../engine/api.ts'
+import { add, exercise, fixture, install, live, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+
+function suggested(d: Decision, expected: number) {
+  const amounts = d.options.filter(o => o.amountOffer?.preferred)
+  assert.deepEqual(amounts.map(o => o.mode), [expected])
+  return d.options.indexOf(amounts[0])
+}
+
+test('IP Enforcement suggests the printed price of the most valuable affordable stolen agenda', () => {
+  for (const funds of [2, 5]) {
+    const g = fixture()
+    const small = add(g, 'hostile_takeover')
+    const large = add(g, 'global_food_initiative')
+    g.addToScore(small, 'runner')
+    g.addToScore(large, 'runner')
+    g.runner.tags = 4
+    g.corp.credits = funds
+    const x = funds === 2 ? 1 : 3
+    const recovered = funds === 2 ? small : large
+    exercise(g.play(add(g, 'ip_enforcement')), d => d.prompt?.startsWith('Pay X')
+      ? suggested(d, x) : pick(d, recovered))
+    assert.equal(g.runner.tags, 4 - x)
+    assert.equal(g.corp.credits, funds - x)
+    assert.equal(recovered.zone, 'installed')
+    assert.equal(recovered.counters.advancement, 1)
+  }
+})
+
+test('Psychographics suggests just enough to win, or the smallest reachable score otherwise', () => {
+  for (const win of [false, true]) {
+    const g = fixture()
+    const op = add(g, 'psychographics')
+    const small = install(g, 'hostile_takeover', 'new')
+    const large = install(g, 'offworld_office', 'new')
+    live(g, 'sansan_city_grid', large.server!)
+    small.counters.advancement = large.counters.advancement = 1
+    g.runner.tags = 5
+    if (win) g.corp.extraPoints = g.goal - 2
+    start(g)
+    step(g, 'play', op)
+    const amounts = g.project('corp').actions.filter(a => a.amountOffer?.preferred)
+    assert.deepEqual(amounts.map(o => o.mode), [win ? 2 : 1])
+    assert.equal(g.project('runner').actions.length, 0)
+    const credits = g.corp.credits, target = win ? large : small
+    g.apply('corp', amounts[0].key)
+    step(g, 'select', target)
+    assert.equal(g.corp.credits, credits - (win ? 2 : 1))
+    assert.equal(target.counters.advancement, g.advancement(target))
+    step(g, 'score', target)
+    assert.equal(g.winner, win ? 'corp' : undefined)
+  }
+})
+
+test('A scoring lock or too few tags leaves Psychographics uncommitted and ice remains a valid target', () => {
+  for (const lock of [false, true]) {
+    const g = fixture()
+    const agenda = install(g, 'project_atlas', 'new')
+    const wall = install(g, 'ice_wall', 'rd')
+    g.runner.tags = lock ? 4 : 2
+    if (lock) agenda.marks.noScore = g.serial
+    exercise(g.play(add(g, 'psychographics')), d => {
+      assert.ok(!d.options.some(o => o.amountOffer?.preferred))
+      return pick(d, '1', wall)
+    })
+    assert.equal(wall.counters.advancement, 1)
+    assert.equal(agenda.counters.advancement ?? 0, 0)
+  }
+})
+
+test('Focus Group suggests the reachable requirement only after revealing the grip', () => {
+  const g = fixture()
+  g.flags.lastSuccess = 1
+  const target = install(g, 'project_atlas', 'new')
+  target.counters.advancement = 1
+  for (let n = 0; n < 3; n++) add(g, 'sure_gamble')
+  const operation = add(g, 'focus_group')
+  const funds = g.corp.credits - g.playCost(operation)
+  exercise(g.play(operation), d => {
+    if (d.prompt?.includes('how many')) return suggested(d, 2)
+    assert.ok(!d.options.some(o => o.amountOffer?.preferred))
+    return pick(d, target, /^event$/i)
+  })
+  assert.equal(g.corp.credits, funds - 2)
+  assert.ok(g.canScore(target))
+})
+
+test('Fast Break reserves the next mandatory draw', () => {
+  const g = fixture()
+  for (let n = 0; n < 3; n++) g.addToScore(add(g, 'hostile_takeover'), 'runner')
+  g.corp.deck.length = 2
+  exercise(g.play(add(g, 'fast_break')), d => d.prompt === 'Draw' ? suggested(d, 1) : pass(d))
+  assert.equal(g.corp.deck.length, 1)
+})
+
+test('Withdrawing suggests taking all hosted credits', () => {
+  for (const id of ['sealed_vault', 'long_term_investment']) {
+    const g = fixture()
+    const p = live(g, id)
+    p.counters.credit = 8
+    g.corp.clicks = 1
+    const balance = g.corp.credits
+    use(g, p, d => suggested(d, 8), id === 'sealed_vault' ? 1 : 0)
+    assert.equal(p.counters.credit, 0)
+    assert.equal(g.corp.credits, balance + 8)
+  }
+})

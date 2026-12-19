@@ -4,7 +4,7 @@ import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { AbilityUse } from '../engine/abilityIdentity.ts'
 import { serverZones } from '../engine/state.ts'
 import { currentTimingVersion, type InitialTiming } from '../engine/timing.ts'
-import type { Side, View } from '../types.ts'
+import type { ArchivesOffer, Side, View } from '../types.ts'
 
 export function isCommunityPuzzle(id: string) {
   return /^user-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
@@ -160,6 +160,13 @@ export type PuzzleScript = {
 export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[]; recording?: true }
 export type PuzzleAction = PlaybackMove & { variant?: string }
 export type PuzzleCopy = { slot: string; id: string }
+export type PuzzleArchivesPick = {
+  target: PuzzleCopy
+  steal?: true
+  source?: PuzzleCopy
+  safe: boolean
+  tools: (Omit<ArchivesOffer['tools'][number], 'uid'> & { slot: string })[]
+}
 // Opponent shortcuts expand into ordinary moves only while the expected
 // follow-up is available. An unrezzed host has a slot but no visible print.
 export type PuzzleBundle =
@@ -167,6 +174,7 @@ export type PuzzleBundle =
   | { rigHost: PuzzleCopy }
   | { iceHost: { slot: string; id?: string } }
   | { gripBreak: { ice?: PuzzleCopy; subs: number[]; cards: PuzzleCopy[] } }
+  | { archives: PuzzleArchivesPick[] }
   | { orderKeys: PuzzleAction[] }
   | { pickKeys: PuzzleAction[] }
   | { trashInstalled: PuzzleCopy[] }
