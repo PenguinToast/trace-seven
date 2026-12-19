@@ -20742,3 +20742,39 @@ terminal receipts. The release build matched all 69,120 accepted
 games, 56,439,454 steps and 30,088,366 ordered frames. This CPU
 regression check used the same games as E550. It adds no new
 strategic evidence. Leave active jobs on their original simulator.
+
+### E553 · Private CUDA MPS did not increase accepted throughput
+
+E520 completed on the retained pair of RTX 4090s. The operator
+verified both live clients on the correct GPU for each private
+server, ordinary contexts on control, and shutdown. The training
+clocks overlapped for 421.73 seconds with samples in both orders.
+Use `mps_results.py ATTEMPT` on the controller with the pinned Bun
+runtime. Each mode matched the other and E470 on both GPUs, including
+the recorded policy decisions, independent audit, both PPO passes
+and saved tensor digests. Each mode ran the same 6,912 games and
+2,440,348 voluntary decisions, without repairs or disputes. These
+are speed measurements and add no new training games.
+
+| GPU | Order | Mode | Session s | Training s | Native s | Both PPO passes s | Training games/h | Training activity | Activity during overlap |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | Ordinary | 211.59 | 211.59 | 152.40 | 153.82 | 58,800 | 43.69% | 48.70% |
+| A | 2 | MPS | 213.74 | 213.61 | 158.03 | 157.50 | 58,245 | 40.88% | 43.05% |
+| B | 1 | MPS | 210.14 | 210.02 | 156.97 | 156.45 | 59,240 | 38.32% | 41.66% |
+| B | 2 | Ordinary | 211.81 | 211.81 | 146.85 | 155.03 | 58,741 | 42.32% | 48.59% |
+
+With setup and teardown, ordinary contexts averaged 58,770 games per
+GPU-hour and MPS 58,703 (−0.11%). Training alone averaged 58,770 and
+58,738 (−0.06%). Time in native collection increased by 5.26% and
+PPO by 1.65%. Collection already overlaps learning. The two durations
+cannot be added. Activity in the last column measures samples during
+simultaneous collection and learning on that device.
+
+The direction of the small wall difference reversed between GPUs.
+Keep ordinary contexts. This does not determine the cause of E537's
+slower concurrent PPO. A future single-context probe would need
+separate model state, RNG and graph buffers, prewarmed captures and
+stream-local events. The existing process-wide learner patches and
+device-wide waits prevent a valid two-thread comparison unchanged.
+Prioritize production-sized training throughput and progress over
+further repeats of this MPS schedule.
