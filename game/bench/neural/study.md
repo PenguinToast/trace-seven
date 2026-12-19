@@ -14429,3 +14429,59 @@ miniature panels. The first rehearsal was discarded when a concurrent
 source edit tripped the evaluation guard. Strength and sustained
 throughput remain unmeasured for this profile. No active training job
 or confirmation suite switched profiles.
+
+For an independent evaluation check, run
+`bun bench/neural/run_inputs.ts TAPE.jsonl` on E400's development
+traces. Drive the same moves through compact 9, compact 10 and a
+compact 10 stream with captions, labels, prompt text, reminders and
+log positions removed or changed. Build the expected input from the
+compact 9 frame and just the two server fields calculated from
+public transitions already applied. No future event is an input.
+The three rotations changed 5,143, 5,638 and 4,758 frames relative
+to compact 9. All 586,083 frames matched the expected bytes, with
+zero changes from presentation alone. Legal choice order stayed fixed.
+
+### E403 · Rebase outstanding server accesses on removal
+
+E392 B, older arm, zero-based update 13, deal 328 crashed in Rust
+after the 300th answer. During an agenda steal, Tucana installed
+Stavka and was then trashed. Its pending access survived the trash
+and referenced a missing slot after Ob finished resolving. The
+original simulator failed the same way after checkpoint restore.
+E395 also reproduced it.
+
+Move pending-access maintenance into root uninstallation, including
+unique replacement, before resolving further reactions. Remove the
+duplicate adjustment on Ganked. Reject an invalid queue through the
+usual simulator error path before offering a stale choice. Both Ob
+branches and both decisions about a new access on the same server
+matched the TS menus and compact 9 tensors through four terminals
+covering 4,099 steps. The Linux repair kept the original 109,269
+answers over 300 frames of the entire failed rollout. Its wire
+prefix SHA-256 was
+`eda3d5fa9ecab8f991e385e345e3ca0c157e2b28eb7d3d172d3a0c81d3fdb2fa`.
+
+Preserve the E385 build and apply only the runtime hunks for
+`run.rs`, `run/breach_cards.rs` and `servers/roots.rs` to a separate
+E385 source copy. Build offline as in E395. The resulting static
+binary has SHA-256
+`a03c6e152e7867cd2291d96db0b6cd125b5826bfce9421ff5dd13a40923df8be`.
+The E402 profile is absent from this build.
+
+Verify the original package, all 13 committed markers and checkpoint
+files, preserve both failed attempts and restore the original state
+on the same GPU. Launch `rotation_repair.py` with the original B
+arguments and the separate binary at `.neural/access-e403`. The
+launcher selects it for that one primary rollout. The TS audit,
+recovery, lagged weights, seat assignments and optimizer are unchanged.
+Archive `access-repair.json` with this run. The original queue pin
+describes the base installation. Scoring B additionally requires the
+repair record and exact repaired workload digest. Exclude its timing
+from comparisons and label the replication as repaired.
+
+The Linux repair replayed all 3,024 earlier E385 games with identical
+digests over 2,363,631 steps. The accepted B rollout preserved every
+failed-game prefix across the 432 deals. A separate local TS replay
+from the verified R2 snapshot checked all 336,947 steps, including
+159,054 forced passes, without a mismatch. Deal 328 ended with a Corp
+win after 1,148 steps. The diagnostic forks above never entered PPO.

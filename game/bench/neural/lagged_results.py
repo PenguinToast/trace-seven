@@ -100,6 +100,21 @@ def compare(panels, n, recorded, clocks, resumed):
                    **points(diff), change_from_initial=gains, change_from_initial_pp_per_training_hour=rates)
 
 
+def simulator_exception(name, files, hashes, resumed):
+    """The E392 original launch pin alone no longer describes all of B."""
+    from rotation_repair import evidence
+    recorded = files.get('access-repair.json')
+    if name == 'rotation-a':
+        require(recorded is None, 'Unexpected simulator exception on A')
+        return None
+    expected = evidence()
+    key = f"{expected['arm']}/{expected['iteration']:04d}"
+    require(name == 'rotation-b' and resumed is True and recorded is not None
+            and json.loads(recorded) == expected and expected['original'] == plan.SIM
+            and hashes[key+'.json'] == expected['workload'], 'Missing or changed E403 simulator exception')
+    return dict(expected, audit=hashes[key+'.audit.json'], checkpoint=hashes[key+'.pt'])
+
+
 def trial(attempt, job, sha, slot, pins):
     name, cache = job['name'], {}
     seed, order = plan.PAIRS[name]
@@ -112,6 +127,7 @@ def trial(attempt, job, sha, slot, pins):
             and len(cache) == len(FINAL) and set(study['changes']) == set(map(str, CHECKPOINTS)),
             'Changed simulator, registrations, cache or panels')
     runs, clocks, opening = training(files, hashes, queue, study, order, specs, seed, PROTOCOL)
+    repair = simulator_exception(name, files, hashes, study['resumed'])
     roles = _roles(files)
     clock = _clock(files, study, order, clocks)
     for arm in runs.values():
@@ -138,7 +154,7 @@ def trial(attempt, job, sha, slot, pins):
                if clock and load.is_file() else None)
     return dict(name=name, seed=seed, order=order, archive=sha, resumed=study['resumed'], training=runs,
                 opening=opening, assignments=roles, seconds=clocks, clock=clock, samples=samples, rows=rows,
-                controls=panels['direct'][0]['controls'], hits=hits,
+                controls=panels['direct'][0]['controls'], hits=hits, simulator_exception=repair,
                 capped={k: sum(len(d.capped) for d in games) for k, (_, games) in panels.items()},
                 checkpoints={k: hashes[p] for k, p in paths.items()})
 
@@ -159,7 +175,8 @@ def summarize(a, b):
                 note='Older minus control. Paired intervals cover openings within a seed. '
                      'Means weight seeds equally. Medium+guarded excludes Past. Hard is separate. '
                      'Overlap measures host process windows and cannot establish a speedup. '
-                     'Restored pairs omit timing comparisons.')
+                     'Restored pairs omit timing comparisons. E392 B used the E403 root-access repair '
+                     'on older update 13 only. Treat B as a repaired replication.')
 
 
 def report(attempt, controller=None):

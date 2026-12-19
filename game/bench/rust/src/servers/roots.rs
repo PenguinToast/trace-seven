@@ -519,8 +519,7 @@ fn reveal_paid(
             return Err("Unsupported unique replacement removing attacked remote");
         }
         // The game trashes the older active copy. This is not a Corp trash.
-        let retired = g.servers.remove_root(old, true);
-        g.bad_pub += retired.extra.hosted_bad_pub;
+        let retired = uninstall(g, old);
         g.archive(retired.id, true);
         if old.0 == site.0 && old.2 < site.2 {
             site.2 -= 1;
@@ -1973,6 +1972,11 @@ pub(crate) fn uninstall(g: &mut Game, site: Site) -> Installed {
         }
         p
     } else {
+        // A trash cost or unique replacement can remove a pending access in
+        // the middle of a steal. Rebase before any reaction can reuse the slot.
+        if let Some(run) = &mut g.run {
+            run.leave_root(site.0, site.2);
+        }
         g.servers.remove_root(site, true)
     };
     g.bad_pub += old.extra.hosted_bad_pub;

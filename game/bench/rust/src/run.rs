@@ -818,7 +818,10 @@ pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'st
     let mut exempt = false;
     r.slot = Some(if r.root {
         let i = r.roots.remove(index);
-        let p = g.servers.get_mut((r.access_server(), false, i)).unwrap();
+        let p = g
+            .servers
+            .get_mut((r.access_server(), false, i))
+            .ok_or("Missing queued root access")?;
         exempt = r.flagship == Some(p.instance);
         p.seen = true;
         i
@@ -902,7 +905,15 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
     match r.remaining.len() + r.roots.len() + usize::from(r.central > 0) {
         0 => finish(g),
         1 => return choose(g, 0),
-        _ => g.phase = Phase::SelectAccess,
+        _ => {
+            if r.roots
+                .iter()
+                .any(|&i| g.servers.get((r.access_server(), false, i)).is_none())
+            {
+                return Err("Missing queued root access");
+            }
+            g.phase = Phase::SelectAccess;
+        }
     }
     Ok(())
 }
@@ -1867,6 +1878,52 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn stavka_sacrificing_pending_tucana_retires_its_access_before_ob() {
+        let mut g = test_game(Side::Corp, &["tucana", "azef_protocol", "palisade"], 3, 18);
+        for server in ["new", "remote1", "remote1"] {
+            g.phase = Phase::Action;
+            pick(&mut g, |a| a.hand == Some(0) && a.server == Some(server));
+            if g.phase == Phase::Replace {
+                pick(&mut g, |a| a.mode == Some("decline"));
+            }
+        }
+        g.servers.sites[3].root[0].rezzed = true;
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.identities[1] = id("tao_salonga_telepresence_magician").unwrap();
+        let grid = id("tranquility_home_grid").unwrap();
+        g.deal.corp.deck = vec![id("stavka").unwrap(), grid];
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.run = Some(Run {
+            server: "remote1",
+            ..Run::default()
+        });
+        breach(&mut g).unwrap();
+        pick(&mut g, |a| a.site == Some(("remote1", false, 1)));
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.stack_slot == Some(0));
+        pick(&mut g, |a| a.server == Some("hq"));
+        pick(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.run.as_ref().unwrap().roots, [0]);
+        pick(&mut g, |a| a.id == id("tucana").ok());
+        let run = g.run.as_ref().unwrap();
+        assert!(run.roots.is_empty());
+        assert_eq!((run.index, run.total), (1, 2));
+        for install in [false, true] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.answer == Some(install));
+            if install {
+                pick(&mut b, |a| a.id == Some(grid));
+                pick(&mut b, |a| a.server == Some("new"));
+            }
+            assert!(b.run.is_none());
+            assert_eq!((b.side, b.phase), (Side::Runner, Phase::Response));
+        }
     }
 
     #[test]

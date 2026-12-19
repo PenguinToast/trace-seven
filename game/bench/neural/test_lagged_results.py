@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -35,6 +37,52 @@ def schedule(resumed=False):
 
 
 class LaggedResults(unittest.TestCase):
+    def test_access_repair_never_changes_a_reference_or_another_round(self):
+        import rotation_repair as repair
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            workload = folder/'0013.json'
+            original, binary = folder/'old', folder/'fixed'
+            for path in (workload, original, binary):
+                path.write_bytes(path.name.encode())
+            pins = dict(repair.REPAIR, workload=repair.digest(workload), original=repair.digest(original),
+                        replacement=repair.digest(binary))
+            record = folder/'repair.json'
+            with patch.multiple(repair, ROUND=workload, EXE=binary, REPAIR=pins, RECORD=record):
+                def simulate(**options):
+                    sim = SimpleNamespace(**(dict(workload=workload, reference=False, shadow=True,
+                                                  audit=object(), retry=None, exe=original,
+                                                  spec=dict(seed='rotation-b/13/0', games=432)) | options))
+                    repair.select(sim)
+                    return sim.exe
+
+                self.assertEqual(simulate(reference=True), original)
+                self.assertEqual(simulate(workload=folder/'0014.json'), original)
+                for change in (dict(shadow=False), dict(audit=None), dict(retry=[328]), dict(exe=binary)):
+                    with self.assertRaises(ValueError):
+                        simulate(**change)
+                self.assertFalse(record.exists())
+                self.assertEqual(simulate(), binary)
+                self.assertEqual(json.loads(record.read_bytes()), repair.evidence())
+                workload.with_suffix('.ready.json').touch()
+                with self.assertRaises(ValueError):
+                    simulate()
+
+    def test_only_the_repaired_b_update_can_carry_a_simulator_exception(self):
+        from rotation_repair import evidence
+        pins = evidence()
+        files = {'access-repair.json': json.dumps(pins)}
+        hashes = {'older/0013.json': pins['workload'], 'older/0013.audit.json': 'audit', 'older/0013.pt': 'pt'}
+        check = results.simulator_exception
+        self.assertIsNone(check('rotation-a', {}, hashes, False))
+        self.assertEqual(check('rotation-b', files, hashes, True), dict(pins, audit='audit', checkpoint='pt'))
+        wrong = {'access-repair.json': json.dumps(dict(pins, replacement=pins['original']))}
+        for case in [('rotation-a', files, hashes, True), ('rotation-b', {}, hashes, True),
+                     ('rotation-b', files, hashes, False), ('rotation-b', wrong, hashes, True),
+                     ('rotation-b', files, {**hashes, 'older/0013.json': 'different'}, True)]:
+            with self.assertRaises(ValueError):
+                check(*case)
+
     def test_worker_pin_is_explicit_and_must_match_both_input_and_output(self):
         name = 'rotation-a'
         seed, order = results.plan.PAIRS[name]

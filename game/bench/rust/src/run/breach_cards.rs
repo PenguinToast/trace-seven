@@ -282,7 +282,6 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     let server = r.access_server();
     let slot = r.slot.take().ok_or("Missing access")?;
-    r.leave_root(server, slot);
     r.access_encounter = Some(id);
     if ob::trash(g, (server, false, slot), ob::After::AccessEncounter(target))?.is_some() {
         return resume_ganked(g, target);

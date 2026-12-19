@@ -114,7 +114,7 @@ function count(stats: ReturnType<typeof profile>, view: View, rows: Menu, name: 
   return result.effective
 }
 
-function perturb(v: View): View {
+export function perturb(v: View): View {
   return { ...v, prompt: 'changed', promptMessage: undefined, log: [], logMessages: undefined, logCount: undefined,
     // Keep the seat-local ordinal stream, actions and typed causes intact.
     // Collapse all caption positions as if the renderer produced no lines.
