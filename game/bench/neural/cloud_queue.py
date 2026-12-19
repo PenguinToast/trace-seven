@@ -124,15 +124,17 @@ def harness_for(job):
             flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order',
                                       '--bounded-order', '--decision-critic-order', '--paired-actor-order',
                                       '--boost-order', '--sample-order', '--horizon-order', '--duplex',
-                                      '--panel-pair')):
+                                      '--panel-pair', '--compact-recent')):
         if not job['outputs'] or args[1] != job['outputs'][0]:
             raise ValueError('Expected the training directory first for native checkpoints')
-        if '--panel-pair' in args:
-            if (len(args) != 10 or args[2::2] != ['--panel-pair', '--scratch', '--past', '--exe']
-                    or args[3] not in ('serial-first', 'overlap-first')
-                    or job['outputs'] != [args[1], args[1] + '-controls']):
+        if '--panel-pair' in args or '--compact-recent' in args:
+            recent = '--compact-recent' in args
+            flag = '--compact-recent' if recent else '--panel-pair'
+            orders = ('control-first', 'recent-first') if recent else ('serial-first', 'overlap-first')
+            if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
+                    or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
                 raise ValueError('Expected a matched reference panel and learner')
-            return 'queue_panel_pair.py'
+            return 'queue_compact_recent.py' if recent else 'queue_panel_pair.py'
         if '--duplex' in args:
             if args[2:3] != ['--duplex'] or job['outputs'] != [args[1]]:
                 raise ValueError('Expected two children in one native trial directory')
@@ -361,6 +363,9 @@ def plan_inputs(root):
     harnesses = {harness_for(job) for job in plan['jobs']}
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_compact_recent.py' in harnesses:
+        harnesses.add('queue_panel_pair.py')
+        payload.extend((here / 'queue_compact_recent.py', here / 'recent_worker.py'))
     if 'queue_panel_pair.py' in harnesses:
         harnesses.update(('queue_duplex.py', 'queue_horizon.py'))
         payload.extend(here / name for name in ('queue_panel_pair.py', 'panel_overlap_clock.py',

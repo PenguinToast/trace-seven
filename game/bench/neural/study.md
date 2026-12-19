@@ -13474,3 +13474,53 @@ existing games. Add none to the training count.
 The Linux training executable SHA-256 is
 `ed9901610137d68d75df0cdb14d6a21f9c5b00620d9328c1bc5843b2fe7b2179`.
 Keep E367, E372 and E379 on their original inputs for comparison.
+
+### E383 · Replicate short-term memory on the compact Scratch learner
+
+E339 improved Runner against Medium and Guarded in four independent
+full-profile starts. The comparison against Hard was inconclusive.
+Test the same architecture in native compact-9 training, following
+E223. Compare a GRU with the GRU plus attention over the preceding
+eight observations of that seat. The additional 14,592 parameters
+start with zero output. Keep both decklists and the original 245,760
+game Scratch parent. Train both arms from that teacher-free source
+with fresh AdamW. Past is an evaluation opponent only.
+
+Build with `python -B bench/neural/compact_recent_plan.py` from
+game/ and check with `--check`. Of 629 E367 archive members the
+only replacement is the E382 Linux simulator. Run I (503) control
+first and J (509) Recent first, with 319 for the new head alone.
+Each arm has 32 full 432-game rotations covering all 613 prints,
+13,824 games per arm and seed, 55,296 starts in total. The first
+round repeats a matched opening in each pair. Use 384 slots, 12
+streaming referees, credit overlap, two complete PPO passes at
+3e-6, 16-step sequences and minibatches of 1,024. Both arms retain
+ordinary prefill since the E367 no-prefill variant excludes relation
+attention. Compare the matched arms for time and sample efficiency.
+
+Check the complete common first rollout, actions, audit, value,
+returns, advantages and the original GRU features. Preserve the full
+augmented training hash separately. Use the native resumable boundary
+for both arms, including optimizer, CPU and CUDA RNG and the extra
+memory head. Replayed records must match their own committed files.
+Report resumed timings separately. Keep comparisons within seeds.
+Read the direct, 8-, 16- and 32-update panels only after both final
+checkpoints commit. Use the same cached controls on 144 fresh
+openings per seed. Report each seat against Hard and separately
+against Medium, Guarded and Past. The primary replication measure
+is the Runner change against Medium and Guarded at 32 updates.
+Check both seats for regressions and keep confirmation sealed.
+
+Two CPU rehearsals completed both arm orders, all 16 training games
+and ten small development panels. The first 777 and 757 voluntary
+decisions matched in each respective pair. The eight warm panels
+reused all 112 controls and played all challenger games. In a separate
+interruption check both arms reproduced the entire second checkpoint
+byte for byte after restoring the first. These are execution checks.
+The GPU learning effect and training cost are pending.
+
+For the previous E379 timing study run
+`python -B bench/neural/panel_pair_results.py ATTEMPT`. The reader
+checks terminal hashes, workload pins, complete updates, reference
+and endpoint games, controls and timing without loading weights.
+It withholds the pooled comparison if either pair resumed.
