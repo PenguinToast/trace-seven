@@ -15000,7 +15000,49 @@ over 9,316 steps. Two more Pinhole branches matched through terminal,
 declining the encounter (1,168 steps) and resolving a subroutine that
 costs a credit and lets play continue (1,332 steps). The full listener
 suite matched 75,480 decisions in 1,053 cases. The 69,120 accepted
-E398 starts contained three
-native retirements and one digest dispute. No blanket exemption from
-TS verification follows from this coverage. These are development
-traces and the pinned training packages retain their original builds.
+E398 starts contained three native retirements and one digest dispute.
+Keep the TS checks in place. These are development traces and the
+pinned training packages retain their original builds.
+
+### E421 · Replay the full E398 training population on E420
+
+Use the two R2-verified generation 6 training snapshots, both with
+80 updates. Keep the later evaluation receipts separate. For each of
+the four independent Scratch learners, verify its workload against the
+original 40-round schedule, both optimizer passes, recovery records,
+and recorded choices and referee digests. Rebuild the Linux simulator
+from the 132 verified sources at `041741b8`. SHA-256 of the static
+executable is `5dbc42972bed74b4aabf8ace8cf68ca207462ab9349597c1ca2bf95b7bd33f01`.
+
+Use `shadow-policy` with the original batches of 432 games, one
+simulator thread per replay process and eight independent processes
+under WSL. Each frame contributes its length, ordered bytes and
+answer index to the corresponding game's digest. Require exact
+terminal seat, step count, automatic pass count and digest, consuming
+every recorded answer exactly once. Policy rows include non-pass
+forced moves. Voluntary decisions exclude them.
+
+All 69,120 games matched over 56,706,958 steps including 30,040,640
+policy rows and 26,666,318 automatic passes. Of these rows 25,946,159
+were voluntary decisions. Fixed-choice replay ran without inference,
+PPO or a live referee. Use its results for parity only.
+
+For the original training timing, use the shared segment start through
+the last saved update on each device. These estimates precede final
+coordinator and evaluation accounting. They include simulation, TS
+verification, recovery, optimizer steps, waits and saves. R2 transfers
+ran in the background. Activity uses two-second device samples during
+training. It measures kernel activity. Achieved compute throughput may differ.
+
+| RTX 4090 | Accepted games | Voluntary choices/s | Games/h | Mean activity | Two PPO passes per update |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 34,560 | 6,221 | 59,691 | 72.6% | 23.75 s |
+| B | 34,560 | 6,315 | 60,535 | 70.8% | 23.50 s |
+
+At 100,000 accepted games/h the budget is 15.552 seconds per
+432-game update. The two learners on one device overlap collection
+with learning, and serialize their PPO work. Even with otherwise
+perfect overlap, the observed PPO times need at least a 1.53× and
+1.51× speedup respectively. Removing the 13.22 seconds of recovered
+work on A alone cannot close the gap. Compare further speedups with
+both passes, the independent referee and development transfer intact.
