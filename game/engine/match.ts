@@ -55,7 +55,7 @@ import {
 } from './actions.ts'
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
-import { turnPassQuote, type TurnPasses } from './turnPass.ts'
+import { coversTurnPass, turnPassQuote, type TurnPasses } from './turnPass.ts'
 import { finishRun, makeRun, movementOptions, reportRunStop, runCosts, runOrigin } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit } from './encounter.ts'
 import { Transcript, type GainReceipt, type EventRef, type TrashReceipt } from './transcript.ts'
@@ -2219,14 +2219,12 @@ export class Match implements Game {
     if (window === 'response' && side === this.active && passes === 1 && mode === 'smart' && !ready)
       return 'combine'
     const options = windowAbilities(this, side, window, mode === 'always' || mode === 'able', displaced)
-    // A kept pass is never a second pass after anyone plays. A one-off
-    // preparation or an explicit timing override also gets first refusal.
+    // Plays in this window, preparations, and timing overrides take
+    // precedence this time. None revoke consent for a later matching start.
     const saved = window === 'start-window' && this.turnPasses?.[side]?.[this.active]
-    // Existing passes may still carry the original counter insertion order.
     const kept = saved && untouched && mode === 'smart' && !plan &&
-      (saved === turnPassQuote(this, side, options, this.stackInfo.changes) ||
-       saved === turnPassQuote(this, side, options, this.stackInfo.changes, JSON.stringify))
-    if (saved && !kept) delete this.turnPasses![side]![this.active]
+      !!priorityStop(this, side, mode, window, options, displaced) &&
+      coversTurnPass(saved, this, side, options, this.stackInfo.changes)
     const afterOpponent = side === this.active && passes === 1
     const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
     const reason = () => this.holds[side] || request || ready ? { reason: 'held' as const }
@@ -3208,7 +3206,6 @@ export class Match implements Game {
         if (option.kind !== 'continue' || d.window !== 'start-window' || !this.canKeepTurnPass(d))
           throw new InvalidPick('This turn pass cannot be kept')
         const quote = turnPassQuote(this, side, priorityOptions(d), this.stackInfo.changes)
-        if (!quote) throw new InvalidPick('Missing saved turn pass')
         const saved = (this.turnPasses ??= {})[side] ??= {}
         saved[this.active] = quote
       }

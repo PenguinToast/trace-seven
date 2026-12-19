@@ -24,6 +24,7 @@ import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import { earlyChoicePass } from './board.ts'
+import { turnPassHelp } from './TurnShortcuts.tsx'
 import { capitalize } from './presentation.ts'
 import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
@@ -64,7 +65,7 @@ function TimingDialog({ match, controls }: Props) {
         {t('Pass priority')}
       </button>}
       {pass?.keepTurnPass && <button disabled={controls.board.disabled}
-        title={t('Pass now and at future {0} turn starts while the opportunity stays the same. Cancel at the table anytime.', { 0: t(capitalize(v.active)) })}
+        title={turnPassHelp(v, t)}
         onClick={() => { open(''); pressed(pass.key, false, { keepTurnPass: true }) }}>
         {t('Keep my pass')}
       </button>}

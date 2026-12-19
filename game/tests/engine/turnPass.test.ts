@@ -2,6 +2,8 @@ import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Match } from '../../engine.ts'
+import { windowAbilities } from '../../engine/actions.ts'
+import { coversTurnPass, turnPassQuote } from '../../engine/turnPass.ts'
 import { add, fixture, install, live, step } from '../rulings/corpRulingsHelpers.ts'
 
 function opening(root = 'nico_campaign', tool = 'self_modifying_code', credits = 10) {
@@ -127,7 +129,7 @@ test('A facedown agenda and Nico renew the same bluff at a new public rez price'
     finish(g)
     assert.equal(g.actingSeat, 'corp')
     assert.equal(g.project('corp').window, 'start-window')
-    assert.equal(g.project('corp').turnPasses, undefined)
+    assert.deepEqual(g.project('corp').turnPasses, ['corp'])
     assert.equal(g.project('corp').actions.some(a => a.kind === 'rez'), root === 'nico_campaign')
   }
 })
@@ -145,6 +147,25 @@ test('New bad publicity can open a score without another advancement', () => {
   finish(g)
   assert.equal(g.project('corp').window, 'start-window')
   assert.ok(g.project('corp').actions.some(a => a.kind === 'score'))
+})
+
+test('Grip changes only interrupt a hidden root pass when they cross a scoring threshold', () => {
+  for (const root of ['blood_in_the_water', 'nico_campaign']) {
+    const g = fixture(true)
+    g.corp.credits = 10
+    install(g, root, 'new').counters.advancement = 3
+    step(g, 'keep')
+    step(g, 'keep')
+    choose(g, 'continue', true)
+    for (const grip of [4, 3]) {
+      finish(g)
+      g.move(g.runner.hand[0], 'discard')
+      finish(g)
+      assert.equal(g.runner.hand.length, grip)
+      assert.equal(g.project('corp').window === 'start-window', grip === 3)
+    }
+    assert.equal(g.project('corp').actions.some(a => a.kind === 'score'), root === 'blood_in_the_water')
+  }
 })
 
 test('A queued Ask, manual timing, Hold or an intervening Corp rez overrides an otherwise identical pass', () => {
@@ -165,29 +186,80 @@ test('A queued Ask, manual timing, Hold or an intervening Corp rez overrides an 
     assert.equal(g.actingSeat, 'runner', mode)
     const v = g.project('runner')
     assert.equal(v.window, 'start-window', mode)
-    assert.equal(v.turnPasses, undefined)
+    assert.deepEqual(v.turnPasses, ['corp'])
     assert.ok(v.actions.some(a => a.id === 'self_modifying_code'))
     if (mode === 'manual') assert.ok(!v.actions.some(a => a.keepTurnPass))
     assert.equal(g.corp.hand.length, 5)
   }
 })
 
-test('A new public installation target, stack change, spent first use or turn-start danger reopens priority', () => {
-  for (const change of ['target', 'shuffle', 'used', 'damage']) {
-    const g = opening('', change === 'target' ? 'simulchip' : 'prognostic_q_loop')
+test('A new paid ability, stack change, spent first use or turn-start danger reopens priority', () => {
+  for (const change of ['ability', 'shuffle', 'used', 'damage']) {
+    const g = opening('', 'prognostic_q_loop')
     choose(g, 'continue', true)
     finish(g)
     choose(g, 'continue')
-    if (change === 'target') add(g, 'leech', 'discard')
+    if (change === 'ability') install(g, 'self_modifying_code')
     if (change === 'shuffle') g.shuffle('runner')
     if (change === 'used') g.rig[0].marks.used = g.serial
     if (change === 'damage') live(g, 'reaper_function')
     finish(g)
     if (change === 'damage') choose(g, 'choice')
     assert.equal(g.project('runner').window, 'start-window', change)
-    assert.equal(g.project('runner').turnPasses, undefined)
+    assert.deepEqual(g.project('runner').turnPasses, ['corp'])
     assert.equal(g.corp.hand.length, 5)
   }
+})
+
+test('Simulchip keeps its pass through new heap and rig programs but a waived trash cost is a new offer', () => {
+  const g = opening('', 'simulchip')
+  const options = windowAbilities(g, 'runner', 'start-window')
+  const quote = turnPassQuote(g, 'runner', options, 0)
+  add(g, 'conduit', 'discard')
+  g.flags.trashedProgram = 1
+  assert.equal(coversTurnPass(quote, g, 'runner', options, 0), false)
+  delete g.flags.trashedProgram
+  choose(g, 'continue', true)
+  finish(g)
+  choose(g, 'continue')
+  add(g, 'leech', 'discard')
+  install(g, 'unity')
+  finish(g)
+  assert.equal(g.project('corp').phase, 'action')
+  assert.deepEqual(g.project('runner').turnPasses, ['corp'])
+})
+
+test('An unchanged stack search stays passed through draws, spending, points and a new opposing root', () => {
+  const g = opening('')
+  choose(g, 'continue', true)
+  finish(g)
+  choose(g, 'continue')
+  choose(g, 'draw')
+  g.corp.credits = 1
+  g.addToScore(add(g, 'offworld_office', 'hand'), 'corp')
+  install(g, 'nico_campaign', 'new')
+  finish(g)
+  if (g.project('runner').phase === 'choice') choose(g, 'select')
+  assert.equal(g.project('corp').window, 'start-window')
+  choose(g, 'continue')
+  assert.equal(g.project('corp').phase, 'action')
+  assert.deepEqual(g.project('runner').turnPasses, ['corp'])
+})
+
+test('A smaller rez offer stays covered and a new slot only interrupts that pass while present', () => {
+  const g = opening('nico_campaign', '')
+  choose(g, 'continue', true)
+  finish(g)
+  const slot = install(g, 'offworld_office', 'new')
+  finish(g)
+  assert.equal(g.project('corp').window, 'start-window')
+  choose(g, 'continue')
+  finish(g)
+  g.move(slot, 'discard')
+  g.corp.credits = 1
+  finish(g)
+  assert.equal(g.project('corp').phase, 'action')
+  assert.deepEqual(g.project('corp').turnPasses, ['corp'])
 })
 
 test('Keeping a combined turn-start pass covers paid priority only and never answers Clearinghouse', () => {

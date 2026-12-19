@@ -11,6 +11,13 @@ import './turnShortcuts.css'
 
 type Props = { board: BoardControls; keyboard: TableShortcuts }
 
+export function turnPassHelp(v: BoardControls['v'], t: ReturnType<typeof useLanguage>['t']) {
+  const owner = { 0: t(capitalize(v.active)) }
+  return v.side === 'runner'
+    ? t('Pass now and at future {0} turn starts for the same abilities and costs, even with new programs in your heap or rig. Cancel anytime.', owner)
+    : t('Pass now and at future {0} turn starts while the opportunity stays the same. Cancel at the table anytime.', owner)
+}
+
 export function useTurnShortcut(board: BoardControls, keyboard: TableShortcuts, enabled: boolean) {
   const { t } = useLanguage()
   const { chosen, disabled, v, actions, planning, togglePlan, pressed } = board
@@ -27,7 +34,7 @@ export function useTurnShortcut(board: BoardControls, keyboard: TableShortcuts, 
   return (
     <PanelCommand shortcut="keep" label={t('Keep my pass')} aria-haspopup={false} preferAbove
       {...keyboard.button('approachPass')} disabled={disabled} open={() => pressed(pass.key, false, { keepTurnPass: true })}
-      help={<>{t('Pass now and at future {0} turn starts while the opportunity stays the same. Cancel at the table anytime.', { 0: t(capitalize(v.active)) })}</>}>
+      help={<>{turnPassHelp(v, t)}</>}>
       {t('Keep my pass')}
     </PanelCommand>
   )

@@ -1,4 +1,5 @@
-import { cardReference, type Card } from '../catalog.ts'
+import type { StatChange } from '../types.ts'
+import { cardName, cardReference, cards, printedFace, type Card } from '../catalog.ts'
 import { english, msg, named, type Message } from './messageFormat.ts'
 
 export { activePrint, cardAlias, cardName, cardReference, type NamedCard, type CardTitle } from '../catalog.ts'
@@ -16,6 +17,17 @@ export function cardMention(message: Message | undefined, card: Card): Message |
     const found = typeof arg === 'object' && cardMention(arg, card)
     if (found) return found
   }
+}
+
+export function statSource({ cause, uid }: StatChange) {
+  const sources = cause.kind === 'sources' ? cause.sources :
+    cause.kind === 'card' || cause.kind === 'hidden' ? [cause] : []
+  const via = sources.flatMap(source => {
+    if (source.kind === 'hidden') return [msg('Card ability')]
+    if (sources.length === 1 && uid && source.uid === uid) return []
+    return [cardName(printedFace(cards[source.id], source.face))]
+  })
+  return via.length ? joinMessages(via, ' + ') : undefined
 }
 
 export function serverName(label: string) {

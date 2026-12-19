@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import type { AgendaMoment } from './matchStats.ts'
+import { momentAt, type AgendaMoment } from './matchStats.ts'
 
 export type TimelinePosition = { step: number; award?: AgendaMoment; start: number; end: number }
 type Point = { x: number; y: number }
@@ -80,7 +80,7 @@ export function useCreditZoom(p: TimelinePosition, last: number, agendas: Agenda
     const dir = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 1
     if (e.key.startsWith('Arrow')) {
       if (e.shiftKey) {
-        const current = p.award ?? agendas.findLast(a => a.step === p.step)
+        const current = p.award ?? momentAt(agendas, p.step)
         const next = current ? agendas[agendas.indexOf(current) + dir]
           : dir < 0 ? agendas.findLast(a => a.step < p.step) : agendas.find(a => a.step > p.step)
         if (next) seek(next.step, next)
