@@ -79,7 +79,7 @@ function counts() {
   return { menus: 0, groups: 0, selected: 0, structured: 0, copies: 0, wording: 0, repeated: 0 }
 }
 function profile() {
-  return { exact: counts(), effective: counts(), ordered: counts(), changedByCaption: 0 }
+  return { exact: counts(), effective: counts(), ordered: counts(), changedByCaption: 0, changedRows: 0 }
 }
 function count(stats: ReturnType<typeof profile>, view: View, rows: Menu, name: Profile, chosen: number) {
   const result = ties(name, view.actions, rows)
@@ -95,6 +95,13 @@ function count(stats: ReturnType<typeof profile>, view: View, rows: Menu, name: 
 
 function perturb(v: View): View {
   return { ...v, prompt: 'changed', promptMessage: undefined, log: [], logMessages: undefined, logCount: undefined,
+    // Keep the seat-local ordinal stream, actions and typed causes intact.
+    // Collapse all caption positions as if the renderer produced no lines.
+    events: v.events?.map(e => ({ ...e, at: 0, offset: undefined })),
+    servers: v.servers.map((s, i) => ({ ...s, label: 'changed server ' + i })),
+    effectChoices: v.effectChoices && { ...v.effectChoices,
+      rows: v.effectChoices.rows.map((r, i) => ({ ...r, label: 'changed effect ' + i,
+        labelMessage: undefined, warning: undefined, warningMessage: undefined })) },
     actions: v.actions.map((a, i) => ({ ...a, label: 'changed ' + i, labelMessage: undefined, message: undefined,
       terms: undefined, triggerText: undefined, triggerMessage: undefined, abilityOrder: undefined })) }
 }
@@ -133,7 +140,7 @@ function main() {
     throw Error('Invalid sample bounds')
   const choices: number[][] = read('.choices'), checks = read('.audit').checked
   const sample = new Set<number>()
-  const stats = { games, start, stride, rows: 0, steps: 0, menus: 0, options: 0, perturbed: 0,
+  const stats = { games, start, stride, rows: 0, steps: 0, menus: 0, options: 0, perturbed: 0, perturbedRows: 0,
     compact9: profile(), full2: profile(), compact9OnlyGroups: 0, full2OnlyGroups: 0 }
   let deal = start
   for (let n = 0; n < games; n++, deal = (deal + stride) % spec.games) {
@@ -152,6 +159,17 @@ function main() {
       const side = game.actingSeat, v = game.project(side)
       const list = side === 'corp' ? runner.cards : corp.cards
       const actual = current(v, list, choice), alternate = altered?.(perturb(v), list, choice)
+      if (alternate) {
+        // Even a sole encoded action can affect the next observation.
+        stats.perturbedRows++
+        const voluntary = v.actions.length > 1
+        stats.perturbed += +voluntary
+        for (const name of ['compact9', 'full2'] as const) {
+          if (equal(actual[name], alternate[name])) continue
+          stats[name].changedRows++
+          stats[name].changedByCaption += +voluntary
+        }
+      }
       if (v.actions.length > 1) {
         stats.menus++
         stats.options += v.actions.length
@@ -159,11 +177,6 @@ function main() {
         const full = count(stats.full2, v, actual.full2, 'full2', choice)
         stats.compact9OnlyGroups += nine.filter(g => !full.some(h => equal(g, h))).length
         stats.full2OnlyGroups += full.filter(g => !nine.some(h => equal(g, h))).length
-        if (alternate) {
-          stats.perturbed++
-          for (const name of ['compact9', 'full2'] as const)
-            stats[name].changedByCaption += +!equal(actual[name], alternate[name])
-        }
       }
       game.apply(side, v.actions[choice].key)
       steps += 1 + forcedPasses(game, steps + 1, true).passes
@@ -173,6 +186,7 @@ function main() {
     stats.steps += steps
   }
   console.log(JSON.stringify(stats, null, 2))
+  if (stats.compact9.changedRows || stats.full2.changedRows) throw Error('Presentation changed a training observation')
 }
 
 if (import.meta.main) main()

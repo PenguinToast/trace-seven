@@ -13388,3 +13388,52 @@ also passed on those real recovery records. PPO alone took 256.43
 and 255.38 seconds per device. At this workload the 100,000 target
 allows 248.83 seconds for the entire block. Improving evaluation
 scheduling alone cannot reach it.
+
+### E380 · Measure reuse inside changed checkpoint containers
+
+A local transfer prototype used the E348 inputs to reconstruct the
+E367 archive. Whole-member reuse needed 21,996,778 bytes. Matching
+64-byte windows at 4 KiB intervals and extending only exact matches
+in the two opaque weight files cut that to 2,781,041 bytes. All three
+reconstructions matched the 115,711,297-byte compressed archive at
+SHA-256 `ddf2bce2bc8ebb59de645844ffadb095c8e051bcf2d0a3b9e48951bf493ad387`.
+The 44 ranges reused 20,728,235 raw bytes. With no Past donor the
+E349-based comparison fell from 31,343,912 to 21,711,042 bytes.
+
+These measurements cover local packaging only. The working uploader
+still uses whole files. On a retained worker, identical inputs can
+skip the data transfer entirely. E379 verified its shared E367 archive
+on that worker before handoff. A range implementation would need
+bounded spooling, independently verified donors, atomic fallback
+and the existing final digest check. No checkpoint decoding belongs
+in the transfer path.
+
+### E381 · Audit structured memory through a change of presentation
+
+Use `bun bench/neural/choice_equivalence.ts WORKLOAD.json --games 16
+--stride 17 --perturb 16` on each of the first two compact-9 rounds
+of E367 G control and H scaled. Supply the matching committed
+`.choices.json` and `.audit.json` siblings. This test now changes
+server and effect labels, removes projected messages and collapses
+caption positions on the event stream. Typed causes, seat-local event
+ordinals and ordered legal actions remain intact. Compare both
+encoders and their independent per-seat histories on every encoded
+step, including menus with one choice. Any changed row fails the
+command. Private look, belief and sampled-world checks also exercise
+collapsed caption positions.
+
+The current TS referee matched all 1,728 games in these four rounds,
+including 691,394 encoded decisions and 646,223 forced passes.
+For the 64 stride-sampled games, both compact 9 and full v2 matched
+on all 26,558 encoded rows over 49,276 steps. That included 23,508
+voluntary menus and 130,662 options. A separate perturbation of
+display titles also preserved those 64 compact audit receipts.
+
+Keep the historical Guarded evaluator pinned. Changing projected
+wording in an isolated single-decision diagnostic changed 174 of
+5,291 Guarded selections across 16 fixed tapes. Hard and Medium
+changed none on that sample. This diagnostic reset rival memory
+at each position and applied the original taped action. It cannot
+measure win-rate changes or exercise Hard's persistent optional-loop
+guard. Do not mix controls or compare strength across changed
+opponent snapshots without a fresh baseline.

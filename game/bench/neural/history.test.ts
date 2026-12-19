@@ -49,7 +49,8 @@ test('Private looks condition the same training features and worlds with changed
     { ...seat, log: seat.log.map(() => 'Runner shuffles the stack'),
       logMessages: seat.logMessages?.map(m => ({ ...m, raw: 'Corp shuffles R&D' })) },
     { ...seat, log: seat.log.slice(-1), logMessages: seat.logMessages?.slice(-1) },
-    { ...seat, log: [], logMessages: undefined, logCount: undefined },
+    { ...seat, log: [], logMessages: undefined, logCount: undefined,
+      events: seat.events?.map(e => ({ ...e, at: 0, offset: undefined })) },
   ]) assert.deepEqual(training(view), expected)
 
   const waiting = game.project('runner')
