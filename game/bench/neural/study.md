@@ -17257,3 +17257,45 @@ workers replayed 30,020,197 decisions in 123.32 seconds excluding
 input verification. This is fixed-action replay with no inference,
 learning or new referee simulations. Existing experiments retain
 their pinned binaries.
+
+### E477 · Finish access after a purge moves the focused card
+
+E455 B stopped after 19 commits in lane 0 and 18 in lane 1.
+In lane 0 update 19, deal 48, the Corp accepted Mavirus during an
+HQ access. Heliamphora trashed two cards including the accessed copy.
+The original simulator entered access with an empty slot. Wait for
+the entire purge reaction window, then advance the breach if the
+accessed card is gone. An earlier card leaving the hand can rebase
+a surviving slot. Another copy with the same printed ID cannot
+replace a removed target.
+
+The original Linux simulator reproduced the panic at the saved
+boundary. The repaired binary produced the same output bytes through
+163,448 saved actions on all 432 deals. Both streams hashed to
+`7deb162f567dc690f9a30cb3c8e3954a74c9672480851e161ba1bf64949d7f09`.
+The TypeScript continuation for the affected deal used the first
+available Continue or credit, then index zero otherwise. Its 1,790
+steps, 676 forced passes, ordered tensors, action digest and Runner
+win agreed. That continuation tests the rule separately from the
+live policy.
+
+For the isolated recovery build use the 132 normalized source files
+from `872804c84207faeab343171e9fbbc0ac5fa8739a` and apply only the
+production change in `bench/rust/src/run/breach_cards.rs`, excluding
+the test module declaration. The E476 changes stay out of the build.
+`tail_repair.py` pins the source inventory and both Linux executables.
+After checking the plan, deployment and 37 physical commits, preserve
+the original failure evidence outside the output tree. Execute
+`python -B -u tail_repair.py` with the original tail-b argument list
+and combined coordinator log. This is a single-use procedure. The
+replacement applies only to that primary rollout. All other updates,
+the TS recovery and verification path, and PPO remain pinned.
+
+The live reroll reproduced all saved decisions before any repairs.
+All 432 games passed independent acceptance. The worker committed
+the new marker with SHA-256
+`40d3f7c4e0914e69d417e8b1372e8fabc900182cd3bc633d3d25a3fb7a899677`.
+The terminal reader checks that marker, its predecessor, primary
+actions, the logged repair receipt and the restart boundary of both
+learners. Exclude this restarted pair from timing comparisons. Full
+training and development outcomes require both terminal archives.

@@ -120,6 +120,32 @@ def summarize(devices):
                      'Five measured checkpoints per device, 76 earlier commitments only.')
 
 
+# Captured from the resumed worker and verified against its live job log.
+# The archive has to reproduce this commit even if both log and tape change.
+REPAIRED_MARKER = '40d3f7c4e0914e69d417e8b1372e8fabc900182cd3bc633d3d25a3fb7a899677'
+
+
+def _terminal(path, job, files, hashes):
+    omitted = window_results.terminal(path, job, files, hashes)
+    if job['name'] == 'tail-b':
+        import tail_repair
+        study = json.loads(files['study.json'])
+        clock = study['clock']
+        starts = [run['start_iteration'] for run in clock['runs']]
+        require(study['resumed'] is True and starts == tail_repair.STARTS,
+                'Expected E477 resume at the original 37 commits')
+        # The two workers stamp the same coordinator start on every new
+        # receipt. Check the boundary against both original marker streams.
+        for lane, start in zip(base.LANES, starts, strict=True):
+            previous, current = (json.loads(files[f'{lane}/{i:04d}.ready.json'])['segment']
+                                 for i in (start-1, start))
+            require(previous != current == clock['start'], 'Changed E477 segment boundary')
+        repair = tail_repair.verify_archive(path, files)
+        require(repair['marker_sha256'] == REPAIRED_MARKER, 'Changed live E477 commit')
+        require(repair['job_sha256'] == digest(window_results.canonical(job)), 'Wrong E477 repair job')
+    return omitted
+
+
 def report(attempt, controller=None):
     import tail_plan as plan
     from ordered_curve_results import coverage
@@ -127,7 +153,7 @@ def report(attempt, controller=None):
     jobs, pins = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
     return summarize([base.device(attempt, j, receipts[j['name']], i, pins, plan, spec,
-                                  scripts=plan.SCRIPTS, coverage=coverage, window_check=window_results.terminal,
+                                  scripts=plan.SCRIPTS, coverage=coverage, window_check=_terminal,
                                   matched=True, detail=partial(detail, slot=i)) for i, j in enumerate(jobs)])
 
 

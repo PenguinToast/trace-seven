@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import duplex_evidence
 from scorecard import FINAL, load
+import tail_repair
 import tail_results as results
 from test_dual_pair_report import write_tar
 from test_duplex_evidence import fixture
@@ -40,6 +41,52 @@ def pair(slot):
 
 
 class TailResults(unittest.TestCase):
+    def test_terminal_authenticates_repaired_b_only_after_window_validation(self):
+        import queue_tail
+        args = [tail_repair.WORKER.with_name('native_trial.py').as_posix(), '.neural/tail-b',
+                '--window-curve', '40', '--scratch', '.neural/long-f/horizon-scratch.pt',
+                '--past', '.neural/long-d/horizon-past.pt', '--exe', '.neural/progress-e459']
+        job = queue_tail.job(args)
+        previous, choices = b'{"segment":1}', b'[[1,2]]'
+        recorded = {'.json': tail_repair.REPAIR['workload'], '.choices.json': results.digest(choices)}
+        log = [dict(verified=432), dict(iteration=19), dict(tail_policy=True)]
+        marker = tail_repair.encode(dict(segment=2, files=recorded, log=log))
+        runs = [dict(start_iteration=n) for n in (19, 18)]
+        study = dict(resumed=True, clock=dict(start=2, runs=runs))
+        files = {'study.json': json.dumps(study), 'lane0/0018.ready.json': previous,
+                 'lane0/0019.ready.json': marker, 'lane0/0019.choices.json': choices,
+                 'lane1/0017.ready.json': previous, 'lane1/0018.ready.json': b'{"segment":2}'}
+        path = Path(self.enterContext(tempfile.TemporaryDirectory()))/'tail-b.tar.gz'
+        omitted = {'lane0/0000.pt': 'a'*64}
+        window = self.enterContext(patch.object(results.window_results, 'terminal', return_value=omitted))
+        self.assertIs(results._terminal(path, {'name': 'tail-a'}, {}, {}), omitted)
+        window.side_effect = ValueError('bad window')
+        with self.assertRaisesRegex(ValueError, 'bad window'):
+            results._terminal(path, job, {}, {})
+        window.side_effect = None
+        self.enterContext(patch.dict(tail_repair.REPAIR, previous=results.digest(previous)))
+        announcement = tail_repair.encode(dict(tail_repair=tail_repair._receipt(marker)))
+        write_tar(path, {'reports/tail-b.log': announcement})
+        with self.assertRaisesRegex(ValueError, 'live E477 commit'):
+            results._terminal(path, job, files, {})
+        self.enterContext(patch.object(results, 'REPAIRED_MARKER', results.digest(marker)))
+        self.assertIs(results._terminal(path, job, files, {}), omitted)
+        with self.assertRaisesRegex(ValueError, 'repair job'):
+            results._terminal(path, dict(job, args=args+['--smoke']), files, {})
+        for edited, error in [
+            ({'study.json': json.dumps(dict(study, resumed=False))}, 'resume'),
+            ({'lane1/0018.ready.json': previous}, 'segment boundary'),
+            ({'lane0/0019.choices.json': choices+b' '}, 'reroll'),
+        ]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                results._terminal(path, job, files | edited, {})
+        runs[1]['start_iteration'] = 19
+        with self.assertRaisesRegex(ValueError, 'resume'):
+            results._terminal(path, job, files | {'study.json': json.dumps(study)}, {})
+        write_tar(path, {'reports/tail-b.log': b'ordinary output only'})
+        with self.assertRaisesRegex(ValueError, 'announcement'):
+            results._terminal(path, job, files, {})
+
     def test_pinned_treatment_and_pair_specific_namespaces(self):
         import tail_plan
         self.assertEqual(results.protocol().seeds, results.SEEDS)

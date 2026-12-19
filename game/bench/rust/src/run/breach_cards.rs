@@ -4,6 +4,9 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use crate::servers::roots::utility;
 
+#[cfg(test)]
+mod mavirus_tests;
+
 fn ambush(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
     crate::encounter::take(g, n, core, Side::Corp, crate::encounter::Resume::Ambush).map(|_| ())
 }
@@ -406,7 +409,16 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return crate::rig::hosts::purge_then(g, |g| ambush(g, 1, false));
             }
             if yes {
-                return crate::rig::purge(g);
+                return crate::rig::hosts::purge_then(g, |g| {
+                    // A purge listener can trash the accessed HQ card. Wait
+                    // for the entire window, then use the rebased slot, never
+                    // a lookup by printed ID (HQ may contain another copy).
+                    let r = g.run.as_ref().ok_or("Missing access after purge")?;
+                    if r.focused(g).is_none() {
+                        return super::next(g);
+                    }
+                    Ok(())
+                });
             }
             if rezzed {
                 ambush(g, 1, false)?;
