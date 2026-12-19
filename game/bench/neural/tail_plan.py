@@ -26,12 +26,12 @@ from segment_plan import control_reference, members, read_plan, windows_json
 
 SOURCE = prior.TARGET
 TARGET = Path('.neural/cloud-tail-e455')
-BINARY = Path('.neural/linux-e453/trace7-sim')
+BINARY = Path('.neural/linux-e459/trace7-sim')
 REFERENCE = '57d70ccce99c3f75826e3a674a54bb7968ae9e211d467699251d4a93c86b926f'
 REGISTRATIONS = prior.REGISTRATIONS
 WORKERS = (*window_plan.WORKERS[:2], 'queue_tail.py', *window_plan.WORKERS[2:])
-PLAN = '43729a77830d1a467d9b850a77085fecf6cab8461f46d01ec60d7d85facc3f48'
-LAUNCH = 'ed2bbd03856896aaf4a6135ff4b7935a1c69c6cf2f78832b2ca07a96cc9f5eed'
+PLAN = 'ed5eebd307e86fc145fd4f4489cc1f708b60551730c8058de6659eb18be74fbd'
+LAUNCH = '2ea6c7ac8abc2fbfae03425b0e7a2797f1e3ba5893bf6d8ec0bfc6cb01361b4f'
 
 
 def jobs(source):
@@ -60,7 +60,7 @@ def assemble(root, base, files):
     members(SOURCE, base, files, overlay=overlay, replace={prior.EXE})
     require(BINARY.resolve(strict=True) == BINARY.absolute(), 'Expected a local simulator')
     binary = BINARY.read_bytes()
-    require(binary.startswith(b'\x7fELF') and digest(binary) == SIM, 'Changed E453 simulator')
+    require(binary.startswith(b'\x7fELF') and digest(binary) == SIM, 'Changed E459 simulator')
     with (overlay/EXE).open('xb') as out:
         out.write(binary)
     for name in tail_policy.ORIGINAL:

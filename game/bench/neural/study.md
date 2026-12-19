@@ -16693,3 +16693,23 @@ different inputs in 7, 5 and 11 games respectively. E459 on Windows
 also matched all 1,102,312 archived steps of those three rounds.
 All 1,145 ordinary and 1,148 listener-instrumented Rust tests passed
 along with scoped formatting and all-feature Clippy.
+
+### E460 · Use the verified E459 simulator for the matched E455 jobs
+
+Retain the original E455 rehearsal. Before any GPU attempt, replace
+only the E453 executable with E459 in both arms. All 633 other files
+match by name and SHA-256, including the policy, transfer and TS
+referee. The scripts and chance draws still follow E455. Do not mix
+the earlier rehearsal launch hash with the new GPU selection.
+
+- Plan SHA-256 is `ed5eebd307e86fc145fd4f4489cc1f708b60551730c8058de6659eb18be74fbd`.
+- Launch SHA-256 is `2ea6c7ac8abc2fbfae03425b0e7a2797f1e3ba5893bf6d8ec0bfc6cb01361b4f`.
+- Control reference SHA-256 remains `57d70ccce99c3f75826e3a674a54bb7968ae9e211d467699251d4a93c86b926f`.
+
+Rebuild and verify with the E455 commands. Repeat both CPU rehearsals
+with the E459 Windows release. The two prefixes leave three and two
+updates to finish. Check their training receipts and final weights
+against the uninterrupted pilots, then compare all five small
+development panels per device. Both checks passed. Use the original
+E455 analysis and thresholds. Only the new launch follows E449 under
+the existing supervised dual lease and the E458 bandwidth guard.

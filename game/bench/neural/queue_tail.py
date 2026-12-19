@@ -20,8 +20,8 @@ from checkpoint_window import require
 
 SEEDS = {'tail-a': (647, 647), 'tail-b': (653, 653)}
 TREATMENT = {'tail-a': 1, 'tail-b': 0}
-EXE = '.neural/progress-e453'
-SIM = '508fcd6fb70d9e32a138ea72f5ccc135ed829bd792a7fcbf6396265f9a3d979e'
+EXE = '.neural/progress-e459'
+SIM = '2296c4bc7dec6e2eccee0839484f624833cb5275fff93721d9ada8f3d1d050a9'
 SCRIPTS = driver.SCRIPTS | {
     'tail_policy.py': 'e5ce98372d89d04629b9f0adb3e44a2ff2d79414cc73204c5fbd673e17757241',
     'arena.py': 'b512dad487cacae8e73c9c282190d666baf1d1d28c0dfd908ff790f6375ab506',
