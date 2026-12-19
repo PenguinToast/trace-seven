@@ -116,6 +116,7 @@ enum Pending {
     Lethe,
     LetheDestination(usize),
     Arrange {
+        site: Site,
         order: [usize; 4],
         used: usize,
     },
@@ -286,6 +287,7 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         Pending::Replace(p) => incoming(p.source.hand, p.source.archives),
         Pending::Destination { hand, archives, .. } => incoming(*hand, *archives),
         Pending::Draw(site, _)
+        | Pending::Arrange { site, .. }
         | Pending::Advance(site, _)
         | Pending::Horizon(site, _)
         | Pending::JackOut(site)
@@ -347,6 +349,7 @@ pub fn focus(g: &Game) -> Value {
             return face;
         }
         Pending::Draw(site, _)
+        | Pending::Arrange { site, .. }
         | Pending::Advance(site, _)
         | Pending::Horizon(site, _)
         | Pending::JackOut(site)
@@ -944,7 +947,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Pending::Arrange { order, used } => {
+        Pending::Arrange { order, used, .. } => {
             let start = out.len();
             for (i, &id) in g.deal.corp.deck.iter().take(4).enumerate() {
                 if !order[..used].contains(&i) {
@@ -1136,7 +1139,11 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.credits[0] += 3;
             }
         }
-        Pending::Arrange { mut order, used } => {
+        Pending::Arrange {
+            site,
+            mut order,
+            used,
+        } => {
             // Preserve the actual positions (including duplicates) until the
             // last pair is ordered, then move the prefix as one operation.
             let n = g.deal.corp.deck.len().min(4);
@@ -1145,6 +1152,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return ask(
                     g,
                     Pending::Arrange {
+                        site,
                         order,
                         used: used + 1,
                     },
@@ -1599,26 +1607,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                         }
                         _ => {}
                     }
-                }
-            }
-            ("knowledge_seeker", 0) => {
-                let site = current(g).site;
-                *g.servers
-                    .get_mut(site)
-                    .unwrap()
-                    .extra
-                    .virus
-                    .get_or_insert(0) += 1;
-            }
-            ("knowledge_seeker", 1) => {
-                if g.deal.corp.deck.len() > 1 {
-                    return ask(
-                        g,
-                        Pending::Arrange {
-                            order: [0; 4],
-                            used: 0,
-                        },
-                    );
                 }
             }
             ("lethe", 0) => {
@@ -4866,6 +4854,111 @@ mod tests {
         let choices = menu(g);
         let a = choices.iter().find(|a| find(a)).unwrap();
         g.apply(*a).unwrap();
+    }
+
+    #[test]
+    fn ganked_knowledge_seeker_orders_the_same_copies_but_only_ends_its_own_encounter() {
+        use crate::tensor::focus::Source;
+        let hedge = id("hedge_fund").unwrap();
+        let spin = id("spin_doctor").unwrap();
+        let nico = id("nico_campaign").unwrap();
+        let ice = id("palisade").unwrap();
+        for copied in [false, true] {
+            let mut g = ganked_seeker(
+                copied,
+                &[hedge, id("ganked").unwrap(), spin, hedge, nico, ice],
+            );
+            let source = (if copied { "hq" } else { "rd" }, true, 0);
+            if copied {
+                select(&mut g, |a| a.contribution == Some(1));
+            }
+            for (pick, positions) in [(3, &[1, 3, 4, 2][..]), (4, &[1, 4, 2]), (1, &[1, 2])] {
+                assert_eq!(current(&g).site, ("rd", true, 0));
+                assert_eq!(focus_source(&g), Some(Source::Site(source)));
+                assert_eq!(focus(&g)["id"], "knowledge_seeker");
+                assert_eq!(g.side, Side::Corp);
+                let choices = menu(&g);
+                assert_eq!(choices.len(), positions.len());
+                for (a, &pos) in choices.iter().zip(positions) {
+                    assert_eq!(a.purpose, Some("order"));
+                    assert_eq!(a.deck_position, Some(pos));
+                    assert_eq!(a.id, Some(g.deal.corp.deck[pos - 1]));
+                }
+                select(&mut g, |a| a.deck_position == Some(pick));
+            }
+            assert_eq!(g.deal.corp.deck, [hedge, nico, hedge, spin, ice]);
+            let seeker = g.servers.get(source).unwrap();
+            if copied {
+                assert!(seeker.rezzed);
+                assert_eq!(seeker.extra.virus, Some(2));
+                let r = g.run.as_ref().unwrap();
+                assert_eq!((r.index, r.total, r.focused(&g)), (3, 3, Some(hedge)));
+                select(&mut g, |a| a.access == Some("leave"));
+            } else {
+                assert!(!seeker.rezzed);
+                assert_eq!(seeker.extra.virus, Some(0));
+            }
+            assert!(g.run.is_none());
+        }
+    }
+
+    fn ganked_seeker(copied: bool, deck: &[CardId]) -> Game {
+        let mut g = before_run("knowledge_seeker", &[]);
+        g.servers.sites[0].ice[0].extra.virus = Some(2);
+        if copied {
+            let mut web = g.servers.sites[0].ice[0].clone();
+            web.instance = 2;
+            web.id = id("mycoweb").unwrap();
+            web.extra.virus = None;
+            g.servers.sites[1].ice.push(web);
+        } else {
+            g.servers.sites[1].ice = std::mem::take(&mut g.servers.sites[0].ice);
+        }
+        g.deal.corp.deck = deck.to_vec();
+        let r = g.run.get_or_insert_default();
+        r.server = "rd";
+        r.central = 3;
+        crate::run::begin_access(&mut g).unwrap();
+        if deck[0] != id("ganked").unwrap() {
+            select(&mut g, |a| a.access == Some("leave"));
+        }
+        select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        fire(&mut g);
+        if copied {
+            select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        }
+        g
+    }
+
+    #[test]
+    fn mycoweb_fires_only_the_selected_seeker_row_on_the_source_ice() {
+        let ganked = id("ganked").unwrap();
+        let ice = id("palisade").unwrap();
+        let mut g = ganked_seeker(true, &[ganked, ice]);
+        let mut end = g.clone();
+        select(&mut end, |a| a.contribution == Some(2));
+        assert!(end.run.is_none());
+        assert_eq!(end.servers.sites[0].ice[0].extra.virus, Some(2));
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.servers.sites[1].ice[0].extra.virus, None);
+        let source = &g.servers.sites[0].ice[0];
+        assert_eq!(source.extra.virus, Some(3));
+        assert!(source.rezzed);
+        assert_eq!(g.run.as_ref().unwrap().focused(&g), Some(ice));
+    }
+
+    #[test]
+    fn forced_seeker_order_refreshes_a_single_visited_card_without_a_prompt() {
+        let ganked = id("ganked").unwrap();
+        let hedge = id("hedge_fund").unwrap();
+        let mut empty = ganked_seeker(true, &[ganked]);
+        select(&mut empty, |a| a.contribution == Some(1));
+        assert!(empty.run.is_none());
+        let mut g = ganked_seeker(true, &[hedge, ganked]);
+        select(&mut g, |a| a.contribution == Some(1));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(g.phase, Phase::Access);
+        assert_eq!((r.index, r.total, r.focused(&g)), (3, 3, Some(hedge)));
     }
 
     #[test]

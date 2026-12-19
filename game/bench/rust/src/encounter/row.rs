@@ -611,6 +611,28 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
     }
     let pending = match (name, index) {
         ("mycoweb", _) => return mycoweb::begin(g, site, index),
+        ("knowledge_seeker", 0) => {
+            *g.servers
+                .get_mut(site)
+                .unwrap()
+                .extra
+                .virus
+                .get_or_insert(0) += 1;
+            return Ok(false);
+        }
+        ("knowledge_seeker", 1) => match g.deal.corp.deck.len() {
+            0 => return Ok(false),
+            1 => {
+                // Even a forced order moves the card back to R&D with a fresh UID.
+                g.run.as_mut().unwrap().reorder_rd(&[0]);
+                return Ok(false);
+            }
+            _ => Pending::Arrange {
+                site,
+                order: [0; 4],
+                used: 0,
+            },
+        },
         ("drafter", 0) => {
             if g.discard[0].is_empty() {
                 return Ok(false);

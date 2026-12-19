@@ -18570,3 +18570,45 @@ The static Linux binary SHA-256 is
 Repeating E499 on both E475 generation-six snapshots matched all
 69,120 accepted trajectories and 57,789,840 steps. This replay
 checks regressions. The direct fixtures exercise the new paths.
+
+### E508 · Keep a copied subroutine's source separate from its encounter
+
+Ganked! can interrupt an R&D breach to encounter Mycoweb. Copying
+Knowledge Seeker exposed a missing route through the shared row
+dispatcher in E507. Use the same handler for the original subroutine
+and for the copy. Bind each ordering choice to its actual source.
+Keep the interrupted encounter on Mycoweb. Counters go on Knowledge
+Seeker and only its own encounter applies its ending effects.
+
+Compare six direct TypeScript scenarios. With duplicate prints,
+the legal positions went from [1,3,4,2] to [1,4,2] to [1,2].
+Check the prompt source throughout, actual deck order, resumption,
+counter destination and ending the run. With one card remaining the
+forced order gives it a new zone identity and permits a third access
+even when the order stayed the same. Empty R&D creates no prompt.
+Rust passed 1,164 ordinary tests and 1,167 with the listener audit.
+
+Build as in E478 from `232ba28e` plus the two encounter files.
+The normalized 133-file map SHA-256 is
+`3e626d59732b04e83e13197feeeb1199365e9b2e930cc52a8265da633c38bd9b`.
+Static Linux SHA-256
+`4b9a14a1a444143ef0b94a55d7530e3b5b0cdaaa3ac378ed65af224166421d99`.
+Run `curve_replay.py` as in E480 with both E475 generation-six
+archives and the E484 generation-two backups. The latter have SHA-256
+`9f73f0f6263ac3e6c4458536466af6aeaa385958edd73fe2c7f749eb48cd8508`
+and
+`b6361c8f9c239e0ac38a9ff4b4c33207e945948ebe3aa99118180d2a8ec4d4ed`.
+
+| Snapshot | Accepted games | Rule steps | Encoded decisions | Forced passes |
+| --- | ---: | ---: | ---: | ---: |
+| E475 A+B | 69,120 | 57,789,840 | 31,285,747 | 26,504,093 |
+| E484 A | 8,208 | 6,426,522 | 3,335,377 | 3,091,145 |
+| E484 B | 8,208 | 6,487,555 | 3,368,552 | 3,119,003 |
+
+All accepted observations, ordered choices, passes and results
+matched. These checks include the TS replacement for E484 B, lane 1,
+update 6, deal 145. The original collector and verifier had agreed on
+1,806 steps, 613 forced passes and a Corp win but disagreed on the
+input digest. Test the original trajectory separately. The replay
+does not establish parity on the discarded trace or the speed of
+live training.
