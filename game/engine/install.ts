@@ -11,6 +11,7 @@ import { immuneToTrash, def, installsFaceup, trashDiscount } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { grantedAdjustment, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 import { bag } from './state.ts'
+import { suggestAmount } from './amounts.ts'
 
 const installOrigin = (g: Match, p: Piece) => ({
   zone: p.zone, handUid: p.zone === 'hand' ? p.uid : undefined, source: g.resources.grantedBy(p)?.id,
@@ -227,10 +228,12 @@ const discountChosen = reply(
   (data: AtSite, index: number) => fundCorpInstall(data, discounts(data)[index]))
 const divideDiscount = domainQuestion({ choose: 'divide-install-discount' }, (data: AtSite) => {
   const { g, p, discount: total } = data
+  const choices = discounts(data)
   return g.choiceMenu(
     'corp',
     msg('Divide the install and rez discount'),
-    discounts(data).map((i) => ({ value: i, mode: i, ...labeled(msg('{0} off install · {1} off rez', i, total - i)) })),
+    suggestAmount(choices.map(i =>
+      ({ value: i, mode: i, ...labeled(msg('{0} off install · {1} off rez', i, total - i)) })), choices[0]),
     p,
   )
 }, discountChosen)
@@ -429,12 +432,15 @@ const variableInstall = ask({ choose: 'variable-install-cost' },
   ({ g, p, discount }: RunnerInstall) => {
     const adjustment = g.mod('installCost', p) - discount
     const max = Math.max(0, g.money('runner', 'install', p) - adjustment)
-    const { heading, zero } = def(p).variableInstall!
+    const { heading, zero, suggested } = def(p).variableInstall!
+    // If the discount covers any positive X, keep the largest free choice.
+    const preferred = adjustment >= 0 ? suggested?.(g, max) : undefined
     return g.choose('runner', cardName(p), Array.from({ length: max + 1 },
       (_, value) => {
         const pay = Math.max(0, value + adjustment)
         const preview = value === 0 && zero ? joinMessages([zero, msg('Pay {0}₡', pay)]) : undefined
-        return { value, amountOffer: { value, pay, heading, preview }, ...labeled(msg('{0}₡', value)) }
+        return { value, amountOffer: { value, pay, heading, preview, ...(value === preferred && { preferred: true }) },
+          ...labeled(msg('{0}₡', value)) }
       }), p)
   }, function* (data, x): Flow {
     data.p.marks.x = x

@@ -1,8 +1,10 @@
 import { scoreCandidate, scoreRestriction } from '../../agenda.ts'
-import { amounts, type Game } from '../../api.ts'
+import { amounts, type Game, type Piece } from '../../api.ts'
 import type { Match } from '../../match.ts'
 import { msg, type Message } from '../../messages.ts'
 import { pointValue, winGoal } from '../../playerStats.ts'
+
+export { suggestAmount } from '../../amounts.ts'
 
 // A suggestion only. The Corp still chooses both the amount and the target.
 // Use the current requirements and values, without predicting score triggers.
@@ -35,3 +37,13 @@ export function drawAmounts(g: Game, max: number) {
 }
 
 export const takeAmounts = (max: number) => offers(max, max, n => ({ preview: msg('Take {0}₡', n) }))
+
+// For an X event affecting rez costs, use the visible threshold if affordable.
+// A play discount can raise X further without raising the actual payment.
+export function runnerRezAmount(g: Game, p: Piece, adjustment: number, waiveAdditional: true | undefined,
+  threshold: number, fallback = 0) {
+  const max = g.money('runner', 'play', p) - adjustment
+  const covered = (waiveAdditional ? 0 : g.mod('additionalPlayCost', p)) - adjustment
+  const target = threshold <= max ? threshold : fallback
+  return { max, prompt: msg('Rez cost'), suggested: Math.min(max, Math.max(target, covered)) }
+}

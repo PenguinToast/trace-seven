@@ -1,4 +1,6 @@
 import { tagCount } from '../../requirements.ts'
+import { iceBoostAmount } from '../shared/iceAmounts.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { isTagged } from '../../requirements.ts'
 import { terminalCorp } from './terminalCorp.ts'
 import { redCorp } from './redCorp.ts'
@@ -132,7 +134,10 @@ const boost = cardRule('corporate_troubleshooter', function* (data: Target & { a
   m.strengthTurn = g.serial
 }, child => child.paying || child.trash)
 const boostAmount = ask({ card: 'corporate_troubleshooter', choose: 'pay-for-strength' },
-  ({ g, p }: Target) => g.choose(C, msg('spend how many credits?'), amounts(g.money(C, 'ability', p), '₡'), p),
+  ({ g, p, t }: Target) => {
+    const max = g.money(C, 'ability', p)
+    return g.choose(C, msg('spend how many credits?'), suggestAmount(amounts(max, '₡'), iceBoostAmount(g, t, max, 1)), p)
+  },
   (data, amount) => boost.resolve({ ...data, amount }, data.g.fund(C, amount, { purpose: 'ability', target: data.p })))
 const boostPick = ask({ card: 'corporate_troubleshooter', choose: 'protecting-ice' },
   ({ g, p }: CardContext) => g.pick(C, msg('Choose ice'), iceAt(g, p.server).filter(rezzed), false, p),

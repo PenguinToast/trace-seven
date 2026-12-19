@@ -117,7 +117,7 @@ ansel_1_0/install-from-hq-or-archives	#target	tests/engine/auditIceOptional.test
 ansel_1_0/install-from-hq-or-archives	decline	tests/engine/auditIceOptional.test.ts	Ansel 1.0 #2 · install from any permitted zone or leave all cards in place	#target
 ansel_2_0/@ice/trash-runner-card////any	#target	tests/engine/coreAudit.test.ts	CR 10.3.1e · Ansel 2.0 removes memory before its heap subroutine and only permits minimal sets	other target
 ansel_2_0/remove-card-from-heap	#target	tests/engine/coreAudit.test.ts	CR 10.3.1e · Ansel 2.0 removes memory before its heap subroutine and only permits minimal sets	other target
-anson_rose/amount	#positive	tests/engine/flashpointCorp.test.ts	Advanced ice triggers Builder of Nations once, while Slee counts every unbroken subroutine	#zero
+anson_rose/amount	#positive	tests/engine/corpAssetAmounts.test.ts	Anson Rose meets the break restriction on Akhet and conserves counters for future rezzes	#zero
 anson_rose/amount	#zero	tests/engine/auditAssetOptional.test.ts	Anson may leave all counters where they are when ice is rezzed	#positive
 anvil/card-to-trash-for-protection	#target	tests/engine/iceIdentityAudit.test.ts	Anvil locks printed subroutines only. Its second subroutine makes the Runner trash their own card	decline
 anvil/card-to-trash-for-protection	decline	tests/engine/auditIceTriggers.test.ts	Anvil leaves its printed arrows breakable if the Corp keeps the other installed card	#target
@@ -222,7 +222,7 @@ bahia_bands/install-card	#target	tests/engine/outcomesRunnerEvents.test.ts	Bahia
 baker/redirect-server	hq	tests/engine/auditProgramChoices.test.ts	Baker can stay on Archives or spend one stealth credit to approach either central	stay
 baker/redirect-server	rd	tests/engine/auditProgramChoices.test.ts	Baker can stay on Archives or spend one stealth credit to approach either central	stay
 baker/redirect-server	stay	tests/engine/auditProgramChoices.test.ts	Baker can stay on Archives or spend one stealth credit to approach either central	hq
-baklan_bochkin/power-counters-to-spend	#positive	tests/engine/runnerTiming.test.ts	After a full break, Leech invites another play only when it can reach a derez threshold	#zero
+baklan_bochkin/power-counters-to-spend	#positive	tests/engine/amountRunner.test.ts	Baklan suggests the encountered ice strength and derezzes it at that threshold	#zero
 baklan_bochkin/power-counters-to-spend	#zero	tests/rulings/actionRulingsEarly.test.ts	NRDB 372 1251 1252 · Baklan is encounter-only, takes the tag even below strength and leaves no rez window	#positive
 balanced_coverage/predict-top-card-type	agenda	tests/engine/auditAssetOptional.test.ts	Balanced Coverage reveals only matching types with permission, keeping nonmatches private	decline
 balanced_coverage/predict-top-card-type	asset	tests/engine/auditAssetOptional.test.ts	Balanced Coverage reveals only matching types with permission, keeping nonmatches private	decline
@@ -244,7 +244,7 @@ bamboo_dome/take	#target	tests/engine/redCorp.test.ts	Open Forum after mandatory
 bamboo_dome/top	#target	tests/engine/redCorp.test.ts	Open Forum after mandatory draw and Bamboo Dome reorder the deck	other target
 bangun_when_disaster_strikes/install-faceup	no	tests/engine/auditIdentityOptional.test.ts	Installing a Bangun agenda facedown avoids meat damage on access	yes
 bangun_when_disaster_strikes/install-faceup	yes	tests/rulings/corpRulingsIdentities.test.ts	NRDB 1211 1212 · BANGUN can turn a Mitosis install faceup and Hermes cannot choose it	no
-bank_job/payout	#positive	tests/engine/historicalRunner.test.ts	Bank Job replaces a remote breach for the selected amount and trashes itself only when empty	breach
+bank_job/payout	#positive	tests/engine/amountRunner.test.ts	The suggested Bank Job and Jackpot withdrawals cash out their entire remaining balance	breach
 bank_job/payout	#zero	tests/engine/auditRigChoices.test.ts	Bank Job taking zero credits still replaces the breach, unlike declining	breach
 bank_job/payout	breach	tests/engine/auditRigChoices.test.ts	Bank Job taking zero credits still replaces the breach, unlike declining	#zero
 bankroll/store	no	tests/engine/auditProgramChoices.test.ts	Each successful-run reward may be declined and taken on a later run	yes
@@ -281,7 +281,7 @@ big_deal/score-agenda	no	tests/engine/auditOperationOptional.test.ts	Big Deal ca
 big_deal/score-agenda	yes	tests/engine/auditOperationTargets.test.ts	Big Deal opens a score window only if the target can be scored after the four advancements	no
 bigger_picture/tag-or-take-credits	tag	tests/engine/outcomesCorpOperations.test.ts	Bigger Picture transfers only the credits the Runner actually loses	take
 bigger_picture/tag-or-take-credits	take	tests/engine/auditOperationOptional.test.ts	Take zero can be chosen for X and voluntary tag removal despite ample funds and tags	tag
-bigger_picture/tags-to-remove	#positive	tests/engine/outcomesCorpOperations.test.ts	Bigger Picture transfers only the credits the Runner actually loses	#zero
+bigger_picture/tags-to-remove	#positive	tests/engine/operationAmounts.test.ts	Bigger Picture takes all available credits without consuming surplus tags	#zero
 bigger_picture/tags-to-remove	#zero	tests/engine/auditOperationOptional.test.ts	Take zero can be chosen for X and voluntary tag removal despite ample funds and tags	#positive
 bio_modeled_network/prevent-net	no	tests/engine/auditRigChoices.test.ts	bio_modeled_network can keep the prevention cost and suffer the full hit	yes
 bio_modeled_network/prevent-net	yes	tests/engine/auditResources.test.ts	bio_modeled_network protects against net damage up to its limit and pays its own cost	no
@@ -337,12 +337,12 @@ brasilia_government_grid/derez-to-strengthen-ice	#target	tests/engine/iceIdentit
 brasilia_government_grid/derez-to-strengthen-ice	decline	tests/engine/auditUpgradeChoices.test.ts	Optional rez discounts do not force the Corp to pay for ice	#target
 bravado/run-server	#server	tests/engine/auditEventTargets.test.ts	Bravado pays for ice passed on the chosen server and the base reward even if stopped	other target
 bravado/run-server	skip	tests/engine/auditEventTargets.test.ts	Front Company blocks Bravado on the only iced remote until the first central run	start forbidden run
-bribery/run-server	#server	tests/engine/lunarRunner.test.ts	Bribery raises the rez cost on approach. Au Revoir pays on jack out	other target
+bribery/run-server	#server	tests/engine/amountRunner.test.ts	Bribery suggests zero surcharge on an unprotected board and still runs	other target
 bring_them_home/pay-for-bonus	no	tests/engine/auditOperationOptional.test.ts	Declining Threat 3 payments preserves the printed tags and sends only two grip cards to the stack	yes
 bring_them_home/pay-for-bonus	yes	tests/engine/auditOperationOptional.test.ts	Bring Them Home can pay at threat to shuffle a third card away	no
 broad_daylight/bad-publicity	no	tests/engine/auditAgendaChoices.test.ts	broad_daylight can decline the optional cost or benefit and retain any unconditional reward	yes
 broad_daylight/bad-publicity	yes	tests/engine/auditAgendaClaims.test.ts	Broad Daylight spends a click and a counter for two damage only once per turn	no
-brute_force_hack/ice	#target	tests/engine/auditEventBranches.test.ts	Brute Force Hack can pay the last credits for an exact match	omit effect
+brute_force_hack/ice	#target	tests/engine/amountRunner.test.ts	Ghosttongue gives Brute Force Hack a second target at the same zero payment	other target
 bryan_stinson/transaction	#target	tests/engine/flashpointCorp.test.ts	Stinson waives transaction cost and removes it, NASX invests part of the income	other target
 buffer_drive/heap-card-to-top-of-stack	#target	tests/engine/deckPlacementLog.test.ts	Buffer Drive distinguishes the trigger from a later paid recovery and only logs accepted placements	omit effect
 buffer_drive/trashed-card-to-bottom-of-stack	#target	tests/engine/deckPlacementLog.test.ts	Buffer Drive distinguishes the trigger from a later paid recovery and only logs accepted placements	decline
@@ -489,7 +489,7 @@ constellation_protocol/from	decline	tests/engine/auditAssetOptional.test.ts	cons
 constellation_protocol/to	#target	tests/engine/orderCorp.test.ts	Space Camp works in Archives, then Constellation moves a real counter between ice	omit effect
 consulting_visit/search	#target	tests/engine/mumbadCorp.test.ts	City Hall searches for an Alliance operation. Consulting Visit can play Lateral Growth, which then installs	decline
 consulting_visit/search	decline	tests/engine/auditOperationOptional.test.ts	consulting_visit may fail to find a card even when R&D contains a legal target	#target
-consume/optional-reward	#positive	tests/engine/optionalRewards.test.ts	One choice can take none, some or all identical virus rewards from a simultaneous trash	#zero
+consume/optional-reward	#positive	tests/engine/amountRunner.test.ts	A grouped trash trigger suggests the full virus reward	#zero
 consume/optional-reward	#zero	tests/engine/optionalRewards.test.ts	One choice can take none, some or all identical virus rewards from a simultaneous trash	#positive
 consume/optional-reward	no	tests/engine/auditProgramChoices.test.ts	Consume may leave one trashed Corp card uncounted and charge on the next	yes
 consume/optional-reward	yes	tests/engine/auditProgramChoices.test.ts	Consume may leave one trashed Corp card uncounted and charge on the next	no
@@ -512,17 +512,17 @@ corporate_town/trash-resource	#target	tests/engine/sansanCorp.test.ts	Corporate 
 corporate_town/trash-resource	decline	tests/engine/auditAssetOptional.test.ts	corporate_town can decline its start-of-turn effects and preserve both players’ cards and counters	#target
 corporate_troubleshooter/pay-for-strength	#positive	tests/engine/auditUpgradeChoices.test.ts	Corporate Troubleshooter may trash itself for zero or spend a variable amount on one defender	#zero
 corporate_troubleshooter/pay-for-strength	#zero	tests/engine/auditUpgradeChoices.test.ts	Corporate Troubleshooter may trash itself for zero or spend a variable amount on one defender	#positive
-corporate_troubleshooter/protecting-ice	#target	tests/engine/auditUpgradeChoices.test.ts	Corporate Troubleshooter may trash itself for zero or spend a variable amount on one defender	omit effect
+corporate_troubleshooter/protecting-ice	#target	tests/engine/breakerAmounts.test.ts	Corporate Troubleshooter boosts the chosen ice above Corroder without enabling an exact Atman match	other target
 cortez_chip/target-ice	#target	tests/engine/historicalRunner.test.ts	Exposure of multiple ice, Snitch jack out, and stacking additional rez cost	other target
 councilman/derez	no	tests/engine/auditRigAlternatives.test.ts	Councilman may let the Corp keep a rezzed card without spending	yes
 councilman/derez	yes	tests/engine/mumbadRunner.test.ts	Councilman locks out an asset and Political Operative trashes another rezzed asset	no
 counter_surveillance/access	#target	tests/engine/auditRigTargets.test.ts	Counter Surveillance with one tag steals only the chosen Archives agenda	other target
-counter_surveillance/access	hidden	tests/engine/auditRigChoices.test.ts	Paying Counter Surveillance does not require spending all the accesses	omit effect
-counter_surveillance/count	#positive	tests/engine/auditRigChoices.test.ts	Paying Counter Surveillance does not require spending all the accesses	#zero
+counter_surveillance/access	hidden	tests/engine/amountRunner.test.ts	Counter Surveillance suggests all the accesses it already paid for	omit effect
+counter_surveillance/count	#positive	tests/engine/amountRunner.test.ts	Counter Surveillance suggests all the accesses it already paid for	#zero
 counter_surveillance/count	#zero	tests/engine/auditRigChoices.test.ts	Paying Counter Surveillance does not require spending all the accesses	#positive
 counter_surveillance/server	archives	tests/engine/auditRigServers.test.ts	Counter Surveillance can pay to access an agenda in either HQ or Archives	hq
 counter_surveillance/server	hq	tests/engine/auditRigServers.test.ts	Counter Surveillance can pay to access an agenda in either HQ or Archives	rd
-counter_surveillance/server	rd	tests/engine/auditRigChoices.test.ts	Paying Counter Surveillance does not require spending all the accesses	hq
+counter_surveillance/server	rd	tests/engine/amountRunner.test.ts	Counter Surveillance suggests all the accesses it already paid for	hq
 crash_space/prevent-meat	#positive	tests/engine/auditResources.test.ts	crash_space protects against meat damage up to its limit and pays its own cost	#zero
 crash_space/prevent-meat	#zero	tests/engine/auditRigChoices.test.ts	crash_space can keep the prevention cost and suffer the full hit	#positive
 credit_crash/protect	no	tests/engine/flashpointRunner.test.ts	Credit Crash trashes an operation when the Corp declines to pay	yes
@@ -901,7 +901,7 @@ freelancer/select-cards	#target	tests/engine/genesisCorp.test.ts	Restructured Da
 freelancer/select-cards	decline	tests/engine/auditOperationOptional.test.ts	freelancer permits zero targets even with eligible cards present	#target
 friday_chip/move-counter	#target	tests/engine/historicalKitara.test.ts	Friday Chip transfers a virus, and Acacia and Reverse Infection count only tokens removed	decline
 friday_chip/move-counter	decline	tests/engine/auditRigChoices.test.ts	Declining friday_chip at turn start preserves cards, counters and clicks	#target
-friday_chip/optional-reward	#positive	tests/engine/optionalRewards.test.ts	One choice can take none, some or all identical virus rewards from a simultaneous trash	#zero
+friday_chip/optional-reward	#positive	tests/engine/amountRunner.test.ts	A grouped trash trigger suggests the full virus reward	#zero
 friday_chip/optional-reward	#zero	tests/engine/optionalRewards.test.ts	One choice can take none, some or all identical virus rewards from a simultaneous trash	#positive
 friday_chip/optional-reward	no	tests/engine/auditRigChoices.test.ts	A trash need not put counters on friday_chip	yes
 friday_chip/optional-reward	yes	tests/engine/auditHardware.test.ts	Friday Chip gains a virus when the Runner trashes a Corp card	no
@@ -1133,7 +1133,7 @@ isaac_liberdade/ice-to-advance	decline	tests/engine/auditUpgradeChoices.test.ts	
 isabel_mcguire/return	#target	tests/engine/spinCorp.test.ts	Reclamation Order only recovers copies of one card, and Isabel returns an installed card	other target
 it_department/ice	#target	tests/engine/auditAssetActions.test.ts	IT Department can store power or use it to boost ice, including the counter spent	omit effect
 its_a_trap/runner-card	#target	tests/engine/historicalIce.test.ts	Lab Dog and It’s a Trap both consume themselves, even after the chosen card is trashed	other target
-jackpot/claim	#positive	tests/engine/auditResources.test.ts	An agenda taken during access pays Jackpot! and Aaron also collects on a Corp score	#zero
+jackpot/claim	#positive	tests/engine/amountRunner.test.ts	The suggested Bank Job and Jackpot withdrawals cash out their entire remaining balance	#zero
 jackpot/claim	#zero	tests/engine/auditRigAlternatives.test.ts	Jackpot can cash out nothing or the entire balance. Both trash it	#positive
 jackpot/claim	decline	tests/engine/auditRigChoices.test.ts	jackpot can decline while still scoring the stolen agenda	#zero
 jackpot/store	no	tests/engine/auditRigChoices.test.ts	Declining jackpot at turn start preserves cards, counters and clicks	yes
@@ -1374,7 +1374,7 @@ malapert_data_vault/non-agenda-to-reveal	decline	tests/engine/auditUpgradeChoice
 malapert_data_vault/search-rd	no	tests/engine/auditUpgradeChoices.test.ts	malapert_data_vault can skip the search, fail to find or select the ice from R&D	yes
 malapert_data_vault/search-rd	yes	tests/engine/auditUpgradeChoices.test.ts	malapert_data_vault can skip the search, fail to find or select the ice from R&D	no
 malia_z0l0k4/suppress	#target	tests/rulings/historicalCorporation.test.ts	NRDB 299 · Blanking suppresses the chosen printed box, preserving hosting and granted actions	other target
-mammon/buy-power	#positive	tests/engine/historicalIce.test.ts	Counter interfaces charge at turn start and Mammon empties at turn end	#zero
+mammon/buy-power	#positive	tests/engine/breakerAmounts.test.ts	Mammon reserves pump credits and buys expiring counters only for reachable rezzed ice	#zero
 mammon/buy-power	#zero	tests/engine/auditProgramChoices.test.ts	Passing on a turn-start program leaves its credits, counters, and source intact	#positive
 mandatory_seed_replacement/swap-ice	#target	tests/engine/auditAgendaChoices.test.ts	Mandatory Seed Replacement can cancel a pending swap and move a different pair	decline
 mandatory_seed_replacement/swap-ice	decline	tests/engine/historicalLateAgendas.test.ts	NRDB 255 · Field Test repeats free installs. Mandatory Seed Replacement swaps occupied slots without new installs	#target
@@ -1404,7 +1404,7 @@ mca_informant/host-condition	#target	tests/engine/redCorp.test.ts	MCA Informant 
 measured_response/pay-to-prevent-meat-damage	no	tests/engine/preventionChoices.test.ts	Every printed prevention offer prices the actual reduction, cost and benefit	yes
 measured_response/pay-to-prevent-meat-damage	yes	tests/engine/outcomesCorpOperations.test.ts	Measured Response requires threat and a recent success; the Runner can buy out exactly at 8	no
 media_blitz/copy	#target	tests/engine/destinyCorp.test.ts	Media Blitz inherits a stolen agenda’s static abilities only while active	other target
-medium/extra-accesses	#positive	tests/engine/historicalRunner.test.ts	The Maker’s Eye combines with R&D Interface and Medium without spending virus counters	#zero
+medium/extra-accesses	#positive	tests/engine/amountRunner.test.ts	Medium and Nerve Agent suggest taking their free extra accesses without spending virus counters	#zero
 medium/extra-accesses	#zero	tests/engine/auditProgramChoices.test.ts	Optional multiaccess programs preserve counters and hosted cards when limiting a breach to one card	#positive
 meeting_of_minds/resource-subtype	connection	tests/engine/auditEventBranches.test.ts	Meeting of Minds may search without finding before revealing existing cards in grip	virtual
 meeting_of_minds/resource-subtype	virtual	tests/engine/auditEventEffects.test.ts	Meeting of Minds can reveal a Virtual card without searching or revealing a Connection	connection
@@ -1469,7 +1469,7 @@ mirror/restore	decline	tests/engine/auditRigChoices.test.ts	Declining mirror pre
 mirrormorph_endless_iteration/credit-or-distinct-action	action	tests/engine/auditIdentityOptional.test.ts	No bonus, a credit and a fourth distinct action are independent MirrorMorph choices	gain
 mirrormorph_endless_iteration/credit-or-distinct-action	decline	tests/engine/auditIdentityOptional.test.ts	No bonus, a credit and a fourth distinct action are independent MirrorMorph choices	gain
 mirrormorph_endless_iteration/credit-or-distinct-action	gain	tests/engine/auditIdentityOptional.test.ts	No bonus, a credit and a fourth distinct action are independent MirrorMorph choices	action
-misdirection/tags	#positive	tests/engine/flashpointRunner.test.ts	Citadel traces at turn end, On the Lam stops three tags and Misdirection clears the remainder	#zero
+misdirection/tags	#positive	tests/engine/amountRunner.test.ts	Misdirection suggests clearing every affordable tag even when some must remain	#zero
 misdirection/tags	#zero	tests/engine/auditProgramChoices.test.ts	A declaration of zero and a declined search still pay the action’s fixed costs	#positive
 mitosis/install-card	#target	tests/engine/actionCardsAudit.test.ts	Mitosis completes both installs before placing the advancement counters	decline
 mitosis/install-card	decline	tests/engine/auditOperationOptional.test.ts	mitosis permits skipping a legal install while preserving mandatory effects	#target
@@ -1575,7 +1575,7 @@ nerine_2_0/@ice/draw	no	tests/engine/auditIceOptional.test.ts	Nerine 2.0 can dec
 nerine_2_0/@ice/draw	yes	tests/engine/auditIceRows.test.ts	Nerine 2.0 #1 · Do 1 core damage. You may draw 1 card.	no
 nero_severn_information_broker/jack-out	no	tests/engine/auditIdentityOptional.test.ts	Nero can stay through a sentry encounter and jack out from a later one	yes
 nero_severn_information_broker/jack-out	yes	tests/engine/auditIdentityOptional.test.ts	Nero can stay through a sentry encounter and jack out from a later one	no
-nerve_agent/extra-accesses	#positive	tests/engine/auditEventEffects.test.ts	Rip Deal offers recovery after Nerve Agent determines the HQ quota even under manual ordering	#zero
+nerve_agent/extra-accesses	#positive	tests/engine/amountRunner.test.ts	Medium and Nerve Agent suggest taking their free extra accesses without spending virus counters	#zero
 nerve_agent/extra-accesses	#zero	tests/engine/auditProgramChoices.test.ts	Optional multiaccess programs preserve counters and hosted cards when limiting a breach to one card	#positive
 net_mercur/reward	credit	tests/engine/flashpointRunner.test.ts	Smoke spends a recurring credit and triggers Net Mercur, then Mirror replaces the spent credit	draw
 net_mercur/reward	draw	tests/engine/auditResources.test.ts	Net Mercur can draw a card instead of banking a credit, but only on the first stealth spend of the run	credit
@@ -2041,7 +2041,7 @@ reconstruction_contract/gain	no	tests/engine/auditAssetOptional.test.ts	Declinin
 reconstruction_contract/gain	yes	tests/engine/historicalKitara.test.ts	Reconstruction Contract moves counters earned from meat damage. SSO counts public installed agenda points	no
 record_reconstructor/return-to-deck	#target	tests/engine/spinRunner.test.ts	Schedule, Keyhole and Record Reconstructor replace breaches. Quest and Hemorrhage still count these successes	decline
 record_reconstructor/return-to-deck	decline	tests/engine/auditRigChoices.test.ts	Declining record_reconstructor preserves the ordinary archives breach	#target
-recruiting_trip/select-cards	#target	tests/engine/sansanCorp.test.ts	Recruiting Trip selects distinct Sysops and pays X	decline
+recruiting_trip/select-cards	#target	tests/engine/operationAmounts.test.ts	Recruiting Trip suggests the same amount whether or not R&D contains a Sysop	decline
 recruiting_trip/select-cards	decline	tests/engine/auditOperationOptional.test.ts	Searches can find no cards even if there are eligible titles in R&D	#target
 red_level_clearance/card-mode	draw-2-cards	tests/engine/outcomesCorpOperations.test.ts	Red Level Clearance can draw then install one of the newly drawn non-agendas	gain-2-credits
 red_level_clearance/card-mode	gain-1-click	tests/engine/auditOperationModes.test.ts	The Corp can choose both resource gains on Red Level Clearance or gain and advance with KPI	draw-2-cards
@@ -2113,11 +2113,11 @@ riot_suppression/damage	yes	tests/engine/auditOperationChoices.test.ts	A reprisa
 rip_deal/recover	no	tests/engine/auditEventBranches.test.ts	rip_deal lets the Runner breach and steal instead of using the alternative effect	yes
 rip_deal/recover	yes	tests/engine/auditEventEffects.test.ts	Rip Deal offers recovery after Nerve Agent determines the HQ quota even under manual ordering	no
 rip_deal/select-cards	#target	tests/engine/redRunner.test.ts	NRDB 43 · Stim trades grip cards for extra central accesses and Rip Deal recovers cards without stealing	other target
-rng_key/number	#positive	tests/engine/auditProgramChoices.test.ts	RNG Key supports declining, missing and either matching reward	#zero
+rng_key/number	#positive	tests/engine/amountRunner.test.ts	RNG Key leaves the guess unset whether the next card matches or not	#zero
 rng_key/number	#zero	tests/engine/auditProgramChoices.test.ts	RNG Key supports declining, missing and either matching reward	decline
 rng_key/number	decline	tests/engine/auditProgramChoices.test.ts	RNG Key supports declining, missing and either matching reward	#zero
 rng_key/prize	draw	tests/engine/auditProgramChoices.test.ts	RNG Key supports declining, missing and either matching reward	gain
-rng_key/prize	gain	tests/engine/auditProgramChoices.test.ts	RNG Key supports declining, missing and either matching reward	draw
+rng_key/prize	gain	tests/engine/amountRunner.test.ts	RNG Key leaves the guess unset whether the next card matches or not	draw
 rolodex/order-stack	#target	tests/engine/sansanRunner.test.ts	Bookmark shelters the grip, Rolodex reorders the stack, and Trope recycles cards milled by its loss	other target
 rook/host	#target	tests/rulings/historicalProgramRulings.test.ts	NRDB 1121 572 1248 · Pawn alone may share a Magnet, Knight cannot step only one position inward	other target
 rosetta_2_0/install-card	#target	tests/engine/auditRigTargets.test.ts	Rosetta 2.0 uses the printed cost of the removed program for the install discount	decline
@@ -2237,10 +2237,10 @@ sericulture_expansion/spend-agenda-counter	no	tests/engine/auditAgendaChoices.te
 sericulture_expansion/spend-agenda-counter	skip-window	tests/engine/corpCopies.test.ts	Declining repeated Laboratory and dividend offers preserves every agenda counter	yes
 sericulture_expansion/spend-agenda-counter	yes	tests/engine/conditionOrder.test.ts	Sericulture waits for an Ingatan install and preserves its counter without a target	no
 severnius_stim_implant/number	multiple-extra-accesses	tests/engine/auditRigTargets.test.ts	Severnius grants another access for each complete pair of trashed cards	one-extra-access
-severnius_stim_implant/number	one-extra-access	tests/engine/auditRigTargets.test.ts	Severnius grants another access for each complete pair of trashed cards	multiple-extra-accesses
+severnius_stim_implant/number	one-extra-access	tests/engine/amountRunner.test.ts	Severnius suggests one pair from a large grip and earns one extra access	multiple-extra-accesses
 severnius_stim_implant/select-cards	#target	tests/engine/auditRigTargets.test.ts	Severnius and Carnivore can trash two events and keep a breaker in the grip	other target
 severnius_stim_implant/server	hq	tests/engine/auditRigServers.test.ts	Severnius can trade two grip cards for a second HQ access	rd
-severnius_stim_implant/server	rd	tests/engine/auditRigTargets.test.ts	Severnius grants another access for each complete pair of trashed cards	hq
+severnius_stim_implant/server	rd	tests/engine/amountRunner.test.ts	Severnius suggests one pair from a large grip and earns one extra access	hq
 shackleton_grid/deal-damage	no	tests/engine/priority.test.ts	Shackleton during quick break · If able allows waiting for later payments	yes
 shackleton_grid/deal-damage	yes	tests/engine/coreAudit.test.ts	CR 8.5.16, 9.2.8, 10.3.4 · on a Baz install the Runner orders payment reactions before Shackleton Grid damages the grip	no
 shannon_claire/agenda	#target	tests/engine/destinyCorp.test.ts	Lily moves an operation to the top; Shannon draws from and tutors to the bottom	decline

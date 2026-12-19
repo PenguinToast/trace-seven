@@ -12,7 +12,7 @@ function eventBeat(e: BoardEvent): Beat | undefined {
     case 'run':
       if (e.start) return { cue: 'run' }
       if (e.access) return { cue: 'access' }
-      if (e.break) return { cue: 'break', count: e.break.indices.length }
+      if (e.break?.indices.length) return { cue: 'break', count: e.break.indices.length }
       if (e.outcome) return { cue: e.outcome.kind === 'ice' ? 'stop' : e.outcome.kind }
       return
     case 'successfulRun': return { cue: 'success' }

@@ -1,6 +1,7 @@
 import { cardTypeOptions, chooseCardType } from '../shared/typeChoices.ts'
 import { isTagged } from '../../requirements.ts'
 import { pointValue } from '../../playerStats.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { abilityOffer, describe, gainCredits, preventDamage } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -98,7 +99,7 @@ export const operationCards: Record<string, Definition> = {
         const x = t.card.points
         return x != null && x >= 0 && x <= max ? [{ x, value: pointValue(g, t) }] : []
       })
-      const suggested = candidates.sort((a, b) => b.value - a.value || a.x - b.x)[0]?.x
+      const suggested = candidates.sort((a, b) => b.value - a.value || a.x - b.x)[0]?.x ?? 0
       return { max, suggested, purpose: 'recoverAgenda',
         prompt: waiveAdditional ? msg('spend how many credits?') : msg('Pay X credits and remove X tags') }
     },
@@ -260,7 +261,8 @@ const biggerPictureRemoveTagsChoice = ask({ card: 'bigger_picture', choose: 'tag
     const choices = amounts(g.runner.tags).map(a => ({
       ...a, ...labeled(a.mode === 0 ? msg('Keep all tags') : msg('Remove {0} · take {1}₡', a.mode, Math.min(g.runner.credits, creditsPerTag * a.mode))),
     }))
-    return g.choose(C, msg('How many tags will you remove?'), choices, undefined, 'removeTags')
+    const preferred = Math.min(g.runner.tags, Math.ceil(g.runner.credits / creditsPerTag))
+    return g.choose(C, msg('How many tags will you remove?'), suggestAmount(choices, preferred), undefined, 'removeTags')
   },
   function* ({ g, p }, tagsRemoved): Flow {
     return yield* biggerPictureRule.resolve({ g, p, tagsRemoved }, g.removeTags(tagsRemoved, p))

@@ -14,6 +14,8 @@ import { risk } from '../../encounterData.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { addCounters } from '../shared/counters.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
+import { mammonAmount } from '../shared/iceAmounts.ts'
 import { amounts, defineRDOrder } from '../shared/events.ts'
 import { adv, arrow, customBreak, swapIce, breaker, click, core, defenses, eligible, encounterBonus, end, gain, installFrom, loss, mayDraw, net, tag, trashHardware, trashProgram, trashResource, trashBreaker, when } from '../shared/ice.ts'
 import { bypass } from '../shared/runs.ts'
@@ -106,7 +108,11 @@ const invert = ask({ card: 'inversificator', choose: 'swap-with-passed' }, ({ g,
   function*({ g }, q): Flow { if (q) swapIce(g, g.run!.ice!, q, 'runner') })
 breakersSand.inversificator = { ...breaker('code gate', 1, 1, 1, 1), when: { passIce: (g, p) => p.marks.swap !== g.serial && !!g.run?.subs.length && g.run.subs.every(s => s.broken && s.by === p) }, on: { passIce: function*(g, p) { p.marks.swap = g.serial; yield* invert({ g, p }) } } }
 const mammonPaid = cardRule('mammon', function*({ g, p, n }: CardContext & { n: number }): Flow { addCounters(g, p, 'power', n) }, (child, { p, n }) => child.pays('runner', p, n, 'ability'))
-const mammon = ask({ card: 'mammon', choose: 'buy-power' }, ({ g, p }: CardContext) => g.choose('runner', msg('Power counters'), amounts(g.money('runner', 'ability', p), '₡'), p),
+const mammon = ask({ card: 'mammon', choose: 'buy-power' },
+  ({ g, p }: CardContext) => {
+    const max = g.money('runner', 'ability', p)
+    return g.choose('runner', msg('Power counters'), suggestAmount(amounts(max, '₡'), mammonAmount(g, p, max)), p)
+  },
   function*(data, n): Flow { if (n) yield* mammonPaid.resolve({ ...data, n }, data.g.fund('runner', n, { purpose: 'ability', target: data.p })) })
 const runnerTurn = (g: Game) => g.active === 'runner'
 breakersSand.mammon = {

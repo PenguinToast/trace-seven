@@ -22,6 +22,8 @@ import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { abilityDisplay, publicQuote } from '../shared/abilityDisplay.ts'
 import { addCounters } from '../shared/counters.ts'
 import { expose } from '../shared/expose.ts'
+import { tags } from '../../logMessages.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 
 type Target = CardContext & { t: Piece }
 const trash = msg('Trash this card')
@@ -387,7 +389,12 @@ const strip = cardRule(
 )
 const direct = ask(
   { card: 'misdirection', choose: 'tags' },
-  ({ g, p }: CardContext) => g.choose(R, cardName(p), amounts(Math.min(money(g, p), g.runner.tags), '₡'), p),
+  ({ g, p }: CardContext) => {
+    const max = Math.min(money(g, p), g.runner.tags)
+    const offers = suggestAmount(amounts(max, '₡'), max, n =>
+      joinMessages([msg('Pay {0}₡', n), msg('Remove {0}', tags(n))]))
+    return g.choose(R, cardName(p), offers, p)
+  },
   ({ g, p }, n) => strip.resolve({ g, p, n }, pay(g, p, n)),
 )
 const stripTerms = abilityDisplay({ effect: msg('Remove tags'), cost: msg('1₡ per tag') }, 2)

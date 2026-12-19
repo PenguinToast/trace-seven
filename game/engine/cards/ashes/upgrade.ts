@@ -1,7 +1,8 @@
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { drawCards, effectChoices, income } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardAlias, cardName, msg } from '../../messages.ts'
+import { cardAlias, cardName, joinMessages, msg } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
@@ -157,12 +158,17 @@ const dropRatesResolveCostConfirm = ask({ card: 'increased_drop_rates', choose: 
   })
 
 const reducedServicePayChoice = ask({ card: 'reduced_service', choose: 'power-counters-to-buy' },
-  ({ g, p }: CardContext) => g.choose(
-    C,
-    msg('Pay for power counters'),
-    amounts(Math.min(4, g.money(C)), '₡'),
-    p,
-  ),
+  ({ g, p }: CardContext) => {
+    const max = Math.min(4, g.money(C))
+    // Aim just above the visible credit pool. Other abilities can still
+    // help the Runner pay or let them bypass the tax.
+    const current = g.runFee(p.server!)
+    const fee = Number.isFinite(current) ? current : 2 * power(p)
+    const preferred = Math.min(max, Math.max(0, Math.floor((g.runner.credits - fee) / 2) + 1))
+    const offers = suggestAmount(amounts(max, '₡'), preferred, n =>
+      joinMessages([msg('Pay {0}₡', n), joinMessages([msg('Run cost'), msg('+{0}₡', fee + 2 * n)], ' ')]))
+    return g.choose(C, msg('Pay for power counters'), offers, p)
+  },
   function* ({ g, p }, amount): Flow {
     return yield* reducedServiceRule.resolve({ g, p, amount }, g.fund(C, amount))
   })

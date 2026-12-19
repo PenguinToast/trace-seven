@@ -54,6 +54,18 @@ test('Psychographics suggests just enough to win, or the smallest reachable scor
   }
 })
 
+test('IP Enforcement preserves credits and tags if no printed point value can be reached', () => {
+  const g = fixture()
+  const large = add(g, 'global_food_initiative')
+  g.addToScore(large, 'runner')
+  g.runner.tags = 2
+  const balance = g.corp.credits
+  exercise(g.play(add(g, 'ip_enforcement')), d => suggested(d, 0))
+  assert.equal(g.corp.credits, balance)
+  assert.equal(g.runner.tags, 2)
+  assert.ok(g.runner.scored.includes(large))
+})
+
 test('A scoring lock or too few tags leaves Psychographics uncommitted and ice remains a valid target', () => {
   for (const lock of [false, true]) {
     const g = fixture()
@@ -105,5 +117,54 @@ test('Withdrawing suggests taking all hosted credits', () => {
     use(g, p, d => suggested(d, 8), id === 'sealed_vault' ? 1 : 0)
     assert.equal(p.counters.credit, 0)
     assert.equal(g.corp.credits, balance + 8)
+  }
+})
+
+test('Bigger Picture takes all available credits without consuming surplus tags', () => {
+  for (const funds of [0, 7, 31]) {
+    const g = fixture()
+    g.runner.tags = 6
+    g.runner.credits = funds
+    const balance = g.corp.credits
+    const tags = funds === 0 ? 0 : funds === 7 ? 2 : 6
+    exercise(g.play(add(g, 'bigger_picture')), d => {
+      const take = d.options.findIndex(o => o.mode === 'take')
+      return take >= 0 ? take : suggested(d, tags)
+    })
+    assert.equal(g.runner.tags, 6 - tags)
+    assert.equal(g.runner.credits, funds > 30 ? 1 : 0)
+    assert.equal(g.corp.credits, balance + Math.min(30, funds))
+  }
+})
+
+test('Ad Blitz budgets for the cheapest eligible campaigns after paying X', () => {
+  for (const taxed of [false, true]) {
+    const g = fixture()
+    if (taxed) install(g, 'donut_taganes')
+    g.corp.clicks = 3
+    g.corp.credits = 6
+    const a = add(g, 'pad_campaign')
+    const b = add(g, 'pad_campaign', 'discard')
+    const costly = add(g, 'adonis_campaign')
+    exercise(g.play(add(g, 'ad_blitz')), d =>
+      d.prompt?.includes('how many') ? suggested(d, taxed ? 1 : 2) : pick(d, a, b, /New remote/i))
+    assert.equal(g.corp.credits, taxed ? 2 : 0)
+    assert.equal(costly.zone, 'hand')
+    assert.ok(a.rezzed)
+    if (taxed) assert.equal(b.zone, 'discard')
+    else assert.ok(b.rezzed && a.server !== b.server)
+  }
+})
+
+test('Recruiting Trip suggests the same amount whether or not R&D contains a Sysop', () => {
+  for (const id of ['marcus_batty', 'hedge_fund', undefined]) {
+    const g = fixture()
+    g.corp.deck.length = 0
+    const top = id && add(g, id, 'deck')
+    const balance = g.corp.credits
+    exercise(g.play(add(g, 'recruiting_trip')), d =>
+      d.prompt?.includes('how many') ? suggested(d, id ? 1 : 0) : top ? pick(d, top) : pass(d))
+    assert.equal(g.corp.credits, balance - (id ? 1 : 0))
+    if (top) assert.equal(top.zone, id === 'marcus_batty' ? 'hand' : 'deck')
   }
 })

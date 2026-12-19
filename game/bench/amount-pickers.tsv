@@ -1,0 +1,49 @@
+Decision	Policy	Starting value
+account_siphon/replace-breach	preferred	Up to 5 credits from the Corp's pool.
+ad_blitz/variable-cost	preferred	Number of available ads affordable with ordinary credits after estimated play, install and rez costs.
+alexa_belsky/prevent	preferred	Least payment that leaves as many HQ cards as possible.
+angel_arena/variable-install-cost	generic	Largest free X or one use. The value of further paid uses depends on future draws.
+anson_rose/amount	preferred	Reach a known advancement threshold, move one for a benefit, or keep the counters.
+atman/power-counters	preferred	Match a rezzed target or a common visible strength, otherwise aim for strength 4.
+baklan_bochkin/power-counters-to-spend	preferred	Least amount that derezzes the ice, or zero if impossible.
+bank_job/payout	preferred	All hosted credits. Breaching remains separate.
+bigger_picture/tags-to-remove	preferred	Fewest tags needed to take the most credits available.
+brain_rewiring/credit-count	preferred	Up to the current grip size.
+bribery/variable-cost	preferred	One above the Corp's visible pool if affordable, otherwise one. Avoid extra payment if no ice is unrezzed.
+brute_force_hack/variable-cost	preferred	Reach the cheapest rezzed ice if possible, otherwise avoid extra payment.
+bug_out_bag/variable-install-cost	context	Refill to hand size, limited by the stack and budget. Take the largest free X with an install discount.
+consume/optional-reward	preferred	All simultaneous optional counter gains.
+corporate_troubleshooter/pay-for-strength	preferred	Exceed the current strength of compatible faceup breakers while avoiding an exact match. Otherwise start with one.
+counter_surveillance/count	preferred	All accesses after paying the fixed cost.
+diversion_of_funds/credits	preferred	Up to 5 credits from the Corp's pool.
+draco/power-counters	preferred	Exceed compatible faceup breakers while avoiding an exact match. Otherwise save credits for the trace.
+eminent_domain/divide-install-discount	preferred	Use the same split as automatic payment, accounting for install-only funds.
+fast_break/draw	preferred	As many cards as possible while keeping the next mandatory draw.
+fawkes/@ice/mixed-boost-amount	context	Reach current ice strength if a useful boost is affordable.
+focus_group/advancement-count	context	Reach a winning score, otherwise the smallest reachable scoring requirement.
+friday_chip/optional-reward	preferred	All simultaneous optional counter gains.
+gatekeeper/draw-count	preferred	As many cards as possible while keeping the next mandatory draw.
+ip_enforcement/variable-cost	preferred	Match the printed value of the most valuable reachable stolen agenda, otherwise zero.
+jackpot/claim	preferred	All hosted credits.
+long_term_investment/withdraw	preferred	All hosted credits.
+mammon/buy-power	preferred	Cover the largest affordable single rezzed target after reserving credits for strength boosts.
+medium/extra-accesses	preferred	All free additional accesses.
+misdirection/tags	preferred	All affordable tag removals.
+nerve_agent/extra-accesses	preferred	All free additional accesses.
+new_angeles_city_hall/prevent-tags	context	Prevent all incoming tags if affordable and that keeps the Runner untagged. Otherwise start with one.
+next_sapphire/draw-count	preferred	As many cards as possible while keeping the next mandatory draw.
+paperclip/@ice/boost-and-break-amount	context	Reach the ice strength and cover remaining breakable rows if affordable.
+power_shutdown/trash-count	preferred	Reach the cheapest eligible faceup target, otherwise zero.
+psychographics/variable-cost	context	Reach a winning score, otherwise the smallest reachable scoring requirement.
+push_your_luck/secret-wager	blank	Choose the secret wager explicitly.
+reanimation_protocol/divide-install-discount	preferred	Use the same split as automatic payment, accounting for install-only funds.
+reconstruction_contract/amount	preferred	All set-aside advancement counters.
+recruiting_trip/variable-cost	preferred	One search or the largest equally priced quantity, capped by the size of R&D.
+reduced_service/power-counters-to-buy	preferred	Aim just above the Runner's visible pool after current run fees.
+rng_key/number	blank	Choose the guess explicitly before seeing the accessed card.
+sealed_vault/deposit	preferred	All credits remaining after the activation cost.
+sealed_vault/withdraw	preferred	All hosted credits.
+severnius_stim_implant/number	preferred	Two grip cards for one additional access.
+shi_kyu/amount	preferred	One more than the grip size if affordable, otherwise one.
+vamp/replace-breach	preferred	Up to the Corp's pool and the Runner's spending limit.
+wanton_destruction/spend-clicks	preferred	Up to the number of cards in HQ and the remaining clicks.

@@ -9,6 +9,7 @@ import { central } from '../../state.ts'
 import { immuneToTrash } from '../../pieces.ts'
 import { redirectRun } from '../../run.ts'
 import { abilityDisplay } from '../shared/abilityDisplay.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { C, R, ability } from '../shared/assets.ts'
 import { addCounters } from '../shared/counters.ts'
 import { amounts, remote } from '../shared/events.ts'
@@ -141,7 +142,10 @@ const wari = ask(
 const rng = ask(
   { card: 'rng_key', choose: 'number' },
   ({ g, p }: CardContext) =>
-    g.choose(R, msg('Choose a number'), [...amounts(25), { value: 'decline', ...labeled(msg('Decline')) }], p),
+    g.choose(R, msg('Choose a number'), [
+      ...amounts(25).map(o => ({ ...o, amountOffer: { value: o.mode, deliberate: true } })),
+      { value: 'decline', ...labeled(msg('Decline')) },
+    ], p),
   function* ({ g, p }, n) {
     if (n <= 25) g.run!.flags['rng:' + p.uid] = n + 1
   },
@@ -405,8 +409,11 @@ const bank = ask(
 )
 const prize = ask(
   { card: 'jackpot', choose: 'claim' },
-  ({ g, p }: CardContext) =>
-    g.choose(R, trash, [...amounts(p.counters.credit || 0), { value: 'decline', ...labeled(msg('Decline')) }], p),
+  ({ g, p }: CardContext) => {
+    const max = p.counters.credit || 0
+    const offers = suggestAmount(amounts(max), max, n => joinMessages([msg('Take {0}₡', n), trash]))
+    return g.choose(R, trash, [...offers, { value: 'decline', ...labeled(msg('Decline')) }], p)
+  },
   function* ({ g, p }, n) {
     if (n <= (p.counters.credit || 0)) {
       g.withdraw(p, n)

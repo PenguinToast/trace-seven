@@ -5,9 +5,10 @@ import { english } from '../../engine/messages.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { wireTerms } from '../../engine/choices.ts'
+import { registry } from '../../registry.ts'
 import { amountOffers } from '../../ui/table/amountOffers.ts'
 import { step } from '../rulings/corpRulingsHelpers.ts'
-import { add, agenda, board, exercise } from '../rulings/legacyBoardHelpers.ts'
+import { add, agenda, board, exercise, install, pick } from '../rulings/legacyBoardHelpers.ts'
 
 function game(...hand: string[]) {
   const p = sample('runner', x => x)
@@ -106,6 +107,62 @@ test('Angel Arena suggests all three free counters and warns that choosing zero 
     assert.equal(g.runner.credits, v.runner.credits)
     assert.equal(g.runner.discard.some(p => p.id === 'angel_arena'), !useDefault)
     assert.equal(g.rig.find(p => p.id === 'angel_arena')?.counters.power, useDefault ? 3 : undefined)
+  }
+})
+
+test('Bug Out Bag suggests a refill that fits the grip and stack, preferring free counters', () => {
+  for (const [stack, pool, discount, refill] of [[8, 12, 0, 5], [2, 12, 0, 2], [8, 4, 0, 4], [8, 12, 3, 3]]) {
+    const g = discount ? game('career_fair', 'bug_out_bag') : game('bug_out_bag')
+    g.runner.credits = pool
+    while (g.runner.deck.length < stack) add(g, 'sure_gamble', 'deck')
+    g.runner.deck = g.runner.deck.slice(0, stack)
+    step(g, 'play')
+    const v = g.project('runner'), menu = amountOffers(v, v.actions)!
+    g.apply('runner', menu.initial!)
+    const bag = g.rig.find(p => p.id === 'bug_out_bag')!
+    assert.equal(bag.counters.power, refill)
+    assert.equal(g.runner.credits, pool - refill + discount)
+    exercise(g.emit('turnEnd'))
+    assert.equal(g.runner.hand.length, refill)
+    assert.equal(bag.zone, 'discard')
+  }
+})
+
+test('City Hall suggests full tag prevention only when that can keep the Runner untagged', () => {
+  for (const [incoming, pool, tags, preferred] of [[6, 12, 0, 6], [6, 10, 0, 0], [6, 12, 1, 0], [4, 8, 0, 0]]) {
+    const g = board(), hall = install(g, 'new_angeles_city_hall')
+    g.runner.credits = pool
+    g.runner.tags = tags
+    exercise(g.tag(incoming), d => {
+      assert.equal(d.focus, hall)
+      const i = d.options.findIndex(o => o.amountOffer?.preferred)
+      assert.equal(i, preferred || -1)
+      return i < 0 ? 0 : i
+    })
+    assert.equal(g.runner.credits, pool - 2 * preferred)
+    assert.equal(g.runner.tags, tags + incoming - preferred)
+  }
+})
+
+test('Expending Eminent Domain suggests covering installation without wasting the rez discount', () => {
+  for (const accept of [true, false]) {
+    const g = board()
+    install(g, 'ping', 'hq')
+    install(g, 'ice_wall', 'hq')
+    const ice = add(g, 'palisade')
+    const source = add(g, 'eminent_domain')
+    g.apply('corp', 'stop/payment/always')
+    const before = g.corp.credits
+    const expend = registry[source.id].handAbilities!(g, source, 'corp', 'action')[0].exec!
+    exercise(g.controlled('corp', expend, source, 'expend'), d => {
+      if (!d.options.some(o => o.amountOffer)) return pick(d, ice, 'HQ', 'Decline')
+      const preferred = d.options.find(o => o.amountOffer?.preferred)!
+      assert.equal(preferred.mode, 2)
+      return accept ? d.options.indexOf(preferred) : d.options.findIndex(o => o.mode === 0)
+    })
+    assert.ok(ice.rezzed)
+    assert.equal(ice.server, 'hq')
+    assert.equal(g.corp.credits, before - 1 - (accept ? 0 : 2))
   }
 })
 

@@ -24,7 +24,7 @@ export function groupBreaks(events: BoardEvent[]) {
     const b = event.kind === 'run' && event.break
     if (b && last?.kind === 'run' && last.boost?.source === b.source.uid && last.boost.ice === b.ice.uid) {
       groups[groups.length - 1] = { ...event, boosts: last.boosts }
-    } else if (a && b && !a.full && a.ice.uid === b.ice.uid && a.source.uid === b.source.uid &&
+    } else if (a && b && a.indices.length && b.indices.length && !a.full && a.ice.uid === b.ice.uid && a.source.uid === b.source.uid &&
         a.live - b.indices.length === b.live && !b.indices.some(i => a.indices.includes(i))) {
       groups[groups.length - 1] = { ...last, ...event, break: { ...b, indices: [...a.indices, ...b.indices] } }
     } else groups.push(event)
@@ -34,7 +34,7 @@ export function groupBreaks(events: BoardEvent[]) {
 
 export function breakMessage({ source, ice, indices, live, full }: SubroutineBreak, compact = false) {
   const targets = opaque(indices.map(i => '#' + (i + 1)).join(', '))
-  const result = full ? msg('Fully broken') : msg('Broke {0} · {1} live', targets, live)
+  const result = !indices.length ? msg('Break prevented') : full ? msg('Fully broken') : msg('Broke {0} · {1} live', targets, live)
   const target = cardName(cards[ice.id])
   if (compact) return full ? joinMessages([result, target]) : result
   const cardsUsed = source.uid === ice.uid ? target : joinMessages([cardName(cards[source.id]), target], ' → ')

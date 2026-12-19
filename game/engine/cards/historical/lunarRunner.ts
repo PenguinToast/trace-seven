@@ -10,6 +10,7 @@ import { counter } from '../../logMessages.ts'
 import { canRez, rezCost } from '../../rez.ts'
 import { type Match } from '../../match.ts'
 import { addCounters } from '../shared/counters.ts'
+import { runnerRezAmount } from '../shared/amountSuggestions.ts'
 import { defineInstall, needFirstAction, R, C } from '../shared/events.ts'
 import { click, gain, ice, ownerTurn, source } from '../shared/gateway.ts'
 import { paid, place, turn } from '../shared/rig.ts'
@@ -239,7 +240,10 @@ export const lunarRunner: Record<string, Definition> = {
     on: { replaceBreach: (g, p) => siphon({ g, p }) } },
   collective_consciousness: { when: { rez: wall }, on: { rez: g => g.draw(R, 1) } },
   bribery: {
-    variableCost: (g, p, mod) => ({ max: g.money(R, 'play', p) - mod, prompt: msg('Rez cost') }),
+    // The server and ice are unknown. An additional cost above the Corp's
+    // public credit pool would force them to find another source of credits.
+    variableCost: (g, p, mod, waiveAdditional) =>
+      runnerRezAmount(g, p, mod, waiveAdditional, ice(g).some(t => !t.rezzed) ? g.corp.credits + 1 : 0, 1),
     play: runOn('bribery'), when: { approachIce: (g, p, t) => source(g, p) && !t!.rezzed && !g.run!.flags.bribe },
     on: { approachIce: function* (g, p, t) { g.run!.flags.bribe = 1; g.run!.flags['bribe:' + t!.uid] = p.marks.x } },
     mod: { additionalRezCredits: (g, p, t) => source(g, p) && t ? g.run!.flags['bribe:' + t.uid] || 0 : 0 },

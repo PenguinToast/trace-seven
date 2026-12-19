@@ -148,8 +148,17 @@ export const sansanCorp: Record<string, Definition> = {
   predictive_algorithm: { mod: { stealCost: () => 2 } },
   capital_investors: { abilities: ability({ effect: msg('Gain {0}₡', 2) }, msg('Gain {0}₡', 2), 1, (g, p) => g.gainFrom(p, 2)) },
   tech_startup: atStart((g, p) => startupYes({ g, p })),
-  recruiting_trip: { variableCost: (g, p, adjustment) => ({ max: g.money(C, 'play', p) - adjustment, prompt: msg('spend how many credits?') }),
-    play: (g, p) => trip({ g, p }) },
+  recruiting_trip: {
+    variableCost: (g, p, adjustment, waiveAdditional) => {
+      const max = g.money(C, 'play', p) - adjustment
+      // Budget for one Sysop, or more at the same price. The Corp has
+      // not searched R&D yet, so only use the number of cards remaining.
+      const minimum = waiveAdditional ? 0 : g.mod('additionalPlayCost', p)
+      const suggested = Math.min(max, g.corp.deck.length, Math.max(1, minimum - adjustment))
+      return { max, suggested, prompt: msg('spend how many credits?') }
+    },
+    play: (g, p) => trip({ g, p }),
+  },
   blacklist: { mod: { lockHeap: () => 1 } },
   student_loans: { mod: { additionalPlayCost: (g, _p, t) => t?.card.type === 'event' && g.runner.discard.some(q => t.id === q.id && q !== t) ? 2 : 0 } },
   breaker_bay_grid: { mod: { rezCost: (_g, p, t) => root(p, t) ? -5 : 0 } },

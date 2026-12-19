@@ -10,7 +10,8 @@ import {
 import { ask, cardRule } from '../../effects.ts'
 import { joinMessages, labeled, msg, named } from '../../messages.ts'
 import { def, printed } from '../../pieces.ts'
-import { rezReason } from '../../rez.ts'
+import { installFee } from '../../installPlan.ts'
+import { rezFee, rezReason } from '../../rez.ts'
 import type { Match } from '../../match.ts'
 import { ability, atStart, C, R } from '../shared/assets.ts'
 import { first } from '../shared/characters.ts'
@@ -145,14 +146,15 @@ const ads = cardRule(
   },
   { owns: child => child.mechanic === 'install-and-rez' },
 )
+const advertisements = (g: Game) => archivesHQ(g).filter(t =>
+  g.subtype(t, 'advertisement') && g.canInstall(t) && (g.legacyChoices || !rezReason(g as Match, t)))
 const ad = ask(
   { card: 'ad_blitz', choose: 'install' },
   ({ g, p }: Ads) =>
     g.pick(
       C,
       msg('Install and rez'),
-      archivesHQ(g).filter(t => g.subtype(t, 'advertisement') && g.canInstall(t) &&
-        (g.legacyChoices || !rezReason(g as Match, t))),
+      advertisements(g),
       false,
       p,
     ),
@@ -258,7 +260,20 @@ export const destinyCorp: Record<string, Definition> = {
     play: (g, p) => cycle({ g, p }),
   },
   ad_blitz: {
-    variableCost: (g, p, a) => ({ max: g.money(C, 'play', p) - a, prompt: msg('spend how many credits?') }),
+    variableCost: (g, p, adjustment, waiveAdditional) => {
+      const max = g.money(C, 'play', p) - adjustment
+      const minimum = waiveAdditional ? 0 : g.mod('additionalPlayCost', p)
+      // Plan with current prices in new remotes and ordinary credits.
+      // Conditional funding and future install/rez effects remain optional.
+      const costs = advertisements(g).map(t => installFee(g, t) + rezFee(g as Match, t)).sort((a, b) => a - b)
+      let suggested = 0, available = g.corp.credits
+      for (const cost of costs) {
+        if (suggested >= max || available - cost < Math.max(minimum, suggested + 1 + adjustment)) break
+        suggested++
+        available -= cost
+      }
+      return { max, suggested, prompt: msg('spend how many credits?') }
+    },
     play: function* (g, p) {
       if (p.marks.x) return yield* ad({ g, p, n: p.marks.x })
     },

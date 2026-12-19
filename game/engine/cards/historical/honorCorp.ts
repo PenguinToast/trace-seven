@@ -1,8 +1,9 @@
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { preventDamage } from '../../actionTerms.ts'
 import { registry, type CardContext, type Definition, type Flow, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import type { Match } from '../../match.ts'
-import { labeled, msg, opaque } from '../../messages.ts'
+import { joinMessages, labeled, msg, opaque } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { ability, adv, atStart, gain, ice } from '../shared/assets.ts'
 import { threatened } from '../shared/corpTiming.ts'
@@ -26,7 +27,15 @@ const kyuChoice = ask({ card: 'shi_kyu', choose: 'damage-or-agenda' },
   })
 const kyuCost = cardRule('shi_kyu', kyuChoice, child => child.paying)
 const kyu = ask({ card: 'shi_kyu', choose: 'amount' },
-  ({ g, p }: CardContext) => g.choose(C, msg('spend how many credits?'), amounts(g.money(C)), p),
+  ({ g, p }: CardContext) => {
+    const max = g.money(C)
+    // The first potentially lethal hit, or one credit if that is out of reach.
+    // The Runner can still prevent damage or take the negative agenda.
+    const lethal = g.runner.hand.length + 1
+    const offers = suggestAmount(amounts(max), lethal <= max ? lethal : 1, n =>
+      joinMessages([msg('Pay {0}₡', n), joinMessages([msg('{0} net damage', n), msg('−1 agenda point')], ' / ')]))
+    return g.choose(C, msg('spend how many credits?'), offers, p)
+  },
   ({ g, p }, amount) => kyuCost.resolve({ g, p, amount }, g.fund(C, amount)))
 type Target = CardContext & { t: Piece }
 const second = ask({ card: 'tenma_line', choose: 'second' },

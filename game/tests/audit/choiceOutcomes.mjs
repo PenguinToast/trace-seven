@@ -53,13 +53,18 @@ for (const dir of ['engine', 'rulings']) {
 }
 
 const routeAudit = process.argv.includes('--routes')
+if (routeAudit) await import('../ui/amountChoices.test.ts')
 const catalogOnly = process.argv.includes('--catalog')
 const { privateBoard } = await import('../../server/model.ts')
 const { routes } = await import('./interactionRoutes.mjs')
+const { amountOffers } = await import('../../ui/table/amountOffers.ts')
 const { isVisible } = await import('../../engine/projection.ts')
 const { choiceValue } = await import('../../engine/api.ts')
 const { semanticIds } = await import('../../engine/choices.ts')
 const routeErrors = new Set()
+const amountPolicies = new Map(routeAudit ? readFileSync('bench/amount-pickers.tsv', 'utf8').trim().split('\n')
+  .slice(1).map(row => row.split('\t').slice(0, 2)) : [])
+const amountMenus = new Set()
 let decisions = 0,
   buttons = 0
 const designs = new Set()
@@ -87,12 +92,25 @@ function checkRoutes(c, data, d) {
     }
     g.current = d
     const v = privateBoard(g.project(d.side, false), d.side)
+    const id = c.card ?? data.p?.id ?? d.focus?.id
+    const amounts = amountOffers(v, v.actions)
+    if (amounts && constructed.has(id)) {
+      // The install discount focuses the installed card, not the operation.
+      const source = c.choose === 'divide-install-discount' ? g.effectSource?.id : id
+      const key = source + '/' + (c.mechanic === 'ice' ? '@ice/' : '') + c.choose
+      const policy = amountPolicies.get(key)
+      const preferred = amounts.options.filter(o => o.action.amountOffer?.preferred)
+      const actual = !amounts.initial ? 'blank' : preferred.length ? 'preferred' : 'generic'
+      if (preferred.length > 1 || preferred.length && preferred[0].action.key !== amounts.initial ||
+          policy !== actual && !(policy === 'context' && actual !== 'blank'))
+        throw Error('Review amount picker ' + key + ' (' + actual + ')')
+      if (policy !== 'context' || actual === 'preferred') amountMenus.add(key)
+    }
     for (const [a] of routes(v)) {
       if (constructed.has(a.id)) designs.add(a.id)
       buttons++
     }
     decisions++
-    const id = c.card ?? data.p?.id ?? d.focus?.id
     if (constructed.has(id)) designs.add(id)
     if (
       data.handCard &&
@@ -197,6 +215,11 @@ if (routeAudit || catalogOnly) {
     inspected++
   }
   console.log(inspected, 'constructed designs checked in action menus')
+  if (routeAudit) {
+    for (const key of amountPolicies.keys())
+      if (!amountMenus.has(key)) routeErrors.add('No gameplay example of the starting amount for ' + key)
+    console.log(amountMenus.size, 'amount picker policies exercised')
+  }
   console.log({ decisions, buttons, designs: designs.size, errors: routeErrors.size, failed })
   for (const error of routeErrors) console.error(error)
   process.exit(Number(failed > 0 || routeErrors.size > 0))

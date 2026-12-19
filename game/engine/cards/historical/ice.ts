@@ -29,6 +29,8 @@ import { needPayment } from '../../requirements.ts'
 import { redirectRun } from '../../run.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { addCounters } from '../shared/counters.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
+import { iceBoostAmount } from '../shared/iceAmounts.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { amounts, link, psi, resolveTrace } from '../shared/events.ts'
@@ -139,7 +141,7 @@ function buyPower(card: 'atman' | 'draco', side: 'corp' | 'runner'): Effect {
       if (card === 'atman') {
         const value = atmanAmount(g, p, max)
         choices[value].amountOffer = { value, preferred: true }
-      }
+      } else suggestAmount(choices, iceBoostAmount(g, p, max, 0))
       return g.choose(side, msg('Pay for power counters'), choices, p)
     },
     function* ({ g, p }, n): Flow {

@@ -1,3 +1,4 @@
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { cardTypeLabels, chooseCardType } from '../shared/typeChoices.ts'
 import { type CardContext, type Definition, type Flow, type Piece, type Game, type Effect } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -77,8 +78,10 @@ const redistribute = cardRule(
 )
 const quantity = ask(
   { card: 'reconstruction_contract', choose: 'amount' },
-  ({ g, p, counters }: Transfer & { t: Piece }) =>
-    g.choose(C, msg('Advancement counters'), amounts(counters ?? adv(p)), p),
+  ({ g, p, counters }: Transfer & { t: Piece }) => {
+    const max = counters ?? adv(p)
+    return g.choose(C, msg('Advancement counters'), suggestAmount(amounts(max), max, n => counter(n, 'advancement')), p)
+  },
   function* (d, n): Flow {
     if (d.counters !== undefined) {
       d.g.placeAdvancement(d.t, n, d.p)

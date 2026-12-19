@@ -2,7 +2,8 @@ import { type CardContext, type Definition, type Game, type Piece, type Flow, du
 import { ask, cardRule } from '../../effects.ts'
 import { preventDamage } from '../../actionTerms.ts'
 import { needUnused, needEncounter } from '../../activated.ts'
-import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, opaque, serverName } from '../../messages.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { printed } from '../../pieces.ts'
 import { accessCardDisplay } from '../../projection.ts'
 import { needClicks, needPayment } from '../../requirements.ts'
@@ -141,7 +142,11 @@ const sever = selectCards(
 )
 const stim = ask(
   { card: 'severnius_stim_implant', choose: 'number' },
-  ({ g, p }: CardContext) => g.choose(R, msg('Trash'), amounts(g.runner.hand.length).slice(2), p),
+  ({ g, p }: CardContext) => {
+    const offers = suggestAmount(amounts(g.runner.hand.length).slice(2), 2, n =>
+      joinMessages([msg('Trash {0} cards from your grip', n), msg('Access {0}', opaque('+' + Math.floor(n / 2)))]))
+    return g.choose(R, msg('Trash'), offers, p)
+  },
   ({ g, p }, i) => sever({ g, p, n: i + 2 }),
 )
 const vengeance = cardRule(
@@ -194,7 +199,8 @@ function* watchNext(data: Watch): Flow {
 }
 const count = ask(
   { card: 'counter_surveillance', choose: 'count' },
-  ({ g, p, n }: Amount) => g.choose(R, msg('Access'), amounts(n), p),
+  // The tag-sized payment has already resolved. Extra accesses cost nothing here.
+  ({ g, p, n }: Amount) => g.choose(R, msg('Access'), suggestAmount(amounts(n), n, i => msg('Access {0}', i)), p),
   function* ({ g, p }, n) {
     if (g.run!.server === 'archives') for (const t of g.corp.discard) g.turnFace(t, true)
     return yield* watchNext({ g, p, n, seen: [] })
@@ -658,7 +664,8 @@ export const redRunner: Record<string, Definition> = {
     creditFor: g => duringRun(g) && g.run!.server === 'hq',
   },
   bug_out_bag: {
-    variableInstall: { heading: msg('Power counters') },
+    variableInstall: { heading: msg('Power counters'),
+      suggested: (g, max) => Math.max(0, Math.min(max, g.handSize(R), g.runner.deck.length)) },
     cost: (_g, p) => p.marks.x || 0,
     install: function* (g, p) {
       g.loadCounters(p, 'power', p.marks.x || 0, 'install')

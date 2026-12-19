@@ -3,6 +3,7 @@ import { ask, type Offer } from '../../effects.ts'
 import { counter } from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { addCounters } from './counters.ts'
+import { suggestAmount } from './amountSuggestions.ts'
 
 type Reward = CardContext & { n: number; reward: 'credit' | 'virus' | 'power'; copies?: number }
 const reward = ask(
@@ -12,11 +13,12 @@ const reward = ask(
       return g.choose(
         p.owner,
         msg('Choose how many counters to place'),
-        Array.from({ length: copies + 1 }, (_, i) => ({
-          value: i,
-          mode: i,
-          ...labeled(i ? counter(i * n, reward) : msg('Decline')),
-        })),
+        [
+          { value: 0, mode: 0, ...labeled(msg('Decline')) },
+          ...suggestAmount(Array.from({ length: copies }, (_, i) => ({
+            value: i + 1, mode: i + 1, ...labeled(counter((i + 1) * n, reward)),
+          })), copies),
+        ],
         p,
       )
     }

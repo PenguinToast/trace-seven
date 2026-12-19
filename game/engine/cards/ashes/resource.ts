@@ -1,6 +1,7 @@
 import { setDerezzed } from '../../pieces.ts'
 import { publicPrints } from '../../cardPool.ts'
 import { previewTerms } from '../shared/abilityDisplay.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { needPayment } from '../../requirements.ts'
 import { needUnused, needEncounter, needHosted } from '../../activated.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
@@ -391,10 +392,10 @@ const bochkinSpendPowerChoice = ask({ card: 'baklan_bochkin', choose: 'power-cou
   ({ g, p, total, strength }: { g: Game; p: Piece; total: number; strength: number; t: Piece }) => g.choose(
     R,
     msg('Spend how many power counters? Trash Baklan and take 1 tag either way.'),
-    Array.from({ length: total + 1 }, (_, i) => ({
+    suggestAmount(Array.from({ length: total + 1 }, (_, i) => ({
       value: String(total - i), mode: total - i,
       ...labeled(joinMessages([msg('{0}', total - i), msg(total - i >= strength ? 'Derez' : 'No derez')])),
-    })),
+    })), strength <= total ? Math.max(0, strength) : 0),
     p,
   ),
   function* ({ g, p, total, t }, answer): Flow {

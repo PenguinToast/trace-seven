@@ -1,4 +1,5 @@
 import { stackSearch } from '../shared/stackSearch.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
 import { abilityMode, duringRun, historicalModes, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
@@ -142,9 +143,18 @@ const networking = cardRule('networking', function* ({ g, p, network }: Networki
   else if (money(g, p)) return yield* returnNetworking({ g, p })
 }, child => child.paying || child.event === 'removeTag')
 const hall = ask({ card: 'new_angeles_city_hall', choose: 'prevent-tags' },
-  ({ g, p }: CardContext) => g.choose(R, cardName(p),
-    Array.from({ length: Math.min(g.flags.incomingTags, Math.floor(money(g, p) / 2)) + 1 }, (_, i) =>
-      ({ value: i, mode: i, ...labeled(i ? joinMessages([msg('Prevent {0}', i), msg('{0}₡', 2 * i)]) : msg('Decline')) })), p),
+  ({ g, p }: CardContext) => {
+    const tags = g.flags.incomingTags
+    const max = Math.min(tags, Math.floor(money(g, p) / 2))
+    const choices = Array.from({ length: max }, (_, i) => {
+      const n = i + 1
+      return { value: n, mode: n, ...labeled(joinMessages([msg('Prevent {0}', n), msg('{0}₡', 2 * n)])) }
+    })
+    return g.choose(R, cardName(p), [
+      { value: 0, mode: 0, ...labeled(msg('Decline')) },
+      ...suggestAmount(choices, max === tags && !isTagged(g) ? tags : undefined),
+    ], p)
+  },
   function* ({ g, p }, amount) {
     g.flags.incomingTags -= amount
     if (amount) return yield* pay(g, p, amount * 2)

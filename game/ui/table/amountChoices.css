@@ -11,40 +11,68 @@
 }
 .amountHeading { display: flex; align-items: center; color: var(--dim); font: 1rem/1.16 cond; }
 .amountHeading strong { margin-left: auto; color: #ffda86; font-weight: normal; }
+.amountSubmit > * { grid-area: 1 / 1; }
+.amountSize { visibility: hidden; text-transform: uppercase; text-align: center; }
+.table .task .amountSubmit :is(button, .amountSize) {
+  min-height: 44px;
+  font: 1rem/1.15 cond;
+  letter-spacing: .015em;
+  padding: 3px 7px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 .table .task .amountChoices > .panelCommand:not(:hover) {
   background: transparent;
   border-color: transparent;
 }
-.amountSegments { display: flex; border: 1px solid #45616f; }
+.amountSegments { position: relative; display: flex; border: 1px solid #45616f; }
+.amountSegments i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  pointer-events: none;
+  background: #274250;
+}
 .table .task .amountSegments button {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
   min-height: 44px;
   border: 0;
   padding: 2px;
   font: 1.1rem cond;
+  transition: none;
 }
 .table .task .amountSegments button:not(:hover) { background: transparent; }
 .table .task .amountSegments button[aria-pressed=true] {
-  background: #274250;
+  background: transparent;
   color: #ffda86;
   box-shadow: inset 0 -3px var(--c);
 }
 .amountRail { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) 54px; gap: 10px; }
-.amountTrack { position: relative; min-height: 44px; padding: 0 6px; }
+.amountTrack { position: relative; min-height: 44px; padding: 0 6px; overflow: clip; }
 .amountTrack:has(input:focus-visible) { outline: 2px solid #ffe497; }
 .amountTrack .traceMeter { margin: 12px 0 8px; height: 9px; }
-.amountTrack .traceMeter i { width: var(--marker); transition: none; }
+.amountTrack .traceMeter i { width: 100%; transform-origin: left; transition: none; }
 .amountTrack .traceMeter span {
   background: repeating-linear-gradient(to right, transparent 0 calc(var(--cell) - var(--division)), #102333 calc(var(--cell) - var(--division)) var(--cell));
 }
 .amountTrack .traceMeter b {
-  left: var(--marker);
-  width: 3px;
+  left: 0;
+  width: 100%;
   top: -6px;
   bottom: -5px;
-  box-shadow: 0 0 0 1px #112838, 0 0 9px #fff8;
+  background: transparent;
   transition: none;
+  pointer-events: none;
+}
+.amountTrack .traceMeter b::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: white;
+  box-shadow: 0 0 0 1px #112838, 0 0 9px #fff8;
 }
 .amountTrack .traceMeter b::before {
   content: '';
@@ -55,6 +83,13 @@
   height: 7px;
   background: white;
   clip-path: polygon(0 0, 100% 0, 50% 100%);
+  z-index: 1;
+}
+/* The marker, number and underline always snap immediately. Only the
+   backdrop and jumps from typing ease in. Never trail a drag or held key. */
+html:not(.still) .amountSegments i,
+html:not(.still) .amountTrack .traceMeter[data-typing] i {
+  transition: transform 100ms ease-out;
 }
 .amountBounds { display: flex; justify-content: space-between; margin: 0 -6px; font: 15px/1 cond; color: var(--dim); }
 /* The native range handles pointer capture and accessibility. Its thumb

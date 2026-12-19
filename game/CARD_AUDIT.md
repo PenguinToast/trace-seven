@@ -114,6 +114,29 @@ The menu audit checked 152,036 actions across 17,205 decisions for all 2,014 des
 
 These were emulated layouts and inputs. Physical screens, on-screen keyboards and screen-reader output remain unverified.
 
+### Starting amounts
+
+The [inventory](bench/amount-pickers.tsv) lists all 48 decisions on 47 constructed cards that can use the adaptive amount picker. Sealed Vault has a deposit and a withdrawal. The review covered numeric modes, variable play and install prices, split discounts and repeated counter gains. Short lists of direct actions have no selected default. Traces, psi bids, damage prevention, funding, subroutine numbers and deck positions use their own controls.
+
+| Policy | Decisions | When the picker opens |
+| --- | ---: | --- |
+| Preferred | 39 | The ability or shared mechanic marks one legal quantity. |
+| Context | 6 | The game suggests a useful amount when the current position supports it. Otherwise it uses the shared default. |
+| Generic | 1 | Angel Arena prefers the largest free X, or the smallest positive X. Further paid uses depend on future draws. |
+| Blank | 2 | Push Your Luck and RNG Key require an explicit wager or guess. |
+
+The conditional suggestions are Bug Out Bag, Fawkes, Focus Group, New Angeles City Hall, Paperclip and Psychographics. The inventory explains what each uses. The shared default also handles an offer with only zero. A price threshold based on a credit pool, current strength or grip size is an estimate. It cannot predict other payment sources, later boosts or prevention.
+
+The browser sweep covered all 30 cards changed in this review. On 80 layouts in 13 locales, 31 positions and two extra declines sent the expected action in 34,320 checks. The board used Match projections and DOM events. The corresponding moves were also applied in gameplay tests. Chromium and WebKit passed 186 input checks across a German landscape phone, a Japanese Duo layout and an English desktop. One Chromium session stalled after thousands of repeated board mounts. Its eight remaining layouts passed in a fresh session. Budgets and positions were representative. Physical devices and assistive technology remain untested.
+
+Run `node --experimental-strip-types tests/audit/choiceOutcomes.mjs --routes` in `game/`. The audit checks the actual menu against the inventory and requires a gameplay example of each policy, including a preferred amount for every conditional policy. It rejects newly encountered pickers without a policy, competing suggestions and an initial selection on a deliberate guess. The [Runner](tests/engine/amountRunner.test.ts), [Corp asset](tests/engine/corpAssetAmounts.test.ts), [operation](tests/engine/operationAmounts.test.ts), [ice and breaker](tests/engine/breakerAmounts.test.ts) and [picker](tests/ui/amountChoices.test.ts) scenarios also check payments and outcomes. The inventory covers these decisions, without claiming to enumerate every possible position or future card interaction.
+
+### Motion and repeated choices
+
+The amount, Quick picks and e3 controls each passed across the same 80 layouts and 13 locales. The e3 check included the price, Skip, Tyr’s Hand, stable rows during animation and the actual prevention outcome. Fully prevented breaks no longer play the success cue. Additional Chromium and WebKit exercises covered reduced motion, pointer and keyboard input and repeated edits.
+
+With 1,251 choices, the amount submit control stayed mounted through 200 edits. On a 48-card Archives menu with five sources and 24 picks, a change took 12 title lookups, down from 106. On a short screen with 40 Komainu subroutines, only the five visible rows animated. These are measurements of work on emulated layouts. Device frame rates and network latency were not measured.
+
 ## Earlier audits
 
 For the subsequent review of multi-step choices across 63 cards, see the [walkthroughs and follow-up changes](CHOICE_AUDIT.md). The full-pool results below describe the earlier build.

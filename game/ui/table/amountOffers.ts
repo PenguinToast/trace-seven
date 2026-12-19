@@ -1,4 +1,5 @@
 import type { Action, View } from '../../types.ts'
+import { minAmountChoices } from '../../engine/amounts.ts'
 import { joinMessages, msg, named, opaque } from '../../engine/messages.ts'
 
 // Numeric modes can also represent subroutines or list positions. Keep
@@ -24,9 +25,21 @@ export function amountOffers(v: View, actions: Action[]) {
   }
   const replaces = alternatives.some(a => a.mode === 'breach' || a.labelMessage?.key === 'Breach HQ') ||
     options.some(o => o.action.amountOffer?.replaces)
-  if (!options.length || (!replaces && options.length < 5 && !options.some(o => o.action.amountOffer))) return
+  if (!options.length || (!replaces && options.length < minAmountChoices && !options.some(o => o.action.amountOffer))) return
   options.sort((a, b) => a.amount - b.amount)
-  if (options.some((o, i) => o.amount === options[i - 1]?.amount)) return
+  // Build once per menu. Dragging and typing need only one lookup, even
+  // if the player has hundreds of legal bids. Action keys are strings.
+  const indices = new Map<string | number, number>()
+  let discount = 0, hole: number | undefined
+  const min = options[0].amount
+  const singleGap = options[options.length - 1].amount - min === options.length
+  for (const [i, { amount, action }] of options.entries()) {
+    if (indices.has(amount)) return
+    indices.set(amount, i)
+    indices.set(action.key, i)
+    if (singleGap && amount > min + i) hole ??= amount - 1
+    discount = Math.max(discount, amount - (action.amountOffer?.pay ?? amount))
+  }
 
   // Suggestions belong to the ability and can only point at offered keys.
   // With no suggestion, take the largest free X or the lowest positive
@@ -38,7 +51,7 @@ export function amountOffers(v: View, actions: Action[]) {
     (preferred ?? free ?? options.find(o => o.amount > 0) ?? options[0]).action.key
   function heading(n?: number) {
     if (replaces) return msg('Instead of breaching')
-    return (n === undefined ? options[0] : options.find(o => o.amount === n))?.action.amountOffer?.heading
+    return options[n === undefined ? 0 : indices.get(n) ?? -1]?.action.amountOffer?.heading
   }
   function caption(n: number, action: Action) {
     const label = action.labelMessage!
@@ -49,5 +62,5 @@ export function amountOffers(v: View, actions: Action[]) {
       (label.key === '{0}' && label.args?.[0] === n + '₡')) return msg('Pay {0}₡', n)
     if (label.key === '{0}') return named('Choose {amount}', { amount: n })
   }
-  return { options, alternatives, replaces, initial, heading, caption }
+  return { options, alternatives, replaces, initial, indices, discount, hole, heading, caption }
 }

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { printedBreak } from '../../engine/breakRequirements.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { registry } from '../../registry.ts'
-import { add, exercise, fixture, install, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, install, live, pick, run, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
 test('Atman ignores unrezzed ice. Changing the suggestion does not change the signed choices or force a payment.', () => {
   function installAtman(id: string, rezzed: boolean, expected: number) {
@@ -48,6 +48,63 @@ test('Atman matches advanced ice now, or the most common affordable strength out
     assert.equal(g.runner.credits, credits - expected)
     assert.equal(g.strength(atman), expected)
     if (expected === 5) assert.equal(printedBreak(g, atman, registry.atman.breaker!, 'encounter-ice')!.reason, undefined)
+  }
+})
+
+test('Draco buys just enough strength to stop Mimic, ignoring facedown programs and incompatible breakers', () => {
+  for (const shown of [true, false]) {
+    const g = fixture()
+    const mimic = install(g, 'mimic')
+    if (!shown) mimic.faceup = false
+    install(g, 'yog_0')
+    const ice = install(g, 'draco', 'rd')
+    g.corp.credits = 6
+    exercise(g.rez(ice), d => d.options.findIndex(a => a.amountOffer?.preferred))
+    assert.equal(g.strength(ice), shown ? 4 : 0)
+    assert.equal(g.corp.credits, 6 - ice.card.cost! - (shown ? 4 : 0))
+    if (shown) {
+      const r = run(g)
+      r.ice = ice
+      r.subs = g.subs(ice).map(s => new EncounterRow(s))
+      assert.ok(printedBreak(g, mimic, registry.mimic.breaker!, r.phase)!.reason)
+    }
+  }
+})
+
+test('Corporate Troubleshooter boosts the chosen ice above Corroder without enabling an exact Atman match', () => {
+  const g = fixture()
+  const wall = live(g, 'ice_wall', 'rd'), other = live(g, 'ice_wall', 'rd')
+  const boost = live(g, 'corporate_troubleshooter', 'rd')
+  const corroder = install(g, 'corroder'), atman = add(g, 'atman')
+  exercise(g.install(atman, undefined, Infinity), () => 3)
+  const credits = g.corp.credits
+  use(g, boost, d => {
+    const preferred = d.options.findIndex(a => a.amountOffer?.preferred)
+    return preferred >= 0 ? preferred : pick(d, wall)
+  })
+  assert.equal(boost.zone, 'discard')
+  assert.equal(g.corp.credits, credits - 3)
+  assert.equal(g.strength(wall), 4)
+  assert.ok(g.strength(wall) > g.strength(corroder))
+  assert.notEqual(g.strength(wall), g.strength(atman))
+  assert.equal(g.strength(other), 1)
+})
+
+test('Mammon reserves pump credits and buys expiring counters only for reachable rezzed ice', () => {
+  for (const [hive, credits, power] of [[true, 9, 5], [true, 8, 1], [false, 9, 0]] as const) {
+    const g = fixture()
+    const mammon = install(g, 'mammon')
+    if (hive) {
+      live(g, 'hive', 'rd')
+      live(g, 'ice_wall', 'hq')
+    } else install(g, 'hive', 'rd')
+    live(g, 'swordsman', 'archives')
+    g.runner.credits = credits
+    exercise(registry.mammon.on!.turnStart(g, mammon), d => d.options.findIndex(a => a.amountOffer?.preferred))
+    assert.equal(mammon.counters.power ?? 0, power)
+    assert.equal(g.runner.credits, credits - power)
+    exercise(registry.mammon.on!.turnEnd(g, mammon))
+    assert.ok(!mammon.counters.power)
   }
 })
 

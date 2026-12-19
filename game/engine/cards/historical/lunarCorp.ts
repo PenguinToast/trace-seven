@@ -16,7 +16,7 @@ import { canRez, rezFee, rezFreeGroup } from '../../rez.ts'
 import { ability, adv, atStart, ice, paidTrap } from '../shared/assets.ts'
 import { threatened } from '../shared/corpTiming.ts'
 import { amounts, C, needTag, R, resolveTrace } from '../shared/events.ts'
-import { takeAmounts } from '../shared/amountSuggestions.ts'
+import { suggestAmount, takeAmounts } from '../shared/amountSuggestions.ts'
 import { selectCards } from '../shared/selection.ts'
 
 type Target = CardContext & { t: Piece }
@@ -89,7 +89,8 @@ const name = domainQuestion({ card: 'targeted_marketing', choose: 'runner-card' 
 const named = (_g: Game, p: Piece, t?: Piece) => !!t && t.owner === R && !!p.marks['named:' + t.id]
 const marketingIncome = function* (g: Game, p: Piece): Flow { g.gain(C, 10, p) }
 const deposit = ask({ card: 'sealed_vault', choose: 'deposit' },
-  ({ g, p }: CardContext) => g.choose(C, msg('spend how many credits?'), amounts(g.corp.credits), p),
+  ({ g, p }: CardContext) => g.choose(C, msg('spend how many credits?'),
+    suggestAmount(amounts(g.corp.credits), g.corp.credits, n => msg('Place {0}₡', n)), p),
   function* ({ g, p }, n): Flow { g.gain(C, -n, p); g.store(p, n) })
 const vault = cardRule('sealed_vault', function* ({ g, p, cash }: CardContext & { cash?: number }): Flow {
   if (cash !== undefined) { g.gain(C, cash, p); return }

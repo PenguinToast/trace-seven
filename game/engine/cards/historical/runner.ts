@@ -30,6 +30,7 @@ import { defineInstall, draw, hwProg, link, R, searchAndInstall } from '../share
 import { central, click, gain, ice, load, opMoney, source, takeByClick } from '../shared/gateway.ts'
 import { derez, firstHQ, place, turn } from '../shared/rig.ts'
 import { bypass, corpLossPreview, grantAccess, replaceBreach, runAt, runEvent, runOn } from '../shared/runs.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { virusWeakener } from '../system_gateway/program.ts'
 
 type Target = CardContext & { t: Piece }
@@ -41,9 +42,11 @@ const breakerCredits: NonNullable<Definition['creditFor']> = (g, _p, purpose, t)
 const needHQ = (g: Game) => !g.flags['success:hq'] ? msg('Requires a successful run on HQ this turn.') : undefined
 
 function multiaccessVirus(id: string, server: string): Definition {
-  const extra = ask({ card: id, choose: 'extra-accesses' }, ({ g, p }: CardContext) =>
-    g.choose(R, cardName(p), Array.from({ length: viruses(g, p) }, (_, i) =>
-      ({ value: i, mode: i, ...labeled(msg('Access {0}', opaque('+' + i))) })), p),
+  const extra = ask({ card: id, choose: 'extra-accesses' }, ({ g, p }: CardContext) => {
+    const offers = Array.from({ length: viruses(g, p) }, (_, i) =>
+      ({ value: i, mode: i, ...labeled(msg('Access {0}', opaque('+' + i))) }))
+    return g.choose(R, cardName(p), suggestAmount(offers, offers.length - 1), p)
+  },
   function* ({ g }, i) { grantAccess(g, i) })
   return {
     when: {
@@ -114,10 +117,14 @@ const siphon = ask({ card: 'account_siphon', choose: 'replace-breach' },
     return yield* g.tag(2, false, p)
   })
 const bank = ask({ card: 'bank_job', choose: 'payout' },
-  ({ g, p }: CardContext) => g.choose(R, cardName(p), [
-    { value: 'breach', mode: 'breach', ...labeled(msg('Breach')) },
-    ...Array.from({ length: (p.counters.credit || 0) + 1 }, (_, i) => ({ value: i, mode: i, ...labeled(msg('Take {0}₡', i)) })),
-  ], p),
+  ({ g, p }: CardContext) => {
+    const max = p.counters.credit || 0
+    const offers = [
+      { value: 'breach', mode: 'breach', ...labeled(msg('Breach')) },
+      ...Array.from({ length: max + 1 }, (_, i) => ({ value: i, mode: i, ...labeled(msg('Take {0}₡', i)) })),
+    ]
+    return g.choose(R, cardName(p), suggestAmount(offers, max), p)
+  },
   function* ({ g, p }, i) {
     if (!i) return
     replaceBreach(g, p)

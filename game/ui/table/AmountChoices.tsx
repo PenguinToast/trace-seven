@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Action } from '../../types.ts'
 import type { Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -14,7 +14,7 @@ export function AmountChoices({ menu, button }: {
   button: (action: Action, label?: Message, main?: boolean) => ReactNode
 }) {
   const { t, translate } = useLanguage()
-  const { options, alternatives, initial, caption } = menu
+  const { options, alternatives, initial, caption, indices, hole, discount } = menu
   const [key, select] = useState<string | undefined>(initial)
   const [edit, type] = useState<string>()
   const shell = useRef<HTMLDivElement>(null)
@@ -26,16 +26,19 @@ export function AmountChoices({ menu, button }: {
   const heading = useId(), label = t('Choose a number')
   const last = options.length - 1
   const min = options[0].amount, max = options[last].amount
+  // Reserve room for both the zero-cost consequence and the largest
+  // payment. Let the browser wrap them without measuring on every edit.
+  const sizes = useMemo(() => last > 0 && [options[0], options[last]].map(({ action, amount }) =>
+    <span key={amount} className="amountSize" aria-hidden="true">
+      {richText(translate(caption(amount, action) ?? action.labelMessage!))}
+    </span>), [options, last, caption, translate])
   const typed = edit?.normalize('NFKC')
-  const index = typed === undefined ? options.findIndex(o => o.action.key === key)
-    : /^\d+$/.test(typed) ? options.findIndex(o => o.amount === Number(typed)) : -1
+  const selection = typed === undefined ? key : /^\d+$/.test(typed) ? Number(typed) : undefined
+  const index = selection === undefined ? -1 : indices.get(selection) ?? -1
   const current = options[index]
   const prompt = menu.heading?.(current?.amount)
-  const discount = options.reduce((best, o) => Math.max(best, o.amount - (o.action.amountOffer?.pay ?? o.amount)), 0)
   const invalid = edit !== undefined && !current
   const segments = !last || width >= 2 + options.length * Math.max(44, 10 * String(max).length + 8)
-  const hole = max - min === last + 1
-    ? options.find((o, i) => o.amount > min + i)!.amount - 1 : undefined
 
   function choose(i: number) {
     type(undefined)
@@ -73,6 +76,8 @@ export function AmountChoices({ menu, button }: {
       </div>}
       {last === 0 && current ? null : segments ?
         <div className="amountSegments" role="group" aria-label={label}>
+          {current && <i aria-hidden="true" style={{ width: 100 / options.length + '%',
+            transform: 'translateX(' + index * 100 + '%)' }} />}
           {options.map(({ amount, action }, i) =>
             <button type="button" key={action.key} aria-pressed={i === index}
               aria-label={t('Choose {amount}', { amount })} onKeyDown={e => navigate(e, i)}
@@ -80,11 +85,13 @@ export function AmountChoices({ menu, button }: {
         </div> :
         <div className="amountRail">
           <div className="amountTrack">
-            <div className="traceMeter" aria-hidden="true" style={{
-              '--cell': percent(interval), '--marker': percent(at),
+            <div className="traceMeter" aria-hidden="true" data-typing={edit !== undefined || undefined} style={{
+              '--cell': percent(interval),
               '--division': space * interval >= end * 7 ? '2px' : '1px',
             } as CSSProperties}>
-              {current && <i />}<span />{current && <b />}
+              {current && <i style={{ transform: 'scaleX(' + at / end + ')' }} />}
+              <span />
+              {current && <b style={{ transform: 'translateX(' + percent(at) + ')' }} />}
             </div>
             <div className="amountBounds" aria-hidden="true">
               <span>{min}</span>{interval > 1 && <span>×{interval}</span>}
@@ -114,6 +121,7 @@ export function AmountChoices({ menu, button }: {
         </div>}
       <div className="amountSubmit" aria-live="polite" aria-atomic="true"
         onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}>
+        {sizes}
         {current ? button(current.action, caption(current.amount, current.action), true)
           : <button type="button" className="panelCommand" disabled={visibleLimit(!current, 'input')}>
               {label}{invalid && ' · ' + min + '–' + max}

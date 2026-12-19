@@ -1,3 +1,4 @@
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { creditFund, depositCredits } from '../shared/creditFunds.ts'
 import { namedSub, stampPrefix } from '../../encounterSubs.ts'
 import { nameablePrints } from '../../cardPool.ts'
@@ -179,7 +180,13 @@ const alexa = cardRule(
 )
 const preventShuffle = ask(
   { card: 'alexa_belsky', choose: 'prevent' },
-  ({ g, p }: CardContext) => g.choose(R, spend, amounts(g.money(R)), p),
+  ({ g, p }: CardContext) => {
+    const max = g.money(R)
+    const keep = (n: number) => Math.min(g.corp.hand.length, Math.floor(n / 2))
+    const offers = suggestAmount(amounts(max), 2 * keep(max), n =>
+      joinMessages([msg('Pay {0}₡', n), msg('HQ'), msg('Keep {0}', keep(n))]))
+    return g.choose(R, spend, offers, p)
+  },
   ({ g, p }, n) => alexa.resolve({ g, p, n }, g.fund(R, n)),
 )
 const poor = (g: Game) => (g.runner.credits < 6 ? undefined : msg('Runner needs fewer than 6₡.'))
@@ -284,7 +291,19 @@ const nihongai = ask(
 )
 const anson = ask(
   { card: 'anson_rose', choose: 'amount' },
-  ({ g, p }: Target) => g.choose(C, msg('Move advancement counters'), amounts(adv(p)), p),
+  ({ g, p, t }: Target) => {
+    const max = adv(p)
+    const ice = def(t)
+    const limit = ice.maxPrintedBreak
+    const threshold = typeof limit === 'object' ? limit.advancement : undefined
+    const first = !adv(t) && g.activeCards(C).some(q => def(q).boostsAdvancedIce?.(q, t))
+    // Meet a known threshold, otherwise conserve counters for future rezzes.
+    // A rez discount alone is too late to improve this rez.
+    const useful = threshold !== undefined ? Math.max(0, threshold - adv(t, g)) : Number(!!ice.advanceable && !ice.cost)
+    const preferred = Math.min(max, Math.max(Number(first), useful))
+    return g.choose(C, msg('Move advancement counters'),
+      suggestAmount(amounts(max), preferred, n => L.counter(n, 'advancement')), p)
+  },
   function* ({ g, p, t }, n): Flow {
     if (n) g.moveAdvancement(p, t, n)
   },

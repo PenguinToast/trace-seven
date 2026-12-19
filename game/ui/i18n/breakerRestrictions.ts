@@ -18,6 +18,11 @@ export const breakerRestrictions = messages({
     'Esta carta não pode quebrar as sub-rotinas impressas restantes.', 'Этой картой нельзя сломать оставшиеся напечатанные подпрограммы.',
     '此卡牌无法破解防火墙牌面上剩余的子进程。', '此卡牌無法破解防火牆牌面上剩餘的子進程。',
   ],
+  'Break prevented': [
+    'S’ha impedit trencar la subrutina', 'Ausschalten verhindert', 'Se impidió romper la subrutina', 'Neutralisation empêchée',
+    'Subroutine protetta', 'ブレイクを阻止', '서브루틴 깨기 방지됨', 'Zapobiegnięto złamaniu polecenia',
+    'Quebra impedida', 'Взлом предотвращён', '破解已被阻止', '破解已被阻止',
+  ],
   'Breaking is prevented.': [
     'No es poden trencar subrutines.', 'Du kannst keine Subroutinen ausschalten.', 'No se pueden romper subrutinas.',
     'Impossible de neutraliser les routines.', 'Non puoi infrangere le subroutine.', 'サブルーチンをブレイクできません。',

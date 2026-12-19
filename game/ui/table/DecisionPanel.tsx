@@ -12,7 +12,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
 import type { Feedback } from './ChangeFeedback.tsx'
-import { memo, useCallback, useId, useLayoutEffect } from 'react'
+import { memo, useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 import { IncomingDamage } from './DamageFeedback.tsx'
 import { MatchButton } from './TablePreferences.tsx'
@@ -295,6 +295,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const unavailable = useUnavailable(chosen)
   const duplicateHint = v.pickHintMessage && unavailable.some(a => sameJSON(a.reason, v.pickHintMessage))
   const commandsShown = draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown
+  // Panel filters produce a fresh list even when the underlying offer hasn't
+  // changed. Reuse its amount index while inspecting a card or resizing.
+  const amountList = !chosen && !guide && !advice && !instruction && !preventing && !offer &&
+    v.phase === 'choice' && commandsShown.length === v.actions.length &&
+    (commandsShown.every((a, i) => a === v.actions[i]) ? v.actions : commandsShown)
+  const amounts = useMemo(() => amountList && amountOffers(v, amountList), [v, amountList])
   // Even one activation with terms shows the effect, costs and consequences.
   // Keep the print for basic plays and for expend, where the player may
   // install the card instead. The heading always opens the full card.
@@ -304,9 +310,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   // Keep explanations reachable outside a disabled fieldset.
   const separate = disabled || selecting
   const rows = chosen && !separate ? cardRows(commandsShown, unavailable) : effectSlots(effects, commandsShown)
-  const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language, !!layout)
+  // Each quantity has a distinct number. Only the always-visible buttons
+  // need duplicate labels. Translate the selected amount when it's shown.
+  const visibleLabels = amounts ? amounts.alternatives : shown
+  const labels = commandLabels(v, visibleLabels, chosen, controls.board.editInstall, language, !!layout)
   // Keep the whole set of answers in the same format, including a custom skip.
-  const answers = layout === 'effects' ? new Map(shown.map(a => [a, labels(a)])) : undefined
+  const answers = layout === 'effects' ? new Map(visibleLabels.map(a => [a, labels(a)])) : undefined
   const plainAnswers = answers && [...answers.values()].every(({ option }) =>
     !option || !(option.icon || option.cost || option.gain || option.detail))
   const cardHeading = layout && focus && !compactSource && !signature && !cascadeFocus
@@ -330,8 +339,6 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const targetPrompt = hostPrompt ?? picks?.prompt
   const headingCopy = heading && locations?.get(heading.uid)?.copy
   const pair = !chosen && upfrontPair(focus?.id, commandsShown)
-  const amounts = !chosen && !guide && !advice && !instruction && !preventing && !offer &&
-    amountOffers(v, commandsShown)
   const genericEffect = layout === 'effects' && (repeatTitle || !v.prompt ||
     (focus && v.promptMessage?.key === '@card' && v.prompt === printedTitle(focus)))
   const amountPrompt = amounts && genericEffect && !targetPrompt && !ordering && !v.winner && amounts.heading()
@@ -432,6 +439,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         onClick={e => { if (e.detail < 2 || controls.board.repeatOffer === a) pressed(a.key) }} />
       return help ? <ActionWithTip key={key} help={help} ability>{use}</ActionWithTip> : use
     }
+    // The numeric preview keeps one button while the offered key changes.
+    // Its parent is already keyed by decision.
+    const buttonKey = main ? 'amount' : a.key
     const button = (
       <PanelCommand
         tone={
@@ -446,7 +456,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
             ? 'primary'
             : undefined
         }
-        key={a.key}
+        key={buttonKey}
         {...control(a)}
         {...keyboard.button(fires ? 'fire' : controls.board.runKey(a) ?? actionShortcut(a))}
         data-kind={a.kind}
@@ -479,7 +489,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         ) : caption}
       </PanelCommand>
     )
-    return help ? <ActionWithTip key={a.key} help={help}>{button}</ActionWithTip> : button
+    return help ? <ActionWithTip key={buttonKey} help={help}>{button}</ActionWithTip> : button
   }
   const puzzle = match.puzzle && !review && (
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={pendingRequest(!!waiting || busy || (!!opponentMove && !snap.botError))} />

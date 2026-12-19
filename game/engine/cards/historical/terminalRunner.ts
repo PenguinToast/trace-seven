@@ -12,6 +12,7 @@ import { central, click, ice, source } from '../shared/gateway.ts'
 import { money, paid, pay, turn, derez } from '../shared/rig.ts'
 import { bypass, grantAccess, runAt, runOn } from '../shared/runs.ts'
 import { abilityDisplay } from '../shared/abilityDisplay.ts'
+import { runnerRezAmount } from '../shared/amountSuggestions.ts'
 import { selectCards } from '../shared/selection.ts'
 
 const one = () => 1
@@ -268,7 +269,10 @@ export const terminalRunner: Record<string, Definition> = {
     on: { success: (g, p) => steve({ g, p }) },
   },
   brute_force_hack: {
-    variableCost: (g, p, mod) => ({ max: g.money(R, 'play', p) - mod, prompt: msg('Rez cost') }),
+    variableCost: (g, p, mod, waiveAdditional) => {
+      const cost = Math.min(...ice(g).filter(t => t.rezzed).map(t => t.card.cost || 0))
+      return runnerRezAmount(g, p, mod, waiveAdditional, cost)
+    },
     play: (g, p) => brute({ g, p }),
   },
   spear_phishing: {

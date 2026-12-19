@@ -671,7 +671,7 @@ export type Definition = {
   resumeStackSearch?: (data: StackSearch) => Flow
   tracksGripPrograms?: true
   replacesFromGrip?: true
-  variableInstall?: { heading: Message; zero?: Message }
+  variableInstall?: { heading: Message; zero?: Message; suggested?: (g: Game, max: number) => number }
   poolEmptyReward?: number
   corpLossReward?: number
   protectHardwareFor?: number

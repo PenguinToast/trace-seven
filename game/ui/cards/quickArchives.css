@@ -140,3 +140,15 @@ dialog.wide[open]:has(> div > .quickArchives) {
   .quickSources .bare { flex-basis: 244px; }
   .quickArchives .quickSources { flex-wrap: nowrap; }
 }
+/* Mark the draft and its reserved source together. Only newly revealed
+   details move; the hit targets and scroll position stay put. */
+.quickArchives [data-verb] strong { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .quickArchives :is(.quickActions, .quickSources) strong {
+    animation: markCard .14s ease-out;
+  }
+  :root:not(.still) .quickArchives :is(.quickTools, [data-split], .quickCardName small) {
+    animation: pickReviewIn .15s ease-out;
+  }
+  :root:not(.still) .quickCardName [aria-expanded] .glyph { transition: rotate .15s ease-out; }
+}

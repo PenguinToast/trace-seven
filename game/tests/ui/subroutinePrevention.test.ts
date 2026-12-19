@@ -2,10 +2,48 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { canBreak } from '../../engine/breakPlan.ts'
+import { boardEvents } from '../../engine/eventWindow.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
+import { tableSounds } from '../../ui/audio/table.ts'
+import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { breakPrevention, exceptionQuotes } from '../../ui/table/subroutineChoices.ts'
 import { reopen } from '../engine/restore.ts'
+
+test('Both players hear and see an E3 break only if Tyr’s Hand lets it resolve', () => {
+  const start = findPuzzle('pressure-test')!
+  const puzzle = {
+    ...start, runner: { ...start.runner, credits: 5 }, clicks: 3, rig: ['e3_feedback_implants'],
+    servers: [{ id: 'hq', ice: ['ansel_1_0'], root: [{ id: 'tyrs_hand', rezzed: true }] }],
+  }
+  const { corp, runner } = puzzleDecks(puzzle)
+  const g = new Match('e3-tyr', corp, runner, undefined, puzzle)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const click = g.project('runner').actions.find(a => a.breakQuote)!
+  const ice = click.breakQuote!.ice
+  g.apply('runner', click.key, { breakPlan: { ice, subs: [0] } })
+  const menu = (match: Match) => {
+    const v = match.project('corp')
+    return breakPrevention(v.servers.flatMap(s => s.ice).find(t => t.uid === ice), v.actions)!
+  }
+  g.apply('corp', menu(g).skip.key)
+  const v = g.project('runner')
+  g.apply('runner', v.actions.find(a => a.paidSub)!.key, { breakPlan: { ice, subs: [1] } })
+  for (const prevent of [true, false]) {
+    const next = reopen(g)
+    const before = next.frame()
+    next.apply('corp', (prevent ? menu(next).offers[0] : menu(next).skip).key)
+    assert.equal(next.runner.credits, v.runner.credits - 1)
+    assert.deepEqual(next.run!.subs.map(s => s.broken), [true, !prevent, false])
+    for (const side of ['corp', 'runner'] as const) {
+      const from = before[side], to = next.project(side)
+      const sound = tableSounds(from, to, boardEvents(from, to))
+      assert.equal(sound.some(s => s.cue === 'break'), !prevent)
+      const row = boardChanges(from, to).find(c => c.break)!
+      assert.ok(row.label?.startsWith(prevent ? 'Break prevented' : 'Broke #2'))
+    }
+  }
+})
 
 test('A selected pair trashes only the chosen Hook and Tyr’s Hand can save one pending row after restore', () => {
   const puzzle = {
