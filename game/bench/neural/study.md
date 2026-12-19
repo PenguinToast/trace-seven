@@ -17386,3 +17386,19 @@ With the E478 Linux build, E455 A generation 5 (80 updates) and B
 generation 3 (36 updates) reproduced all 50,112 accepted games,
 40,627,422 steps, 21,477,579 policy decisions and 19,149,843 forced
 passes. B's third generation predates the interrupted update.
+
+After reattachment the operator published B generation 4, SHA-256
+`0dcbd99b909e8c0855ca6a81a7340dc14d4d19107d367d09a355afbeb47c197a`.
+It preserves all 36 earlier marker hashes and the verified live
+E477 update. The E478 binary replayed all 34,560 B games in this
+generation with no differences. A generation 6 is terminal and
+preserves all 80 markers from A generation 5. Counting the two
+training jobs once each gives 69,120 games, 56,422,289 steps,
+30,014,725 decisions and 26,407,564 forced passes. The 50,112
+games above are a subset of this total.
+
+The first device completed 34,560 accepted games in its training
+interval at 70,250 games/h. The other device was idle for part
+of that interval during repair. Use E449 for the concurrent
+benchmark and wait for both E455 terminal receipts before comparing
+the exploration treatment across grids.
