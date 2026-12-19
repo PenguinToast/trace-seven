@@ -1018,6 +1018,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let kind = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource]
                 .get(usize::from(k))
                 .ok_or("Invalid card type")?;
+            operations::reveal_grip(g);
             let count = g
                 .deal
                 .runner
@@ -1397,6 +1398,23 @@ mod tests {
         assert_eq!((g.phase, g.tags, g.clicks[0]), (Phase::Identity, 2, 2));
         pick(&mut g, |a| a.mode == Some("gain"));
         assert_eq!((g.phase, g.credits[0], g.clicks[0]), (Phase::End, 2, 0));
+    }
+
+    #[test]
+    fn hyoubu_cannot_fund_expend_but_pays_before_the_first_search_choice() {
+        let mut g = test_game(Side::Corp, &["tocsin", "tree_line"], 2, 0);
+        g.identities[0] = id(crate::identity::HYOUBU).unwrap();
+        g.deal.corp.deck = vec![id("palisade").unwrap()];
+        assert!(!menu(&g).iter().any(|a| a.kind == "expend"));
+        g.credits[0] = 1;
+        pick(&mut g, |a| a.kind == "expend" && a.hand == Some(0));
+        assert_eq!(g.credits[0], 1);
+        assert_eq!(g.archives_public, [true]);
+        pick(&mut g, |a| a.id == id("palisade").ok());
+        assert_eq!(g.phase, Phase::Response);
+        g.phase = Phase::Action;
+        pick(&mut g, |a| a.kind == "expend" && a.hand == Some(0));
+        assert_eq!(g.credits[0], 0);
     }
 
     #[test]

@@ -170,6 +170,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     | "leo_construction_labor_solutions"
                     | crate::identity::BANGUN
                     | crate::identity::EARTH
+                    | crate::identity::HYOUBU
                     | "a_teia_ip_recovery"
                     | crate::identity::ISSUAQ
                     | "the_zwicky_group_invisible_hands"

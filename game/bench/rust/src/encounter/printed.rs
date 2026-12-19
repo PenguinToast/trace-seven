@@ -229,9 +229,7 @@ pub(super) fn loot(g: &mut Game) -> Result<(), &'static str> {
     if g.deal.runner.deck.is_empty() {
         return empty_loot(g);
     }
-    if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-        return Err("Unsupported Hyoubu reveal from Loot Box");
-    }
+    crate::identity::reveal(g);
     ask(g, Pending::Printed(Prompt::Loot))
 }
 

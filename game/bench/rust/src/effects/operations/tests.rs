@@ -108,10 +108,46 @@ fn simulation_reset_shuffles_even_if_hq_is_empty_or_the_corp_declines() {
 }
 
 #[test]
+fn peer_review_keeps_one_hidden_and_only_nonempty_reveals_consume_hyoubu() {
+    for held in 0..=3 {
+        let mut hand = vec!["peer_review"];
+        hand.extend(std::iter::repeat_n("hedge_fund", held));
+        let mut g = test_game(Side::Corp, &hand, 3, 4);
+        g.identities[0] = id(crate::identity::HYOUBU).unwrap();
+        first(&mut g);
+        if held > 0 {
+            assert_eq!(g.credits[0], 0);
+            choose(&mut g, |a| a.hand == Some(0));
+        }
+        assert_eq!(g.credits[0], if held > 1 { 8 } else { 7 });
+        crate::identity::reveal(&mut g);
+        assert_eq!(g.credits[0], 8);
+    }
+}
+
+#[test]
+fn focus_group_reveals_before_quoting_the_payment_even_if_the_named_type_is_absent() {
+    let mut g = test_game(Side::Corp, &["focus_group"], 3, 3);
+    g.identities[0] = id(crate::identity::HYOUBU).unwrap();
+    g.deal.runner.hand = vec![id("sure_gamble").unwrap()];
+    g.success = true;
+    first(&mut g);
+    assert_eq!(g.credits[0], 0);
+    let mut miss = g.clone();
+    choose(&mut miss, |a| a.runner_type == Some(1));
+    assert_eq!(miss.credits[0], 1);
+    assert_eq!(miss.phase, Phase::Response);
+    choose(&mut g, |a| a.runner_type == Some(0));
+    assert_eq!(g.credits[0], 1);
+    assert!(menu(&g).iter().any(|a| a.contribution == Some(1)));
+}
+
+#[test]
 fn secure_and_protect_shuffles_once_after_an_empty_declined_or_successful_search() {
     let ice = id("palisade").unwrap();
     for (has_ice, take) in [(false, false), (true, false), (true, true)] {
         let mut g = test_game(Side::Corp, &["secure_and_protect"], 3, 10);
+        g.identities[0] = id(crate::identity::HYOUBU).unwrap();
         g.deal.corp.deck = ["hedge_fund", "spin_doctor", "offworld_office"]
             .map(|s| id(s).unwrap())
             .to_vec();
@@ -130,12 +166,14 @@ fn secure_and_protect_shuffles_once_after_an_empty_declined_or_successful_search
             if take {
                 choose(&mut g, |a| a.stack_slot == Some(1));
                 assert_eq!(g.deal.corp.deck, expected);
+                assert_eq!(g.credits[0], 10);
                 choose(&mut g, |a| a.server == Some("hq"));
                 assert_eq!(g.servers.get(("hq", true, 0)).unwrap().id, ice);
             } else {
                 choose(&mut g, |a| a.mode == Some("decline"));
             }
         }
+        assert_eq!(g.credits[0], if take { 10 } else { 9 });
         assert_eq!(g.phase, Phase::Response);
         assert_eq!(g.deal.corp.deck, expected);
         let samples: Vec<_> = (2..=expected.len()).rev().collect();

@@ -16,7 +16,7 @@ const PRECISION: &str = "haas_bioroid_precision_design";
 pub(crate) const RESTORING: &str = "jinteki_restoring_humanity";
 pub(crate) const EARTH: &str = "earth_station_sea_headquarters";
 pub(crate) const ISSUAQ: &str = "issuaq_adaptics_sustaining_diversity";
-const HYOUBU: &str = "hyoubu_institute_absolute_clarity";
+pub(crate) const HYOUBU: &str = "hyoubu_institute_absolute_clarity";
 const VIC: &str = "virtual_intelligence_p_i_you_can_call_me_vic";
 pub(crate) const ZAHYA: &str = "zahya_sadeghi_versatile_smuggler";
 pub(crate) const DEWI: &str = "dewi_subrotoputri_pedagogical_dhalang";
@@ -604,11 +604,10 @@ pub(crate) fn access_trash(g: &mut Game, id: CardId) -> Result<(), &'static str>
     w.start(g)
 }
 
-/// All Corp reveals share Hyoubu's once-per-turn payout, including card
-/// effects that reveal multiple copies without spending the identity click.
+/// Call once for a nonempty Corp reveal, before any ensuing choice.
+/// Direct Access blanks the payout, but still consumes the first reveal.
 pub(crate) fn reveal(g: &mut Game) {
-    if corp(g) == HYOUBU && g.identity.corp_used != Some(g.serial) {
-        g.identity.corp_used = Some(g.serial);
+    if first_corp(g, HYOUBU) {
         g.credits[0] += 1;
     }
 }
@@ -1177,13 +1176,18 @@ mod tests {
 
     #[test]
     fn first_occurrences_pass_while_blanked_but_optional_ob_survives() {
-        for print in [top::ID, REALITY, "editorial_division_ad_nihilum"] {
+        for print in [top::ID, REALITY, HYOUBU, "editorial_division_ad_nihilum"] {
             let mut g = test_game(Side::Runner, &[], 0, 1);
             g.identities[0] = id(print).unwrap();
             g.resolving = Some(id("direct_access").unwrap());
             let occurred = |g: &mut Game| match print {
                 REALITY => take_tag(g).unwrap(),
                 top::ID => top::power(g),
+                HYOUBU => {
+                    let before = g.credits[0];
+                    reveal(g);
+                    g.credits[0] > before
+                }
                 _ => editorial::bad_pub(g),
             };
             assert!(!occurred(&mut g));

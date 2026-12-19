@@ -111,9 +111,7 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
             return Err("Unsupported Wave shuffle after prior R&D accesses");
         }
         if let Some(index) = a.stack_slot {
-            if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-                return Err("Unsupported Wave reveal reaction");
-            }
+            crate::identity::reveal(g);
             let hq = g.deal.corp.hand.len();
             g.deal.corp.hand.push(g.deal.corp.deck.remove(index));
             if agenda && let Some(r) = &mut g.run {

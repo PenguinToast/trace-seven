@@ -310,9 +310,9 @@ impl Search {
                 if let Some(fee) = servers::ice_fee(g, id, discount - 3 - vovo) {
                     g.credits[0] -= fee;
                     return rez(g, site, id);
-                } else if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-                    return Err("Unsupported Hyoubu reveal on Tucana");
                 }
+                // Only the installed copy that failed to rez is revealed.
+                crate::identity::reveal(g);
                 return finish(g);
             }
         };
@@ -421,6 +421,23 @@ mod tests {
         let stolen = tucana_destination(g, dest);
         choose(g, |a| a.contribution == Some(0));
         stolen
+    }
+
+    #[test]
+    fn tucana_reveals_only_after_a_failed_rez_and_cannot_spend_the_bonus_on_it() {
+        // Palisade is covered by the discount. Pharos still costs 4, so a
+        // balance of 3 must leave the ice unrezzed, then pay for the reveal.
+        for (ice, rezzed, balance) in [("palisade", true, 3), ("pharos", false, 4)] {
+            let mut g = board(&["tucana"], ice);
+            g.identities[0] = id(crate::identity::HYOUBU).unwrap();
+            g.credits[0] = 3;
+            let stolen = tucana_search(&mut g, "hq");
+            let p = g.servers.get(("hq", true, 0)).unwrap();
+            assert_eq!(p.rezzed, rezzed);
+            assert!(p.seen);
+            assert_eq!(g.credits[0], balance);
+            assert_eq!(g.run.as_ref().unwrap().stolen_focus, Some(stolen));
+        }
     }
 
     #[test]

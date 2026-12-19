@@ -81,8 +81,9 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
 }
 
 fn review(g: &mut Game) -> Result<(), &'static str> {
-    if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-        return Err("Unsupported Peer Review reveal reaction");
+    // The selected card remains hidden even if it is the only card in HQ.
+    if g.active.is_corp() && g.deal.corp.hand.len() > 1 {
+        crate::identity::reveal(g);
     }
     crate::corp::income(g, 7);
     if g.phase == Phase::Agenda {

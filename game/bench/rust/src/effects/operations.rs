@@ -132,7 +132,16 @@ pub(super) fn shuffle(g: &mut Game) {
     g.deal.shuffle(true);
 }
 
+// These operations have the active player reveal all or part of the grip.
+// Naming a type reveals the grip even when nothing matches the chosen type.
+pub(super) fn reveal_grip(g: &mut Game) {
+    if g.active.is_corp() && !g.deal.runner.hand.is_empty() {
+        crate::identity::reveal(g);
+    }
+}
+
 fn return_grip(g: &mut Game, count: usize) {
+    reveal_grip(g);
     let mut returned = Vec::new();
     for _ in 0..count.min(g.deal.runner.hand.len()) {
         let n = g.deal.runner.hand.len();

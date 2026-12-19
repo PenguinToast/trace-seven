@@ -219,9 +219,7 @@ impl Question {
             }
             Self::Malapert(_, true) => {
                 if let Some(slot) = a.stack_slot {
-                    if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-                        return Err("Unsupported Hyoubu reveal on score");
-                    }
+                    crate::identity::reveal(g);
                     let t = g.deal.corp.deck.remove(slot);
                     g.deal.corp.hand.push(t);
                 }

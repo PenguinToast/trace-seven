@@ -15,6 +15,8 @@ pub(crate) fn begin(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     g.credits[0] -= 1;
     g.clicks[0] -= 1;
+    // The HQ reveal follows payment and precedes every trash reaction.
+    crate::identity::reveal(g);
     g.effect.expend = Some(id);
     g.reactions.paid_to_archives(g.discard[0].len());
     g.phase = Phase::Effect;

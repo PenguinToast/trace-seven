@@ -510,9 +510,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             g.effect.recovered = a.stack_slot.map(|i| g.deal.corp.deck.remove(i));
             shuffle(g);
             if g.effect.recovered.is_some() {
-                if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-                    return Err("Unsupported Hyoubu search reveal");
-                }
+                crate::identity::reveal(g);
                 return Ok(());
             }
         }
@@ -559,6 +557,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "touch_ups" => {
             if let Some(k) = a.runner_type {
+                reveal_grip(g);
                 g.effect.mode = Some("grip");
                 g.effect.hand = Some(k as usize);
                 if collect(g, name) {
