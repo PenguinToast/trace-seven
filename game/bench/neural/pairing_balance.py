@@ -2,7 +2,9 @@
 
 Run from game/ with one BLAS thread. The E500 forecast is a diagnostic
 trained on earlier play. Neither E494 winners nor development games enter it.
+Use --transfer for a separate endpoint report against matched Hard controls.
 """
+import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -92,9 +94,37 @@ def compare(files, treatment, model, known):
                 **{k: summarize(*arms, rotations, mask) for k, mask in masks.items()})
 
 
-def report(root):
+def transfer(files, hashes, cache, spec, device, treatment):
+    """Join the fixed 12-by-12 endpoint grids to the verified treatment assignment."""
+    from curve_results import PATHS, checked_panel
+    from scorecard import SIDES, paired
+    from structure_replicates import family_counts
+
+    queue = json.loads(files['queue.json'])
+    panels = []
+    for slot in (1-treatment, treatment):
+        label = f'lane{slot}-40'
+        path = PATHS[label]
+        panels.append(checked_panel(files, cache, queue, label, queue['args'][0]+'/'+path, hashes[path], spec))
+    (old, control), (new, candidate) = panels
+    require(old == new, 'Changed development settings or controls')
+    controls = {}
+    for seat in SIDES:
+        for key, rivals in [('transfer', ('medium', 'guarded', 'past')), ('hard', ('hard',)),
+                            ('medium+guarded', ('medium', 'guarded'))]:
+            expected, = [r for r in device['detail']['rows'] if r['update'] == 40
+                         and r['seat'] == seat and r['opponent'] == key]
+            a, b = (paired(deals, seat, rivals) for deals in (control, candidate))
+            require(a['hard_wins'] == b['hard_wins'] and a['wins'] == expected['control']
+                    and b['wins'] == expected['paired'], 'Wrong control, seat or treatment')
+            controls[seat+'/'+key] = [a, b]
+    return dict(family=family_counts(control, candidate), control=controls)
+
+
+def report(root, *, endpoints=False):
     import pairing_results as study
-    model, known = fit(root)
+    if not endpoints:
+        model, known = fit(root)
     spec = study.protocol()
     attempt, = (root/spec.root).glob('attempt-*')
     # Authenticate the terminal schedules, shared opening, audit sidecars,
@@ -107,12 +137,19 @@ def report(root):
     for job, device in zip(jobs, proof['devices'], strict=True):
         name = job['name']
         require(name == device['job'], 'Wrong terminal archive')
-        files, _ = study.heads.read_archive(attempt/(name+'.tar.gz'), job, device['archive'],
-                                            extended=True, curve=True)
-        results[name] = compare(files, study.plan.TREATMENT[name], model, known)
+        cache = {}
+        files, hashes = study.heads.read_archive(attempt/(name+'.tar.gz'), job, device['archive'],
+                                                 cache_hashes=cache, extended=True, curve=True)
+        treatment = study.plan.TREATMENT[name]
+        if endpoints:
+            results[name] = transfer(files, hashes, cache, spec, device, treatment)
+        else:
+            results[name] = compare(files, treatment, model, known)
         del files
     return results
 
 
 if __name__ == '__main__':
-    print(json.dumps(report(Path('.neural')), allow_nan=False, indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--transfer', action='store_true')
+    print(json.dumps(report(Path('.neural'), endpoints=parser.parse_args().transfer), allow_nan=False, indent=2))

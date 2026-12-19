@@ -74,21 +74,23 @@ fn program(g: &Game, slot: usize, row: &mut Face) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn rig(g: &Game, root: usize, board: &mut [Face]) -> Result<(), &'static str> {
-    program(g, root, &mut board[0])?;
-    let mut previous = root;
-    let mut cursor = 0;
+// Return the width of this whole subtree so the next installed sibling
+// cannot be mistaken for an attachment or a held copy.
+fn rig(g: &Game, root: usize, board: &mut [Face]) -> Result<usize, &'static str> {
+    program(g, root, board.first_mut().ok_or("Missing compact rig row")?)?;
+    let mut cursor = 1;
     for child in g.rig.nested.children(root) {
-        let p = &g.rig.pieces[previous];
-        cursor += 1
-            + usize::from(p.copies)
-            + g.rig.faceup_hosted(p).len()
-            + g.rig.nested.held(previous).len();
-        let row = board.get_mut(cursor).ok_or("Missing compact hosted card")?;
-        program(g, child, row)?;
-        previous = child;
+        let rows = board
+            .get_mut(cursor..)
+            .ok_or("Missing compact hosted card")?;
+        cursor += rig(g, child, rows)?;
     }
-    Ok(())
+    let p = &g.rig.pieces[root];
+    Ok(cursor
+        + usize::from(p.copies)
+        + g.rig.faceup_hosted(p).len()
+        + g.rig.nested.held(root).len()
+        + usize::from(g.rig.nested.attaching == Some(root)))
 }
 
 fn ice(
@@ -111,14 +113,12 @@ fn ice(
     row[16] = i16::from(current);
     // A visible Runner program on an unrezzed ice retains its own strength.
     if rest.first().is_some_and(|r| r[1] == 17) {
-        for (row, (slot, _)) in rest.iter_mut().zip(
-            g.rig
-                .pieces
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| p.host == Some(site)),
-        ) {
-            program(g, slot, row)?;
+        let mut cursor = 0;
+        for (slot, p) in g.rig.pieces.iter().enumerate() {
+            if p.host == Some(site) {
+                let rows = rest.get_mut(cursor..).ok_or("Missing compact ice host")?;
+                cursor += rig(g, slot, rows)?;
+            }
         }
     }
     // A remembered seenId permits looking up printed text, never live stats.

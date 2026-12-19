@@ -1240,12 +1240,18 @@ fn trash_programs(g: &mut Game, selected: &mut Vec<usize>) {
     remove_batch(g, selected);
 }
 
-// Match.trashBatch starts with every direct target and extends that set
-// in host order. For each host, installed children precede held cards.
-// Keep the original slots intact until all destinations have been written.
 fn remove_batch(g: &mut Game, selected: &mut Vec<usize>) {
     for &i in selected.iter() {
         remove_modifier(g, i);
+    }
+    trash_trees(g, selected);
+}
+
+// Match.trashBatch starts with every direct target and extends that set
+// in host order. For each host, installed children precede held cards.
+// Keep the original slots intact until all destinations have been written.
+fn trash_trees(g: &mut Game, selected: &mut Vec<usize>) {
+    for &i in selected.iter() {
         trash_destination(g, i);
     }
     let mut k = 0;
@@ -2921,9 +2927,12 @@ fn release_contents(g: &mut Game, i: usize) {
 }
 
 pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
-    while let Some(child) = g.rig.nested.child(i) {
-        forced_trash(g, child);
-        i -= usize::from(child < i);
+    if g.rig.nested.child(i).is_some() {
+        // A later rehost can put a grandchild before the original host.
+        let target = g.rig.pieces[i].target();
+        let children = g.rig.nested.children(i).collect();
+        lose_batch_to_corp(g, children);
+        i = target.slot(g).expect("Host outlives attached cards");
     }
     release_contents(g, i);
     detach(g, i)

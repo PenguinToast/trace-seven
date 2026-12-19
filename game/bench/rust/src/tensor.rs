@@ -157,6 +157,50 @@ fn face(id: Option<CardId>, zone: i16) -> Face {
     row
 }
 
+// Walk installed children depth first, whether the outermost host is in
+// the rig or on a server. Inherit the ice coordinates and server link,
+// but always point at the immediate host in the current projection.
+fn rig_piece(g: &Game, slot: usize, host: i16, board: &mut Vec<Face>, addresses: &mut [i16]) {
+    let p = &g.rig.pieces[slot];
+    let mut row = face(Some(p.id), if host == 0 { 13 } else { 17 });
+    if host != 0 {
+        let parent = &board[host as usize - 1];
+        row[2..4].copy_from_slice(&parent[2..4]);
+        row[20] = host;
+        row[21] = parent[21];
+    }
+    row[7] = p.advancement as i16;
+    row[8] = p.credit;
+    row[9] = p.power.unwrap_or(0) as i16;
+    row[10] = p.virus.unwrap_or(0) as i16;
+    board.push(row);
+    let address = board.len() as i16;
+    addresses[slot] = address;
+    for child in g.rig.nested.children(slot) {
+        rig_piece(g, child, address, board, addresses);
+    }
+    let mut held = |id: Option<CardId>, down: bool| {
+        let mut child = face(id.filter(|_| !down || !g.side.is_corp()), 17);
+        child[2..4].copy_from_slice(&row[2..4]);
+        child[6] |= i16::from(down);
+        child[20] = address;
+        child[21] = row[21];
+        board.push(child);
+    };
+    for j in 0..p.copies {
+        held(Some(p.id), j < p.flipped);
+    }
+    for &id in g.rig.faceup_hosted(p) {
+        held(Some(id), false);
+    }
+    for &id in g.rig.nested.held(slot) {
+        held(Some(id), true);
+    }
+    if g.rig.nested.attaching == Some(slot) {
+        held(g.rig.program_id(), false);
+    }
+}
+
 pub fn registrations(lists: &[Deck; 2]) -> Vec<[i16; 32]> {
     let mut rows = Vec::new();
     for (i, d) in lists.iter().enumerate() {
@@ -359,14 +403,6 @@ impl Encoder {
         self.rig_rows.clear();
         self.rig_rows.resize(g.rig.pieces.len(), 0);
         let mut hosted = g.rig.pending_host().is_some();
-        let runner_face = |p: &crate::rig::Installed, zone| {
-            let mut row = face(Some(p.id), zone);
-            row[7] = p.advancement as i16;
-            row[8] = p.credit;
-            row[9] = p.power.unwrap_or(0) as i16;
-            row[10] = p.virus.unwrap_or(0) as i16;
-            row
-        };
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if p.host.is_some() {
                 hosted = true;
@@ -375,42 +411,7 @@ impl Encoder {
             if g.rig.nested.parent(i).is_some() {
                 continue;
             }
-            // Preserve the order of installed children under each host, then
-            // expose any uninstalled cards of their own.
-            for slot in std::iter::once(i).chain(g.rig.nested.children(i)) {
-                let piece = &g.rig.pieces[slot];
-                let mut row = runner_face(piece, if i == slot { 13 } else { 17 });
-                if i != slot {
-                    row[20] = self.rig_rows[i];
-                }
-                board.push(row);
-                self.rig_rows[slot] = board.len() as i16;
-                for j in 0..piece.copies {
-                    let mut child = face(
-                        (j >= piece.flipped || !g.side.is_corp()).then_some(piece.id),
-                        17,
-                    );
-                    child[6] = i16::from(j < piece.flipped);
-                    child[20] = self.rig_rows[slot];
-                    board.push(child);
-                }
-                for &id in g.rig.faceup_hosted(piece) {
-                    let mut child = face(Some(id), 17);
-                    child[20] = self.rig_rows[slot];
-                    board.push(child);
-                }
-                for &id in g.rig.nested.held(slot) {
-                    let mut child = face((!g.side.is_corp()).then_some(id), 17);
-                    child[6] = 1;
-                    child[20] = self.rig_rows[slot];
-                    board.push(child);
-                }
-            }
-            if g.rig.nested.attaching == Some(i) {
-                let mut child = face(g.rig.program_id(), 17);
-                child[20] = self.rig_rows[i];
-                board.push(child);
-            }
+            rig_piece(g, i, 0, board, &mut self.rig_rows);
         }
         for (i, s) in g.servers.iter().enumerate() {
             let site = i as i16 + 1;
@@ -485,13 +486,7 @@ impl Encoder {
                                 {
                                     board[parent as usize - 1][23..26].fill(1);
                                 }
-                                let mut child = runner_face(program, 17);
-                                child[2] = site;
-                                child[3] = row[3];
-                                child[20] = parent;
-                                child[21] = row[21];
-                                board.push(child);
-                                self.rig_rows[j] = board.len() as i16;
+                                rig_piece(g, j, parent, board, &mut self.rig_rows);
                             }
                             if let Some((id, source)) = g.rig.pending_host()
                                 && source == host

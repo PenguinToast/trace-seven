@@ -289,14 +289,22 @@ pub(super) fn uninstall(g: &mut Game, i: usize) -> Option<CardId> {
 pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Option<usize>) {
     // trashBatch visits hosts in selection order, then the children of
     // each host in rig order. Keep old slots until every loss is settled.
+    let mut slots = Vec::new();
     for &slot in removed {
-        while let Some(i) = g.rig.pieces.iter().position(|p| {
-            p.host
-                .is_some_and(|(name, _, k)| name == server && k == slot)
-        }) {
-            // Game trash enables Simulchip but never discounts Boi-Tatá.
-            super::forced_trash(g, i);
-        }
+        slots.extend(
+            g.rig
+                .pieces
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| (p.host == Some((server, true, slot))).then_some(i)),
+        );
+    }
+    if !slots.is_empty() {
+        // All direct programs leave before their attachments. The removed
+        // ice's modifiers expire with it. Preserve the Runner's own costs.
+        let own = g.rig.trashed_own;
+        super::trash_trees(g, &mut slots);
+        g.rig.trashed_own = own;
     }
     for piece in &mut g.rig.pieces {
         if let Some((name, _, k)) = &mut piece.host
@@ -347,7 +355,7 @@ pub(crate) fn path(g: &Game, i: usize) -> String {
 }
 
 pub(crate) fn projection(g: &Game, servers: &mut Value, rig: &mut Value) {
-    g.rig.nested.project_muse(rig, g.rig.program_id());
+    g.rig.nested.project_rig(g, rig);
     if g.rig.pending_host().is_none() && !g.rig.pieces.iter().any(|p| p.host.is_some()) {
         rig.as_array_mut().unwrap().retain(|row| !row.is_null());
         return;
@@ -373,6 +381,10 @@ pub(crate) fn attach(g: &Game, site: Site, face: &mut Value, rig: &mut Value) {
     let mut children = Vec::new();
     for (i, p) in g.rig.pieces.iter().enumerate() {
         if p.host == Some(site) {
+            if card(p.id).strength.is_some() {
+                rig[i]["strength"] = json!(crate::breakers::strength(g, i));
+            }
+            g.rig.nested.project_children(i, rig);
             children.push(rig[i].take());
         }
     }

@@ -191,15 +191,17 @@ impl State {
         }
     }
 
-    pub(super) fn project_muse(&self, rig: &mut Value, pending: Option<CardId>) {
+    pub(super) fn project_rig(&self, g: &Game, rig: &mut Value) {
         if !self.links.is_empty() {
-            for host in 0..rig.as_array().unwrap().len() {
-                if self.parent(host).is_none() {
+            // Ice-hosted roots are folded by hosts::attach, which also
+            // supplies ice faces shown independently as the prompt focus.
+            for (host, p) in g.rig.pieces.iter().enumerate() {
+                if p.host.is_none() && self.parent(host).is_none() {
                     self.project_children(host, rig);
                 }
             }
         }
-        if let (Some(host), Some(id)) = (self.attaching, pending) {
+        if let (Some(host), Some(id)) = (self.attaching, g.rig.program_id()) {
             let pending = json!({"id":card(id).id});
             if let Some(row) = rig[host]["hosted"].as_array_mut() {
                 row.push(pending)
@@ -862,15 +864,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Choice::Dragon(i, start) => {
             if let Some(host) = a.rig {
-                let p = &g.rig.pieces[host];
+                // The menu has already checked the non-AI icebreaker.
+                // Its own host, including ice, remains unchanged.
                 let links = &mut g.rig.nested;
-                if p.host.is_some()
-                    || links.parent(host).is_some()
-                    || links.child(host).is_some()
-                    || card(p.id).id == "matryoshka"
-                {
-                    return Err("Unsupported nested GameDragon host");
-                }
                 links.links.retain(|&(_, child)| child != i);
                 links.links.push((host, i));
             }
@@ -1223,6 +1219,102 @@ mod tests {
             g.discard[1],
             [id("unity").unwrap(), id("gamedragon_pro").unwrap()]
         );
+    }
+
+    #[test]
+    fn dragon_moves_to_an_ice_hosted_breaker_without_displacing_the_next_program() {
+        let mut g = test_game(Side::Runner, &[], 4, 20);
+        let site = ("hq", true, 0);
+        g.servers.sites[0].ice.push(crate::servers::Installed {
+            instance: 1,
+            faceup_agenda: false,
+            id: id("palisade").unwrap(),
+            rezzed: false,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+        });
+        for (name, host) in [
+            ("principia", None),
+            ("gamedragon_pro", None),
+            ("living_mural", Some(site)),
+            ("botulus", Some(site)),
+        ] {
+            place_paid(&mut g, id(name).unwrap(), 0, host).unwrap();
+        }
+        let principle = crate::breakers::strength(&g, 0);
+        let mural = crate::breakers::strength(&g, 2);
+        super::dragon(&mut g, 1, false);
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(crate::breakers::strength(&g, 0), principle + 1);
+        super::dragon(&mut g, 1, false);
+        pick(&mut g, |a| a.rig == Some(2));
+        assert_eq!(crate::breakers::strength(&g, 0), principle);
+        assert_eq!(hosts::path(&g, 1), "hq.ice.0.hosted.0.hosted.0");
+        assert_eq!(hosts::path(&g, 3), "hq.ice.0.hosted.1");
+        let focus = crate::encounter::standalone_focus(&g, site);
+        assert_eq!(focus["hosted"][0]["hosted"][0]["id"], "gamedragon_pro");
+        assert_eq!(focus["hosted"][0]["strength"], mural + 1);
+        for side in [Side::Runner, Side::Corp] {
+            let mut view = g.clone();
+            view.side = side;
+            let mut words = input(&view);
+            crate::live::enrich(&view, &menu(&view), &mut words).unwrap();
+            let board = words[52..52 + 32 * words[0] as usize].as_chunks::<32>().0;
+            let ice = board.iter().position(|r| r[1] == 15).unwrap();
+            assert_eq!(board[ice][0] != 0, side.is_corp());
+            let rows = &board[ice + 1..ice + 4];
+            for (row, (name, parent)) in rows.iter().zip([
+                ("living_mural", ice),
+                ("gamedragon_pro", ice + 1),
+                ("botulus", ice),
+            ]) {
+                assert_eq!(&row[..4], &[id(name).unwrap() as i16, 17, 1, 1]);
+                assert_eq!(row[20] as usize, parent + 1);
+                assert_eq!(row[21], board[ice][21]);
+            }
+            assert_eq!(rows[0][12], mural + 1);
+        }
+        hosts::edit_ice(&mut g, "hq", &[0], None);
+        assert_eq!(
+            g.discard[RUNNER],
+            ["living_mural", "botulus", "gamedragon_pro"].map(|n| id(n).unwrap())
+        );
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert!(g.rig.nested.links.is_empty());
+        assert_eq!(g.rig.trashed_own, None);
+        assert_eq!(g.rig.trashed_program, Some(g.serial));
+    }
+
+    #[test]
+    fn removing_muse_follows_an_attachment_installed_before_it() {
+        let mut g = test_game(Side::Runner, &[], 4, 20);
+        for name in ["gamedragon_pro", "muse", "gauss", "mayfly"] {
+            if name == "gauss" {
+                g.rig.nested.attaching = Some(1);
+            }
+            place_paid(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        super::dragon(&mut g, 0, false);
+        pick(&mut g, |a| a.rig == Some(2));
+        assert_eq!(hosts::path(&g, 0), "rig.0.hosted.0.hosted.0");
+        let mut words = input(&g);
+        crate::live::enrich(&g, &menu(&g), &mut words).unwrap();
+        let board = words[52..52 + 32 * words[0] as usize].as_chunks::<32>().0;
+        let muse = board.iter().position(|r| r[1] == 13).unwrap();
+        assert_eq!(board[muse + 2][0], id("gamedragon_pro").unwrap() as i16);
+        assert_eq!(board[muse + 2][20] as usize, muse + 2);
+        trash_source(&mut g, 1);
+        assert_eq!(
+            g.discard[RUNNER],
+            ["muse", "gauss", "gamedragon_pro"].map(|n| id(n).unwrap())
+        );
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!(g.rig.pieces[0].id, id("mayfly").unwrap());
+        assert!(g.rig.nested.links.is_empty());
     }
 
     #[test]

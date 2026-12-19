@@ -19655,3 +19655,119 @@ It passed all 69,120 accepted tapes across 56,419,362 steps including
 29,977,971 policy input rows. These rows include 4,046,919 forced
 observations. The next question is why the original play of deal
 273 in B lane 1 update 0039 needed replacement.
+
+### E534 · Preserve nested icebreaker attachments across hosts
+
+E494 B lane 1 update 0039, deal 273 stopped in Rust after the
+435th policy row, step 718 counting from zero. The Runner
+moved GAMEDRAGON Pro from Principia to Living Mural, itself hosted
+on the first ice in a remote. Rust rejected the extra level of
+hosting. The independent referee recovered this game before PPO.
+
+Traverse the whole installed tree in both the seat-visible compact
+board and live strength pass. Keep the immediate parent address and
+the enclosing ice and server address separate. Count the full width
+of each child before moving on to a sibling. Apply the same nesting
+to the displayed host and the focused ice. On simultaneous losses
+send the direct targets first, then attachments in host order.
+Preserve the identity of a surviving host if an earlier installed
+descendant moves. The two new regression tests cover a hidden ice
+from both seats and an attachment installed before its later host.
+
+The original tape ends at the unsupported request. With the E534
+listener build, the recorded prefix followed by a diagnostic
+continuation agreed through a Runner win in 1,346 steps, 1,347
+state and listener checks and 139 chance samples. The accepted
+TypeScript replacement was a Corp win and agreed in 721 steps,
+722 checks and 147 chance samples. Keep only that accepted result
+in the training history. The continuation cannot tell us what the
+policy would have chosen had it reached those later decisions.
+
+All 1,180 default and 1,183 listener tests passed along with
+formatting and Clippy.
+
+The combined E534 Linux training build
+`7bee247bf6e4615cc49b920c7945ba12ab7b6743df20caa629df15b498cbc028`
+matched all 133 source files in the build manifest after newline
+normalization. Run `curve_replay.py --snapshot` on the four verified
+generation 6 archives for E484 and E494. All 138,240 accepted games
+matched across 112,940,736 steps, with 59,875,898 policy input rows
+and 53,064,838 automatic passes. This includes the E494 replacement
+tapes. The result covers accepted paths only. Running comparisons
+keep their pinned simulators and independent checks.
+
+### E535 · Closer self-play pairings helped some Runner matchups and hurt others
+
+E494 completed on both 4090s. Read the two terminal receipts with
+`pairing_results.py ATTEMPT`. Archive hashes were
+`a8a5906c68e59ccab9aa506c6ec4a4a31647961d8e0fcaa126882c912dc3bb20`
+and
+`ccee3efa1374d9790b3c2c5eafa8e1d9e5ff94e2b98deaaba04e8e6b53212a6e`.
+E530 reproduced from these archives exactly. The first updates
+matched within each grid. Each later panel reused 1,008 fixed controls
+per grid and no games hit the cap. All four runs started from the
+same teacher-free transfer. After 40 updates each had trained on
+17,280 games. All wins below combine seeds 701 and 709. Each
+difference compares reassigned against ordinary rotations within
+one grid, in percentage points with 95% intervals by opening.
+Transfer combines Medium, Guarded and Past.
+
+| Seat | Opponent | Games per arm | Ordinary | Paired | Gains/losses | Grid A | Grid B |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 288 | 189 | 181 | 38/46 | −3.5 [−12.4, 5.5] | −2.1 [−10.8, 6.7] |
+| Corp | Guarded | 288 | 233 | 224 | 20/29 | −2.1 [−9.4, 5.3] | −4.2 [−10.2, 1.9] |
+| Corp | Past | 288 | 196 | 200 | 43/39 | −2.1 [−10.8, 6.7] | +4.9 [−3.8, 13.6] |
+| Corp | Transfer | 864 | 618 | 605 | 101/114 | −2.5 [−8.0, 2.9] | −.5 [−5.1, 4.1] |
+| Corp | Medium + Guarded | 576 | 422 | 405 | 58/75 | −2.8 [−8.9, 3.3] | −3.1 [−8.4, 2.2] |
+| Corp | Hard | 288 | 114 | 127 | 45/32 | +4.9 [−3.4, 13.1] | +4.2 [−4.4, 12.8] |
+| Runner | Medium | 288 | 158 | 141 | 37/54 | −5.6 [−15.0, 3.9] | −6.2 [−15.1, 2.6] |
+| Runner | Guarded | 288 | 155 | 181 | 53/27 | +10.4 [2.1, 18.8] | +7.6 [−1.0, 16.3] |
+| Runner | Past | 288 | 193 | 214 | 46/25 | +9.0 [1.6, 16.5] | +5.6 [−3.0, 14.1] |
+| Runner | Transfer | 864 | 506 | 536 | 136/106 | +4.6 [−.7, 9.9] | +2.3 [−3.2, 7.8] |
+| Runner | Medium + Guarded | 576 | 313 | 322 | 90/81 | +2.4 [−4.6, 9.4] | +.7 [−5.9, 7.2] |
+| Runner | Hard | 288 | 101 | 104 | 49/46 | +2.8 [−6.3, 11.8] | −.7 [−10.4, 9.1] |
+
+At update 16, Runner Medium + Guarded was 307 vs 306 and Corp was
+397 vs 390. Against Hard the paired arm trailed 102 to 103 as Runner
+and 108 to 111 as Corp. At update 40 Runner gained 30 transfer wins,
+but 21 were against Past and 26 against Guarded, with a loss of 17
+against Medium. Both grids lost Corp wins against each of Medium and
+Guarded. Keep ordinary sampling. The more even pairings had a
+measurable cost in opponent coverage, and the two seeds give little
+evidence that the resulting tradeoff is worth scaling.
+
+**How large is the remaining gap?** Run
+`python -B bench/neural/pairing_balance.py --transfer` for the
+matched controls and each learner's own families. Hard in the
+learner seat won 162/288 as Corp and 126/288 as Runner against Hard,
+and 692/864 and 618/864 on transfer. The reassigned policy won
+127/288 and 104/288 against Hard. Within each family the denominator
+is 24 against Hard and 72 for transfer. Omitting any one family
+leaves a Corp net gain against Hard of 9 to 15 wins. For Runner the
+range is −1 to 9. On transfer the ranges are −18 to −5 as Corp and
++21 to +33 as Runner. Small counts and reused openings limit these
+sensitivity checks. Do not tune per-family behavior to these grids.
+The 70% target remains open and confirmation stays sealed.
+
+**Where did the time go?** Use `curve_activity.py`,
+`curve_phases.py` and `curve_traffic.py` with the verified result.
+Across the two GPUs, 69,120 accepted games and 25,931,052 voluntary
+decisions took 3,718.39 GPU seconds. Four games were recovered,
+three after a disagreement. The pooled rate was 66,919 accepted
+games per GPU-hour and 6,974 voluntary decisions per GPU-second,
+falling to 46,014 games per GPU-hour through evaluation. Transfer
+setup and final backup are outside both clocks.
+
+| GPU | Training seconds | Accepted games/h | Voluntary/s | Training activity | Panel activity | Through panels | Snapshot bytes sent |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,858.10 | 66,959 | 6,922 | 52.54% | 8.65% | 38.57% | 536,585,510 |
+| B | 1,860.29 | 66,880 | 7,026 | 50.61% | 7.81% | 37.48% | 536,819,106 |
+
+The mean 432-game collection interval was 21.28 s, including 17.27 s
+of native play, .07 s recovery, 1.30 s residual audit and 2.62 s
+credit. Learning took 22.72 s, including 20.31 s PPO. The stages
+overlapped for 3,330.17 GPU seconds. Each needs to fit in 15.55 s
+for 100,000 games per hour. E484 differed in policies and schedules,
+which rules out a controlled speed comparison. The E498 handoff
+reverified local and R2 copies before reclaiming 4,631,546,336
+bytes of intermediate weights on the worker.
