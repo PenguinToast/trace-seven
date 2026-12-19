@@ -51,3 +51,18 @@
   }
 }
 .printZoom { display: block; margin: 24px auto 0; width: min(100%, 450px); }
+/* Leave room for Close and its focus ring above the card when the button
+   won't fit beside it. Measure the dialog so this also works on one pane. */
+dialog[open]:has(> div > :is(.printZoom, .identityZoom)) { container: card-zoom / inline-size; }
+@container card-zoom (max-width: 534px) {
+  .exit + .printZoom { margin-top: 42px; }
+  .exit + .printVariant { min-height: 32px; }
+}
+@container card-zoom (max-width: calc(54dvh + 84px)) {
+  .exit + .identityZoom { margin-top: 42px; }
+}
+@media (max-width: 530px) and (orientation: portrait), (horizontal-viewport-segments: 2) {
+  dialog .exit + .details:not(:has(.installPickActions)) > :is(img, .translatedPrint) {
+    margin-block-start: 42px;
+  }
+}

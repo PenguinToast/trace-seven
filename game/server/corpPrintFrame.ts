@@ -31,17 +31,23 @@ export function corpFrame(card: Card, code: string): PrintFrame {
       }
     case 'agenda': {
       const end = code === '23027' ? 374 : card.faction === 'neutral_corp' ? 386 : 388
+      // Cover descenders below the last printed line without widening the
+      // bottom-left corner into the faction emblem.
+      const paperEnd = end === 388 ? (inset ? 391 : 392) : end
       return {
-        title: title([21, 15 + inset, 225, 17]),
+        title: { ...title([21, 15 + inset, 225, 17]),
+          ...(code === '01106' && { mask: 'M21 19H246V36H125V38H109V36H21Z' }) },
         type: type([30, 266, 212, 16]),
-        rules: rules([37, 292, 232, end - 293], `M33 291H272V${end}H40L33 ${end - 13}Z`),
+        rules: rules([42, 292, 227, end - 293], `M33 291H272V${paperEnd}H${40 + paperEnd - end}L40 ${end}L33 ${end - 13}Z`),
       }
     }
     case 'operation':
       return {
         title: title([74, 10 + inset, 220, 17]),
         type: type([28, 249, 242, 15]),
-        rules: rules([35, 274, 233, 105], 'M32 272H272V380H32Z'),
+        rules: card.trash !== null
+          ? rules([35, 274, 202, 105], 'M32 272H272V350H239V380H32Z')
+          : rules([35, 274, 233, 105], `M32 272H272V${code === '04052' ? 381 : 380}H32Z`),
       }
     case 'asset':
     case 'upgrade': {
@@ -49,12 +55,14 @@ export function corpFrame(card: Card, code: string): PrintFrame {
       const end = code === '23011' ? 365 : code === '10109' ? 379 : 377
       const x = asset ? 35 : 39
       const strip = title([23, 210 + inset / 2, asset ? 268 : 199, 17])
-      // Two long titles finish inside the sloping end of the strip.
-      if (code === '01065' || code === '22033') {
+      // Long titles finish inside the sloping end of the strip.
+      if (code === '01065' || code === '07026' || code === '22033') {
         const y = strip.box[1]
         strip.mask = `M23 ${y}H223L234 ${y + 17}H23Z`
       }
-      const notch = asset ? 'H268V347H250' : 'H274V347H263V352H258V363H255'
+      // NBN's circuit pattern comes closer to the text than other frames.
+      const notch = asset ? `H${card.faction === 'nbn' ? 270 : 273}V347H250`
+        : `H${code === '12091' ? 276 : 274}V347H263V352H258V363H255`
       return {
         title: strip,
         type: type([asset ? 30 : 34, 241, 230, 16]),
@@ -71,8 +79,8 @@ export function corpFrame(card: Card, code: string): PrintFrame {
         title: title([68, 10 + inset, 211, 20]),
         type: { box: [14, 68, 19, 225], size: 11.2, align: 'right', rotate: -90 },
         rules: {
-          box: [66, y + 3, 200, end - y - 4], size: 13,
-          mask: `M66 ${y}H270V${end}H58V${y + 12}Z`,
+          box: [66, y + 3, card.trash !== null ? 169 : 200, end - y - 4], size: 13,
+          mask: `M66 ${y}H270${card.trash !== null ? 'V179H237' : ''}V${end}H58V${y + 12}Z`,
         },
         ...(code === '23045' && { credit: {
           name: 'Jess Horig', box: [212, 188, 52, 14] as Box, size: 9.5,

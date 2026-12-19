@@ -43,7 +43,7 @@ export function runnerFrame(c: Card, code: string): PrintFrame {
         subtitle: inset({ box: [139, early ? 37 : 33, 143, 10], size: 9, smallCaps: true }, 3),
         type: type(43, 311, 196, 16),
         // The deckbuilding values project into the lower right corner.
-        rules: body(49, 336, 196, 412, 'M47 335H262V356H246V412H47Z'),
+        rules: body(49, 336, 196, 412, 'M47 335H266V356H246V412H47Z'),
       }
     }
     case 'event': {

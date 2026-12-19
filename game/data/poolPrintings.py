@@ -124,6 +124,7 @@ with tarfile.open(lib / 'raw/netrunner-cards-json-dd06164a.tar.gz', 'r|gz') as a
             if english and text and letters(text) != letters(english):
                 extra[(sources[code]['id'], english)][locale] = text
 
+previous = read(here / 'reprintSources.json')
 for code, source in sources.items():
     if code in copies:
         continue
@@ -134,11 +135,18 @@ for code, source in sources.items():
     if stock.get('en') == text:
         source['stockCaption'] = True
     else:
-        translated = extra[(source['id'], text)]
+        translated = dict(extra[(source['id'], text)])
         for locale, lines in sorted(stock_flavor.items()):
             if lines.get(code):
                 translated[locale] = caption(lines[code])
-        source['flavor'] = dict(en=text, **translated)
+        # Retain reviewed translations only for the same design and quote.
+        old = previous.get(code, {})
+        if old.get('id') == source['id'] and old.get('flavor', {}).get('en') == text:
+            translated.update(old['flavor'])
+        translated['en'] = text
+        if any(not translated.get(locale, '').strip() for locale in locales):
+            raise ValueError('Review flavor translations: ' + code)
+        source['flavor'] = {locale: translated[locale] for locale in ['en', *sorted(locales - {'en'})]}
 
 
 def write(name, rows):

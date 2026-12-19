@@ -17,8 +17,10 @@ function booster(code: string): PrintFrame {
   function ice(top: number, bodyX: number, bottom: number): PrintFrame {
     return {
       title: { ...strip([27, 61, 16, 75]), rotate: -90 },
-      type: { box: [top, 22, 13, 149], rotate: -90, size: 10 },
-      rules: { box: [bodyX, 25, bottom - bodyX, 147], rotate: -90, size: 11,
+      // In reading orientation the lower edge is the left margin. Keep
+      // the paper over the old ink while insetting both lines of type.
+      type: { box: [top, 22, 13, 145], rotate: -90, size: 10, mask: `M${top} 22h13v149h-13Z` },
+      rules: { box: [bodyX, 25, bottom - bodyX, 142], rotate: -90, size: 11,
         mask: `M${bodyX - 1} 23H273V41H283V171H${bodyX - 1}Z` },
     }
   }
@@ -58,14 +60,16 @@ export function reprintFrame(c: Card, code: string): PrintFrame {
   if (!['26', '28', '31', '33'].includes(code.slice(0, 2))) throw Error('Unknown printing ' + code)
   if (c.type === 'identity') return c.side === 'runner' ? {
     title: title([75, 16, 172, 20]), subtitle: title([91, 40, 133, 12], 10),
-    type: type([53, 280, 192, 17]), rules: rules([55, 303, 191, 95]),
+    type: type([53, 280, 192, 17]),
+    rules: rules([55, 303, 191, 95], code === '31025' ? 'M55 303H246V400H55Z' : undefined),
   } : {
     title: title([49, 13, 197, 18]), subtitle: title([21, 36, 155, 12], 10),
     type: type([63, 289, 171, 16]), rules: rules([11, 313, 278, 86]),
   }
   if (c.type === 'ice') return {
     title: title([64, 11, 230, 20]), type: { ...type([12, 63, 19, 233]), rotate: -90, align: 'right' },
-    rules: rules([52, 46, 218, (designer[code] ?? 210) - 46]),
+    rules: rules([52, 46, 218, (designer[code] ?? 210) - 46],
+      code === '28004' ? 'M52 46H272V198H52Z' : undefined),
   }
   const headings: Record<string, Box> = {
     agenda: [11, 15, 215, 19], asset: [94, 17, 201, 17], event: [76, 12, 200, 21],
@@ -81,6 +85,6 @@ export function reprintFrame(c: Card, code: string): PrintFrame {
     rules: c.type === 'program'
       ? rules([26, top + 4, 235, 109], 'M24 258H259L272 270V389H62L39 371H24Z')
       : rules([runner ? 24 : 32, top, runner ? 248 : c.trash !== null ? 225 : 236, (designer[code] ?? 389) - top],
-        c.trash !== null ? `M32 ${top}H268V363H258V${designer[code] ?? 389}H32Z` : undefined),
+        c.trash !== null ? `M32 ${top}H268V${code === '26127' ? 369 : 363}H258V${designer[code] ?? 389}H32Z` : undefined),
   }
 }

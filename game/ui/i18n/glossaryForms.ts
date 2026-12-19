@@ -70,6 +70,7 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     Bioroid: ['Bioroids'],
   },
   es: {
+    Root: ['la raíz'],
     Install: ['instálalo', 'instálala', 'instalada', 'instaladas', 'instalados', 'instales', 'instale',
       'instalaste', 'instalarla', 'instaló', 'instalarás', 'instalarlo', 'instalarse'],
     Trash: ['destruya', 'destruyas', 'destrúyelo', 'destrúyela', 'destruirlo', 'destruirla', 'destruyes', 'destruyó'],
@@ -97,6 +98,7 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     'Successful run': ['incursión exitosa'],
   },
   fr: {
+    Root: ['la racine'],
     Load: ['chargez-y'],
     Install: ['installe', 'installez', 'installés', 'installée', 'installées'],
     Trash: ['effacez', 'effacé', 'effacés', 'effacent'],

@@ -80,20 +80,22 @@ function printLabels(locale: Locale | 'en', code: string, c: Card) {
 
 // Media export visits the languages of each face consecutively. Keep only
 // the current scan, without retaining a second in-memory copy of the library.
-const enlarged: Record<string, { source: string; hd: string }> = hd
+const enlarged: Record<string, { source: string; hd: string; small?: string }> = hd
 let last: { path: string; image: string } | undefined
 function scan(art: string, code: string, large: boolean) {
   const key = code.replace('/', '-')
-  const path = large ? '/historical-hd/' + key + '.webp' : art
+  const ref = enlarged[key]
+  const published = reprints[code]?.large
+  const restored = large ? !published : !!ref?.small
+  const path = restored ? '/historical-hd/' + key + (large ? '.webp' : '-small.webp')
+    : large && published ? published : art
   if (last?.path !== path) {
     const bytes = readFileSync(checkoutMediaPath(path))
-    if (large) {
-      const ref = enlarged[key]
+    if (restored) {
       if (!ref || !art.endsWith('/' + ref.source + '.jpg') ||
-          createHash('sha256').update(bytes).digest('hex') !== ref.hd)
+          createHash('sha256').update(bytes).digest('hex') !== (large ? ref.hd : ref.small))
         throw Error('Incorrect historical enlargement: ' + code)
-    }
-    if (reprints[code] && !path.includes('/' + createHash('sha256').update(bytes).digest('hex') + '.'))
+    } else if (reprints[code] && !path.includes('/' + createHash('sha256').update(bytes).digest('hex') + '.'))
       throw Error('Incorrect reprint scan: ' + code)
     const mime = path.endsWith('.webp') ? 'webp' : 'jpeg'
     last = { path, image: 'data:image/' + mime + ';base64,' + bytes.toString('base64') }
@@ -111,6 +113,9 @@ export function historicalArt(path: string) {
   const reprint = reprints[code]
   const design = reprint ? cards[reprint.id] : byCode.get(base)!
   const c = !reprint && reverse ? { ...design, ...design.faces[Number(reverse) - 1] } : design
+  // A missing miniature would change the faction color when zoom opens.
+  if (!reprint && c.side === 'runner' && c.type === 'identity' && !enlarged[code.replace('/', '-')]?.small)
+    throw Error('Missing graded portrait: ' + code)
   const frame = reprint ? reprintFrame(c, code) : c.side === 'runner' ? runnerFrame(c, code) : corpFrame(c, code)
   const { title, type, prose } = printLabels(locale, code, c)
   const paint: Parameters<typeof overprint>[0] = []
@@ -128,6 +133,7 @@ export function historicalArt(path: string) {
   }
   if (changes.delete('type')) paint.push(['type', frame.type, type])
   const caption = reprint?.stockCaption ? flavor[design.code] : reprint?.flavor ?? flavor[code]
+  if (caption && !caption[locale]?.trim()) throw Error('Missing flavor text: ' + locale + ' ' + code)
   if (changes.delete('rules')) paint.push(['rules', frame.rules, prose, caption?.[locale]])
   if (frame.credit) paint.push(['credit', frame.credit, frame.credit.name])
   if (changes.size) throw Error('Missing overprint region: ' + code + ' ' + [...changes].join(', '))
@@ -135,8 +141,8 @@ export function historicalArt(path: string) {
   if (!paper) throw Error('Missing historical paper plate: ' + code)
   // Never crop, substitute a stock layout, or guess an unknown frame. Even
   // cards with corrected text keep their original art, badges and attribution.
-  const dimensions = large || reprint ? 'width="750" height="1050"' : 'width="300" height="419"'
-  const image = scan(reprint?.large ?? reprint?.art ?? c.art, code, large)
+  const dimensions = large ? 'width="750" height="1050"' : 'width="300" height="419"'
+  const image = scan(reprint?.art ?? c.art, code, large)
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 419" preserveAspectRatio="none" ' +
     dimensions + ' xml:lang="' +
     locale + '" lang="' + locale + '"><title>' + xml(title) + '</title>' +

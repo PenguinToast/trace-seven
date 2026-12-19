@@ -96,8 +96,9 @@ rows = [f'  "{key}": {json.dumps(value)}' for key, value in sorted(corrections.i
 # Preserve the authored captions and recover English flavor for every
 # face. Biotech's front record combines its three distinct backs.
 path = here / "historicalCaptions.json"
+previous = json.loads(path.read_text())
 authored = {"08100", "09045", "12061"}
-captions = {k: v for k, v in json.loads(path.read_text()).items() if k in authored}
+captions = {k: previous[k] for k in authored}
 raw = here.parents[1] / "library/raw"
 metadata = raw / "netrunnerdb-cards.json"
 flavor = {c["code"]: c.get("flavor", "") for c in json.loads(metadata.read_text())["data"]}
@@ -161,4 +162,15 @@ captions["01001"].update({
     "it": "\"Sta' a guardare. Sarà divertente.\"",
     "ko": '"이것 좀 봐. 재밌어질 거야."',
 })
+# Keep subsequent editorial fixes and translations of these printings.
+for key, row in previous.items():
+    if captions.get(key, {}).get("en") != row["en"]:
+        raise ValueError("Review translations for changed flavor text: " + key)
+    for locale, value in captions[key].items():
+        row.setdefault(locale, value)
+    captions[key] = row
+locales = {"en"} | {p.stem for p in (here / "languages").glob("*.json")}
+for key, row in captions.items():
+    if any(not row.get(locale, "").strip() for locale in locales):
+        raise ValueError("Missing flavor translations: " + key)
 path.write_text(json.dumps(dict(sorted(captions.items())), indent=2, ensure_ascii=False) + "\n")

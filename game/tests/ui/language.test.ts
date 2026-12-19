@@ -107,6 +107,12 @@ test('Seats resolve the same card independently without exposing a hidden or dif
 
 test('Each translated face has one title source and preserves costs and symbols in the current rules', () => {
   const marks = (s: string) => s.match(/\[[\w-]+\]|\d+|[→•♦]/g)?.sort() ?? []
+  // Historical translations can spell out numbers and reorder clauses.
+  // Credit amounts, memory units and ability symbols still carry rules.
+  const icons = (s: string) =>
+    s.replaceAll('↳', '[subroutine]')
+      .match(/(?:\d+|X)\s*\[(?:credit|recurring-credit|mu)\]|\[[a-z-]+\]/g)
+      ?.map(mark => mark.replace(/\s/g, '')).sort() ?? []
   const sheets: Record<string, Record<string, string>> = printedTitles
   const titles: Record<string, Record<string, string>> = gameTitles
   const publisher: Record<string, Record<string, { title?: string; text?: string; alias?: string }>> = translations
@@ -129,6 +135,7 @@ test('Each translated face has one title source and preserves costs and symbols 
           const localized = i ? local.faces[i - 1] : local
           assert.equal(localized.title, field('title'))
           assert.equal(localized.text, field('text') ?? '')
+          assert.deepEqual(icons(localized.text), icons(face.text), locale + ' ' + key)
           continue
         }
         assert.ok(stock[key], locale + ' ' + key)

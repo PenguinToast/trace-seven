@@ -1,8 +1,8 @@
 // Offline authoring only. Requires macOS 26+, Apple Silicon, Xcode command line
 // tools, pkg-config and libwebp. No Apple code, model or SDK ships with the game.
 // Model output can vary slightly between runs. Pin the actual bytes in the index.
-// From game/: node --experimental-strip-types data/historicalHD.mjs
-// Preview selected faces without replacing pinned assets:
+// Generate bases for historicalDetail.cpp in a separate directory. Omit
+// the codes for the whole library. Never overwrite reviewed restorations.
 // node --experimental-strip-types data/historicalHD.mjs --preview /tmp/cards 01001 09001-1
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -11,30 +11,35 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { cards, historicalIds } from '../catalog.ts'
 import { checkoutMediaPath, printedPath } from '../server/mediaManifest.ts'
+import reprints from './reprintSources.json' with { type: 'json' }
 
 const here = import.meta.dirname
 const args = process.argv.slice(2)
-const preview = args[0] === '--preview' && args[1]
-if (args.length && !preview) throw Error('Expected --preview output_directory [code ...]')
+if (args[0] !== '--preview' || !args[1]) throw Error('Expected --preview output_directory [code ...]')
 const filters = new Set(args.slice(2))
 const published = join(here, '../public/historical-hd')
-const output = resolve(preview || published)
-if (preview && (output === published || output === here)) throw Error('Use a separate preview directory')
+const output = resolve(args[1])
+if (output === published || output === here) throw Error('Use a separate preview directory')
 const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex')
 const sources = new Map()
+function add(key, art) {
+  if (filters.size && !filters.has(key)) return
+  if (sources.has(key) || !/^\d{5}(-\d+)?$/.test(key)) throw Error('Invalid face ' + key)
+  const sha = printedPath.exec(art)?.[2]
+  const path = checkoutMediaPath(art)
+  if (!sha || digest(path) !== sha) throw Error('Invalid source ' + key)
+  sources.set(key, { path, sha })
+}
 for (const id of historicalIds) {
   const card = cards[id]
   if (!card) continue
   for (const [i, face] of [card, ...card.faces].entries()) {
     const key = card.code + (i ? '-' + i : '')
-    if (filters.size && !filters.has(key)) continue
-    if (sources.has(key) || !/^\d{5}(-\d+)?$/.test(key)) throw Error('Invalid face ' + key)
-    const sha = printedPath.exec(face.art)?.[2]
-    const path = checkoutMediaPath(face.art)
-    if (!sha || digest(path) !== sha) throw Error('Invalid source ' + key)
-    sources.set(key, { path, sha })
+    add(key, face.art)
   }
 }
+for (const [code, scan] of Object.entries(reprints))
+  if (!scan.large) add(code, scan.art)
 for (const key of filters) if (!sources.has(key)) throw Error('Unknown face ' + key)
 if (!sources.size) throw Error('No historical scans found')
 
@@ -60,7 +65,7 @@ try {
     JSON.stringify({ source: sources.get(key).sha, hd: digest(file(key)) }))
   mkdirSync(output, { recursive: true })
   for (const key of keys) copyFileSync(file(key), join(output, key + '.webp'))
-  writeFileSync(join(preview ? output : here, 'historicalHD.json'), '{\n' + lines.join(',\n') + '\n}\n')
+  writeFileSync(join(output, 'historicalHD.json'), '{\n' + lines.join(',\n') + '\n}\n')
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
