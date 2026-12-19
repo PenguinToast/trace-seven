@@ -21939,3 +21939,104 @@ registrations, typical positions and policy contexts can still recur.
 The E583 observer checked 11 additional updates on each device.
 Neither contained another recovery. Use the terminal four-grid
 readout to assess transfer.
+
+### E586 · Four matched Scratch pairs with balanced peer exposure
+
+The last E541 receipts were C `f9fd45a875b6` and D `8ef6def612e2`.
+The operator verified both pairs and wrote `peer.combined.json`
+under the second attempt. For a fresh audit run `peer_results.py
+AB_ATTEMPT --other CD_ATTEMPT` before running `peer_intervals.py`
+on the combined JSON. This second command needs only the verified
+summary. Each seed assigned the learner either a single frozen peer
+or a rotation through all four. The four grids together balance peer
+age, identity, seats and registered decks. The peer networks never
+receive gradients. Past is a separate evaluation rival.
+
+All 20 panels completed every challenger game with zero caps.
+The first panel on each grid established the isolated controls and
+the 16 later panels reused all 16,128 controls. Each endpoint received
+17,280 games. Parent, fixed, rotating and the control below are wins.
+
+| Seat | Opponent | Games | Parent | Fixed | Rotating | Hard control |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Medium | 576 | 381 | 367 | 374 | 441 |
+| Corp | Guarded | 576 | 446 | 459 | 458 | 504 |
+| Corp | Past | 576 | 384 | 395 | 409 | 434 |
+| Corp | Transfer | 1,728 | 1,211 | 1,221 | 1,241 | 1,379 |
+| Corp | Hard | 576 | 221 | 246 | 236 | 332 |
+| Runner | Medium | 576 | 283 | 300 | 285 | 348 |
+| Runner | Guarded | 576 | 332 | 336 | 333 | 414 |
+| Runner | Past | 576 | 409 | 407 | 417 | 463 |
+| Runner | Transfer | 1,728 | 1,024 | 1,043 | 1,035 | 1,225 |
+| Runner | Hard | 576 | 198 | 199 | 218 | 244 |
+
+Rotating minus fixed, in percentage points. Combine the four
+equal-size paired variances, clustering all three transfer games
+within a deal. This conditions on the four fitted pairs. The
+exploratory t intervals assume independent normal grid effects and
+three degrees of freedom. Each grid combines a different training
+seed, fixed peer and development openings. All share a parent.
+No adjustment for multiple comparisons.
+
+| Seat | Opponent | Update 16, paired 95% | Update 40, paired 95% | Update 40, across grids 95% |
+| --- | --- | --- | --- | --- |
+| Corp | Transfer | −2.31 [−4.67, +.04] | +1.16 [−1.21, +3.52] | [−3.39, +5.71] |
+| Corp | Hard | −1.56 [−5.96, +2.83] | −1.74 [−6.46, +2.99] | [−3.16, −.31] |
+| Runner | Transfer | −1.79 [−4.07, +.48] | −.46 [−2.90, +1.98] | [−1.14, +.21] |
+| Runner | Hard | +3.82 [−.09, +7.73] | +3.30 [−1.25, +7.84] | [−10.57, +17.17] |
+
+Rotating lost 4, 2, 1 and 3 Corp wins against Hard and changed Runner
+wins by −3, +8, +21 and −7. Medium and Guarded together changed
+by +6 Corp and −18 Runner wins. Keep ordinary self-play as the
+reference. These comparisons cannot establish the value of adding
+peers to ordinary self-play because both arms use peers. Leave the
+independent confirmation deals sealed.
+
+E541 trained on 138,240 games in 8,133.93 GPU-seconds. Throughput
+reached 61,184 accepted games per GPU-hour and 5,816 voluntary
+learner decisions per GPU-second. Exclude 6,660,575 frozen decisions.
+C and D reached 60,654 and 60,611 games/h. Sampled kernel activity
+during training averaged 57.38% and 55.19%, falling to 8.08% and
+7.54% during panels. Including the panels on all four grids gives
+43,478 games/h over 11,446.39 GPU-seconds. Deployment and final
+backup handoff are outside both clocks.
+
+### E587 · Test smaller latent banks on complete seat histories
+
+Use CPU Torch with one thread and hidden CUDA. From game/ run
+`python -B bench/neural/merge_queries.py JOB --exe SIM --out NEW.json`
+on `ppo-428-a` and `ppo-428-b`. SIM is the E556 Windows simulator
+`88b381ff711e`. The reports hash to `f6d3e3faf4a7` and
+`e02daf52e2cd`. Each archive supplies the same teacher-free E428
+parent and its actual first update in lane 0. Score lane 1, with
+different deals. Replay all 864 accepted games against TypeScript
+digests. For scoring, take every eighth ordinary registration index
+on each lane 1 schedule, 54 games per job. Carry full independent
+seat histories, including mandatory decisions, over 41,030 rows.
+
+At each level pair equally sized groups to minimize the sum of squared
+distances between query centers. Average the original parameters in
+each merged group. Keep all other weights unchanged. Compare to one
+two-pass update from another rotation to give the change a scale.
+Measure KL from the parent, total variation across the legal menu,
+changes in the highest-scoring action and signed value RMS difference.
+Pool by voluntary decision within each seat.
+
+| Seat | Change | KL | Mean TV | Changed favorite | Value RMS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Training update | .000911 | .01152 | 140 / 10,261 | .04189 |
+| Corp | 4 queries | .000133 | .00420 | 36 / 10,261 | .00446 |
+| Corp | 2 queries | .000238 | .00565 | 47 / 10,261 | .00711 |
+| Corp | 1 query | .000396 | .00735 | 73 / 10,261 | .00860 |
+| Runner | Training update | .000715 | .00731 | 249 / 26,095 | .04669 |
+| Runner | 4 queries | .000336 | .00420 | 153 / 26,095 | .00458 |
+| Runner | 2 queries | .000510 | .00523 | 193 / 26,095 | .00729 |
+| Runner | 1 query | .000793 | .00659 | 250 / 26,095 | .00868 |
+
+Alternating order by frame, the two CPU parent passes together took
+55.09 s including input packing. Four queries took 49.63 s, two took
+46.68 s and one took 45.10 s. A single timing pair per archive has
+limited precision. These trajectories fix every move. Check four
+queries in live development games before testing GPU speed or
+continued training. The two archives vary the deals and first
+updates, while query merging uses a single common set of weights.
