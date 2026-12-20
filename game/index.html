@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
     <meta name="game-build" content="{{browserHash}}">
-    <title>Trace Seven</title>
+    {{title}}
     {{description}}
     <meta name="application-name" content="Trace Seven">
     <meta name="theme-color" content="#081622">
@@ -16,7 +16,7 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
     {{opening}}
-    <link rel="stylesheet"{{media}} href="/static/{{cssHash}}.css" integrity="sha256-{{cssIntegrity}}">
+    <link rel="stylesheet"{{media}} href="{{cssUrl}}" integrity="sha256-{{cssIntegrity}}">
   </head>
   <body>
     <div id="root">{{content}}</div>

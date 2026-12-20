@@ -2,7 +2,7 @@ import historical from './data/historicalRulings.json' with { type: 'json' }
 import updates from './data/rulingUpdates.json' with { type: 'json' }
 import { rulingChecks } from './rulingChecks.mjs'
 import { translated } from './ui/i18n/messages.ts'
-import { bundleBrowser } from './ui/bundle.ts'
+import { bundleBrowser, styleUrls } from './ui/bundle.ts'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createElement } from 'react'
@@ -11,7 +11,9 @@ import { build } from 'esbuild-wasm'
 import { openingScript, openingStyle } from './openingShell.ts'
 import { OpeningGame } from './ui/LoadingBar.ts'
 import { guides } from './routes.ts'
-import { Opening, PlayGuide, guideCopy } from './ui/entryPages.ts'
+import { Opening } from './ui/entryPages.ts'
+import { PlayGuide } from './ui/publicGuides/page.ts'
+import { guideCopy, guideTitle } from './ui/publicGuides/copy.ts'
 import { mediaEntries } from './server/mediaManifest.ts'
 import { mediaPaths } from './deploy/media-paths.mjs'
 import { supported } from './registry.ts'
@@ -154,17 +156,17 @@ for (const [key, body] of modules) {
 }
 await writeFile('public/game.js', js)
 await writeFile('public/game.css', css)
-let html = (await readFile('index.html', 'utf8')).replace(/href="(\/[\w./-]+\.(?:ico|svg|png))"/g,
+const html = (await readFile('index.html', 'utf8')).replace(/href="(\/[\w./-]+\.(?:ico|svg|png))"/g,
   (_, path) => 'href="' + namedMedia(path) + '"')
 const webmanifest = JSON.parse(await readFile('public/trace-seven.webmanifest', 'utf8'))
 for (const icon of webmanifest.icons) icon.src = namedMedia(icon.src)
 await writeFile('public/site.webmanifest', JSON.stringify(webmanifest) + '\n')
-const cssHash = createHash('sha256').update(css).digest()
-html = html.replace('{{cssHash}}', cssHash.toString('hex'))
-           .replace('{{cssIntegrity}}', cssHash.toString('base64'))
-const { outputFiles: [guideScript] } = await build({
-  entryPoints: ['ui/guideLanguage.ts'], bundle: true, format: 'esm', target: 'es2022', minify: true, write: false,
+const { outputFiles: guideFiles } = await build({
+  entryPoints: ['ui/guideLanguage.ts', 'ui/guides.css'], outdir: 'pages', external: ['*.ttf', '*.webp'],
+  bundle: true, format: 'esm', target: 'es2022', minify: true, write: false,
 })
+const guideScript = guideFiles.find(f => f.path.endsWith('.js'))
+const guideCss = styleUrls(guideFiles.find(f => f.path.endsWith('.css')).text, namedMedia)
 function script(bytes, path) {
   const hash = createHash('sha256').update(bytes).digest()
   const src = path ? path + '?v=' + hash.toString('hex') : '/static/' + hash.toString('hex') + '.js'
@@ -175,12 +177,18 @@ const guideModule = script(guideScript.contents, '/guides/language.js')
 // Render the public entry points before the game or its socket is available.
 // Deep links into a game must skip the homepage even on a slow connection.
 const t = key => key
-function page(content, description, module = gameModule) {
+function page(content, description, module = gameModule, title = 'Trace Seven') {
+  const game = module === gameModule
+  const cssHash = createHash('sha256').update(game ? css : guideCss).digest()
+  const hex = cssHash.toString('hex')
   const meta = description ? renderToStaticMarkup(createElement('meta', { name: 'description', content: description })) : ''
-  return html.replace('{{description}}', () => meta + (module === gameModule ? moduleTags : ''))
-             .replace('{{opening}}', () => module === gameModule ? `<style>${openingStyle}</style>` : '')
-             .replace('{{media}}', module === gameModule ? ' disabled media="print" fetchpriority="high"' : '')
-             .replace('{{script}}', () => module === gameModule ? `<script>${openingScript}</script>${module}` : module)
+  return html.replace('{{title}}', () => renderToStaticMarkup(createElement('title', null, title)))
+             .replace('{{cssUrl}}', game ? '/static/' + hex + '.css' : '/guides/guide.css?v=' + hex)
+             .replace('{{cssIntegrity}}', cssHash.toString('base64'))
+             .replace('{{description}}', () => meta + (game ? moduleTags : ''))
+             .replace('{{opening}}', () => game ? `<style>${openingStyle}</style>` : '')
+             .replace('{{media}}', game ? ' disabled media="print" fetchpriority="high"' : '')
+             .replace('{{script}}', () => game ? `<script>${openingScript}</script>${module}` : module)
              .replace('{{content}}', () => content ? renderToStaticMarkup(content) : '')
 }
 const pages = new Map([
@@ -189,8 +197,8 @@ const pages = new Map([
   ['pages/game.html', page(createElement(OpeningGame, { t }))],
 ])
 for (const guide of guides) {
-  const { title, description } = guideCopy[guide]
-  pages.set('pages/' + guide + '.html', page(createElement(PlayGuide, { t, guide }), title + '. ' + description, guideModule))
+  const { title, intro } = guideCopy[guide]
+  pages.set('pages/' + guide + '.html', page(createElement(PlayGuide, { guide }), intro, guideModule, guideTitle(title)))
 }
 // Compare the loaded shell and both bundles independently of the server's
 // release number. Backend-only changes don't require a browser refresh.
@@ -198,5 +206,6 @@ manifest.browser = createHash('sha256').update([...pages.values()].join('\n')).d
 await writeFile('public/manifest.json', JSON.stringify(manifest, null, 2))
 await mkdir('public/pages', { recursive: true })
 await writeFile('public/pages/language.js', guideScript.contents)
+await writeFile('public/pages/guide.css', guideCss)
 for (const [file, content] of pages)
   await writeFile('public/' + file, content.replace('{{browserHash}}', manifest.browser))

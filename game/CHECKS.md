@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Public Netrunner guides · December 19, 2026
+
+Checked all three guides across the 80 [responsive layouts](#responsive-ui-checks) in Chromium and WebKit. Rotated through English and all 12 translations using browser and saved language preferences. The headings, tips, page titles and descriptions matched the requested language. Every line and both links were reachable, with scrolling where needed. We repeated the four safe-area cases after a second screenshot session cleared the simulated insets. All passed. Both browsers also showed the complete English pages and working links with JavaScript disabled on desktop and phone.
+
+Followed the wordmark and action links and went Back on each layout. On a 390 × 844 phone we also loaded the connected menu, lessons, Skirmish and multiplayer sign-in with a simulated guest and lobby. Other layouts checked the destination HTML. Separate Chromium walkthroughs reached the first move in a guest Skirmish and a private Standard match with two disposable sessions. Physical devices, screen readers and live search indexing were untested.
+
+The guides needed no game bundle, language pack, account or socket. Their combined script and stylesheet fell from 203 to 17.2 KiB gzip, excluding HTML, fonts and art. The 12 game language packs were unchanged. The local server still advertised the same four canonical URLs and returned `noindex` for the 12 private routes checked.
+
 ## Reboot through New Normal · December 19, 2026
 
 - An English walkthrough passed all 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit, including short landscape, every iPhone Duo layout, hinges, safe areas and mixed input. It covered workshop rules, identity selection, imports, exports, collaboration searches and card inspection. In Skirmish it covered pinning the edition and playing a preset. In multiplayer it covered room creation and deck selection. After integrating the shared title changes, we repeated the walkthrough at 320 × 568, 568 × 320 and 594 × 368.

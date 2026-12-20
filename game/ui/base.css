@@ -244,3 +244,12 @@ fieldset {
 .runner {
   --c: var(--mint);
 }
+
+.entryLogo {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  width: clamp(106px, 13vw, 160px);
+  min-height: 44px;
+}
+.entryLogo svg { width: 100%; }

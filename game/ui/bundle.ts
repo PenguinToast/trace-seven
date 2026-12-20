@@ -11,6 +11,12 @@ import { advanceable, assetTriggers, breakerRates, cardHints, hosting, icePrevie
 import type { MediaEntry } from '../server/mediaManifest.ts'
 import { printedEmphasis } from './cards/printedEmphasis.ts'
 
+export function styleUrls(css: string, namedMedia: (path: string) => string) {
+  return css.replace(
+    /url\(\s*(['"]?)(\/[\w./-]+)\1\s*\)/g, (_, _quote, path) => 'url(' + namedMedia(path) + ')',
+  )
+}
+
 // CSS Module names belong to one build. Each entry point must use its
 // own matching script and stylesheet, including the board walkthroughs.
 export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOptions, 'entryPoints' | 'stdin' | 'format'>, rulings?: Rulings) {
@@ -81,9 +87,7 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
   const js = outputFiles.find(file => file.path.endsWith('.js'))
   const cssFile = outputFiles.find(file => file.path.endsWith(split ? 'main.css' : 'game.css'))
   if (!js || !cssFile) throw Error('Expected a browser script and stylesheet')
-  const css = cssFile.text.replace(
-    /url\(\s*(['"]?)(\/[\w./-]+)\1\s*\)/g, (_, _quote, path) => 'url(' + namedMedia(path) + ')',
-  )
+  const css = styleUrls(cssFile.text, namedMedia)
   const scripts = split ? await linkModules(outputFiles, metafile!) : { js: js.text, modules: new Map<string, string>() }
   return { ...scripts, css, namedMedia, packs }
 }

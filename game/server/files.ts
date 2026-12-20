@@ -59,6 +59,7 @@ const discovery = new Map([
 ])
 const assets = new Map(Object.entries({
   '/privacy': 'public/privacy.html',
+  '/guides/guide.css': 'public/pages/guide.css',
   '/guides/language.js': 'public/pages/language.js',
   '/manifest.json': 'public/manifest.json', '/rulings.json': 'public/rulings.json',
   '/trace-seven.webmanifest': 'public/site.webmanifest',

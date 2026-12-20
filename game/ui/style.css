@@ -22,6 +22,5 @@
 @import './table/handheld.css' (width <= 1080px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2);
 @import './releases.css';
 @import './home.css';
-@import './guides.css';
 @import './navigation.css';
 @import './table/shortcuts.css';

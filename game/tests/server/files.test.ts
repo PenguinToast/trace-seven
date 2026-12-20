@@ -89,20 +89,26 @@ test('Only the public home and guides advertise entry points, even before the ap
     ['/guides/learn', '/#learn'], ['/guides/skirmish', '/skirmish'], ['/guides/multiplayer', '/multiplayer'],
   ])
   assert.deepEqual(urls.sort(), ['/', ...targets.keys()].map(path => base + path).sort())
+  const titles = new Set<string>()
   for (const path of ['/', '/index.html', ...targets.keys()]) {
     const response = await get(path + '?ref=example')
     assert.equal(response.status, 200)
     assert.equal(response.headers.get('link'), `<${base}${path === '/index.html' ? '/' : path}>; rel="canonical"`)
     const html = await response.text()
-    assert.match(html, /<title>Trace Seven<\/title>/)
     assert.match(html, /<h1>[^<]*Netrunner/)
+    const title = html.match(/<title>([^<]+)<\/title>/)?.[1]
     if (targets.has(path)) {
+      assert.equal(title, html.match(/<h1>([^<]+)<\/h1>/)![1] + ' · Trace Seven')
+      titles.add(title)
+      assert.match(html, /<meta name="description" content="[^"]+"/)
+      assert.match(html, /href="\/guides\/guide\.css\?v=/)
       assert.doesNotMatch(response.headers.get('content-security-policy')!, /connect-src/)
       assert.doesNotMatch(html, /<script[^>]+src="\/static\//)
-    }
+    } else assert.equal(title, 'Trace Seven')
     const links = [...html.matchAll(/<a href="([^"]+)"/g)].map(m => m[1])
     assert.deepEqual(links, targets.has(path) ? ['/', targets.get(path)] : [...targets.keys()])
   }
+  assert.equal(titles.size, targets.size)
   for (const path of ['/match/a1', '/match/a1/replay', '/replay/a1', '/multiplayer/room', '/multiplayer/room/decks',
     '/profile', '/profile/personalize', '/profile/achievements', '/admin', '/history', '/puzzles/edit/a1', '/puzzles/mine']) {
     const response = await get(path)

@@ -1,58 +1,62 @@
-.entryLogo {
-  display: inline-flex;
-  align-items: center;
-  color: inherit;
-  width: clamp(106px, 13vw, 160px);
-  min-height: 44px;
+@import './base.css';
+
+/* These documents never load the game stylesheet. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
-.entryLogo svg { width: 100%; }
 .playGuide {
-  --shade: linear-gradient(90deg, #020c18fa, #041120cf 31%, #05152345 62%, transparent 88%),
-    linear-gradient(0deg, #030b16a6, transparent 48%, #030c1633);
+  --shade: linear-gradient(90deg, #031120ed, #031120c9 37%, #03112022 73%),
+    linear-gradient(0deg, #05121f 8%, #05121fe6 22%, transparent 58%);
   --painting: url(/home-art/welcome.webp);
-  --inset: clamp(20px, 6vw, 110px);
-  background: var(--shade), var(--painting) 70% 35% / cover no-repeat #050f1a;
+  --inset: max(6vw, (100vw - 76rem) / 2);
+  background: var(--shade), var(--painting) 70% 35% / cover no-repeat #05121f;
   min-height: 100dvh;
-  padding: calc(var(--safe-top) + 2.6dvh) calc(var(--safe-right) + var(--inset))
-    calc(var(--safe-bottom) + 2.6dvh) calc(var(--safe-left) + var(--inset));
+  padding: calc(var(--safe-top) + 3dvh) calc(var(--safe-right) + var(--inset))
+    calc(var(--safe-bottom) + 6dvh) calc(var(--safe-left) + var(--inset));
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 16px;
+  overflow-wrap: anywhere;
 }
 .playGuide[data-guide=skirmish] { --painting: url(/home-art/skirmish.webp); }
 .playGuide[data-guide=multiplayer] { --painting: url(/home-art/multiplayer.webp); }
-.playGuide section {
+.guideContent {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: clamp(24px, 5dvh, 56px);
+}
+.guideContent header {
+  width: min(55%, 38rem);
   margin-block: auto;
-  width: min(49vw, 44rem);
-  overflow-wrap: anywhere;
-  padding-bottom: 5dvh;
+  padding-top: 3dvh;
   text-shadow: 0 2px 18px #010810b3;
 }
 .playGuide h1 {
-  font-size: clamp(2.2rem, min(7.2vw, 12.5dvh), 7rem);
-  line-height: .96;
+  font-size: clamp(2.2rem, min(5.5vw, 10dvh), 5rem);
+  line-height: 1.02;
   text-wrap: balance;
-  letter-spacing: -.02em;
-  margin: 0 0 .32em;
+  letter-spacing: -.015em;
+  margin: 0 0 .28em;
 }
-.playGuide p {
-  max-width: 24em;
-  font-size: clamp(1rem, 1.48vw, 1.5rem);
-  line-height: 1.4;
-  text-wrap: pretty;
+.playGuide p { text-wrap: pretty; line-height: 1.44; margin: 0; }
+.guideContent header p {
+  max-width: 29em;
+  font-size: clamp(1rem, 1.4vw, 1.28rem);
   color: #e1eff2;
-  margin: 0 0 1.5em;
+  margin-bottom: 1.1em;
 }
 .guideAction {
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1.5em;
-  padding: .65em 1em;
+  justify-content: center;
+  gap: 1.4em;
+  padding: .7em 1em;
   min-height: 46px;
   max-width: 100%;
-  font: clamp(1.05rem, 1.5vw, 1.55rem)/1.1 cond;
+  font: clamp(1.08rem, 1.5vw, 1.28rem)/1.15 cond, sans-serif;
   letter-spacing: .04em;
   text-transform: uppercase;
   text-shadow: none;
@@ -72,33 +76,65 @@
 }
 .guideAction:is(:hover, :focus-visible) { background: white; }
 .guideAction:focus-visible { clip-path: none; }
-@media (orientation: portrait), (max-width: 1080px) and (max-aspect-ratio: 5/4) {
+.guideTips {
+  border-top: 1px solid #a2d0e356;
+  padding-top: clamp(18px, 3dvh, 38px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4vw;
+}
+.guideTips h2 {
+  font-size: clamp(1.24rem, 1.85vw, 1.62rem);
+  color: var(--mint);
+  margin: 0 0 .25em;
+}
+.guideTips p { max-width: 38em; }
+.playGuide:lang(ko) { word-break: keep-all; }
+.playGuide:lang(ja) h1, .playGuide:lang(ko) h1, .playGuide:lang(zh) h1 {
+  line-height: 1.2;
+  font-weight: 700;
+}
+@media (orientation: portrait), (max-aspect-ratio: 5/4) {
   .playGuide {
-    --shade: linear-gradient(0deg, #050f1a 26%, #051222a3 54%, transparent 77%, #030c16b3);
-    background-size: 100% 100%, auto 75%;
-    background-position: center, 72% top;
+    --shade: linear-gradient(0deg, #05121f 47%, #05121fdd 64%, #05121f44 86%, #05121fb3);
+    background-size: 100% 100%, auto 60%;
+    background-position: center, 70% top;
   }
-  .playGuide section { margin: auto 0 0; width: 100%; padding-bottom: 2dvh; }
-  .playGuide h1 { font-size: clamp(2.25rem, 10vw, 5rem); }
+  .guideContent header { width: min(100%, 36rem); padding-top: 13dvh; }
+  .playGuide h1 { font-size: clamp(2rem, 9vw, 4rem); }
 }
 @media (max-height: 480px) {
-  .playGuide { --inset: 4vw; gap: 8px; }
-  .playGuide section { width: 57vw; padding-bottom: 0; }
-  .playGuide p { font-size: .91rem; margin-bottom: .9em; }
+  .playGuide { --inset: 4vw; }
+  .guideContent header { width: 66%; }
   .playGuide h1 { font-size: clamp(1.6rem, 9dvh, 2.45rem); }
 }
+@media (max-width: 800px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .guideTips { grid-template-columns: 1fr; gap: 1rem; }
+  .guideTips p { font-size: .96rem; }
+}
+@media (max-width: 480px) {
+  .guideAction { width: 100%; }
+}
+@media (max-height: 480px) and (max-width: 800px) {
+  .playGuide {
+    --shade: linear-gradient(90deg, #031120ed, #031120bc 45%, #0311202b),
+      linear-gradient(0deg, #05121f 46%, transparent 76%);
+  }
+}
 @media (horizontal-viewport-segments: 2) {
-  .playGuide { padding-right: calc(100vw - var(--left-pane-end) + 3vw); }
-  .playGuide section { width: 100%; }
-  .playGuide h1 { font-size: min(5vw, 9dvh); }
+  .playGuide { padding-right: calc(100vw - env(viewport-segment-right 0 0) + 3vw); }
+  .guideContent header { width: 100%; }
+  .playGuide h1 { font-size: min(4.4vw, 8dvh); }
 }
 @media (vertical-viewport-segments: 2) {
-  .playGuide { padding-top: calc(var(--safe-top) + 8px); }
-  .playGuide section { height: calc(100dvh - var(--lower-pane-start) - var(--safe-bottom) - 5dvh); overflow: auto; }
-  .playGuide h1 { font-size: min(6.4vw, 6dvh); }
-}
-
-/* Public guides work without the game or its hand preference. */
-@container style(--flat-square: yes) {
-  .guideAction { width: 100%; justify-content: center; }
+  .playGuide { height: 100dvh; padding-bottom: var(--safe-bottom); }
+  .guideContent {
+    margin-top: auto;
+    flex: none;
+    height: calc(100dvh - env(viewport-segment-top 0 1) - var(--safe-bottom));
+    padding: 1rem .3rem;
+    overflow: auto;
+  }
+  .guideContent header { padding: 0; }
+  .playGuide h1 { font-size: min(6.4vw, 5dvh); }
 }
