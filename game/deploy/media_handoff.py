@@ -18,8 +18,8 @@ MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "i
 STATIC_MIME = {**MIME, "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 MAX_FILE = MAX_OBJECT
 MAX_MANIFEST = 8 * 1024**2
-# Historical fronts and backs each have a board and inspector image per locale.
-MAX_ASSETS = 55000
+# Allow historical faces, localized zooms and both bundles within the same 8 MiB cap.
+MAX_ASSETS = 60_000
 HEX = re.compile("[0-9a-f]{64}")
 ROUTE = re.compile(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 
