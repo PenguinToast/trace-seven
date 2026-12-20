@@ -1278,6 +1278,14 @@ mod tests {
             super::credits::installed_focus(&g, 1)["hosted"][0]["id"],
             "gamedragon_pro"
         );
+        let mut detached = g.clone();
+        super::hosts::return_to_grip(&mut detached, 0).unwrap();
+        assert_eq!(detached.deal.runner.hand, [id("gamedragon_pro").unwrap()]);
+        assert!(detached.discard[RUNNER].is_empty());
+        assert!(detached.rig.nested.links.is_empty());
+        assert_eq!(detached.rig.pieces[0].id, id("unity").unwrap());
+        assert_eq!(crate::breakers::strength(&detached, 0), strength);
+        assert_eq!(detached.rig.pieces[1].id, id("mayfly").unwrap());
         let mut bounce = g.clone();
         super::hosts::return_to_grip(&mut bounce, 1).unwrap();
         assert_eq!(bounce.deal.runner.hand, [id("unity").unwrap()]);

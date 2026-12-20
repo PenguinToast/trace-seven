@@ -542,10 +542,9 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.reactions.clear_paid_source();
         if a.mode == Some("spend") {
             g.clicks[1] -= 1;
-            g.phase = timing.resume;
-            g.side = Side::Corp;
+            timing.restore_priority(g);
         } else {
-            return crate::rig::Stop::Window(timing, Side::Corp).attempt(g);
+            return crate::rig::Stop::paid(g, timing);
         }
         return Ok(());
     }

@@ -29742,3 +29742,38 @@ import interrupted the optional activity report. A fresh process
 reproduced the primary report exactly. Use `curve_activity.report`
 and `curve_traffic.report` on that verified output. Both reports
 were recovered without repeating games.
+
+### E794 · Restore paid priority after prevention
+
+E770 B, lane 0, update 7, deal 98 diverged at step 370. After
+Shred prevented B-1001 during an encounter, Rust inserted a Runner
+pass. The paid window now stores who had priority before the ability.
+All paid run stops use the same continuation. Prevention restores
+that seat with a fresh pass count even if the cost triggered a
+nested install. A regression covers both paths.
+
+With a listener-audit build, use `node --import ./bench/rust/listener_preload.ts
+bench/rust/recoveries.ts --exe EXE --listeners --conflict UPDATE.json
+--invalid-choice` on both E770 conflicts. Both TypeScript paths and
+Rust agreed on the original and accepted choices, tensors, states,
+listeners and winners. B98 took 650 and 752 steps. A, lane 0, update
+36, deal 110 already matched after E765. It had the same 800-step
+transcript twice. The four checks cover 3,002 steps and 3,006 state
+boundaries, including that duplicate.
+
+### E795 · Return an installed attachment independently of its host
+
+The sole recovery in E792 was B, update 12, deal 414 at step 990.
+F2P returned GameDRAGON Pro from Euler. The graph already detaches
+an installed child and preserves its parent. Remove the redundant
+Muse-only guard and test the remaining rig order, strength and
+destinations for both returning the attachment and returning its
+host.
+
+Both TypeScript paths and the updated Rust listener build agree
+through the 1,885-step diagnostic continuation and the separate
+990-step accepted retry. Only the latter counts for learning. Their
+first 19 encoded actions match. The diagnostic completion is not
+a reconstruction of how the policy would have played the rest.
+All 1,229 Rust tests and the E794 traces passed on this build.
+Keep active comparisons on their pinned binaries.

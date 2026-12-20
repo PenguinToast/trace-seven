@@ -189,9 +189,7 @@ impl Resume {
             Resume::Runner => Ok(()),
             Resume::B1001(timing) => {
                 g.phase = timing.resume;
-                g.side = Side::Runner;
-                g.passed = false;
-                crate::rig::Stop::Window(timing, Side::Runner).attempt(g)
+                crate::rig::Stop::paid(g, timing)
             }
             Resume::Liability(cost) => cost.finish(g),
             Resume::Operation(effect) => effect.resume(g),
@@ -484,6 +482,34 @@ mod tests {
         );
         assert!(g.run.as_ref().unwrap().encounter.is_none());
         assert_eq!(g.discard[0], [id("tithe").unwrap()]);
+    }
+
+    #[test]
+    fn prevented_paid_stop_returns_priority_to_corp_even_after_a_tag_removal_install() {
+        for install in [false, true] {
+            let mut g = test_game(Side::Corp, &["b_1001", "spin_doctor"], 3, 10);
+            pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+            pick(&mut g, |a| a.kind == "rez");
+            if !install {
+                g.deal.corp.hand.clear();
+            }
+            run(&mut g);
+            g.resolving = Some(id("shred").unwrap());
+            assert!(g.passed && g.side == Side::Corp);
+            let stop = |a: &Action| a.kind == "ability" && a.id == id("b_1001").ok();
+            pick(&mut g, stop);
+            if install {
+                pick(&mut g, |a| a.hand == Some(0));
+                pick(&mut g, |a| a.server == Some("new"));
+            }
+            assert_eq!((g.phase, g.tags), (Phase::RigChoice, 1));
+            pick(&mut g, |a| a.answer == Some(false));
+            assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Corp));
+            assert!(!g.passed && g.run.as_ref().unwrap().shred_used);
+            // No intervening Runner pass. The second attempt is unopposed.
+            pick(&mut g, stop);
+            assert!(g.run.is_none() && g.tags == 0);
+        }
     }
 
     #[test]

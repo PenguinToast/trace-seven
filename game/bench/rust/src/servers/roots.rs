@@ -1137,9 +1137,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.power -= 1;
             p.extra.spent_power = true;
         }
-        g.side = Side::Runner;
-        g.passed = false;
-        return crate::rig::Stop::Window(timing, Side::Runner).attempt(g);
+        return crate::rig::Stop::paid(g, timing);
     }
     if matches!(
         name,
@@ -2227,9 +2225,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 r.vacated = true;
             }
             g.identity.corp_used = Some(g.serial);
-            g.side = Side::Runner;
-            g.passed = false;
-            return crate::rig::Stop::Window(timing, Side::Runner).attempt(g);
+            return crate::rig::Stop::paid(g, timing);
         }
         Step::Divest(slot) => {
             p.restore(g);

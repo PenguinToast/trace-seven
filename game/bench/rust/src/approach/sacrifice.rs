@@ -94,8 +94,7 @@ impl AfterTrash {
             Self::EndRun { .. } => {
                 // Payment can interrupt priority for trash, install and rez.
                 // Prevention resumes the offer captured before any of them.
-                g.side = Side::Runner;
-                return crate::rig::Stop::Window(timing, Side::Corp).attempt(g);
+                return crate::rig::Stop::paid(g, timing);
             }
         }
         Ok(())

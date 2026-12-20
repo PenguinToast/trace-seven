@@ -33,13 +33,21 @@ pub(crate) enum Stop {
     // A detached row may stop the run after the ice has left play.
     // If prevented, its parent may be a suspended access.
     Displaced,
-    Window(WindowTiming, Side),
+    Window(WindowTiming),
     Toll,
 }
 impl Stop {
+    /// Run resolution starts on the Runner side. A prevention instead
+    /// resumes the paid ability's original priority window.
+    pub(crate) fn paid(g: &mut Game, timing: WindowTiming) -> Result<(), &'static str> {
+        g.side = Side::Runner;
+        g.passed = false;
+        Self::Window(timing).attempt(g)
+    }
+
     pub(crate) fn pending_window(g: &Game) -> Option<WindowTiming> {
         match g.rig.pending_stop? {
-            Self::Window(timing, _) => Some(timing),
+            Self::Window(timing) => Some(timing),
             _ => None,
         }
     }
@@ -48,7 +56,7 @@ impl Stop {
         match self {
             Self::Fire | Self::Borrowed | Self::Displaced => "encounter-ice",
             Self::Toll => "approach-server",
-            Self::Window(timing, _) => timing.run_phase(),
+            Self::Window(timing) => timing.run_phase(),
         }
     }
 
@@ -57,9 +65,8 @@ impl Stop {
         match self {
             Self::Fire | Self::Borrowed => crate::encounter::prevented(g),
             Self::Displaced => crate::encounter::after_removal(g),
-            Self::Window(timing, side) => {
-                g.phase = timing.resume;
-                g.side = side;
+            Self::Window(timing) => {
+                timing.restore_priority(g);
                 Ok(())
             }
             Self::Toll => {

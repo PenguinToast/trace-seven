@@ -290,10 +290,7 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
             g.clicks[0] += 2;
             g.phase = Phase::Response;
         }
-        "event_horizon" => {
-            g.side = Side::Runner;
-            return crate::rig::Stop::Window(offer.timing, Side::Corp).attempt(g);
-        }
+        "event_horizon" => return crate::rig::Stop::paid(g, offer.timing),
         _ => return Err("Unsupported Ob continuation"),
     }
     Ok(())

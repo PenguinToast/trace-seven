@@ -104,6 +104,7 @@ impl Phase {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WindowTiming {
     pub(crate) resume: Phase,
+    owner: Side,
     displaced: bool,
 }
 
@@ -111,12 +112,22 @@ impl WindowTiming {
     pub(crate) fn capture(g: &Game) -> Self {
         Self {
             resume: g.phase,
+            owner: g.side,
             displaced: match g.phase {
                 Phase::EncounterIce => g.run.as_ref().is_some_and(|r| r.encounter.is_none()),
                 Phase::ApproachIce => crate::approach::vacant(g),
                 _ => false,
             },
         }
+    }
+
+    /// Match.resolvePriority changes sides only on a pass. After a paid
+    /// ability, reset the pass count and return to the seat that acted,
+    /// even if someone else answered an intervening prompt.
+    pub(crate) fn restore_priority(self, g: &mut Game) {
+        g.phase = self.resume;
+        g.side = self.owner;
+        g.passed = false;
     }
 
     pub(crate) fn run_phase(self) -> &'static str {
