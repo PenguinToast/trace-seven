@@ -30736,3 +30736,42 @@ games and 8,102,256 voluntary decisions, or 119,707 games/h and
 was 67.65% across 1,217 samples, peak 18,500 MiB. The clock excludes
 development panels and remote backups. This supports a cloud
 comparison. It establishes neither a cloud rate nor a strength gain.
+
+### E828 · Train only on fresh decisions after a natural start
+
+Run `natural_branch.py --run` once with the local E809 environment.
+Use `--resume` after an interruption between arms. With no flags,
+validate saved models and evidence on CPU. Use E827 A's sources
+and the same fresh random weights (1301), optimizer initialization
+and 432 deals in each arm. Reconstruct 177 of the 430 ordinary
+deals in the mixed arm. Keep both lesson slots. The simulator sees
+historical menu indices only during burn-in and verifies each
+seat's observations and the first live menu. Both actors consume
+their own recurrent inputs and random draws throughout. At the
+root use current policies, predictions, values and outcomes. Verify
+the new complete transcripts in TypeScript before retaining any
+training rows. Apply ordinary credit and two PPO passes only to the
+live suffix. One game had no later choice for one seat. Omit that
+seat instead of assigning its historical action an outcome.
+
+| Starts | Audited | History rows excluded | Live rows | Corp choices | Runner choices |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mixed | 432 | 38,354 | 78,632 | 24,817 | 38,172 |
+| Ordinary | 432 | 0 | 84,093 | 27,288 | 40,219 |
+
+Continuations supplied 23,655 of 62,989 voluntary choices. Both
+saves changed from the same initial state. All 177 selected games
+diverged from their ordinary counterparts. Of 255 unassigned games,
+252 were byte-identical by audit digest. First action differences
+in slots 3, 171 and 425 were at zero-based indices 291, 217 and 142.
+Winners changed on the first two, one in each direction. Identical
+random seeds do not guarantee identical transcripts after batch
+composition changes. The exact cause of the differences is unresolved.
+
+CPU reconstruction took 3.23 s. Mixed and ordinary arms took
+24.60 and 16.84 s respectively, including startup and model save.
+Different graph warmup and concurrent local checks limit timing
+comparisons. This is one feasibility update from random weights.
+Do not count the histories as new play, rank by training outcomes
+or promote the curriculum on these data. Require independent
+full-game transfer and account for all reconstruction work.
