@@ -106,6 +106,12 @@ pub(crate) fn can_blank(id: CardId) -> bool {
                 | REALITY
                 | "thule_subsea_safety_below"
                 | GAMENET
+                | MELIES
+                | PRAVDIVOST
+                | UNTAIAN
+                | SYNAPSE
+                | "poetri_luxury_brands_all_the_rage"
+                | "thunderbolt_armaments_peace_through_power"
         ),
         Side::Runner => matches!(
             print.id.as_str(),

@@ -22556,3 +22556,38 @@ markers and 15,756 voluntary choices, the treatment moved 524 of
 `e9e1ba843ce0e2755e4665d04e00c84263dc8ed78ae4d0131db920d534f4f936`.
 The new job is queued after E593 on the same lease. The CPU games
 do not count toward training or playing strength.
+
+### E600 · Check Direct Access across the Corp pool
+
+In E542 A lane 0 update 47, deal 425, Zahya played Direct Access
+against Synapse Global. The pinned actor stopped after 417 choices
+and 190 automatic passes. Synapse already checked active text but
+was missing from the list of reviewed identities. A first removal
+while blank consumes its opportunity. Once active, the click ability
+can still pay two credits without offering a late install.
+
+Also review Mélies, Pravdivost, PT Untaian, Poétri and Thunderbolt.
+A blank success preserves the campus choice but consumes the first
+success. The respective turn-end, score or steal, and rez listeners
+already check active text. Keep the explicit guard for unreviewed
+prints. The Rust HQ test covers both shuffle answers for all 28
+printed Corp identities. Runner coverage is unchanged.
+
+Run `node bench/rust/identity_probe.ts --corps --tensors` as in the
+[Rust notes](../rust/README.md#direct-access-and-suspended-identity-text).
+All 27 Open Corp registrations matched on the basic and Direct Access
+branches through 3,284 menus, 3,284 tensors, 3,338 states and 4,657
+chance samples. The 36 previous prefixes still matched 2,180 steps.
+The openings cover a limited subset of possible triggered effects.
+
+From E542 A archive 7, SHA-256
+`1efa4c9b816b17f3c949a9c1c490d9c04c63c32bf8053cc99861319f46d43533`,
+extract `lane0/0047` and run the E596 check with `0047.json`.
+The diagnostic continuation matched 961 steps and the independent
+accepted trajectory matched 930. The updated local verifier
+`2b99907c9b297b44feec93e774dade65d43549ade1c8e17bcca5ffca0bc7ce1e`
+matched all four recoveries through both seventh archives across
+12,174 steps including diagnostics. The 1,053 reaction cases and
+122 physical orders matched 75,480 and 12,196 steps respectively.
+The running and queued jobs retain their pinned builds. No diagnostic
+choices enter PPO.

@@ -1116,8 +1116,16 @@ mod tests {
     }
 
     #[test]
-    fn direct_access_blanks_nuvem_and_zahya_through_the_shuffle_choice() {
-        let corp = "nuvem_sa_law_of_the_land";
+    fn direct_access_blanks_every_corp_and_zahya_through_the_shuffle_choice() {
+        use crate::catalog::{Kind, card, count};
+        for identity in (1..=count() as u16).map(card) {
+            if identity.side == Side::Corp && identity.kind == Kind::Identity {
+                blank_hq_run(&identity.id);
+            }
+        }
+    }
+
+    fn blank_hq_run(corp: &str) {
         let runner = "zahya_sadeghi_versatile_smuggler";
         let event = id("direct_access").unwrap();
         let mut g = test_game(Side::Runner, &["direct_access"], 4, 5);
@@ -1135,6 +1143,7 @@ mod tests {
         pick(&mut g, |a| a.access == Some("leave"));
         // A central access normally offers Zahya's payout at run end.
         assert!(g.run.is_none() && g.effect.direct);
+        assert_eq!(crate::identity::corp(&g), "");
         assert_eq!(crate::identity::text(&g, Side::Runner), "");
         for shuffle in [false, true] {
             let mut branch = g.clone();

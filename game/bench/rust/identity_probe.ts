@@ -7,6 +7,7 @@
  * Defaults to both pools and rounds 0 through 7. Use --pool standard or
  * --pool varied and repeated --round N options to focus a replay.
  * --reactions selects two additional varied deals for Âu Cơ and Reality Plus.
+ * --corps pairs every Open Corp identity with the same Zahya registration.
  * Pipe stdout to trace7-sim verify -. These prefixes intentionally truncate
  * at the following Corp action. Inspect unsupported, mismatches and tensors.
  */
@@ -142,18 +143,39 @@ export function* probe(pool: Pool, round: number, tensors = false, reactions = f
   }
 }
 
+// Freeze the Runner and visit every Open Corp identity exactly once. The
+// starter-only Corporation cannot legally face this Direct Access list.
+const corpRound = 2
+function* corps(tensors = false) {
+  const pairs = matchups('varied', corpRound)
+  const runner = pairs.find(([, r]) => r.identity === 'zahya_sadeghi_versatile_smuggler' && r.cards[event])?.[1]
+  if (!runner || validate(runner).length) throw Error('Missing legal Zahya registration')
+  for (const card of Object.values(cards)) {
+    if (card.type !== 'identity' || card.side !== 'corp' || !card.formats.includes('open')) continue
+    const corp = pairs.find(([c]) => c.identity === card.id)?.[0]
+    if (!corp || !canPair(corp, runner) || validate(corp).length) throw Error('No legal pair for ' + card.id)
+    const pair: Pair = [corp, runner]
+    const deal = opening(pair, 'blank/corp/' + card.id)
+    yield branch(pair, deal, false, tensors)
+    yield branch(pair, deal, true, tensors)
+  }
+}
+
 if (import.meta.main) {
   const { values } = parseArgs({ options: {
     pool: { type: 'string' }, round: { type: 'string', multiple: true }, tensors: { type: 'boolean' },
-    reactions: { type: 'boolean' },
+    reactions: { type: 'boolean' }, corps: { type: 'boolean' },
   } })
-  const rounds = values.round?.map(Number) ?? (values.reactions ? [6, 7] : Array.from({ length: 8 }, (_, i) => i))
-  const filter = values.pool ?? (values.reactions ? 'varied' : undefined)
+  if (values.corps && (values.pool || values.round || values.reactions)) throw Error('Use --corps on its own or with --tensors')
+  const defaults = values.reactions ? [6, 7] : Array.from({ length: 8 }, (_, i) => i)
+  const rounds = values.corps ? [corpRound] : values.round?.map(Number) ?? defaults
+  const filter = values.pool ?? (values.reactions || values.corps ? 'varied' : undefined)
   if (new Set(rounds).size !== rounds.length) throw Error('Duplicate round')
   if (values.pool && !['standard', 'varied'].includes(values.pool)) throw Error('Expected standard or varied')
   for (const round of rounds) for (const pool of ['standard', 'varied'] as const) {
     if (filter && filter !== pool) continue
-    for (const { rows, ...stats } of probe(pool, round, values.tensors, values.reactions)) {
+    const cases = values.corps ? corps(values.tensors) : probe(pool, round, values.tensors, values.reactions)
+    for (const { rows, ...stats } of cases) {
       const header = rows[0]
       if (header.type !== 'game') throw Error('Missing game')
       console.error(JSON.stringify({ pool, round, seed: header.seed, corp: header.corp.identity,

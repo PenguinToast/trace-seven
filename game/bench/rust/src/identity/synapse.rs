@@ -251,6 +251,28 @@ mod tests {
     }
 
     #[test]
+    fn blanked_first_removal_spends_the_trigger_but_preserves_the_click_ability() {
+        let mut g = test_game(Side::Corp, &["spin_doctor"], 3, 10);
+        g.identities[0] = id(SYNAPSE).unwrap();
+        g.tags = 2;
+        g.resolving = Some(id("direct_access").unwrap());
+        let mut menu = vec![];
+        abilities(&g, &mut menu);
+        assert!(menu.is_empty());
+        g.tags -= 1;
+        assert!(!removed(&mut g, Resume::Payout).unwrap());
+        assert!(g.identity.synapse.is_none());
+
+        g.resolving = None;
+        pick(&mut g, |a| a.kind == "ability" && a.id == id(SYNAPSE).ok());
+        assert_eq!((g.tags, g.credits[0]), (0, 12));
+        assert!(g.identity.synapse.is_none());
+        g.serial += 1;
+        assert!(removed(&mut g, Resume::Payout).unwrap());
+        assert!(g.identity.synapse.is_some());
+    }
+
+    #[test]
     fn witch_hunt_finishes_corp_tag_removal_before_a_single_connection_offer() {
         for tags in [0, 3] {
             let mut g = test_game(Side::Corp, &["spin_doctor"], 0, 10);

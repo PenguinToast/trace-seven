@@ -564,6 +564,8 @@ The revised engine pair matched the accumulated 5,722 terminal games and four ca
 
 Use `node --experimental-strip-types bench/rust/identity_probe.ts --tensors` and repeat with `--reactions`. Pipe the JSON lines into `EXE verify -` with byte-preserving redirection. The main probe pairs an ordinary run with the event on all 16 registrations containing Direct Access in rounds 0 through 7. The additional lines check damage with Âu Cơ and repeated tag opportunities with Reality Plus. Thirteen of the 36 prefixes originally stopped at the identity guard. All 2,180 transitions and observations now match, through the start of the next Corp turn.
 
+Use `node bench/rust/identity_probe.ts --corps --tensors` to pair the same Zahya list with every Open Corp identity. For each Corp the two branches share a legal opening, steal on R&D and reach the next Corp turn. The 54 prefixes covered 3,284 menus and input tensors. The verifier reports an incomplete game for each deliberate cutoff. Require zero mismatches, tensor differences and unsupported cases, with all steps checked. The Rust HQ test also covers the starter-only Corp and both shuffle answers. Future identities still require a review of their listeners, modifiers and costs.
+
 Suspending printed text can consume a first opportunity without granting its reward. For example, a second theft after the event does not grant Epiphany a counter. Optional once-per-turn abilities such as Ob can still be used afterwards. Hoshiko checks the fact that an access occurred at turn end, after the event has finished. The identity remains visible throughout. Other unverified combinations still require reference recovery.
 
 ### A Teia during a swap
