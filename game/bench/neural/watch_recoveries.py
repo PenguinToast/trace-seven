@@ -61,6 +61,10 @@ def cursors(text, attempt, names, pin, oracle):
     return seen
 
 
+class RecoveryMismatch(ValueError):
+    """The pinned archive was readable but one or more game traces disagreed."""
+
+
 def advance(state, name, publication, check, *, resuming=False):
     """Only successful checks of a consistent prefix grant a new cursor."""
     if state is not None:
@@ -69,14 +73,32 @@ def advance(state, name, publication, check, *, resuming=False):
             return None
         require(publication == previous or not state['terminal'], 'Changed terminal publication')
     result = check(name, state['cursor'] if state else None)
-    require(result['failed'] == 0 and result.get('cursor'), 'Recovery check failed for '+name)
     require(result['archives'] == {name: publication[0]} and result['terminal'] is publication[1],
             'Publication changed during review')
     prior = state['markers'] if state else 0
     require(result['markers'] > 0 and result['updates'] == result['markers']-prior >= 0
             and (state is None or (state['listener'], state['oracle']) == (result['listener'], result['oracle'])),
             'Changed prefix, listener or oracle')
+    if result['failed'] != 0:
+        raise RecoveryMismatch('Recovery check failed for '+name)
+    require(result.get('cursor'), 'Missing successful recovery cursor for '+name)
     return result
+
+
+def review_publications(latest, seen, prior, check):
+    """Check both independent archives before stopping on game mismatches."""
+    failed = []
+    for name, publication in latest.items():
+        try:
+            result = advance(seen.get(name, prior.get(name)), name, publication, check,
+                             resuming=name not in seen)
+        except RecoveryMismatch:
+            failed.append(name)
+            continue
+        if result is not None:
+            yield name, result
+    if failed:
+        raise RecoveryMismatch('Recovery check failed for '+', '.join(failed))
 
 
 def watch(attempt, exe, pin, minutes, *, resume_from=None):
@@ -100,12 +122,9 @@ def watch(attempt, exe, pin, minutes, *, resume_from=None):
     while True:
         # A pinned successor only gets its campaign log when the GPUs transfer.
         latest = publications(campaign.read_text(), names) if campaign.exists() or not minutes else {}
-        for name, publication in latest.items():
-            result = advance(seen.get(name, prior.get(name)), name, publication, check,
-                             resuming=name not in seen)
-            if result is not None:
-                print(json.dumps(dict(attempt=attempt.name, job=name, **result)), flush=True)
-                seen[name] = result
+        for name, result in review_publications(latest, seen, prior, check):
+            print(json.dumps(dict(attempt=attempt.name, job=name, **result)), flush=True)
+            seen[name] = result
         if all(seen.get(name, {}).get('terminal') for name in names):
             return True
         remaining = deadline-time.monotonic()

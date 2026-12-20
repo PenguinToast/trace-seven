@@ -499,6 +499,7 @@ impl Choice {
                     }
                     slots.push(pool.remove(g.deal.chance.random(n)));
                 }
+                crate::identity::reveal(g);
                 return crate::reactions::hq::trash(g, &slots, true, crate::reactions::resume);
             }
             Self::Challenge(id) => {

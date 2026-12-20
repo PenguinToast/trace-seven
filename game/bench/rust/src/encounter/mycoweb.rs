@@ -104,9 +104,8 @@ impl State {
     pub(super) fn choose(self, g: &mut Game, a: Action) -> Result<bool, &'static str> {
         match self {
             Self::Stavka(site) => {
-                if a.site.is_none() {
-                    return Ok(false);
-                }
+                // Even a decline returns to the rez window. Another matched
+                // listener may still need a choice before the row completes.
                 crate::approach::sacrifice::choose(g, site, a)?;
                 return Ok(true);
             }
@@ -134,15 +133,11 @@ impl State {
                     }
                     g.credits[0] -= cost;
                     g.servers.get_mut(site).unwrap().rezzed = true;
-                    servers::after_ice_rez(g, site)?;
-                    if g.phase == Phase::EncounterChoice
-                        && matches!(current(g).pending, Pending::Printed(printed::Prompt::Mycoweb(Self::Stavka(s))) if s == site)
-                    {
-                        return Ok(true);
-                    }
-                    if g.phase != Phase::EncounterIce || g.servers.rez_offer.is_some() {
-                        return Err("Unsupported nested Mycoweb rez choice");
-                    }
+                    // The whole rez group owns the continuation, including
+                    // immediate resolution when no listener takes a choice.
+                    use servers::roots::rez::{AfterRez, single};
+                    single(g, site, AfterRez::Subroutine)?;
+                    return Ok(true);
                 }
             }
             Self::Copy(..) => {
@@ -223,6 +218,34 @@ mod tests {
         }
         g.servers.installed_count = ice.len() as u32;
         g
+    }
+
+    #[test]
+    fn rez_row_waits_for_barry_and_stavka_before_copying() {
+        let mut g = setup(&["daily_casts"], &["mycoweb", "stavka"]);
+        g.identities[1] = id(crate::rig::offers::BARRY).unwrap();
+        g.credits[0] = 10;
+        g.servers.sites[1].ice[0].rezzed = false;
+        select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        g.resolving = id("raindrops_cut_stone").ok();
+        for _ in 0..6 {
+            select(&mut g, |a| a.kind == "continue");
+        }
+        select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert_eq!((current(&g).fired, g.effect.power), (0b0011, 1));
+        for install in [true, false] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.hand.is_some() == install);
+            assert_eq!(branch.deal.runner.hand.is_empty(), install);
+            assert_eq!(branch.side, Side::Corp);
+            assert_eq!(focus(&branch)["id"], "stavka");
+            assert_eq!((current(&branch).fired, branch.effect.power), (0b0011, 1));
+            select(&mut branch, |a| a.mode == Some("decline"));
+            assert_eq!((current(&branch).fired, branch.effect.power), (0b0111, 2));
+            assert_eq!(menu(&branch)[0].site, Some(("rd", true, 0)));
+            assert!(!crate::reactions::current(&branch, "rez"));
+        }
     }
 
     #[test]

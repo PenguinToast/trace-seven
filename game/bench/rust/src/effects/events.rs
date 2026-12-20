@@ -804,6 +804,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
         }
         "chrysopoeian_skimming" if a.hand.is_some() => {
+            crate::identity::reveal(g);
             g.clicks[1] += 1;
             return rig::economy::finish(g, 0, 1);
         }
@@ -870,6 +871,7 @@ mod tests {
     #[test]
     fn skimming_reveal_refunds_once_then_waits_for_the_runners_first_draw() {
         let mut g = test_game(Side::Runner, &["chrysopoeian_skimming"], 4, 5);
+        g.identities[0] = id(crate::identity::HYOUBU).unwrap();
         rig::place(&mut g, id("the_class_act").unwrap(), 0, None).unwrap();
         let event = g.deal.runner.hand[0];
         let agenda = id("superconducting_hub").unwrap();
@@ -878,20 +880,28 @@ mod tests {
         g.deal.runner.deck = vec![bottom, drawn];
         pick(&mut g, |a| a.kind == "play");
         assert_eq!((g.side, g.clicks[1]), (Side::Corp, 3));
+        let credits = g.credits[0];
         let mut decline = g.clone();
         pick(&mut decline, |a| a.mode == Some("decline"));
+        // Looking at R&D is not a Corp reveal.
+        assert_eq!(decline.credits[0], credits);
+        crate::identity::reveal(&mut decline);
+        assert_eq!(decline.credits[0], credits + 1);
         assert_eq!(decline.clicks[1], 3);
         assert!(!decline.deal.runner_drawn);
         assert_eq!(decline.discard[1], [event]);
 
         pick(&mut g, |a| a.hand == Some(0));
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert_eq!(g.credits[0], credits + 1);
         assert_eq!((g.clicks[1], g.resolving), (4, Some(event)));
         assert!(g.discard[1].is_empty() && g.deal.runner.hand.is_empty());
         pick(&mut g, |a| a.deck_position == Some(1));
         assert_eq!(g.deal.corp.hand, [agenda]);
         assert_eq!(g.deal.runner.hand, [drawn]);
         assert_eq!(g.deal.runner.deck, [bottom]);
+        crate::identity::reveal(&mut g);
+        assert_eq!(g.credits[0], credits + 1);
         assert_eq!((g.clicks[1], g.resolving), (4, None));
         assert_eq!(g.discard[1], [event]);
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));

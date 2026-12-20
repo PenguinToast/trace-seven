@@ -1287,9 +1287,13 @@ it prints `{"both_terminal": true}`. At the polling deadline it
 finishes any review in progress and reports whether both were seen.
 Omit `--minutes` to inspect available receipts once.
 
-On failure inspect the JSONL case rows and stderr. The watcher exits
-without advancing the cursor for the failed prefix. To resume one job
-supply its last successful cursor to `curve_recoveries.py --after`.
+On a game mismatch the watcher finishes the other published job
+in the same poll and exits with the names of all failed jobs. Check
+the JSONL case rows and stderr. A successful sibling keeps its own
+cursor. A failed prefix never advances. A changed publication, pin
+or other invalid evidence still interrupts the review immediately.
+To resume one job supply its last successful cursor to
+`curve_recoveries.py --after`.
 A new watcher starts from the beginning of the latest archive. It needs
 no cloud credentials and cannot change training, backup or teardown.
 

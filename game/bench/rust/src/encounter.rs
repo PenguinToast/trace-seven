@@ -6284,6 +6284,31 @@ mod tests {
     }
 
     #[test]
+    fn shred_reveals_to_hyoubu_only_if_corp_pays_with_cards() {
+        for occupied in [false, true] {
+            let mut g = with_grid("palisade", &[]);
+            if occupied {
+                g.servers.sites[0].root[0].rezzed = false;
+            } else {
+                g.servers.sites[0].root.clear();
+            }
+            g.identities[0] = id(crate::identity::HYOUBU).unwrap();
+            g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+            let mut g = begin(g);
+            g.resolving = Some(id("shred").unwrap());
+            fire(&mut g);
+            let credits = g.credits[0];
+            for pay in [false, true] {
+                let mut branch = g.clone();
+                select(&mut branch, |a| a.answer == Some(pay));
+                let reveal = pay && occupied;
+                assert_eq!(branch.deal.corp.hand.is_empty(), reveal);
+                assert_eq!(branch.credits[0], credits + i16::from(reveal));
+            }
+        }
+    }
+
+    #[test]
     fn shred_only_taxes_the_first_corp_stop_and_leaves_the_choice_to_corp() {
         let mut g = encounter("pharos", &[]);
         g.resolving = Some(id("shred").unwrap());

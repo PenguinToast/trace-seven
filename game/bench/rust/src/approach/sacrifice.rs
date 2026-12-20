@@ -30,14 +30,8 @@ impl AfterTrash {
                 if !run.ended && !run.standalone {
                     run.boosted_ice.extend([instance; 5]);
                 }
-                // Either the sacrifice itself or a subsequent Ob install
-                // can remove the ice that fired the rez instruction.
-                if g.phase == Phase::EncounterIce && crate::reactions::ob_rez(g).is_none() {
-                    return crate::encounter::resume_after_ice_change(g);
-                }
-                // An install-and-rez or a free rez can happen mid-run without
-                // approaching this ice. The rez frame still owns its caller,
-                // including the original seat, after an Ob search or install.
+                // The rez frame owns its caller even if an intervening
+                // sacrifice or Ob install removed the ice firing this row.
                 if crate::reactions::interrupt_parent(g, "rez").is_some() {
                     return crate::reactions::restore_interrupt(g, "rez");
                 }

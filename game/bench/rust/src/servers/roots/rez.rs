@@ -9,6 +9,7 @@ type Result<T = ()> = std::result::Result<T, &'static str>;
 #[derive(Clone, Copy)]
 pub(crate) enum AfterRez {
     Priority,
+    Subroutine,
     Effect(crate::effects::rez::Pending),
     Ob(crate::identity::ob::Offer),
     Agenda,
@@ -24,6 +25,7 @@ impl AfterRez {
             Phase::RootChoice,
             match self {
                 Self::Priority => |_| Ok(()),
+                Self::Subroutine => crate::encounter::resume_after_ice_change,
                 Self::Effect(effect) => return Window::effect_rez(g, effect),
                 Self::Ob(offer) => return Window::ob_rez(g, offer),
                 Self::Agenda | Self::Install => crate::corp::finish_agenda,
@@ -209,7 +211,10 @@ fn ice(g: &mut Game, targets: &[Target], after: AfterRez) -> Result {
         // Ob explicitly paid it before publication. Grouped free rezzes
         // and install-and-rez agendas waive these additional costs.
         if !suppressed
-            && matches!(after, AfterRez::Priority | AfterRez::Effect(_))
+            && matches!(
+                after,
+                AfterRez::Priority | AfterRez::Subroutine | AfterRez::Effect(_)
+            )
             && !matches!(
                 g.phase,
                 Phase::ApproachIce | Phase::Agenda | Phase::Initiation

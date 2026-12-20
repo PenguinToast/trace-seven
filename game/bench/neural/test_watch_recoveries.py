@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from watch_recoveries import advance, cursors, publications
+from watch_recoveries import RecoveryMismatch, advance, cursors, publications, review_publications
 
 
 A, B, C = ('a'*64, 'b'*64, 'c'*64)
@@ -18,6 +18,28 @@ def cleared(name, sha, markers, updates, terminal=False):
 
 
 class WatchRecoveries(unittest.TestCase):
+    def test_report_both_jobs_in_one_poll_but_resume_only_passing_prefixes(self):
+        latest = {'x': (B, False), 'y': (C, False)}
+        seen = {'x': cleared('x', A, 4, 4)}
+        bad = cleared('x', B, 6, 2) | dict(failed=2)
+        del bad['cursor']
+        good = cleared('y', C, 5, 5)
+        check = Mock(side_effect=[bad, good])
+        with self.assertRaisesRegex(RecoveryMismatch, 'failed for x$'):
+            for name, result in review_publications(latest, seen, {}, check):
+                seen[name] = result
+        self.assertEqual(seen, {'x': cleared('x', A, 4, 4), 'y': good})
+        check = Mock(side_effect=[bad, good | dict(failed=1, cursor=None)])
+        with self.assertRaisesRegex(RecoveryMismatch, 'failed for x, y$'):
+            list(review_publications(latest, {}, {'x': seen['x']}, check))
+        self.assertEqual([c.args for c in check.call_args_list], [('x', 'prefix-4'), ('y', None)])
+
+    def test_changed_publication_still_stops_immediately(self):
+        check = Mock(return_value=cleared('x', C, 4, 4) | dict(failed=1))
+        with self.assertRaisesRegex(ValueError, 'Publication changed'):
+            list(review_publications({'x': (A, False), 'y': (B, False)}, {}, {}, check))
+        check.assert_called_once_with('x', None)
+
     def test_restart_checks_even_an_unchanged_terminal_again_without_replaying_it(self):
         row = dict(cleared('x', A, 17, 3, True), attempt='one', job='x', cursor=C)
         raw = '{"job":"x","kind":"accepted"}\n' + json.dumps(row) + '\n{"cursor":'

@@ -22831,3 +22831,51 @@ PPO passes took 22.79 seconds per update on average on each device.
 Reaching the 15.552 second budget for 432 games still needs at
 least a 31.8% reduction in PPO time even at perfect overlap. This
 is a longer prefix of the E595 run and includes its earlier games.
+
+### E607 · Credit the first Corp reveal even during a Runner event
+
+In E542 B lane 0 update 70, deal 229, the Corp revealed Fujii Asset
+Retrieval for Chrysopoeian Skimming. At step 465 Rust had one credit
+and TypeScript had two. A later recorded choice at step 482 was
+outside the referee's menu. Call the existing Hyoubu reveal hook
+before the Runner's refund and draw. Apply the same rule to Shred's
+nonempty HQ sample before trash. Declining or looking leaves the
+opportunity available. The focused tests include an interrupted draw.
+
+Use the tenth B archive
+`26b3ab9d23ff148542a0073fa63bf118ff8a5353e02a882b1061b18f6667e1e7`.
+Extract the `lane0/0070` evidence. Run
+`node --import ./bench/rust/listener_preload.ts bench/rust/recoveries.ts --exe SIM --listeners --conflict DIR/0070.json --invalid-choice`.
+The listener matched 1,697 steps with a diagnostic continuation
+after 156 choices, then all 1,089 steps of the accepted replacement.
+Only the replacement entered PPO.
+
+### E608 · Resume the subroutine from the whole rez window
+
+The other tenth archive, E542 A
+`3a763659257a6d87c9ec3f6dc30ce8b029950f7630012ebd7fc1a8aff81d1911`,
+also contained a dispute on deal 229 in `lane1/0070`. Both its
+original and accepted trajectories matched after E607, through
+919 and 1,024 steps respectively. Another game in that same update
+stopped on a different decision. In deal 188 Mycoweb rezzed Hagen
+and Barry could install. The previous code handled one specific
+child prompt. Give the whole rez group a subroutine continuation.
+Barry and Stavka can each take a choice, including declining, before
+the next row. If the firing source disappeared, settle the encounter
+instead. Retain the existing funding and mid-encounter exclusions.
+
+Extract `lane1/0070` from A and use the E607 command with
+`--retired` in place of `--conflict` and without `--invalid-choice`.
+The 236-choice prefix ended after 415 steps. Rust matched 1,418
+steps with the diagnostic continuation and all 879 of the accepted
+replacement. The updated watcher checks both published archives
+in one poll before exiting on game mismatches. A passing sibling
+can retain its cursor. Changed evidence still interrupts immediately.
+
+Listener
+`056a18ec435c7559f22e1b1ee1c9af00e1fc078af2b6f85a34262e6bb503f54e`
+matched all nine recovered games through both tenth archives. The
+24,941 steps include diagnostics. The 1,053 reaction cases matched
+75,480 steps and 122 additional physical orders matched 12,196.
+Both Rust configurations, Clippy, formatting and ten recovery tests
+passed. The cloud actors and training data remain pinned.

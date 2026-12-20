@@ -2469,3 +2469,21 @@ by installation, removal, rehosting or counter changes. Use
 A forced encounter can suspend another ice or the same ice. See E568
 in the [training study](../neural/study.md) for a mid-encounter
 installation and the incremental archive checks.
+
+When a Runner event has the **Corp** reveal a card, call
+`identity::reveal` once for a nonempty reveal before resolving the
+next effect. This includes a revealed HQ agenda for Chrysopoeian
+Skimming and the revealed HQ sample before Shred trashes it. Looking
+at a card, declining and paying with an empty sample leave Hyoubu's
+first reveal available.
+
+When a subroutine rezzes ice, pass `AfterRez::Subroutine` to the rez
+window. Its continuation closes the firing row once the entire
+reaction group finishes. A Barry install and a Stavka sacrifice
+can both intervene. An individual choice must return to its parent
+window even on decline. If the source left play, settle the
+encounter before movement. See E607 and E608 in the
+[training study](../neural/study.md) for full-game reproductions.
+
+From `game/` run the focused tests with
+`cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit --lib -- skimming_reveal shred_reveals mycoweb stavka`.
