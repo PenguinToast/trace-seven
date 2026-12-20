@@ -23182,3 +23182,23 @@ This supports testing both learned samplers in play, without
 assuming that a better forecast implies a stronger player.
 The models are `abfd2e30981e` and `df79ad2113e0`. The score
 report is `920672daf1f5`. No confirmation deals were used.
+
+### E615 · Keep lazy presentation fields out of policy copies
+
+The E526 diagnostics disabled enumeration of throwing projection
+getters. This left two incidental reads undetected. A view spread
+for removing focus and one for reusing a registration both fetched
+display fields. Build the smaller input from the fields the encoders
+use. Only compact 10 consumes the typed event count in the cached
+copy. Check the common path with enumerable throwing getters for
+prompts, logs, events, action keys, labels and explanations.
+
+Both focused tests passed. From game/ run
+`bun bench/neural/history_equivalence.ts .neural/step-e610/opening/b/1.json 48 7 17`.
+All 48 receipts matched over 21,154 encoded decisions including
+21,058 registration reuses and 18,890 additional forced Continues.
+Across compact 9, 10 and 11 all bytes and selected history rows
+agreed after mapping the permuted choices back. Compact 9 changed
+17,773 selected indices. The 18 remaining ambiguous selections
+involved indistinguishable copies. This replays the recorded physical
+choice and does not guarantee identical draws after permuting ties.

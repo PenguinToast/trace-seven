@@ -52,7 +52,7 @@ export class HistoryPair extends RunHistory {
 // structured choices, seat events and the remapped index of the chosen action.
 function forbid<T extends object>(value: T, fields: readonly (keyof T)[]) {
   for (const key of fields) Object.defineProperty(value, key, {
-    enumerable: false,
+    enumerable: true, // Catch incidental reads by a view or action spread too.
     get() { throw Error('Read presentation field ' + String(key)) },
   })
   return value

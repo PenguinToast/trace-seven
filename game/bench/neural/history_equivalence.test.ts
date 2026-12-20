@@ -5,12 +5,13 @@ import { basics } from '../../engine/actions.ts'
 import { decisionView } from '../../tests/ai/pilot.ts'
 import { fixture } from '../../tests/rulings/rigCases.ts'
 import type { BoardEvent } from '../../types.ts'
-import { auditObservation, policyObservation, RunHistory } from '../rust/tensor.ts'
+import { auditObservation, auditPacker, policyObservation, RunHistory, words } from '../rust/tensor.ts'
 import { blindMenu, HistoryPair } from './history_equivalence.ts'
 
 test('the policy and audit must not read presentation or wire IDs when choices move', () => {
   const game = fixture()
   const view = decisionView(game, { phase: 'action', side: 'runner', options: basics(game, 'runner', []) })
+  view.decklist = Object.freeze({ ...view.decklist })
   const order = view.actions.map((_, i) => i).reverse()
   const hidden = blindMenu(view, order)
   assert.throws(() => hidden.events, /Read presentation field events/)
@@ -28,6 +29,18 @@ test('the policy and audit must not read presentation or wire IDs when choices m
   assert.deepEqual(b.board, a.board)
   assert.deepEqual(b.actions, order.map(i => a.actions[i]))
   assert.deepEqual(b.historyActions, order.map(i => a.historyActions![i]))
+
+  // Reuse the immutable registration on a focused menu. Both the cached
+  // prefix and the temporary removal of focus must leave lazy fields alone.
+  const pack = auditPacker(decks['starter-corp'].cards, spec, new RunHistory())
+  const first = pack(hidden, undefined, 0)
+  assert.deepEqual(first.packed, words(b))
+  const focused = { ...view, focus: view.runner.identity }
+  const next = blindMenu(focused, order)
+  Object.defineProperty(next, 'eventCount', { enumerable: true, get() { throw Error('Read projected count') } })
+  const expected = policyObservation({ ...focused, actions: order.map(i => view.actions[i]) },
+    decks['starter-corp'].cards, first.selected, spec, new RunHistory())
+  assert.deepEqual(pack(next, first.selected, 0), { packed: words(expected), selected: expected.historyActions![0] })
 })
 
 test('Runner history consumes each event once across silent steps and redirects, and rejects a gap', () => {
@@ -57,7 +70,12 @@ test('Runner history consumes each event once across silent steps and redirects,
     current_links: true, forced_passes: true, structured_runs: true }
   const observe = (history: typeof pair.delta) =>
     policyObservation(v, decks['starter-corp'].cards, undefined, spec, history)
+  v.decklist = Object.freeze({ ...v.decklist })
   const actual = observe(pair)
+  const pack = auditPacker(decks['starter-corp'].cards, spec, pair.delta)
+  pack(v, undefined, 0)
+  const hidden = blindMenu(v, v.actions.map((_, i) => i))
+  assert.deepEqual(pack(hidden, undefined, 0).packed, words(actual))
   assert.deepEqual(observe(pair.delta), actual)
   const server = (id: string) => actual.board.find(r => r[1] === 14 && v.servers[r[2] - 1].id === id)!.slice(16, 18)
   assert.deepEqual(server('hq'), [1, 0])

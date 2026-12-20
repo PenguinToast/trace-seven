@@ -74,9 +74,24 @@ export function forcedPasses(game: Match, steps: number, useHeadlessKey = false,
   return { passes, view: undefined }
 }
 
+// Copy just the fields the encoders consume. A spread would also evaluate
+// lazy prompts and logs. Only compact 10 needs the seat's event cursor.
+function policyView(v: View, decklist: View['decklist'], focus?: Face, eventCount?: number): View {
+  return {
+    side: v.side, decision: v.decision, active: v.active, phase: v.phase, turn: v.turn, window: v.window,
+    corp: v.corp, runner: v.runner, rig: v.rig, servers: v.servers, actions: v.actions, decklist, focus,
+    run: v.run, runSource: v.runSource, accessing: v.accessing, incomingDamage: v.incomingDamage,
+    funding: v.funding, psiBid: v.psiBid, traceBid: v.traceBid, eventCount,
+    successfulRun: v.successfulRun, centralRuns: v.centralRuns, choices: v.choices, pickProgress: v.pickProgress,
+    effectChoices: v.effectChoices, earlyChoice: v.earlyChoice, movementChoice: v.movementChoice, reaction: v.reaction,
+    log: [],
+  }
+}
+
 export function compact(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[],
   destinations?: number[]) {
-  return reduce(v, encode({ ...v, focus: undefined }, opponent, {}, previous), previous, destinations)
+  const input = v.focus === undefined ? v : policyView(v, v.decklist)
+  return reduce(v, encode(input, opponent, {}, previous), previous, destinations)
 }
 
 function reduce(v: View, { state, board, actions }: ReturnType<typeof encode>, previous?: readonly number[],
@@ -479,9 +494,8 @@ export function auditPacker(opponent: List, profile: PolicyProfile, history?: Ru
   let cached: { side: View['side']; list: List; prefix: Int16Array } | undefined
   return (v: View, previous: readonly number[] | undefined, choice: number) => {
     const prefix = cached?.side === v.side && cached.list === v.decklist ? cached.prefix : undefined
-    const row = prefix
-      ? auditObservation({ ...v, decklist: empty }, empty, previous, profile, history)
-      : auditObservation(v, fixed, previous, profile, history)
+    const input = prefix ? policyView(v, empty, v.focus, profile.structured_runs ? v.eventCount : undefined) : v
+    const row = auditObservation(input, prefix ? empty : fixed, previous, profile, history)
     const packed = pack(row, prefix)
     if (!prefix && v.decklist && Object.isFrozen(v.decklist)) {
       const size = Object.keys(v.decklist).length + Object.keys(fixed).length
