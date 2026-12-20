@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
-import { deckLabelKey } from '../deckOrganization.ts'
+import { deckLabelKey, deckLabelPalette, labelColor } from '../deckOrganization.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
 import { rebootFormat } from './cards/artwork.ts'
@@ -11,9 +11,16 @@ import { familyLabel } from './formatLabel.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { catalogKey } from './i18n/messages.ts'
 import { Glyph } from './icons.tsx'
-import { Modal } from './shared.tsx'
-import { useDeckOrganization } from './useDeckOrganization.ts'
+import { dismissMenu, Modal } from './shared.tsx'
+import { useDeckOrganization, useLabelSettings } from './useDeckOrganization.ts'
 import './deckFilters.css'
+
+export function useLabelNames() {
+  const [org] = useDeckOrganization()
+  const { locale } = useLanguage()
+  return useMemo(() => labelNames(Object.values(org).flatMap(m => m.labels ?? []))
+    .sort(new Intl.Collator(locale, { numeric: true }).compare), [org, locale])
+}
 
 export function useDeckFilters<T extends Entry>(entries: T[], { library, copies, initialGroup, selected }: {
   library?: boolean; copies?: boolean; initialGroup?: DeckGroup; selected?: string
@@ -23,7 +30,6 @@ export function useDeckFilters<T extends Entry>(entries: T[], { library, copies,
   const { t, locale } = language
   const [filters, set] = useState<Filters>(() => ({ ...defaultFilters, source: initialGroup ?? '' }))
   const compare = useMemo(() => new Intl.Collator(locale, { numeric: true }).compare, [locale])
-  const availableLabels = useMemo(() => labelNames(Object.values(org).flatMap(m => m.labels ?? [])).sort(compare), [org, compare])
   const options = useMemo(() => ({
     groups: deckGroupOrder.filter(g => entries.some(entry => entry.group === g)),
     factions: [...new Set(entries.map(factionOf))].filter(Boolean),
@@ -47,18 +53,18 @@ export function useDeckFilters<T extends Entry>(entries: T[], { library, copies,
     : filters.scope === 'recent' ? t('Choose a deck for a match to see it here.') : ''
   const change = (update: Partial<Filters>) => set(prev => ({ ...prev, ...update }))
   return {
-    ...filters, ...results, ...options, hint, choices, availableLabels, org, library, copies,
+    ...filters, ...results, ...options, hint, choices, org, library, copies,
     key: JSON.stringify(filters), change, clear: () => set(defaultFilters),
   }
 }
 
 type FilterView = ReturnType<typeof useDeckFilters>
-const colors = ['#74edcc', '#ffb478', '#bca4ff', '#ffdf84', '#84c9ff', '#ff92ae']
-export function LabelMark({ name }: { name: string }) {
-  let hash = 0
-  for (const ch of deckLabelKey(name)) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0
+export function LabelMark({ name, toggle }: { name: string; toggle?: boolean }) {
+  const [colors] = useLabelSettings()
   return <span className="orgMark" title={name}>
-    <i aria-hidden="true" style={{ background: colors[hash % colors.length] }} /><bdi>{name}</bdi>
+    <i aria-hidden="true" style={{ background: deckLabelPalette[labelColor(name, colors)] }}>
+      {toggle && <Glyph name="check" />}
+    </i><bdi>{name}</bdi>
   </span>
 }
 
@@ -93,28 +99,52 @@ function ToggleLabel({ name, filters: f }: { name: string; filters: FilterView }
   const others = f.labels.filter(n => deckLabelKey(n) !== key)
   const active = others.length < f.labels.length
   return <button className="orgChip" aria-pressed={active} onClick={() => f.change({ labels: active ? others : [...others, name] })}>
-    <LabelMark name={name} />{active && <Glyph name="check" />}
+    <LabelMark name={name} toggle />
   </button>
 }
 
-function LabelDialog({ filters: f, close }: { filters: FilterView; close: () => void }) {
+// Only the full workshop supplies the editor. The match picker and the
+// room's "Edit a copy" share the filters without loading workshop actions.
+export type LabelManagerProps = { names: string[]; changed: (from: string, to: string | null) => void }
+type LabelTools = { filters: FilterView; manager?: ComponentType<LabelManagerProps> }
+
+function LabelDialog({ filters: f, manager: Manager, close }: LabelTools & { close: () => void }) {
   const { t } = useLanguage()
   const [query, find] = useState('')
-  const names = f.choices.filter(n => deckLabelKey(n).includes(deckLabelKey(query)))
-  return <Modal label={t('Labels')} close={close}>
-    <div className="orgSheet">
+  const [managing, manage] = useState(false)
+  const availableLabels = useLabelNames()
+  const term = deckLabelKey(query)
+  const choices = managing ? availableLabels : f.choices
+  const names = term ? choices.filter(n => deckLabelKey(n).includes(term)) : choices
+  function changed(from: string, to: string | null) {
+    if (from === to) return
+    if (to && !deckLabelKey(to).includes(term)) find('')
+    const key = deckLabelKey(from)
+    // Follow a renamed active filter, or remove just the deleted one.
+    if (f.labels.some(n => deckLabelKey(n) === key))
+      f.change({ labels: labelNames(f.labels.flatMap(n => deckLabelKey(n) === key ? to ?? [] : n)) })
+  }
+  return <Modal menu label={t('Labels')} close={close}>
+    <div className="orgSheet orgLabelSheet">
       <h2>{t('Labels')}</h2>
-      <p>{t('Match all selected labels')}</p>
+      {Manager && <ChoiceGroup role="group" className="orgScopes" value={managing} aria-label={t('Labels')}>
+        <button aria-pressed={!managing} onClick={() => manage(false)}>{t('Filters')}</button>
+        <button aria-pressed={managing} onClick={() => manage(true)}>{t('Manage labels')}</button>
+      </ChoiceGroup>}
       <input type="search" placeholder={t('Search labels')} aria-label={t('Search labels')}
         value={query} onChange={e => find(e.target.value)}
         onKeyDown={e => { if (e.key === 'Escape' && query && !e.nativeEvent.isComposing) { e.preventDefault(); find('') } }} />
-      <div className="orgLabelList">
-        {names.map(name => <ToggleLabel key={name} name={name} filters={f} />)}
-        {!names.length && <p role="status">{t('No matching labels')}</p>}
+      <div className="orgLabelBody" key={String(managing)}
+        style={Manager ? { height: Math.max(2, Math.min(availableLabels.length, 6)) * 50 + 4 } : undefined}>
+        {!managing && <p>{t('Match all selected labels')}</p>}
+        {managing && Manager ? <Manager names={names} changed={changed} /> : <div className="orgLabelList">
+          {names.map(name => <ToggleLabel key={name} name={name} filters={f} />)}
+        </div>}
+        {!names.length && <p role="status">{t(choices.length ? 'No matching labels' : 'No labels yet')}</p>}
       </div>
       <div className="orgActions">
-        <button onClick={() => f.change({ labels: [] })}>{t('Clear labels')}</button>
-        <button className="primary" onClick={close}>{t('Done')}</button>
+        {!managing && <button onClick={() => f.change({ labels: [] })}>{t('Clear labels')}</button>}
+        <button className="primary" onClick={e => dismissMenu(e.currentTarget, close)}>{t('Done')}</button>
       </div>
     </div>
   </Modal>
@@ -130,7 +160,7 @@ function Facet({ title, value, options, change }: {
   </label>
 }
 
-export function DeckFilters({ filters: f, children }: { filters: FilterView; children: ReactNode }) {
+export function DeckFilters({ filters: f, manager, children }: LabelTools & { children: ReactNode }) {
   const { t } = useLanguage()
   const [advanced, show] = useState(false)
   const [labels, openLabels] = useState(false)
@@ -177,7 +207,7 @@ export function DeckFilters({ filters: f, children }: { filters: FilterView; chi
       {!!f.labels.length && <button className="bare" title={t('Clear labels')} aria-label={t('Clear labels')}
         onClick={() => f.change({ labels: [] })}><Glyph name="close" /></button>}
     </div>}
-    {advanced && <Modal label={t('Filters')} close={() => show(false)}>
+    {advanced && <Modal menu label={t('Filters')} close={() => show(false)}>
       <div className="orgSheet">
         <h2>{t('Filters')}</h2>
         <div className="orgFacets">
@@ -202,10 +232,10 @@ export function DeckFilters({ filters: f, children }: { filters: FilterView; chi
         </div>
         <div className="orgActions">
           <button onClick={f.clear}>{t('Clear filters')}</button>
-          <button className="primary" onClick={() => show(false)}>{t('Done')}</button>
+          <button className="primary" onClick={e => dismissMenu(e.currentTarget, () => show(false))}>{t('Done')}</button>
         </div>
       </div>
     </Modal>}
-    {labels && <LabelDialog filters={f} close={() => openLabels(false)} />}
+    {labels && <LabelDialog filters={f} manager={manager} close={() => openLabels(false)} />}
   </div>
 }

@@ -28,6 +28,7 @@ import { useTitleOrder, CardRow, restriction, useInspectCards, type CardSelectio
 import { CardBrowser } from './workshop/CardBrowser.tsx'
 import { ChangeDeck, DeckActions, type DeckChange, type ManageDeck } from './workshop/DeckActions.tsx'
 import { ExportDeck, ImportDeck } from './workshop/DeckExchange.tsx'
+import { DeckLabels, DraftLabels } from './workshop/DeckLabels.tsx'
 import { DeckSetup } from './workshop/DeckSetup.tsx'
 import { LibraryPicker } from './workshop/LibraryPicker.tsx'
 
@@ -136,6 +137,10 @@ export function Editor({ all, put, play, room }: {
   }
   const copy = conflict || !!library[key]
   const name = library[key]?.name === deck.name ? t(catalogKey(deck.name)) : deck.name
+  // Personal deck edits stay unsaved when organizing. Only a changed
+  // preset, a conflict, or a brand-new draft needs a separate saved ID.
+  const labelId = all[key] && !(copy && dirty) ? key : undefined
+  const displayName = name || t('Untitled deck')
   const saveLabel = t(copy ? 'Save copy' : !dirty ? 'Saved' : errors.length ? 'Save draft' : 'Save')
   const useLabel = t(room?.skirmish ? 'Use' : 'Use in room')
   async function useInRoom(imported?: Deck) {
@@ -219,21 +224,23 @@ export function Editor({ all, put, play, room }: {
       <div className="ws-hero">
         <button className="ws-id" data-preview={portrait} aria-label={t('Inspect') + ' ' + title}
           onClick={() => inspectDeck(identity)}><IdentityImage src={portrait} /></button>
-        <div>
+        <div className="ws-identity-line">
           <span>{t(catalogKey(prettify(deck.side)))} · {t(factionName(identity.faction))}</span>
-          <div className="ws-name-line">
-            <button className="ws-name bare" aria-label={t('Edit deck')} title={t('Edit deck')}
-              onClick={() => open('edit')}><strong>{name || t('Untitled deck')}</strong><Glyph name="edit" /></button>
-            {!room && !copy && all[key] && <DeckActions id={key} name={deck.name} manage={manage} />}
-          </div>
-          <button className="bare ws-switch-id" aria-label={t('Change identity')} aria-haspopup="dialog"
-            data-invalid={!!restriction(deck, identity) || undefined} onClick={() => open('edit')}>
-            <Glyph name="swap" />
-            {restriction(deck, identity) ? t('Change ineligible identity')
-              : secondaryIdentity(name, title, identity) ?? t('Change identity')}
+          <button className="ws-name bare" aria-label={t('Edit deck')} aria-haspopup="dialog"
+            aria-description={displayName + ' · ' + title} title={t('Edit deck')} onClick={() => open('edit')}>
+            <strong>{displayName}</strong>
+            <span className="ws-switch-id" data-invalid={!!restriction(deck, identity) || undefined}>
+              {restriction(deck, identity) ? t('Change ineligible identity')
+                : secondaryIdentity(name, title, identity) ?? t('Change identity')}
+            </span>
+            <Glyph name="edit" />
           </button>
-          {deckGuides[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
+          {deckGuides[key] && !dirty && <InspectDeck id={key} deck={deck} />}
         </div>
+      </div>
+      <div className="ws-label-bar">
+        <DraftLabels id={labelId} title={displayName} open={() => open('labels')} />
+        {!room && !copy && all[key] && <DeckActions id={key} name={deck.name} manage={manage} />}
       </div>
       <div className="ws-format">
         {room ? <FormatLabel format={room.format} /> :
@@ -279,6 +286,8 @@ export function Editor({ all, put, play, room }: {
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}
       apply={name => applyChange(change, name)} close={() => setChange(undefined)} />}
     {dialog === 'export' && <ExportDeck deck={{ ...deck, name }} close={close} />}
+    {dialog === 'labels' && <DeckLabels key={labelId ?? 'draft-' + key} ids={labelId ? [labelId] : []}
+      draft={labelId ? undefined : { copy, commit: draft.commit }} title={displayName} close={close} saved={close} />}
     {dialog === 'edit' && <DeckSetup room={room} deck={deck} initialName={name} apply={next => { edit(next); close() }} close={close} />}
     {typeof pending === 'string' && !all[pending] ? <Modal close={() => confirm(undefined)} label={t('Deck unavailable')}>
       <h2>{t('Deck unavailable')}</h2>

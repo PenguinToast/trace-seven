@@ -1,4 +1,4 @@
-import { campaignKey, guestDeckOrganization, guestHeist, guestCardBack, guestCardAnimations, guestCardStyles, guestPlaymat, guestPrintings, guestTips, type Session } from '../profile.ts'
+import { campaignKey, guestDeckPreferences, guestHeist, guestCardBack, guestCardAnimations, guestCardStyles, guestPlaymat, guestPrintings, guestTips, type Session } from '../profile.ts'
 import { accountStorageKey, guestToken, local, sameJson, stored, tab, uid } from '../storage.ts'
 import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
@@ -8,12 +8,13 @@ export function guestSignup(save?: Save) {
   const heist = guestHeist(), cardStyles = guestCardStyles(), seenTips = guestTips()
   const playmat = guestPlaymat(), cardAnimations = guestCardAnimations(), printings = guestPrintings()
   const { deckChoice, skirmishChoice } = guestChoices()
-  const custom = stored<Library>('custom', {}), deckOrganization = guestDeckOrganization(custom)
+  const custom = stored<Library>('custom', {})
+  const { deckOrganization, deckLabelColors } = guestDeckPreferences(custom)
   return {
     token: guestToken(),
     data: { ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
       ...(heist && { heist }), custom, campaign: stored(campaignKey, save),
-      ...(deckOrganization && { deckOrganization }),
+      ...(deckOrganization && { deckOrganization }), ...(deckLabelColors && { deckLabelColors }),
       ...(printings && { printings }),
       ...(cardAnimations && { cardAnimations }), cardBack: guestCardBack(), ...(playmat && { playmat }), ...(cardStyles && { cardStyles }), ...(seenTips.length && { seenTips }) },
     draft: local.get('draft'),
@@ -37,12 +38,14 @@ export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof g
   // A label added in another tab still needs its saved deck. Move the
   // two together, and leave both available if an older server ignored it.
   const custom = stored<Library>('custom', {})
-  if (sameJson(custom, data.custom) && sameJson(guestDeckOrganization(custom), data.deckOrganization)) {
-    if (data.deckOrganization && !sameJson(account.data.deckOrganization, data.deckOrganization))
+  const prefs = guestDeckPreferences(custom)
+  const keys = ['deckOrganization', 'deckLabelColors'] as const
+  if (sameJson(custom, data.custom) && keys.every(k => sameJson(prefs[k], data[k]))) {
+    if (keys.some(k => data[k] && !sameJson(account.data[k], data[k])))
       retainedGuestData = true
     else {
       clear('custom')
-      if (data.deckOrganization) clear('deckOrganization')
+      for (const k of keys) if (data[k]) clear(k)
     }
   }
   if (sameJson(stored(campaignKey, undefined), data.campaign)) clear(campaignKey)

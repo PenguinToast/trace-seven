@@ -8,6 +8,7 @@ import { canonicalSpelling, cardLabel, secondaryIdentity } from '../cards/names.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, validate } from '../../catalog.ts'
 import { DeckFilters, DeckMarks, DeckStar, useDeckFilters } from '../deckFilters.tsx'
+import { ManageDeckLabels } from './ManageDeckLabels.tsx'
 import { visibleLimit } from '../disabled.ts'
 import { deckGroup, deckGroupOrder, deckGroups, factions, type Library } from '../deckPicker.tsx'
 import { FormatLabel } from '../formatRules.tsx'
@@ -107,7 +108,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
           </button>}
         </div>
       </div>
-      <DeckFilters filters={filters}>
+      <DeckFilters filters={filters} manager={copies ? undefined : ManageDeckLabels}>
         <div className="ws-search">
           <Glyph name="search" />
           <input ref={input} type="search" aria-label={t('Search decks')} placeholder={t('Name, faction, format…')}
@@ -177,7 +178,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
         {feedback.id && all[feedback.id] && feedback.id !== selected &&
           <button className="bare" onClick={() => load(feedback.id!)}>{t('Open')} <Glyph name="arrow" /></button>}
       </div>}
-      {!!targets?.length && <DeckLabels ids={targets} labels={filters.availableLabels}
+      {!!targets?.length && <DeckLabels ids={targets}
         title={targets.length === 1 ? decks.find(d => d.id === targets[0])!.name : quantity(targets.length, 'deck')}
         close={() => edit(undefined)} saved={() => { edit(undefined); select(undefined) }} />}
       {all[detail] && <DeckArtwork format={all[detail].format}><Modal close={() => inspect('')} label={cardLabel(card(cards[all[detail].identity]).title)} wide>

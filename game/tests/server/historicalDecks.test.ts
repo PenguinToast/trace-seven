@@ -7,7 +7,7 @@ import { serializeProfile } from '../../server/accounts/profile.ts'
 import { cleanDeck } from '../../server/validation.ts'
 import { playbackVersion } from '../../protocol.ts'
 import { chosenFormat, defaultChoice, latest, roomChoice } from '../../ruleChoice.ts'
-import { maxDeckLabels, maxRecentDecks } from '../../deckOrganization.ts'
+import { deckLabelKey, maxDeckLabelLength, maxDeckLabels, maxRecentDecks } from '../../deckOrganization.ts'
 
 test('A regular room choice follows list updates while exact and legacy choices preserve the reviewed edition', () => {
   const format = 'history:standard-elevation:standard_ban_list_25_10'
@@ -85,6 +85,23 @@ test('Recent deck limits apply separately to each side and leave older favorites
   }]))
   const saved = JSON.parse(serializeProfile({ custom, deckOrganization })).deckOrganization
   assert.deepEqual(saved, { ...deckOrganization, [ids[0]]: { favorite: true } })
+})
+
+test('Private palette settings use only live label keys and safe named colors', () => {
+  // Normalization expands this character to 18, exceeding the display name limit.
+  const expanded = 'ﷺ'.repeat(maxDeckLabelLength)
+  const deckOrganization = { 'spar-hb': { labels: [expanded, '__proto__', 'Test'] } }
+  const deckLabelColors = { [':' + deckLabelKey(expanded)]: 'orange', ':__proto__': 'pink' }
+  const saved = serializeProfile({ deckOrganization, deckLabelColors: { ...deckLabelColors, ':gone': 'mint', ':test': 'blue' } })
+  assert.deepEqual(JSON.parse(saved).deckLabelColors, deckLabelColors)
+  assert.deepEqual(JSON.parse(serializeProfile({}, saved)).deckLabelColors, deckLabelColors)
+  assert.deepEqual(JSON.parse(serializeProfile({ deckOrganization: {} }, saved)).deckLabelColors, {})
+  assert.deepEqual(JSON.parse(serializeProfile({ deckLabelColors: {} }, saved)).deckLabelColors, {})
+  for (const invalid of [
+    { ':test': '#ff92ae' }, { ':test': 'url(https://evil.example)' }, { ':test': 'constructor' },
+    { ['__proto__']: 'orange' }, { ':': 'orange' }, { ':bad\u202e': 'orange' },
+    { [':' + 'a'.repeat(1000)]: 'purple' },
+  ]) assert.throws(() => serializeProfile({ deckOrganization, deckLabelColors: invalid }))
 })
 
 test('An MWL room starts with the announced edition even if both decks were built under other rules', async t => {

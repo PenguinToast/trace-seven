@@ -3,11 +3,11 @@ import {
   cleanDeckLabel, deckLabelKey, maxDeckLabelLength, maxDeckLabels, validDeckLabel,
 } from '../../deckOrganization.ts'
 import { opaque } from '../../engine/messageFormat.ts'
-import { LabelMark } from '../deckFilters.tsx'
+import { DeckMarks, DeckStar, LabelMark, useLabelNames } from '../deckFilters.tsx'
 import { visibleLimit } from '../disabled.ts'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
-import { Modal } from '../shared.tsx'
+import { dismissMenu, Modal } from '../shared.tsx'
 import { useDeckOrganization } from '../useDeckOrganization.ts'
 import { applyLabels, nextMembership, type LabelChange } from './labelChanges.ts'
 
@@ -26,11 +26,29 @@ function Membership({ count, total, pending, set, children }: {
   </label>
 }
 
-export function DeckLabels({ ids, title, labels, close, saved }: {
-  ids: string[]; title: string; labels: string[]; close: () => void; saved: () => void
+type DraftSave = { copy: boolean; commit: () => string }
+
+export function DraftLabels({ id, title, open }: { id?: string; title: string; open: () => void }) {
+  const { t } = useLanguage()
+  const [org] = useDeckOrganization()
+  const labels = id && org[id]?.labels
+  const action = t('Edit labels')
+  return <div className="ws-label-controls">
+    <button className="bare ws-edit-labels" aria-haspopup="dialog" aria-label={action}
+      aria-description={labels ? labels.join(', ') : undefined} title={action} onClick={open}>
+      <Glyph name="label" />
+      {id && labels?.length ? <DeckMarks id={id} active={[]} /> : action}
+    </button>
+    {id && <DeckStar id={id} name={title} />}
+  </div>
+}
+
+export function DeckLabels({ ids, draft, title, close, saved }: {
+  ids: string[]; draft?: DraftSave; title: string; close: () => void; saved: () => void
 }) {
   const { t } = useLanguage()
   const [org, update] = useDeckOrganization()
+  const labels = useLabelNames()
   const [query, search] = useState('')
   const [favorite, star] = useState<boolean>()
   const [changes, stage] = useState(new Map<string, LabelChange>())
@@ -65,10 +83,18 @@ export function DeckLabels({ ids, title, labels, close, saved }: {
     const key = deckLabelKey(label)
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  const edit = (before: typeof org) => applyLabels(before, ids, changes, favorite)
-  const overLimit = changes.size > 0 && !edit(org)
+  const total = draft ? 1 : ids.length
+  const overLimit = draft ? changes.size > maxDeckLabels
+    : changes.size > 0 && !applyLabels(org, ids, changes, favorite)
+  function apply() {
+    // A new deck or copy has no memberships until explicitly saved. Commit
+    // first so the profile's queued preference edit sees the new saved ID.
+    const targets = draft ? [draft.commit()] : ids
+    update(prev => applyLabels(prev, targets, changes, favorite) ?? prev)
+    saved()
+  }
   const heading = t('Edit labels')
-  return <Modal label={heading} close={close}>
+  return <Modal menu label={heading} close={close}>
     <section className="ws-label-edit">
       <header>
         <h2>{heading}</h2>
@@ -83,13 +109,13 @@ export function DeckLabels({ ids, title, labels, close, saved }: {
           if (e.key === 'Enter' && create) { e.preventDefault(); add() }
         }} />
       <div ref={list} className="ws-label-list">
-        {!term && <Membership count={ids.filter(id => org[id]?.favorite).length} total={ids.length}
+        {!term && <Membership count={ids.filter(id => org[id]?.favorite).length} total={total}
           pending={favorite} set={star}><Glyph name="star" />{t('Favorites')}</Membership>}
         {create && <button className="bare" onClick={add}>
           <Glyph name="plus" />{t('Create “{name}”', { name: opaque(name) })}
         </button>}
         {[...fresh, ...choices].filter(([key]) => key.includes(term)).map(([key, name]) =>
-          <Membership key={key} count={counts.get(key) ?? 0} total={ids.length}
+          <Membership key={key} count={counts.get(key) ?? 0} total={total}
             pending={changes.get(key)?.checked} set={checked => change(name, checked)}>
             <LabelMark name={name} />
           </Membership>)}
@@ -97,9 +123,9 @@ export function DeckLabels({ ids, title, labels, close, saved }: {
       {overLimit ? <p role="alert">{t('Use up to {n} labels per deck.', { n: maxDeckLabels })}</p> :
         name && !validDeckLabel(name) && <p role="alert">{t('Invalid label')}</p>}
       <div className="ws-label-buttons">
-        <button onClick={close}>{t('Cancel')}</button>
+        <button onClick={e => dismissMenu(e.currentTarget, close)}>{t('Cancel')}</button>
         <button className="primary" disabled={visibleLimit(overLimit || !changes.size && favorite === undefined, 'input')}
-          onClick={() => { update(prev => edit(prev) ?? prev); saved() }}>{t('Save labels')}</button>
+          onClick={e => dismissMenu(e.currentTarget, apply)}>{t(!draft ? 'Save labels' : draft.copy ? 'Save copy & labels' : 'Save deck & labels')}</button>
       </div>
     </section>
   </Modal>

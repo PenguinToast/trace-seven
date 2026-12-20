@@ -64,9 +64,16 @@ test('Signup keeps saved decks and labels together during concurrent guest edits
   const edited = guestSignup()
   assert.deepEqual(edited.data.custom, submitted.data.custom)
   assert.deepEqual(edited.data.deckOrganization, { [id]: { labels: ['League'] } })
+  local.set('deckLabelColors', JSON.stringify({ ':league': 'mint' }))
   moveGuestSaves({ ...account, data: edited.data }, edited)
+  const colored = guestSignup()
+  assert.deepEqual(colored.data.custom, edited.data.custom)
+  assert.deepEqual(colored.data.deckLabelColors, { ':league': 'mint' })
+  assert.deepEqual(moveGuestSaves({ ...account, data: edited.data }, colored), { retainedGuestData: true })
+  moveGuestSaves({ ...account, data: colored.data }, colored)
   assert.equal(local.get('custom'), null)
   assert.equal(local.get('deckOrganization'), null)
+  assert.equal(local.get('deckLabelColors'), null)
 })
 
 test('signup moves the submitted guest profile and leaves concurrent guest edits intact', t => {

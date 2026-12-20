@@ -6,6 +6,15 @@ import { library } from './lists.ts'
 export type Organization = Record<string, {
   favorite?: boolean; recent?: number; labels?: string[]; archived?: boolean
 }>
+// Order is part of the original label hash. Only exceptions to this
+// palette live in the profile, once per normalized name across all decks.
+export const deckLabelPalette = {
+  mint: '#74edcc', orange: '#ffb478', purple: '#bca4ff', yellow: '#ffdf84', blue: '#84c9ff', pink: '#ff92ae',
+} as const
+export type DeckLabelColor = keyof typeof deckLabelPalette
+export type LabelColors = Record<string, DeckLabelColor>
+export type DeckPreferences = { deckOrganization?: Organization; deckLabelColors?: LabelColors }
+const paletteNames = Object.keys(deckLabelPalette) as DeckLabelColor[]
 type Saved = Record<string, Deck>
 export const maxDeckLabels = 12
 export const maxDeckLabelLength = 32
@@ -14,10 +23,22 @@ const savedId = /^[a-f0-9]{64}$/
 
 export const cleanDeckLabel = (s: string) => s.trim().normalize('NFC')
 export const deckLabelKey = (s: string) => s.trim().normalize('NFKC').toLowerCase()
+const invalidLabelChars = /[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u
 export function validDeckLabel(value: unknown): value is string {
   return typeof value === 'string' && value.length <= maxDeckLabelLength &&
-    value === cleanDeckLabel(value) && !/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value) &&
+    value === cleanDeckLabel(value) && !invalidLabelChars.test(value) &&
     /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value)
+}
+
+// Prefix keys so even a literal "__proto__" label is ordinary data.
+const colorKey = (name: string) => ':' + deckLabelKey(name)
+export function labelColor(name: string, overrides?: LabelColors): DeckLabelColor {
+  const key = deckLabelKey(name)
+  const override = overrides?.[':' + key]
+  if (override) return override
+  let hash = 0
+  for (const ch of key) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0
+  return paletteNames[hash % paletteNames.length]
 }
 
 function record(v: unknown): v is Record<string, unknown> {
@@ -27,6 +48,60 @@ const fields = new Set(['favorite', 'recent', 'labels', 'archived'])
 // A client can refer to a recently retired preset. Validate key syntax
 // here, then store only current library IDs in compactOrganization.
 const maxEntries = 1024
+export function validLabelColors(v: unknown): v is LabelColors {
+  // NFKC may expand a single character to 18. The final stored keys
+  // are rebuilt from the validated labels themselves in compactLabelColors.
+  return record(v) && Object.keys(v).length <= maxEntries * maxDeckLabels &&
+    Object.entries(v).every(([key, color]) =>
+      key.startsWith(':') && key.length > 1 && key.length <= 1 + maxDeckLabelLength * 18 &&
+      !invalidLabelChars.test(key) && typeof color === 'string' && Object.hasOwn(deckLabelPalette, color))
+}
+
+export function compactLabelColors(org?: Organization, colors?: LabelColors): LabelColors | undefined {
+  if (!colors) return
+  const used: LabelColors = {}
+  for (const meta of Object.values(org ?? {})) for (const label of meta.labels ?? []) {
+    const key = colorKey(label)
+    if (colors[key] && colors[key] !== labelColor(label)) used[key] = colors[key]
+  }
+  return used
+}
+
+// Operate on the whole library, including decks hidden by the current
+// filters. Recheck collisions here against the latest profile revision.
+export function editDeckLabel(prefs: DeckPreferences, from: string, to: string | null, color: DeckLabelColor): DeckPreferences {
+  if (to !== null && (!validDeckLabel(to) || !Object.hasOwn(deckLabelPalette, color))) return prefs
+  const old = colorKey(from), next = to && colorKey(to)
+  const org = { ...prefs.deckOrganization }
+  let found = false
+  for (const [id, meta] of Object.entries(org)) {
+    const keys = meta.labels?.map(colorKey)
+    if (next && old !== next && keys?.includes(next)) return prefs
+    if (!keys?.includes(old)) continue
+    found = true
+    const labels = meta.labels!.flatMap((name, index) => keys[index] === old ? to ?? [] : name)
+    org[id] = { ...meta, labels }
+    if (!labels.length) delete org[id].labels
+    if (!Object.keys(org[id]).length) delete org[id]
+  }
+  if (!found) return prefs
+  const colors = { ...prefs.deckLabelColors }
+  delete colors[old]
+  if (to && color !== labelColor(to)) colors[colorKey(to)] = color
+  return { deckOrganization: org, deckLabelColors: colors }
+}
+
+export function mergeLabelColors(org?: Organization, base?: LabelColors, local = base, remote = base) {
+  if (!local && !remote) return
+  const colors = { ...remote }
+  for (const key of Object.keys({ ...base, ...local })) {
+    if (local?.[key] === base?.[key]) continue
+    if (local?.[key]) colors[key] = local[key]
+    else delete colors[key]
+  }
+  return compactLabelColors(org, colors)
+}
+
 export function validOrganization(v: unknown): v is Organization {
   if (!record(v) || Object.keys(v).length > maxEntries) return false
   return Object.entries(v).every(([id, meta]) => {

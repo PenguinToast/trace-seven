@@ -96,8 +96,6 @@ dialog[open]:has(> div > .ws-library) {
 }
 .ws-library-status span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-library-status button { min-height: 32px; }
-.ws-name-line { display: flex; align-items: center; gap: 4px; }
-.ws-name-line .ws-name { flex: 1; }
 .ws-deck-action.bare {
   position: relative; z-index: 1; flex: none; min-height: 36px; width: 38px;
   color: var(--c); border-color: var(--line); font-size: 1.14rem;
@@ -161,3 +159,52 @@ dialog:has(> div > .ws-change) { width: min(92%, 420px); }
 .ws-delete { color: #ffc1bc; background: #552b32; border-color: #db7d77; }
 .ws-delete:hover:not(:disabled) { color: white; background: #803339; border-color: #ffc1bc; }
 .ws-change [role=alert] { color: var(--warn); }
+
+.orgLabelSheet .orgActions .primary { margin-left: auto; }
+.orgLabelSheet .orgManageList { display: grid; grid-template-columns: minmax(0, 1fr); }
+.orgManageList:empty { display: none; }
+.orgManageRow {
+  min-height: 44px; padding: 6px 10px; gap: 10px; text-align: start;
+  background: #91c5da0b; justify-content: start;
+}
+.orgManageRow .orgMark { flex: 1; }
+.orgManageRow > span + span, .orgLabelForm h2 > span, .orgDeleteLabel div > span + span {
+  color: var(--dim); font: .94rem bar;
+}
+.orgManageRow .glyph { color: var(--c); }
+.orgLabelForm :is(.orgName, .orgPalette) { display: grid; gap: 5px; min-width: 0; color: var(--dim); }
+.orgLabelForm .orgName input { color: #edf7fe; width: 100%; }
+.orgPalette { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.orgPalette > span { grid-column: 1 / -1; }
+.orgPalette > label {
+  position: relative; border: 1px solid var(--line); background: #102432;
+  display: grid; place-items: center; min-height: 44px;
+}
+.orgPalette input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.orgPalette label > span {
+  width: 24px; aspect-ratio: 1; background: currentColor; border-radius: 50%;
+  display: grid; place-items: center; forced-color-adjust: none; transform: scale(1);
+}
+.orgPalette .glyph { color: #102432; stroke-width: 3px; transform: scale(.65); opacity: 0; }
+.orgPalette input:checked + span { transform: scale(1.1); }
+.orgPalette input:checked + span .glyph { opacity: 1; transform: scale(1); }
+.orgPalette label:has(:checked) { border-color: currentColor; background: color-mix(in srgb, currentColor 12%, #102432); }
+.orgPalette label:has(:focus-visible) { outline: 2px solid #ffdf84; outline-offset: 1px; }
+.orgLabelForm [role=alert], .orgLabelForm .orgActions .bare { color: #ffaaa6; }
+.orgDeleteLabel h2, .orgDeleteLabel bdi { overflow-wrap: anywhere; white-space: normal; }
+:is(.orgLabelForm, .orgDeleteLabel) .orgActions { flex-wrap: nowrap; }
+:is(.orgLabelForm, .orgDeleteLabel) .orgActions button { padding-inline: 8px; overflow-wrap: anywhere; }
+.orgLabelForm .orgActions .primary { flex: 1; }
+@media (max-height: 520px), (vertical-viewport-segments: 2) {
+  dialog[open]:has(> div > :is(.orgLabelSheet, .orgLabelForm, .orgDeleteLabel)) { padding: 10px 14px; }
+  .orgLabelSheet, .orgLabelForm { gap: 6px; }
+  .orgLabelForm h2, .orgLabelSheet h2 { font-size: 1.4rem; }
+  .orgLabelSheet .orgLabelBody { max-height: min(30dvh, .3 * var(--dialog-height)); }
+  .orgLabelForm p { font-size: .94rem; line-height: 1.16; }
+  :is(.orgLabelForm, .orgLabelSheet) .orgActions button { padding-block: 5px; min-height: 36px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orgPalette label > span, .orgPalette .glyph { transition: transform .18s ease-out, opacity .14s ease-out; }
+  .ws-label-list label { transition: background-color .14s ease-out; }
+  .ws-edit-labels .orgMarks, .orgLabelForm [role=alert] { animation: pageIn .18s ease-out; }
+}

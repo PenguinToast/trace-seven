@@ -1,9 +1,4 @@
-.ws-switch-id.bare {
-  min-height: 30px; padding: 2px 4px; justify-content: start;
-  text-align: left; gap: 6px; color: var(--dim);
-}
-.ws-switch-id svg { color: var(--c); }
-.ws-switch-id[data-invalid], .identityIssue { color: #ffb98d; }
+.identityIssue { color: #ffb98d; }
 dialog[open]:has(> div > .deckSetup) {
   --pad: clamp(10px, 2.5vmin, 22px);
   width: min(96%, 1000px);

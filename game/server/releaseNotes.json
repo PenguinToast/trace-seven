@@ -1662,5 +1662,13 @@
     "changes": [
       "In Hard Skirmish, the Runner bot estimates how soon you could score an agenda in a remote server and prepares to reach it in time. It can also save clicks when breaking a subroutine would still leave the run blocked."
     ]
+  },
+  {
+    "id": "manage-deck-labels",
+    "title": "Manage labels",
+    "changes": [
+      "In the deck library, rename a label, change its color or remove it from every deck that uses it.",
+      "In the workshop, edit labels and favorites directly on the deck you’re building."
+    ]
   }
 ]

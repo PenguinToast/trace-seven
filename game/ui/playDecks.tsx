@@ -17,7 +17,6 @@ import { cardMentions, messageMentions } from './cards/cardMentions.tsx'
 import { deckGroup, deckGroupOrder, deckGroups, deckPlan, faction, InspectDeck, type DeckGroup, type Library } from './deckPicker.tsx'
 import { DeckFilters, DeckMarks, DeckStar, useDeckFilters } from './deckFilters.tsx'
 import { useRecentDeck } from './useDeckOrganization.ts'
-import { deckSummary } from './deckSummary.ts'
 import { DeckRule, FormatLabel } from './formatRules.tsx'
 import { formatLabel } from './formatLabel.ts'
 import { Glyph } from './icons.tsx'
@@ -36,24 +35,27 @@ function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
 }) {
   const language = useLanguage()
   const { t, names } = language
-  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, language), [deck.cards, inspect, language])
   const guide = deckGuides[id]
   const plan = deck.plan?.trim()
+  const counter = opponent && guide?.counter
+  const prose = !!((plan && !guide?.strategy) || counter)
+  const mention = useMemo(() => cardMentions(prose ? Object.keys(deck.cards) : [], inspect, language),
+    [prose, deck.cards, inspect, language])
   return <>
     <div className="deckAbility">
       <small>{t('Identity ability')}</small>
       {fixedList(deck.format) ? t('This teaching identity has no special ability.') :
         <IdentityRules card={cards[deck.identity]} query={query} />}
     </div>
-    <div className="deckPlan">
-      <small>{t(guide?.strategy || plan ? 'Game plan' : 'In this deck')}</small>
+    {(guide?.strategy || plan || counter) && <div className="deckPlan">
+      {(guide?.strategy || plan) && <small>{t('Game plan')}</small>}
       {guide?.strategy ? messageMentions(guide.strategy, inspect, language) :
-        mention(plan ? deckPlan(plan, language) : deckSummary(deck, language))}
-      {opponent && guide?.counter && <details>
+        plan && mention(deckPlan(plan, language))}
+      {counter && <details>
         <summary>{t('How to face this deck')}</summary>
-        {mention(names(t(catalogKey(guide.counter))))}
+        {mention(names(t(catalogKey(counter))))}
       </details>}
-    </div>
+    </div>}
   </>
 }
 

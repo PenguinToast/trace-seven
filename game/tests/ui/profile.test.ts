@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { language } from '../../ui/i18n/translator.ts'
 import zhPack from '../../data/languages/zh-Hant.json' with { type: 'json' }
 import { library } from '../../lists.ts'
+import { editDeckLabel, labelColor, type DeckPreferences } from '../../deckOrganization.ts'
 import { fresh } from '../../ui/campaign/save.ts'
 import type { Library } from '../../ui/deckPicker.tsx'
 import { reconcile } from '../../ui/profile.ts'
@@ -47,6 +48,49 @@ test('Deck labels merge by membership while favorite, archive and recent choices
   const deleted = reconcile({ base, data: { custom: {} } }, remote)
   assert.deepEqual(deleted.conflicts, [])
   assert.deepEqual(deleted.data.deckOrganization, {})
+})
+
+test('A global label edit preserves deck preferences, rejects collisions and updates every spelling', () => {
+  const id = 'f'.repeat(64)
+  const flags = { archived: true, favorite: true, recent: 700 }
+  const prefs: DeckPreferences = { deckOrganization: {
+    [id]: { ...flags, labels: ['League'] },
+    'spar-anarch': { labels: ['ＬＥＡＧＵＥ'] },
+    'spar-hb': { labels: ['Test', 'league'] },
+  } }
+  // Existing labels keep their original colors, including supplementary code points.
+  assert.equal(labelColor('League'), 'yellow')
+  assert.equal(labelColor('東京 👩‍🚀'), 'pink')
+  assert.equal(editDeckLabel(prefs, 'League', 'ＴＥＳＴ', 'pink'), prefs)
+  assert.equal(editDeckLabel(prefs, 'missing', 'New', 'pink'), prefs)
+  const upper = editDeckLabel(prefs, 'league', 'LEAGUE', 'blue')
+  assert.ok(Object.values(upper.deckOrganization!).every(m => m.labels?.includes('LEAGUE')))
+  assert.equal(labelColor('Ｌｅａｇｕｅ', upper.deckLabelColors), 'blue')
+  const renamed = editDeckLabel(upper, 'League', 'Friends', 'pink')
+  assert.deepEqual(renamed.deckLabelColors, { ':friends': 'pink' })
+  assert.deepEqual(renamed.deckOrganization?.[id], { ...flags, labels: ['Friends'] })
+  assert.deepEqual(renamed.deckOrganization?.['spar-hb'].labels, ['Test', 'Friends'])
+  const reset = editDeckLabel(renamed, 'Friends', 'Friends', labelColor('Friends'))
+  assert.deepEqual(reset.deckLabelColors, {})
+  assert.deepEqual(editDeckLabel(renamed, 'Friends', null, 'pink'), {
+    deckOrganization: { [id]: flags, 'spar-hb': { labels: ['Test'] } }, deckLabelColors: {},
+  })
+})
+
+test('Label colors sync independently, including explicit resets and removal of the final membership', () => {
+  const org = { 'spar-anarch': { labels: ['League', 'Test', 'Friends'] } }
+  const original: DeckPreferences = {
+    deckOrganization: org, deckLabelColors: { ':league': 'purple', ':test': 'mint' },
+  }
+  const base = { user: 'player', version: 1, data: original }
+  const data = editDeckLabel(original, 'League', 'League', 'yellow')
+  const updated = editDeckLabel(editDeckLabel(original, 'Test', null, 'mint'), 'Friends', 'Friends', 'orange')
+  const remote = { ...base, version: 2, data: updated }
+  const merged = reconcile({ base, data }, remote)
+  assert.deepEqual(merged.conflicts, [])
+  assert.deepEqual(merged.data.deckOrganization, updated.deckOrganization)
+  assert.deepEqual(merged.data.deckLabelColors, { ':friends': 'orange' })
+  assert.deepEqual(reconcile({ base, data: {} }, remote).data.deckLabelColors, updated.deckLabelColors)
 })
 
 test('Profile sync combines deck deletions, new decks and campaign progress across devices', () => {

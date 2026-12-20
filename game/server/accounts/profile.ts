@@ -1,6 +1,6 @@
 import { validCollection } from '../../heist/model.ts'
 import { cards, knownFormat, type Deck } from '../../catalog.ts'
-import { compactOrganization, validOrganization } from '../../deckOrganization.ts'
+import { compactLabelColors, compactOrganization, validLabelColors, validOrganization } from '../../deckOrganization.ts'
 import { validChoice } from '../../ruleChoice.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
 import { validPrintings } from '../../poolPrintings.ts'
@@ -139,9 +139,10 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
   // A missing field from an older tab means no preference changes.
   // Prune references even if that tab deletes a deck without knowing
   // anything about its labels, favorite, archive or recent selection.
-  const { deckOrganization = old.deckOrganization } = data
-  if (deckOrganization !== undefined && !validOrganization(deckOrganization))
+  const { deckOrganization: org = old.deckOrganization, deckLabelColors = old.deckLabelColors } = data
+  if ((org !== undefined && !validOrganization(org)) || (deckLabelColors !== undefined && !validLabelColors(deckLabelColors)))
     throw new AccountError(400, 'Invalid deck library.')
+  const deckOrganization = org && compactOrganization(org, custom as Record<string, Deck> | undefined)
   if (campaign !== undefined && !validCampaign(campaign))
     throw new AccountError(400, 'Invalid campaign progress.')
   // A player can restore the original printing without losing the right to
@@ -156,6 +157,6 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
   const tips = [...new Set([...(old.seenTips ?? []), ...seenTips(data.seenTips)])].sort()
   return encode({ custom, campaign, cardBack, cardAnimations, portrait, banner, playmat, heist, cardStyles: owned,
     printings, deckChoice, skirmishChoice,
-    deckOrganization: deckOrganization && compactOrganization(deckOrganization, custom as Record<string, Deck> | undefined),
+    deckOrganization, deckLabelColors: compactLabelColors(deckOrganization, deckLabelColors),
     ...(tips.length && { seenTips: tips }) })
 }
