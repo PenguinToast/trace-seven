@@ -322,19 +322,15 @@ export const formatFields = messages({
     "没有禁卡表。如遇裁定冲突，Trace Seven 以 Null Signal Games 的规则为准。",
     "沒有禁卡表。如遇裁定衝突，Trace Seven 以 Null Signal Games 的規則為準。",
   ],
-  "Visit the Netrunner Reboot Project": [
-    "Visita el Netrunner Reboot Project",
-    "Zum Netrunner Reboot Project",
-    "Visita el Netrunner Reboot Project",
-    "Visiter le site du Netrunner Reboot Project",
-    "Visita il sito del Netrunner Reboot Project",
-    "Netrunner Reboot Projectのサイトへ",
-    "Netrunner Reboot Project 방문",
-    "Odwiedź stronę Netrunner Reboot Project",
-    "Visite o site do Netrunner Reboot Project",
-    "Перейти на сайт Netrunner Reboot Project",
-    "访问 Netrunner Reboot Project 网站",
-    "前往 Netrunner Reboot Project 網站",
+  "NSG format guide": [
+    "Guia de formats de NSG", "NSG-Formatübersicht", "Guía de formatos de NSG", "Guide des formats de NSG",
+    "Guida ai formati di NSG", "NSGのフォーマットガイド", "NSG 형식 안내", "Przewodnik po formatach NSG",
+    "Guia de formatos da NSG", "Справочник по форматам NSG", "NSG 赛制指南", "NSG 賽制指南",
+  ],
+  "Netrunner Reboot Project": [
+    "Projecte Netrunner Reboot", "Projekt Netrunner Reboot", "Proyecto Netrunner Reboot", "Projet Netrunner Reboot",
+    "Progetto Netrunner Reboot", "Netrunner Rebootプロジェクト", "Netrunner Reboot 프로젝트", "Projekt Netrunner Reboot",
+    "Projeto Netrunner Reboot", "Проект Netrunner Reboot", "Netrunner Reboot 项目", "Netrunner Reboot 計畫",
   ],
   "RetekiDB can’t import every card in this draft. Keep this list in Trace Seven.": [
     "RetekiDB no pot importar algunes cartes d’aquest esborrany. Conserva la llista a Trace Seven.",

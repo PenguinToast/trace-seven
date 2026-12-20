@@ -253,13 +253,19 @@ export function LegalityBadge({ card, format }: { card: Card; format: string }) 
   return caption ? <small className={'legality ' + status}>{caption}</small> : null
 }
 
+function FormatLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="formatLink" href={href} target="_blank" rel="noreferrer">
+    {children}<Glyph name="launch" />
+  </a>
+}
+
 function FormatDetails({ format }: { format: string }) {
   const { t, locale, title, quantity } = useLanguage()
   const [detail, pick] = useState<Card>()
   const spec = formatSpec(format)
   const list = spec?.list
   const sets = spec?.pool.sets ?? (format === 'core' ? ['system_gateway', 'elevation'] : ['system_gateway'])
-  const heading = formatLabel(format, t)
+  const heading = familyLabel(spec?.pool.family ?? format, t)
   const { count, banned, other } = useMemo(() => {
     let count = 0
     const banned: Card[] = [], other: Card[] = []
@@ -277,8 +283,12 @@ function FormatDetails({ format }: { format: string }) {
   }, [format, locale, title])
   function group(group: Card[], heading: string, effects: boolean) {
     if (!group.length) return null
-    return <section>
-      <h3>{heading}</h3>
+    return <details className="formatCards">
+      <summary className="formatDisclosure">
+        <span>{heading}</span>
+        <span className="formatMeta">{quantity(group.length, 'card')}</span>
+        <Glyph name="chevron" />
+      </summary>
       <div className="ban-sides">
         {sides.map(side => {
           const rows = group.filter(c => c.side === side)
@@ -290,37 +300,49 @@ function FormatDetails({ format }: { format: string }) {
           </div>
         })}
       </div>
-    </section>
+    </details>
   }
   const date = (iso: string) => display(new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' }))
-  const source = banLists[format]?.source
+  const source = banLists[format]?.source ?? (list?.id === 'eternal_points_list_26_03'
+    ? 'https://nullsignal.games/blog/eternal-point-list-update-26-03/' : undefined)
   if (format === 'starter' || format === 'boosted') return <><h2>{heading}</h2><p>{t(guides[format])}</p></>
   const family = spec?.pool.family
-  return <div className="ban-list formatDetails">
-    <h2>{heading}</h2>
-    {family && <div className="formatIntro">
-      <p>{t(family === 'startup' && !sets.includes('elevation') ? formatHelp.startup : formatIntro[family])}</p>
-      {family === 'reboot' && <>
-        <p>{t('There is no ban list. When rulings differ, Trace Seven follows Null Signal Games rules.')}</p>
-        <a href="https://sites.google.com/view/netrunner-reboot-project/" target="_blank" rel="noreferrer">
-          {t('Visit the Netrunner Reboot Project')} <Glyph name="launch" />
-        </a>
-      </>}
-    </div>}
-    <details>
-      <summary>{t('Sets')} · {sets.length} · {quantity(count, 'card')}</summary>
+  return <div className="formatDetails">
+    <div className="formatIntro">
+      <div className="formatDetailHeading">
+        <h2>{heading}</h2>
+        {family && (family === 'reboot'
+          ? <FormatLink href="https://sites.google.com/view/netrunner-reboot-project/">{t('Netrunner Reboot Project')}</FormatLink>
+          : <FormatLink href="https://nullsignal.games/players/supported-formats/">{t('NSG format guide')}</FormatLink>)}
+      </div>
+      {family && <p>{t(family === 'startup' && !sets.includes('elevation') ? formatHelp.startup : formatIntro[family])}</p>}
+      {family === 'reboot' && <p>{t('There is no ban list. When rulings differ, Trace Seven follows Null Signal Games rules.')}</p>}
+    </div>
+    <details className="formatSets">
+      <summary className="formatDisclosure">
+        <Glyph name="deck" />
+        <span className="formatPool">
+          {spec && <strong>{poolLabel(spec.pool, t)}</strong>}
+          <span className="formatMeta">{t('Sets')} ({sets.length}) · {quantity(count, 'card')}</span>
+        </span>
+        <Glyph name="chevron" />
+      </summary>
       {spec && <p>{t(spec.pool.family === 'eternal' ? 'No rotation' : 'Card pool')} · {date(spec.pool.date)}</p>}
       <ul>{sets.map(id => <li key={id}>{t(catalogKey(setNames[id] ?? id))}</li>)}</ul>
     </details>
     {spec && spec.pool !== poolsFor(spec.pool.family)[0] && <p>{t('Historical pools use current card text and gameplay rules.')}</p>}
-    {list ? <>
-      <p>{t(listKinds[list.kind])} · {t('Effective {date}', { date: date(list.date) })}{' '}
-        {source && <a href={source} target="_blank" rel="noreferrer">{t('Read the NSG update')} <Glyph name="launch" /></a>}
-      </p>
+    {list ? <section className="formatList">
+      <div className="formatDetailHeading">
+        <div>
+          <h3>{t(listKinds[list.kind])} · {listLabel(list, t)}</h3>
+          <span className="formatMeta">{t('Effective {date}', { date: date(list.date) })}</span>
+        </div>
+        {source && <FormatLink href={source}>{t('NSG update')}</FormatLink>}
+      </div>
       {formatRestrictions(format).map(rule => <p key={rule.key}><DeckRule rule={rule} /></p>)}
       {group(other, t('Restrictions'), true)}
-      {group(banned, t('{n} banned', { n: banned.length }), false)}
-    </> : (!spec || usesLists(spec.pool)) && <p>{t('No extra restrictions')}</p>}
+      {group(banned, t('Banned'), false)}
+    </section> : (!spec || usesLists(spec.pool)) && <p>{t('No extra restrictions')}</p>}
     {detail && <Modal close={() => pick(undefined)} label={title(detail)} wide>
       <Details card={detail}><LegalityBadge card={detail} format={format} /></Details>
     </Modal>}

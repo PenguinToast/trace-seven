@@ -91,15 +91,64 @@ button.formatTrigger { flex: 1; justify-content: space-between; padding: 6px 10p
 .formatGrid .bare.formatInfo {
   padding: 0; width: 36px; min-height: 36px; color: var(--c);
 }
+dialog.wide:has(> div > .formatDetails) {
+  /* Keep the disclosure under the pointer when the dialog grows. */
+  --room: max(0px, (var(--dialog-height) - 30rem) / 2);
+  margin-top: calc(8px + var(--room));
+  max-height: calc(var(--dialog-height) - var(--room));
+  width: min(94%, 700px); padding: clamp(16px, 3vw, 30px);
+  border-top: 2px solid var(--mint);
+}
 .formatDetails { overflow-wrap: anywhere; }
-.formatIntro { max-width: 65ch; line-height: 1.45; }
-.formatIntro p { margin: 0 0 .6em; }
-.formatIntro a { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; }
-.formatIntro a svg { flex: none; }
-.formatDetails summary { color: var(--mint); cursor: pointer; padding: 8px 0; }
-.formatDetails h3 { margin: 14px 0 8px; }
-.formatDetails .ban-sides > div { min-width: 0; }
-.formatDetails .ban-sides button { white-space: normal; overflow-wrap: anywhere; }
+:is(.formatDetails, .formatIntro, .formatList) > p { margin: 6px 0 0; line-height: 1.42; text-wrap: pretty; }
+.formatDetailHeading { display: flex; align-items: center; flex-wrap: wrap; column-gap: 14px; }
+.formatDetailHeading h2, .formatDetailHeading h3 { margin: 0; }
+.formatIntro .formatDetailHeading { padding-inline-end: 36px; }
+.formatLink {
+  display: inline-flex; align-items: center; gap: .25em; min-height: 44px;
+  font-size: .91rem; text-underline-offset: .22em; text-decoration-color: var(--line);
+}
+.formatLink svg { width: 1em; height: 1em; }
+.formatLink:is(:hover,:focus-visible) { text-decoration-color: currentColor; }
+.formatMeta { font-size: .92rem; line-height: 1.3; color: var(--dim); }
+.formatSets { margin-top: 16px; border: 1px solid var(--line); }
+.formatDisclosure {
+  display: flex; align-items: center; gap: 12px; min-height: 46px;
+  padding: 10px 12px; list-style: none; cursor: pointer;
+}
+.formatDisclosure::-webkit-details-marker { display: none; }
+.formatDisclosure svg { color: var(--mint); }
+.formatDisclosure svg:last-child { width: 16px; height: 16px; }
+details[open] > .formatDisclosure svg:last-child { transform: rotate(90deg); }
+.formatSets summary { background: #89c9df10; }
+.formatPool { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; justify-content: space-between; }
+.formatPool strong { font: 1.18rem/1.2 cond, sans-serif; }
+.formatSets p { margin: 12px; color: var(--dim); }
+.formatSets ul { margin: 12px; padding-inline-start: 1.2em; columns: 2 14em; column-gap: 2em; }
+.formatSets li { break-inside: avoid; padding-block: 3px; }
+.formatSets li::marker { color: var(--dim); }
+.formatList { margin-top: 20px; }
+.formatList .formatDetailHeading { justify-content: space-between; }
+.formatList .formatMeta { display: block; margin-top: 3px; }
+.formatCards { margin-top: 12px; border-block: 1px solid var(--line); }
+.formatCards + .formatCards { margin-top: 0; border-top: 0; }
+.formatCards .formatMeta { margin: 0 0 0 auto; text-align: end; }
+.ban-sides {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
+  padding: 8px 0 14px; gap: 14px;
+}
+.ban-sides > div { display: grid; min-width: 0; align-content: start; gap: 4px; }
+.ban-sides > div > small { margin-bottom: 4px; }
+.ban-sides button {
+  min-height: 44px; padding: 8px 12px; border-inline-start: 2px solid var(--c);
+  text-align: start; justify-content: start; white-space: normal; overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  .formatDisclosure:hover { background: #89c9df20; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .formatDisclosure svg:last-child { transition: transform .16s ease-out; }
+}
 @media (pointer: coarse) {
   button.bare.formatLabel { min-height: 36px; }
   .formatValue, .formatNone, .formatGrid .bare.formatInfo { min-height: 44px; }

@@ -12,9 +12,9 @@
 
 ## Format details · December 20, 2026
 
-- **Skirmish** · Checked the four format explanations, set lists, card inspectors, closing and focus restoration on all 80 emulated Chromium and WebKit [profiles](#responsive-ui-checks), including short landscape phones and every Duo layout. Three Chromium profiles passed on a serial retry. These checks used a source build.
-- **Deck and room setup** · All 28 walkthroughs on the minified build passed across both browsers and all 13 languages. Historical Startup omitted Elevation when it was outside the pool. Historical Eternal showed a points limit only for the selected points list.
-- **Reboot link** · The project link opened in a new tab without an opener or referrer and kept the selected edition. The browser checks intercepted the destination locally. Physical devices and screen readers were untested.
+- **Skirmish** · Checked all four dialogs on a source build across 80 emulated Chromium and WebKit [profiles](#responsive-ui-checks), including short landscape phones and every Duo layout. Expanded 640 set and card lists and opened 320 card inspectors. No row moved vertically by more than 2 px on expansion. Closing restored focus. Seven Chromium runs missed Space immediately after touch scrolling and passed individually after focusing the row and waiting 250 ms.
+- **Deck and room setup** · All 30 walkthroughs on the minified build passed across both browsers and all 13 languages. Checked keyboard navigation and touch, including French and Spanish card text and rulings inside the inspector. Historical Startup omitted Elevation when it was outside the pool. Historical Eternal showed a points limit only for the selected points list.
+- **External links** · Checked the NSG format guide, the edition updates and the Reboot Project. Opening a new tab preserved the selection without sharing an opener or referrer. Browser checks intercepted the destinations locally. Physical devices and screen readers were untested.
 
 ## Format picker tooltips · December 20, 2026
 

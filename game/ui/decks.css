@@ -109,34 +109,13 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.deck-list h2,
-.ban-list h2 {
-  padding-right: 28px;
-}
-.deck-list > small:first-child,
-.ban-list > small:first-child {
-  display: block;
+.deck-list h2 {
   padding-right: 28px;
 }
 .deck-list > small:first-child {
+  display: block;
+  padding-right: 28px;
   text-wrap: balance;
-}
-.ban-sides {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-}
-.ban-sides > div {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-}
-.ban-sides small {
-  margin-bottom: 6px;
-}
-.ban-sides button {
-  text-align: left;
-  justify-content: start;
 }
 .legality {
   display: block;
@@ -148,9 +127,6 @@
   color: var(--dim);
 }
 @media (max-width: 720px) {
-  .ban-sides {
-    grid-template-columns: 1fr;
-  }
   .practice.sheet {
     margin: 4px auto 24px;
   }
