@@ -292,7 +292,8 @@ export function decisionView(
   revealed: Piece | undefined, wireKey: (index: number) => string,
 ): Pick<View,
   'actions' | 'programInstall' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
-  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices' | 'splitEffects' | 'prohibitedRuns' | 'naming'> {
+  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices' | 'splitEffects' | 'splitGroupA'
+  | 'prohibitedRuns' | 'naming'> {
   const side = viewer === 'omni' ? d.side : viewer
   if (side !== d.side) return { actions: [] }
   const splitEffects = viewer === side ? d.splitEffects : undefined
@@ -306,7 +307,7 @@ export function decisionView(
     ...(d.programInstall && { programInstall: structuredClone(d.programInstall) }),
     ...(d.funding && { funding: d.funding }),
     ...(d.effectChoices && { effectChoices: d.effectChoices }),
-    ...(splitEffects && { splitEffects }),
+    ...(splitEffects && { splitEffects, splitGroupA: d.splitGroupA }),
     ...(d.prohibitedRuns && { prohibitedRuns: d.prohibitedRuns }),
     ...(d.pickGroup ? { pickGroup: { ...d.pickGroup } } : {}),
     ...(d.pickSteps ? { pickSteps: d.pickSteps } : {}),

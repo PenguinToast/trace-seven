@@ -341,7 +341,7 @@ const viewShape = shape({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
   })),
-} satisfies Fields<Omit<View, 'naming' | 'archivesQuote' | 'splitEffects' | 'unavailable' | 'nextUnavailable' | 'prohibitedRuns' | 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
+} satisfies Fields<Omit<View, 'naming' | 'archivesQuote' | 'splitEffects' | 'splitGroupA' | 'unavailable' | 'nextUnavailable' | 'prohibitedRuns' | 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
 
 // The event tail and caption window expire independently. Older recordings
 // carry a captioned event's cause only on its line.

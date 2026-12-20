@@ -44,7 +44,15 @@ test('Only a current split offer accepts a reversal, paired with its key on the 
   const playback = playedMove(view, key, plan)
   assert.deepEqual(playback, playedMove(old, key))
   g.apply('corp', parsed.key, parsed.plan)
-  assert.equal(g.project('corp').splitEffects, undefined)
+  for (const viewer of ['corp', 'spectator', 'omni'] as const) {
+    const waiting = g.project(viewer)
+    assert.equal(waiting.splitEffects, undefined)
+    assert.equal(waiting.splitGroupA, undefined)
+    assert.ok(waiting.actions.every(a => a.splitMask === undefined))
+  }
+  const runner = g.project('runner')
   assert.equal(english(extraCaption(playback, view, key, plan)!),
-    g.project('runner').actions.map(a => a.label).join(' · '))
+    runner.actions.map(a => a.label).join(' · '))
+  const answer = runner.actions[1].key
+  assert.equal(extraCaption(playedMove(runner, answer), runner, answer, {}), undefined)
 })

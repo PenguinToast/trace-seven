@@ -241,6 +241,7 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   pickProgress?: View['pickProgress']
   effectChoices?: View['effectChoices']
   splitEffects?: View['splitEffects']
+  splitGroupA?: View['splitGroupA']
   // Set only while taking an answer to a two-group offer.
   reverseGroups?: true
   funding?: View['funding']
@@ -249,6 +250,7 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   phase: string
   window?: import('./timing.ts').Stop
 }
+export type ChoiceContext = Pick<Decision, 'traceBid' | 'psiBid' | 'funding' | 'splitEffects' | 'splitGroupA'>
 // Server-only reference to the exact copy that offered a paid ability.
 export const sourcePiece = Symbol('sourcePiece')
 // Private rule identity, stripped alongside sourcePiece during projection.
@@ -1170,9 +1172,9 @@ export interface Game {
   usedOptional(side: Side, focus?: Piece): void
   groupBreakDeclines(side: Side): boolean
   manualTiming(side: Side): boolean
-  choiceMenu(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Decision
+  choiceMenu(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: ChoiceContext): Decision
   pickMenu(side: Side, question: Message, list: Piece[], deck: boolean, optional: boolean, focus?: Piece, details?: PickDetails): Decision
-  choose(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Offer<number>
+  choose(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: ChoiceContext): Offer<number>
   pick(
     side: Side,
     question: Message,

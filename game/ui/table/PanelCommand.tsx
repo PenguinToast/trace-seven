@@ -4,7 +4,7 @@ import { Readout } from './Readout.tsx'
 
 type Command = Omit<NativeControl<ComponentProps<'button'>>, 'className' | 'style'> & {
   tone?: 'primary' | 'warn'
-  layout?: 'leaveDamage'
+  layout?: 'leaveDamage' | 'splitGroup'
   shortcut?: never
 }
 type Shortcut = Omit<ComponentProps<typeof Readout>, 'className' | 'passive' | 'aria-disabled'> & {

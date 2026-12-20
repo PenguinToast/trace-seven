@@ -17,21 +17,31 @@
   min-width: 0;
   border: 1px solid #395466;
   border-radius: 7px;
-  background: #091923;
 }
-.splitGroup > strong {
+div.splitGroup { background: #091923; }
+/* Fit every legal four-effect split without moving the board or heading.
+   Short viewports need the space back for the confirmation button. */
+@media (min-height: 740px) {
+  .effectSplit[data-count="4"] div.splitGroup {
+    min-height: calc(1.2rem + 16px + 3 * (44px + 4px));
+  }
+  div.splitGroup > button:first-of-type { margin-top: auto; }
+  div.splitGroup > button:last-of-type { margin-bottom: auto; }
+}
+.splitGroup strong {
   color: var(--c);
   font: 1rem/1.2 cond;
   text-align: center;
   padding: 3px 0;
 }
 .table .task .splitGroup > button {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 44px;
   min-width: 0;
-  padding: 3px;
-  gap: 2px;
+  padding: 0;
+  border-width: 0;
+  background: none;
   font: .94rem/1.12 cond;
   letter-spacing: normal;
   border-radius: 4px;
@@ -39,12 +49,55 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.splitGroup > button > span { flex: 1; min-width: 0; }
-.table .commands .splitGroup > button > svg {
+/* Keep the stacking order and transform context through focus changes
+   and both ends of a flight. Only the face travels, never its hit area. */
+.splitGroup > button { z-index: 0; }
+.splitGroup > button:focus { z-index: 1; }
+.splitTile {
+  pointer-events: none;
+  transform: translate(0);
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid;
+  border-color: inherit;
+  border-radius: inherit;
+  background: linear-gradient(105deg, #244050, #102432);
+}
+.splitTile > span { flex: 1; min-width: 0; }
+.table .commands .splitTile > svg {
   flex: none;
   width: 14px;
   height: 14px;
   color: var(--c);
 }
-.splitGroup[data-group=B] > button > svg { order: -1; transform: rotate(180deg); }
+.splitGroup[data-group=B] .splitTile > svg { order: -1; transform: rotate(180deg); }
 .table .task .splitConfirm > button { min-height: 44px; width: 100%; }
+.table .task button.splitGroup {
+  align-items: stretch;
+  gap: 0;
+  padding: 0 6px;
+  font: 1rem/1.16 cond;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.splitRows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.splitRows > strong { padding: 7px 0; }
+.splitRows > [data-effect] {
+  display: grid;
+  place-items: center;
+  flex: 1 0 auto;
+  min-height: 36px;
+  padding: 6px 0;
+  border-top: 1px solid #476174;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .splitRows { animation: splitArrive 180ms ease-out; }
+  @keyframes splitArrive { from { opacity: .55; transform: translateY(4px); } }
+}

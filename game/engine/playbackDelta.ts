@@ -18,7 +18,7 @@ const liveFields = {
   puzzleApproach: true, unavailable: true, nextUnavailable: true, prohibitedRuns: true,
   successfulRun: true, lastSuccessfulRun: true, actions: true, interchangeable: true, responses: true, responding: true, nextActions: true,
   nextAction: true, movementChoice: true, earlyChoice: true, turnPasses: true, prepare: true, prepared: true, log: true,
-  prompt: true, promptMessage: true, reaction: true, effectChoices: true, splitEffects: true, funding: true,
+  prompt: true, promptMessage: true, reaction: true, effectChoices: true, splitEffects: true, splitGroupA: true, funding: true,
   pickGroup: true, pickHint: true, pickHintMessage: true, naming: true, pickSteps: true, pickProgress: true,
   programInstall: true, reviewPrograms: true, pause: true, holding: true, manualFunding: true, manualWindows: true, stops: true, window: true,
 } satisfies Record<Exclude<keyof View, typeof playbackFields[number]>, true>

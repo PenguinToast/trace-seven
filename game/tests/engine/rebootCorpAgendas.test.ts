@@ -126,14 +126,18 @@ test('All seven original Pulse offers preserve either A/B assignment and resolve
   const corp = g.project('corp'), restoreCorp = save(g)
   const effects = ['Trash 1 installed program', '1 core damage', '2 net damage', '−2[click] next turn']
   assert.deepEqual(corp.splitEffects?.map(m => m.key), effects)
+  assert.equal(corp.splitGroupA, undefined)
   assert.deepEqual(corp.actions.map(a => a.splitMask), [1, 3, 5, 7, 9, 11, 13])
-  for (const offer of corp.actions) {
-    // Menus issued before the editor signed a plain choice with the mask as its rule value.
-    const mask = offer.splitMask!
+  // Both original menus signed a plain choice with the mask as its rule value.
+  function legacyKey(game: typeof g, mask: number, key: string) {
     const old = { kind: 'choice' as const, [choiceValue]: String(mask), label: '', labelMessage: { key: '' } }
-    const id = pricedChoice({ side: 'corp', phase: 'choice', focus: p, options: [] }, old)
-    const token = g.signChoice('offer', [id, wireTerms(old), undefined])
-    const key = offer.key.split('.')[0] + '.' + token
+    const id = pricedChoice({ side: game.actingSeat, phase: 'choice', focus: p, options: [] }, old)
+    const token = game.signChoice('offer', [id, wireTerms(old), undefined])
+    return key.split('.')[0] + '.' + token
+  }
+  for (const offer of corp.actions) {
+    const mask = offer.splitMask!
+    const key = legacyKey(g, mask, offer.key)
     assert.equal(offer.key, key)
     for (const reverseGroups of [false, true]) {
       const split = restoreCorp()
@@ -141,10 +145,14 @@ test('All seven original Pulse offers preserve either A/B assignment and resolve
       split.apply('corp', key, reverseGroups ? { reverseGroups } : undefined)
       const groups = reverseGroups ? [mask ^ 15, mask] : [mask, mask ^ 15]
       const offers = split.project('runner').actions, restoreRunner = save(split)
-      assert.equal(offers.length, 2)
+      assert.deepEqual(offers.map(a => a.splitMask), groups)
       for (const [i, chosen] of groups.entries()) {
         const restored = restoreRunner()
-        assert.deepEqual(restored.project('runner').actions, offers)
+        const runner = restored.project('runner')
+        assert.deepEqual(runner.splitEffects, corp.splitEffects)
+        assert.equal(runner.splitGroupA, groups[0])
+        assert.deepEqual(runner.actions, offers)
+        assert.equal(offers[i].key, legacyKey(restored, chosen, offers[i].key))
         const label = offers[i].label
         assert.ok(label.startsWith(i ? 'B' : 'A'))
         for (const [bit, effect] of effects.entries())

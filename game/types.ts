@@ -274,7 +274,7 @@ export type Action = {
     replaces?: boolean
   }
   mode?: string | number
-  // Bits corresponding to the effects assigned to A by this offer.
+  // Effects assigned to A when making a split, or included in the offered group when choosing.
   splitMask?: number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
   archives?: ArchivesOffer
@@ -747,6 +747,8 @@ export type View = {
   }
   // Printed order for each action's splitMask.
   splitEffects?: Message[]
+  // When choosing between the two groups, identifies A independently of menu order.
+  splitGroupA?: number
   effectChoices?: {
     step: number
     limit?: number

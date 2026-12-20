@@ -15,7 +15,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { stableJSON } from '../stableJSON.ts'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
 import { activePrint, cards, deckCopies, type CardTitle, type Deck } from '../catalog.ts'
-import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type PriorityIntent, type RuleChoice, type TrashActor } from './api.ts'
+import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type ChoiceContext, type PriorityIntent, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { openingFlags } from '../puzzles/turnHistory.ts'
@@ -993,7 +993,7 @@ export class Match implements Game {
     choices: RuleChoice[],
     focus?: Piece,
     publicPurpose?: Action['pickPurpose'],
-    context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>,
+    context?: ChoiceContext,
   ): Decision {
     return {
       side,
@@ -1025,7 +1025,7 @@ export class Match implements Game {
     choices: RuleChoice[],
     focus?: Piece,
     publicPurpose?: Action['pickPurpose'],
-    context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>,
+    context?: ChoiceContext,
   ): Offer<number> {
     if (!choices.length) throw Error('No options for ' + english(question))
     const build = () => this.choiceMenu(side, question, choices, focus, publicPurpose, context)
@@ -3854,7 +3854,8 @@ export class Match implements Game {
   apply(side: Side, key: string, plan: MovePlan = {}) {
     const { reviewPrograms, trashInstalled, breakPlan, fundingPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass, reverseGroups } = plan
     if (reverseGroups !== undefined && (reverseGroups !== true || Object.keys(plan).length !== 1 ||
-        control(key) || !this.current.splitEffects)) throw new InvalidPick('That action is unavailable')
+        control(key) || !this.current.splitEffects || this.current.splitGroupA !== undefined))
+      throw new InvalidPick('That action is unavailable')
     const policy = key.startsWith('stop/') ? parseStop(key, side) : undefined
     if (key.startsWith('stop/') && !policy) throw new InvalidPick('Invalid stop')
     if (key === 'review-programs' && side !== 'runner') throw new InvalidInstall('Invalid install plan')

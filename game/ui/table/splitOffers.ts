@@ -1,12 +1,21 @@
 import type { Action, View } from '../../types.ts'
 
-// Each offered mask names the group containing the first printed effect.
-// Its complement is the same split with the group names exchanged.
 export function splitOffers(view: View, actions: Action[]) {
   const effects = view.splitEffects
   if (!effects || view.phase !== 'choice' || actions.length !== view.actions.length ||
       effects.length < 2 || effects.length > 30) return
   const all = 2 ** effects.length - 1
+  // At the second prompt the saved mask names A. Both group buttons
+  // submit their own key, independent of menu order or translated labels.
+  const first = view.splitGroupA
+  if (first !== undefined) {
+    if (!Number.isInteger(first) || first <= 0 || first >= all || actions.length !== 2) return
+    const a = actions.find(o => o.kind === 'choice' && o.splitMask === first)
+    const b = actions.find(o => o.kind === 'choice' && o.splitMask === (all ^ first))
+    if (a && b && a.key !== b.key) return { effects, initial: first, groups: { A: a, B: b } }
+    return
+  }
+  // In the editor each offer names the half containing the first effect.
   // Don't replace an older, filtered or incomplete menu with an editor
   // that could display a split the player can't submit.
   if (actions.length !== (all - 1) / 2) return

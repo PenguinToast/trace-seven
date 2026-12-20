@@ -67,7 +67,7 @@ function check(g: Match, name: string, role: (a: Action) => Role | undefined,
     const kind = role(a)
     assert.equal(b.style, undefined, label)
     const allowed = kind === 'ability' ? ['abilityUse', 'breakConfirm', 'resolveTrigger', 'runAbility']
-      : ['panelCommand', 'primary', 'warn', 'leaveDamage']
+      : ['panelCommand', 'primary', 'warn', 'leaveDamage', 'splitGroup']
     for (const c of classes) assert.ok(allowed.includes(c), label + ' unexpected class: ' + c)
     assert.equal(classes.has('abilityUse'), kind === 'ability', label)
     assert.equal(classes.has('panelCommand'), kind !== 'ability', label)
@@ -107,6 +107,7 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
   assert.ok(buttons.some(b => b['aria-haspopup'] === 'dialog' && !b['data-action'] &&
     b['data-preview'] === cards[pulse.id].art))
   const menu = splitOffers(v, v.actions.slice().reverse())!
+  assert.ok(menu.choice)
   for (const action of v.actions) {
     const mask = action.splitMask!
     assert.deepEqual(menu.choice(mask), { action, reversed: false })
@@ -116,6 +117,25 @@ const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a =>
   assert.equal(menu.choice(15), undefined)
   assert.equal(splitOffers(v, v.actions.slice(1)), undefined)
   assert.equal(splitOffers({ ...v, splitEffects: undefined }, v.actions), undefined)
+
+  const reversed = menu.choice(4)!
+  g.apply('corp', reversed.action.key, { reverseGroups: true })
+  const runner = privateBoard(g.project('runner'), 'runner')
+  const groups = splitOffers(runner, runner.actions.slice().reverse())?.groups
+  assert.ok(groups)
+  assert.equal(groups.A.splitMask, 4)
+  assert.equal(groups.B.splitMask, 11)
+  const answers = check(g, 'Choose effect group', () => 'plain')
+  for (const [group, action] of Object.entries(groups)) {
+    const button = answers.find(b => b['data-action'] === action.key)!
+    assert.equal(button['data-group'], group)
+    const indices = [...button.body.matchAll(/data-effect="(\d+)"/g)].map(m => Number(m[1]))
+    assert.deepEqual(indices, group === 'A' ? [2] : [0, 1, 3])
+  }
+  assert.ok(answers.some(b => b['aria-haspopup'] === 'dialog' && !b['data-action'] &&
+    b['data-preview'] === cards[pulse.id].art))
+  assert.equal(splitOffers({ ...runner, splitGroupA: 0 }, runner.actions), undefined)
+  assert.equal(splitOffers(runner, [groups.A, groups.A]), undefined)
 }
 
 {

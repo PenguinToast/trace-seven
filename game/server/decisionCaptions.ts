@@ -16,7 +16,7 @@ export function extraCaption(playback: PlaybackMove, view: View, key: string, { 
     return msg('Change window preference')
   }
   if (passOnApproach) return msg('Pass if unchanged')
-  if (playback.kind === 'choice' && view.splitEffects) {
+  if (playback.kind === 'choice' && view.splitEffects && view.splitGroupA === undefined) {
     const mask = view.actions.find(a => a.key === key)?.splitMask
     if (mask !== undefined) return joinMessages(splitGroups(view.splitEffects, reverseGroups ? ~mask : mask))
   }

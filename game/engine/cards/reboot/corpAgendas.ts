@@ -80,9 +80,10 @@ function* resolvePulse({ g, p, remaining }: Pulse): Flow {
 const pulseNext = cardRule(pulseID, resolvePulse, child => child.trash || child.damage)
 const pulseGroup = ask({ card: pulseID, choose: 'group' },
   ({ g, p, remaining }: Pulse) => {
-    const groups = splitGroups(pulseEffects(g), remaining)
+    const splitEffects = pulseEffects(g)
+    const groups = splitGroups(splitEffects, remaining)
     return g.choose(R, msg('Choose which group applies to you.'), [remaining, remaining ^ 15].map((mask, i) =>
-      ({ value: String(mask), ...labeled(groups[i]) })), p)
+      ({ value: String(mask), ...labeled(groups[i]) })), p, undefined, { splitEffects, splitGroupA: remaining })
   },
   function* ({ g, p, remaining }, i) {
     return yield* resolvePulse({ g, p, remaining: i ? remaining ^ 15 : remaining })
@@ -93,8 +94,8 @@ const partition = ask({ card: pulseID, choose: 'partition' },
     const menu = g.choose(C, msg('Split the effects. The Runner chooses A or B.'), partitions.map(mask => {
       const [effect, detail] = splitGroups(splitEffects, mask)
       return { value: String(mask), ...termsOffer({ effect, detail }) }
-    }), p)
-    return offer(() => ({ ...menu.open(), splitEffects }), (i, decision) =>
+    }), p, undefined, { splitEffects })
+    return offer(menu.open, (i, decision) =>
       partitions[menu.take(i, decision)] ^ (decision.reverseGroups ? 15 : 0))
   },
   function* (d, remaining) { return yield* pulseGroup({ ...d, remaining }) })
