@@ -301,7 +301,9 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root == group_clock.MECHANICS:
+        if protocol.root == group_clock.BALANCE:
+            from balance_rule import assignment
+        elif protocol.root == group_clock.MECHANICS:
             from mechanics_rule import assignment
         elif protocol.root in group_clock.SHARED_ROOTS:
             from shared_rule import assignment
@@ -324,6 +326,10 @@ def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
                     and timer['effective_mechanics'] == expected['mechanics'], 'Wrong mechanics supervision')
         else:
             require('effective_mechanics' not in timer, 'Unexpected mechanics supervision')
+            if protocol.root == group_clock.BALANCE:
+                require(timer['warm_rate']['shared'] is True and type(timer['warm_rate']['balanced']) is bool
+                        and 'mechanics' not in timer['warm_rate'] and timer['effective_entropy'] == .003,
+                        'Wrong balance treatment')
         return
     if protocol.root == 'cloud-switch-e546':
         from switch_results import assignment
@@ -384,7 +390,7 @@ def horizon_digest(update, options, epochs):
     return baseline
 
 
-def raw_behavior(protocol, update, arm, epochs):
+def raw_behavior(protocol, update, arm, epochs, *, job=None):
     if protocol.key == 'encoder':
         require(arm in protocol.arms and not {'runner_critic', 'decision_critic', 'uncertainty_gae',
                 'paired_actor', 'rotation'} & update.keys(), 'Unexpected encoder credit change')
@@ -400,6 +406,21 @@ def raw_behavior(protocol, update, arm, epochs):
         return shared
     if protocol.key == 'horizon':
         return horizon_digest(update, protocol.arms[arm]['runner_critic'], epochs)
+    if protocol.root == group_clock.BALANCE:
+        import balance_rule
+        receipt = update.get('balance')
+        raw, actual = (update.get(k) for k in ('baseline_behavior_sha256', 'behavior_sha256'))
+        require(protocol.key == 'sample' and arm in protocol.arms and arm in ('lane0', 'lane1')
+                and not {'actor_mix', 'runner_trace', 'runner_critic', 'decision_critic', 'uncertainty_gae',
+                         'paired_actor', 'robust_actor', 'rotation'} & update.keys()
+                and all(isinstance(h, str) and re.fullmatch('[0-9a-f]{64}', h) for h in (raw, actual))
+                and type(receipt) is dict and (job is None or job in balance_rule.TREATMENT),
+                'Invalid balance treatment or behavior digest')
+        enabled = receipt.get('enabled') if job is None else int(arm[-1]) == balance_rule.TREATMENT[job]
+        balance_rule.check(receipt, enabled, update['games'], update['decisions'])
+        require((raw != actual) == any(receipt[s]['changed'] for s in balance_rule.SEATS),
+                'Wrong balance behavior digest')
+        return raw
     if protocol.key in ('boost', 'sample'):
         require(arm in protocol.arms and not {'decision_critic', 'paired_actor'} & update.keys(),
                 'Unexpected conversion treatment')
@@ -541,7 +562,8 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, wo
             raw = check(update, arm == f'lane{TREATMENT[job]}')
         else:
             require(not {'actor_mix', 'runner_trace'} & update.keys(), 'Unexpected Runner credit treatment')
-            raw = raw_behavior(protocol, update, arm, epochs)
+            job = Path(queue['args'][0]).name if protocol.root == group_clock.BALANCE else None
+            raw = raw_behavior(protocol, update, arm, epochs, job=job)
         if i == 0:
             opening = first_round(proof, update, raw, recovery, hashes[key+'.json'], protocol)
         timer = logs[-1]

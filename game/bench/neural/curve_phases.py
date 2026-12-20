@@ -105,7 +105,7 @@ def verified_devices(attempt, verified):
         runs = {lane: dict(stats, wall_s=study['performance'][lane]['wall_s'])
                 for lane, stats in device['training'].items()}
         totals = curve_results.timing(study, files, runs, ages=(120, 240) if span else (16, 40),
-                                      grouped=spec.root in group_clock.ROOTS, early=spec.root == group_clock.MECHANICS)
+                                      grouped=spec.root in group_clock.ROOTS, early=spec.root in group_clock.EARLY_ROOTS)
         require(totals and totals == device['totals'], 'Report clock mismatch')
         yield device, study['clock'], files
         del files

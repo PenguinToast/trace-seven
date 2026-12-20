@@ -80,6 +80,9 @@ def study_for(root):
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
+    if root.name == group_clock.BALANCE:
+        import balance_results
+        return balance_results.protocol()
     if root.name == group_clock.MECHANICS:
         import mechanics_results
         return mechanics_results.protocol()
@@ -250,7 +253,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']})
             == len(LANES)*spec.rounds + (2 if warm else 3) - int(shared_opening),
             'Repeated checkpoint or frozen reference')
-    totals = timing(study, files, runs, ages=(mid, end), grouped=grouped, early=spec.root == group_clock.MECHANICS)
+    totals = timing(study, files, runs, ages=(mid, end), grouped=grouped, early=spec.root in group_clock.EARLY_ROOTS)
     hits = {label: _hits(files, label, first='direct') for label in paths}
     panels = {label: checked_panel(files, cache, queue, label, args[1]+'/'+path, hashes[path], spec)
               for label, path in paths.items()}

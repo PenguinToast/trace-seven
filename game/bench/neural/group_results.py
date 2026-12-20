@@ -105,7 +105,7 @@ def report(attempt, controller=None):
 def grouped_report(attempt, controller, plan, spec, inspect, note):
     jobs, pins = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
-    shared = spec.root in group_clock.SHARED_ROOTS or spec.root == group_clock.MECHANICS
+    shared = spec.root in group_clock.SHARED_ROOTS or spec.root in group_clock.EARLY_ROOTS
     checked_passes = partial(coverage, shared=True) if shared else coverage
     devices = [base.device(attempt, j, receipts[j['name']], i, pins, plan, spec, grouped=True,
                            scripts=plan.SCRIPTS, coverage=checked_passes, window_check=terminal,

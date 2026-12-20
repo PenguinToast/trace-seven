@@ -41,6 +41,16 @@ def study(key):
 
 
 class GroupIntervals(unittest.TestCase):
+    def test_balance_contrast_requires_both_crossed_assignments(self):
+        data = study('balanced')
+        for device in data['devices']:
+            for arm, stats in device['detail']['training'].items():
+                stats['balanced'] = arm == 'balanced'
+        self.assertEqual(report(data)['treatment'], 'balanced')
+        data['devices'][1]['detail']['training']['control']['balanced'] = True
+        with self.assertRaisesRegex(ValueError, 'seat balance contrast'):
+            report(data)
+
     def test_mechanics_diagnostics_follow_actual_choices_and_arm_assignment(self):
         data = study('without')
         for slot, device in enumerate(data['devices']):

@@ -1,7 +1,7 @@
 """Combine paired opening intervals on independent two-parent grids.
 
 Read only the verified operator JSON, never a worker checkpoint.
-Pass the group, phase, tiling, shared or mechanics *.verified.json report.
+Pass the group, phase, tiling, shared, mechanics or balance *.verified.json report.
 """
 import argparse
 import json
@@ -55,7 +55,7 @@ def report(data):
             'Repeated parent, archive or control')
     details = [d['detail'] for d in (a, b)]
     key, = set(details[0]['training']) - {'control'}
-    require(key in ('high', 'weighted', 'shifted', 'shared', 'without')
+    require(key in ('high', 'weighted', 'shifted', 'shared', 'without', 'balanced')
             and all(set(d['training']) == {'control', key} for d in details),
             'Wrong treatment')
     rows = [paired(pair, key) for pair in zip(*(d['rows'] for d in details), strict=True)]
@@ -75,6 +75,9 @@ def report(data):
                 and ref['by_grid_pp'] == [x['pp'], y['pp']]
                 and isclose(r['pp'], ref['mean_pp'], abs_tol=1e-9), 'Wrong paired comparison')
     fields = ('entropy', 'behavior_kl', 'clip_fraction')
+    if key == 'balanced':
+        require(all(d['training'][arm]['balanced'] is (arm == key) for d in details
+                    for arm in ('control', key)), 'Wrong seat balance contrast')
     if key == 'without':
         require(all(d['training'][arm]['mechanics'] == weight for d in details
                     for arm, weight in (('control', .2), ('without', 0.))), 'Wrong mechanics contrast')

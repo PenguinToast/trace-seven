@@ -113,7 +113,7 @@ def report(attempt, verified):
         # Use the verified study's collector handoff and evaluation schedule.
         if grouped:
             require(spec.rounds == 40, 'Wrong grouped evaluation schedule')
-            totals = curve_results.timing(study, files, runs, grouped=True, early=spec.root == group_clock.MECHANICS)
+            totals = curve_results.timing(study, files, runs, grouped=True, early=spec.root in group_clock.EARLY_ROOTS)
         elif spec.rounds == 240:
             totals = curve_results.timing(study, files, runs, ages=(120, 240))
         else:

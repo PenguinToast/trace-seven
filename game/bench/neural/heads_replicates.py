@@ -147,6 +147,7 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
                                                        'tiling-a', 'tiling-b',
                                                        'shared-a', 'shared-b',
                                                        'mechanics-a', 'mechanics-b',
+                                                       'balance-a', 'balance-b',
                                                        'soft-a', 'soft-b', 'pairing-a', 'pairing-b')),
             'Unexpected curve archive')
     archive_limit = (8192 if span else 3072 if curve else 2560 if extended else 1280) << 20

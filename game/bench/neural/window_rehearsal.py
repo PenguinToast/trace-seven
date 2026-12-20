@@ -43,7 +43,8 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
               'span_plan': 'queue_span.py', 'range_plan': 'queue_range.py', 'switch_plan': 'queue_switch.py',
               'group_plan': 'queue_group.py', 'phase_weight_plan': 'queue_phase.py',
               'baseline_plan': 'queue_baseline.py', 'tiling_plan': 'queue_tiling.py',
-              'shared_plan': 'queue_shared.py', 'mechanics_plan': 'queue_mechanics.py'}[plan.__name__]
+              'shared_plan': 'queue_shared.py', 'mechanics_plan': 'queue_mechanics.py',
+              'balance_plan': 'queue_balance.py'}[plan.__name__]
     require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
             'Unexpected sparse training command')
     job['args'][-1] = str(exe)
@@ -56,7 +57,7 @@ def run(target, job, pin=None):
     driver = cloud_queue.harness_for(job)
     command = [sys.executable, '-B', '-u', driver, *job['args'], '--smoke']
     env = dict(os.environ, CUDA_VISIBLE_DEVICES='-1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
-    if driver in ('queue_shared.py', 'queue_mechanics.py'):
+    if driver in ('queue_shared.py', 'queue_mechanics.py', 'queue_balance.py'):
         env['TRACE7_ENCODER_LIBRARY'] = str(regular(Path('.neural/encoder-e627/union_pack.dll')).resolve())
         env['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     env.pop('TRACE7_WINDOW_SHA256', None)
@@ -124,7 +125,7 @@ def restore(path, target, job, doc):
 
 def compare(full, resumed, job):
     driver = cloud_queue.harness_for(job)
-    if driver in ('queue_shared.py', 'queue_mechanics.py'):
+    if driver in ('queue_shared.py', 'queue_mechanics.py', 'queue_balance.py'):
         import shared_epoch
         return prior.compare(full, resumed, job=job, verify=shared_epoch.verify)
     if driver == 'queue_peer.py':
@@ -190,6 +191,7 @@ if __name__ == '__main__':
     group.add_argument('--baseline', action='store_true', help='Exercise E565 lagged Runner baseline')
     group.add_argument('--tiling', action='store_true', help='Exercise E599 shifted second PPO pass')
     group.add_argument('--mechanics', action='store_true', help='Exercise E770 both shared PPO arms')
+    group.add_argument('--balance', action='store_true', help='Exercise E786 balanced and ordinary PPO')
     group.add_argument('--shared', action='store_true', help='Exercise E721 shared and dense PPO')
     group.add_argument('--phase', action='store_true', help='Exercise E556 actor weights and paired panels')
     group.add_argument('--soft', action='store_true', help='Use E484 matched critic losses')
@@ -212,6 +214,8 @@ if __name__ == '__main__':
         os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     elif args.mechanics:
         import mechanics_plan as plan
+    elif args.balance:
+        import balance_plan as plan
     elif args.shared:
         import shared_plan as plan
     elif args.baseline:

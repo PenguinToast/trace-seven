@@ -29507,3 +29507,53 @@ Most negative inner products are too small for this projection
 to have much effect. Skip a full training allocation. This one
 opening measures local derivatives under FP32 reconstruction,
 with no estimate of win rate or AdamW parameter changes.
+
+### E786 · Equalize the two seats' contribution to the actor update
+
+In E510 and E516, use `phase_signal.load` on the 430 ordinary games
+in each of eight lanes per study. For voluntary observations with
+ordinary .8 advantages A, sum G = A² (1−p(chosen))² separately per
+seat. Corp accounted for 28.95% and 28.96% of the choices but 61.82%
+and 61.89% of G. These are squared selected-logit derivatives before
+clipping, reconstructed in FP32 from historical play. They omit
+other logits, parameter sharing and cancellation between examples.
+
+Test the actual BF16 behavior in two independent, crossed pairs from
+E475. Seeds 1249 and 1259 use new deals. Each pair shares a parent,
+optimizer, 40 × 432 games, two shared-encoder PPO passes, rate .000003,
+entropy .003, mechanics weight .2 and E770 collector handoff. Use
+the ordinary updates in lane 0 on A and lane 1 on B. In the other
+lane multiply voluntary actor advantages by
+clip(sqrt((G₁+G₂)/(2G)), .75, 1.5) once for the entire audited
+rollout. Leave both seats unchanged if either energy is zero.
+Historical pooled multipliers are .899 and 1.144 on E510, .899
+and 1.145 on E516. This can change expected gradients because the
+multiplier depends on the current batch. Preserve critic returns,
+forced rows, outcomes, behavior probabilities and both memory streams.
+
+Use `balance_plan.py` to build the package and `--check` to reverify.
+The first CPU rehearsal correctly refused to equate the two different
+actor inputs. Use the existing original-credit check on both lanes
+at the paired opening. Require the same decisions and referee evidence.
+Separately verify the transformed digest against whether a voluntary
+advantage changed, the two scale factors, counts, slot and both passes
+on every update, including restored ones. No production data or
+confirmation deals enter this trial.
+
+Run `peer_follow.py balance` after the exact E770 attempt under the
+same watchdog and transfer limits. Require both predecessor archives,
+R2 and local readback before retiring worker copies. Protect the four
+current delta sources. Use additional verified old input archives and
+then schedule duplicates only until 12 GB are available. For scoring
+use `balance_results.py ATTEMPT` and `group_intervals.py` on its
+verified report. Primary comparison is Runner transfer at update 40.
+Check both seats by opponent, the two pairs independently and Hard
+separately before considering a replication.
+
+The revised CPU rehearsal used `window_rehearsal.py NEW --balance
+--exe .neural/engine-e769/trace7-sim.exe --counts 5`. It restored
+five saves with one intermediate weight omitted. The three remaining
+saves, 2,451 steps and five panels reproduced the uninterrupted run.
+The verified package has 644 files, plan prefix 2e5f6ee2cf6d and
+launch f537042ab98d. Only this revised package entered the queue.
+The rehearsal contributes zero training or strength games.
