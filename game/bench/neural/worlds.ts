@@ -10,8 +10,9 @@ import { stackMatches, type StackMemory } from './stackMemory.ts'
 
 export type World = NonNullable<ReturnType<typeof sample>>
 
-const projectedHistory = new Set<keyof View>([
+const projectedDisplay = new Set<keyof View>([
   'events', 'eventCount', 'log', 'logMessages', 'logCount', 'prompt', 'promptMessage',
+  'pickHint', 'pickHintMessage', 'unavailable', 'nextUnavailable', 'prohibitedRuns',
 ])
 
 // Take the board and legal actions from the seat projection, but always
@@ -26,7 +27,7 @@ export function seatEvidence(game: Match, view: View): View {
   // player history nor a loop check should force those projections.
   const evidence: Partial<View> = { log: [], eventCount, events }
   function copy<K extends keyof View>(key: K) { evidence[key] = view[key] }
-  for (const key of Object.keys(view) as (keyof View)[]) if (!projectedHistory.has(key)) copy(key)
+  for (const key of Object.keys(view) as (keyof View)[]) if (!projectedDisplay.has(key)) copy(key)
   return evidence as View
 }
 

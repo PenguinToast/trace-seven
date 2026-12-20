@@ -95,22 +95,24 @@ test('Full training and sampled worlds follow their own seat transcripts when di
   assert.notEqual(start.mem.revealed?.cursor, x.m.revealed?.cursor)
 })
 
-test('The full encoder and belief sampler never request projected history or prompt text', () => {
+test('The full encoder and belief sampler skip projected history, prompts and disabled explanations', () => {
   const game = opening()
   game.lookAtTop('runner', game.runner.deck.slice(0, 2), { side: 'corp' })
   const seat = game.project('corp'), expected = training(seat)
-  function guard(obj: object, keys: string[], enumerable: boolean) {
-    for (const field of keys) Object.defineProperty(obj, field, { enumerable, configurable: true,
+  function guard<T extends object>(obj: T, keys: readonly (keyof T & string)[]) {
+    for (const field of keys) Object.defineProperty(obj, field, { enumerable: true, configurable: true,
       get() { throw Error('Read display field ' + field) } })
   }
-  const display = ['log', 'logMessages', 'logCount', 'prompt', 'promptMessage']
-  guard(seat, [...display, 'eventCount', 'events'], true)
+  const display = ['log', 'logMessages', 'logCount', 'prompt', 'promptMessage',
+    'pickHint', 'pickHintMessage', 'unavailable', 'nextUnavailable', 'prohibitedRuns'] as const
+  guard(seat, [...display, 'eventCount', 'events'])
   const evidence = seatEvidence(game, seat)
   assert.deepEqual(evidence.log, [])
-  guard(evidence, display, false)
+  guard(evidence, display)
   evidence.actions = evidence.actions.map(a => {
     const action = { ...a }
-    guard(action, ['label', 'message', 'labelMessage', 'costExplanation', 'triggerText', 'triggerMessage'], false)
+    guard(action, ['label', 'message', 'labelMessage', 'costExplanation', 'triggerText', 'triggerMessage',
+      'terms', 'pickVerb', 'pickVerbMessage'])
     return action
   })
   assert.deepEqual(training(evidence), expected)
