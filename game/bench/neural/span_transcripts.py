@@ -23,11 +23,11 @@ def accepted(audit, games):
         yield bytes.fromhex(row['digest']), row['winner'], row['steps'], row['passes']
 
 
-def evidence(path, device):
+def evidence(path, device, *, rounds=span.ROUNDS):
     """Read only terminal audits and save markers from the previously verified tar."""
     require(dual_queue.digest(path) == device['archive'], 'Changed terminal archive')
     prefix = '.neural/'+device['job']+'/'
-    stems = [f'{lane}/{n:04d}' for lane in span.base.LANES for n in range(span.ROUNDS)]
+    stems = [f'{lane}/{n:04d}' for lane in span.base.LANES for n in range(rounds)]
     names = {s+ext for s in stems for ext in ('.ready.json', '.audit.json')} | {'window.json'}
     data = {}
     with tarfile.open(path, mode='r|gz') as archive:

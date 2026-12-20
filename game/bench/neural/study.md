@@ -30376,3 +30376,30 @@ predecessor, verified transfers and guarded disk admission. A
 post-idle waiter can recover the missing E803 result from both
 complete archives after a backup supervisor reattachment. It
 cannot replace a report that has already been published.
+
+### E816 · Count exact repeated games across the last two cloud trials
+
+Run `paired_transcripts.py` with the terminal E770 and E786
+attempts, in that order. Require the matching campaign receipts,
+archive hashes, window manifests, 320 save markers and final
+referee tables. Within each trial pair the completed games by
+iteration and deal, independent of audit order. Count forced
+choices and verified replacements once. Ignore superseded tapes.
+Across all four streams also compare the union of referee digests.
+
+| Pair | Accepted | Distinct | Same opening | Later identical |
+| --- | ---: | ---: | ---: | ---: |
+| E770 A | 34,560 | 33,868 | 432 | 260 |
+| E770 B | 34,560 | 33,814 | 432 | 314 |
+| E786 A | 34,560 | 33,909 | 432 | 219 |
+| E786 B | 34,560 | 33,921 | 432 | 207 |
+
+In 138,240 accepted games there were 135,512 different digests
+(98.03%). All 2,728 repeats occurred on the same matched deals.
+Each pair began from one checkpoint on identical cards and draws.
+Outside the first 1,728 matched openings only 1,000 of 67,392
+paired deals produced the same history (1.48%). No history
+crossed streams. Equal deals improve a paired comparison, but
+the number of independent training seeds remains two per
+experiment. Distinct histories alone do not establish learning
+progress. No additional self-play or panel games were run.
