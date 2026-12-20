@@ -30670,3 +30670,27 @@ Free space read back as 10,186,801,152 bytes while both current
 jobs were writing. No checkpoint, staging seed or archived copy
 was retired. Keep the receipts in the next handoff inventory.
 No extrapolation of time saved until the following handoff.
+
+### E827 · Rebuild private histories for natural continuations
+
+Run `natural_prefix.py` on CPU with the E769 sources present.
+Use each of the first two Scratch rotations once. Authenticate
+the ordered TS receipts, executable, schedules, starting policies
+and first saves. Recreate all 864 endings from the original menu
+indices. Match the complete digests and outcomes before delivering
+any stream. Each seat gets only its original unlabeled compact-9
+observations on its own turns, routed by slot. This preserves
+E769's visibility boundary and its limitations. No new experience,
+learner inference or future outcome enters the history.
+
+Assign half the ordinary slots by a fixed hash before replay.
+Split at the first voluntary choice after 192 voluntary choices
+across the two seats. Preserve intervening singletons in memory.
+Of 860 ordinary deals, 724 reached that point. Of the 430 assigned,
+177 on A and 179 on B did so. Retain the other 74 as ordinary starts,
+giving 504 ordinary deals and four separate lesson slots. The 356
+starts comprise 126 Standard and 230 Open. The first live actor
+is Corp 82 times and Runner 274 times. The 23,318 Corp and 53,654
+Runner history rows include 8,620 singletons. Track this skew
+before changing the curriculum. Initial CPU recovery took 3.21
+and 3.38 seconds, excluding the learner's recurrent inference.
