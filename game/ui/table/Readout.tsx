@@ -6,7 +6,8 @@ import { Icon, type IconName } from '../icons.tsx'
 import { paneBounds } from '../paneBounds.ts'
 import './readout.css'
 
-type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'aria-label' | 'aria-describedby' | 'aria-haspopup'> & {
+type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'role' | 'tabIndex' |
+  'aria-checked' | 'aria-pressed' | 'aria-label' | 'aria-describedby' | 'aria-haspopup'> & {
   disabled?: NativeDisabled
   'aria-disabled'?: NativeDisabled
   icon?: IconName
@@ -29,9 +30,10 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const rect = anchor.getBoundingClientRect()
   const { top, bottom, left, right } = rect
   const reader = anchor.closest('.choiceReader')?.getBoundingClientRect()
+  const menu = anchor.closest('[role=menu]')
   const notice = anchor.closest('.logNotice')
   const standaloneTerm = anchor.matches('.lessonTerm') && !anchor.closest('dialog[open], .desk')
-  const pane = reader || notice || standaloneTerm || anchor.closest('.adminDesk, .matchArchive, .playerCard, .mp, .editor, .unavailableAction, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge, .pcToolbar')
+  const pane = reader || menu || notice || standaloneTerm || anchor.closest('.adminDesk, .matchArchive, .playerCard, .mp, .editor, .unavailableAction, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge, .pcToolbar')
     ? paneBounds(rect) : undefined
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
@@ -68,10 +70,10 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
     (belowSpace < height && belowSpace < aboveSpace)
   // On a short screen a longer definition can cover its own button.
   // If it fits alongside, keep the button clear and tappable to close.
-  const beside = (receipt || (preferAbove && !above) || Math.max(aboveSpace, belowSpace) < height) &&
+  const beside = (menu || receipt || (preferAbove && !above) || Math.max(aboveSpace, belowSpace) < height) &&
     Math.max(left - xMin, xMax - right) >= width
   // A long breakdown can scroll without hiding its own toggle.
-  if (preferAbove && !beside && Math.max(aboveSpace, belowSpace) < height) {
+  if ((menu || preferAbove) && !beside && Math.max(aboveSpace, belowSpace) < height) {
     height = Math.max(aboveSpace, belowSpace)
     tip.style.maxHeight = height + 'px'
   }
@@ -83,6 +85,12 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
     if (lessonTop !== undefined && lessonTop - desk.top >= height + 8) y = lessonTop - height
   }
   let x = beside ? (left - xMin >= width ? left - width : right) : Math.max(desk?.left ?? 0, right - width)
+  // Leave the other menu choices tappable whenever the pane is tall enough.
+  if (menu && !beside && matchMedia('(any-hover: none)').matches) {
+    const box = menu.getBoundingClientRect()
+    if (box.bottom + height <= yMax) y = box.bottom
+    else if (box.top - height >= yMin) y = box.top - height
+  }
   // On touch, leave both the spotlight and its highlighted action visible
   // if the pane has room. A mouse needs the tip adjacent to its anchor.
   const callout = anchor.closest('.heistCallout')
@@ -211,7 +219,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         const { signal } = tracking.current = new AbortController()
         // WebKit can dismiss the parent dialog along with the popover.
         // A single Escape should leave the player on the same row.
-        const panel = anchor.closest<HTMLElement>('dialog[open], .chatPanel, .matchEnd, .playerCard:has(.achievements, .pcArtEditor)')
+        const panel = anchor.closest<HTMLElement>('[role=menu], dialog[open], .chatPanel, .matchEnd, .playerCard:has(.achievements, .pcArtEditor)')
         panel?.addEventListener('keydown', event => {
           if (event.key !== 'Escape' || event.isComposing) return
           event.preventDefault()

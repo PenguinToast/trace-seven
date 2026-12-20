@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Format picker tooltips · December 20, 2026
+
+- **Responsive checks** · All 80 Skirmish [profiles](#responsive-ui-checks) passed in Chromium and WebKit on a source bundle. All 39 walkthroughs on the final minified build passed, including switching from keyboard to touch, all 12 translations at 568 × 320 and every Duo layout.
+- **Controls** · Checked all four options in Skirmish, the workshop’s deck setup and multiplayer room setup. Hover, keyboard focus and a touch hold display help. A click, short tap, Enter or Space selects the format. Escape dismisses the tooltip before the menu. Arrow keys move between rows and closing the menu restores focus. Chromium’s accessibility tree included each option’s name, edition, checked state and description.
+- **Touch** · Checked release after holding, tapping the open tooltip, tapping a different row, dragging and cancellation. In portrait the tooltip can sit outside the menu. In short landscape it can cover adjacent edition captions while leaving the active row visible. Chromium used browser touch input. WebKit used simulated pointer holds with native taps. Physical devices and screen readers were untested.
+
 ## Second release check since build 268 · December 20, 2026
 
 ### Games and card choices

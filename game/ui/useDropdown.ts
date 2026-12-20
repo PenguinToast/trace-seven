@@ -85,7 +85,9 @@ export function useDropdown() {
     },
     menu: {
       id, ref: menu, popover: 'auto' as const, role: 'menu', onKeyDown: navigate,
-      onBeforeToggle(e: { newState: string }) { if (e.newState === 'closed') show(undefined) },
+      onBeforeToggle(e: { newState: string; target: EventTarget }) {
+        if (e.target === menu.current && e.newState === 'closed') show(undefined)
+      },
     },
   }
 }

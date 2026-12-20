@@ -16,6 +16,7 @@ import type { DeckSeat } from './deckDraft.ts'
 import { sideName } from './playerName.ts'
 import { Details, Modal } from './shared.tsx'
 import { LessonContent } from './table/LessonText.tsx'
+import { Readout } from './table/Readout.tsx'
 import './formats.css'
 
 const poolsFor = (family: HistoryFamily) => historyPools.filter(pool => pool.family === family)
@@ -138,6 +139,11 @@ export function FormatPicker(props: Picker) {
     <span id={label} className="formatCaption">{t('Format')}</span>
     <div className="formatSummary">
       <button type="button" className="formatTrigger" data-mode={mode} {...dropdown.trigger}
+        onPointerDown={e => {
+          // A tap after keyboard selection can transfer :focus-visible to
+          // the selected row and open its tooltip over the other options.
+          if (e.isPrimary && e.button === 0 && e.currentTarget.matches(':focus-visible')) e.currentTarget.blur()
+        }}
         aria-labelledby={label + ' ' + label + '-value'}>
         <span id={label + '-value'}><strong>{name}</strong>{status && <span className="formatStatus"><span aria-hidden="true"> · </span>{status}</span>}
           {spec && <span className="formatVersion">{editionLabel(spec, t)}</span>}
@@ -176,6 +182,12 @@ export function FormatPicker(props: Picker) {
 }
 
 const currentFormats = tournamentFamilies.map(f => formatSpec(latest(f))!)
+const formatHelp = {
+  standard: 'The main tournament format. Older sets rotate out as new ones arrive.',
+  startup: 'A smaller rotating card pool built around System Gateway and recent releases.',
+  eternal: 'Sets never rotate out. A points limit restricts how many powerful cards you can combine.',
+  reboot: 'Early Fantasy Flight sets with rebalanced cards and new community releases. There is no ban list.',
+} as const satisfies Record<HistoryFamily, string>
 
 function CurrentFormats({ selected, choose }: { selected?: HistoryFamily; choose: (family: HistoryFamily) => void }) {
   const { t } = useLanguage()
@@ -183,14 +195,16 @@ function CurrentFormats({ selected, choose }: { selected?: HistoryFamily; choose
   return <>
     <div className="formatHeading" id={heading}><strong>{t('Current formats')}</strong></div>
     <div className="formatOptions" role="group" aria-labelledby={heading}>
-      {currentFormats.map(({ pool, list }) => <button type="button" key={pool.family} data-family={pool.family}
-        role="menuitemradio" tabIndex={-1} aria-checked={selected === pool.family} onClick={() => choose(pool.family)}>
+      {currentFormats.map(({ pool, list }) => <Readout key={pool.family} data-family={pool.family}
+        label={familyLabel(pool.family, t)} localizedLabel help={formatHelp[pool.family]}
+        role="menuitemradio" tabIndex={-1} aria-checked={selected === pool.family}
+        aria-label={undefined} aria-haspopup={false} open={() => choose(pool.family)}>
         <span className="formatCheck">{selected === pool.family && <Glyph name="check" />}</span>
         <strong>{familyLabel(pool.family, t)}</strong>
         <span className="formatVersion">{poolLabel(pool, t)}
           {usesLists(pool) && <> · {list && t(listKinds[list.kind]) + ' '}{listLabel(list, t)}</>}
         </span>
-      </button>)}
+      </Readout>)}
     </div>
   </>
 }
