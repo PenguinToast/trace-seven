@@ -31113,3 +31113,48 @@ names and all represented identities appear in both groups. Names
 can include different exact registrations. Of 4,652 distinct Corp
 registrations, 2,959 occur once. Of 3,895 Runner registrations,
 2,142 occur once. Balance at the individual list level is limited.
+
+### E839 · Compare ordinary openings with a mixture of natural starts
+
+From game/ use the E809 CUDA environment. Run `natural_trial.py`
+without arguments to check both sources. Run with `--train a` and
+then `--train b`. Save native stdout to `.neural/natural-e838/train-a.log`
+and `train-b.log`, respectively. Each learner inherits its own E712
+teacher-free policy and AdamW state. Match E769 on 24 rotations of
+432 deals, chance, both registrations, shuffle seeds, .003 entropy,
+3e−6 learning rate, mechanics .2 and two passes. Use fresh policy
+action streams 101201 and 101213 on every start so an archived move
+cannot determine the new draw. The action randomness and number of
+credited decisions differ from E769.
+
+During burn-in the simulator follows the archived indices while
+each seat reconstructs its own current recurrent state from private
+observations. Check the entire history and first live menu against
+E838. Apply ordinary credit only after the verified cutoff, including
+when a seat has no remaining action. Rebuild both seats on any joint
+TS repair with the original global ordinals. Keep speculative credit
+disabled. Checkpoint resume requires the split digest and original
+configuration. A resumed segment needs separate timing and review.
+
+For uninterrupted runs verify the two logs, all saves, optimizer ages
+and independent audits with `natural_results.py`. Use CPU Torch with
+the frozen Bun on PATH. Run `natural_panels.py --check` to authenticate
+the archived E802 parent and control, then `--evaluate` only after
+both new endpoints verify. Use the same two E638 development grids
+and warm controls. Keep confirmation sealed. Charge only the 2,304
+new candidate games. Count each live suffix once, including coincident
+move histories, and report exact repeats separately.
+
+### E840 · Build the streaming PPO library for the Linux worker
+
+From game/ use `python -IB bench/neural/stream_linux.py --reference`
+for the original Windows E807 library. Use
+`wsl.exe -d Ubuntu --exec /usr/bin/python3 -IB bench/neural/stream_linux.py`
+for two isolated offline builds with GNU x86-64 rustc 1.97.1.
+Choose a new `--name` for subsequent builds.
+
+Both 355,352-byte libraries matched byte-for-byte. The Windows and
+Linux probes produced identical counts and all twelve tables for
+histories of 513, 15 and 1 rows. The long history crosses the
+32-block boundary. An invalid final row returned an empty view.
+Four Rust tests passed. This checks the library boundary only.

@@ -667,7 +667,13 @@ def _check_structured(args):
             raise ValueError(f'Compact 9 treatments cannot use {flag}')
 
 
-def run(args, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False):
+def run(args, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False, curriculum=None):
+    if hasattr(args, 'natural_starts') != (curriculum is not None):
+        raise ValueError('Expected the matching natural-start schedule')
+    if curriculum is not None and (league or pool or staging or stop_after or getattr(args, 'overlap_credit', False)
+            or not all(getattr(args, k, False) for k in ('persistent_audit', 'stream_audit', 'audit_workers',
+                'repair_mismatches', 'joint_recovery', 'carry_adam', 'resumable', 'shared_encoder'))):
+        raise ValueError('Natural starts require verified standalone training without speculative credit')
     if pool is not None and (league is not None or staging is not None or stop_after is not None
                              or not getattr(args, 'resume', None) or not getattr(args, 'persistent_audit', False)):
         raise ValueError('Pooled updates require a separate, resumed experiment')
@@ -704,7 +710,7 @@ def run(args, *, league=None, staging=None, stop_after=None, pool=None, profile_
         from native_audit import AuditWorkers
         with AuditWorkers() as workers:
             return _train(args, workers, league=league, staging=staging, stop_after=stop_after, pool=pool,
-                          profile_release=profile_release)
+                          profile_release=profile_release, curriculum=curriculum)
     if league is not None:
         raise ValueError('Reciprocal learners require persistent audit')
     return _train(args, None, profile_release=profile_release)
@@ -723,7 +729,8 @@ def _align_temperature(net):
     return net.register_forward_hook(scale)
 
 
-def _train(args, audit_session, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False):
+def _train(args, audit_session, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False,
+           curriculum=None):
     schedule = _schedule(args)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -994,6 +1001,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         if pool is not None:
             pool.begin(model, opt, boundary, args)
     graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
+    simulate = play if curriculum is None else curriculum.play
     source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
     if boundary and not resume and boundary.initial != source_hash:
         raise ValueError('Initial weights changed during loading')
@@ -1080,7 +1088,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             # Recovery replays the original indices in one TS subset. Only
             # the primary provisional rollout may use independent Rust shards.
             primary = dict(settings, workers=2, groups=2) if split else settings
-            results, trajectories = play(primary, jobs, {'net': model}, sample=True, record=True,
+            results, trajectories = simulate(primary, jobs, {'net': model}, sample=True, record=True,
                                          simulator=sim, graphs=graphs, packed_rollout=packed_rollout,
                                          record_menu=uncertainty or focus or anchor is not None,
                                          record_order=paired_actor is not None or history is not None or anchor is not None,
@@ -1105,7 +1113,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                 def replay(ids, tag, stream):
                     subset, width = subset_file(ids, tag)
                     retry = Manual(subset, args.exe, True, retry=ids, audit=stream, defer_hashes=defer_hashes)
-                    recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
+                    recovered, fresh = simulate(dict(settings, parallel=width), [jobs[j] for j in ids],
                                             {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs,
                                             packed_rollout=packed_rollout, pinned_readback=pinned_readback,
                                             record_order=paired_actor is not None or history is not None or anchor is not None,
@@ -1200,6 +1208,11 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             graph = graphs['net']
             print(json.dumps(dict(graphs=len(graph.entries), oom=len(graph.oom), replays=graph.replays,
                                   dynamic=graph.fallback, peak_MiB=torch.cuda.max_memory_allocated() // 2**20)), flush=True)
+        if curriculum is not None:
+            if prepared is not None or not teacher_free or not checked['streamed']:
+                raise ValueError('Require the final audited Scratch batch before slicing credit')
+            prepared = curriculum.accepted(i, trajectories, sim, checked)
+            treatment['natural_starts'] = args.natural_starts
         if prepared is None:
             verified = (dict(paired_actor=paired_actor, traces=sim.trace, digests=sim.digests)
                         if paired_actor is not None else {})

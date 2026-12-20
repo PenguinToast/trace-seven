@@ -110,7 +110,7 @@ class Branch:
                     'Incomplete mixed transcript')
 
 
-def admit(branch, checked, trajectories):
+def admit(branch, checked, trajectories, *, prepared=False):
     """Use only post-cut histories. No fictitious target for a seat that never acts."""
     seen = set()
     sequences, seats = [], Counter()
@@ -145,11 +145,15 @@ def admit(branch, checked, trajectories):
     needed = {key for key, records in branch.moves.items() if records}
     require(needed <= seen and {k for k, n in branch.before.items() if n} <= seen
             and set(counts) == set(range(len(checked))), 'Dropped live or historical seat')
-    return sequences, dict(observations=sum(len(s.rows) for s in sequences),
+    behavior = native._hash_behavior(sequences, {})
+    metrics = dict(observations=sum(len(s.rows) for s in sequences),
                            choices=sum(seats.values()), by_seat=dict(seats),
                            only_one_active_seat=2*len(checked)-len(sequences),
                            continued_choices=sum(counts[i] for i in branch.cut),
-                           rollout=digest.hexdigest(), behavior=native._hash_behavior(sequences, {}).hexdigest())
+                           rollout=digest.hexdigest(), behavior=behavior.hexdigest())
+    if prepared:
+        return sequences, [], digest, behavior, metrics['choices'], dict(natural=metrics)
+    return sequences, metrics
 
 
 def evidence_hash(audit, actions):
