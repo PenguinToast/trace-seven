@@ -7,6 +7,8 @@
 !game/build.mjs
 !game/rulingChecks.mjs
 !game/deploy/stage-media.mjs
+!game/deploy/stream-media.mjs
+!game/deploy/test-stage-media.mjs
 !game/deploy/media-paths.mjs
 !game/deploy/Dockerfile
 !game/deploy/Dockerfile.dockerignore

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { resolve } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { cards } from '../../catalog.ts'
 import { pagePath, parsePath, type PagePath } from '../../routes.ts'
 import { securityHeaders, serveAsset } from '../../server/files.ts'
-import { mediaEntries } from '../../server/mediaManifest.ts'
+import { mediaEntries, mediaPath, objectName, type MediaEntry } from '../../server/mediaManifest.ts'
 import { script } from '../../story/recordedLines.ts'
 import { fullArt } from '../../ui/cards/cardArt.ts'
 
@@ -22,6 +24,33 @@ function mediaHash(path: string, body: Buffer) {
   return digest
 }
 
+// In BuildKit the full source tree is read-only and media-objects is temporary.
+// Stage each requested body before issuing HTTP so the packed server runs unchanged.
+async function packedSource(source: string) {
+  assert.equal(process.env.TRACE7_MEDIA_MODE, 'packed')
+  const { readMedia } = await import(pathToFileURL(resolve(source, 'deploy/stage-media.mjs')).href)
+  const routes = new Map<string, MediaEntry>()
+  for (const entry of media) {
+    routes.set(entry.path, entry)
+    routes.set(mediaPath(entry), entry)
+  }
+  const staged = new Map<string, Promise<void>>()
+  async function stage(entry: MediaEntry) {
+    const { bytes, sha256 } = readMedia(entry.path)
+    assert.equal(sha256, mediaHash(entry.path, bytes), entry.path)
+    await writeFile(new URL('../../media-objects/' + objectName(entry), import.meta.url), bytes)
+  }
+  return (path: string) => {
+    const entry = routes.get(path.split('?')[0])
+    if (!entry) return
+    const key = objectName(entry)
+    if (!staged.has(key)) staged.set(key, stage(entry))
+    return staged.get(key)
+  }
+}
+
+const stageRequest = process.env.TRACE7_PACKED_SOURCE && await packedSource(process.env.TRACE7_PACKED_SOURCE)
+
 async function host(t: TestContext, externalMedia?: boolean) {
   const server = createServer((req, res) => {
     securityHeaders(res, true)
@@ -30,7 +59,10 @@ async function host(t: TestContext, externalMedia?: boolean) {
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
   t.after(() => server.close())
   const port = (server.address() as AddressInfo).port
-  return (path: string, init?: RequestInit) => fetch('http://127.0.0.1:' + port + path, init)
+  return async (path: string, init?: RequestInit) => {
+    if (stageRequest && !externalMedia) await stageRequest(path)
+    return fetch('http://127.0.0.1:' + port + path, init)
+  }
 }
 
 test('Only allowlisted assets are exposed and the privacy page cannot run scripts', async t => {

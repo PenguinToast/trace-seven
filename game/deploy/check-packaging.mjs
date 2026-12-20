@@ -91,9 +91,10 @@ const catalog = at('catalog', 'node ')
 check('Media paths', catalog, programPaths(catalog.command))
 const media = at('media', 'node ')
 check('Media export', media, programPaths(media.command))
+check('Delta decoder', at('handoff', 'media_handoff.py'), ['deploy/stream-media.mjs'])
 check('Log audit', at('checked', 'npm run audit:log'), programPaths(scripts['audit:log']))
 check('Source checks', at('checked', 'npm run check'), [
-  ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'tests/recovery/installation.mjs',
+  ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'tests/recovery/installation.mjs', 'deploy/test-stage-media.mjs',
   // TypeScript checks these even when no browser or server entry imports them.
   ...files.filter(f => /^bench\/neural\/[^/]+\.ts$/.test(f)),
 ])

@@ -1,12 +1,15 @@
 """Hand off only generated release media absent from the public inventory."""
 
+from contextlib import contextmanager, nullcontext
 import hashlib
 import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tarfile
+import tempfile
 
 from bundle_image import BundleError
 from check_public_assets import BUNDLE_LIMITS, MAX_OBJECT
@@ -89,30 +92,53 @@ def read_handoff(handoff):
     return raw, assets, index
 
 
-def pack(export, handoff, present, tracked):
-    # Read the same immutable BuildKit export as the offline tests. Only the
-    # small metadata and optional compressed delta leave the builder.
+@contextmanager
+def decode(paths):
+    # Supply the whole request without ARG_MAX or two pipes blocking each
+    # other. Lengths and SHA-256 come from the already validated manifest.
+    cmd = ["node", "--experimental-strip-types", Path(__file__).with_name("stream-media.mjs")]
+    with tempfile.TemporaryFile() as request:
+        request.write(json.dumps(paths).encode("ascii"))
+        request.seek(0)
+        with subprocess.Popen(cmd, stdin=request, stdout=subprocess.PIPE) as proc:
+            try:
+                yield proc.stdout
+                if proc.stdout.read(1) or proc.wait():
+                    raise BundleError("Media decoder did not return exactly the requested objects.")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
+
+def pack(export, handoff, present, tracked, *, stream=False):
     raw, assets, index = read_handoff(export)
     if any(item["git"] and git_path(assets[k]) not in tracked for k, item in index.items()):
         raise BundleError("Media source is missing from the release commit.")
-    handoff.mkdir()
-    (handoff / "media-manifest.json").write_bytes(raw)
-    (handoff / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="ascii")
+    if handoff.exists():
+        raise FileExistsError(handoff)
     # Stage order keeps translations of the same scan inside the XZ dictionary.
     keys = [k for k, item in index.items() if not item["git"] and k not in present]
     size = sum(assets[k]["size"] for k in keys)
     print(f"Handoff: {len(index)} identities, {len(keys)} missing generated files ({size} bytes).", flush=True)
-    if not keys:
-        return
-    archive = handoff / "generated.tar.xz"
-    with tarfile.open(archive, "w:xz", format=tarfile.USTAR_FORMAT, preset=1) as tar:
-        for key in keys:
-            body = bounded_file(export, "objects/" + key, assets[key]["size"])
-            verify_source(body, assets[key], index[key])
-            info = tarfile.TarInfo(key)
-            info.size = len(body)
-            tar.addfile(info, io.BytesIO(body))
-    print(f"Packed {archive.stat().st_size} compressed bytes.")
+    with tempfile.TemporaryDirectory(dir=handoff.parent) as tmp:
+        ready = Path(tmp) / "handoff"
+        ready.mkdir()
+        (ready / "media-manifest.json").write_bytes(raw)
+        (ready / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="ascii")
+        if keys:
+            archive = ready / "generated.tar.xz"
+            # CI decodes only the delta. Offline fixtures can use an object directory.
+            source = decode([assets[k]["path"] for k in keys]) if stream else nullcontext()
+            with source as pipe, tarfile.open(archive, "w:xz", format=tarfile.USTAR_FORMAT, preset=1) as tar:
+                for key in keys:
+                    size = assets[key]["size"]
+                    body = pipe.read(size) if pipe else bounded_file(export, "objects/" + key, size)
+                    verify_source(body, assets[key], index[key])
+                    info = tarfile.TarInfo(key)
+                    info.size = size
+                    tar.addfile(info, io.BytesIO(body))
+            print(f"Packed {archive.stat().st_size} compressed bytes.")
+        ready.rename(handoff)
 
 
 def verify_source(body, item, record):
@@ -147,4 +173,4 @@ if __name__ == "__main__":
     export, handoff, inventory = map(Path, sys.argv[1:])
     tracked = set((inventory / "tracked-paths").read_bytes().decode().split("\0"))
     present = set(bounded_file(inventory, "public-keys.txt", inventory_bytes(STATIC_MIME)).decode("ascii").splitlines())
-    pack(export, handoff, present, tracked)
+    pack(export, handoff, present, tracked, stream=True)

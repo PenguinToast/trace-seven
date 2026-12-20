@@ -5,6 +5,7 @@ import os
 import shutil
 from pathlib import Path
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -132,6 +133,30 @@ class MediaTest(unittest.TestCase):
         with self.assertRaisesRegex(BundleError, "differ"):
             self.update(store, [key(self.face)])
         self.assertFalse(self.controls.puts or store.puts)
+
+    def test_decoder_must_exit_cleanly_after_exactly_the_missing_bytes(self):
+        target = self.repo.parent / "streamed"
+        tracked = {git_path(self.voice)}
+        popen = subprocess.Popen
+        # Exercise the real pipe contract without requiring Node or card data
+        # on the runner hosting the deployment-client tests.
+        script = ("import json, sys; assert json.load(sys.stdin) == ['/system/face.svg']; "
+                  "sys.stdout.write(sys.argv[1]); sys.exit(int(sys.argv[2]))")
+        def decoder(cmd, **kwargs):
+            return popen([sys.executable, "-c", script, body, str(status)], **kwargs)
+
+        with patch("media_handoff.subprocess.Popen", side_effect=decoder) as child:
+            pack(self.export, self.repo.parent / "warm", {key(self.face)}, tracked, stream=True)
+            child.assert_not_called()
+            for body, status in (("short", 0), ("wrong!", 0), ("<svg/>extra", 0), ("<svg/>", 1)):
+                with self.subTest(body=body, status=status), self.assertRaises(BundleError):
+                    pack(self.export, target, set(), tracked, stream=True)
+                self.assertFalse(target.exists())
+            body, status = "<svg/>", 0
+            pack(self.export, target, set(), tracked, stream=True)
+        with tarfile.open(target / "generated.tar.xz") as tar:
+            self.assertEqual(tar.getnames(), [key(self.face)])
+            self.assertEqual(tar.extractfile(key(self.face)).read(), b"<svg/>")
 
     def test_incompatible_retention_worker_blocks_planning(self):
         env = {"RUNNER_TEMP": str(self.repo.parent), "GITHUB_WORKSPACE": str(self.repo),

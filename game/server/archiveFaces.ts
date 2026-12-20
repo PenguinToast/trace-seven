@@ -19,16 +19,20 @@ function read(file: string, digest: string) {
   return bytes
 }
 
-const images = new Map<string, Buffer>()
-function payload(hash: string) {
-  const cached = images.get(hash)
-  if (cached) return cached
+export function verifiedImage(hash: string) {
   const path = index.sources[hash]
   if (!/^[a-f0-9]{64}$/.test(hash) || path !== null &&
       !printedPath.test(path) && !/^\/historical-hd\/\d{5}(?:-\d+)?(?:-small)?\.webp$/.test(path))
     throw Error('Missing or invalid archived image: ' + hash)
   const file = path === null ? resolve(root, 'images', hash + '.webp') : checkoutMediaPath(path)
-  const bytes = Buffer.from(read(file, hash).toString('base64'))
+  return read(file, hash)
+}
+
+const images = new Map<string, Buffer>()
+function payload(hash: string) {
+  const cached = images.get(hash)
+  if (cached) return cached
+  const bytes = Buffer.from(verifiedImage(hash).toString('base64'))
   if (images.size >= 16) images.delete(images.keys().next().value!)
   images.set(hash, bytes)
   return bytes
@@ -40,8 +44,9 @@ export function archivedFace(path: string, expected?: string): Buffer {
   return verifiedFace(path, expected).bytes
 }
 
-// The exporter also needs the SHA-256 already checked against the archive.
-export function verifiedFace(path: string, expected?: string) {
+// The record pins the SVG and each embedded image. Check the compressed
+// bytes before using any of those pins, even for a cached CI export.
+export function faceRecord(path: string) {
   const code = /^\/historical\/(?:hd\/)?[\w-]+\/(\d{5}(?:\/\d+)?)\.svg$/.exec(path)?.[1]
   if (!code || !index.prints[code]) throw Error('Missing archived printing: ' + path)
   if (last?.code !== code) {
@@ -51,7 +56,11 @@ export function verifiedFace(path: string, expected?: string) {
   }
   const face = last.faces[path]
   if (!face) throw Error('Missing archived card face: ' + path)
-  const [digest, parts] = face
+  return { printing: index.prints[code], digest: face[0], parts: face[1] }
+}
+
+export function verifiedFace(path: string, expected?: string) {
+  const { digest, parts } = faceRecord(path)
   if (expected && digest !== expected) throw Error('Unpublished archived card face: ' + path)
   const svg = Buffer.concat(parts.map((part, i) => i % 2 ? payload(part) : Buffer.from(part)))
   if (sha(svg) !== digest) throw Error('Incorrect archived card face: ' + path)

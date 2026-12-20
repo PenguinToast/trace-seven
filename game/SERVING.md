@@ -1,0 +1,61 @@
+# How Trace Seven serves a game
+
+The browser uses one origin. Cloudflare serves fingerprinted media and the main JavaScript and CSS from its cache or R2. Bun serves pages, optional browser code and data, accounts and live games. PostgreSQL holds player and match state.
+
+## Request paths
+
+```mermaid
+flowchart TD
+    Browser["Player's browser"] <--> Edge["Cloudflare on the game domain"]
+    Edge -->|"Canonical /static/ URL"| Cache["CDN cache"]
+    Cache -->|"Cache miss"| R2["Public R2 bucket · immutable bytes"]
+    Edge <-->|"Other HTTP requests and WebSocket upgrade"| Proxy["DigitalOcean Kubernetes proxy"]
+    Proxy <--> Bun["Bun game replicas"]
+    Bun -->|"Pages, packs, modules and media redirects"| Files["Files and manifest in the release image"]
+    Bun <-->|"Accounts, commands and replays"| PG[("PostgreSQL")]
+```
+
+### Opening a game
+
+1. `GET /skirmish` returns the game HTML. `/` has its own opening page. A bookmark such as `/match/abc` opens the game shell and grants no access to the board by itself. The [public guides](routes.ts) have separate pages and need no game connection.
+2. The HTML loads `/static/<sha256>.js` and `/static/<sha256>.css` with subresource integrity checks. The browser loads optional modules and data as needed, for example `/modules/pages/<sha256>.js` and `/packs/historical-fr/<sha256>.json`. Bun checks the requested hash against the file before allowing immutable caching. The historical pack maps print codes to image URLs. It contains no SVG bodies.
+3. For a French card the board can use `/historical/fr/01001.svg` and the inspector `/historical/hd/fr/01001.svg`. With the language's URL map loaded, the browser requests the fingerprinted images directly. Otherwise Bun looks up the named path and sends a non-cacheable `307` redirect to `/static/<sha256>.svg`. The browser fetches only the images it uses.
+
+Only canonical, query-free `/static/` URLs go to R2. The production game origin returns `404` for those URLs if they reach Bun. Game pods have no R2 credentials. Local play reconstructs historical SVGs from the checked-in archive and reads other media from disk. In offline CI the test client stages only the requested files in memory and the packed server reads them by digest.
+
+See the [HTML build](build.mjs), [pack loader](browserData.ts), [print selection](ui/cards/printings.ts) and [HTTP file handler](server/files.ts).
+
+### Playing a turn
+
+Account operations such as `/api/profile` use HTTP. The [game client](ui/client.ts) opens a same-origin WebSocket at `/` and sends `hello`. A player sends a `move` message on that connection. Bun checks the session, seat, branch, board revision and legal action, then commits the decision and retry receipt in PostgreSQL. Each replica sends authorized views to its own connected players. PostgreSQL notifications tell other replicas which state to reload without sending private boards through the notification channel. Replay reads have a separate queue.
+
+See [transport](server/transport.ts), [command dispatch](server/commands.ts), [transactions](server.ts), [replica notifications](server/clusterEvents.ts) and [replay storage](REPLAY.md).
+
+## Why one release has almost 79,000 media URLs
+
+Each **logical route** is a row in `media-manifest.json` with a path, size and SHA-256. A **stored object** is identified by its digest and extension. Many paths use the same HTTP handler, and aliases share one object. These counts describe the available library. They exclude application endpoints, optional modules and packs, and say nothing about the number of requests during a game.
+
+Local build at `baa3a659c`, counted from the [export inventory](deploy/media-paths.mjs) and manifest.
+
+| Media family | Logical routes | Unique objects |
+| --- | ---: | ---: |
+| Historical and Reboot SVG faces | 60,080 | 59,716 |
+| Stock WebPs under `/translations/` | 15,464 | 15,464 |
+| Originals under `/art/objects/` | 2,685 | 2,685 |
+| Voice clips | 474 | 474 |
+| Heist art | 193 | 193 |
+| Home art, portraits, playmats and root assets | 78 | 77 |
+| **Media manifest** | **78,974** | **78,609** |
+| **Static release including main JS and CSS** | **78,976** | **78,611** |
+
+- [Historical printings](historicalPrints.ts) include 1,405 historical fronts and 4 extra faces, 635 Reboot fronts and 18 extra faces, 246 alternate print codes and 3 corrected editions. That gives 2,311 face codes. For 2,308 codes, English plus 12 translations each have a board and an HD image. Three corrected editions already have English stock images. The SVG count is **(2,308 × 13 + 3 × 12) × 2 = 60,080**. The 653 Reboot faces account for the increase from 43,102.
+- Fourteen pairs of codes share artwork, for example `50001/1` and `59001`. Across 13 languages and two sizes these account for 364 duplicate SVGs. The two Barlow font licenses share one text object.
+- [Stock printings](server/printDetails/stockZoom.ts) include 620 thumbnails in each of 13 languages and 617 HD WebPs in each of the 12 translations. This gives **620 × 13 + 617 × 12 = 15,464**. English enlargements are under `/art/objects/`. The three corrected translations use the SVG pairs above.
+
+## What crosses the release boundary
+
+The unique media bodies total 11.96 GB before compression, including 9.98 GB of historical SVGs. The full media manifest is 10.29 MB. A code-only deployment with all media present transfers the manifest and checksum index between CI runners with zero generated image bodies. The deployment runner obtains changed bundles from the pinned image and missing tracked files from the release commit. A first seed or changed artwork can still require a large transfer.
+
+The [handoff](deploy/media_handoff.py) uses a public inventory to select missing generated files. The [publisher](deploy/publish_media.py) checks the manifest against the image, rechecks the bucket, verifies sources and SHA-256 readbacks, and checks the final inventory. A previously admitted object with matching size and ETag can be reused. A missing required body stops promotion.
+
+The [release limits](deploy/media_limits.py) allow 200,000 logical routes including JS and CSS, 32 MiB per manifest or index, and 600,000 public objects across releases. The [per-object limits](deploy/check_public_assets.py) are 8 MiB for media and CSS and 12 MiB for JavaScript. These are validation bounds. See the [release workflow](README.md#release-workflow) for deployment and recovery.

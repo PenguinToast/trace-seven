@@ -24,14 +24,20 @@ COPY --link game/server/printDetails/stockZoom.ts ./server/printDetails/
 COPY --link game/deploy/media-paths.mjs ./deploy/
 RUN --network=none node --experimental-strip-types deploy/media-paths.mjs /tmp/media-paths.json
 
-FROM base AS media
-COPY --link --from=catalog /tmp/media-paths.json /tmp/media-paths.json
+FROM base AS decoder
 COPY --link game/server/mediaManifest.ts game/server/archiveFaces.ts ./server/
 COPY --link game/deploy/stage-media.mjs ./deploy/
+
+FROM decoder AS media
+# Keep the verification key in this intermediate layer only. Changing the
+# decoder invalidates it. The mutable SSD cache never supplies media bytes.
+RUN --network=none head -c 32 /dev/urandom > /tmp/media-key
+COPY --link --from=catalog /tmp/media-paths.json /tmp/media-paths.json
 RUN --network=none --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
     --mount=type=bind,source=game/data/faceArchive,target=/srv/netrunner/game/data/faceArchive \
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
-    node --experimental-strip-types deploy/stage-media.mjs /tmp/media-paths.json /export
+    --mount=type=cache,id=trace7-faces,target=/verified,sharing=locked \
+    node --experimental-strip-types deploy/stage-media.mjs /tmp/media-paths.json /export /verified/faces /tmp/media-key
 
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
@@ -47,7 +53,7 @@ COPY --link game/tests/recovery/ ./tests/recovery/
 COPY --link game/deploy/ ./deploy/
 # The voice check reads the recorded clips. Other static files are runtime inputs.
 RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \
-    npm run check
+    npm run check && node --test deploy/test-stage-media.mjs
 
 FROM catalog AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
@@ -114,12 +120,15 @@ ENV TRACE7_MEDIA_MODE=packed
 # Server tests share fixtures and helpers with the rules and engine tests.
 COPY --link game/tests/ ./tests/
 COPY --link --from=base /usr/local/bin/node ./tests/server/node
-# Both HTTP test clients see the complete, read-only media export offline.
-# No files from the mount enter the loaded image.
+# Both HTTP test clients have the complete catalog offline. They stage
+# requested objects in RAM without shadowing the packaged server or bundles.
 # Exercise recovery and trace export with the serving runtime and packaged
 # dependencies. These tests need no database.
 # A complete Heist history cold-loads and plays 167 prefixes in one test.
-RUN --network=none --mount=from=media,source=/export/objects,target=/srv/netrunner/game/media-objects \
+RUN --network=none --mount=type=bind,source=game,target=/sources/game \
+    --mount=type=bind,source=library/art/objects,target=/sources/library/art/objects \
+    --mount=type=tmpfs,target=/srv/netrunner/game/media-objects \
+    export TRACE7_PACKED_SOURCE=/sources/game && \
     ./tests/server/node --experimental-strip-types --test ./tests/media/*.test.ts && \
     bun test --no-env-file --no-install --isolate --timeout 30000 ./tests/server/position.test.ts \
     ./tests/server/priorOutcomes.test.ts ./tests/server/printedRules.test.ts \
@@ -133,19 +142,32 @@ COPY --link game/ui/practiceRules.ts ./ui/
 # Keep npm ws private to the integration clients.
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
 
-# Retain a fully playable offline image for explicit local builds.
+# Only the explicit offline target needs the expanded object tree.
+FROM decoder AS offline-media
+RUN --network=none --mount=from=catalog,source=/tmp/media-paths.json,target=/tmp/media-paths.json \
+    --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
+    --mount=type=bind,source=game/data/faceArchive,target=/srv/netrunner/game/data/faceArchive \
+    --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
+    node --experimental-strip-types deploy/stage-media.mjs /tmp/media-paths.json /export
+
 FROM integration-ci AS integration
-COPY --link --from=media /export/index.json ./index.json
-COPY --link --from=media /export/objects/ ./media-objects/
+COPY --link --from=offline-media /export/index.json ./index.json
+COPY --link --from=offline-media /export/objects/ ./media-objects/
 
 # Buildx supplies this context only for deployments. Inventory changes must
 # not invalidate the media stage, the offline tests or the production image.
 FROM scratch AS media-inventory
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS handoff
 WORKDIR /srv/netrunner/game
+COPY --link --from=decoder /srv/netrunner/game/server/ ./server/
+COPY --link game/deploy/stream-media.mjs game/deploy/stage-media.mjs ./deploy/
 COPY --link game/deploy/media_handoff.py game/deploy/media_limits.py game/deploy/bundle_image.py game/deploy/check_public_assets.py ./deploy/
 RUN --network=none --mount=from=media,source=/export,target=/export \
     --mount=from=media-inventory,target=/inventory \
+    --mount=from=base,source=/usr/local/bin/node,target=/usr/local/bin/node \
+    --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
+    --mount=type=bind,source=game/data/faceArchive,target=/srv/netrunner/game/data/faceArchive \
+    --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     python3 -B deploy/media_handoff.py /export /handoff /inventory
 
 FROM scratch AS media-export
