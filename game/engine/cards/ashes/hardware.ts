@@ -61,6 +61,7 @@ const boomerang = { kind: 'break', amount: 2, target: 'marked' } as const
 
 export const hardwareCards: Record<string, Definition> = {
   demolisher: {
+    runnerPayoff: { credits: true },
     turnLimits: [turnLimit('Trash refund', g => g.flags.runnerTrash)],
     mod: { mu, trashCost: () => -1 },
     when: { trash: firstTrash },
@@ -113,6 +114,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   supercorridor: {
+    runnerPayoff: { credits: true },
     mod: { mu: () => 2, handSize: () => 1 },
     when: { turnEnd: own },
     on: {

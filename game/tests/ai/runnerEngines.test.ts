@@ -5,10 +5,23 @@ import { context } from '../../ai/context.ts'
 import { serverDefense } from '../../ai/corp/defense.ts'
 import { planBreak } from '../../ai/encounters.ts'
 import { rank } from '../../ai/policy.ts'
+import { installValue } from '../../ai/runner/cards.ts'
 import { run } from '../../ai/runner/runs.ts'
 import { skip } from '../../ai/shared.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
+
+test('Rank conditional Runner draw and income separately from a Corp draw trigger', () => {
+  const x = context(fixture().project('runner'), 'hard', {})
+  const value = (id: string) => installValue(x, id)
+  // All three cost one. Chop Bot can draw. Zer0 can draw and gain credits.
+  assert.ok(value('chop_bot_3000') > value('unregistered_s_w_35'))
+  assert.ok(value('zer0') > value('chop_bot_3000'))
+  // Both viruses can pay credits. The draw that charges Gorman Drip
+  // belongs to the Corp and must not raise its value as a draw engine.
+  assert.equal(value('gorman_drip_v1'), value('ixodidae'))
+  assert.ok(value('gorman_drip_v1') > value('unregistered_s_w_35'))
+})
 
 test('Protect a tagged Data Leak Reversal, but take exhaustion over setting up more cover', () => {
   const g = fixture()

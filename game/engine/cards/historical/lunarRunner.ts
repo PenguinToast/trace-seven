@@ -171,16 +171,16 @@ export const lunarRunner: Record<string, Definition> = {
     const r = g.run!, key = 'strength:' + t!.uid
     r.flags[key] = (r.flags[key] || 0) - 2
   } } },
-  three_steps_ahead: { ...first, play: function* (_g, p) { p.marks.untilEndOfTurn = 1 },
+  three_steps_ahead: { runnerPayoff: { credits: true }, ...first, play: function* (_g, p) { p.marks.untilEndOfTurn = 1 },
     on: { turnEnd: function* (g, p) { g.gain(R, 2 * (g.flags.success || 0), p) } } },
   unscheduled_maintenance: { mod: { noIceInstall: g => +(g.flags['install:ice'] > 0) } },
-  cache: { install: place(3, 'virus'), abilities: paid({ ...gainCredits(1), cost: counter(1, 'virus') },
+  cache: { runnerPayoff: { credits: true }, install: place(3, 'virus'), abilities: paid({ ...gainCredits(1), cost: counter(1, 'virus') },
     (g, p) => useVirus(g, p, 1), (g, p) => needVirus(g, p)), spentVirus: gain(1) },
   net_celebrity: { recurring: 1, play: function* (g, p) { g.store(p, 1) }, creditFor: g => duringRun(g) },
   llds_energy_regulator: { protectHardwareFor: 3 },
   ghost_runner: { install: function* (g, p) { g.store(p, 3, 'install') }, creditFor: g => duringRun(g), empty: discard },
   quetzal_free_spirit: { abilities: breakOne('barrier') },
-  duggars: { abilities: activated(duggar.action, (g, p) => [{ kind: 'ability', ...duggar.offer(g, p), exec: function* () {
+  duggars: { runnerPayoff: { draw: true }, abilities: activated(duggar.action, (g, p) => [{ kind: 'ability', ...duggar.offer(g, p), exec: function* () {
     g.spendClicks(R, 4, p)
     return yield* g.draw(R, 10)
   } }]) },
@@ -194,7 +194,7 @@ export const lunarRunner: Record<string, Definition> = {
     when: { turnStart: g => !g.runner.credits && !g.flags.poolEmpty },
     on: { turnStart: function* (g, p) { g.flags.poolEmpty = 1; g.gain(R, 1, p) } } },
   rachel_beckman: { ...tagged, mod: { clicks: () => 1 } },
-  inject: { play: function* (g, p) {
+  inject: { runnerPayoff: { credits: true }, play: function* (g, p) {
     const top = g.runner.deck.slice(0, 4)
     g.revealCards(R, top, { by: p })
     const programs = top.filter(t => t.card.type === 'program')
@@ -214,8 +214,11 @@ export const lunarRunner: Record<string, Definition> = {
       return yield* exchange({ g, p })
     },
   },
-  astrolabe: { mod: { mu: () => 1 }, tracksNewRemote: true, when: { install: (_g, _p, t) => !!t?.marks.createdRemote },
-    on: { install: g => g.draw(R, 1) } },
+  astrolabe: {
+    runnerPayoff: { draw: true },
+    mod: { mu: () => 1 }, tracksNewRemote: true, when: { install: (_g, _p, t) => !!t?.marks.createdRemote },
+    on: { install: g => g.draw(R, 1) },
+  },
   angel_arena: {
     variableInstall: { heading: msg('Power counters'), zero: msg('Trash this card') },
     cost: (_g, p) => p.marks.x || 0,
@@ -228,7 +231,7 @@ export const lunarRunner: Record<string, Definition> = {
     }, (_g, p) => needCounter(p, 'power')) },
   ekomind: { mod: { mu: g => g.runner.hand.length - 4 } },
   leela_patel_trained_pragmatist: { on: { score: bounce, steal: bounce } },
-  zona_sul_shipping: { ...tagged, when: { ...tagged.when, turnStart: ownerTurn },
+  zona_sul_shipping: { runnerPayoff: { credits: true }, ...tagged, when: { ...tagged.when, turnStart: ownerTurn },
     on: { ...tagged.on, turnStart: function* (g, p) { g.store(p, 1) } },
     abilities: click(publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), creditGain: true })), undefined,
       function* (g, p) { g.withdraw(p, p.counters.credit || 0) }) },
@@ -238,7 +241,7 @@ export const lunarRunner: Record<string, Definition> = {
   ixodidae: { corpLossReward: 1, on: { purge: discard } },
   code_siphon: { play: runAt('rd'), when: { replaceBreach: (g, p) => source(g, p) && g.run!.server === 'rd' },
     on: { replaceBreach: (g, p) => siphon({ g, p }) } },
-  collective_consciousness: { when: { rez: wall }, on: { rez: g => g.draw(R, 1) } },
+  collective_consciousness: { runnerPayoff: { draw: true }, when: { rez: wall }, on: { rez: g => g.draw(R, 1) } },
   bribery: {
     // The server and ice are unknown. An additional cost above the Corp's
     // public credit pool would force them to find another source of credits.
@@ -249,7 +252,7 @@ export const lunarRunner: Record<string, Definition> = {
     mod: { additionalRezCredits: (g, p, t) => source(g, p) && t ? g.run!.flags['bribe:' + t.uid] || 0 : 0 },
   },
   au_revoir: { on: { jackOut: gain(1) } },
-  earthrise_hotel: { install: place(3), ...turn(function* (g, p) {
+  earthrise_hotel: { runnerPayoff: { draw: true }, install: place(3), ...turn(function* (g, p) {
     if (!addCounters(g, p, 'power', -1, p)) return yield* hotel.resolve({ g, p }, g.trash(p))
     return yield* g.draw(R, 2)
   }) },

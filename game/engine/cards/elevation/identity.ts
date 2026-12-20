@@ -59,15 +59,18 @@ const auCoFilter = publicQuestion({ card: 'au_co_the_gold_standard_in_clones', c
 })
 
 export const identityCards: Record<string, Definition> = {
-  ryo_phoenix_ono_out_of_the_ashes: first(
-    'Credit and HQ trash',
-    'success',
-    function* (g, p) {
-      g.gain(R, 1)
-      return yield* ryoTrashCardTarget({ g, p })
-    },
-    (g) => !!g.run!.flags.resolved,
-  ),
+  ryo_phoenix_ono_out_of_the_ashes: {
+    runnerPayoff: { credits: true },
+    ...first(
+      'Credit and HQ trash',
+      'success',
+      function* (g, p) {
+        g.gain(R, 1)
+        return yield* ryoTrashCardTarget({ g, p })
+      },
+      (g) => !!g.run!.flags.resolved,
+    ),
+  },
   topan_ormas_leader: {
     when: { install: (_g, _p, t) => !!t?.marks.topan },
     on: {
@@ -100,14 +103,17 @@ export const identityCards: Record<string, Definition> = {
         return yield* muslihatRevealConfirm({ g, q })
     })),
   },
-  dewi_subrotoputri_pedagogical_dhalang: trigger('success', orderAs(
-    (g, p) => canFlipDewi(g, p.marks.face) ? undefined : 'noTargets',
-    function* (g, p) {
-      const back = p.marks.face
-      if (canFlipDewi(g, back))
-        return yield* dewiFlipConfirm({ g, p })
-    },
-  )),
+  dewi_subrotoputri_pedagogical_dhalang: {
+    runnerPayoff: { draw: true, credits: true },
+    ...trigger('success', orderAs(
+      (g, p) => canFlipDewi(g, p.marks.face) ? undefined : 'noTargets',
+      function* (g, p) {
+        const back = p.marks.face
+        if (canFlipDewi(g, back))
+          return yield* dewiFlipConfirm({ g, p })
+      },
+    )),
+  },
   magdalene_keino_chemutai_cryptarchitect: {
     ai: { discardInstall },
     ...trigger('discard', function* (g, p) {

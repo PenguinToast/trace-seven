@@ -113,6 +113,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   stowaway: {
+    runnerPayoff: { credits: true },
     hostIce: true,
     when: { success: (g, p) => g.run?.server === p.host?.server },
     on: { success: earn(2) },

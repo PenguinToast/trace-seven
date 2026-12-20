@@ -294,6 +294,7 @@ export const destinyRunner: Record<string, Definition> = {
     on: { beforeEncounter: (g, p) => grounds({ g, p }) },
   },
   wasteland: {
+    runnerPayoff: { credits: true },
     tracksFirstSelfTrash: true,
     when: {
       trash: (g, p, t) =>
@@ -332,7 +333,7 @@ export const destinyRunner: Record<string, Definition> = {
       },
     },
   },
-  independent_thinking: { play: (g, p) => thought({ g, p }) },
+  independent_thinking: { runnerPayoff: { draw: true }, play: (g, p) => thought({ g, p }) },
   brain_chip: { mod: { mu: score, handSize: score } },
   multithreader: {
     recurring: 2,
@@ -364,6 +365,7 @@ export const destinyRunner: Record<string, Definition> = {
     },
   },
   safety_first: {
+    runnerPayoff: { draw: true },
     mod: { handSize: () => -2 },
     when: { turnEnd: g => g.active === R && g.runner.hand.length < g.handSize(R) },
     on: { turnEnd: g => g.draw(R, 1) },
@@ -416,6 +418,7 @@ export const destinyRunner: Record<string, Definition> = {
   },
   employee_strike: { blanksOpponent: true },
   windfall: {
+    runnerPayoff: { credits: true },
     play: function* (g, p) {
       g.shuffle(R)
       const t = g.runner.deck[0]

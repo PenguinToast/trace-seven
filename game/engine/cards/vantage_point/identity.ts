@@ -37,6 +37,7 @@ const chooseCampus = publicQuestion({ card: 'melies_u_only_the_brightest', choos
 
 export const identityCards: Record<string, Definition> = {
   virtual_intelligence_p_i_you_can_call_me_vic: {
+    runnerPayoff: { draw: true },
     paidIdentity: { face: 0, effect: drawAndUntag },
     ...identityAbility(
       'virtual_intelligence_p_i_you_can_call_me_vic',

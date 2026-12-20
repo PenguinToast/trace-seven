@@ -25,6 +25,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   red_team: {
+    runnerPayoff: { credits: true },
     install: load(12, 'install'),
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
     on: { success: take(redPayout, true) },
@@ -45,6 +46,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: takeByClick(3, needUnused),
   },
   smartware_distributor: {
+    runnerPayoff: { credits: true },
     abilities: click(
       { effect: msg('Place {0}₡', smartwareDeposit), detail: msg('When your turn begins, take 1[credit] from this resource.') },
       msg('Place {0}₡', smartwareDeposit), load(smartwareDeposit, 'click'),

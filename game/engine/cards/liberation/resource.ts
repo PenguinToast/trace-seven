@@ -241,6 +241,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   friend_of_a_friend: {
+    runnerPayoff: { credits: true },
     ai: { clearTag: { clicks: -1, credits: friendIncome['remove-tag'].amount } },
     abilities: both(
       trashMode('remove-tag', { ...friendIncome['remove-tag'].terms, detail: removeTag.terms.effect },
@@ -297,6 +298,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   valentina_ferreira_carvalho: {
+    runnerPayoff: { credits: true },
     when: { removeTag: (g) => !g.flags.corpRemovedTag },
     on: {
       removeTag: orderAs('fixed', function* (g) {

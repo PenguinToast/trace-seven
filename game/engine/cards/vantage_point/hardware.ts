@@ -23,6 +23,7 @@ const rotaryOffer = abilityOffer({
 
 export const hardwareCards: Record<string, Definition> = {
   the_tungsten_tailor: {
+    runnerPayoff: { credits: true },
     turnLimits: [turnLimit('Weak ice credit', g => g.flags.brokeWeakIce)],
     mod: { strength: (g, p, t) => (is(t, 'ice') ? -1 : 0) },
     when: { break: (g) => !!g.run?.boosts.firstWeakBreak },

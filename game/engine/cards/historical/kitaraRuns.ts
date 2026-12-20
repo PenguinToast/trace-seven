@@ -482,6 +482,7 @@ export const kitaraRuns: Record<string, Definition> = {
     on: { turnEnd: (g, p) => wuExpire({ g, p }) },
   },
   rng_key: {
+    runnerPayoff: { draw: true, credits: true },
     when: { success: firstCentral, access: (g, p) => !!g.run?.flags['rng:' + p.uid] },
     on: {
       success: (g, p) => rng({ g, p }),
@@ -512,6 +513,7 @@ export const kitaraRuns: Record<string, Definition> = {
     on: { passIce: (g, p, t) => replicate({ g, p, t: t! }) },
   },
   rogue_trading: {
+    runnerPayoff: { credits: true },
     install: function* (g, p) {
       g.store(p, 18, 'install')
     },
@@ -631,6 +633,7 @@ export const kitaraRuns: Record<string, Definition> = {
     on: { trash: optionalWhen(g => (g.cardPoolVersion ?? 4) < 6 || g.money(C) > 0, (g, p) => matrix({ g, p })) },
   },
   pad_tap: {
+    runnerPayoff: { credits: true },
     when: { firstCorpIncome: () => true },
     on: { firstCorpIncome: mayGain('credit') },
     abilities: ability(

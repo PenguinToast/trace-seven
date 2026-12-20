@@ -756,6 +756,9 @@ export type Definition = {
   trashHQ?: Effect
   paidIdentity?: { face: number; effect: Effect }
   ai?: CardHints
+  // Possible benefits inside an ability or continuation. For ranking only.
+  // Each flag is independent, even when the player must choose between them.
+  runnerPayoff?: { draw?: boolean; credits?: boolean }
   // Static, public reminders for both seats. For a chosen server, slot 0
   // of the trigger takes its public name once the choice is visible.
   lockdown?: { scope: 'all' | 'protected' | 'chosen' | 'none'; trigger: Message; warning: Message }

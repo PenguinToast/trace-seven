@@ -504,7 +504,10 @@ export const flashpointRunner: Record<string, Definition> = {
       },
     },
   },
-  deuces_wild: { modes: wildModes, play: (g, p) => wildModes(g, p, 2) },
+  deuces_wild: {
+    runnerPayoff: { draw: true, credits: true },
+    modes: wildModes, play: (g, p) => wildModes(g, p, 2),
+  },
   injection_attack: {
     play: (g, p) => inject({ g, p }),
     mod: { strength: (g, p, t) => (source(g, p) && t && p.marks['boost:' + t.uid] ? 2 : 0) },
@@ -524,6 +527,7 @@ export const flashpointRunner: Record<string, Definition> = {
   },
   rumor_mill: { blanksUniqueRoot: true },
   temujin_contract: {
+    runnerPayoff: { credits: true },
     install: (g, p) => contract({ g, p }),
     when: { success: (g, p) => !!p.marks['pay:' + g.run!.server] },
     on: { success: take(4, true) },
@@ -544,6 +548,7 @@ export const flashpointRunner: Record<string, Definition> = {
     on: { runEnd: (g, p) => again({ g, p }) },
   },
   algo_trading: {
+    runnerPayoff: { credits: true },
     ...creditFund(invest),
     abilities: click(
       publicQuote((_g, p) => ({ effect: msg('Take {0}₡', p.counters.credit || 0), cost: trash })),
@@ -551,13 +556,17 @@ export const flashpointRunner: Record<string, Definition> = {
       (g, p) => trading.resolve({ g, p, n: p.counters.credit || 0 }, g.trashAsCost(p)),
     ),
   },
-  beth_kilrain_chang: turn(function* (g, p) {
-    const n = g.corp.credits
-    if (n >= 15) g.changeClicks(R, 1, p)
-    else if (n >= 10) return yield* g.draw(R, 1)
-    else if (n >= 5) g.gain(R, 1, p)
-  }),
+  beth_kilrain_chang: {
+    runnerPayoff: { draw: true, credits: true },
+    ...turn(function* (g, p) {
+      const n = g.corp.credits
+      if (n >= 15) g.changeClicks(R, 1, p)
+      else if (n >= 10) return yield* g.draw(R, 1)
+      else if (n >= 5) g.gain(R, 1, p)
+    }),
+  },
   obelus: {
+    runnerPayoff: { draw: true },
     mod: { mu: () => 1, handSize: g => g.runner.tags + g.mod('additionalTags') },
     when: { runEnd: g => qualifies(g) && (g.flags['success:hq'] || 0) + (g.flags['success:rd'] || 0) === 1 },
     on: { runEnd: g => g.draw(R, g.run!.accessed) },
@@ -568,11 +577,13 @@ export const flashpointRunner: Record<string, Definition> = {
     on: { approachServer: (g, p) => redirect({ g, p }) },
   },
   net_mercur: {
+    runnerPayoff: { draw: true, credits: true },
     creditFor: () => true,
     when: { spendStealth: g => duringRun(g) && g.run!.flags.stealthSpends === 1 },
     on: { spendStealth: (g, p) => mercur({ g, p }) },
   },
   first_responders: {
+    runnerPayoff: { draw: true },
     tracksCorpDamage: true,
     abilities: paid(
       { effect: msg('Draw 1 card'), cost: msg('{0}₡', 2) },
@@ -604,6 +615,7 @@ export const flashpointRunner: Record<string, Definition> = {
     },
   },
   blockade_runner: {
+    runnerPayoff: { draw: true },
     abilities: activated(block.action, (g, p) => [
       {
         kind: 'ability',
@@ -672,6 +684,7 @@ export const flashpointRunner: Record<string, Definition> = {
     ]),
   },
   reaver: {
+    runnerPayoff: { draw: true },
     tracksRigTrash: true,
     when: {
       trash: (g, p, t) => !!t?.marks.fromInstalled && t.marks.trashBatch === g.flags.firstRigTrash && !needUnused(g, p),
@@ -697,6 +710,7 @@ export const flashpointRunner: Record<string, Definition> = {
     on: { beforeDamage: (g, p) => recon({ g, p }) },
   },
   tapwrm: {
+    runnerPayoff: { credits: true },
     playRestriction: g =>
       ['hq', 'rd', 'archives'].some(s => g.flags['success:' + s]) ? undefined : msg('Successful run'),
     when: { turnStart: ownerTurn },
@@ -717,6 +731,7 @@ export const flashpointRunner: Record<string, Definition> = {
     ),
   },
   aaron_marron: {
+    runnerPayoff: { draw: true },
     on: { score: place(2), steal: place(2) },
     abilities: paid(
       { cost: msg('{0} power', 1), effect: joinMessages([msg('Remove 1 tag'), msg('Draw 1 card')]) },
@@ -735,6 +750,7 @@ export const flashpointRunner: Record<string, Definition> = {
     },
   },
   peace_in_our_time: {
+    runnerPayoff: { credits: true },
     ai: { firstAction: true },
     remembersScore: true,
     playRestriction: g => needFirstAction(g) ?? (g.flags.corpLastScore ? msg('Corp scored last turn') : undefined),

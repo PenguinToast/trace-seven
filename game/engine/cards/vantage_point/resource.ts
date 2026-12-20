@@ -32,6 +32,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   nurse_hanh: {
+    runnerPayoff: { draw: true },
     when: { archivesFlipped: (g) => g.flags.archivesFlipped >= 2 },
     on: {
       archivesFlipped: function* (g) {
@@ -51,6 +52,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   underdome_irregulars: {
+    runnerPayoff: { draw: true },
     when: { actionEnd: own },
     on: {
       actionEnd: publicQuestion({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' }, {
@@ -66,6 +68,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   word_on_the_street: {
+    runnerPayoff: { draw: true, credits: true },
     ai: { noForfeit: true },
     scoreEffect: 'corp',
     when: {

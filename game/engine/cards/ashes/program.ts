@@ -163,7 +163,7 @@ export const programCards: Record<string, Definition> = {
       'Add type',
     ),
   },
-  rezeki: turn(earn(1)),
+  rezeki: { runnerPayoff: { credits: true }, ...turn(earn(1)) },
   odore: { ...breaker('sentry', 2, 999, 3, 3), ...repeatableBreak('sentry', 0, threeVirtual) },
   afterimage: {
     declineRest: { timing: 'encounter' },

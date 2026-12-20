@@ -613,6 +613,7 @@ export const redRunner: Record<string, Definition> = {
     ),
   },
   aeneas_informant: {
+    runnerPayoff: { credits: true },
     couldReact: { accessEnd: mayReactOutsideArchives },
     when: { accessEnd: (g, _p, t) => !!t && t.card.trash != null && !g.accessedInArchives(t) },
     on: { accessEnd: (g, p, t) => inform({ g, p, t: t! }) },
@@ -664,6 +665,7 @@ export const redRunner: Record<string, Definition> = {
     creditFor: g => duringRun(g) && g.run!.server === 'hq',
   },
   bug_out_bag: {
+    runnerPayoff: { draw: true },
     variableInstall: { heading: msg('Power counters'),
       suggested: (g, max) => Math.max(0, Math.min(max, g.handSize(R), g.runner.deck.length)) },
     cost: (_g, p) => p.marks.x || 0,
@@ -674,6 +676,7 @@ export const redRunner: Record<string, Definition> = {
     on: { turnEnd: (g, p) => bag.resolve({ g, p }, g.draw(R, p.counters.power || 0)) },
   },
   keros_mcintyre: {
+    runnerPayoff: { credits: true },
     tracksRunnerDerez: true,
     when: { derez: (g, p, t) => t?.card.type === 'ice' && t.marks.runnerDerez === 1 && !needUnused(g, p) },
     on: {
@@ -684,6 +687,7 @@ export const redRunner: Record<string, Definition> = {
     },
   },
   daredevil: {
+    runnerPayoff: { draw: true },
     mod: { mu: () => 2 },
     when: { runStart: (g, p) => !needUnused(g, p) && ice(g).filter(t => t.server === g.run!.server).length >= 2 },
     on: {
@@ -694,6 +698,7 @@ export const redRunner: Record<string, Definition> = {
     },
   },
   mars_for_martians: {
+    runnerPayoff: { draw: true, credits: true },
     playRestriction: needFirstAction,
     play: (g, p) =>
       mars.resolve(
@@ -732,7 +737,10 @@ export const redRunner: Record<string, Definition> = {
       },
     },
   },
-  bloo_moose: turn((g, p) => bloo({ g, p })),
+  bloo_moose: {
+    runnerPayoff: { credits: true },
+    ...turn((g, p) => bloo({ g, p })),
+  },
   mining_accident: {
     playRestriction: g =>
       ['rd', 'hq', 'archives'].some(s => g.flags['success:' + s]) ? undefined : msg('Successful run'),
@@ -742,6 +750,7 @@ export const redRunner: Record<string, Definition> = {
     },
   },
   respirocytes: {
+    runnerPayoff: { draw: true },
     install: (g, p) => g.damage(1, 'meat', p),
     when: { noGrip: empty, turnStart: empty },
     on: {

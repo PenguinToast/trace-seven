@@ -545,7 +545,10 @@ export const kitaraEffects: Record<string, Definition> = {
     if (g.corp.discard.length >= 5) return yield* glut({ g, p })
   }),
   '419_amoral_scammer': { when: { install: firstCorpInstall }, on: { install: (g, p, t) => seek({ g, p, t: t! }) } },
-  falsified_credentials: { play: (g, p) => forge({ g, p }) },
+  falsified_credentials: {
+    runnerPayoff: { credits: true },
+    play: (g, p) => forge({ g, p }),
+  },
   kill_switch: {
     when: { access: (_g, _p, t) => t?.card.type === 'agenda' },
     on: {
@@ -575,11 +578,17 @@ export const kitaraEffects: Record<string, Definition> = {
     when: { turnEnd: g => g.active === C && ssoPoints(g) > 0 },
     on: { turnEnd: (g, p) => sso({ g, p }) },
   },
-  embezzle: replaceRun('hq', function* (g, p) {
-    replaceBreach(g, p)
-    return yield* embezzle({ g, p })
-  }),
-  diversion_of_funds: replaceRun('hq', (g, p) => divert({ g, p })),
+  embezzle: {
+    runnerPayoff: { credits: true },
+    ...replaceRun('hq', function* (g, p) {
+      replaceBreach(g, p)
+      return yield* embezzle({ g, p })
+    }),
+  },
+  diversion_of_funds: {
+    runnerPayoff: { credits: true },
+    ...replaceRun('hq', (g, p) => divert({ g, p })),
+  },
   reclaim: {
     abilities: click(
       { effect: msg('Install'), cost: joinMessages([trash, msg('Trash a card from the grip')]) },

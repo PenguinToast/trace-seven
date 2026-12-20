@@ -482,6 +482,7 @@ const additionalTarget = ask({ choose: 'additional-cost-card' }, ({ g, p, type }
   })
 
 export const additionalCost = (type: 'resource' | 'program', payout: number, draws: number): Definition => ({
+  runnerPayoff: { credits: payout > 0, draw: draws > 0 },
   payExtraRestriction: g => g.rig.some(q => printed(q)?.type === type) ? undefined
     : type === 'program' ? msg('Requires an installed program.') : msg('Requires an installed resource.'),
   payExtra: function* (g, p) {

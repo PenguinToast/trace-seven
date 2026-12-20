@@ -89,6 +89,7 @@ const runHQ = publicQuestion({ card: 'alarm_clock', choose: 'run-hq' }, {
 
 export const hardwareCards: Record<string, Definition> = {
   solidarity_badge: {
+    runnerPayoff: { draw: true },
     ai: { clearTag: 'startPower' },
     turnLimits: [turnLimit('Power gain', g => g.flags.runnerTrash)],
     readsStackAtTurnStart: (_g, p) => p.counters.power > 0,
@@ -127,12 +128,14 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   lilypad: {
+    runnerPayoff: { draw: true },
     turnLimits: [turnLimit('Draw on program install', g => g.flags['install:program'])],
     mod: { mu: () => 2 },
     when: { install: (g, p, t) => is(t, 'program') && g.flags['install:program'] === 1 },
     on: { install: mayDraw },
   },
   amanuensis: {
+    runnerPayoff: { draw: true },
     mod: { mu },
     when: {
       turnEnd: (g) => own(g) && !!g.runner.tags,

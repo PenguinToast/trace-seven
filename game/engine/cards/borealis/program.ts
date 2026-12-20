@@ -108,6 +108,7 @@ export const programCards: Record<string, Definition> = {
   },
   propeller: { ...breaker('barrier', 1, 1, 0, 0), ...tokenPump('power', 4) },
   abaasy: {
+    runnerPayoff: { draw: true },
     ...breaker('code gate', 1, 1, 2, 2),
     ...firstFullBreak('Grip exchange', orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
       return yield* abaasyTrashCardTarget({ g, p })

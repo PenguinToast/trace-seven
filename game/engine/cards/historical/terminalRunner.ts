@@ -286,6 +286,7 @@ export const terminalRunner: Record<string, Definition> = {
   },
   syn_attack: { play: (g, p) => (g.corp.hand.length >= 2 ? syn({ g, p }) : g.draw(C, 4)) },
   polyhistor: {
+    runnerPayoff: { draw: true },
     mod: { mu: one, link: one },
     when: { approachServer: (g, p) => g.run!.server === 'hq' && !needUnused(g, p) },
     on: {
@@ -365,7 +366,7 @@ export const terminalRunner: Record<string, Definition> = {
     },
   },
   llds_memory_diamond: { mod: { mu: one, link: one, handSize: one } },
-  ubax: { mod: { mu: one }, ...turn(g => g.draw(R, 1)) },
+  ubax: { runnerPayoff: { draw: true }, mod: { mu: one }, ...turn(g => g.draw(R, 1)) },
   egret: {
     hostIce: true,
     hostRezzedIce: true,

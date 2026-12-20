@@ -113,7 +113,7 @@ export const creationRunner: Record<string, Definition> = {
     on: { encounter: function* (g, _p, t) { g.run!.flags['type:code gate:' + t!.uid] = 1 } },
   },
   the_professor_keeper_of_knowledge: {},
-  exile_streethawk: { tracksHeapInstall: true,
+  exile_streethawk: { runnerPayoff: { draw: true }, tracksHeapInstall: true,
     when: { install: (_g, _p, t) => !!t?.marks.heapInstall && program(t) },
     on: { install: g => g.draw(R, 1) },
   },
@@ -133,7 +133,7 @@ export const creationRunner: Record<string, Definition> = {
       return yield* romp({ g, p })
     } },
   },
-  freelance_coding_contract: { play: (g, p) => contract({ g, p }) },
+  freelance_coding_contract: { runnerPayoff: { credits: true }, play: (g, p) => contract({ g, p }) },
   scavenge: {
     payExtraRestriction: g => programs(g).length ? undefined : msg('Trash 1 installed program'),
     payExtra: (g, p) => scavengeCost({ g, p }), play: (g, p) => scavenge({ g, p }),

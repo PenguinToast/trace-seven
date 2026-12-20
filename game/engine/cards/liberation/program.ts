@@ -146,6 +146,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   saci: {
+    runnerPayoff: { credits: true },
     hostIce: true,
     installBefore: 'rez',
     when: { rez: hostedIce, derez: hostedIce },
@@ -188,6 +189,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   umbrella: {
+    runnerPayoff: { draw: true },
     breaker: {
       type: 'code gate',
       breakCost: 2,

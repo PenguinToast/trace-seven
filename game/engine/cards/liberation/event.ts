@@ -106,6 +106,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   chrysopoeian_skimming: {
+    runnerPayoff: { draw: true },
     play: function* (g, p) {
       return yield* chrysopoeianSkimmingPlayTarget({ g, p })
     },
@@ -138,6 +139,7 @@ export const eventCards: Record<string, Definition> = {
     on: { success: orderAs('runnerDraw', draw(R, 5)) },
   },
   bahia_bands: {
+    runnerPayoff: { draw: true, credits: true },
     modes: bahiaBandsModes,
     readsStackOnSuccess: () => true,
     creditFor: (g, _p, purpose, t) => g.paysTrashCost(purpose, t),
@@ -197,6 +199,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   meeting_of_minds: {
+    runnerPayoff: { credits: true },
     play: function* (g, p) {
       return yield* meetingOfMindsPlayChoice({ g, p })
     },

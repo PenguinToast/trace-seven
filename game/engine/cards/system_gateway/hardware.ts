@@ -60,7 +60,7 @@ export const hardwareCards: Record<string, Definition> = {
       installCost: (g, p, t) => (t?.card.type === 'program' && !g.flags['install:program'] ? -firstProgramDiscount : 0),
     },
   },
-  pantograph: { mod: { mu }, on: { steal: pantograph, score: pantograph } },
+  pantograph: { runnerPayoff: { credits: true }, mod: { mu }, on: { steal: pantograph, score: pantograph } },
   t400_memory_diamond: { mod: { mu, handSize: () => 1 } },
 }
 

@@ -172,7 +172,9 @@ export const spinRunner: Record<string, Definition> = {
   ...caissa,
   frame_job: { play: (g, p) => frameJob({ g, p }) },
   hostage: { play: (g, p) => hostage({ g, p }) },
-  gorman_drip_v1: { tracksBasicDraw: true,
+  gorman_drip_v1: {
+    runnerPayoff: { credits: true },
+    tracksBasicDraw: true,
     when: { basicCredit: g => g.active === C, beforeDraw: (g, _p, t) => t?.owner === C && g.flags.basicCorpDraw === g.flags['draw:corp'] },
     on: { basicCredit: place(1, 'virus'), beforeDraw: place(1, 'virus') },
     abilities: click(publicQuote((g, p) => ({ ...gainCredits(viruses(g, p)), cost: trash })), undefined,
@@ -185,13 +187,17 @@ export const spinRunner: Record<string, Definition> = {
     on: { passIce: (g, p, t) => echoUse({ g, p, t: t! }) } },
   motivation: turn((g, p) => motivate({ g, p })),
   john_masanori: {
+    runnerPayoff: { draw: true },
     when: { success: g => g.flags.success === 1, unsuccessful: g => g.flags.runs - (g.flags.success || 0) - (g.flags.neutralRuns || 0) === 1 },
     on: { success: g => g.draw(R, 1), unsuccessful: tag },
   },
   scheherazade: { hosts: { side: R, installed: true, accepts: t => t.type === 'program' },
     programHost: (_g, _p, t) => program(t),
     when: { install: (_g, p, t) => t?.host === p }, on: { install: gain(1) } },
-  hard_at_work: turn(function* (g, p) { g.gain(R, 2, p); g.changeClicks(R, -1, p) }),
+  hard_at_work: {
+    runnerPayoff: { credits: true },
+    ...turn(function* (g, p) { g.gain(R, 2, p); g.changeClicks(R, -1, p) }),
+  },
   recon: { play: runOn('recon'),
     when: { encounter: (g, p) => source(g, p) && g.run!.flags.encounters === 1 && !g.run!.flags.noJackOut },
     on: { encounter: (g, p) => recon({ g, p }) } },
@@ -217,10 +223,13 @@ export const spinRunner: Record<string, Definition> = {
     when: { replaceBreach: (g, p) => source(g, p) && g.run!.server === 'hq' },
     on: { replaceBreach: function* (g, p) { if (!g.run!.flags.noBreach) return yield* schedule({ g, p }) } },
   },
-  grifter: { when: { turnEnd: ownerTurn }, on: { turnEnd: function* (g, p) {
-    if (g.flags.success) g.gain(R, 1, p)
-    else return yield* g.trash(p)
-  } } },
+  grifter: {
+    runnerPayoff: { credits: true },
+    when: { turnEnd: ownerTurn }, on: { turnEnd: function* (g, p) {
+      if (g.flags.success) g.gain(R, 1, p)
+      else return yield* g.trash(p)
+    } },
+  },
   woman_in_the_red_dress: turn(function* (g, p) {
     if (!g.corp.deck.length) return
     g.revealCards(C, [g.corp.deck[0]], { by: p })
@@ -242,7 +251,10 @@ export const spinRunner: Record<string, Definition> = {
     when: { turnStart: g => g.active === C ? !isTagged(g) : !(g.corp.badPub + g.mod('extraBadPub')) },
     on: { turnStart: g => g.active === C ? g.tag(1) : g.badPublicity(1) },
   },
-  lawyer_up: { play: (g, p) => lawyer({ g, p }) },
+  lawyer_up: {
+    runnerPayoff: { draw: true },
+    play: (g, p) => lawyer({ g, p }),
+  },
   leverage: { playRestriction: g => g.flags['success:hq'] ? undefined : msg('Requires a successful run on HQ this turn.'),
     play: (g, p) => leverage({ g, p }) },
   llds_processor: {
@@ -254,7 +266,10 @@ export const spinRunner: Record<string, Definition> = {
       m.strengthTurn = g.serial
     } },
   },
-  capstone: { abilities: click(msg('Choose cards to trash'), undefined, (g, p) => capstone({ g, p })) },
+  capstone: {
+    runnerPayoff: { draw: true },
+    abilities: click(msg('Choose cards to trash'), undefined, (g, p) => capstone({ g, p })),
+  },
   starlight_crusade_funding: { ...turn(function* (g, p) { g.changeClicks(R, -1, p) }),
     mod: { playClicks: (g, _p, t) => t?.owner === R && g.subtype(t, 'double') ? -1 : 0 } },
   quest_completed: { playRestriction: g => ['rd', 'hq', 'archives'].every(id => g.flags['success:' + id])
@@ -263,9 +278,12 @@ export const spinRunner: Record<string, Definition> = {
     abilities: click({ effect: msg('Trash from HQ'), cost: counter(2, 'virus') }, undefined,
       (g, p) => useVirus(g, p, 2),
       (g, p) => needVirus(g, p, 2)) },
-  tallie_perrault: { when: { play: (g, _p, t) => t?.zone === 'discard' && t.card.type === 'operation' &&
-    (g.subtype(t, 'gray ops') || g.subtype(t, 'black ops')) }, on: { play: (g, p) => report({ g, p }) },
-    abilities: paid(publicQuote(g => ({ effect: msg('Draw {0} cards', (g.corp.badPub + g.mod('extraBadPub'))), cost: trash })), (g, p) => tallie.resolve({ g, p, draw: true }, g.trashAsCost(p))) },
+  tallie_perrault: {
+    runnerPayoff: { draw: true },
+    when: { play: (g, _p, t) => t?.zone === 'discard' && t.card.type === 'operation' &&
+      (g.subtype(t, 'gray ops') || g.subtype(t, 'black ops')) }, on: { play: (g, p) => report({ g, p }) },
+    abilities: paid(publicQuote(g => ({ effect: msg('Draw {0} cards', (g.corp.badPub + g.mod('extraBadPub'))), cost: trash })), (g, p) => tallie.resolve({ g, p, draw: true }, g.trashAsCost(p))),
+  },
   executive_wiretaps: { play: function* (g, p) { g.revealCards(C, g.corp.hand, { by: p }) } },
   blackguard: { mod: { mu: () => 2 }, on: { expose: function* (g, p, t) {
     if (t && def(t).additionalRezCost) return yield* blackguard({ g, p, t })
@@ -281,13 +299,22 @@ export const spinRunner: Record<string, Definition> = {
       replaceBreach(g, p)
       return yield* g.trashMany([...s.root], R)
     } } },
-  queens_gambit: { play: (g, p) => gambit({ g, p }) },
+  queens_gambit: {
+    runnerPayoff: { credits: true },
+    play: (g, p) => gambit({ g, p }),
+  },
   savoir_faire: { abilities: paid({ effect: msg('Install a program from your grip'), cost: msg('{0}₡', 2) },
     function* (g, p) { p.marks.used = g.serial; return yield* savoir.resolve({ g, p }, pay(g, p, 2)) },
     (g, p) => p.marks.used === g.serial ? msg('Used this turn') : needPayment(g, R, 2, 'ability', p)) },
-  fall_guy: { protectResourceByTrashingSelf: true,
-    abilities: paid({ ...gainCredits(2), cost: trash }, (g, p) => fall.resolve({ g, p }, g.trashAsCost(p))) },
-  power_nap: { play: function* (g, p) { g.gain(R, 2 + g.runner.discard.filter(q => g.subtype(q, 'double')).length, p) } },
+  fall_guy: {
+    runnerPayoff: { credits: true },
+    protectResourceByTrashingSelf: true,
+    abilities: paid({ ...gainCredits(2), cost: trash }, (g, p) => fall.resolve({ g, p }, g.trashAsCost(p))),
+  },
+  power_nap: {
+    runnerPayoff: { credits: true },
+    play: function* (g, p) { g.gain(R, 2 + g.runner.discard.filter(q => g.subtype(q, 'double')).length, p) },
+  },
   paintbrush: { abilities: click(msg('Choose ice'), undefined, (g, p) => paint({ g, p })) },
   lucky_find: opMoney(9),
 }

@@ -8,6 +8,7 @@ const opposite = (g: Game, p: Piece, t?: Piece) => Number(p.host === t)
 
 export const programCards: Record<string, Definition> = {
   gourmand: {
+    runnerPayoff: { draw: true },
     accessAbilities: (g, p, t) =>
       is(t, 'agenda')
         ? []

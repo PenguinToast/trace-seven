@@ -264,15 +264,18 @@ const crowd = ask(
 const canCrowdfund = (g: Game, p: Piece) => p.zone === 'discard' && turnStart(g) && g.flags.success >= 3
 
 export const reverieRunner: Record<string, Definition> = {
-  nathaniel_gnat_hall_one_of_a_kind: turn(function* (g, p) {
-    if (g.runner.hand.length <= 2) g.gain(R, 1, p)
-  }),
+  nathaniel_gnat_hall_one_of_a_kind: {
+    runnerPayoff: { credits: true },
+    ...turn(function* (g, p) {
+      if (g.runner.hand.length <= 2) g.gain(R, 1, p)
+    }),
+  },
   divide_and_conquer: {
     play: runAt('archives'),
     when: { afterAttackedBreach: (g, p) => source(g, p) && g.run!.server === 'archives' },
     on: { afterAttackedBreach: (g, p) => divide.resolve({ g, p }, g.breach('hq', undefined, true)) },
   },
-  guinea_pig: { play: (g, p) => pig.resolve({ g, p }, g.trashMany(g.runner.hand.slice(), R)) },
+  guinea_pig: { runnerPayoff: { credits: true }, play: (g, p) => pig.resolve({ g, p }, g.trashMany(g.runner.hand.slice(), R)) },
   patchwork: {
     mod: { mu: () => 1, playCost: (_g, _p, t) => (t?.marks.patched ? -2 : 0) },
     discountByTrash: (g, p, t, discount, removeAfter) => patch({ g, p, t, discount, removeAfter }),
@@ -302,6 +305,7 @@ export const reverieRunner: Record<string, Definition> = {
     ),
   },
   liza_talking_thunder_prominent_legislator: {
+    runnerPayoff: { draw: true },
     when: {
       success: g =>
         central(g.run!.server) &&
@@ -310,6 +314,7 @@ export const reverieRunner: Record<string, Definition> = {
     on: { success: (g, p) => takeTag.resolve({ g, p }, g.draw(R, 2)) },
   },
   hot_pursuit: {
+    runnerPayoff: { credits: true },
     play: runAt('hq'),
     when: { success: (g, p) => source(g, p) && g.run!.server === 'hq' },
     on: {
@@ -319,7 +324,7 @@ export const reverieRunner: Record<string, Definition> = {
       },
     },
   },
-  paragon: { mod: { mu: () => 1 }, when: { success: firstSuccess }, on: { success: (g, p) => paragon({ g, p }) } },
+  paragon: { runnerPayoff: { credits: true }, mod: { mu: () => 1 }, when: { success: firstSuccess }, on: { success: (g, p) => paragon({ g, p }) } },
   bankroll: {
     on: { success: (g, p) => deposit({ g, p }) },
     abilities: paid(
@@ -366,6 +371,7 @@ export const reverieRunner: Record<string, Definition> = {
     ),
   },
   mache: {
+    runnerPayoff: { draw: true },
     when: { accessTrash: (g, _p, t) => g.flags.accessTrash === 1 && !!t?.card.trash },
     on: { accessTrash: (g, p, t) => mayGain('power', t!.card.trash!)(g, p) },
     abilities: paid(
@@ -378,6 +384,7 @@ export const reverieRunner: Record<string, Definition> = {
     ),
   },
   kyuban: {
+    runnerPayoff: { credits: true },
     hostIce: true,
     when: { passIce: (_g, p, t) => t === p.host },
     on: {
@@ -387,6 +394,7 @@ export const reverieRunner: Record<string, Definition> = {
     },
   },
   psych_mike: {
+    runnerPayoff: { credits: true },
     when: {
       runEnd: g =>
         g.run?.server === 'rd' && g.run.successful && g.flags.successfulRDEnds === 1 && !!g.run.flags.rdAccessed,
@@ -418,7 +426,7 @@ export const reverieRunner: Record<string, Definition> = {
       },
     },
   },
-  office_supplies: { cost: g => -link(g), play: (g, p) => office({ g, p }) },
+  office_supplies: { runnerPayoff: { draw: true, credits: true }, cost: g => -link(g), play: (g, p) => office({ g, p }) },
   dj_fenris: {
     hostsIdentity: true,
     install: (g, p) => guest({ g, p }),
@@ -434,10 +442,12 @@ export const reverieRunner: Record<string, Definition> = {
     },
   },
   labor_rights: {
+    runnerPayoff: { draw: true },
     removeAfterPlay: true,
     play: (g, p) => labor.resolve({ g, p }, g.trashMany(g.runner.deck.slice(0, 3), R)),
   },
   crowdfunding: {
+    runnerPayoff: { draw: true, credits: true },
     install: function* (g, p) {
       g.store(p, 3, 'install')
     },

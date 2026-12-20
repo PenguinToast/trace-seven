@@ -62,6 +62,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   blueberry_diesel: {
+    runnerPayoff: { draw: true },
     play: function* (g, p) {
       const list = g.runner.deck.slice(0, 2)
       if (list.length) g.lookAtTop(R, list)
@@ -69,6 +70,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   in_the_groove: {
+    runnerPayoff: { draw: true, credits: true },
     ai: { firstAction: true },
     modes: inTheGrooveModes,
     playRestriction: needFirstAction,
@@ -116,6 +118,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   moshing: {
+    runnerPayoff: { draw: true, credits: true },
     // The discount interrupt resolves, including any resulting draws,
     // before the additional play cost must be paid.
     canDiscountWith: (g, p, q) => {

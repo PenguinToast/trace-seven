@@ -45,7 +45,7 @@ export const identityCards: Record<string, Definition> = {
       (g, p, t) => az(t),
     ),
   },
-  lat_ethical_freelancer: trigger('turnEnd', latDraw),
+  lat_ethical_freelancer: { runnerPayoff: { draw: true }, ...trigger('turnEnd', latDraw) },
   mirrormorph_endless_iteration: trigger(
     'action',
     function* (g, p) {
@@ -71,6 +71,7 @@ export const identityCards: Record<string, Definition> = {
     ),
   },
   hoshiko_shiro_untold_protagonist: {
+    runnerPayoff: { draw: true, credits: true },
     reverseIdentity: { link: 1, subtypes: ['digital'] },
     orderText: { turnStart: msg('Draw 1, then lose 1₡') },
     readsStackAtTurnStart: (g, p) => !!p.marks.face,

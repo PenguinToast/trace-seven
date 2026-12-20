@@ -180,6 +180,9 @@ export const genesisChoices: Record<string, Definition> = {
     play: (g, p) => surge({ g, p }) },
   kraken: { playRestriction: g => g.flags.steal ? undefined : msg('Play only if you stole an agenda this turn.'),
     play: (g, p) => kraken({ g, p }) },
-  mr_li: { abilities: click(joinMessages([msg('Draw 2 cards'), msg('Return to stack bottom')]), undefined,
-    (g, p) => li.resolve({ g, p, drawn: [] }, g.draw(R, 2))) },
+  mr_li: {
+    runnerPayoff: { draw: true },
+    abilities: click(joinMessages([msg('Draw 2 cards'), msg('Return to stack bottom')]), undefined,
+      (g, p) => li.resolve({ g, p, drawn: [] }, g.draw(R, 2))),
+  },
 }

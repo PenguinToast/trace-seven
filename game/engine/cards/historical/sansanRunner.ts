@@ -435,6 +435,7 @@ export const sansanRunner: Record<string, Definition> = {
   },
   gene_conditioning_shoppe: { mod: { repeatGenetics: () => 1 } },
   synthetic_blood: {
+    runnerPayoff: { draw: true },
     tracksDamageCount: true,
     when: { damage: g => genetics(g, g.flags.damageTaken) },
     on: { damage: draw },
@@ -443,6 +444,7 @@ export const sansanRunner: Record<string, Definition> = {
   symmetrical_visage: { mod: { basicDrawReward: g => +genetics(g, g.flags.basicDraw) } },
   hacktivist_meeting: { mod: { randomRezTrash: () => 1 } },
   off_campus_apartment: {
+    runnerPayoff: { draw: true },
     hosts: { side: R, installed: true, accepts: t => t.subtypes.includes('connection') },
     programHost: (g, _p, t) => g.subtype(t, 'connection'),
     when: { install: (_g, p, t) => t?.host === p },
@@ -562,6 +564,7 @@ export const sansanRunner: Record<string, Definition> = {
     ),
   },
   armand_geist_walker_tech_lord: {
+    runnerPayoff: { draw: true },
     tracksTrashCost: true,
     when: { trash: (_g, _p, t) => t?.owner === R && !!t.marks.selfCost },
     on: { trash: draw },
@@ -585,6 +588,7 @@ export const sansanRunner: Record<string, Definition> = {
   },
   gang_sign: { on: { score: g => g.breach('hq', 'off-run', true) } },
   muertos_gang_member: {
+    runnerPayoff: { draw: true },
     install: (g, p) => muertosDerez({ g, p }),
     uninstall: (g, p) => muertosRez({ g, p }),
     when: { selfTrash: (_g, p) => !!p.marks.fromInstalled },
@@ -604,6 +608,7 @@ export const sansanRunner: Record<string, Definition> = {
   },
   spoilers: { on: { score: g => g.trashMany(g.corp.deck.slice(0, 1), C) } },
   drug_dealer: {
+    runnerPayoff: { draw: true },
     on: {
       turnStart: function* (g, p) {
         if (g.active === C) return yield* g.draw(R, 1)
@@ -649,6 +654,7 @@ export const sansanRunner: Record<string, Definition> = {
     },
   },
   power_to_the_people: {
+    runnerPayoff: { credits: true },
     playRestriction: needFirstAction,
     play: function* (_g, p) {
       p.marks.untilEndOfTurn = 1

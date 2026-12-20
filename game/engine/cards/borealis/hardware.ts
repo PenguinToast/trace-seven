@@ -42,6 +42,7 @@ export const hardwareCards: Record<string, Definition> = {
   ghosttongue: { ai: { selfCore }, install: hurt('core', selfCore), mod: { playCost: (g, p, t) => (is(t, 'event') ? -1 : 0) } },
   marrow: { ai: { selfCore, handLimit: marrowLimit }, mod: { mu, handSize: () => marrowLimit }, install: hurt('core', selfCore), on: { score: sabotage(1) } },
   pan_weave: {
+    runnerPayoff: { credits: true },
     turnLimits: [turnLimit('HQ credit transfer', g => g.flags['success:hq'])],
     install: hurt('meat'),
     when: { success: firstHQ },

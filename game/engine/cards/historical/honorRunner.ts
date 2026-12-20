@@ -158,9 +158,12 @@ export const honorRunner: Record<string, Definition> = {
   ken_express_tenma_disappeared_clone: { when: { played: (g, _p, t) => firstRunEvent(t?.card, g.flags.playedRunEvent) },
     on: { played: gain(1) } },
   silhouette_stealth_operative: { when: { success: firstHQ }, on: { success: (g, p) => silhouette({ g, p }) } },
-  calling_in_favors: { play: function* (g, p) {
-    g.gain(R, g.rig.filter(t => t.faceup && t.card.type === 'resource' && g.subtype(t, 'connection')).length, p)
-  } },
+  calling_in_favors: {
+    runnerPayoff: { credits: true },
+    play: function* (g, p) {
+      g.gain(R, g.rig.filter(t => t.faceup && t.card.type === 'resource' && g.subtype(t, 'connection')).length, p)
+    },
+  },
   early_bird: { ai: { firstAction: true }, playRestriction: needFirstAction, play: runOn('early_bird', undefined, { refund: 1 }) },
   express_delivery: { play: function* (g, p) { g.lookAtTop(R, g.runner.deck.slice(0, 4)); return yield* deliver({ g, p }) } },
   feint: { play: runAt('hq'),
@@ -175,15 +178,19 @@ export const honorRunner: Record<string, Definition> = {
     needHQ(g) ?? (targets(g).length ? undefined : msg('No eligible installed card')) }, (g, p) => [{
     kind: 'ability', ...gun.offer(g, p), exec: function* () { g.spendClicks(R, 2, p); return yield* pistol({ g, p }) },
   }]) },
-  window: { abilities: click(msg('Draw from the bottom of the stack'), undefined, function* (g) {
-    if (g.runner.deck.length && !g.flags.noRunnerDraw) g.runner.deck.unshift(g.runner.deck.pop()!)
-    return yield* g.draw(R, 1)
-  }) },
+  window: {
+    runnerPayoff: { draw: true },
+    abilities: click(msg('Draw from the bottom of the stack'), undefined, function* (g) {
+      if (g.runner.deck.length && !g.flags.noRunnerDraw) g.runner.deck.unshift(g.runner.deck.pop()!)
+      return yield* g.draw(R, 1)
+    }),
+  },
   bug: { playRestriction: needHQ, when: { cardDrawn: (g, p, t) => t?.owner === C && money(g, p) >= 2 },
     on: { cardDrawn: function* (g, p, t) { if (money(g, p) >= 2 && t?.zone === 'hand') return yield* bug({ g, p, t }) } } },
   grappling_hook: { abilities: hook },
   push_your_luck: { play: (g, p) => luck({ g, p }) },
   security_testing: {
+    runnerPayoff: { credits: true },
     choice: (g, p) => {
       const server = g.servers.find(s => p.marks['test:' + s.id] === g.serial)
       return server && { server: server.id, effect: msg('Gain {0}₡', 2) }
@@ -203,6 +210,9 @@ export const honorRunner: Record<string, Definition> = {
   mass_install: { play: (g, p) => massPick({ g, p, n: 3 }) },
   q_coherence_chip: { mod: { mu: () => 1 }, when: { trash: (_g, _p, t) => !!t?.marks.fromInstalled && t.card.type === 'program' },
     on: { trash: function* (g, p) { if (p.zone === 'installed') return yield* g.trash(p) } } },
-  oracle_may: { abilities: click(msg('Choose a card type'), undefined, (g, p) => oracle({ g, p }), needUnused) },
+  oracle_may: {
+    runnerPayoff: { draw: true, credits: true },
+    abilities: click(msg('Choose a card type'), undefined, (g, p) => oracle({ g, p }), needUnused),
+  },
   donut_taganes: { mod: { playCost: (_g, _p, t) => +(t?.card.type === 'event' || t?.card.type === 'operation') } },
 }

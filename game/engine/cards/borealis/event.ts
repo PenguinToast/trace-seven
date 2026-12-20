@@ -121,6 +121,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   into_the_depths: {
+    runnerPayoff: { credits: true },
     modes: intoTheDepthsModes,
     play: freeRun,
     when: { success: g => !!g.run?.flags.passed },
@@ -158,6 +159,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   raindrops_cut_stone: {
+    runnerPayoff: { draw: true, credits: true },
     play: freeRun,
     on: {
       fire: orderAs('fixed', function* (g, p) {

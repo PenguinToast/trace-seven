@@ -320,8 +320,10 @@ export const firstFullBreak = (label: string, fx: Effect): Definition => {
   }
 }
 
-export const firstFullBreakRefund = (n: number) =>
-  firstFullBreak('Refund', orderAs('fixed', function* (g, p) { g.gain('runner', n, p, 'refund') }))
+export const firstFullBreakRefund = (n: number): Definition => ({
+  runnerPayoff: { credits: n > 0 },
+  ...firstFullBreak('Refund', orderAs('fixed', function* (g, p) { g.gain('runner', n, p, 'refund') })),
+})
 
 const counterPumpTerms = (type: PumpCounter) => ({ effect: msg('+{0} strength', counterStrength), cost: L.counter(1, type) })
 

@@ -15,6 +15,7 @@ const wildcatDraw = drawCards('runner', 4)
 
 export const eventCards: Record<string, Definition> = {
   wildcat_strike: {
+    runnerPayoff: { credits: true },
     ai: { possibleDraw: wildcatDraw.amount },
     play: function* (g, p) {
       return yield* wildcatReward({ g, p })

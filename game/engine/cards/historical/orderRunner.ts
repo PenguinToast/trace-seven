@@ -106,7 +106,10 @@ export const orderRunner: Record<string, Definition> = {
     when: { access: (g, p, t) => t?.card.type === 'operation' && p.marks.used !== g.serial },
     on: { access: function* (g, p, t) { p.marks.used = g.serial; if (t!.zone !== 'discard') return yield* g.trash(t!, true) } },
   },
-  maxx_maximum_punk_rock: turn((g, p) => maxx.resolve({ g, p }, g.trashMany(g.runner.deck.slice(0, 2), R))),
+  maxx_maximum_punk_rock: {
+    runnerPayoff: { draw: true },
+    ...turn((g, p) => maxx.resolve({ g, p }, g.trashMany(g.runner.deck.slice(0, 2), R))),
+  },
   valencia_estevez_the_angel_of_cayambe: { on: { setup: g => g.badPublicity(1, 'initial') } },
   amped_up: { play: function* (g, p) { g.changeClicks(R, 3, p); return yield* g.damage(1, 'core', p, true) } },
   ive_had_worse: { play: drawThree, when: { selfTrash: (g, p) => p.zone === 'discard' && !!p.marks.damage && !g.flags.coreDamage }, trash: drawThree },
@@ -133,10 +136,16 @@ export const orderRunner: Record<string, Definition> = {
     when: { beforeArchivesAccess: (g, p, t) => !!t && p.marks.breach !== archivesKey(g) },
     on: { beforeArchivesAccess: function* (g, p, t) { if (t?.zone === 'discard') return yield* exclude({ g, p, t }) } },
   },
-  chop_bot_3000: turn((g, p) => chopCard({ g, p })),
+  chop_bot_3000: {
+    runnerPayoff: { draw: true },
+    ...turn((g, p) => chopCard({ g, p })),
+  },
   memstrips: { mod: { virusMemory: () => 3 } },
-  vigil: { mod: { mu: () => 1 }, when: { turnStart: g => g.active === R && g.corp.hand.length === g.handSize(C) },
-    on: { turnStart: draw } },
+  vigil: {
+    runnerPayoff: { draw: true },
+    mod: { mu: () => 1 }, when: { turnStart: g => g.active === R && g.corp.hand.length === g.handSize(C) },
+    on: { turnStart: draw },
+  },
   human_first: { on: { score: human, steal: human } },
   investigative_journalism: { playRestriction: g => (g.corp.badPub + g.mod('extraBadPub')) ? undefined : msg('{0} bad publicity', 1),
     abilities: activated(badPub.action, (g, p) => [{ kind: 'ability', ...badPub.offer(g, p), exec: function* () {

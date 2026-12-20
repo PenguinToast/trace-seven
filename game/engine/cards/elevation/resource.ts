@@ -62,7 +62,10 @@ export const resourceCards: Record<string, Definition> = {
       actionEnd: spendForSabotage,
     },
   },
-  rent_rioters: { abilities: ability({ ...rentIncome.terms, cue: 'credits', cost: trashSelf.cost }, rentRioters, 3) },
+  rent_rioters: {
+    runnerPayoff: { credits: true },
+    abilities: ability({ ...rentIncome.terms, cue: 'credits', cost: trashSelf.cost }, rentRioters, 3),
+  },
   fransofia_ward: {
     ai: { optional: { kind: 'bypass', cost: 'trash' }, iceRezModifier: { amount: 1 } },
     mod: { rezCost: (_g, _p, t) => (t && ice(t) ? 1 : 0) },
@@ -74,6 +77,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   open_market: {
+    runnerPayoff: { credits: true },
     orderText: campaignText(1),
     install: loaded(6),
     empty: trash,
@@ -85,6 +89,7 @@ export const resourceCards: Record<string, Definition> = {
     })),
   },
   knickknack_obrian: {
+    runnerPayoff: { draw: true, credits: true },
     turnLimits: [turnLimit('Trash for credits and a draw', g => g.flags.runs)],
     when: { runStart: (g) => g.flags.runs === 1 },
     on: {
@@ -93,7 +98,10 @@ export const resourceCards: Record<string, Definition> = {
       }),
     },
   },
-  side_hustle: { install: loadSide('install'), on: { runStart: loadSide('runStart') } },
+  side_hustle: {
+    runnerPayoff: { draw: true, credits: true },
+    install: loadSide('install'), on: { runStart: loadSide('runStart') },
+  },
 }
 
 const sideHustleRule = cardRule('side_hustle', function* ({ g }: { g: Game }): Flow {

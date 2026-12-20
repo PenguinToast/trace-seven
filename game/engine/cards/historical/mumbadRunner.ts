@@ -717,8 +717,9 @@ export const mumbadRunner: Record<string, Definition> = {
           ]
         : [],
   },
-  exclusive_party: { play: (g, p) => party.resolve({ g, p }, g.draw(R, 1)) },
+  exclusive_party: { runnerPayoff: { draw: true, credits: true }, play: (g, p) => party.resolve({ g, p }, g.draw(R, 1)) },
   patron: {
+    runnerPayoff: { draw: true },
     when: {
       turnStart: ownerTurn,
       replaceBreach: (g, p) =>
@@ -735,6 +736,7 @@ export const mumbadRunner: Record<string, Definition> = {
     },
   },
   sports_hopper: {
+    runnerPayoff: { draw: true },
     mod: { link: () => 1 },
     abilities: paid({ cost: trash, effect: msg('Draw {0} cards', 3) }, (g, p) =>
       hopper.resolve({ g, p }, g.trashAsCost(p)),

@@ -75,6 +75,7 @@ export const eventCards: Record<string, Definition> = {
     on: { success: orderAs('fixed', gain(R, cleanGetaway.success)) },
   },
   lie_low: {
+    runnerPayoff: { draw: true },
     play: function* (g, p) {
       return yield* lieLowResolveModeChoice({ g, p })
     },
@@ -89,6 +90,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   transfer_of_wealth: {
+    runnerPayoff: { credits: true },
     when: { success: (g) => g.run?.server === 'hq' },
     play: runAt('hq'),
     on: {

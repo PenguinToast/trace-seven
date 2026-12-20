@@ -170,6 +170,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   the_class_act: {
+    runnerPayoff: { draw: true },
     turnLimits: [turnLimit('Draw selection', g => g.flags['draw:runner'])],
     orderText: { beforeDraw: msg('On your first draw only, look at 1 extra card and put 1 on the bottom.') },
     couldReact: { beforeDraw: (g, _p, t) => t?.owner !== C && !g.flags['draw:runner'] },
@@ -190,6 +191,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   the_artist: {
+    runnerPayoff: { credits: true },
     turnLimits: [
       turnLimit('Income'),
       turnLimit('Discounted install', 'equipped'),
@@ -236,6 +238,7 @@ export const resourceCards: Record<string, Definition> = {
     poemuUpkeep,
   ),
   penumbral_toolkit: {
+    runnerPayoff: { credits: true },
     cost: (g) => (g.flags['success:hq'] ? -2 : 0),
     install: loaded(4),
     empty: trash,
@@ -308,6 +311,7 @@ export const resourceCards: Record<string, Definition> = {
     })),
   },
   dreamnet: {
+    runnerPayoff: { credits: true },
     ai: { firstSuccessDraw: dreamnetDraw },
     turnLimits: [turnLimit('Successful run bonus', g => g.flags.success)],
     readsStackOnSuccess: g => !g.flags.success,

@@ -136,6 +136,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   daeg_first_net_cat: { on: { score: charge, steal: charge } },
   environmental_testing: {
+    runnerPayoff: { credits: true },
     when: { install: installTarget, powerAdded: (g, p, t) => t === p && power(p) >= 4 },
     // Only the fourth counter opens the self-trash and payout window.
     on: {
@@ -144,6 +145,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   stoneship_chart_room: {
+    runnerPayoff: { draw: true },
     carryFromDiscard: () => true,
     smartStop: ({ game: g, window, option }) => {
       const ice = g.run?.ice
@@ -213,6 +215,7 @@ export const resourceCards: Record<string, Definition> = {
     ...onStart(takeHostedCard),
   },
   info_bounty: {
+    runnerPayoff: { credits: true },
     turnLimits: [turnLimit('Mark payout', g => g.flags.endedOnMark)],
     when: { turnStart: own, runEnd: (g, p) => g.flags.endedOnMark === 1 && !!g.flags['mark:' + g.run!.server] },
     on: {

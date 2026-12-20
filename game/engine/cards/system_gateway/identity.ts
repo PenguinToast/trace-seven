@@ -26,6 +26,7 @@ const swap: Effect = orderAs(g => swapChoices(g).targets.length ? undefined : 'u
 
 export const identityCards: Record<string, Definition> = {
   rene_loup_arcemont_party_animal: {
+    runnerPayoff: { credits: true },
     turnLimits: [turnLimit('Access trash bonus', g => g.flags.accessTrash)],
     when: { accessTrash: (g) => g.flags.accessTrash === 1 },
     on: {
@@ -36,6 +37,7 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   zahya_sadeghi_versatile_smuggler: {
+    runnerPayoff: { credits: true },
     turnLimits: [turnLimit('Access credits')],
     when: { runEnd: (g, p) => once(g, p) && !!g.run?.accessed && ['rd', 'hq'].includes(g.run.server) },
     on: {

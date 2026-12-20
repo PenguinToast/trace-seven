@@ -419,12 +419,16 @@ const warden = namedSub(['granted', 'warden'], {
   origin: 'warden',
 })
 export const kitara: Record<string, Definition> = {
-  zamba: { mod: { mu: () => 2 }, on: { expose: income } },
+  zamba: {
+    runnerPayoff: { credits: true },
+    mod: { mu: () => 2 }, on: { expose: income },
+  },
   lewi_guilherme: {
     mod: { opposingHandSize: () => -1 },
     ...turn((g, p) => (g.runner.credits ? lewi({ g, p }) : g.trash(p))),
   },
   cyberdelia: {
+    runnerPayoff: { credits: true },
     mod: { mu: () => 1 },
     when: { fullBreak: g => g.flags.fullyBroken === 1 },
     on: {
@@ -478,7 +482,10 @@ export const kitara: Record<string, Definition> = {
     removeAfterPlay: true,
     play: (g, p) => alarm({ g, p }),
   },
-  acacia: { on: { purge: (g, p) => acacia({ g, p }) } },
+  acacia: {
+    runnerPayoff: { credits: true },
+    on: { purge: (g, p) => acacia({ g, p }) },
+  },
   plague: {
     install: (g, p) => server({ g, p }),
     when: { success: (g, p) => !!p.marks['plague:' + g.run!.server] },
@@ -572,6 +579,7 @@ export const kitara: Record<string, Definition> = {
     on: { breach: extra(1) },
   },
   consume: {
+    runnerPayoff: { credits: true },
     when: { trash: runnerTrash },
     on: { trash: virus },
     abilities: click(
@@ -624,6 +632,7 @@ export const kitara: Record<string, Definition> = {
     },
   },
   zer0: {
+    runnerPayoff: { draw: true, credits: true },
     abilities: click(
       { effect: joinMessages([cash(1), msg('Draw {0} cards', 2)]), cost: msg('Suffer 1 net damage') },
       undefined,
