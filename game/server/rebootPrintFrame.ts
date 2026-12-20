@@ -10,9 +10,7 @@ import { rebootRunnerFrame } from './rebootRunnerFrame.ts'
 // A flipped card in play can have its own design and printing number.
 // Its artwork and measurements must match the reverse in the inspector.
 type Plate = { plate: string; also?: string }
-const flavor: Record<string, Record<string, string>> = captions
-for (const code of Object.keys(flavor))
-  if (!Object.hasOwn(plates, code)) throw Error('Unknown Reboot caption face: ' + code)
+export const rebootCaptions: Record<string, Record<string, string>> = captions
 const prints = new Map<string, { canonical: string; hash: string }>()
 for (const [code, ref] of Object.entries<Plate>(plates)) {
   const printing = { canonical: code, hash: ref.plate }
@@ -37,7 +35,7 @@ export function rebootFace(c: Card, code: string, locale: string, labels: Labels
   localizedName: (code: string, card: Card) => string) {
   const source = prints.get(code)
   if (!source) throw Error('Missing Reboot print: ' + code)
-  const caption = flavor[source.canonical]
+  const caption = rebootCaptions[source.canonical]
   if (caption && !caption[locale]?.trim()) throw Error('Missing flavor text: ' + locale + ' ' + code)
   const frame = (c.side === 'runner' ? rebootRunnerFrame : rebootCorpFrame)(c, source.canonical)
   const split = frame.subtitle ? labels.title.search(/[:：—]/) : -1

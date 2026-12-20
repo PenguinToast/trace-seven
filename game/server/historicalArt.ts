@@ -22,7 +22,7 @@ import { reprintLines, reprintCredits } from './printDetails/reprintLines.ts'
 import { printDetails, frameLines, paperDetails } from './printDetails/index.ts'
 import { scanFits } from './printDetails/scanFit.ts'
 import { reprintFrame } from './reprintFrame.ts'
-import { rebootFace } from './rebootPrintFrame.ts'
+import { rebootCaptions, rebootFace } from './rebootPrintFrame.ts'
 import { baseDesign } from '../reboot.ts'
 import { localizedCatalog } from '../data/localizedCatalog.ts'
 import { formatFields } from '../ui/i18n/formatFields.ts'
@@ -31,6 +31,11 @@ import { overprint, xml } from './printFrame.ts'
 const reversePrints = new Map([...rebootIds].filter(id => !cards[id].formats.length)
   .map(id => [cards[id].title, cards[id]]))
 const byCode = new Map(Object.values(cards).map(c => [c.code, c]))
+for (const code of Object.keys(rebootCaptions)) {
+  const card = byCode.get(code.split('/')[0])
+  if (!card || !rebootIds.has(card.id) || !historicalPrint('en', code, true))
+    throw Error('Unknown Reboot caption face: ' + code)
+}
 type Caption = Partial<Record<Locale | 'en', string>>
 const reprints: Record<string, { id: string; art: string; large?: string; stockCaption?: boolean; flavor?: Caption }> = sources
 type Locale = typeof translated[number]
@@ -146,7 +151,7 @@ export function historicalArt(path: string) {
   }
 
   // Patched designs keep their own title, text and every printed value.
-  // Only the measured frame, art, flavor and credits follow the FFG scan.
+  // Frame, art and credits follow the FFG scan. A patch can change its caption.
   // Core through Data and Destiny use 7xxxx for FFG 0xxxx, even
   // when the design's default is a newer printing (Cerebral Overwriter).
   const original = base.startsWith('7') ? '0' + base.slice(1) : source.code
@@ -161,7 +166,8 @@ export function historicalArt(path: string) {
   paint.push(['title', frame.title, diamond + (split < 0 ? title : title.slice(0, split).trim())])
   if (frame.subtitle) paint.push(['subtitle', frame.subtitle, split < 0 ? '' : title.slice(split + 1).trim()])
   paint.push(['type', frame.type, type])
-  const caption = reprint?.stockCaption ? flavor[source.code] : reprint?.flavor ?? flavor[code]
+  const caption = rebootCaptions[printCode] ??
+    (reprint?.stockCaption ? flavor[source.code] : reprint?.flavor ?? flavor[code])
   if (caption && !caption[locale]?.trim()) throw Error('Missing flavor text: ' + locale + ' ' + code)
   paint.push(['rules', frame.rules, prose, caption?.[locale]])
   if (frame.credit) paint.push(['credit', frame.credit, frame.credit.name])
