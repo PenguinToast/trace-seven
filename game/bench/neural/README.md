@@ -60,9 +60,11 @@ E829–831 prepare compact uploads for the existing cloud actor
 graphs. The local replay matched all 864 saved E828 transcripts
 and PPO inputs. Two temporary worker overlays passed CPU checks.
 E840 and E841 verify the Linux streaming library and compare all
-776 minibatches of two archived rotations on CPU. The worker and
-operator both need the streamed receipt verifier before deployment.
-Benchmark a new deployment before changing the cloud default.
+776 minibatches of two archived rotations on CPU. E844 connects the
+streamed receipt checks to the worker and operator. It crosses
+the two primary upload methods on four independent training streams.
+Read the protocol and recovery checks in [the study](study.md).
+Benchmark the deployment before changing the cloud default.
 
 E827–828 establish that each seat can resume a historical Scratch
 position with its own memory and learn from the continuation.

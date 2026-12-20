@@ -1,4 +1,5 @@
 """A staged learner has to preserve the dense diagnostics and both epoch receipts."""
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -40,6 +41,34 @@ class StreamTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             stream.verify(log)
         self.assertIs(shared_epoch.LIBRARIES, standard)
+
+    def test_both_cloud_lanes_must_verify_from_the_first_saved_update(self):
+        from ordered_curve_results import coverage
+
+        def receipt(i, *, device='cuda', ordinary=False, dense=False, incomplete=False):
+            log = marker(not dense)
+            log[0]['iteration'] = i
+            timer = log[-1]
+            timer.update(epochs_s=[.3, .2], rollout_s=.3, credit_s=.1, staging_s=.04, save_s=.06)
+            if not (dense or ordinary):
+                timer['shared'].update(device=device, library=stream.LIBRARIES[device])
+            if incomplete:
+                timer['shared']['passes'][1]['steps'] -= 1
+            return json.dumps(dict(log=log))
+
+        runs = {lane: dict(decisions=1220) for lane in ('lane0', 'lane1')}
+        files = {f'{lane}/{i:04d}.ready.json': receipt(i) for lane in runs for i in range(2)}
+        checked = coverage(files, runs, rounds=2, streamed=True)
+        for lane in runs:
+            self.assertEqual(checked[lane]['fallback']['shared'], 2)
+            self.assertEqual(checked[lane]['observations'], 2060)
+            self.assertEqual(checked[lane]['backward'], 8)
+        with self.assertRaises(ValueError):
+            coverage(files, runs, rounds=2, shared=True)
+        for bad in [dict(device='cpu'), dict(ordinary=True), dict(dense=True), dict(incomplete=True)]:
+            altered = files | {'lane1/0000.ready.json': receipt(0, **bad)}
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                coverage(altered, runs, rounds=2, streamed=True)
 
     def test_failure_in_final_accounting_restores_reference(self):
         standard = shared_epoch.LIBRARIES

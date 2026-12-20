@@ -68,9 +68,16 @@ def verify(root, base, expected, dest, study=None):
     if study is None:
         study = sys.modules[__name__]
     plan, lanes, files = read_plan(root)
+    independent = study.TARGET.name == 'cloud-stream-e844'
+    if independent:
+        require(study.WORKLOADS == study.adapter.WORKLOADS and len(set(study.WORKLOADS.values())) == 4
+                and len({seed for pair in study.SEEDS.values() for seed in pair}) == 4,
+                'Expected four independent Scratch streams')
+    else:
+        require(study.TREATMENT == study.adapter.TREATMENT and len(set(study.WORKLOADS.values())) == 2,
+                'Changed paired assignment')
     require(plan == dict(base, jobs=study.jobs(), inputs=plan['inputs']) and files == expected
             and lanes == [[k] for k in study.SEEDS] and study.SEEDS == study.adapter.SEEDS and study.ROUNDS == 40
-            and study.TREATMENT == study.adapter.TREATMENT and len(set(study.WORKLOADS.values())) == 2
             and (root/'jobs.json').read_bytes() == windows_json(plan)
             and (root/'lanes.json').read_bytes() == windows_json(lanes)
             and (root/'files.json').read_bytes() == json.dumps(files, sort_keys=True).encode(),
@@ -87,12 +94,16 @@ def verify(root, base, expected, dest, study=None):
     reference = study.REFERENCE if study.TARGET.name == 'cloud-interaction-e815' else REFERENCE
     require(tuple(p.name for p in payload[2:]) == study.WORKERS
             and control_reference(src, 'controls.py') == reference, 'Changed panel runner or controls')
-    for name in study.SEEDS:
-        raw = subprocess.check_output(['bun', src/'bench/rust/policy_probe.ts', '--seed', name+'-0',
+    labels = (list(study.WORKLOADS) if independent else [name+'-0' for name in study.SEEDS])
+    require(set(study.WORKLOADS) == {f'{name}-{i}' for name in study.SEEDS for i in (0, 1)},
+            'Changed workload names')
+    for label in labels:
+        raw = subprocess.check_output(['bun', src/'bench/rust/policy_probe.ts', '--seed', label,
                                        '--rounds', str(study.ROUNDS), '--shards', '1', '--shard', '0'])
         rows = json.loads(raw)['rounds']
-        require(digest(raw) == study.WORKLOADS[name+'-0'] == study.WORKLOADS[name+'-1'] and len(rows) == study.ROUNDS
-                and all(r['seed'] == f'{name}-0/{i}/0' and r['games'] == len(r['pairs']) == 432
+        require(digest(raw) == study.WORKLOADS[label] and len(rows) == study.ROUNDS
+                and (independent or study.WORKLOADS[label] == study.WORKLOADS[label[:-1]+'1'])
+                and all(r['seed'] == f'{label}/{i}/0' and r['games'] == len(r['pairs']) == 432
                         for i, r in enumerate(rows))
                 and digest(json.dumps([r['pairs'] for r in rows], separators=(',', ':')).encode()) == REGISTRATIONS,
                 'Changed deal streams or registrations')

@@ -27,13 +27,12 @@ def check(condition, message):
         raise RuntimeError(message)
 
 
-def wait_for_space(ssh, guard, schedule):
+def wait_for_space(ssh, guard, schedule, *, minimum=12_000_000_000):
     """A chained handoff can coincide with several immutable snapshots.
 
     Let the independent uploader finish while the operator still owns
     the stream. Only measured free bytes can admit the next deployment.
     """
-    minimum = 12 * 10**9
     waiting = False
     while True:
         guard()
@@ -365,6 +364,12 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         import after_interaction_space
         check(quoted and not then and retire_window is None and after is not None, 'Unexpected E834 chain')
         after_interaction_space.scope(folder, key, after, receipt, instance)
+    streamed = folder.parent.name == 'cloud-stream-e844'
+    if streamed or any(p.parent.name == 'cloud-stream-e844' for p, _ in then):
+        import stream_space
+        check(streamed and quoted and not then and retire_window is None and after is not None,
+              'Expected standalone stream crossover')
+        stream_space.scope(folder, key, after, receipt, instance)
     cleanup = retirement_plan(after, then, retire_window)
     retained = None
     if retry_after_retirement:
@@ -434,6 +439,8 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
 
             ssh = connect()
             check(d.devices(ssh, lease['gpu']) == devices, 'Device assignment changed')
+            if streamed:
+                stream_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if root.name == 'cloud-interaction-e815':
                 # Reattachment checks the completed handoff. Never repeat
                 # retirement after staging starts, even on a transport retry.
@@ -498,7 +505,11 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 check(quoted and not then and cleanup is None and after is not None, 'Unexpected E803 chain')
                 after_mechanics_space.release(ssh, folder, key, after, receipt, lease, devices, tools,
                                               guard, budget, successor=menu_cost_plan)
-            wait_for_space(ssh, guard, schedule)
+            if streamed:
+                check(schedule.upload_bytes == stream_space.UPLOAD_BYTES, 'Unexpected snapshot budget')
+                wait_for_space(ssh, guard, schedule, minimum=stream_space.MINIMUM)
+            else:
+                wait_for_space(ssh, guard, schedule)
             if retry_after_retirement:
                 check(retired_union(folder, key, after, receipt, instance, cleanup.launch, devices=devices) == token,
                       'Changed handoff before staging')
@@ -555,7 +566,8 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                     raise
 
     schedule = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
-                        poll=10, period=420, paired=bool(then))
+                        poll=10, period=420, paired=bool(then),
+                        **({'upload_bytes': stream_space.UPLOAD_BYTES} if streamed else {}))
     records = schedule.run()
     guard()
     d.lease.check(vast, receipt, lease)

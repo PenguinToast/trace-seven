@@ -31462,3 +31462,39 @@ and Guarded on both grids. Against Hard, Corp family 12 gained seven
 wins and family 3 lost five. Runner family 7 lost six. With only 24
 games per family, these are descriptive. Retain one shared network.
 Do not promote the split or use these deals as confirmation.
+
+### E844 · Test compact input and streamed training together under load
+
+Use the sealed E763 teacher-free parents on the retained dual 4090.
+Four independent streams share the 613-print rotation and choose
+different sample seeds and game randomness. A uses 1321 and 1303,
+B uses 1307 and 1319. Regenerate all four schedules and check the
+registration order and workload digests before admission. Keep the
+E763 optimizer, shared encoder, both PPO passes, independent TS
+adjudication and recovery. Stage only the final credited trajectories
+with E841. The switch to streaming bypasses the dense constructor.
+Notify the coordinator on entry to the streaming builder after any
+repairs. Keep the 32-game early collector release on both GPUs.
+
+The first eight updates per lane use stock uploads. At updates 8,
+12, 16, 20, 24, 28, 32 and 36 the two learners on A use stock,
+indexed, indexed, stock, indexed, stock, stock and indexed. B has
+the opposite order. Compare admitted games per GPU hour, voluntary
+choices per second and GPU activity. Report all updates, then timed
+blocks of eight saves and the interior six saves separately. Exclude
+restarts from timings. Verify each primary upload against the
+original tape even if a referee replay replaced it. Report the
+strength of the entire recipe against Hard and the three other
+rivals at direct, 16 and 40. Keep confirmation sealed.
+
+The 651-file package has plan 03fd4494 and launch 26f759e8. From
+game/ use `stream_plan.py --check` with Bun on PATH. For local CPU
+recovery use `window_rehearsal.py FRESH --exe
+.neural/engine-e769/trace7-sim.exe --stream --counts 5`. The first
+attempt exposed an import ordering error before gradient updates.
+Load the subclass of Resident before wrapping the dense constructor.
+On the corrected package, restoring five commits with one old
+weight omitted reproduced the remaining three updates and all five
+small panels. This test uses the stock primary path on CPU. The GPU
+crossover starts at update eight. Use `stream_curve_results.py
+ATTEMPT` to verify both full terminal archives without training.

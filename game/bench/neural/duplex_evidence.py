@@ -76,7 +76,13 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
     span = protocol.root in bounded.SUSTAINED_ROOTS
-    if protocol.root in group_clock.ROOTS:
+    if protocol.root == group_clock.STREAM:
+        from queue_stream import PARENTS, SEEDS, WORKLOADS
+        require(not matched and seeds == protocol.seeds == SEEDS and job in PARENTS
+                and len(set(seeds[job])) == 2 and workloads.items() <= WORKLOADS.items()
+                and expected['initial'] == expected['parent'] == PARENTS[job],
+                'Wrong stream parent, seed or workload')
+    elif protocol.root in group_clock.ROOTS:
         if protocol.root == group_clock.INTERACTION:
             from queue_interaction import PARENTS, SEEDS
         elif protocol.root == group_clock.MENU_COST:

@@ -43,6 +43,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the fixed E834 delayed origins')
     if any(j['name'] in queue.INTERACTION for j in jobs) and lanes != [[name] for name in queue.INTERACTION]:
         raise ValueError('Expected the fixed E815 parent and treatment order')
+    if any(j['name'] in queue.STREAM for j in jobs) and lanes != [[name] for name in queue.STREAM]:
+        raise ValueError('Expected the fixed E844 parent and upload order')
     owner = {name: i for i, lane in enumerate(lanes) for name in lane}
     if (sum(map(len, lanes)) != len(owner) or len(owner) != len(jobs)
             or set(owner) != {j['name'] for j in jobs}):

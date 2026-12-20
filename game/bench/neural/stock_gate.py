@@ -4,7 +4,7 @@ Use with an authenticated E815-style package providing Driver._requests.
 The absolute update selects the mode, including on a restored worker.
 The original EarlyGate controls release and the independent audit.
 """
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from inspect import unwrap
 import json
@@ -87,7 +87,7 @@ class Crossover:
         return self.verify_marker(row, path.parent.parent.name, path.parent.name, int(path.name[:4]), smoke=smoke)
 
     @contextmanager
-    def install(self, folder, slot, queue):
+    def install(self, folder, slot, queue, *, streamed=False):
         import early_duplex
         info = queue.read(folder/'run.json')
         require(type(slot) is int and slot in (0, 1) and info['serial'] is False
@@ -111,6 +111,22 @@ class Crossover:
                 super().__init__(*args, **kwargs)
                 require(gate is None and self.slot == slot and self.index == 2*start+slot, 'Wrong upload cursor')
                 gate = self
+                if streamed:
+                    # Only here has the child selected the sealed learner's
+                    # import path. E841 bypasses the original Resident hook.
+                    # The final credited sequence is ready after TS repairs.
+                    # CompactResident subclasses Resident. Bind the class
+                    # before duplex_worker wraps the dense constructor.
+                    import streaming_resident
+                    import stream_epoch
+                    prepare = stream_epoch.prepare
+
+                    def stage(*args, **kwargs):
+                        self.event('collected')
+                        self.event('learning')
+                        return prepare(*args, **kwargs)
+
+                    hooks.enter_context(patch.object(stream_epoch, 'prepare', stage))
 
             def play(self, original, *args, simulator, **kwargs):
                 if not simulator.shadow:
@@ -146,7 +162,7 @@ class Crossover:
             self.verify_receipt(path, tagged, smoke=info['smoke'])
             publish(path, tagged)
 
-        with (patch.object(early_duplex, 'EarlyGate', Gate), early_duplex.install(),
+        with (ExitStack() as hooks, patch.object(early_duplex, 'EarlyGate', Gate), early_duplex.install(),
               patch.object(queue, 'receipt', checked)):
             yield
         require(not pending, 'Uncommitted primary')

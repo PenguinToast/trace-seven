@@ -68,6 +68,12 @@ def _training_inputs(root, launch, jobs, lanes, files):
         study = peer_plan.study(root.name.split('-')[2])
         expected = peer_plan.jobs(study)
         peers = {f'.neural/peers-e538/peer-{i}.pt': pin for i, pin in enumerate(peer_plan.PEERS)}
+    elif root.name == 'cloud-late-e834':
+        import late_plan as study
+        import phase_weight_plan
+        # E834 uses the same two canonical parent paths. Rebuild both
+        # commands through queue_late.job without needing the E449 archive.
+        expected = phase_weight_plan.jobs(study)
     else:
         if root.name == 'cloud-span-e542':
             import span_plan as study
@@ -87,6 +93,8 @@ def _training_inputs(root, launch, jobs, lanes, files):
             import shared_plan as study
         elif root.name == 'cloud-shared-e763':
             import shared_retry_plan as study
+        elif root.name == 'cloud-stream-e844':
+            import stream_plan as study
         elif root.name == 'cloud-interaction-e815':
             import interaction_plan as study
         elif root.name == 'cloud-cost-e803':

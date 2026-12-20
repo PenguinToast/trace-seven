@@ -51,6 +51,19 @@ class StreamTests(unittest.TestCase):
         return stream.Schedule(self.plans, self.ids, self.journal, self.connection, self.guard,
                                None, self.prepare, self.finish, poll=0, paired=paired)
 
+    def test_reduced_snapshot_limit_reaches_real_uploader(self):
+        def build(limit):
+            return stream.Schedule(self.plans, self.ids, self.journal, self.connection, self.guard,
+                                   None, self.prepare, self.finish, upload_bytes=limit)
+
+        for value in (True, 0, -1, 6_000_000_001):
+            with self.assertRaises(ValueError):
+                build(value)
+        with patch.object(stream, 'UploadQueue', side_effect=RuntimeError('halt')) as make:
+            with self.assertRaisesRegex(RuntimeError, 'halt'):
+                build(4_000_000_000).run()
+            self.assertEqual(make.call_args.kwargs['max_bytes'], 4_000_000_000)
+
     def test_timed_pair_waits_for_both_freezes_but_neither_publication(self):
         uploading, next_plan = threading.Event(), threading.Event()
         launched = set()

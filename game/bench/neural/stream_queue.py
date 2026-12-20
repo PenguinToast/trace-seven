@@ -175,7 +175,10 @@ def collect_rejection(ssh, job, budget):
 
 class Schedule:
     def __init__(self, plans, ids, journal, connection, guard, budget, prepare, finish, *, poll=10, period=240,
-                 paired=False):
+                 paired=False, upload_bytes=6_000_000_000):
+        if type(upload_bytes) is not int or not 0 < upload_bytes <= 6_000_000_000:
+            raise ValueError('Unexpected upload queue limit')
+        self.upload_bytes = upload_bytes
         self.plans, self.ids = plans, ids
         self.journal, self.connection, self.guard = journal, connection, guard
         self.budget, self.prepare, self.finish = budget, prepare, finish
@@ -401,7 +404,7 @@ class Schedule:
 
     def run(self):
         dispatch = async_cloud.Dispatcher(self.jobs, self.connection, self.budget, self.guard, self.note)
-        with UploadQueue(self.journal, dispatch, max_jobs=8, max_bytes=6_000_000_000,
+        with UploadQueue(self.journal, dispatch, max_jobs=8, max_bytes=self.upload_bytes,
                          retryable=cloud_lease.transport_error, retries=4, retry_delay=15) as self.queue:
             with ThreadPoolExecutor(3) as self.pool, ThreadPoolExecutor(2) as lanes:
                 futures = [lanes.submit(self.lane, slot) for slot in range(2)]

@@ -1359,6 +1359,25 @@ and filesystem every five seconds. With nothing pending it rechecks
 once and stops if the threshold is still unmet. Keep the active
 claim, reclaim verified duplicates and reattach the same sequence.
 
+The standalone E844 trial reserves 7 GB for the two training
+workspaces and 4 GB for the background uploader, with the same
+eight-item ceiling. Its admission check requires the full 11 GB
+after verified cleanup. The paired learners write 160 optimizer
+states of about 31.3 MB each, plus the two deployments, histories
+and reports. Keep the original limits for other plans.
+
+For E844 use `peer_follow.py stream` after the verified E834 attempt.
+Run the preflight without `--run` first. The project watchdog, transfer
+ledger, lease deadline and $30 total daily ceiling still apply. Under
+the exclusive claim, check the terminal R2 receipts and the local
+archives. Retire only the preceding worker's 148 unscored intermediate
+states, 480 archived training tapes and duplicated deployment files.
+Keep the parent, update 16, 20 and 40 weights, all markers, staging
+bases and complete local and R2 archives. Reattachment checks the
+completed retirement record. Inspect interrupted deletion receipts
+before continuing. Never remove a multiply linked input to make
+a preview pass.
+
 In a paired sequence, a mismatch can end a disposable
 E254, E255 or E276 replay as a negative result. Both lanes must contain
 only a single recognized timing script with no declared outputs.

@@ -97,18 +97,27 @@ class UploadTests(unittest.TestCase):
         path = lane/'0008.ready.json'
         expected = tagged('test-b', 'lane0', 8)
         data = {k: v for k, v in expected.items() if k != 'upload'}
-        with (patch.dict(sys.modules, arena=arena), patch.object(stock_gate, 'primary', side_effect=indexed) as call,
-              PLAN.install(folder, 0, queue)):
+        prepare = Mock(side_effect=lambda: gate.step)
+        stream = SimpleNamespace(prepare=prepare)
+        with (patch.dict(sys.modules, arena=arena, stream_epoch=stream, streaming_resident=Mock()),
+              patch.object(stock_gate, 'primary', side_effect=indexed) as call,
+              PLAN.install(folder, 0, queue, streamed=True)):
             gate = duplex_worker._Gate(folder, 0, [8, 8], False, time.monotonic()+10, cuda)
             gate.event('rollout')
+            with self.assertRaisesRegex(ValueError, 'Missing primary'):
+                stream.prepare()
+            prepare.assert_not_called()
             arena.play(simulator=Simulator())
             arena.play(simulator=SimpleNamespace(shadow=False, reference=True, retry=[9]))
             call.assert_called_once()
             with self.assertRaisesRegex(ValueError, 'Unverified'):
                 queue.receipt(path, data)
-            gate.event('collected')
-            gate.event('learning')
+            self.assertEqual(stream.prepare(), 3)
+            with self.assertRaisesRegex(ValueError, 'repeated verification'):
+                stream.prepare()
+            prepare.assert_called_once()
             queue.receipt(path, data)
             gate.event('saved')
+        self.assertIs(stream.prepare, prepare)
         self.assertIs(early_duplex.EarlyGate, cls)
         queue.receipt.assert_called_once_with(path, expected)

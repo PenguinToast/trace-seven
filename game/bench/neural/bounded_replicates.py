@@ -301,7 +301,9 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root == group_clock.INTERACTION:
+        if protocol.root == group_clock.STREAM:
+            from stream_rule import assignment
+        elif protocol.root == group_clock.INTERACTION:
             from interaction_rule import assignment
         elif protocol.root == group_clock.MENU_COST:
             from menu_cost_rule import assignment
