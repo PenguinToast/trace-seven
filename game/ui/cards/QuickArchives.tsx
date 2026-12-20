@@ -132,7 +132,7 @@ const ArchiveRow = memo(function ArchiveRow({
   </div>
 })
 
-export function QuickArchives({ board, items, inspect, manual, disabled }: Controls & {
+export const QuickArchives = memo(function QuickArchives({ board, items, inspect, manual, disabled }: Controls & {
   board: BoardControls; items: Items
 }) {
   const { t, title, label, quantity } = useLanguage()
@@ -236,4 +236,4 @@ export function QuickArchives({ board, items, inspect, manual, disabled }: Contr
       </div>
     </Modal>}
   </section>
-}
+})

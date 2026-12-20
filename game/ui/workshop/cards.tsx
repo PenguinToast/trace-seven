@@ -4,7 +4,7 @@ import { catalogKey, formatMessage, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
-import { catalogOnly, printedInfluence, outOfFaction, cardRestrictions, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
+import { catalogOnly, outOfFaction, cardRestrictions, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
 import { printedFactions, prettify, typeLabel } from '../cards/labels.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
@@ -22,7 +22,7 @@ export function useTitleOrder() {
 
 const iceAndBreakerRoles = new Set(['barrier', 'code gate', 'sentry', 'fracter', 'decoder', 'killer', 'ai'])
 
-type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'> & Partial<Pick<Deck, 'cards'>>
+type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'>
 
 export function restriction(deck: DeckRules, card: Card, t: Translate = formatMessage) {
   if (card.side !== deck.side) return t('{side} only', { side: t(catalogKey(prettify(card.side))) })
@@ -86,9 +86,8 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
   </div>
 }
 
-// Each row depends on the deck rules and its own count. Expanding the
-// catalog or editing a different card leaves the existing rows alone.
-export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (card: Card) => void }) {
+// Expanding the catalog or editing quantities leaves unchanged rows alone.
+export const CardRow = memo(function CardRow(props: CardRowProps & { influenceCost: number; inspect: (card: Card) => void }) {
   const cardArt = useCardArt()
   const { card, compact, count, deck, inspect } = props
   const { title: name, t, translate } = useLanguage()
@@ -97,7 +96,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const max = copyLimit(id, card, deck.format)
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
   const effects = !warning && cardRestrictions(card, deck.format).map(translate).join(' · ')
-  const influence = outOfFaction(id, card) && card.type !== 'identity' ? printedInfluence(card, deck.cards) : 0
+  const influence = outOfFaction(id, card) && card.type !== 'identity' ? props.influenceCost : 0
   const exemption = freeProgramCopy(id.id, card) ? ' · ' + t('First copy of each program costs no influence') : ''
   const perCopy = influence ? t('{0} influence per copy', { 0: influence }) + exemption : undefined
   const dots = influence > 0 && <span className="ws-faction ws-dots" title={perCopy}>

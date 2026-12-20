@@ -175,23 +175,20 @@ export function FormatPicker(props: Picker) {
   </div>
 }
 
+const currentFormats = tournamentFamilies.map(f => formatSpec(latest(f))!)
+
 function CurrentFormats({ selected, choose }: { selected?: HistoryFamily; choose: (family: HistoryFamily) => void }) {
   const { t } = useLanguage()
   const heading = useId()
-  const current = tournamentFamilies.map(f => ({ f, ...formatSpec(latest(f))! }))
-  const samePool = current.every(x => x.pool.name === current[0].pool.name)
   return <>
-    <div className="formatHeading" id={heading}>
-      <strong>{t('Current formats')}</strong>
-      {samePool && <span>{poolLabel(current[0].pool, t)}</span>}
-    </div>
+    <div className="formatHeading" id={heading}><strong>{t('Current formats')}</strong></div>
     <div className="formatOptions" role="group" aria-labelledby={heading}>
-      {current.map(({ f, pool, list }) => <button type="button" key={f} data-family={f}
-        role="menuitemradio" tabIndex={-1} aria-checked={selected === f} onClick={() => choose(f)}>
-        <span className="formatCheck">{selected === f && <Glyph name="check" />}</span>
-        <strong>{familyLabel(f, t)}</strong>
-        <span className="formatVersion">{!samePool && poolLabel(pool, t)}
-          {usesLists(pool) && <>{!samePool && ' · '}{list && t(listKinds[list.kind]) + ' '}{listLabel(list, t)}</>}
+      {currentFormats.map(({ pool, list }) => <button type="button" key={pool.family} data-family={pool.family}
+        role="menuitemradio" tabIndex={-1} aria-checked={selected === pool.family} onClick={() => choose(pool.family)}>
+        <span className="formatCheck">{selected === pool.family && <Glyph name="check" />}</span>
+        <strong>{familyLabel(pool.family, t)}</strong>
+        <span className="formatVersion">{poolLabel(pool, t)}
+          {usesLists(pool) && <> · {list && t(listKinds[list.kind]) + ' '}{listLabel(list, t)}</>}
         </span>
       </button>)}
     </div>

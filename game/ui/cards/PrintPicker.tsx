@@ -71,9 +71,23 @@ type Selection = {
   close: () => void
 }
 
+// Keep the exact tile URL while inspecting it, even if the archive's
+// immutable URLs finish downloading between opening the two dialogs.
+function InspectTile({ card, print, art, label }: {
+  card: Card; print: CardPrinting; art: string; label: string
+}) {
+  const [zoom, show] = useState(false)
+  return <>
+    <button type="button" className="printInspect" aria-haspopup="dialog" aria-label={label}
+      onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
+      <Glyph name="launch" />
+    </button>
+    {zoom && createPortal(<PrintZoom card={card} art={art} print={print} close={() => show(false)} />, document.body)}
+  </>
+}
+
 function PrintPicker({ card, code, format, choose, close }: Selection) {
   const { t, title, locale } = useLanguage()
-  const [zoom, show] = useState<CardPrinting>()
   const help = useId()
   const automatic = defaultCardPrint(card, format)
   const options = groups.get(card.id)!
@@ -92,27 +106,23 @@ function PrintPicker({ card, code, format, choose, close }: Selection) {
         {options.map(group => {
           const selected = group.find(p => p.code === code)
           const print = selected ?? group.find(p => p.code === automatic) ?? group[0]
+          const art = printArt(print.code, locale)
           const sets = [...new Set(group.map(p => printName(p, t)))].join(' · ')
           const caption = (variants.has(print.code) && copyCaptions[print.code]?.[locale]) ||
             printedArtist(print.code) || print.artist
           return <div className="printTile" key={group[0].code}>
             <button type="button" className="printUse" aria-pressed={!!selected}
               onClick={() => select(print.code)}>
-              <img src={printArt(print.code, locale)} alt="" />
+              <img src={art} alt="" />
               <span>{sets}</span>
               {caption && <small>{caption}</small>}
               {selected && <Glyph name="check" />}
             </button>
-            <button type="button" className="printInspect" aria-haspopup="dialog"
-              aria-label={t('View full card') + ' · ' + sets} onClick={e => {
-                e.currentTarget.focus({ preventScroll: true })
-                show(print)
-              }}><Glyph name="launch" /></button>
+            <InspectTile card={card} print={print} art={art} label={t('View full card') + ' · ' + sets} />
           </div>
         })}
       </div>
     </section>
-    {zoom && <PrintZoom card={card} art={printArt(zoom.code, locale)} print={zoom} close={() => show(undefined)} />}
   </Modal>, document.body)
 }
 
@@ -171,9 +181,15 @@ export function PrintGallery({ printings, setPrintings }: Choices) {
     const order = new Intl.Collator(locale)
     return [...groups.keys()].map(id => workshopCards[id]).sort((a, b) => order.compare(title(a), title(b)))
   }, [title, locale])
-  const chosen = cards.filter(c => printings[c.id])
+  const chosen = useMemo(() => cards.filter(c => printings[c.id]), [cards, printings])
   const list = pinned ? chosen : cards
-  const hits = query.trim() ? searchTitles(query, list, language) : list
+  const hits = useMemo(() => query.trim() ? searchTitles(query, list, language) : list,
+    [query, list, language])
+  // Opening a picker or returning from it leaves the scrolled gallery alone.
+  const rows = useMemo(() => <div className="pcPrintResults" ref={results}>
+    {!hits.length && <p role="status">{t('No matching cards')}</p>}
+    {hits.map(card => <PrintRow key={card.id} card={card} code={printings[card.id]} show={show} />)}
+  </div>, [hits, printings, t])
   function find(q: string) {
     search(q)
     results.current!.scrollTop = 0
@@ -196,10 +212,7 @@ export function PrintGallery({ printings, setPrintings }: Choices) {
         {t('Pinned')} · {chosen.length}
       </button>
     </div>
-    <div className="pcPrintResults" ref={results}>
-      {!hits.length && <p role="status">{t('No matching cards')}</p>}
-      {hits.map(card => <PrintRow key={card.id} card={card} code={printings[card.id]} show={show} />)}
-    </div>
+    {rows}
     {active && <PrintPicker card={active} code={printings[active.id]}
       choose={code => {
         setPrintings({ [active.id]: code })

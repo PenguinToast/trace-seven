@@ -18,7 +18,7 @@ button.formatTrigger { flex: 1; justify-content: space-between; padding: 6px 10p
 .formatTrigger[aria-expanded=true] svg { transform: rotate(-90deg); }
 .formatSummary:has([aria-expanded=true]) { outline: 1px solid var(--mint); outline-offset: -1px; }
 .formatTrigger svg, .formatOther svg { flex: none; width: 18px; }
-.formatTrigger svg { transform: rotate(90deg); }
+.formatTrigger svg { transform: rotate(90deg); transition: transform .16s ease-out; }
 .formatVersion, .formatStatus { font: .94rem/1.22 cond, sans-serif; text-transform: none; letter-spacing: normal; }
 .formatVersion { display: block; color: var(--dim); }
 .formatStatus { color: var(--mint); }
@@ -32,10 +32,8 @@ button.formatTrigger { flex: 1; justify-content: space-between; padding: 6px 10p
   box-shadow: 0 12px 28px #030c15c9; overflow: auto; overscroll-behavior: contain;
   overflow-wrap: anywhere; text-transform: none; letter-spacing: normal;
 }
-.formatHeading {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-  gap: 2px 8px; padding: 6px 9px; font-size: .88rem; color: var(--dim);
-}
+.formatMenu:popover-open { animation: pageIn .14s ease-out; }
+.formatHeading { padding: 6px 9px; font-size: .88rem; color: var(--dim); }
 .formatMenu button {
   width: 100%; background: none; border: 0; padding: 7px 9px;
   font-size: 1rem; outline-offset: -2px; justify-content: start;

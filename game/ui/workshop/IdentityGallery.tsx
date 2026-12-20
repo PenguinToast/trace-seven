@@ -1,6 +1,6 @@
 import { visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { cardLegality, cards, decks, fixedList, type Card } from '../../catalog.ts'
 import { sparringSets } from '../../lists.ts'
 import { supported } from '../../registry.ts'
@@ -26,7 +26,7 @@ export function legalIdentities(side: Side, format: string) {
 
 type Choice = { card: Card; format: string; pick: (card: Card) => void }
 
-function IdentityTile({ card, format, pick, selected, legal, inspect, query }: Choice & {
+const IdentityTile = memo(function IdentityTile({ card, format, pick, selected, legal, inspect, query }: Choice & {
   selected: boolean; legal: boolean; inspect: (card: Card) => void; query: string
 }) {
   const { card: localize, t, phrase } = useLanguage()
@@ -40,7 +40,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
         <button className="bare pickIdentity" aria-pressed={selected} aria-label={t('Select') + ' ' + title}
           disabled={visibleLimit(!legal || (fixed && selected), 'status')} onClick={() => pick(card)}>
           <strong>{identityName(title, card)}</strong>
-          {selected && <Glyph name="check" />}
+          <Glyph name="check" />
         </button>
         <div className="identityStats">
           <span className="ws-faction">{t(factionName(card.faction))}</span>
@@ -52,9 +52,9 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
     <LegalityBadge card={card} format={format} />
     <IdentityRules card={card} query={query} />
   </article>
-}
+})
 
-export function IdentityGallery({ card, format, pick, legal }: Choice & { legal: Card[] }) {
+export const IdentityGallery = memo(function IdentityGallery({ card, format, pick, legal }: Choice & { legal: Card[] }) {
   const language = useLanguage()
   const { card: localize, t, quantity } = language
   const [query, search] = useState('')
@@ -117,4 +117,4 @@ export function IdentityGallery({ card, format, pick, legal }: Choice & { legal:
       </Details>
     </Modal>}
   </div>
-}
+})

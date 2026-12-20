@@ -6,11 +6,11 @@ const size = 20
 export function useDeckPages<T extends { id: string }>(hits: T[], selected: string | undefined, query: string, filter: string) {
   const results = useRef<HTMLDivElement>(null)
   const [view, setView] = useState(() => ({
-    query, filter, page: Math.floor(hits.findIndex(d => d.id === selected) / size),
+    query, filter, page: selected ? Math.max(0, Math.floor(hits.findIndex(d => d.id === selected) / size)) : 0,
   }))
   const reset = query !== view.query || filter !== view.filter
   const page = clampPage(reset ? 0 : view.page, hits.length, size)
-  if (reset || page !== view.page) setView({ query, filter, page })
+  if (page !== view.page) setView({ query, filter, page })
 
   const focusFirst = useRef(false)
   function select(page: number) {

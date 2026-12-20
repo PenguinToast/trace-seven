@@ -6,7 +6,7 @@ import { shortClauses } from './i18n/abilityShort.ts'
 import { cardTranslations } from './i18n/cards.ts'
 import { translated } from './i18n/messages.ts'
 import { rows } from './i18n/rows.ts'
-import type { Catalog, LocalePack, Rulings, RulingTranslations } from './i18n/translator.ts'
+import { placeholders, type Catalog, type LocalePack, type Rulings, type RulingTranslations } from './i18n/translator.ts'
 
 // Use the same order as language(): authored rows override the catalog.
 export async function localeData(rulings: Rulings) {
@@ -34,6 +34,9 @@ export async function localeData(rulings: Rulings) {
       else if (!key.startsWith('ruling/') && !rulingKeys.has(key)) continue
       delete catalog[key]
     }
+    for (const part of [catalog, rules]) for (const [key, value] of Object.entries(part)) {
+      if (!value || placeholders(key) !== placeholders(value)) throw Error('Invalid ' + locale + ' template: ' + key)
+    }
     packs['locale-' + locale] = { catalog, cards: cardTranslations(locale) }
     packs['rules-' + locale] = rules
     packs['rulings-' + locale] = answers
@@ -53,7 +56,9 @@ export function localeRows(): Plugin {
     name: 'browser-language-packs',
     setup(build) {
       build.onLoad({ filter: /[\\/]i18n[\\/]rows\.ts$/ }, () => ({
-        contents: 'export const rows={}, englishKeys=new Set(' + JSON.stringify(Object.keys(rows)) + ')',
+        // English renders its literal keys. Only the source audits need
+        // a separate dictionary of authored English templates.
+        contents: 'export const rows={}',
       }))
       build.onLoad({ filter: /[\\/]i18n[\\/]abilityShort\.ts$/ }, () => ({
         contents: 'export const shortClauses=new Map(' + JSON.stringify([...shortClauses]) + ')',

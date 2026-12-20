@@ -5,7 +5,7 @@ import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IdentityArt } from '../cards/IdentityRules.tsx'
 import { canonicalSpelling, cardLabel, secondaryIdentity } from '../cards/names.ts'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cards, validate } from '../../catalog.ts'
 import { DeckFilters, DeckMarks, DeckStar, useDeckFilters } from '../deckFilters.tsx'
 import { ManageDeckLabels } from './ManageDeckLabels.tsx'
@@ -30,19 +30,57 @@ const headings = {
 function indexDecks(all: Library, language: Language) {
   const { t } = language
   return Object.entries(all).map(([id, deck]) => {
-    const { card: localize } = rebootFormat(deck.format) ? language.withRebootNames() : language
+    const { title } = rebootFormat(deck.format) ? language.withRebootNames() : language
     const group = deckGroup(id)
     const identity = cards[deck.identity]
     const needsEdits = group === 'saved' && validate(deck).length > 0
     const name = (group === 'saved' ? deck.name : t(catalogKey(deck.name))).trim() || t('Untitled deck')
     const subtitle = identity
-      ? [factions[identity.faction] && t(factions[identity.faction]), secondaryIdentity(name, localize(identity).title, identity)].filter(Boolean).join(' · ')
+      ? [factions[identity.faction] && t(factions[identity.faction]), secondaryIdentity(name, title(identity), identity)].filter(Boolean).join(' · ')
       : t('Choose an identity')
     const words = normalize([name, deck.name, subtitle, formatLabel(deck.format, t), deck.side, t(sideName(deck.side)), headings[group], t(headings[group]), canonicalSpelling(identity), identity?.faction,
       identity?.faction === 'haas_bioroid' ? 'hb' : '', deck.format].join(' '))
     return { id, deck, name, group, identity, needsEdits, subtitle, words }
   }).sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
+
+const LibraryRow = memo(function LibraryRow({ entry, labels, active, checked, current, archived, choose, inspect, archive, manage, edit }: {
+  entry: ReturnType<typeof indexDecks>[number]
+  labels: string; active: string[]; checked?: boolean; current: boolean; archived: boolean
+  choose: (id: string) => void; inspect: (id: string) => void
+  archive: (id: string, archived: boolean) => void; manage?: ManageDeck; edit: (ids: string[]) => void
+}) {
+  const { t } = useLanguage('')
+  const { id, deck, name, identity, subtitle, needsEdits } = entry
+  return <div data-art-deck={deck.format} className={'ws-library-row ' + deck.side}>
+    {identity && <DeckArtwork format={deck.format}><IdentityArt card={identity} inspect={() => inspect(id)} /></DeckArtwork>}
+    <button className="ws-load" onClick={() => choose(id)} aria-pressed={checked}
+      aria-current={current || undefined}
+      aria-description={labels || undefined}
+      aria-label={[name, t(sideName(deck.side)), subtitle, formatLabel(deck.format, t), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
+      <span>
+        <strong>{name} {current && <Glyph name="check" />}</strong>
+        {subtitle}
+        <DeckMarks id={id} active={active} />
+        {needsEdits && <b>{t('Needs edits')}</b>}
+      </span>
+    </button>
+    <div className="ws-library-meta">
+      <b><Glyph name={deck.side} /> {t(sideName(deck.side))}</b>
+      <FormatLabel format={deck.format} />
+    </div>
+    {checked !== undefined ? <span aria-hidden="true" className="ws-selected">
+      {checked && <Glyph name="check" />}
+    </span> : <div className="ws-row-tools">
+      {archived ? <button className="bare ws-deck-action"
+        title={t('Restore deck')} aria-label={t('Restore deck') + ' ' + name}
+        onClick={() => archive(id, false)}><Glyph name="undo" /></button>
+        : <DeckStar id={id} name={name} />}
+      {manage && <DeckActions id={id} name={name} manage={manage} labels={() => edit([id])}
+        archive={archived ? undefined : () => archive(id, true)} />}
+    </div>}
+  </div>
+})
 
 export function LibraryPicker({ all, selected, load, create, manage, feedback, focusField, close, copies }: {
   copies?: boolean
@@ -67,23 +105,28 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
   const [archived, announce] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const decks = useMemo(() => indexDecks(all, language), [all, language])
-  const terms = normalize(query).split(' ')
   const filters = useDeckFilters(decks, { library: true, copies })
-  const hits = filters.items.filter(({ id, deck, words }) =>
-    terms.every(term => words.includes(term) || filters.labelNames(id).some(label => normalize(label).includes(term))
-      || deckContains(deck, term, language)))
+  const { items, labelNames: names } = filters
+  const hits = useMemo(() => {
+    if (!query) return items
+    const terms = normalize(query).split(' ')
+    return items.filter(({ id, deck, words }) =>
+      terms.every(term => words.includes(term) || names(id).some(label => normalize(label).includes(term))
+        || deckContains(deck, term, language)))
+  }, [query, items, names, language])
   const { results, visible, pagination } = useDeckPages(hits, selected, query, filters.key)
   // Selection survives paging and searches, but never includes a deleted deck.
   const chosen = selecting?.filter(id => all[id])
   const targets = editing?.filter(id => all[id])
-  function choose(id: string) {
-    if (!chosen) return load(id)
-    select(chosen.includes(id) ? chosen.filter(k => k !== id) : [...chosen, id])
-  }
-  function archive(id: string, archived: boolean) {
+  const toggle = useCallback((id: string) => select(prev => {
+    const live = prev?.filter(id => all[id]) ?? []
+    return live.includes(id) ? live.filter(k => k !== id) : [...live, id]
+  }), [all])
+  const choose = chosen ? toggle : load
+  const archive = useCallback((id: string, archived: boolean) => {
     update(prev => ({ ...prev, [id]: { ...prev[id], archived } }))
     announce(archived ? id : '')
-  }
+  }, [update])
   const undo = org[archived]?.archived && decks.find(deck => deck.id === archived)
   useEffect(() => announce(''), [feedback, filters.key, query])
   useEffect(() => {
@@ -137,35 +180,9 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
           const entries = group ? visible.filter(hit => hit.group === group) : visible
           return !!entries.length && <section key={group ?? 'ordered'}>
             {group && <h3>{t(headings[group])}</h3>}
-            {entries.map(({ id, deck, name, identity, subtitle, needsEdits }) =>
-              <div key={id} data-art-deck={deck.format} className={'ws-library-row ' + deck.side}>
-                {identity && <DeckArtwork format={deck.format}><IdentityArt card={identity} inspect={() => inspect(id)} /></DeckArtwork>}
-                <button className="ws-load" onClick={() => choose(id)} aria-pressed={chosen?.includes(id)}
-                  aria-current={!chosen && selected === id || undefined}
-                  aria-description={filters.labelNames(id).join(', ') || undefined}
-                  aria-label={[name, t(sideName(deck.side)), subtitle, formatLabel(deck.format, t), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
-                  <span>
-                    <strong>{name} {!chosen && selected === id && <Glyph name="check" />}</strong>
-                    {subtitle}
-                    <DeckMarks id={id} active={filters.labels} />
-                    {needsEdits && <b>{t('Needs edits')}</b>}
-                  </span>
-                </button>
-                <div className="ws-library-meta">
-                  <b><Glyph name={deck.side} /> {t(sideName(deck.side))}</b>
-                  <FormatLabel format={deck.format} />
-                </div>
-                {chosen ? <span aria-hidden="true" className="ws-selected">
-                  {chosen.includes(id) && <Glyph name="check" />}
-                </span> : <div className="ws-row-tools">
-                  {filters.scope === 'archived' ? <button className="bare ws-deck-action"
-                    title={t('Restore deck')} aria-label={t('Restore deck') + ' ' + name}
-                    onClick={() => archive(id, false)}><Glyph name="undo" /></button>
-                    : <DeckStar id={id} name={name} />}
-                  {!copies && <DeckActions id={id} name={name} manage={manage} labels={() => edit([id])}
-                    archive={filters.scope === 'archived' ? undefined : () => archive(id, true)} />}
-                </div>}
-              </div>)}
+            {entries.map(entry => <LibraryRow key={entry.id} entry={entry} labels={names(entry.id).join(', ')} active={filters.labels}
+              checked={chosen?.includes(entry.id)} current={!chosen && selected === entry.id} archived={filters.scope === 'archived'}
+              choose={choose} inspect={inspect} archive={archive} manage={copies ? undefined : manage} edit={edit} />)}
           </section>
         })}
       </div>

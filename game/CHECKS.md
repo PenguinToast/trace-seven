@@ -1,5 +1,57 @@
 # Trace Seven · Beta test results
 
+## Release cleanup since build 268 · December 20, 2026
+
+### Saved games and rollout
+
+The live game and ledger showed build 268 (`11c045eef`) and migration 23. Its 613 designs match the ordered contents of pool 1. Unstamped positions use the match pin or, when neither has a pin, pool 1. Three batches of historical test positions predate the pins. The recovery test supplies their original pools in memory. All encoded positions and production examples remain unchanged. Two [pre-release checksums](REPLAY.md#compatibility-fixtures) reflect the newly hidden copy ID on one trace.
+
+- Rehearsed the upgrade using build 268 and the new server on a disposable local PostgreSQL schema. The old server created three guest games and accepted a move after migrations 24 and 25. After restart, both active games resumed, rejected stale actions, rewound to old decisions and continued. Active Adaptive switched to Medium. The completed game kept its original difficulty. Exported replays preserved the old views across another restart.
+- Read-only checks of the local games before and after yielded one unchanged history, 81 with refreshed move keys and zero blocked. The standalone database already has a computed summary column and can keep using it. The migration ledger now checks one checksum for migration 25. The prototype ledger entry and unpinned historical development games have no published compatibility guarantee.
+- The rehearsal used loopback, one database role and shared dependencies. Production roles, images and live media delivery still need the release pipeline. See [rollback](REPLAY.md#rollback) before switching to an older release.
+
+### Rendering and layout
+
+Temporary counters in production React builds and Chromium layout measurements compared the pending release at `33900e0e1` with the cleanup. Layout counts can vary with image delivery. The counts below measure the work of each interaction.
+
+| Interaction | Before | After |
+| --- | ---: | ---: |
+| Workshop, type five characters in a deck name | 370 identity tile renders | 0 |
+| Workshop, change identity | 74 tiles | 2 |
+| Library, check one deck | 20 rows | 1 |
+| Skirmish, toggle one of 12 Reboot results 40 times | 480 searches and 480 previews | 0 searches and 40 previews |
+| Naming a card, load 36 to 360 results | 1,944 tiles and 67 layouts | 324 tiles and 9 layouts |
+| Inspect and dismiss at 360 results | 720 tiles | 0 |
+| Quick Archives, expand two copies at 1440 × 900 | Control moved 30 px | 0 px |
+| Card art, open and close one picker in a 196-row gallery | 785 preference reads | 1 |
+
+Changing a Corp quantity below the first page kept all 48 loaded cards and the same scroll position. Delaying a full-size print at 390 × 844 kept the 329 × 460 zoom area in place. The thumbnail appeared once and sharpened without a second reveal. Search fields and rules agreed for all 2,689 designs in 13 languages and both naming modes.
+
+### Responsive checks
+
+Used [all 80 profiles](#responsive-ui-checks) in Chromium and WebKit, including short landscapes, every Duo layout, segmented displays, safe areas and mixed input. Each walkthrough used emulation. Physical devices and screen readers remain untested.
+
+- **Workshop and library** · Three guest walkthroughs covered searching, selecting and inspecting identities, expanding results, editing quantities and Alliance influence, sorting, paging with focus and cross-page selections, label edits, archiving, undo, restore and rename. Switched into Reboot and changed languages with filters active. Checkmarks animated in place, with both motion preferences respected. Five Chromium timeouts passed on retry. Some local sockets were blocked in the guest walkthrough, which used guest storage.
+- **Skirmish and rooms** · Signed-in test accounts on a local server exercised both seats, historical and current rules, eligible and ineligible pages, keyboard and touch selection, blocked reasons, guides, creating a room, changing decks and opening the editor and import menus. Rotated with a result open in 60 profiles. Six timeouts passed in isolation. Scrolled past the horizontal seam to reach the AI heading. In Chromium, expanding a preview required one layout and opening the rules menu required three. Neither caused further layouts or renders during the next 350 ms.
+- **Table** · Walked naming, inspection, repeated copies, Quick Archives, manual selection and numbered sources in Table fixtures with captured commands. Also checked shortcut hints, arrow keys, tap targets, German and reduced motion on desktop and short landscape. A timed-out image proxy check passed using local static assets.
+- **Card art** · Checked the gallery and inspector in English and one rotating translation on every profile, including all numbered copies, both identity faces, pinning and canceling, focus return and wrapping. This fixture used synthetic preferences and delayed images. Separately tapped real prints in both browsers on three phone and foldable sizes. Verified the thumbnail transition and reduced motion.
+- **Language and log clock** · Two local seats kept an install pending through language and clock changes, reopening Settings and 60 rotations or folds. Checked art, translated rules, an ambiguous Catalan title, return to English, unchanged socket, URL and revision, then the accepted install. Both browsers retried a failed download and ignored a late response at 390 × 844 and 568 × 320. The preview and isolated release had the same locale packs. Compared every translated template and both versions of every localized card with the source translator. In Chromium at 390 × 844, switching the clock and starting a delayed French download each refreshed zero of the 99 board subscriptions to the language context, down from 99. All 99 refreshed when French was ready.
+
+### Game logs and private information
+
+- The Corp and omniscient view receive an ice subtype change on rez when both values were visible. The Runner and spectators see the new type without the old hidden value. The [stat test](tests/engine/cardStats.test.ts) checks the source of the change as well.
+- A central access uses the public access slot for contests. The [projection test](tests/server/spectatorProjection.test.ts) checks both HQ and R&D, a save between bids, the public result and the absence of trackable hidden copy IDs. All three games that exposed the issue passed on the original seeds.
+- Scored agendas identify the copy funding a payout. The [credit audit](tests/audit/creditAudit.ts) reconciles both identities and both score areas. [Regression tests](tests/engine/gainAudit.test.ts) cover transfers, reserve debits, refills and missing entries.
+
+The combined checkout’s `npm run audit:log` covered 230 games, 56,570 decisions, 226,280 projections and all 31 event types. The [card audit](CARD_AUDIT.md#how-to-verify-a-result) checked 4,576 rules, 2,747 answer mutations and 178,722 actions across 2,635 original and Reboot designs. The broader menu checks include all 50 amount policies. Reboot-specific questions have gameplay and recovery tests. The mutation tables cover the original 2,014 designs.
+
+### Release verification
+
+- The production build, `npm run check` and the append-only catalog check passed. All 747 server and media tests passed on local PostgreSQL with the gameplay audit enabled. The restarted local game served the built browser script and all 12 translation packs, and Chrome reconnected.
+- The [paired cold loads](COLD_LOAD.md#release-cleanup-since-build-268) used the same source revision to isolate browser changes. The combined checkout includes the separate AI update at `825164f3e`.
+- Simulated publication using build 268’s published IDs in temporary PostgreSQL tables. The next build claimed 40 pending IDs and displayed 14 bullets under **Highlights**, including both **Preparing to steal** bullets. Restarting and rolling back the catalog left the earlier history unchanged and did not repeat the notes.
+- The 70 offline deployment tests passed. The local manifest covers 78,976 paths and 78,559 distinct media objects. The release runner still needs to confirm that inventory and the production image.
+
 ## What’s new after build 268 · December 20, 2026
 
 - **Publication** · The running game and release history both showed build 268 at `11c045eef`. In temporary local PostgreSQL tables seeded with the published IDs, the next build recorded all 38 pending IDs and their replacement. It showed the 12 bullets under **Eternal and Reboot** once. Restarting preserved the entry, rolling back the catalog produced no repeat highlights and the earlier notes stayed unchanged.

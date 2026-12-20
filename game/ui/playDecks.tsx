@@ -5,7 +5,7 @@ import { type NativeDisabled } from './disabled.ts'
 import { DisabledButton } from './DisabledButton.tsx'
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cards, deckIssues, fixedList, type Deck } from '../catalog.ts'
 import type { Message } from '../engine/messages.ts'
@@ -161,6 +161,27 @@ function indexDecks(lists: Library, language: Language) {
     .sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
+type IndexedDeck = ReturnType<typeof indexDecks>[number]
+
+const DeckRow = memo(function DeckRow({ item, current, sharedRules, opponent, expanded, query, labels, expand, select, disabled }: {
+  item: IndexedDeck; current: boolean; sharedRules: boolean; opponent?: boolean; disabled?: NativeDisabled
+  expanded: boolean; query: string; labels: string[]; expand: (id: string) => void; select: (item: IndexedDeck) => void
+}) {
+  const { t, translate } = useLanguage()
+  const { id, deck, issues } = item
+  const name = library[id] ? t(catalogKey(deck.name)) : deck.name
+  const action = issues.length ? <DisabledButton className="useDeck" label={name + ' · ' + t('Ineligible')}
+    reason={translate(issues[0])}>{t('Ineligible')}</DisabledButton> :
+    <button className="useDeck" disabled={disabled} aria-current={current || undefined}
+      aria-label={t('Use') + ' ' + name} onClick={() => select(item)}>
+      {current ? <><Glyph name="check" />{t('Current')}</> : t('Use')}
+    </button>
+  return <article data-current={current || undefined}>
+    <DeckPreview deck={deck} id={id} issues={issues} sharedRules={sharedRules} opponent={opponent}
+      row={{ query, labels, expanded, toggle: () => expand(expanded ? '' : id), action }} />
+  </article>
+})
+
 export function DeckBrowser({ side, lists, selected, initialGroup, choose, opponent, disabled, format, workshop, close, inRoom }: Choices & {
   inRoom?: boolean
   close: () => void
@@ -175,17 +196,20 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
   const rememberDeck = useRecentDeck()
   const [showIssues, reveal] = useState(false)
   const blockedId = useId()
-  const eligible = filters.available.filter(d => !d.issues.length)
-  const none = !eligible.length
+  const { available, items, labelNames } = filters
+  const eligible = useMemo(() => available.filter(d => !d.issues.length).length, [available])
+  const none = !eligible
   const browsing = !none || showIssues
-  const terms = normalize(query).split(' ').filter(Boolean)
-  const hits = filters.items.filter(d => {
-    const labels = normalize(filters.labelNames(d.id).join(' '))
-    return terms.every(term => d.words.includes(term) || labels.includes(term) ||
-      deckContains(d.deck, term, language) || searchCards(term, [cards[d.deck.identity]], language).length)
-  })
-  const playable = hits.filter(d => !d.issues.length)
-  const blocked = hits.filter(d => d.issues.length)
+  const { playable, blocked } = useMemo(() => {
+    const terms = normalize(query).split(' ').filter(Boolean)
+    const hits = terms.length ? items.filter(d => {
+      const labels = normalize(labelNames(d.id).join(' '))
+      return terms.every(term => d.words.includes(term) || labels.includes(term) ||
+        deckContains(d.deck, term, language) || searchCards(term, [cards[d.deck.identity]], language).length)
+    }) : items
+    return { playable: hits.filter(d => !d.issues.length), blocked: hits.filter(d => d.issues.length) }
+  }, [items, labelNames, query, language])
+  const total = playable.length + blocked.length
   // Opening the ineligible group must never change the playable page.
   const { results, visible, pagination } = useDeckPages(playable, selected, query, filters.key)
   const extra = useDeckPages(showIssues ? blocked : [], undefined, query, filters.key)
@@ -198,26 +222,16 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
     search('')
     input.current?.focus()
   }
-  function use({ id, issues }: typeof index[number]) {
+  const select = useCallback(({ id, issues }: IndexedDeck) => {
     if (disabled || issues.length) return
     if (selected !== id) choose(id)
     if (!opponent) rememberDeck(id)
     close()
-  }
-  function row(item: typeof index[number]) {
-    const { id, deck, issues } = item
-    const name = library[id] ? t(catalogKey(deck.name)) : deck.name
-    return <article key={id} data-current={id === selected || undefined}>
-      <DeckPreview deck={deck} id={id} issues={issues} sharedRules={!!format} opponent={opponent} row={{
-        query, labels: filters.labels, expanded: expanded === id, toggle: () => expand(expanded === id ? '' : id),
-        action: issues.length ? <DisabledButton className="useDeck" label={name + ' · ' + t('Ineligible')}
-          reason={language.translate(issues[0])}>{t('Ineligible')}</DisabledButton> :
-          <button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
-            aria-label={t('Use') + ' ' + name} onClick={() => use(item)}>
-            {id === selected ? <><Glyph name="check" />{t('Current')}</> : t('Use')}
-          </button>,
-      }} />
-    </article>
+  }, [disabled, selected, choose, opponent, rememberDeck, close])
+  function row(item: IndexedDeck) {
+    const open = expanded === item.id
+    return <DeckRow key={item.id} item={item} current={item.id === selected} sharedRules={!!format} opponent={opponent}
+      expanded={open} query={open ? query : ''} labels={filters.labels} expand={expand} select={select} disabled={disabled} />
   }
   const count = none ? filters.available.length : blocked.length
   const toggle = !!count && <button className="bare deckIssuesToggle" aria-expanded={showIssues}
@@ -235,12 +249,12 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
   const showBlocked = showIssues && !!blocked.length
   return createPortal(<Modal label={title} close={close}>
     <div className={'deckBrowse ' + side} data-compact={!browsing || undefined} data-empty={none || undefined}
-      data-few={!showIssues && eligible.length <= 5 || undefined}>
+      data-few={!showIssues && eligible <= 5 || undefined}>
       <div className="deckBrowseHead">
         <div>
           <h2>{title}</h2>
           <span>{t(sideName(side))}{format && ' · ' + formatLabel(format, t)}
-            {browsing && <> · <span role="status">{quantity(showIssues ? hits.length : playable.length, 'deck')}</span></>}
+            {browsing && <> · <span role="status">{quantity(showIssues ? total : playable.length, 'deck')}</span></>}
           </span>
         </div>
         {workshop && !none && <button className="workshopLink" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
@@ -259,7 +273,7 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
               if (e.key === 'Escape' && query) { e.preventDefault(); search('') }
               if (e.key === 'Enter') {
                 e.preventDefault()
-                if (hits.length === 1 && playable.length) use(playable[0])
+                if (total === 1 && playable.length) select(playable[0])
                 else if (!playable.length && blocked.length === 1) {
                   reveal(true)
                   expand(blocked[0].id)
@@ -272,9 +286,9 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
         </div>
       </DeckFilters>}
       <div className="deckResults" hidden={!browsing} ref={results}>
-        {browsing && (!hits.length || (!none && !playable.length)) && <div className="deckNoMatches">
+        {browsing && (!total || (!none && !playable.length)) && <div className="deckNoMatches">
           <span role="status">{!query && filters.hint ? filters.hint :
-            t(hits.length ? 'No playable decks match your filters' : 'No matching decks')}</span>
+            t(total ? 'No playable decks match your filters' : 'No matching decks')}</span>
           <button onClick={clear}>{t('Clear filters')}</button>
         </div>}
         <div className="deckChoices">{visible.map(row)}</div>

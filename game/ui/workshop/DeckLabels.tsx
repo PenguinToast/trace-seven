@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   cleanDeckLabel, deckLabelKey, labelColor, maxDeckLabelLength, maxDeckLabels, newLabelId, validDeckLabel,
 } from '../../deckOrganization.ts'
@@ -87,8 +87,10 @@ export function DeckLabels({ ids, draft, title, close, saved }: {
   for (const id of ids) for (const label of org[id]?.labels ?? [])
     counts.set(label, (counts.get(label) ?? 0) + 1)
   const total = draft ? 1 : ids.length
-  const overLimit = draft ? changes.size > maxDeckLabels
-    : changes.size > 0 && !applyLabels({ decks: org, labels: catalog, deleted }, ids, changes, favorite)
+  const overLimit = useMemo(() => {
+    if (draft) return changes.size > maxDeckLabels
+    return changes.size > 0 && !applyLabels({ decks: org, labels: catalog, deleted }, ids, changes, favorite)
+  }, [draft, changes, org, catalog, deleted, ids, favorite])
   function apply() {
     // A new deck or copy has no memberships until explicitly saved. Commit
     // first so the profile's queued preference edit sees the new saved ID.

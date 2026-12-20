@@ -5,7 +5,12 @@
 }
 .deckSeat { border-top: 2px solid var(--c); }
 .deckSeat > .deckPreview .identityArt img[data-ready] { animation: artArrives .26s ease-out; }
-.deckSeat > .deckPreview :is(.deckTitle h3, .deckAbility, .deckPlan) { animation: pageIn .18s ease-out; }
+.deckSeat > .deckPreview .deckTitle h3,
+.deckPreview :is(.deckAbility, .deckPlan, .deckMeta, .deckIssues) {
+  /* Keep the stacking context when the fade ends to avoid a second layout. */
+  isolation: isolate;
+  animation: pageIn .18s ease-out;
+}
 .seatHeading, .deckTitle, .deckExtras, .deckMeta, .deckBrowseHead {
   display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;
 }
@@ -34,7 +39,8 @@
 .deckMeta { color: var(--dim); font-size: .91rem; }
 .deckMeta .deck-inspect { margin-left: auto; }
 .seatDetails.bare { color: var(--c); font-size: .92rem; min-height: 36px; gap: 5px; padding: 4px 0; }
-:is(.seatDetails, .deckChoice)[aria-expanded=true] .glyph { rotate: 90deg; }
+:is(.seatDetails, .deckChoice, .deckIssuesToggle) .glyph { transition: rotate .16s ease-out; }
+:is(.seatDetails, .deckChoice, .deckIssuesToggle)[aria-expanded=true] .glyph { rotate: 90deg; }
 .homeTools .workshopLink, .deckBrowseHead .workshopLink {
   color: var(--mint); background: #67e7c310; border-color: #67e7c380;
 }
@@ -58,7 +64,6 @@ dialog[open]:has(> div > .deckBrowse) {
 .deckBrowseHead [role=status] { color: var(--dim); }
 .deckResults { overflow: auto; min-height: 120px; scrollbar-gutter: stable; margin-inline: -3px; padding: 0 3px; }
 .deckIssuesToggle.bare { width: 100%; justify-content: start; text-align: left; color: var(--c); padding-inline: 4px; }
-.deckIssuesToggle[aria-expanded=true] .glyph { rotate: 90deg; }
 .deckBrowse[data-compact] { height: auto; display: flex; }
 @media (min-height: 496px) {
   .deckBrowse[data-few] { height: auto; max-height: calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px); }

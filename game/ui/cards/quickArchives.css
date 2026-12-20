@@ -1,5 +1,9 @@
 dialog.wide[open]:has(> div > .quickArchives) {
   --pad: 16px;
+  --quick-height: min(720px + 2 * var(--pad) + 4px, 94dvh, var(--dialog-height));
+  /* Expanding copies or adding a footer action shouldn't recenter the
+     whole dialog under a stationary pointer. */
+  margin-block: calc(8px + (var(--dialog-height) - var(--quick-height)) / 2) auto;
   width: min(96%, 772px);
   padding: var(--pad);
   border-top: 2px solid var(--mint);
@@ -12,7 +16,7 @@ dialog.wide[open]:has(> div > .quickArchives) {
   overflow-wrap: anywhere;
 }
 .quickArchives {
-  max-height: min(720px, calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 4px));
+  max-height: calc(var(--quick-height) - 2 * var(--pad) - 4px);
 }
 .quickArchives > :not(.quickCards) { flex: none; }
 .quickArchives :where(header, footer, .quickTabs, .quickSources, .quickCardName, .quickActions) {

@@ -15,7 +15,7 @@ export function useArchivesPicks(view: View, skips: Action[]) {
   const [draft, set] = useState<Scope>()
   const sources = skips.map(a => a.key).sort()
   const discards = new Set(skips.length ? view.corp.discard.filter(p => p.id).map(p => p.uid) : [])
-  const cards = view.actions.filter(a => a.pickPurpose === 'access' && a.card && a.id && discards.has(a.card))
+  const cards = discards.size ? view.actions.filter(a => a.pickPurpose === 'access' && a.card && a.id && discards.has(a.card)) : []
   const copies = new Set(cards.map(a => a.key))
   const decision = JSON.stringify([...sources, ...[...copies].sort()])
   const scope = draft?.decision === decision ? draft : undefined

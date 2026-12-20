@@ -5,7 +5,7 @@ import { cardLanguage, type cardTranslations } from './cards.ts'
 import { messageParts, placeSlots } from './log.ts'
 import { text as expandSymbols } from '../symbols.ts'
 import { quantities } from './quantities.ts'
-import { englishKeys, rows } from './rows.ts'
+import { rows } from './rows.ts'
 import { browserDataEnabled, loadPack } from '../../browserData.ts'
 import { loadTranslatedArt } from '../cards/printings.ts'
 
@@ -32,21 +32,29 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
     const index = translated.indexOf(locale)
     for (const [key, row] of Object.entries(rows)) add(key, row[index])
   }
+  return translator(locale, key => entries.get(key), cards)
+}
+
+function translator(locale: Locale, template: (key: string) => string | undefined, cards?: LocalePack['cards']) {
   // Older views use different casing. Catalog audits and rendering must
   // agree on which spelling supplies the translation.
   function alias(key: string) {
     return key === 'runner' ? 'Runner' : key === 'corp' ? 'Corp'
       : key === 'Runner decision' || key === 'Corp decision' ? key.toLowerCase() : undefined
   }
-  const hasKey = (key: string) => locale === 'en' ? englishKeys.has(key) : entries.has(key) || entries.has(alias(key) ?? key)
+  function hasKey(key: string) {
+    if (locale === 'en') return Object.hasOwn(rows, key)
+    const alternate = alias(key)
+    return template(key) !== undefined || (alternate !== undefined && template(alternate) !== undefined)
+  }
   function exact(key: string, args?: Record<string, unknown>): string {
     if (locale === 'en') return key
-    const target = quantityTemplate(key, args) ?? entries.get(key)
+    const target = quantityTemplate(key, args) ?? template(key)
     if (target !== undefined) return target
     const alternate = alias(key)
-    if (alternate) return entries.get(alternate) ?? key
+    if (alternate) return template(alternate) ?? key
     // Encounter menus omit the icon on the otherwise identical printed rule.
-    return entries.get('[subroutine] ' + key)?.replace(/^\[subroutine\]\s*/, '') ?? key
+    return template('[subroutine] ' + key)?.replace(/^\[subroutine\]\s*/, '') ?? key
   }
   const t = (key: string, values?: Parameters<Translate>[1]) => display(formatMessage(exact(key, values), values))
   // Rich UI slots (icons, emphasis, links) follow the same word order.
@@ -57,12 +65,12 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
     return result
   }
   const phrase = (english: string, meaning?: string) =>
-    meaning ? entries.get(meaning) ?? english : t(catalogKey(english))
+    meaning ? template(meaning) ?? english : t(catalogKey(english))
   const { quantity, symbol, quantityTemplate } = quantities(locale, t, phrase)
   const text = (display: string) => expandSymbols(display, symbol)
   // Card rules share individual lines across printings. A whole translation
   // takes precedence, and only this source uses line-by-line lookup.
-  const rules = (key: string) => !hasKey(key) && key.includes('\n')
+  const rules = (key: string) => locale !== 'en' && key.includes('\n') && !hasKey(key)
     ? key.split('\n').map(line => t(catalogKey(line))).join('\n') : t(catalogKey(key))
   const and = new Intl.ListFormat(locale)
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
@@ -100,7 +108,10 @@ export async function loadLanguage(locale: Locale, historical = false) {
       historical ? loadPack<Catalog>('rules-' + locale) : undefined,
       loadTranslatedArt(locale),
     ])
-    return language(locale, rules ? { ...pack.catalog, ...rules } : pack.catalog, pack.cards)
+    // localeData checks every template before hashing. loadPack verifies
+    // those bytes, so a switch can use both dictionaries in place.
+    return translator(locale, key => Object.hasOwn(pack.catalog, key) ? pack.catalog[key]
+      : rules && Object.hasOwn(rules, key) ? rules[key] : undefined, pack.cards)
   }
   const response = await fetch('/languages/' + locale + '.json')
   if (!response.ok) throw Error('Language download failed')

@@ -16,6 +16,7 @@ import { CardPrint } from './cards/CardPrint.tsx'
 import { fullArt } from './cards/cardArt.ts'
 import { cardLabel } from './cards/names.ts'
 import { cardLanguage } from './i18n/cards.ts'
+import type { LocalizedTitle } from './i18n/slots.ts'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
 import { playSpeeds } from '../playSpeed.ts'
@@ -204,16 +205,36 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
 const english = cardLanguage('en')
 const rebootEnglish = cardLanguage('en', undefined, undefined, true)
 
+function InspectPrint({ card, art, name }: { card: Card; art: string; name: LocalizedTitle }) {
+  const { t } = useLanguage()
+  const [zoom, show] = useState(false)
+  const multiple = !!card.faces.length
+  const close = () => show(false)
+  return <>
+    <button type="button" className={multiple ? 'bare' : 'bare translatedPrint'}
+      data-preview={multiple ? art : undefined} aria-haspopup="dialog"
+      aria-label={t('View full card') + ' · ' + name} onClick={e => {
+        e.currentTarget.focus({ preventScroll: true })
+        show(true)
+      }}>
+      <CardPrint art={art} alt={name} reveal={!multiple && hasPrintChoices(card)} />
+      {!multiple && <Glyph name="launch" />}
+    </button>
+    {zoom && (multiple ? <Modal close={close} label={name}>
+      <CardPrint className="identityZoom" art={art} alt={name} />
+    </Modal> : <PrintZoom card={card} art={art} close={close} />)}
+  </>
+}
+
 function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
   const cardArt = useCardArt()
   const { t, locale, card: localize, reboot } = useLanguage()
-  const [zoom, show] = useState<number>()
   const front = localize(card)
   const source = (reboot ? rebootEnglish : english).card(card)
   const faces = [front, ...front.faces]
   const current = face?.face && faces[face.face] ? face.face : 0
   const order = [current, ...faces.keys()].filter((i, position) => position === 0 || i !== current)
-  return <>
+  return (
     <div className="identityFaces">
       {order.map(i => {
         const side = faces[i]
@@ -221,10 +242,7 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
         const name = cardLabel(side.title)
         const translated = side.text !== original.text
         return <section key={i} data-active-face={i === current || undefined}>
-          <button className="bare" data-preview={cardArt(side.art)} onClick={() => show(i)}
-            aria-label={t('View full card') + ' · ' + name} aria-haspopup="dialog">
-            <CardPrint art={cardArt(side.art)} alt={name} />
-          </button>
+          <InspectPrint card={card} art={cardArt(side.art)} name={name} />
           <div>
             <small>{t(i === current ? face ? 'Active face' : 'Starting face' : 'Other face')}</small>
             <h3>{name}</h3>
@@ -241,10 +259,7 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
         </section>
       })}
     </div>
-    {zoom != null && faces[zoom] && <Modal close={() => show(undefined)} label={cardLabel(faces[zoom].title)}>
-      <CardPrint className="identityZoom" art={cardArt(faces[zoom].art)} alt={faces[zoom].title} />
-    </Modal>}
-  </>
+  )
 }
 
 export function Details({ card: c, face, actions, children }: { card?: Card; face?: Face; actions?: ReactNode; children?: ReactNode }) {
@@ -252,7 +267,6 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
   const language = useLanguage()
   const { t, card: localize, locale } = language
   if (!c && face?.seenId) c = cards[face.seenId]
-  const [zoom, enlarge] = useState(false)
   const localized = c && localize(c)
   const name = localized && cardLabel(localized.title)
   const art = c && cardArt(c.art)
@@ -261,14 +275,9 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
   const system = c?.set === 'heist'
   return (
     <div className={system ? 'details systemDetails' : 'details'}>
-      {c && !multiple && art && (!system && (hasPrintChoices(c) || art !== c.art || fullArt(art) !== art) ? <>
-        <button type="button" className="bare translatedPrint" aria-haspopup="dialog"
-          aria-label={t('View full card') + ' · ' + name} onClick={() => enlarge(true)}>
-          <CardPrint art={art} alt={name} reveal={hasPrintChoices(c)} />
-          <Glyph name="launch" />
-        </button>
-        {zoom && <PrintZoom card={c} art={art} close={() => enlarge(false)} />}
-      </> : <CardPrint art={art} alt={name} />)}
+      {c && !multiple && art && (!system && (hasPrintChoices(c) || art !== c.art || fullArt(art) !== art)
+        ? <InspectPrint key={c.id} card={c} art={art} name={name!} />
+        : <CardPrint art={art} alt={name} />)}
       <div>
         <small>{c ? <>{statText(t(catalogKey(c.type)), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
         {multiple && c ? <IdentityFaces key={'faces-' + c.id} card={c} face={face} /> : <h2>{name || t('Facedown')}</h2>}

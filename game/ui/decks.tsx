@@ -7,7 +7,7 @@ import { DeckArtwork, usePoolArtwork } from './cards/artwork.ts'
 import { IdentityImage } from './cards/IdentityRules.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { cards, historicalFormat, fixedList, deckStats, deckIssues, type Deck } from '../catalog.ts'
+import { cards, fixedList, deckStats, deckIssues, printedInfluence, type Deck } from '../catalog.ts'
 import { library } from '../lists.ts'
 import { deckGuides } from './deckGuides.ts'
 import { errorMessage } from '../engine/messageError.ts'
@@ -103,11 +103,12 @@ export function Editor({ all, put, play, room }: {
   }, [deck.cards, byTitle])
   const deckList = useMemo(() => [identity, ...groups.flatMap(g => g.group)], [identity, groups])
   const inspectDeck = useInspectCards(deckList, inspect)
-  const allianceCounts = deck.side === 'corp' && (deck.format === 'unlimited' || historicalFormat(deck.format)) ? deck.cards : undefined
-  const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity, cards: allianceCounts }),
-    [deck.side, deck.format, deck.identity, allianceCounts])
+  // A quantity edit can change Alliance influence, but never the catalog's
+  // search scope. Pass each row its current cost without replacing the rules.
+  const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity }),
+    [deck.side, deck.format, deck.identity])
   const choose = useCallback((identity: string) => edit({ identity }), [edit])
-  const actions = { deck: rules, setCount, choose }
+  const actions = useMemo(() => ({ deck: rules, setCount, choose }), [rules, setCount, choose])
   const close = () => { open(''); notify(undefined) }
   const openLibrary = useFieldOpener(focus => {
     confirm(undefined)
@@ -256,7 +257,8 @@ export function Editor({ all, put, play, room }: {
       </div>}
       {groups.map(({ type, group, count }) => <section className="ws-group" key={type}>
         <h3>{typeLabel(type, t)}<span>{count}</span></h3>
-        {group.map(card => <CardRow key={card.id} card={card} inspect={inspectDeck} count={deck.cards[card.id]} {...actions} compact />)}
+        {group.map(card => <CardRow key={card.id} card={card} inspect={inspectDeck} count={deck.cards[card.id]}
+          influenceCost={printedInfluence(card, deck.cards)} {...actions} compact />)}
       </section>)}
     </article>
     <footer className="workshop-save">

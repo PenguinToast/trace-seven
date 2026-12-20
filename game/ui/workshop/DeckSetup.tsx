@@ -1,8 +1,8 @@
 import { DeckArtwork } from '../cards/artwork.ts'
 import { visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useState } from 'react'
-import { cardLegality, cards, fixedList, type Deck } from '../../catalog.ts'
+import { useCallback, useMemo, useState } from 'react'
+import { cardLegality, cards, fixedList, type Card, type Deck } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sides } from '../../protocol.ts'
 import type { DeckSeat } from '../deckDraft.ts'
@@ -31,19 +31,20 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
   apply: (deck: Deck, choice: RuleChoice) => void
   close: () => void
 }) {
-  const { card: localize, t } = useLanguage()
   const [name, setName] = useState(initialName ?? '')
   const [side, choose] = useState<Side>(deck?.side ?? room?.side ?? 'runner')
   const { deckChoice } = useRuleChoices()
   const [choice, setChoice] = useState<RuleChoice>(() => room ? { exact: room.format } : deck ? { exact: deck.format } : deckChoice)
   const format = chosenFormat(choice)
+  const { title: cardTitle, t } = useLanguage(format)
   const [card, pick] = useState(() => (deck && cards[deck.identity]) ?? firstIdentity(side, format))
   const [chosen, markChosen] = useState(!!deck)
+  const chooseIdentity = useCallback((card: Card) => { markChosen(true); pick(card) }, [])
   const [detail, inspect] = useState(false)
   const title = t(deck ? 'Edit deck' : 'New deck')
-  const identityTitle = cardLabel(localize(card).title)
+  const identityTitle = cardLabel(cardTitle(card))
   const fixed = fixedList(format)
-  const legal = legalIdentities(side, format)
+  const legal = useMemo(() => legalIdentities(side, format), [side, format])
   const invalid = !legal.includes(card)
   const deckName = deck && name === initialName ? deck.name : name.trim() || identityName(identityTitle, card)
   const unchanged = deck?.name === deckName && deck.identity === card.id && deck.format === format
@@ -75,7 +76,7 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
         </header>
         {room ? <div className="formatFields"><SeatEdition seat={room} /></div> :
           <FormatPicker choice={choice} onChange={changeFormat} original={deck?.format} />}
-        <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={id => { markChosen(true); pick(id) }} />
+        <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={chooseIdentity} />
         <footer>
           <div className="identityChosen" aria-live="polite">
             <button className="bare" data-preview={card.art} aria-label={t('Inspect selected identity') + ' · ' + identityTitle}

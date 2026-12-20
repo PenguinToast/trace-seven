@@ -4,7 +4,7 @@ import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { ArchivesPicks, useArchivesPicks } from './ArchivesPicks.tsx'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { TableBacks } from '../../protocol.ts'
 import type { cardChoices } from '../table/board.ts'
@@ -83,7 +83,7 @@ export function CardChooser({
   const faceArt = useFaceArt()
   const [search, filter] = useState('')
   const [detail, setDetail] = useState<{ face: Face; key?: string }>()
-  const inspect = (face: Face, action?: Action) => setDetail({ face, key: action?.key })
+  const inspect = useCallback((face: Face, action?: Action) => setDetail({ face, key: action?.key }), [])
   const closeDetail = () => setDetail(undefined)
   const sheet = useRef<HTMLDivElement>(null)
   // Let showModal finish assigning its initial focus. Don't open a soft
@@ -107,6 +107,7 @@ export function CardChooser({
   const archives = useArchivesPicks(view, skips)
   const scope = archives.scope
   const [manual, setManual] = useState(false)
+  const pickManually = useCallback(() => setManual(true), [])
   const hasQuick = board && !board.taught && !!view.archivesQuote && items.some(item => item.a.archives)
   const quick = hasQuick && !manual
   const inspectedPick = detail?.key && items.find(({ a, face }) => a.key === detail.key && face.uid === detail.face.uid)
@@ -176,10 +177,6 @@ export function CardChooser({
     item: typeof items[number]
     remaining: (string | undefined)[]
   }>()
-  const places = cardLocations(view)
-  // Naming offers reference catalogue titles, so there are no physical
-  // copies, locations or quoted costs to disambiguate.
-  const notes = view.naming ? undefined : choiceLabels(view, items.map(({ a }) => a), language)
   const source = view.focus ?? resolvingCard(view)
   const group = draft?.group
   // Keep the chosen title in place so the next one doesn't slide under a
@@ -188,6 +185,37 @@ export function CardChooser({
     hostPick.remaining.every((id, i) => items[i].a.id === id) ? hostPick : undefined
   const options = scope ? items.filter(({ a }) => archives.copies.has(a.key)) : held ? items.slice() : items
   if (held) options.splice(held.slot, 0, held.item)
+  // A known hand can still use tiles with a filter. Keep deck searches
+  // (which have no visible location) and large piles in title rows.
+  const table = !ordering && (hand || (!searchable && (!!steps || flipChoices || items.every(item => item.zone)))) &&
+    items.every(item => item.face.id)
+  const grid = useFullArt(table ? options.length : 0)
+  const promptMessage = choices.prompt ?? view.promptMessage
+  const prompt = scope ? t('Choose where to skip abilities') : draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
+  // Naming and Quick Archives have their own ordering and labels. Only the
+  // manual picker needs to locate, filter and disambiguate each copy.
+  const large = !!ordering || table || items.length > 6
+  function showSheet(content: ReactNode, wide = large) {
+    return <Modal close={scope ? archives.cancel : close} wide={wide} label={ordering ? t('Arrange R&D') : prompt}>
+      {content}
+      {detail && (
+        <Modal wide close={closeDetail} label={cardLabel(title(detail.face))}>
+          <Details card={cards[detail.face.id || '']} face={detail.face}
+            actions={board && inspectedPick && <InstallPickActions board={board} action={inspectedPick.a} close={closeDetail} />} />
+        </Modal>
+      )}
+    </Modal>
+  }
+
+  if (view.naming) return showSheet(
+    <NameCards sheet={sheet} view={view} items={items} prompt={prompt} source={source ?? signature}
+      inspect={inspect} choose={choose} close={close} shortcuts={shortcuts} disabled={disabled} />)
+  if (quick) return showSheet(
+    <QuickArchives key={view.archivesQuote} board={board} items={items} inspect={inspect}
+      manual={pickManually} disabled={disabled} />, true)
+
+  const places = cardLocations(view)
+  const notes = choiceLabels(view, items.map(({ a }) => a), language)
   const rows = !needle ? options : options.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
     return normalize([text(actionLabel(a)), text(a.label), title(face), canonicalSpelling(card), card && !face.face ? localize(card).alias : undefined,
@@ -202,17 +230,9 @@ export function CardChooser({
   // a subroutine, its existing disclosure can also carry the ice details.
   const foldIce = ice && view.cascades?.some(c => c.ice.uid === ice.uid) &&
     items.every(item => cards[item.face.id ?? '']?.type === 'resource')
-  // A known hand can still use tiles with a filter. Keep deck searches
-  // (which have no visible location) and large piles in title rows.
   const handCopies = hand ? rigCopies(view[view.side].hand) : undefined
-  const table = !ordering && items.every(item => item.face.id) &&
-    (hand || (!searchable && (!!steps || flipChoices || items.every(item => item.zone))))
-  const grid = useFullArt(table ? options.length : 0)
   const trash = !ordering && items.every(({ a }) => isTrashPick(view, a) || a.pickPurpose === 'discard')
   const sharedZone = table && items.every(p => p.zone === items[0].zone)
-  const large = !!ordering || table || items.length > 6 || rows.length > 6
-  const promptMessage = choices.prompt ?? view.promptMessage
-  const prompt = scope ? t('Choose where to skip abilities') : draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
   const pool = items.some(({ a }) => a.installCost != null) && t('{0}₡ in pool', { 0: view[view.side].credits })
   const showCount = !draft && !steps && !payment && (flipChoices || wholePool?.ids.length !== count) &&
     (!table || searchable || count > 3 || count !== results.length || flipChoices)
@@ -222,12 +242,7 @@ export function CardChooser({
     const completion = pickCompletion(view, a)
     return completion ? translate(completion) : actionLabel(a)
   }
-  return (
-    <Modal close={scope ? archives.cancel : close} wide={large || !!quick} label={ordering ? t('Arrange R&D') : prompt}>
-      {view.naming ? <NameCards sheet={sheet} view={view} items={items} prompt={prompt} source={source ?? signature}
-        inspect={inspect} choose={choose} close={close} shortcuts={shortcuts} disabled={disabled} />
-      : quick ? <QuickArchives key={view.archivesQuote} board={board} items={items} inspect={inspect}
-        manual={() => setManual(true)} disabled={disabled} /> :
+  return showSheet(
       <div className="pickSheet" ref={sheet} data-trash={trash || undefined} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
           {(signature || source?.id || pool) && <div className="pickSources">
@@ -301,7 +316,7 @@ export function CardChooser({
             const spot = places.get(face.uid)
             const copy = handCopies?.get(face.uid) ?? spot?.copy
             const location = sharedZone || zone === a.label ? '' : spot?.copy ? t('Rig') : zoneLabel(spot, language)
-            const note = (hand || spot?.copy ? undefined : notes?.get(a)) ??
+            const note = (hand || spot?.copy ? undefined : notes.get(a)) ??
               [location, ...cardStats(face, { language }).map(s => s.description)].filter(Boolean).join(' · ')
             const detail = [note, (!table || installing) && c && t(catalogKey((installing && programRole(c.id)) || c.type)),
               matches && t(catalogKey(matches))].filter(Boolean).join(' · ')
@@ -368,13 +383,5 @@ export function CardChooser({
               choose={choose} commit={commit} />}
           </>}
         </div>
-      </div>}
-      {detail && (
-        <Modal wide close={closeDetail} label={cardLabel(title(detail.face))}>
-          <Details card={cards[detail.face.id || '']} face={detail.face}
-            actions={board && inspectedPick && <InstallPickActions board={board} action={inspectedPick.a} close={closeDetail} />} />
-        </Modal>
-      )}
-    </Modal>
-  )
+      </div>, large || rows.length > 6)
 }

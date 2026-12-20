@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type Ref } from 'react'
+import { memo, useMemo, useRef, useState, type Ref } from 'react'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import type { Action, Face, View } from '../../types.ts'
@@ -16,17 +16,32 @@ import { nameMatch } from './nameMatches.ts'
 
 type Items = NonNullable<ReturnType<typeof cardChoices>>['items']
 const batch = 36
+type Controls = { inspect: (face: Face) => void; choose: (a: Action) => void; disabled: NativeDisabled }
+
+// Only newly revealed rows and changed bindings need updating as the
+// catalogue grows. Language and artwork still follow the active providers.
+const NameTile = memo(function NameTile({ item: { a, face }, inspect, choose, disabled, showType, binding, hint }: Controls & {
+  item: Items[number]; showType: boolean; binding?: string; hint?: string
+}) {
+  const { title, t } = useLanguage()
+  const art = useFaceArt()
+  return <ChoiceTile row face={face} title={title(face)} art={art(face)}
+    inspect={() => inspect(face)} button={{
+      'data-action': a.key, disabled, 'aria-keyshortcuts': binding, 'data-keycap': hint,
+      onClick: e => { if (e.detail <= 1) choose(a) },
+    }}>
+    {showType && <small>{typeLabel(cards[a.id!].type, t)}</small>}
+  </ChoiceTile>
+})
 
 // Naming acts on a title, never a copy. Keep the public catalogue and its
 // action keys intact, even when the effect refers to a particular pile.
-export function NameCards({ sheet, view, items, source, prompt, inspect, choose, close, shortcuts, disabled }: {
+export const NameCards = memo(function NameCards({ sheet, view, items, source, prompt, inspect, choose, close, shortcuts, disabled }: Controls & {
   sheet: Ref<HTMLDivElement>; view: View; items: Items; prompt: string; source?: Face
-  inspect: (face: Face) => void; choose: (a: Action) => void; close: () => void
-  shortcuts?: TableShortcuts; disabled: NativeDisabled
+  close: () => void; shortcuts?: TableShortcuts
 }) {
   const language = useLanguage()
   const { t, quantity } = language
-  const art = useFaceArt()
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
@@ -50,18 +65,11 @@ export function NameCards({ sheet, view, items, source, prompt, inspect, choose,
     setQuery(q)
   }
   const more = () => show(limit + batch)
-  function tile({ a, face }: Items[number], index: number) {
+  function tile(item: Items[number], index: number) {
     const binding = shortcuts?.binding(slots[index])
-    const card = cards[a.id!]
-    const title = language.title(face)
-    return <ChoiceTile row key={a.key} face={face} title={title} art={art(face)}
-      inspect={() => inspect(face)} button={{
-        'data-action': a.key, disabled,
-        'aria-keyshortcuts': binding, 'data-keycap': binding && shortcuts?.hints ? keyLabel(binding) : undefined,
-        onClick: e => { if (e.detail <= 1) choose(a) },
-      }}>
-      {view.naming !== 'agenda' && <small>{typeLabel(card.type, t)}</small>}
-    </ChoiceTile>
+    return <NameTile key={item.a.key} item={item} showType={view.naming !== 'agenda'}
+      inspect={inspect} choose={choose} disabled={disabled}
+      binding={binding} hint={binding && shortcuts?.hints ? keyLabel(binding) : undefined} />
   }
   return <div className="pickSheet nameSheet" ref={sheet}>
     <div className="pickSummary">
@@ -94,4 +102,4 @@ export function NameCards({ sheet, view, items, source, prompt, inspect, choose,
     </div>
     <div className="pickFooter"><button className="bare" onClick={close}>{t('View board')}</button></div>
   </div>
-}
+})

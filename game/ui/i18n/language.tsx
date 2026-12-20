@@ -17,30 +17,33 @@ const read = () => {
   return value && Object.hasOwn(languages, value) ? value as Locale : undefined
 }
 export type LogClockFormat = 'auto' | '12' | '24'
-type Settings = Language & {
+type ActiveLanguage = Language & {
   loading?: boolean
-  downloading?: Locale
   historicalReady?: boolean
   failed?: boolean
   retry?: () => void
+}
+type Settings = {
+  downloading?: Locale
   preference?: Locale
   setLocale: (locale?: Locale) => void
-  logClock: LogClockFormat
   setLogClock: (format: LogClockFormat) => void
 }
 const english = { ...language('en'), historicalReady: !browserDataEnabled }
-const LanguageContext = createContext<Settings>({
-  ...english, setLocale: () => {}, logClock: 'auto', setLogClock: () => {},
-})
-const scoped = new WeakMap<Settings, Settings>()
+const LanguageContext = createContext<ActiveLanguage>(english)
+const SettingsContext = createContext<Settings>({ setLocale: () => {}, setLogClock: () => {} })
+const ClockContext = createContext<LogClockFormat>('auto')
+export const useClockFormat = () => useContext(ClockContext)
+
+const scoped = new WeakMap<ActiveLanguage, ActiveLanguage>()
 export function useLanguage(format?: string) {
-  const settings = useContext(LanguageContext)
+  const active = useContext(LanguageContext)
   const inherited = useContext(RebootNames)
-  if (!(format === undefined ? inherited : rebootFormat(format))) return settings
-  let value = scoped.get(settings)
+  if (!(format === undefined ? inherited : rebootFormat(format))) return active
+  let value = scoped.get(active)
   if (!value) {
-    value = { ...settings, ...settings.withRebootNames() }
-    scoped.set(settings, value)
+    value = { ...active, ...active.withRebootNames() }
+    scoped.set(active, value)
   }
   return value
 }
@@ -74,13 +77,17 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [locale, historical, attempt])
   const downloading = !failed && (strings?.locale !== locale || historical && !strings?.historicalReady)
     ? locale : undefined
+  // Keep card and board consumers on the same translator while a new
+  // pack downloads. Changing the clock only updates settings and the log.
   const value = useMemo(() => ({
-    ...(strings ?? english), loading: !strings, downloading, preference, failed, logClock, setLogClock,
-    retry: () => retry(n => n + 1), setLocale(next?: Locale) {
+    ...(strings ?? english), loading: !strings, failed, retry: () => retry(n => n + 1),
+  }), [strings, failed])
+  const settings = useMemo(() => ({
+    downloading, preference, setLogClock, setLocale(next?: Locale) {
       local.set(key, next ?? null)
       set(next)
     },
-  }), [strings, downloading, preference, failed, logClock])
+  }), [downloading, preference, setLogClock])
   useLayoutEffect(() => { document.documentElement.lang = value.locale }, [value.locale])
   useEffect(() => {
     const sync = (e: StorageEvent) => { if (!e.key || e.key === key) set(read()) }
@@ -92,7 +99,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('languagechange', change)
     }
   }, [])
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
+  return <SettingsContext.Provider value={settings}>
+    <ClockContext.Provider value={logClock}>
+      <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
+    </ClockContext.Provider>
+  </SettingsContext.Provider>
 }
 
 // Keep the live region mounted so it can announce the requested language.
@@ -108,7 +119,9 @@ export function DownloadStatus({ locale }: { locale?: Locale }) {
 }
 
 export function LocaleSettings() {
-  const { t, preference, setLocale, downloading, failed, retry, logClock, setLogClock } = useLanguage()
+  const { t, failed, retry } = useLanguage()
+  const { preference, setLocale, downloading, setLogClock } = useContext(SettingsContext)
+  const logClock = useClockFormat()
   return <>
     <span className="settingName">
       <label htmlFor="language">{t('Language')}</label>

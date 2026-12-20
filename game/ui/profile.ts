@@ -75,6 +75,7 @@ export function guestPrintings() {
 }
 
 const emptyDeckPrefs: DeckPrefs = { decks: {}, labels: {} }
+const emptyLibrary: Library = Object.freeze({})
 export function guestDeckPreferences(custom: Library = stored('custom', {})) {
   const saved = stored<unknown>('deckPrefs', null)
   return validDeckPrefs(saved) ? compactDeckPrefs(saved, custom) : undefined
@@ -503,7 +504,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     }
   }, [conn.online, conn.version, dirty, sending])
   return {
-    custom: data.custom || {},
+    custom: data.custom ?? emptyLibrary,
     deckOrganization,
     ruleChoices,
     save: data.campaign || initial,

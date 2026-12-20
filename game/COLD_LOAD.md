@@ -1,5 +1,18 @@
 # Cold loads on a Standard board
 
+## Release cleanup since build 268
+
+Compared the pending browser at `33900e0e1` with the cleanup on the same source revision. The language pack builder validates template slots before hashing the dictionaries. After verifying a download, the browser reads the dictionaries directly and uses literal English keys. A change to the log clock or a pending download leaves the active board translator in place.
+
+The [mobile benchmark](bench/coldLoad.mjs) ran three fresh Chromium 149 trials per language and build at 390 × 844, 4× CPU slowdown, 150 ms latency and 200,000 bytes/s downstream. Browser IDs were `9221c8a5` and `cfd35993`. All 12 runs skipped historical packs, decoded the five opening cards in the selected language and verified the server had accepted Keep.
+
+| Language | Gzip bytes | Median time to playable Keep | Median time to five decoded cards |
+| --- | ---: | ---: | ---: |
+| English | 1,454,081 → 1,431,817 | 9.69 → 8.93 s | 12.70 → 11.97 s |
+| Japanese | 2,014,608 → 1,992,344 | 12.46 → 11.78 s | 15.37 → 14.55 s |
+
+These byte totals include match HTML, scripts, styles and selected JSON packs. They exclude images, fonts, headers and socket traffic. JavaScript shrank by 22,375 gzip bytes. HTML and CSS grew by 111 bytes combined. The trials ran under varying host load, so the timing differences cannot be attributed to the cleanup alone. The [responsive checks](CHECKS.md#responsive-checks) cover switching languages with a move pending.
+
 ## First paint with the loading bar
 
 Compared with `368c6436` using the same [throttled Standard match](#time-from-navigation). Each trial opened a fresh browser. Both builds ran concurrently. **First content** is Chromium's First Contentful Paint. The old match page painted a plain background while the script downloaded. The new HTML paints the wordmark, loading label and bar while the bundles load.

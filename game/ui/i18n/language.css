@@ -51,7 +51,7 @@
   }
 }
 .printZoom, .identityZoom { border-radius: var(--print-radius); }
-.printZoom { display: block; margin: 24px auto 0; width: min(100%, 450px); }
+.printZoom { display: block; margin: 24px auto 0; width: min(100%, 450px); aspect-ratio: 5/7; }
 /* Leave room for Close and its focus ring above the card when the button
    won't fit beside it. Measure the dialog so this also works on one pane. */
 dialog[open]:has(> div > :is(.printZoom, .identityZoom)) { container: card-zoom / inline-size; }

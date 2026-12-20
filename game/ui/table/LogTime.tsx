@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLanguage, type LogClockFormat } from '../i18n/language.tsx'
+import { useClockFormat, useLanguage, type LogClockFormat } from '../i18n/language.tsx'
 import { Readout } from './Readout.tsx'
 import './logTime.css'
 
@@ -27,7 +27,8 @@ function logClock(locale: string, timed: boolean, live: boolean, format: LogCloc
 }
 
 export function useLogClock(timed: boolean, live: boolean) {
-  const { locale, logClock: format } = useLanguage()
+  const { locale } = useLanguage()
+  const format = useClockFormat()
   return useMemo(() => logClock(locale, timed, live, format), [locale, timed, live, format])
 }
 

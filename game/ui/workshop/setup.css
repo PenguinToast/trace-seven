@@ -64,7 +64,12 @@ dialog[open]:has(> div > .deckSetup) {
 }
 /* Stretch the select target. Keep inspection, terms and alternate faces independent. */
 .pickIdentity:not(:disabled)::after { content: ''; position: absolute; inset: 0; }
-.pickIdentity svg { color: var(--c); }
+/* Keep the title and neighboring rows in place as the check changes sides. */
+.pickIdentity svg { color: var(--c); opacity: 0; transform: scale(.8); }
+.pickIdentity[aria-pressed=true] svg { opacity: 1; transform: scale(1); }
+@media (prefers-reduced-motion: no-preference) {
+  .pickIdentity svg { transition: opacity .14s ease-out, transform .18s ease-out; }
+}
 .identityTile:has(.pickIdentity:focus-visible) { outline: 2px solid #ffdf84; }
 @media (any-hover: hover) {
   .identityTile:has(.pickIdentity:hover:not(:disabled)) { border-color: var(--c); }

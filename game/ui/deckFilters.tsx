@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { deckLabelKey, deckLabelPalette, type LabelCatalog } from '../deckOrganization.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
@@ -43,7 +43,7 @@ export function useDeckFilters<T extends Entry>(entries: T[], { library, copies,
     function title({ group, deck }: Entry) {
       if (filters.sort === 'identity') {
         const l = rebootFormat(deck.format) ? language.withRebootNames() : language
-        return cards[deck.identity] ? l.card(cards[deck.identity]).title : ''
+        return cards[deck.identity] ? l.title(cards[deck.identity]) : ''
       }
       return group === 'saved' ? deck.name : t(catalogKey(deck.name))
     }
@@ -57,9 +57,10 @@ export function useDeckFilters<T extends Entry>(entries: T[], { library, copies,
   const hint = !results.emptyScope ? '' : filters.scope === 'favorites' ? t('Star a deck to add it to Favorites.')
     : filters.scope === 'recent' ? t('Choose a deck for a match to see it here.') : ''
   const change = (update: Partial<Filters>) => set(prev => ({ ...prev, ...update }))
+  const names = useCallback((id: string) => labelNames(catalog, org[id]?.labels), [catalog, org])
   return {
     ...filters, ...results, ...options, hint, choices, catalog, library, copies,
-    labelNames: (id: string) => labelNames(catalog, org[id]?.labels),
+    labelNames: names,
     key: JSON.stringify(filters), change, clear: () => set(defaultFilters),
   }
 }

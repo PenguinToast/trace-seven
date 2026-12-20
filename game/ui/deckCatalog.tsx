@@ -4,8 +4,8 @@ import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
 import { LoadingBar } from './LoadingBar.ts'
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { cardFactions, cards, workshopCards, type Card } from '../catalog.ts'
+import { memo, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { cardFactions, cards, printedInfluence, workshopCards, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
 import { cardLabel } from './cards/names.ts'
@@ -16,7 +16,7 @@ import { searchResults, searchTitles, suggestTitle } from './workshop/search.ts'
 
 const batch = 24
 
-export function DeckCatalog({ actions, openCard, counts, input, activate }: {
+export const DeckCatalog = memo(function DeckCatalog({ actions, openCard, counts, input, activate }: {
   actions: CardActions; counts: Record<string, number>; input: RefObject<HTMLInputElement | null>
   openCard: (selection: CardSelection) => void
   activate: () => void
@@ -176,7 +176,8 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
         {!filters.all && <button onClick={() => change({ ...emptyFilters, all: true })}>{t('Search entire catalog')}</button>}
         <button onClick={() => reset()}>{t('Clear search and filters')}</button>
       </div>}
-      {matches.slice(0, limit).map(card => <CardRow key={card.id} card={card} inspect={inspect} count={counts[card.id] ?? 0} {...actions} />)}
+      {matches.slice(0, limit).map(card => <CardRow key={card.id} card={card} inspect={inspect} count={counts[card.id] ?? 0}
+        influenceCost={printedInfluence(card, counts)} {...actions} />)}
       {limit < matches.length && <button className="ws-more" onClick={more}>{t('More cards')}</button>}
     </div>
     {dialog === 'help' && <SearchHelp runner={deck.side === 'runner'} example={reset} close={close} />}
@@ -184,4 +185,4 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
       scope={t(catalogKey(prettify(deck.side))) + ' · ' + formatLabel(deck.format, t)} query={query} clearQuery={() => find('')}
       change={change} count={matches.length} close={close} />}
   </article>
-}
+})
