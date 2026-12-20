@@ -1,4 +1,5 @@
 import type { Client } from 'pg'
+import { splitGroups } from '../engine/actionTerms.ts'
 import { cardAlias, cardName, joinMessages, msg, recordedMessage, type Message } from '../engine/messages.ts'
 import { moveMessage, readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { readStored } from './boardStorage.ts'
@@ -6,7 +7,7 @@ import { cards } from '../catalog.ts'
 import type { MovePlan, View } from '../types.ts'
 
 // Retain only the private detail that the public move omits.
-export function extraCaption(playback: PlaybackMove, view: View, key: string, { passOnApproach, trashInstalled }: MovePlan) {
+export function extraCaption(playback: PlaybackMove, view: View, key: string, { passOnApproach, trashInstalled, reverseGroups }: MovePlan) {
   if (playback.kind === 'preference') {
     if (key === 'review-programs') return msg('Review next program install')
     if (key === 'windows') return msg('Change priority stops')
@@ -15,6 +16,10 @@ export function extraCaption(playback: PlaybackMove, view: View, key: string, { 
     return msg('Change window preference')
   }
   if (passOnApproach) return msg('Pass if unchanged')
+  if (playback.kind === 'choice' && view.splitEffects) {
+    const mask = view.actions.find(a => a.key === key)?.splitMask
+    if (mask !== undefined) return joinMessages(splitGroups(view.splitEffects, reverseGroups ? ~mask : mask))
+  }
   if (playback.kind !== 'install' || !trashInstalled) return
   const install = view.actions.find(a => a.key === key)?.serverInstall
   if (!install) return

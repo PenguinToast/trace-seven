@@ -141,7 +141,7 @@ const action = shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,
     required: opt(list(token)), cost: opt(integer), emptyCost: opt(count), inwardFrom: opt(token),
   })),
-} satisfies Fields<Omit<Action, 'programTargets' | 'programInstall' | 'earlyAnswer' | 'keepTurnPass' | 'message' | 'terms' | 'abilityOrder' | 'costExplanation'>>)
+} satisfies Fields<Omit<Action, 'programTargets' | 'programInstall' | 'earlyAnswer' | 'keepTurnPass' | 'splitMask' | 'message' | 'terms' | 'abilityOrder' | 'costExplanation'>>)
 
 const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), runner: opt(integer), runnerFirst: opt(bool), consequence: caption, consequenceMessage: opt(object) }
 const damage = { type: damageType, amount: count, source: opt(card) }
@@ -341,7 +341,7 @@ const viewShape = shape({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
   })),
-} satisfies Fields<Omit<View, 'naming' | 'archivesQuote' | 'unavailable' | 'nextUnavailable' | 'prohibitedRuns' | 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
+} satisfies Fields<Omit<View, 'naming' | 'archivesQuote' | 'splitEffects' | 'unavailable' | 'nextUnavailable' | 'prohibitedRuns' | 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
 
 // The event tail and caption window expire independently. Older recordings
 // carry a captioned event's cause only on its line.

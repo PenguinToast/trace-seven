@@ -47,7 +47,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     check(decisionKey.test(key) ||
       (!Object.keys(plan).length && (key === 'cancel-order' || isPreferenceKey(key, puzzle.side))))
     action = parseMove(puzzle.side, { ...plan, key: boardMoveKey(key, plan as BoardPlan) })
-    check(!action.plan?.keepTurnPass && !action.plan?.passOnApproach)
+    check(!action.plan?.keepTurnPass && !action.plan?.passOnApproach && !action.plan?.reverseGroups)
   }
   const side = puzzle.side
   const { corp, runner } = puzzleDecks(puzzle)

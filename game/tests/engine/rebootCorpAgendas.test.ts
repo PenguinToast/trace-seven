@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { advanceReason } from '../../engine/actions.ts'
+import { choiceValue } from '../../engine/api.ts'
+import { pricedChoice, wireTerms } from '../../engine/choices.ts'
+import { InvalidPick } from '../../engine/groupPick.ts'
 import { installFee, waiveInstallCost } from '../../engine/installPlan.ts'
 import { add, agenda, exercise, fixture, install, live, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
-import { reopen } from './restore.ts'
+import { save } from './restore.ts'
 
 test('Gish Gallop can score from a hidden root at turn start without advancements', () => {
   const g = fixture()
@@ -113,23 +116,50 @@ test('Uncanny Compulsion fixes the two outer cards after shuffling the others', 
   assert.equal(g.corp.deck.at(-1), cards[3])
 })
 
-test('The Runner chooses one Pulse partition after restoring and takes only those effects', () => {
-  let g = fixture()
+test('All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore', () => {
+  const g = fixture()
   start(g)
+  const program = install(g, 'cleaver')
   const p = agenda(g, 'reboot_psychomagnetic_pulse')
   step(g, 'credit')
   step(g, 'score', p)
-  const choose = (seat: 'corp' | 'runner', index: number) => {
-    const v = g.project(seat)
-    g.apply(seat, v.actions[index].key)
+  const corp = g.project('corp'), restoreCorp = save(g)
+  const effects = ['Trash 1 installed program', '1 core damage', '2 net damage', '−2[click] next turn']
+  assert.deepEqual(corp.splitEffects?.map(m => m.key), effects)
+  assert.deepEqual(corp.actions.map(a => a.splitMask), [1, 3, 5, 7, 9, 11, 13])
+  for (const offer of corp.actions) {
+    // Menus issued before the editor signed a plain choice with the mask as its rule value.
+    const mask = offer.splitMask!
+    const old = { kind: 'choice' as const, [choiceValue]: String(mask), label: '', labelMessage: { key: '' } }
+    const id = pricedChoice({ side: 'corp', phase: 'choice', focus: p, options: [] }, old)
+    const token = g.signChoice('offer', [id, wireTerms(old), undefined])
+    const key = offer.key.split('.')[0] + '.' + token
+    assert.equal(offer.key, key)
+    for (const reverseGroups of [false, true]) {
+      const split = restoreCorp()
+      assert.deepEqual(split.project('corp').splitEffects, corp.splitEffects)
+      split.apply('corp', key, reverseGroups ? { reverseGroups } : undefined)
+      const groups = reverseGroups ? [mask ^ 15, mask] : [mask, mask ^ 15]
+      const offers = split.project('runner').actions, restoreRunner = save(split)
+      assert.equal(offers.length, 2)
+      for (const [i, chosen] of groups.entries()) {
+        const restored = restoreRunner()
+        assert.deepEqual(restored.project('runner').actions, offers)
+        const label = offers[i].label
+        assert.ok(label.startsWith(i ? 'B' : 'A'))
+        for (const [bit, effect] of effects.entries())
+          assert.equal(label.includes(effect), !!(chosen & (1 << bit)))
+        assert.throws(() => restored.apply('runner', offers[i].key, { reverseGroups: true }), InvalidPick)
+        restored.apply('runner', offers[i].key)
+        const core = chosen & 2 ? 1 : 0, net = chosen & 4 ? 2 : 0
+        assert.equal(restored.runner.discard.some(t => t.uid === program.uid), !!(chosen & 1))
+        assert.equal(restored.runner.core, core)
+        assert.equal(restored.runner.hand.length, g.runner.hand.length - core - net)
+        assert.equal(restored.flags.nextClicks ?? 0, chosen & 8 ? -2 : 0)
+        assert.equal(restored.actingSeat, 'corp')
+      }
+    }
   }
-  choose('corp', 1)
-  g = reopen(g)
-  const grip = g.runner.hand.length
-  choose('runner', 1)
-  assert.equal(g.flags.nextClicks, -2)
-  assert.equal(g.runner.hand.length, grip - 2)
-  assert.equal(g.runner.core, 0)
 })
 
 test('A Pulse group with only program trash remains legal if the rig has no eligible program', () => {
@@ -140,8 +170,9 @@ test('A Pulse group with only program trash remains legal if the rig has no elig
   const p = agenda(g, 'reboot_psychomagnetic_pulse')
   step(g, 'credit')
   step(g, 'score', p)
-  const choices = g.project('corp').actions
+  const { actions: choices, splitEffects } = g.project('corp')
   assert.equal(choices.length, 7)
+  assert.equal(splitEffects?.[0].key, 'Nothing to trash')
   g.apply('corp', choices[0].key)
   const grip = g.runner.hand.length
   g.apply('runner', g.project('runner').actions[0].key)

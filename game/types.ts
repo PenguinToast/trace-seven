@@ -122,6 +122,7 @@ export type ArchivesOffer = {
 export type FundingPlan = { source: string; amount: number }[]
 // Only one plan may accompany a move. IDs refer to physical cards.
 export type MovePlan = {
+  reverseGroups?: true
   orderKeys?: string[]
   pickKeys?: string[]
   trashInstalled?: string[]
@@ -273,6 +274,8 @@ export type Action = {
     replaces?: boolean
   }
   mode?: string | number
+  // Bits corresponding to the effects assigned to A by this offer.
+  splitMask?: number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
   archives?: ArchivesOffer
   accessSource?: string
@@ -742,6 +745,8 @@ export type View = {
     order?: { cards: string[]; previous: boolean; added: string[]; changed: string[]; missing: number }
     queued?: { id: string; uid: string; subject?: string }[]
   }
+  // Printed order for each action's splitMask.
+  splitEffects?: Message[]
   effectChoices?: {
     step: number
     limit?: number

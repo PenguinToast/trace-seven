@@ -25,7 +25,7 @@ Reboot cards use the [shared board controls](engine/cards/README.md#shared-board
 
 | Card | How the player answers |
 | --- | --- |
-| Psychomagnetic Pulse | The Corp selects one of seven splits in the effect menu. Each button shows group A and its complement B. The Runner then chooses A or B. If there is no eligible program, the trash effect has no target and both groups remain legal. |
+| Psychomagnetic Pulse | The Corp starts with two effects in each column and can select any effect to move it. Confirming submits one of seven splits with both groups nonempty. The Runner chooses A or B with the same labels the Corp saw. If there is no eligible program, “Nothing to trash” still counts as an effect. |
 | Rate Hike | The Runner sets the search price with the amount picker or a short list of buttons. The preview shows the possible loss, capped at the Runner's credits. The picker suggests 1, or the lowest unaffordable price when the Runner has no credits. The Corp decides whether to pay if it can afford the search. |
 | Project Genesis | The Corp privately selects the reverse side for all copies using the card picker. Each of the three options can be inspected before choosing. |
 | Mako Shuusei | The Runner selects five different sabotage events in the editable card picker. Hosted events stay facedown to the Corp and spectators. A partially completed setup can resume with the remaining choices. |

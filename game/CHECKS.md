@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Splitting effects on the board · December 19, 2026
+
+- Used Psychomagnetic Pulse in both seats across the 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit, including short landscape phones and all iPhone Duo layouts. Repeated the walkthrough in each of the 12 translations. Both columns stayed side by side. Effect buttons were at least 44 CSS pixels high. Inspecting the source and rotating the 60 ordinary touch layouts preserved the draft.
+- Checked all 16 assignments with a keyboard on desktop. Focus followed the moved effect. An empty group blocked confirmation. Each valid assignment sent one existing key on confirmation. The Runner saw the same labels and could choose either group. The 390 × 844 phone showed the whole prompt for a 2–2 or 1–3 split. Short landscape layouts can scroll, and some long words wrap. Physical devices, screen readers and native-speaker review remain untested.
+- [Rules tests](tests/engine/rebootCorpAgendas.test.ts) restored all 28 paths through the seven original offers, both A/B assignments and either Runner answer. A separate two-player WebSocket check reopened a pre-editor save in a disposable database. The wrong seat could not answer. The Corp’s reversed labels survived in history and in the Runner’s decision after a server restart. The Runner chose core damage and kept the installed program.
+
 ## Reboot match decisions · December 19, 2026
 
 We restored a sample of each of the 87 registered Reboot decision types and checked how the shared board would present it. We found 50 card picks, two card-name searches, seven server choices, one amount picker and 27 button menus. The controls can change with the legal options and the space available.

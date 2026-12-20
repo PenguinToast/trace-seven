@@ -20,6 +20,8 @@ import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { amountOffers } from './amountOffers.ts'
 import { AmountChoices } from './AmountChoices.tsx'
+import { EffectSplit } from './EffectSplit.tsx'
+import { splitOffers } from './splitOffers.ts'
 import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan, type AccessCopy } from './AccessCard.tsx'
 import { accessNotes } from './accessNotes.ts'
 import { PanelCommand } from './PanelCommand.tsx'
@@ -299,10 +301,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const commandsShown = draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown
   // Panel filters produce a fresh list even when the underlying offer hasn't
   // changed. Reuse its amount index while inspecting a card or resizing.
-  const amountList = !chosen && !guide && !advice && !instruction && !preventing && !offer &&
+  const completeChoices = !chosen && !guide && !advice && !instruction && !preventing && !offer &&
     v.phase === 'choice' && commandsShown.length === v.actions.length &&
     (commandsShown.every((a, i) => a === v.actions[i]) ? v.actions : commandsShown)
-  const amounts = useMemo(() => amountList && amountOffers(v, amountList), [v, amountList])
+  const amounts = useMemo(() => completeChoices && amountOffers(v, completeChoices), [v, completeChoices])
+  const split = !b.puzzle && !match.puzzle && !match.editor && !scripted && !review &&
+    completeChoices && splitOffers(v, completeChoices)
   // Even one activation with terms shows the effect, costs and consequences.
   // Keep the print for basic plays and for expend, where the player may
   // install the card instead. The heading always opens the full card.
@@ -832,6 +836,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           </> : access ? <AccessCommands v={v} actions={shown} blocked={notes?.blocked} button={btn} /> :
           pair ? <UpfrontEffects key={controls.board.decisionId} pair={pair} hint={advice?.action ?? taught}
             button={(a, first) => btn(a, undefined, first)} /> :
+          split ? <EffectSplit key={controls.board.decisionId} menu={split} board={controls.board} /> :
           amounts ? <AmountChoices key={controls.board.decisionId} menu={amounts}
             button={(a, label, main) => btn(a, undefined, undefined, label && translate(label), main)} /> :
           !funding && !preventing && !exceptions && abilityGroups(rows.map((a, i) =>

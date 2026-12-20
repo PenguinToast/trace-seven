@@ -56,6 +56,14 @@ export function checkPuzzlePlan(view: View, key: string, plan: MovePlan) {
   if (plan.passOnApproach || plan.keepTurnPass || !view.actions.some(a => a.key === key)) return
   const options = puzzleOptions(view).map(o => ({ key: o.action.key, move: o.move }))
   const move = puzzleSelection(view, key, plan, options)
+  if (plan.reverseGroups) {
+    // Puzzle lines offer the original group labels. The recorder must
+    // reject swapped labels instead of silently recording the other order.
+    assert.equal(move, undefined)
+    const original = options.find(o => o.key === key)!
+    assert.equal(puzzleChoice(view, original.move, 'Rules audit').action.key, key)
+    return
+  }
   assert.ok(move)
   const restored = puzzleChoice(view, JSON.parse(stableJSON(move)), 'Rules audit')
   assert.equal(restored.action.key, key)

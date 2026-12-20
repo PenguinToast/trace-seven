@@ -12,7 +12,7 @@ import type { Reading } from './story/cardReadings.ts'
 export const movePrefix = {
   order: 'order/', pick: 'pick/', discard: 'discard/', break: 'break/', run: 'run/', host: 'host/', approach: 'approach/',
   reviewPrograms: 'review-programs/', keepTurn: 'keep-turn/', gripBreak: 'grip-break/', fund: 'fund/',
-  archives: 'archives/',
+  archives: 'archives/', reverseGroups: 'reverse-groups/',
 } as const
 // The server expands these shortcuts into ordinary, individually recorded moves.
 export type BoardPlan = MovePlan & {
@@ -21,7 +21,7 @@ export type BoardPlan = MovePlan & {
   archives?: { quote: string; picks: ArchivesPlan }
 }
 export function boardMoveKey(key: string, plan: BoardPlan) {
-  const prefix = plan.archives ? movePrefix.archives
+  const prefix = plan.reverseGroups ? movePrefix.reverseGroups : plan.archives ? movePrefix.archives
     : plan.orderKeys ? movePrefix.order : plan.pickKeys ? movePrefix.pick : plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break
     : plan.fundingPlan ? movePrefix.fund : plan.gripBreak ? movePrefix.gripBreak : plan.passOnApproach ? movePrefix.approach : plan.keepTurnPass ? movePrefix.keepTurn
     : plan.reviewPrograms ? movePrefix.reviewPrograms : plan.runServer ? movePrefix.run : plan.iceHost || plan.rigHost ? movePrefix.host : ''

@@ -27,6 +27,11 @@ export function parseMove(side: Side, p: Fields) {
   const selective = prefix === movePrefix.break
   const discard = prefix === movePrefix.discard
   const canTarget = decisionKey.test(key) || /^next\/\d+\.[\w-]{43}$/.test(key)
+  if (prefix === movePrefix.reverseGroups || p.reverseGroups !== undefined) {
+    check(prefix === movePrefix.reverseGroups && p.reverseGroups === true && decisionKey.test(key) &&
+      trashInstalled === undefined, 'That action is unavailable')
+    plan.reverseGroups = true
+  }
   if (prefix === movePrefix.archives || p.archives !== undefined) {
     const archives = p.archives
     check(prefix === movePrefix.archives && side === 'runner' && decisionKey.test(key) &&

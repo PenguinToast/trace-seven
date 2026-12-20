@@ -1,12 +1,12 @@
 import { cards } from '../../../catalog.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { termsOffer } from '../../actionTerms.ts'
+import { splitGroups, termsOffer } from '../../actionTerms.ts'
 import { scoreRestriction } from '../../agenda.ts'
 import { nameCard } from '../../cardPool.ts'
 import { ask, cardRule, offer } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
-import { cardName, joinMessages, labeled, msg, named, opaque } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
 import { accessOrigin, printed } from '../../pieces.ts'
 import { isTagged } from '../../requirements.ts'
 import { actionChange, C, R } from '../shared/events.ts'
@@ -58,17 +58,12 @@ const pulseID = 'reboot_psychomagnetic_pulse'
 type Pulse = CardContext & { remaining: number }
 const trashProgram = msg('Trash 1 installed program')
 const programs = (g: Game) => g.installed(R).filter(t => printed(t)?.type === 'program')
-function pulseGroups(g: Game) {
-  // A always contains the trash instruction, even if it has no eligible target.
-  const effects = [programs(g).length ? trashProgram : msg('Nothing to trash'),
+function pulseEffects(g: Game) {
+  return [programs(g).length ? trashProgram : msg('Nothing to trash'),
     msg('1 core damage'), msg('2 net damage'), msg('−2[click] next turn')]
-  return (mask: number) => joinMessages([
-    msg('{0}', opaque(mask & 1 ? 'A' : 'B')),
-    joinMessages(effects.filter((_m, i) => mask & (1 << i))),
-  ], ' — ')
 }
-// Exchanging the two groups changes neither choice. Offer each nonempty
-// partition once, keeping the first instruction in the first group.
+// Keep the seven original rule values. The saved mask for the Runner's
+// question is whichever half the Corp called A.
 const partitions = [1, 3, 5, 7, 9, 11, 13]
 const pulseTrash = ask({ card: pulseID, choose: 'program' },
   ({ g, p }: Pulse) => g.pick(R, trashProgram, programs(g), false, p),
@@ -85,20 +80,24 @@ function* resolvePulse({ g, p, remaining }: Pulse): Flow {
 const pulseNext = cardRule(pulseID, resolvePulse, child => child.trash || child.damage)
 const pulseGroup = ask({ card: pulseID, choose: 'group' },
   ({ g, p, remaining }: Pulse) => {
-    const group = pulseGroups(g)
-    return g.choose(R, msg('Choose which group applies to you.'), [remaining, remaining ^ 15].map(mask =>
-      ({ value: String(mask), ...labeled(group(mask)) })), p)
+    const groups = splitGroups(pulseEffects(g), remaining)
+    return g.choose(R, msg('Choose which group applies to you.'), [remaining, remaining ^ 15].map((mask, i) =>
+      ({ value: String(mask), ...labeled(groups[i]) })), p)
   },
   function* ({ g, p, remaining }, i) {
     return yield* resolvePulse({ g, p, remaining: i ? remaining ^ 15 : remaining })
   })
 const partition = ask({ card: pulseID, choose: 'partition' },
   ({ g, p }: CardContext) => {
-    const group = pulseGroups(g)
-    return g.choose(C, msg('Split the effects. The Runner chooses A or B.'), partitions.map(mask =>
-      ({ value: String(mask), ...termsOffer({ effect: group(mask), detail: group(mask ^ 15) }) })), p)
+    const splitEffects = pulseEffects(g)
+    const menu = g.choose(C, msg('Split the effects. The Runner chooses A or B.'), partitions.map(mask => {
+      const [effect, detail] = splitGroups(splitEffects, mask)
+      return { value: String(mask), ...termsOffer({ effect, detail }) }
+    }), p)
+    return offer(() => ({ ...menu.open(), splitEffects }), (i, decision) =>
+      partitions[menu.take(i, decision)] ^ (decision.reverseGroups ? 15 : 0))
   },
-  function* (d, i) { return yield* pulseGroup({ ...d, remaining: partitions[i] }) })
+  function* (d, remaining) { return yield* pulseGroup({ ...d, remaining }) })
 
 const transfer = ask({ card: 'reboot_adaptive_netbranes', choose: 'destination' },
   ({ g, p, from }: CardContext & { from: Piece }) =>

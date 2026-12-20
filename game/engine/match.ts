@@ -3851,7 +3851,10 @@ export class Match implements Game {
     if (prepared !== undefined)
       this.prepared = prepared === 'prepare/cancel' ? undefined : this.preparation(side)?.plans.get(prepared)
   }
-  apply(side: Side, key: string, { reviewPrograms, trashInstalled, breakPlan, fundingPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
+  apply(side: Side, key: string, plan: MovePlan = {}) {
+    const { reviewPrograms, trashInstalled, breakPlan, fundingPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass, reverseGroups } = plan
+    if (reverseGroups !== undefined && (reverseGroups !== true || Object.keys(plan).length !== 1 ||
+        control(key) || !this.current.splitEffects)) throw new InvalidPick('That action is unavailable')
     const policy = key.startsWith('stop/') ? parseStop(key, side) : undefined
     if (key.startsWith('stop/') && !policy) throw new InvalidPick('Invalid stop')
     if (key === 'review-programs' && side !== 'runner') throw new InvalidInstall('Invalid install plan')
@@ -3962,7 +3965,10 @@ export class Match implements Game {
       this.resources.reset()
       this.transcript.resetDetails()
       this.cascades.reset()
-      if (paidSub) {
+      if (reverseGroups) {
+        d.reverseGroups = true
+        try { this.next(i) } finally { delete d.reverseGroups }
+      } else if (paidSub) {
         this.next(i)
         const target = paidSub(this.current)
         if (target >= 0) this.next(target)
@@ -4072,7 +4078,7 @@ export class Match implements Game {
     const next = viewer === side ? this.nextClicks(side) : undefined
     const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
     const decision = viewer === 'spectator' ? { actions: [] } :
-      decisionView(this, d, side, face, this.reveal, i => this.wireKey(i))
+      decisionView(this, d, viewer, face, this.reveal, i => this.wireKey(i))
     const turnPasses = viewer === side && !this.winner && this.turnPasses?.[side]
       ? sides.filter(owner => this.turnPasses?.[side]?.[owner]) : undefined
     if (viewer === side && side === d.side && this.canKeepTurnPass(d)) {

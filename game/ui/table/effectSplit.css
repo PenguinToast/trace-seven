@@ -1,0 +1,50 @@
+.table .task .commands > .effectSplit {
+  grid-column: 1 / -1;
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+}
+.splitHelp, .splitConfirm { grid-column: 1 / -1; }
+.splitHelp { color: #bfd0dc; font-size: .9rem; }
+.splitHelp[data-empty] { color: #ffda86; }
+.splitGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  min-width: 0;
+  border: 1px solid #395466;
+  border-radius: 7px;
+  background: #091923;
+}
+.splitGroup > strong {
+  color: var(--c);
+  font: 1rem/1.2 cond;
+  text-align: center;
+  padding: 3px 0;
+}
+.table .task .splitGroup > button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+  padding: 3px;
+  gap: 2px;
+  font: .94rem/1.12 cond;
+  letter-spacing: normal;
+  border-radius: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.splitGroup > button > span { flex: 1; min-width: 0; }
+.table .commands .splitGroup > button > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--c);
+}
+.splitGroup[data-group=B] > button > svg { order: -1; transform: rotate(180deg); }
+.table .task .splitConfirm > button { min-height: 44px; width: 100%; }

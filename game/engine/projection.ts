@@ -288,12 +288,14 @@ export function publicAction(g: Game, option: Option, key: string): Action {
 }
 
 export function decisionView(
-  g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
+  g: Game, d: Decision, viewer: Side | 'omni', face: (p: Piece, force: boolean) => Face,
   revealed: Piece | undefined, wireKey: (index: number) => string,
 ): Pick<View,
   'actions' | 'programInstall' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
-  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices' | 'prohibitedRuns' | 'naming'> {
+  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices' | 'splitEffects' | 'prohibitedRuns' | 'naming'> {
+  const side = viewer === 'omni' ? d.side : viewer
   if (side !== d.side) return { actions: [] }
+  const splitEffects = viewer === side ? d.splitEffects : undefined
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
   const key = index === undefined ? undefined : wireKey(index)
   return {
@@ -304,6 +306,7 @@ export function decisionView(
     ...(d.programInstall && { programInstall: structuredClone(d.programInstall) }),
     ...(d.funding && { funding: d.funding }),
     ...(d.effectChoices && { effectChoices: d.effectChoices }),
+    ...(splitEffects && { splitEffects }),
     ...(d.prohibitedRuns && { prohibitedRuns: d.prohibitedRuns }),
     ...(d.pickGroup ? { pickGroup: { ...d.pickGroup } } : {}),
     ...(d.pickSteps ? { pickSteps: d.pickSteps } : {}),
@@ -311,6 +314,10 @@ export function decisionView(
     ...(d.priorAccess && { priorAccess: d.priorAccess }),
     ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
     focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,
-    actions: d.options.map((o, i) => publicAction(g, o, wireKey(i))),
+    actions: d.options.map((o, i) => {
+      const action = publicAction(g, o, wireKey(i))
+      if (splitEffects) action.splitMask = Number(o[choiceValue])
+      return action
+    }),
   }
 }

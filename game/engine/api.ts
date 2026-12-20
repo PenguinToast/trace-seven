@@ -240,6 +240,9 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   pickGroup?: View['pickGroup']
   pickProgress?: View['pickProgress']
   effectChoices?: View['effectChoices']
+  splitEffects?: View['splitEffects']
+  // Set only while taking an answer to a two-group offer.
+  reverseGroups?: true
   funding?: View['funding']
   traceBid?: View['traceBid']
   psiBid?: View['psiBid']

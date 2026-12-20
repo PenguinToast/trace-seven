@@ -4,6 +4,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { cards } from '../catalog.ts'
 import { privateBoard } from '../server/model.ts'
+import { splitOffers } from '../ui/table/splitOffers.ts'
 import type { Match } from '../engine.ts'
 import type { Action } from '../types.ts'
 import type { TableProps } from '../ui/table/useTableControls.ts'
@@ -93,6 +94,29 @@ function check(g: Match, name: string, role: (a: Action) => Role | undefined,
 
 const keep = (g: Match) => { step(g, 'keep'); step(g, 'keep') }
 const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+
+{
+  const g = fixture()
+  start(g)
+  const pulse = agenda(g, 'reboot_psychomagnetic_pulse')
+  step(g, 'credit')
+  step(g, 'score', pulse)
+  const v = privateBoard(g.project('corp'), 'corp')
+  const buttons = check(g, 'Split effects', a => a.splitMask === 3 ? 'primary' : undefined)
+  assert.equal(buttons.filter(b => b['data-effect'] && !b['data-action']).length, 4)
+  assert.ok(buttons.some(b => b['aria-haspopup'] === 'dialog' && !b['data-action'] &&
+    b['data-preview'] === cards[pulse.id].art))
+  const menu = splitOffers(v, v.actions.slice().reverse())!
+  for (const action of v.actions) {
+    const mask = action.splitMask!
+    assert.deepEqual(menu.choice(mask), { action, reversed: false })
+    assert.deepEqual(menu.choice(15 ^ mask), { action, reversed: true })
+  }
+  assert.equal(menu.choice(0), undefined)
+  assert.equal(menu.choice(15), undefined)
+  assert.equal(splitOffers(v, v.actions.slice(1)), undefined)
+  assert.equal(splitOffers({ ...v, splitEffects: undefined }, v.actions), undefined)
+}
 
 {
   const g = fixture()

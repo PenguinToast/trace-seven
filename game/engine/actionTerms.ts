@@ -1,6 +1,14 @@
 import { clicks } from './logMessages.ts'
 import type { DamageType } from '../types.ts'
-import { creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
+import { creditMessage, joinMessages, labeled, msg, named, opaque, type Message } from './messages.ts'
+
+// A bit in the mask places that instruction in A. Keep printed order in both groups.
+export function splitGroups(effects: Message[], mask: number) {
+  return ['A', 'B'].map((group, index) => joinMessages([
+    msg('{0}', opaque(group)),
+    joinMessages(effects.filter((_, i) => Boolean(mask & (1 << i)) === (index === 0))),
+  ], ' — '))
+}
 
 // Only information visible before accepting the offer belongs here. The
 // canonical label and private choice value remain independent of these terms.

@@ -373,7 +373,7 @@ function restoreOrder(data: Data) {
 
 const controls = new Set([
   'menu', 'prompt', 'question', 'options', 'choices', 'label', 'handler', 'continuation',
-  'pickGroup', 'pickHint', 'declineLabel', 'effectChoices', 'publicPurpose', 'caption',
+  'pickGroup', 'pickHint', 'declineLabel', 'effectChoices', 'splitEffects', 'reverseGroups', 'publicPurpose', 'caption',
   'handlerId', 'stage', 'callback', 'programCounter', 'menuIndex', 'optionIndex', 'choiceIndex', 'selectedIndex',
   'consequences', 'waiting', 'cleanup', 'functionName',
 ])
