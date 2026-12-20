@@ -1,3 +1,4 @@
+import { archivesDamage } from './grinder.ts'
 import { stealGrip } from '../historicalDamage.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
@@ -5,7 +6,7 @@ import type { Action, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, plan, type Plan, remote, spec, stealValue, visitRig } from '../shared.ts'
 import { accessWidth } from './closing.ts'
-import { accessDamage, afterSteal, exposedAgenda, matchingDepth, paySteal, scoreDamage, stealDamage, stealFee, type StealBudget } from './targets.ts'
+import { accessDamage, afterSteal, exposedAgenda, limitedSteals, matchingDepth, paySteal, scoreDamage, stealDamage, stealFee, type StealBudget } from './targets.ts'
 
 export function pointsInReach(x: Context, s: Server) {
   if (s.id === 'rd') return x.rd?.reduce((n, id) => n + (cards[id]?.type === 'agenda' ? stealValue(id) : 0), 0) ?? 0
@@ -103,6 +104,7 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
       programs = 0
       visitRig(x.v, f => { if (spec(f)?.type === 'program') programs++ })
     }
+    if (!firstSteal && limitedSteals(x, site)) break
     const payment = paySteal(x, paid, id, fee, site)
     const gripCost = stealGrip(id, site) + (has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
     if (!payment || paid.hand < gripCost || (cost?.trashProgram && !programs)) {
@@ -128,7 +130,7 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
     paid.runCredits = Math.max(0, paid.runCredits - fee - (cost?.credits ?? 0))
     firstSteal = false
   }
-  if (archives && paid.hand < x.v.corp.discard.filter(f => f.id === 'shock' || f.id === 'breached_dome').length)
+  if (archives && paid.hand < archivesDamage(x))
     return plan(-50, 'Draw before the known damage on access.')
   if (points) return {
     ...plan((archives ? 0 : 13) + points + bonus, 'Breach while you can still take the revealed agenda.'),

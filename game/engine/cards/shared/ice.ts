@@ -39,6 +39,10 @@ export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 export const adv = (p: Piece, g?: Game) =>
   (p.counters.advancement ?? 0) + (g && p.card.type === 'ice' ? g.mod('virtualAdvancements', p, 'corp') : 0)
 
+export function advanceToDiscount(amount: number): Definition {
+  return { advanceable: true, ai: { rezPerAdvancement: amount }, cost: (g, p) => -amount * adv(p, g) }
+}
+
 export const defenses = (g: Game) => g.servers.flatMap((s) => s.ice)
 
 // A subtype granted by Panchatantra or copied by Loki need not appear on

@@ -1,4 +1,5 @@
 import type { Action, Face } from '../../types.ts'
+import { cardHints } from '../../registry.ts'
 import type { Context } from '../context.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { scoringPoints } from './scoring.ts'
@@ -9,13 +10,10 @@ const committee = 'efficiency_committee'
 const imaging = 'cerebral_imaging_infinite_frontiers'
 const labor = 'biotic_labor'
 const ship = 'shipment_from_sansan'
-const titan = 'titan_transnational_investing_in_your_future'
 const atlas = 'project_atlas'
 const diagnostics = 'accelerated_diagnostics'
 const couriers = 'red_planet_couriers'
 const trick = 'trick_of_light'
-const built = 'weyland_consortium_because_we_built_it'
-const spaceIce = new Set(['asteroid_belt', 'nebula', 'orion', 'wormhole'])
 const retrieve = 'Retrieve the card most useful for your next score.'
 const bank = 'Bank the credits and keep the agenda in HQ for a score next turn.'
 const advance = 'Use this accelerator to finish the agenda before the Runner has another turn.'
@@ -105,8 +103,8 @@ function ci(x: Context, a: Action, f?: Face) {
 // feeds Mass Commercialization and the identity on several routes.
 function iceCounter(x: Context, f: Face, batch: number) {
   const n = counters(f), c = x.v.corp
-  const space = !f.rezzed && spaceIce.has(f.id!)
-  if (space && n < 3) return 10
+  const discount = cardHints[f.id!]?.rezPerAdvancement
+  if (!f.rezzed && discount && n * discount < (spec(f).cost ?? 0)) return 10
   if (!n && (f.id === 'tyrant' || f.id === 'woodcutter' || f.id === 'swarm')) return 10
   if (has(c.hand, trick) && n < 2 && n + batch >= 2 &&
       !x.v.servers.some(s => s.ice.some(t => counters(t) >= 2))) return 9
@@ -117,6 +115,8 @@ function iceCounter(x: Context, f: Face, batch: number) {
 
 function builder(x: Context, a: Action, f: Face) {
   const { v } = x, { corp: c } = v
+  const advanceCredit = !c.identity.suppressed && cardHints[c.identity.id!]?.advanceIcePool ?
+    counters(c.identity, 'credit') : 0
   if (a.kind === 'ability' && f.id === 'firmware_updates') return plan(18, acceleration)
   if (a.kind === 'select' && !a.trigger && !f.selected && spec(f).type === 'ice' &&
       ['firmware_updates', 'dedication_ceremony', 'space_camp', 'shipment_from_kaguya'].includes(v.focus?.id ?? ''))
@@ -125,7 +125,7 @@ function builder(x: Context, a: Action, f: Face) {
   if (a.kind === 'advance' && spec(f).type === 'ice' && !x.roots.some(isAgenda)) {
     if (c.deck <= 3 && !has(c.hand, trick) && !has(c.hand, couriers)) return skip
     const value = iceCounter(x, f, 1)
-    if (c.identity.id === built && counters(c.identity, 'credit') && value >= 7)
+    if (advanceCredit && value >= 7)
       return plan(value, acceleration)
     if (value >= 7 && (c.credits >= 4 || (value === 10 && c.credits >= 2)))
       return plan(value - 0.7, acceleration)
@@ -135,10 +135,12 @@ function builder(x: Context, a: Action, f: Face) {
   if (f.id === 'shipment_from_kaguya' && !x.roots.some(isAgenda) &&
       v.actions.filter(t => t.kind === 'advance' && spec(x.face(t.card))?.type === 'ice').length >= 2)
     return plan(10.5, acceleration)
-  if (c.identity.id === built && spaceIce.has(f.id!) && c.clicks >= 2 &&
-      (a.server === 'rd' || a.server === 'hq') && !x.server(a.server)?.ice.length &&
-      c.credits >= (spec(f).cost ?? 0) - 3 * (c.clicks - 1) + (c.clicks - 2))
-    return plan(8.4, acceleration)
+  const discount = cardHints[f.id!]?.rezPerAdvancement
+  if (discount && c.clicks >= 2 && (a.server === 'rd' || a.server === 'hq') && !x.server(a.server)?.ice.length) {
+    const cost = spec(f).cost ?? 0, advances = Math.min(c.clicks - 1, Math.ceil(cost / discount))
+    if (c.credits >= Math.max(0, cost - discount * advances) + Math.max(0, advances - advanceCredit))
+      return plan(8.4, acceleration)
+  }
   if (f.id === 'space_camp') return skip
   if (f.id === 'dedication_ceremony') return v.servers.some(s => s.ice.some(t => t.rezzed)) ?
     plan(10, acceleration) : skip
@@ -176,10 +178,11 @@ export function comboPlan(x: Context, a: Action, f?: Face): Plan | undefined {
     const value = atlasTarget(x, f.id)
     if (value) return plan(value, retrieve)
   }
-  if (v.corp.identity.id === titan && f?.id === atlas && a.kind === 'ability' &&
+  const identity = v.corp.identity.suppressed ? undefined : cardHints[v.corp.identity.id!]
+  if (identity?.counterOnScore && cardHints[f?.id ?? '']?.searchToHand?.ability?.counter === 'agenda' && a.kind === 'ability' &&
       v.active === 'corp' && v.phase === 'action' && v.corp.clicks === 3 && !x.roots.some(isAgenda))
     return plan(19, retrieve)
-  if (f?.id && (v.corp.identity.id === built ||
+  if (f?.id && (identity?.advanceIcePool ||
       v.corp.identity.id === 'weyland_consortium_builder_of_nations' || v.decklist?.[couriers]))
     return builder(x, a, f)
   if (v.corp.identity.id === imaging || v.decklist?.[committee] || has(v.corp.scored, committee))

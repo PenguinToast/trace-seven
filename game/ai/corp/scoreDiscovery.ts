@@ -4,7 +4,7 @@ import type { Context } from '../context.ts'
 import { budget, resources } from '../resources.ts'
 import { search, type Budget, type Move } from '../search.ts'
 import { counters, isAgenda, left, plan, spec, type Pick } from '../shared.ts'
-import { overadvancePoints, scoringPoints } from './scoring.ts'
+import { overadvancePoints, scoringPoints, scoreReward } from './scoring.ts'
 import { type Progress, scoreSteps } from './scoreSteps.ts'
 import { tagSteps } from './tagSteps.ts'
 
@@ -21,11 +21,11 @@ function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], 
   const base = scoringPoints(x, target)
   const payoff = hint?.giveTags && !x.v.runner.tags && x.v.runner.credits >= 4 &&
     c.hand.find(t => cardHints[t.id!]?.drainTaggedCredits)
-  if (best.score >= 27 && !payoff && !hint?.overadvancePoints && c.points + base < c.goal) return
+  if (best.score >= 27 && !payoff && !hint?.overadvancePoints && !hint?.taggedScoreBonus && c.points + base < c.goal) return
   const steps = scoreSteps<State>(x, target)
   if (!steps) return
   const { progress, moves } = steps
-  if (c.hand.some(f => cardHints[f.id!]?.placeCounters?.amount === 'payUpToTags') &&
+  if ((hint?.taggedScoreBonus || c.hand.some(f => cardHints[f.id!]?.placeCounters?.amount === 'payUpToTags')) &&
       !x.v.rig.some(f => !f.suppressed && !f.facedown && cardHints[f.id!]?.beforeTag))
     moves.push(...tagSteps<State>(x))
   const start: State = { ...budget(x), ...progress }
@@ -41,7 +41,8 @@ function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], 
   if (wait) moves.push({ label: 'next turn', action: credit, step(s) {
     if (s.next || s.installed || s.clicks && !credit || s.spent || s.tags !== start.tags || s.drawn >= c.deck || s.grip > c.handSize ||
         !probe && s.credits + s.clicks <= start.credits) return
-    return { ...s, next: true, credits: s.credits + s.clicks, locked: false, clicks: 3, grip: s.grip + 1, drawn: s.drawn + 1 }
+    const extra = c.scored.reduce((sum, f) => sum + (f.suppressed ? 0 : cardHints[f.id!]?.scoredClicks ?? 0), 0)
+    return { ...s, next: true, credits: s.credits + s.clicks, locked: false, clicks: 3 + extra, grip: s.grip + 1, drawn: s.drawn + 1 }
   } })
   for (const move of income) {
     const hint = cardHints[move.label]
@@ -49,16 +50,18 @@ function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], 
     else moves.push({ ...move, step: s => s.next ? undefined : move.step(s) })
   }
   const creditLimit = !c.identity.suppressed && cardHints[c.identity.id!]?.handSizeFromCredits
+  const benefit = scoreReward(x, target)
   const line = search(start, moves, s => {
     if (!s.installed || s.need > 0) return
-    const points = base + overadvancePoints(target, counters(target) + (s.added ?? 0)) -
+    const bonus = s.tags && !start.tags ? hint?.taggedScoreBonus ?? 0 : 0
+    const points = base + bonus + overadvancePoints(target, counters(target) + (s.added ?? 0)) -
       overadvancePoints(target, counters(target))
     const win = c.points + points >= c.goal
     if (!win && creditLimit && c.deck > 2 && s.credits + c.handSize - c.credits < Math.max(4, s.grip)) return
     const cost = c.credits - s.credits + (start.grip + s.drawn - s.grip) + 4 * s.spent +
-      (s.powerSpent ?? 0) - 2 * s.clicks
+      (s.powerSpent ?? 0) + 4 * (s.trashedIce ?? 0) - 2 * s.clicks
     const drain = payoff && s.clicks && s.credits >= (spec(payoff).cost ?? 0)
-    const reward = Number(!!hint?.agendaAction?.advance) + (drain ? 4 : 0)
+    const reward = Number(!!hint?.agendaAction?.advance) + (drain ? 4 : 0) + benefit
     return (s.next ? 14 : win ? 59 : 27 + points + reward) - Math.max(-16, Math.min(24, cost)) / 32
   }, probe ? 64 : undefined)
   if (!line || !probe && !steps.discount && !line.path.some(label => {

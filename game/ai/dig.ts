@@ -1,3 +1,4 @@
+import { projectedPayout } from './runner/payout.ts'
 import { cards } from '../catalog.ts'
 import type { CardHints } from '../engine/api.ts'
 import { cardHints } from '../registry.ts'
@@ -7,6 +8,7 @@ import { remainingDeck } from './remaining.ts'
 import { drawOdds } from './drawOdds.ts'
 import { quote } from './resources.ts'
 import { basicCards } from './runner/draw.ts'
+import { installPrice } from './runner/programs.ts'
 import { counters, plan, type Pick } from './shared.ts'
 
 type Continuation = { value: number; path: string[]; sources: string[]; nextTurn?: boolean }
@@ -62,8 +64,9 @@ function offers(x: Context, limit: number) {
       tutors.push({ action, count: 1, clicks, credits: -fee, tutor })
       continue
     }
-    const gain = event ? h?.refill : ability ? h?.economyAction : undefined
-    const cost = action.clickCost ?? 1
+    const income = ability && h?.economyAction ? projectedPayout(x.face(action.card)) : undefined
+    const gain = event ? h?.refill : income
+    const cost = action.clickCost ?? income?.clicks ?? 1
     const clicks = cost + Number(event && !!h?.refill?.loseClick)
     const n = basic ? v.side === 'runner' ? basicCards(x, 1) : 1 :
       ability ? h?.clickDraw ?? gain?.draw : event && h?.drawRemainingClicks ? p.clicks - cost : gain?.draw
@@ -109,7 +112,8 @@ function drawnContext(x: Context, offer: Draw, drawn: Face[]): Context {
   for (const draw of drawn) {
     const id = draw.id!, card = cards[id], hint = cardHints[id]
     const op = card.type === 'operation' || card.type === 'event'
-    const { cost, clicks } = op ? quote(x, draw) : { cost: card.cost ?? 0, clicks: 1 }
+    const { cost, clicks } = op ? quote(x, draw) :
+      { cost: side === 'runner' ? installPrice(v, id) : card.cost ?? 0, clicks: 1 }
     const tagged = (hint?.tagDamage || hint?.giveTags?.requiresTag) &&
       (v.runner.tags ?? 0) >= (hint.tagDamage?.minimum ?? 1)
     // Only this hypothetical hand sees these offers. They never become

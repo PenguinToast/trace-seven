@@ -1,19 +1,14 @@
 import { cardHints } from '../registry.ts'
+import { baseDesign } from '../reboot.ts'
 import type { Action, TraceBid, View } from '../types.ts'
 import type { Context } from './context.ts'
 import { contestAccess } from './psi.ts'
 import { scoringBlocked, scoringPoints } from './corp/scoring.ts'
 import { lethalTagDamage } from './corp/tactics.ts'
 import { bypassBlocked, price } from './encounters.ts'
-import { meatBonus, meatShield, stolenLastTurn } from './historicalDamage.ts'
+import { flatlineBlocked, meatBonus, meatShield, stolenLastTurn } from './historicalDamage.ts'
 import { tagDamage } from './runner/targets.ts'
 import { counters, isAgenda, left, plan, spec, visitRig } from './shared.ts'
-
-const linkCards = new Set([
-  'access_to_globalsec', 'borrowed_satellite', 'cybertrooper_talut', 'dyson_mem_chip', 'forger',
-  'llds_memory_diamond', 'maxwell_james', 'polyhistor', 'rabbit_hole', 'reflection', 'security_nexus',
-  'sports_hopper', 'the_archivist', 'the_helpful_ai',
-])
 
 // Forecast only from installed, active cards. At the actual bid the menu
 // gives our exact limit and the trace supplies both modified strengths.
@@ -23,19 +18,21 @@ function funds(v: View, before = false) {
   let runner = v.run?.credits ?? 0
   visitRig(v, f => {
     if (f.suppressed || f.facedown) return
-    if (linkCards.has(f.id!)) link++
-    if (f.id === 'the_toolbox') link += 2
-    if (before && f.id === 'power_tap') runner++
-    if (f.id === 'compromised_employee' || (v.run && (f.id === 'ghost_runner' || f.id === 'mantle')))
+    const h = cardHints[f.id!]
+    link += h?.linkBonus ?? 0
+    if (before) runner += h?.beforeTraceIncome ?? 0
+    if (h?.tracePool || (v.run && (f.id === 'ghost_runner' || f.id === 'mantle' || h?.runCredit === 'any')))
       runner += counters(f, 'credit')
   })
-  const id = v.corp.identity
-  let corp = id.id === 'nbn_making_news' && !id.suppressed ? counters(id, 'credit') : 0
+  const identityCard = v.corp.identity
+  let corp = cardHints[identityCard.id!]?.tracePool && !identityCard.suppressed ? counters(identityCard, 'credit') : 0
   for (const s of v.servers) for (const f of s.root)
-    if (f.rezzed && !f.suppressed && (f.id === 'primary_transmission_dish' || f.id === 'net_police'))
+    if (f.rezzed && !f.suppressed && cardHints[f.id!]?.tracePool)
       corp += counters(f, 'credit')
   return { link, runner, corp }
 }
+
+export const estimatedLink = (v: View) => funds(v).link
 
 // Regular credits to reserve when planning a trace operation. A tie evades.
 export function traceBoostNeeded(v: View, base: number) {
@@ -43,7 +40,6 @@ export function traceBoostNeeded(v: View, base: number) {
   return Math.max(0, f.link + v.runner.credits + f.runner + 1 - base - f.corp)
 }
 
-const repeat = new Set(['taurus', 'sagittarius', 'gemini', 'virgo'])
 const stops = new Set(['ash_2x3zb9cy', 'resistor', 'holmegaard', 'security_nexus', 'draco', 'tmi'])
 const tags = new Set([
   'sea_source', 'virgo', 'hunter', 'gutenberg', 'shadow', 'turnpike', 'news_hound', 'ip_block',
@@ -55,7 +51,9 @@ const tags = new Set([
 // distinguish a harmless tag from one that opens a damage finish.
 function stakes(x: Context, t: TraceBid, runnerCash: number) {
   const { v } = x, { corp: c, runner: r } = v
-  const id = t.id
+  const id = baseDesign(t.id)
+  const blast = cardHints[t.id]?.destroyRoomTrace
+  if (blast) return blast > r.hand.length && !flatlineBlocked(v) ? Infinity : blast
   const row = x.face(t.uid)?.subs?.findLastIndex(s => s.fired)
   if (id === 'punitive_counterstrike') {
     const hit = stolenLastTurn(v) + meatBonus(v), shield = meatShield(v)
@@ -63,10 +61,10 @@ function stakes(x: Context, t: TraceBid, runnerCash: number) {
     if (v.side === 'corp' || !hit || hit * (1 + c.clicks) > r.hand.length + shield) return Infinity
     return 2 * hit
   }
-  if (id === 'hard_hitting_news' || cardHints[id]?.traceMarginTags !== undefined)
+  if (id === 'hard_hitting_news' || cardHints[t.id]?.traceMarginTags !== undefined)
     return v.side === 'corp' || tagDamage(x, (r.tags ?? 0) + 4, true) > r.hand.length ? Infinity : 14
   if (tags.has(id)) {
-    if (v.side === 'corp' && id === 'sea_source') return Infinity
+    if (v.side === 'corp' && (id === 'sea_source' || cardHints[t.id]?.abilityTraceTag !== undefined)) return Infinity
     if (v.side === 'runner' && (v.active === 'corp' || !r.clicks) &&
         tagDamage(x, (r.tags ?? 0) + 1, true) > r.hand.length) return Infinity
     return id === 'bernice_mai' ? 5 : (r.tagPrice ?? 2) + 1
@@ -126,9 +124,10 @@ export function traceBid(x: Context) {
     const cap = Math.min(max, f.corp + value)
     if (need <= cap) bid = need
     else if (t.runner === undefined && value > 0) bid = Math.min(max, f.corp)
-    // Strength five adds an effect even when the trace fails.
-    if (repeat.has(t.id) && value > 0 && max >= 5 - t.base && f.corp + 2 * value >= 5 - t.base)
-      bid = Math.max(bid, 5 - t.base)
+    // A threshold effect can fire even when the trace fails.
+    const repeat = (cardHints[t.id]?.traceRepeatAt ?? Infinity) - t.base
+    if (value > 0 && max >= repeat && f.corp + 2 * value >= repeat)
+      bid = Math.max(bid, repeat)
     if (cardHints[t.id]?.traceMarginTags !== undefined && need <= cap) {
       bid = marginBid(x, need, max, f.corp, t.base - resistance)
     }
@@ -201,5 +200,5 @@ export function nexus(x: Context) {
   const { v } = x, ice = x.face(v.run?.ice), s = x.server(v.run?.server)
   if (!ice || !s || bypassBlocked(ice, s)) return false
   const cost = nexusCost(v, v.runner.credits)
-  return Number.isFinite(cost) && (v.runSource?.id === 'jak_sinclair' || price(x, ice, s) > cost)
+  return Number.isFinite(cost) && (cardHints[v.runSource?.id ?? '']?.runWithoutPrograms || price(x, ice, s) > cost)
 }

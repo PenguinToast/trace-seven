@@ -39,7 +39,7 @@ import { derez } from '../shared/extras.ts'
 import { click as spendClick } from '../shared/gateway.ts'
 import { bypass } from '../shared/runs.ts'
 import {
-  adv, advanceable, arrow, bounce, breaker, click, core, defenses, eligible, end, eSub, eSubs, gain,
+  adv, advanceable, advanceToDiscount, arrow, bounce, breaker, click, core, defenses, eligible, end, eSub, eSubs, gain,
   gainThen, mayDraw, loss, net, payEnd, payOr, selfTrash, tag, trace, trashProgram, trashHardware, customBreak, upAll, weakenIceOffer, when,
 } from '../shared/ice.ts'
 
@@ -48,7 +48,7 @@ const traceEnd = (base: number): PrintedTrace => ({ base, consequenceMessage: ms
 const traceCore = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('Do 1 core damage'), success: core() })
 const traceClick = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('The Runner loses [click].'), success: click })
 const armored: Definition = { advanceable: true, strength: (g, p) => adv(p, g) }
-const spaceIce: Definition = { advanceable: true, cost: (g, p) => -3 * adv(p, g) }
+const spaceIce = advanceToDiscount(3)
 const bioroid = { iceBreakCost: -1 }
 const bioroid2 = { iceBreakCost: -2, iceBreakCount: 2 }
 const taggedEnd = when(g => isTagged(g), end)

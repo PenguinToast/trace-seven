@@ -1,13 +1,14 @@
 import { advanceable, cardHints, icePreview } from '../../registry.ts'
+import { baseDesign } from '../../reboot.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { disposableBypass, heapBreakers } from '../specialBreakers.ts'
 import { programPrice } from './programs.ts'
-import { arissanaCost, bypassBlocked, encounterFee, iceStrength, iceTypes, removeIce, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
+import { arissanaCost, bypassBlocked, encounterFee, iceStrength, inwardSwap, iceTypes, removeIce, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { encounterBudget, facingBangun } from './targets.ts'
 import { escapeRun } from './escape.ts'
-import { has, isAgenda, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
+import { counters, has, isAgenda, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 const protection = 'Stop the dangerous subroutines using the available counters or credits.'
 const pumpReason = 'Reach the strength required to use this breaker.'
@@ -17,7 +18,7 @@ const pumpReason = 'Reach the strength required to use this breaker.'
 export function breakerChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x, focus = v.focus
   if (!focus?.id || !classes[focus.id]) return
-  const id = focus.id
+  const id = baseDesign(focus.id)
   let mode = a.mode
   // These two install prompts expose only the ordered declaration
   // menu. Match its slots without depending on translated captions.
@@ -56,7 +57,7 @@ export function breakerChoice(x: Context, a: Action, f?: Face): Plan | undefined
     if (!site) return
     if (id === 'femme_fatale' && bypassBlocked(f, site)) return skip
     const gain = f.id ? Math.min(12, price(others, f, site)) -
-      (id === 'femme_fatale' ? breaksNeeded(f, site, v) : breakCost(x, { id, uid: '' }, f, site)) : 2
+      (id === 'femme_fatale' ? breaksNeeded(f, site, v) : breakCost(x, { id: focus.id, uid: '' }, f, site)) : 2
     return plan((f.uid === ice?.uid ? 25 : site.id === 'rd' ? 1 : 0) + Math.max(-10, gain), protection)
   }
   if (!(id === 'atman' && typeof mode === 'number' ||
@@ -66,7 +67,7 @@ export function breakerChoice(x: Context, a: Action, f?: Face): Plan | undefined
   for (const site of v.servers) {
     if (id === 'cyber_cypher' && mode !== site.id) continue
     for (const layer of site.ice) {
-      if (!layer.id || !supports(id, layer)) continue
+      if (!layer.id || !supports(focus.id, layer)) continue
       const required = iceStrength(v, layer, site)
       if (id === 'atman' && required !== strength(b) + Number(mode)) continue
       if (id === 'chameleon' && (!iceTypes(layer).includes(String(mode)) || required > strength(b))) continue
@@ -114,24 +115,42 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   const blocker = x.face(v.run.ice)
   if (blocker && f && v.phase === 'encounter-ice') {
     const site = x.server(v.run.server)!
+    if (cardHints[id]?.swapEncounter) {
+      const inner = site.ice[site.ice.findIndex(t => t.uid === blocker.uid) - 1]
+      return !remaining(blocker)?.length && inwardSwap(x, blocker, inner, site, x.m.runCard) !== undefined
+        ? plan(18, protection) : skip
+    }
     // Crescentus only appears after a full break. Make them pay again
     // without giving them another beneficial effect on rez.
-    if (id === 'crescentus' && a.kind === 'ability' && !icePreview[blocker.id!]?.onRez &&
+    if (cardHints[id]?.derezBrokenIce && a.kind === 'ability' && !icePreview[blocker.id!]?.onRez &&
         ((spec(blocker)?.cost ?? 0) >= 3 || has(v.rig, 'tech_trader')))
       return plan(12, 'Derez')
-    if (cardHints[id]?.discount?.kind === 'weaken' && blocker.hosted?.some(t => t.id === 'parasite') &&
+    if (cardHints[id]?.discount?.kind === 'weaken' && blocker.hosted?.some(t => cardHints[t.id!]?.virus?.weakensIce) &&
         removeIce(x, blocker, site, 0)?.used[f.uid]) return plan(25, 'Lower the ice’s strength to remove it or activate a breaker.')
     if (remaining(blocker)?.length) {
+      if (a.exceptSub !== undefined && cardHints[id]?.discount?.afterBreak) {
+        const kept = blocker.subs![a.exceptSub]
+        return plan(kept.broken ? 20 : 4 - subDanger(kept.subEffect), protection)
+      }
+      if (hard && cardHints[id]?.powerBreakTypes && counters(f, 'power') &&
+          (a.dynamic === 'pump' && strength(f) < strength(blocker) || a.breakCount && a.creditCost === undefined) &&
+          planBreak(x, blocker, site, x.m.runCard).used[f.uid])
+        return plan(18, protection)
       if (id === 'eater' && !Number.isFinite(breakCost(x, f, blocker, site, x.m.runCard))) {
         // Preserve access if another breaker can answer this ice.
         if (price(x, blocker, site) <= encounterBudget(v)) return skip
       }
-      if (id === 'faust' && a.breakCount && v.actions.some(t => t.dynamic === 'auto-pump-and-break' &&
+      if (baseDesign(id) === 'faust' && a.breakCount && v.actions.some(t => t.dynamic === 'auto-pump-and-break' &&
           t.id !== 'eater' && (t.creditCost ?? 0) <= 2)) return skip
       if (!a.dynamic && a.breakCount === undefined && a.kind === 'ability') {
-        if (id === 'wyrm' && a.pickVerb === 'Weaken' && strength(blocker) > 0 &&
+        if (cardHints[id]?.infectToBreak) {
+          const cost = breakCost(x, f, blocker, site)
+          if (counters(blocker, 'virus') || cost > encounterBudget(v)) return skip
+          return plan(cost <= price(x, blocker, site) ? 15 : 5, protection)
+        }
+        if (baseDesign(id) === 'wyrm' && a.pickVerb === 'Weaken' && strength(blocker) > 0 &&
             breakCost(x, f, blocker, site) <= encounterBudget(v)) return plan(7, protection)
-        if (['study_guide', 'musaazi', 'yusuf'].includes(id) && strength(f) < strength(blocker) &&
+        if (['study_guide', 'musaazi', 'yusuf'].includes(baseDesign(id)) && strength(f) < strength(blocker) &&
             breakCost(x, f, blocker, site) <= encounterBudget(v)) return plan(7, pumpReason)
         if (id === 'ika' && !blocker.hosted?.some(t => t.uid === f.uid) &&
             breakCost(x, f, blocker, site) <= encounterBudget(v)) return plan(7, protection)
@@ -212,7 +231,8 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     // still takes priority when the next layer or steal needs that credit.
     const limited = x.opponent?.list && (a.counterBoost?.count || a.breakCounter?.count)
     return plan(
-      14 - 0.3 * (a.creditCost ?? 4) - (id === 'mayfly' ? 2 : 0) - (limited ? 0.01 : 0),
+      14 - 0.3 * (a.creditCost ?? 4) - 0.2 * (cardHints[id]?.successfulBreakLoss ?? 0) -
+        (id === 'mayfly' ? 2 : 0) - (limited ? 0.01 : 0),
       'Break the remaining subroutines before they fire.',
     )
   }

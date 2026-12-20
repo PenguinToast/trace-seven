@@ -1,13 +1,16 @@
+import { flatlineBlocked } from '../historicalDamage.ts'
+import { baseDesign } from '../../reboot.ts'
 import { quote } from '../resources.ts'
 import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { iceEffects } from '../encounters.ts'
+import { iceEffects, iceTypes } from '../encounters.ts'
 import { encounterBudget, paySteal, stealFee } from '../runner/targets.ts'
 import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, printedScoreDamage, remote, skip, spec, stealValue } from '../shared.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
-import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defense.ts'
+import { agendaTargets } from './agendaRewards.ts'
+import { blocksByClicks, iceThreat, scoringDefense, serverDefense, rezPrice } from './defense.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
 import { revealRisk } from './revealRisk.ts'
 import { centralRace, forceContest, installDanger, winningContest } from './contest.ts'
@@ -38,13 +41,27 @@ export function deferredScore(x: Context, f: Face) {
       ['mushin_no_shin', 'pad_factory', 'dedication_ceremony', 'saraswati_mnemonics_endless_exploration'].includes(t.id))
   })
 }
+export const purgeableScoreLock = (t: Face) =>
+  !t.facedown && !t.suppressed && !!cardHints[t.id!]?.blocksFreshScoreUntilPurge
+
 export function scoringBlocked(x: Context, f: Face, install: boolean) {
+  const id = x.v.corp.identity
+  const slow = id.suppressed ? undefined : cardHints[id.id!]?.slowScorePoints
   return (
     x.m.cannotScore || deferredScore(x, f) || unsafeArcology(x, f) ||
-    ((install || f.installedThisTurn) && (f.id === 'vulnerability_audit' ||
-      x.v.rig.some(t => t.id === 'clot' && !t.facedown && !t.suppressed))) ||
+    ((install || f.installedThisTurn) && (slow !== undefined && spec(f).points === slow || f.id === 'vulnerability_audit' ||
+      x.v.rig.some(purgeableScoreLock))) ||
     (cardHints[f.id!]?.scoreTrashInstalled && onBoard(x) < (install ? 1 : 2))
   )
+}
+
+export function basicAdvanceAllowed(x: Context, target: Face) {
+  return (cardHints[target.id!]?.advanceAtPoints ?? -Infinity) <= x.v.corp.points
+}
+
+export function expendableIce(x: Context, subtype: string) {
+  return x.v.servers.reduce((n, s) => n + s.ice.filter(f =>
+    f.rezzed && !cardHints[f.id!]?.untrashable && iceTypes(f).includes(subtype)).length, 0)
 }
 
 export function findScoringLine(x: Context, s: Server, f: Face, install: boolean): Tool | undefined {
@@ -58,7 +75,9 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
   if (clicks < 0 || scoringBlocked(x, f, install)) return
   const refund = counters(f) === 0 ? incomeOnAdvance(x) : 0
   const basic = { uid: '', clicks: 0, cost: 0, amount: 0 }
-  if (clicks >= needed && bank >= Math.max(needed ? 1 : 0, needed - refund)) return basic
+  const locked = !basicAdvanceAllowed(x, f)
+  const advanceCost = cardHints[f.id!]?.advanceCash ? Number(needed > 0) : Math.max(needed ? 1 : 0, needed - refund)
+  if ((!locked || !needed) && clicks >= needed && bank >= advanceCost) return basic
   const target = { agenda: f, server: s, install, fromHQ, needed }
   let best = install ? undefined : advanceRefund(x, f)
   const scored = c.scored.filter(t => cardHints[t.id!]?.agendaAction)
@@ -77,6 +96,7 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
     // A click-granting operation still needs a click to start. Tools placing
     // counters don't earn a refund for the first basic advance.
     const steps = Math.max(0, needed - t.amount)
+    if (steps && locked) continue
     const fee = Math.max(steps ? 1 : 0, steps - (t.amount ? 0 : refund))
     const bonus = steps && extraAdvance(x, p, install) ? 1 : 0
     if (t.clicks + steps <= clicks + bonus && (t.clicks >= 0 || clicks >= 1) && bank >= t.cost + fee)
@@ -91,7 +111,7 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
         best = { ...t, uid: nano.uid, clicks: t.clicks - 1, cost }
     }
   }
-  if (x.opponent?.list && clicks >= 1 && needed - clicks >= 2 &&
+  if (!locked && x.opponent?.list && clicks >= 1 && needed - clicks >= 2 &&
       (c.hand.some(t => t.id === 'nanomanagement') || x.roots.some(t => t.id === 'bass_ch1r180g4'))) {
     const extra = buyClicks(x, needed - clicks, install, install ? s.root : undefined)
     if (extra && (!best || extra.cost < best.cost) && bank >= extra.cost + Math.max(1, needed - refund))
@@ -153,7 +173,8 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
     if (hint?.conditionalPlay && !action) return
     const earned = hint?.gainClicks === 'stolenAgendas' ? runner.scored.length : hint?.gainClicks ?? 0
     const paid = place?.amount === 'payUpToTags' ? Math.min(needed, runner.tags ?? 0) : 0
-    const amount = typeof place?.amount === 'number' ? place.amount : paid
+    let amount = typeof place?.amount === 'number' ? place.amount : paid
+    if (place?.trashRezzed) amount = Math.min(amount, expendableIce(x, place.trashRezzed))
     if (amount || earned > clicks) return { uid: p.uid, clicks: clicks - earned, amount, cost: cost + paid }
     return
   }
@@ -257,7 +278,8 @@ export function canScoreByAdvancing(x: Context, f: Face) {
   const { clicks, credits } = x.v.corp
   const needed = left(f)
   const refund = !counters(f) ? incomeOnAdvance(x) : 0
-  if (scoringBlocked(x, f, false)) return false
+  if (scoringBlocked(x, f, false) || needed > 0 && !basicAdvanceAllowed(x, f)) return false
+  if (needed > 0 && cardHints[f.id!]?.advanceCash) return clicks >= needed + Number(!credits)
   return needed <= clicks ? needed <= credits + clicks - needed + refund : !!advanceRefund(x, f)
 }
 
@@ -504,19 +526,44 @@ export function overadvancePoints(f: Face, total: number) {
 export function scoringPoints(x: Context, f: Face) {
   const limit = cardHints[f.id!]?.drawForAgenda
   const bonus = !!limit && x.v.corp.hand.some(t => t.uid !== f.uid && isAgenda(t) && (spec(t).points ?? 0) <= limit)
-  return (spec(f).points ?? 0) + Number(bonus) + overadvancePoints(f, counters(f))
+  const tag = x.v.runner.tags ? cardHints[f.id!]?.taggedScoreBonus ?? 0 : 0
+  return (spec(f).points ?? 0) + Number(bonus) + tag + overadvancePoints(f, counters(f))
+}
+
+// Tie-break similarly priced agendas using today's board. A possible
+// future click or one-use access denial is never a guaranteed resource.
+export function scoreReward(x: Context, f: Face) {
+  const h = cardHints[f.id!]
+  const { corp: c, runner: r } = x.v
+  let value = agendaTargets(x, f)
+  if (h?.scoreIncome) {
+    const { rezzedSubtype, credits } = h.scoreIncome
+    for (const site of x.v.servers) for (const ice of site.ice)
+      if (ice.rezzed && iceTypes(ice).includes(rezzedSubtype)) value += credits
+  }
+  if (h?.scoreDrainGrip) value += Math.min(r.credits, r.hand.length) - 2 * h.scoreDrainGrip.badPub
+  if (h?.scoreHandSize) value += (r.tags ? h.scoreHandSize.corpTagged : 0) - h.scoreHandSize.runner
+  if (h?.scoreInstallsIce) {
+    const ice = { uid: f.uid, id: h.scoreInstallsIce, rezzed: true }
+    value += iceThreat(x, ice, defaultServer) / 2 - 1
+  }
+  if (h?.denyCentralSteal && c.credits >= h.denyCentralSteal) value--
+  const variety = !c.identity.suppressed && cardHints[c.identity.id!]?.distinctScoreReward &&
+    !c.scored.some(t => spec(t).title === spec(f).title) ? 0.25 : 0
+  return Math.max(-0.45, Math.min(0.45, value / 10)) + variety
 }
 
 // Count damage before prevention. A score can finish the game below the
 // point goal. Leave the accelerator and basic advances fully funded first.
 export function lethalScore(x: Context, f: Face, budget: number) {
+  if (flatlineBlocked(x.v)) return false
   if (!x.hard || !x.strategy.shared) return false
   const r = x.v.runner
   const hints = cardHints[f.id!]
   let spare = onBoard(x) - Number(x.roots.some(t => t.uid === f.uid))
   if (hints?.scoreTrashInstalled && !spare) return false
   let damage = hints?.scoreTrashInstalled && !x.opponent?.list ? 0 : printedScoreDamage(x.v, f.id!)
-  if (x.v.corp.identity.id === 'jinteki_personal_evolution' && !x.v.corp.identity.suppressed) damage++
+  if (baseDesign(x.v.corp.identity.id!) === 'jinteki_personal_evolution' && !x.v.corp.identity.suppressed) damage++
   if (!x.m.success) {
     let smallest = Infinity
     for (const asset of x.roots) {
@@ -609,9 +656,16 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     const refund = x.opponent?.list && f.id === 'melies_city_luxury_line' &&
       has(c.hand, 'flood_the_market') && c.hand.some(t => t !== f && isAgenda(t)) ? 0.4 : 0
     const priority = points + c.points >= c.goal ? 12 : recycle ? 0 : refund + saferScore(x, f, points, budget)
-    return plan(27 + points + priority, 'Install, advance and score in one turn.')
+    return plan(27 + points + priority + scoreReward(x, f), 'Install, advance and score in one turn.')
   }
   const compare = x.opponent?.list && x.v.phase === 'action' && c.hand.includes(f)
+  // A faceup agenda which needs several protected turns cannot bluff.
+  // One that scores for free at turn start needs no credit reserve.
+  if (!basicAdvanceAllowed(x, f) || cardHints[f.id!]?.scoreAtTurnStart) {
+    const wall = scoringDefense(x, s, c.credits)
+    if (wall.stop) return plan(12, 'Score here while ice protects the remote.')
+    if (!basicAdvanceAllowed(x, f)) return skip
+  }
   if (!s.ice.length && !s.root.length) {
     if (
       !x.m.disableBluff &&
@@ -681,7 +735,7 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const narrow = !guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest
   const press = narrow && !relieveHQ(x, f, guard.tax, reserve, now)
   if (x.hard && !c.credits && now) return skip
-  let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
+  let score = (x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7) + scoreReward(x, f)
   score += Math.min(12, guard.tax) * 0.13
   if (x.hard) {
     if (f.id === 'regenesis') score += archivePrize(x)

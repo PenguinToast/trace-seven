@@ -100,12 +100,13 @@ export const agendas: Record<string, Definition> = {
     score: function* (g, p) { if (isTagged(g)) g.loadCounters(p, 'agenda', 1, 'score') },
     mod: { points: (_g, p, t) => p === t && p.counters.agenda ? (p.id === 'reboot_market_research' ? 2 : 1) : 0 },
   },
-  vulcan_coverup: { score: (g, p) => g.damage(2, 'meat', p), steal: publicity },
+  vulcan_coverup: coverup(2),
   napd_contract: { requirement: g => g.corp.badPub + g.mod('extraBadPub'), stealFee: () => 4, ai: { stealCost: { credits: 4 } } },
 }
 
 export function fracking(credits: number): Definition {
   return {
+    ai: { economyAction: { clicks: 1, credits } },
     score: count(2), abilities: paid({ effect: msg('Gain {0}₡', credits), detail: msg('Take 1 bad publicity') }, msg('Gain {0}₡', credits),
       (g, p) => frack.resolve({ g, p }, gain(credits)(g, p)), undefined, true),
   }
@@ -113,8 +114,13 @@ export function fracking(credits: number): Definition {
 
 export function cleaners(bonus: number): Definition {
   return {
+    ai: { scoredMeatBonus: bonus },
     mod: { corpMeatBonus: () => bonus },
     when: { beforeDamage: g => g.flags['damage:meat'] > 0 },
     on: { beforeDamage: function* (g) { g.flags['damage:meat'] += bonus } },
   }
+}
+
+export function coverup(base: number): Definition {
+  return { ai: { scoreDamage: { base, type: 'meat' } }, score: (g, p) => g.damage(base, 'meat', p), steal: publicity }
 }

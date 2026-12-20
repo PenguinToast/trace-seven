@@ -255,7 +255,7 @@ export const destinyCorp: Record<string, Definition> = {
     }),
   },
   '24_7_news_cycle': {
-    ai: { forfeitReplayScore: true },
+    ai: { forfeitReplayScore: 1 },
     payExtraRestriction: g => (g.corp.scored.length ? undefined : msg('Forfeit an agenda')),
     payExtra: (g, p) => surrender({ g, p }),
     play: (g, p) => cycle({ g, p }),

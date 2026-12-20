@@ -1,7 +1,7 @@
 import { cardHints } from '../../registry.ts'
 import type { DamageType, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { meatBonus, meatShield, operationHit } from '../historicalDamage.ts'
+import { flatlineBlocked, meatBonus, meatShield, operationHit } from '../historicalDamage.ts'
 import { budget, quote, resources } from '../resources.ts'
 import { type Budget, type Move, search } from '../search.ts'
 import { counters, isAgenda, plan, printedScoreDamage, spec, threat, visitRig, type Pick } from '../shared.ts'
@@ -9,10 +9,10 @@ import { scoreSteps, type Progress } from './scoreSteps.ts'
 import { replayTags, tagSteps } from './tagSteps.ts'
 import { damage } from './tactics.ts'
 
-type Attack = Budget & Progress & { remaining: number; shield: number }
+type Attack = Budget & Progress & { remaining: number; shield: number; lost?: number }
 
 export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
-  if (best.score >= 79) return best
+  if (best.score >= 79 || flatlineBlocked(x.v)) return best
   const { v } = x, { runner: r, corp: c } = v
   const eachScore = c.identity.suppressed ? 0 : cardHints[c.identity.id!]?.scoreDamage?.base ?? 0
   const canHit = (f: Face) => {
@@ -33,15 +33,12 @@ export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
   const start: Attack = { ...budget(x), tags: r.tags ?? 0, remaining: r.hand.length, shield: meatShield(v), traced: false,
     need: 0, installed: false, next: false, locked: false, spent: 0 }
   const bonus = meatBonus(v)
-  const replay = c.hand.some(f => cardHints[f.id!]?.forfeitReplayScore) ? replayTags(c.scored) : undefined
-  const lost = replay?.sacrifice && !replay.sacrifice.suppressed
-    ? cardHints[replay.sacrifice.id!]?.scoredMeatBonus ?? 0 : 0
   const moves: Move<Attack>[] = []
   let possible = 0, canTag = !!start.tags, needsTag = true
 
   function hit(s: Attack, n: number, type: DamageType): Attack {
     const meat = type === 'meat'
-    const amount = n + (meat ? bonus - (s.forfeited ? lost : 0) : 0)
+    const amount = n + (meat ? bonus - (s.lost ?? 0) : 0)
     const blocked = meat ? Math.min(s.shield, amount) : 0
     return { ...s, remaining: s.remaining - amount + blocked, shield: s.shield - blocked }
   }
@@ -49,15 +46,16 @@ export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
   for (const f of c.hand) {
     const id = f.id!, h = cardHints[id]
     if (!h || spec(f).type !== 'operation' || spec(f).subtypes.includes('terminal')) continue
-    if (!avoidsTags && h.forfeitReplayScore && replay?.effect && replay.sacrifice) {
+    if (!avoidsTags && h.forfeitReplayScore) {
       const { action, clicks, cost } = quote(x, f)
       if (!action) continue
-      const { effect, sacrifice } = replay
+      const { effect, payment, lost } = replayTags(c.scored, h.forfeitReplayScore)
+      if (!effect) continue
       canTag = true
       moves.push({ label: id, source: f.uid, action, step(s) {
         if (s.forfeited || s.tags && effect.ifUntagged) return
         return { ...s, tags: s.tags + effect.base, clicks: s.clicks - clicks, credits: s.credits - cost,
-          grip: s.grip - 1, forfeited: sacrifice.uid }
+          grip: s.grip - 1, forfeited: payment.map(t => t.uid), lost }
       } })
       continue
     }
@@ -90,7 +88,7 @@ export function damageDiscovery(x: Context, best: Pick, limit?: number): Pick {
     possible += h.repeatable ? Infinity : h.base + (h.type === 'meat' ? bonus : 0)
     if (!h.requiresTag) needsTag = false
     moves.push({ label: f.id!, source: h.repeatable ? undefined : f.uid, action, step(s) {
-      if (s.forfeited === f.uid || h.requiresTag && !s.tags) return
+      if (s.forfeited?.includes(f.uid) || h.requiresTag && !s.tags) return
       return hit({ ...s, clicks: s.clicks - 1 }, h.base, h.type)
     } })
   }

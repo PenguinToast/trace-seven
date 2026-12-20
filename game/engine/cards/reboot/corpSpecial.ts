@@ -65,16 +65,19 @@ export const rebootCorpSpecial: Record<string, Definition> = {
     rez: function* (g, p) { addCounters(g, p, 'power', 3) },
   },
   reboot_acheron: {
+    ai: { startIncome: { credits: 1 } },
     front: genesis,
     ...atStart(gain(1)),
     rez: function* (g, p) { yield* recycle({ g, p }) },
   },
   reboot_cocytus: { front: genesis, subs: [net(2)] },
-  reboot_phlegethon: { front: genesis, when: { runStart: attacked }, on: { runStart: net(2) } },
+  reboot_phlegethon: { ai: { serverTax: { net: 2 } }, front: genesis, when: { runStart: attacked }, on: { runStart: net(2) } },
   reboot_patent_acquisition: {
+    ai: { scoreInstallsIce: injunction },
     score: (g, p) => issueInjunction.resolve({ g, p }, g.uninstall(p, 'other')),
   },
   reboot_injunction: {
+    ai: { scoreAsAgenda: 1 },
     front: patent,
     subs: [end, end],
     abilities: ability({ effect: addToScore }, addToScore, 1, (g, p) =>
@@ -85,6 +88,7 @@ export const rebootCorpSpecial: Record<string, Definition> = {
     on: { openingStack: g => g.startWithUpgrade('reboot_consolidation') },
   },
   reboot_consolidation: {
+    ai: { outsideDeck: true, hostAssetDiscount: 1 },
     immuneToTrash: true,
     noAccess: true,
     noDerez: true,

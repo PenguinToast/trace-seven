@@ -236,6 +236,7 @@ export const rebootRunner: Record<string, Definition> = {
   ...runnerBreakers,
   ...runnerEvents,
   reboot_molotov: {
+    ai: { rezTax: 2 },
     mod: { rezCost: (g, p, t) => (ice(g, p, t) ? 2 : 0) },
     when: { rez: ice },
     on: {
@@ -247,6 +248,7 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   reboot_blaze: {
+    ai: { hostStrengthLoss: 1, runCredit: 'hostBreaker' },
     front: 'reboot_molotov',
     recurring: 1,
     mod: { strength: (_g, p, t) => (p.host === t ? -1 : 0) },
@@ -258,6 +260,7 @@ export const rebootRunner: Record<string, Definition> = {
       g.subtype(t, 'icebreaker'),
   },
   reboot_subsidized_processor: {
+    ai: { programDiscount: 1 },
     mod: { installCost: (_g, _p, t) => (t?.card.type === 'program' && t.zone !== 'installed' ? -1 : 0) },
     staticTrigger: 'memoryFull',
     when: { memoryFull: g => unusedMemory(g) <= 0 },
@@ -269,6 +272,7 @@ export const rebootRunner: Record<string, Definition> = {
   },
   reboot_borrowed_storage: { front: 'reboot_subsidized_processor', mod: { mu: () => 3 } },
   reboot_human_rights_riot: {
+    ai: { trashCentralIncome: 1 },
     tracksCentralTrash: true,
     when: {
       trash: (g, _p, t) =>
@@ -282,6 +286,7 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   [hordeId]: {
+    ai: { centralCycle: true },
     when: {
       access: hordeTrash,
       success: g =>
@@ -296,10 +301,12 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   reboot_p4inappl3: {
+    ai: { cheapIceDemolition: 3 },
     when: { rez: (g, p, t) => duringRun(g) && central(g) && ice(g, p, t) && rezCost(g as Match, t!) <= 3 },
     on: { rez: (g, p, t) => p4.resolve({ g, p, ice: t! }, g.trash(p)) },
   },
   reboot_stim_graft: {
+    ai: { powerRun: 1, runCredit: 'any' },
     install: place(6),
     creditFor: duringRun,
     abilities: click(
@@ -317,16 +324,19 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   reboot_glee: {
+    ai: { trashCentralIncome: 1 },
     mod: { mu },
     when: { trash: (g, _p, t) => duringRun(g) && central(g) && t?.owner === C },
     on: { trash: earn(1) },
   },
   reboot_termite: {
+    ai: { trashFirstRD: true },
     accessAbilities: (g, p, t) => (termite(g, p, t) ? trashAccess(g, p, t) : []),
     requiresFreeAccessTrash: termite,
     on: { purge: (g, p) => g.trash(p) },
   },
   reboot_synaptic_remodulator: {
+    ai: { selfMeat: 1 },
     install: meat,
     tracksRunClickLoss: true,
     when: { runEnd: g => g.run!.successful && !!g.run!.flags.clickLost },
@@ -337,6 +347,7 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   reboot_trojan_stable: {
+    ai: { counterPayout: { credits: 3, counter: 'virus' } },
     install: place(3, 'virus'),
     when: { turnStart: (g, p) => own(g) && p.counters.virus > 0 },
     on: {
@@ -349,6 +360,7 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   reboot_dionysus_bagbiter_luxe_larcenist: {
+    ai: { access: { cards: 1 }, stealDrainsPool: true },
     mod: {
       blockInstall: (g, _p, t) => +(!!t && (g.subtype(t, 'job') || g.subtype(t, 'connection'))),
       access: g => +breachMain(g),
@@ -360,11 +372,13 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   reboot_elysium: {
+    ai: { runCredit: 'any' },
     mod: { mu: () => 2 },
     recurringAmount: g => Math.max(0, Math.floor(pointTotal(g, g.runner) / 2)),
     creditFor: duringRun,
   },
   reboot_zdnet_access: {
+    ai: { economyAction: { clicks: 1, credits: 3, fromCounters: true } },
     install: function* (g, p) {
       g.store(p, 15, 'install')
     },
@@ -382,6 +396,7 @@ export const rebootRunner: Record<string, Definition> = {
     ),
   },
   reboot_sonia_nahar_steadfast_salvager: {
+    ai: { installHeapFaction: 'shaper' },
     mod: {
       heapAsHand: (g, _p, t) => +(t?.card.faction === 'shaper' && t.card.type === 'program' && !g.mod('lockHeap')),
       additionalInstallCost: (_g, p, t) => (fromHeap(t) ? p.counters.power || 0 : 0),
@@ -390,8 +405,9 @@ export const rebootRunner: Record<string, Definition> = {
     when: { install: (_g, _p, t) => !!t?.marks.heapInstall },
     on: { install: place(1) },
   },
-  reboot_chronicle: { tracksHeapInstall: true, mod: { mu, totalInstallCost: discount, playCost: discount } },
+  reboot_chronicle: { ai: { heapDiscount: 1 }, tracksHeapInstall: true, mod: { mu, totalInstallCost: discount, playCost: discount } },
   reboot_refragmenter: {
+    ai: { bottomAccess: true },
     install: place(3),
     couldReact: { accessEnd: (_g, _p, t) => !t || t.zone === 'deck' },
     when: {
@@ -407,6 +423,7 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   reboot_cartographer: {
+    ai: { economyAction: { clicks: 3, credits: 6, drawPerPower: true } },
     install: place(4),
     abilities: activated(cartoDisplay.action, (g, p) => [
       {
@@ -421,6 +438,7 @@ export const rebootRunner: Record<string, Definition> = {
     ]),
   },
   reboot_hype: {
+    ai: { stealBonus: { credits: 5, draw: 3, fromHeap: 'reboot_hope' } },
     tracksHeapInstall: true,
     install: function* (g, p) {
       if (p.marks.heapInstall) flip(g, p, 'reboot_hope')
@@ -428,16 +446,19 @@ export const rebootRunner: Record<string, Definition> = {
     on: { steal: (g, p) => hype.resolve({ g, p }, g.trash(p)) },
   },
   reboot_hope: {
+    ai: { access: { cards: 1, server: 'rd' } },
     front: 'reboot_hype',
     mod: { access: g => +!!g.run?.flags['breaching:rd'] },
     on: { steal: (g, p) => g.trash(p) },
   },
-  reboot_karim_hamdan: turn((g, p) => karim({ g, p })),
+  reboot_karim_hamdan: { ai: { cycleHand: true }, ...turn((g, p) => karim({ g, p })) },
   reboot_furnace: {
+    ai: { trashInstalledForAccess: true },
     when: { breach: (g, p) => breachMain(g) && rig(g, p).length > 0 },
     on: { breach: (g, p) => furnace({ g, p }) },
   },
   reboot_gyrodrive_soles: {
+    ai: { selfMeat: 1, firstRunTrashDiscount: 2 },
     install: meat,
     mod: {
       trashCost: g =>
@@ -445,6 +466,7 @@ export const rebootRunner: Record<string, Definition> = {
     },
   },
   reboot_neutralizing_agent: {
+    ai: { scoreWithPower: 3, nameAccessTrash: true },
     install: (g, p) => nameAgent({ g, p }),
     choice: (_g, p) => {
       const id = Object.keys(p.marks)
@@ -474,9 +496,10 @@ export const rebootRunner: Record<string, Definition> = {
       { additionalCost: true },
     ),
   },
-  reboot_snikr: { when: { turnEnd: g => own(g) && !!g.flags.runnerTrash }, on: { turnEnd: oneCard } },
-  reboot_negative_space: { mod: { utilityMemory: () => 2 } },
+  reboot_snikr: { runnerPayoff: { draw: true }, when: { turnEnd: g => own(g) && !!g.flags.runnerTrash }, on: { turnEnd: oneCard } },
+  reboot_negative_space: { ai: { utilityMemory: 2 }, mod: { utilityMemory: () => 2 } },
   reboot_lab_rat: {
+    ai: { counterPayout: { credits: 2, counter: 'power', handPenalty: 5 } },
     install: place(5),
     mod: { handSize: (_g, p) => -(p.counters.power || 0) },
     ...turn(function* (g, p) {
@@ -486,6 +509,7 @@ export const rebootRunner: Record<string, Definition> = {
     }),
   },
   reboot_calling_card: {
+    ai: { delayedRunReward: 6 },
     install: function* (g, p) {
       addCounters(g, p, 'power', 3)
       return yield* pickServer({ g, p })

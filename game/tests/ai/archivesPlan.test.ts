@@ -1,10 +1,40 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { decide } from '../../ai.ts'
 import type { Match } from '../../engine.ts'
+import { fixture as match, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { add, fixture, play, put, rez, use } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
 const pilot = (g: Match) => hardPilot(g, 'corp', { sure_gamble: 3 })
+
+test('Keyhole puts an inspected agenda in Archives without revealing the other titles or copy IDs', () => {
+  const g = match(true)
+  g.active = 'runner'
+  start(g)
+  const keyhole = put(g, 'keyhole')
+  add(g, 'hedge_fund', 'deck')
+  const agenda = add(g, 'reboot_napd_contract', 'deck')
+  const hidden = add(g, 'reboot_guard', 'deck')
+  step(g, 'credit')
+  step(g, 'ability', keyhole)
+  step(g, 'continue')
+  const v = g.project('runner')
+  assert.deepEqual(v.actions.map(a => a.id).sort(), ['hedge_fund', hidden.id, agenda.id])
+  assert.ok(v.actions.every(a => !a.card))
+  assert.ok(g.menu().every(key => !key.includes(agenda.id)))
+  for (const side of ['corp', 'spectator'] as const) {
+    const other = g.project(side)
+    assert.deepEqual(other.actions, [])
+    assert.ok(!JSON.stringify(other).includes(hidden.id))
+  }
+  const pick = decide(v, 'hard', {}, { hedge_fund: 3, [agenda.id]: 1, [hidden.id]: 1 })
+  g.apply('runner', pick.action.key)
+  assert.ok(g.corp.discard.includes(agenda))
+  assert.equal(agenda.faceup, true)
+  assert.ok(g.corp.deck.includes(hidden))
+  assert.ok(!JSON.stringify(g.project('spectator')).includes(hidden.id))
+})
 
 test('AU Co. saves its filter with a full HQ or a short R&D, but can still refill a depleted HQ', () => {
   function draw(hand: number, deck: number) {

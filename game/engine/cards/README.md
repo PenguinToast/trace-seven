@@ -345,7 +345,7 @@ For an agenda that deals damage when scored against a tagged Runner, add `onScor
 
 ### Planning effects
 
-The [Skirmish search](../../AI.md#finding-combinations-in-hard-skirmish) composes actions from public `CardHints` and the current seat's offers. Describe one effect and the conditions under which it applies. Keep the name of a possible partner and strategic scores out of the definition. Reuse the same amount as the rule. For example, `opClicks(2)` and `opMoney(9)` build both the operation and its estimate from one argument.
+The [Skirmish search](../../AI.md#finding-combinations-in-hard-skirmish) composes actions from public [`CardHints`](../cardHints.ts) and the current seat's offers. Describe one effect and the conditions under which it applies. Keep the name of a possible partner and strategic scores out of the definition. Reuse the same amount as the rule. For example, `opClicks(2)` and `opMoney(9)` build both the operation and its estimate from one argument.
 
 | Fact | What the planner needs |
 | --- | --- |
@@ -359,5 +359,11 @@ The [Skirmish search](../../AI.md#finding-combinations-in-hard-skirmish) compose
 | `turnStartNetIfOpen`, `netOnCorpTrash`, `shuffleArchivesAtStart`, `runnerDrawCap` | Recurring asset effects. Distinguish damage that needs an unprotected server from damage triggered by a trash. Each source adds its own damage. The lowest active cap limits draws. |
 | `overadvancePoints`, `traceMarginTags`, `drainTaggedCredits`, `forfeitReplayScore` | Extra counters per bonus point, base strength of a trace that gives tags equal to its margin, and effects unlocked by tags or by sacrificing a scored agenda. |
 | `forfeitToRez`, `derezToRez`, `bypassDuringRun` | Costs or routes that can make an apparent end-the-run layer ineffective. |
+| `installPair`, `firstToolDiscount`, `runInstall` | Which installs share a timing window, cost reduction or trigger. An install on success cannot break ice on the way in. |
+| `advanceCash`, `scoreIncome`, `scoreTargets`, `scoreExcess` | When a payout becomes spendable, the kind and number of eligible targets, and the threshold for extra benefits. |
+| `runIncome`, `tracePool`, `recurringForIceRez`, `localBreakCost` | The window, payment or server where a credit or tax applies. Don't include restricted credits in the ordinary pool. |
+| `front`, `outsideDeck` | An active reverse still accounts for its front in the starting list. Mark an extra piece created from outside the deck separately. |
 
 A new independent effect can use an existing goal without changing it. When the card adds a new kind of cost or changes a timing restriction, represent that condition in the projected state before crediting the reward. Keep hidden draws anonymous in a concrete line. Use the shared draw evaluator for a contingent line. Verify a legal sequence in the engine, a substitution with the same effect, and a boundary where it no longer works.
+
+For [Reboot](../../AI.md#reboot-through-new-normal), declare new or replacement effects on the exact rule in `ai`. The [registry](../../registry.ts) copies the base estimate when the patch inherits the rule, then applies any exact-print correction from the [historical table](../publicHistoricalHints.ts). A replacement definition owns its full estimate. Check prices, counts, abilities and points against the current printing. Keep callbacks on the server and publish only serializable facts or values already known to the deciding seat. Run `./with-bun bun bench/rebootMetadata.ts` from `game/` to check the resolved estimates and deck relationships.

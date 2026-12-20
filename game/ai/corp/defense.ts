@@ -1,12 +1,14 @@
 import { breakPool, type Quote, spend } from '../breakDiscounts.ts'
+import { fundBreak } from '../breakerPayments.ts'
+import { advancedDamage, passTag, printedToll, runStartIce, stopsOnRez } from '../iceConditions.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints, icePreview } from '../../registry.ts'
 import type { Action, Face, Server, SubEffect } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { programPrice } from '../runner/programs.ts'
-import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encounterFee, encounterInstallCost, firstEncounter, heapSwapCost, heapEncounterCost, markedBypassCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, iceTypes, openIce, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
-import { contestBank, extraRunnerClicks } from '../runEconomy.ts'
+import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encounterFee, encounterInstallCost, firstEncounter, heapSwapCost, heapEncounterCost, markedBypassCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, inwardSwap, iceTypes, openIce, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
+import { breakerFunds, contestBank, extraRunnerClicks } from '../runEconomy.ts'
 import { accessDamage, runFunding } from '../runner/targets.ts'
 import { counters, iceBlank, isAgenda, remote, spec, threat } from '../shared.ts'
 
@@ -22,8 +24,12 @@ export const trap = (p: Face) => !!spec(p)?.subtypes.includes('ambush')
 export function canPayForIce(x: Context, ice: Face, forfeits = 0) {
   if (ice.rezzed) return true
   const rule = cardHints[ice.id!]
-  if (rule?.forfeitToRez)
-    return x.v.corp.scored.filter(t => !cardHints[t.id!]?.noForfeit).length > forfeits
+  if (rule?.forfeitToRez) {
+    let available = x.v.corp.scored.filter(t => !cardHints[t.id!]?.noForfeit).length
+    for (const s of x.v.servers) for (const t of s.ice)
+      if (t.rezzed && !iceBlank(t) && cardHints[t.id!]?.replacesForfeit) available++
+    return available > forfeits
+  }
   const type = rule?.derezToRez
   return !type || x.v.servers.some(s => s.ice.some(t => t.rezzed && iceTypes(t).includes(type)))
 }
@@ -145,12 +151,15 @@ function approachBank(x: Context) {
 export function iceThreat(x: Context, f: Face, s: Server, cost?: number) {
   const r = x.v.runner
   if (!canPayForIce(x, f)) return 0
+  if (stopsOnRez(x, f)) return 9
   if (cost === undefined) {
     const quote = passage(x, f, s)
     cost = quote.cost
     if (quote.loss) cost += lossBudget(x, s, '', cost, quote.loss, quote.early ?? 0).tax
   }
   const threat = Math.min(9, cost)
+  const toll = printedToll(x, f, x.v.active === 'corp' ? 3 : x.v.runner.clicks)
+  if (toll) return Math.min(threat, toll.cost + toll.risk)
   const deterrent = tagDeterrent(x, f)
   if (deterrent !== undefined) return cardHints[f.id!]?.runTag === 'encounter' ? deterrent : Math.min(deterrent, threat)
   if (tagOnPass(x, f)) return threat
@@ -187,7 +196,7 @@ export function iceThreat(x: Context, f: Face, s: Server, cost?: number) {
     default: {
       const effects = iceEffects(f, s, x.v)
       if (spec(f).subtypes.includes('bioroid')) return Math.min(threat, 3.5)
-      if (effects.some(fx => fx?.end && fx.end !== 'unless')) return threat
+      if (effects.some(fx => fx?.noSteal || fx?.end && fx.end !== 'unless')) return threat
       if (effects.some(fx => fx?.end === 'unless')) return Math.min(threat, 3.3)
       if (x.m.corpStyle?.punish && effects.some(fx => fx?.tag)) return Math.min(threat, 4.3)
       if (effects.some(fx => fx?.damage || fx?.damagePerTag)) return Math.min(threat, 3.1)
@@ -214,8 +223,13 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
   let clickBreak: { clicks: number; tax: number; required: boolean } | undefined
   const contest = x.opponent?.list && x.v.active === 'corp' && !x.v.run && remote(s)
   const startingGrip = pool.grip
+  let breakerBank = breakerFunds(x.v)
+  // Spend each recurring pool once. Unspent ice money cannot pay for
+  // the upgrade in the root or an agenda advancement.
+  let iceBank = x.roots.reduce((n, f) => n +
+    (f.rezzed && !f.suppressed && cardHints[f.id!]?.recurringForIceRez ? counters(f, 'credit') : 0), 0)
   const bypassRule = cardHints[via]?.bypassDuringRun
-  let encountered = false, forfeits = 0
+  let encountered = false, forfeits = 0, firstRez = true
   let damageTax = 0, hits = 0, doomTag = false
   let removal = 0
   let losses = 0, beforeLastPayment = 0, guaranteedLoss = 0
@@ -226,17 +240,29 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     tagged = false
   for (let i = s.ice.length - 1; i >= 0; i--) {
     if (!canPayForIce(x, s.ice[i], forfeits)) continue
-    const ice = encountered ? s.ice[i] : firstEncounter(x, s.ice[i])
-    const fee = ice.rezzed ? 0 : x.opponent?.list ? iceFee(x, ice, s) : (spec(ice).cost ?? 0)
+    const layer = x.v.run ? s.ice[i] : runStartIce(s.ice[i], via)
+    const ice = encountered ? layer : firstEncounter(x, layer)
+    const price = ice.rezzed ? 0 : x.opponent?.list || ice.id?.startsWith('reboot_') ||
+      cardHints[x.v.runner.identity.id!]?.firstIceTax ? iceFee(x, ice, s, firstRez) : (spec(ice).cost ?? 0)
+    const fee = Math.max(0, price - iceBank)
     if (budget - paid < fee || (via === 'blackmail' && !ice.rezzed)) continue
     const skip = bypassRule === 'innermost' ? i === 0 : bypassRule === 'firstEncounter' && !encountered
     if (!x.easy && fee && i && !skip && budget !== Infinity &&
         losesStop(x, s, s.ice.slice(bypassRule === 'innermost' ? 1 : 0, i), budget - paid, budget - paid - fee) &&
         canDefer(x, ice, s, budget - paid - fee)) continue
     if (!ice.rezzed && cardHints[ice.id!]?.forfeitToRez) forfeits++
+    if (!ice.rezzed) firstRez = false
+    iceBank -= price - fee
     if (x.opponent?.list && !ice.rezzed && cardHints[ice.id!]?.purgeOnRez)
       for (const tool of pool.tools) if (tool.rule.counter === 'virus') tool.uses = 0
     encountered = true
+    if (passTag(ice, budget - paid - fee)) tagged = true
+    if (stopsOnRez(x, ice)) {
+      paid += fee
+      tax += 9
+      stop = true
+      continue
+    }
     if (skip && !bypassBlocked(ice, s)) {
       paid += fee
       continue
@@ -254,7 +280,14 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
         continue
       }
     }
-    const { cost, used, grip, loss = 0, early = 0 } = passage(x, ice, s, pool, budget - paid - fee, via)
+    if (advancedDamage(ice) && !Number.isFinite(markedBypassCost(x, ice, s))) {
+      if (pool.grip < advancedDamage(ice)) stop = true
+      pool.grip = Math.max(0, pool.grip - advancedDamage(ice))
+      tax += advancedDamage(ice)
+    }
+    const { cost: full, used, grip, loss = 0, early = 0 } = passage(x, ice, s, pool, budget - paid - fee, via)
+    const payment = fundBreak(x, ice, s, via, full - encounterFee(ice), breakerBank)
+    const cost = payment ? encounterFee(ice) + payment.pool : full
     // A single live stop need not secure a scoring server. Reuse
     // the Runner's limited inventory and subtract the Corp's promised
     // rez money before comparing the two banks for a Nexus trace.
@@ -300,7 +333,8 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     const value = loss || ice.id === 'whitespace' ? Math.min(cost, 9) : iceThreat(x, ice, s, cost)
     spend(pool, used, grip)
     // Even a free passage can consume a tool needed farther in.
-    if (!value && !loss && !Object.keys(used).length) continue
+    breakerBank -= payment?.used ?? 0
+    if (!value && !loss && !payment?.used && !grip && !Object.keys(used).length) continue
     paid += fee
     // Keep damage as a deterrent when placing ice. For an agenda
     // contest, also price a route that lets every plain damage sub fire.
@@ -325,7 +359,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     // Keep the usual deterrence score, but let a full-turn forecast
     // budget clicks for the subs that would prevent a winning steal.
     if (iceClicks(ice) && value && x.opponent?.list) {
-      const stops = iceEffects(ice, s).filter(e => e?.end || e?.noSteal).length
+      const stops = iceEffects(ice, s, x.v).filter(e => e?.end || e?.noSteal).length
       clickBreak ??= { clicks: 0, tax: 0, required: false }
       clickBreak.clicks += iceClicks(ice, stops)!
       clickBreak.tax += value
@@ -339,6 +373,13 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
       beforeLastPayment = losses + early
     }
     losses += loss
+    while (i && Number.isFinite(cost)) {
+      const swap = inwardSwap(x, ice, s.ice[i - 1], s, via, pool)
+      if (swap === undefined) break
+      toll += swap
+      tax += swap
+      i--
+    }
     if (value >= 7 && !Number.isFinite(cost)) stop = true
   }
   if (losses) {
@@ -357,6 +398,15 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
   for (const t of s.root) {
     const fee = t.rezzed ? 0 : (spec(t).cost ?? 0)
     if (budget - paid < fee) continue
+    const serverTax = !t.suppressed && cardHints[t.id!]?.serverTax
+    if (serverTax) {
+      const passes = (serverTax.perIce ?? 0) * s.ice.length
+      // Kampala trashes itself after collecting the initiation fee.
+      // Only repeatable payments are tolls across multiple breaches.
+      toll += passes
+      tax += passes + (x.v.run ? 0 : (serverTax.credits ?? 0) + (serverTax.net ?? 0) + (serverTax.clicks ?? 0) * 1.5)
+      paid += fee
+    }
     if (t.id === 'anoetic_void') {
       // Every stop buys another trip through the ice and costs the Runner
       // a click. They can still get through once credits or HQ run out.

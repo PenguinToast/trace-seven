@@ -1,3 +1,5 @@
+import { projectedPayout } from './payout.ts'
+import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -7,6 +9,7 @@ import type { Budget, Move } from '../search.ts'
 import { counters, has, spec } from '../shared.ts'
 import { coreCost } from './core.ts'
 import { basicCards } from './draw.ts'
+import { installPair, installPrice } from './programs.ts'
 import { availableDraws } from './grinder.ts'
 
 export type State = Budget & {
@@ -16,6 +19,7 @@ export type State = Budget & {
   memory: number
   tags: number
   basic?: boolean
+  pairType?: string
 }
 
 // Only active, offered abilities can supply resources. Counter pools
@@ -25,7 +29,7 @@ function payout(action: Action, f: Face, deck: number): Move<State> | undefined 
   const clear = typeof hint?.clearTag === 'object' && (action.abilityMode === 'remove-tag' || action.abilityMode === 'extra-clicks')
     ? hint.clearTag : undefined
   const power = hint?.powerIncome
-  const ability = hint?.economyAction
+  const ability = projectedPayout(f)
   if ((!ability && !clear && !power) || ability?.mode && ability.mode !== action.abilityMode) return
   const rate = ability?.credits ?? clear?.credits ?? power?.gain ?? 0
   const clicks = action.clickCost ?? ability?.clicks ?? Number(!power)
@@ -48,6 +52,7 @@ function payout(action: Action, f: Face, deck: number): Move<State> | undefined 
 
 export function setup(x: Context) {
   const { v } = x, r = v.runner
+  const pair = installPair(v)
   const deck = Math.min(r.deck, availableDraws(x))
   const moves: Move<State>[] = resources<State>(x).map(move => ({ ...move, step(s: State) {
     const next = move.step(s)
@@ -71,22 +76,52 @@ export function setup(x: Context) {
   }
   for (const f of r.hand) {
     const id = f.id!, card = spec(f)
+    const creates = cardHints[id]?.createEvents
+    if (creates) {
+      const action = v.actions.find(a => a.kind === 'play' && a.card === f.uid && !a.secondary)
+      if (!action || action.playWarningMessage) continue
+      moves.push({ label: id, action, source: f.uid, step(s) {
+        return { ...s, clicks: s.clicks - (action.clickCost ?? 1), grip: s.grip + creates.copies - 1,
+          credits: s.credits - (action.creditCost ?? card.cost ?? 0), spent: [...s.spent, f.uid].sort() }
+      } })
+      // Created copies are known. Only unconditional cash events can
+      // pay for another action, and each costs its own click and copy.
+      const target = cardHints[creates.id], cash = target?.refill?.credits
+      if (cash && !target.conditionalPlay && !target.extraPlayClicks) {
+        const cost = cards[creates.id].cost ?? 0
+        moves.push({ label: creates.id, step(s) {
+          const used = s.activations[f.uid] ?? 0
+          if (!s.spent.includes(f.uid) || used >= creates.copies || s.credits < cost) return
+          return { ...s, credits: s.credits + cash - cost, clicks: s.clicks - 1, grip: s.grip - 1,
+            activations: { ...s.activations, [f.uid]: used + 1 } }
+        } })
+      }
+      continue
+    }
     if (card?.cost == null || coreCost(id) || !(classes[id] ||
         cardHints[id]?.access && (card.type === 'hardware' || card.type === 'program'))) continue
     if (card.unique && has(v.rig, id)) continue
     const action = v.actions.find(a => a.kind === 'play' && a.card === f.uid && !a.secondary)
     if (!action && (card.cost <= r.credits || cardHints[id]?.conditionalPlay) || action?.playWarningMessage) continue
-    const price = action?.installCost ?? action?.creditCost ?? card.cost
+    const price = action?.installCost ?? action?.creditCost ?? installPrice(v, id)
     moves.push({ label: id, action, source: f.uid, step(s) {
       const memory = s.memory + (card.memory ?? 0)
       if (memory > (r.maxMemory ?? 4) || card.unique && s.installed.some(uid => x.face(uid)?.id === id)) return
       // The first install may consume a discount. Never use it twice.
       const cost = s.installed.length ? Math.max(price, card.cost!) : price
-      return { ...s, credits: s.credits - cost, clicks: s.clicks - (action?.clickCost ?? 1), memory,
+      const clicks = s.pairType === card.type ? 0 : action?.clickCost ?? 1
+      return { ...s, credits: s.credits - cost, clicks: s.clicks - clicks, memory,
+        ...(pair && !s.installed.length && { pairType: card.type }),
         grip: s.grip - 1, installed: [...s.installed, f.uid].sort() }
     } })
   }
-  return moves
+  // An optional install is only live until the next decision. In
+  // particular, taking income between two installs spends the window.
+  if (!pair) return moves
+  return moves.map(move => ({ ...move, step(s: State) {
+    const next = move.step(s)
+    return next && s.pairType ? { ...next, pairType: undefined } : next
+  } }))
 }
 
 export function project(x: Context, s: State): Context {

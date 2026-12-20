@@ -169,7 +169,14 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       v.run.position === 0 && !cardHints[v.runSource?.id ?? '']?.skipsCentralAccess &&
       (v.run.server === 'rd' || v.run.server === 'hq' && v.corp.hand.length >= 2))
     return plan(8, 'Several accesses in one breach improve your chance of finding an agenda.')
-  if (v.run) return duringRun(x, a, f)
+  if (v.run) {
+    const effect = cardHints[f?.id ?? '']
+    if (a.kind === 'ability' && v.run.ice && (effect?.trashForRezTax || effect?.boostPerLink ||
+        effect?.trashToInfect || effect?.paidProgramInstall !== undefined || effect?.installHeapProgram ||
+        effect?.installHostedDiscount !== undefined))
+      return abilityValue(x, a, f)
+    return duringRun(x, a, f)
+  }
   const r = v.runner, hand = r.hand.length, money = r.credits
   const id = f?.id ?? ''
   if (v.heist && v.heist.job !== 'hq') {

@@ -6,7 +6,7 @@ import { rezPrice, scoringDefense, serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
 import { advancedInstallPlay, coverDeferredScore } from './advancedInstall.ts'
 import { historicalAdvance, historicalAbility, historicalResource, historicalRez } from './historical.ts'
-import { corpInstall } from './install.ts'
+import { corpInstall, hostedInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
@@ -30,6 +30,7 @@ import {
   fortress,
   incomeOnAdvance,
   prioritizeScore,
+  purgeableScoreLock,
   protectedRemotes,
   scoreReserve,
   scoringPosition,
@@ -141,10 +142,10 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
         return plan(9, 'Reach three advancements on Pharos with a single click.')
       return skip
     case 'purge': {
-      // Purging trashes Clot even without a single virus counter. Wait
+      // Purging can lift a score lock even without a virus counter. Wait
       // until removing it would open a funded one-turn scoring attempt.
-      if (!installed && v.corp.hand.some(isAgenda) && v.rig.some(t => t.id === 'clot' && !t.suppressed)) {
-        const after = { ...x, v: { ...v, rig: v.rig.filter(t => t.id !== 'clot') } }
+      if (!installed && v.corp.hand.some(isAgenda) && v.rig.some(purgeableScoreLock)) {
+        const after = { ...x, v: { ...v, rig: v.rig.filter(t => !purgeableScoreLock(t)) } }
         if (v.corp.hand.some(f => isAgenda(f) && [defaultServer, ...v.servers.filter(remote)]
           .some(s => findScoringLine(after, s, f, true)))) return plan(9.5, acceleration)
       }
@@ -182,10 +183,22 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       if (!f?.id) return skip
       if (!a.server && unsafeOperation(x, f.id)) return skip
       if (!a.server) return advancedInstallPlay(x, a, f) ?? playOperation(x, f, installed)
+      const hosted = hostedInstall(x, a.server, f)
+      if (hosted) return hosted
       const site = x.server(a.server) ?? defaultServer
       const cover = coverDeferredScore(x, site, f)
       if (cover) return cover
       const install = corpInstall(x, site, f)
+      const c = v.corp, id = c.identity
+      const draw = !id.suppressed && cardHints[id.id!]?.firstRemoteDraw
+      if (draw && a.server === 'new' && install.score > 0 &&
+          v.events?.findLast(e => e.kind === 'turn' || e.kind === 'draw' && e.source === id.id)?.kind !== 'draw') {
+        if (c.deck < draw) return skip
+        // Prefer replenishing HQ on an otherwise useful install. Don't
+        // lure a scoring agenda out of its protected room for the draw.
+        if (!isAgenda(f) && c.hand.length <= c.handSize && !spendsLastTurns(x, draw))
+          return { ...install, score: install.score + 0.8 * draw }
+      }
       return x.intro ? introductoryInstall(x, site, f, install) : install
     }
     default:
@@ -340,7 +353,15 @@ function rez(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
   if (type === 'upgrade') return historicalRez(x, f) ?? rezUpgrade(x, position, f)
   if (type === 'asset') {
     if (spec(f).unique && x.roots.some(t => t.id === f.id && t.rezzed)) return skip
-    return historicalRez(x, f) ?? rezTurnAsset(x, f) ?? rezAsset(x, position, f)
+    const value = historicalRez(x, f) ?? rezTurnAsset(x, f) ?? rezAsset(x, position, f)
+    const id = v.corp.identity, drain = !id.suppressed && cardHints[id.id!]?.firstRezDrain
+    if (drain && !id.turnLimits?.[0]?.used && v.runner.credits && spec(f).subtypes.includes(drain.subtype)) {
+      const hit = Math.min(v.runner.credits, drain.credits)
+      if (value.score > 0) return { ...value, score: value.score + hit }
+      if (!rezPrice(a, f) && !x.roots.some(t => t !== f && t.id === f.id && t.rezzed))
+        return plan(6 + hit, 'Use this card to get more out of each click.')
+    }
+    return value
   }
   if (type !== 'ice' || v.phase !== 'approach-ice' || v.run?.ice !== f.uid) return skip
   if (hard && v.run.server === 'hq' && !v.corp.hand.some(isAgenda) && v.corp.credits < 6 &&

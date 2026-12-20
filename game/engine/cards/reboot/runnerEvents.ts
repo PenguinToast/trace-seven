@@ -26,6 +26,7 @@ const onScore = (d: Definition): Definition => ({
   on: { ...d.on, score: toGrip },
 })
 const createThree = (id: string): Definition => ({
+  ai: { createEvents: { id, copies: 3 } },
   play: function* (g) {
     for (let i = 0; i < 3; i++) g.createEvent(id)
   },
@@ -154,6 +155,7 @@ const playSabotage = ask({ card: mako, choose: 'play' },
 
 export const runnerEvents: Record<string, Definition> = {
   reboot_on_the_trail: {
+    ai: { chargeOnCentralSuccess: 3 },
     when: { success: g => central(g.run?.server) && centralIds.reduce((n, s) => n + (g.flags['success:' + s] || 0), 0) === 1 },
     on: { success: function* (g, p) {
       if (g.store(p, 1) === 3) {
@@ -163,14 +165,17 @@ export const runnerEvents: Record<string, Definition> = {
     } },
   },
   reboot_moment_of_truth: {
+    ai: { stealBonus: { credits: 7, draw: 0 } },
     front: 'reboot_on_the_trail',
     on: { steal: (g, p) => truth.resolve({ g, p }, g.trash(p)) },
   },
   reboot_connect_the_dots: onScore({
+    ai: { runLane: 'rd', drawBeforeRun: 1, runIncome: { perAccess: 1 } },
     play: Object.assign((g: Game, p: Piece) => dots.resolve({ g, p }, g.draw(R, 1)), { runQuote: runAt('rd').runQuote }),
     when: { runEnd: source }, on: { runEnd: function* (g, p) { g.gain(R, rdAccesses(g), p) } },
   }),
   reboot_for_the_laughs: onScore({
+    ai: { runLane: 'hq', freeAccessTrash: 'firstHQ' },
     play: runAt('hq'),
     when: { access: (g, p, t) => source(g, p) && t?.zone === 'hand' },
     on: { access: function* (_g, p) { p.marks.hqAccessed = (p.marks.hqAccessed || 0) + 1 } },
@@ -179,6 +184,7 @@ export const runnerEvents: Record<string, Definition> = {
     }] : [],
   }),
   reboot_futureproofing: {
+    ai: { runLane: 'main', breakerBankOnSuccess: 7 },
     play: runOn('reboot_futureproofing', main), when: { runEnd: success },
     on: { runEnd: function* (g, p) {
       flip(g, p, 'reboot_epiph4ny')
@@ -188,15 +194,18 @@ export const runnerEvents: Record<string, Definition> = {
     } },
   },
   reboot_epiph4ny: {
+    ai: { runCredit: 'breaker' },
     front: 'reboot_futureproofing',
     install: function* (g, p) { g.store(p, 7, 'install') },
     creditFor: (g, _p, purpose, t) => (purpose === 'install' || purpose === 'ability') && !!t && g.subtype(t, 'icebreaker'),
   },
   reboot_repurpose: {
+    ai: { drawBySacrifice: { cards: 3, draw: 7 } },
     payExtraRestriction: g => g.installed(R).length < 3 ? msg('Trash {0} installed cards', 3) : undefined,
     payExtra: (g, p) => repurpose({ g, p }), play: g => g.draw(R, 7),
   },
   reboot_cloudburst: {
+    ai: { stackBreakerSubtype: 'cloud' },
     play: searchInstall('reboot_cloudburst', true),
     hostedCondition: true, mod: { strength: (_g, p, t) => +(!!t && p.host === t) },
   },
@@ -204,15 +213,18 @@ export const runnerEvents: Record<string, Definition> = {
   reboot_smashing_spree: createThree('reboot_demolition_run'),
   reboot_fuzzing: createThree('tinkering'),
   reboot_reverse_engineering: {
+    ai: { runLane: 'rd', runInstall: { from: 'stack', types: ['hardware'], count: 1, discount: 'accesses' } },
     play: runAt('rd'), when: { runEnd: success },
     on: { runEnd: searchInstall('reboot_reverse_engineering', false) },
   },
-  reboot_company_mixer: onScore({ play: (g, p) => mixer.resolve({ g, p }, g.draw(R, 1)) }),
+  reboot_company_mixer: onScore({ ai: { cycleGrip: true }, play: (g, p) => mixer.resolve({ g, p }, g.draw(R, 1)) }),
   reboot_multitasking: {
+    ai: { runLane: 'main', runInstall: { from: 'grip', types: ['hardware', 'resource'], count: 2, discount: 2 } },
     play: runOn('reboot_multitasking', main), when: { runEnd: success },
     on: { runEnd: (g, p) => discountInstall({ g, p }) },
   },
   [mako]: {
+    ai: { centralSabotage: true },
     when: { openingStack: (_g, p, t) => p === t, runEnd: g => !!g.run?.successful && central(g.run.server) },
     on: {
       openingStack: (g, p) => hostSabotage({ g, p }),
@@ -223,26 +235,29 @@ export const runnerEvents: Record<string, Definition> = {
     },
   },
   reboot_market_disruption: {
+    ai: { refill: { credits: 2 }, drainCorp: 2 },
     play: function* (g, p) { g.gain(R, 2, p); g.gain(C, -Math.min(2, g.corp.credits), p) },
   },
-  reboot_downsizing: { on: { advance: oneLoss, purge: oneLoss } },
-  reboot_bad_seed: { play: function* (g, p) {
+  reboot_downsizing: { ai: { drainOnAdvance: 1 }, on: { advance: oneLoss, purge: oneLoss } },
+  reboot_bad_seed: { ai: { refill: { credits: 4 }, virusTarget: 'corp' }, play: function* (g, p) {
     g.gain(R, 4, p)
     return yield* badSeed({ g, p })
   } },
   reboot_blue_monday: {
+    ai: { setCredits: 3 },
     play: function* (g, p) { g.gain(R, -g.runner.credits, p); g.gain(R, 3, p) },
     discardTriggers: ['turnStart'],
     when: { turnStart: (g, p) => g.active === R && !g.runner.credits && inHeap(g, p) },
     on: { turnStart: toGrip },
   },
-  reboot_stakeout: { play: function* (g, p) {
+  reboot_stakeout: { ai: { selectFromStack: { look: 5, take: 5, cost: 1, freeSubtype: 'run' } }, play: function* (g, p) {
     const remaining = g.runner.deck.slice(0, 5)
     g.revealCards(R, remaining, { by: p })
     for (const t of remaining) if (t.card.type === 'event' && g.subtype(t, 'run')) g.move(t, 'hand')
     return yield* stakeoutNext({ g, p, remaining })
   } },
   reboot_by_popular_demand: {
+    ai: { runsInSequence: 4 },
     play: Object.assign((g: Game, p: Piece) => popular.resolve({ g, p, left: 3 }, popularRun(g, p)),
       { runQuote: popularRun.runQuote }),
   },

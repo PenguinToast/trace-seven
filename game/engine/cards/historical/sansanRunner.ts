@@ -425,7 +425,7 @@ const genius = defineInstall('davinci', R, ({ g, p, max }: CardContext & { max: 
 const daVinci = cardRule('davinci', genius, child => child.trash)
 
 export const sansanRunner: Record<string, Definition> = {
-  clot: { mod: { blockFastScore: () => 1 }, on: { purge: (g, p) => g.trash(p) } },
+  clot: { ai: { blocksFreshScoreUntilPurge: true }, mod: { blockFastScore: () => 1 }, on: { purge: (g, p) => g.trash(p) } },
   paige_piper: { when: { install: firstInstall }, on: { install: (g, p, t) => paige({ g, p, t: t! }) } },
   adjusted_chronotype: { mod: { refundLostClick: () => 1 } },
   enhanced_vision: {

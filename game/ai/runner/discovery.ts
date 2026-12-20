@@ -1,3 +1,4 @@
+import { installPair } from './programs.ts'
 import { cards } from '../../catalog.ts'
 import { msg, serverName } from '../../engine/messages.ts'
 import { cardHints } from '../../registry.ts'
@@ -87,7 +88,7 @@ function missingPieces(x: Context, best: Pick, routes: Route[]) {
       return !has(x.v.rig, id) && !has(x.v.runner.hand, id) &&
         sites.some(({ site }) => site.ice.some(f => supports(id, f)))
     if (sites.every(({ site, known }) => !known && !remote(site))) return false
-    if (hint?.refill || hint?.gainClicks) return true
+    if (hint?.refill || hint?.gainClicks || hint?.setCredits || hint?.createEvents) return true
     if (hint?.access && typeof hint.access.cards === 'number') return sites.some(({ site }) => !remote(site))
     return sites.some(({ site }) => (hint?.runIncome?.funding || site.ice.length && bypassCount(x.v, id)) &&
       suitable(x, id, site))
@@ -97,7 +98,7 @@ function missingPieces(x: Context, best: Pick, routes: Route[]) {
     feasible(needs, clicks) {
       const events = needs.filter(id => cards[id].subtypes.includes('run')).length
       if (events > 1 || needs.some((id, i) => classes[id] && needs.indexOf(id) !== i)) return false
-      return clicks + events >= needs.length + 1 || needs.some(id => cardHints[id]?.gainClicks) ||
+      return clicks + events + Number(installPair(x.v)) >= needs.length + 1 || needs.some(id => cardHints[id]?.gainClicks) ||
         x.v.runner.hand.some(f => cardHints[f.id!]?.gainClicks) || x.v.rig.some(f => cardHints[f.id!]?.economyAction?.gainClicks)
     },
     evaluate(after, drawn) {

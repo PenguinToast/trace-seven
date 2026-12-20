@@ -1,4 +1,5 @@
 import type { Context } from '../context.ts'
+import { baseDesign } from '../../reboot.ts'
 import { iceFee } from '../encounters.ts'
 import { traceBoostNeeded } from '../trace.ts'
 import { assetTriggers, cardHints } from '../../registry.ts'
@@ -12,7 +13,7 @@ import { defaultServer, findScoringLine, lethalScore } from './scoring.ts'
 import { cashGain, startIncome } from './turnAssets.ts'
 
 const caprice = 'caprice_nisei', ash = 'ash_2x3zb9cy'
-const guard = (f: Face) => !f.suppressed && (f.id === caprice || f.id === ash)
+const guard = (f: Face) => !f.suppressed && (baseDesign(f.id!) === caprice || baseDesign(f.id!) === ash)
 const nisei = (x: Context) => x.v.corp.scored.reduce((n, f) =>
   n + (f.id === 'nisei_mk_ii' && !f.suppressed ? counters(f, 'agenda') : 0), 0)
 const fund = 'Ice only protects your agenda if you can pay its rez cost.'
@@ -50,8 +51,8 @@ function protection(x: Context, s: Server, budget: number, steal: number, perfec
   let value = blocked ? 7 : Math.min(wall.tax + steal < bank / 2 ? 4 : 5, tax)
   let cash = budget - wall.paid
   for (const id of [caprice, ash]) {
-    const f = s.root.find(t => guard(t) && t.id === id)
-    if (!f || x.roots.some(t => t !== f && t.rezzed && t.id === id)) continue
+    const f = s.root.find(t => guard(t) && baseDesign(t.id!) === id)
+    if (!f || x.roots.some(t => t !== f && t.rezzed && baseDesign(t.id!) === id)) continue
     const fee = f.rezzed ? 0 : spec(f).cost ?? 0
     if (cash < fee) continue
     cash -= fee
@@ -78,7 +79,7 @@ function scoreWindow(x: Context, site: Server, f: Face, perfection: boolean, pre
   if (prep !== undefined && !wins && (!x.server('rd')?.ice.length ||
       !x.server('hq')?.ice.length && c.hand.some(t => t !== f && isAgenda(t)))) return
   const replacement = site.root.find(t => spec(t).type === 'asset')
-  if (replacement && !['sundew', 'mental_health_clinic', 'jackson_howard'].includes(replacement.id!)) return
+  if (replacement && !['sundew', 'mental_health_clinic', 'jackson_howard'].includes(baseDesign(replacement.id!))) return
   // Only the surviving assets can fund the next three advances.
   const roots = replacement ? x.roots.filter(t => t !== replacement) : x.roots
   const payout = startIncome(x, roots)
@@ -237,7 +238,7 @@ export function glacierPlan(x: Context, a: Action, f?: Face): Plan | undefined {
   if (v.run) {
     // Caprice must rez before passing the last ice. If that ice can
     // end the run by itself, keep enough for next turn's scoring clicks.
-    if (a.kind === 'rez' && f?.id === caprice && v.run.position === 1 && !v.runSource) {
+    if (a.kind === 'rez' && f && baseDesign(f.id!) === caprice && v.run.position === 1 && !v.runSource) {
       const site = x.server(v.run.server)
       const target = site?.root.find(isAgenda)
       const ice = site?.ice[0]
@@ -260,7 +261,7 @@ export function glacierPlan(x: Context, a: Action, f?: Face): Plan | undefined {
     return
   }
   if (v.phase !== 'action' || v.active !== 'corp') return
-  if (perfection && f?.id === 'jackson_howard' && a.kind === 'ability' && a.abilityMode !== 'shuffle' &&
+  if (perfection && f && baseDesign(f.id!) === 'jackson_howard' && a.kind === 'ability' && a.abilityMode !== 'shuffle' &&
       c.hand.length >= c.handSize - Number(c.clicks <= 1) && c.hand.some(isAgenda)) return skip
   if (perfection && a.kind === 'credit' && c.credits < 9 && c.hand.some(isAgenda) &&
       v.servers.some(s => remote(s) && s.ice.length)) return plan(c.credits < 5 ? 8 : 5, fund)

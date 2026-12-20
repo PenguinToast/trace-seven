@@ -494,6 +494,22 @@ function reactionMenu(g: Match, side: Side, list: Pending[]): Decision {
         appendLabel(entry, msg('#{0}', earlier.length + 1))
       }
     }
+    // A single installed copy can defer an effect for several accesses
+    // in the same run. The snapshots share a UID, but their creation
+    // order persists even after a different queued effect resolves.
+    if (trigger === 'runEnd' && g.run?.deferred?.includes(card) && !card.marks.delayedInstance) {
+      const copies = g.run.deferred.filter(p => p.uid === card.uid && !p.marks.delayedInstance)
+      if (copies.length > 1) {
+        const instance = copies.indexOf(card) + 1
+        identity.push('runEnd/' + instance)
+        const number = msg('#{0}', instance)
+        appendLabel(entry, number)
+        // The table shows a physical copy number instead of the suffix
+        // when there are several identical cards in the rig.
+        if (g.rig.some(p => p.uid !== card.uid && p.id === card.id))
+          entry.triggerMessage = joinMessages([msg('Ability'), number])
+      }
+    }
     // Delayed effects retain their public source even after a private move.
     // Two plays can share a UID. Use the opaque play key in the saved answer
     // and show only the relative play number, never a seat's log position.

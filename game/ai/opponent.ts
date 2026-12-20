@@ -2,6 +2,7 @@ import { cards, copyLimit, factionLocked } from '../catalog.ts'
 import { cardHints } from '../registry.ts'
 import type { Face, View } from '../types.ts'
 import { corpTraits } from './traits.ts'
+import { deckPrint } from './remaining.ts'
 
 export type Observations = Record<string, number>
 // The registered card counts are a policy input, separate from the seat
@@ -28,8 +29,11 @@ export function scout(v: View, prior: Observations = {}, list?: OpponentList, he
   function add(f: Face, hand = false) {
     if (f.id && cards[f.id]?.side === side && !counted.has(f.uid)) {
       counted.add(f.uid)
-      visible[f.id] = (visible[f.id] ?? 0) + 1
-      if (!hand) board[f.id] = (board[f.id] ?? 0) + 1
+      const id = deckPrint(f.id)
+      if (id) {
+        visible[id] = (visible[id] ?? 0) + 1
+        if (!hand) board[id] = (board[id] ?? 0) + 1
+      }
     }
     for (const t of f.hosted ?? []) add(t)
   }
@@ -66,6 +70,7 @@ export function scout(v: View, prior: Observations = {}, list?: OpponentList, he
   function possible(id: string) {
     const unavailable = board[id] ?? 0
     if (list) return Math.max(0, (list[id] ?? 0) - unavailable)
+    if (deckPrint(id) !== id) return 0
     const card = cards[id]
     if (card.side !== side || factionLocked(identity, card)) return 0
     const extra = imports(id) ? Math.floor(remaining / imports(id)) : Infinity

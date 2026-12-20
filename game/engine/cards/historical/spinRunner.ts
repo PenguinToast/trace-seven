@@ -104,7 +104,12 @@ const dress = ask({ card: 'woman_in_the_red_dress', choose: 'draw' },
 const flint = cardRule('raymond_flint', exposeChoice('raymond_flint'), child => child.trash)
 const keyholeShuffle = cardRule('keyhole', function* ({ g }: CardContext) { g.shuffle(C) }, child => child.trash)
 const keyhole = ask({ card: 'keyhole', choose: 'trash-card' },
-  ({ g, p }: CardContext) => g.pick(R, msg('Choose cards to trash'), g.corp.deck.slice(0, 3), false, p, { purpose: 'trash' }),
+  ({ g, p }: CardContext) => {
+    // Keep the original signed choices. The Runner just looked at these
+    // three cards and can see their titles on the private menu.
+    const pick = g.pick(R, msg('Choose cards to trash'), g.corp.deck.slice(0, 3), false, p, { purpose: 'trash' })
+    return { ...pick, open: () => ({ ...pick.open(), inspect: true }) }
+  },
   function* (data, t) {
     if (t) return yield* keyholeShuffle.resolve(data, data.g.trashMany([t], R, data.g.legacyChoices ? undefined : 'faceup'))
     data.g.shuffle(C)
@@ -162,6 +167,7 @@ const gambit = ask({ card: 'queens_gambit', choose: 'unrezzed-card' },
 const savoir = cardRule('savoir_faire', defineInstall('savoir_faire', R, ({ g, p }: CardContext) =>
   ({ cards: gripForInstall(g).filter(program), source: p, optional: false })), child => child.paying)
 export const savoirFaire = (price: number): Definition => ({
+  ai: { paidProgramInstall: price },
   abilities: paid({ effect: msg('Install a program from your grip'), cost: msg('{0}₡', price) },
     function* (g, p) { p.marks.used = g.serial; return yield* savoir.resolve({ g, p }, pay(g, p, price)) },
     (g, p) => p.marks.used === g.serial ? msg('Used this turn') : needPayment(g, R, price, 'ability', p)),

@@ -330,7 +330,10 @@ export const runner: Record<string, Definition> = {
   aesops_pawnshop: { runnerPayoff: { credits: true }, ...turn(function* (g, p) { return yield* pawn({ g, p }) }) },
   infiltration: { runnerPayoff: { credits: true }, play: function* (g, p) { return yield* infiltrate({ g, p }) } },
   access_to_globalsec: { mod: { link: one } },
-  armitage_codebusting: { install: load(12, 'install'), abilities: takeByClick(2) },
+  armitage_codebusting: {
+    ai: { economyAction: { clicks: 1, credits: 2, fromCounters: true, repeat: true } },
+    install: load(12, 'install'), abilities: takeByClick(2),
+  },
 
   ...creationRunner,
   ...spinRunner,

@@ -60,9 +60,11 @@ for (const group of [rebootCorp, rebootRunner, corpPatches, runnerPatches]) {
 installStackSearches()
 // A change of printed stats can keep the same callbacks. Give each
 // printed arrow its own reference for interrupted encounters and replays.
+const inherited = new Map<string, string>()
 for (const id of Object.keys(cards)) {
   const base = baseDesign(id)
   if (base === id) continue
+  if (!registry[id]) inherited.set(id, base)
   const rule = registry[id] ?? registry[base]
   if (!rule) throw Error('Missing base definition: ' + id)
   registry[id] = {
@@ -75,9 +77,12 @@ export const { rezBluffs, discardEvents } = installRules()
 export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
-type PublicHints = CardHints & Pick<Definition, 'firstRunEventRefund' | 'extraPlayClicks' | 'stealDamageCost'> & {
-  skipsCentralAccess?: boolean
+type PublicHints = CardHints & Pick<Definition, 'front' | 'stealthCost' | 'firstRunEventRefund' | 'extraPlayClicks' | 'stealDamageCost'> & {
   conditionalPlay?: boolean
+  agendaAbility?: boolean
+  replacesForfeit?: true
+  psiIncome?: number
+  traceRepeatAt?: number
   beforeTag?: boolean
   beforeDamage?: boolean
 }
@@ -85,19 +90,28 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
   Object.entries(registry).flatMap(([id, d]) => {
     const route = d.breachPreview
     const skipsCentralAccess = route && !route.breach && route.single !== 'rd'
-    const historical = historicalHints[baseDesign(id)]
+    // An explicit replacement owns its estimates. For a shared rule,
+    // allow exact-print corrections (some callbacks branch on the ID).
+    const base = inherited.get(id)
+    const traces = Object.values(d.traces ?? {})
     const beforeTag = cards[id]?.side === 'runner' && !!d.on?.beforeTag
     const beforeDamage = cards[id]?.side === 'runner' && !!d.on?.beforeDamage
-    if (!historical && !d.ai && !skipsCentralAccess && !d.firstRunEventRefund && !beforeTag && !beforeDamage && !d.stealDamageCost) return []
-    return [[id, {
-      ...historical, ...d.ai,
+    const hints: PublicHints = {
+      ...historicalHints[base ?? id], ...d.ai, ...(base && historicalHints[id]),
+      ...(d.front && { front: d.front }),
+      ...(cards[id].type === 'agenda' && d.abilities && { agendaAbility: true }),
+      ...(d.replacesForfeit && { replacesForfeit: true }),
+      ...(d.psiIncome && { psiIncome: d.psiIncome }),
+      ...(traces.length === 1 && traces[0]?.repeatAt && { traceRepeatAt: traces[0].repeatAt }),
+      ...(d.stealthCost && { stealthCost: d.stealthCost }),
       ...(d.stealDamageCost && { stealDamageCost: d.stealDamageCost }),
       ...(beforeTag && { beforeTag }), ...(beforeDamage && { beforeDamage }),
       ...((d.playRestriction || d.payExtraRestriction) && { conditionalPlay: true }),
       ...(d.extraPlayClicks && { extraPlayClicks: d.extraPlayClicks }),
       ...(skipsCentralAccess && { skipsCentralAccess }),
       ...(d.firstRunEventRefund && { firstRunEventRefund: d.firstRunEventRefund }),
-    }]]
+    }
+    return Object.keys(hints).length ? [[id, hints]] : []
   }),
 )
 export const { icePreview, breakerRates } = encounterData(cards, registry)

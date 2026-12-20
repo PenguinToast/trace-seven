@@ -2,6 +2,7 @@ import { advanceable, assetTriggers, cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import { turnPayout } from '../traits.ts'
 import type { Context } from '../context.ts'
+import { payout } from '../resources.ts'
 import { counters, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
 
 const starts = new Set(assetTriggers.turnStart)
@@ -20,7 +21,7 @@ export function cashGain(x: Context, a: Action, f = x.face(a.card)): number {
   if (a.kind !== 'play' || a.server || spec(f).type !== 'operation' ||
       spec(f).subtypes.includes('terminal') || hint?.refill?.draw || hint?.refill?.loseClick) return 0
   const paid = a.creditCost ?? spec(f).cost ?? 0
-  const gross = hint?.incomeFromGrip ? x.v.runner.hand.length : hint?.refill?.credits ?? 0
+  const gross = payout(x, f)
   return Math.max(0, gross - paid)
 }
 
@@ -38,13 +39,20 @@ export function bankAction(x: Context, a: Action, f?: Face): Context | undefined
 
 export function startIncome(x: Context, roots = x.roots) {
   const start = { ...x, v: { ...x.v, phase: 'start-window' as const } }
-  return roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0), 0)
+  const income = (t: Face) => t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0
+  return roots.reduce((n, t) => n + income(t) +
+    (t.hosted?.reduce((k, h) => k + (h.hostedState === 'installed' ? income(h) : 0), 0) ?? 0), 0)
 }
 
 // Only an imminent payout to the pool offsets the scoring server's
 // defense budget. Credits loaded onto an asset aren't spendable yet.
 export function immediateIncome(x: Context, f: Face) {
   if (!beforeTurn(x)) return 0
+  const rule = cardHints[f.id!]?.startIncome
+  if (rule) {
+    if (rule.largerHQ && x.v.corp.hand.length <= x.v.runner.hand.length) return 0
+    return rule.stored ? Math.min(rule.credits, counters(f, 'credit')) : rule.credits
+  }
   const payout = cardHints[f.id!]?.startPayout
   if (payout) return f.rezzed ? Math.min(payout, counters(f, 'credit')) : payout
   const prediction = cardHints[f.id!]?.predictRDType
@@ -67,6 +75,10 @@ export const expendable = (x: Context, f: Face) =>
 
 function usefulAtStart(x: Context, f: Face): boolean {
   const { corp: c, runner: r, servers } = x.v
+  const payout = cardHints[f.id!]?.startIncome
+  if (payout?.largerHQ && c.hand.length <= r.hand.length) return false
+  if (payout && c.deck <= 1 && (payout.drawWhenEmpty && !counters(f, 'credit') ||
+      c.hand.length - r.hand.length >= (payout.drawAtSurplus ?? Infinity))) return false
   switch (f.id) {
     case 'clearinghouse': return fireClearinghouse(x, f)
     case 'charlotte_cacador': return counters(f) > 0 && c.deck > 2

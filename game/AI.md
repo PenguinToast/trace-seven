@@ -4,6 +4,67 @@ For the separate offline, two-sided neural player, see [Training and evaluating 
 
 Architect combines short tactical searches, estimates based on public card effects and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
 
+## Reboot through New Normal
+
+Skirmish and hints use the active [Reboot](REBOOT.md) print for the cost, strength, abilities, agenda value and deck counts. A patch with the same rule can reuse its public estimates. An explicit replacement doesn't inherit an outdated estimate. Added facts about shared cards are also available to the other formats. The opponent model counts each seen reverse as its registered front and doesn't subtract pieces created outside the deck. No search gets the order of an unseen pile.
+
+Examples of decisions that now depend on the effects in play include spending a discount only once across a pair of drawn breakers, using a bonus install before its window closes, paying for a run before counting access income, and banking enough to advance or rez while spending restricted credits only on eligible costs. A score trigger can supply lethal damage with the revised multiplier. A grouped search can choose its second target based on what the first pick enables. Tactics handle many individual prompts. Expensive or disruptive effects can still be misvalued, particularly after several runs, optional triggers or changes in board state.
+
+### Coverage and checks
+
+From `game/`, run the following.
+
+```sh
+./with-bun bun bench/rebootMetadata.ts > /tmp/reboot-effects.jsonl
+for level in 0 1 2; do
+  REBOOT=1 LEVEL=$level GRADES=1 ./with-bun bun --smol bench/architectPool.ts
+done
+```
+
+The [inventory](bench/rebootMetadata.ts) checks 350 shared prints, 365 patches with unchanged text, 136 patches with different text (including deck limits), 120 new deck-eligible designs and 14 additional faces. The last group has 13 reverses and one outside-deck upgrade. It reports overlapping sources of information, including 165 ice previews and 63 breaker profiles. Four designs need only printed values or deckbuilding rules (Sunny, The Professor, Custom Biotics and Vanity Project). The shared goal in Harmony Medtech comes from the seat's live score target. The inventory checks for missing inputs and lost inherited fields. An effect can still be incomplete or have the wrong weight.
+
+The [midgame probe](bench/architectPool.ts) used 63 identities and directed 908 opening plays at each difficulty. It directed a visit to the new server and a rez where applicable, then let both pilots resolve the remaining decisions. Easy, Regular and Hard completed 18,043, 18,805 and 19,067 decisions respectively with no failures. Hard also completed 39,808 decisions across 2,014 Unlimited positions. These tests check reachability, legal choices and termination in the supplied positions. They can't tell how often the bots would choose that first play.
+
+### Paired Hard matches
+
+B is the previous pilot at `9d6626659`. Each shuffle uses the same rules, registered deck order and action menus across both old seats, each replacement alone and both replacements together. Set `BASELINE` to the absolute path of the earlier `game/ai.ts`. Use `TRACE` with a printed seed to inspect a match.
+
+```sh
+REBOOT=1 BASELINE="$B" ./with-bun bun bench/historicalSkirmish.ts 4 reboot-native
+REBOOT=1 DECKS=bench/rebootExpansion.json PLAYS=1 BASELINE="$B" ./with-bun bun bench/historicalSkirmish.ts 4 reboot-extra
+```
+
+The first test crossed all 25 community preconstructed decks and four Trace Seven presets (15 Corps × 14 Runners). These are fresh shuffles of previously tested lists. They include only eight of the 120 new designs. The second crossed [18 custom decks](bench/rebootExpansion.json) built after freezing the pilots to cover all 120 designs (8 Corps × 10 Runners). These lists emphasize card coverage. Neither sample represents the distribution of decks in competition. Each pair played four shuffles. The [paired 95% intervals](bench/nrdbHoldout.py) describe uncertainty for these deals, in percentage points. Four shuffles per matchup are too few to rank individual pairings.
+
+| Lists | Seat changed | Fixed opponent | Wins before → after | Gained / lost | Difference in win rate (95% interval) |
+| --- | --- | --- | ---: | ---: | ---: |
+| Presets, 840 deals | Runner | B | 209 → 310 | 175 / 74 | +12.02 (+8.43 to +15.64) |
+| Presets | Runner | Updated | 205 → 289 | 152 / 68 | +10.00 (+6.61 to +13.43) |
+| Presets | Corp | B | 631 → 635 | 57 / 53 | +0.48 (−2.00 to +2.96) |
+| Presets | Corp | Updated | 530 → 551 | 85 / 64 | +2.50 (−0.35 to +5.38) |
+| Custom, 320 deals | Runner | B | 105 → 156 | 90 / 39 | +15.94 (+9.14 to +22.65) |
+| Custom | Runner | Updated | 87 → 142 | 96 / 41 | +17.19 (+10.19 to +24.06) |
+| Custom | Corp | B | 215 → 233 | 60 / 42 | +5.62 (−0.57 to +11.82) |
+| Custom | Corp | Updated | 164 → 178 | 64 / 50 | +4.38 (−2.18 to +10.92) |
+
+All 4,640 games finished. Against B, Runner flatlines fell from 59 to 34 on the presets and from 33 to 20 on the custom lists. Thirteen of 14 preset Runners gained wins. Siphon MaxX lost one. Classic RP held at 52/56 against B and fell from 46 to 42 against the updated Runner. News Cycle gained one against B. These results support improved Runner play. The Corp intervals include zero.
+
+On the custom lists, each pilot played its seat in 640 games counting both versions of its opponent. The new Corp voluntarily played all 59 new non-identity Corp designs, up from 53. The new Runner played all 53, up from 46. All eight new identities were represented. This count uses offered actions of kind `play`, so a card fetched or installed during another effect needn't count. It establishes use at least once, without establishing good timing, full ability coverage or the value of any individual change.
+
+As a check on shared effects in Unlimited, take the first 40 deals per `corpTag` from the [earlier NetrunnerDB panel](bench/nrdbAttrition.py), in file order, with the same panel hash below. Prefix each seed with `reboot-transfer-1-` and play all four combinations using `bench/nrdbTour.ts play`. All 960 games finished. Against B, Corp wins rose from 174 to 177 of 240 (+1.25 points, −2.33 to +5.00). Runner wins stayed at 66 (0, −4.68 to +4.68), including a rise from 14 to 15 of 40 against Potential Unleashed. These shuffles were fresh. The decks were seen in earlier work. Neither seat showed a clear change.
+
+### Decisions visible in replays
+
+On turn 14 of `reboot-native-reboot-nbn-reboot-precon-5-1`, the Corp used a click to dig with 15 credits. Smear Campaign was among the draws that made a score possible. After drawing it, the Corp installed it, played two copies of Biotic Labor, advanced three times and scored the agenda. It had four credits left before the score effect. The actual move order differed from the initial forecast.
+
+On turn 16 of `reboot-extra-bonus-sizzler-bonus-noise-1`, two copies of CommunaLink Rollout in the **Corp's** score area raised the Runner's hand limit from five to seven. Noise chose Lab Rat for its income. The initial penalty would leave room for two cards. The Corp went on to win on points. The [rig tests](tests/ai/rebootRig.test.ts) also exercise rejection with a low hand limit and acceptance with a Brain Cage. Neither condition depends on a specific partner for Lab Rat.
+
+### Card choices and privacy
+
+Keyhole's private inspection lists the titles the Runner may choose, without physical card identifiers that could track a later hidden install. Only the deciding seat gets those titles. Multiple delayed effects from the same physical copy after a run receive distinct keys based on their persisted creation order. Single effects keep their original keys.
+
+The changed inspection and ordering interactions passed all 80 [responsive profiles](CHECKS.md#responsive-ui-checks) in Chromium and WebKit, including short landscape phones and iPhone Duo layouts. The isolated table harness exercised inspection, selection, duplicate titles, both hands, touch, keyboard and pointer, with 60 rotations or fold transitions. Keyhole had another 48 compact portrait and landscape checks in 12 languages. Refragmenter had 240 walkthroughs with one or two installed copies, including reversing the effects, submitting their order and resolving an individual effect. The affected decisions in a Sonia match survived save and restore with identical keys. These checks didn't exercise physical devices, screen readers or a networked match.
+
 ## Finding combinations in Hard Skirmish
 
 The pilot grades the legal menu, then [searches](ai/search.ts) for a better sequence. A move has a precondition, a change to the small projected state, an optional physical source that can be spent once, and an optional live offer. Only a live offer can start the sequence. Later moves can become affordable along the way. The search merges states with the same balances, timing and spent copies, and visits at most 256 states and eight steps per search. It stores no game-engine snapshot. Offline reviews show a forecast when the search changes the move or supplies a search target. The pilot commits one decision and evaluates the actual board again.

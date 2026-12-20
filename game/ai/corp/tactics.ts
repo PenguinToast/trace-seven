@@ -3,7 +3,7 @@ import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { historicalOperation } from './historical.ts'
-import { historicalMeat, meatBonus, meatShield, operationHit, stolenLastTurn } from '../historicalDamage.ts'
+import { flatlineBlocked, historicalMeat, meatBonus, meatShield, operationHit, stolenLastTurn } from '../historicalDamage.ts'
 import { traceBoostNeeded } from '../trace.ts'
 import { remainingDeck } from '../remaining.ts'
 import { has, isAgenda, left, plan, type Plan, responsesCovered, skip, spec, threat } from '../shared.ts'
@@ -22,6 +22,7 @@ export const agendasInArchives = (x: Context) => x.v.corp.discard.some(isAgenda)
 // Re-evaluate after every shot. A prevention payment, a damage draw
 // or a spent Spire counter can change how many more hits are needed.
 export function lethalResponse(x: Context) {
+  if (flatlineBlocked(x.v)) return
   const { v } = x, { corp: c, runner: r } = v
   if (!x.opponent?.list || v.active !== 'corp' || !c.clicks) return
   const recovering = v.phase === 'choice' && v.focus?.id === 'the_basalt_spire'
@@ -47,6 +48,7 @@ export const tagDamage = operationHit
 // Search a normal turn of hits in either order. A paid mode prompt has
 // already consumed its click and credits. Never spend the same copy twice.
 export function lethalTagDamage(x: Context, first: Face, timing: 'now' | 'paid' | 'fund') {
+  if (flatlineBlocked(x.v)) return false
   const { corp: c, runner: r } = x.v
   const depth = x.hard && x.strategy.shared ? 3 : 2
   function finish(f: Face, count: number, grip: number, bank: number, clicks: number, used: string[], shield?: number): boolean {
@@ -140,6 +142,7 @@ function pressureAfterHit(x: Context, f: Face, hit: number) {
 // A basic draw must leave a click to play the hit. Spare clicks can
 // supply its missing credits. Never assume a particular card is on top.
 export function setupDamage(x: Context, action: 'credit' | 'draw') {
+  if (flatlineBlocked(x.v)) return false
   const { corp: c, runner: r } = x.v
   const count = tags(x)
   if (!x.hard || !x.strategy.shared || !count || c.clicks < 2) return false
@@ -173,7 +176,7 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
   const { corp: c, runner: r } = v
   const id = f.id!
   const style = m.corpStyle
-  const grip = r.hand.length
+  const grip = flatlineBlocked(v) ? Infinity : r.hand.length
   const money = c.credits
   if (x.opponent?.list && cardHints[id]?.psi === 'endRun' && spec(f).subtypes.includes('lockdown')) {
     if (c.clicks !== 1) return skip
@@ -199,29 +202,27 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
     if (meatShield(v) === Infinity || !hit) return skip
     return plan(r.deck && c.deck > 3 && r.handSize >= hit ? 1 : 10, damage)
   }
+  const h = cardHints[id], give = h?.giveTags
+  if (give?.trace !== undefined || h?.traceMarginTags !== undefined || give?.requiresTag) {
+    const terminal = spec(f).subtypes.includes('terminal')
+    if (terminal && c.clicks > 1) return skip
+    const price = spec(f).cost ?? 0
+    const base = give?.trace ?? h?.traceMarginTags
+    const bid = base === undefined ? 0 : traceBoostNeeded(v, base)
+    const bank = money - price - bid
+    if (bank < 0) return skip
+    const added = give?.base ?? 1
+    const follow = { ...x, v: { ...v, runner: { ...r, tags: tags(x) + added },
+      corp: { ...c, clicks: c.clicks - 1, credits: bank } } }
+    if (!terminal && c.clicks > 1 && c.hand.some(t => tagDamage(t.id!, tags(follow)) &&
+        lethalTagDamage(follow, t, 'now'))) return plan(78, damage)
+    if (terminal || h?.traceMarginTags !== undefined)
+      return plan(style?.punish || !tags(x) ? 13 : 4, 'A tag can enable a follow-up attack on the Runner or their rig.')
+    const payoff = c.clicks > 1 && c.hand.some(t => t.id === 'closed_accounts' && r.credits > 3)
+    return plan(payoff ? 12 : give?.requiresTag && style?.punish ? 8 : 1,
+      'A tag can enable a follow-up attack on the Runner or their rig.')
+  }
   switch (id) {
-    case 'sea_source':
-    case 'midseason_replacements':
-    case 'hard_hitting_news':
-    case 'big_brother': {
-      const terminal = id === 'hard_hitting_news'
-      if (terminal && c.clicks > 1) return skip
-      const price = spec(f).cost ?? 0
-      const base = terminal ? 4 : id === 'sea_source' ? 3 : 6
-      const bid = id === 'big_brother' ? 0 : traceBoostNeeded(v, base)
-      const bank = money - price - bid
-      if (bank < 0) return skip
-      const added = terminal ? 4 : id === 'big_brother' ? 2 : 1
-      const follow = { ...x, v: { ...v, runner: { ...r, tags: tags(x) + added },
-        corp: { ...c, clicks: c.clicks - 1, credits: bank } } }
-      if (!terminal && c.clicks > 1 && c.hand.some(t => tagDamage(t.id!, tags(follow)) &&
-          lethalTagDamage(follow, t, 'now'))) return plan(78, damage)
-      if (terminal || id === 'midseason_replacements')
-        return plan(style?.punish || !tags(x) ? 13 : 4, 'A tag can enable a follow-up attack on the Runner or their rig.')
-      const payoff = c.clicks > 1 && c.hand.some(t => t.id === 'closed_accounts' && r.credits > 3)
-      return plan(payoff ? 12 : id === 'big_brother' && style?.punish ? 8 : 1,
-        'A tag can enable a follow-up attack on the Runner or their rig.')
-    }
     case 'closed_accounts':
       return r.credits ? plan(Math.min(14, 2 + r.credits), 'Drain the tagged Runner’s credits.') : skip
     case 'neural_emp':

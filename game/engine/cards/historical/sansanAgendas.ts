@@ -43,7 +43,7 @@ export const sansanAgendas: Record<string, Definition> = {
   oaktown_renovation: renovation(function* (g,p) {g.gain(C,p.counters.advancement>=5 ? 3 : 2,p)}),
   underway_renovation: renovation((g,p) => g.trashMany(g.runner.deck.slice(0,p.counters.advancement>=4 ? 2 : 1),C)),
   hollywood_renovation: renovation((g,p) => hollywood({g,p})),
-  award_bait: {revealFromRD:true,access:(g,p) => bait({g,p})},
+  award_bait: {ai:{grantCounters:'advancement'},revealFromRD:true,access:(g,p) => bait({g,p})},
   explode_a_palooza: {revealFromRD:true,access:(g,p) => explode({g,p})},
   vanity_project: {},
   ancestral_imager: {on:{jackedOut:(g,p) => g.damage(1,'net',p)}},

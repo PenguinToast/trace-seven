@@ -1,6 +1,8 @@
+import { payoffChoice } from './rigPayoffs.ts'
+import { baseDesign } from '../../reboot.ts'
 import { damageEngine, exposedAfterSteal, grinderTrash, resetPriority, resetStack } from './grinder.ts'
 import { breakerChoice } from './encounter.ts'
-import { stealGrip } from '../historicalDamage.ts'
+import { meatShield, stealGrip } from '../historicalDamage.ts'
 import { cardHints } from '../../registry.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
@@ -21,7 +23,7 @@ import { saveForWinningRun } from './plans.ts'
 import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
 import { pinholePick } from './pinhole.ts'
 import { remoteDenial } from './denial.ts'
-import { afterSteal, trashCredits, ambushBuffer, paySteal, stealFee, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
+import { afterSteal, clicksToClear, trashCredits, ambushBuffer, paySteal, stealFee, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -70,7 +72,7 @@ function accessChoice(x: Context, a: Action, source: string) {
   const { v } = x, r = v.runner
   const more = v.accessing && (v.accessing.total ?? 0) > v.accessing.index
   if (a.access === 'steal') {
-    if ((x.opponent?.list || stealGrip(source) || v.corp.identity.id === 'jinteki_personal_evolution') &&
+    if ((x.opponent?.list || stealGrip(source) || baseDesign(v.corp.identity.id!) === 'jinteki_personal_evolution') &&
         r.points + stealValue(source, v.accessing?.from === 'archives') < r.goal &&
         v.actions.some(t => t.access === 'leave')) {
       const cash = a.poolAfter ?? r.credits - Math.max(0, (a.creditCost ?? 0) - (v.run?.credits ?? 0))
@@ -292,7 +294,7 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
     return plan(12, 'Reduce strength before resolving other encounter abilities.')
 }
 
-function installedValue(x: Context, a: Action, id: string) {
+export function installedValue(x: Context, a: Pick<Action, 'card'>, id: string) {
   if (x.opponent?.list) {
     const f = x.face(a.card)
     // Trashing a host also loses the installed programs on it.
@@ -308,7 +310,7 @@ function installedValue(x: Context, a: Action, id: string) {
   return ['conduit', 'the_twinning', 'stargate'].includes(id) ? 9 : 3
 }
 
-function gripValue(x: Context, id: string, duplicate: boolean) {
+export function gripValue(x: Context, id: string, duplicate: boolean) {
   if (x.v.heist?.centralRuns && (id === 'jeitinho' || id === 'deep_dive')) return 8
   // Keep a payoff for the first affordable sweep. The run planner
   // still prices all three centrals and the event before committing.
@@ -490,6 +492,28 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
       ? 'Host the agenda to avoid the cost or consequences of stealing.'
       : 'Steal the visible agenda.')
   }
+  const identity = cardHints[v.focus?.id ?? '']
+  if (identity?.stealTagOrMeat && v.actions.length === 2 && v.actions.every(t => t.kind === 'choice')) {
+    const hit = Math.max(0, identity.stealTagOrMeat.damage - meatShield(v))
+    const clear = clicksToClear((r.tags ?? 0) + 1, r.credits) <= r.clicks
+    const takeTag = hit > r.hand.length || hit > 0 && clear && r.hand.length < hit + 2
+    return plan((a === v.actions[identity.stealTagOrMeat.tagChoice]) === takeTag ? 12 : 0,
+      'A tag costs one click and two credits to remove later.')
+  }
+  if (identity?.firstCentralCorpDraw && a.answer !== undefined) {
+    const agenda = cards[x.rd?.[0] ?? '']?.type === 'agenda'
+    const take = v.corp.deck <= identity.firstCentralCorpDraw ||
+      (v.run?.server === 'rd' ? !agenda && (!!x.rd?.[0] || v.corp.hand.length >= v.corp.handSize) :
+        v.run?.server === 'hq' && agenda || v.corp.hand.length >= v.corp.handSize)
+    return plan(a.answer === take ? 10 : 0, 'Use the optional effect this card offers.')
+  }
+  const tags = identity?.avoidPointTags
+  if (tags && v.phase === 'choice' && v.actions.length === 2 && v.actions.every(t => t.kind === 'choice')) {
+    const total = (r.tags ?? 0) + tags.count
+    const safe = clicksToClear(total, r.credits) <= r.clicks ||
+      (!x.opponent?.tagPlan && tagDamage(x, total) <= r.hand.length)
+    return plan((a === v.actions[tags.tagChoice]) === safe ? 12 : 0, 'A tag costs one click and two credits to remove later.')
+  }
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
   if (v.run?.ice && a.subIndex !== undefined) {
     const sub = x.face(v.run.ice)?.subs?.[a.subIndex]
@@ -502,7 +526,9 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (iceDecision) return iceDecision
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
-  if (source === 'record_reconstructor' && v.run?.server === 'archives') {
+  if ((identity?.firstHQExpose || identity?.clickExpose || identity?.trashExpose || identity?.exposeCount) && a.kind === 'select' && f)
+    return plan(f.id || f.seenId ? 0 : 2 + counters(f) + Number(x.roots.includes(f)), setupReason)
+  if (cardHints[source]?.replaceArchivesReturnTop && v.run?.server === 'archives') {
     // Recycling replaces the whole breach. Repeatedly returning a
     // transaction can fund the Corp forever and hide a facedown prize.
     const archiveHit = (t: Face) => t.id === 'shock' || t.id === 'breached_dome'
@@ -603,5 +629,5 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
       : r.hand.length < (x.hard ? 2 : 3)
     return plan(a.answer === leave ? 12 : 1, leave ? 'Jack out to protect your grip.' : 'Stay in the run.')
   }
-  return historicalChoice(x, a, source, id, f) ?? abilityChoice(x, a, source, id) ?? cardChoice(x, a, id, f)
+  return payoffChoice(x, a, f) ?? historicalChoice(x, a, source, id, f) ?? abilityChoice(x, a, source, id) ?? cardChoice(x, a, id, f)
 }

@@ -1,7 +1,8 @@
 import { accessDamage, installedTrashDamage, responseRisk, stealDamage } from './targets.ts'
 import { accessWidth } from './closing.ts'
 import { remainingFee } from './prizes.ts'
-import { costlySteal, emptyAgendaHost, stealGrip } from '../historicalDamage.ts'
+import { baseDesign } from '../../reboot.ts'
+import { flatlineBlocked, costlySteal, emptyAgendaHost, stealGrip } from '../historicalDamage.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
@@ -32,7 +33,7 @@ function blindBreach(x: Context, mill: number) {
     if (!copies) continue
     const rule = cardHints[id]!, agenda = cards[id].type === 'agenda'
     const hit = accessDamage(x, id)
-    const steal = agenda && !canHost ? stealDamage(x, id) + Number(c.identity.id === pe && !c.identity.suppressed) : 0
+    const steal = agenda && !canHost ? stealDamage(x, id) + Number(baseDesign(c.identity.id!) === pe && !c.identity.suppressed) : 0
     access = Math.max(access, hit + steal)
     // Damage paid only to take points doesn't make the misses costly.
     loss += copies * hit
@@ -64,10 +65,11 @@ function readPressure(x: Context) {
     if (!site.ice.length) startDamage += effect?.turnStartNetIfOpen ?? 0
     if (f.id === 'ronin' && counters(f) >= 4) ronin++
   }
-  const id = c.identity.id
-  const mill = c.identity.suppressed ? 0 : cardHints[id!]?.millOnNetDamage ?? 0
+  const id = baseDesign(c.identity.id!)
+  if (!c.identity.suppressed && !c.identity.face) startDamage += cardHints[id]?.coreThenProtect ?? 0
+  const mill = c.identity.suppressed ? 0 : cardHints[c.identity.id!]?.millOnNetDamage ?? 0
   const blind = blindBreach(x, mill)
-  const prison = blind.taxing || !!blind.gripFee || id === pe || id === 'industrial_genomics_growing_solutions' ||
+  const prison = blind.taxing || !!blind.gripFee || id === pe || !!cardHints[c.identity.id!]?.trashPerFacedown ||
     !!(recurringNet.some(id => list?.[id]) || list?.neural_emp && list?.house_of_knives || trashDamage || startDamage || ronin)
   // Neural EMP needs a run, not a successful breach. Assume one copy
   // in unknown HQ, more only if the seat has seen the actual cards.
@@ -141,7 +143,7 @@ export function grinderAction(x: Context, a: Action, id: string) {
     return plan(6.7, 'Keep enough credits to steal an agenda on the next access.')
   if (a.kind === 'play' && !draw && !cards[id].subtypes.includes('run')) {
     const left = r.clicks - (a.clickCost ?? 1)
-    const hit = (id === 'net_ready_eyes' || id === 'titanium_ribs') && !has(v.rig, 'chrome_parlor') ? 2 : 0
+    const hit = !has(v.rig, 'chrome_parlor') ? cardHints[id]?.selfMeat ?? 0 : 0
     if (need && h - 1 - hit + Math.min(left, r.deck, p.drawLimit) < need) return plan(-5, buffer)
     if (cardHints[id]?.hostInsteadOfSteal && p.costly)
       return plan(24, 'Keep enough cards or credits to survive the Corp’s response to a successful run.')
@@ -171,8 +173,13 @@ export function grinderTrash(x: Context, a: Action) {
   const { v } = x, r = v.runner, focus = v.focus, p = pressure(x)
   if (!focus) return
   const effect = cardHints[focus.id!]
+  const prize = !focus.suppressed && effect?.pointsOnAccessTrash
+    ? plan(25, 'Add an agenda to your score area') : undefined
+  const selfHit = !focus.suppressed && effect?.installedTrashNet && x.roots.some(f => f.uid === focus.uid ||
+    f.hosted?.some(t => t.uid === focus.uid && t.hostedState === 'installed')) ? effect.installedTrashNet : 0
   const recurring = effect?.turnStartNetIfOpen || effect?.netOnCorpTrash || effect?.shuffleArchivesAtStart
-  if (!p.trashDamage) {
+  if (!p.trashDamage && !selfHit) {
+    if (prize) return prize
     // Intercept an inactive engine before its first hit. On a central
     // this also avoids a second run and the hit from its own trash.
     const after = a.poolAfter ?? r.credits - (a.creditCost ?? 0)
@@ -183,7 +190,8 @@ export function grinderTrash(x: Context, a: Action) {
     return
   }
   const site = v.servers.find(s => s.root.some(f => f.uid === focus.uid))
-  const hit = p.trashDamage + (site ? installedTrashDamage(x) : 0) + (cardHints[a.accessSource ?? '']?.trashWithGrip ?? 0)
+  const hit = selfHit + p.trashDamage + (site ? installedTrashDamage(x) : 0) + (cardHints[a.accessSource ?? '']?.trashWithGrip ?? 0)
+  if (prize && r.points + effect!.pointsOnAccessTrash! >= r.goal) return prize
   // Every copy triggers even on its own trash, including on central
   // accesses. Trashing Bio-Ethics or Ronin can cancel a future hit.
   const stopped = !site ? 0 : effect?.turnStartNetIfOpen && !site.ice.length ? effect.turnStartNetIfOpen :
@@ -191,8 +199,9 @@ export function grinderTrash(x: Context, a: Action) {
   const later = Math.max(0, retaliation(x, true) - stopped)
   const freesDraw = effect?.runnerDrawCap !== undefined && !x.roots.some(f =>
     f.uid !== focus.uid && f.rezzed && !f.suppressed && cardHints[f.id!]?.runnerDrawCap !== undefined)
-  if (hit > r.hand.length || hit + later > r.hand.length + Math.min(r.clicks, r.deck, freesDraw ? Infinity : p.drawLimit))
+  if (!flatlineBlocked(v) && (hit > r.hand.length || hit + later > r.hand.length + Math.min(r.clicks, r.deck, freesDraw ? Infinity : p.drawLimit)))
     return plan(-50, 'Keep the grip for damage from a steal or the next score.')
+  if (prize) return prize
   if (x.hard && !site && !recurring && focus.id !== 'ronin')
     return plan(-2, 'Save the credits for another run.')
 }
@@ -261,7 +270,7 @@ export function grinderRun(x: Context, site: Server, via: string, grip: number, 
     }
   }
   if (site.id === 'archives' && !cardHints[via]?.alternateAccess && !cardHints[via]?.skipsCentralAccess) {
-    const shocks = v.corp.discard.filter(t => t.id === 'shock' || t.id === 'breached_dome').length
+    const shocks = archivesDamage(x)
     if (grip < shocks) return -50
     need += shocks
     if (!v.corp.discard.some(isAgenda)) bonus -= shocks * (p.mill ? 3 : 2)
@@ -289,4 +298,20 @@ export function extraVirusAccess(x: Context, id: string, amount: number) {
   if (cost && r.hand.length >= cost && r.hand.length < cost + p.access && !emptyAgendaHost(x.v)) return -amount
   const limit = Math.max(0, r.hand.length - p.access + Number(r.clicks > 0))
   return amount <= limit ? amount : -amount
+}
+
+export function archiveHazard(id: string) {
+  const h = cardHints[id]
+  return h?.damageInArchives ? h.accessDamage?.base ?? 0 : 0
+}
+
+export function archivesDamage(x: Context) {
+  let removes = 0, damage = 0
+  for (const f of x.v.rig) if (!f.facedown && !f.suppressed) removes += cardHints[f.id!]?.removeArchives ?? 0
+  for (const t of x.v.corp.discard) {
+    const hit = archiveHazard(t.id!)
+    if (hit && removes) removes--
+    else damage += hit
+  }
+  return damage
 }

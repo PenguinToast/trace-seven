@@ -17,7 +17,7 @@ export async function loadPilot(path?: string): Promise<typeof decide> {
 // Use the server's seat projection, registered counts and seeded variation.
 // A paired game changes pilots without changing rules or initial shuffles.
 export function skirmish(seed: string, decks: Record<Side, Deck>, pilots: Pilots, level: Difficulty,
-    trace = false, evidence?: SequenceEvidence) {
+    trace = false, evidence?: Pick<SequenceEvidence, 'observe'>) {
   const match = new Match(seed, decks.corp, decks.runner)
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
   const lineup = Object.entries(pilots).map(([seat, bot]) => seat + ' ' + (bot === decide ? 'current' : 'selected')).join(', ')

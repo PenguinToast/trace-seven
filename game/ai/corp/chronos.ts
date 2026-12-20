@@ -5,7 +5,6 @@ import { classes, supports } from '../encounters.ts'
 import { heapBreakers } from '../specialBreakers.ts'
 import { has, plan, type Plan, skip, spec } from '../shared.ts'
 
-export const chronos = 'chronos_protocol_selective_mind_mapping'
 const lockdown = 'ark_lockdown'
 const deny = 'Close a route through your ice or deny repeated extra accesses.'
 const remove = 'Remove a useful card from the heap.'
@@ -57,7 +56,7 @@ function heapTargets(x: Context) {
 
 export function chronosPlan(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x
-  if (v.focus?.id === chronos && a.pickPurpose === 'trash' && f?.id)
+  if (cardHints[v.focus?.id!]?.firstNetSelect && a.pickPurpose === 'trash' && f?.id)
     return plan(target(x, f.id, false), deny)
   if (a.cardPick && a.id && v.focus?.id === lockdown)
     return plan(heapTargets(x).get(a.id) ?? 0, remove)

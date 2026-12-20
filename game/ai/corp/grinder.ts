@@ -1,14 +1,15 @@
+import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
+import { baseDesign } from '../../reboot.ts'
 import { counters, has, isAgenda, plan, type Plan, skip, spec, stealValue, visitRig } from '../shared.ts'
-import { chronos, chronosPlan } from './chronos.ts'
+import { chronosPlan } from './chronos.ts'
 import { damage, economy } from './tactics.ts'
 
 const pu = 'jinteki_potential_unleashed', pe = 'jinteki_personal_evolution'
 const cyber = 'cybernetics_division_humanity_upgraded'
 const shrink = 'Lower the Runner’s hand limit before they discard.'
 const chips = 'self_destruct_chips'
-const ig = 'industrial_genomics_growing_solutions'
 const bio = 'bio_ethics_association', pavilion = 'genetics_pavilion', hostile = 'hostile_infrastructure'
 const naked = new Set([bio, 'clone_suffrage_movement', 'sensie_actors_union'])
 const ambush = 'Install the ambush as if it were an agenda. Keep it facedown.'
@@ -77,7 +78,7 @@ function mushin(x: Context, f: Face) {
   const { runner: r, corp: c } = x.v
   if (isAgenda(f)) {
     if (r.points + stealValue(f.id!) >= r.goal || f.id === 'the_future_perfect') return -1
-    if (c.identity.id === cyber) {
+    if (baseDesign(c.identity.id!) === cyber) {
       // A fresh server is naked. Only bluff a real agenda if it
       // can force a flatline or mirror another charged remote.
       if (f.id === chips && r.handSize <= 0) return 15
@@ -145,11 +146,11 @@ function stopLeak(x: Context, a: Action, id?: string): Plan | undefined {
 
 export function grinder(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x, { corp: c, runner: r, decklist: list } = v
-  const identity = c.identity.id, id = f?.id
+  const identity = baseDesign(c.identity.id!), id = f?.id
   if (v.side !== 'corp' || !x.skirmish || x.intro) return
   const defense = !x.easy && stopLeak(x, a, id)
   if (defense) return defense
-  if (identity === chronos) {
+  if (cardHints[c.identity.id!]?.firstNetSelect) {
     const tactic = chronosPlan(x, a, f)
     if (tactic) return tactic
     if (a.kind === 'play' && id === 'neural_emp' && !c.identity.suppressed && c.credits >= 7 &&
@@ -167,7 +168,7 @@ export function grinder(x: Context, a: Action, f?: Face): Plan | undefined {
     if (v.focus?.id === 'mushin_no_shin' && f && isAgenda(f) && !f.selected && c.hand.includes(f))
       return plan(mushin(x, f), id === chips ? shrink : protect)
   }
-  if (identity !== pu && identity !== pe && identity !== ig &&
+  if (identity !== pu && identity !== pe && !cardHints[c.identity.id!]?.trashPerFacedown &&
       !((list?.[bio] ?? 0) >= 2 && (list?.[hostile] || list?.[pavilion]))) return
   if (v.phase === 'action' && v.active === 'corp' && c.clicks &&
       (id === 'ronin' || id === 'neural_emp' || a.kind === 'credit') && a === finish(x))
@@ -181,7 +182,7 @@ export function grinder(x: Context, a: Action, f?: Face): Plan | undefined {
   }
   if (a.kind === 'draw' && c.deck >= 10 && c.credits >= 4 && c.hand.length === c.handSize &&
       (has(c.hand, 'shock') || has(c.hand, 'breached_dome') ||
-        identity === ig && c.hand.some(t => !isAgenda(t))))
+        !!cardHints[c.identity.id!]?.trashPerFacedown && c.hand.some(t => !isAgenda(t))))
     return plan(6, 'Refill HQ to find defenses and make agendas harder to steal.')
   if (a.kind === 'play' && f && id) {
     if (id === 'mushin_no_shin') return plan(Math.max(0, ...c.hand.map(t => mushin(x, t))), ambush)

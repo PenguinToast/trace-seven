@@ -1,3 +1,4 @@
+import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
 import { cardHints } from '../registry.ts'
 import type { Action, View } from '../types.ts'
@@ -55,6 +56,7 @@ export interface Memory {
   hqFlood?: { turn: number; count: number; points: number }
   lastPurge?: number
   tutor?: { source: string; target: string }
+  searched?: { source: string; uid: string; id: string }
   orderedDraw?: { source: string; cards: string[] }
   relocated?: boolean
   mirrorActions?: string[]
@@ -115,6 +117,10 @@ function beginTurn(view: View, m: Memory) {
 
 function observeRun(x: Context, m: Memory) {
   const view = x.v
+  const runner = view.runner.identity
+  if (cardHints[runner.id!]?.firstIceTax && !m.usedTools?.includes(runner.uid) &&
+      view.boardReceipts?.some(e => e.kind === 'rez' && cards[x.face(e.uid)?.id ?? '']?.type === 'ice'))
+    (m.usedTools ??= []).push(runner.uid)
   if (x.skirmish && m.attempt) observeAttempt(view, m)
   // A successful run can finish between decisions, even on a remote.
   // The next action still needs to account for the Corp's response.
@@ -158,10 +164,10 @@ export function observeDecision(view: View, difficulty: Difficulty | number, m: 
   const x = context(view, difficulty, m, opponentList, skirmish)
   if (x.opponent) m.shown = x.opponent.seen
   if (x.opponent?.list && view.side === 'corp') observeFlood(x.v, m)
-  if (view.runner.identity.id === 'rielle_kit_peddler_transhuman' &&
+  if (cardHints[view.runner.identity.id!]?.firstEncounterType &&
       view.run?.phase === 'encounter-ice' && !m.usedTools?.includes(view.runner.identity.uid))
     (m.usedTools ??= []).push(view.runner.identity.uid)
-  if (view.side === 'runner' && view.runner.identity.id === 'nasir_meidan_cyber_explorer') {
+  if (view.side === 'runner' && cardHints[view.runner.identity.id!]?.replacePoolOnRez) {
     const ice = view.run?.phase === 'approach-ice' ? x.face(view.run.ice) : undefined
     if (!ice) delete m.nasirIce
     else if (!ice.rezzed) m.nasirIce = ice.uid
@@ -172,6 +178,8 @@ export function observeDecision(view: View, difficulty: Difficulty | number, m: 
 
 function rememberRunner(x: Context, a: Action, m: Memory) {
   const view = x.v
+  if (a.kind === 'ability' && a.card === view.runner.identity.uid && cardHints[a.id!]?.discount)
+    (m.usedTools ??= []).push(a.card)
   // A second Sakai can replace the first indefinitely. Each swap changes
   // the hidden handle and breach count, but it is still the same server.
   if (view.accessing?.id === 'toshiyuki_sakai' && !view.focus && a.answer)
@@ -180,21 +188,20 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
   if ((a.kind === 'ability' && a.id === 'arissana_rocha_nahu_street_artist') ||
       (a.answer && (view.focus?.id === 'mercury_chrome_libertador' || view.focus?.id === esa)))
     (m.usedTools ??= []).push(view.runner.identity.uid)
-  if (a.pickPurpose === 'install' && view.decklist?.test_run && view.decklist.scavenge) {
-    if (view.focus?.id === 'test_run') m.testProgram = a.card
+  if (a.pickPurpose === 'install' && view.decklist?.scavenge) {
+    if (baseDesign(view.focus?.id ?? '') === 'test_run') m.testProgram = a.card
     else if (a.card === m.testProgram) delete m.testProgram
   }
-  if (a.kind === 'ability' && a.id === 'ddos' && view.runner.identity.id !== 'apex_invasive_predator' &&
-      ((view.decklist?.apocalypse ?? 0) >= 2 || (view.decklist?.hyperdriver ?? 0) >= 2))
+  if (a.kind === 'ability' && cardHints[a.id!]?.denyOuterRez)
     m.blockOuter = true
   if (a.answer && view.focus?.id === 'security_nexus')
     (m.usedTools ??= []).push(view.focus.uid)
-  if (a.kind === 'ability' && a.id === 'always_be_running' && a.card)
+  if (a.kind === 'ability' && (cardHints[a.id!]?.oncePerTurnBreakClicks || cardHints[a.id!]?.clickExpose || cardHints[a.id!]?.reorderStackPerCredit) && a.card)
     (m.usedTools ??= []).push(a.card)
   // R&D can be breached on a successful run on a different server.
   // Keep the original success for effects that count successful runs.
   const from = x.opponent?.list && view.accessing?.from || view.run?.server
-  if (view.phase === 'access' && from === 'rd' && a.access && view.focus &&
+  if (view.phase === 'access' && from === 'rd' && a.access && view.focus && !cardHints[m.runCard!]?.bottomAccess &&
       !x.roots.some(f => f.uid === view.focus!.uid)) {
     // The first retained card stays on top even if a later access in
     // this multiaccess breach trashes or steals a deeper card.
@@ -225,6 +232,16 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
 
 function rememberCorp(x: Context, a: Action, m: Memory) {
   const view = x.v
+  const runner = view.runner.identity
+  if (cardHints[runner.id!]?.firstIceTax && !m.usedTools?.includes(runner.uid) &&
+      a.kind === 'rez' && cards[a.id!]?.type === 'ice')
+    (m.usedTools ??= []).push(runner.uid)
+  // Only handles are retained between selections. Remember this print
+  // for the next pick in the same search, before it actually reaches HQ.
+  if (a.kind === 'select' && a.card && a.id && view.focus?.id && cardHints[view.focus.id]?.pairedSearch &&
+      view.pickProgress?.limit === 2 && !view.pickProgress.picked.length)
+    m.searched = { source: view.focus.uid, uid: a.card, id: a.id }
+  else if (m.searched) delete m.searched
   if (a.kind === 'play' && a.id === 'hasty_relocation') m.relocated = true
   else if (m.relocated && view.phase === 'action') delete m.relocated
   if (x.skirmish && a.kind === 'purge') m.lastPurge = view.turn
@@ -252,7 +269,7 @@ function rememberCorp(x: Context, a: Action, m: Memory) {
     view.corp.hand.some((f) => f.uid === view.focus?.uid)
   )
     m.installedHQ = true
-  if (a.answer && view.focus?.id === 'chronos_protocol_selective_mind_mapping')
+  if (a.answer && view.focus?.id && cardHints[view.focus.id]?.firstNetSelect)
     (m.usedTools ??= []).push(view.focus.uid)
   if (a.kind === 'score') m.disguised = false
   if (a.kind === 'score' && a.id === 'luminal_transubstantiation') m.cannotScore = true

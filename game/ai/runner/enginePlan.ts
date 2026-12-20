@@ -1,10 +1,12 @@
+import { cardHints } from '../../registry.ts'
+import { baseDesign } from '../../reboot.ts'
 import { cards } from '../../catalog.ts'
 import { classes } from '../encounters.ts'
 import { breakerValue } from './cards.ts'
 import { programFits } from './programs.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, has, plan, type Plan, skip, spec, visitRig } from '../shared.ts'
+import { counters, designCount, has, hasDesign, plan, type Plan, skip, spec, visitRig } from '../shared.ts'
 import { remainingDeck } from '../remaining.ts'
 import { grinderAction } from './grinder.ts'
 import { run } from './runs.ts'
@@ -29,13 +31,13 @@ function inventory(x: Context) {
 const leak = 'data_leak_reversal'
 function denial(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x, r = v.runner, c = v.corp, rig = inventory(x)
-  const id = f?.id, source = v.focus?.id
-  const installed = (key: string) => has(rig, key)
+  const id = baseDesign(f?.id ?? ''), source = baseDesign(v.focus?.id ?? '')
+  const installed = (key: string) => hasDesign(rig, key)
   const live = installed(leak), tagged = !!r.tags || installed('paparazzi')
-  const protectedRig = installed('fall_guy') || installed('wireless_net_pavilion')
-  const charge = installed('paparazzi') || installed('joshua_b')
+  const protectedRig = installed('fall_guy') || rig.some(t => cardHints[t.id!]?.resourceTrashTax)
+  const charge = installed('paparazzi') || rig.some(t => cardHints[t.id!]?.extraClickForEndTag)
   if (a.kind === 'mulligan' || a.kind === 'keep') {
-    const keep = r.hand.some(t => t.id === leak || t.id === 'inject' || t.id === 'street_peddler')
+    const keep = r.hand.some(t => baseDesign(t.id!) === leak || t.id === 'inject' || t.id === 'street_peddler')
     return plan(keep === (a.kind === 'keep') ? 8 : 0, setup)
   }
   if (a.pickPurpose === 'host' && id === 'off_campus_apartment' && r.deck)
@@ -44,7 +46,7 @@ function denial(x: Context, a: Action, f?: Face): Plan | undefined {
     const vital = [leak, 'paparazzi', 'joshua_b', 'wireless_net_pavilion', 'hades_shard'].includes(id!) || f.hosted?.length
     return vital ? plan(12, setup) : skip
   }
-  if (source === 'joshua_b' && a.answer !== undefined && v.active === 'runner') {
+  if (cardHints[v.focus?.id ?? '']?.extraClickForEndTag && a.answer !== undefined && v.active === 'runner') {
     const take = tagged || ((live || protectedRig) &&
       !lethalTagOperation(x, r.hand.length, c.credits + 2))
     return plan(take === a.answer ? 10 : 0, setup)
@@ -56,7 +58,7 @@ function denial(x: Context, a: Action, f?: Face): Plan | undefined {
       return plan(r.hand.filter(t => t.id === id).length > 1 ? 15 : 1, setup)
   }
   if (v.run || a.replaces?.length) return
-  if (a.kind === 'play' && id === 'fisk_investment_seminar')
+  if (a.kind === 'play' && baseDesign(id ?? '') === 'fisk_investment_seminar')
     return plan(c.deck <= 3 ? 48 : (live || r.hand.length <= r.handSize) ? 15.3 : 4, mill)
   if (a.kind === 'ability' && id === leak && c.deck) {
     if (c.deck <= r.clicks) return plan(46, mill)
@@ -96,7 +98,7 @@ function denial(x: Context, a: Action, f?: Face): Plan | undefined {
       return plan(10 + (site.ice.length ? 0 : 1) + route.score / 12, route.reason)
   }
   if (a.kind === 'draw' && r.deck && r.hand.length <= r.handSize && !(live && tagged) &&
-      (live || (v.decklist?.[leak] ?? 0) > r.discard.filter(t => t.id === leak).length))
+      (live || designCount(v.decklist, leak) > r.discard.filter(t => baseDesign(t.id!) === leak).length))
     return plan(7.2, setup)
 }
 
@@ -104,14 +106,14 @@ const income = 'Fund the next install or run with fewer clicks.'
 const pawnshop = 'aesops_pawnshop'
 const virus = (t: Face) => spec(t)?.subtypes.includes('virus')
 const spent = (t: Face) => (t.id === 'cache' || t.id === 'imp') && !counters(t, 'virus') ||
-  t.id === 'd4v1d' && !counters(t, 'power')
+  baseDesign(t.id!) === 'd4v1d' && !counters(t, 'power')
 
 function shop(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x, r = v.runner, rig = inventory(x)
-  const id = f?.id, source = v.focus?.id
-  const placed = (key: string) => has(rig, key)
+  const id = baseDesign(f?.id ?? ''), source = baseDesign(v.focus?.id ?? '')
+  const placed = (key: string) => hasDesign(rig, key)
   if (a.kind === 'keep' || a.kind === 'mulligan') {
-    const keep = has(r.hand, pawnshop) || has(r.hand, 'wyldside') || has(r.hand, 'medium')
+    const keep = hasDesign(r.hand, pawnshop) || hasDesign(r.hand, 'wyldside') || has(r.hand, 'medium')
     return plan(keep === (a.kind === 'keep') ? 8 : 0, setup)
   }
   // Turn old viruses back into money and a fresh mill. Keep the
@@ -119,7 +121,7 @@ function shop(x: Context, a: Action, f?: Face): Plan | undefined {
   if (id && f && rig.includes(f) && (source === pawnshop || a.pickPurpose === 'trash')) {
     if (spent(f) && !f.hosted?.length) return plan(24, income)
     if (source === pawnshop && virus(f) && !f.hosted?.length) {
-      if (has(r.hand, id) || rig.some(t => t !== f && t.id === id)) return plan(12, income)
+      if (has(r.hand, f.id!) || rig.some(t => t !== f && t.id === f.id)) return plan(12, income)
       if (id === 'imp' && (r.credits <= 4 || placed('clone_chip'))) return plan(9, income)
       if (id === 'datasucker' && !counters(f, 'virus') && r.credits <= 2) return plan(7, income)
     }
@@ -240,12 +242,12 @@ function testTargets(x: Context) {
 function tutorPlan(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v, m } = x, r = v.runner
   if (v.run || a.replaces?.length) return
-  const rig = inventory(x), id = f?.id, source = v.focus?.id
+  const rig = inventory(x), id = f?.id, source = baseDesign(v.focus?.id ?? ''), design = baseDesign(id ?? '')
   const hasEngine = has(rig, opus) || has(rig, contacts)
   if (a.kind === 'mulligan' || a.kind === 'keep') {
     const keep = has(r.hand, opus) || has(r.hand, contacts) ||
-      v.decklist?.[opus] && (has(r.hand, test) || has(r.hand, smc)) ||
-      has(r.hand, test) && has(r.hand, scavenge)
+      v.decklist?.[opus] && (hasDesign(r.hand, test) || has(r.hand, smc)) ||
+      hasDesign(r.hand, test) && has(r.hand, scavenge)
     if (keep || v.decklist?.[opus] || v.decklist?.[contacts])
       return plan(!!keep === (a.kind === 'keep') ? 8 : 0, setup)
   }
@@ -267,7 +269,7 @@ function tutorPlan(x: Context, a: Action, f?: Face): Plan | undefined {
     if (rig.some(spent)) return plan(6, setup)
     return skip
   }
-  if (a.kind === 'play' && id === test) {
+  if (a.kind === 'play' && design === test) {
     if (r.clicks < 2 || m.testProgram) return skip
     const { heap, stack } = testTargets(x)
     const target = Math.max(heap, stack)
@@ -277,8 +279,8 @@ function tutorPlan(x: Context, a: Action, f?: Face): Plan | undefined {
     if (!hasEngine && target >= 10 && r.clicks >= 3) return plan(10, income)
     return target >= 7 && r.credits >= 7 ? plan(5, setup) : skip
   }
-  if ((a.kind === 'discard' || a.pickPurpose === 'discard') && (id === test || id === scavenge) &&
-      r.hand.filter(t => t.id === id).length === 1 && has(r.hand, id === test ? scavenge : test))
+  if ((a.kind === 'discard' || a.pickPurpose === 'discard') && (design === test || design === scavenge) &&
+      r.hand.filter(t => t.id === id).length === 1 && hasDesign(r.hand, design === test ? scavenge : test))
     return plan(-5, setup)
   if (!hasEngine) {
     if ((a.kind === 'play' || a.pickPurpose === 'install') && (id === opus || id === contacts))
@@ -308,7 +310,6 @@ function tutorPlan(x: Context, a: Action, f?: Face): Plan | undefined {
 }
 
 const workshop = 'personal_workshop'
-const nasirID = 'nasir_meidan_cyber_explorer'
 
 // When an encounter is about to replace Nasir's credit pool, convert
 // those credits into progress on an installation before the reset.
@@ -324,18 +325,19 @@ const overmind = 'overmind', feedback = 'e3_feedback_implants'
 
 // Reinstall Overmind with Scavenge to reload it from the unused memory.
 function counterRig(x: Context, a: Action, f?: Face): Plan | undefined {
-  if (f?.id !== scavenge && x.v.focus?.id !== scavenge && x.v.focus?.id !== feedback) return
-  const { v } = x, r = v.runner, rig = inventory(x), id = f?.id
-  const copy = rig.find(t => t.id === overmind)
+  const source = baseDesign(x.v.focus?.id ?? '')
+  if (baseDesign(f?.id ?? '') !== scavenge && source !== scavenge && source !== feedback) return
+  const { v } = x, r = v.runner, rig = inventory(x), id = baseDesign(f?.id ?? '')
+  const copy = rig.find(t => baseDesign(t.id!) === overmind)
   const power = counters(copy, 'power')
   if (v.run) {
-    if (v.focus?.id === feedback && a.answer && copy && power <= 2)
+    if (source === feedback && a.answer && copy && power <= 2)
       return plan(14, 'Stop the dangerous subroutines using the available counters or credits.')
     return
   }
   if (x.m.testProgram) return // Keep the temporary install before recycling a spent backup.
   const free = (r.maxMemory ?? 4) - (r.memory ?? 0)
-  if (v.focus?.id === scavenge && a.kind === 'select' && id === overmind) {
+  if (source === scavenge && a.kind === 'select' && id === overmind) {
     if (a.pickPurpose === 'trash' && !counters(f, 'power')) return plan(25, setup)
     if (a.pickPurpose === 'install' && !power && free >= 2) return plan(20, setup)
   }
@@ -345,13 +347,13 @@ function counterRig(x: Context, a: Action, f?: Face): Plan | undefined {
 
 export function enginePlan(x: Context, a: Action, f?: Face): Plan | undefined {
   const list = x.v.decklist
-  const tutor = !!list?.test_run && !!list.scavenge
-  const strategy = list?.[leak] && (list.paparazzi || list.joshua_b) ? denial :
-    x.v.runner.identity.id === 'noise_hacker_extraordinaire' && list?.[pawnshop] ? shop :
+  const tutor = !!list?.scavenge && designCount(list, test)
+  const strategy = designCount(list, leak) && (list?.paparazzi || list?.joshua_b) ? denial :
+    cardHints[x.v.runner.identity.id!]?.millVirusInstall && designCount(list, pawnshop) ? shop :
     x.v.runner.identity.id === kit && list?.refractor ? decoderPlan :
     tutor ? tutorPlan : undefined
-  const rigPlan = x.v.runner.identity.id === nasirID && f?.id === workshop ? nasir :
-    list?.overmind && (list.scavenge || list[feedback]) ? counterRig : undefined
+  const rigPlan = cardHints[x.v.runner.identity.id!]?.replacePoolOnRez && f?.id === workshop ? nasir :
+    designCount(list, overmind) && (designCount(list, scavenge) || designCount(list, feedback)) ? counterRig : undefined
   if (!strategy && !rigPlan) return
   if (strategy && x.v.run && a.access === 'trash' && (a.creditCost ?? 0) >= 3 &&
       x.v.runner.credits - (a.creditCost ?? 0) < 6 &&

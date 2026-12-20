@@ -43,6 +43,7 @@ export function observeCards(v: View, m: Memory) {
   let hand = current?.hand
   let handSize = current?.handSize
   let access = current?.access
+  let bottom = cardHints[v.runSource?.id ?? m.runCard ?? '']?.bottomAccess
   let pick = current?.pick
   let declined = current?.declined
   let group: readonly string[] | undefined
@@ -131,11 +132,12 @@ export function observeCards(v: View, m: Memory) {
     }
     if (e.kind === 'run') {
       if (e.start || e.replacement) access = undefined
+      if (e.start) bottom = cardHints[e.start.sourceId ?? '']?.bottomAccess
       if (cardHints[e.replacement?.source?.id ?? '']?.rdTop === 'order') return reset()
       const read = e.access
       // Only a normal, indexed breach walks R&D from the top. Accesses
       // from set-aside cards and a root upgrade don't establish an order.
-      if (v.side !== 'runner' || !read?.total || read.from !== 'rd') return
+      if (v.side !== 'runner' || !read?.total || read.from !== 'rd' || bottom) return
       if (read.index === 1) access = { index: 0, retained: 0 }
       if (!access || read.index !== access.index + 1 || access.retained >= limit) return
       if (cards[read.id]?.type === 'upgrade') {

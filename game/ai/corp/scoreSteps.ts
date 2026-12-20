@@ -4,7 +4,7 @@ import type { Context } from '../context.ts'
 import { quote } from '../resources.ts'
 import type { Budget, Move } from '../search.ts'
 import { counters, left, spec } from '../shared.ts'
-import { incomeOnAdvance, overadvancePoints, scoringBlocked } from './scoring.ts'
+import { basicAdvanceAllowed, expendableIce, incomeOnAdvance, overadvancePoints, scoringBlocked } from './scoring.ts'
 
 export type Progress = {
   tags: number
@@ -13,7 +13,8 @@ export type Progress = {
   locked: boolean
   spent: number
   next: boolean
-  forfeited?: string
+  forfeited?: string[]
+  trashedIce?: number
   powerSpent?: number
   added?: number
   traced?: boolean
@@ -27,11 +28,13 @@ function placements<State extends Budget & Progress>(x: Context, target: Face, i
     if (!place || place.olderTarget && (installing || target.installedThisTurn)) continue
     const { clicks, cost, action } = quote(x, f)
     if (!action && (hint.conditionalPlay || c.credits >= cost && c.clicks >= clicks)) continue
+    const available = place.trashRezzed ? expendableIce(x, place.trashRezzed) : Infinity
     moves.push({ source: f.uid, label: f.id!, action, step(s) {
       const variable = place.amount === 'payUpToTags'
       if (!s.installed || s.need <= 0 || s.next && (variable || hint.conditionalPlay)) return
       let amount = typeof place.amount === 'number' ? place.amount :
         Math.min(s.tags, s.need, s.credits - cost)
+      if (place.trashRezzed) amount = Math.min(amount, s.need, available - (s.trashedIce ?? 0))
       const batch = cardHints[target.id!]?.overadvancePoints
       if (variable && batch && amount >= s.need) {
         const placed = counters(target) + (s.added ?? 0)
@@ -40,7 +43,8 @@ function placements<State extends Budget & Progress>(x: Context, target: Face, i
         if (useful > 0) amount = Math.max(amount, (spec(target).advancement ?? 0) + batch * useful - placed)
       }
       if (amount <= 0) return
-      return { ...s, added: (s.added ?? 0) + amount, need: s.need - amount, clicks: s.clicks - clicks,
+      return { ...s, ...(place.trashRezzed && { trashedIce: (s.trashedIce ?? 0) + amount }),
+        added: (s.added ?? 0) + amount, need: s.need - amount, clicks: s.clicks - clicks,
         credits: s.credits - cost - (variable ? amount : 0), grip: s.grip - 1 }
     } })
   }
@@ -56,7 +60,7 @@ function placements<State extends Budget & Progress>(x: Context, target: Face, i
     const uses = effect.once ? 1 : Math.min(3, counters(f, 'agenda'))
     for (let i = 0; i < uses; i++) moves.push({
       source: f.uid + '/' + i, label: f.id!, action, step(s) {
-        if (s.forfeited === f.uid || s.clicks < clicks || effect.advance && (!s.installed || s.need <= 0)) return
+        if (s.forfeited?.includes(f.uid) || s.clicks < clicks || effect.advance && (!s.installed || s.need <= 0)) return
         return { ...s, added: (s.added ?? 0) + (effect.advance ?? 0), need: s.need - (effect.advance ?? 0), clicks: s.clicks - clicks + (effect.clicks ?? 0),
           locked: s.locked || !!effect.locksAdvance, spent: s.spent + 1 }
       },
@@ -101,11 +105,11 @@ export function scoreSteps<State extends Budget & Progress>(x: Context, target: 
   }
   const advance = actions.find(a => a.kind === 'advance' && a.card === target.uid)
   const fee = advance?.creditCost ?? 1, refund = counters(target) ? 0 : incomeOnAdvance(x)
-  if (advance || installing || !c.credits)
+  if ((advance || installing || !c.credits) && basicAdvanceAllowed(x, target))
     moves.push({ label: 'advance', action: advance, step(s) {
       if (!s.installed || s.need <= 0 || s.locked || s.credits < fee) return
       return { ...s, added: (s.added ?? 0) + 1, clicks: s.clicks - 1, need: s.need - 1,
-        credits: s.credits - fee + (s.added ? 0 : refund) }
+        credits: s.credits - fee + (cardHints[target.id!]?.advanceCash ?? 0) + (s.added ? 0 : refund) }
     } })
   if (install) moves.push({ source: target.uid, label: 'install ' + target.id, action: install,
     step: s => ({ ...s, clicks: s.clicks - 1, credits: s.credits - (install.installCost ?? 0),

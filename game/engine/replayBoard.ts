@@ -85,6 +85,7 @@ const faceShape = shape({
   strengthSources: opt(list(strengthSource)),
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
   turnLimits: abilityLimits, runLimits: abilityLimits,
+  blockedServers: opt(list(oneOf('hq', 'rd', 'archives', 'remote'), 4)),
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
   subs: opt(list(shape({ label: caption, labelMessage: opt(object), broken: bool, fired: bool, granted: opt(bool), subEffect: opt(subEffect) }))),
   selected: legacyControl(bool), face: opt(count), title: opt(text),
@@ -123,7 +124,7 @@ const action = shape({
   rigHosts: opt(list(shape({ uid: token, cost: count }))),
   trashFromHQ: opt(count), poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
   clickCost: opt(integer), singleClick: opt(v => v === true), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickVerbMessage: opt(object),
-  pickPurpose: opt(token), trigger: opt(token), triggerSubject: opt(token),
+  knownTarget: opt(card), pickPurpose: opt(token), trigger: opt(token), triggerSubject: opt(token),
   triggerText: opt(text), triggerMessage: opt(object), triggerIncome: opt(count), defaultDecline: opt(bool),
   amountOffer: opt(shape({
     value: count, pay: opt(count), heading: opt(object), preview: opt(object),

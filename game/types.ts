@@ -57,6 +57,7 @@ export type Face = {
   // the right window, a legal target or a cost the player can pay.
   turnLimits?: AbilityStatus[]
   runLimits?: AbilityStatus[]
+  blockedServers?: string[]
   // Unhosted cards outside the usual piles. Older views omit the distinction.
   otherZone?: 'resolving' | 'removed' | 'aside'
   rezzed?: boolean
@@ -262,6 +263,8 @@ export type Action = {
   triggerMessage?: Message
   triggerIncome?: number
   pickPurpose?: ChoicePurpose
+  /** Public print already named in a confirmation, never a hidden card. */
+  knownTarget?: string
   // Seat-visible quantity and optional final credit payment, independent of
   // the action key, recorded mode and private answer identity.
   amountOffer?: {

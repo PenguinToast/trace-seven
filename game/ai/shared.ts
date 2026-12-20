@@ -1,4 +1,5 @@
 import { english, type Message } from '../engine/messageFormat.ts'
+import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
 import { cardHints } from '../registry.ts'
 import { central } from '../engine/state.ts'
@@ -64,8 +65,8 @@ export function firstAgendaDamage(f: Face, afterCorpTurn = false) {
   return effect && !f.suppressed ? effect.base + Math.min(effect.maxPower, counters(f, 'power') + charge) : 0
 }
 export function printedScoreDamage(v: View, id: string, tags = v.runner.tags) {
-  if (id === 'philotic_entanglement') return v.runner.scored.length
   const hit = cardHints[id]?.scoreDamage, tagged = cardHints[id]?.tagDamage
+  if (hit?.perStolenAgenda) return hit.base + v.runner.scored.length
   const copies = hit?.perRunnerCopy ? v.runner.scored.filter(f => f.id === id).length : 0
   return (hit?.base ?? 0) + copies + (tags && tagged?.onScore ? tagged.max : 0)
 }
@@ -85,6 +86,20 @@ export function stealValue(id: string, archives = false) {
 
 export const left = (c: Face) => (c.advancement ?? spec(c)?.advancement ?? 0) - counters(c)
 export const has = (list: Face[], id: string) => list.some((c) => c.id === id)
+// Share a tactic across related prints. Use exact IDs for eligibility,
+// tutoring and counter/price lookups.
+export const hasDesign = (list: Face[], design: string) => list.some(c => baseDesign(c.id ?? '') === design)
+const variants = new Map<string, string[]>()
+for (const id of Object.keys(cards)) {
+  const design = baseDesign(id)
+  if (design !== id) variants.set(design, [...(variants.get(design) ?? []), id])
+}
+export function designCount(list: Record<string, number> | undefined, design: string) {
+  if (!list) return 0
+  let n = list[design] ?? 0
+  for (const id of variants.get(design) ?? []) n += list[id] ?? 0
+  return n
+}
 export const strength = (c: Face) => c.strength ?? spec(c)?.strength ?? 0
 
 export const bank = (v: View, id: string) =>

@@ -2,7 +2,7 @@ import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Context } from '../context.ts'
-import { activeBreakers, iceEffects, iceFee, iceStrength } from '../encounters.ts'
+import { activeBreakers, iceEffects, iceFee, baseIceStrength } from '../encounters.ts'
 import { contestBank, extraRunnerClicks, publicRunCredits } from '../runEconomy.ts'
 import { stealFee } from '../runner/targets.ts'
 import { counters, isAgenda, left, plan, spec, stealValue } from '../shared.ts'
@@ -20,7 +20,7 @@ function repeatedStops(x: Context, s: Server): Server {
     if (effects.some(e => e?.selfTrash)) return []
     const subs = effects.filter(e => (e?.end === 'run' && !e.trash) || f.id === 'n_pot')
       .map(subEffect => ({ subEffect, label: '', broken: false, fired: false }))
-    return subs.length ? [{ ...f, rezzed: true, strength: iceStrength(x.v, f, s), subs }] : []
+    return subs.length ? [{ ...f, rezzed: true, strength: baseIceStrength(x.v, f, s), subs }] : []
   })
   return { ...s, ice, root: [] }
 }

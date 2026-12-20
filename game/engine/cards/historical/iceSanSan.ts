@@ -16,7 +16,7 @@ import { addCounters } from '../shared/counters.ts'
 import { link, psi } from '../shared/events.ts'
 import { click } from '../shared/gateway.ts'
 import {
-  adv, advanceable, alternatives, arrow, breaker, core, customBreak, defenses, eligible, end, gain, net,
+  adv, advanceable, advanceToDiscount, alternatives, arrow, breaker, core, customBreak, defenses, eligible, end, gain, net,
   spendOr, tag, trashProgram, when
 } from '../shared/ice.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -50,7 +50,7 @@ export const copySub = arrow(risk({ copySub: true }, function*(g, p): Flow {
   return yield* pickCopied({ g, p })
 }),
   child => child.choice === 'copy-other-ice' || child.choice === 'fire-copied-subroutine' || child.mechanic === 'subroutine')
-const spaceIce: Definition = { advanceable: true, cost: (g, p) => -3 * adv(p, g) }
+const spaceIce = advanceToDiscount(3)
 const build = ask({ card: 'builder', choose: 'advance-ice' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Place 1 advancement counter'), defenses(g).filter(q => q.server === p.server && advanceable(q)), false, p, { purpose: 'advance' }),
   function*({ g, p }, q): Flow { if (q) g.placeAdvancement(q, 1, p) })

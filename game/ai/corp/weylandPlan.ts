@@ -1,3 +1,4 @@
+import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
@@ -5,7 +6,6 @@ import { defaultServer, findScoringLine, scoringBlocked, scoringPoints } from '.
 import { acceleration, economy } from './tactics.ts'
 
 const jemison = 'jemison_astronautics_sacrifice_audacity_success'
-const blue = 'blue_sun_powering_the_future'
 const oberth = 'oberth_protocol', town = 'corporate_town'
 const forfeit = (f: Face) => f.id === oberth || f.id === town
 const worth = (f: Face) => spec(f).points ?? 1 // e.g. Public Support
@@ -111,8 +111,8 @@ function bluePlay(x: Context, a: Action, f: Face) {
   const { v } = x, c = v.corp
   // Return Adonis before its final payout would trash it. Do not pull
   // ordinary ice from a defended server just to pay for it again later.
-  if (a.trigger && f.id === blue && x.roots.some(t => reclaim(t))) return plan(18, economy)
-  if (a.kind === 'select' && !a.trigger && v.focus?.id === blue)
+  if (a.trigger && cardHints[f.id!]?.returnRezzedForCredits && x.roots.some(t => reclaim(t))) return plan(18, economy)
+  if (a.kind === 'select' && !a.trigger && cardHints[v.focus?.id!]?.returnRezzedForCredits)
     return reclaim(f) ? plan(10 + reclaim(f), economy) : skip
   if (f.id === crisium || f.id === off || a.kind === 'play' && isAgenda(f)) {
     const grid = scoringGrid(x, a, f)
@@ -133,7 +133,7 @@ function bluePlay(x: Context, a: Action, f: Face) {
 export function weylandPlan(x: Context, a: Action, f?: Face): Plan | undefined {
   const identity = x.v.corp.identity
   if (x.easy || identity.suppressed || !f?.id || f.selected) return
-  if (identity.id !== jemison && identity.id !== blue) return
+  if (identity.id !== jemison && !cardHints[identity.id!]?.returnRezzedForCredits) return
   if (a.pickPurpose === 'forfeit')
     return plan(14 - 3 * worth(f) - Math.min(2, counters(f, 'agenda')), acceleration)
   return identity.id === jemison ? jemisonPlay(x, a, f) : bluePlay(x, a, f)

@@ -182,11 +182,13 @@ const waste = ask({ card: 'reboot_zero_waste_agrefineries', choose: 'draw' },
 
 export const rebootCorpAgendas: Record<string, Definition> = {
   reboot_nostalgiologists: {
+    ai: { recoverSubtype: ['transaction', 'advertisement'] },
     score: count(2),
     abilities: paid({ effect: retrieve }, retrieve, (g, p) => recover({ g, p }),
       agendaTarget(g => !!adverts(g).length, msg('No eligible card'))),
   },
   reboot_chronal_retrofitting: {
+    ai: { scoreIncome: { rezzedSubtype: 'bioroid', credits: 1 } },
     scoreEffect: C,
     tracksRunClickLoss: true,
     score: (g, p) => g.gainFrom(p, g.installed(C).filter(t => t.rezzed && g.subtype(t, 'bioroid')).length),
@@ -194,31 +196,42 @@ export const rebootCorpAgendas: Record<string, Definition> = {
     on: { turnStart: function* (g, p) { g.changeClicks(C, 1, p) } },
   },
   reboot_smear_campaign: {
+    ai: { scoreDrainGrip: { badPub: 1 } },
     score: function* (g, p) {
       g.gain(R, -g.runner.hand.length, p)
       return yield* g.badPublicity(1)
     },
   },
   reboot_gish_gallop: {
+    ai: { scoreAtTurnStart: true },
     inactiveTriggers: { installed: ['turnStart'] },
     when: { turnStart: (g, p) => g.active === C && p.zone === 'installed' && !scoreRestriction(g as Match, p) },
     on: { turnStart: (g, p) => gallop({ g, p }) },
   },
   reboot_plausible_deniability: {
+    ai: { denyCentralSteal: 2 },
     revealFromRD: true,
     when: { access: (g, p) => !g.corp.identity.marks.deniability && g.money(C, 'ability', p) >= 2 &&
       ['hq', 'rd', 'archives'].includes(accessOrigin(p) ?? '') },
     access: (g, p) => deny({ g, p }),
   },
-  reboot_power_grid_reroute: { score: (g, p) => reroute({ g, p }) },
-  reboot_psychomagnetic_pulse: { score: (g, p) => partition({ g, p }) },
+  reboot_power_grid_reroute: {
+    ai: { trashCategory: [{ type: 'hardware' }, { type: 'resource', subtype: 'virtual' }] },
+    score: (g, p) => reroute({ g, p }),
+  },
+  reboot_psychomagnetic_pulse: {
+    ai: { splitPenalty: [{ program: true }, { core: 1 }, { net: 2 }, { clicks: 2 }] },
+    score: (g, p) => partition({ g, p }),
+  },
   reboot_adaptive_netbranes: {
+    ai: { moveAdvance: 'all' },
     scoreEffect: C,
     requirement: (g, p) => -Number(advanced(g).some(t => t !== p && t.counters.advancement >= 4)),
     when: { runStart: g => !!advanced(g).length && g.installed(C).length >= 2 },
     on: { runStart: (g, p) => netbranes({ g, p }) },
   },
   reboot_project_camb: {
+    ai: { advanceAtPoints: 5 },
     faceup: true,
     advanceRestriction: g => g.corp.points >= 5 ? undefined :
       msg('Requires {0}. You have {1} available.', L.points(5), L.points(g.corp.points)),
@@ -226,6 +239,7 @@ export const rebootCorpAgendas: Record<string, Definition> = {
     on: { turnEnd: (g, p) => camb.resolve({ g, p }, g.gainFrom(p, 1)) },
   },
   reboot_project_oskoreia: {
+    ai: { serverTax: { lose: 3, orClick: 1 } },
     scoreEffect: C,
     choice: (g, p) => {
       const site = g.servers.find(s => p.marks['server:' + s.id])
@@ -241,6 +255,7 @@ export const rebootCorpAgendas: Record<string, Definition> = {
     },
   },
   reboot_oddly_specific_horoscope: {
+    ai: { namePlayTax: true },
     scoreEffect: C,
     score: (g, p) => horoscope({ g, p }),
     choice: (_g, p) => {
@@ -249,15 +264,20 @@ export const rebootCorpAgendas: Record<string, Definition> = {
     },
     mod: { openGrip: () => 1, additionalInstallCost: namedTax, additionalPlayCost: namedTax },
   },
-  reboot_uncanny_compulsion: { score: (g, p) => uncanny({ g, p }) },
+  reboot_uncanny_compulsion: { ai: { recycleAndStack: true }, score: (g, p) => uncanny({ g, p }) },
   reboot_mindmap_optimization: {
+    ai: { stealCost: { grip: 1 } },
     requirement: g => -Number(g.runner.hand.length <= 2 && g.runner.core > 0),
     canSteal: (g, p) => g.runner.hand.length >= 1 + g.mod('stealGrip', p) + g.mod('stealNet', p),
     stealLabel: trashGrip,
     beforeSteal: (g, p) => mindmap({ g, p }),
   },
-  reboot_communalink_rollout: { scoreEffect: C, mod: { opposingHandSize: () => 1, handSize: g => isTagged(g) ? 3 : 0 } },
+  reboot_communalink_rollout: {
+    ai: { scoreHandSize: { runner: 1, corpTagged: 3 } },
+    scoreEffect: C, mod: { opposingHandSize: () => 1, handSize: g => isTagged(g) ? 3 : 0 },
+  },
   reboot_zero_waste_agrefineries: {
+    ai: { optionalStartDraw: true },
     scoreEffect: C,
     when: { turnStart: g => g.active === C, draw: (g, _p, t) => t?.owner === R && g.flags['draw:runner'] === 1 },
     on: { turnStart: (g, p) => waste({ g, p }), draw: gain(1) },

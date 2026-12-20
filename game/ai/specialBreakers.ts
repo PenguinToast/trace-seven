@@ -1,5 +1,6 @@
 import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
+import { cardHints } from '../registry.ts'
 import type { Face, View } from '../types.ts'
 import { counters, spec, visitRig } from './shared.ts'
 
@@ -14,12 +15,14 @@ export const unusedMemory = (v: View, id: string) =>
 // Harbinger survives its first trash facedown. The Corp can count
 // unidentified installs as fodder without learning their printed faces.
 export const hungerFood = (v: View) => v.rig.reduce((n, f) =>
-  n + (!f.id || f.facedown ? 1 : f.id === 'harbinger' && !f.suppressed ? 2 : 0), 0)
+  n + (!f.id || f.facedown ? 1 : cardHints[f.id]?.survivesTrash && !f.suppressed ? 2 : 0), 0)
 
 // Number of payments still available from this copy. A hypothetical
 // installation has printed strength and no counters yet.
 export function limitedUses(v: View, b: Face) {
   const id = baseDesign(b.id!), fresh = b.strength === undefined
+  const extra = cardHints[b.id!]?.powerBreakTypes
+  if (extra) return fresh ? extra.initial : counters(b, 'power')
   if (dogs.has(id)) return fresh ? 4 : counters(b, 'power')
   if (id === 'endless_hunger') return hungerFood(v)
   if (id === 'overmind') return fresh ? unusedMemory(v, b.id!) : counters(b, 'power')

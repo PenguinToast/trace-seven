@@ -176,10 +176,19 @@ const preparation = defineModes(mise, 'play', (g, p) => ({
 }))
 
 export const rebootCorpOps: Record<string, Definition> = {
-  reboot_next_level_clearance: { play: (g, p) => nextIce({ g, p }) },
-  reboot_microtransactions: { play: (g, p) => microtransactions.resolve({ g, p }, g.gainFrom(p, 8)) },
-  reboot_retrospective: { play: (g, p) => g.gainFrom(p, 7 + new Set(g.corp.scored.map(t => t.card.title)).size) },
-  reboot_due_diligence: { playRestriction: needTag, play: (g, p) => diligence({ g, p }) },
+  reboot_next_level_clearance: {
+    ai: { placeCounters: { amount: 3, trashRezzed: 'next' } },
+    play: (g, p) => nextIce({ g, p }),
+  },
+  reboot_microtransactions: {
+    ai: { refill: { credits: 8 }, incomeFromGrip: 'subtract' },
+    play: (g, p) => microtransactions.resolve({ g, p }, g.gainFrom(p, 8)),
+  },
+  reboot_retrospective: {
+    ai: { refill: { credits: 7 }, incomePerScoredTitle: true },
+    play: (g, p) => g.gainFrom(p, 7 + new Set(g.corp.scored.map(t => t.card.title)).size),
+  },
+  reboot_due_diligence: { ai: { playFromDeck: 'gray ops' }, playRestriction: needTag, play: (g, p) => diligence({ g, p }) },
   reboot_carrington_flare: {
     ai: { directDamage: { base: 2, type: 'net' } },
     remembersRuns: true, removeAfterPlay: true,
@@ -187,11 +196,13 @@ export const rebootCorpOps: Record<string, Definition> = {
     play: net(2),
   },
   reboot_double_down: {
+    ai: { scoreTransferPerAdvance: 1 },
     on: { score: (g, p, t) => doubleDown.resolve({ g, p, n: t!.marks.advanced || 0 }, g.trash(p)) },
   },
-  reboot_natural_monopoly: { play: gain(20) },
-  reboot_rate_hike: { play: (g, p) => hike({ g, p }) },
+  reboot_natural_monopoly: { ai: { refill: { credits: 20 } }, play: gain(20) },
+  reboot_rate_hike: { ai: { pricedSearch: true }, play: (g, p) => hike({ g, p }) },
   reboot_dark_pool: {
+    ai: { playFromDeck: 'transaction' },
     strength: g => Math.floor(g.corp.credits / 10),
     subs: [
       arrow((g, p) => darkPool({ g, p }), child =>
@@ -199,6 +210,6 @@ export const rebootCorpOps: Record<string, Definition> = {
       when(g => g.corp.credits >= 20, end),
     ],
   },
-  reboot_mise_en_place: { modes: preparation, play: (g, p) => preparation(g, p, 2) },
-  reboot_crunch_time: { play: (g, p) => choosePile({ g, p }) },
+  reboot_mise_en_place: { ai: { setupModes: true, rdTop: 'order' }, modes: preparation, play: (g, p) => preparation(g, p, 2) },
+  reboot_crunch_time: { ai: { fetchIce: 6 }, play: (g, p) => choosePile({ g, p }) },
 }

@@ -7,7 +7,7 @@ import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
 import { advancedInstallChoice, strandedInstall } from './advancedInstall.ts'
 import { historicalChoice, historicalResource } from './historical.ts'
-import { corpInstall } from './install.ts'
+import { corpInstall, hostedInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
 import { recyclingPlan } from './recyclePlan.ts'
 import { spendsLastTurns, unsafeOperation } from './drawCount.ts'
@@ -35,8 +35,7 @@ const copies = (row: Row) => !!row.subEffect?.copySub
 
 function copiedArrow(x: Context, a: Action, f?: Face) {
   const rows = x.v.focus?.subs
-  if (!rows?.some(copies) || !x.v.servers.some(s =>
-      s.ice.some(t => t.rezzed && (t.id === 'wormhole' || t.id === 'ravana_1_0')))) return
+  if (!rows || !(rows.some(copies) || a.pickPurpose === 'fireSub')) return
   // Two Wormholes can keep offering each other forever. Prefer an
   // immediate effect on both menus, including Orion's end-the-run.
   const value = (row: Row) => copies(row) ? -10 :
@@ -44,8 +43,7 @@ function copiedArrow(x: Context, a: Action, f?: Face) {
   const reason = 'Resolve this effect to continue play.'
   if (a.pickPurpose === 'fireSub' && typeof a.mode === 'number' && rows[a.mode])
     return plan(value(rows[a.mode]), reason)
-  if (a.kind === 'select' && !a.pickPurpose && f?.rezzed && f.subs?.length &&
-      x.v.actions.some(t => x.face(t.card)?.subs?.some(copies))) {
+  if (a.kind === 'select' && !a.pickPurpose && f?.rezzed && f.subs?.length) {
     const best = Math.max(...f.subs.map(value))
     // Even without a plain row, Ravana can leave the unrestricted
     // Wormhole cycle by narrowing the next choice to bioroids.
@@ -204,7 +202,8 @@ function retributionTarget(x: Context, f: Face): Plan {
   // Compare the public rig before and after losing this particular
   // breaker. A second copy or an alternate breaker can keep a route open.
   const without = { ...x, breakers: x.breakers.filter((b) => b.uid !== f.uid) }
-  let value = ['conduit', 'medium', 'r_d_interface', 'hq_interface', 'nerve_agent', 'clot'].includes(f.id!) ? 8 : f.id === 'docklands_pass' ? 4 : (spec(f).cost ?? 0) / 3
+  let value = cardHints[f.id!]?.blocksFreshScoreUntilPurge ||
+    ['conduit', 'medium', 'r_d_interface', 'hq_interface', 'nerve_agent'].includes(f.id!) ? 8 : f.id === 'docklands_pass' ? 4 : (spec(f).cost ?? 0) / 3
   if (without.breakers.length < x.breakers.length) {
     for (const server of v.servers) {
       const before = Math.min(10, protection(x, server, c.credits + 2))
@@ -239,6 +238,8 @@ function boardChoice(x: Context, a: Action, f?: Face) {
     return plan(keep(x, f), 'Use the free operation while it is available.')
   }
   if (a.pickPurpose === 'install' && a.server && v.focus?.id) {
+    const hosted = hostedInstall(x, a.server, v.focus)
+    if (hosted) return hosted
     const s = a.server === 'new' ? defaultServer : x.server(a.server)
     if (!s) return
     const pick = corpInstall(x, s, v.focus)
@@ -553,8 +554,9 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
     return skip
   }
   if (a.pickPurpose === 'forfeit') {
-    if (a.answer && source === 'posted_bounty' && !v.runner.tags && c.points < c.goal) {
-      const tagged = { ...x, v: { ...v, runner: { ...v.runner, tags: 1 } } }
+    const count = cardHints[source ?? '']?.forfeitForTags
+    if (a.answer && count && !v.runner.tags && c.points < c.goal) {
+      const tagged = { ...x, v: { ...v, runner: { ...v.runner, tags: count } } }
       if (c.hand.some(t => lethalTagDamage(tagged, t, 'now'))) return plan(30, damage)
     }
     if (a.answer) return skip

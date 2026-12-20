@@ -1,7 +1,10 @@
 // ./with-bun bun bench/historicalSkirmish.ts 2 historical
 // Set BASELINE to an earlier game/ai.ts for paired play against a fixed opponent.
 // Select CORP, RUNNER or LEVEL to narrow the run. TRACE=<seed> prints every decision.
-// Lists keep the published counts and use today's Unlimited rules and errata.
+// Historical lists use today's Unlimited rules and errata. REBOOT=1 selects
+// the Reboot library, preserving published counts, patched IDs and format.
+// Use DECKS for an external keyed set of lists. PLAYS records voluntary plays.
+import { readFileSync } from 'node:fs'
 import { loadPilot, skirmish, type Pilots } from './skirmish.ts'
 import { validate, type Deck } from '../catalog.ts'
 import { constructedPairs, library } from '../lists.ts'
@@ -11,15 +14,19 @@ import classics from './classicArchetypes.json' with { type: 'json' }
 const rounds = Number(process.argv[2] ?? 1)
 if (!Number.isSafeInteger(rounds) || rounds < 1) throw Error('Expected positive rounds per pairing')
 const prefix = process.argv[3] ?? 'historical'
-const { BASELINE, TRACE, CORP, RUNNER, LEVEL = 'hard', CROSS_ERA, CLASSICS, CORP_PILOT, RUNNER_PILOT } = process.env
+const { BASELINE, TRACE, CORP, RUNNER, LEVEL = 'hard', CROSS_ERA, CLASSICS, REBOOT, CORP_PILOT, RUNNER_PILOT, DECKS, PLAYS } = process.env
 if (LEVEL !== 'easy' && LEVEL !== 'medium' && LEVEL !== 'hard') throw Error('Unknown difficulty')
+if (REBOOT && (CROSS_ERA || CLASSICS)) throw Error('Choose Reboot or historical decks')
 const earlier = await loadPilot(BASELINE)
 const pilots = { corp: await loadPilot(CORP_PILOT), runner: await loadPilot(RUNNER_PILOT) }
 const opponents = CROSS_ERA ? /^worlds26-(02|03|06)-/ : /^original-/
-const decks: Record<string, Deck> = Object.assign(
-  Object.fromEntries(Object.entries(library).filter(([key]) => opponents.test(key))), worlds, CLASSICS ? classics : {},
-)
+const decks: Record<string, Deck> = DECKS ? JSON.parse(readFileSync(DECKS, 'utf8')) : REBOOT
+  ? Object.fromEntries(Object.entries(library).filter(([, d]) => d.format.startsWith('history:reboot-')))
+  : Object.assign(
+    Object.fromEntries(Object.entries(library).filter(([key]) => opponents.test(key))), worlds, CLASSICS ? classics : {},
+  )
 for (const [key, deck] of Object.entries(decks)) {
+  if (REBOOT && !deck.format.startsWith('history:reboot-')) throw Error('Wrong format for ' + key)
   const errors = validate(deck)
   if (errors.length) throw Error(key + ': ' + errors.join(', '))
 }
@@ -34,10 +41,14 @@ for (let round = 0; round < rounds; round++) {
     const seed = [prefix, corp, runner, round].join('-')
     if (TRACE && TRACE !== seed) continue
     const play = (pilots: Pilots) => {
-      const result = skirmish(seed, { corp: decks[corp], runner: decks[runner] }, pilots, LEVEL, !!TRACE)
+      const plays: Record<string, number> = {}
+      const result = skirmish(seed, { corp: decks[corp], runner: decks[runner] }, pilots, LEVEL, !!TRACE,
+        PLAYS ? { observe(_match, _view, { action }) {
+          if (action.kind === 'play' && action.id) plays[action.id] = (plays[action.id] ?? 0) + 1
+        } } : undefined)
       summary.decisions += result.decisions
       summary.longest = Math.max(summary.longest, result.decisions)
-      return result
+      return PLAYS ? { ...result, plays } : result
     }
 
     const both = play(pilots)

@@ -150,7 +150,11 @@ export function advancedInstallPlay(x: Context, a: Action, f: Face) {
   }
   // Installing from the operation's choice costs no further click.
   const after: Context = { ...x, v: { ...x.v, corp, phase: 'choice' } }
-  return bestTarget(after, route)?.play ?? skip
+  const best = bestTarget(after, route)
+  // A single delayed install can also hide an advanced ambush. If
+  // there is no protected agenda, leave that choice to its valuation.
+  if (!best && route.from === 'hq' && route.newRemotes === 1) return
+  return best?.play ?? skip
 }
 
 // The agenda has left HQ, but the ice for its remote is still in hand.
@@ -189,6 +193,7 @@ export function advancedInstallChoice(x: Context, a: Action, f?: Face) {
   if (route.from === 'archives' && a.server && v.focus && v.corp.discard.some(t => t.uid === v.focus?.uid))
     return destination(x, route, v.focus, x.server(a.server) ?? defaultServer)
   if (v.focus || !f || (route.from === 'hq' ? a.fixedServer !== 'new' : !v.corp.discard.includes(f))) return
+  if (route.from === 'hq' && route.newRemotes === 1 && !isAgenda(f)) return
   if (!x.roots.some(isAgenda)) return value(x, route, f)
   // A second new remote can conceal an ambush. Preserve the ice for the
   // agenda and never expose a second agenda as the decoy.

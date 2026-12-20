@@ -51,7 +51,10 @@ const cutlery = (id: string, type: string): Definition => ({
 })
 const archivesKey = (g: Game) => g.serial * 10000 + g.flags['breach:archives']
 const exclude = ask({ card: 'archives_interface', choose: 'remove-instead' },
-  ({ g, p, t }: CardContext & { t: Piece }) => g.yes(R, msg('Remove {0} from the game?', t.faceup ? cardName(t) : msg('a facedown card')), p),
+  ({ g, p, t }: CardContext & { t: Piece }) => g.yes(R, {
+    prompt: msg('Remove {0} from the game?', t.faceup ? cardName(t) : msg('a facedown card')),
+    knownTarget: t.faceup ? t.id : undefined,
+  }, p),
   function* ({ g, p, t }, yes) {
     if (!yes) return
     const key = archivesKey(g)

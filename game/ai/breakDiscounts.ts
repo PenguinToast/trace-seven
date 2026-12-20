@@ -4,6 +4,7 @@ import type { Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { counters, fracterOnly, iceBlank, strength, visitRig } from './shared.ts'
 import { limitedUses } from './specialBreakers.ts'
+import { iceTypes } from './breakerClasses.ts'
 
 type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; strength: number }
 export type BreakPool = { tools: Tool[]; limits?: Spend; grip: number; usedHost?: boolean; usedCrew?: string[] }
@@ -38,6 +39,9 @@ export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool 
     if (uses) tools.push({ uid: f.uid, rule, uses, target, strength: strength(f) })
   }
   visitRig(x.v, add)
+  const identity = x.v.runner.identity
+  if (cardHints[identity.id!]?.discount && !identity.turnLimits?.[0]?.used &&
+      !x.m.usedTools?.includes(identity.uid)) add(identity)
   const pool: BreakPool = { tools, grip: Math.max(0, grip) }
   for (const b of x.breakers) {
     const limit = limitedUses(x.v, b)
@@ -67,7 +71,10 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
   const { ice, strength, subs, price } = layer
   const used: Spend = {}, choices: Quote[] = []
   const eligible = pool.tools.filter(t => t.uses && (!t.target || t.target === ice.uid) &&
+    (!t.rule.subtype || iceTypes(ice).includes(t.rule.subtype)) &&
+    (!t.rule.minStrength || strength >= t.rule.minStrength) &&
     (!t.rule.onEncounter || layer.canWeakenOnEncounter) &&
+    (t.rule.kind !== 'weaken' || !icePreview[ice.id!]?.cannotLower || iceBlank(ice)) &&
     (t.rule.kind !== 'break' || !fracterOnly(ice)))
   // Count unconditional breaks first so a hosted break can unlock
   // a conditional one regardless of the rig's display order.
@@ -91,6 +98,8 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
         grip += Math.ceil(Math.max(0, strength - reduction - t.strength) / t.rule.gripPump)
       if (grip > pool.grip) return
       offer(left ? price(left, reduction) : 0, grip, used)
+      const fee = cardHints[ice.id!]?.gripPerBreak
+      if (left && fee && !iceBlank(ice)) offer(0, grip + left * fee, used)
       if (left && layer.limited) for (const q of layer.limited(left, reduction))
         offer(q.cost, grip + q.grip, { ...used, ...q.used })
       return
@@ -100,7 +109,7 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
     const limit = Math.min(uses, Math.ceil(Math.max(0, weaken ? strength - reduction : subs - free - conditional) / rule.amount))
     for (let n = 0; n <= limit; n++) {
       if (n) used[uid] = n
-      const amount = n * rule.amount
+      const amount = n * (rule.allRemaining ? subs : rule.amount)
       visit(i + 1, reduction + (weaken ? amount : 0), free + (!weaken && !rule.afterBreak ? amount : 0),
         conditional + (rule.afterBreak ? amount : 0))
     }

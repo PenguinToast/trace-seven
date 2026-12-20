@@ -2,10 +2,11 @@ import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { cashGain } from './turnAssets.ts'
-import { meatBonus, meatShield, operationHit } from '../historicalDamage.ts'
+import { flatlineBlocked, meatBonus, meatShield, operationHit } from '../historicalDamage.ts'
 import { quote } from '../resources.ts'
+import { operationEffects } from './operationEffects.ts'
 import { replayTags } from './tagSteps.ts'
-import { traceScore } from '../trace.ts'
+import { traceBoostNeeded, traceScore } from '../trace.ts'
 import { counters, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { defaultServer, scoringBlocked, scoringPoints } from './scoring.ts'
 
@@ -36,19 +37,51 @@ function prepare(x: Context) {
   const drain = r.credits >= 4 && c.hand.find(f => cardHints[f.id!]?.drainTaggedCredits)
   const stored = actions.filter(a => a.kind === 'ability' && cardHints[a.id!]?.giveTags?.power && !a.secondary)
   const power = stored.reduce((n, a) => n + counters(x.face(a.card), 'power') * cardHints[a.id!]!.giveTags!.base, 0)
+  for (const ready of actions) {
+    if (ready.kind !== 'score' || !ready.id) continue
+    const hint = cardHints[ready.id]
+    if (!hint?.scoreBankThreshold && !hint?.taggedScoreBonus && !hint?.scoreExcess) continue
+    const agenda = x.face(ready.card)
+    if (!agenda || c.points + scoringPoints(x, agenda) >= c.goal) continue
+    if (hint.scoreExcess) {
+      const { above, batch, effect } = hint.scoreExcess
+      const made = Math.max(0, Math.floor((counters(agenda) - above) / batch))
+      const extra = above + (made + 1) * batch - counters(agenda)
+      const useful = effect === 'trashRig' ? v.rig.length > made :
+        !made && v.servers.flatMap(s => s.ice).filter(t => !t.rezzed && spec(t).cost).length > extra
+      if (useful && c.clicks >= extra && c.credits >= extra)
+        offer(find('advance', agenda), 41, 'Advance a card that can use the counters.')
+    }
+    if (hint.taggedScoreBonus && !tags) {
+      if (power) offer(stored[0], 43, tag)
+      const wins = c.points + scoringPoints(x, agenda) + hint.taggedScoreBonus >= c.goal
+      for (const a of actions) {
+        const base = cardHints[a.id!]?.abilityTraceTag
+        if (a.kind !== 'ability' || base === undefined) continue
+        const price = traceBoostNeeded(v, base) + (a.creditCost ?? 0)
+        if (price <= c.credits && (wins || price <= 3 * hint.taggedScoreBonus)) offer(a, 42, tag)
+      }
+    }
+    if (!hint.scoreBankThreshold || !c.clicks || c.credits >= hint.scoreBankThreshold) continue
+    for (const a of actions) {
+      const gain = cashGain(x, a)
+      if (gain && c.credits + gain + c.clicks - 1 >= hint.scoreBankThreshold)
+        offer(a, 42 + Math.min(6, gain) / 10, 'Use this card to get more out of each click.')
+    }
+  }
   if (drain && c.clicks && c.credits >= (spec(drain).cost ?? 0) && !tags && power) offer(stored[0], 17, tag)
   if (drain && tags) offer(play(drain.id!), 18, 'Drain the tagged Runner’s credits.')
   const replay = c.hand.find(f => cardHints[f.id!]?.forfeitReplayScore)
-  const pair = replay && replayTags(c.scored)
-  const saved = power + (pair?.sacrifice ? pair.effect?.base ?? 0 : 0)
+  const pair = replay && replayTags(c.scored, cardHints[replay.id!]?.forfeitReplayScore)
+  const saved = power + (pair?.effect?.base ?? 0)
   // Bank only against tags we can produce on demand. The Runner can
   // clear current tags during their turn. Never forfeit in anticipation.
-  const fundKill = saved > 0 && c.hand.some(f => {
+  const fundKill = saved > 0 && !flatlineBlocked(v) && c.hand.some(f => {
     const hit = operationHit(f.id!, saved)
     if (!hit || cardHints[f.id!]?.tagDamage?.type !== 'meat') return false
     const attack = quote(x, f)
     const repeat = hit > operationHit(f.id!, power) && replay ? quote(x, replay) : undefined
-    const lost = repeat && pair?.sacrifice ? cardHints[pair.sacrifice.id!]?.scoredMeatBonus ?? 0 : 0
+    const lost = repeat ? pair?.lost ?? 0 : 0
     return attack.clicks + (repeat?.clicks ?? 0) <= 3 && c.credits < attack.cost + (repeat?.cost ?? 0) &&
       hit + meatBonus(v) - lost > r.hand.length + meatShield(v)
   })
@@ -99,18 +132,21 @@ function prepare(x: Context) {
 
 export function tagPlanning(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x, c = v.corp
+  const choice = operationEffects(x, a, f)
+  if (choice) return choice
   if (x.easy || v.run || v.active !== 'corp') return
   const effect = cardHints[f?.id ?? '']
   if (f && cardHints[v.focus?.id ?? '']?.forfeitReplayScore && c.scored.includes(f)) {
-    const pair = replayTags(c.scored)
-    const wanted = a.pickPurpose === 'forfeit' ? pair.sacrifice : pair.target
+    const pair = replayTags(c.scored, cardHints[v.focus!.id!]?.forfeitReplayScore)
+    const wanted = a.pickPurpose === 'forfeit' ? pair.payment.find(t => !v.pickProgress?.picked.includes(t.uid)) : pair.target
     if (wanted) return plan(f === wanted ? 14 : 0, tag)
   }
   // The attack search can override this once it proves a funded finish.
   if (a.kind === 'play' && effect?.forfeitReplayScore) return skip
   if (a.discardCount && (effect?.tagDamage || effect?.forfeitReplayScore) &&
-      c.hand.some(t => cardHints[t.id!]?.tagDamage) && c.hand.some(t => cardHints[t.id!]?.forfeitReplayScore) &&
-      c.scored.length >= 2 && replayTags(c.scored).effect && c.hand.filter(t => t.id === f?.id).length === 1)
+      c.hand.some(t => cardHints[t.id!]?.tagDamage) &&
+      c.hand.some(t => cardHints[t.id!]?.forfeitReplayScore && replayTags(c.scored, cardHints[t.id!]?.forfeitReplayScore).effect) &&
+      c.hand.filter(t => t.id === f?.id).length === 1)
     return plan(5, 'Prepare enough damage to flatline the Runner on a tagged turn.')
   if (a.discardCount && f && !x.roots.some(isAgenda) && c.hand.some(isAgenda) &&
       (payByTag(f) && (v.runner.tags ?? 0) >= 2 || discount(f) && !x.roots.some(discount)) &&
@@ -124,6 +160,7 @@ export function tagPlanning(x: Context, a: Action, f?: Face): Plan | undefined {
   }
   const line = menu.get(a)
   if (line) return line
+  if (a.kind === 'ability' && effect?.abilityTraceTag !== undefined) return skip
   if (a.kind === 'play') {
     // Preserve a costly scoring tool when a bare remote would only
     // give the Runner a trash. A known follow-up above takes priority.

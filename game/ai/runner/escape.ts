@@ -2,7 +2,9 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { openIce, planBreak } from '../encounters.ts'
+import { iceEffects, openIce, planBreak } from '../encounters.ts'
+import { advancedDamage } from '../iceConditions.ts'
+import { flatlineBlocked } from '../historicalDamage.ts'
 import { afterRunIncome } from '../runEconomy.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, stealValue, threat } from '../shared.ts'
 import { accessWidth } from './closing.ts'
@@ -15,9 +17,14 @@ import { ambushBuffer, bypassCount, canRecover, centralRisk, encounterBudget, pa
 function lethalEncounter(x: Context, s: Server, ice: Face, grip: number, cash: number) {
   if (!ice.rezzed || !ice.id || ice.suppressed) return false
   const fresh = { ...ice, subs: ice.subs?.map(sub => ({ ...sub, fired: false, broken: false })) }
+  grip -= advancedDamage(fresh)
+  if (grip < 0) return true
   const pass = openIce(x, fresh, s, x.v.runner.clicks, cash)
-  if (!pass || pass.damage - (pass.damageToll ?? 0) <= grip) return false
-  if (ice.id === 'attini' && threat(x.v) < 3 && grip + cash >= pass.damage) return false
+  if (!pass) {
+    const extra = x.v.corp.scored.reduce((n, t) => n + (t.suppressed ? 0 : cardHints[t.id!]?.netOnCore ?? 0), 0)
+    if (!extra || !iceEffects(fresh, s, x.v).some(fx => fx?.core && (fx.damage ?? 1) + extra > grip)) return false
+  } else if (pass.damage - (pass.damageToll ?? 0) <= grip) return false
+  if (ice.id === 'attini' && pass && threat(x.v) < 3 && grip + cash >= pass.damage) return false
   return planBreak(x, fresh, s, x.m.runCard, undefined, { credits: cash }).cost > cash
 }
 
@@ -95,6 +102,8 @@ function reconsiderRun(x: Context, s: Server, hand: number, ahead: number): Plan
 // Project the same exit decision before paying an optional damage toll.
 export function escapeRun(x: Context, s: Server, hand: number, ahead: number) {
   const { runner: r, run } = x.v
+  const onExit = x.v.corp.scored.reduce((n, t) => n + (t.suppressed ? 0 : cardHints[t.id!]?.jackDamage ?? 0), 0)
+  if (onExit && hand + runShield(x) < onExit && !flatlineBlocked(x.v)) return
   const escape = x.opponent?.list && reconsiderRun(x, s, hand, ahead)
   if (escape) return escape
   const buffer = hand + runShield(x) + successDraw(x)

@@ -1,4 +1,5 @@
 import { historicalUpgrade } from './historical.ts'
+import { baseDesign } from '../../reboot.ts'
 import { corpTraits } from '../traits.ts'
 import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
@@ -12,6 +13,19 @@ import { installIce } from './icePlacement.ts'
 import { cashOutAfterInstall } from './strategy.ts'
 import { agendaRoom, canConcealAgenda, findScoringLine, secondAgendaWin } from './scoring.ts'
 import { acceleration, damage, economy, agendasInArchives } from './tactics.ts'
+
+// Install on a permanent host when offered. This saves both the rez
+// discount and the normal asset/agenda slot in the scoring room.
+export function hostedInstall(x: Context, target: string, f: Face) {
+  if (!target.startsWith('host/')) return
+  const h = x.face(target.slice(5))
+  if (spec(f).type === 'ice' && h && !h.suppressed &&
+      cardHints[h.id!]?.supportsServer === 'hostBioroid' && !h.hosted?.length)
+    return plan(4 + Math.min(5, spec(f).cost ?? 0), economy)
+  if (spec(f).type !== 'asset') return
+  const discount = !h?.suppressed && cardHints[h?.id ?? '']?.hostAssetDiscount
+  if (discount) return plan(8 + Math.min(discount, spec(f).cost ?? 0), economy)
+}
 
 // Both ordinary play and effect-supplied installs use the same destination policy.
 export function corpInstall(x: Context, s: Server, f: Face): Plan {
@@ -141,7 +155,7 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   // Even a duplicate unique asset can stay facedown and power both
   // operations. Prefer a different asset if it can fill the same room.
   const spare = has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)
-  if (id === 'jackson_howard' && !spare && !s.ice.length && (agendasInArchives(x) || c.hand.filter(isAgenda).length >= 2))
+  if (baseDesign(id) === 'jackson_howard' && !spare && !s.ice.length && (agendasInArchives(x) || c.hand.filter(isAgenda).length >= 2))
     return plan(10, 'Keep agendas out of vulnerable servers and Archives.')
   if (spare && !(x.opponent?.list && x.strategy.expandRemotes && !s.root.length && s.ice.length)) return skip
   if (s.ice.length && !x.strategy.expandRemotes && !trap(f) &&

@@ -1609,5 +1609,13 @@
     "changes": [
       "In Skirmish and the deck workshop, you can read the community’s game plan and tips for each Reboot preconstructed deck. Select a card name in a guide to inspect it."
     ]
+  },
+  {
+    "id": "reboot-opponents",
+    "title": "Reboot opponents",
+    "changes": [
+      "In Reboot Skirmish, the bots plan runs, agenda scores and damage combos using each card’s revised abilities and costs.",
+      "When you inspect cards in R&D and choose one to trash, you can now see their titles in the choice list."
+    ]
   }
 ]

@@ -1,3 +1,4 @@
+import { cardHints } from '../../registry.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -7,7 +8,6 @@ import { spendsLastTurns } from './drawCount.ts'
 import { findScoringLine, defaultServer } from './scoring.ts'
 import { acceleration, damage, economy } from './tactics.ts'
 
-const gagarin = 'gagarin_deep_space_expanding_the_horizon'
 const construction = 'mumbad_construction_co'
 const hall = 'mumbad_city_hall'
 const camp = 'executive_boot_camp'
@@ -119,7 +119,7 @@ export function assetPlan(x: Context, a: Action, f?: Face): Plan | undefined {
   // All four political assets lose their payout behind even one ice.
   if (install && s && (open.has(install.id!) && s.ice.length ||
       spec(install)?.type === 'ice' && s.root.some(t => open.has(t.id!)))) return skip
-  if (c.identity.id !== gagarin && !(x.m.corpStyle?.swarm && anchors.some(id => v.decklist?.[id]))) return
+  if (!cardHints[c.identity.id!]?.remoteAccessCost && !(x.m.corpStyle?.swarm && anchors.some(id => v.decklist?.[id]))) return
   if (install && spec(install)?.type === 'asset' && !x.roots.some(isAgenda)) {
     const id = install.id!
     const value = investment(x, id)

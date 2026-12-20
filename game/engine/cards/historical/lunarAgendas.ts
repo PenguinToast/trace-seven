@@ -13,6 +13,7 @@ import { gain } from '../shared/gateway.ts'
 const scoreCounters = (n: number): Effect => function* (g, p) { addCounters(g, p, 'agenda', n) }
 const knives = (p: Piece) => 'knives:' + p.uid
 export const boost = (type: string, strength = 1, credits = 1): Definition => ({
+  ai: { scoreIncome: { rezzedSubtype: type, credits } },
   mod: { strength: (g, _p, t) => strength * +(!!t && t.card.type === 'ice' && g.subtype(t, type)) },
   score: (g, p) => gain(credits * g.installed(C).filter(t => t.card.type === 'ice' && t.rezzed && g.subtype(t, type)).length)(g, p),
 })
@@ -116,8 +117,8 @@ export const lunarAgendas: Record<string, Definition> = {
   hades_fragment: { when: {turnStart: g => g.active === C && !!g.corp.discard.length}, on: {turnStart: (g,p) => hades({g,p})} },
   bifrost_array: { score: (g,p) => bifrost({g,p}) },
   license_acquisition: { score: (g,p) => licensed({g,p}) },
-  helium_3_deposit: { score: (g,p) => helium({g,p}) },
-  utopia_fragment: { mod: { stealCost: (_g,_p,t) => 2 * (t?.counters.advancement || 0) } },
+  helium_3_deposit: { ai: { grantCounters: 'power' }, score: (g,p) => helium({g,p}) },
+  utopia_fragment: taxAdvancement(2),
   firmware_updates: {
     score: scoreCounters(3),
     abilities: paid({effect:msg('Advance ice')}, msg('Advance ice'), (g,p) => firmware({g,p}),
@@ -127,4 +128,11 @@ export const lunarAgendas: Record<string, Definition> = {
   government_takeover: { abilities: ability({effect:msg('Gain {0}₡',3),creditGain:true},msg('Gain {0}₡',3),1,gain(3)) },
   high_risk_investment: { score: scoreCounters(1),
     abilities: paid({effect:msg('Gain credits'),creditGain:true},msg('Gain credits'),(g,p) => gain(g.runner.credits)(g,p),undefined,true) },
+}
+
+export function taxAdvancement(perCounter: number): Definition {
+  return {
+    ai: { stealTax: { perCounter } },
+    mod: { stealCost: (_g, _p, t) => perCounter * (t?.counters.advancement ?? 0) },
+  }
 }

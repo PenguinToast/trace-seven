@@ -125,7 +125,11 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       f.id = p.id
       // Seeing an unrezzed, held or suppressed card doesn't activate its text.
       if (g.serial && (p.zone === 'identity' || p.zone === 'installed' || p.zone === 'scored' || p.marks.resolving)) {
-        const { turnLimits, runLimits } = def(p)
+        const { turnLimits, runLimits, programUse } = def(p)
+        if (programUse?.blocked && p.zone === 'installed' && p.faceup) {
+          const blocked = programUse.blocked(g, p)
+          if (blocked.length) f.blockedServers = blocked
+        }
         if ((turnLimits || running && runLimits) && active.includes(p)) {
           const turn = turnLimits && describeLimits(g, p, viewer, turnLimits)
           const run = running && runLimits && describeLimits(g, p, viewer, runLimits)
@@ -148,7 +152,9 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       }
       if (p.card.type === 'agenda') f.advancement = g.advancement(p)
       if (p.card.type === 'ice' && p.zone === 'installed') {
-        if (r && displayedIce(r) === p) f.iceTypes = displayedIceTypes.filter(type => g.subtype(p, type))
+        // Public, turn-long changes matter before a run is declared too.
+        if (r && displayedIce(r) === p || p.rezzed && displayedIceTypes.some(type => p.marks['subtypeTurn:' + type] === g.serial))
+          f.iceTypes = displayedIceTypes.filter(type => g.subtype(p, type))
         f.subs = displayedSubs(g, p, replacement, (s, noEnd, row) => ({
           ...describeSub(s, noEnd), broken: !!row?.broken, fired: !!row?.fired,
           ...((row ?? s).native === false && { granted: true }),
@@ -317,6 +323,14 @@ export function decisionView(
     focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,
     actions: d.options.map((o, i) => {
       const action = publicAction(g, o, wireKey(i))
+      if (d.inspect && o.card) {
+        const target = g[side === 'corp' ? 'runner' : 'corp'].deck.find(p => p.uid === o.card)
+        if (target) {
+          // After the shuffle, a physical UID could identify a hidden install.
+          delete action.card
+          Object.assign(action, labeled(cardName(target)), { id: target.id, cardPick: true, pickByTitle: true })
+        }
+      }
       if (splitEffects) action.splitMask = Number(o[choiceValue])
       return action
     }),

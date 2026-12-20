@@ -17,6 +17,7 @@ import { publicQuote } from '../shared/abilityDisplay.ts'
 // once per successful run, regardless of how many subroutines it broke.
 function taxed(rate: Definition, amount: number): Definition {
   return {
+    ai: { successfulBreakLoss: amount },
     breaker: {
       ...rate.breaker!,
       onBreak: function* (g, p) {
@@ -35,8 +36,11 @@ function taxed(rate: Definition, amount: number): Definition {
 // Each new installation has four independent opportunities. A pump spends
 // one too. All subsequent activations in the same run remain legal.
 const trail = (g: Game) => 'usedOn:' + (central(g.run!.server) ? g.run!.server : 'remote')
+const blocked = (g: Game, p: Piece, key: string) =>
+  !!p.marks[key] && !(duringRun(g) && g.run!.flags[key + p.uid])
 const trailUse: Definition['programUse'] = {
-  allowed: (g, p) => duringRun(g) && (!p.marks[trail(g)] || !!g.run!.flags[trail(g) + p.uid]),
+  blocked: (g, p) => ['hq', 'rd', 'archives', 'remote'].filter(site => blocked(g, p, 'usedOn:' + site)),
+  allowed: (g, p) => duringRun(g) && !blocked(g, p, trail(g)),
   used(g, p) {
     p.marks[trail(g)] = g.run!.flags[trail(g) + p.uid] = 1
   },
@@ -53,6 +57,7 @@ const dvesha = cardRule('reboot_dvesha', infect, { owns: child => child.paying }
 function klesha(add: typeof moha, type: string, mark: number, pumpCost: number, pump: number): Definition {
   return {
     ...breaker(type, 0, 1, pumpCost, pump),
+    ai: { infectToBreak: mark },
     breakTarget(g, p, ice) {
       const missing = needCounter(ice, 'virus')
       if (missing) return sourcedReason(g, missing, ice, p)
@@ -117,10 +122,12 @@ const afterTrash = cardRule('reboot_p3tri', place, { owns: child => child.trash 
 export const runnerBreakers: Record<string, Definition> = {
   reboot_sniper: {
     ...breaker('sentry', 1, 1, 3, 1),
+    ai: { eventStrength: 3 },
     strength: g => (duringRun(g) && g.run!.source?.card.type === 'event' && g.subtype(g.run!.source, 'run') ? 3 : 0),
   },
   reboot_walrus: {
     ...breaker('barrier', 3, 999, 1, 1),
+    ai: { powerBreakTypes: { types: ['ap', 'destroyer'], initial: 2 } },
     install: function* (g, p) {
       g.loadCounters(p, 'power', 2, 'install')
     },
@@ -144,6 +151,7 @@ export const runnerBreakers: Record<string, Definition> = {
   reboot_raga: klesha(raga, 'sentry', 4, 1, 2),
   reboot_dvesha: klesha(dvesha, 'barrier', 3, 1, 1),
   reboot_spite: {
+    ai: { weakenInfected: true },
     mod: { mu: () => 1, strength: (_g, _p, ice) => (ice?.card.type === 'ice' ? -(ice.counters.virus || 0) : 0) },
     on: {
       purge: function* (g, p) {
@@ -152,6 +160,7 @@ export const runnerBreakers: Record<string, Definition> = {
     },
   },
   reboot_vipaka: {
+    ai: { strengthenSubtype: 'klesha' },
     discardTriggers: ['score'],
     when: { score: (g, p) => p.zone === 'discard' && g.canInstall(p) },
     on: { score: (g, p) => vipaka({ g, p }) },
@@ -169,6 +178,7 @@ export const runnerBreakers: Record<string, Definition> = {
     ]),
   },
   reboot_p3tri: {
+    ai: { trashToInfect: true },
     mod: { mu: () => 1 },
     cost: (g, p) => -(p.marks.discount ?? (infected(g).length ? 2 : 0)),
     installDiscount: (g, p, discount) =>

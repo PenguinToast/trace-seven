@@ -5,8 +5,8 @@ import { rank } from '../../ai/policy.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
 
-function scoringRemote(stack: string[], event = 'diesel') {
-  const g = fixture(), prize = put(g, 'send_a_message', 'new')
+function scoringRemote(stack: string[], event = 'diesel', identity?: string) {
+  const g = fixture(undefined, identity), prize = put(g, 'send_a_message', 'new')
   prize.faceup = true
   rez(g, 'ice_wall', prize.server!)
   rez(g, 'enigma', prize.server!)
@@ -96,5 +96,25 @@ test('Without Diesel, two basic draws still leave time to install Corroder and p
   assert.deepEqual(second.selected.dig?.outs, ['corroder'])
   second.act()
   pick().act()
+  assert.throws(() => pick().act(), () => g.winner === 'runner')
+})
+
+test('A same-type bonus install lets two newly drawn breakers open a remote with two clicks left', () => {
+  const { g, pick } = scoringRemote(['corroder', 'gordian_blade', 'sure_gamble'], 'diesel', 'hayley_kaplan_universal_scholar')
+  g.runner.clicks = 3
+  assert.deepEqual(pick().selected.dig?.sets, [['corroder', 'gordian_blade']])
+  pick().act()
+  pick().act()
+  assert.equal(g.runner.clicks, 1)
+  assert.throws(() => pick().act(), () => g.winner === 'runner')
+})
+
+test('The first-tool discount makes the drawn pair affordable only once per turn', () => {
+  const { g, pick } = scoringRemote(['corroder', 'gordian_blade', 'sure_gamble'], 'diesel', 'reboot_kate_mac_mccaffrey_digital_tinker')
+  g.runner.credits = 7
+  assert.equal(pick().selected.dig, undefined)
+  g.runner.credits = 8
+  assert.deepEqual(pick().selected.dig?.sets, [['corroder', 'gordian_blade']])
+  for (let i = 0; i < 3; i++) pick().act()
   assert.throws(() => pick().act(), () => g.winner === 'runner')
 })

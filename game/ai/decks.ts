@@ -7,6 +7,12 @@ import { cardHints } from '../registry.ts'
 import type { View } from '../types.ts'
 
 const centralPayoffs = Object.keys(cardHints).filter(id => cardHints[id]?.allCentrals)
+const stealthCosts = Object.keys(cardHints).filter(id => cardHints[id]?.stealthCost)
+const rdPayoffs = Object.keys(cardHints).filter(id => {
+  const h = cardHints[id]!
+  return h.bottomAccess || h.trashFirstRD || h.rdTop === 'trashOne' || h.access?.server === 'rd' && h.access.cards
+})
+const trashPayoffs = Object.keys(cardHints).filter(id => cardHints[id]?.trashCentralIncome || cardHints[id]?.firstRunTrashDiscount)
 
 const tagEngines = Object.keys(cardHints).filter(id => cardHints[id]?.playsTagged && cards[id].type !== 'identity')
 export function welcomesTags(identity: string | undefined, available: (id: string) => boolean) {
@@ -22,13 +28,13 @@ export function runnerStyle(v: View) {
   const id = v.runner.identity.id || ''
   return {
     tags: welcomesTags(id, owns) || owns('data_leak_reversal') && owns('paparazzi'),
-    trash: owns('audrey_v2', 'solidarity_badge', 'gourmand', 'demolisher'),
-    stealth: owns('switchblade', 'dagger', 'refractor', 'afterimage', 'corsair', 'mu_safecracker', 'penrose'),
-    sabotage: id === 'noise_hacker_extraordinaire' || owns('data_leak_reversal', 'keyhole') || id === esa || owns('chastushka', 'marrow'),
+    trash: owns('audrey_v2', 'solidarity_badge', 'gourmand', 'demolisher') || trashPayoffs.some(id => !!pool[id]),
+    stealth: stealthCosts.some(id => !!pool[id]),
+    sabotage: !!(cardHints[id]?.millVirusInstall || cardHints[id]?.centralSabotage) ||
+      owns('data_leak_reversal', 'keyhole') || id === esa || owns('chastushka', 'marrow'),
     events: owns('debbie_downtown_moreira', 'swift', 'sang_kancil', 'aniccam'),
     deepDive: centralPayoffs.some(id => !!pool[id]),
-    rd:
-      owns('medium', 'r_d_interface', 'the_makers_eye', 'keyhole', 'conduit', 'stargate', 'finality', 'the_twinning', 'trick_shot') || id === padma,
+    rd: rdPayoffs.some(id => !!pool[id]) || owns('keyhole', 'the_twinning') || id === padma,
   }
 }
 // The two anchored cards survive the redraw. Judge what the loose three
@@ -77,8 +83,14 @@ export function heistRedraw(v: View) {
 
 export function runnerRedraw(v: View) {
   const hand = v.runner.hand.map((f) => f.id || '')
-  if (hand.some((id) => engineCards.has(id) || cashEvents.has(id))) return false
-  return !hand.some((id) => ['diesel', 'ive_had_worse', 'modded', 'marjanah', 'the_price', 'steelskin_scarring', 'rigging_up'].includes(id))
+  return !hand.some(id => {
+    if (engineCards.has(id) || cashEvents.has(id)) return true
+    const h = cardHints[id]
+    if (h && !h.conditionalPlay && (cards[id].cost ?? 0) <= v.runner.credits &&
+        ((h.refill?.draw ?? 0) >= 3 || h.counterPayout && !h.counterPayout.handPenalty ||
+          h.economyAction?.repeat && h.economyAction.credits > h.economyAction.clicks)) return true
+    return ['modded', 'marjanah', 'the_price', 'rigging_up'].includes(id)
+  })
 }
 
 // These priors use only our own list. A hint rendered from an old snapshot

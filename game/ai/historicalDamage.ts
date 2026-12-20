@@ -1,4 +1,5 @@
 import { cards } from '../catalog.ts'
+import { baseDesign } from '../reboot.ts'
 import { cardHints } from '../registry.ts'
 import type { Action, Server, View } from '../types.ts'
 import type { Context } from './context.ts'
@@ -16,6 +17,11 @@ export const historicalMeat = new Set(Object.keys(cardHints).filter(id => {
   const hit = cardHints[id]?.tagDamage
   return hit?.type === 'meat' && !hit.spendsTag && !hit.onScore
 }))
+
+export function flatlineBlocked(v: View) {
+  const id = v.corp.identity
+  return !!(id.face && !id.suppressed && cardHints[id.id!]?.coreThenProtect)
+}
 
 export function meatBonus(v: View) {
   return v.corp.scored.reduce((n, f) => n + (f.suppressed ? 0 : cardHints[f.id!]?.scoredMeatBonus ?? 0), 0)
@@ -35,8 +41,8 @@ export function meatShield(v: View) {
 }
 
 export function stealGrip(id: string, site?: Server) {
-  const extra = site?.root.some(f => f.id === 'ben_musashi' && f.rezzed && !f.suppressed) ? 2 : 0
-  return extra + (cardHints[id]?.stealDamageCost ?? 0)
+  const extra = site?.root.some(f => baseDesign(f.id!) === 'ben_musashi' && f.rezzed && !f.suppressed) ? 2 : 0
+  return extra + (cardHints[id]?.stealDamageCost ?? 0) + (cardHints[id]?.stealCost?.grip ?? 0)
 }
 export function emptyAgendaHost(v: View) {
   let open = false
@@ -57,7 +63,7 @@ export function canPayHistoricalSteal(v: View, id: string, grip: number) {
     visitRig(v, f => { if (f.id === 'guru_davinder' && !f.suppressed && !f.facedown) blocked = true })
     return !blocked
   }
-  if (id === 'quantum_predictive_model' && v.runner.tags) return false
+  if (cardHints[id]?.claimWhenTagged && v.runner.tags) return false
   if (id !== 'degree_mill') return true
   let count = 0
   visitRig(v, () => count++)

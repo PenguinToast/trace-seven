@@ -2,6 +2,40 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const soloChoices = messages({
+  'Reboot opponents': [
+    'Rivals de Reboot', 'Gegner in Reboot', 'Rivales de Reboot',
+    'Adversaires en Reboot', 'Avversari in Reboot', 'Rebootの対戦相手',
+    'Reboot의 대전 상대', 'Przeciwnicy w Reboot', 'Adversários no Reboot',
+    'Соперники в Reboot', 'Reboot 对手', 'Reboot 對手',
+  ],
+  'In Reboot Skirmish, the bots plan runs, agenda scores and damage combos using each card’s revised abilities and costs.': [
+    'A Escaramussa en format Reboot, els bots tenen en compte les habilitats i els costos revisats de cada carta quan planifiquen incursions, decideixen com puntuar els plans i combinen cartes per fer mal.',
+    'Im Gefecht mit Reboot berücksichtigen die Bots die überarbeiteten Fähigkeiten und Kosten jeder Karte, wenn sie Runs planen, mit Agenden punkten oder Karten kombinieren, um Schaden zu verursachen.',
+    'En Escaramuza con el formato Reboot, los bots tienen en cuenta las capacidades y los costes revisados de cada carta al planear incursiones, decidir cómo puntuar planes y combinar cartas para infligir daño.',
+    'En Escarmouche au format Reboot, les IA tiennent compte des capacités et des coûts révisés de chaque carte pour planifier les piratages, finaliser des projets et combiner des cartes pour infliger des dégâts.',
+    'In Schermaglia nel formato Reboot, le IA tengono conto delle capacità e dei costi aggiornati di ogni carta per pianificare le incursioni, riscuotere obiettivi e combinare carte per infliggere danni.',
+    'Rebootの対AI戦では、AIが各カードの変更後の能力とコストを踏まえて、ランや計画書での得点、ダメージを与えるコンボを計画します。',
+    'Reboot 형식의 AI 대전에서는 AI가 각 카드의 변경된 능력과 비용을 고려해 런, 아젠다 득점, 피해를 주는 콤보를 계획합니다.',
+    'W Potyczce w formacie Reboot boty uwzględniają zmienione zdolności i koszty każdej karty, gdy planują włamy, zdobywanie punktów za projekty i kombinacje kart zadające obrażenia.',
+    'No Confronto em formato Reboot, os bots levam em conta as habilidades e os custos revisados de cada carta ao planejar corres, decidir como pontuar agendas e combinar cartas para causar dano.',
+    'В «Схватке» в формате Reboot боты учитывают изменённые способности и стоимость каждой карты, когда планируют забеги, выбирают, как засчитать проекты, и подбирают комбинации карт для нанесения урона.',
+    '在 Reboot 人机对战中，双方 AI 会根据每张牌调整后的能力和费用，规划潜袭、议案计分和造成伤害的卡牌组合。',
+    '在 Reboot 人機對戰中，雙方 AI 會根據每張牌調整後的能力和費用，規劃潛襲、議案計分和造成傷害的卡牌組合。',
+  ],
+  'When you inspect cards in R&D and choose one to trash, you can now see their titles in the choice list.': [
+    'Quan mires cartes d’R+D i en tries una per destruir-la, ara en veus els noms a la llista d’opcions.',
+    'Wenn du dir Karten in F&E ansiehst und eine davon zum Zerstören auswählst, siehst du jetzt ihre Namen in der Auswahlliste.',
+    'Cuando miras cartas de I+D y eliges una para destruirla, ahora ves sus nombres en la lista de opciones.',
+    'Quand vous regardez des cartes de R&D et en choisissez une à effacer, leurs noms apparaissent désormais dans la liste des choix.',
+    'Quando guardi le carte di R&S e ne scegli una da eliminare, ora puoi vederne i nomi nell’elenco delle opzioni.',
+    'R&Dのカードを見てトラッシュする1枚を選ぶとき、選択肢にカード名が表示されるようになりました。',
+    'R&D의 카드를 살펴보고 폐기할 카드 한 장을 고를 때, 이제 선택 목록에서 각 카드의 이름을 볼 수 있습니다.',
+    'Gdy przeglądasz karty w DBR i wybierasz jedną do skasowania, na liście wyboru widzisz teraz ich nazwy.',
+    'Ao olhar cartas de P&D e escolher uma para excluir, agora você vê os nomes das cartas na lista de opções.',
+    'Когда вы просматриваете карты в R&D и выбираете, какую из них снести, в списке вариантов теперь видны их названия.',
+    '查看研发中心的牌并选择一张销毁时，你现在可以在选项列表中看到每张牌的名称。',
+    '查看研發中心的牌並選擇一張銷毀時，你現在可以在選項清單中看到每張牌的名稱。',
+  ],
   'Card combinations in Hard Skirmish': [
     'Combinacions de cartes a Escaramussa en mode Difícil',
     'Kartenkombinationen im Gefecht auf „Schwer“',

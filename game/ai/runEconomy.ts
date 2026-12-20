@@ -1,8 +1,7 @@
-import { baseDesign } from '../reboot.ts'
-import { historicalIds } from '../catalog.ts'
+import { generatedIds } from '../catalog.ts'
 import { projectedAccesses } from '../engine/accessHints.ts'
 import { cardHints } from '../registry.ts'
-import type { Server, View } from '../types.ts'
+import type { Face, Server, View } from '../types.ts'
 import { counters, remote } from './shared.ts'
 
 // A second R&D breach overlaps the first. A fresh event, growing
@@ -11,7 +10,7 @@ export function historicalAccess(v: View, s: Server, via: string, repeat: boolea
   if (s.id !== 'rd' && s.id !== 'hq') return 0
   const n = projectedAccesses(v, s, cardHints, 1, {
     via, credits: v.runner.credits, usable(id) {
-      if (!historicalIds.has(baseDesign(id))) return false
+      if (!generatedIds.has(id)) return false
       const hint = cardHints[id]?.access
       return !repeat || s.id === 'hq' || hint?.when === 'source' || typeof hint?.cards === 'object'
     },
@@ -19,9 +18,9 @@ export function historicalAccess(v: View, s: Server, via: string, repeat: boolea
   return Math.max(0, Math.min(n, s.id === 'rd' ? v.corp.deck : v.corp.hand.length) - 1)
 }
 
-export function afterRunIncome(id: string, s: Server) {
+export function afterRunIncome(id: string, s: Server, accesses = 1) {
   const income = cardHints[id]?.runIncome
-  return (income?.after ?? 0) + (income?.perIce ?? 0) * s.ice.length
+  return (income?.after ?? 0) + (income?.perIce ?? 0) * s.ice.length + (income?.perAccess ?? 0) * accesses
 }
 
 // Upper bound for a turn that includes a run event.
@@ -39,6 +38,7 @@ export function publicRunCredits(v: View, s: Server) {
   let total = v.corp.badPub ?? 0
   for (const t of v.rig)
     if (
+      (!t.suppressed && !t.facedown && cardHints[t.id!]?.runCredit === 'any') ||
       t.id === 'penumbral_toolkit' ||
       t.id === 'trickster_taka' ||
       t.id === 'mantle' ||
@@ -46,6 +46,17 @@ export function publicRunCredits(v: View, s: Server) {
     )
       total += counters(t, 'credit')
   return total
+}
+
+// These credits pay for breaker abilities only. Hosted credits may
+// have the additional restriction of a single piece of ice.
+export function breakerFunds(v: View, ice?: Face) {
+  const sources = ice ? ice.hosted ?? [] : v.rig
+  const scope = ice ? 'hostBreaker' : 'breaker'
+  let bank = 0
+  for (const f of sources)
+    if (!f.suppressed && !f.facedown && cardHints[f.id!]?.runCredit === scope) bank += counters(f, 'credit')
+  return bank
 }
 
 // Bank reachable before the next contest. Each cash-out replaces one
@@ -57,6 +68,8 @@ export function contestBank(v: View, spare: number) {
   for (const f of v.rig) {
     if (f.facedown || f.suppressed) continue
     const hint = cardHints[f.id!]
+    const payout = hint?.counterPayout
+    if (payout && v.active === 'corp' && counters(f, payout.counter)) bank += payout.credits
     if (hint?.powerIncome) bank += counters(f, 'power') * hint.powerIncome.gain
     if (hint?.startPayout && v.active === 'corp') bank += Math.min(counters(f, 'credit'), hint.startPayout)
     if (hint?.virus?.cashPerCounter) {

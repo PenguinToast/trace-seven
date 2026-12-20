@@ -1,4 +1,5 @@
 import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { risk } from '../../encounterData.ts'
 import { forfeitGroup } from '../../agenda.ts'
 import type { Match } from '../../match.ts'
 import { canRez, rezFreeGroup } from '../../rez.ts'
@@ -10,13 +11,13 @@ import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck, searchToHQ } from '../shared/deck.ts'
 import { amounts, C, R, resolveTrace } from '../shared/events.ts'
 import { agendaTarget, count, paid } from '../shared/extras.ts'
-import { gain, load, opMoney } from '../shared/gateway.ts'
+import { load, opMoney } from '../shared/gateway.ts'
 import { end, tag } from '../shared/ice.ts'
 import { selectCards } from '../shared/selection.ts'
-import { agendas, cleaners, fracking, retire } from '../historical/agendas.ts'
-import { corp, breakingNews, overadvance, subcontractAbility } from '../historical/corp.ts'
+import { agendas, cleaners, fracking, retire, coverup } from '../historical/agendas.ts'
+import { corp, breakingNews, overadvance, subcontractAbility, contracts } from '../historical/corp.ts'
 import { ice, dataMine } from '../historical/ice.ts'
-import { boost } from '../historical/lunarAgendas.ts'
+import { boost, taxAdvancement } from '../historical/lunarAgendas.ts'
 import { traced } from '../historical/traced.ts'
 
 const searchOptions = (optional: boolean) => ({ g, p }: CardContext) => ({
@@ -77,7 +78,7 @@ const origin = ask({ card: protocol, choose: 'from' },
 const onePoint: Effect = function* (g, p) { if (p.marks.accessTrash) g.addToScore(p, R, 1) }
 const counters = (type: 'agenda' | 'power', amount: number): Effect =>
   function* (g, p) { addCounters(g, p, type, amount) }
-const noAccess: Effect = function* (g) { if (duringRun(g)) g.run!.flags.noAccess = 1 }
+const noAccess = risk({ noSteal: true }, function* (g) { if (duringRun(g)) g.run!.flags.noAccess = 1 })
 
 // The trace references the printed subroutine even if another ice copies it.
 function traceSub(id: string, base: number): Definition {
@@ -101,10 +102,12 @@ export const corpPatches: Record<string, Definition> = {
     ...corp.midseason_replacements, ai: { traceMarginTags: 3 }, play: resolveTrace({ print: 'reboot_midseason_replacements' }, 3),
   },
   reboot_restructured_datapool: {
-    ...datapool, abilities: ability({ effect: msg('Trace {0}', 3), detail: datapool.traces!.play!.consequenceMessage },
+    ...datapool, ai: { abilityTraceTag: 3 },
+    abilities: ability({ effect: msg('Trace {0}', 3), detail: datapool.traces!.play!.consequenceMessage },
       msg('Trace {0}', 3), 1, resolveTrace({ print: 'reboot_restructured_datapool' }, 3)),
   },
   reboot_self_destruct: { ...corp.self_destruct,
+    ai: { destroyRoomTrace: 4 },
     traces: { play: { consequenceMessage: msg('{0} net damage', 4), success: (g, p) => g.damage(4, 'net', p) } } },
   reboot_hudson_1_0: { ...ice.hudson_1_0, subs: [noAccess, noAccess] },
   reboot_data_mine: dataMine(2),
@@ -115,48 +118,49 @@ export const corpPatches: Record<string, Definition> = {
       agendaTarget(g => !!astroTargets(g).length, msg('No eligible cards'))),
   },
   reboot_breaking_news: breakingNews(1),
-  reboot_security_subcontract: subcontractAbility(6),
-  reboot_aggressive_negotiation: { ...corp.aggressive_negotiation, play: (g, p) => negotiate({ g, p }) },
-  reboot_the_future_is_now: { score: (g, p) => future({ g, p }) },
+  reboot_security_subcontract: { ...subcontractAbility(6), ai: { sellRezzedIce: 6 } },
+  reboot_aggressive_negotiation: { ...corp.aggressive_negotiation, ai: { pairedSearch: true }, play: (g, p) => negotiate({ g, p }) },
+  reboot_the_future_is_now: { ai: { pairedSearch: true }, score: (g, p) => future({ g, p }) },
   reboot_priority_requisition: { score: (g, p) => priority({ g, p }) },
   reboot_braintrust: { ...corp.braintrust, score: overadvance(1) },
   reboot_green_level_clearance: { ...corp.green_level_clearance, ai: { refill: { credits: 3, draw: 2 } } },
   reboot_blue_level_clearance: { ...corp.blue_level_clearance, ai: { refill: { credits: 6, draw: 2 } } },
   reboot_big_brother: { ...corp.big_brother, ai: { giveTags: { base: 4, requiresTag: true } }, play: tag(4) },
   reboot_marked_accounts: { ...corp.marked_accounts,
+    ai: { startIncome: { credits: 1, stored: true } },
     abilities: ability({ effect: msg('Place {0}₡', 4) }, msg('Place {0}₡', 4), 1, load(4, 'click')) },
-  reboot_government_contracts: { abilities: ability({ effect: msg('Gain {0}₡', 5), creditGain: true }, msg('Gain {0}₡', 5), 2, gain(5)) },
+  reboot_government_contracts: contracts(5),
   reboot_nbn_the_world_is_yours: { mod: { handSize: () => 3 } },
-  reboot_corporate_war: { score: (g, p) => g.gainFrom(p, g.corp.credits >= 5 ? 7 : -g.corp.credits) },
+  reboot_corporate_war: { ai: { scoreBankThreshold: 5 }, score: (g, p) => g.gainFrom(p, g.corp.credits >= 5 ? 7 : -g.corp.credits) },
   reboot_project_wotan: { ...agendas.project_wotan, score: count(6) },
   reboot_sentinel_defense_program: { ...agendas.sentinel_defense_program, on: { damage: (g, p) => g.damage(2, 'net', p) } },
-  reboot_thomas_haas: { ...corp.thomas_haas, abilities: cashOut(0, p => adv(p) * 3) },
+  reboot_thomas_haas: { ...corp.thomas_haas, ai: { cashOutPerAdvance: 3 }, abilities: cashOut(0, p => adv(p) * 3) },
   reboot_successful_demonstration: { ...corp.successful_demonstration, ...opMoney(8) },
-  reboot_director_haas: { ...corp.director_haas, trash: onePoint },
-  reboot_victoria_jenkins: { ...corp.victoria_jenkins, trash: onePoint },
-  reboot_the_board: { ...corp.the_board, trash: onePoint },
+  reboot_director_haas: { ...corp.director_haas, ai: { pointsOnAccessTrash: 1 }, trash: onePoint },
+  reboot_victoria_jenkins: { ...corp.victoria_jenkins, ai: { pointsOnAccessTrash: 1 }, trash: onePoint },
+  reboot_the_board: { ...corp.the_board, ai: { pointsOnAccessTrash: 1 }, trash: onePoint },
   reboot_character_assassination: { score: (g, p) => assassinate({ g, p }) },
   reboot_geothermal_fracking: fracking(9),
   reboot_the_cleaners: cleaners(2),
   reboot_tgtbt: { ...agendas.tgtbt, access: tag(2) },
   reboot_veterans_program: { score: retire('reboot_veterans_program', 3) },
   reboot_grndl_power_unleashed: { on: { setup: function* (g, p) { g.gain(C, 7, p); return yield* g.badPublicity(1, 'initial') } } },
-  reboot_vulcan_coverup: { ...agendas.vulcan_coverup, score: (g, p) => g.damage(3, 'meat', p) },
+  reboot_vulcan_coverup: coverup(3),
   reboot_napd_contract: { ...agendas.napd_contract, stealFee: () => 3, ai: { stealCost: { credits: 3 } } },
   reboot_nisei_division_the_next_generation: { psiIncome: 2 },
   reboot_encrypted_portals: boost('code gate', 1, 2),
   reboot_superior_cyberwalls: boost('barrier', 2),
   reboot_labyrinthine_servers: { ...agendas.labyrinthine_servers, score: counters('power', 5) },
-  reboot_hades_fragment: { ...agendas.hades_fragment, on: { turnStart: (g, p) => hades({ g, p }) } },
-  reboot_utopia_fragment: { mod: { stealCost: (_g, _p, t) => 3 * (t?.counters.advancement || 0) } },
+  reboot_hades_fragment: { ...agendas.hades_fragment, ai: { recycleToBottom: true }, on: { turnStart: (g, p) => hades({ g, p }) } },
+  reboot_utopia_fragment: taxAdvancement(3),
   reboot_firmware_updates: { ...agendas.firmware_updates, score: counters('agenda', 5) },
-  reboot_constellation_protocol: atStart((g, p) => origin({ g, p })),
+  reboot_constellation_protocol: { ...atStart((g, p) => origin({ g, p })), ai: { moveAdvance: 'ice' } },
   reboot_genetic_resequencing: { score: (g, p) => gene({ g, p }) },
-  reboot_predictive_algorithm: { mod: { stealCost: () => 3 } },
-  reboot_haarpsichord_studios_entertainment_unleashed: { mod: {
+  reboot_predictive_algorithm: { ai: { stealTax: { credits: 3 } }, mod: { stealCost: () => 3 } },
+  reboot_haarpsichord_studios_entertainment_unleashed: { ai: { oneNonArchivesSteal: true }, mod: {
     noSteal: (g, _p, t) => +(!!t && accessOrigin(t) !== 'archives' && g.flags.steal > (g.flags.stealArchives || 0)),
   } },
   reboot_ancestral_imager: { on: { jackedOut: (g, p) => g.damage(2, 'net', p) } },
-  reboot_24_7_news_cycle: { play: (g, p) => surrender({ g, p }) },
-  reboot_fly_on_the_wall: { score: (g, p) => g.tag(2, false, p) },
+  reboot_24_7_news_cycle: { ai: { forfeitReplayScore: 3 }, play: (g, p) => surrender({ g, p }) },
+  reboot_fly_on_the_wall: { ai: { giveTags: { base: 2 } }, score: (g, p) => g.tag(2, false, p) },
 }

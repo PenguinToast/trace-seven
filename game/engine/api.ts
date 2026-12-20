@@ -3,7 +3,8 @@ import type { LogOrigin } from './logOrigin.ts'
 import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
 import type { RegisteredDefinition } from './publicQuestion.ts'
-import type { AccessHint } from './accessHints.ts'
+import type { CardHints } from './cardHints.ts'
+export type { BreakDiscount, CardHints } from './cardHints.ts'
 import { opaque, cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Card, CardTitle } from '../catalog.ts'
@@ -365,6 +366,7 @@ export type Question = Message | {
   prompt: Message
   yes?: Message
   yesTerms?: Action['terms']
+  knownTarget?: string
   no?: Message
   /** Identifies equivalent opportunities within one automatic break, scoped to the source card. */
   repeatDuringBreak?: string
@@ -489,234 +491,6 @@ export type AbilityLimit = {
   spent: (g: Game, p: Piece) => LimitState
   applies?: (g: Game, p: Piece, viewer: Viewer) => LimitState
 }
-// Public, serializable facts shared with browser hints. Conditions that
-// depend on a position are evaluated from the deciding seat's view.
-export type BreakDiscount = {
-  kind: 'weaken' | 'break'
-  amount: number
-  counter?: 'virus' | 'power'
-  cost?: number
-  target?: 'host' | 'marked'
-  afterBreak?: true
-  onEncounter?: true
-  /** Strength gained per card trashed from the grip. */
-  gripPump?: number
-}
-export type CardHints = {
-  /** Shuffle the grip and heap into the stack, remove the top cards, then draw. */
-  resetStack?: { draw: number; remove?: number }
-  /** Recover any event from the heap or play it through a click ability. */
-  heapEvent?: { toGrip: true } | { replayClicks: number }
-  locksHeap?: true
-  /** A remote run must follow a central run in the same turn, successful or not. */
-  requiresCentralRun?: true
-  /** Search the deck and add one matching card to hand. Ability costs exclude counters checked by the menu. */
-  searchToHand?: { type?: string; subtype?: string; ability?: { clicks: number; credits: number; counter?: string } }
-  /** What a different bid buys, before paying for either secret bid. */
-  psi?: 'endRun' | 'accessOnlySource' | 'repeatIce' | 'forceEncounter' | 'coreInsteadOfNet'
-  /** Payoff for the first core damage this turn, if the Runner survives. */
-  firstCore?: { draw: number; sabotage: number }
-  /** Where a yes/no run offer can go after resolving the preceding effect. */
-  optionalRun?: 'mark' | 'any' | 'hq'
-  /** Only for the marked yes/no prompt, where focus is the effect's source. */
-  optional?:
-    | { kind: 'tag'; benefit: 'access' | 'badPub' }
-    | { kind: 'avoidTag'; credits: number }
-    | { kind: 'upkeep'; cost: 'grip' | 'credit' | 'tag'; threshold: number; atStart: number }
-    | { kind: 'millToDraw'; mill: number }
-    | { kind: 'bypass'; cost: 'trash' | 'power' | 'perSub' | { clicks: number } | { credits: number } }
-    | { kind: 'rezIce'; count: number }
-    | { kind: 'drain'; amount: number }
-    | { kind: 'sharedIncome'; amount: number }
-    | { kind: 'terminalTags'; base: number; extra: number; cost: number }
-    | { kind: 'ambush'; cost: number; tags?: number; base?: number; perAdvancement?: true; core?: true; net?: true; preventWithClicks?: true }
-  access?: AccessHint
-  /** Unrestricted server choice. Success income can pay steal costs, end income cannot. */
-  runIncome?: { funding?: number; success?: number; after?: number; perIce?: number }
-  /** An installed run ability that breaches HQ or R&D through another central. */
-  alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd' | 'hq'; bonus: number; threat?: number; clicks: number; tags?: number }
-  /** Inspect up to this many cards from R&D for matching positive install costs, then access one. */
-  matchCostLimit?: number
-  allCentrals?: 'access' | 'trash' | 'reward'
-  /** Tags delivered outside the printed ice subroutines. */
-  runTag?: 'rez' | 'encounter' | 'passWithoutDecoder'
-  /** Encounter adds one end-the-run subroutine per tag at this threat level. */
-  stopPerTagAtThreat?: number
-  spendTagToStopOtherServer?: true
-  /** Gain one click on this occurrence of the same action in a turn. */
-  repeatClick?: number
-  /** Optional single draw before the mandatory draw, with no other benefit attached. */
-  optionalStartDraw?: true | 'afterOrder'
-  /** A standalone draw with a fixed number of cards. */
-  optionalDraw?: number
-  /** The identity can spend a power counter to install from the top of R&D. */
-  installFromTop?: true
-  /** This effect sees an ordered prefix of R&D. A search or a random reveal does not. */
-  rdTop?: 'look' | 'trashOne' | 'order'
-  /** A click ability breaches this pile directly when offered. */
-  clickBreach?: 'rd'
-  /** Credits paid for correctly predicting the top card's type. */
-  predictRDType?: number
-  /** Places extra advancement if no card was installed from HQ. */
-  bonusOutsideHQ?: true
-  /** After drawing up to N, add an agenda from HQ worth at most this many points. */
-  drawForAgenda?: number
-  /** Optional start-of-turn filter that trashes the rest of the inspected cards. */
-  optionalStartFilter?: { look: number; keep: number }
-  /** Install with counters, either seeding Archives first or creating separate new remotes. */
-  advancedInstall?:
-    | { from: 'archives'; counters: number; trashFromHQ: true }
-    | { from: 'hq'; counters: number; newRemotes: number; delayed: true }
-  /** Optional reward for revealing this agenda when installed from outside HQ. */
-  outsideHQBonus?: { counters: number; credits: number }
-  /** Remove this asset to recycle up to this many facedown agendas, advancing once per agenda. */
-  recycleAdvance?: number
-  /** A clickless Archives rescue with a mandatory draw on rez. */
-  recycleArchives?: { count: number; drawOnRez: number }
-  /** On scoring, trash cards from HQ before recycling up to this many from Archives. */
-  trashThenRecycle?: number
-  /** Variable advancement based on the Runner's visible state. */
-  advancement?: 'grip' | 'discountPerTag'
-  /** Public prevention pool. Mixed prevention may also cover net or core. */
-  meatShield?: { amount: number | 'power' | 'all'; once?: true; mixed?: true }
-  scoredMeatBonus?: number
-  /** Damage while tagged. Per-tag effects cap at max. Omit type if the hit depends on a later choice. */
-  tagDamage?: { max: number; minimum?: number; perTag?: true; multiplier?: number; spendsTag?: true; onScore?: true; type?: DamageType }
-  /** Fixed hit from playing an operation or spending a click on an installed or scored card. */
-  directDamage?: { base: number; type: DamageType; requiresTag?: true; repeatable?: true }
-  /** Tags from playing or scoring this card, or from spending a power counter. */
-  giveTags?: { base: number; power?: true; trace?: number; requiresTag?: true; ifUntagged?: true }
-  /** Credits to avoid a tag from an operation enabled by a successful run. */
-  avoidSuccessTag?: number
-  /** Damage after a successful run, once either side reaches the threat threshold. */
-  successDamage?: { threat: number; damage: number; preventCost: number }
-  /** Damage on scoring, or from an asset on the first score or steal each turn. */
-  scoreDamage?: { base: number; perRunnerCopy?: true; type?: DamageType }
-  scoreTrashInstalled?: true
-  firstAgendaDamage?: { base: number; maxPower: number; turnEndPower?: number }
-  /** Extra basic tag-removal cost from the front of the Corp identity. */
-  tagRemovalTax?: number
-  /** One installed use removes one tag. Gains are net of the activation click. */
-  clearTag?: 'startPower' | { clicks: number; credits: number }
-  preventRunNetWithPower?: true
-  playsTagged?: true
-  /** Required target of a tag payoff, checked against the public board. */
-  tagTarget?: 'hardwareOrProgram' | 'resource' | 'ice' | 'stolenAgenda' | 'advanceAgenda'
-  /** Cards drawn when trashed from the grip, or extra cards on the first basic draw. */
-  drawOnGripTrash?: number
-  extraBasicDraw?: number
-  /** Cards drawn by a single-click activated ability. */
-  clickDraw?: number
-  /** Cards drawn on the first successful run of the turn. */
-  firstSuccessDraw?: number
-  /** Possible refill, e.g. when the opponent chooses the payout. */
-  possibleDraw?: number
-  /** This identity can draw after a credit-gaining operation. */
-  drawsOnIncome?: true
-  /** Draw one card for each click left after playing this event. */
-  drawRemainingClicks?: true
-  /** Clicks gained on resolution, before subtracting the cost to play. */
-  gainClicks?: number | 'stolenAgendas'
-  /** Single-target potential of an operation that places counters. */
-  placeCounters?: { amount: number | 'payUpToTags'; olderTarget?: true }
-  /** Reduction of advancement requirements in this server while rezzed. */
-  localScoreDiscount?: number
-  /** Extra point per complete batch above the printed requirement. */
-  overadvancePoints?: number
-  /** A tagged Runner loses the credits in their pool. */
-  drainTaggedCredits?: true
-  /** Forfeit one scored agenda, then replay another's when-scored ability. */
-  forfeitReplayScore?: true
-  /** Base strength of a trace that gives one tag per point of winning margin. */
-  traceMarginTags?: number
-  /** Effect of spending one scored agenda counter. */
-  agendaAction?: { advance?: number; olderTarget?: true; clicks?: number; locksAdvance?: true; once?: true }
-  /** Pool income, draws or clicks from one installed card's activation. */
-  economyAction?: {
-    clicks: number; credits: number; draw?: number; gainClicks?: number; mode?: string
-    /** Limit the payout to stored credits, or add all stored credits to the payout. */
-    fromCounters?: true; takeAll?: true; storesOnInstall?: number
-    repeat?: true; trash?: true
-  }
-  /** Immediate payout before any optional run. The extra click is lost only if still available. */
-  refill?: { credits?: number; draw?: number; loseClick?: boolean }
-  /** Even an ordinary basic draw closes this card's play window. */
-  firstAction?: true
-  /** At hand-size discard, install one of these types at normal cost. */
-  discardInstall?: readonly string[]
-  /** Extra clicks on future turns, paid for with core damage on install. */
-  extraClicks?: { clicks: number; coreDamage: number }
-  /** This copy discounts the first program installed on each player's turn. */
-  firstProgramDiscount?: number
-  /** One click stores programs from the grip. Install one per turn at normal cost. */
-  batchPrograms?: true
-  /** Host one card to draw one. Trash to shuffle the stored cards back. */
-  hostDrawLimit?: number
-  /** Power counters that can be cashed out without a click on the Runner's turn. */
-  powerIncome?: { initial: number; gain: number }
-  /** Credits paid from hosted credits before the first click. */
-  startPayout?: number
-  /** The Runner can spend clicks instead of credits to pass this upgrade. */
-  approachToll?: { credits: number; clicks: number }
-  /** Once a turn, end the run by trashing a rezzed card of this subtype here. */
-  trashToStop?: string
-  /** Pay this many cards from grip instead of the printed access trash cost. */
-  trashWithGrip?: number
-  /** Search for a breaker, with an immediate install after a successful run. */
-  findBreaker?: true
-  /** Immediate core damage and a permanent hand-size increase on install. */
-  selfCore?: number
-  handLimit?: number
-  handSizeFromCredits?: true
-  coreStrength?: true
-  /** Ambush before a steal, or a trigger after a nonwinning steal. */
-  accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
-  millOnNetDamage?: number
-  /** Repeatable effects while the asset is active. */
-  turnStartNetIfOpen?: number
-  netOnCorpTrash?: number
-  shuffleArchivesAtStart?: true
-  runnerDrawCap?: number
-  stealDamage?: { base: number; perCorpCopy?: true }
-  /** On every nonwinning steal, pay both costs or suffer core damage. */
-  eachSteal?: { core: number; credits: number; clicks: number }
-  /** Printed costs paid before a steal, including a winning one. */
-  stealCost?: { credits?: number; clicks?: number; trashProgram?: true }
-  /** Host an accessed agenda in an empty slot, then spend clicks to score it without stealing. */
-  hostInsteadOfSteal?: { clicks: number }
-  /** An uninstalled copy can only be stolen after matching a psi bid. */
-  psiToStealUninstalled?: true
-  discount?: BreakDiscount
-  /** Trade a program for one in the heap at this install discount. */
-  heapSwapDiscount?: number
-  /** Trash this program to search the stack, then pay the install cost. */
-  stackSearchCost?: number
-  fracterOnly?: true
-  untrashable?: true
-  /** Active in the rig, as the current run source or rezzed in this server. */
-  iceRezModifier?: { amount: number; subtype?: string }
-  /** Normal rez also costs one scored agenda. A free rez can bypass this. */
-  forfeitToRez?: true
-  noForfeit?: true
-  /** Normal rez requires derezzing an ice of this subtype. */
-  derezToRez?: string
-  purgeOnRez?: true
-  bypassDuringRun?: 'firstEncounter' | 'innermost'
-  /** Operation pays the size of the Runner's grip. */
-  incomeFromGrip?: true
-  /** Virus counters that change value before the Runner's first click. */
-  virus?: { growth?: number; cashPerCounter?: number; derezAt?: number; weakensIce?: true; drawCost?: number }
-  /** These effects fire only on a full purge, even with no counters. */
-  onPurge?: { firstGain: number } | { trashHQ: number } | { trashBypass: true }
-  clearVirusTarget?: true
-  bypassIce?: { powerLimit: number; removeAtThreat: number }
-  scoreAsAgenda?: number
-  /** Operation scales with each remote with both ice and a card in its root. */
-  protectedRemotePayoff?: 'economy' | 'advancement'
-  deferredIncome?: true
-  stolenPoints?: { adjustment?: number; delayedOutsideArchives?: true }
-}
-
 // These terms belong to the printed ability. Both fresh play and a
 // restored transaction consult the same definition, including copies.
 export type TraceRule = { consequenceMessage: Message; success: Effect; failure?: Effect; margin?: true; repeatAt?: number }
@@ -1035,6 +809,7 @@ export type Definition = {
   tracksBrokenIce?: true
   // A restriction on all activations, including a pump or planned break.
   programUse?: {
+    blocked?: (g: Game, p: Piece) => string[]
     allowed: (g: Game, p: Piece) => boolean
     used: (g: Game, p: Piece) => void
   }

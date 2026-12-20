@@ -1,4 +1,5 @@
 import { reopen } from './restore.ts'
+import { semanticIds } from '../../engine/choices.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
@@ -126,6 +127,26 @@ test('Refragmenter waits until run end to bottom the card even after spending it
   assert.equal(g.corp.deck.at(-1), t)
   assert.equal(p.zone, 'discard')
   assert.equal(g.runner.hand.length, n + 2)
+})
+
+test('Repeated Refragmenter accesses can settle in reverse order using distinct choices', () => {
+  const g = fixture()
+  start(g)
+  install(g, 'r_d_interface')
+  const p = install(g, 'reboot_refragmenter')
+  const second = add(g, 'ice_wall', 'deck'), first = add(g, 'hedge_fund', 'deck')
+  let ordered = false
+  exercise(g.makeRun('rd'), d => {
+    if (d.focus === p) return pick(d, 'Yes')
+    const copies = d.options.filter(o => o.trigger === 'runEnd' && o.card === p.uid)
+    if (copies.length !== 2) return pass(d)
+    const ids = semanticIds(d)
+    assert.deepEqual(semanticIds({ ...d, options: d.options.toReversed() }), ids.toReversed())
+    ordered = true
+    return d.options.indexOf(copies[1])
+  })
+  assert.ok(ordered)
+  assert.deepEqual(g.corp.deck.slice(-2), [second, first])
 })
 
 test('P4inappl3 trashes the cheap ice on a central run and jacks out after core damage', () => {

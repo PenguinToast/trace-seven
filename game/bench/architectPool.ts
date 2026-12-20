@@ -1,7 +1,9 @@
-// One synthetic midgame per Unlimited design, using real Skirmish seat menus.
+// One synthetic midgame per deck design, using real Skirmish seat menus.
 // The opening play, a visit to its server and its rez are directed probes.
 // All other decisions use Architect, including paid windows and nested picks.
-import { cards, type Card } from '../catalog.ts'
+import { cardLegality, cards, type Card } from '../catalog.ts'
+import { baseDesign } from '../reboot.ts'
+import { chosenFormat } from '../ruleChoice.ts'
 import { Match } from '../engine.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { rank } from '../ai/policy.ts'
@@ -10,6 +12,10 @@ import { policyRoll } from '../policyRoll.ts'
 import { puzzleDecks } from '../puzzles/setup.ts'
 import { openingSerial, type Puzzle } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
+
+const format = process.env.REBOOT === '1' ? chosenFormat({ current: 'reboot' }) : 'unlimited'
+const eligible = Object.values(cards).filter(c => cardLegality(c, format) === 'legal')
+const print = new Map(eligible.map(c => [baseDesign(c.id), c.id]))
 
 function positionFor(c: Card): Puzzle {
   const position: Puzzle = {
@@ -46,8 +52,20 @@ function positionFor(c: Card): Puzzle {
   if (c.side === 'runner' && /only if you (made|stole)/i.test(c.text))
     Object.assign(position.flags!, { runs: 3, success: 3, 'success:rd': 1, 'success:archives': 1, 'success:hq': 1, steal: 1 })
   if (c.id === 'shipment_from_tennin') position.flags = { lastRuns: 1 }
-  if (c.id === 'myoshu' || c.id === 'aggressive_negotiation') Object.assign(position.flags!, { score: 1, scoredOlder: 1 })
+  if (c.id === 'myoshu' || baseDesign(c.id) === 'aggressive_negotiation') Object.assign(position.flags!, { score: 1, scoredOlder: 1 })
   if (c.id === 'measured_response') position.corp.scored!.push('project_vitruvius')
+  if (c.id === 'globalsec_security_clearance') position.runner.identity = 'sunny_lebeau_security_specialist'
+  // Keep the supporting pieces in the same edition as the design under
+  // test. A cost change in the fixture can change its best action.
+  for (const seat of [position.corp, position.runner]) seat.identity = print.get(String(seat.identity))!
+  const zones = [position.rig, ...position.servers!.flatMap(s => [s.ice, s.root])]
+  for (const seat of [position.corp, position.runner]) zones.push(seat.hand, seat.deck, seat.discard, seat.scored)
+  for (const zone of zones) zone?.forEach((slot, i) => {
+    const id = print.get(typeof slot === 'string' ? slot : slot.id)
+    if (!id) throw Error('Unknown fixture card: ' + JSON.stringify(slot))
+    if (typeof slot === 'string') zone[i] = id
+    else slot.id = id
+  })
   if (c.type === 'identity') position[c.side].identity = c.id
   else position[c.side].hand!.unshift(c.id)
   return position
@@ -55,21 +73,21 @@ function positionFor(c: Card): Puzzle {
 
 const filter = new RegExp(process.argv[2] ?? '')
 const level = Number(process.env.LEVEL ?? 2)
-const pool = Object.values(cards).filter(c => c.formats.includes('unlimited') && filter.test(c.id))
+const pool = eligible.filter(c => filter.test(c.id))
 if (![0, 1, 2].includes(level) || !pool.length) throw Error('Expected LEVEL 0, 1 or 2 and a matching card ID pattern')
 const totals = { cards: pool.length, identities: 0, played: 0, preferred: 0, nonpositive: 0, decisions: 0, failures: 0 }
 
 function audit(c: Card) {
   const position = positionFor(c), lists = puzzleDecks(position), seed = 'architect/' + c.id
   function restore(g: Match) {
-    if (c.id === 'blackmail' || c.id === 'investigative_journalism') g.corp.badPub = 1
+    if (['blackmail', 'investigative_journalism'].includes(baseDesign(c.id))) g.corp.badPub = 1
     if (c.id === 'en_passant') {
       const ice = g.servers.find(s => s.id === 'rd')!.ice[0]
       ice.rezzed = false
       g.flags['passedRun:' + ice.uid] = g.flags.runs
     }
   }
-  const game = new Match(seed, lists.corp, lists.runner, undefined, { position, restore }, false, 'unlimited',
+  const game = new Match(seed, lists.corp, lists.runner, undefined, { position, restore }, false, format,
     undefined, 'headless')
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
   const probe = c.type === 'identity' ? undefined : game[c.side].hand[0]

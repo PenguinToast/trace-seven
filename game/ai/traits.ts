@@ -35,6 +35,7 @@ export const corpTraits = {
   income: new Set([...Object.keys(turnPayout), 'ubiquitous_vig', 'idiosyncresis', 'mindscaping', 'wall_to_wall']),
   priorityAssets: new Set(['superdeep_borehole', 'wall_to_wall']),
   priorityUpgrades: new Set<string>(),
+  traces: new Set<string>(),
   utilityAssets: new Set<string>(),
 }
 
@@ -48,12 +49,16 @@ for (const { id, side, type, subtypes } of Object.values(cards)) {
     if (turnPayout[base]) turnPayout[id] = turnPayout[base]
   }
   const rule = registry[id]
+  if (rule.traces) corpTraits.traces.add(id)
   const h = cardHints[id]
+  if (h?.front && cards[h.front]?.type === 'asset') corpTraits.priorityAssets.add(h.front)
   if (h?.directDamage || h?.tagDamage || h?.successDamage || h?.accessDamage || h?.firstAgendaDamage ||
-      h?.netOnCorpTrash || rule.damageThreat || rule.threatensTurnStartDamage)
+      h?.netOnCorpTrash || h?.installedTrashNet || h?.successNet || h?.lastClickCore ||
+      h?.serverTax?.net || rule.damageThreat || rule.threatensTurnStartDamage)
     corpTraits.damage.add(id)
-  if (h?.refill?.credits || h?.economyAction?.credits || h?.incomeFromGrip || h?.deferredIncome ||
-      h?.predictRDType || h?.startPayout || h?.protectedRemotePayoff === 'economy' ||
+  if (h?.refill?.credits || h?.economyAction?.credits || h?.incomeFromGrip || h?.deferredIncome || h?.cashOutPerAdvance ||
+      h?.predictRDType || h?.startPayout || h?.startIncome || h?.protectedRemotePayoff === 'economy' ||
+      h?.firstRunnerActionIncome || h?.newRemoteIncome || h?.recurringForIceRez || h?.bioroidDiscountPerClick ||
       rule.fundsRez || subtypes.includes('transaction') ||
       [rule.play, rule.rez, ...Object.values(rule.on ?? {})].some(effect =>
         (typeof effect?.order === 'object' && effect.order.income > 0) ||
@@ -61,19 +66,26 @@ for (const { id, side, type, subtypes } of Object.values(cards)) {
     corpTraits.income.add(id)
   const mod = rule.mod
   if (type === 'asset') {
-    if (corpTraits.damage.has(id) || rule.advanceable || rule.changesTurnStartAdvancements ||
-        rule.responseInstall || h?.recycleAdvance ||
+    if (corpTraits.damage.has(id) || h?.pointsOnAccessTrash || rule.advanceable || rule.changesTurnStartAdvancements ||
+        rule.responseInstall || h?.recycleAdvance || h?.scoreOnAgendaAccess || h?.installedTrashCost ||
+        h?.repeatEventCost || h?.firstRunnerActionIncome ||
         h?.searchToHand || h?.giveTags || h?.runnerDrawCap || h?.repeatClick || rule.blanksOpponent ||
         mod?.clicks || mod?.opposingClicks || mod?.preventBreak || mod?.lockHeap ||
         turnActions[id]?.some(action => action.side === 'corp'))
       corpTraits.priorityAssets.add(id)
-    if (corpTraits.income.has(id) || rule.abilities || rule.rez || rule.on?.turnEnd || mod?.extraCorpDraw)
+    if (corpTraits.income.has(id) || rule.abilities || rule.rez || rule.on?.turnEnd ||
+        rule.on?.score || rule.on?.cardDrawn || rule.on?.trash || rule.rezBeforeExpose ||
+        mod?.handSize || mod?.noRunnerCurrent || mod?.extraCorpDraw)
       corpTraits.utilityAssets.add(id)
   }
-  if (type === 'upgrade' && (rule.advanceable || rule.approachCost || rule.approachToll ||
+  if (type === 'upgrade' && (h?.serverTax || h?.rescueOnSuccess || h?.destroyRoomTrace ||
+      h?.rootRezDiscount || h?.supportsServer || h?.lastClickCore || h?.successNet || h?.noLocalBypass ||
+      h?.locksRemoteUntilHQ || h?.spendTagToTrashProgram ||
+      h?.rootTrace || h?.rootStrength || h?.rootTrash || rule.advanceable || rule.approachCost || rule.approachToll ||
       rule.on?.approach || rule.access || h?.psi || h?.trashToStop || h?.approachToll || h?.localScoreDiscount ||
       mod?.advancement || mod?.virtualAdvancements || mod?.stealClicks || mod?.stealCost || mod?.stealGrip ||
-      mod?.stealNet || mod?.noSteal || mod?.noSuccess || corpTraits.fastAdvance.has(id)))
+      h?.coreInsteadOfNet || mod?.handSize || mod?.jackProgram || mod?.stealNet ||
+      mod?.noSteal || mod?.noSuccess || corpTraits.fastAdvance.has(id)))
     corpTraits.priorityUpgrades.add(id)
 }
 
@@ -91,3 +103,14 @@ export const cashEvents = new Set([
   'bravado', 'carpe_diem', 'clean_getaway', 'creative_commission', 'raindrops_cut_stone',
   'strike_fund', 'sure_gamble', 'transfer_of_wealth',
 ])
+
+for (const { id, type, side, cost, subtypes } of Object.values(cards)) {
+  if (side !== 'runner') continue
+  const base = baseDesign(id), h = cardHints[id]
+  if (type === 'event') {
+    const clicks = 1 + Math.max(h?.extraPlayClicks ?? 0, subtypes.includes('double') ? 1 : 0)
+    const net = (h?.refill?.credits ?? 0) - (cost ?? 0)
+    if (cashEvents.has(base) || !h?.conditionalPlay && net > clicks + Number(!!h?.refill?.loseClick))
+      cashEvents.add(id)
+  } else if (engineCards.has(base) || h?.counterPayout && !h.counterPayout.handPenalty) engineCards.add(id)
+}

@@ -460,7 +460,7 @@ const genesis: Record<string, Definition> = {
   dedicated_server: { recurring: 2, creditFor: (_g, _p, purpose, t) => purpose === 'rez' && !!t && ice(t) },
   net_police: { recurringAmount: link, creditFor: core.nbn_making_news.creditFor },
   weyland_consortium_because_we_built_it: { recurring: 1, creditFor: (_g, _p, purpose, t) => purpose === 'advance' && !!t && ice(t) },
-  government_contracts: { abilities: ability({ effect: msg('Gain {0}₡', 4), creditGain: true }, msg('Gain {0}₡', 4), 2, gain(4)) },
+  government_contracts: contracts(4),
   oversight_ai: {
     hostedCondition: true, play: (g, p) => oversightPick({ g, p }),
     when: { fullBreak: (g, p) => !!p.host && g.run?.ice === p.host },
@@ -517,5 +517,13 @@ export function subcontractAbility(credits: number): Definition {
   return {
     abilities: ability({ effect: msg('Gain {0}₡', credits), cost: msg('Trash {0}', msg('Ice')) }, msg('Gain {0}₡', credits), 1,
       (g, p) => subcontractPick({ g, p }), g => defenses(g).some(rezzed) ? undefined : msg('No eligible ice')),
+  }
+}
+
+export function contracts(credits: number): Definition {
+  const clicks = 2, effect = msg('Gain {0}₡', credits)
+  return {
+    ai: { economyAction: { credits, clicks, repeat: true } },
+    abilities: ability({ effect, creditGain: true }, effect, clicks, gain(credits)),
   }
 }

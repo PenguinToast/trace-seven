@@ -64,6 +64,7 @@ export const rebootCorpIce: Record<string, Definition> = {
     subs: g => eSubs(Math.min(6, defenses(g).filter(t => t.rezzed && g.subtype(t, 'bioroid')).length)),
   },
   reboot_anglerfish: {
+    ai: { advancedEncounterDamage: 1 },
     advanceable: true,
     encounter: function* (g, p) {
       if (!adv(p, g)) return
@@ -77,11 +78,13 @@ export const rebootCorpIce: Record<string, Definition> = {
       (g, p) => snicker.resolve({ g, p }, g.tag(1, false, p))), child => !!child.card || child.trash)],
   },
   reboot_bouncer: {
+    ai: { stopOnRezUnless: 'fracter' },
     rez: when(g => duringRun(g) && !installed(g, 'fracter'),
       (g, p) => bouncer.resolve({ g, p }, g.fireSub(p, ruleIndex().printedRows(p.card, bouncerSubs)[0]))),
     subs: bouncerSubs,
   },
   reboot_kwolek: {
+    ai: { rezDiscountIfInstalled: { side: 'runner', subtype: 'fracter', amount: 4 }, strengthIfRig: { subtype: 'ai', amount: 4 } },
     noBypass: true, cost: g => installed(g, 'fracter') ? -4 : 0,
     strength: g => installed(g, 'ai') ? 4 : 0, subs: [end],
   },
@@ -101,11 +104,13 @@ export const rebootCorpIce: Record<string, Definition> = {
   },
   reboot_monarch: { front: 'reboot_caterpillar', cannotLower: true, subs: [net(1), end, net(1)] },
   reboot_thicket: {
+    ai: { gripPerBreak: 1 },
     abilities: customBreak('all', 1, (g, p) => g.run?.ice !== p ? msg('Breaking is prevented.') :
       needCards(g.runner.hand, msg('Grip')), grip, (g, p) => thicket({ g, p })),
     subs: [end, end],
   },
   reboot_talent_scout: {
+    ai: { endOrTag: { clickSub: 1 } },
     when: { turnStart: g => g.active === 'corp' && isTagged(g) },
     on: { turnStart: function* (g, p) { flip(g, p, 'reboot_red_carpet') } },
     subs: [arrow(risk({ end: 'conditional', tag: true }, function* (g, p) {
@@ -114,6 +119,7 @@ export const rebootCorpIce: Record<string, Definition> = {
     }), child => child.choice === 'tag' || child.tag), click],
   },
   reboot_red_carpet: {
+    ai: { endOrTagCost: true },
     front: 'reboot_talent_scout',
     subs: [tag(), tag(), arrow(risk({ end: 'conditional' }, function* (g, p) {
       const n = tagCount(g)
@@ -122,16 +128,18 @@ export const rebootCorpIce: Record<string, Definition> = {
     }), child => child.choice === 'toll' || child.paying)],
   },
   reboot_foxtrot: {
+    ai: { eventIceFace: 'reboot_blockade' },
     when: { runStart: (g, p) => g.run?.server === p.server && g.run?.source?.card.type === 'event' && g.subtype(g.run.source, 'run') },
     on: { runStart: function* (g, p) { flip(g, p, 'reboot_blockade') } },
     ...traced('reboot_foxtrot',
       { base: 4, consequenceMessage: msg('Give 1 tag'), success: tag() },
-      { base: 3, consequenceMessage: L.damage(2, 'meat'), success: (g, p) => g.damage(2, 'meat', p) }),
+      { base: 3, consequenceMessage: L.damage(2, 'meat'), success: risk({ damage: 2 }, (g, p) => g.damage(2, 'meat', p)) }),
   },
   reboot_blockade: { front: 'reboot_foxtrot', subs: [end, end, end] },
   reboot_kyuudoka: { ...forfeiture('reboot_kyuudoka'), ai: { forfeitToRez: true }, subs: [mayDraw(), net(1), net(1), end] },
   reboot_anklebiter: { rez: g => g.badPublicity(1), subs: [bounce, end] },
   reboot_curator: {
+    ai: { loseClickOrEnd: true },
     encounter: function* (g) {
       if (duringRun(g)) g.run!.flags.assetTrashTax = (g.run!.flags.assetTrashTax || 0) + 2
     },
@@ -141,20 +149,23 @@ export const rebootCorpIce: Record<string, Definition> = {
     })],
   },
   reboot_tenuki: { copySubtype: 'ap', subs: [copySub] },
-  reboot_mastiff: { subs: [1, 2, 3].map(i => payOr('reboot_mastiff', i, 1, 'net1')) },
-  reboot_tulpa: { tracksRunClickLoss: true, strength: g => g.run?.flags.clickLost ? 2 : 0, subs: [end] },
+  reboot_mastiff: { ai: { tollPerSub: 1 }, subs: [1, 2, 3].map(i => payOr('reboot_mastiff', i, 1, 'net1')) },
+  reboot_tulpa: { ai: { strengthOnClickLoss: 2 }, tracksRunClickLoss: true, strength: g => g.run?.flags.clickLost ? 2 : 0, subs: [end] },
   reboot_almenara: {
+    ai: { passPowerTagCost: 1 },
     rez: function* (g, p) { g.loadCounters(p, 'power', 1, 'rez') },
     when: { passIce: (g, p, t) => p === t && !!p.counters.power && g.money('corp', 'ability', p) > 0 },
     on: { passIce: (g, p) => almenara({ g, p }) }, subs: [end],
   },
   reboot_billboard: {
+    ai: { rezDiscountIfInstalled: { side: 'corp', subtype: 'advertisement', amount: 2 } },
     cost: g => g.installed('corp').some(t => t.rezzed && g.subtype(t, 'advertisement')) ? -2 : 0,
     subs: [gainThen(1, end)],
   },
   reboot_doublespeak: {
+    ai: { breakRequires: 'decoder' },
     rez: g => g.badPublicity(1), mod: { preventBreak: (g, p, t) => +(t === p && !installed(g, 'decoder')) },
     ...traced('reboot_doublespeak', { base: 6, consequenceMessage: msg('End the run'), success: end }),
   },
-  reboot_bowstring: { replacesForfeit: true, subs: [payEnd('reboot_bowstring', 1, 3)] },
+  reboot_bowstring: { ai: { tollPerSub: 3 }, replacesForfeit: true, subs: [payEnd('reboot_bowstring', 1, 3)] },
 }

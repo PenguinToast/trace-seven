@@ -1,6 +1,6 @@
 import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
-import { icePreview } from '../registry.ts'
+import { cardHints, icePreview } from '../registry.ts'
 import type { Face, View } from '../types.ts'
 import { counters, fracterOnly, iceBlank, spec, visitRig } from './shared.ts'
 
@@ -23,6 +23,7 @@ export function supports(id: string, ice: Face) {
   const sub = iceTypes(ice)
   if (!iceBlank(ice) && (icePreview[ice.id!]?.noAI || ice.id === 'hortum' && counters(ice) >= 3) &&
       cards[id]?.subtypes.includes('ai')) return false
+  if (cardHints[id]?.powerBreakTypes?.types.some(t => spec(ice)?.subtypes.includes(t))) return true
   switch (baseDesign(id)) {
     // Encounter faces enumerate only the three core subtypes. Other
     // interfaces still use the public print.

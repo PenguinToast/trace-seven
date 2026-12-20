@@ -25,13 +25,18 @@ for (const { id, side } of Object.values(cards)) {
     if (rule.mod?.mu && baseDesign(id) !== 'ekomind' && baseDesign(id) !== 'brain_chip') runnerTraits.historicalMemory.add(id)
     if (!rule.hostsIdentity && (rule.recurring || rule.recurringAmount)) runnerTraits.historicalRecurring.add(id)
   }
-  if (rule.runnerPayoff?.draw || hint?.refill?.draw || hint?.economyAction?.draw || hint?.clickDraw || hint?.firstSuccessDraw ||
+  if (hint?.damageDraw || hint?.iceRezDraw || hint?.heapInstallDraw || hint?.stealBonus?.draw || hint?.cycleHand ||
+    hint?.drawBeforeRun || hint?.drawBoth || hint?.cycleGrip || hint?.drawBySacrifice || hint?.selectFromStack ||
+    hint?.economyAction?.drawPerPower || rule.runnerPayoff?.draw || hint?.refill?.draw || hint?.economyAction?.draw || hint?.clickDraw || hint?.firstSuccessDraw ||
     hint?.possibleDraw || hint?.firstCore?.draw || hint?.extraBasicDraw || hint?.drawOnGripTrash ||
     hint?.optionalDraw || hint?.optional?.kind === 'millToDraw' || hint?.drawRemainingClicks ||
     hint?.hostDrawLimit || hint?.resetStack?.draw || hint?.virus?.drawCost || rule.gripTrashDraw ||
     effects.some(effect => effect?.order === 'runnerDraw'))
     runnerTraits.draw.add(id)
-  if (rule.runnerPayoff?.credits || rule.creditRewardIncome || rule.corpLossReward || rule.poolEmptyReward ||
+  if (hint?.counterPayout || hint?.delayedRunReward || hint?.trashCentralIncome || hint?.cycleHand || hint?.stealBonus ||
+    hint?.setCredits || hint?.runIncome?.perAccess || hint?.breakerBankOnSuccess || hint?.chargeOnCentralSuccess ||
+    hint?.createEvents && cardHints[hint.createEvents.id]?.refill?.credits ||
+    rule.tracksRunClickLoss || rule.runnerPayoff?.credits || rule.creditRewardIncome || rule.corpLossReward || rule.poolEmptyReward ||
     rule.mod?.basicDrawReward ||
     hint?.refill?.credits || hint?.economyAction?.credits || hint?.economyAction?.takeAll ||
     hint?.powerIncome?.gain || hint?.startPayout || hint?.runIncome?.success || hint?.runIncome?.after ||
@@ -39,9 +44,11 @@ for (const { id, side } of Object.values(cards)) {
     // Tycoon's end-of-encounter credit effect pays the Corp.
     (id !== 'tycoon' && effects.some(effect => effect?.subEffect?.credit && !effect.subEffect.creditLoss)))
     runnerTraits.income.add(id)
-  if (hint?.access?.cards || hint?.alternateAccess?.bonus || rule.mod?.access || rule.accessBonus || rule.extraOnMultiAccess)
+  if (hint?.trashInstalledForAccess || hint?.access?.cards || hint?.alternateAccess?.bonus || rule.mod?.access || rule.accessBonus || rule.extraOnMultiAccess)
     runnerTraits.multiaccess.add(id)
-  if (hint?.bypassDuringRun || hint?.bypassIce || hint?.optional?.kind === 'bypass' ||
+  if (hint?.rezTax || hint?.cheapIceDemolition || hint?.trashFirstRD || hint?.bottomAccess || hint?.centralSabotage ||
+    hint?.freeAccessTrash || hint?.drainCorp || hint?.drainOnAdvance || hint?.maxIceRezzes !== undefined ||
+    hint?.bypassDuringRun || hint?.bypassIce || hint?.optional?.kind === 'bypass' ||
     hint?.firstCore?.sabotage || hint?.virus?.derezAt || rule.iceRemoval)
     runnerTraits.disruption.add(id)
 }

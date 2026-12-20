@@ -1,5 +1,6 @@
 import { cards } from '../catalog.ts'
 import { cardHints } from '../registry.ts'
+import { baseDesign } from '../reboot.ts'
 import type { Action, Face, Server } from '../types.ts'
 import type { Context } from './context.ts'
 import { breakPool, spend } from './breakDiscounts.ts'
@@ -177,7 +178,7 @@ function printedStakes(x: Context, id: string, credits: number): Stakes {
   const { runner: r } = x.v, grip = r.hand.length
   const loss = (n: number): Stakes => ({ match: 0, differ: -n })
   const hit = (n: number): Outcome => n > grip ? 'flatline' : -2 * n
-  switch (id) {
+  switch (baseDesign(id)) {
     case 'the_future_perfect': {
       const budget = { hand: grip, credits, clicks: r.clicks, runCredits: 0, afterRun: 0 }
       if (!paySteal(x, budget, id, stealFee(x), x.server(x.v.accessing?.from ?? x.v.run?.server))) return loss(0)
@@ -189,10 +190,8 @@ function printedStakes(x: Context, id: string, credits: number): Stakes {
     case 'chetana':
     case 'psychic_field': return loss(2 * grip)
     case 'upayoga': return loss(Math.min(2, credits))
-    case 'akiko_nisei_head_case': return { match: x.v.corp.deck >= 2 ? 3 : 0, differ: 0 }
     case 'voter_intimidation': return loss(x.v.rig.some(f => spec(f)?.type === 'resource') ? 5 : 0)
     case 'dedicated_neural_net': return loss(x.v.corp.hand.length > 1 ? 4 : 0)
-    case 'cerebral_cast': return loss(3)
     case 'mind_game': {
       const site = x.server(x.v.run?.server)
       if (!site) return loss(0)
@@ -204,7 +203,7 @@ function printedStakes(x: Context, id: string, credits: number): Stakes {
     case 'bullfrog':
     case 'clairvoyant_monitor': {
       const server = x.server(x.v.run?.server)
-      return { match: server ? contestAccess(x, server, credits) : 0, differ: id === 'marcus_batty' ? -3 : 0 }
+      return { match: server ? contestAccess(x, server, credits) : 0, differ: baseDesign(id) === 'marcus_batty' ? -3 : 0 }
     }
     default: return loss(3)
   }
@@ -227,6 +226,8 @@ export function psiBid(x: Context, roll?: number) {
   const stakes = [0, 1, 2].map<Stakes>(n => {
     const credits = Math.max(0, funds.runner - n)
     if (!effect) return printedStakes(x, source, credits)
+    if (effect === 'bonusAccessRD') return { match: c.deck >= 2 ? 3 : 0, differ: 0 }
+    if (effect === 'coreOrTag') return { match: 0, differ: -3 }
     if (core !== undefined) return { match: 0, differ: -core }
     if (!site) return { match: 0, differ: 0 }
     const prize = contestAccess(x, site, credits)
@@ -256,9 +257,12 @@ export function psiBid(x: Context, roll?: number) {
   if (safe.length) choices = safe
   const live = choices.filter(a => opposing.some(other => result(a.mode, other) === win))
   if (live.length) choices = live
+  // Income after the reveal softens the liquidity cost. It cannot
+  // increase either player's legal bid.
+  const refund = c.identity.suppressed ? 0 : cardHints[c.identity.id!]?.psiIncome ?? 0
   if (corp && effect === 'coreInsteadOfNet' && r.tags && c.clicks && r.hand.length) {
     const finish = choices.filter(a => {
-      const after = { ...x, v: { ...v, corp: { ...c, credits: c.credits - a.mode },
+      const after = { ...x, v: { ...v, corp: { ...c, credits: c.credits - a.mode + refund },
         runner: { ...r, hand: r.hand.slice(1) } } }
       return c.hand.some(f => lethalTagDamage(after, f, 'now'))
     })
@@ -271,7 +275,7 @@ export function psiBid(x: Context, roll?: number) {
     const outcome = result(a.mode, other)
     const exposed = clear && clicksToClear(tags, Math.min(r.credits, funds.runner - rb)) > r.clicks
     const net = (outcome === 'win' ? -50 : outcome === 'flatline' ? 50 : (exposed ? 20 : 0) - outcome) +
-      price(r.credits, funds.runner, rb) - price(c.credits, funds.corp, cb)
+      price(r.credits, funds.runner, rb) - price(c.credits + refund, funds.corp + refund, cb)
     return corp ? net : -net
   }))
   const p = psiMix(payoffs)

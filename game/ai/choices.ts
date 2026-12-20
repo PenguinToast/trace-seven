@@ -9,6 +9,7 @@ import { nexus } from './trace.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { corpChoice } from './corp/choices.ts'
+import { printedChoice } from './printedChoice.ts'
 import { classes, iceEffects, price } from './encounters.ts'
 import { missionChoice } from './runner/mission.ts'
 import { runnerChoice } from './runner/choices.ts'
@@ -23,7 +24,7 @@ function retain(x: Context, id: string) {
   if (has(x.v.rig, id)) return 0
   if (x.hard && (id === 'retribution' || id === 'public_trail')) return 6
   if (classes[id]) return Math.max(1, breakerValue(x, id))
-  if (historicalIds.has(baseDesign(id))) {
+  if (historicalIds.has(baseDesign(id)) || cards[id]?.designer === 'reboot') {
     const hint = cardHints[id]
     if (engineCards.has(baseDesign(id)) || cashEvents.has(baseDesign(id)) || hint?.findBreaker || hint?.access ||
         corpTraits.fastAdvance.has(id) || corpTraits.tagPayoff.has(id)) return 7
@@ -58,6 +59,10 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   const suggested = x.v.funding?.sources.find(s => s.assigned == null)?.suggested
   if (suggested !== undefined && typeof a.mode === 'number')
     return plan(a.mode === suggested ? 10 : 0, 'Choose credit sources')
+  if (!a.trigger && !f?.selected && x.v.focus?.id) {
+    const result = printedChoice(x, a, f)
+    if (result) return result
+  }
   // Other prompts can focus a target instead of the source, including
   // a reveal or a toll on a run initiated by the same card.
   if (a.answer !== undefined && a.pickPurpose === 'accessLimit')
@@ -175,13 +180,15 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
 // These prompts offer the entire card pool, including cards absent
 // from the match. Only fixed Hard knows the registered opposing list.
 function nameCard(x: Context, id: string) {
-  const { v, opponent } = x, source = v.focus?.id
-  if (source === 'reclamation_order') {
+  const { v, opponent } = x, source = baseDesign(v.focus?.id ?? '')
+  const hint = cardHints[v.focus?.id ?? '']
+  if (hint?.boardEffect === 'recoverCopies') {
     const copies = v.corp.discard.filter(f => f.id === id).length
     return plan(copies ? copies * retain(x, id) : 0, 'Keep agendas, income and tools you have no other copy of.')
   }
-  if (source !== 'ark_lockdown' && source !== 'salems_hospitality' &&
-    source !== 'targeted_marketing' && source !== 'complete_image') return
+  const tax = hint?.namePlayTax || hint?.namePlayReward
+  if (!tax && source !== 'ark_lockdown' && source !== 'salems_hospitality' &&
+    source !== 'complete_image') return
   if (cards[id]?.side !== 'runner' || cards[id].type === 'identity')
     return plan(-20, 'Name a card the Runner is likely to hold or play.')
   const tool = classes[id] || cardHints[id]?.access || cashEvents.has(id) || engineCards.has(id)
@@ -192,7 +199,7 @@ function nameCard(x: Context, id: string) {
   const held = opponent?.held?.includes(id) || has(v.runner.hand, id)
   const copies = opponent?.list ? opponent.possible(id)
     : id === 'sure_gamble' ? 3 : opponent?.seen[id] ? 2 : 0
-  const redundant = source === 'targeted_marketing' && has(v.rig, id)
+  const redundant = tax && has(v.rig, id)
   return plan((held ? 10 : 0) + copies + (tool ? 0.5 : 0) - (redundant ? 2 : 0),
     'Name a card the Runner is likely to hold or play.')
 }

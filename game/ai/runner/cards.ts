@@ -1,3 +1,5 @@
+import { baseDesign } from '../../reboot.ts'
+import { payoffAbility, rigPayoff } from './rigPayoffs.ts'
 import { historicalAbility, historicalEvent, historicalRig, lethalInstall, stacks } from './historical.ts'
 import { engineCards, runnerTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
@@ -8,7 +10,7 @@ import { breakCost, classes, price, supports } from '../encounters.ts'
 import { uncoveredIceShare } from './ice.ts'
 import { bestRun } from './runs.ts'
 import { centralPrizes } from './prizes.ts'
-import { lethalTagOperation, responseRisk } from './targets.ts'
+import { encounterBudget, lethalTagOperation, responseRisk } from './targets.ts'
 import { canRefreshIncome, programFits, programPrice, worthProgramDiscount } from './programs.ts'
 import { canRecharge, delayCore, esa, lethalCore } from './core.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength, subtypes, threat } from '../shared.ts'
@@ -58,7 +60,7 @@ export function installValue(x: Context, id: string): number {
     return v.servers.some((s) => s.ice.some((t) => t.rezzed && !Number.isFinite(price(x, t, s)))) ? 7.5 : 3.2
   }
   if (q.subtypes.includes('companion')) return style.stealth && id === 'trickster_taka' ? 8 : 6.7
-  const historical = historicalRig(x, id)
+  const historical = rigPayoff(x, id) ?? historicalRig(x, id)
   if (historical !== undefined) return historical
   if (engineCards.has(id)) return id === 'cezve' && has(rig, id) ? 2 : 7.1
   if (
@@ -157,8 +159,11 @@ export function playValue(x: Context, a: Action, id: string): Plan {
   const { v, m, easy, hard } = x
   const { runner: r, rig } = v
   const hand = r.hand.length, money = r.credits
-  if (lethalInstall(x, id, true)) return plan(-200, 'Choose an install that leaves you enough cards to survive.')
-  if (lethalCore(r, id, true)) return plan(-200, 'Draw first so you can survive the core damage.')
+  const heap = a.card && r.discard.some(t => t.uid === a.card)
+  const reverse = heap && cardHints[id]?.stealBonus?.fromHeap
+  if (reverse && !a.replaces?.length) return plan(has(rig, reverse) ? 3 : 7.7, setupReason)
+  if (lethalInstall(x, id, !heap)) return plan(-200, 'Choose an install that leaves you enough cards to survive.')
+  if (lethalCore(r, id, !heap)) return plan(-200, 'Draw first so you can survive the core damage.')
   if (delayCore(x, id)) return plan(-2, 'Save the core damage for a turn when it is worth losing hand size.')
   // Mag can draw into another card and keep the hardware install. Recheck
   // affordability after every action, including the final discard itself.
@@ -208,7 +213,7 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     return plan(hand <= 2 ? 7.5 : 5, 'Spend two clicks to refill your grip.')
   }
   if (
-    rig.some(t => t.id === id && !t.facedown) && !stacks.has(id) &&
+    rig.some(t => t.id === id && !t.facedown) && !stacks.has(baseDesign(id)) &&
     !['daily_casts', 'fermenter', 'rezeki', 'gourmand', 'friend_of_a_friend', 'cezve'].includes(id)
   )
     return skip
@@ -356,7 +361,23 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
   const { v } = x, r = v.runner
   const money = r.credits
   const id = f.id ?? ''
-  const historical = historicalAbility(x, a, f)
+  const hint = cardHints[id], installFee = hint?.paidProgramInstall
+  if (installFee !== undefined || v.run && (hint?.installHeapProgram || hint?.installHostedDiscount !== undefined)) {
+    const ice = x.face(v.run?.ice)
+    // Pay or sacrifice the enabler only for a live gap. Reserve both
+    // the cost of the install and the cost of breaking the current ice.
+    const pool = hint?.installHeapProgram ? r.discard : installFee !== undefined ? r.hand : f.hosted ?? []
+    const gap = pool.some(t => {
+      const id = t.id!
+      if (!classes[id] || !programFits(v, id) || lethalCore(r, id, pool === r.hand) || breakerValue(x, id) < 7) return false
+      const cost = Math.max(0, programPrice(v, id) - (hint?.installHostedDiscount ?? 0)) + (installFee ?? 0)
+      return cost <= money && (!ice || supports(id, ice) &&
+        cost + breakCost(x, t, ice, x.server(v.run?.server)) <= encounterBudget(v))
+    })
+    return gap ? plan(10, 'Cover an ice type your rig is missing.') : skip
+  }
+  if (cardHints[id]?.powerRun) return bestRun(x, id, a.runTargets)
+  const historical = payoffAbility(x, a, f) ?? historicalAbility(x, a, f)
   if (historical) return historical
   if (x.opponent?.list && cardHints[id]?.alternateAccess) return bestRun(x, id)
   const pile = cardHints[id]?.clickBreach
