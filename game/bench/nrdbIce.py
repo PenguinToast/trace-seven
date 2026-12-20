@@ -6,16 +6,18 @@ Pass both panels to select a broader set of historical deck strategies.
 Pass all three panels to prepare additional Adam matches.
 Pass all four to test layered defenses across the archive's strategy groups.
 Pass all five to draw a fresh strategy panel with the same overlap limit.
+Pass all six to contrast lists with and without effects on next-turn scoring.
 """
 
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 
-if not 5 <= len(sys.argv) <= 10:
-    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [ICE [CONFIRM [WINDOW [ADAM [LAYERS]]]]] (panel files)")
+if not 5 <= len(sys.argv) <= 11:
+    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [ICE [CONFIRM [WINDOW [ADAM [LAYERS [STRATEGY]]]]]] (panel files)")
 tour, seq, attrition, pressure = map(Path, sys.argv[1:5])
 panels = list(map(Path, sys.argv[5:]))
 broad = len(panels) >= 2
@@ -27,6 +29,7 @@ prefix, per_cell = (
     ('window-adam-v1-', 5),
     ('layers-v1-', 2),
     ('strategy-v1-', 4),
+    ('next-v1-', 300),
 )[len(panels)]
 sides = ("corp", "runner")
 kit = 'rielle_kit_peddler_transhuman'
@@ -152,13 +155,33 @@ if broad:
     )
 if adam:
     runners = ('adam',)
-if len(panels) >= 4:
+if len(panels) in (4, 5):
     # Use every historical strategy tag. Adam lists are assigned only
     # to the separate identity group below, which is absent here.
     corps, runners = (
         tuple(sorted({t for d in meta.values() if d['side'] == s for t in d['tags']} - {'adam'}))
         for s in sides
     )
+interactions = len(panels) == 6
+if interactions:
+    # Freeze the print groups from e62020ca5 so later additions to card
+    # hints cannot change the sample. Test presence, regardless of play.
+    effects = {
+        'dynamic': set("""
+            blood_in_the_water chairman_hiro director_haas exchange_of_information
+            freedom_of_information game_changer market_research medical_breakthrough
+            psychographics shipment_from_vladisibirsk tennin_institute_the_secrets_within
+            the_board victoria_jenkins
+        """.split()),
+        'alternate': set("""
+            chakana citadel_sanctuary clot data_leak_reversal film_critic mad_dash
+            noise_hacker_extraordinaire notoriety political_graffiti the_black_file
+            the_price_of_freedom the_source traffic_jam
+        """.split()),
+    }
+    corps = ('dynamic', 'other-corp')
+    runners = ('alternate', 'other-runner')
+    features = {}
 available = {tag: [] for tag in corps + runners}
 
 
@@ -176,6 +199,11 @@ for k in sorted(meta.keys() - prior, key=lambda k: digest(prefix + meta[k]['key'
         continue
     # Every list plays once, even if it qualifies for multiple groups.
     tags = set(meta[k]['tags'])
+    if interactions:
+        effect, control = corps if corp else runners
+        matches = effects[effect].intersection(d['cards'].keys() | {d['identity']})
+        features[k] = matches or {d['identity']}
+        tags = {effect if matches else control}
     if d['identity'] == 'adam_compulsive_hacker':
         tags = {'adam'}
     for tag in tags & available.keys():
@@ -185,10 +213,24 @@ removed = set()
 compared = {}
 
 
+if interactions:
+    counts = Counter()
+    supply = Counter((tag, t) for tag, group in available.items() for k in group for t in features[k])
+
+    def priority(tag, k):
+        # Least represented print first (identity for controls). Break
+        # ties by rarity and then the existing stable hash order.
+        return min((counts[tag, t], supply[tag, t]) for t in features[k])
+
+
 def candidates(tag, c=None):
-    for k in available[tag]:
-        if k in removed or (c and (abs(year(c) - year(k)) > 1 or (c, k) in pairs)):
-            continue
+    options = (
+        k for k in available[tag]
+        if k not in removed and (c is None or (abs(year(c) - year(k)) <= 1 and (c, k) not in pairs))
+    )
+    if interactions:
+        options = sorted(options, key=lambda k: priority(tag, k))
+    for k in options:
         d = decks[k]
         mask = encode(d)
         size = mask.bit_count()
@@ -209,6 +251,9 @@ def game(ct, rt):
         r = next(candidates(rt, c), None)
         if not r:
             continue
+        if interactions:
+            for tag, k in [(ct, c), (rt, r)]:
+                counts.update((tag, t) for t in features[k])
         removed.update([c, r])
         save(decks[c])
         save(decks[r])
