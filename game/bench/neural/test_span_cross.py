@@ -8,11 +8,24 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from controls import ControlCache, control_checksum
-from span_cross import PARENTS, MIDPOINTS, REFERENCE, digest, schedule, settings
-from span_cross_report import contrasts, read
+from span_cross import ENDPOINTS, PARENTS, MIDPOINTS, OPENINGS, REFERENCE, digest, schedule, settings
+from span_cross_report import contrasts, growth, read
 
 
 class CrossTests(unittest.TestCase):
+    def test_second_half_is_paired_with_each_siblings_own_midpoint(self):
+        # One sibling wins and the other loses every deal. Only the
+        # individual contrasts change when they trade places at the end.
+        table = {(arm, 'past', 'corp'): [(0, 1, 0, 1, 0, 1)]*OPENINGS for arm in 'ab'}
+        stats = growth(table, 'past', 'corp')
+        self.assertEqual(stats['openings'], 2*OPENINGS)
+        self.assertEqual(stats['child_games'], 4*OPENINGS)
+        self.assertEqual(stats['late']['pp'], 0)
+        self.assertEqual(stats['full']['pp'], 50)
+        self.assertEqual(stats['vs_hard_control']['pp'], -50)
+        self.assertEqual(stats['by_seed']['b0']['late']['pp'], -100)
+        self.assertEqual(stats['by_seed']['a1']['late']['pp'], 100)
+
     def test_cluster_siblings_before_estimating_uncertainty(self):
         rows = [(0, 1, 0, 1), (1, 0, 1, 1), (1, 0, 0, 0)]
         stats = contrasts(rows)
@@ -46,6 +59,17 @@ class CrossTests(unittest.TestCase):
                 path = root/(key+'-past.json')
                 path.write_text(json.dumps(record))
             read(root, 'a', 'past', source, inference, {})
+            end = root/'end'
+            end.mkdir()
+            proof = b'terminal'
+            for key in ('a0', 'a1'):
+                record.update(source=digest(proof), pilot=ENDPOINTS[key])
+                (end/(key+'-past.json')).write_text(json.dumps(record))
+            read(root, 'a', 'past', source, inference, {}, endpoint=(end, proof))
+            (end/'a1-past.json').write_text(json.dumps(dict(record, pilot=MIDPOINTS['a1'])))
+            with self.assertRaisesRegex(ValueError, 'candidate'):
+                read(root, 'a', 'past', source, inference, {}, endpoint=(end, proof))
+            record.update(source=digest(source), pilot=MIDPOINTS['a1'])
             rows[cache.controls[0]]['winner'] = 'corp'
             path.write_text(json.dumps(record))
             with self.assertRaisesRegex(ValueError, 'controls'):

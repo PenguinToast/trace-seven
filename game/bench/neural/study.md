@@ -24561,3 +24561,41 @@ matched 1,409 diagnostic steps (Runner win) and 1,057 accepted steps
 game counts. Restarted the independent observer from the first
 published prefix for each job. The active comparison retains its
 original binaries.
+
+### E651 · Did the longer run transfer to the other Scratch parent?
+
+Complete E623 on its original openings using the four E542 endpoints
+after 103,680 additional games per learner. The two grids have 96
+openings each. Keep one opening together across ages and siblings.
+Use E645's variance within each grid, conditioning on the parents,
+four training seeds and opponent assignment. The unchanged E623 report
+still starts `b092568e2215`. Its pooled interval method differs slightly.
+
+| Seat and rival | Parent /192 | Half /384 | End /384 | Hard control /192 | Last half, pp (95%) | Full change, pp (95%) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard | 82 | 168 | 191 | 112 | +5.99 [.13, 11.85] | +7.03 [−.01, 14.07] |
+| Runner Hard | 52 | 109 | 110 | 80 | +.26 [−5.74, 6.26] | +1.56 [−5.39, 8.52] |
+| Corp other Scratch | 127 | 243 | 259 | 145 | +4.17 [−1.79, 10.13] | +1.30 [−5.78, 8.39] |
+| Runner other Scratch | 90 | 194 | 205 | 130 | +2.86 [−3.02, 8.75] | +6.51 [−.39, 13.41] |
+
+Runner added 3, 3, 9 and 10 wins against the opposite parent in
+seed order but only 0, 6, 2 and −2 against Hard. Corp against Hard
+changed by 0, −2, 22 and 7. One seed supplied 22 of 27 extra wins.
+The nominal late Corp interval excludes zero on this grid. The
+full changes all include zero and the E645 grid showed only +.87
+points as Corp. No multiple comparison adjustment. These panels test
+the same four children on additional development deals. They do not
+provide four independent policy families or evidence of confirmation.
+Retain the separate Hard, independent Scratch and E645 opponent results.
+
+Run from `game/` using E623's CPU environment and the original
+`MID` folder. Set `END` to a new directory. Authenticate the E542
+terminal archives and pinned weights with
+`python -IB bench/neural/span_cross.py END --stage ATTEMPT --extend MID`.
+Use game sources from commit `40c26a23` for play, with the updated
+`bench/neural/span_cross.py` driver. Require E623's complete reference
+hash. Run `python -IB FROZEN/bench/neural/span_cross.py END --extend MID --play a`
+and repeat for b. Read `python -IB bench/neural/span_cross_report.py MID --end END`
+from the updated checkout. The report starts `8955457d7d57`. The 1,536
+new challenger games all finished. All 1,152 control slots were hits.
+No new parent games, training or midpoint comparisons were simulated.
