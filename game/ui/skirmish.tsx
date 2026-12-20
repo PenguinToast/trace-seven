@@ -3,8 +3,8 @@ import { pending } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useMemo, useState } from 'react'
-import { deckIssues } from '../catalog.ts'
-import { sparringSet, sparringSets } from '../lists.ts'
+import { deckIssues, formatSpec } from '../catalog.ts'
+import { rebootRatings, sparringSet, sparringSets } from '../lists.ts'
 import { levels, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { faction, Level, sparringLabels, type Library } from './deckPicker.tsx'
@@ -50,6 +50,7 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
   const [preferred, setLevel] = useStored('skirmish-level', 1)
   const level = Number.isInteger(preferred) && preferred >= 0 && preferred < levels.length ? preferred : 1
   const sets = useMemo(() => practiceSets(format), [format])
+  const reboot = !!format && formatSpec(format)?.pool.family === 'reboot'
   const spar = sets.find(set => set === sparringSet(key) && set === sparringSet(against))
   function editSeat(seat: Side) {
     workshop(choice ? { ...selection, seat, choice, remember } : undefined)
@@ -77,8 +78,9 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
         </ChoiceGroup>
       </header>
       <FormatPicker choice={choice} onChange={changeRules} allowOwn includeFixed />
-      {sets.length > 0 && <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label={t('Deck selection')}>
+      {(reboot || sets.length > 0) && <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label={t('Deck selection')}>
         <ChangeDeck {...own} all />
+        {reboot && <ChangeDeck {...own} all initialGroup="preconstructed" />}
         {sets.map(set => <button
           key={set}
           aria-pressed={spar === set}
@@ -96,9 +98,11 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
           const d = i ? bot : deck
           const select = i ? setEnemy : setDeck
           const caption = t(i ? 'AI opponent' : 'Your deck')
-          const change = i ? fixed ? undefined :
+          const picker = i ? fixed ? undefined :
             { side: seat, format, selected: id, lists: bots, opponent: true, choose: setEnemy, workshop: () => editSeat(seat) }
             : preset ? undefined : own
+          const change = picker && reboot && rebootRatings[id] ?
+            { ...picker, initialGroup: 'preconstructed' as const } : picker
           const heading = caption + ' · ' + t(sideName(seat))
           const factions = spar && <ChoiceGroup value={id} className="segments factions" role="group" aria-label={t('{0} faction', { 0: caption })}>
             {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === seat)

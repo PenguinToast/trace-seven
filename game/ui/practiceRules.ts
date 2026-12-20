@@ -1,5 +1,5 @@
 import { cards, deckIssues, fixedList, formatSpec, type Deck } from '../catalog.ts'
-import { editionDecks, historicalMatchups, library, skirmishOpponents, sparring, sparringSet, sparringSets, type SparringSet } from '../lists.ts'
+import { editionDecks, historicalMatchups, library, rebootRatings, skirmishOpponents, sparring, sparringSet, sparringSets, type SparringSet } from '../lists.ts'
 import { rival, sides } from '../protocol.ts'
 import { chosenFormat, defaultChoice, validChoice, type RuleChoice } from '../ruleChoice.ts'
 import type { Side } from '../types.ts'
@@ -10,13 +10,29 @@ function playable(deck?: Deck) {
   return deck && !deckIssues(deck).length
 }
 
+// Reboot has its own editions of patched cards. Offer native presets on
+// both seats. Saved decks can still be inspected and checked under any rules.
+function practiceLists(all: Lists, side: Side, format?: string) {
+  const lists = editionDecks(all, side, format)
+  if (format && formatSpec(format)?.pool.family === 'reboot') {
+    for (const id of Object.keys(lists)) {
+      if (library[id] && formatSpec(library[id].format)?.pool.family !== 'reboot') delete lists[id]
+    }
+  } else if (format) {
+    for (const id of Object.keys(rebootRatings)) delete lists[id]
+  }
+  return lists
+}
+
+const byComplexity = Object.keys(rebootRatings).sort((a, b) => rebootRatings[a] - rebootRatings[b])
+
 export function practiceRules(all: Lists, initial: string, saved?: RuleChoice | null): RuleChoice | null {
   if (initial) {
     // Testing a saved list must never switch the player's deck or its rules.
     const deck = all[initial]
     const exact = { exact: deck?.format }
     if (!deck || !validChoice(exact, 'skirmish')) return null
-    return Object.values(editionDecks(all, rival(deck.side), deck.format)).some(playable) ? exact : null
+    return Object.values(practiceLists(all, rival(deck.side), deck.format)).some(playable) ? exact : null
   }
   if (saved !== undefined) return saved
   const format = chosenFormat(defaultChoice)
@@ -40,13 +56,13 @@ export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null):
   if (matchup && historicalMatchups.some(m => m[pair.side] === pair.key && m[rival(pair.side)] === pair.enemy))
     return { side: pair.side, key: matchup[pair.side], enemy: matchup[rival(pair.side)] }
   function pick(side: Side, id: string, opponent = false) {
-    const decks = editionDecks(all, side, format)
+    const decks = practiceLists(all, side, format)
     const legal = (key: string) => playable(decks[key]) && !(opponent && fixedList(decks[key].format))
     // The same faction shortcut uses different presets in Eternal. A
     // saved copy has its own key and must never be swapped out this way.
     const set = sparringSet(id)
     const eternal = pool?.family === 'eternal'
-    if (pool && set && (set === 'eternal') !== eternal) {
+    if (pool && pool.family !== 'reboot' && (rebootRatings[id] || set && (set === 'eternal') !== eternal)) {
       const replacement = sparringDeck(side, eternal ? 'eternal' : 'faction', all[id]?.identity)
       if (legal(replacement)) return replacement
       if (matchup) return matchup[side]
@@ -54,7 +70,9 @@ export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null):
     if (legal(id)) return id
     if (matchup) return matchup[side]
     if (pool?.family === 'reboot') {
-      const preset = Object.keys(decks).find(key => library[key]?.format === format && legal(key))
+      const faction = cards[all[id]?.identity]?.faction
+      const preset = byComplexity.find(key => cards[decks[key]?.identity]?.faction === faction && legal(key))
+        ?? byComplexity.find(legal)
       if (preset) return preset
     }
     if (pool?.family === 'eternal') {
@@ -69,6 +87,7 @@ export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null):
 
 // Eternal replaces the two modern shortcuts with Beyoken's faction set.
 export function practiceSets(format?: string) {
+  if (format && formatSpec(format)?.pool.family === 'reboot') return []
   const sets: SparringSet[] = format && formatSpec(format)?.pool.family === 'eternal'
     ? ['eternal'] : ['faction', 'advanced']
   return sets.filter(set =>
@@ -101,11 +120,11 @@ export function practiceSeats(all: Lists, selection: Pair, format?: string) {
   const other = rival(side)
   const preset = format && fixedList(format) ? format : undefined
   const key = preset && all[selection.key]?.format !== preset ? preset + '-' + side : selection.key
-  const lists = editionDecks(all, side, format)
+  const lists = practiceLists(all, side, format)
   const deck = lists[key]
   const fixed = deck && fixedList(deck.format)
   const against = fixed ? deck.format + '-' + other : enemy
-  const bots = editionDecks(all, other, format)
+  const bots = practiceLists(all, other, format)
   if (!format) for (const id of Object.keys(bots)) if (fixedList(bots[id].format)) delete bots[id]
   const bot = fixed ? all[against] : bots[against]
   // Keep the browser's faction group consistent with the shortcut. Saved

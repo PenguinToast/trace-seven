@@ -47,9 +47,17 @@ The [pool manifest](data/rebootPools.json) pins membership, maps patched designs
 
 Run `python3 -B game/data/rebootPools.py --check` from the repository root to reconstruct and verify the edition offline. To also cross-check all 971 cards against a saved RetekiDB card export, append `--reteki /path/to/cards.json`. This compares membership, type, side, faction, numeric values and uniqueness. It cannot verify ability behavior. Review card text and test effects separately. For a new balance update, preserve this edition's IDs and membership and add a new edition. Saved decks and recordings depend on these identities.
 
+## Preconstructed decks
+
+The [Reboot Project's preconstructed collection](https://sites.google.com/view/netrunner-reboot-project/preconstructed) offers 12 Runner and 13 Corp decks to play as published. The [local lists](data/rebootPreconstructed.json) include the last three entries in the [project spreadsheet](https://docs.google.com/spreadsheets/d/12Tqg2pG6F3soIhNmzm9C4kseHV4iuATFLDyXPShhrxQ/edit). All 25 use the same Reboot rules through New Normal. The four [Trace Seven example decks](data/rebootDecks.json) remain separate.
+
+To reproduce the lists, read the **Decklists** tab in order. Column A supplies the deck name, B links to a RetekiDB decklist and C gives the project's complexity rating from 1 to 4. Keep every row with a decklist link. For each linked number, read `data[0].cards` from the [public decklist API](https://nrdb.reteki.fun/api/2.0/public/decklist/4), replacing the final number with the ID from the link. The local keys are `reboot-precon-4` through `reboot-precon-27` and `reboot-precon-53`.
+
+Resolve the five-digit RetekiDB numbers through `codes` in the [pool manifest](data/rebootPools.json), including leading zeroes. This selects the Reboot design even when the source number also labels an FFG original. The single identity determines the side. Keep all other quantities unchanged. To verify a list, add one copy of the identity back, convert every ID to its source number and compare the full quantity map with the export. All 25 matched and passed `validate` in [catalog.ts](catalog.ts), with 1,168 cards across the decks excluding identities.
+
 ## Card faces and play checks
 
-The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. Patched designs use the original local FFG frames and illustrations. All 120 new designs use the published booster prints. The four [example decks](data/rebootDecks.json) are Trace Seven lists.
+The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. Patched designs use the original local FFG frames and illustrations. All 120 new designs use the published booster prints.
 
 The [legality tests](tests/rebootLegality.test.ts) cover the pool, deck restrictions, collaboration agendas and import/export. The `tests/engine/reboot*.test.ts` suites cover card behavior, including progression through interrupts, changes of face and NSG precedence. A four-game check of the presets on Hard restored 1,382 decisions from saved state and replayed 1,386 frames. The catalog and translation audits cannot establish that every interaction is correct or replace native-language review.
 

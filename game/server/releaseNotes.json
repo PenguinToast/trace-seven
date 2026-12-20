@@ -1595,5 +1595,12 @@
     "changes": [
       "In card details, select the image to enlarge it, even for English cards with only one printing. The image on the board now matches the enlarged view."
     ]
+  },
+  {
+    "id": "reboot-preconstructed-decks",
+    "title": "Reboot preconstructed decks",
+    "changes": [
+      "In Skirmish, you can now choose a preconstructed deck from the Reboot community for either side. Copy these decks in the deck workshop to make your own versions."
+    ]
   }
 ]

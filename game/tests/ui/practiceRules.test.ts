@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards, deckIssues, formatId } from '../../catalog.ts'
 import { historyPools } from '../../formatHistory.ts'
-import { canPair, editionDecks, historicalMatchups, library, sparringSets } from '../../lists.ts'
+import { canPair, editionDecks, historicalMatchups, library, rebootRatings, sparringSets } from '../../lists.ts'
 import { chosenFormat, defaultChoice } from '../../ruleChoice.ts'
 import { initialPracticePair, practicePair, practiceRules, practiceSeats, practiceSets } from '../../ui/practiceRules.ts'
 
@@ -95,4 +95,44 @@ test('Eternal replaces modern sparring by faction without replacing saved decks'
   const mixed = practicePair(all, { ...before, key: 'saved' }, choice)
   assert.deepEqual(mixed, { ...after, key: 'saved' })
   assert(practiceSeats(all, mixed, chosenFormat(choice)).lists.saved)
+})
+
+test('Reboot Skirmish offers all 25 community decks as either seat and submits the published lists', () => {
+  const choice = { current: 'reboot' } as const
+  const format = chosenFormat(choice)
+  const pair = initialPracticePair(library, choice)
+  assert.equal(rebootRatings[pair.key], 1)
+  assert.equal(rebootRatings[pair.enemy], 1)
+  assert.deepEqual(practiceSets(format), [])
+  const { lists, bots } = practiceSeats(library, pair, format)
+  assert.equal(Object.keys(lists).filter(id => rebootRatings[id]).length, 12)
+  assert.equal(Object.keys(bots).filter(id => rebootRatings[id]).length, 13)
+  assert(lists['reboot-shaper'] && bots['reboot-nbn'])
+  for (const set of Object.values(sparringSets)) {
+    for (const id of Object.keys(set)) assert(!lists[id] && !bots[id])
+  }
+  for (const id of Object.keys(rebootRatings)) {
+    const deck = library[id]
+    assert.equal(deck.format, format)
+    assert.deepEqual(deckIssues(deck), [], id)
+    assert(!('complexity' in deck))
+    const seats = practiceSeats(library, initialPracticePair(library, choice, id), format)
+    assert.equal(seats.request.deck, deck)
+    assert(rebootRatings[seats.against])
+    assert.equal(practiceSeats(library, seats.swapped, format).request.enemy, id)
+  }
+})
+
+test('Reboot preserves factions when switching presets and keeps a legal saved or custom selection', () => {
+  const choice = { current: 'reboot' } as const
+  const before = { side: 'corp', key: 'spar-nbn', enemy: 'spar-shaper' } as const
+  const pair = practicePair(library, before, choice)
+  assert(rebootRatings[pair.key] && rebootRatings[pair.enemy])
+  assert.deepEqual(practicePair(library, pair, defaultChoice), before)
+  const saved = { ...library[pair.key], name: 'My Reboot deck' }
+  const all = { ...library, saved }
+  const mixed = practicePair(all, { ...before, key: 'saved' }, choice)
+  assert.deepEqual(mixed, { ...pair, key: 'saved' })
+  assert.equal(practiceSeats(all, mixed, chosenFormat(choice)).deck, saved)
+  assert.equal(initialPracticePair(all, choice, 'reboot-shaper').key, 'reboot-shaper')
 })

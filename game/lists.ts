@@ -9,6 +9,7 @@ import sparringRunner from './data/sparringRunner.json' with { type: 'json' }
 import advancedSparring from './data/advancedSparring.json' with { type: 'json' }
 import eternalSparring from './data/eternalSparring.json' with { type: 'json' }
 import rebootDecks from './data/rebootDecks.json' with { type: 'json' }
+import rebootLists from './data/rebootPreconstructed.json' with { type: 'json' }
 import historicalStandard from './data/historicalStandard.json' with { type: 'json' }
 
 type Guides = Record<string, Deck & { opening: string; watch: string; counter: string }>
@@ -33,6 +34,15 @@ export function sparringPool(set = 'faction') {
 const sparringDecks = Object.fromEntries(
   Object.entries(sparring).map(([key, { opening, watch, counter, ...deck }]) => [key, deck]),
 )
+// A complexity rating belongs to the published list, not to an edited
+// copy, submitted deck or match. Preserve the order of the community list.
+export const rebootRatings: Record<string, number> = Object.create(null)
+const rebootPreconstructed = Object.fromEntries(
+  Object.entries(rebootLists).map(([key, { complexity, ...deck }]) => {
+    rebootRatings[key] = complexity
+    return [key, deck]
+  }),
+)
 // Keep the publication IDs and matchup recommendations outside submitted decks.
 export const historicalDecks: Record<string, Deck> = Object.create(null)
 export const historicalMatchups = Object.entries(historicalStandard).map(([format, { pools, corp, runner }]) => {
@@ -53,6 +63,7 @@ export const library: Record<string, Deck> = Object.assign(
   originals,
   historicalDecks,
   sparringSets.eternal,
+  rebootPreconstructed,
   rebootDecks,
 )
 export const bots = library

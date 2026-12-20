@@ -10,7 +10,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom'
 import { cards, deckIssues, fixedList, type Deck } from '../catalog.ts'
 import type { Message } from '../engine/messages.ts'
-import { library, sparring } from '../lists.ts'
+import { library, rebootRatings, sparring } from '../lists.ts'
 import type { Side } from '../types.ts'
 import { IdentityArt, IdentityRules } from './cards/IdentityRules.tsx'
 import { cardMentions } from './cards/cardMentions.tsx'
@@ -117,6 +117,7 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
       <DeckDetails id={id} deck={deck} opponent={opponent} inspect={inspect} query={row?.query} />
       <div className="deckMeta">
         {row && <span>{t(deckGroups[deckGroup(id)])}</span>}
+        {rebootRatings[id] && <span>{t('Complexity {rating}/4', { rating: rebootRatings[id] })}</span>}
         {!sharedRules && <FormatLabel format={deck.format} />}
         {row && <InspectDeck id={id} deck={deck} />}
       </div>
@@ -131,6 +132,7 @@ type Choices = {
   side: Side
   lists: Library
   selected?: string
+  initialGroup?: DeckGroup
   choose: (id: string) => void
   opponent?: boolean
   format?: string
@@ -151,7 +153,7 @@ function indexDecks(lists: Library, language: Language) {
     .sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
-export function DeckBrowser({ side, lists, selected, choose, opponent, disabled, format, workshop, close, inRoom }: Choices & {
+export function DeckBrowser({ side, lists, selected, initialGroup, choose, opponent, disabled, format, workshop, close, inRoom }: Choices & {
   inRoom?: boolean
   close: () => void
 }) {
@@ -159,7 +161,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
   const { t, quantity } = language
   const [query, search] = useState('')
   const [expanded, expand] = useState('')
-  const [group, filter] = useState<DeckGroup | ''>('')
+  const [group, filter] = useState<DeckGroup | ''>(initialGroup ?? '')
   const input = useRef<HTMLInputElement>(null)
   const index = useMemo(() => indexDecks(lists, language), [lists, language])
   const [showIssues, reveal] = useState(false)
@@ -284,7 +286,7 @@ export function ChangeDeck({ all, name, ...props }: Choices & { all?: boolean; n
   const label = t(props.opponent ? 'Change AI deck' : 'Change deck')
   return <>
     {all ? <button aria-haspopup="dialog" onClick={() => open(true)}>
-      <Glyph name="search" /> {t('All decks')}</button>
+      <Glyph name="search" /> {props.initialGroup ? t(deckGroups[props.initialGroup]) : t('All decks')}</button>
     : <button aria-haspopup="dialog" disabled={props.disabled} className="changeDeck"
       aria-label={name ? label + ' · ' + name : label} title={name ? label : undefined} onClick={() => open(true)}>
       {name ? <><span>{name}</span><Glyph name="chevron" /></> : <><Glyph name="swap" /> {t('Change deck')}</>}

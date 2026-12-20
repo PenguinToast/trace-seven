@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Reboot preconstructed decks · December 19, 2026
+
+- All 12 Runner and 13 Corp lists matched the [community exports](REBOOT.md#preconstructed-decks), including identities and individual copy counts. All passed Reboot legality. The [Skirmish checks](tests/ui/practiceRules.test.ts) cover both seats, switching formats by faction, and keeping saved decks and explicit workshop choices.
+- Medium bots finished all 156 pairings with one seed per pair. They made 32,076 legal moves. All 1,113 JSON restores preserved the available action keys. This checks that the decks can play through a match. It does not measure how well the AI pilots each list.
+- Skirmish and the workshop passed on all 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit, including short landscape phones and every iPhone Duo layout. Used a live local match server and guest accounts. Checked each seat’s lists, deck details, search, pagination, card inspection, switching sides and formats, examples and saved decks, editing a copy, testing a workshop deck and starting a match. Rotated or unfolded 60 layouts with the picker open. Sampled the collection labels and complexity rating in all 12 translations. Eleven Chromium profiles needed individual reruns after ten automation timeouts and one early safe-area check. Physical devices, screen readers and native-language review remain untested.
+- Median time from clicking to adding the first deck row to the DOM was 9 ms across 45 Chromium profiles and 18 ms across 35 WebKit profiles. Subsequent openings took 5 ms and 12 ms respectively. These timings exclude painting and image downloads.
+
 ## Choosing a group of effects · December 19, 2026
 
 - Psychomagnetic Pulse passed in Chromium and WebKit across the 80 [responsive profiles](#responsive-ui-checks), including every iPhone Duo and short landscape layout, with additional samples in the 12 translations. Tapping a heading, an effect or blank space chose the whole column. Both labels and their effects stayed in printed order after the Corp exchanged A and B. Checked inspection, rotation, both empty-group states, no installed program, accessible button names and keyboard selection.

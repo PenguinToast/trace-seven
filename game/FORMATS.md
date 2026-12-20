@@ -30,7 +30,7 @@ A ban applies to all printings of a card, including identities. A card from a se
 
 ## Playing Reboot
 
-Select **Reboot** in the workshop, Skirmish or room setup. In Skirmish, try Sizzler against The Horde, or open either seat’s deck menu to play with Engineering the Future or Kate. These [four presets](data/rebootDecks.json) are Trace Seven lists.
+Select **Reboot** in the workshop, Skirmish or room setup. Switching from a sparring deck in Skirmish picks the simplest Reboot deck for that faction when possible. Choose **Reboot preconstructed** or tap either deck name to browse the [Reboot Project's 25 lists](REBOOT.md#preconstructed-decks). **Deck details** shows the project's complexity rating from 1 (simplest) to 4 (most complex). **All decks** also offers your saved decks and the [four Trace Seven lists](data/rebootDecks.json) under **Reboot examples**.
 
 The [Reboot Project](https://sites.google.com/view/netrunner-reboot-project/) rebalances earlier sets and adds new designs. The [New Normal pool](data/rebootPools.json) follows the [Reteki catalog](https://nrdb.reteki.fun/) and includes all six releases from Reflections through New Normal. The edition ID is `history:reboot-new_normal:`. **Other rules** can pin this edition. Null Signal Games rulings take precedence wherever the two rulesets differ. All formats use the same engine.
 
