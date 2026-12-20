@@ -82,6 +82,39 @@ class NativeResumeTest(unittest.TestCase):
         else:
             self.assertEqual(left, right)
 
+    def test_seat_projection_restart_requires_both_heads_and_the_same_recipe(self):
+        full = self.args('full', '--seat-projection', '--resumable')
+        self.simulate(full)
+        checkpoint = full.output / '0000.pt'
+        resume = ('--resume', checkpoint, '--resume-sha256', digest(checkpoint))
+        with self.assertRaisesRegex(ValueError, 'recipe'):
+            self.simulate(self.args('missing', *resume))
+        restart = self.args('restart', *resume, '--seat-projection')
+        self.simulate(restart)
+        actual, expected = [native.load(a.output / '0002.pt', self.spec, 'cpu')[1]
+                            for a in (restart, full)]
+        self.assert_identical(actual, expected)
+        self.assertTrue(actual['metadata']['seat_projection'])
+        self.assertFalse(torch.equal(actual['model']['policy.1.weight'], actual['model']['runner_projection.weight']))
+
+    def test_recent_added_to_split_parent_preserves_projection_and_optimizer_order(self):
+        parent = self.folder / 'split.pt'
+        model = native.Policy(self.spec, width=16, depth=2, mechanics=True, seat_projection=True)
+        with torch.no_grad():
+            model.runner_projection.bias.add_(.125)
+        native.save(parent, model, native.native_optimizer(model, .001), 1,
+                    teacher_free=True, profile=self.spec['profile'], seat_projection=True)
+        flags = ('--recent-seed', 19, '--seat-projection')
+        full = self.args('full', '--resumable', '--checkpoint', parent, *flags)
+        child, _ = native.initialize(full, self.spec, 'cpu')
+        self.assert_identical(model.runner_projection.state_dict(), child.runner_projection.state_dict())
+        self.simulate(full)
+        first = full.output / '0000.pt'
+        restart = self.args('restart', '--resume', first, '--resume-sha256', digest(first), *flags)
+        self.simulate(restart)
+        self.assert_identical(*(native.load(a.output / '0002.pt', self.spec, 'cpu')[1]
+                                for a in (full, restart)))
+
     def test_portable_checkpoint_replays_remaining_updates_after_parent_removal(self):
         parent = self.folder / 'initial.pt'
         args = self.args('full', '--resumable', '--action-attention-lr', '.0002',

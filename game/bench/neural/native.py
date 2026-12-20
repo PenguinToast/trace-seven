@@ -340,6 +340,12 @@ def initialize(args, spec, device):
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(args.recent_seed)
             model.enable_relation_attention('recent')
+        if model.runner_projection is not None:
+            # Policy(**config) registers Recent before the seat projection.
+            # Keep the learned module, but reproduce that order for AdamW on resume.
+            projection = model.runner_projection
+            del model.runner_projection
+            model.runner_projection = projection
     return model, ancestry
 
 
@@ -700,7 +706,7 @@ def _train(args, audit_session):
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
-                    'freeze_board', 'shared_encoder'):
+                    'freeze_board', 'shared_encoder', 'seat_projection'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -712,6 +718,13 @@ def _train(args, audit_session):
     mechanics_weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT)
     check_mechanics_weight(mechanics_weight, model)
     treatment = {} if mechanics_weight == DEFAULT_MECHANICS_WEIGHT else dict(mechanics_weight=mechanics_weight)
+    if getattr(args, 'seat_projection', False):
+        if teacher_free is not True or (resume and model.runner_projection is None):
+            raise ValueError('Seat projection requires Scratch and a matching architecture on resume')
+        model.enable_seat_projection()
+        treatment['seat_projection'] = True
+    elif model.runner_projection is not None:
+        raise ValueError('Use --seat-projection to continue a seat-specific checkpoint')
     if schedule:
         if not teacher_free or model.config.get('action_attention') or model.config.get('relation_attention'):
             raise ValueError('PPO schedule requires ordinary teacher-free Scratch')
@@ -1150,6 +1163,8 @@ def arguments(argv=None):
                    help='Preload PPO batches and check gradient norms in groups on audited resident updates')
     p.add_argument('--shared-encoder', action='store_true', default=argparse.SUPPRESS,
                    help='Share visible inputs within each 16-step seat history and capture CUDA batches')
+    p.add_argument('--seat-projection', action='store_true', default=argparse.SUPPRESS,
+                   help='Give Runner a separate copy of the hidden move-scoring projection')
     # Missing means dense in old Boundary recipes. A true value is pinned
     # because embedding backward can accumulate gradients in another order.
     lookup = p.add_mutually_exclusive_group()

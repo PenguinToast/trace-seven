@@ -62,24 +62,29 @@ def collect(root):
                 digest(BASE/(arm+'.pt')) == PARENTS['span-'+arm]['checkpoint'], 'Changed parent or games')
         (root/(arm+'.json')).write_bytes(raw)
     for name in ORDER:
-        cmd = [sys.executable, '-IB', 'bench/neural/native.py', *command(root, name, root/name)]
-        with (root/(name+'.log')).open('xb') as out, (root/(name+'.timing')).open('x') as clock, \
-                (root/(name+'.csv')).open('xb') as samples:
-            monitor = subprocess.Popen(['nvidia-smi', '-i', '0', '--format=csv,noheader,nounits', '-lms', '500',
-                                        '--query-gpu=timestamp,utilization.gpu,memory.used,power.draw'], stdout=samples)
-            try:
-                start = monotonic()
-                with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
-                    for line in proc.stdout:
-                        out.write(line)
-                        out.flush()
-                        print(monotonic()-start, file=clock, flush=True)
-                    require(proc.wait() == 0, 'Training failed for '+name)
-                    print(monotonic()-start, file=clock)
-            finally:
-                if monitor.poll() is None:
-                    monitor.terminate()
-                monitor.wait()
+        run_one(root, name, command(root, name, root/name))
+
+
+def run_one(root, name, argv):
+    """Record a single fresh child process with the E633 clocks and GPU sampling."""
+    cmd = [sys.executable, '-IB', 'bench/neural/native.py', *argv]
+    with (root/(name+'.log')).open('xb') as out, (root/(name+'.timing')).open('x') as clock, \
+            (root/(name+'.csv')).open('xb') as samples:
+        monitor = subprocess.Popen(['nvidia-smi', '-i', '0', '--format=csv,noheader,nounits', '-lms', '500',
+                                    '--query-gpu=timestamp,utilization.gpu,memory.used,power.draw'], stdout=samples)
+        try:
+            start = monotonic()
+            with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
+                for line in proc.stdout:
+                    out.write(line)
+                    out.flush()
+                    print(monotonic()-start, file=clock, flush=True)
+                require(proc.wait() == 0, 'Training failed for '+name)
+                print(monotonic()-start, file=clock)
+        finally:
+            if monitor.poll() is None:
+                monitor.terminate()
+            monitor.wait()
 
 
 def verify_passes(epochs, timer, steps, choices, shared):

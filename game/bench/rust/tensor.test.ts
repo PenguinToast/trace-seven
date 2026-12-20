@@ -8,7 +8,7 @@ import { add, fixture as rules, install, live, start, step } from '../../tests/r
 import { fixture, put } from '../../tests/rulings/rigCases.ts'
 import type { BoardEvent, View } from '../../types.ts'
 import { encode } from '../neural/encode2.ts'
-import { RunHistory, observation, policyObservation, words } from './tensor.ts'
+import { RunHistory, auditObservation, observation, policyObservation, words } from './tensor.ts'
 
 test('Moving a skip shortcut preserves the ordinary choice code and remembered actions', () => {
   const archives = rules()
@@ -83,6 +83,37 @@ function historyView() {
   put(game, 'spin_doctor', 'new')
   return decisionView(game, { phase: 'action', side: 'runner', options: basics(game, 'runner', []) })
 }
+
+test('typed ice effects remain visible without localized card references or disabled reasons', () => {
+  const v = historyView(), list = decks['starter-corp'].cards
+  const server = v.servers[0]
+  server.ice = [{ uid: 'ice', id: 'palisade', subs: [
+    { label: 'End the run.', broken: false, fired: false, subEffect: { end: 'run' } },
+  ] }]
+  const ice = server.ice[0], sub = ice.subs![0]
+  const profile = { forced_passes: true, live_ice: true, subroutines: true, captions: true,
+    run_history: true, access_links: true, current_links: true }
+  const full = encode(v, list, {})
+  const expected = policyObservation(v, list, undefined, profile, new RunHistory())
+  function forbid<T extends object>(obj: T, ...keys: (keyof T)[]) {
+    for (const key of keys) Object.defineProperty(obj, key, {
+      enumerable: true, get() { throw Error('Read presentation field ' + String(key)) },
+    })
+  }
+  forbid(v, 'unavailable', 'nextUnavailable', 'prohibitedRuns')
+  forbid(server, 'label')
+  forbid(ice, 'title')
+  forbid(sub, 'label', 'labelMessage')
+  for (const a of v.actions) forbid(a, 'terms', 'pickVerb', 'pickVerbMessage')
+  assert.deepEqual(encode(v, list, {}), full)
+  for (const project of [policyObservation, auditObservation]) {
+    assert.deepEqual(project(v, list, undefined, profile, new RunHistory()), expected)
+  }
+  sub.broken = true
+  const changed = policyObservation(v, list, undefined, profile, new RunHistory())
+  assert.notDeepEqual(changed.board, expected.board)
+  assert.deepEqual(auditObservation(v, list, undefined, profile, new RunHistory()), changed)
+})
 
 test('Only missing single-server plays and abilities receive the v2 destination in this menu', () => {
   const v = historyView(), other = decks['starter-corp'].cards

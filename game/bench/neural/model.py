@@ -227,7 +227,8 @@ def state_width(net):
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
                  route_features=False, route_scale=1., action_attention=False, latent_tokens=8,
-                 depth_layout='alternating', separate_value_context=False, relation_attention=None):
+                 depth_layout='alternating', separate_value_context=False, relation_attention=None,
+                 seat_projection=False):
         super().__init__()
         if width % 8 or width < 8 or type(depth) is not int or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
@@ -295,6 +296,16 @@ class Policy(nn.Module):
         self.relation = None
         if relation_attention is not None:
             self.enable_relation_attention(relation_attention)
+        self.runner_projection = None
+        if seat_projection:
+            self.enable_seat_projection()
+
+    def enable_seat_projection(self):
+        """Fork just the policy's hidden linear layer, preserving the initial policy and RNG."""
+        from copy import deepcopy
+        if self.runner_projection is None:
+            self.runner_projection = deepcopy(self.policy[1])
+            self.config['seat_projection'] = True
 
     def enable_relation_attention(self, kind):
         """Append a neutral attention head without changing the parent's RNG or parameter order."""
@@ -640,7 +651,16 @@ class Policy(nn.Module):
         if self.action_attention is not None:
             moves = moves + self.action_attention(moves, pieces, board, side, legal)
         readout = self.readout(moves, z, readout_index=index)
-        scores = self.policy(readout)
+        if self.runner_projection is None:
+            scores = self.policy(readout)
+        else:
+            # The packed readout has one row per legal option, in flattened
+            # menu order. A seat can contribute many different menu lengths.
+            runner = (side[:, None] if index is None else
+                      side.index_select(0, index // actions.size(1))).bool()
+            norm, corp, act, project = self.policy
+            x = norm(readout)
+            scores = project(act(torch.where(runner, self.runner_projection(x), corp(x))))
         if index is not None:
             # Restore only the two scores, not the wide move representations.
             dense = scores.new_zeros((n * actions.size(1), 2))

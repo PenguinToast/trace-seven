@@ -33,6 +33,24 @@ and public events. A target calculated from hidden state may supervise
 a loss. It cannot become a model input. Keep the policy blind to the
 opponent's controller. Each seat owns its own recurrent state.
 
+### Separate move scoring by seat
+
+E638 and E644 tested `native.py --seat-projection` on teacher-free
+parents. Corp retains the policy's 192 by 192 hidden projection.
+Runner receives an identical initial copy, including bias. The rest
+of the policy and the entire critic remain shared. Each menu uses
+the acting seat, including when legal rows are packed. Keep the flag
+when continuing or resuming a split checkpoint. Adding Recent to a
+split parent preserves the learned Runner projection and the order
+of parameters expected by AdamW.
+
+The split added 37,056 parameters. Neither seat improved on Hard or
+the pooled transfer opponents in the short paired test. Keep the
+shared projection as the default. Use `seat_projection.py` for the
+matched comparison and `projection_effect.py` for the frozen weight
+exchange. The exchange measures sensitivity of move probabilities
+and cannot establish which other weights changed because of training.
+
 ## Order of experiments
 
 1. **Separate policy and value learning.** Repeat the

@@ -24133,3 +24133,301 @@ exceed it. Read E578's process and stream measurements before
 commissioning another contention test. Evaluate the fast learner
 and actor together on Linux before extrapolating from Windows.
 Panels and terminal handoff are still outside this prefix.
+
+### E638 · Let the two seats learn different policy features
+
+E222 suggested testing a seat-specific readout. Fork only the 192 by
+192 hidden linear projection after policy normalization. Keep the GELU,
+final two-row linear layer, value estimate, history and all auxiliary
+losses unchanged. Route by acting seat, including after gathering only
+legal moves. Copy the initial weights and bias without drawing from
+the RNG. The additional 37,056 parameters bring the total to 2,647,363.
+The opt-in native flag `--seat-projection` is part of the restart recipe.
+
+Reuse the two dense E633 training controls. Under the E633 environment
+from `game/`, run `python -IB bench/neural/seat_projection.py E633_DIR
+NEW --run` once. Omit `--run` to verify. Keep the same parents, fresh
+AdamW, sequence length, three updates, openings and two PPO passes.
+The two first rollouts matched all 864 games, behavior, audit and
+shuffle. Both forks were then free to diverge under their own policies.
+The 2,592 fork games passed the independent referee over 2,161,549
+steps without disputes or repairs. Each pair shares the training
+schedule. No baseline update was rerun.
+
+| Measure on a local 4090 | Shared projection | Split projection |
+| --- | ---: | ---: |
+| Voluntary choices | 1,016,914 | 1,028,359 |
+| Update time with audit and save, s | 192.37 | 183.44 |
+| Time in PPO, s | 84.63 | 84.81 |
+| Games/hour during updates | 48,507 | 50,869 |
+| Games/hour including startup and exit | 46,530 | 48,975 |
+| Peak allocated MiB | 4,367 | 7,323 |
+| Last second-pass KL, A / B | .000318 / .000284 | .000268 / .000289 |
+| Last second-pass clip %, A / B | .156 / .130 | .123 / .138 |
+
+The timing is descriptive. The controls came from a previous session
+and menu sizes and episode lengths differ. The final projection weight
+differences divided by Corp weight norm were .002785 and .002690 after
+1,162 and 1,224 AdamW steps respectively. Training report SHA-256
+starts `e6fb1088c849`. Use E640 to measure function changes directly.
+
+### E639 · Compatibility with explicit card references and disabled reasons
+
+Combine research commit `d258b9b4` and origin/main `11c045ee` via
+`git merge-tree --write-tree`. The resulting tree is
+`a02548f411b3c1b917ea09b86116f82b8d5df362`. The research branch
+adds the headless sole-Continue helper and the seat transcript
+`eventWindow` accessor. Keep both in the combined engine. The
+upstream tree alone lacks the second method required for compact 10.
+
+Use the combined game TypeScript and data files in an isolated folder,
+leaving active evaluators unchanged. For each E638 split update,
+run `bun --no-env-file --no-install bench/rust/audit.ts ROUND.json`
+there, passing the absolute round path. Feed one complete request per
+deal with its ordinal and recorded choices from the sibling choices
+file. Require ordered equality to the entire checked list from the
+sibling audit file, including packed observation and choice digest,
+winner, steps and skipped passes. All 2,592 receipts matched over
+2,161,549 rule steps. Outputs A0 through B2 had SHA-256 prefixes
+`cf9df49fc80f`, `05bbb8bca187`, `c9692711211d`, `b9c789f10211`,
+`7464cad4fc40` and `af0a1c17e122`. The check is for the sampled
+compact 9 matches. It does not prove correctness for every card.
+
+A new tensor regression makes card and server names, subroutine text,
+localized terms and disabled reasons throw on access. Both full and
+compact representations retain the typed effects and the compact
+referee still detects a newly broken subroutine. Run
+`bun test bench/rust/tensor.test.ts bench/neural/history_equivalence.test.ts`.
+
+### E640 · Does the split itself explain the change in play?
+
+Run `python -IB bench/neural/projection_effect.py E633_DIR E638_DIR
+--device cuda` in the E633 environment. Use deterministic FP32 on the
+other parent's E542 lane 1 self-play. Keep the 286 ordinary deals per
+parent outside the E624 sample. Verify the entire replay. Carry each
+model's recurrent state over all its own observations. Score only the
+222,709 voluntary menus among 256,316 observations. No new training
+or development games are played.
+
+For each menu, compute all four combinations of the dense and split
+projection with the two trained bodies. Match the two unmodified
+outputs exactly. Average the change in move probability when replacing
+the projection first and last. The remaining change is the effect of
+all other weights, averaging the opposite orders. These vectors sum
+to the total change. Their total variation distances need not add.
+Report their projection onto the total change as the dot product
+divided by squared total length. A negative fraction or one above
+100% is possible if components cancel. Resample games 4,000 times
+with seed 640. Use the E633 shared encoder versus dense as a scale
+comparison for divergence under another implementation.
+
+| Parent, seat | Total TV | Projection TV | Other TV | Encoder TV | Aligned share % (95%) | Favorite changes total / projection alone |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A Corp | .01433 | .00147 | .01407 | .01570 | 1.30 [.86, 1.74] | 387 / 38 |
+| A Runner | .00659 | .00063 | .00633 | .00728 | 3.58 [3.27, 3.89] | 702 / 87 |
+| B Corp | .01839 | .00089 | .01811 | .01728 | .89 [.73, 1.04] | 599 / 33 |
+| B Runner | .00579 | .00057 | .00561 | .00643 | 3.03 [2.67, 3.40] | 619 / 81 |
+
+These are development temperature .6 readouts. At training temperature
+1 the corresponding aligned shares were 1.34%, 3.08%, .94% and 2.73%.
+Exchanging the projection on the split body changed 239 favorites.
+The complete dense and split policies differed on 2,307. These counts
+can involve different menus. The short fork moved the direct readout
+little compared with the change elsewhere. This cannot establish which
+training decision caused the rest of the network to diverge or predict
+win rates. Report SHA-256 starts `ac03c12f5ae0`.
+
+### E641 · Keep a recovery observer independent of learner edits
+
+The E618 local watcher stopped on a changed prefix while the cloud
+referee continued. Its oracle hash includes the full evaluation
+fingerprint, including `model.py`. The seat projection changed that
+fingerprint. Do not advance a cursor by editing its build pins.
+
+Reconstruct the source of the passing watcher from `d258b9b4`. From
+`game/` export the TypeScript, `bench/neural/*.py`, `data/*.json`,
+`bench/rust/*.json` and `bench/worlds2026/swiss.json` files to an
+isolated directory. Use the same Node version and E618 listener.
+Check `curve_recoveries.oracle_hash()` there against
+`6a6799a22487ef588ae884ef2f8a9c08ce41e5b7e6f4a9b7eedc4882fbec74a0`.
+Run the isolated `watch_recoveries.py` there with absolute paths
+for the attempt, executable and `--resume-from` log. Write new entries
+separately and preserve the original. A changed rules or listener
+build needs its own evidence.
+
+Across the two logs the cursor advanced exactly 480 updates per GPU.
+The resumed section checked 59 updates, including two A recoveries
+in 4,047 steps. The combined check passed all 13 A and 11 B cases
+across 63,553 original and accepted steps. This watcher diagnoses
+recoveries after backup. It does not authorize PPO.
+
+### E642 · Four completed E542 training streams
+
+Run `python -IB bench/neural/ppo_capacity.py ATTEMPT --updates 480`
+from `game/`. Publication 29 on both GPUs contained all 480 updates
+per device. E542 A and B archive hashes start `74ceeab02869` and
+`42aaf838798b`. The report starts `76e2cf126aec`. This is the
+through-save rate over the full training horizon. It includes
+startup, simulation, independent verification, recovery, credit,
+staging, both PPO passes and saving. Later evaluation and shutdown
+costs are measured by the terminal report.
+
+| 4090 | Accepted games | Voluntary choices | Seconds | Games/hour | Choices/s | PPO seconds per 432 | Forward padding |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 207,360 | 83,481,468 | 12,154.43 | 61,418 | 6,868 | 22.60 | 30.62% |
+| B | 207,360 | 83,853,008 | 12,070.40 | 61,845 | 6,947 | 22.68 | 30.21% |
+
+Use `python -IB bench/neural/span_growth.py ATTEMPT` when both terminal
+receipts arrive. It runs the full E542 verifier and adds opening-level
+growth statistics in one read. Treat each parent grid as fixed and
+independent of the other. Average the two sibling wins and opponents
+of interest within each opening. For 288 openings, subtract parent
+from midpoint, midpoint from endpoint, and compare these two changes
+directly with a single second difference. Estimate the uncertainty of
+each mean within each parent and combine independent variances.
+A zero-spread grid suppresses the corresponding interval. Inspect
+each training seed and omit whole identity groups as well as families
+because one identity may appear in more than one family. Intervals
+describe openings conditional on four trained policies. GPU-hours
+per child divide device time equally between the two learners.
+Do not infer variation across all possible training runs.
+
+### E643 · Deduplicate retired local validation trees
+
+The 38 inactive LF check copies from E31 through E93 and the exchange
+check contained 119,635 files totaling 5,341,299,692 bytes. Their
+11,671 distinct contents fit into 486,488,870 bytes including the path
+index. Keep the local archive under `.neural/verification-sources-31-93.zip`
+outside Git. Its SHA-256 is
+`3d05bf00eeeb0d4ddd870bac964d69d145b310e57a089c53b0306e805ed24c09`.
+
+Check the complete inventory and all content hashes before and after
+retirement. Only unlink a file in a listed tree after a second hash
+check. No links, credentials, training checkpoints or active job paths
+were in scope. All 38 directories cleared. Net saving 4,854,810,822
+bytes by file length. To restore a source file, look up its former
+path relative to `.neural/` in `manifest.json`, read the digest and
+length, verify `data/<digest>` against both and copy to a fresh path.
+The archive preserves paths and content. It does not preserve timestamps.
+
+### E644 · Keep the shared action projection
+
+Run `python -IB bench/neural/seat_projection.py E633_DIR E638_DIR
+--evaluate` once with CUDA hidden. Use `--panels` to read the evidence.
+Two new 12 by 12 development grids use seeds 941 and 947 for training
+and `seat-e638-a-dev` and `seat-e638-b-dev` for paired evaluation.
+Play the parent, E633 dense child and E638 split child in both seats.
+Hold temperature .6, open lists, compact 9, manual timing, the reference
+and the frozen rival fixed. All 6,912 challenger games ran. Generate
+2,016 controls on the parents and reuse all 4,032 subsequent control
+slots. Both children had zero caps. Report SHA-256 starts `3ce73526a329`.
+
+| Seat and rival | Games per policy | Hard control | Parent | Shared | Split | Split minus shared, pp (paired 95%) | Win difference A / B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard | 288 | 164 | 120 | 125 | 114 | −3.82 [−9.47, 1.83] | −6 / −5 |
+| Corp Medium | 288 | 229 | 188 | 186 | 195 | +3.12 [−1.73, 7.98] | +2 / +7 |
+| Corp Guarded | 288 | 255 | 231 | 227 | 221 | −2.08 [−6.39, 2.22] | −4 / −2 |
+| Corp Past | 288 | 230 | 193 | 197 | 188 | −3.12 [−8.52, 2.27] | −2 / −7 |
+| Corp transfer | 864 | 714 | 612 | 610 | 604 | −0.69 [−3.57, 2.18] | −4 / −2 |
+| Runner Hard | 288 | 124 | 102 | 97 | 87 | −3.47 [−8.83, 1.88] | +1 / −11 |
+| Runner Medium | 288 | 165 | 139 | 140 | 139 | −0.35 [−5.84, 5.15] | −4 / +3 |
+| Runner Guarded | 288 | 202 | 166 | 175 | 165 | −3.47 [−8.37, 1.43] | −4 / −6 |
+| Runner Past | 288 | 221 | 198 | 208 | 202 | −2.08 [−6.90, 2.73] | −3 / −3 |
+| Runner transfer | 864 | 588 | 503 | 523 | 506 | −1.97 [−4.82, .89] | −11 / −6 |
+
+Transfer averages Medium, Guarded and Past on each opening. Both
+parents lost transfer wins with the split. Omitting any one family
+on either side leaves the Hard effect between −4.92 and −2.65 points
+as Corp and between −5.30 and −2.27 as Runner. No paired interval
+for the split versus shared comparison excludes zero.
+
+Each child learned from 1,296 games. Training averaged 100.27 seconds
+per shared child and 95.26 per split child including startup and exit.
+The following ratios divide the change from each parent by these small
+budgets. They are too noisy to project to a full hour.
+
+| Seat and rival | Shared pp/1k | Split pp/1k | Shared pp/GPU-hour | Split pp/GPU-hour |
+| --- | ---: | ---: | ---: | ---: |
+| Corp Hard | +1.34 | −1.61 | +62.3 | −78.7 |
+| Runner Hard | −1.34 | −4.02 | −62.3 | −196.8 |
+| Corp transfer | −.18 | −.71 | −8.3 | −35.0 |
+| Runner transfer | +1.79 | +.27 | +83.1 | +13.1 |
+
+CPU opponent times summed to 584.53 and 560.56 seconds for parents,
+529.50 and 505.83 for shared, 534.41 and 520.66 for split. Parents
+ran concurrently, then all four children ran concurrently. Other local
+work overlapped. Do not interpret these as isolated speed comparisons.
+
+Keep the shared projection. No expansion of this short fork is planned.
+The split option is reproducible for follow-up. When adding Recent to a
+previously split parent, register the learned Runner module last so that
+AdamW sees the constructor's parameter order on restart. A combined
+restart test reproduces all three updates and the optimizer state.
+
+### E645 · What did 103,680 more games per learner buy?
+
+Run the E642 reader against the closed E542 attempt. Require the
+original portion of the report to equal the independently published
+`span.verified.json`. Both terminal checks passed. The two terminal
+SHA-256 prefixes were `3468aaac15a1` and `181c02b81d65`. The report
+including growth starts `d8a8c0eaa69b`. The E641 observer also closed
+both streams. The midpoint on this grid differs from E623's additional
+development grid. Do not pool those midpoint estimates.
+
+| Seat and rival | Parent | +51,840 | +103,680 | Hard control | Full change, pp (paired 95%) | Versus Hard control, pp (paired 95%) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard | 133 | 263 | 271 | 171 | +.87 [−5.38, 7.11] | −12.33 [−19.49, −5.16] |
+| Corp Medium | 189 | 373 | 394 | 233 | +2.78 [−3.20, 8.75] | −12.50 [−18.09, −6.91] |
+| Corp Guarded | 235 | 459 | 477 | 249 | +1.22 [−3.40, 5.83] | −3.65 [−8.68, 1.38] |
+| Corp Past | 207 | 408 | 418 | 216 | +.69 [−4.91, 6.30] | −2.43 [−8.66, 3.80] |
+| Corp transfer | 631 | 1,240 | 1,289 | 698 | +1.56 [−1.64, 4.77] | −6.19 [−9.69, −2.69] |
+| Runner Hard | 98 | 191 | 214 | 117 | +3.12 [−2.60, 8.85] | −3.47 [−9.95, 3.01] |
+| Runner Medium | 154 | 283 | 289 | 171 | −3.30 [−9.30, 2.71] | −9.20 [−16.07, −2.34] |
+| Runner Guarded | 157 | 329 | 332 | 215 | +3.12 [−2.49, 8.74] | −17.01 [−22.67, −11.36] |
+| Runner Past | 213 | 397 | 420 | 224 | −1.04 [−6.15, 4.06] | −4.86 [−9.94, .22] |
+| Runner transfer | 524 | 1,009 | 1,041 | 610 | −.41 [−3.76, 2.95] | −10.36 [−14.05, −6.67] |
+
+Counts use 288 games per single opponent for parent and control
+and 576 at each child age. Multiply those denominators by three for
+transfer. The two siblings share an opening. The Hard control plays
+in the learner's seat against the listed rival. Only the Hard row
+directly tests the 70% goal. The four learners collectively won
+47.05% as Corp and 37.15% as Runner there. These are diagnostic
+development results. No single child played 576 independent openings.
+
+| Seat and rival | First half pp | Second half pp | Late minus early pp (95%) | Full pp by seed 769, 773, 787, 797 | Full pp/10k games | Full pp/GPU-hour |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| Corp Hard | −.52 | +1.39 | +1.91 [−6.50, 10.32] | −3.47, +2.08, +1.39, +3.47 | +.08 | +.52 |
+| Runner Hard | −.87 | +3.99 | +4.86 [−4.06, 13.78] | −.69, +4.17, +1.39, +7.64 | +.30 | +1.86 |
+| Corp transfer | −1.27 | +2.84 | +4.11 [−.69, 8.91] | +.23, −2.55, +3.47, +5.09 | +.15 | +.93 |
+| Runner transfer | −2.26 | +1.85 | +4.11 [−.83, 9.05] | −1.85, −3.70, +.69, +3.24 | −.04 | −.24 |
+
+Corp transfer gained 49 wins in the second half, +2.84 points
+[.28, 5.39]. The interval comparing halves directly includes zero.
+Omitting Epiphany Analytica removes the entire pooled Corp transfer
+gain. Omitting any single identity on either side leaves the Runner
+Hard change between +1.04 and +5.11 points. Yet Runner lost 19 net
+wins versus Medium and six versus Past. Removing Past still gives
+−.09 points [−4.28, 4.11] versus Medium and Guarded. None of the
+full-horizon gains excludes zero. These nominal intervals are
+exploratory across many comparisons.
+
+| 4090 | Training s | Accepted games/hour | Voluntary choices/s | Mean training activity | Panel activity | Through panels s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 12,156.31 | 61,408 | 6,867 | 59.37% | 8.29% | 13,002.49 |
+| B | 12,072.10 | 61,836 | 6,946 | 57.28% | 7.37% | 12,923.89 |
+
+The full training clocks add worker exit to E642. Pooling 414,720
+accepted games and 167,334,476 voluntary decisions over 24,228.41
+GPU-seconds gives 61,622 games/hour and 6,907 decisions/s per GPU.
+Including the panels gives 57,586 games/hour. Neither includes rental
+setup or the final upload. Device time averages 1.683 hours per child.
+Activity is a sampled measure of busy time. The 100k target requires
+1.62 times the current training throughput. Faster evaluation alone
+cannot close the gap.
+
+Do not spend another long run on this unmodified recipe yet. Keep
+the four checkpoints. Prioritize the fresh E546 accelerated training
+comparison and the independent tests of entropy, phase weighting,
+the Runner baseline and recurrent training boundaries. Require gains
+outside Hard. Confirmation remains sealed.

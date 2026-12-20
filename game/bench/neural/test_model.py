@@ -73,6 +73,48 @@ class RelationsTest(unittest.TestCase):
                     torch.testing.assert_close(p, q)
                     torch.testing.assert_close(opt.state[p], resumed.state[q])
 
+    def test_seat_projection_forks_without_changing_logits_and_routes_each_move(self):
+        from io import BytesIO
+        from model import load
+        net = Policy(self.net.spec, width=16, depth=1, mechanics=True)
+        x = batch_rows([self.position(i) for i in (1, 2, 1, 2)], 'cpu', net.spec)
+        state, _, actions = x
+        state[:, 0] = torch.tensor([1, 0, 1, 0])
+        actions[1, 1] = 0
+        hidden = torch.zeros(4, net.width)
+        base = net(*x, hidden=hidden)
+        keys = list(net.state_dict())
+        rng = torch.get_rng_state()
+        net.enable_seat_projection()
+        self.assertTrue(torch.equal(rng, torch.get_rng_state()))
+        self.assertEqual(list(net.state_dict()), keys + ['runner_projection.weight', 'runner_projection.bias'])
+        for a, b in zip(base, net(*x, hidden=hidden), strict=True):
+            torch.testing.assert_close(a, b, atol=0, rtol=0)
+        # Include a singleton between two full Runner menus so the packed
+        # positions cannot be mapped back to a seat by packed offset alone.
+        index = (actions[:, :, 1] != 0).flatten().nonzero().flatten()
+        layout = (index, torch.tensor([0, 2, 3, 5]))
+        with torch.no_grad():
+            net.runner_projection.weight.neg_()
+        net.enable_seat_projection()
+        dense = net(*x, hidden=hidden)[0]
+        torch.testing.assert_close(dense[1::2], base[0][1::2], atol=0, rtol=0)
+        self.assertFalse(torch.equal(dense[::2], base[0][::2]))
+        for option in (None, layout):
+            logits = net(*x, hidden=hidden, readout_layout=option)[0]
+            torch.testing.assert_close(logits, dense)
+            for row in (0, 1):
+                net.zero_grad()
+                logits[row, 0].backward(retain_graph=True)
+                for seat, layer in enumerate((net.runner_projection, net.policy[1])):
+                    self.assertEqual(bool(layer.weight.grad.count_nonzero()), row == seat)
+        buf = BytesIO()
+        torch.save(dict(schema=net.spec, config=net.config, model=net.state_dict(),
+                        catalog_hash=net.catalog_hash), buf)
+        buf.seek(0)
+        restored, _ = load(buf, net.spec, 'cpu')
+        torch.testing.assert_close(restored(*x, hidden=hidden)[0], dense, atol=0, rtol=0)
+
     def test_destination_follows_members_after_renumbering(self):
         positions = [self.position(1), self.position(2), self.position(1, swapped=True)]
         x = batch_rows(positions, 'cpu', self.net.spec)
