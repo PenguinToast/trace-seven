@@ -30403,3 +30403,33 @@ crossed streams. Equal deals improve a paired comparison, but
 the number of independent training seeds remains two per
 experiment. Distinct histories alone do not establish learning
 progress. No additional self-play or panel games were run.
+
+### E817 · How much time elapses before the next training launch?
+
+Run `experiment_clock.py` with consecutive E763, E770, E786 and E803
+attempts. Use the last launch as a boundary only. Verify the linked
+selections, original paired starts, terminal receipt and compressed
+archive digests. Time each cycle from the first device launch to
+the first launch of its successor. Average the two training windows,
+then the additional elapsed time through paired evaluation. Report
+the residual up to both terminal uploads as other time, including
+start skew and final verification. Measure the gap from the last
+verified archive to the next launch separately.
+
+| Trial | Training s | Evaluation s | Other s | Handoff s | Games/h training | Games/h full cycle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| E763 | 1,978.18 | 714.71 | 55.46 | 254.91 | 62,894 | 41,427 |
+| E770 | 1,788.99 | 726.00 | 43.33 | 341.31 | 69,545 | 42,908 |
+| E786 | 1,799.36 | 733.62 | 47.58 | 326.13 | 69,144 | 42,803 |
+
+Rates are per GPU. Each trial accepted 34,560 games per GPU. The
+pooled rates are 67,052 through saves and 42,368 launch to launch.
+The second rate includes delays in selecting, preparing and
+admitting the next experiment. No assumption of zero-cost overlap.
+The six distinct development suites shared no control IDs for any
+rival. Each reused its own controls in four further panels. The
+shortest independent work worth moving first is cold evaluation
+of the starting parent, which is available before the first rollout.
+Cross-host reuse would require a separately verified equivalent
+evaluation environment. Do not mix control and candidate devices
+across a matched grid based on this timing estimate.
