@@ -4,13 +4,7 @@ import { cardHints } from '../../registry.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { remainingDeck } from '../remaining.ts'
 import { isAgenda, stealValue } from '../shared.ts'
-
-function combinations(n: number, k: number) {
-  if (k < 0 || k > n) return 0
-  let count = 1
-  for (let i = 1; i <= Math.min(k, n - k); i++) count = count * (n - i + 1) / i
-  return count
-}
+import { combinations } from '../drawOdds.ts'
 
 function remaining(v: View, affordable?: (id: string) => boolean, known?: readonly string[]) {
   const pool = remainingDeck(v)

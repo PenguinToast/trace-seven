@@ -4,7 +4,7 @@ import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, type Pick, type Plan } from '../shared.ts'
 import { engineCards, runnerTraits } from '../traits.ts'
-import { basicCards } from './draw.ts'
+import { basicCards, basicIncome } from './draw.ts'
 import { availableDraws } from './grinder.ts'
 
 export const persistent = Object.keys(cardHints).filter(id => {
@@ -30,8 +30,9 @@ export function projectedPayout(f?: Face) {
 export function efficientClick(x: Context, best: Pick, options: Pick[], banking = false) {
   const draw = best.action.kind === 'draw'
   if (!draw && best.action.kind !== 'credit') return best
-  const { rig, runner } = x.v
-  if (draw && rig.some(f => !f.suppressed && !f.facedown && runnerTraits.basicDrawReward.has(f.id!))) return best
+  const { runner } = x.v
+  const reward = basicIncome(x)
+  if (draw && reward) return best
   const wanted = draw ? basicCards(x, 1) : 0
   let use = best, gain = draw ? 0 : 1
   for (const option of options) {
@@ -51,6 +52,11 @@ export function efficientClick(x: Context, best: Pick, options: Pick[], banking 
       gain = amount
       use = { ...option, score: Math.max(best.score, option.score) }
     }
+  }
+  if (banking && !draw && use === best && reward && runner.deck > Math.max(6, runner.handSize) &&
+      runner.hand.length <= runner.handSize && availableDraws(x)) {
+    const paidDraw = options.find(p => p.action.kind === 'draw' && p.score >= 0)
+    if (paidDraw) return { ...paidDraw, score: best.score }
   }
   return use
 }

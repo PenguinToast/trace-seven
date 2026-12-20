@@ -8,7 +8,7 @@ import type { Context } from './context.ts'
 import { remainingDeck } from './remaining.ts'
 import { drawOdds } from './drawOdds.ts'
 import { quote } from './resources.ts'
-import { basicCards } from './runner/draw.ts'
+import { basicCards, basicIncome } from './runner/draw.ts'
 import { installPrice } from './runner/programs.ts'
 import { counters, plan, type Pick } from './shared.ts'
 
@@ -73,7 +73,8 @@ export function drawOffers(x: Context, limit: number) {
       ability ? h?.clickDraw ?? gain?.draw : event && h?.drawRemainingClicks ? p.clicks - cost : gain?.draw
     if (!limit || !n || clicks > p.clicks || h?.optionalRun || cards[action.id!]?.subtypes.includes('terminal') ||
         v.side === 'corp' && n >= p.deck) continue
-    const count = Math.min(n, p.deck, limit), credits = (gain?.credits ?? 0) - (action.creditCost ?? 0)
+    const count = Math.min(n, p.deck, limit)
+    const credits = (basic && v.side === 'runner' ? basicIncome(x) : gain?.credits ?? 0) - (action.creditCost ?? 0)
     const key = [action.id, count, clicks, credits].join('/')
     if (seen.has(key)) continue
     seen.add(key)
@@ -96,7 +97,7 @@ export function drawOffers(x: Context, limit: number) {
   // Repeating a basic draw costs another click. Only the first gets
   // any first-draw bonus. Replan after it instead of queuing the second.
   const basic = choices.find(t => t.action.kind === 'draw')
-  if (basic && basic.clicks === 1 && !basic.credits && p.clicks >= 3 &&
+  if (basic && basic.clicks === 1 && basic.credits >= 0 && p.clicks >= 3 &&
       basic.count < Math.min(limit, p.deck - Number(v.side === 'corp')) &&
       !choices.some(t => t.count > basic.count && t.clicks < 2 && t.credits >= 0))
     offers.push({ ...basic, count: basic.count + 1, clicks: 2, followDraw: true })
@@ -130,6 +131,7 @@ export function drawnContext(x: Context, offer: Draw, drawn: Face[]): Context {
     }
   }
   return { ...x, v: { ...v, [side]: us, actions },
+    m: a.kind === 'draw' ? { ...x.m, collectedDraw: true } : x.m,
     projectedDraws: (x.projectedDraws ?? 0) + (offer.tutor ? 0 : offer.count),
     rd: side !== 'corp' ? x.rd : offer.tutor ? undefined : x.rd?.slice(offer.count),
     face: uid => drawn.find(t => t.uid === uid) ?? x.face(uid) }

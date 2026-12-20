@@ -423,7 +423,7 @@ export const ice: Record<string, Definition> = {
     subs: [end, end, end],
   },
   quandary: { subs: [end] },
-  pup: { subs: [payOr('pup', 1, 1, 'net1'), payOr('pup', 2, 1, 'net1')] },
+  pup: { ai: { tollPerSub: 1 }, subs: [payOr('pup', 1, 1, 'net1'), payOr('pup', 2, 1, 'net1')] },
   rainbow: { subs: [end] },
   next_silver: repeatEnd(nextCount),
   iq: { cost: g => g.corp.hand.length, strength: g => g.corp.hand.length, subs: [end] },

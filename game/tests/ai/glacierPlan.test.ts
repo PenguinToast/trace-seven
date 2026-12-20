@@ -201,3 +201,25 @@ test('An exhausted Runner and surplus rez money open a contested six-advance fin
   assert.equal(target.counters.advancement, 3)
   assert.throws(() => turn(3), () => g.winner === 'corp' && g.corp.scored.includes(target))
 })
+
+test('Pay to remove an installed access restriction, then return for the agenda', () => {
+  const g = fixture()
+  const pilot = hardPilot(g, 'runner', { ash_2x3zb9cy: 1, project_atlas: 2 })
+  const target = put(g, 'project_atlas', 'new')
+  const shield = rez(g, 'ash_2x3zb9cy', target.server!)
+  g.runner.credits = 3
+  play(g.makeRun(target.server!), pilot)
+  assert.equal(target.zone, 'installed')
+  assert.equal(shield.zone, 'discard')
+  play(g.makeRun(target.server!), pilot)
+  assert.ok(g.runner.scored.includes(target))
+})
+
+test('Keep the reserve when accessing an uninstalled copy of the same defense in HQ', () => {
+  const g = fixture()
+  const guard = add(g, 'ash_2x3zb9cy')
+  g.runner.credits = 3
+  play(g.makeRun('hq'), hardPilot(g, 'runner', { ash_2x3zb9cy: 1, project_atlas: 2 }))
+  assert.equal(guard.zone, 'hand')
+  assert.equal(g.runner.credits, 3)
+})

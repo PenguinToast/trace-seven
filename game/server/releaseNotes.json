@@ -1735,5 +1735,13 @@
       "In Hard Skirmish, the Corp saves credits to defend its next score. The Runner plans how to get through several layers of ice and still afford to steal the agenda.",
       "Adaptive difficulty is no longer available in solo play. Unfinished games and saved settings that used it switch to Medium."
     ]
+  },
+  {
+    "id": "architect-preparing-to-steal",
+    "title": "Preparing to steal",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can pay to trash a defense that would protect your next agenda. When saving up for a run, it can also draw a card if the draw earns a credit.",
+      "In Hard Skirmish, when you rez ice, the Runner bot can fetch and use a matching icebreaker during the same run."
+    ]
   }
 ]

@@ -35,6 +35,7 @@ export const corpTraits = {
   income: new Set([...Object.keys(turnPayout), 'ubiquitous_vig', 'idiosyncresis', 'mindscaping', 'wall_to_wall']),
   priorityAssets: new Set(['superdeep_borehole', 'wall_to_wall']),
   priorityUpgrades: new Set<string>(),
+  protectsAccess: new Set<string>(),
   traces: new Set<string>(),
   utilityAssets: new Set<string>(),
 }
@@ -78,6 +79,9 @@ for (const { id, side, type, subtypes } of Object.values(cards)) {
         mod?.handSize || mod?.noRunnerCurrent || mod?.extraCorpDraw)
       corpTraits.utilityAssets.add(id)
   }
+  if (type === 'upgrade' && (h?.restrictAccessTrace !== undefined || h?.rescueOnSuccess ||
+      h?.psi === 'endRun' || mod?.stealClicks || mod?.stealCost || mod?.stealGrip || mod?.stealNet || mod?.noSteal))
+    corpTraits.protectsAccess.add(id)
   if (type === 'upgrade' && (h?.serverTax || h?.rescueOnSuccess || h?.destroyRoomTrace ||
       h?.rootRezDiscount || h?.supportsServer || h?.lastClickCore || h?.successNet || h?.noLocalBypass ||
       h?.locksRemoteUntilHQ || h?.spendTagToTrashProgram ||

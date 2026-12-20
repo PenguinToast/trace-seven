@@ -12,8 +12,12 @@ import { losesStop, scoringDefense } from './defense.ts'
 import { defaultServer, findScoringLine, lethalScore } from './scoring.ts'
 import { cashGain, startIncome } from './turnAssets.ts'
 
-const caprice = 'caprice_nisei', ash = 'ash_2x3zb9cy'
-const guard = (f: Face) => !f.suppressed && (baseDesign(f.id!) === caprice || baseDesign(f.id!) === ash)
+function guard(f: Face) {
+  if (f.suppressed || spec(f).type !== 'upgrade') return
+  const h = cardHints[f.id!]
+  if (h?.psi === 'endRun') return 'psi'
+  if (h?.restrictAccessTrace !== undefined) return 'trace'
+}
 const nisei = (x: Context) => x.v.corp.scored.reduce((n, f) =>
   n + (f.id === 'nisei_mk_ii' && !f.suppressed ? counters(f, 'agenda') : 0), 0)
 const fund = 'Ice only protects your agenda if you can pay its rez cost.'
@@ -50,18 +54,21 @@ function protection(x: Context, s: Server, budget: number, steal: number, perfec
   const tax = wall.tax + Math.min(2, steal / 2)
   let value = blocked ? 7 : Math.min(wall.tax + steal < bank / 2 ? 4 : 5, tax)
   let cash = budget - wall.paid
-  for (const id of [caprice, ash]) {
-    const f = s.root.find(t => guard(t) && baseDesign(t.id!) === id)
-    if (!f || x.roots.some(t => t !== f && t.rezzed && baseDesign(t.id!) === id)) continue
+  for (const kind of ['psi', 'trace']) {
+    const f = s.root.find(t => guard(t) === kind)
+    if (!f || (spec(f).unique && x.roots.some(t => t !== f && t.rezzed && baseDesign(t.id!) === baseDesign(f.id!)))) continue
     const fee = f.rezzed ? 0 : spec(f).cost ?? 0
     if (cash < fee) continue
     cash -= fee
-    if (id === caprice) {
+    if (kind === 'psi') {
       // A contested bid is never a certain stop. Count the upgrade
       // only when we can afford to vary the bid.
       if (cash > 0) value += 2 + Number(cash > 1)
       cash -= Math.min(2, cash)
-    } else if (cash >= traceBoostNeeded(v, 4) + bank - r.credits - wall.toll - steal) value += 3
+    } else {
+      const boost = traceBoostNeeded(v, cardHints[f.id!]!.restrictAccessTrace!)
+      if (cash >= boost + bank - r.credits - wall.toll - steal) value += 3
+    }
   }
   return value + Math.min(2, attempts - 1)
 }
@@ -238,7 +245,7 @@ export function glacierPlan(x: Context, a: Action, f?: Face): Plan | undefined {
   if (v.run) {
     // Caprice must rez before passing the last ice. If that ice can
     // end the run by itself, keep enough for next turn's scoring clicks.
-    if (a.kind === 'rez' && f && baseDesign(f.id!) === caprice && v.run.position === 1 && !v.runSource) {
+    if (a.kind === 'rez' && f && guard(f) === 'psi' && v.run.position === 1 && !v.runSource) {
       const site = x.server(v.run.server)
       const target = site?.root.find(isAgenda)
       const ice = site?.ice[0]

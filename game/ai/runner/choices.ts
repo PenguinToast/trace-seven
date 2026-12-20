@@ -1,3 +1,4 @@
+import { removesNow } from './reactiveInstall.ts'
 import { incomePrograms, leaveValue, paidTrash } from './payout.ts'
 import { payoffChoice } from './rigPayoffs.ts'
 import { baseDesign } from '../../reboot.ts'
@@ -11,14 +12,14 @@ import { backupCards, expressCredits, salvageDiscount } from '../../heist/system
 import type { Context } from '../context.ts'
 import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
 import { historicalChoice, lethalInstall } from './historical.ts'
-import { cashEvents } from '../traits.ts'
+import { cashEvents, corpTraits } from '../traits.ts'
 import { classes, encounterInstallCost, planBreak, price, rowEffect, subDanger, supports } from '../encounters.ts'
 import { playValue, batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
 import { canRefreshIncome, programFits, programPrice, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, coreCost, lethalCore, padma } from './core.ts'
 import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
-import { run } from './runs.ts'
+import { followupReach, run } from './runs.ts'
 import { escapeRun } from './escape.ts'
 import { saveForWinningRun } from './plans.ts'
 import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
@@ -169,13 +170,16 @@ function accessChoice(x: Context, a: Action, source: string) {
       return plan(-1, 'Keep cash for the next steal or Sure Gamble.')
     // Pinhole can access a card installed outside the attacked server.
     const focus = v.focus
-    const site = focus && v.servers.find(s => s.root[0]?.uid === focus.uid)
+    const site = focus && v.servers.find(s => s.root.some(t => t.uid === focus.uid))
     const denial = site && focus ? remoteDenial(x, site, focus) : 0
     const damage = x.skirmish && site && focus ? damageEngine(site, focus) : 0
+    // An installed defense can tax every future steal at this site.
+    const protection = x.opponent?.list && site && corpTraits.protectsAccess.has(source) ? 6 : 0
     const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + damage
     return plan(
-      paidTrash(x, benefit, fee, r.credits, denial) + (backup ? backupCards : 0),
-      denial ? 'Empty this iced remote to weaken the Corp’s operations.' :
+      paidTrash(x, benefit, fee, r.credits, denial + protection) + (backup ? backupCards : 0),
+      protection ? 'Trash this defense so it cannot protect the next agenda.' :
+        denial ? 'Empty this iced remote to weaken the Corp’s operations.' :
         upgrade ? 'Trash this upgrade to switch off its effect for the rest of the finale.' :
         backup ? 'Deny this card and draw with Backup.' : 'Deny the Corp a useful card and make progress with trash abilities.',
     )
@@ -226,7 +230,8 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
     const budget = { hand: r.hand.length, credits: r.credits, clicks: r.clicks, runCredits: 0, afterRun: 0 }
     if (a.answer !== undefined) {
       const now = centralPrizes(x, rd, x.m.runCard ?? '', { ...budget, runCredits: v.run?.credits ?? 0 })
-      const follow = r.clicks && (counters(v.focus, 'power') >= 2 || !rd.ice.length)
+      const follow = r.clicks && (counters(v.focus, 'power') >= 2 || !rd.ice.length ||
+        followupReach(x, rd, budget) > 0.5)
       const order = !!follow && !now?.prize
       return plan(a.answer === order ? 10 : 0, 'Replace this breach only while there is time to reach the reordered cards.')
     }
@@ -385,10 +390,15 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     return classes[id] ? skip : plan(batchValue(x, id), 'Save the breaker until you encounter its ice.')
   if (a.pickPurpose === 'install' && v.run?.ice &&
       (batch || v.focus?.id === 'arissana_rocha_nahu_street_artist' ||
-       v.focus?.id === 'self_modifying_code' || v.focus?.id === 'simulchip')) {
+       v.focus?.id === 'self_modifying_code' || v.focus?.id === 'simulchip' ||
+       x.opponent?.list && (cardHints[v.focus?.id ?? '']?.installHeapProgram ||
+         cardHints[v.focus?.id ?? '']?.installHostedDiscount !== undefined))) {
     const ice = x.face(v.run.ice)
     if (ice) {
-      const cost = encounterInstallCost(x, id, ice, x.server(v.run.server), a.installCost)
+      const site = x.server(v.run.server)!
+      const cost = x.opponent?.list && removesNow(x, id, ice, site)
+        ? a.installCost ?? programPrice(v, id)
+        : encounterInstallCost(x, id, ice, site, a.installCost)
       if (cost <= encounterBudget(v)) {
         // Arissana trashes ordinary programs. A trojan or a program
         // found with Self-modifying Code survives for the next run.
@@ -534,6 +544,9 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
       'Prioritize effects that block access, damage you or remove a program.',
     )
   }
+  if (x.opponent?.list && f && v.run?.ice === f.uid && v.focus?.id &&
+      removesNow(x, v.focus.id, f, x.server(v.run.server)!))
+    return plan(30, 'Put the tool on the ice that would otherwise stop this run.')
   const iceDecision = breakerChoice(x, a, f)
   if (iceDecision) return iceDecision
   const source = v.focus?.id ?? ''

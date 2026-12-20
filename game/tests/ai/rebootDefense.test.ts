@@ -7,6 +7,7 @@ import { breakCost, bypassBlocked, iceFee } from '../../ai/encounters.ts'
 import { findScoringLine, defaultServer } from '../../ai/corp/scoring.ts'
 import { lethalTagDamage } from '../../ai/corp/tactics.ts'
 import { startIncome } from '../../ai/corp/turnAssets.ts'
+import { observeCards } from '../../ai/revealed.ts'
 import { rank } from '../../ai/policy.ts'
 import { run as attack } from '../../ai/runner/runs.ts'
 import { paySteal } from '../../ai/runner/targets.ts'
@@ -171,6 +172,19 @@ test('Security Subcontract can fund a turn without losing the ice over R&D', () 
   assert.equal(wall.zone, 'installed')
 })
 
+test('A steal from Archives counts toward the original limit but not the Reboot limit', () => {
+  for (const reboot of [false, true]) {
+    const g = fixture((reboot ? 'reboot_' : '') + 'haarpsichord_studios_entertainment_unleashed')
+    const first = add(g, 'project_vitruvius', 'discard')
+    play(g.makeRun('archives'), hardPilot(g, 'runner'))
+    assert.ok(g.runner.scored.includes(first))
+    const x = board(g)
+    for (const server of ['archives', 'hq'])
+      assert.equal(!!paySteal(x, { credits: 0, runCredits: 0, clicks: 0, hand: 0, afterRun: 0 },
+        'project_atlas', 0, x.server(server)), reboot)
+  }
+})
+
 test('Reboot Haarpsichord stops a second ordinary steal but Archives is exempt', () => {
   const g = fixture('reboot_haarpsichord_studios_entertainment_unleashed')
   const target = add(g, 'project_vitruvius')
@@ -293,4 +307,28 @@ test('Tori changes a single net hit to core but keeps a lethal two-net hit', () 
       assert.equal(g.runner.core, 1)
     }
   }
+})
+
+test('A paid denial on access blocks that title for this turn, without blocking other prizes', () => {
+  const g = fixture()
+  const denied = add(g, 'reboot_plausible_deniability', 'deck')
+  g.corp.deck = [denied, ...g.corp.deck.filter(t => t !== denied)]
+  const budget = { credits: 5, runCredits: 0, clicks: 3, hand: 4, afterRun: 0 }
+  const canTake = (id: string) => {
+    const x = board(g)
+    return !!paySteal(x, budget, id, 0, x.server('rd'))
+  }
+  assert.ok(canTake(denied.id))
+  play(g.makeRun('rd'), hardPilot(g, 'corp'))
+  assert.equal(denied.zone, 'deck')
+  assert.ok(!canTake(denied.id))
+  assert.ok(canTake('project_vitruvius'))
+  const v = board(g).v, memory = {}
+  observeCards(v, memory)
+  const clipped = context({ ...v, events: [] }, 'hard', memory, {})
+  assert.ok(!paySteal(clipped, budget, denied.id, 0, clipped.server('rd')))
+  play(g['startTurn']())
+  assert.ok(canTake(denied.id))
+  play(g.makeRun('rd'), hardPilot(g, 'runner'))
+  assert.ok(g.runner.scored.includes(denied))
 })

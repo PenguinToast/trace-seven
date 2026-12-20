@@ -7,10 +7,14 @@ import { iceFee } from '../encounters.ts'
 import { counters, isAgenda, remote } from '../shared.ts'
 import { icePool } from './ice.ts'
 import { scoreWindow } from './scoreWindow.ts'
-import { paySteal, stealFee, type StealBudget } from './targets.ts'
+import { payOnAccess, stealFee, type StealBudget } from './targets.ts'
 
 export type RouteOdds = {
   breach: number
+  /** Chance of getting through and paying, conditional on the specific agenda. */
+  agendaReach?: Map<string, number>
+  /** Expected payoff at access against the strongest affordable defense. */
+  accessValue?: number
   /** Conditional on an agenda being there. Each payable outcome contributes to costs. */
   steal: number
   /** Average required opening bank and clicks among the payable outcomes. */
@@ -155,15 +159,30 @@ type Walk = (site: Server, fees: number[]) => {
 // A possible defense defeats the line if it can stop the breach or
 // leave the steal unpaid. Keep the requirements of the worst payable
 // defense so preparation can compare budgets without replaying worlds.
-export function jointOdds(x: Context, site: Server, via: string, limit: number, walk: Walk): RouteOdds | undefined {
+export type Assessment = { byAgenda?: boolean; atAccess?: (budget: StealBudget) => number }
+
+export function jointOdds(x: Context, site: Server, via: string, limit: number, walk: Walk,
+    assess?: Assessment): RouteOdds | undefined {
   const rows = assignments(x, site, Math.max(1, Math.min(24, limit)))
   if (!rows) return
   const r = x.v.runner
   const agendas = prizes(x, site)
+  const reach = assess?.byAgenda ? new Map<string, number>() : undefined
+  if (reach) {
+    const priced = new Set(agendas.map(t => t.id))
+    // Quote access even on agendas that cannot score next turn.
+    // These rows have no weight in the current scoring forecast.
+    for (const id in x.opponent?.list)
+      if (cards[id].type === 'agenda' && !priced.has(id) && x.opponent!.possible(id))
+        agendas.push({ id, weight: 0 })
+  }
   const fee = stealFee(x, Math.max(0, ...site.root.map(f => !f.id || isAgenda(f) ? counters(f) : 0)), site)
   const recurring = x.roots.reduce((n, f) => n +
     (f.rezzed && !f.suppressed && cardHints[f.id!]?.recurringForIceRez ? counters(f, 'credit') : 0), 0)
   const out: RouteOdds = { breach: 0, steal: 0, spent: 0, clicks: 0, costs: [] }
+  if (reach) out.agendaReach = reach
+  if (assess?.atAccess) out.accessValue = 0
+  const values = assess?.atAccess && rows.length > 1 ? new Map<string, number>() : undefined
   // Only the neighboring hidden prints vary here. Rez modifiers from
   // the rig, upgrades and hosted cards are fixed until the next quote.
   const prices = rows.length > 1 && site.ice.length > 1 ? new Map<Face, Layer | null>() : undefined
@@ -180,14 +199,26 @@ export function jointOdds(x: Context, site: Server, via: string, limit: number, 
       paid.push(path)
     }
     out.breach += row.weight
+    if (assess?.atAccess) {
+      let worst = Infinity
+      for (const { budget: b } of paid) {
+        const key = values ? [b.clicks, b.hand, b.credits, b.runCredits, b.afterRun].join('/') : ''
+        const value = values?.get(key) ?? assess.atAccess(b)
+        values?.set(key, value)
+        worst = Math.min(worst, value)
+      }
+      out.accessValue! += row.weight * worst
+    }
     prizes: for (const t of agendas) {
       let cash = 0, clicks = 0
       for (const path of paid) {
-        const payment = paySteal(x, path.budget, t.id, fee, site)
+        const payment = payOnAccess(x, path.budget, t.id, fee, site)
         if (!payment) continue prizes
         cash = Math.max(cash, path.spent, r.credits - path.locked - payment.cash)
         clicks = Math.max(clicks, r.clicks - payment.clicks)
       }
+      if (reach) reach.set(t.id, (reach.get(t.id) ?? 0) + row.weight)
+      if (!t.weight) continue
       const weight = t.weight * row.weight
       const existing = out.costs.find(t => t.cash === cash && t.clicks === clicks)
       if (existing) existing.weight += weight

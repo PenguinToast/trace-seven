@@ -187,3 +187,73 @@ test('Click through the last bioroid to keep the credits for a priced steal', ()
   assert.ok(g.runner.scored.includes(prize))
   assert.equal(g.runner.clicks, 0)
 })
+
+test('Compare bioroid clicks through the inner ice and keep the credits for damage and a steal', () => {
+  const g = fixture()
+  const prize = put(g, 'reboot_fetal_ai', 'new')
+  prize.counters.advancement = 1
+  rez(g, 'pup', prize.server!)
+  rez(g, 'eli_1_0', prize.server!)
+  put(g, 'corroder')
+  for (let i = 0; i < 2; i++) add(g, 'sure_gamble')
+  g.runner.credits = 4
+  g.runner.clicks = 3
+  const answer = hardPilot(g, 'runner', { reboot_fetal_ai: 3, eli_1_0: 3, pup: 2 })
+  const options = [...g['basics']('runner')]
+  const attack = options[answer({ side: 'runner', phase: 'action', options })]
+  assert.equal(attack.server, prize.server)
+  play(attack.exec!(), answer)
+  assert.ok(g.runner.scored.includes(prize))
+  assert.equal(g.runner.credits, 0)
+  assert.equal(g.runner.clicks, 0)
+})
+
+test('Save clicks for a deeper stop when using them outside would strand the run', () => {
+  const g = fixture()
+  const prize = put(g, 'project_atlas', 'new')
+  prize.counters.advancement = 1
+  rez(g, 'turing', prize.server!)
+  rez(g, 'eli_1_0', prize.server!)
+  put(g, 'corroder')
+  g.runner.credits = 4
+  g.runner.clicks = 3
+  const answer = hardPilot(g, 'runner', { project_atlas: 1, reboot_napd_contract: 3, eli_1_0: 2, turing: 1 })
+  play(g.makeRun(prize.server!), answer)
+  assert.ok(g.runner.scored.includes(prize))
+  assert.equal(g.runner.credits, 0)
+})
+
+test('Keep the steal fee through a blind central breach without sacrificing a required click', () => {
+  for (const [id, cash, remaining] of [
+    ['napd_contract', 4, 0], ['ikawah_project', 6, 1],
+  ] as const) {
+    const g = fixture()
+    const prize = add(g, id)
+    rez(g, 'eli_1_0', 'hq')
+    put(g, 'corroder')
+    g.runner.credits = cash
+    g.runner.clicks = 2
+    const answer = hardPilot(g, 'runner', { [id]: 2, eli_1_0: 3, hedge_fund: 3 })
+    play(g.makeRun('hq'), answer)
+    assert.ok(g.runner.scored.includes(prize))
+    assert.equal(g.runner.credits, 0)
+    assert.equal(g.runner.clicks, remaining)
+  }
+})
+
+test('A revealed prize is worth saving temporary run credits for, even with no cash to preserve', () => {
+  const g = fixture()
+  const prize = add(g, 'napd_contract', 'deck')
+  g.corp.deck = [prize, ...g.corp.deck.filter(t => t !== prize)]
+  put(g, 'corroder')
+  const answer = hardPilot(g, 'runner', { napd_contract: 1, eli_1_0: 3, hedge_fund: 3 })
+  g.runner.credits = 0
+  play(g.makeRun('rd'), answer)
+  assert.equal(prize.zone, 'deck')
+  rez(g, 'eli_1_0', 'rd')
+  g.corp.badPub = 4
+  g.runner.clicks = 2
+  play(g.makeRun('rd'), answer)
+  assert.ok(g.runner.scored.includes(prize))
+  assert.equal(g.runner.clicks, 0)
+})

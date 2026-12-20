@@ -5,6 +5,7 @@ Pass this first panel as a fifth argument to select the confirmation panel.
 Pass both panels to select a broader set of historical deck strategies.
 Pass all three panels to prepare additional Adam matches.
 Pass all four to test layered defenses across the archive's strategy groups.
+Pass all five to draw a fresh strategy panel with the same overlap limit.
 """
 
 import hashlib
@@ -13,8 +14,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-if not 5 <= len(sys.argv) <= 9:
-    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [ICE [CONFIRM [WINDOW [ADAM]]]] (panel files)")
+if not 5 <= len(sys.argv) <= 10:
+    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [ICE [CONFIRM [WINDOW [ADAM [LAYERS]]]]] (panel files)")
 tour, seq, attrition, pressure = map(Path, sys.argv[1:5])
 panels = list(map(Path, sys.argv[5:]))
 broad = len(panels) >= 2
@@ -25,6 +26,7 @@ prefix, per_cell = (
     ('window-v1-', 3),
     ('window-adam-v1-', 5),
     ('layers-v1-', 2),
+    ('strategy-v1-', 4),
 )[len(panels)]
 sides = ("corp", "runner")
 kit = 'rielle_kit_peddler_transhuman'
@@ -150,7 +152,7 @@ if broad:
     )
 if adam:
     runners = ('adam',)
-if len(panels) == 4:
+if len(panels) >= 4:
     # Use every historical strategy tag. Adam lists are assigned only
     # to the separate identity group below, which is absent here.
     corps, runners = (

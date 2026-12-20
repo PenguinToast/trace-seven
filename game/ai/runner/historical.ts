@@ -14,7 +14,7 @@ import { remainingDeck } from '../remaining.ts'
 import { costlySteal, stealGrip } from '../historicalDamage.ts'
 import { counters, designCount, has, hasDesign, iceBlank, isAgenda, plan, type Plan, remote, skip, spec, stealValue, strength } from '../shared.ts'
 import { breakerValue, installValue, moneyGoal, setupReason } from './cards.ts'
-import { accessWidth, closingPressure, hqDensity } from './closing.ts'
+import { accessWidth, closingValue, hqDensity } from './closing.ts'
 import { centralPrizes } from './prizes.ts'
 import { bestRun } from './runs.ts'
 import { lethalTagOperation, runClicks, stealFee } from './targets.ts'
@@ -327,7 +327,7 @@ export function historicalRun(x: Context, s: Server, via: string, repeat: boolea
   if (hint?.replaceBreach === 'freeHeapProgram') return bonus + (v.runner.discard.some(f => spec(f)?.type === 'program' &&
     tutorValue(x, f.id!) >= 5) ? 7 : -1)
   if (hint?.rdTop === 'order' && hint.runLane === 'rd')
-    return bonus + (runClicks(v, via) && v.corp.deck >= 3 ? 3.5 : -1)
+    return bonus + (x.opponent?.list ? 0 : runClicks(v, via) && v.corp.deck >= 3 ? 3.5 : -1)
   switch (baseDesign(via)) {
     // Keep the Corp's ice facedown for subsequent copies. Where no
     // layer can rez, a basic run saves a card and a credit.
@@ -361,7 +361,7 @@ export function historicalChoice(x: Context, a: Action, design: string, id: stri
     const known = centralPrizes(x, site, design, budget)
     const width = Math.min(v.corp.hand.length, accessWidth(x, site, design, budget))
     const value = width ? 3.65 + 1.45 * (width - 1) +
-      (known?.score ?? 2.5 * closingPressure(x, site, design, budget) + 24 * Math.max(0, hqDensity(x, budget) - 0.25)) : 0
+      (known?.score ?? closingValue(x, site, design, budget) + 24 * Math.max(0, hqDensity(x, budget) - 0.25)) : 0
     return plan(Math.max(0, value), known?.reason ?? 'HQ can hold agendas the Corp cannot safely install.')
   }
   const source = baseDesign(design)

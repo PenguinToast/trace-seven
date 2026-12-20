@@ -14,10 +14,34 @@ export type RevealedCards = {
   hand?: string[]
   handSize: number
   cursor: EventCursor
+  steals?: TurnSteals
   access?: { index: number; retained: number }
   pick?: number
   declined?: number
 }
+// A multiaccess or a long encounter can push a payment or steal out
+// of the public event window before the next run on the same turn.
+type TurnSteals = { turn: number; active: Side; taken?: 'archives' | 'ordinary'; denied?: string[] }
+
+function recordSteal(v: View, previous: TurnSteals | undefined, e: BoardEvent): TurnSteals | undefined {
+  if (e.kind === 'turn') return
+  if (e.kind === 'steal') {
+    const taken = e.from === 'archives' && previous?.taken !== 'ordinary' ? 'archives' : 'ordinary'
+    return { ...previous, turn: v.turn, active: v.active, taken }
+  }
+  if (e.kind === 'effect' && e.type === 'payment' && e.cause?.kind === 'card' &&
+      cardHints[e.cause.id]?.denyCentralSteal)
+    return { ...previous, turn: v.turn, active: v.active, denied: [...previous?.denied ?? [], e.cause.id] }
+  return previous
+}
+
+export function turnSteals(v: View, m: Memory) {
+  const known = knownCards(v, m)?.steals
+  if (known) return known.turn === v.turn && known.active === v.active ? known : undefined
+  // Older checkpoints and standalone menus may have only the transcript.
+  return v.events?.reduce<TurnSteals | undefined>((prior, e) => recordSteal(v, prior, e), undefined)
+}
+
 const limit = 8
 const startOrder = (id?: string) => cardHints[id ?? '']?.optionalStartDraw === 'afterOrder'
 
@@ -42,6 +66,8 @@ export function observeCards(v: View, m: Memory) {
   let size = current?.size
   let hand = current?.hand
   let handSize = current?.handSize
+  let steals = current?.steals
+  if (steals && (steals.turn !== v.turn || steals.active !== v.active)) steals = undefined
   let access = current?.access
   let bottom = cardHints[v.runSource?.id ?? m.runCard ?? '']?.bottomAccess
   let pick = current?.pick
@@ -116,6 +142,7 @@ export function observeCards(v: View, m: Memory) {
   }
   function event(e: BoardEvent, index: number) {
     observeHand(e)
+    if (v.side === 'runner') steals = recordSteal(v, steals, e)
     // A retained R&D access stops being a repeat after a visible
     // draw, mill or shuffle. Trust the order only on a continuous
     // transcript, never on an initial or clipped history.
@@ -226,7 +253,7 @@ export function observeCards(v: View, m: Memory) {
   // Advance even an emptied checkpoint. Reprocessing an old access
   // against a smaller pile can resurrect a card that was hosted or moved.
   m.revealed = { side: v.side, cursor, top: top.slice(0, v.corp.deck), size: v.corp.deck,
-    hand: hand?.length ? hand : undefined, handSize: actual, access, pick, declined }
+    hand: hand?.length ? hand : undefined, handSize: actual, access, pick, declined, steals }
 }
 
 export function rememberCards(v: View, a: Action, m: Memory) {

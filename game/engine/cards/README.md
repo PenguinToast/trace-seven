@@ -343,6 +343,10 @@ For companion upkeep, share the cost, hosted credit threshold and start-of-turn 
 
 For an agenda that deals damage when scored against a tagged Runner, add `onScore: true` to `tagDamage`. The Runner checks whether a known or plausible installation could score in three basic clicks, including money needed to advance it. Use `advancement: 'grip'` when the requirement equals the Runner’s hand size and `advancement: 'discountPerTag'` when every tag reduces the printed requirement by one. Keep the rule in the card’s own `requirement` function.
 
+When an upgrade limits steals on its server, specify whether stealing from Archives counts against the limit (`oneStealPerTurn`). For a trace that restricts access to the upgrade, put the base trace strength in `restrictAccessTrace`. The Runner can pay to trash the protection before the next agenda arrives. The Corp can value that protection when choosing where to score.
+
+For programs fetched during an encounter, describe where the installer can take a card from and what it costs (`installHeapProgram`, `installHostedDiscount` or `stackSearchCost`). The planner charges memory and install costs before pricing any breaks. A breaker fetched at the outer ice can still be used at the inner ice. Its one-use installer is gone. For weakening viruses, distinguish immediate trash at zero strength from trash on encounter (`virus.trashAtZero`). A future growth counter can't remove an ice on the current run.
+
 ### Planning effects
 
 The [Skirmish search](../../AI.md#finding-combinations-in-hard-skirmish) composes actions from public [`CardHints`](../cardHints.ts) and the current seat's offers. Describe one effect and the conditions under which it applies. Keep the name of a possible partner and strategic scores out of the definition. Reuse the same amount as the rule. For example, `opClicks(2)` and `opMoney(9)` build both the operation and its estimate from one argument.

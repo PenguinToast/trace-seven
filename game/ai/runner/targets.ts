@@ -1,3 +1,4 @@
+import { turnSteals } from '../revealed.ts'
 import { coreCost } from './core.ts'
 import { flatlineBlocked, canPayHistoricalSteal, historicalMeat, meatBonus, meatShield, operationHit, stealGrip, stolenLastTurn } from '../historicalDamage.ts'
 import { traceBoostNeeded } from '../trace.ts'
@@ -717,17 +718,17 @@ export type StealBudget = { hand: number; clicks: number; credits: number; runCr
 
 export function limitedSteals(x: Context, site?: Server) {
   const corp = x.v.corp.identity
-  return !corp.suppressed && site?.id !== 'archives' && cardHints[corp.id!]?.oneNonArchivesSteal
+  const limit = cardHints[corp.id!]?.oneStealPerTurn
+  if (corp.suppressed || (limit === 'nonArchives' && site?.id === 'archives')) return
+  return limit
 }
 
 export function paySteal(x: Context, budget: StealBudget, id: string, fee: number, site?: Server) {
-  if (limitedSteals(x, site)) {
-    const events = x.v.events ?? []
-    for (let i = events.length - 1; i >= 0; i--) {
-      const e = events[i]
-      if (e.kind === 'turn') break
-      if (e.kind === 'steal' && e.from !== 'archives') return
-    }
+  const limited = limitedSteals(x, site), canLock = cardHints[id]?.denyCentralSteal
+  if (limited || canLock) {
+    const history = turnSteals(x.v, x.m)
+    if (history?.denied?.includes(id)) return
+    if (limited && history?.taken && (limited === 'all' || history.taken !== 'archives')) return
   }
   const cost = cardHints[id]?.stealCost
   if (cost?.trashProgram && !installedProgram(x.v)) return
@@ -738,27 +739,40 @@ export function paySteal(x: Context, budget: StealBudget, id: string, fee: numbe
   if (clicks >= 0 && cash >= 0) return { clicks, cash }
 }
 
+// Access damage is taken *before* the offer to steal, even on
+// match point. paySteal also serves live offers, after paying it.
+export function payOnAccess(x: Context, b: StealBudget, id: string, fee: number, site: Server) {
+  const damage = id && site.id !== 'archives' && accessDamage(x, id,
+    remote(site) ? site.root.find(f => !f.id || f.id === id) : undefined, site.id)
+  return paySteal(x, damage ? { ...b, hand: b.hand - damage } : b, id, fee, site)
+}
+
 // An advanced card needing three more counters is a natural next-turn
 // score. Weight those agendas more, without ruling out shorter ones,
 // overadvancement, or an acceleration card. A check still reveals ice
 // even if one possible steal is too expensive.
-export function fundedSteals(x: Context, site: Server, budget: StealBudget) {
+export function fundedSteals(x: Context, site: Server, budget: StealBudget, reach?: Map<string, number>) {
   const o = x.opponent
   if (!o?.list) return 0
-  const placed = Math.max(0, ...site.root.map(f => f.id || x.m.checked?.includes(f.uid) ? 0 : counters(f)))
-  if (!placed) return 0
+  const central = !remote(site)
+  const placed = central ? 0 : Math.max(0, ...site.root.map(f => f.id || x.m.checked?.includes(f.uid) ? 0 : counters(f)))
+  if (!central && !placed) return 0
   const fee = stealFee(x, placed, site)
+  // For blind central accesses compare payment conditional on seeing
+  // an agenda. Exclude copies already priced as known rewards.
+  const known = central ? [...o.held ?? [], ...x.rd ?? []] : []
   let total = 0, funded = 0
   for (const id in o.list) {
     const agenda = cards[id]
     if (agenda.type !== 'agenda') continue
-    const copies = o.possible(id)
-    if (!copies) continue
-    const weight = copies * (agenda.advancement === placed + 3 ? 3 : 1)
+    const copies = o.possible(id) - (central ? known.filter(t => t === id).length : 0)
+    if (copies <= 0) continue
+    const weight = copies * (!central && agenda.advancement === placed + 3 ? 3 : 1)
     total += weight
-    if ((fee || cardHints[id]?.stealCost) && paySteal(x, budget, id, fee, site)) funded += weight
+    if (!central && !fee && !cardHints[id]?.stealCost) continue
+    funded += weight * (reach ? reach.get(id) ?? 0 : Number(!!payOnAccess(x, budget, id, fee, site)))
   }
-  return funded ? x.agendaProbability(site) * funded / total : 0
+  return funded ? (central ? 1 : x.agendaProbability(site)) * funded / total : 0
 }
 
 // Check each visible prize separately. A program, click or credit cost

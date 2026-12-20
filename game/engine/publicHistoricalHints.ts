@@ -4,13 +4,14 @@ import type { CardHints } from './api.ts'
 // resolve in the card definitions. Keep this table serializable so hints
 // in the browser and both pilots on the server see the same facts.
 export const historicalHints: Partial<Record<string, CardHints>> = {
+  ash_2x3zb9cy: { restrictAccessTrace: 4 },
   quetzal_free_spirit: { discount: { kind: 'break', amount: 1, subtype: 'barrier' } },
   rielle_kit_peddler_transhuman: { firstEncounterType: 'code gate' },
   reina_roja_freedom_fighter: { firstIceTax: 1 },
   haas_bioroid_stronger_together: { subtypeStrength: { subtype: 'bioroid', amount: 1 } },
   d4v1d: { discount: { kind: 'break', amount: 1, counter: 'power', minStrength: 5 } },
   grappling_hook: { discount: { kind: 'break', amount: 1, afterBreak: true, allRemaining: true } },
-  parasite: { virus: { weakensIce: true, growth: 1 } },
+  parasite: { virus: { weakensIce: true, growth: 1, trashAtZero: 'immediate' } },
   grifter: { passiveCredits: { amount: 1, successOrTrash: true } },
   data_folding: { passiveCredits: { amount: 1, unusedMU: 2 } },
   safety_first: { handLimit: -2, endDrawBelowLimit: true },

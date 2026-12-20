@@ -1,3 +1,4 @@
+import { reactiveInstall, type Install } from './runner/reactiveInstall.ts'
 import { baseDesign } from '../reboot.ts'
 import { nexusCost } from './trace.ts'
 import { cards } from '../catalog.ts'
@@ -10,7 +11,7 @@ import type { Context } from './context.ts'
 import { disposableBypass, heapBreakers, limitedUses, specialCost, stealth, unusedMemory, usesNeeded } from './specialBreakers.ts'
 import { programFits, programPrice } from './runner/programs.ts'
 import { coreCost, sufferedCore } from './runner/core.ts'
-import { counters, fracterOnly, has, iceBlank, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
+import { counters, fracterOnly, iceBlank, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
 import { activeBreakers, classes, coreIce, iceTypes, supports } from './breakerClasses.ts'
 import { breaksLocked, printedToll, runStartIce } from './iceConditions.ts'
 export { activeBreakers, classes, iceTypes, supports } from './breakerClasses.ts'
@@ -683,11 +684,11 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
   const { v } = x
   if (cardHints[ice.id!]?.untrashable && !iceBlank(ice)) return
   const hosted = ice.hosted && !suppressesHosted(ice) ? ice.hosted : undefined
-  const chisel = hosted?.some(f => f.id === 'chisel' && !f.suppressed)
+  const atStart = hosted?.some(f => !f.suppressed && cardHints[f.id!]?.virus?.trashAtZero === 'encounter')
   const crew = budget < 2 ? [] : v.rig.filter(t => t.id === 'arruaceiras_crew' &&
     !t.suppressed && !t.facedown && !pool.usedCrew?.includes(t.uid))
-  const parasite = hosted?.some(f => baseDesign(f.id!) === 'parasite' && !f.suppressed)
-  if (chisel || parasite || crew.length) {
+  const immediate = hosted?.some(f => !f.suppressed && cardHints[f.id!]?.virus?.trashAtZero === 'immediate')
+  if (atStart || immediate || crew.length) {
     // Chisel resolves as the encounter starts. Paid abilities are too late.
     let left = iceStrength(v, ice, s)
     const used: Spend = {}
@@ -696,8 +697,8 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
       used[t.uid] = 1
       left -= t.rule.amount
     }
-    if (chisel && left <= 0) return { cost: 0, clicks: 0, risk: 0.25, damage: 0, used }
-    if (parasite) {
+    if (atStart && left <= 0) return { cost: 0, clicks: 0, risk: 0.25, damage: 0, used }
+    if (immediate) {
       const weakens = { ...used }
       let target = left
       for (const t of pool.tools) {
@@ -729,6 +730,7 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
 type Passage = {
   cost: number; clicks: number; risk: number; damage: number; used?: Spend
   tags?: number; install?: boolean; drain?: number; damageToll?: number; noSpend?: boolean
+  fetched?: Install
 }
 
 export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x)): Passage | undefined {
@@ -752,7 +754,8 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     return { cost: 0, clicks: 0, risk: 3, damage: 0 }
   }
   let install = Math.min(arissanaCost(x, ice, s), heapEncounterCost(x, ice, s))
-  if (has(v.rig, 'self_modifying_code'))
+  const trackInstalls = x.opponent?.list && v.side === 'runner'
+  if (!trackInstalls && v.rig.some(t => t.id === 'self_modifying_code' && !t.facedown && !t.suppressed))
     install = Math.min(install, encounterInstallCost(x, 'self_modifying_code', ice, s, 0))
   if (v.rig.some(f => f.id === 'simulchip' && !f.facedown) && (v.rig.some(f => !f.facedown && spec(f)?.type === 'program') ||
       v.actions.some(a => a.kind === 'ability' && a.id === 'simulchip')))
@@ -770,6 +773,20 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     }
   }
   const toll = printedToll(x, ice, clicks)
+  if (trackInstalls) {
+    let best
+    for (const t of v.rig) {
+      const answer = reactiveInstall(x, t, ice, s, pool)
+      if (!answer || answer.cost > budget || answer.cost >= install ||
+          toll && toll.cost <= budget && toll.cost + toll.risk < answer.cost) continue
+      if (!best || answer.cost < best.cost) best = answer
+    }
+    if (best) {
+      ;(pool.usedCrew ??= []).push(best.source.uid, best.target.uid)
+      return { cost: best.cost, clicks: 0, risk: 1, damage: 0, fetched: best, used: best.used,
+        drain: best.removal ? 0 : breakDrain(ice, s) }
+    }
+  }
   if (toll && toll.cost <= budget && toll.cost + toll.risk < install) return toll
   if (Number.isFinite(install) && install <= budget)
     return { cost: install, clicks: 0, risk: 1, damage: 0, install: true, drain: breakDrain(ice, s) }

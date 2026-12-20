@@ -463,7 +463,7 @@ export type CardHints = {
   // The first score of a title gives money and removes bad publicity.
   distinctScoreReward?: true
   // Archives steals remain unrestricted.
-  oneNonArchivesSteal?: true
+  oneStealPerTurn?: 'all' | 'nonArchives'
   sellRezzedIce?: number
   cashOutPerAdvance?: number
   rootStrength?: number
@@ -472,6 +472,8 @@ export type CardHints = {
   /** What must be present in or protecting this server to use the upgrade. */
   supportsServer?: 'ice' | 'bioroid' | 'trace' | 'asset' | 'advance' | 'nextIce' | 'hostBioroid'
   rootRezDiscount?: number
+  /** Successful trace on this server limits access to the upgrade itself. */
+  restrictAccessTrace?: number
   noLocalBypass?: true
   localBreakCost?: number
   emptyPoolOnRunClick?: true
@@ -580,7 +582,15 @@ export type CardHints = {
   incomeFromGrip?: true | 'subtract'
   incomePerScoredTitle?: true
   /** Virus counters that change value before the Runner's first click. */
-  virus?: { growth?: number; cashPerCounter?: number; derezAt?: number; weakensIce?: true; drawCost?: number }
+  virus?: {
+    growth?: number
+    cashPerCounter?: number
+    derezAt?: number
+    weakensIce?: true
+    /** When this hosted virus trashes ice at zero strength. */
+    trashAtZero?: 'immediate' | 'encounter'
+    drawCost?: number
+  }
   /** These effects fire only on a full purge, even with no counters. */
   onPurge?: { firstGain: number } | { trashHQ: number } | { trashBypass: true }
   clearVirusTarget?: true

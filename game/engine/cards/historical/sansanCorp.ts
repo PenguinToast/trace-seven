@@ -177,7 +177,9 @@ export const sansanCorp: Record<string, Definition> = {
   ronald_five: { when: { trash: (_g, _p, t) => t?.owner === C && !!t.marks.runnerTrash },
     on: { trash: function* (g, p) { g.changeClicks(R, -1, p) } } },
   an_offer_you_cant_refuse: { refusedRun: declineOffer, play: (g, p) => offered({ g, p }) },
-  haarpsichord_studios_entertainment_unleashed: { mod: { noSteal: g => +(g.flags.steal > 0) } },
+  haarpsichord_studios_entertainment_unleashed: {
+    ai: { oneStealPerTurn: 'all' }, mod: { noSteal: g => +(g.flags.steal > 0) },
+  },
   early_premiere: atStart(function* (g, p) { if (g.money(C)) return yield* premiere({ g, p }) }),
   casting_call: { hostedCondition: true, play: (g, p) => casting({ g, p }),
     when: { access: (_g, p, t) => !!t && t === p.host }, on: { access: (g, p) => g.tag(2, false, p) } },

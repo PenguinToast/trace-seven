@@ -2,7 +2,7 @@ import type { Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, isAgenda, remote, stealValue, type Plan } from '../shared.ts'
 import { fastWindow, scoreWindow } from './scoreWindow.ts'
-import { accessDamage, paySteal, stealFee, type StealBudget } from './targets.ts'
+import { payOnAccess, stealFee, type StealBudget } from './targets.ts'
 
 // All alternatives start with the same potential loss to a Corp score.
 // Credit a continuation only for the part it prevents. This also prices
@@ -21,22 +21,21 @@ export function decisiveContest(x: Context, site: Server, budget: StealBudget) {
   let chance = 0
   for (const t of scoreWindow(x, site).candidates) {
     if (corp.points + t.points < corp.goal || runner.points + stealValue(t.id) < runner.goal) continue
-    const hand = budget.hand - accessDamage(x, t.id, card, site.id)
-    if (hand >= 0 && paySteal(x, { ...budget, hand }, t.id, fee, site)) chance += t.ready
+    if (payOnAccess(x, budget, t.id, fee, site)) chance += t.ready
   }
   return chance
 }
 
-export function contest(x: Context, site: Server, budget: StealBudget, cards = 1) {
+export function contest(x: Context, site: Server, budget: StealBudget, cards = 1, reach?: Map<string, number>) {
   const forecast = remote(site) ? scoreWindow(x, site) : fastWindow(x)
   const placed = !remote(site) ? 0 : Math.max(0, ...site.root.map(f => !f.id || isAgenda(f) ? counters(f) : 0))
   const fee = stealFee(x, placed, site)
   let points = 0, wins = 0, ready = 0
   for (const t of forecast.candidates) {
-    if (!paySteal(x, budget, t.id, fee, site)) continue
-    ready += t.ready
-    points += t.points * t.ready
-    if (x.v.corp.points + t.points >= x.v.corp.goal) wins += t.ready
+    const p = t.ready * (reach ? reach.get(t.id) ?? 0 : Number(!!payOnAccess(x, budget, t.id, fee, site)))
+    ready += p
+    points += t.points * p
+    if (x.v.corp.points + t.points >= x.v.corp.goal) wins += p
   }
   // Approximate the first payable hit on random HQ accesses. Taking a
   // second agenda would not deny a second full set of scoring clicks.

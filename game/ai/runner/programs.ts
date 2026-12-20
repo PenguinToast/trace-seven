@@ -41,8 +41,8 @@ export function spentIncome(f: Face) {
   return !!cardHints[f.id!]?.powerIncome && !counters(f, 'power') && !f.hosted?.length
 }
 
-export function programFits(v: View, id: string) {
-  let free = (v.runner.maxMemory ?? 4) - (v.runner.memory ?? 0)
+export function programFits(v: View, id: string, freed = 0) {
+  let free = (v.runner.maxMemory ?? 4) - Math.max(0, (v.runner.memory ?? 0) - freed)
   const need = cards[id].memory ?? 0
   if (need > free)
     for (const f of v.rig) if (spentIncome(f)) free += spec(f).memory ?? 0

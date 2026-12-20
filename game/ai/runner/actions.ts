@@ -1,3 +1,5 @@
+import { reactiveInstall } from './reactiveInstall.ts'
+import { price, remaining } from '../encounters.ts'
 import { grinderAction, resetStack } from './grinder.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
@@ -12,7 +14,7 @@ import { canRecharge, coreCost } from './core.ts'
 import { run } from './runs.ts'
 import { openTagDefense } from './tags.ts'
 import { drawForPressure, freeRefill } from './draw.ts'
-import { ambushBuffer, canRecover, clicksToClear, extraResponse, facingBangun, lethalTagOperation, responseRisk, runShield, scoreDamage, scoreExposure, stingDamage, successDraw, successHitRisk, tagDamage, tagPunishment } from './targets.ts'
+import { encounterBudget, ambushBuffer, canRecover, clicksToClear, extraResponse, facingBangun, lethalTagOperation, responseRisk, runShield, scoreDamage, scoreExposure, stingDamage, successDraw, successHitRisk, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -171,6 +173,15 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     return plan(8, 'Several accesses in one breach improve your chance of finding an agenda.')
   if (v.run) {
     const effect = cardHints[f?.id ?? '']
+    if (x.opponent?.list && a.kind === 'ability' && f && v.phase === 'encounter-ice' &&
+        (effect?.installHeapProgram || effect?.installHostedDiscount !== undefined || effect?.stackSearchCost !== undefined)) {
+      const ice = x.face(v.run.ice), site = x.server(v.run.server)!
+      if (ice && remaining(ice)?.length && price(x, ice, site) > encounterBudget(v)) {
+        const answer = reactiveInstall(x, f, ice, site)
+        if (answer && answer.cost <= v.runner.credits + (v.run.credits ?? 0))
+          return plan(12 - 0.2 * answer.cost, 'Install a program you can afford to use during this encounter.')
+      }
+    }
     if (a.kind === 'ability' && v.run.ice && (effect?.trashForRezTax || effect?.boostPerLink ||
         effect?.trashToInfect || effect?.paidProgramInstall !== undefined || effect?.installHeapProgram ||
         effect?.installHostedDiscount !== undefined))

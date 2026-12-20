@@ -36,6 +36,7 @@ export interface Memory {
   // For ablations in offline self-play only.
   beliefWeight?: number
   turn?: number
+  collectedDraw?: boolean
   runs?: Record<string, number>
   attempt?: RunAttempt
   stoppedRuns?: RunBudget[]
@@ -80,6 +81,7 @@ export interface Memory {
 }
 
 function beginTurn(view: View, m: Memory) {
+  delete m.collectedDraw
   m.turn = view.turn
   delete m.intent
   if (view.side === 'corp') {
@@ -301,6 +303,7 @@ function rememberCorp(x: Context, a: Action, m: Memory) {
 // Observing the board and committing a chosen action are deliberately
 // separate. Scoring another candidate never spends a once-per-turn tool.
 export function rememberAction(x: Context, a: Action, m: Memory) {
+  if (a.kind === 'draw' && x.opponent?.list && x.v.side === 'runner') m.collectedDraw = true
   if (a.kind === 'play' && a.creditCost === null) m.variableCost = a.id
   else if (m.variableCost) delete m.variableCost
   if (x.opponent?.list) rememberCards(x.v, a, m)

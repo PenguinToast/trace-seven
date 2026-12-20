@@ -1,8 +1,7 @@
 import { subtypeValue } from './declarations.ts'
 import { currentIntent } from '../intent.ts'
 import { clickIncome } from '../runEconomy.ts'
-import { clickSteal } from './clickSteal.ts'
-import { run } from './runs.ts'
+import { clickRoute, run } from './runs.ts'
 import { advanceable, breakerRates, cardHints, icePreview } from '../../registry.ts'
 import { baseDesign } from '../../reboot.ts'
 import { breakPool } from '../breakDiscounts.ts'
@@ -148,7 +147,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     if (a.kind === 'runner-ability' && a.breakCount && !a.creditCost && blocker.uid === f.uid) {
       const cash = r.credits + (v.run.credits ?? 0)
       const fee = price(x, blocker, site, x.m.runCard) - Math.max(0, encounterBudget(v) - cash)
-      if (clickSteal(x, site, blocker, r.clicks, cash, fee))
+      if (clickRoute(x, site, blocker, x.m.runCard ?? '', r.clicks, cash, fee))
         return plan(16, 'Spend a click to break this bioroid’s “End the run” subroutine.')
     }
     if (cardHints[id]?.swapEncounter) {

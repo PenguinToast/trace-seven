@@ -40,7 +40,7 @@ export function traceBoostNeeded(v: View, base: number) {
   return Math.max(0, f.link + v.runner.credits + f.runner + 1 - base - f.corp)
 }
 
-const stops = new Set(['ash_2x3zb9cy', 'resistor', 'holmegaard', 'security_nexus', 'draco', 'tmi'])
+const stops = new Set(['resistor', 'holmegaard', 'security_nexus', 'draco', 'tmi'])
 const tags = new Set([
   'sea_source', 'virgo', 'hunter', 'gutenberg', 'shadow', 'turnpike', 'news_hound', 'ip_block',
   'nbn_controlling_the_message', 'manhunt', 'citadel_sanctuary', 'restructured_datapool',
@@ -72,7 +72,7 @@ function stakes(x: Context, t: TraceBid, runnerCash: number) {
   if (id === 'caduceus' && row === 0) return 2
   if ((id === 'viper' || id === 'uroboros') && row === 0) return r.clicks ? 1 : 0
   const server = x.server(v.run?.server)
-  if (server && (stops.has(id) || id === 'caduceus' || id === 'viper' || id === 'uroboros')) {
+  if (server && (cardHints[t.id]?.restrictAccessTrace !== undefined || stops.has(id) || id === 'caduceus' || id === 'viper' || id === 'uroboros')) {
     const value = contestAccess(x, server, runnerCash)
     const tag = id === 'draco' || id === 'security_nexus' ? 3 : 0
     return value === 'win' ? Infinity : Math.min(18, value + tag)

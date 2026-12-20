@@ -157,7 +157,7 @@ export const corpPatches: Record<string, Definition> = {
   reboot_constellation_protocol: { ...atStart((g, p) => origin({ g, p })), ai: { moveAdvance: 'ice' } },
   reboot_genetic_resequencing: { score: (g, p) => gene({ g, p }) },
   reboot_predictive_algorithm: { ai: { stealTax: { credits: 3 } }, mod: { stealCost: () => 3 } },
-  reboot_haarpsichord_studios_entertainment_unleashed: { ai: { oneNonArchivesSteal: true }, mod: {
+  reboot_haarpsichord_studios_entertainment_unleashed: { ai: { oneStealPerTurn: 'nonArchives' }, mod: {
     noSteal: (g, _p, t) => +(!!t && accessOrigin(t) !== 'archives' && g.flags.steal > (g.flags.stealArchives || 0)),
   } },
   reboot_ancestral_imager: { on: { jackedOut: (g, p) => g.damage(2, 'net', p) } },

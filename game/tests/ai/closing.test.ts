@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 import { context } from '../../ai/context.ts'
-import { hqDensity } from '../../ai/runner/closing.ts'
+import { routeOdds } from '../../ai/runner/runs.ts'
+import { closingValue, hqDensity } from '../../ai/runner/closing.ts'
 
 function closing(points: number) {
   const g = fixture()
@@ -98,4 +99,80 @@ test('Known R&D prizes, hidden discards and printed steal values constrain the H
   g.corp.discard[0].faceup = true
   const revealed = context(g.project('runner'), 'hard', {}, list)
   assert.equal(hqDensity({ ...revealed, rd: ['offworld_office'] }), 0)
+})
+
+test('One payable prize in forty unseen cards, even when either side could win with it', () => {
+  const { g } = closing(0)
+  g.corp.extraPoints = g.runner.extraPoints = g.goal - 1
+  g.check()
+  while (g.corp.deck.length < 39) add(g, 'hedge_fund', 'deck')
+  add(g, 'bellona', 'deck')
+  put(g, 'conduit').counters.virus = 2
+  const value = (credits: number, via = '', top?: string[]) => {
+    const x = context(g.project('runner'), 'hard', {}, { hedge_fund: 39, bellona: 1 })
+    return closingValue({ ...x, rd: top }, x.server('rd')!, via,
+      { hand: 3, clicks: 1, credits, runCredits: 0, afterRun: 0 }, 5)
+  }
+  const single = value(5)
+  const triple = value(5, 'conduit')
+  assert.equal(value(4), 0)
+  g.corp.deck.reverse()
+  assert.equal(value(5), single)
+  assert.equal(value(5, '', ['hedge_fund']), 0)
+  for (const f of [...g.corp.deck]) if (f.id === 'hedge_fund') {
+    g.move(f, 'discard')
+    f.faceup = true
+  }
+  const certain = value(5)
+  assert.ok(certain > 0)
+  assert.ok(Math.abs(single / certain - 1 / 40) < 1e-9)
+  assert.ok(Math.abs(triple / certain - 3 / 40) < 1e-9)
+})
+
+test('Two random accesses can land on known misses in HQ', () => {
+  const { g } = closing(0)
+  g.runner.extraPoints = g.goal - 1
+  g.check()
+  g.corp.deck.length = 3
+  add(g, 'hedge_fund')
+  add(g, 'hedge_fund')
+  add(g, 'bellona')
+  put(g, 'hq_interface')
+  g.runner.credits = 5
+  const list = { hedge_fund: 5, bellona: 1 }
+  const quote = (held: string[]) => {
+    const x = context(g.project('runner'), 'hard', {}, list)
+    const opponent = { ...x.opponent!, held }
+    return closingValue({ ...x, opponent }, x.server('hq')!, '',
+      { clicks: 0, credits: 5, hand: 3, runCredits: 0, afterRun: 0 })
+  }
+  const blind = quote(['hedge_fund', 'hedge_fund'])
+  for (const f of [...g.corp.deck, ...g.corp.hand]) if (f.id === 'hedge_fund') {
+    g.move(f, 'discard')
+    f.faceup = true
+  }
+  // 2/3 chance to turn over the unknown HQ card. 1/4 it's the prize.
+  assert.ok(Math.abs(blind / quote([]) - 1 / 6) < 1e-9)
+})
+
+test('Include the worlds where the ice stops the run or leaves the steal unfunded', () => {
+  const { g } = closing(0)
+  g.runner.extraPoints = g.goal - 1
+  g.check()
+  add(g, 'bellona', 'deck')
+  put(g, 'ice_wall', 'rd')
+  add(g, 'enigma')
+  put(g, 'corroder')
+  const quote = (corp: number, runner: number) => {
+    g.corp.credits = corp
+    g.runner.credits = runner
+    const x = context(g.project('runner'), 'hard', {}, { hedge_fund: 8, bellona: 1, enigma: 1, ice_wall: 1 })
+    const s = x.server('rd')!
+    return routeOdds(x, s, '', 8, { atAccess: b => closingValue(x, s, '', b) })!.accessValue!
+  }
+  const open = quote(0, 5)
+  assert.ok(open > 0)
+  // Half the ice pool is breakable for one. The other half ends the run.
+  assert.ok(Math.abs(quote(3, 6) / open - 1 / 2) < 1e-9)
+  assert.equal(quote(3, 5), 0)
 })

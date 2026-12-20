@@ -18,6 +18,13 @@ export function basicCards(x: Context, clicks: number) {
   return Math.min(x.v.runner.deck, n)
 }
 
+// Count a guaranteed single-credit reward only for the first
+// basic draw. Extra genetic triggers are not part of the estimate.
+export function basicIncome(x: Context) {
+  if (!x.opponent?.list || x.m.collectedDraw) return 0
+  return Number(x.v.rig.some(f => !f.facedown && !f.suppressed && runnerTraits.basicDrawReward.has(f.id!)))
+}
+
 // Spending a click to fill the last slot can forfeit a free draw.
 export function freeRefill(x: Context) {
   const { runner: r, rig } = x.v

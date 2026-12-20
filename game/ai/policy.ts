@@ -185,6 +185,8 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number, re
     prepared = record(review, 'breaker preparation', rigHorizon(x, prepared, options))
     if (prepared === best)
       prepared = record(review, 'income search', economySearch(x, prepared, options))
+    if (prepared.coverage && prepared.action.kind === 'credit' && prepared.nextTurn)
+      prepared = record(review, 'funding', efficientClick(x, prepared, options, true))
   }
   if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
   return prepared

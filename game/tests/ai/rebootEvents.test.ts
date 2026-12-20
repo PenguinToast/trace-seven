@@ -152,3 +152,40 @@ test('After an Argus steal avoid lethal damage, but do not float a tag into Scor
     assert.equal(g.runner.hand.length, size === 1 ? 1 : 3)
   }
 })
+
+test('Order R&D through a paid defense only when another paid attack remains', () => {
+  for (const bank of [1, 2]) {
+    const g = fixture()
+    put(g, 'corroder')
+    rez(g, 'ice_wall', 'rd')
+    g.corp.deck = []
+    for (const id of ['hedge_fund', 'priority_requisition', 'hedge_fund']) add(g, id, 'deck')
+    g.runner.credits = bank
+    g.runner.clicks = 1
+    const list = { priority_requisition: 1, hedge_fund: 2, ice_wall: 1 }
+    const pilot = hardPilot(g, 'runner', list)
+    play(g.play(add(g, 'indexing')), pilot)
+    assert.equal(g.corp.deck[0].id, bank === 2 ? 'priority_requisition' : 'hedge_fund')
+    if (bank === 2) {
+      const options = g['clickActions']('runner')
+      const index = pilot({ side: 'runner', phase: 'action', options })
+      play(options[index].exec!(), pilot)
+      assert.equal(g.runner.scored[0]?.id, 'priority_requisition')
+    }
+  }
+})
+
+test('The ordering event cannot reuse a breaker counter on its projected return trip', () => {
+  const g = fixture(), list = { priority_requisition: 2, ice_wall: 1 }
+  rez(g, 'ice_wall', 'rd')
+  const lady = put(g, 'cerberus_lady_h1')
+  add(g, 'indexing')
+  g.runner.clicks = 2
+  const premium = (power: number) => {
+    lady.counters.power = power
+    const { x } = turn(g, list), rd = x.server('rd')!
+    return run(x, rd, 'indexing').score - run(x, rd).score
+  }
+  assert.ok(premium(1) < 0)
+  assert.ok(premium(2) > 0)
+})

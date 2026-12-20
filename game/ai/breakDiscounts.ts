@@ -97,11 +97,14 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
       for (const t of eligible) if (t.rule.gripPump && used[t.uid])
         grip += Math.ceil(Math.max(0, strength - reduction - t.strength) / t.rule.gripPump)
       if (grip > pool.grip) return
-      offer(left ? price(left, reduction) : 0, grip, used)
-      const fee = cardHints[ice.id!]?.gripPerBreak
-      if (left && fee && !iceBlank(ice)) offer(0, grip + left * fee, used)
-      if (left && layer.limited) for (const q of layer.limited(left, reduction))
-        offer(q.cost, grip + q.grip, { ...used, ...q.used })
+      const fee = cardHints[ice.id!]?.gripPerBreak ?? 0
+      const limit = fee && !iceBlank(ice) ? Math.min(left, Math.floor((pool.grip - grip) / fee)) : 0
+      for (let n = 0; n <= limit; n++) {
+        const rows = left - n, total = grip + n * fee
+        offer(rows ? price(rows, reduction) : 0, total, used)
+        if (rows && layer.limited) for (const q of layer.limited(rows, reduction))
+          offer(q.cost, total + q.grip, { ...used, ...q.used })
+      }
       return
     }
     const { uid, rule, uses } = eligible[i]

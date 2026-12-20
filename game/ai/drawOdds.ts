@@ -1,5 +1,12 @@
 type Hit = { needs: string[]; value: number }
 
+export function combinations(n: number, k: number) {
+  if (k < 0 || k > n) return 0
+  let count = 1
+  for (let i = 1; i <= Math.min(k, n - k); i++) count = count * (n - i + 1) / i
+  return count
+}
+
 // Each unknown hand is an unordered sample without replacement. A known
 // draw is already absent from pool and pays for exactly one required copy.
 // Credit only the best available line, breaking ties in input order.

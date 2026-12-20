@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { context } from '../../ai/context.ts'
 import { rank } from '../../ai/policy.ts'
-import { routeOdds } from '../../ai/runner/runs.ts'
+import { routeOdds, run } from '../../ai/runner/runs.ts'
+import { scoreWindow } from '../../ai/runner/scoreWindow.ts'
 import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
 
@@ -41,6 +42,58 @@ test('A threatened score warrants installing a funded decoder before probing lik
     return rez >= 0 ? rez : next(d)
   })
   assert.ok(g.runner.scored.includes(prize))
+})
+
+test('Grip lost at run start cannot also pay for passage', () => {
+  const g = fixture('weyland_consortium_building_a_better_world')
+  const site = put(g, 'nisei_mk_ii', 'new').server!
+  for (const id of ['reboot_phlegethon', 'reboot_thicket']) rez(g, id, site)
+  put(g, 'corroder')
+  for (const id of ['sure_gamble', 'mimic', 'faerie']) add(g, id)
+  const v = decisionView(g, { side: 'runner', phase: 'action', options: [] })
+  const breach = (credits: number) => {
+    const x = context({ ...v, runner: { ...v.runner, credits } }, 'hard', {}, { nisei_mk_ii: 1 })
+    return routeOdds(x, x.server(site)!)!.breach
+  }
+  // Two net damage leaves one card for a free break. Pump from
+  // strength two to five and pay for the remaining subroutine.
+  assert.equal(breach(4), 1)
+  assert.equal(breach(3), 0)
+  g.runner.credits = 4
+  play(g.makeRun(site), hardPilot(g, 'runner', { nisei_mk_ii: 1 }))
+  assert(g.runner.scored.some(t => t.id === 'nisei_mk_ii'))
+  assert.equal(g.runner.credits, 0)
+})
+
+test('A breach only denies the winning score in worlds where we can take that particular agenda', () => {
+  const g = fixture('jinteki_personal_evolution')
+  const root = put(g, 'nisei_mk_ii', 'new')
+  root.counters.advancement = 2
+  put(g, 'ice_wall', root.server!)
+  put(g, 'corroder')
+  for (const id of ['faerie', 'mimic', 'yog_0', 'sure_gamble']) add(g, id)
+  g.corp.credits = 9
+  g.corp.extraPoints = g.goal - 2
+  g.check()
+  const v = decisionView(g, { side: 'runner', phase: 'action', options: [] })
+  function forecast(credits: number, hand = v.runner.hand) {
+    const list = { ice_wall: 1, enigma: 1, nisei_mk_ii: 1, napd_contract: 1, fetal_ai: 1 }
+    const x = context({ ...v, runner: { ...v.runner, credits, hand } }, 'hard', {}, list)
+    const site = x.server(root.server)!
+    const odds = routeOdds(x, site, '', 8, { byAgenda: true })!
+    assert.equal(odds.breach, 0.5)
+    const reach = (id: string) => odds.agendaReach!.get(id) ?? 0
+    if (hand.length >= 4) {
+      const denied = scoreWindow(x, site).candidates.reduce((p, t) => p + t.ready * reach(t.id), 0)
+      assert(denied > 0)
+      assert.equal(run(x, site).window!.wins, denied)
+    }
+    return Object.keys(list).slice(2).map(reach)
+  }
+  // Half the defenses stop us. The others cost a credit to pass.
+  assert.deepEqual(forecast(4), [0.5, 0, 0.5])
+  assert.deepEqual(forecast(5), [0.5, 0.5, 0.5])
+  assert.deepEqual(forecast(9, v.runner.hand.slice(0, 1)), [0.5, 0.5, 0])
 })
 
 test('One cheap barrier can guard either slot but only spare clicks buy its directive break', () => {

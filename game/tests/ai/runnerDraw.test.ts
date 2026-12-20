@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { decide, type Memory } from '../../ai.ts'
+import { setup, opening } from '../../ai/runner/setup.ts'
+import { drawOffers, drawnContext } from '../../ai/dig.ts'
 import { context } from '../../ai/context.ts'
 import { rank } from '../../ai/policy.ts'
 import { drawForPressure } from '../../ai/runner/draw.ts'
@@ -78,4 +81,26 @@ test('A thin grip can challenge a trap-free remote, accounting for damage on non
   g.check()
   assert.equal(check({ fujii_asset_retrieval: 1 }).need, 0)
   assert.equal(check({ urtica_cipher: 1 }).need, 4)
+})
+
+test('The first paid basic draw earns a credit once in real and projected turns', () => {
+  const g = fixture()
+  put(g, 'symmetrical_visage')
+  for (let i = 0; i < 4; ++i) add(g, 'diesel')
+  g.runner.credits = 1
+  g.runner.clicks = 3
+  const { v } = decision(g, {})
+  v.actions = v.actions.filter(a => a.kind === 'draw' || a.kind === 'credit')
+  const list = { hedge_fund: 3 }
+  const memory: Memory = {}
+  const x = context(v, 'hard', memory, list)
+  const first = drawOffers(x, 3)[0]
+  assert.equal(first.credits, 1)
+  assert.equal(drawOffers(drawnContext(x, first, []), 2)[0].credits, 0)
+  const draw = setup(x).find(m => m.label === 'draw')!
+  assert.equal(draw.step(draw.step(opening(x))!)!.credits, 2)
+  assert.equal(decide(v, 'hard', memory, list).action.kind, 'draw')
+  assert.equal(decide(v, 'hard', memory, list).action.kind, 'credit')
+  v.turn++
+  assert.equal(decide(v, 'hard', memory, list).action.kind, 'draw')
 })

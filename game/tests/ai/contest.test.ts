@@ -3,7 +3,7 @@ import test from 'node:test'
 import { decide } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { installIce } from '../../ai/corp/icePlacement.ts'
-import { closingPressure } from '../../ai/runner/closing.ts'
+import { closingValue } from '../../ai/runner/closing.ts'
 import { add, fixture, put, rez } from '../rulings/rigCases.ts'
 
 function contest(ice = 'palisade') {
@@ -228,7 +228,7 @@ test('A costly central needs real extra accesses when there is time for a better
   put(g, 'conduit').counters.virus = 2
   function bonus(via = '', clicks = 0) {
     const x = context(g.project('runner'), 'hard', {}, { offworld_office: 3, end_of_the_line: 2, hedge_fund: 3 })
-    return closingPressure(x, x.server('rd')!, via, { hand: 3, clicks, credits: 2, runCredits: 0, afterRun: 0 })
+    return closingValue(x, x.server('rd')!, via, { hand: 3, clicks, credits: 2, runCredits: 0, afterRun: 0 })
   }
   assert.equal(bonus(), 0)
   assert.ok(bonus('conduit') > 0)
@@ -248,7 +248,8 @@ test('With time to rebuild, save the last four credits over a low-odds single HQ
   rez(g, 'afshar')
   rez(g, 'afshar')
   put(g, 'buzzsaw')
-  for (let i = 0; i < 3; i++) add(g, 'hedge_fund')
+  add(g, 'the_basalt_spire')
+  for (let i = 0; i < 2; i++) add(g, 'hedge_fund')
   g.runner.credits = 4
   g.runner.clicks = 2
   g.check()
@@ -261,5 +262,12 @@ test('With time to rebuild, save the last four credits over a low-odds single HQ
   assert.equal(pick(), 'credit')
   g.corp.extraPoints++
   g.check()
+  assert.equal(pick(), 'credit') // The score changed, but there's no scoring window.
+  // The agenda hasn't moved. Once nine other cards are accounted
+  // for, the same single access is worth the same four credits.
+  for (const f of [...g.corp.deck.slice(1), ...g.corp.hand]) if (f.id === 'hedge_fund') {
+    g.move(f, 'discard')
+    f.faceup = true
+  }
   assert.equal(pick(), 'run')
 })

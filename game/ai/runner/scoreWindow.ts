@@ -13,6 +13,8 @@ export type ScoreWindow = {
   wins: number
   points: number
   candidates: { id: string; ready: number; points: number }[]
+  /** Possible agendas and multiplicities, even if not scorable this turn. */
+  inventory?: [string, number][]
 }
 const empty: ScoreWindow = { agenda: 0, ready: 0, wins: 0, points: 0, candidates: [] }
 type Pool = ReturnType<typeof inventory>
@@ -119,7 +121,7 @@ function forecast(x: Context, s: Server, credits: number, pool: Pool): ScoreWind
     if (f.rezzed) live = install ? Math.max(live, amount) : live + amount
     else tools.push({ amount, clicks: 0, cost: spec(f).cost ?? 0 })
   }
-  const result: ScoreWindow = { ...empty, agenda, candidates: [] }
+  const result: ScoreWindow = { ...empty, agenda, candidates: [], inventory: options }
   for (const [id, count] of options) {
     const h = cardHints[id], card = cards[id], rule = h?.advancement
     if (install && (!c.deck || h?.scoreAtTurnStart)) continue

@@ -8,7 +8,7 @@ import { budget, resources } from '../resources.ts'
 import type { Budget, Move } from '../search.ts'
 import { counters, has, spec } from '../shared.ts'
 import { coreCost } from './core.ts'
-import { basicCards } from './draw.ts'
+import { basicCards, basicIncome } from './draw.ts'
 import { installPair, installPrice } from './programs.ts'
 import { availableDraws } from './grinder.ts'
 
@@ -63,10 +63,10 @@ export function setup(x: Context, searches = false) {
   } }))
   for (const action of v.actions) {
     if (action.kind === 'draw') {
-      const first = basicCards(x, 1)
+      const first = basicCards(x, 1), reward = basicIncome(x)
       moves.push({ action, label: 'draw', step(s) {
         const n = Math.min(s.basic ? 1 : first, deck - s.drawn)
-        if (n) return { ...s, clicks: s.clicks - 1, basic: true, grip: s.grip + n, drawn: s.drawn + n }
+        if (n) return { ...s, clicks: s.clicks - 1, basic: true, credits: s.credits + (s.basic ? 0 : reward), grip: s.grip + n, drawn: s.drawn + n }
       } })
     }
     if (action.kind !== 'ability' || action.secondary) continue

@@ -124,6 +124,12 @@ test('Two clicks can find and play a bypass event but cannot install a drawn bre
 
 test('An installed R&D Interface rewards finding a missing breaker without claiming hidden points', () => {
   const g = fixture()
+  // Match the registered counts below, including the installed wall.
+  g.corp.deck.length = 2
+  for (let i = 0; i < 2; i++) {
+    add(g, 'send_a_message', 'deck')
+    add(g, 'ice_wall', 'deck')
+  }
   add(g, 'send_a_message', 'deck')
   add(g, 'hedge_fund', 'deck')
   rez(g, 'ice_wall', 'rd')
