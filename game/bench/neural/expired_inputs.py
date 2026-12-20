@@ -6,7 +6,7 @@ Call release() under the next owner's locks BEFORE staging for the expired E763
 base. Never acquire the live stream or open its changing checkpoint files.
 """
 import argparse
-from contextlib import ExitStack
+from contextlib import contextmanager, ExitStack
 from functools import partial
 from hashlib import sha256
 import json
@@ -150,17 +150,22 @@ def _inventory(row, key, slots):
 
 
 def _apply(name, key, slots, call, guard):
+    apply_verified(name, lambda row: _inventory(row, key, slots), call, guard)
+
+
+def apply_verified(name, validate, call, guard):
     """Refuse an interrupted retirement. Never issue a second removal for a completed pair."""
+    check(re.fullmatch('[a-z0-9-]+([.]workloads)?', name), 'Unsafe retirement label')
     paths = [RECEIPTS.absolute()/f'{name}.{suffix}.json' for suffix in ('preview', 'done')]
     if any(map(os.path.lexists, paths)):
         check(all(map(failed.regular, paths)), 'Inspect partial retirement before retrying')
         preview, done = map(_read, paths)
-        _inventory(preview, key, slots)
+        validate(preview)
         check(done == dict(preview, committed=True), 'Different retirement receipts')
         return
     guard()
     preview = call()
-    _inventory(preview, key, slots)
+    validate(preview)
     _save(paths[0], preview)
     guard()
     check(_read(paths[0]) == preview, 'Changed saved inventory')
@@ -206,8 +211,9 @@ def _owner(receipt, token, folder):
           'Changed stream selection or staging')
 
 
-def release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
-    """For an already deployed E815, or its direct successor under the handoff locks."""
+@contextmanager
+def sidecar(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget, *, reserve):
+    """Hold the receipt lock and keep checking the active owner during historical retirement."""
     guard()
     token = _read(receipt.with_suffix('.stream'))
     check(lease == token['lease'], 'Changed retirement lease')
@@ -243,9 +249,16 @@ def release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
           (not os.path.lexists(proof/'uploads.lock') or failed.regular(proof/'uploads.lock')),
           'Unsafe retirement receipts')
     with async_snapshot._claim(proof):
-        budget.reserve(4_194_304)
+        budget.reserve(reserve)
         verify()
         secret, = d.credentials(tools, ['r2-checkpoints'])
+        yield chain, eligible, verify, secret
+
+
+def release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget):
+    """For an already deployed E815, or its direct successor under the handoff locks."""
+    with sidecar(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget,
+                 reserve=4_194_304) as (chain, eligible, verify, secret):
         for past, prior in chain[:2]:
             if prior not in eligible:
                 continue
@@ -262,7 +275,7 @@ def release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
         return int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1'))
 
 
-def run(chain, receipt, tools):
+def run(chain, receipt, tools, *, operation=release):
     folder, key = chain[-1]
     after = chain[-2][0]
     token = _read(receipt.with_suffix('.stream'))
@@ -277,7 +290,7 @@ def run(chain, receipt, tools):
     budget = QuotedBudget(receipt, vast, lease, guard)
     budget.reserve(0)
     with d.v.connect(vast, lease, receipt, reconnect=True, fingerprint=token['host']) as ssh:
-        return release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
+        return operation(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
 
 
 if __name__ == '__main__':

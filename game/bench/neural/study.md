@@ -30650,3 +30650,23 @@ seed through this deployment. For the next direct claim, call
 `expired_inputs.release` under the handoff locks before staging.
 It requires the previous E815 proof, skips the completed pair, and
 permits E763 only once it falls outside all four protected bases.
+
+### E826 · Retire closed schedule copies while both newer jobs are running
+
+In the E815 handoff the ten older groups of schedules took 235.83
+seconds from the E803 lane input receipt to the last schedule receipt.
+The remaining four older groups and E803 itself were still on disk.
+Use `expired_workloads.py --receipt LEASE` for offline verification
+and add `--run --ssm-tools DIR` on the trusted operator only during
+the original deployed E815 claim. The earlier handoff keeps its
+original scope. The new scope pins that completed handoff, the E803
+report, ten archived jobs, and the four exact schedules per group.
+
+The live sidecar rechecked local and R2 evidence on preview and
+commit and confirmed empty inventories after removal. Separate
+receipts under `.neural/expired-inputs-e815` sum to 331,974,640
+bytes from twenty schedules on E475, E465, E455, E449 and E803.
+Free space read back as 10,186,801,152 bytes while both current
+jobs were writing. No checkpoint, staging seed or archived copy
+was retired. Keep the receipts in the next handoff inventory.
+No extrapolation of time saved until the following handoff.

@@ -24,6 +24,7 @@ import shared_failed
 # Every selection commits to the entire preceding selection. Stop at the
 # oldest reviewed sparse study. Never infer eligibility from a directory.
 ANCHOR = '44034433598ddfa3a005dd167ea61d2f74d8a2b1e17108ca79c6409d2c09a4c4'
+ANCHOR_REPORT = ('cost', 66_394_896, '21366d82ec29d9e4b43c583a1f16b4e219cae7035f43b0c681bd7b4cc898b9f8')
 STUDIES = {
     # Original report label, four schedules in bytes, original report SHA-256.
     'cloud-balance-e786': ('balance', 66_395_376,
@@ -73,8 +74,12 @@ class Group:
         return self.folder.parent.name
 
 
-def inventory(after, receipt, devices):
+def inventory(after, receipt, devices, *, include_anchor=False):
     """Check the pinned selection chain and signed-off reports without a store."""
+    # Keep the original handoff restricted to its original studies. The
+    # deployed successor may separately request the now-closed anchor.
+    require(type(include_anchor) is bool, 'Invalid schedule scope')
+    studies = {'cloud-cost-e803': ANCHOR_REPORT, **STUDIES} if include_anchor else STUDIES
     base = Path('.neural').resolve(strict=True)
     lease = digest(_file(receipt))
     require(lease == shared_failed.LEASE and len(devices) == len(set(devices)) == 2
@@ -95,8 +100,8 @@ def inventory(after, receipt, devices):
                 and digest(_file(folder/'claimed.json')) == shared_failed.PINS['claimed.json']
                 and json.loads(_file(folder/'deployed.json')) ==
                 dict(key=launch, devices=list(devices), attempt=folder.name), 'Changed deployment history')
-        if project in STUDIES:
-            label, size, sha = STUDIES[project]
+        if project in studies:
+            label, size, sha = studies[project]
             report = folder/(label+'.verified.json')
             if not os.path.lexists(report):
                 report = folder.parent/report.name
@@ -104,7 +109,7 @@ def inventory(after, receipt, devices):
                     'Changed archived workload report')
             result.append(Group(folder, launch, size, report, sha, after, receipt, tuple(devices)))
         if project == 'cloud-window-e449':
-            require([g.project for g in result] == list(STUDIES), 'Missing archived schedule study')
+            require([g.project for g in result] == list(studies), 'Missing archived schedule study')
             return tuple(result)
         require(re.fullmatch('cloud-[a-z0-9-]+', previous['project'])
                 and re.fullmatch('attempt-[0-9a-f]{32}', previous['attempt']), 'Invalid deployment path')
@@ -125,12 +130,14 @@ def _schedules(path, job, device, sha, size):
 
 
 @contextmanager
-def evidence(group, store, guard):
+def evidence(group, store, guard, *, include_anchor=False):
     """Yield names, batches, proof and guard for the existing strict worker protocol."""
+    def current():
+        return group in inventory(group.after, group.receipt, group.devices, include_anchor=include_anchor)
+
     guard()
     folder, launch = group.folder, group.launch
-    require(group in inventory(group.after, group.receipt, group.devices)
-            and store.run == group.project and store.lane == 'scratch', 'Wrong schedule scope')
+    require(current() and store.run == group.project and store.lane == 'scratch', 'Wrong schedule scope')
     spec = tapes._protocol(group.project, launch)
     with ExitStack() as locks:
         held = []
@@ -169,7 +176,7 @@ def evidence(group, store, guard):
             require(all(not lock.closed for lock in held), 'Expired schedule evidence')
             guard()
             require(json.dumps([names, batches, proof], sort_keys=True) == snapshot
-                    and group in inventory(group.after, group.receipt, group.devices)
+                    and current()
                     and all(digest(_file(p)) == proof[p.name] for p in paths)
                     and all(tapes._stamp(p) == stamp for p, stamp in stamps.items()), 'Changed schedule evidence')
 
