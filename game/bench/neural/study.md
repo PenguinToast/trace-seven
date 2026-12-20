@@ -29401,3 +29401,57 @@ refreshing the learner's full recurrent history, log probabilities
 and values. A lagged PPO trial would need the refreshed likelihood
 as its clipping reference to avoid applying the correction twice.
 Training remains on-policy.
+
+### E782 · Time a full policy refresh before trying lagged rollouts
+
+Run `lag_refresh.py` in E733's local GPU environment. Use update 21
+from both E769r learners and score their fixed actions with their own
+post-update checkpoint. The learner already fit these games. Use
+this only for cost and numerical checks, never to measure drift.
+Replay both seats from empty memory. Keep all forced inputs,
+graph shapes and action order. The ordinary blocking reader returns
+full menus and histories to the CPU. The other methods keep
+the recorded action log probability, critic forecast and pre-action
+memory on the GPU, reading packed input from a prebuilt cache.
+Exclude cache construction and downstream credit. These are
+isolated refresh times without competition from another actor.
+
+| 432 games | Calls | Rows | Packet GB | Blocking s | Pinned host s | GPU cache s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,249 | 189,559 | 2.047 | 3.137 | 2.546 | 2.416 |
+| B | 1,528 | 193,755 | 2.091 | 3.400 | 2.771 | 2.633 |
+
+All 383,314 rows and final memories matched exactly. Warm values
+average two passes after one warmup per method. Reverse the order
+on each subsequent pass and across learners.
+The GPU cache saved another .13–.14 seconds at the cost of about
+2 GB per active refresh. Prefer the pinned input variant for a
+future feasibility test with limited device space.
+
+### E783 · Can the previous update hide the refresh cost?
+
+Run `lag_window.py`. Bind E782's measured clocks and the trusted
+E772 training report including its original E726 control.
+Keep the observed time from rollout to release, release to verified
+credit and learner admission to save. Allow two collectors through
+verification but only one at full width and one ordered learner.
+The synchronous schedule waits for its own last save and recovers
+both 48-update wall clocks to within .30 seconds. The hypothetical
+lagged schedule needs its own save two batches back and releases
+the actor only after the previous verification. The first update
+per learner uses its parent directly. Charge a refresh on each
+of the remaining 46 updates after verification on the learner.
+
+| Clock | Measured synchronous games/h | Projected blocking | Projected pinned | Projected GPU cache |
+| --- | ---: | ---: | ---: | ---: |
+| E726 | 92,429 | 97,380 | 101,081 | 101,932 |
+| E772 | 107,565 | 105,077 | 109,399 | 110,397 |
+
+To reach 100k on E726 and improve over synchronous E772, the
+respective maximum overheads are 2.832 and 2.907 seconds per
+lagged update. The pinned refresh already used 2.658 seconds.
+This leaves .174 and .249 seconds for packing the extra cache,
+recalculating credit and any extra contention. Do not launch
+a full lagged trial on this evidence. First reduce or hide the
+recurrent refresh cost, or improve on-policy overlap. Neither
+projection counts additional games or measures playing strength.
