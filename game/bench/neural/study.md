@@ -25410,7 +25410,7 @@ backup drain. Keep the target at 100,000 accepted games/hour per GPU.
 
 E549 increased the bonus. Now test zero against .003 on two shorter
 fresh schedules. Use `paired_training.py E667_DIR NEW --zero-entropy --run`.
-The fork inherits E667's parents, moments, workload hashes, actor
+The fork uses E667's starting weights, fresh AdamW, workload hashes, actor
 crossover, sampling temperature 1, KL penalty .2, both passes and
 ordinary per-batch AdamW. No gradient pairing here. Check the
 saved entropy setting at every update. For the final comparison
@@ -25743,3 +25743,53 @@ and +21 Runner. The changes against Medium, Guarded and Past were
 these as parent-relative diagnostics. Wait for the matched E667
 control to attribute gains or losses to the bonus. Confirmation
 stays sealed.
+
+### E680 · Separate optimizer history from parent policy strength
+
+Corrected the E672 description. The local checkpoint forks loaded
+E475's weights, then initialized a new AdamW. For example, E672's
+first saved steps were 384 and 390, precisely the counts from its
+first two passes. The original parents had 30,624 and 31,504 steps.
+For one controlled change use `paired_training.py .neural/exchange-e667
+.neural/moments-e680 --carry-adam --run`. Keep E667's schedules, seeds,
+actor order, two passes, KL .2, entropy .003 and learning rate 3e−6.
+Require the pinned teacher-free parent, weights in optimizer order,
+settings, complete finite moment slots and exact ages. Carry the
+optimizer state once. Start all randomness from the experiment seeds.
+Resume at later boundaries using the fork's own saved state.
+
+The first behavior, rollout, audit and action records matched E670
+and E672 on both schedules. The new clocks after the first update
+were 31,008 and 31,894. Use the same command with `--compare` in
+place of `--run` after E667 finishes. Compare every saved clock with
+cumulative minibatches plus parent age. Run `exchange_panels.py carry
+--evaluate --compare` on CPU with the shared E673 controls. Do not
+rerun the reference training, baseline opponents or parent panels.
+
+E665 also finished. All 1,186,569 decisions on eight CPU lanes
+matched the reference inputs exactly. Net held-out gains per 1,000
+choices for the single, pair and four-child policies were −.0546,
++.0170, +.0505 Corp and −.0658, −.0276, −.0112 Runner. The four
+minus one contrast was +.1051 [.0857, .1245] and +.0545 [.0486,
+.0605] with 4,000 paired cluster draws. Both cohorts improved at
+each width. Of those gains, .0708 and .0432 came from lower KL.
+Raw differences of +.0129 and +.0006 both had intervals crossing
+zero. A smaller parameter update could explain the effect. Keep
+that control in a future strength test of weight averaging.
+
+### E681 · Close the E678 simulator check
+
+`python -IB bench/neural/engine_release.py` verifies the saved
+terminal log against the binary, schedules, checkpoints, TypeScript
+audit records and accepted choices, without resimulating any games.
+All 96 rounds completed. The 41,472 accepted games comprised 38,026
+distinct transcript digests and included seven replacements. Across
+34,680,047 rules steps and 18,876,442 observation rows there were
+zero unsupported, mismatched or regressed trajectories. The 343.17
+summed replay seconds give 55,006 rows/s for fixed choices alone.
+Count zero new training games. The original log recorded counts
+and the binary hash. The combined input fingerprint pins the files
+as of readback. Keep the original binary for matched controls and
+use the validated E678 build for new independent workloads with
+continued TypeScript verification. This sample cannot certify all
+printed cards or all possible choices.

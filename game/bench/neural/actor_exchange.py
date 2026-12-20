@@ -197,20 +197,22 @@ def device_lock():
         yield
 
 
-def train(root, *, pair_gradients=False, zero_entropy=False):
+def train(root, *, pair_gradients=False, zero_entropy=False, carry_adam=False):
     with device_lock():
         study.launch(root, root/'graph', tail_release=True, fresh='graph', delivery=True,
-                     exchange=True, pair_gradients=pair_gradients, zero_entropy=zero_entropy)
+                     exchange=True, pair_gradients=pair_gradients, zero_entropy=zero_entropy, carry_adam=carry_adam)
 
 
-def report(root, *, pair_gradients=False, zero_entropy=False):
+def report(root, *, pair_gradients=False, zero_entropy=False, carry_adam=False):
     study.check_workloads(root, pins=PINS)
     info = json.loads((root/'graph/clock.json').read_bytes())
     require(info['delivery'] is True and info['exchange'] is True
-            and not (zero_entropy and pair_gradients) and info.get('zero_entropy', False) is zero_entropy
+            and sum((carry_adam, zero_entropy, pair_gradients)) <= 1
+            and info.get('carry_adam', False) is carry_adam and info.get('zero_entropy', False) is zero_entropy
             and info.get('pair_gradients', False) is pair_gradients, 'Wrong exchange treatment')
     total, details = study.session(root, 'graph', pins=PINS, seeds=SEEDS, zero_entropy=zero_entropy)
-    require(all(item[2].get('pair_gradients', False) is pair_gradients for item in details.values()),
+    require(all(item[2].get('pair_gradients', False) is pair_gradients
+                and item[2].get('carry_adam', False) is carry_adam for item in details.values()),
             'Wrong learner steps')
     rows = [row for arm in 'ab' for row in verify(arm, root/'graph'/(arm+'-graph'))]
     require(sum(r['choices'] for r in rows) == total['decisions'], 'Changed decision coverage')

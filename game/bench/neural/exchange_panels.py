@@ -1,7 +1,7 @@
 """E673. Reuse E657's development field for three new Scratch endpoints.
 
 From game/ with CUDA hidden, use exchange_panels.py control --evaluate,
-then paired or zero with --evaluate --compare. Each treatment can also
+then paired, zero or carry with --evaluate --compare. Each treatment can also
 run before control by leaving off --compare. Use --check to preflight
 without playing and omit --evaluate to read completed evidence.
 """
@@ -26,7 +26,8 @@ from seat_projection import PAST_SHA, REFERENCE
 from train import arena_config, arguments
 
 ROOT = Path('.neural')
-RUNS = dict(control=ROOT/'exchange-e667', paired=ROOT/'pair-e670', zero=ROOT/'entropy-e672')
+RUNS = dict(control=ROOT/'exchange-e667', paired=ROOT/'pair-e670', zero=ROOT/'entropy-e672',
+            carry=ROOT/'moments-e680')
 FIELD = ROOT/'stretch-e657/graph'
 FROZEN = ROOT/'reference-e673'
 PAST = training.BASE/'past.pt'
@@ -152,13 +153,14 @@ def suite(name, endpoints, *, check=False, play=False):
 
 
 def main(name, *, check=False, play=False, compare=False):
+    flags = dict(zero_entropy=name == 'zero', carry_adam=name == 'carry')
     if compare:
         require(name != 'control', 'Choose a treatment to compare to control')
-        result = paired_training.compare(RUNS['control'], RUNS[name], zero_entropy=name == 'zero')
+        result = paired_training.compare(RUNS['control'], RUNS[name], **flags)
         runs = dict(control=result['control'])
-        runs[name] = result['zero_entropy' if name == 'zero' else 'paired']
+        runs[name] = result[{'paired': 'paired', 'zero': 'zero_entropy', 'carry': 'carry_adam'}[name]]
     else:
-        runs = {name: paired_training.report(RUNS[name], name == 'paired', zero_entropy=name == 'zero')}
+        runs = {name: paired_training.report(RUNS[name], name == 'paired', **flags)}
     endpoints = {k: Endpoint(RUNS[k]/'graph', 11, r['total']['learners']) for k, r in runs.items()}
     output = suite(name, endpoints, check=check, play=play)
     if not check:

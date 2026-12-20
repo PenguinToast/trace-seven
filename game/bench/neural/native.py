@@ -719,7 +719,7 @@ def _train(args, audit_session):
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
-                    'freeze_board', 'shared_encoder', 'pair_gradients', 'seat_projection', 'align_temperature'):
+                    'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_projection', 'align_temperature'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -811,6 +811,14 @@ def _train(args, audit_session):
     elif getattr(args, 'catalogue_padding', False):
         lookup = 'padding'
         treatment['catalogue_padding'] = True
+    if getattr(args, 'carry_adam', False):
+        if not (boundary and encoder_library and teacher_free and not args.transfer
+                and not getattr(args, 'pair_gradients', False)):
+            raise ValueError('Carry AdamW only for verified Scratch shared-encoder forks')
+        treatment['carry_adam'] = True
+        if not resume:
+            from native_resume import start_with_moments
+            start_with_moments(model, opt, args.checkpoint, boundary.initial)
     if resume:
         boundary.restore(model, state, opt, rng)
         del state
@@ -1185,6 +1193,8 @@ def arguments(argv=None):
                    help='Preload PPO batches and check gradient norms in groups on audited resident updates')
     p.add_argument('--shared-encoder', action='store_true', default=argparse.SUPPRESS,
                    help='Share visible inputs within each 16-step seat history and capture CUDA batches')
+    p.add_argument('--carry-adam', action='store_true', default=argparse.SUPPRESS,
+                   help='Keep the pinned E475 AdamW history when starting a fresh audited fork')
     p.add_argument('--pair-gradients', action='store_true', default=argparse.SUPPRESS,
                    help='Average gradients of neighboring full shared-encoder batches before clipping')
     p.add_argument('--seat-projection', action='store_true', default=argparse.SUPPRESS,

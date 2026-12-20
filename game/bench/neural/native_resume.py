@@ -79,6 +79,31 @@ def _optimizer(state, model, opt, names, mechanics):
     opt.load_state_dict(saved)
 
 
+def start_with_moments(model, opt, path, initial):
+    """E680. Fork from a verified Scratch parent, keeping only AdamW history.
+
+    The fork's rollout, shuffle and torch RNG all start at the new seed.
+    A subsequent resume uses Boundary.restore like any other native run.
+    """
+    from span_parents import PARENTS
+    parent = next((p for p in PARENTS.values() if p['checkpoint'] == initial), None)
+    if parent is None or opt.state:
+        raise ValueError('Expected a fresh optimizer and a pinned E475 parent')
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != initial:
+        raise ValueError('Parent changed before AdamW load')
+    state = torch.load(io.BytesIO(raw), weights_only=True, map_location='cpu')
+    names = _names(model, opt)
+    params = dict(model.named_parameters())
+    if (state['schema'] != model.spec or state['config'] != model.config
+            or state['metadata']['teacher_free'] is not True or state['step'] != 2*parent['update']
+            or names != [list(params)] or [k for k in state['model'] if k in params] != names[0]
+            or any(not torch.equal(p.detach().cpu(), state['model'][name]) for name, p in params.items())
+            or any(s['step'].item() != parent['adam_steps'] for s in state['optimizer']['state'].values())):
+        raise ValueError('Different Scratch policy or AdamW age')
+    _optimizer(state, model, opt, names, True)
+
+
 class Boundary:
     def __init__(self, args, raw):
         if args.audit_workers <= 0 or args.reference or args.epochs <= 0:

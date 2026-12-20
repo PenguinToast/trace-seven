@@ -117,6 +117,8 @@ def child(base, root, slot):
                        zero_entropy=info.get('zero_entropy', False))
         if info.get('pair_gradients'):
             argv.append('--pair-gradients')
+        if info.get('carry_adam'):
+            argv.append('--carry-adam')
         args = native.arguments(argv)
     elif 'fresh' in info:
         from encoder_stretch import fresh_command
@@ -192,7 +194,8 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
 
 
 def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False,
-           exchange=False, pair_gradients=False, zero_entropy=False):
+           exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False):
+    require(not carry_adam or (exchange and not pair_gradients and not zero_entropy), 'Change one factor at a time')
     require(not zero_entropy or (exchange and not pair_gradients), 'Change one factor at a time')
     require(not pair_gradients or exchange, 'Paired gradients require the exchange schedule')
     require(not exchange or delivery, 'Exchange requires guarded actor')
@@ -228,6 +231,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info['pair_gradients'] = True
             if zero_entropy:
                 info['zero_entropy'] = True
+            if carry_adam:
+                info['carry_adam'] = True
             if early_release or tail_release:
                 info['early_release'] = True
             if tail_release:
