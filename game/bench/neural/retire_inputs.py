@@ -254,11 +254,12 @@ def main(encoded):
     launch, lanes, files, archive, seed, commit, *strict = json.loads(zlib.decompress(base64.b64decode(encoded)))
     rejected = bool(strict and archive is not None)
     if rejected:
-        # Only E593, which produced no outputs. Pin the exact launch, slots,
-        # input allowlist, seed and protected deployment, log and exit hashes.
+        # E593 and E721 only. Pin the launch, slots, input allowlist,
+        # seed, deployment evidence, logs, exits and any surviving weights.
         scope = json.dumps([launch, lanes, files, archive, seed, *strict], sort_keys=True, separators=(',', ':'))
-        check(hashlib.sha256(scope.encode()).hexdigest() ==
+        check(hashlib.sha256(scope.encode()).hexdigest() in {
               'de9abb71c4bc8a270db68b7b678d24c1b55e00bec6b1fc319a7d1ba9bd01bfcd',
+              '092e10dee02f0f7a3f44829acef61b44463dfe2c53709ace12546fd792d357ac'},
               'Unrecognized rejected measurement')
     elif strict:
         check(len(strict) == 1 and archive is None and seed is False

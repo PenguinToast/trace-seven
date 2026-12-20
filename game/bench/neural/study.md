@@ -30619,3 +30619,34 @@ Run `test_offset_check.py` with the E819 DLL present for retirement,
 forced passes, refill order and isolation of the terminal prefix.
 The ordinary native frame, scheduler and actor tests still apply.
 A live retirement remains unmeasured in this particular update.
+
+### E824 · Move verified retirement of expired inputs off the GPU queue
+
+The E803 to E815 handoff began with 5,853,532,160 bytes free. It
+retired 4,631,660,000 bytes of verified intermediate saves, 180,212,582
+bytes of action tapes, 697,142,484 bytes of lane inputs and ten older
+groups of four schedules. Free space reached 12,030,775,296 bytes.
+The first new GPU job started 542 seconds after both terminal R2
+receipts were available. This includes the report recovery grace,
+SSH, verification, retirement and staging. The new package transferred
+83,664 bytes of changes to reconstruct 134,596,542 bytes.
+
+Run `expired_inputs.py` to verify the earlier packages locally. During
+deployed E815, `--run --receipt LEASE --ssm-tools DIR` is restricted
+to E721's expired lane inputs and staging seed. Require the exact
+rejected-job inventories and no outstanding uploads, both failed
+exits, original log and surviving weight hashes, the active operator
+claim, devices, clock, transfer budget and four protected staging
+bases. Keep the claims, failure evidence and weights. Write separate
+preview and completion receipts under `.neural/expired-inputs-e815`.
+Revalidate identity and file contents before removal. Verify zero
+eligible bytes afterward. Stop on a partial receipt.
+
+Live readback during E815 confirmed removal of 347,898,351 bytes,
+leaving 11,381,125,120 free while the new runs were writing. Do
+not count changing free space as a measure of bytes retired. No
+E815 outputs were opened. Keep E763's 134,592,825-byte staging
+seed through this deployment. For the next direct claim, call
+`expired_inputs.release` under the handoff locks before staging.
+It requires the previous E815 proof, skips the completed pair, and
+permits E763 only once it falls outside all four protected bases.
