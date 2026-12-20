@@ -23375,3 +23375,117 @@ belief model size, measure how often the candidate ranking depends
 on the sampled world on a common set of decisions. That distinguishes
 a critic insensitive to hidden assignments from assignments which
 matter mainly outside the current search windows.
+
+### E620 · Time paired actor graphs on a 4090
+
+The E617 arithmetic estimate did not carry over to elapsed time.
+Using one local 4090 with Torch 2.9.1+cu130, replay the A1 and B1
+E542 opening tapes through the E556 simulator. Compare the ordinary
+compact BF16 graph with E617's two shapes in one graph, both using
+the same ordinary message scatter as E542. No specialized reduction
+or wide-link guard is needed here. Use strict deterministic algorithms,
+stock allocation fill, high matmul precision, two Torch threads and
+one BLAS thread. Run `python -IB bench/neural/shape_trial.py a`
+from game/ and repeat with `b` in a fresh process.
+
+Each 432-game replay matches the original TypeScript receipts. The
+archived moves drive the game in all cases. Each timed pass starts
+with empty seat histories and includes packing, routing, upload,
+inference, restoration, normalization and synchronous readback of
+the full log probabilities, value and prior memory. Simulation,
+verification, sampling and learning are outside this timer. A starts
+with stock and B starts with split. Alternate order within each tape.
+The table uses the median of four warm passes after one cold pass.
+E621 CPU work ran concurrently. All five behavior hashes per
+implementation agreed within a tape. Each used 17 captures with zero
+OOMs. All seven oversized frames on B retained their dynamic path.
+
+| Tape | Rows | Voluntary | Stock s | Split s | Changed favorite | Changed draw | Mean probability TV |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A1 | 197,076 | 171,451 | 5.442 | 5.382 | 166 | 303 | .000536 |
+| B1 | 198,964 | 173,040 | 5.594 | 5.544 | 181 | 244 | .000520 |
+
+Recreate the original per-seat uniforms using seeds 773 and 797.
+Local stock differed from the archived draws 92 and 60 times. The
+local runtime differs from the cloud runtime, so compare variants
+with local stock on the same frames. The split changed 547 of
+396,040 sampled answers against that reference. Individual probability
+TV reached .032. Even excluding capture, pooling all warm passes
+gave just 44.166 / 43.760 = 1.009×. Do not switch to split graphs.
+Trial SHA-256 prefixes are `bfe75028f6ec` and `eaf8a65f8500`.
+
+### E621 · Where does search lose sensitivity to hidden information?
+
+Select 144 ordinary games by hash on each E614 validation tape.
+Reconstruct both seat histories on their original actions and
+check each full trajectory against TypeScript. At the first eligible
+action each turn, probe a separate .6 draw versus the highest scoring
+alternative. Compare these same candidates under all eight assignments.
+Use only the acting seat's observed facts, typed history and registered
+lists. Keep all 28 possible unordered pairs and integrate the two
+ordered draws without replacement. Couple the two samplers' Gumbel
+draws separately to count realized changes on identical decisions.
+
+From game/ with Bun 1.4.4 and one CPU thread per process run
+`python -IB bench/neural/world_leverage.py a DIR` and repeat for
+`b`, then `python -IB bench/neural/world_leverage_report.py DIR`.
+Capture prefixes `b58b213ddb69` and `cd09c9d3c22d`. Report SHA-256
+`00d762f4c70a24eee97bfd3cf5d7b4d3068e7a68cbc8b808e64d74e7b87ebbd4`
+without the final newline.
+
+Of 8,730 eligible decisions, 8,519 had eight valid pairs of
+candidate outcomes. Exclude the other 211. The critic's ranking
+reversed in 1,164 cases across assignments, counting only gaps
+beyond ±.00001. In 3,784 the margin varied by at most .00001.
+Only 305 decisions could produce different moves under the search
+rule. Learned draws changed 2,356 pairs and **17 moves**.
+
+| Seat and window | Complete | Ranking reversals | Could switch | Different pair | Different move | Mean absolute probability shift, pp [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Corp 1–6 | 1,640 | 164 | 66 | 370 | 4 | .154 [.100, .208] |
+| Corp later | 2,633 | 164 | 74 | 543 | 1 | .070 [.050, .091] |
+| Runner 1–6 | 1,682 | 440 | 95 | 539 | 4 | .379 [.234, .524] |
+| Runner later | 2,564 | 396 | 70 | 904 | 8 | .169 [.102, .235] |
+
+Intervals cluster decisions by game. Both parents had smaller
+average shifts later in both seats. First-six Runner decisions with
+new remotes showed 114 reversals and 4 move changes in 300. With
+older remotes the counts were 59 and 0 in 180. Mean absolute shifts
+were .731 and 1.190 pp respectively. Observed zones can overlap.
+
+The mean gain threshold matters more than requiring both worlds
+to favor the alternative. On these fixed scores, removing just the
+.08 threshold raised different moves from 17 to 68, but legal search
+then overrode 3,301 draws instead of 474. Removing only unanimity
+gave 20 different moves and 487 overrides. Neither counterfactual
+estimates win rates. A fair test of beliefs should match override
+frequency. Simply searching later decisions looks unpromising.
+
+### E622 · Capture seat histories without changing inference shapes
+
+In the E620 command add `--variant seats`. Preserve the original
+batch, board and menu widths. Pack visible fields directly into
+a pinned buffer with the original graph padding. Include widening,
+history lookup and recurrent writes in the capture. Dummy rows
+have separate scratch addresses, including during warm-up. Apply
+log-softmax after slicing back to the actual menu width. The
+uncaptured path shares the same real history bank. A regression
+varies private labels, seat order, padding, long menus and dynamic
+fallback between graph calls.
+
+| Tape | Stock median s | Seat graph median s | Cold stock s | Cold seat graph s | Stock pack s | Seat pack s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A1 | 5.492 | 5.203 | 6.839 | 5.934 | .843 | .661 |
+| B1 | 5.698 | 5.408 | 6.456 | 6.584 | .858 | .678 |
+
+**All log probabilities, values, histories and sampled moves matched
+local stock** on 396,040 rows. The earlier cloud draw discrepancy
+remains. The new graph won all eight warm pairs, 44.459 to 42.411
+seconds pooled (1.048×). The pack timer now stops before upload,
+so its difference includes work moved inside the capture. Padded
+transfer rose from 4.299 to 6.505 GB for one pass over both tapes.
+Report prefixes `d65eeb15eb4d` and `138c28565190`.
+
+Keep the active worker unchanged. Test under concurrent PPO and
+independent verification before inferring an improvement in accepted
+games/hour. The extra PCIe traffic may cost more on the rented host.
