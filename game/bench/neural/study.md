@@ -28880,3 +28880,28 @@ the changes shrink to +.81 and +2.55. The Hard changes against
 ordinary are −1.04 and +.69. Keep this as a direction for testing
 how often actions are explored during self-play. No change to
 evaluation behavior or the default learner. Confirmation sealed.
+
+### E765 · Preserve the interrupted access while Ob installs replacement ice
+
+In E763 shared-a lane 0 update 2, deal 384 reached a forced
+Envelopment encounter from Ganked during Archives access.
+Trashing the ice suspended the encounter for Ob. The simulator
+had already saved its continuation but rejected the suspension.
+Leave that continuation with the trash window until Ob finishes.
+Resume the original access once. A replacement does not count as
+passed. The new R&D test reproduces the old stop and checks both
+decline and installation on the attacked server, including the
+new access count after the shuffle.
+
+The provisional prefix contained 282 encoded choices and 465
+implicit passes. On the trusted operator read the workload,
+marker, audit and both tapes. Regenerate the one-game retry
+description with the original ordinal and require its recorded
+digest. With a fresh listener-audit build run `recoveries.ts`
+under the listener preload with `--listeners --retired`.
+Both TS auditors agreed. The deterministic continuation installed
+Event Horizon on HQ and ended in a Runner win after 1,624 steps.
+The accepted replacement ended in a Corp win after 906 steps.
+Rust matched all 2,530 ordered menus and tensors, plus state and
+listener checks at all 2,532 boundaries. These two diagnostic
+paths add no training games. Leave the active binaries pinned.

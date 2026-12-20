@@ -978,6 +978,49 @@ mod tests {
     }
 
     #[test]
+    fn ganked_waits_for_the_departed_ice_ob_window_before_resuming_rd() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let mut ice = unrezzed_ice("envelopment");
+        ice.rezzed = true;
+        g.servers.installed_count = ice.instance;
+        g.servers.sites[1].ice.push(ice);
+        begin(&mut g, &["ganked", "event_horizon", "hedge_fund"]);
+        pick(&mut g, |a| a.site == Some(("rd", true, 0)));
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(r.visible_access(&g), id("ganked").ok());
+        assert_eq!(r.public_departed_ice(&g), Some(1));
+        assert_eq!(crate::identity::run_phase(&g), "encounter-ice");
+        assert!(r.encounter.is_none() && g.servers.sites[1].ice.is_empty());
+        for install in [false, true] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.answer == Some(install));
+            if install {
+                pick(&mut b, |a| a.id == id("event_horizon").ok());
+                assert_eq!(
+                    b.run.as_ref().unwrap().visible_access(&b),
+                    id("ganked").ok()
+                );
+                pick(&mut b, |a| a.server == Some("rd"));
+                let replacement = &b.servers.sites[1].ice[0];
+                assert!(replacement.rezzed && replacement.id == id("event_horizon").unwrap());
+            }
+            let r = b.run.as_ref().unwrap();
+            assert_eq!((b.phase, b.side), (Phase::Access, Side::Runner));
+            assert!(r.encounter.is_none() && r.access_encounter.is_none());
+            assert!(r.projected_ice().is_none() && r.archived_ice.is_none());
+            assert_eq!(
+                (r.index, r.total, r.passed_ice),
+                (2, if install { 2 } else { 3 }, 0)
+            );
+            assert_eq!(r.focused(&b), Some(b.deal.corp.deck[0]));
+        }
+    }
+
+    #[test]
     fn ganked_waits_for_ob_and_yakov_then_returns_to_the_shifted_access() {
         let mut g = test_game(Side::Runner, &[], 3, 5);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();

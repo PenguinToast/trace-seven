@@ -239,11 +239,10 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
             e.bonus -= 1;
         }
     }
-    if ob::trash_prepared(g, site, receipt)?.is_none() {
-        if g.run.as_ref().is_some_and(|r| r.access_encounter.is_some()) {
-            return Err("Unsupported Ob installation during Ganked ice trash");
-        }
-        return Ok(());
+    // A trash window owns the saved Ice continuation through Ob's install
+    // and rez. Keep any suspended access until that continuation finishes.
+    if ob::trash_prepared(g, site, receipt)?.is_some() {
+        after.resume(g, receipt.timing)?;
     }
-    after.resume(g, receipt.timing)
+    Ok(())
 }
