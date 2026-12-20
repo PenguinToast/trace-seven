@@ -25680,3 +25680,66 @@ each of E670, E672 and all three E676 treatments. Require all
 41,472 accepted games against the stored independent TS transcripts,
 including replacements. This is a compact-protocol parity check.
 No new learning evidence comes from it.
+
+### E679 · Replicate the full clock and measure distinct play
+
+The independent B parent and seed completed the same three settings
+in the reverse high versus low order, with control last. The original
+432 openings matched within parent. Each arm kept the same learner
+settings apart from the penalty. The 48 individual updates across
+both parents passed the actor, referee, checkpoint, shuffle and gate
+checks. Both complete clocks include all four disputed and recovered
+games, credit, both learner passes, saves and process boundaries.
+The second schedule ran under concurrent CPU scoring and evaluation.
+One physical GPU served each trial. Rates count total processing
+across independent policies.
+
+| Parent | Accepted games | Seconds | Games/hour | Voluntary choices/s | Sampled GPU activity | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 10,368 | 375.716 | 99,343 | 10,881 | 63.14% | 22,241 |
+| B | 10,368 | 377.766 | 98,804 | 10,927 | 64.26% | 21,807 |
+| Both | 20,736 | 753.482 | **99,073** | 10,904 | 63.70% | 22,241 |
+
+The rate between first and last saves per trial was 107,343
+games/hour. Both full trials fell short of 100,000. B's overlap
+was 95.63% of learner time, and gaps between primary collectors
+totaled .62 seconds. Its final drain was 16.75 seconds, and
+startup plus exit took 6.90. Behavior KL by increasing penalty
+on B was .000444, .000310 and .000210. The pattern repeated.
+Use the reserved grids to measure strength before choosing a
+penalty. The preflight confirmed the E657 source, settings, all
+control objects and both verified parent runs.
+
+Add A then B in control, low, high order to the E677 count.
+A contributed 9,183 distinct transcripts, B another 9,247. Of
+20,736 processed games, 18,430 were new to this sample. That is
+88,055 distinct transcripts per hour for this comparison. There
+were only 6,912 different scheduled deals because each treatment
+saw the same schedule. Keep these metrics separate.
+
+Across all seven local groups the verified count is 72,576
+processed games, 37,968 distinct deals and 67,791 distinct
+transcripts (93.4%). Of 4,785 repeated transcripts, 3,456 are
+the deliberate opening matches, two are the lesson repeats and
+1,327 occurred after update zero. This is an attribution of the
+selected experiments. Distinct transcripts need not be independent
+or improve play.
+
+For planning only, reconstructing the observed triple clocks with
+the E675 gates gives 375.62 and 377.67 seconds. Extending each lane
+to 16 updates at the same observed phase durations and a single
+startup and shutdown projects 102,806 and 102,022 games/hour.
+Test a longer window on fresh schedules if warranted by strength.
+Do not count projections or replay the measured games for progress.
+
+The E672 zero-bonus versus parent readout reused the same frozen
+controls as E670. Against Hard it moved from 116 to 110 Corp wins
+(−2.08 points, paired 95% [−8.55, +4.38]) and stayed at 105 Runner
+wins [−6.32, +6.32] out of 288 per seat. Transfer moved from 638 to
+617 Corp (−2.43 [−5.44, +.58]) and from 502 to 535 Runner (+3.82
+[+.41, +7.23]) out of 864. Grid effects were −13 and −8 Corp, +12
+and +21 Runner. The changes against Medium, Guarded and Past were
+−11, zero and −10 for Corp, +19, +5 and +9 for Runner. Retain
+these as parent-relative diagnostics. Wait for the matched E667
+control to attribute gains or losses to the bonus. Confirmation
+stays sealed.
