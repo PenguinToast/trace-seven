@@ -11,18 +11,21 @@ flowchart TD
     Browser["Player's browser"] <--> Edge["Cloudflare on the game domain"]
     Edge -->|"Canonical /static/ URL"| Cache["CDN cache"]
     Cache -->|"Cache miss"| R2["Public R2 bucket · immutable bytes"]
-    Edge <-->|"Other HTTP requests and WebSocket upgrade"| Proxy["DigitalOcean Kubernetes proxy"]
-    Proxy <--> Bun["Bun game replicas"]
+    Edge <-->|"Cloudflare Tunnel"| Tunnel["cloudflared in DigitalOcean Kubernetes"]
+    Tunnel <-->|"HTTP and WebSockets via the game Service"| Proxy["nginx in each game pod · 8080"]
+    Proxy <-->|"loopback · 4310"| Bun["Bun in the same pod"]
     Bun -->|"Pages, packs and modules"| Files["Files in the release image"]
     Bun -->|"Named media requests"| Index["Read-only SQLite redirect index in the image"]
     Bun <-->|"Accounts, commands and replays"| PG[("PostgreSQL")]
 ```
 
+The [infrastructure template](https://github.com/PenguinToast/penguintoast-infrastructure/blob/726f609b3f1e1af4af129eba45c9749681d4227c/infrastructure/trace7/kubernetes/game-nginx.conf.tftpl) has one upstream and one catch-all location for the game hostnames. nginx handles forwarding headers, request size limits and WebSocket upgrades. It has no per-card routing rules. The [self-hosted example](deploy/nginx.conf) also terminates TLS.
+
 ### Opening a game
 
 1. `GET /skirmish` returns the game HTML. `/` has its own opening page. A bookmark such as `/match/abc` opens the game shell and grants no access to the board by itself. The [public guides](routes.ts) have separate pages and need no game connection.
 2. The HTML loads `/static/<sha256>.js` and `/static/<sha256>.css` with subresource integrity checks. The browser loads optional modules and data as needed, for example `/modules/pages/<sha256>.js` and `/packs/historical-fr/<sha256>.json`. Bun checks the requested hash against the file before allowing immutable caching. The historical pack maps print codes to image URLs. It contains no SVG bodies.
-3. For a French card the board can use `/historical/fr/01001.svg` and the inspector `/historical/hd/fr/01001.svg`. With the language's URL map loaded, the browser requests the fingerprinted images directly. While the pack loads or if it fails, Bun redirects the named URL to `/static/<sha256>.svg` with `307` and `Cache-Control: no-store`. The [notification worker](public/join-alerts.js) also relies on a named URL for its `/trace-192.png` icon.
+3. For a French card the board can use `/historical/fr/01001.svg` and the inspector `/historical/hd/fr/01001.svg`. While the pack loads or if it fails, Bun redirects the named URL to `/static/<sha256>.svg` with `307` and `Cache-Control: no-store`. Once the URL map arrives, new lookups use the fingerprint directly. Cards already on screen can keep their named URLs without reloading. The [notification worker](public/join-alerts.js) also relies on a named URL for its `/trace-192.png` icon.
 
 Only canonical, query-free `/static/` URLs go to R2. The production game origin returns `404` for those URLs if they reach Bun. Game pods have no R2 credentials.
 
@@ -41,15 +44,17 @@ The shared script includes English UI strings, stock card text and image fingerp
 
 With the December 19 catalog, the SQLite file takes 6.06 MB on disk. A local prototype embedded English historical URLs in the main script and merged translated URLs into each stock art pack. Compared with `56a0e78bd`, it added 103,200 bytes to every cold load and another 177,998 bytes for French before any historical card appeared. The lazy French image list is 177,867 bytes and the shared historical English text is 73,497 bytes. These are gzip level 9 body sizes. See the [Standard board measurements](COLD_LOAD.md) for browser timings.
 
-The shared script is 1,282,899 bytes gzipped. Replacing matching hashes or string literals with a single character and recompressing gives these estimates. The older catalog keeps one base image reference per face even when the selected printing's two URLs come from a separate pack.
+The [browser build](browserPrintings.ts) now uses short, published historical paths as lookup keys for 1,925 older faces. The first visible card still goes through the same printing and language selection, with no wait for the URL list. The 137 older identity fronts keep direct URLs because profile portraits crop the original image. Another 36 workshop-only faces have only a scan. The server catalog, replay fingerprints and standalone walkthroughs keep their original references.
 
-| Embedded metadata | Estimated gzip bytes |
-| --- | ---: |
-| 620 stock English thumbnail and zoom pairs | 48,711 |
-| Older catalog base image fingerprints | 80,123 |
-| Card titles and stock rules text | 43,772 |
-| **All three masked together** | **171,235** |
-| **Including English UI and gameplay strings** | **324,859** |
+Compared with `fd1432486`, the shared script shrank from 1,282,899 to 1,216,885 bytes at gzip level 9 and from 970,967 to 909,461 bytes at Brotli quality 11. The language and art packs are unchanged. Replacing matching hashes or string literals with a single character and recompressing gives the following estimates in gzip bytes. Short historical paths are excluded from the fingerprint counts.
+
+| Embedded metadata | Before | After |
+| --- | ---: | ---: |
+| 620 stock English thumbnail and zoom pairs | 48,711 | 48,353 |
+| Older catalog base image fingerprints | 80,123 | 8,848 |
+| Card titles and stock rules text | 43,772 | 42,245 |
+| **All three masked together** | **171,235** | **99,258** |
+| **Including English UI and gameplay strings** | **324,859** | **253,300** |
 
 The last line also masks literals matching authored UI keys or translation keys in `locale-fr`, excluding the `local/` and `print/` identifiers. Some matching strings double as program identifiers. Compression shares repeated text across categories, so the estimates do not add up exactly. Moving strings to a pack would still require references in the script.
 

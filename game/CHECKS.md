@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Smaller historical image references · December 19, 2026
+
+Compared with `fd1432486`, the first historical thumbnail and enlargement used the same 307 redirect and 200 image response while the English URL list was held back. New lookups after download went directly to the fingerprinted images. Cold English and French Standard hands each decoded five cards and accepted the first move without requesting other languages or historical packs. See the [bundle sizes and serving paths](SERVING.md#what-a-translated-game-downloads).
+
+The compiled browser resolver returned the expected thumbnail and HD targets for all 30,040 historical pairs across 13 languages with cold, loaded and failed lists. All 2,718 workshop face keys were distinct. The 137 older portrait fronts and 36 workshop scans kept their direct URLs. The language and art JSON files and the media manifest were byte-identical to the baseline.
+
+Workshop and pinned replay checks passed across the 80 [responsive layouts](#responsive-ui-checks) in Chromium and WebKit, including all iPhone Duo layouts and short landscape phones. We inspected both Caterpillar faces in English and one of the 12 translations per layout, turned the screen or unfolded the cover during zoom, and checked Mandatory Upgrades and all four Jinteki Biotech faces in English. Two Chromium fold profiles (720 × 1114 and 951 × 585) timed out tapping The Tank after the image decoded. Both passed twice in isolation. The replay checks passed on the first run. The CDN was simulated locally and the WebKit harness followed the verified redirect target. We compared request chains without measuring live CDN latency. Physical devices and screen readers remain untested.
+
 ## Historical card image downloads · December 19, 2026
 
 Forced the optional historical image list to return HTTP 503. Workshop and replay checks passed on all 80 [responsive layouts](#responsive-ui-checks) in Chromium and WebKit, including every iPhone Duo and short landscape layout. Each workshop used English and one of the 12 translations. We checked one failed download per language, selecting a printing, thumbnails, full-size previews, and rotation or unfolding on the 60 ordinary touch layouts. Both pinned identities kept their artwork when opening and advancing an English replay.

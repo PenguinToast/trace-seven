@@ -3,7 +3,8 @@ import type { Plugin } from 'esbuild-wasm'
 import rebootCards from './data/rebootCards.json' with { type: 'json' }
 import historicalCards from './data/historicalCards.json' with { type: 'json' }
 import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
-import { historicalPrintPairs } from './historicalPrints.ts'
+import { historicalPrint, historicalPrintPairs } from './historicalPrints.ts'
+import { portraitCards } from './appearance.ts'
 import { localizedZoom, stockPairs, verifyStockPairs } from './server/printDetails/stockZoom.ts'
 import translatedArt from './data/translatedArt.json' with { type: 'json' }
 import type { PrintImages } from './ui/cards/printings.ts'
@@ -65,6 +66,7 @@ export function printingData(media: MediaEntry[], split = true) {
 export function browserPrintings(media: MediaEntry[], split = false): Plugin {
   verifyStockPairs(media)
   const paths = printUrls(media)
+  const portraits = new Set(portraitCards.map(card => card.id))
   return {
     name: 'browser-printed-art',
     setup(build) {
@@ -74,10 +76,16 @@ export function browserPrintings(media: MediaEntry[], split = false): Plugin {
       }))
       build.onLoad({ filter: /[\\/]data[\\/](?:cards|historicalCards|rebootCards)\.json$/ }, async ({ path }) => {
         const cards = JSON.parse(await readFile(path, 'utf8'))
-        for (const card of cards) for (const face of [card, ...card.faces]) {
+        for (const card of cards) for (const [i, face] of [card, ...card.faces].entries()) {
           const url = paths.get(face.art)
           if (!url) throw Error('Unpublished printed card art: ' + face.art)
-          face.art = url
+          // The art resolver already selects the named face on a cold
+          // lookup and its fingerprint from the active language's pack.
+          // Use that short name as the catalog key too. Portraits render
+          // the original front directly, and some scans have no archive.
+          const code = card.code + (i ? '/' + i : '')
+          face.art = split && (i > 0 || !portraits.has(card.id))
+            ? historicalPrint('en', code) ?? url : url
           // Retain the presence of text so even a cold inspector renders
           // its loading/retry control. The language provider fills it in.
           if (split && path.endsWith('Cards.json') && face.text) face.text = '…'
