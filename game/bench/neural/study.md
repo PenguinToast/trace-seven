@@ -29278,3 +29278,72 @@ The 8,455,168 voluntary decisions averaged 12,183/s. Activity was
 a separate clock from the E726 control (92,429/h) and the E763
 cloud devices. No inference about the effect of the credit change
 on throughput. Evaluation and readback are outside this clock.
+
+### E778 · Bundle a forced singleton with its successor
+
+Can we shorten the nearly empty end of the actor batch without
+skipping memory or value updates? Run `tail_pairs.py` on CPU.
+Read E769r tapes 20–23 on both learners. The simulator reproduced
+all 3,456 independent audit hashes and the original dispatch.
+Once 32 or fewer games remain, allow one additional observation
+from the same game after a menu with one legal action. Keep its
+only answer, both histories and the ordinary random draw on every
+row. No action on a larger menu can trigger pairing.
+
+Both schedules kept 1,541,688 ordered observations. Pairing 6,837
+successors (6,162 in the same seat) cut calls from 10,502 to 9,374.
+Median rows rose from 80 to 118. Calls below eight rows fell from
+2,841 to 1,767. These are dispatch counts, before measuring time.
+
+Run `tail_replay.py` under the E733 environment on the local 4090.
+Read update 20 on each learner from its own preceding checkpoint.
+The prefix runs once. For every replay restore both seat memories
+from that prefix. Process the expensive encoder once per frame.
+If linked rows share a seat, run the GRU twice in the same CUDA
+graph, using the predecessor's output for the successor. Commit
+only the last state to the live address. Time packing through
+blocking readback. Exclude offline scheduling and simulation.
+
+| Tail | Rows | Original / grouped calls | Warm seconds | Moves changed |
+| --- | ---: | ---: | ---: | ---: |
+| A | 3,625 | 783 / 510 | .726 / .510 | 3 |
+| B | 2,778 | 280 / 243 | .256 / .240 | 5 |
+
+After one cold run per method, reverse order between tapes and
+between the two warm passes. In `pairs-e778/oracle.jsonl`, ordinary
+inference reproduced every archived choice. Grouping changed eight
+samples on fixed histories. A second check ran single-step inference
+with the grouped positions and padding, routing unused outputs to
+scratch. All 6,403 rows matched exactly in legal log probabilities,
+values, incoming histories and final seat memory. Numeric drift
+comes from regrouping. Do not treat the resampled choices as
+complete games. Leave production dispatch and audits alone.
+A saving of .232 seconds over two updates before protocol overhead
+does not justify changing the live replay contract.
+
+### E779 · How far can one update of policy lag carry credit?
+
+Use `lag_credit.py .neural/update-e510` with one BLAS thread.
+Reconstruct both seats together on the 3,440 independent-of-fit
+games from E510 and E516. The sibling learned one update on
+different games from the same parent. Count 343,538 voluntary
+Corp choices and 843,031 Runner choices. Sibling scores are FP32
+reconstructions of BF16 play. No new gameplay or optimizer steps.
+
+| Voluntary joint prefix | 16 | 32 | 128 | Whole game |
+| --- | ---: | ---: | ---: | ---: |
+| Raw effective sample fraction | .970 | .943 | .804 | .494 |
+| Mean product after capping each ratio at one | .824 | .695 | .310 | .107 |
+
+For 32 intervals from one seat's first voluntary move, include
+every opposing choice until the next move of that seat. Extend the
+last interval through terminal and keep short games. The mean
+product after clipping at each move versus once per interval was
+.413 versus .535 for Corp and .546 versus .633 for Runner. The
+paired changes were .122 [.119, .125] and .087 [.084, .089]
+over 4,000 draws resampling the same 430 registration indices
+across all eight lanes. No lambda decay here. Less frequent
+clipping must retain more mass, which says nothing about error
+or strength. Test a bounded correction within each seat interval
+before trying collection one update ahead. Keep both PPO passes
+and the independent verification barrier.
