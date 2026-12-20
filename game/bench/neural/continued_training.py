@@ -47,6 +47,12 @@ class Schedule:
 
 
 def schedule(config, root=None):
+    if 'play_prior' in config:
+        base = dict(runner_trial=True, dispatch=False, two_step=False)
+        require(config['play_prior'] in ('offer', 'common') and set(config) == set(base) | {'play_prior'}
+                and all(config[k] is value for k, value in base.items()),
+                'E734 requires the E726 ordinary recipe')
+        return schedule(base)
     if 'self_clone' in config:
         mode = config['self_clone']
         require(mode in ('positive', 'uniform') and set(config) == {'self_clone', 'dispatch', 'two_step'}
@@ -113,6 +119,8 @@ def command(root, slot, target, config):
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
     args[args.index('--exe')+1] = str(plan.exe)
+    if config.get('play_prior'):
+        return args + ['--carry-adam', '--play-prior', config['play_prior']]
     if config.get('self_clone'):
         return args + ['--carry-adam', '--self-clone', config['self_clone']]
     flag = '--runner-two-step-credit' if config.get('runner_trial') else '--two-step-credit'
@@ -191,7 +199,12 @@ def measurements(folder, slot, config, *, plan=None):
         require(len(moments) == 100 and {float(s['step']) for s in moments.values()} == {age}
                 and all(d.get('carry_adam') is True and matches_credit(d, config)
                         and d.get('self_clone') == config.get('self_clone')
+                        and d.get('play_prior') == config.get('play_prior')
                         for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
+        if config.get('play_prior'):
+            from play_prior import PlayPrior
+            prior = PlayPrior(state['schema'], config['play_prior'], 'cpu')
+            require(meta['prior_sha256'] == prior.digest(), 'Changed exposure adjustment')
         if config['two_step']:
             import two_step_credit
             two_step_credit.check(update, runner_only=runner_only)
@@ -204,6 +217,13 @@ def measurements(folder, slot, config, *, plan=None):
     if config.get('runner_trial'):
         from credit_lifetime import release_times
         result['release'] = release_times([row for row in logs if 'total_s' in row])
+        plays = [u['plays'] for u in updates]
+        require(all(p['games'] == 432 and 0 <= p['low_selected'] <= p['selected'] <= p['offered']
+                    and p['low_selected'] <= p['low_offered'] <= p['offered']
+                    and p['play_menus'] <= p['main'] <= p['voluntary'] for p in plays),
+                'Missing or inconsistent training play counts')
+        result['plays'] = {k: sum(p[k] for p in plays) for k in plays[0]}
+        result['play_count_s'] = sum(u['play_count_s'] for u in updates)
     if config['two_step']:
         result['credit'] = {}
         for seat in ('corp', 'runner'):
@@ -235,6 +255,7 @@ def report(root, config):
         require(set(streams) == {'actor', 'ppo'} and all(n > 1 and m == 1 for n, m in streams.values())
                 and Path(opts['exe']).resolve() == plan.exe.resolve() and opts['carry_adam']
                 and matches_credit(opts, config)
+                and opts.get('play_prior') == config.get('play_prior')
                 and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
                                       **measurements(dest, slot, config, plan=plan))

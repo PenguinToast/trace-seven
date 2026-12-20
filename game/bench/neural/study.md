@@ -27658,3 +27658,128 @@ overall breadth more. About 32.8% of added play mass went to
 menu titles originally below 1% probability. These fixed visits
 cannot predict later opportunities, usefulness or wins. Test
 unadjusted evaluation after exploration during training.
+
+### E733 · Move frame preparation into the inference graph
+
+Keep the E661 ordered actor and the exact same compact-9 buckets.
+Transmit the same int16 packet. The first slot address fits in 15
+bits, so use its three unused high words for live row, board and
+action widths. A captured CUDA kernel widens visible inputs, clears
+padding on shrinking frames, creates legal dummy menus and gathers
+pre-action GRU history. Commit the next hidden states to live
+addresses only, once after replay. Stock handling remains available
+outside the shape and ordered-link guards.
+
+From game/ use the E661 environment and `bench/neural/frame_scatter.py
+--arm both --limit 384 --repeat 2`, then `--read LOG` for CPU readback.
+The first scalar preflight used 193 rows for a 384-row test. That
+actually selects the 256-row bucket, so the test stopped before
+any replays. Select the smallest compatible batch instead and check
+the mapping for every size through 384.
+
+Use the same archived 432 games per arm throughout. Count no new
+training games. Keep the initial cold pair separate and run A in
+reference, captured, captured, reference order warm, B reversed.
+The clock includes the blocking return of each frame. It excludes
+simulation, PPO and checkpointing. Require the original behavior
+digest, sampled choices, final history, identical upload volume,
+all ordered observations and no dynamic frames.
+
+### E734 · Can exploring seldom chosen cards improve ordinary play?
+
+Compare E726 ordinary against two new Scratch variants. In the first,
+give legal Runner plays the E732 offer adjustment. In the second, give
+all legal Runner plays a common increase. Use only voluntary choices in
+the active Runner main phase outside a run. Card indices and kinds
+come from the compact input. No label, caption, log or true hidden
+state enters the adjustment.
+
+Use E656's 2,592 dense training games once. Let p be the fraction of
+offered Runner title–game pairs selected, pooled across designs. For a
+title offered in O games and selected in S, add 1.25 log(p(O+10)/(S+10p))
+to its score, clipped at ±log(32). The common arm adds 1.205. These
+are fixed scales near the same KL on E732, without fitting on either
+E726 stream. Measured KL per voluntary menu, offer / common, is .006864
+/ .007779 on A and .007872 / .007545 on B. The realized change on
+new games can differ.
+
+Bind the adjustment once to the training network in collection, repair
+and both PPO passes. Save the offset digest with every update and check
+it on resume. Restore ordinary scores for all strength tests. No extra
+loss, teacher or reward. Count distinct titles offered and selected
+per game before shuffling the accepted histories. Report the subset
+with at least 100 prior offers and fewer than 10 selections separately.
+This subset is a diagnostic and does not gate exploration.
+
+From game/ in the E726 environment, run `play_prior.py` in bench/neural
+to check every cached legal menu and dummy slot. Run `offer_trial.py
+--stage` once to copy the two pinned deal streams from E726. Use
+`--check` to compare commands, then `--train offer`, `--train common`
+and `--report`. Both forks inherit the same A1/B0 weights and AdamW
+moments, seeds 1151/1153 and 24 × 432 games per learner. The first
+sampled action can differ, so never require identical rollout lengths
+or shuffles. CPU forward and backward checks passed on both real
+starting policies with both adjustments. The checkpoint remains
+compatible with ordinary evaluation.
+
+After E726, use `offer_panels.py --evaluate` with CUDA hidden. Reuse
+the existing parent and ordinary panels and every fixed reference.
+Play only the four new endpoints. The primary contrast is Runner
+transfer for offer minus common. Also compare both to ordinary,
+split the three rivals, report Hard and Corp separately and check
+both development grids. Keep confirmation sealed.
+
+### E735 · Does copying only favorable actions improve play?
+
+E711 finished both variants on the same 20,736 openings as E686.
+Use `continued_panels.py positive`, `uniform` and `selectivity` on
+the saved panels. The last comparison pairs the two variants
+directly. Each column below combines A and B. Transfer sums Medium,
+Guarded and Past. The intervals are paired, in percentage points.
+
+| Seat and field | Ordinary | Uniform | Positive | Positive minus uniform [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp Hard / 288 | 130 | 138 | 127 | −3.82 [−10.16, +2.52] |
+| Runner Hard / 288 | 96 | 103 | 97 | −2.08 [−8.10, +3.93] |
+| Corp transfer / 864 | 652 | 649 | 637 | −1.39 [−4.91, +2.13] |
+| Runner transfer / 864 | 510 | 524 | 538 | +1.62 [−1.87, +5.11] |
+
+Relative to ordinary, positive gained 28 Runner transfer wins
+(+3.24 points [−.17, +6.65]). Grid B provided 26 of those wins.
+Uniform also gained 14. Positive minus uniform was +1, +5 and +8
+against the three Runner rivals respectively. Corp lost 13, lost
+one and gained two. Against Hard, positive lost six and five Corp
+wins by grid. Runner lost 12 on A and gained six on B. No primary
+interval excludes zero. Keep ordinary PPO. Neither copying rule
+merits a longer allocation on this evidence.
+
+Uniform took 775.10 seconds for 8,161,493 voluntary decisions and
+20,736 verified games (96,310 games/h, mean sampled activity 58.85%).
+Use the same ordered `selfplay_overlap.py` inputs as E729 and append
+both uniform folders. Of 62,208 accepted histories, 59,510 were
+distinct. The 2,698 repeated histories include 1,728 at the opening
+update. Uniform matched ordinary 1,287 times and positive 1,258
+times, including 1,060 matches to both. This adds 19,251 histories
+to E729. Count the ordinary control only once.
+
+### E736 · Smaller inference calls benefited most from graph preparation
+
+E733 passed 19,744,272 scalar comparisons and both complete archived
+workloads on the local RTX 4090. All 389,901 observations matched
+the earlier E661 behavior fingerprints and every archived answer.
+Both methods sent 2,087,161,176 and 2,059,988,112 bytes respectively
+for A and B. No dynamic calls.
+
+| Workload | Frames | Cold reference / captured, s | Warm mean reference / captured, s | Warm saving |
+| --- | ---: | ---: | ---: | ---: |
+| A | 1,325 | 3.933 / 4.170 | 3.389 / 3.166 | 6.58% |
+| B | 2,358 | 5.095 / 5.624 | 5.517 / 4.559 | 17.37% |
+
+Use `frame_scatter.py --read .neural/scatter-e733/shapes.log` on
+the operator to validate the balanced comparisons without replaying
+them. For frames of 1–4 rows, warm time fell 25% on A (146 calls)
+and 31% on B (1,313 calls). Above 64 rows it fell 3% and 9%.
+The paired workload sum fell 13.3%. New captures cost more on both
+first passes. Only two warm passes per method, and E718 CPU panels
+started during this window. Test reuse across successive live
+updates with distinct histories before projecting a training rate.

@@ -747,7 +747,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature'):
+                    'seat_projection', 'align_temperature', 'play_prior'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -865,6 +865,16 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         if not resume:
             from native_resume import start_with_moments
             start_with_moments(model, opt, args.checkpoint, boundary.initial)
+    if hasattr(args, 'play_prior'):
+        if (teacher_free is not True or not boundary or not encoder_library or pool is not None
+                or args.epochs != 2 or treatment != dict(queued_ppo=True, shared_encoder=True,
+                    catalogue_padding=True, carry_adam=True, ppo_no_prefill=True)):
+            raise ValueError('Play exploration requires ordinary audited two-pass shared-encoder Scratch')
+        from play_prior import install
+        expected = state['metadata']['prior_sha256'] if resume else None
+        if resume and not isinstance(expected, str):
+            raise ValueError('Missing play offsets digest')
+        treatment.update(play_prior=args.play_prior, prior_sha256=install(model, args.play_prior, expected=expected))
     if resume:
         boundary.restore(model, state, opt, rng)
         del state
@@ -1103,6 +1113,10 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             drop_end, end_cpu = perf_counter(), thread_time()
             overlap_info['release'] = dict(unpack_s=drop_start-unpack_start, unpack_cpu_s=drop_cpu-unpack_cpu,
                                            drop_s=drop_end-drop_start, drop_cpu_s=end_cpu-drop_cpu)
+            # Profile the already accepted histories, before either PPO shuffle.
+            from play_counts import measure
+            clock_info['plays'] = measure(sequences)
+            clock_info['play_count_s'] = perf_counter()-drop_end
         if masks:
             print(json.dumps(dict(pump_advantage=pump_advantage(masks))), flush=True)
         print(json.dumps(dict(iteration=i, teacher_free=teacher_free, rollout_sha256=digest.hexdigest(),
@@ -1210,6 +1224,8 @@ def arguments(argv=None):
                    help='Replay retired and disputed deals together after streaming audit, then check all replacements')
     p.add_argument('--uncertainty-gae', action='store_true', default=argparse.SUPPRESS,
                    help='Apply fractional actor credit decay using frozen policy probabilities')
+    p.add_argument('--play-prior', choices=('offer', 'common'), default=argparse.SUPPRESS,
+                   help='Apply fixed Runner play offsets during sampling and both PPO passes only')
     p.add_argument('--self-clone', choices=('positive', 'uniform'), default=argparse.SUPPRESS,
                    help='Add positive-advantage self-imitation or its matched block-uniform control')
     delayed = p.add_mutually_exclusive_group()
