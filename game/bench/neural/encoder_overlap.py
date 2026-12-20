@@ -3,8 +3,12 @@
 Run once with encoder_overlap.py E633_DIR NEW_DIR --run after E633.
 The two processes use the same games as the serial reference. Count no
 additional learning progress. Omit --run to recheck the measurements.
+Add --early-release to start the next independent collector once the
+primary Rust rollout ends or --tail-release at 32 games remaining.
+Audits and repairs still gate every update.
 """
 import argparse
+from contextlib import nullcontext
 import json
 from pathlib import Path
 from statistics import mean
@@ -16,6 +20,86 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from duplex_worker import _Gate, _timing, ACTOR
 from stream_fixture import require
+
+
+class _EarlyRelease:
+    """Give up the collector slot once. The learner slot still requires verified data."""
+
+    def __init__(self, gate, play, tail=False):
+        self.gate, self.play = gate, play
+        self.tail = tail
+        self.windows = []
+
+    def frame(self, remaining):
+        # Only called after validating a primary, unsplit Rust frame. No
+        # observation or action needs to cross the process boundary.
+        if self.tail and 0 < remaining <= 32:
+            if self.gate.step == 1:
+                self.windows.append(dict(index=self.gate.index, released_at=remaining,
+                                         tail_frames=0, tail_rows=0))
+                self.gate.event('collected')
+            window = self.windows[-1]
+            require(self.gate.step == 2 and window['index'] == self.gate.index
+                    and 'primary_end' not in window, 'Unexpected tail frame')
+            window['tail_frames'] += 1
+            window['tail_rows'] += remaining
+
+    def __call__(self, *a, simulator, **kw):
+        if simulator.shadow:
+            require(self.gate.step == 1 and simulator.retry is None, 'Repeated primary rollout')
+            result = self.play(*a, simulator=simulator, **kw)
+            completed = time.monotonic()
+            if self.gate.step == 1:
+                self.windows.append(dict(index=self.gate.index, primary_end=completed))
+                self.gate.event('collected')
+            else:
+                self.windows[-1]['primary_end'] = completed
+            return result
+        # A dispute can require another play call after the handoff. It
+        # belongs to this same update and runs under the actor memory cap.
+        require(self.gate.step == 2 and simulator.reference and simulator.retry is not None,
+                'Unexpected recovery rollout')
+        return self.play(*a, simulator=simulator, **kw)
+
+    def verified(self):
+        # Called on entry to Resident, after repair, independent acceptance
+        # and final credit. Exclude any wait for the preceding learner.
+        require(self.gate.step == 2 and self.windows and 'primary_end' in self.windows[-1]
+                and self.windows[-1]['index'] == self.gate.index
+                and 'verified' not in self.windows[-1], 'Missing primary or repeated verification')
+        self.windows[-1]['verified'] = time.monotonic()
+
+
+def release_timing(timeline, windows, tail=False):
+    """Measure actual use of the released collector, excluding waits and the final drain."""
+    events = {e['index']: {} for run in timeline['runs'] for e in run['events']}
+    for slot, run in enumerate(timeline['runs']):
+        for e in run['events']:
+            events[e['index']][e['event']] = e['clock']
+        require([w['index'] for w in windows[slot]] == [i for i in sorted(events) if i % 2 == slot],
+                'Incorrect handoff sequence')
+    rows = []
+    for w in sorted(windows[0]+windows[1], key=lambda row: row['index']):
+        e = events[w['index']]
+        early = 'released_at' in w
+        if early:
+            require(tail and 0 < w['released_at'] <= 32 and 0 < w['tail_frames'] <= w['tail_rows']
+                    <= w['released_at']*w['tail_frames'], 'Invalid tail handoff')
+        first, second = e['collected'], w['primary_end']
+        if not early:
+            first, second = second, first
+        require(e['rollout'] <= first <= second <= w['verified'] <= e['learning'],
+                'Incorrect primary or verification timing')
+        rows.append(dict(**w, rollout=e['rollout'], release=e['collected'],
+                         remaining_s=w['verified']-e['collected'], overlap_s=0., tail_overlap_s=0.))
+    for row, following in zip(rows, rows[1:]):
+        # The peer could still be saving its own previous checkpoint.
+        require(row['release'] <= following['rollout'], 'Next rollout preceded its release')
+        row['overlap_s'] = max(0., min(row['verified'], following['primary_end'])-following['rollout'])
+        row['tail_overlap_s'] = max(0., min(row['primary_end'], following['primary_end'])-following['rollout'])
+    return dict(windows=rows, remaining_s=sum(row['remaining_s'] for row in rows),
+                tail_overlap_s=sum(row['tail_overlap_s'] for row in rows),
+                overlap_s=sum(row['overlap_s'] for row in rows))
 
 
 def child(base, root, slot):
@@ -34,13 +118,25 @@ def child(base, root, slot):
     cuda.set_per_process_memory_fraction(ACTOR)
     gate = _Gate(root, slot, (0, 0), False, info['start']+900, cuda)
     audit, stage, publish = native_audit.StreamAudit, resident.Resident, native.save
+    tail = info.get('tail_release', False)
+    release = _EarlyRelease(gate, native.play, tail) if info.get('early_release') else None
+    receive = native.Driver.receive
+
+    def observe(driver, worker):
+        result = receive(driver, worker)
+        if driver.shadow:
+            release.frame(driver.remaining[0])
+        return result
 
     def rollout(*a, **kw):
         gate.event('rollout')
         return audit(*a, **kw)
 
     def learning(*a, **kw):
-        gate.event('collected')
+        if release is None:
+            gate.event('collected')
+        else:
+            release.verified()
         gate.event('learning')
         return stage(*a, **kw)
 
@@ -50,13 +146,18 @@ def child(base, root, slot):
         publish(path, *a, **kw)
         gate.event('saved')
 
+    play = patch.object(native, 'play', release) if release else nullcontext()
+    frames = patch.object(native.Driver, 'receive', observe) if tail else nullcontext()
     with patch.object(native_audit, 'StreamAudit', rollout), patch.object(resident, 'Resident', learning), \
-            patch.object(native, 'save', save):
+            patch.object(native, 'save', save), play, frames:
         native.run(args)
     require(gate.step == 0 and gate.index == 6+slot, 'Missing save')
+    if release:
+        with (root/f'{slot}.handoff.json').open('x') as out:
+            json.dump(release.windows, out, allow_nan=False)
 
 
-def launch(base, root):
+def launch(base, root, *, early_release=False, tail_release=False):
     from encoder_matched import report
     report(base)
     root.mkdir()
@@ -66,6 +167,10 @@ def launch(base, root):
                                     '--query-gpu=timestamp,utilization.gpu,memory.used,power.draw'], stdout=samples)
         try:
             info = dict(start=time.monotonic(), unix_start=time.time(), serial=False, starts=[0, 0], rounds=3)
+            if early_release or tail_release:
+                info['early_release'] = True
+            if tail_release:
+                info['tail_release'] = True
             (root/'clock.json').write_text(json.dumps(info))
             for slot, arm in enumerate('ab'):
                 with (root/(arm+'-graph.log')).open('xb') as out:
@@ -106,7 +211,7 @@ def same(left, right):
         require(left == right, 'Checkpoint value changed')
 
 
-def verify(base, root):
+def verify(base, root, *, early_release=False, tail_release=False):
     import torch
     from encoder_matched import report
     from native_trial import check_prefix, records
@@ -126,6 +231,15 @@ def verify(base, root):
         events = (root/f'{slot}.jsonl').read_bytes().splitlines()
         finish['runs'][slot]['events'] = [json.loads(r) for r in events]
     timeline = _timing(info, **finish)
+    paths = [root/f'{i}.handoff.json' for i in range(2)]
+    enabled = info.get('early_release', False)
+    tail = info.get('tail_release', False)
+    require(type(tail) is bool and (not tail or enabled) and not (early_release and tail)
+            and (not tail_release or tail), 'Wrong tail release protocol')
+    require(type(enabled) is bool and (enabled or not early_release)
+            and all(p.is_file() == enabled for p in paths), 'Incorrect release protocol')
+    if enabled:
+        timeline['handoff'] = release_timing(timeline, [json.loads(p.read_bytes()) for p in paths], tail)
     first = min(r['events'][0]['clock'] for r in timeline['runs'])
     last = max(r['events'][-1]['clock'] for r in timeline['runs'])
     require(timeline['overlap_s'] > 0 and timeline['seconds'] >= last-first > 0, 'Missing overlap')
@@ -140,6 +254,9 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('base', type=Path)
     p.add_argument('root', type=Path)
+    release = p.add_mutually_exclusive_group()
+    release.add_argument('--early-release', action='store_true')
+    release.add_argument('--tail-release', action='store_true')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--run', action='store_true')
     mode.add_argument('--slot', type=int, choices=(0, 1), help=argparse.SUPPRESS)
@@ -148,5 +265,6 @@ if __name__ == '__main__':
         child(args.base, args.root, args.slot)
     else:
         if args.run:
-            launch(args.base, args.root)
-        print(json.dumps(verify(args.base, args.root), allow_nan=False))
+            launch(args.base, args.root, early_release=args.early_release, tail_release=args.tail_release)
+        print(json.dumps(verify(args.base, args.root, early_release=args.early_release,
+                                tail_release=args.tail_release), allow_nan=False))

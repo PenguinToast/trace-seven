@@ -1,18 +1,24 @@
 /** E652. Weight the training counts by the exact E623 development lists.
  * Only identities and copy counts enter. Never load outcomes or weights.
- * bun bench/neural/realized_coverage_field.ts .neural/coverage-e652/report.json
+ * bun bench/neural/offline/realized_coverage_field.ts .neural/coverage-e652/report.json
  */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { cards } from '../../catalog.ts'
-import { familyLists } from './families.ts'
+import { cards } from '../../../catalog.ts'
+import { familyLists } from '../families.ts'
 
 // Digest of sorted distinct list addresses in the two E623 development grids.
 const field = '074c0854ca7d129ad1c6fabbed43ba20ccbc8e5a1adf44e56f4fc9f071e1df55'
 const digest = (obj: unknown) => createHash('sha256').update(JSON.stringify(obj)).digest('hex')
-const { all } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
-assert(all.games === 2592 && all.steps === 2161549 && all.voluntary === 1028359)
+const { all, inputs } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+const totals = new Map([
+  ['c1186d17469cd83108756c3a01e0d47d3ccec09757140e986c4bdf5a7fd58f3b', [2161549, 1028359]],
+  ['c056793457a4cc7b6fcb1e6e126bb571beffd7aa758aaf336634be46c188bbaf', [2142008, 1016914]],
+  ['654f845cc2d7502cd69ffb4bb0f954be307aebc3836117fd97437d856131041a', [2141849, 1052599]],
+])
+assert.equal(all.games, 2592)
+assert.deepEqual([all.steps, all.voluntary], totals.get(inputs), 'Wrong exposure totals')
 const addresses = new Set<string>()
 const counts = Object.fromEntries((['corp', 'runner'] as const).map(side => {
   const copies = new Map<string, number>()

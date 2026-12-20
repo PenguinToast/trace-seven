@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decks } from '../../catalog.ts'
-import type { BoardEvent, Side } from '../../types.ts'
-import { auditor, type Workload } from '../rust/audit.ts'
-import { trace } from '../rust/oracle.ts'
+import { decks } from '../../../catalog.ts'
+import type { BoardEvent, Side } from '../../../types.ts'
+import { auditor, type Workload } from '../../rust/audit.ts'
+import { trace } from '../../rust/oracle.ts'
 import { Exposure, replay } from './realized_coverage.ts'
 
 const spec: Workload = { seed: 'audit', games: 1, pairs: [[decks['starter-corp'], decks['starter-runner']]],

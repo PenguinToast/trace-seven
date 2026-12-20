@@ -24608,9 +24608,9 @@ The combined input digest starts `c1186d17469c`. Create the output
 directory first.
 
 ```sh
-bun --no-env-file --no-install bench/neural/realized_coverage.ts .neural/seat-e638 > .neural/coverage-e652/report.json
-bun --no-env-file --no-install bench/neural/realized_coverage_field.ts .neural/coverage-e652/report.json
-bun test bench/neural/realized_coverage.test.ts
+bun --no-env-file --no-install bench/neural/offline/realized_coverage.ts .neural/seat-e638 > .neural/coverage-e652/report.json
+bun --no-env-file --no-install bench/neural/offline/realized_coverage_field.ts .neural/coverage-e652/report.json
+bun test bench/neural/offline/realized_coverage.test.ts
 ```
 
 Verify all 2,592 transcripts against the TypeScript referee including
@@ -24655,3 +24655,56 @@ with different draws on the same schedules. It measures experience,
 without establishing optimal selection rates or missing rules. Test
 general exploration and credit changes against ordinary transfer.
 Do not reward individual cards or fit a training roster to these lists.
+
+### E653 · Hand the GPU to the next collector during verification
+
+Run `python -IB bench/neural/encoder_overlap.py E633_DIR NEW_DIR --early-release --run`
+in the E636 environment. One primary Rust rollout owns the collection
+slot through its last response. Then the other process may collect.
+Recovery on the first continues under the actor memory cap. Verification
+and final credit still precede the learning request. A collector never
+sees the other seat's private data or the other learner's updates.
+Every new rollout in one learner still follows its own previous save.
+
+The six verified updates spent 12.16 seconds between release and
+readiness for learning. The peer actually collected during 10.26 of
+those seconds. Treat this as overlapping time, without summing the
+internal audit and concurrent credit timers. The full clock includes
+the initial collection and final drain. Report `0b6b378f5096`.
+
+### E654 · Start the independent collector during the smallest batches
+
+Replace `--early-release` with `--tail-release` in E653 and use a new
+folder. Release once, after decoding the first primary Rust frame with
+at most 32 remaining games. Independent games stay on their original
+devices, streams of random draws and policy weights. The PPO gate is
+unchanged. A repair cannot trigger another release. The six E636 action
+tapes predict 3,784 of 8,696 calls but only 28,210 of 1,170,524 rows in
+this tail. To reproduce, push action counts into a min-heap. Once the
+384 slots fill, pop the earliest finish and add the next count to it
+before pushing. Count slots still occupied after each tick until the
+last finish. Here no games needed repair.
+
+All six handoffs occurred at 32 remaining games. The observed tail
+frames and rows matched the prediction. Peer collection overlapped
+15.72 of 28.43 seconds between release and verification, including
+6.51 seconds while the first actor was still playing. After the initial
+handoff the other process spent virtually no time waiting to start
+the next collection. Releasing sooner would have little room to help
+those four starts. Report `d3e22846dfbf`.
+
+| Local 4090 schedule | Full seconds | Accepted games/hour | Voluntary choices/s | Update seconds | Games/hour during updates | GPU activity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| E636 after final credit | 120.75 | 77,279 | 8,432 | 116.90 | 79,824 | 60.2% |
+| E653 after primary rollout | 107.14 | 87,092 | 9,503 | 102.34 | 91,178 | 64.9% |
+| E654 at 32 remaining | 103.70 | 89,985 | 9,818 | 99.12 | 94,142 | 67.3% |
+
+Each run matched the same 2,592 games, 1,018,128 voluntary decisions,
+all six learning inputs, PPO results, checkpoints, optimizer and RNG
+states against E633 shared. Count them once across all experiments.
+Omit `--run` for readback. GPU activity uses 209 and 203 samples for the
+two new runs. Sampled memory peaked at 17,322 and 17,320 MiB. The 16.4%
+gain over E636 includes startup and process exit. This single short
+trial per schedule cannot establish performance on the two-GPU host,
+strength of shared encoding, or sustained throughput. The goal allows
+93.31 seconds here.

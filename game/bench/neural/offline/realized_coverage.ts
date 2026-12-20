@@ -1,16 +1,16 @@
 /** E652. Which registered designs reached a decision or entered play in E638?
- * From game/ run bun bench/neural/realized_coverage.ts .neural/seat-e638
+ * From game/ run bun bench/neural/offline/realized_coverage.ts .neural/seat-e638
  * Each cell counts distinct games. A menu with six copies or install targets
  * is one opportunity, as are repeated offers in the same game. */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cardLegality, cards, type Deck } from '../../catalog.ts'
-import { Match } from '../../engine.ts'
-import type { Action, Side, View } from '../../types.ts'
-import { auditor, type Workload } from '../rust/audit.ts'
-import { forcedPasses, RunHistory } from '../rust/tensor.ts'
+import { cardLegality, cards, type Deck } from '../../../catalog.ts'
+import { Match } from '../../../engine.ts'
+import type { Action, Side, View } from '../../../types.ts'
+import { auditor, type Workload } from '../../rust/audit.ts'
+import { forcedPasses, RunHistory } from '../../rust/tensor.ts'
 
 // E638 split A then B, each round's workload, accepted choices and audit.
 const inputs = 'c1186d17469cd83108756c3a01e0d47d3ccec09757140e986c4bdf5a7fd58f3b'
@@ -92,7 +92,7 @@ export class Exposure extends RunHistory {
   }
 }
 
-function group() {
+export function group() {
   return { games: 0, steps: 0, voluntary: 0, forcedPasses: 0, singletons: 0,
     designs: Object.fromEntries(Object.keys(cards).map(id => [id, counters()])) }
 }
@@ -111,7 +111,7 @@ function add(g: Group, trace: Exposure, passes: number) {
   }
 }
 
-function summarize({ designs, ...totals }: Group) {
+export function summarize({ designs, ...totals }: Group) {
   const available = Object.values(cards).filter(c => designs[c.id].registered)
   function count(side: Side, kind: 'identity' | 'other' | 'banned') {
     const rows = available.filter(c => c.side === side && (kind === 'identity' ? c.type === 'identity'
@@ -157,9 +157,10 @@ export function replay(spec: Workload, choices: number[][], checked: Receipt[], 
   }
 }
 
-function main(root: string) {
+export function measure(root: string, mode: 'dense' | 'aligned' | 'split', expected: string, only?: number) {
   const hash = createHash('sha256'), groups: Record<string, Group> = {}
-  for (const arm of ['a-split', 'b-split']) for (const round of ['0000', '0001', '0002']) {
+  let index = 0
+  for (const arm of ['a-' + mode, 'b-' + mode]) for (const round of ['0000', '0001', '0002']) {
     function read(suffix: string) {
       const data = readFileSync(join(root, arm, round + suffix + '.json'))
       hash.update(data)
@@ -167,10 +168,17 @@ function main(root: string) {
     }
     const spec = read(''), choices = read('.choices'), audit = read('.audit')
     assert(spec.games === 432 && !audit.replayed.length && !audit.disputed.length)
+    if (only !== undefined && index++ !== only) continue
     replay(spec, choices, audit.checked, groups)
     console.error(arm, round, groups.all.games, groups.all.steps, groups.all.voluntary)
   }
-  assert.equal(hash.digest('hex'), inputs, 'Different E638 inputs')
+  assert.equal(hash.digest('hex'), expected, 'Different training inputs')
+  assert.equal(groups.all.games, only === undefined ? 2592 : 432)
+  return groups
+}
+
+function main(root: string) {
+  const groups = measure(root, 'split', inputs)
   assert.equal(groups.all.games, 2592)
   assert.equal(groups.all.steps, 2161549)
   assert.equal(groups.all.voluntary, 1028359)
