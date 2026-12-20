@@ -2,6 +2,7 @@
 
 From game/ use continued_training.py ROOT --stage, then --run [--dispatch].
 Use a second ROOT with --two-step, then --compare CONTROL_ROOT for readback.
+Use --after --stage for E699 before E689 finishes, then --after --run.
 """
 import argparse
 from dataclasses import dataclass
@@ -42,8 +43,16 @@ class Schedule:
     ages: dict
 
 
-def schedule(config):
+def schedule(config, root=None):
     require(all(type(v) is bool for v in config.values()), 'Unknown continuation')
+    if config.get('after'):
+        import after_training as after
+        require(config == after.CONFIG, 'E699 requires ordinary PPO')
+        proof = after.checked(root) if root is not None else after.source()
+        parents = proof['parents']
+        return Schedule(after.ROUNDS, after.SEEDS, after.PINS, {a: after.path(a) for a in 'ab'},
+                        {a: p['checkpoint'] for a, p in parents.items()},
+                        {a: p['adam_steps'] for a, p in parents.items()})
     if config.get('extend'):
         require(config == dict(extend=True, dispatch=False, two_step=False),
                 'Continue ordinary PPO without toggling dispatch')
@@ -57,19 +66,24 @@ def schedule(config):
 
 
 def stage(root, config):
-    plan = schedule(config)
+    if config.get('after'):
+        import after_training as after
+        require(config == after.CONFIG and all(type(v) is bool for v in config.values()), 'E699 requires ordinary PPO')
+        script, pins = 'after_rotation.ts', after.PINS
+    else:
+        script, pins = 'continued_rotation.ts', schedule(config).pins
     options = ['--extend'] if config.get('extend') else []
     raw = {}
     for arm in 'ab':
-        raw[arm] = subprocess.check_output(['bun', 'bench/neural/offline/continued_rotation.ts', '--arm', arm, *options])
-        require(sha256(raw[arm]).hexdigest() == plan.pins[arm], 'Changed registration schedule')
+        raw[arm] = subprocess.check_output(['bun', 'bench/neural/offline/'+script, '--arm', arm, *options])
+        require(sha256(raw[arm]).hexdigest() == pins[arm], 'Changed registration schedule')
     root.mkdir()
     for arm in 'ab':
         (root/(arm+'.json')).write_bytes(raw[arm])
 
 
 def check(root, config):
-    plan = schedule(config)
+    plan = schedule(config, root)
     require(training.digest(engine_release.EXE) == engine_release.EXE_SHA256, 'Changed E678 build')
     for arm in 'ab':
         require(training.digest(plan.parents[arm]) == plan.fingerprints[arm]
@@ -106,6 +120,9 @@ class Dispatch(Actor):
 
 def train(root, config):
     with device_lock():
+        if config.get('after'):
+            import after_training
+            after_training.bind(root)
         check(root, config)
         if config['dispatch']:
             from dispatch_trial import report as parity
@@ -114,13 +131,13 @@ def train(root, config):
                                delivery=True, continuation=config)
 
 
-def measurements(folder, slot, config):
+def measurements(folder, slot, config, *, plan=None):
     logs = records(folder)
     actors = [r['arena'] for r in logs if 'arena' in r]
     proofs = json.loads((folder/'delivery.json').read_bytes())
     batches = [r['ppo']['batches'] for r in logs if 'ppo' in r]
     updates = [r for r in logs if 'iteration' in r]
-    plan = schedule(config)
+    plan = plan or schedule(config)
     age = plan.ages['ab'[slot]]
     rows = []
     j = 0
@@ -185,7 +202,7 @@ def report(root, config):
                 and Path(opts['exe']).resolve() == engine_release.EXE.resolve() and opts['carry_adam']
                 and opts.get('two_step_credit', False) is config['two_step'], 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
-                                      **measurements(dest, slot, config))
+                                      **measurements(dest, slot, config, plan=plan))
     return total, detail
 
 
@@ -212,6 +229,7 @@ if __name__ == '__main__':
     p.add_argument('--dispatch', action='store_true')
     p.add_argument('--two-step', action='store_true')
     p.add_argument('--extend', action='store_true', help='Continue from the ordinary E686 endpoints')
+    p.add_argument('--after', action='store_true', help='Continue from E689 with 144 fresh rounds')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--stage', action='store_true')
     mode.add_argument('--run', action='store_true')
@@ -220,9 +238,14 @@ if __name__ == '__main__':
     config = dict(dispatch=args.dispatch, two_step=args.two_step)
     if args.extend:
         config['extend'] = True
+    if args.after:
+        config['after'] = True
+        if args.extend or args.dispatch or args.two_step or args.compare:
+            p.error('E699 continues ordinary training only')
     if args.stage:
         stage(args.root, config)
-        check(args.root, config)
+        if not args.after:
+            check(args.root, config)
     else:
         if args.run:
             train(args.root, config)

@@ -80,6 +80,24 @@ REPLAY_ERRORS = {
 }
 
 
+# Only the inspected, output-free E593 measurement. These SHA-256 values
+# include the full nested exception, trial name and GPU-specific directory.
+READOUT_LAUNCH = '17d6d231c74700561d323eb26e6418ddf31b2e3ea4d32b76a741aa2059b43868'
+READOUT_TRIAL = '.neural/streams-source/bench/neural/queue_readout.py'
+READOUT_REJECTIONS = {
+    'readout-593-a': 'd010a9960e6cb132707cb8d3b4f334138e53138d88b6e450f53bb0b061c3e5ad',
+    'readout-593-b': '237aa5c42dcaecb8b07113a83300beaa586eef623d911faf62799c956188de49',
+}
+
+
+def _readout_job(job):
+    slot = job.slot
+    return (job.key == READOUT_LAUNCH and type(slot) is int and slot in (0, 1)
+            and type(job.index) is int and job.index == slot
+            and job.spec == dict(name='readout-593-' + 'ab'[slot],
+                                 args=[READOUT_TRIAL, '--slot', str(slot)], outputs=[]))
+
+
 def _join_job(job):
     slot = job.slot
     return (job.key == JOIN_LAUNCH and type(slot) is int and slot in (0, 1)
@@ -117,7 +135,9 @@ def collect_rejection(ssh, job, budget):
     trial = job.spec['args'][0]
     if trial == JOIN_TRIAL and not _join_job(job):
         raise RuntimeError('Unexpected join trial specification')
-    expected = None if trial == JOIN_TRIAL else REPLAY_ERRORS[trial]
+    if trial == READOUT_TRIAL and not _readout_job(job):
+        raise RuntimeError('Unexpected readout trial specification')
+    expected = None if trial in (JOIN_TRIAL, READOUT_TRIAL) else REPLAY_ERRORS[trial]
     base = 'reports/' + job.name
     budget.reserve(100_000)
     data = d.execute(ssh, f'cd {job.directory} && test ! -e active{job.slot} && '
@@ -132,6 +152,9 @@ def collect_rejection(ssh, job, budget):
         raise RuntimeError('Unrecognized or corrupted benchmark failure')
     if trial == JOIN_TRIAL:
         check_join_failure(job.slot, raw)
+    elif trial == READOUT_TRIAL:
+        if digest != READOUT_REJECTIONS[job.name]:
+            raise RuntimeError('Unrecognized readout rejection')
     elif raw.splitlines()[-1] != expected:
         raise RuntimeError('Unrecognized or corrupted benchmark failure')
     if trial == PHASE_TRIAL:
@@ -183,6 +206,8 @@ class Schedule:
         # pair may retain a preflight failure instead of a terminal snapshot.
         if not paired and len(plans) == 1 and all(len(lane) == 1 and _join_job(lane[0]) for lane in plans[0]):
             self.probes.add(JOIN_LAUNCH)
+        if not paired and len(plans) == 1 and all(len(lane) == 1 and _readout_job(lane[0]) for lane in plans[0]):
+            self.probes.add(READOUT_LAUNCH)
         self.finished = {}
         self.setup = {}
         self.background = []
@@ -237,6 +262,14 @@ class Schedule:
         check_at = time.monotonic() + 10
         can_save = bool(d.queue.harness_for(job.spec)) or job.spec['args'][0].endswith('/scale.py')
         announced = not allow_new or bool(history)
+        if job.key == READOUT_LAUNCH and allow_new and not history:
+            # Read back the original detached failures. Never run an already
+            # exited measurement again even if its remote markers disappear.
+            lines = (job.folder/'campaign.log').read_text().splitlines()
+            if any(line.startswith('worker exit '+job.name+' ') for line in lines):
+                if not _readout_job(job) or not any(line.startswith('worker exit '+job.name+' 1 ') for line in lines):
+                    raise RuntimeError('Unexpected readout exit')
+                announced = rejected_before = True
         failures = 0
         uncertain = 0
         pending = None

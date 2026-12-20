@@ -62,9 +62,36 @@ def room(receipt):
     return budget.max_bytes - budget.reserve(0)
 
 
+def rejected_readout(earlier):
+    """The independent E599 training consumes no E593 model or timing."""
+    from stream_queue import READOUT_LAUNCH, READOUT_REJECTIONS
+    import readout_plan
+    log = earlier/'campaign.log'
+    check(earlier.parent == readout_plan.TARGET.resolve() and not log.is_symlink()
+          and readout_plan.build(check=True)['launch'] == READOUT_LAUNCH
+          and json.loads((earlier/'deployed.json').read_bytes())['key'] == READOUT_LAUNCH,
+          'Wrong rejected readout deployment')
+    lines = log.read_text().splitlines()
+    check(lines[:2] == ['dual plan '+earlier.parent.name+' '+READOUT_LAUNCH, 'attempt '+str(earlier)]
+          and not list(earlier.glob('*.tar.gz')) and not list(earlier.glob('*.freezing'))
+          and not any(' completed ' in line or ' backed up ' in line for line in lines),
+          'Conflicting readout evidence')
+    for name, sha in READOUT_REJECTIONS.items():
+        path = earlier/(name+'.failed.log')
+        check(path.resolve(strict=True) == path and path.is_file() and follow.d.digest(path) == sha
+              and sum(line.startswith('worker exit '+name+' 1 ') for line in lines) == 1
+              and any(line.startswith('rejected '+name+' '+sha+' ') for line in lines),
+              'Missing failed readout evidence')
+    return True
+
+
 def signed_off(group, earlier, filename, *, recover_probe=False):
     path = earlier/filename
     if not path.exists():
+        if group == 'tiling' and len(list(earlier.glob('readout-593-*.failed.log'))) == 2:
+            check(not path.is_symlink() and rejected_readout(earlier), 'Invalid failed readout')
+            print('Both E593 measurements rejected. No performance or model promoted.', flush=True)
+            return True
         if group == 'ab' and recover_probe:
             # E532 publishes a positive result only for a numerically exact
             # replay. Verify its two closed archives independently if that

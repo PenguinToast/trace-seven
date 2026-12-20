@@ -125,7 +125,13 @@ def adaptation(lane, arm, panels, hashes, deals, past):
 def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, access_links=False,
             current_links=False, structured_runs=False, linked_choices=False, start=0):
     """Count each accepted game once. Include every retry and audit in elapsed time."""
-    records = [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
+    return summarize_updates(folder, records(folder), rounds, lane, elapsed, run_history, corp_text,
+                             access_links, current_links, structured_runs, linked_choices, start)
+
+
+def summarize_updates(folder, records, rounds, lane, elapsed, run_history=False, corp_text=False,
+                      access_links=False, current_links=False, structured_runs=False, linked_choices=False, start=0):
+    """Validate a single snapshot of the log against its corresponding saved rounds."""
     updates = [r for r in records if 'iteration' in r]
     times = [r['total_s'] for r in records if 'total_s' in r]
     if len(times) != len(rounds) or len(updates) != len(rounds):

@@ -26352,3 +26352,126 @@ complete trajectory and update parity first. Measure accepted
 games/h through exit with actual simulation, verification,
 recovery, credit, staging and saves. None of those costs is in the
 1.0896 ratio. Keep the E695 preparation test separate.
+
+### E698 · Test shared CUDA execution on an audited prefix
+
+Use `shared_trial.py .neural/shared-e698 --stage` then `--run` on one
+local 4090. Read back on CPU without a flag. E697 measured a replay
+kernel. This pilot runs six whole updates, three on each of the E689
+schedules. Include B update 2 deal 176 so a successful comparison also
+covers repair. Attribute **zero new training games** to the 2,592 games.
+
+Keep the two policies, moment histories, sampling and recurrence
+separate. Serialize initialization, isolate thread dispatch, park
+the peer during graph capture and check for RNG drift. Use one 92%
+device allocation limit across both policy threads. Disable prefill
+process-wide, including during simulation. The reference disables it
+during PPO. Retain the original early handoff gates. Do not attribute
+process memory or shared CPU clocks to an individual thread.
+
+Check accepted choices, audits, behavior, PPO metrics, delivery routes,
+checkpoint tensor values, optimizer and RNG state against E689. Only
+the length and digest of the shortened workload may differ in resume
+metadata. Treat cold initialization, contention and capture as part of
+this diagnostic. A short prefix cannot establish sustained throughput.
+
+### E699 · Advance each ordinary learner another 62,208 games
+
+From `game/` stage with `continued_training.py .neural/after-e699
+--after --stage`. Run with `--after --run` after E689 signs off.
+Bind the full report hash, both endpoints, exact recipe, final audit
+and optimizer ages before the first rollout. Check the binding again
+at readback. Evaluate via `continued_panels.py after --evaluate` on
+CPU with E657's fixed development opponents and control cache.
+Compare each learner to its own E689 endpoint on the same deals.
+Keep confirmation closed.
+
+The two pinned schedules cover absolute rounds 336 through 479
+with different seeds (1033 and 1039) and identical registrations.
+Of 62,208 slots, 61,790 have distinct registration pairs. Of those,
+60,950 are new against 125,239 previous pairs across E542, E686 and
+E689, versus 43,751 new pairs without the schedule change.
+
+| Format | Slots per learner | New pairs | Designs |
+| --- | ---: | ---: | ---: |
+| Standard | 23,184 | 23,153 | 579 |
+| Open | 38,736 | 37,797 | 611 |
+| Starter and boosted | 288 | 0 | 34 and 45 |
+
+Keep the 613-design union in every update. Ignore labels and key
+order for inventory counts. Of 5,748 distinct lists, 1,907 Corp
+and 2,034 Runner lists are new. These are small copy-count changes
+on repeated Standard pairs, preserving which designs are present.
+Do not interpret this count as independent strategic diversity.
+The planned 124,416 games do not enter the totals until saved.
+
+### E700 · Test persistent exploration on fixed Runner menus
+
+Run `print_exploration.py` on CPU with Bun. Reconstruct 46 E686
+games in 23 paired slots, checking the TS transcripts and 15,810
+Runner observations. Use frozen recurrent scores on the original
+paths. Offset each visible design's action logits together, leaving
+anonymous choices untouched. Use 512 random sign vectors plus their
+negatives per game. Rotate the draws across menus for the independent
+comparison to match the average probability and KL per menu exactly.
+Neither condition sees private targets or outcome labels.
+
+Of 104 designs offered in at least 100 games in each earlier sample
+(E652 and E656 dense), 27 had fewer than ten games with selections
+in each. The pilot saw 24 of those in 90 title–game pairs with 2,270
+main-action offers. Values are expected pairs with at least one
+selection on these same visits, persistent / independent.
+
+| Offset | Mean voluntary KL | Low use, of 90 | All, of 652 |
+| --- | ---: | ---: | ---: |
+| 0 | 0 | 1.084 / 1.084 | 292.15 / 292.15 |
+| ±0.25 | .001933 | 1.111 / 1.114 | 291.80 / 292.66 |
+| ±0.50 | .007670 | 1.194 / 1.206 | 290.76 / 294.16 |
+| ±1 | .029799 | 1.523 / 1.583 | 286.90 / 299.72 |
+
+At ±1, expected low-use pairs with multiple hits rose to .158
+versus .110 for fresh draws and .052 without offsets. Persistence
+concentrated the selections. Skip this GPU fork for breadth. These
+fixed menus cannot measure later decisions or wins after a change.
+
+### E701 · Reject both E593 measurements and continue training
+
+Both workers exited during the ordered actor / archived CUDA draw
+check. The combined exception does not identify which condition
+failed. Do not infer a readout regression, speed result or training
+progress. Bind rejection to the exact signed two-job plan, both
+output-free specifications, exit codes and complete failure logs.
+Refuse to relaunch an exited measurement. E599 checks that evidence
+and the absence of conflicting successful outputs independently.
+Leave the positive verification path unchanged. The existing dual
+worker started E599 and verified the first R2 recovery generation
+on both devices. No new rental was needed.
+
+### E702 · Reconcile reused training data through saved updates
+
+Use `selfplay_overlap.py` in the E688 order. Add E686, E687 and
+E689, A before B in each. Use `--live` to stop each log at its last
+complete timer after saving. Validate the same ordered audit and
+workload as the closed run. A resumed learner must match its source
+checkpoint digest and contributes only the suffix it trained.
+A copied opening, a parity run or a repeat from the evaluation
+cache is not new self-play. Counterfactual analysis of a saved
+trajectory also contributes zero.
+
+| Groups | Executed | New deals | New final digests | Exact repeats | Repeats in opening update |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Through E688 | 114,048 | 37,968 | 102,109 | 11,939 | 7,778 |
+| E686 | 20,736 | 20,736 | 20,736 | 0 | 0 |
+| E687 | 20,736 | 0 | 19,421 | 1,315 | 864 |
+| E689 through 62 updates each | 53,568 | 53,568 | 53,568 | 0 | 0 |
+| Snapshot total | 209,088 | 112,272 | 195,834 | 13,254 | 8,642 |
+
+Deal keys include seed, index, both identities and sorted copy
+counts. Digest equality uses the final checked observation and
+action trajectory. Recovered games count once. E687 applied a
+different learning rule to its common opening. E690 instead
+reuses the identical E689 first updates via resume. Do not count
+those 864 games a second time. Count the physical games behind
+the exchanged seats once. These figures describe the listed
+local runs only. Different transcripts can still teach the same
+behavior.

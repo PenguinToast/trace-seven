@@ -219,6 +219,28 @@ class StreamTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, 'Unrecognized nested'):
                         stream.collect_rejection(None, job, Mock())
 
+    def test_failed_readouts_cannot_relaunch_or_substitute_different_evidence(self):
+        name = 'readout-593-a'
+        spec = dict(name=name, args=[stream.READOUT_TRIAL, '--slot', '0'], outputs=[])
+        job = async_cloud.Job(stream.READOUT_LAUNCH, 0, 0, spec, self.job.folder,
+                              Mock(_records=Mock(return_value=[])))
+        self.assertTrue(stream._readout_job(job))
+        for changed in (replace(job, slot=1), replace(job, key='b'*64),
+                        replace(job, spec=dict(spec, outputs=['.neural/weights']))):
+            self.assertFalse(stream._readout_job(changed))
+        raw = b'Different exception'
+        remote = sha256(raw).hexdigest()+'  reports/'+name+'.log\n'+b64encode(raw).decode()
+        with patch.object(stream.d, 'execute', return_value=remote), self.assertRaisesRegex(
+                RuntimeError, 'Unrecognized readout rejection'):
+            stream.collect_rejection(None, job, Mock())
+        (job.folder/'campaign.log').write_text('worker exit '+name+' 1 10\n')
+        runner = self.schedule()
+        runner.queue = Mock(items=Mock(return_value=[]))
+        with (patch.object(stream, 'state', return_value='absent'), patch.object(stream, 'launch') as launch,
+              self.assertRaisesRegex(RuntimeError, 'Changed worker status')):
+            runner.run_job(job, True)
+        launch.assert_not_called()
+
     def join_plan(self):
         plan = []
         for slot, suffix in enumerate('ab'):

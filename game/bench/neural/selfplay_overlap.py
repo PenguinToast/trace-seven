@@ -2,7 +2,9 @@
 
 From game/ pass completed learner folders in attribution order, e.g.
 selfplay_overlap.py .neural/pair-e670/graph/a-graph .neural/entropy-e672/graph/a-graph
-This accounting tool never loads a model or starts a simulator.
+--live includes only fully logged saved updates, even while the next one is running.
+Resumed folders contribute only the suffix they executed. Include the earlier
+folder separately to count those games once. This never loads a model or starts a simulator.
 """
 import argparse
 from hashlib import sha256
@@ -15,24 +17,42 @@ from span_transcripts import accepted
 from stream_fixture import require
 
 
-def records(folder):
-    from native_trial import records as training_log, summary
+def completed(raw):
+    """Freeze the log at the last complete timer, written after checkpoint publication."""
+    rows = [json.loads(line) for line in raw.rpartition(b'\n')[0].splitlines()]
+    stop = max((i + 1 for i, row in enumerate(rows) if 'total_s' in row), default=0)
+    return rows[:stop]
+
+
+def records(folder, *, live=False):
+    from native_trial import records as training_log, summarize_updates
     args = json.loads((folder/'args.json').read_bytes())
     source = Path(args['workload']).read_bytes()
     rounds = json.loads(source)['rounds']
-    require(sha256(source).hexdigest() == args['workload_sha256'] and args['start_iteration'] == 0
-            and len(rounds) == args['iterations'] > 0 and args['stream_audit'], 'Incomplete workload')
-    specs = [dict(r, parallel=args['parallel']) for r in rounds]
-    elapsed = sum(r['total_s'] for r in training_log(folder) if 'total_s' in r)
-    require(elapsed > 0, 'Missing completed updates')
-    summary(folder, specs, 'scratch', elapsed, run_history=True, access_links=True, current_links=True)
-    for i, spec in enumerate(specs):
+    start = args['start_iteration']
+    require(sha256(source).hexdigest() == args['workload_sha256'] and type(start) is int
+            and 0 <= start < len(rounds) == args['iterations'] and args['stream_audit'], 'Incomplete workload')
+    if start:
+        checkpoint = Path(args['resume'])
+        require(checkpoint.stem == f'{start-1:04d}'
+                and sha256(checkpoint.read_bytes()).hexdigest() == args['resume_sha256']
+                and not any((folder/f'{i:04d}.pt').exists() for i in range(start)), 'Unbound or copied prefix')
+    rows = completed(folder.with_suffix('.log').read_bytes()) if live else training_log(folder)
+    times = [r['total_s'] for r in rows if 'total_s' in r]
+    stop = start+len(times) if live else len(rounds)
+    require(times and all(t > 0 for t in times) and stop <= len(rounds), 'Missing or extra updates')
+    specs = [dict(r, parallel=args['parallel']) for r in rounds[start:stop]]
+    summarize_updates(folder, rows, specs, 'scratch', sum(times), run_history=True,
+                      access_links=True, current_links=True, start=start)
+    for i, spec in enumerate(specs, start):
         file = folder/f'{i:04d}.pt'
         require(file.is_file() and file.stat().st_size, 'Missing saved update')
         audit = json.loads(file.with_suffix('.audit.json').read_bytes())
         for j, (digest, _, _, _) in enumerate(accepted(audit, spec['games'])):
             lists = tuple((d['identity'], tuple(sorted(d['cards'].items()))) for d in spec['pairs'][j])
-            yield (spec['seed'], j, lists), digest, i
+            # Compact the two registered lists before retaining hundreds of thousands of deals.
+            key = sha256(json.dumps(lists, separators=(',', ':')).encode()).digest()
+            yield (spec['seed'], j, key), digest, i
 
 
 def count(runs):
@@ -59,6 +79,8 @@ def count(runs):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('folders', type=Path, nargs='+')
-    folders = p.parse_args().folders
+    p.add_argument('--live', action='store_true')
+    args = p.parse_args()
+    folders = args.folders
     require(len({f.resolve() for f in folders}) == len(folders), 'Repeated path')
-    print(json.dumps(count((str(f), records(f)) for f in folders)))
+    print(json.dumps(count((str(f), records(f, live=args.live)) for f in folders)))
