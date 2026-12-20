@@ -10,6 +10,13 @@ cards and credits I'll have after this run?** It asks the same question if the
 Corp declines to rez, pays for the rez but declines a paid effect, or saves
 some of its money on a trace. The answer can be a different server in each case.
 
+This helped the Runner get to its intended server more often. **We haven't
+measured a win-rate gain.** When we [replayed the same turns with shorter
+lookahead](sequences/follow-through.md), the longer search gained two
+steals at its target and gave up two steals elsewhere. One remaining
+strategic weakness is deciding when the access in front of it is worth
+finishing, even if it has a good second run.
+
 ## When the first pass leaves you a card short
 
 We revisited a proposed defense from a local replay. Both sides can win from
@@ -121,10 +128,11 @@ asset, leaving just one credit instead of nine. None of the five changes
 earned points that turn. The larger budget still relied on the same card and
 encounter estimates.
 
-On those menus the shipped planner took a median 1.4 ms of decision-thread
-CPU, up from 0.6 ms for the old pilot. The 95th percentile rose from 3.6 ms
-to 8.0 ms. Both pilots received the same menus in interleaved order on an
-Apple Silicon Mac running Bun while the match benchmarks were running.
+On those same menus the new planner took a median 0.86 ms of decision-thread
+CPU, up from 0.35 ms for the old pilot. The 95th percentile rose from 2.6 ms
+to 5.3 ms. These are the medians of three trials after the match batches
+finished, interleaving pilots on an Apple Silicon Mac running Bun. During a
+batch the 95th percentiles were higher for both pilots, at 3.6 and 8.0 ms.
 These times exclude building the seat view, other threads and the UI.
 
 [The paired deck study](sequences/README.md) measures how often this matters
