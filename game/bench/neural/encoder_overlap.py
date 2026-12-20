@@ -136,7 +136,10 @@ def child(base, root, slot):
         args = native.arguments(command(base, name, target))
     cuda = torch.cuda
     require(cuda.device_count() == 1 and '4090' in cuda.get_device_name(), 'Expose just one RTX 4090')
-    if info.get('scatter_resume'):
+    if info.get('continuation', {}).get('offset_pair'):
+        from offset_pair import configure_child
+        configure_child(base, info, args, cuda)
+    elif info.get('scatter_resume'):
         from scatter_resume import configure_child
         configure_child(base, slot, info, args, cuda)
     elif info.get('continuation', {}).get('anchor_credit'):
@@ -173,7 +176,12 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
     import native_audit
     import resident
     mode = info.get('fresh', 'graph')
-    audit, stage, publish = native_audit.StreamAudit, resident.Resident, native.save
+    stage_owner, stage_name = resident, 'Resident'
+    if info.get('continuation', {}).get('offset_pair'):
+        import streaming_resident
+        require(not info.get('audit_staging') and args.streaming_encoder, 'Expected streaming staging')
+        stage_owner, stage_name = streaming_resident, 'stage'
+    audit, stage, publish = native_audit.StreamAudit, getattr(stage_owner, stage_name), native.save
     staging = None
     if info.get('audit_staging'):
         from audit_staging import Stager
@@ -198,6 +206,9 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
         elif 'reciprocal' in info:
             from reciprocal import League
             actor = League(args, release.play, slot, info['reciprocal'], gate)
+        elif info.get('continuation', {}).get('offset_pair'):
+            from offset_pair import Dispatch
+            actor = Dispatch(args, release.play)
         elif 'continuation' in info:
             from continued_training import Dispatch
             actor = Dispatch(args, release.play, slot, info['continuation'])
@@ -239,7 +250,7 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
 
     play = patch.object(native, 'play', release) if release else nullcontext()
     frames = patch.object(native.Driver, 'receive', observe) if tail else nullcontext()
-    with patch.object(native_audit, 'StreamAudit', rollout), patch.object(resident, 'Resident', learning), \
+    with patch.object(native_audit, 'StreamAudit', rollout), patch.object(stage_owner, stage_name, learning), \
             patch.object(native, 'save', save), play, frames:
         if 'pool' in info:
             from pool_training import trial
@@ -328,6 +339,9 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                     if base == RECOVERY:
                         info.update(starts=[START, START], anchor_resume=True)
                     info['timeout'] = 120*ROUNDS
+                if continuation.get('offset_pair'):
+                    from offset_pair import CAPS
+                    info['caps'] = CAPS
                 if continuation.get('scatter_crossover'):
                     import scatter_resume
                     if base == scatter_resume.ROOT:

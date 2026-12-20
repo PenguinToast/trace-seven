@@ -34,6 +34,7 @@ LIBRARY = Path('.neural/frame_offsets.dll')
 
 class Primary(scatter_session.Primary):
     staged = None
+    layout_type = Compact
 
     @torch.inference_mode()
     def step(self, batch, *, bf16):
@@ -50,7 +51,7 @@ class Primary(scatter_session.Primary):
         start = perf_counter()
         self.ordered, self.shape = True, (n, b, a)
         if key not in self.tails:
-            self.tails[key] = Captured(self.model, Compact(key, self._history))
+            self.tails[key] = Captured(self.model, self.layout_type(key, self._history))
         entry = self.tails[key]
         entry.layout.upload(host, n, b, a)
         self.upload_bytes += host.nbytes

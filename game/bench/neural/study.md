@@ -30694,3 +30694,45 @@ is Corp 82 times and Runner 274 times. The 23,318 Corp and 53,654
 Runner history rows include 8,620 singletons. Track this skew
 before changing the curriculum. Initial CPU recovery took 3.21
 and 3.38 seconds, excluding the learner's recurrent inference.
+
+### E825 · Cross compact and padded uploads in full two-pass training
+
+Run `offset_pair.py --stage` once with Bun, then `--train` in the
+E809 Windows CUDA environment with the E819 decoder and E807
+streaming encoder. Omit both flags for CPU readback. Use one local
+4090 for two independent teacher-free E712 continuations, seeds
+1291 and 1297. Reserve the E726 and E769 rotations. Each learner
+gets 3,864 Standard and 6,456 Open new registration pairs, plus
+48 recurring lesson slots. The two learners share registrations
+and have distinct shuffles. Keep both passes, the independent TS
+check and recovery, release at 32, actor cap .37 and learner cap .55.
+
+E825 uses one graph pool for both packet types. Before training,
+compare both paths to the reference for 392,181 rows across
+two E726 openings, including the dynamic fallback. Verify visible
+state, ordered menus, masks and recurrent state. The discriminator
+reads the second 16-bit word, positive for the padded live count
+and zero for the high half of the compact count. Require explicit
+upload receipts even on the first update of a block.
+
+Use three paired updates per block in ABBABAAB order. Time between
+the first and third second-learner saves of each block, charging
+1,728 games per interval. Measured seconds were 54.302, 49.920,
+48.984, 50.895, 48.074, 53.040, 51.205 and 45.523. Both learners
+switch together. Worker phase times below overlap.
+
+| Input | Games | Games/h | Voluntary/s | Host pack s | Actor upload GB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Padded | 6,912 | 118,807 | 12,914 | 18.830 | 33.27 |
+| Indexed | 6,912 | 129,263 | 14,039 | 4.994 | 20.79 |
+
+The indexed rate was 8.8% higher. All four neighboring contrasts
+favored it. Different games, concurrent CPU work in early blocks
+and one machine limit attribution. No isolated cloud estimate.
+The full clock includes every update, cold starts, both passes,
+saves and process exit. In 623.60 seconds the card accepted 20,736
+games and 8,102,256 voluntary decisions, or 119,707 games/h and
+12,993 decisions/s. No repairs or disputes. Mean device activity
+was 67.65% across 1,217 samples, peak 18,500 MiB. The clock excludes
+development panels and remote backups. This supports a cloud
+comparison. It establishes neither a cloud rate nor a strength gain.

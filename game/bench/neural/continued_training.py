@@ -47,6 +47,9 @@ class Schedule:
 
 
 def schedule(config, root=None):
+    if 'offset_pair' in config:
+        import offset_pair
+        return offset_pair.plan(config)
     if 'anchor_credit' in config:
         require(config == dict(dispatch=False, two_step=False, scatter_crossover=True, anchor_credit=True)
                 and all(type(v) is bool for v in config.values()), 'E802 requires the E769 control')
@@ -152,6 +155,9 @@ def command(root, slot, target, config):
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
     args[args.index('--exe')+1] = str(plan.exe)
+    if config.get('offset_pair'):
+        from offset_pair import STREAM
+        return args + ['--carry-adam', '--streaming-encoder', STREAM]
     if config.get('anchor_credit'):
         from anchor_trial import ROOT, RECOVERY, HASHES, checkpoint
         if root == RECOVERY:

@@ -103,7 +103,7 @@ def lane(log, proofs, *, start=0, order=ORDER, block=BLOCK):
     return rows
 
 
-def measure(events, logs, proofs):
+def measure(events, logs, proofs, *, read_lane=lane, labels=('ordinary', 'scatter')):
     require(len(events) == len(logs) == len(proofs) == 2, 'Expected paired learners')
     lanes = []
     for slot, trace in enumerate(events):
@@ -111,7 +111,7 @@ def measure(events, logs, proofs):
         require([e['index'] for e in saves] == [2*i+slot for i in range(ROUNDS)], 'Wrong save order')
         stamps = [e['clock'] for e in saves]
         require(all(a < b for a, b in zip(stamps, stamps[1:])), 'Invalid save clock')
-        lanes.append(lane(logs[slot], proofs[slot]))
+        lanes.append(read_lane(logs[slot], proofs[slot]))
     # Both learners switch together. Use only the second learner's save
     # clock for shared wall time. Drop the first update of every block,
     # including repeated blocks. Phase totals below sum both workers.
@@ -119,11 +119,11 @@ def measure(events, logs, proofs):
     for first in range(0, ROUNDS, BLOCK):
         last = first+BLOCK-1
         rows = [r for worker in lanes for r in worker[first+1:last+1]]
-        blocks.append(dict(actor='scatter' if enabled(first) else 'ordinary', first=first+1, last=last,
+        blocks.append(dict(actor=labels[int(enabled(first))], first=first+1, last=last,
                            games=432*len(rows), seconds=stamps[last]-stamps[first],
                            **{k: sum(r[k] for r in rows) for k in rows[0]}))
     result = dict(blocks=blocks)
-    for kind in ('ordinary', 'scatter'):
+    for kind in labels:
         group = [b for b in blocks if b['actor'] == kind]
         totals = {k: sum(b[k] for b in group) for k in group[0] if k not in ('actor', 'first', 'last')}
         result[kind] = dict(totals, games_h=totals['games']*3600/totals['seconds'],

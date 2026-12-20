@@ -36,14 +36,17 @@ The three trials contain 203,201 distinct histories in 207,360
 accepted games. No complete history recurred across streams.
 Within each pair, the first update deliberately matches.
 
-E819, E822 and E823 test the same compact decoder at three levels
-of integration. The 14.3% local actor time saving held with sampled
-actions. The full two-pass save matched on one opening. That opening
-adds zero new training games. Measure sustained audited throughput
-against a matched captured actor before switching the cloud package.
-The E803 reference is 68,636 games/h per GPU through saves and
-48,264 including evaluation. See [the study](study.md) for the
-separate decision, transfer and wall-time results.
+E819, E822 and E823 verify the compact decoder through one full
+two-pass save on an archived opening. That opening adds zero new
+training games. E825 then trained two Scratch learners on one
+local 4090 for 20,736 audited games at 119,707 games/h overall.
+Compact inputs saved 37.5% of upload bytes and increased games/h
+by 8.8% over padded inputs in the timed blocks. Read the completed
+clock with `python -IB bench/neural/offset_pair.py`. Do not pass
+`--train` for readback. No cloud comparison on that implementation
+yet. The E803 reference is 68,636 games/h per GPU through saves
+and 48,264 including evaluation. See [the study](study.md) for
+the separate decision, transfer and wall-time results.
 
 E777 closes the E763 comparison. Shared encoder calculations made
 the two PPO passes 2.52× faster per choice. At 40 updates Runner

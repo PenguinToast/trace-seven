@@ -29,13 +29,26 @@ extern "C" __global__ void compact_frame(const int* info, const float* history,
     int* states, int* boards, int* actions, float* hidden, long long* index,
     int board_cap, int action_cap) {
     int i = blockIdx.y, k = blockIdx.x * blockDim.x + threadIdx.x;
-    int n = info[0];
+    // E825 keeps one graph and one allocation per bucket across both modes.
+    // A descriptor packet starts with a 32-bit count <= 384. In an E769
+    // packet word 1 is the positive live count, word 0 is the first slot.
+    const short* raw = (const short*)info;
+    bool padded = raw[1] != 0;
+    int n = padded ? raw[1] : info[0];
     bool live = i < n;
-    const int* entry = info + 1 + (live ? 8*i : 0);
-    const short* raw = (const short*)(info + 1 + 8*n);
-    int base = live ? entry[2] + 4 : 0;
-    int b = live ? entry[3]*32 : 0, a = live ? entry[4]*36 : 0;
-    int slot = live ? 2*entry[0] + entry[1] : 0;
+    int base = 0, b = 0, a = 0, slot = 0;
+    if (live && padded) {
+        b = raw[2]*32;
+        a = raw[3]*36;
+        base = 4*n + i*(48+b+a);
+        slot = raw[4*i];
+    } else if (live) {
+        const int* entry = info + 1 + 8*i;
+        base = 2 + 16*n + entry[2] + 4;
+        b = entry[3]*32;
+        a = entry[4]*36;
+        slot = 2*entry[0] + entry[1];
+    }
     if (k == 0) index[i] = slot;
     if (k < 192) hidden[i*192+k] = live ? history[slot*192+k] : 0.0f;
     if (k < 48) states[48*i+k] = live ? raw[base+k] : 0;
@@ -78,6 +91,18 @@ class Compact:
         self.packet[:host.numel()].copy_(host, non_blocking=True)
 
 
+class Either(Compact):
+    """Same device buffers and capture for both arms of the timing comparison."""
+    def upload(self, host, n, b, a):
+        if host.dtype == torch.int16:
+            require(bucket(n, b, a, compact=True) == self.key and min(b, a) > 0
+                    and host.shape == (n*(4+48+b*32+a*36),) and host.is_contiguous()
+                    and host.is_pinned(), 'Wrong padded frame')
+            host.numpy()[1:4] = n, b, a
+            host = host.view(torch.uint8)
+        super().upload(host, n, b, a)
+
+
 class Verify:
     def __init__(self):
         self.history = torch.randn(864, 192, generator=torch.Generator().manual_seed(819)).cuda()
@@ -96,7 +121,7 @@ class Verify:
             ref, test = None, Compact((n, b, a), self.history)
         else:
             if key not in self.layouts:
-                self.layouts[key] = Layout(key, self.history), Compact(key, self.history)
+                self.layouts[key] = Layout(key, self.history), Either(key, self.history)
             ref, test = self.layouts[key]
         # Original bytes and seat are independent of the copied upload offsets.
         slots = [2*i+COMPACT.unpack_from(row)[4] for i, row in d._unhashed]
@@ -115,6 +140,11 @@ class Verify:
         require(all(torch.equal(x, y) for x, y in zip(expected,
                                                        (*test.static, test.index), strict=True)),
                 'Changed visible state, candidate, mask or seat memory')
+        if ref is not None:
+            test.upload(raw, n, b, a)
+            test.scatter()
+            require(all(torch.equal(x, y) for x, y in zip(expected, (*test.static, test.index), strict=True)),
+                    'Changed E769 padded delivery')
         self.checked += sum(t.numel() for t in expected)
 
 

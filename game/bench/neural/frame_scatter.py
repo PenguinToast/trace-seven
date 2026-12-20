@@ -123,6 +123,8 @@ class Captured(RolloutGraphs):
 
 class ScatterActor(speed.OrderedForward):
     """Use the stock ordered path for large frames and every fallback."""
+    layout_type = Layout
+
     def __init__(self, net, games, limit):
         super().__init__(net, games)
         require(net.spec['dimensions'] == dict(state=48, board=32, actions=36)
@@ -153,7 +155,7 @@ class ScatterActor(speed.OrderedForward):
                 return super().step(batch, bf16=bf16)
         self.shape, self.ordered = (n, b, a), True
         if key not in self.tails:
-            self.tails[key] = Captured(self.model, Layout(key, self._history))
+            self.tails[key] = Captured(self.model, self.layout_type(key, self._history))
         entry = self.tails[key]
         entry.layout.upload(host, n, b, a)
         self.upload_bytes += host.numel()*2

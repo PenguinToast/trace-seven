@@ -1,6 +1,7 @@
 /** E726. Continue the full-pool schedule with new opponents for E712's legal lists.
  * bun bench/neural/offline/runner_rotation.ts --arm a [--scatter]
  * --scatter continues with E769 after reserving the complete E726 schedule.
+ * --offsets reserves both schedules before generating E825.
  * The paired forks share the same manifest. Only the shuffle seeds differ between a and b.
  */
 import { createHash } from 'node:crypto'
@@ -15,7 +16,8 @@ type Pair = [Deck, Deck]
 const first = 720, count = 24
 const stock = (round: number) => [...matchups('standard', round), ...matchups('varied', round)]
 
-export function runnerRotation(arm: 'a' | 'b', scatter = false) {
+export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false) {
+  if (offsets && !scatter) throw Error('Reserve E769 for E825')
   // Ignore deck names, formats and key order when comparing physical lists.
   const ids = new Map<string, number>(), memo = new Map<Deck, number>()
   function list(d: Deck) {
@@ -119,7 +121,7 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false) {
     assign(work.pairs, source, round, 161, 430)
     return { work, source }
   }
-  const start = scatter ? first + count : first
+  let start = scatter ? first + count : first
   if (scatter) {
     const runner = createHash('sha256')
     for (let round = first; round < start; round++) {
@@ -130,12 +132,24 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false) {
     if (runner.digest('hex') !== '5536edb9372064e6115047960eb1731e646da8badbc0c9bf35b42693fddb8d89')
       throw Error('Changed E726 registrations')
   }
+  if (offsets) {
+    const reserved = createHash('sha256')
+    for (let i = 0; i < count; i++) {
+      const { work } = schedule(start + i, 'scatter-e769-')
+      reserved.update(JSON.stringify(work.pairs))
+      record(work.pairs, seen)
+    }
+    if (reserved.digest('hex') !== '6d0b375c386b2a03284039cfff5c602f5ba06cb60b847a4e5a47bf70effea313') throw Error('Changed E769 registrations')
+    for (const pair of seen) prior.add(pair)
+    seen.clear()
+    start += count
+  }
   const stats = () => ({ games: 0, inE542: 0, inE686: 0, inE689: 0, inE699: 0, inE712: 0,
     inPrior: 0, repeated: 0, newPairs: 0 })
   const byFormat = { standard: stats(), open: stats(), starter: stats(), boosted: stats() }
   const registrations = createHash('sha256'), checked = new Set<Deck>()
   const rounds = Array.from({ length: count }, (_, i) => {
-    const { work, source } = schedule(start + i, scatter ? 'scatter-e769-' : 'runner-e726-')
+    const { work, source } = schedule(start + i, offsets ? 'offsets-e825-' : scatter ? 'scatter-e769-' : 'runner-e726-')
     const designs = new Set<string>()
     for (const [j, pair] of work.pairs.entries()) {
       const format = j < 161 ? 'standard' : j < 430 ? 'open' : j === 430 ? 'starter' : 'boosted'
@@ -176,11 +190,12 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false) {
 }
 
 if (import.meta.main) {
-  const { values: { arm, scatter } } = parseArgs({ options: {
-    arm: { type: 'string' }, scatter: { type: 'boolean' },
+  const { values: { arm, scatter, offsets } } = parseArgs({ options: {
+    arm: { type: 'string' }, scatter: { type: 'boolean' }, offsets: { type: 'boolean' },
   } })
   if (arm !== 'a' && arm !== 'b') throw Error('Use --arm a or --arm b')
-  const { rounds, counts } = runnerRotation(arm, scatter)
+  if (scatter && offsets) throw Error('Choose one schedule')
+  const { rounds, counts } = runnerRotation(arm, scatter || offsets, offsets)
   console.error(JSON.stringify(counts))
   process.stdout.write(JSON.stringify({ rounds }) + '\n')
 }
