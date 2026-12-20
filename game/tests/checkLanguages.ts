@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import { checkDisabled } from './checkDisabled.ts'
 import { checkGameplay } from './checkGameplay.ts'
-import { checkInterface, isInterfaceCall, renderedCardName } from './checkInterface.ts'
+import { checkInterface, isInterfaceCall, checkRenderedTitles } from './checkInterface.ts'
 import { lessons } from '../story/lessons.ts'
 import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
@@ -11,11 +11,12 @@ import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
 import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
 import { literalCardNames } from '../ui/i18n/cards.ts'
-import { nameMatch, namingTitle } from '../ui/cards/nameMatches.ts'
+import { compactName } from '../ui/cards/names.ts'
+import { nameMatch } from '../ui/cards/nameMatches.ts'
 import { normalize } from '../searchText.ts'
 import { shortClauses } from '../ui/i18n/abilityShort.ts'
 import { glossaryEntry, lessonTerms, type Term } from '../ui/table/lessonTerms.ts'
-import { cards, factions, setNames } from '../catalog.ts'
+import { cards, cardName, printedFace, workshopCards, factions, setNames } from '../catalog.ts'
 import { cardPrintings } from '../poolPrintings.ts'
 import { heistCards } from '../heist/physical.ts'
 import { systems } from '../heist/systems.ts'
@@ -110,17 +111,7 @@ function inspect(path: string) {
       for (const variant of type.isUnion() ? type.types : [type])
         if (variant.isStringLiteral()) keys.set(variant.value, location(node))
     }
-    if (ts.isJsxExpression(node) && node.expression &&
-        (!ts.isJsxAttribute(node.parent) || attributes.has(node.parent.name.getText()) ||
-          ['label', 'reason', 'help'].includes(node.parent.name.getText()))) {
-      const parent = ts.isJsxElement(node.parent) && node.parent.openingElement.tagName.getText()
-      const raw = parent !== 'LessonText' && parent !== 'Term' && renderedCardName(node.expression, checker)
-      // A card inspector can deliberately show the original English text.
-      if (raw && !ts.findAncestor(node, a => ts.isJsxElement(a) &&
-          a.openingElement.attributes.properties.some(p => ts.isJsxAttribute(p) && p.name.getText() === 'lang' &&
-            p.initializer && ts.isStringLiteral(p.initializer) && p.initializer.text === 'en')))
-        problems.push(location(node) + ' · render a localized card reference for ' + raw)
-    }
+    checkRenderedTitles(node, checker, problems)
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       const name = node.expression.getText().split('.').at(-1)
       if (ts.isCallExpression(node)) {
@@ -175,17 +166,29 @@ const ordinaryPileNames: Partial<Record<Locale, Record<string, string[]>>> = {
   fr: { Grip: ['main'] },
   ru: { Grip: ['рука', 'руке', 'руки', 'руку', 'рукой'], Heap: ['сброс', 'сброса', 'сбросе', 'сбросу', 'сбросом'] },
 }
-// A single tap commits a declaration. Every design must have a distinct
-// label, even where two official translations use the very same title.
+// The workshop, table and structured log take different routes to the same
+// public design. Exercise all three, including reverses and catalogue-only
+// titles. No choice of language or game format should make them ambiguous.
 function checkNames(lang: ReturnType<typeof language>) {
   const labels = new Map<string, string>()
-  for (const c of Object.values(cards)) {
+  for (const c of Object.values(workshopCards)) {
     const local = lang.card(c)
-    const label = namingTitle(c, lang).normalize()
-    const previous = labels.get(label)
-    if (previous) problems.push(lang.locale + ' · indistinguishable names for ' + previous + ' and ' + c.id)
-    labels.set(label, c.id)
-    for (const name of new Set([label, c.title, local.title, local.alias])) {
+    for (const [i, record] of [local, ...local.faces].entries()) {
+      const face = { id: c.id, face: i, uid: '' }
+      const original = printedFace(c, i)
+      const label = lang.title(face)
+      const key = label.normalize()
+      const previous = labels.get(key)
+      if (previous && previous !== original.title)
+        problems.push(lang.locale + ' · indistinguishable names for ' + previous + ' and ' + original.title)
+      labels.set(key, original.title)
+      const logLabel: string = lang.translate(cardName(original))
+      if (record.title !== label || lang.name(original.title) !== label || logLabel !== label)
+        problems.push(lang.locale + ' · inconsistent workshop, table or log name for ' + original.title)
+      if (record.printedTitle && compactName(face, label) !== label)
+        problems.push(lang.locale + ' · shortened qualifier for ' + original.title)
+    }
+    for (const name of new Set([local.title, c.title, lang.printedTitle(c), local.alias])) {
       if (name && nameMatch(c, normalize(name), lang) !== 'exact')
         problems.push(lang.locale + ' · cannot find ' + c.id + ' by ' + name)
     }

@@ -156,7 +156,7 @@ for (const locale of translated) {
       const entry = legacyLog(raw)
       const parts = displayLog(entry, lang)
       assert.equal(parts.map(p => p.text).join(''), expected, raw)
-      const links = (items: typeof parts) => items.filter(p => p.kind !== 'text').map(p => p.id ?? p.kind).sort()
+      const links = (items: typeof original) => items.filter(p => p.kind !== 'text').map(p => p.id ?? p.kind).sort()
       assert.deepEqual(links(parts), links(original), raw)
       assert.equal(lang.translate(entry.message), expected, raw)
     }

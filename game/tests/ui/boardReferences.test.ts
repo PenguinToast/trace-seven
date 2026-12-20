@@ -92,11 +92,12 @@ test('identical printed names preserve structured links without guessing in pros
   for (const p of [image, picture]) {
     const action = msg('Play {0}', cardName(p.card))
     const [part] = de.parts(action)
-    assert.equal(part.text, 'Gesamtbild')
+    assert.equal(part.text, 'Gesamtbild (' + p.card.title + ')')
     assert.equal(refs.resolve(part)?.copies[0].uid, p.uid)
     assert.equal(other.resolve(part), undefined)
-    assert.equal(refs.split(de.translate(action)).some(p => p.ref), false)
+    assert.equal(refs.split(de.translate(action)).find(p => p.ref)?.ref?.copies[0].uid, p.uid)
   }
+  assert.equal(refs.split('Gesamtbild').some(p => p.ref), false)
   for (const part of de.parts(msg('Play {0}', image.card.title)))
     assert.equal(refs.resolve(part), undefined)
 })

@@ -35,10 +35,11 @@ test('translation slots reject unresolved text through shortcuts, aliases and fo
   // Type-check examples without putting broken call sites in application code.
   const path = 'ui/i18n/translator.ts'
   const text = `
-    import { display, type LocalizedTitle } from './slots'
+    import { display, type LocalizedTitle, type PrintedTitle } from './slots'
     import { opaque, catalogKey } from '../../engine/messageFormat'
     type Face = { title: string }
     declare const face: Face, local: LocalizedTitle, user: string
+    declare const spelling: PrintedTitle
     declare const bag: { [key: string]: string }
     declare const safe: { [key: string]: LocalizedTitle }
     declare const deck: { title: string }
@@ -72,6 +73,8 @@ test('translation slots reject unresolved text through shortcuts, aliases and fo
     display(alias) // reject
     display('Cleaver') // reject
     display(face.title + ' #1') // reject
+    t('{0}', { 0: spelling }) // reject
+    display(spelling) // reject
   `
   const { file, checker } = fixture(path, text)
   const lines = text.split('\n')

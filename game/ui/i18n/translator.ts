@@ -59,7 +59,7 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
   // takes precedence, and only this source uses line-by-line lookup.
   const rules = (key: string) => !hasKey(key) && key.includes('\n')
     ? key.split('\n').map(line => t(catalogKey(line))).join('\n') : t(catalogKey(key))
-  const { title, card, cardAlias, name, names, rulingNames } = cardLanguage(locale, rules, cards)
+  const { title, card, cardAlias, printedTitle, name, names, rulingNames } = cardLanguage(locale, rules, cards)
   const parts = (message: Message, systems?: ReadonlyMap<string, string>) =>
     messageParts(message, exact, title, name, systems)
   const translate = (message: Message) => display(parts(message).map(part => part.text).join(''))
@@ -70,7 +70,7 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
   const list = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
     (type === 'disjunction' ? or : and).format(items)
-  return { locale, t, inline, hasKey, phrase, text, rules, card, cardAlias, title, name, names, rulingNames, parts, translate, diagnostic, label, list,
+  return { locale, t, inline, hasKey, phrase, text, rules, card, cardAlias, printedTitle, title, name, names, rulingNames, parts, translate, diagnostic, label, list,
     quantity: quantity as (...args: Parameters<typeof quantity>) => DisplayText, symbol }
 }
 export type Language = ReturnType<typeof language>

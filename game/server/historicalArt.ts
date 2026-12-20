@@ -56,8 +56,12 @@ function printLabels(locale: Locale | 'en', code: string, c: Card) {
   // Reprinted designs can have a modern stock face. Use the inspector's
   // current translations and errata, regardless of the pictured edition.
   const localized = pack && reprints[code] && cardLanguage(locale,
-    key => pack[key] ?? key.split('\n').map(line => pack[line] ?? line).join('\n')).card(c)
-  const field = (s: 'title' | 'text') => !pack ? c[s] : localized?.[s] ?? pack['local/' + code + '/' + s] ?? pack['print/' + code + '/' + s]
+    key => pack[key] ?? key.split('\n').map(line => pack[line] ?? line).join('\n'))
+  function field(s: 'title' | 'text') {
+    if (!pack) return c[s]
+    if (localized) return s === 'title' ? localized.printedTitle(c) : localized.printedText(c)
+    return pack['local/' + code + '/' + s] ?? pack['print/' + code + '/' + s]
+  }
   const title = field('title')
   let rules = field('text') ?? ''
   if (locale === 'en') {

@@ -1,6 +1,25 @@
 import { messages } from './messages.ts'
 
 export const naming = messages({
+  'Translated card names': [
+    'Noms de cartes traduïts', 'Übersetzte Kartennamen', 'Nombres de cartas traducidos', 'Noms de cartes traduits',
+    'Nomi delle carte tradotti', '翻訳されたカード名', '번역된 카드 이름', 'Przetłumaczone nazwy kart',
+    'Nomes de cartas traduzidos', 'Перевод названий карт', '卡牌译名', '卡牌譯名',
+  ],
+  'When cards share a translated name, the table, match log and deck workshop also show their English names.': [
+    'Quan diverses cartes tenen el mateix nom traduït, la taula, el registre de la partida i el taller de baralles també en mostren els noms en anglès.',
+    'Haben Karten denselben übersetzten Namen, siehst du am Spieltisch, im Spielprotokoll und in der Deckwerkstatt zusätzlich ihre englischen Namen.',
+    'Cuando varias cartas tienen el mismo nombre traducido, la mesa, el registro de la partida y el taller de mazos también muestran sus nombres en inglés.',
+    'Si plusieurs cartes portent le même nom traduit, la table, le journal de partie et l’atelier de decks affichent aussi leur nom anglais.',
+    'Quando più carte hanno lo stesso nome tradotto, il tavolo, il registro della partita e il laboratorio mazzi mostrano anche i nomi in inglese.',
+    '翻訳後のカード名が同じ場合、対戦盤面、対戦ログ、デッキ工房に英語のカード名も表示されます。',
+    '번역된 이름이 같은 카드에는 게임판, 대전 기록, 덱 공방에서 영어 이름도 표시됩니다.',
+    'Gdy karty mają tę samą przetłumaczoną nazwę, na stole, w dzienniku rozgrywki i w warsztacie talii zobaczysz też ich angielskie nazwy.',
+    'Quando várias cartas têm o mesmo nome traduzido, a mesa, o registro da partida e a oficina de decks também mostram os nomes em inglês.',
+    'Если названия карт в переводе совпадают, на столе, в журнале партии и в мастерской колод рядом с ними появляются английские названия.',
+    '当多张卡牌的译名相同时，牌桌、对局日志和牌组工坊会同时显示英文牌名。',
+    '當多張卡牌的譯名相同時，牌桌、對局日誌和牌組工坊會同時顯示英文牌名。',
+  ],
   'Name an agenda': [
     'Digues el nom d’un pla', 'Benenne eine Agenda', 'Nombra un plan', 'Nommer un projet',
     'Nomina un obiettivo', '計画書名を指定', '아젠다 이름 지정', 'Podaj nazwę projektu',

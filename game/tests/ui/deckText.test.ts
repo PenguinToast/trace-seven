@@ -25,20 +25,35 @@ test('Localized decklists merge English and translated copies, reject ambiguous 
   assert.throws(() => parseList(identity.title + '\n1x Echo perdu', 'standard', '', ambiguous), AmbiguousCard)
 })
 
-test('A printing code resolves a shared card name without overriding a conflicting title', () => {
+test('A qualified title or matching printing code resolves a shared name and exports the canonical design', () => {
   const de = language('de', german)
   const deck = (line: string) => parseList('Haas-Bioroid: Precision Design\n' + line, 'standard', '', de.card)
   assert.throws(() => deck('1x Gesamtbild'), (e: unknown) => {
     assert.ok(e instanceof AmbiguousCard)
     const message = importProblem(e, de)
     assert.match(message, /Druckcode/)
-    assert.match(message, /Gesamtbild \(35065\) — Operation · Elevation/)
-    assert.match(message, /Gesamtbild \(26045\) — Operation · Downfall/)
+    assert.match(message, /Gesamtbild \(Bigger Picture\) \(35065\) — Operation · Elevation/)
+    assert.match(message, /Gesamtbild \(Complete Image\) \(26045\) — Operation · Downfall/)
     return true
   })
   assert.deepEqual(deck('1x Gesamtbild (35065)\n2x Gesamtbild (26045)').cards, { bigger_picture: 1, complete_image: 2 })
+  const pair = deck('1x Gesamtbild (Bigger Picture)\n2x Gesamtbild (Complete Image) (26045)')
+  assert.deepEqual(pair.cards, { bigger_picture: 1, complete_image: 2 })
+  assert.match(exportList(pair), /1x Bigger Picture\n2x Complete Image$/)
+  assert.throws(() => deck('1x Gesamtbild (Bigger Picture) (26045)'), /Unknown card/)
   assert.throws(() => deck('1x Gesamtbild (30075)'), AmbiguousCard)
   assert.throws(() => deck('1x Hedge Fund (35065)'), /Unknown card/)
+})
+
+test('When a translation matches an English title, a printing code can select it without changing canonical imports', () => {
+  const fr = language('fr', { 'local/06078/title': 'Reprise' })
+  const start = cards.rene_loup_arcemont_party_animal.title + '\n1x Reprise'
+  const pair = parseList(start + '\n2x Reprise (06078)', 'unlimited', '', fr.card)
+  assert.deepEqual(pair.cards, { reprise: 1, trade_in: 2 })
+  assert.deepEqual(parseList(exportList(pair), 'unlimited', '', fr.card).cards, pair.cards)
+  assert.throws(() => parseList(start + ' (06078)', 'unlimited'), /Unknown card/)
+  assert.throws(() => parseList(start + ' (Trade-In)', 'unlimited'), /Unknown card/)
+  assert.deepEqual(parseList(start + '\n1x Sage (The Source)', 'unlimited').cards, { reprise: 1, sage: 1 })
 })
 
 test('NetrunnerDB clipboard text preserves the name, grouped rows and collector numbers', () => {

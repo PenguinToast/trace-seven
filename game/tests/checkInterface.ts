@@ -25,7 +25,7 @@ export function isInterfaceCall(n: ts.CallExpression, checker: ts.TypeChecker) {
 
 // Identity of the unique symbol survives aliasing and type intersections
 // such as Card & { title: LocalizedTitle }. Ordinary strings lack this marker.
-export function slotKind(type: ts.Type): 'card' | 'display' | 'opaque' | 'catalog' | undefined {
+export function slotKind(type: ts.Type): 'card' | 'printed' | 'display' | 'opaque' | 'catalog' | undefined {
   if (!type.isIntersection()) return
   for (const p of type.getProperties()) {
     const d = p.valueDeclaration
@@ -34,6 +34,7 @@ export function slotKind(type: ts.Type): 'card' | 'display' | 'opaque' | 'catalo
     if (path(d).endsWith('ui/i18n/slots.ts')) {
       if (value === 'displayValue') return 'display'
       if (value === 'cardValue') return 'card'
+      if (value === 'printedValue') return 'printed'
     }
     if (path(d).endsWith('engine/messageFormat.ts')) {
       if (value === 'opaqueValue') return 'opaque'
@@ -43,6 +44,7 @@ export function slotKind(type: ts.Type): 'card' | 'display' | 'opaque' | 'catalo
 }
 
 const variants = (type: ts.Type) => type.isUnion() ? type.types : [type]
+const unqualified = (type: ts.Type) => variants(type).some(t => slotKind(t) === 'printed')
 function printedTitle(symbol: ts.Symbol | undefined) {
   return symbol?.name === 'title' && symbol.declarations?.some(d =>
     /(^|\/)catalog\.ts$/.test(path(d)) ||
@@ -55,10 +57,17 @@ export function rawCardName(n: ts.Expression, checker: ts.TypeChecker, seen = ne
   if (seen.has(n)) return
   seen.add(n)
   const raw = (v: ts.Expression) => rawCardName(v, checker, seen)
-  if (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isNonNullExpression(n) || ts.isParenthesizedExpression(n))
+  if (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isNonNullExpression(n) ||
+      ts.isParenthesizedExpression(n) || ts.isSpreadElement(n))
     return raw(n.expression)
   if (ts.isConditionalExpression(n)) return raw(n.whenTrue) ?? raw(n.whenFalse)
-  if (ts.isBinaryExpression(n)) return raw(n.left) ?? raw(n.right)
+  if (ts.isBinaryExpression(n)) {
+    const op = n.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) return raw(n.right)
+    if ([ts.SyntaxKind.PlusToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(op))
+      return raw(n.left) ?? raw(n.right)
+    return
+  }
   if (ts.isTemplateExpression(n)) {
     for (const s of n.templateSpans) {
       const hit = raw(s.expression) ?? literalCardNames(s.literal.text)[0]
@@ -67,6 +76,7 @@ export function rawCardName(n: ts.Expression, checker: ts.TypeChecker, seen = ne
     return literalCardNames(n.head.text)[0]
   }
   const type = checker.getTypeAtLocation(n)
+  if (unqualified(type)) return n.getText()
   if (slotKind(checker.getNonNullableType(type))) return
   for (const v of variants(type)) if (v.isStringLiteral()) {
     const hit = literalCardNames(v.value)[0]
@@ -111,9 +121,10 @@ export function rawCardName(n: ts.Expression, checker: ts.TypeChecker, seen = ne
 
 // Inspect the text actually shown, not JSX conditions, callbacks or
 // non-label props used for searching, comparing or inspecting a printing.
-export function renderedCardName(n: ts.Expression, checker: ts.TypeChecker): string | undefined {
+function renderedCardName(n: ts.Expression, checker: ts.TypeChecker): string | undefined {
   const shown = (node: ts.Expression) => renderedCardName(node, checker)
-  if (ts.isParenthesizedExpression(n)) return shown(n.expression)
+  if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isSatisfiesExpression(n))
+    return shown(n.expression)
   if (ts.isConditionalExpression(n)) return shown(n.whenTrue) ?? shown(n.whenFalse)
   if (ts.isBinaryExpression(n)) {
     const op = n.operatorToken.kind
@@ -122,8 +133,84 @@ export function renderedCardName(n: ts.Expression, checker: ts.TypeChecker): str
       return shown(n.left) ?? shown(n.right)
     return
   }
+  // Inspect what a list renders, not the spellings used to filter or sort it.
+  if (ts.isCallExpression(n) && ['map', 'flatMap'].includes(callee(n) ?? '')) {
+    const fn = n.arguments[0]
+    if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) return
+    function returned(node: ts.Node): string | undefined {
+      if (ts.isReturnStatement(node) && node.expression) return shown(node.expression)
+      if (!ts.isFunctionLike(node)) return ts.forEachChild(node, returned)
+    }
+    return ts.isBlock(fn.body) ? returned(fn.body) : shown(fn.body)
+  }
   const type = checker.getNonNullableType(checker.getTypeAtLocation(n))
-  if (checker.isTypeAssignableTo(type, checker.getStringType())) return rawCardName(n, checker)
+  if (checker.isTypeAssignableTo(type, checker.getStringType()) || ts.isArrayLiteralExpression(n) ||
+      ts.isCallExpression(n) && ['richText', 'highlight'].includes(callee(n) ?? ''))
+    return rawCardName(n, checker)
+}
+
+const labels = new Set([
+  'title', 'alt', 'placeholder', 'aria-label', 'aria-description', 'aria-valuetext', 'aria-roledescription',
+  'label', 'reason', 'help', 'name', 'text', 'caption', 'summary', 'description', 'detail', 'hint',
+  'heading', 'subtitle', 'children',
+])
+
+// Raw spellings deliberately survive in search and import indexes. Keep
+// their use local: once stored in a string field, the brand can be lost.
+function spellingIndex(n: ts.Node) {
+  const file = path(n)
+  if (file.endsWith('ui/i18n/cards.ts') || file.endsWith('ui/i18n/translator.ts')) return true
+  const fn = ts.findAncestor(n, ts.isFunctionDeclaration)?.name?.text
+  return file.endsWith('ui/workshop/search.ts') && fn === 'indexCard' ||
+    file.endsWith('ui/deckText.ts') && fn === 'cardTitles' ||
+    file.endsWith('ui/cards/nameMatches.ts') && fn === 'nameMatch'
+}
+
+export function checkRenderedTitles(node: ts.Node, checker: ts.TypeChecker, problems: string[]) {
+  function issue(where: ts.Node, name?: string) {
+    if (!name) return
+    const line = where.getSourceFile().getLineAndCharacterOfPosition(where.getStart()).line + 1
+    problems.push(relative('.', path(where)) + ':' + line + ' · render a localized card reference for ' + name)
+  }
+  const key = ts.isPropertyAccessExpression(node) ? node.name :
+    ts.isElementAccessExpression(node) ? node.argumentExpression :
+      ts.isBindingElement(node) ? node.propertyName ?? node.name : undefined
+  if (key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) && key.text === 'printedTitle' &&
+      /(^|\/)ui\//.test(path(node)) && !spellingIndex(node)) issue(node, node.getText())
+
+  if (ts.isJsxExpression(node) && node.expression) {
+    if (ts.isJsxAttribute(node.parent)) {
+      if (!labels.has(node.parent.name.getText())) return
+    } else {
+      const owner = ts.isJsxElement(node.parent) && node.parent.openingElement.tagName.getText()
+      if (owner === 'LessonText' || owner === 'Term') return
+      // The inspector shows the original English printing as secondary text.
+      if (ts.findAncestor(node, a => ts.isJsxElement(a) && a.openingElement.tagName.getText() === 'details' &&
+          a.openingElement.attributes.properties.some(p => ts.isJsxAttribute(p) && p.name.getText() === 'lang' &&
+            p.initializer && ts.isStringLiteral(p.initializer) && p.initializer.text === 'en'))) return
+    }
+    issue(node, renderedCardName(node.expression, checker))
+  }
+  if (ts.isJsxSpreadAttribute(node)) {
+    for (const type of variants(checker.getTypeAtLocation(node.expression))) for (const p of type.getProperties()) {
+      if (!labels.has(p.name)) continue
+      const d = p.valueDeclaration
+      if (d && ts.isPropertyAssignment(d)) issue(node, renderedCardName(d.initializer, checker))
+      else if (d && ts.isShorthandPropertyAssignment(d)) issue(node, renderedCardName(d.name, checker))
+      else if (unqualified(checker.getTypeOfSymbolAtLocation(p, node))) issue(node, p.name)
+    }
+  }
+  // Log parts assembled in the UI can be widened to the wire type. Check
+  // explicitly supplied labels at the point where the reference is attached.
+  if (ts.isObjectLiteralExpression(node) && /(^|\/)ui\//.test(path(node)) &&
+      node.properties.some(p => ts.isPropertyAssignment(p) && p.name.getText() === 'kind' &&
+        ts.isStringLiteralLike(p.initializer) && p.initializer.text === 'card')) {
+    for (const p of node.properties) {
+      if (p.name?.getText() !== 'text') continue
+      const value = ts.isPropertyAssignment(p) ? p.initializer : ts.isShorthandPropertyAssignment(p) ? p.name : undefined
+      if (value && slotKind(checker.getTypeAtLocation(value)) !== 'card') issue(p, value.getText())
+    }
+  }
 }
 
 export function checkInterface(n: ts.CallExpression, checker: ts.TypeChecker, problems: string[], recognized = isInterfaceCall(n, checker)) {
@@ -161,7 +248,7 @@ export function checkInterface(n: ts.CallExpression, checker: ts.TypeChecker, pr
       if (value.isStringLiteral()) {
         const name = literalCardNames(value.value)[0]
         if (name) issue(where, 'Resolve card name ' + name + ' in slot ' + slot)
-      } else if (kind === 'catalog' || !kind && (checker.isTypeAssignableTo(value, checker.getStringType()) ||
+      } else if (kind === 'catalog' || kind === 'printed' || !kind && (checker.isTypeAssignableTo(value, checker.getStringType()) ||
           value.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter))) {
         issue(where, 'Slot ' + slot + ' needs a localized title, formatted display text or opaque data')
       }

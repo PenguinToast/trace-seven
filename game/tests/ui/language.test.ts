@@ -92,7 +92,8 @@ test('Seats resolve the same card independently without exposing a hidden or dif
   assert.equal(fr.title({}), 'Facedown')
   const earth = cards.earth_station_sea_headquarters
   assert.notEqual(fr.title(earth), earth.title)
-  assert.equal(fr.title({ id: earth.id, face: 1 }), 'Station Terrestre')
+  assert.equal(fr.title(earth), 'Station Terrestre (Earth Station: SEA Headquarters)')
+  assert.equal(fr.title({ id: earth.id, face: 1 }), 'Station Terrestre (Earth Station: Ascending to Orbit)')
   const ru = pack('ru')
   assert.equal(ru.card(earth).title, 'Наземная станция: Штаб-квартира SEA')
   assert.equal(previewTranslation(earth.art, ru)?.title, ru.card(earth).title)
@@ -133,7 +134,8 @@ test('Each translated face has one title source and preserves costs and symbols 
           assert.equal(fullArt(generated), historicalPrint(locale, key, true))
           assert.ok(field('title')?.trim(), locale + ' ' + key)
           const localized = i ? local.faces[i - 1] : local
-          assert.equal(localized.title, field('title'))
+          assert.equal(language.printedTitle(card, i), field('title'))
+          assert.equal(localized.title, language.title({ id: card.id, face: i }))
           assert.equal(localized.text, field('text') ?? '')
           assert.deepEqual(icons(localized.text), icons(face.text), locale + ' ' + key)
           continue
@@ -145,7 +147,7 @@ test('Each translated face has one title source and preserves costs and symbols 
         const supplied = titles[locale]?.[key]
         const sources = [sheets[locale][key], publisher[locale][key]?.title, supplied].filter(Boolean)
         assert.ok(title.trim())
-        assert.deepEqual(sources, [title], locale + ' ' + key)
+        assert.deepEqual(sources, [language.printedTitle(card, i)], locale + ' ' + key)
         missing.delete(key)
         assert.equal(language.title({ id: card.id, face: i }), title)
         assert.equal(language.names(face.title), title)

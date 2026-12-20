@@ -71,7 +71,6 @@ type Props = {
     'aria-disabled'?: NativeDisabled
     [key: `data-${string}`]: string | boolean | undefined
   }
-  inspectTitle?: string
   inspect: () => void
   children?: ReactNode
 }
@@ -79,7 +78,7 @@ type Props = {
 // The owner decides what a tap does. Inspection must never pay a cost or
 // change a selection, even on a disabled or already committed card.
 export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive, discard, row, compact,
-  matches, button, inspectTitle, inspect, children }: Props) {
+  matches, button, inspect, children }: Props) {
   const language = useLanguage()
   const number = copy ? ' #' + copy : ''
   const seen = seenStatus(face, language)
@@ -111,7 +110,7 @@ export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive
         </span>
       </button>
       {(art || seen) && <button className={'bare choiceInspect ' + (discard ? 'inspectDiscard' : 'pickInfo')}
-        aria-label={language.t('Inspect') + ' ' + (inspectTitle ?? language.title(print)) + number} aria-description={seen} aria-haspopup="dialog"
+        aria-label={language.t('Inspect') + ' ' + language.title(print) + number} aria-description={seen} aria-haspopup="dialog"
         onClick={inspect}><Glyph name="info" /></button>}
     </div>
   )

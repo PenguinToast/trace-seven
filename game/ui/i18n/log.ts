@@ -1,3 +1,4 @@
+import type { LocalizedTitle } from './slots.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { cardReference, type Message } from '../../engine/messages.ts'
 import { historicalCardCaption } from '../../engine/legacyCardCaptions.ts'
@@ -5,9 +6,13 @@ import type { Language } from './translator.ts'
 import { amountSymbol } from './quantities.ts'
 import type { GameSymbol } from '../symbols.ts'
 
-export type MessagePart = LogPart & { server?: string; symbol?: Pick<GameSymbol, 'icon' | 'amount' | 'unit'> }
+type ProseKind = Exclude<LogPart['kind'], 'card'>
+export type MessagePart = LogPart & ({ kind: 'card'; text: LocalizedTitle } | { kind: ProseKind }) & {
+  server?: string
+  symbol?: Pick<GameSymbol, 'icon' | 'amount' | 'unit'>
+}
 
-const emphasis = new Set<LogPart['kind']>(['server', 'credits', 'clicks', 'counter', 'tags', 'damage', 'points'])
+const emphasis = new Set<ProseKind>(['server', 'credits', 'clicks', 'counter', 'tags', 'damage', 'points'])
 
 // Walk the translated template once. Inserted labels and nodes are opaque.
 export function placeSlots(template: string, text: (part: string) => void, slot: (key: string) => void) {
@@ -24,16 +29,16 @@ export function placeSlots(template: string, text: (part: string) => void, slot:
 // Keep disclosed references attached to their text. A literal argument never
 // goes through name lookup, even if it matches a card in the chosen language.
 export function messageParts(message: Message, lookup: (key: string, args?: Message['args']) => string,
-  title: (part: LogPart) => string, name: (canonical: string) => string | undefined,
+  title: (part: LogPart) => LocalizedTitle, name: (canonical: string) => LocalizedTitle | undefined,
   systems?: ReadonlyMap<string, string>): MessagePart[] {
   const parts: MessagePart[] = []
-  function prose(text: string, kind: LogPart['kind']) {
+  function prose(text: string, kind: ProseKind) {
     if (!text) return
     const last = parts.at(-1)
     if (last?.kind === kind && !last.server && !last.symbol) last.text += text
     else parts.push({ kind, text })
   }
-  function append(message: Message, kind: LogPart['kind']) {
+  function append(message: Message, kind: ProseKind) {
     // Structured recordings and resumed games can reach this renderer
     // without going through the legacy replay importer.
     message = historicalCardCaption(message) ?? message
@@ -51,9 +56,8 @@ export function messageParts(message: Message, lookup: (key: string, args?: Mess
       const ref = args.id !== undefined ? cardReference(message)
         : system ? { id: system, text } : namedCard(text)
       if (ref) {
-        const part: MessagePart = { ...ref, kind: 'card' }
-        part.text = title(part)
-        parts.push(part)
+        const part = { ...ref, kind: 'card' as const }
+        parts.push({ ...part, text: title(part) })
       } else prose(name(text) ?? text, kind)
       return
     }
@@ -79,7 +83,7 @@ export function messageParts(message: Message, lookup: (key: string, args?: Mess
     }
     placeSlots(template, text => prose(text, kind), field => {
       const slot = args[field]
-      const role = field.replace(/\d+$/, '') as LogPart['kind']
+      const role = field.replace(/\d+$/, '') as ProseKind
       const style = emphasis.has(role) ? role : kind
       if (typeof slot === 'object') append(slot, style)
       else prose(slot === undefined ? '{' + field + '}' : String(slot), style)

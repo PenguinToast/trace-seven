@@ -1,11 +1,10 @@
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import { namedCard } from '../../engine/logMessages.ts'
-import { cards, cardReference, requiresCardId } from '../../catalog.ts'
+import { cardReference, requiresCardId } from '../../catalog.ts'
 import type { Language } from '../i18n/translator.ts'
 import { rigCopies } from '../../decisionLabels.ts'
 import type { Face, View } from '../../types.ts'
 import { titleMessage, identityName } from '../cards/names.ts'
-import { namingTitle } from '../cards/nameMatches.ts'
 
 export type ChoiceEnd = { key?: string; name: string; label: string; face?: Face; location?: string }
 export type ChoiceLink = { key: string; from: ChoiceEnd; to: ChoiceEnd; effect: string }
@@ -78,7 +77,7 @@ export function choiceLinks(v: View, language: Language, docked?: Face) {
     const target = card ? faces.get(card) : server ? servers.get(server) : undefined
     // A declared name is a public design, never a link to a physical copy.
     const named = card || server ? undefined : declaration(choice.valueMessage)
-    const fallback = named?.id && !named.face ? namingTitle(cards[named.id], language)
+    const fallback = named?.id ? title(named)
       : value ? translate(choice.valueMessage ?? msg('@legacy', value)) : t('Chosen card')
     const to: ChoiceEnd = target ?? { name: fallback, label: fallback }
     if (named) to.face = { uid: '', id: named.id, face: named.face }

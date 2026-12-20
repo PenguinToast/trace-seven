@@ -12,7 +12,7 @@ import { slots } from '../table/shortcuts.ts'
 import { keyLabel, type TableShortcuts } from '../table/useTableShortcuts.ts'
 import { ChoiceSource } from './ChoiceSource.tsx'
 import { ChoiceTile } from './ChoiceTile.tsx'
-import { nameMatch, namingTitle } from './nameMatches.ts'
+import { nameMatch } from './nameMatches.ts'
 
 type Items = NonNullable<ReturnType<typeof cardChoices>>['items']
 const batch = 36
@@ -53,8 +53,8 @@ export function NameCards({ sheet, view, items, source, prompt, inspect, choose,
   function tile({ a, face }: Items[number], index: number) {
     const binding = shortcuts?.binding(slots[index])
     const card = cards[a.id!]
-    const title = namingTitle(card, language)
-    return <ChoiceTile row key={a.key} face={face} title={title} inspectTitle={title} art={art(face)}
+    const title = language.title(face)
+    return <ChoiceTile row key={a.key} face={face} title={title} art={art(face)}
       inspect={() => inspect(face)} button={{
         'data-action': a.key, disabled,
         'aria-keyshortcuts': binding, 'data-keycap': binding && shortcuts?.hints ? keyLabel(binding) : undefined,

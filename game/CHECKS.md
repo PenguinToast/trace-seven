@@ -1,5 +1,14 @@
 # Trace Seven · Beta test results
 
+## Shared translated card names · December 19, 2026
+
+- Compared 2,054 workshop designs and their 11 reverse faces across all 13 languages. The [regular language check](tests/checkLanguages.ts) compares the table, named references, workshop and structured log, checks compact qualifiers and verifies search spellings. [Interface checks](tests/checkInterface.ts) reject raw titles and unqualified spellings in rendered labels. TypeScript requires resolved names in translated log entries. Temporary probes rejected 18 bypasses and accepted nine legitimate uses.
+- In Chromium and WebKit, checked the action panel, match log and workshop across 1,040 combinations of all 80 [responsive profiles](#responsive-ui-checks) and 13 languages. Tested long names, source and log inspection, search, an encounter with strength and cost, deck lists, gallery, import and export. Tested the two French Earth Station faces at five sizes in both engines. Inspection sent no game action. The breaker sent the original key.
+- All 178 qualified front names matched the intended design in workshop search and import. Checked raw names with printing codes, displayed names, English exports and conflicting suffixes. When a translation is another card’s English name, the bare title retains its English meaning. A matching code or qualified name selects the translation.
+- In a disposable match, the Corp named Pipeline from the two Spanish “Conducto” results. Both the desktop Corp and the mobile Runner saw the same reminder and could find and inspect Pipeline in the log by either name or the combined label.
+- All 24,780 card face labels in the 12 translated browser packs matched the full language catalogs before historical rules text loaded.
+- The broad browser checks used engine projections, sample log entries, placeholder art and programmatic activation. Separate touch, mouse and keyboard checks used localized art. The resolver changes preserved all 53,987 hashes in the media manifest. Physical devices, native software keyboards and screen readers were outside this check.
+
 ## Naming cards · December 19, 2026
 
 - Exercised all six naming effects with live engine offers in Chromium and WebKit across 13 languages and all 80 [responsive configurations](#responsive-ui-checks). All 6,240 picker cases passed, including short landscape, Duo, square, mixed input, safe areas and hinges. Checked focus, counts, grouping, search, stable search position and submitting the original action key. Checked lone and paired results, including a pair split across two groups.

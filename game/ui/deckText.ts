@@ -1,11 +1,12 @@
 import { opaque, cardName, msg } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
-import { cards, type Card, type Deck } from '../catalog.ts'
+import { cards, setNames, type Card, type Deck } from '../catalog.ts'
 import { normalize } from '../searchText.ts'
 import { importedName, resolvePrinting } from './deckPrintings.ts'
 import type { LocalizeCard } from './workshop/search.ts'
 
 const titles = new Map(Object.values(cards).map(card => [normalize(card.title), [card]]))
+const packs = new Set(Object.values(setNames).map(normalize))
 type Titles = ReadonlyMap<string, Card[]>
 const languages = new WeakMap<LocalizeCard, Titles>()
 
@@ -18,13 +19,13 @@ function cardTitles(localize?: LocalizeCard): Titles {
   const names = new Map(titles)
   for (const card of Object.values(cards)) {
     const local = localize(card)
-    for (const name of [local.title, local.alias]) {
+    for (const name of [local.title, local.printedTitle, local.alias]) {
       if (!name) continue
       const alias = normalize(name)
-      if (!alias || titles.has(alias)) continue
+      if (!alias) continue
       const matches = names.get(alias)
       if (!matches) names.set(alias, [card])
-      else if (!matches.includes(card)) matches.push(card)
+      else if (!matches.includes(card)) names.set(alias, [...matches, card])
     }
   }
   languages.set(localize, names)
@@ -61,17 +62,28 @@ function findCard(value: string, names: Titles, reportAmbiguity = false) {
   const title = value.replace(/^identity:\s*/i, '').replace(/[•●○★♘]/g, '').trim()
   // Parentheses can belong to the title itself, e.g. Masterwork (v37).
   // Only strip a final pack name or collector number after a full lookup.
-  const exact = names.get(normalize(title))
-  const suffix = !exact && /_?\(([^()]*)\)_?(?:\s+\d+ sets needed)?$/i.exec(title)
-  const matches = exact ?? (suffix ? names.get(normalize(title.slice(0, suffix.index))) : undefined)
+  const full = normalize(title)
+  const suffix = !names.has(full) && /_?\(([^()]*)\)_?(?:\s+\d+ sets needed)?$/i.exec(title)
+  const key = suffix ? normalize(title.slice(0, suffix.index)) : full
+  const matches = names.get(key)
   if (!matches) return
+  const canonical = titles.get(key)?.[0]
   // Five-digit printing codes disambiguate names such as the two German
   // Gesamtbild operations. Never let a code silently change the named card.
   if (suffix && /^\d{5}$/.test(suffix[1].trim())) {
     const printed = resolvePrinting(suffix[1].trim())
     if (printed && matches.includes(printed)) return printed
-    if (matches.length === 1) return
+    if (matches.length === 1 || canonical) return
+  } else if (suffix) {
+    // In another UI language a qualifier might look like a pack label.
+    // Never drop a conflicting design name. Some sets share a card title.
+    const label = normalize(suffix[1])
+    const design = titles.get(label)?.[0]
+    if (design && !packs.has(label)) return matches.includes(design) ? design : undefined
   }
+  // French Trade-In prints as Reprise, itself another English title.
+  // Without a printing code the canonical export must still round-trip.
+  if (canonical) return canonical
   if (matches.length === 1) return matches[0]
   if (reportAmbiguity) throw new AmbiguousCard(matches)
 }

@@ -38,6 +38,9 @@ for (const card of Object.values(cards)) {
 export function identityName(printed: LocalizedTitle, original?: string): LocalizedTitle
 export function identityName(printed: string, original?: string): string
 export function identityName(printed: string, original = printed) {
+  // The distinguishing subtitle can be inside an English qualifier.
+  // Splitting there would make the two identity faces identical again.
+  if (/ \([^()]*:\s[^()]*\)$/u.test(printed)) return printed
   const [name, subtitle] = printed.split(separator, 2)
   return subtitle && (parentPrintings.has(printed) || parentCorporations.has(original.split(separator, 1)[0])) ? subtitle : name
 }

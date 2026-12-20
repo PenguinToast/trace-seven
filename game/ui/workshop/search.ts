@@ -23,8 +23,10 @@ function indexCard(card: Card, language: SearchLanguage) {
   const faces = [card, ...card.faces]
   const translation = localize(card)
   // A search scoped to an identity's front must not match its reverse.
-  if (translation !== card) faces.push(translation, ...translation.faces.slice(0, card.faces.length))
+  const localized = [translation, ...translation.faces.slice(0, card.faces.length)]
+  if (translation !== card) faces.push(...localized)
   const titles = faces.map(face => normalize(face.title))
+  for (const face of localized) if (face.printedTitle) titles.push(normalize(face.printedTitle))
   if (translation.alias) titles.push(normalize(translation.alias))
   const types = [card.type, ...card.subtypes]
   if (card.subtypes.includes('icebreaker')) types.push('ice breaker')
@@ -38,7 +40,7 @@ function indexCard(card: Card, language: SearchLanguage) {
     fields.push(t(catalogKey(prettify(card.side))), t(factionName(card.faction)), ...cardSets(card).map(s => t(catalogKey(setNames[s] ?? prettify(s)))),
       ...types.map(type => typeLabel(type, t)))
     if (card.unique) fields.push(t('Unique'))
-    for (const face of [translation, ...translation.faces.slice(0, card.faces.length)])
+    for (const face of localized)
       rules.push(normalize(language.text(face.text)))
   }
   return {

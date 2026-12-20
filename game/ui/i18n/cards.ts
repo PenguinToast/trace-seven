@@ -7,12 +7,17 @@ import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import { identityName, nameKey, titleOverride } from '../cards/names.ts'
 import type { Face } from '../../types.ts'
 import { catalogKey, formatMessage, type Locale, type Translate } from './messages.ts'
-import { display, type LocalizedTitle } from './slots.ts'
+import { display, type LocalizedTitle, type PrintedTitle } from './slots.ts'
 
-export type LocalizedCard = Card & { alias?: string; gameTranslation?: boolean }
-type ResolvedCard = Omit<LocalizedCard, 'title' | 'faces'> & {
+type Spelling = { printedTitle?: PrintedTitle }
+export type LocalizedCard = Omit<Card, 'faces'> & Spelling & {
+  alias?: string; gameTranslation?: boolean
+  faces: (Card['faces'][number] & Spelling)[]
+}
+type ResolvedCard = Omit<LocalizedCard, 'title' | 'faces' | 'alias'> & {
+  alias?: PrintedTitle
   title: LocalizedTitle
-  faces: (Card['faces'][number] & { title: LocalizedTitle })[]
+  faces: (LocalizedCard['faces'][number] & { title: LocalizedTitle })[]
 }
 type Fields = Partial<Pick<LocalizedCard, 'title' | 'text' | 'alias'>>
 const printings: Partial<Record<Locale, Record<string, Fields>>> = translations
@@ -63,7 +68,7 @@ let rulingPattern: RegExp | undefined
 
 // Legacy names include ordinary gameplay words such as "Breach". Resolve
 // explicit card slots without rewriting those words in unrelated prose.
-for (const card of Object.values(cards)) {
+for (const card of Object.values(workshopCards)) {
   if (!historicalIds.has(card.id)) continue
   mentions.set(titleKey(card.title), { card })
   card.faces.forEach((reverse, i) => mentions.set(titleKey(reverse.title), { card, face: i + 1 }))
@@ -100,14 +105,41 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
     const key = face ? c.code + '/' + face : c.code
     return archived(c, face ? face + '/title' : 'title') ?? sheet?.[key] ?? fields?.[key]?.title ?? extra?.[key] ?? (face ? c.faces[face - 1]?.title : c.title)
   }
-  function name(english: string) {
+  // Compare public printings, never a filtered list, a deck or cards in play.
+  // Repeated English names (including repeated faces) need no qualifier.
+  let collisions: Set<string> | undefined
+  function qualify(label: string, original: string) {
+    if (locale === 'en' || label === original) return label
+    if (!collisions) {
+      collisions = new Set()
+      const seen = new Map<string, string>()
+      for (const c of Object.values(workshopCards)) {
+        for (let i = 0; i <= c.faces.length; i++) {
+          const english = i ? c.faces[i - 1].title : c.title
+          const key = printed(c, i)!.normalize()
+          if (seen.has(key) && seen.get(key) !== english) collisions.add(key)
+          seen.set(key, english)
+        }
+      }
+    }
+    return collisions.has(label.normalize()) ? label + ' (' + original + ')' : label
+  }
+  function resolved(c: Card, face?: number, label = printed(c, face)) {
+    const design = workshopCards[c.id] ?? c
+    const original = face ? design.faces[face - 1]?.title : design.title
+    return label && original && c.set !== 'heist' ? qualify(label, original) : label
+  }
+  function mention(english: string, resolve: typeof printed) {
     if (nicknames.has(english)) return t(catalogKey(english))
     const match = mentions.get(titleKey(english))
     if (!match) return
-    const label = printed(match.card, match.face)
+    // A nickname refers to the identity as a whole. Don't split an English
+    // face qualifier at its own colon when translating that short mention.
+    const label = (match.short ? printed : resolve)(match.card, match.face)
     if (label && match.subtitle) return identityName(label, match.card.title)
     return label && match.short ? shortTitle(label) : label
   }
+  const name = (english: string) => mention(english, resolved)
   // Apply to trusted prose after translation, never to a player name, chat
   // message or deck name. Replace once so a translation cannot become a key.
   function names(text: string) {
@@ -115,25 +147,34 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
   }
   function rules(text: string) {
     const translated = t(catalogKey(text))
-    return text === translated ? text : names(translated)
+    return text === translated ? text : translated.replace(printedNames, value => mention(value, printed) ?? value)
+  }
+  const printedTitle = (c: Card, face?: number) => (printed(c, face) ?? c.title) as PrintedTitle
+  const printedText = (c: Card) => archived(c, 'text')
+    ?? (fields?.[c.code]?.text && !earlierRules.has(c.id) ? fields[c.code].text! : rules(c.text))
+  function labels(c: Card, face?: number) {
+    const raw = printedTitle(c, face)
+    const title = resolved(c, face, raw) ?? raw
+    return title === raw ? { title } : { title, printedTitle: raw }
   }
   // Title searches don't need to translate the rules and every reverse face.
-  const cardAlias = (c: Card) => fields?.[c.code]?.alias ?? archived(c, 'alias')
+  const cardAlias = (c: Card) => (fields?.[c.code]?.alias ?? archived(c, 'alias')) as PrintedTitle | undefined
   function card(c: Card): LocalizedCard {
     if (locale === 'en') return c
     const cached = cache.get(c)
     if (cached) return cached
     const row = fields?.[c.code]
-    const text = archived(c, 'text') ?? (row?.text && !earlierRules.has(c.id) ? row.text : rules(c.text))
-    const title = printed(c) ?? c.title
+    const text = printedText(c)
+    const front = labels(c)
     const faces = c.faces.map((face, i) => ({
-      ...face, title: printed(c, i + 1) ?? face.title, text: archived(c, (i + 1) + '/text') ?? rules(face.text),
+      ...face, ...labels(c, i + 1), text: archived(c, (i + 1) + '/text') ?? rules(face.text),
     }))
     const alias = cardAlias(c)
-    if (!row && !alias && title === c.title && text === c.text &&
+    if (!row && !alias && front.title === c.title && text === c.text &&
       faces.every((f, i) => f.title === c.faces[i].title && f.text === c.faces[i].text)) return c
-    const result = { ...c, ...row, alias, title, text, faces, gameTranslation: !!extra?.[c.code] || (text !== row?.text && text !== c.text) }
+    const result = { ...c, ...row, alias, ...front, text, faces, gameTranslation: !!extra?.[c.code] || (text !== row?.text && text !== c.text) }
     cache.set(c, result)
+    cache.set(result, result)
     return result
   }
   function title(f: Pick<Face, 'id' | 'title' | 'face'>) {
@@ -141,12 +182,12 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
     if (!c) return f.title || t('Facedown')
     // A flipped identity has its own title. A front translation must never
     // replace it, nor a name supplied by the projection for a different face.
-    if (f.face) return printed(c, f.face) ?? f.title ?? c.title
+    if (f.face) return resolved(c, f.face) ?? f.title ?? c.title
     const label = titleOverride(f)
-    return label && label !== c.title ? label : printed(c) ?? c.title
+    return label && label !== c.title ? label : resolved(c) ?? c.title
   }
   return {
-    cardAlias,
+    cardAlias, printedTitle, printedText,
     card: card as (c: Card) => ResolvedCard,
     title: title as (f: Parameters<typeof title>[0]) => LocalizedTitle,
     name: name as (english: string) => LocalizedTitle | undefined,

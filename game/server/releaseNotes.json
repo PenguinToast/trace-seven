@@ -1574,5 +1574,12 @@
     "changes": [
       "In Hard Skirmish, both bots weigh the odds of drawing several cards they need for a combo. Against damage decks, the Runner checks how many cards it can replace before risking another run."
     ]
+  },
+  {
+    "id": "distinct-translated-card-names",
+    "title": "Translated card names",
+    "changes": [
+      "When cards share a translated name, the table, match log and deck workshop also show their English names."
+    ]
   }
 ]

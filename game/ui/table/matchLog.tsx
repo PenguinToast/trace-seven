@@ -10,7 +10,7 @@ import { cards } from '../../catalog.ts'
 import { raid, type Heist } from '../../heist/model.ts'
 import { boardRaid, formerSystemTitles, prizeId, systemId } from '../../heist/physical.ts'
 import { control } from '../../heist/systems.ts'
-import { displayLog } from '../i18n/log.ts'
+import { displayLog, type MessagePart } from '../i18n/log.ts'
 import type { StructuredLog, LogEvent, LogPart } from '../../engine/logMessages.ts'
 import { collectLog, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -43,7 +43,8 @@ import { LogClickCost } from './LogClickCost.tsx'
 import { clickCaptions, clickCostLabel, logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { firstTime?: number; lastTime?: number; at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; cost?: Message; original?: StructuredLog[]; raw: string; event: LogEvent; count: number; receipt?: Receipt }
+type DisplayEvent = Omit<LogEvent, 'parts'> & { parts: MessagePart[] }
+type Entry = { firstTime?: number; lastTime?: number; at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; cost?: Message; original?: StructuredLog[]; raw: string; event: DisplayEvent; count: number; receipt?: Receipt }
 type Group = { start: number; turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
