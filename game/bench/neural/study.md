@@ -31334,3 +31334,26 @@ For new reference builds, preserve the Bun invocation name,
 binary digest and version across relocation. Keep the full path
 in the in-process consistency check. This changes the code digest,
 so frozen experiments keep their original executable and cache rules.
+
+### E843 · Check the playing strength of the throughput run
+
+Evaluate the two saved E825 learners at 24 updates without another
+training run. From game/ use CPU Torch and Bun with CUDA hidden.
+Run `natural_panels.py --offsets --check` to read the E825 training
+receipts and verify the E673 cache. Use `--offsets --evaluate` for
+only these two candidates. Read the results with `--offsets`.
+
+E825 shares the E712 parents and AdamW histories with E769 and
+E839. It used fresh training registrations, chance and action
+streams, and switched upload types together on both learners.
+The 119,707 games/h figure is the full training rate excluding
+panels. Compare the resulting policies to the same parents and
+ordinary E769 endpoints on E638. This measures realized strength.
+Any difference could also come from the training draws. There is
+no separate policy trained exclusively with either upload method.
+
+The first E825 preflight rejected an operator key generated with
+the relocated Bun convention before starting any games. Bind the
+operator to the full runtime path when verifying the frozen E673
+evaluator. Its process and key computation stay unchanged. Check
+all eight cached references before either candidate starts.

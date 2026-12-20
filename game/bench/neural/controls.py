@@ -112,7 +112,8 @@ class ControlCache:
     after run() and only then calls commit(). The frozen opponent is part of
     the key. The candidate never contributes a stored game or a cache key.
     """
-    def __init__(self, directory, config, jobs, reference, seed, sample, past=None, inference=None):
+    def __init__(self, directory, config, jobs, reference, seed, sample, past=None, inference=None,
+                 *, path_bound=False):
         self.jobs = jobs
         self.key = self.checksum = None
         self.hits = 0
@@ -180,7 +181,7 @@ class ControlCache:
         # of baseline games. Retain its version, bytes and invocation name.
         # commit() still checks the exact path throughout this evaluation.
         runtime = self.runtime
-        if self.command == 'bun' and Path(runtime['executable']).name in ('bun', 'bun.exe'):
+        if not path_bound and self.command == 'bun' and Path(runtime['executable']).name in ('bun', 'bun.exe'):
             runtime = dict(runtime, executable=Path(runtime['executable']).name)
         self.key = _digest(dict(format=3, reference=reference, runtime=runtime,
                                 config=settings, jobs=jobs, seed=seed, sample=sample,

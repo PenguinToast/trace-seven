@@ -80,7 +80,8 @@ def settings(arm, *, check_cache=False, grid=None):
             jobs = [{k: r[k] for k in ('index', 'corp', 'runner')} for r in games]
             cache = ControlCache(FIELD/(arm+'-controls') if grid is None else grid.cache(arm),
                                  arena_config(args), jobs, REFERENCE,
-                                 args.seed, args.sample, games[0]['past'], inference)
+                                 # E673 runs the archived evaluator, whose cache binds the full Bun path.
+                                 args.seed, args.sample, games[0]['past'], inference, path_bound=True)
             require(cache.key == games[0]['control_key'], 'Changed control key for '+arm+' '+rival)
             expected = dict(checksum=spec['controls'][rival], controls=[games[i]['outcome'] for i in cache.controls])
             require(json.loads(cache.path.read_bytes()) == expected, 'Changed control outcomes for '+arm+' '+rival)

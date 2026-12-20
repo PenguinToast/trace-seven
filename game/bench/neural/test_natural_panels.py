@@ -24,7 +24,7 @@ class NaturalPanels(unittest.TestCase):
                     trial.candidate(fit, data, previous)
         for duplicate in ('a', 'parent', 'ordinary', trial.panels.PAST_SHA):
             with patch.object(trial.panels.training, 'digest', side_effect=['a', duplicate]):
-                with self.assertRaisesRegex(ValueError, 'repeated mixed endpoint'):
+                with self.assertRaisesRegex(ValueError, 'repeated candidate endpoint'):
                     trial.candidate(fit, records('a', duplicate), previous)
 
     def test_replace_only_evaluated_seat_and_keep_rivals_paired(self):

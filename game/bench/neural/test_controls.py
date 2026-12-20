@@ -41,10 +41,10 @@ class ControlTest(unittest.TestCase):
         self.config = dict(pool='dev', maxSteps=300, manual=False, workers=2, parallel=4, runtime=sys.executable)
 
     def cache(self, jobs=None, reference='a'*64, seed=17, sample=True, deals='fixed',
-              past=None, inference=None, **changes):
+              past=None, inference=None, path_bound=False, **changes):
         config = dict(self.config, seed=deals, **changes)
         return ControlCache(self.folder, config, jobs if jobs is not None else schedule(),
-                            reference, seed, sample, past=past, inference=inference)
+                            reference, seed, sample, past=past, inference=inference, path_bound=path_bound)
 
     def test_rule_dependencies_outside_engine_invalidate_both_control_kinds(self):
         root = self.folder.parent / 'game'
@@ -202,10 +202,14 @@ class ControlTest(unittest.TestCase):
                 return self.cache(schedule(rival), runtime='bun', **extra)
             with patch('controls.runtime_identity', return_value=old):
                 baseline = key()
+                fixed = self.cache(schedule(rival), runtime='bun', path_bound=True, **extra)
+                self.assertNotEqual(fixed.key, baseline.key)
                 baseline.run(play)
                 baseline.commit()
             with patch('controls.runtime_identity', return_value=moved):
                 fresh = key()
+                shifted = self.cache(schedule(rival), runtime='bun', path_bound=True, **extra)
+                self.assertNotEqual(shifted.key, fixed.key)
                 calls = []
                 fresh.run(lambda jobs: calls.append(jobs) or play(jobs))
                 self.assertEqual(fresh.key, baseline.key)
