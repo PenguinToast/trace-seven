@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from circuit_growth import compare, estimate
 from circuit_rule import LANES, SEEDS
 from scorecard import Deal
+from pooled_growth import pool
 
 
 def games(results):
@@ -15,6 +16,18 @@ def games(results):
 
 
 class Gains(unittest.TestCase):
+    def test_pooling_two_identical_changes_keeps_the_same_opening_uncertainty(self):
+        def group():
+            return [dict(job=j, hard=2, start=1, end=3, gains=[0, 1, 0, 1]) for j in SEEDS]
+
+        arms = dict(base=group(), fast=group())
+        pooled = pool(arms, ('past',))
+        self.assertEqual((pooled['games'], pooled['start'], pooled['end']), (16, 4, 12))
+        self.assertEqual(pooled['gain']['paired95_pp'], estimate([[0, 1, 0, 1]]*2, 1)['paired95_pp'])
+        arms['fast'].reverse()
+        with self.assertRaisesRegex(ValueError, 'grid'):
+            pool(arms, ('past',))
+
     def test_own_start_and_swapped_assignment(self):
         a, b = SEEDS
         origin = ((1, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (1, 1, 1, 0))

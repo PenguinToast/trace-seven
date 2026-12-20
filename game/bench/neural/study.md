@@ -33006,3 +33006,62 @@ observations are compatible with both shared learning and fresh
 disagreement. The rate with larger movements also had the larger
 increase in disagreement for each seat. Compare actual paired wins
 before selecting a rate.
+
+### E873 · E851 strength at 120 updates
+
+All four Scratch learners advanced 51,840 games from their E849
+parents. The CPU scorer completed the four midpoint development
+panels, adding 4,608 candidate games and reusing the fixed control
+results. For the original comparisons read `through-120.json` in
+`.neural/circuit-field-e851`. Each cell is wins after training,
+with the paired change from the corresponding starting policy in
+parentheses. Hard control uses the same 288 openings.
+
+| Seat | Rival | 3e-6 | 6e-6 | Hard control | Games per column |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 134 (+10) | 129 (−12) | 173 | 288 |
+| Corp | Medium | 199 (−2) | 194 (+7) | 228 | 288 |
+| Corp | Guarded | 252 (+12) | 247 (−2) | 257 | 288 |
+| Corp | Past | 223 (+22) | 209 (−5) | 232 | 288 |
+| Corp | Transfer | 674 (+32) | 650 (0) | 717 | 864 |
+| Runner | Hard | 94 (−4) | 104 (+13) | 115 | 288 |
+| Runner | Medium | 154 (+5) | 165 (+16) | 170 | 288 |
+| Runner | Guarded | 185 (+15) | 177 (+1) | 214 | 288 |
+| Runner | Past | 210 (+9) | 219 (+7) | 221 | 288 |
+| Runner | Transfer | 549 (+29) | 561 (+24) | 605 | 864 |
+
+Against Hard, the faster group's gain less the slower group's gain
+was −7.64 percentage points for Corp [−17.24, +1.97] and +5.90
+for Runner [−2.32, +14.13]. Against the three other opponents
+combined, the gaps were −3.70 [−8.35, +.94] and −.58 [−5.41, +4.26].
+The larger movement in E872 has no consistent advantage on these
+grids. Keep both rates through update 240.
+
+As an exploratory check, use `python -IB bench/neural/pooled_growth.py --through 120`
+to combine the two changes on each opening before estimating intervals.
+It verifies the scored panels, weights, fixed controls and starting
+counts without playing again. Preserve 144 independent clusters per
+grid, including both policies and all selected rivals together.
+Intervals use the same conditional normal approximation as the
+original comparison. These are aggregate progress estimates across
+the actual learners. They cannot isolate the effect of a rate.
+
+| Seat | Rivals | Wins at start | At 120 | Games | Gain by grid | Change, pp [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 265 | 263 | 576 | −13, +11 | −.35 [−5.15, +4.46] |
+| Runner | Hard | 189 | 198 | 576 | +12, −3 | +1.56 [−3.02, +6.14] |
+| Corp | Transfer | 1292 | 1324 | 1728 | +19, +13 | +1.85 [−.47, +4.17] |
+| Runner | Transfer | 1057 | 1110 | 1728 | +32, +21 | +3.07 [+.44, +5.69] |
+| Corp | Medium and Guarded | 877 | 892 | 1152 | +11, +4 | +1.30 [−1.35, +3.96] |
+| Runner | Medium and Guarded | 644 | 681 | 1152 | +23, +14 | +3.21 [+.16, +6.27] |
+
+Runner's gain on transfer includes +21 Medium, +16 Guarded and
++16 Past wins. The gain remains positive after removing Past on
+both grids. Pooled estimates are exploratory and the rival subsets
+overlap. The two origins differ, and this midpoint is one of several
+looks. Keep the 70% target per seat and confirmation sealed.
+
+Generation 16 covers 263,952 accepted games, 106,819,218 voluntary
+decisions and six repairs. The GPU rates were 69,863 and 73,252
+games/h through saves with concurrent CPU development scoring.
+No training or panel restart was needed.

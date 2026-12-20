@@ -79,6 +79,13 @@ along its own ancestry.
   Use `shared_movement.py ATTEMPT --through 240` at completion to
   measure reversals since the midpoint using the existing caches.
 
+- E873 is the E851 midpoint, after 51,840 games per learner.
+  Runner improved by 53/1,728 against Medium, Guarded and Past
+  combined. Against Hard the four learners went from 265 to 263
+  wins as Corp and 189 to 198 as Runner in 576 games per seat.
+  Keep both rates for the endpoint. Use `pooled_growth.py --through 120`
+  to read paired results without additional simulation.
+
 ### Earlier controls
 
 E821 closes E803. Keep ordinary credit. The .0003 menu cost added
