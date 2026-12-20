@@ -14,7 +14,7 @@ RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 
 # Build only from the catalog, voice script, artwork and generators. A server
 # or ordinary UI change can reuse this complete export on the build runner.
-FROM base AS media
+FROM dependencies AS media
 COPY --link game/package.json game/appearance.ts game/cardStyles.ts game/catalog.ts game/formatHistory.ts game/mediaUrl.ts game/outcomes.ts ./
 COPY --link game/historicalPrints.ts game/reboot.ts ./
 COPY --link game/data/rebootCards.json game/data/rebootPools.json game/data/localizedCatalog.ts game/data/rebootTranslations.ts ./data/
@@ -40,8 +40,9 @@ COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/server/overdriveMotion/ ./server/overdriveMotion/
 COPY --link game/server/systemArt.ts game/server/overdrive.ts game/server/overdriveGlyphs.json \
     game/server/mediaManifest.ts ./server/
-COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs ./deploy/
+COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs game/deploy/grade-frames.mjs game/deploy/prepare-stock.mjs game/deploy/stock-zoom.mjs game/deploy/print-cache.mjs ./deploy/
 RUN --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
+    --mount=type=cache,id=netrunner-prints,target=/srv/netrunner/game/.print-cache,sharing=locked \
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     node --experimental-strip-types deploy/stage-media.mjs /export
 
@@ -67,6 +68,7 @@ RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public
 FROM source AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
 COPY --link game/server/mediaManifest.ts ./server/
+COPY --link game/server/printDetails/stockZoom.ts ./server/printDetails/
 COPY --link game/public/trace-seven.webmanifest ./public/
 COPY --link game/deploy/media-paths.mjs ./deploy/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/

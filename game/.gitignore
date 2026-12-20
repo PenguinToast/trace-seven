@@ -3,6 +3,7 @@
 *.dump
 .env*
 node_modules/
+.print-cache/
 .neural/
 *.pt
 *.pth

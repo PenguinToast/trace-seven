@@ -1,17 +1,30 @@
 import type { Card } from '../../catalog.ts'
 import { identityBadge } from './identityBadge.ts'
-import { runnerBadge } from './runnerBadge.ts'
-import { corpBadge } from './corpBadge.ts'
+import { identityStats } from './identityStats.ts'
+import { runnerBadge, runnerStamp } from './runnerBadge.ts'
+import { corpBadge, corpStamp } from './corpBadge.ts'
 import { printTrack } from './printTrack.ts'
 import { corpRails } from './corpRails.ts'
+import { corpCircuit } from './corpCircuit.ts'
 import { corpNumbers } from './corpNumbers.ts'
-import { runnerRails } from './runnerRails.ts'
+import { runnerRails, runnerCircuit } from './runnerRails.ts'
+import { trashCost } from './trashCost.ts'
+import { artCredits } from './artCredits.ts'
+import { legalCredits } from './legalCredits.ts'
 
-export function frameLines(c: Card, code: string) {
+// These fine marks cross the edge of the printed text area. Draw them
+// after the clean paper is in place, always underneath the lettering.
+export function paperDetails(c: Card, code: string) {
+  if (code >= '26000') return ''
+  return c.side === 'runner' ? runnerStamp(c, code) + runnerCircuit(c, code) : corpStamp(c, code)
+}
+
+export function frameLines(c: Card, code: string, large: boolean) {
   if (code >= '26000') return ''
   if (c.side === 'runner') return runnerRails(c, code)
   const ink = corpNumbers(c, code)
-  return corpRails(c, code) + (ink ? '<g opacity=".86">' + ink + '</g>' : '')
+  return (large ? corpCircuit(c, code) : '') + corpRails(c, code) +
+    (ink ? '<g opacity=".86">' + ink + '</g>' : '')
 }
 
 // Print-specific geometry in the text plates' viewBox. The champion
@@ -24,6 +37,7 @@ export function printDetails(c: Card, code: string) {
   // Carry the scan's ink variation through the metal, clear enamel
   // and lights. The old contours and new outlines share the same trim.
   const track = printTrack(c, code)
-  return (track ? '<g opacity=".84">' + track + '</g>' : '') +
-    (emblem ? '<g opacity=".9">' + emblem + '</g>' : '')
+  return legalCredits(c, code) + artCredits(c, code) + identityStats(c, code) + trashCost(c, code) +
+    (track ? '<g opacity=".92">' + track + '</g>' : '') +
+    (emblem ? '<g opacity=".97">' + emblem + '</g>' : '')
 }

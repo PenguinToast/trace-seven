@@ -49,15 +49,29 @@ function booster(code: string): PrintFrame {
   }
 }
 
-// The champion's name is part of the physical rules panel.
-const designer: Record<string, number> = {
-  '28001': 368, '28002': 382, '28003': 373, '28004': 198, '28005': 148, '28006': 348,
+// The champion names come from the corresponding original printings,
+// including Jess Horig's updated credit. The strips inside the rules
+// panels have different positions on the six Magnum Opus reprints.
+const champions: Record<string, [string, Box]> = {
+  '28001': ['23001', [39, 368, 205, 14]],
+  '28002': ['23013', [30, 382, 197, 13]],
+  '28003': ['23011', [34, 373, 213, 13]],
+  '28004': ['23045', [56, 198, 193, 12]],
+  '28005': ['23054', [55, 148, 194, 13]],
+  '28006': ['23027', [32, 348, 205, 12]],
 }
 
 export function reprintFrame(c: Card, code: string): PrintFrame {
   if (code < '26000') return c.side === 'runner' ? runnerFrame(c, code) : corpFrame(c, code)
   if (code.startsWith('32')) return booster(code)
   if (!['26', '28', '31', '33'].includes(code.slice(0, 2))) throw Error('Unknown printing ' + code)
+  let credit: PrintFrame['credit']
+  if (champions[code]) {
+    const [original, box] = champions[code]
+    const frame = c.side === 'runner' ? runnerFrame(c, original) : corpFrame(c, original)
+    if (!frame.credit) throw Error('Missing champion for ' + code)
+    credit = { box, size: 8.25, name: frame.credit.name }
+  }
   if (c.type === 'identity') return c.side === 'runner' ? {
     title: title([75, 16, 172, 20]), subtitle: title([91, 40, 133, 12], 10),
     type: type([53, 280, 192, 17]),
@@ -69,8 +83,9 @@ export function reprintFrame(c: Card, code: string): PrintFrame {
     type: type([63, 289, 171, 16]), rules: rules([11, 313, 278, 86]),
   }
   if (c.type === 'ice') return {
+    credit,
     title: title([64, 11, 230, 20]), type: { ...type([12, 63, 19, 233]), rotate: -90, align: 'right' },
-    rules: rules([52, 46, 218, (designer[code] ?? 210) - 46],
+    rules: rules([52, 46, 218, (credit?.box[1] ?? 210) - 46],
       code === '28004' ? 'M52 46H272V198H52Z' : undefined),
   }
   const headings: Record<string, Box> = {
@@ -86,11 +101,12 @@ export function reprintFrame(c: Card, code: string): PrintFrame {
     : code === '28006' ? [227, 19, 254]
     : event ? [253, 17, 279] : [230, 17, 256]
   return {
+    credit,
     title: title(headings[c.type]),
     type: type([runner ? 25 : 29, typeY, c.type === 'program' ? 225 : 237, typeHeight]),
     rules: c.type === 'program'
       ? rules([26, top + 4, 235, 109], 'M24 258H259L272 270V389H62L39 371H24Z')
-      : rules([runner ? 24 : 32, top, runner ? 248 : c.trash !== null ? 225 : 236, (designer[code] ?? 389) - top],
-        c.trash !== null ? `M32 ${top}H268V${code === '26127' ? 369 : 363}H258V${designer[code] ?? 389}H32Z` : undefined),
+      : rules([runner ? 24 : 32, top, runner ? 248 : c.trash !== null ? 225 : 236, (credit?.box[1] ?? 389) - top],
+        c.trash !== null ? `M32 ${top}H268V${code === '26127' ? 369 : 363}H258V${credit?.box[1] ?? 389}H32Z` : undefined),
   }
 }

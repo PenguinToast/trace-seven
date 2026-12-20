@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { cards, type Card, factions, rebootIds } from '../catalog.ts'
 import corrected from '../data/historicalOverprints.json' with { type: 'json' }
 import hd from '../data/historicalHD.json' with { type: 'json' }
@@ -9,16 +10,17 @@ import sources from '../data/reprintSources.json' with { type: 'json' }
 import captions from '../data/historicalCaptions.json' with { type: 'json' }
 import copyCaptions from '../data/copyCaptions.json' with { type: 'json' }
 import { historicalPrint } from '../historicalPrints.ts'
-import { printedEmphasis } from '../ui/cards/printedEmphasis.ts'
+import { emphasis } from './printDetails/printedText.ts'
 import { common } from '../ui/i18n/common.ts'
 import { cardLanguage } from '../ui/i18n/cards.ts'
 import { translated } from '../ui/i18n/messages.ts'
-import { checkoutMediaPath } from './mediaManifest.ts'
+import { checkoutMediaPath, printedPath } from './mediaManifest.ts'
 import { corpFrame } from './corpPrintFrame.ts'
 import { runnerFrame } from './runnerPrintFrame.ts'
-import { frameScan } from './frameColor.ts'
+import { frameGrade } from './frameColor.ts'
 import { reprintEmblem } from './reprintEmblem.ts'
-import { printDetails, frameLines } from './printDetails/index.ts'
+import { reprintLines, reprintCredits } from './printDetails/reprintLines.ts'
+import { printDetails, frameLines, paperDetails } from './printDetails/index.ts'
 import { scanFits } from './printDetails/scanFit.ts'
 import { reprintFrame } from './reprintFrame.ts'
 import { rebootFace } from './rebootPrintFrame.ts'
@@ -43,10 +45,6 @@ for (const [codes, webp] of [...plates, ...reprintPlates]) {
     papers.set(code, webp)
   }
 }
-// Reuse the inspector's emphasis only where the source printing matches
-// the current card text character for character.
-const emphasis = printedEmphasis(cards, JSON.parse(readFileSync(
-  new URL('../../library/raw/netrunnerdb-cards.json', import.meta.url), 'utf8')).data)
 const printNames: Record<string, string> = {
   caissa: 'Caïssa', 'consumer grade': 'Consumer-grade', 'g mod': 'G-mod', next: 'NEXT', 'off site': 'Off-site',
 }
@@ -100,7 +98,7 @@ function printLabels(locale: Locale | 'en', code: string, c: Card) {
 // the current scan, without retaining a second in-memory copy of the library.
 const enlarged: Record<string, { source: string; hd: string; small?: string }> = hd
 let last: { path: string; image: string } | undefined
-function scan(art: string, code: string, large: boolean) {
+export function historicalSource(art: string, code: string, large: boolean) {
   const key = code.replace('/', '-')
   const ref = enlarged[key]
   const published = reprints[code]?.large
@@ -109,14 +107,25 @@ function scan(art: string, code: string, large: boolean) {
   const restored = large ? !published : !!ref?.small
   const path = restored ? '/historical-hd/' + key + (large ? '.webp' : '-small.webp')
     : large && published ? published : art
+  if (restored && (!ref || !art.endsWith('/' + ref.source + '.jpg')))
+    throw Error('Incorrect historical enlargement: ' + code)
+  const sha = restored ? (large ? ref.hd : ref.small) : printedPath.exec(path)?.[2]
+  if (!sha) throw Error('Missing historical scan digest: ' + code)
+  return { path: checkoutMediaPath(path), sha }
+}
+
+export function gradedFile(code: string, large: boolean) {
+  return resolve(import.meta.dirname, '../.print-cache/grade', code.replace('/', '-') + (large ? '.hd' : '.small') + '.webp')
+}
+
+function scan(c: Card, art: string, code: string, large: boolean) {
+  // Prepared scans and their original sources were verified at media staging.
+  const { path, sha } = frameGrade(c, code)
+    ? { path: gradedFile(code, large), sha: undefined } : historicalSource(art, code, large)
   if (last?.path !== path) {
-    const bytes = readFileSync(checkoutMediaPath(path))
-    if (restored) {
-      if (!ref || !art.endsWith('/' + ref.source + '.jpg') ||
-          createHash('sha256').update(bytes).digest('hex') !== (large ? ref.hd : ref.small))
-        throw Error('Incorrect historical enlargement: ' + code)
-    } else if (reprints[code] && !path.includes('/' + createHash('sha256').update(bytes).digest('hex') + '.'))
-      throw Error('Incorrect reprint scan: ' + code)
+    const bytes = readFileSync(path)
+    if (sha && createHash('sha256').update(bytes).digest('hex') !== sha)
+      throw Error('Incorrect historical scan: ' + code)
     const mime = path.endsWith('.webp') ? 'webp' : 'jpeg'
     last = { path, image: 'data:image/' + mime + ';base64,' + bytes.toString('base64') }
   }
@@ -137,7 +146,7 @@ export function historicalArt(path: string) {
     const source = cards[baseDesign(design.id)]
     const from = reverse ? source.faces[Number(reverse) - 1] : source
     const sourceCode = source.code + (reverse ? '/' + reverse : '')
-    const art = source !== design && from ? scan(from.art, sourceCode, large) : undefined
+    const art = source !== design && from ? scan(source, from.art, sourceCode, large) : undefined
     const printed = reverse ? reversePrints.get(c.title) ?? c : c
     return rebootFace(printed, code, locale, large, printLabels(locale, code, printed), art)
   }
@@ -170,12 +179,17 @@ export function historicalArt(path: string) {
   // The same measured correction aligns the scan and its paper samples.
   // Avoid rotating the new lettering, tracks and frame strokes with the scan.
   const dimensions = large ? 'width="750" height="1050"' : 'width="300" height="419"'
-  const image = frameScan(c, code, scan(reprint?.art ?? c.art, code, large))
+  const image = '<image width="300" height="419" preserveAspectRatio="none" href="' +
+    scan(c, reprint?.art ?? c.art, code, large) + '"/>'
   const fit = scanFits.get(code)
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + (fit?.viewBox ?? '0 0 300 419') + '" preserveAspectRatio="none" ' +
     dimensions + ' xml:lang="' +
     locale + '" lang="' + locale + '"><title>' + xml(title) + '</title>' +
-    (fit ? '<g transform="' + fit.transform + '">' + image + '</g>' : image) + frameLines(c, code) +
-    (large && (code.startsWith('31') || code.startsWith('28')) ? reprintEmblem(c, code) : '') +
-    (paint.length ? overprint(paint, paper) : '') + printDetails(c, code) + '</svg>'
+    (code < '26000'
+      ? '<g id="plate"' + (fit ? ' transform="' + fit.transform + '"' : '') + '>' + image + '</g>'
+      : image) + frameLines(c, code, large) +
+    (large && (code.startsWith('31') || code.startsWith('28'))
+      ? reprintEmblem(c, code) + reprintLines(c, code) : '') +
+    (paint.length ? overprint(paint, paper, large ? paperDetails(c, code) : '') : '') +
+    (code < '26000' ? printDetails(c, code) : reprintCredits(c, code)) + '</svg>'
 }

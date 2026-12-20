@@ -1097,6 +1097,8 @@ All 12 languages cover 613 standard cards and seven additional identity faces ea
 | Traditional Chinese | 620 | 0 | 0 |
 | **Total** | **4,625** | **2,815** | **2,337** |
 
+The board uses compact images. Inspection and zoom load the matching 750 × 1050 face on demand. The [media build](CARD_AUDIT.md#hd-frames-and-offline-processing) does the enlargement, sharpening and frame color correction with the development dependency Sharp. It caches the results in `.print-cache/` and reuses verified images on later builds. Run `npm ci --ignore-scripts` if updating an older checkout. Run `npm run build` if you clear the cache. Production needs neither Sharp nor the cache.
+
 To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. The [Traditional Chinese rules panels](TERMINOLOGY.md#traditional-chinese-rules-panels) and [locally typeset faces](TERMINOLOGY.md#local-card-images-and-flavor-text) also require `opencv-python-headless`, Bun and the game's npm dependencies. Run `python3 data/translatedArt.py --cache /tmp/trace-seven-sheets` from `game/`. Add `--locale zh-Hant` to rebuild only Traditional Chinese. Use `--local-only` for the faces based on English stock, optionally with `--locale`. The first full run downloads several gigabytes. Keep the source files outside Git. The importer checks the source digests and compares each illustration with its English counterpart. Review any new layout, illustration or crop before changing a mapping. The standard browser build checks that every mapped image is available as a content-addressed asset.
 
 ## Public Kubernetes deployment

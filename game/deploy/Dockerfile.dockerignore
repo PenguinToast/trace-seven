@@ -8,6 +8,10 @@
 !game/rulingChecks.mjs
 !game/deploy/stage-media.mjs
 !game/deploy/media-paths.mjs
+!game/deploy/grade-frames.mjs
+!game/deploy/prepare-stock.mjs
+!game/deploy/stock-zoom.mjs
+!game/deploy/print-cache.mjs
 !game/deploy/Dockerfile
 !game/deploy/Dockerfile.dockerignore
 !game/deploy/check-packaging.mjs
@@ -18,6 +22,7 @@
 !game/engine/restore/*.json
 !game/engine/cardPool2026.json
 !game/server/**/*.ts
+!game/server/printDetails/currentPanels.json
 !game/server/overdriveGlyphs.json
 !game/server/releaseNotes.json
 !game/puzzles/**/*.ts

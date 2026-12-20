@@ -37,7 +37,7 @@ def group(path):
     if path.startswith("/art/objects/"):
         return "printed card"
     if path.startswith("/translations/"):
-        return "translated card"
+        return "HD translated card" if path.startswith("/translations/hd/") else "translated card"
     if path.startswith("/historical/"):
         return "HD historical card" if path.startswith("/historical/hd/") else "historical card"
     if path.startswith("/voice/"):

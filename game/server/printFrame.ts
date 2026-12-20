@@ -58,7 +58,7 @@ function advance(ch: string) {
   widths.set(ch, w)
   return w
 }
-function measure(s: string, scale: number) {
+export function measure(s: string, scale: number) {
   let width = 0
   for (const run of s.split(splitSymbols)) {
     if (emphasis.test(run)) continue
@@ -130,7 +130,7 @@ function typeset(text: string, field: PrintField, name: string, used: Set<keyof 
   let size = Math.min(field.size, height / leading)
   // Condense a long heading slightly to keep a single readable line.
   // For substantially longer names, wrapping gives larger letters.
-  const desired = rules ? size : width / measure(text, scale)
+  const desired = rules ? size : width / Math.max(...text.split('\n').map(s => measure(s, scale)))
   const single = !rules && desired >= .62 * size
   if (single) size = Math.min(size, desired / .88)
   let lines = wrap(single ? 0 : size)
@@ -145,7 +145,7 @@ function typeset(text: string, field: PrintField, name: string, used: Set<keyof 
     lines = wrap(size)
   }
   if (!size || !lines.length || depth(lines) * size > height + .001) throw Error('Unfittable ' + name + ': ' + text)
-  const family = rules || field.smallCaps ? "Georgia,'Times New Roman',serif" : "Arial,sans-serif"
+  const family = rules || field.smallCaps || name === 'credit' ? "Georgia,'Times New Roman',serif" : "Arial,sans-serif"
   const weight = rules || field.smallCaps || name === 'type' ? 400 : 700
   let out = '<g transform="translate(' + (x+w/2) + ' ' + (y+h/2) + ') rotate(' + (field.rotate ?? 0) +
     ')" font-family="' + family + '" font-weight="' + weight + '" font-size="' + round(size) +
@@ -194,7 +194,7 @@ function typeset(text: string, field: PrintField, name: string, used: Set<keyof 
 // Use the registered, ink-free plate in scan coordinates. Clip once to
 // the union of the changed fields. Untouched English text, illustration,
 // frame edges and corner badges belong to the underlying scan.
-export function overprint(fields: [string, PrintField, string, string?][], paper?: string) {
+export function overprint(fields: [string, PrintField, string, string?][], paper?: string, detail = '') {
   const symbols = new Set<keyof typeof printedGlyphs>()
   const cutouts: string[] = [], ink: string[] = []
   for (const [name, field, value, flavor] of fields) {
@@ -208,5 +208,5 @@ export function overprint(fields: [string, PrintField, string, string?][], paper
   return '<defs>' + Array.from(symbols, glyph).join('') +
     '<clipPath id="paper">' + cutouts.join('') + '</clipPath></defs>' +
     '<image width="300" height="419" clip-path="url(#paper)" href="data:image/webp;base64,' +
-    paper + '"/>' + ink.join('')
+    paper + '"/>' + detail + ink.join('')
 }

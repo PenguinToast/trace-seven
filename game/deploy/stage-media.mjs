@@ -5,10 +5,12 @@ import { writeFileSync } from 'node:fs'
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { checkoutMediaPath, mediaEntries, objectName } from '../server/mediaManifest.ts'
+import { checkoutMediaPath, mediaEntries, objectName, preparedZoom } from '../server/mediaManifest.ts'
 import { historicalArt } from '../server/historicalArt.ts'
 import { systemArt } from '../server/systemArt.ts'
 import { mediaPaths } from './media-paths.mjs'
+import { prepareGrades } from './grade-frames.mjs'
+import { prepareStock } from './prepare-stock.mjs'
 
 // The inventory pairs thumbnails with HD faces. Visit HD faces separately
 // so each size's translations reuse the renderer's one cached scan.
@@ -20,9 +22,12 @@ function* scanOrder(paths) {
 
 export async function stageMedia(output) {
   if (output) await mkdir(resolve(output, 'objects'), { recursive: true })
+  const paths = mediaPaths()
+  await prepareGrades()
+  await prepareStock()
   const assets = []
   const index = {}, firstPath = new Map()
-  for (const path of scanOrder(mediaPaths())) {
+  for (const path of scanOrder(paths)) {
     const historical = path.startsWith('/historical/')
     const drawing = historical ? historicalArt(path) : systemArt.get(path)
     if (historical && !drawing) throw Error('Missing historical card face: ' + path)
@@ -36,17 +41,18 @@ export async function stageMedia(output) {
     const entry = { path, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length }
     assets.push(entry)
     if (!output) continue
+    const git = !drawing && !preparedZoom(path)
     const key = objectName(entry)
     if (!firstPath.has(key)) {
       // Compute the R2 cache validator while the SHA-256 input is in memory.
       // Preserve scan order so the handoff can compress adjacent translations.
-      index[key] = { git: !drawing, etag: createHash('md5').update(bytes).digest('hex') }
+      index[key] = { git, etag: createHash('md5').update(bytes).digest('hex') }
       firstPath.set(key, path)
       writeFileSync(resolve(output, 'objects', key), bytes)
     } else if (path < firstPath.get(key)) {
       // The publisher uses the first alias in the sorted manifest as its source.
       firstPath.set(key, path)
-      index[key].git = !drawing
+      index[key].git = git
     }
   }
   assets.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)

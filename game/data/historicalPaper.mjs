@@ -10,7 +10,7 @@ import { cards, historicalIds } from '../catalog.ts'
 import { runnerFrame } from '../server/runnerPrintFrame.ts'
 import { corpFrame } from '../server/corpPrintFrame.ts'
 import { reprintFrame } from '../server/reprintFrame.ts'
-import { frameGrade } from '../server/frameColor.ts'
+import { frameGrade, matchInk } from '../server/frameColor.ts'
 import { scanFits } from '../server/printDetails/scanFit.ts'
 import sources from './reprintSources.json' with { type: 'json' }
 import { checkoutMediaPath } from '../server/mediaManifest.ts'
@@ -33,25 +33,6 @@ else for (const id of historicalIds) {
     const key = [c.type, c.faction, frame.title.box[1]].join('/')
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push({ code, frame, art: face.art, grade: frameGrade(c, code) })
-  }
-}
-
-// Bring each contributor into the same sRGB palette before combining it
-// with other printings. Use the same interpolation and clipping as the SVG.
-function matchInk(rgb, ink) {
-  if (!ink) return
-  if (ink.length === 12) {
-    for (let i = 0; i < rgb.length; i += 3) {
-      const r = rgb[i], g = rgb[i + 1], b = rgb[i + 2]
-      for (let j = 0; j < 12; j += 4)
-        rgb[i + j / 4] = r * ink[j] + g * ink[j + 1] + b * ink[j + 2] + 255 * ink[j + 3]
-    }
-  } else {
-    const ramps = [0, 9, 18].map(start => Array.from({ length: 256 }, (_, value) => {
-      const x = 8 * value / 255, j = start + Math.floor(x)
-      return 255 * (ink[j] + (x % 1) * (ink[start + Math.ceil(x)] - ink[j]))
-    }))
-    for (let i = 0; i < rgb.length; i++) rgb[i] = ramps[i % 3][rgb[i]]
   }
 }
 

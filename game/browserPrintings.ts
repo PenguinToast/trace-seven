@@ -5,6 +5,7 @@ import rebootCards from './data/rebootCards.json' with { type: 'json' }
 import historicalCards from './data/historicalCards.json' with { type: 'json' }
 import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
 import { historicalPrintPairs } from './historicalPrints.ts'
+import { localizedZoom } from './server/printDetails/stockZoom.ts'
 import translatedArt from './data/translatedArt.json' with { type: 'json' }
 import type { PrintImages } from './ui/cards/printings.ts'
 import type { HistoricalText } from './ui/cards/historicalRules.ts'
@@ -45,7 +46,10 @@ export function printingData(media: MediaEntry[], split = true) {
   const packs: Record<string, PrintImages> = {}
   for (const [locale, prints] of Object.entries(translatedArt)) {
     const stock: PrintImages = packs[split ? 'art-' + locale : locale] = {}
-    for (const [code, path] of Object.entries(prints)) stock[code] = published(path)
+    for (const [code, path] of Object.entries(prints)) {
+      const full = localizedZoom(locale, code)
+      stock[code] = full ? [published(path), published(full)] : published(path)
+    }
   }
   for (const { locale, code, thumb, full } of historicalPrintPairs()) {
     const group = packs['art-' + locale]?.[code] ? 'art-' : 'historical-'

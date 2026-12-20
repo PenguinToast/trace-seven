@@ -10,7 +10,12 @@ const earlyReprints = new Set([
 ])
 
 // The designer's credit sits inside the rules panel on these printings.
-const aboveCredit: Record<string, number> = { '10022': 353, '11008': 372, '23001': 354, '23013': 365 }
+const designers: Record<string, PrintFrame['credit']> = {
+  '10022': { box: [34, 353, 233, 32], size: 12.4, name: 'Designed by 2013 World Champion\nJens Erickson' },
+  '11008': { box: [34, 372, 232, 14], size: 10, name: 'Designed by 2014 World Champion Dan D’Argenio.' },
+  '23001': { box: [36, 354, 226, 13], size: 9.3, name: 'Designed by 2017 European Champion Mike Sheehan' },
+  '23013': { box: [24, 365, 209, 13], size: 9.3, name: 'Designed by 2017 Gen Con Champion Sam Suied' },
+}
 
 // The two Terminal Directive branch symbols are printed beside the title.
 const beforeSymbol: Record<string, number> = {
@@ -27,6 +32,7 @@ function inset(field: PrintField, pad: number): PrintField {
 }
 
 export function runnerFrame(c: Card, code: string): PrintFrame {
+  const credit = designers[code]
   const campaign = code.startsWith('14')
   const early = code < '06061' || code === '07044' || campaign || code.startsWith('23') || earlyReprints.has(code)
   const title = (x: number, y: number, end: number, h: number): PrintField =>
@@ -56,7 +62,8 @@ export function runnerFrame(c: Card, code: string): PrintFrame {
       return {
         title: title(early ? 65 : 63, campaign ? 14 : early ? 11 : 7, code === '11007' ? 288 : 285, 19),
         type: type(26, 262, 229, 16),
-        rules: aboveCredit[code] ? body(32, 287, 239, aboveCredit[code])
+        credit,
+        rules: credit ? body(32, 287, 239, credit.box[1])
           : body(32, 287, 229, 393, 'M32 287H271V385L263 393H32Z'),
       }
     }
@@ -80,7 +87,8 @@ export function runnerFrame(c: Card, code: string): PrintFrame {
       return {
         title: title(early ? 69 : 67, campaign ? 15 : early ? 12 : 8, 296, 16),
         type: { ...type(16, 205, 206, 15), mask: 'M15 204H200L233 208V221H15Z' },
-        rules: campaign ? body(5, 229, 238, 379) : body(19, 229, 222, aboveCredit[code] ?? 379),
+        credit,
+        rules: campaign ? body(5, 229, 238, 379) : body(19, 229, 222, credit?.box[1] ?? 379),
       }
     }
     default: throw Error('Unknown Runner frame ' + code)

@@ -15,6 +15,7 @@ import { CardPrint } from './CardPrint.tsx'
 import { useArtFormat, usePrintSelection } from './artwork.ts'
 import { prettify } from './labels.ts'
 import { cardPrintings, defaultCardPrint, selectedPrint, printArt, type CardPrinting } from './printings.ts'
+import { printedArtist } from './cardArt.ts'
 import './printPicker.css'
 
 type Choices = { printings: Printings; setPrintings: (changes: PrintingEdits) => void }
@@ -92,7 +93,8 @@ function PrintPicker({ card, code, format, choose, close }: Selection) {
           const selected = group.find(p => p.code === code)
           const print = selected ?? group.find(p => p.code === automatic) ?? group[0]
           const sets = [...new Set(group.map(p => printName(p, t)))].join(' · ')
-          const caption = (variants.has(print.code) && copyCaptions[print.code]?.[locale]) || print.artist
+          const caption = (variants.has(print.code) && copyCaptions[print.code]?.[locale]) ||
+            printedArtist(print.code) || print.artist
           return <div className="printTile" key={group[0].code}>
             <button type="button" className="printUse" aria-pressed={!!selected}
               onClick={() => select(print.code)}>
@@ -122,7 +124,8 @@ export function DetailsPrint({ card, status }: { card: Card; status: string }) {
   const { code, locked } = usePrintSelection(card)
   const print = selectedPrint(card, format, code)
   const set = printName(print, t)
-  const credit = <small>{status} · {set}{print.artist && ' · ' + print.artist}</small>
+  const artist = printedArtist(print.code) ?? print.artist
+  const credit = <small>{status} · {set}{artist && ' · ' + artist}</small>
   if (locked || !choices || !hasPrintChoices(card)) return credit
   return <div className="printCredit">
     {credit}

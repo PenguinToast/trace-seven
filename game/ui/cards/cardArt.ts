@@ -3,6 +3,14 @@ import { workshopCards as cards } from '../../catalog.ts'
 import type { Language } from '../i18n/translator.ts'
 import data from '../../data/cardArt.json' with { type: 'json' }
 
+// These two faces disagree with the printing index. Use the printed
+// attribution (with the artist's current name) on the face and in the
+// picker, without changing metadata hashed into old games.
+export function printedArtist(code: string) {
+  if (code === '12006') return 'Mia Siergiejew'
+  if (code === '31080') return 'Zoe Cohen & Alexis Spicer'
+}
+
 // Keep presentation assets separate from the card definitions hashed into replay versions.
 const hashes: Record<string, string[]> = data
 const originals = new Map<string, string>()

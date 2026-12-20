@@ -11,7 +11,7 @@ function emblem(ground: string, mark: string, colors: string[]) {
     '<linearGradient id="keyline" x2=".36" y2="1"><stop stop-color="#fff"/>' +
     '<stop offset=".6" stop-color="#f1f2ed"/><stop offset="1" stop-color="#cdd2d7"/></linearGradient>' +
     `<path fill="#f6f5f1" stroke="url(#keyline)" stroke-width="2" stroke-linejoin="round" d="${ground}"/>` +
-    `<path fill="url(#emblem)" fill-rule="evenodd" d="${mark}"/>`
+    `<g fill="url(#emblem)"><path id="runnerInk" fill-rule="evenodd" d="${mark}"/></g>`
 }
 
 function criminal(type?: string) {
@@ -73,19 +73,19 @@ export function runnerBadge(c: Card, code: string): string {
 function minorIcon(faction: string): string {
   const outline = (d: string, fill: string) =>
     '<path d="' + d + '" fill="white" stroke="white" stroke-width="2.3" stroke-linejoin="round"/>' +
-    '<path d="' + d + '" fill="' + fill + '" fill-rule="evenodd"/>'
+    '<g fill="' + fill + '" color="' + fill + '"><g id="runnerInk"><path d="' + d + '" fill-rule="evenodd"/>'
   if (faction === 'sunny_lebeau') {
     return outline('M-10.2-11.6H10.2V4.6Q10.2 11.7 0 14Q-10.2 11.7-10.2 4.6Z ' +
       'M-8.8-10.2H8.8V4.6Q8.8 10.4 0 12.5Q-8.8 10.4-8.8 4.6Z', '#66676a') +
-      '<path fill="#66676a" d="M-4.9-8.7 4.7-1.5-2 .2-5 3.9-3.3 0-5-3.1-2.4-1.2 0-1.9-4.6-5.3Z ' +
-      'M1.9-5.2 5.2-7.9 3.9-3.7Z M.2 1.8 3.8 .2 1 8-1.7 10.1Z"/>'
+      '<path d="M-4.9-8.7 4.7-1.5-2 .2-5 3.9-3.3 0-5-3.1-2.4-1.2 0-1.9-4.6-5.3Z ' +
+      'M1.9-5.2 5.2-7.9 3.9-3.7Z M.2 1.8 3.8 .2 1 8-1.7 10.1Z"/></g></g>'
   }
   if (faction === 'adam') {
     return '<circle r="7.7" fill="white"/>' + outline(
       'M-10.9 3.9-10.5-3.9-9.1-6.5-8.3-6.1Q-5.8-8.9-3.7-8.8L-3.5-10.3-1.7-9.5-1.2-6.6A7 7 0 0 0-6.6 2.3Z ' +
       'M1.5-6.6 1.7-9.1 3.8-9.3 4.9-10.2 6.7-9.4 6.7-8.7Q11.9-4.7 10.6 3.6L6.5 2.3A7 7 0 0 0 1.5-6.6Z ' +
       'M-8.6 6.1-5.2 4.8A7 7 0 0 0 5.2 4.8L8.5 6.3Q7 8.9 3.9 9.8L3.1 12.1 2.5 10.1-.9 10.6-1.7 14.5-2.5 14-2.8 10.1Q-6.9 9.7-8.6 6.1Z', '#b4a04c') +
-      '<path fill="none" stroke="#b4a04c" stroke-width="1.4" d="M4.7-1A4.8 4.8 0 1 1 3.4-3.4"/>'
+      '<path fill="none" stroke="currentColor" stroke-width="1.4" d="M4.7-1A4.8 4.8 0 1 1 3.4-3.4"/></g></g>'
   }
   if (faction === 'apex') {
     // Mirrored pulses with narrow breaks in the outer signals.
@@ -99,7 +99,38 @@ function minorIcon(faction: string): string {
     const signal = half + '<g transform="scale(-1 1)">' + half + '</g>'
     return '<ellipse rx="7.4" ry="10" fill="white"/>' +
       '<g fill="white" stroke="white" stroke-width="2.4" stroke-linejoin="round">' + signal + '</g>' +
-      '<g fill="#a0241e">' + signal + '</g>'
+      '<g fill="#a0241e"><g id="runnerInk">' + signal + '</g></g>'
   }
   return ''
+}
+
+// The etched marks also appear on the paper, offset by different
+// amounts under the four nameplates. Lightly lift the diffuse ink
+// underneath so a sharper edge doesn't also mean darker paper.
+const watermarks: Record<string, [number, number, number[], string, string]> = {
+  anarch: [115.5, 7.32, [324.4, 314.8, 296.6, 294.7], 'fff2df', '854414'],
+  criminal: [98.5, 5.37, [327.5, 317.6, 318.9, 305.8], 'f5fafc', '255071'],
+  shaper: [101.7, 5.36, [327.9, 317.7, 320.6, 307.1], 'fafcef', '647d16'],
+  adam: [100.4, 5.06, [326.2, 313.2, 313, 298], 'fffdf7', '927040'],
+  sunny_lebeau: [102, 4.61, [321.4, 312, 306.3, 299.1], 'fffdfc', '756456'],
+  apex: [102, 4.2, [324.3, 314, 314.7, 301.2], 'f5f4f4', '645e66'],
+}
+
+export function runnerStamp(c: Card, code: string) {
+  if (code >= '26000' || c.type === 'identity' || !watermarks[c.faction]) return ''
+  const [center, scale, offsets, tint, ink] = watermarks[c.faction]
+  const i = ['event', 'hardware', 'program', 'resource'].indexOf(c.type)
+  const dx = c.faction === 'shaper' ? [-.6, 1, 1.1, -1.1][i] : c.faction === 'apex' && !i ? -2.4 : 0
+  const { x, y, sx, sy } = runnerRegistration(c, code)
+  const anarch = c.faction === 'anarch'
+  // The eye extends beyond the paper cutout. Meet that part of the
+  // print gradually, without outlining the edge of the lettering mask.
+  const fade = anarch ? `<linearGradient id="eyeFade"><stop offset=".12" stop-color="#${ink}" stop-opacity="0"/>` +
+    `<stop offset=".24" stop-color="#${ink}"/></linearGradient>` : ''
+  return '<g clip-path="url(#paper)">' +
+    `<g transform="translate(${x + sx * (center + dx)} ${y + sy * offsets[i]}) scale(${scale * sx} ${scale * sy})">` +
+    `<radialGradient id="wash"><stop offset=".56" stop-color="#${tint}" stop-opacity=".54"/>` +
+    `<stop offset="1" stop-color="#${tint}" stop-opacity="0"/></radialGradient>` +
+    `<ellipse rx="${anarch ? 11 : 13}" ry="${anarch ? 10 : 14}" fill="url(#wash)"/>` + fade +
+    `<use href="#runnerInk" color="#${ink}" fill="${anarch ? 'url(#eyeFade)' : '#' + ink}" opacity=".076"/></g></g>`
 }

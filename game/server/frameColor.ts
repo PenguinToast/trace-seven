@@ -8,43 +8,37 @@ export function frameGrade(c: Card, code: string) {
     : c.side === 'corp' ? corpGrade(c, code) : runnerGrade(c, code)
 }
 
-function transfer(ink: number[]) {
-  // Cross-channel corrections for hue shifts. Alpha passes through.
+// Offline sRGB correction shared by the scans and localized paper plates.
+export function matchInk(rgb: Uint8ClampedArray, ink?: number[]) {
+  if (!ink) return
   if (ink.length === 12) {
-    const rows = [0, 4, 8].map(i => [...ink.slice(i, i + 3), 0, ink[i + 3]].join(' '))
-    return '<feColorMatrix values="' + rows.join(' ') + ' 0 0 0 1 0"/>'
+    for (let i = 0; i < rgb.length; i += 3) {
+      const r = rgb[i], g = rgb[i + 1], b = rgb[i + 2]
+      for (let j = 0; j < 12; j += 4)
+        rgb[i + j / 4] = r * ink[j] + g * ink[j + 1] + b * ink[j + 2] + 255 * ink[j + 3]
+    }
+  } else {
+    if (ink.length !== 27) throw Error('Invalid frame profile')
+    const ramps = [0, 9, 18].map(start => Array.from({ length: 256 }, (_, value) => {
+      const x = 8 * value / 255, j = start + Math.floor(x)
+      return 255 * (ink[j] + (x % 1) * (ink[start + Math.ceil(x)] - ink[j]))
+    }))
+    for (let i = 0; i < rgb.length; i++) rgb[i] = ramps[i % 3][rgb[i]]
   }
-  if (ink.length !== 27) throw Error('Invalid frame profile')
-  return '<feComponentTransfer>' + ['R', 'G', 'B'].map((ch, i) => {
-    const row = ink.slice(i * 9, i * 9 + 9).map(v => +v.toFixed(5))
-    return '<feFunc' + ch + ' type="table" tableValues="' + row.join(' ') + '"/>'
-  }).join('') + '</feComponentTransfer>'
 }
 
-// Feather out towards the printed frame, leaving the portrait entirely
-// untouched. Stack narrow strokes to avoid a full-resolution blur.
-function portraitMask(path: string) {
-  const holes = path.slice(perimeter.length)
-  return '<mask id="surface" maskUnits="userSpaceOnUse" x="0" y="0" width="300" height="419">' +
-    '<rect width="300" height="419" fill="white"/><path id="holes" d="' + holes + '"/>' +
-    [12, 8, 4, 2].map((w, i) => '<use href="#holes" stroke="black" stroke-linejoin="round" stroke-width="' +
-      w + '" stroke-opacity="' + [0.2, 0.31, 0.55, 0.8][i] + '"/>').join('') + '</mask>'
-}
-
-export function frameScan(c: Card, code: string, src: string) {
-  const ink = frameGrade(c, code)
-  const image = 'width="300" height="419" preserveAspectRatio="none" href="' + src + '"/>'
-  if (!ink) return '<image ' + image
+// White admits the correction. Black preserves the illustration. Portraits
+// feather out towards the printed frame in four narrow, stacked strokes.
+export function frameMask(c: Card, code: string) {
   const path = c.type === 'identity' ? identitySurface(c, code)
     : c.side === 'corp' ? corpSurface(c, code) : runnerSurface(c, code)
   if (!path) throw Error('Missing frame surface: ' + code)
-  const filter = '<filter id="ink" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">' +
-    transfer(ink) + '</filter>'
-  if (path === perimeter) return filter + '<image filter="url(#ink)" ' + image
-  const feather = c.type === 'identity'
-  const surface = feather ? portraitMask(path) : '<clipPath id="surface"><path d="' + path + '"/></clipPath>'
-  return '<defs>' + filter + surface + '</defs><image id="scan" ' + image +
-    '<use href="#scan" filter="url(#ink)" ' + (feather ? 'mask' : 'clip-path') + '="url(#surface)"/>'
+  if (c.type !== 'identity' || path === perimeter)
+    return '<rect width="300" height="419"/><path fill="white" d="' + path + '"/>'
+  const holes = path.slice(perimeter.length)
+  return '<rect width="300" height="419" fill="white"/><path id="holes" d="' + holes + '"/>' +
+    [12, 8, 4, 2].map((w, i) => '<use href="#holes" stroke="black" stroke-linejoin="round" stroke-width="' +
+      w + '" stroke-opacity="' + [0.2, 0.31, 0.55, 0.8][i] + '"/>').join('')
 }
 
 // Matched frame, corner badge and lower-panel samples in the two crops.
