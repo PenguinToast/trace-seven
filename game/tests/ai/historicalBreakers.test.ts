@@ -4,8 +4,9 @@ import { breakPool, spend } from '../../ai/breakDiscounts.ts'
 import { context } from '../../ai/context.ts'
 import { serverDefense } from '../../ai/corp/defense.ts'
 import { openIce, planBreak, removeIce } from '../../ai/encounters.ts'
-import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
-import { hardPilot } from './pilot.ts'
+import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
+import { decisionView, hardPilot } from './pilot.ts'
+import { rank } from '../../ai/policy.ts'
 
 test('Both seats price an encounter install and combined pump/break from the heap', () => {
   for (const [breaker, ice, cost] of [
@@ -46,6 +47,53 @@ test('Breaker declarations answer a visible stop and both seats respect their li
       assert.equal(planBreak(x, hq.ice[0], hq).cost, Infinity)
     }
   }
+})
+
+test('A decoder installed for a threatened remote stays on that server despite unrezzed ice', () => {
+  const g = fixture('weyland_consortium_building_a_better_world')
+  const prize = put(g, 'project_atlas', 'new')
+  prize.counters.advancement = 1
+  put(g, 'enigma', prize.server!)
+  put(g, 'quandary', prize.server!)
+  g.corp.extraPoints = g.goal - 2
+  g.corp.credits = 7
+  g.runner.credits = 7
+  g.runner.clicks = 2
+  const decoder = add(g, 'cyber_cypher')
+  g.check()
+  const runner = hardPilot(g, 'runner', { enigma: 3, quandary: 3, project_atlas: 3 })
+  const act = () => {
+    const options = g['clickActions']('runner')
+    const chosen = runner({ side: 'runner', phase: 'action', options })
+    play(options[chosen].exec!(), d => {
+      if (d.side === 'runner') return runner(d)
+      const rez = d.options.findIndex(t => t.kind === 'rez')
+      return rez < 0 ? next(d) : rez
+    })
+  }
+  act()
+  assert.equal(decoder.zone, 'installed')
+  act()
+  assert.ok(g.runner.scored.includes(prize))
+})
+
+test('A declaration follows the resolving copy and the legal targets even after the menu changes', () => {
+  const g = fixture()
+  const prize = put(g, 'project_atlas', 'new')
+  rez(g, 'enigma', 'rd')
+  const first = add(g, 'cyber_cypher'), other = add(g, 'cyber_cypher')
+  const v = decisionView(g, { side: 'runner', phase: 'choice', focus: first, options: [] })
+  const memory = { intent: { source: first.uid, server: prize.server! } }
+  v.actions = [prize.server!, 'rd'].map(mode => ({ kind: 'choice', mode, key: mode, label: '' }))
+  const choose = () => rank(context(v, 'hard', memory, {}))!.action.mode
+  assert.equal(choose(), prize.server)
+  v.actions.reverse()
+  assert.equal(choose(), prize.server)
+  v.focus = v.runner.hand.find(t => t.uid === other.uid)!
+  assert.equal(choose(), 'rd')
+  v.focus = v.runner.hand.find(t => t.uid === first.uid)!
+  v.actions.pop()
+  assert.equal(choose(), 'rd')
 })
 
 test('Two layers cannot spend the same grip or last breaker counter twice', () => {

@@ -40,7 +40,7 @@ import { click as spendClick } from '../shared/gateway.ts'
 import { bypass } from '../shared/runs.ts'
 import {
   adv, advanceable, advanceToDiscount, arrow, bounce, breaker, click, core, defenses, eligible, end, eSub, eSubs, gain,
-  gainThen, mayDraw, loss, net, payEnd, payOr, selfTrash, tag, trace, trashProgram, trashHardware, customBreak, upAll, weakenIceOffer, when,
+  gainThen, mayDraw, loss, net, payEnd, payOr, runnerGain, selfTrash, tag, trace, trashProgram, trashHardware, customBreak, upAll, weakenIceOffer, when,
 } from '../shared/ice.ts'
 
 const traceTag = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('Give the Runner 1 tag.'), success: tag() })
@@ -437,7 +437,7 @@ export const ice: Record<string, Definition> = {
   })] },
   gutenberg: { ...centralBonus('rd'), ...traced('gutenberg', traceTag(7)) },
   meru_mati: { ...centralBonus('hq'), subs: [end] },
-  little_engine: { subs: [end, end, function* (g) { g.gain('runner', 5) }] },
+  little_engine: { subs: [end, end, runnerGain(5)] },
   pachinko: { subs: [taggedEnd, taggedEnd] },
   spiderweb: { subs: [end, end, end] },
   tour_guide: repeatEnd(g => g.installed('corp').filter(p => p.rezzed && p.card.type === 'asset').length),
@@ -521,6 +521,7 @@ export const breakers: Record<string, Definition> = {
   femme_fatale: {
     declineRest: { timing: 'encounter', since: 6 },
     ...killer(1, 1, 2),
+    ai: { markedBypass: 'perSubroutine' },
     install: (g, p) => femmeTarget({ g, p }),
     choice: (g, p) => {
       const card = defenses(g).find(ice => femmeChosen(p, ice))

@@ -1,5 +1,6 @@
 import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
+import type { Intent } from './intent.ts'
 import { cardHints } from '../registry.ts'
 import type { Action, View } from '../types.ts'
 import type { Observations, OpponentList } from './opponent.ts'
@@ -57,7 +58,7 @@ export interface Memory {
   lostRooms?: string[]
   hqFlood?: { turn: number; count: number; points: number }
   lastPurge?: number
-  tutor?: { source: string; target: string }
+  intent?: Intent
   searched?: { source: string; uid: string; id: string }
   orderedDraw?: { source: string; cards: string[] }
   relocated?: boolean
@@ -80,7 +81,7 @@ export interface Memory {
 
 function beginTurn(view: View, m: Memory) {
   m.turn = view.turn
-  delete m.tutor
+  delete m.intent
   if (view.side === 'corp') {
     m.cannotScore = false
     m.installedHQ = false

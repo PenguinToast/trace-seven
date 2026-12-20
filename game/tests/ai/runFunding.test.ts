@@ -3,10 +3,29 @@ import assert from 'node:assert/strict'
 import { context } from '../../ai/context.ts'
 import { serverDefense } from '../../ai/corp/defense.ts'
 import { breakDrain, price } from '../../ai/encounters.ts'
-import { run } from '../../ai/runner/runs.ts'
+import { routeOdds, run } from '../../ai/runner/runs.ts'
 import { skip } from '../../ai/shared.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
+
+test('Little Engine can fund an inner layer but its stops must be affordable first', () => {
+  for (const enough of [true, false]) {
+    const g = fixture()
+    rez(g, 'ice_wall', 'hq')
+    const engine = rez(g, 'reboot_little_engine', 'hq')
+    const prize = add(g, 'offworld_office', 'hand')
+    put(g, 'gordian_blade')
+    put(g, 'corroder')
+    const before = context(g.project('runner'), 'hard', {})
+    const stops = price(before, before.face(engine.uid)!, before.server('hq')!)
+    g.runner.credits = stops - Number(!enough)
+    const x = context(g.project('runner'), 'hard', {})
+    assert.equal(run(x, x.server('hq')!) !== skip, enough)
+    assert.equal(routeOdds(x, x.server('hq')!)?.costs[0]?.cash, enough ? stops : undefined)
+    play(g.makeRun('hq'), hardPilot(g, 'runner'))
+    assert.equal(g.runner.scored.includes(prize), enough)
+  }
+})
 
 test('Buzzsaw pays once per Afshar, but on HQ the first credit loss fires before the next break', () => {
   for (const [site, credits, badPub, reachable] of [

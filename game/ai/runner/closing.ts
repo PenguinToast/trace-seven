@@ -6,6 +6,7 @@ import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
 import { counters, remote, stealValue, threat } from '../shared.ts'
 import { acceptTag } from './tags.ts'
+import { scoreWindow } from './scoreWindow.ts'
 import { paySteal, stealFee, type StealBudget } from './targets.ts'
 
 // An installed source might need its own run. A future event can
@@ -36,11 +37,17 @@ export function accessWidth(x: Context, s: Server, via: string, budget: StealBud
 // Hidden ice and upgrades can't hold those points. Allow one slot per
 // unknown remote and keep facedown Archives cards in the sample.
 export function hqDensity(x: Context, budget?: StealBudget) {
-  const { opponent, v: { corp, runner, servers } } = x
+  const { opponent, v: { corp, runner } } = x
   if (!opponent?.list || !corp.hand.length || !corp.deck || runner.goal - runner.points > 3) return 0
+  const { prizes, slots } = winningPool(x, budget)
+  return slots ? prizes / slots * (1 - (opponent.held?.length ?? 0) / corp.hand.length) : 0
+}
+
+function winningPool(x: Context, budget?: StealBudget) {
+  const { v: { corp, runner, servers } } = x, opponent = x.opponent!
   const fee = stealFee(x)
   const wins = (id: string) => cards[id].type === 'agenda' && stealValue(id) >= runner.goal - runner.points &&
-    (!budget || paySteal(x, budget, id, fee))
+    (!budget || !!paySteal(x, budget, id, fee))
   let slots = 0, prizes = 0
   for (const id in opponent.list) {
     const copies = opponent.possible(id)
@@ -52,7 +59,7 @@ export function hqDensity(x: Context, budget?: StealBudget) {
     const roots = s.root.filter(f => !f.id).length
     slots -= Math.max(0, roots - Number(remote(s)))
   }
-  if (slots < corp.deck + corp.hand.length) return 0
+  if (slots < corp.deck + corp.hand.length) return { slots: 0, prizes: 0, wins }
   for (const id of x.rd ?? []) if (id) {
     slots--
     if (wins(id)) prizes--
@@ -62,8 +69,41 @@ export function hqDensity(x: Context, budget?: StealBudget) {
   const held = opponent.held ?? []
   for (const id of held) if (wins(id)) prizes--
   slots -= held.length
-  if (prizes <= 0 || slots < prizes) return 0
-  return prizes / slots * (1 - held.length / corp.hand.length)
+  return { slots, prizes: prizes < 0 || slots < prizes ? 0 : prizes, wins }
+}
+
+// With a possible loss before the next turn, a *different* agenda
+// from a central can end the game first. Reserve the card the Corp
+// would score. It cannot be the out we hope to find on this breach.
+export function raceChance(x: Context, s: Server, via: string, budget: StealBudget) {
+  const { v, opponent } = x
+  if (!opponent?.list || v.runner.goal - v.runner.points > 3 || v.corp.goal - v.corp.points > 3) return 0
+  const h = cardHints[via], pile = h?.alternateAccess?.breach ?? s.id
+  if (h?.matchCostLimit || h?.bottomAccess || pile !== 'rd' && pile !== 'hq') return 0
+  const size = pile === 'rd' ? v.corp.deck : v.corp.hand.length
+  if (!size) return 0
+  const width = Math.min(size, accessWidth(x, s, via, budget))
+  const blind = pile === 'rd' ? width - (x.rd?.slice(0, width).filter(Boolean).length ?? 0) :
+    width * (1 - (opponent.held?.length ?? 0) / size)
+  if (blind <= 0) return 0
+  const pool = winningPool(x, budget)
+  if (!pool.prizes) return 0
+  let best = 0
+  for (const t of v.servers) {
+    if (!remote(t) || !t.root.length) continue
+    const window = scoreWindow(x, t)
+    const hidden = !t.root.some(f => f.id && cards[f.id].type === 'agenda')
+    const slots = pool.slots - Number(hidden)
+    if (!window.wins || slots <= 0) continue
+    let chance = 0
+    for (const a of window.candidates) {
+      if (a.points + v.corp.points < v.corp.goal) continue
+      const prizes = pool.prizes - Number(hidden && pool.wins(a.id))
+      chance += a.ready * (1 - (1 - Math.min(1, prizes / slots)) ** blind)
+    }
+    best = Math.max(best, chance)
+  }
+  return best
 }
 
 export function canTakePoints(x: Context, s: Server, budget: StealBudget) {

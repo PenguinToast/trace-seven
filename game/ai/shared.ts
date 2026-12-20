@@ -11,6 +11,8 @@ export type Plan = {
   reasonMessage?: Message
   /** Points reachable from known cards with the priced runs and clicks. */
   prize?: number
+  /** Planned run target, which can differ from the site of a delayed score. */
+  breachServer?: string
   /** Expected next-turn Corp points and winning scores prevented on reaching the objective. */
   window?: { server: string; points: number; wins: number }
   /** The last-resort affirmative score, after any card-specific vetoes. */
@@ -28,8 +30,9 @@ export type Pick = Plan & {
   tutor?: string
   /** Alternative continuations under disjoint observations, never an action queue. */
   contingent?: { observation: string; probability: number; path: string[] }[]
-  /** Chance of finding a tool for at least one layer, not the chance of a breach. */
-  coverage?: { turn: number; draws: number; probability: number; tools: string[]; bank: number }
+  /** Draw probability. When targeting a server, reach prices a paid
+   *  route through all layers conditional on the indicated tools. */
+  coverage?: { turn: number; draws: number; probability: number; tools: string[]; bank: number; server?: string; reach?: number }
   /** Share of possible pairs where paying for the first stop disables the second. */
   pressure?: { server: string; via: string; probability: number }
   dig?: { probability: number; outs: string[]; sets?: string[][]; draws: number; followDraw?: boolean }

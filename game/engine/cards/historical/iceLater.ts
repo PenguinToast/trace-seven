@@ -172,7 +172,7 @@ export const iceLater: Record<string, Definition> = {
 }
 
 const chooseServer = ask({ card: 'cyber_cypher', choose: 'server' },
-  ({ g, p }: CardContext) => g.choose('runner', msg('Choose a server'), g.servers.map(s => ({ value: s.id, ...labeled(L.server(s)) })), p),
+  ({ g, p }: CardContext) => g.choose('runner', msg('Choose a server'), g.servers.map(s => ({ value: s.id, mode: s.id, ...labeled(L.server(s)) })), p),
   function* ({ g, p }, i): Flow { p.marks['server:' + g.servers[i].id] = 1 })
 const knightTargets = (g: Game, p: Piece) => defenses(g).filter(ice => {
   if (!canHostOnIce(ice,p) || g.hosted(ice).some(q => g.subtype(q, 'caissa'))) return false

@@ -1,3 +1,4 @@
+import { currentIntent } from './intent.ts'
 import { baseDesign } from '../reboot.ts'
 import { cardHints } from '../registry.ts'
 import { isDeclineRestMode } from '../engine/gameplayMessages.ts'
@@ -141,7 +142,14 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
       if (v.runner.hand.length < hits || (outer.rezzed && price(x, outer, s) <= 1)) return skip
       return run({ ...x, m: { ...m, bankhar: s.id } }, s)
     }
-    if (s) return run(x, s, source ?? m.runCard)
+    if (s) {
+      const line = run(x, s, source ?? m.runCard)
+      // The bank or board may have changed during payment. Only
+      // prefer the original target when the live forecasts agree.
+      if (line.score > 0 && currentIntent(x)?.server === s.id)
+        return { ...line, score: line.score + 0.001 }
+      return line
+    }
   }
   if (a.pickPurpose === 'replace' && a.mode === 'decline')
     return plan(30, 'Keep the cards already installed.')

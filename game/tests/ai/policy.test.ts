@@ -6,9 +6,9 @@ import { choose, type Memory, type Difficulty } from '../../ai.ts'
 import type { Side, View } from '../../types.ts'
 import type { Match } from '../../engine.ts'
 import { context } from '../../ai/context.ts'
-import { openIce } from '../../ai/encounters.ts'
+import { breaksNeeded, openIce, price } from '../../ai/encounters.ts'
 import { playValue } from '../../ai/runner/cards.ts'
-import { decisionView } from './pilot.ts'
+import { decisionView, hardPilot } from './pilot.ts'
 
 // Restrict the policy to legal click actions and the deciding seat's projection.
 function think(m: Match, side: Side, memory: Memory = {}, level: Difficulty = 'hard') {
@@ -194,6 +194,50 @@ test('A partial break stops the run-ending subroutines and leaves Envelopment to
   assert.equal(wall.zone, 'discard')
   assert.equal(r.ended, false)
   assert.equal(initial - m.runner.credits, 6)
+})
+
+test('Little Engine costs only two stops and pays the Runner when the last subroutine fires', () => {
+  for (const [id, payout] of [['little_engine', 5], ['reboot_little_engine', 4]] as const) {
+    const m = fixture()
+    const ice = rez(m, id, 'hq')
+    put(m, 'gordian_blade')
+    const x = context(m.project('runner'), 'hard', {})
+    const cost = price(x, x.face(ice.uid)!, x.server('hq')!)
+    // Include the case where the Runner can afford a full automatic break.
+    m.runner.credits = cost + 1
+    const r = run(m, ice)
+    encounterWithoutLabels(m)
+    assert.deepEqual(r.subs.map(s => s.broken), [true, true, false])
+    assert.equal(r.ended, false)
+    assert.equal(m.runner.credits, 1 + payout)
+  }
+})
+
+test('After Banner prevents a plain stop, the Runner saves the additional break cost', () => {
+  const m = fixture(), ice = rez(m, 'ice_wall')
+  const banner = put(m, 'banner')
+  put(m, 'corroder')
+  const r = run(m, ice), pilot = hardPilot(m, 'runner')
+  play(m.encounterIce(ice), d => {
+    const prevent = d.options.findIndex(t => t.card === banner.uid && t.kind === 'ability')
+    return prevent >= 0 ? prevent : pilot(d)
+  })
+  assert.equal(r.ended, false)
+  assert.equal(r.subs[0].broken, false)
+})
+
+test('An older projection can identify a harmless printed row but never a grant or replacement', () => {
+  const m = fixture(), p = rez(m, 'little_engine')
+  const ice = context(m.project('runner'), 'hard', {}).face(p.uid)!
+  const rows = ice.subs!
+  delete rows[2].subEffect
+  rows.unshift({ ...rows[2], granted: true })
+  assert.equal(breaksNeeded(ice), 3)
+  rows[3].subEffect = { end: 'run' }
+  assert.equal(breaksNeeded(ice), 4)
+  delete rows[3].subEffect
+  rows[1].subEffect = { damage: 1 }
+  assert.equal(breaksNeeded(ice), 4)
 })
 
 test('Spend two clicks on the critical Ansel 2.0 subroutines even after Stick and Poke shifts their indices', () => {

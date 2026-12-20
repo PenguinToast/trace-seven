@@ -4,6 +4,7 @@ pressure directories. Redirect stdout to a file for nrdbTour.ts play.
 Pass this first panel as a fifth argument to select the confirmation panel.
 Pass both panels to select a broader set of historical deck strategies.
 Pass all three panels to prepare additional Adam matches.
+Pass all four to test layered defenses across the archive's strategy groups.
 """
 
 import hashlib
@@ -12,8 +13,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-if len(sys.argv) not in (5, 6, 7, 8):
-    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [ICE [CONFIRM [WINDOW]]] (panel files)")
+if not 5 <= len(sys.argv) <= 9:
+    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [ICE [CONFIRM [WINDOW [ADAM]]]] (panel files)")
 tour, seq, attrition, pressure = map(Path, sys.argv[1:5])
 panels = list(map(Path, sys.argv[5:]))
 broad = len(panels) >= 2
@@ -23,6 +24,7 @@ prefix, per_cell = (
     ('ice-confirm-v1-', 10),
     ('window-v1-', 3),
     ('window-adam-v1-', 5),
+    ('layers-v1-', 2),
 )[len(panels)]
 sides = ("corp", "runner")
 kit = 'rielle_kit_peddler_transhuman'
@@ -148,6 +150,13 @@ if broad:
     )
 if adam:
     runners = ('adam',)
+if len(panels) == 4:
+    # Use every historical strategy tag. Adam lists are assigned only
+    # to the separate identity group below, which is absent here.
+    corps, runners = (
+        tuple(sorted({t for d in meta.values() if d['side'] == s for t in d['tags']} - {'adam'}))
+        for s in sides
+    )
 available = {tag: [] for tag in corps + runners}
 
 

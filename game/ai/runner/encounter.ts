@@ -1,14 +1,16 @@
+import { subtypeValue } from './declarations.ts'
+import { currentIntent } from '../intent.ts'
 import { clickIncome } from '../runEconomy.ts'
 import { clickSteal } from './clickSteal.ts'
 import { run } from './runs.ts'
-import { advanceable, cardHints, icePreview } from '../../registry.ts'
+import { advanceable, breakerRates, cardHints, icePreview } from '../../registry.ts'
 import { baseDesign } from '../../reboot.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { disposableBypass, heapBreakers } from '../specialBreakers.ts'
 import { programPrice } from './programs.ts'
-import { arissanaCost, bypassBlocked, encounterFee, iceStrength, inwardSwap, iceTypes, removeIce, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
+import { arissanaCost, bypassBlocked, encounterFee, iceStrength, inwardSwap, iceEffects, iceTypes, removeIce, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, rowEffect, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { encounterBudget, facingBangun } from './targets.ts'
 import { escapeRun } from './escape.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
@@ -22,12 +24,16 @@ export function breakerChoice(x: Context, a: Action, f?: Face): Plan | undefined
   const { v } = x, focus = v.focus
   if (!focus?.id || !classes[focus.id]) return
   const id = baseDesign(focus.id)
-  let mode = a.mode
-  // These two install prompts expose only the ordered declaration
-  // menu. Match its slots without depending on translated captions.
-  if (mode === undefined && a.kind === 'choice' && (id === 'chameleon' || id === 'cyber_cypher')) {
-    const slot = v.actions.filter(t => t.kind === 'choice').indexOf(a)
-    mode = id === 'chameleon' ? ['barrier', 'code gate', 'sentry'][slot] : v.servers[slot]?.id
+  const rule = breakerRates[focus.id]?.target, h = cardHints[focus.id]
+  const chooseSite = rule === 'chosenServer', types = h?.declaredIceTypes
+  let mode = a.mode ?? a.server
+  // Legacy declaration menus had no explicit modes. Infer a slot
+  // only for a complete ordered menu, never a subset of targets.
+  if (mode === undefined && a.kind === 'choice' && (types || chooseSite)) {
+    const menu = v.actions.filter(t => t.kind === 'choice')
+    const ids = types ?? v.servers.map(s => s.id)
+    if (menu.length === ids.length && menu.every(t => t.mode === undefined && !t.server))
+      mode = ids[menu.indexOf(a)]
   }
   const b = x.face(focus.uid) ?? focus
   const ice = x.face(v.run?.ice), s = x.server(v.run?.server)
@@ -37,7 +43,7 @@ export function breakerChoice(x: Context, a: Action, f?: Face): Plan | undefined
     if (heapBreakers.has(id))
       use = !has(x.breakers, id) && encounterInstallCost(x, id, ice, s, programPrice(v, id)) <= encounterBudget(v) &&
         price(x, ice, s) > breakCost(x, { uid: '', id }, ice, s)
-    if (id === 'femme_fatale')
+    if (h?.markedBypass)
       use = (ice.subs?.length ?? 0) <= price(x, ice, s, x.m.runCard) + encounterFee(ice)
     if (id === 'engolo' || id === 'laamb') {
       const cost = breakCost(x, b, ice, s)
@@ -55,26 +61,32 @@ export function breakerChoice(x: Context, a: Action, f?: Face): Plan | undefined
       n + (!t.id ? 1 : price(others, t, site) > 2 ? breaksNeeded(t, site, v) : 0), 0)), 0)
     return plan(-Math.abs(mode - Math.min(need, Math.ceil(v.runner.credits / 2))), protection)
   }
-  if (f && ['femme_fatale', 'knight', 'ika'].includes(id)) {
+  const target = currentIntent(x)?.server
+  if (f && (h?.markedBypass || rule === 'host')) {
     const site = v.servers.find(t => t.ice.some(q => q.uid === f.uid))
     if (!site) return
-    if (id === 'femme_fatale' && bypassBlocked(f, site)) return skip
+    if (h?.markedBypass && bypassBlocked(f, site)) return skip
     const gain = f.id ? Math.min(12, price(others, f, site)) -
-      (id === 'femme_fatale' ? breaksNeeded(f, site, v) : breakCost(x, { id: focus.id, uid: '' }, f, site)) : 2
-    return plan((f.uid === ice?.uid ? 25 : site.id === 'rd' ? 1 : 0) + Math.max(-10, gain), protection)
+      (h?.markedBypass ? iceEffects(f, site, v).length : breakCost(x, { id: focus.id, uid: '' }, f, site)) : 2
+    return plan((f.uid === ice?.uid ? 25 : site.id === target && gain > 0 ? 14 : site.id === 'rd' ? 1 : 0) + Math.max(-10, gain), protection)
   }
-  if (!(id === 'atman' && typeof mode === 'number' ||
-      (id === 'cyber_cypher' || id === 'chameleon') && typeof mode === 'string')) return
+  if (!(rule === 'equal' && typeof mode === 'number' ||
+      (chooseSite || types) && typeof mode === 'string')) return
+  if (types && target && typeof mode === 'string' && types.includes(mode)) {
+    const site = x.server(target)
+    if (site) return plan(subtypeValue(x, b, site, mode), protection)
+  }
+  if (chooseSite && target && mode === target && x.server(target)) return plan(100, protection)
   let score = mode === 'rd' ? 0.5 : 0
   if (typeof mode === 'number') score -= mode * 0.1
   for (const site of v.servers) {
-    if (id === 'cyber_cypher' && mode !== site.id) continue
+    if (chooseSite && mode !== site.id) continue
     for (const layer of site.ice) {
       if (!layer.id || !supports(focus.id, layer)) continue
       const required = iceStrength(v, layer, site)
-      if (id === 'atman' && required !== strength(b) + Number(mode)) continue
-      if (id === 'chameleon' && (!iceTypes(layer).includes(String(mode)) || required > strength(b))) continue
-      score += (layer.uid === ice?.uid ? 20 : 0) + Math.min(6, price(others, layer, site))
+      if (rule === 'equal' && required !== strength(b) + Number(mode)) continue
+      if (types && (!iceTypes(layer).includes(String(mode)) || required > strength(b))) continue
+      score += (layer.uid === ice?.uid ? 20 : 0) + (site.id === target ? 3 : 1) * Math.min(6, price(others, layer, site))
     }
   }
   return plan(score, protection)
@@ -118,6 +130,21 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   const blocker = x.face(v.run.ice)
   if (blocker && f && v.phase === 'encounter-ice') {
     const site = x.server(v.run.server)!
+    // Unknown rows and self-trash paired with a penalty are still
+    // threats. Only the complete, explicitly harmless rows may fire.
+    const live = remaining(blocker)
+    const safe = blocker.subs?.reduce((n, row, i) =>
+      !row.broken && !row.fired && rowEffect(blocker, i)?.safeToFire ? n + 1 : n, 0)
+    if (safe) {
+      const auto = a.dynamic === 'auto-pump-and-break'
+      if (live?.length === safe && (auto || partialBreak(a, f, blocker))) return skip
+      if (auto && v.actions.some(t => t.card === f.uid && t.dynamic !== 'auto-pump-and-break' &&
+          partialBreak(t, f, blocker))) return skip
+      if (!auto && classes[id] && partialBreak(a, f, blocker)) {
+        const cost = breakCost(x, f, blocker, site, x.m.runCard)
+        if (cost <= encounterBudget(v)) return plan(12 - 0.15 * cost, protection)
+      }
+    }
     if (a.kind === 'runner-ability' && a.breakCount && !a.creditCost && blocker.uid === f.uid) {
       const cash = r.credits + (v.run.credits ?? 0)
       const fee = price(x, blocker, site, x.m.runCard) - Math.max(0, encounterBudget(v) - cash)
@@ -126,7 +153,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     }
     if (cardHints[id]?.swapEncounter) {
       const inner = site.ice[site.ice.findIndex(t => t.uid === blocker.uid) - 1]
-      return !remaining(blocker)?.length && inwardSwap(x, blocker, inner, site, x.m.runCard) !== undefined
+      return !live?.length && inwardSwap(x, blocker, inner, site, x.m.runCard) !== undefined
         ? plan(18, protection) : skip
     }
     // Crescentus only appears after a full break. Make them pay again
@@ -136,7 +163,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
       return plan(12, 'Derez')
     if (cardHints[id]?.discount?.kind === 'weaken' && blocker.hosted?.some(t => cardHints[t.id!]?.virus?.weakensIce) &&
         removeIce(x, blocker, site, 0)?.used[f.uid]) return plan(25, 'Lower the ice’s strength to remove it or activate a breaker.')
-    if (remaining(blocker)?.length) {
+    if (live?.length) {
       if (a.exceptSub !== undefined && cardHints[id]?.discount?.afterBreak) {
         const kept = blocker.subs![a.exceptSub]
         return plan(kept.broken ? 20 : 4 - subDanger(kept.subEffect), protection)
@@ -228,13 +255,6 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
       (a.dynamic === 'auto-pump-and-break' || partialBreak(a, f, blocker)) &&
       (a.dynamic === 'pump' ? breakCost(x, f, blocker, x.server(v.run.server), x.m.runCard) : a.creditCost ?? 0) >= 3 &&
       !v.servers.some(s => s.root.some(t => !t.id || isAgenda(t) || advanceable.has(t.id)))) return skip
-  if (hard && blocker.id === 'envelopment' && supports(id, blocker) && classes[id]) {
-    // Leave the final self-trash subroutine intact.
-    if (!blocker.subs?.some(endsRun)) return skip
-    if (a.dynamic === 'auto-pump-and-break') return skip
-    if (partialBreak(a, f, blocker) && encounterBudget(v) >= breakCost(x, f, blocker))
-      return plan(12, 'Break only the subroutines that end the run. Let this ice trash itself.')
-  }
   if (a.dynamic === 'auto-pump-and-break') {
     // Break ties in favor of a repeatable answer. A single credit saved
     // still takes priority when the next layer or steal needs that credit.

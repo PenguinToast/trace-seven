@@ -12,7 +12,7 @@ import { placeOnDeck, searchToHQ } from '../shared/deck.ts'
 import { amounts, C, R, resolveTrace } from '../shared/events.ts'
 import { agendaTarget, count, paid } from '../shared/extras.ts'
 import { load, opMoney } from '../shared/gateway.ts'
-import { end, tag } from '../shared/ice.ts'
+import { end, runnerGain, tag } from '../shared/ice.ts'
 import { selectCards } from '../shared/selection.ts'
 import { agendas, cleaners, fracking, retire, coverup } from '../historical/agendas.ts'
 import { corp, breakingNews, overadvance, subcontractAbility, contracts } from '../historical/corp.ts'
@@ -111,7 +111,7 @@ export const corpPatches: Record<string, Definition> = {
     traces: { play: { consequenceMessage: msg('{0} net damage', 4), success: (g, p) => g.damage(4, 'net', p) } } },
   reboot_hudson_1_0: { ...ice.hudson_1_0, subs: [noAccess, noAccess] },
   reboot_data_mine: dataMine(2),
-  reboot_little_engine: { subs: [end, end, function* (g) { g.gain(R, 4) }] },
+  reboot_little_engine: { subs: [end, end, runnerGain(4)] },
   reboot_astroscript_pilot_program: {
     ...corp.astroscript_pilot_program, ai: { agendaAction: { advance: 1, olderTarget: true } },
     abilities: paid({ effect: msg('Place 1 advancement counter') }, msg('Advance'), (g, p) => astro({ g, p }),

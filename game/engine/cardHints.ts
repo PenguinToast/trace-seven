@@ -342,6 +342,8 @@ export type CardHints = {
   installHeapProgram?: true
   installHostedDiscount?: number
   oncePerTurnBreakClicks?: number
+  markedBypass?: 'perSubroutine'
+  declaredIceTypes?: readonly string[]
   followUpBreakCost?: number
   installFacedownFromStack?: number
   encounterStrengthLoss?: number

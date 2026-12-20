@@ -1670,5 +1670,12 @@
       "In the deck library, rename a label, change its color or remove it from every deck that uses it.",
       "In the workshop, edit labels and favorites directly on the deck you’re building."
     ]
+  },
+  {
+    "id": "architect-layered-remotes",
+    "title": "Getting past layers of ice",
+    "changes": [
+      "In Hard Skirmish, the Runner bot plans how to get past all the ice on a remote server in one run. It can start looking for the right icebreakers and saving credits before you install an agenda there."
+    ]
   }
 ]

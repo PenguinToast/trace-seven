@@ -169,7 +169,7 @@ export function prepareWin(x: Context, best: Pick): Pick {
           if ((line.prize ?? 0) < need) continue
           const score = line.score - spent - bank - Number(!!id) * 0.1
           if (score > best.score) best = {
-            action: first, prize: line.prize,
+            action: first, prize: line.prize, breachServer: s.id,
             ...plan(score, msg('Prepare to steal enough agenda points from {0} to win this turn.', serverName(s.label))),
           }
         }
@@ -243,7 +243,7 @@ export function prepareRemote(x: Context, best: Pick) {
           if (score > best.score) {
             const drawFirst = x.opponent?.list && extra === 'draw' && v.actions.find(a => a.kind === 'draw')
             best = {
-              action: drawFirst || step.a, window: line.window,
+              action: drawFirst || step.a, window: line.window, breachServer: s.id,
               prize: line.prize,
               ...plan(score,
                 (v.mission && !remote(s)) || v.heist?.targets.includes(s.id)

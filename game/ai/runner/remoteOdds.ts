@@ -1,57 +1,205 @@
+import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
-import type { BreakPool } from '../breakDiscounts.ts'
-import { fundBreak } from '../breakerPayments.ts'
 import type { Context } from '../context.ts'
-import { encounterFee, firstEncounter, iceEffects, iceFee, openIce, planBreak, subDanger } from '../encounters.ts'
-import { icePool, opensRoute } from './ice.ts'
+import { canPayForIce } from '../corp/defense.ts'
+import { iceFee } from '../encounters.ts'
+import { counters, isAgenda, remote } from '../shared.ts'
+import { icePool } from './ice.ts'
+import { scoreWindow } from './scoreWindow.ts'
+import { paySteal, stealFee, type StealBudget } from './targets.ts'
 
-// How often could a single unseen layer defeat the planned attack?
-// Reserve all resources committed to known ice first. For two hidden
-// layers this misses pairs that only stop us when rezzed together.
-// Using marginals keeps the cost linear in the number of ice designs.
-export function remoteStopRisk(x: Context, site: Server, layers: Face[], via: string,
-    bank: number, clicks: number, pool: BreakPool, breakerBank: number) {
-  if (!layers.length || layers.length > 2 || !x.opponent?.list) return
-  const prints = icePool(x)
-  const v = x.v, hint = cardHints[via]
-  const multiplier = !v.runSource && hint?.increaseRunRez === 'double' ? 2 : 1
-  const extra = v.runSource ? 0 : hint?.iceRezModifier?.amount ?? 0
-  const stops = (layer: Face, id: string) => {
-    const candidate = { ...layer, id }
-    if (cardHints[id]?.forfeitToRez && !v.corp.scored.length ||
-        multiplier * iceFee(x, candidate, site) + extra > v.corp.credits) return false
-    const ice = layer.uid === site.ice.at(-1)?.uid ? firstEncounter(x, candidate) : candidate
-    if (opensRoute(x, ice, site)) return false
-    const available = bank - encounterFee(ice)
-    if (available < 0) return true
-    const rows = iceEffects(ice, site, v)
-    if (!rows.some(fx => subDanger(fx) >= 12 || fx?.damage)) return false
-    const quote = planBreak(x, ice, site, via, pool)
-    if (quote.cost <= available) return false
-    if (breakerBank || ice.hosted?.length) {
-      const paid = fundBreak(x, ice, site, via, quote.cost, breakerBank)
-      if (paid && paid.pool <= available) return false
-    }
-    // An emergency install, Adam's directive and bioroid clicks all
-    // depend on what will still be available when the ice is revealed.
-    const alternative = openIce(x, ice, site, clicks, available, {
-      ...pool, usedCrew: pool.usedCrew?.slice(),
+export type RouteOdds = {
+  breach: number
+  /** Conditional on an agenda being there. Each payable outcome contributes to costs. */
+  steal: number
+  /** Average required opening bank and clicks among the payable outcomes. */
+  spent: number
+  clicks: number
+  costs: { cash: number; clicks: number; weight: number }[]
+}
+type World = { site: Server; weight: number }
+const worlds = new WeakMap<NonNullable<Context['opponent']>, {
+  servers: Server[]; rd: Context['rd']; rows: Map<Server, Map<number, World[]>>
+}>()
+
+// Rig and budget projections from one seat compare the same possible
+// assignments. Enumerate small pools exactly. Larger pools stratify
+// the outer draw and vary each inner draw without replacement.
+function assignments(x: Context, site: Server, limit: number): World[] | undefined {
+  const o = x.opponent
+  const hidden = site.ice.filter(f => !f.id && !f.seenId).reverse()
+  if (!hidden.length) return [{ site, weight: 1 }]
+  if (!o?.list || hidden.length > 5) return
+  let record = worlds.get(o)
+  if (!record || record.servers !== x.v.servers || record.rd !== x.rd)
+    worlds.set(o, record = { servers: x.v.servers, rd: x.rd, rows: new Map() })
+  let row = record.rows.get(site)
+  if (!row) record.rows.set(site, row = new Map())
+  const cached = row.get(limit)
+  if (cached) return cached
+  const ids = [...icePool(x)].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+  const count = ids.reduce((n, [, copies]) => n + copies, 0)
+  if (count < hidden.length) return
+  const picks: string[] = [], result: World[] = []
+  const faces = hidden.map(() => new Map<string, Face>())
+  function take(weight: number) {
+    const ice = site.ice.map(f => {
+      const i = hidden.indexOf(f)
+      if (i < 0) return f
+      const id = picks[i]
+      let face = faces[i].get(id)
+      if (!face) faces[i].set(id, face = { ...f, id, seenId: id })
+      return face
     })
-    return !alternative || alternative.damage > pool.grip
+    result.push({ site: { ...site, ice }, weight })
   }
-  let total = 0, outer = 0, inner = 0, both = 0
-  for (const [id, copies] of prints) {
-    const a = stops(layers[0], id)
-    const b = layers.length === 2 && stops(layers[1], id)
-    total += copies
-    if (a) outer += copies
-    if (b) inner += copies
-    if (a && b) both += copies
+  function visit(i: number, weight: number) {
+    if (i === hidden.length) return take(weight)
+    for (const print of ids) {
+      if (!print[1]) continue
+      picks[i] = print[0]
+      const share = print[1]-- / (count - i)
+      visit(i + 1, weight * share)
+      print[1]++
+      if (result.length > limit) return
+    }
   }
-  if (total < layers.length) return
-  // Inclusion-exclusion. A physical copy that stops either run
-  // cannot occupy both slots in a single deal.
-  return layers.length === 1 ? outer / total :
-    (outer + inner) / total - (outer * inner - both) / (total * (total - 1))
+  visit(0, 1)
+  if (result.length > limit) {
+    result.length = 0
+    const pool = ids.flatMap(([id, copies]) => Array<string>(copies).fill(id))
+    const strides = [1 / limit, Math.sqrt(2), Math.sqrt(3), Math.sqrt(5), Math.sqrt(7)]
+    for (let i = 0; i < limit; i++) {
+      const left = pool.slice()
+      for (let j = 0; j < hidden.length; j++) {
+        const quantile = (i + 0.5) * strides[j] % 1
+        picks[j] = left.splice(Math.floor(quantile * left.length), 1)[0]
+      }
+      take(1 / limit)
+    }
+  }
+  row.set(limit, result)
+  return result
+}
+
+// An unrezzed layer is optional. Try funding the outside first, then
+// reserving for each inner layer if the bank cannot cover the row.
+// -1 declines a rez. A zero price can still represent an encounter.
+type Layer = { i: number; ice: Face; fee: number; first: number; forfeit: boolean }
+function defenses(x: Context, site: Server, via: string, recurring: number, prices?: Map<Face, Layer | null>) {
+  const hint = cardHints[via], max = hint?.maxIceRezzes ?? Infinity
+  const multiplier = !x.v.runSource && hint?.increaseRunRez === 'double' ? 2 : 1
+  const extra = x.v.runSource ? 0 : hint?.iceRezModifier?.amount ?? 0
+  const bank = x.v.corp.credits + recurring
+  const pending: Layer[] = []
+  for (let i = site.ice.length - 1; i >= 0; i--) {
+    const f = site.ice[i]
+    if (!max || f.rezzed || x.m.blockOuter && i === site.ice.length - 1) continue
+    let layer = prices?.get(f)
+    if (layer === undefined) {
+      const ice = f.id ? f : { ...f, id: f.seenId }
+      layer = null
+      if (canPayForIce(x, ice)) {
+        const price = (first: boolean) => Math.max(0, multiplier * iceFee(x, ice, site, first) + extra)
+        const first = price(true)
+        const fee = cardHints[x.v.runner.identity.id!]?.firstIceTax ? price(false) : first
+        if (fee <= bank) layer = { i, ice, fee, first, forfeit: !!cardHints[ice.id!]?.forfeitToRez }
+      }
+      prices?.set(f, layer)
+    }
+    if (layer) pending.push(layer)
+  }
+  const result: number[][] = []
+  for (let priority = 0; priority < Math.max(1, Math.min(pending.length, 5)); priority++) {
+    const fees: number[] = site.ice.map(f => f.rezzed ? 0 : -1)
+    let total = 0, count = 0, forfeits = 0
+    const reserved = pending[priority]
+    for (const p of pending) {
+      const hold = priority > 0 && p.i > reserved.i
+      if (count + (hold ? 1 : 0) >= max) continue
+      const fee = count ? p.fee : p.first
+      if (total + fee + (hold ? reserved.fee : 0) > bank ||
+          p.forfeit && !canPayForIce(x, p.ice, forfeits + Number(!!hold && reserved.forfeit))) continue
+      fees[p.i] = Math.max(0, fee - Math.max(0, recurring - total))
+      total += fee
+      count++
+      if (p.forfeit) forfeits++
+    }
+    if (!result.some(r => r.every((f, i) => f === fees[i]))) result.push(fees)
+    if (count === pending.length) break
+  }
+  return result
+}
+
+function prizes(x: Context, site: Server) {
+  const agenda = site.root.find(isAgenda)
+  if (agenda) return [{ id: agenda.id!, weight: 1 }]
+  const forecast = remote(site) && site.root.some(f => !f.id) && scoreWindow(x, site)
+  if (forecast && forecast.ready) return forecast.candidates.map(t => ({ id: t.id, weight: t.ready / forecast.ready }))
+  const all = []
+  for (const id in x.opponent?.list) {
+    if (cards[id].type !== 'agenda') continue
+    const weight = x.opponent!.possible(id)
+    if (weight) all.push({ id, weight })
+  }
+  const total = all.reduce((n, t) => n + t.weight, 0)
+  for (const t of all) t.weight /= total
+  return total ? all : [{ id: '', weight: 1 }]
+}
+
+type Walk = (site: Server, fees: number[]) => {
+  budget: StealBudget; spent: number; locked: number
+} | undefined
+
+// A possible defense defeats the line if it can stop the breach or
+// leave the steal unpaid. Keep the requirements of the worst payable
+// defense so preparation can compare budgets without replaying worlds.
+export function jointOdds(x: Context, site: Server, via: string, limit: number, walk: Walk): RouteOdds | undefined {
+  const rows = assignments(x, site, Math.max(1, Math.min(24, limit)))
+  if (!rows) return
+  const r = x.v.runner
+  const agendas = prizes(x, site)
+  const fee = stealFee(x, Math.max(0, ...site.root.map(f => !f.id || isAgenda(f) ? counters(f) : 0)), site)
+  const recurring = x.roots.reduce((n, f) => n +
+    (f.rezzed && !f.suppressed && cardHints[f.id!]?.recurringForIceRez ? counters(f, 'credit') : 0), 0)
+  const out: RouteOdds = { breach: 0, steal: 0, spent: 0, clicks: 0, costs: [] }
+  // Only the neighboring hidden prints vary here. Rez modifiers from
+  // the rig, upgrades and hosted cards are fixed until the next quote.
+  const prices = rows.length > 1 && site.ice.length > 1 ? new Map<Face, Layer | null>() : undefined
+  let open: ReturnType<Walk> | null
+  worlds: for (const row of rows) {
+    const paid = []
+    for (const fees of defenses(x, row.site, via, recurring, prices)) {
+      let path
+      if (fees.every(f => f < 0)) {
+        if (open === undefined) open = walk(site, fees) ?? null
+        path = open
+      } else path = walk(row.site, fees)
+      if (!path) continue worlds
+      paid.push(path)
+    }
+    out.breach += row.weight
+    prizes: for (const t of agendas) {
+      let cash = 0, clicks = 0
+      for (const path of paid) {
+        const payment = paySteal(x, path.budget, t.id, fee, site)
+        if (!payment) continue prizes
+        cash = Math.max(cash, path.spent, r.credits - path.locked - payment.cash)
+        clicks = Math.max(clicks, r.clicks - payment.clicks)
+      }
+      const weight = t.weight * row.weight
+      const existing = out.costs.find(t => t.cash === cash && t.clicks === clicks)
+      if (existing) existing.weight += weight
+      else out.costs.push({ cash, clicks, weight })
+      out.steal += weight
+      out.spent += weight * cash
+      out.clicks += weight * clicks
+    }
+  }
+  if (out.steal) {
+    out.spent /= out.steal
+    out.clicks /= out.steal
+  }
+  return out
 }

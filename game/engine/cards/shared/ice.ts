@@ -11,7 +11,7 @@ import * as L from '../../logMessages.ts'
 import { cardName, creditMessage, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { choiceLabel, counterStrength, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
 import { def, canAdvance, hasPrintedType as is } from '../../pieces.ts'
-import { combined, conditional, risk } from '../../encounterData.ts'
+import { combined, conditional, plainStop, risk } from '../../encounterData.ts'
 import { choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
 import { boostWithCounter, singleBreak, type PerSubCost } from '../../breakers.ts'
@@ -102,7 +102,7 @@ export function counter(p: Piece, type: string, n: number) {
   p.counters[type] = Math.max(0, (p.counters[type] ?? 0) + n)
 }
 
-export const end: Effect = risk({ end: 'run' }, function* (g) {
+export const end: Effect = risk(plainStop, function* (g) {
   g.endRun()
 })
 
@@ -137,12 +137,15 @@ export const gain = (n: number): Effect =>
     g.gain('corp', n)
   })
 
+export const runnerGain = (n: number): Effect =>
+  risk({ safeToFire: true, runnerGain: n }, function* (g) { g.gain('runner', n) })
+
 export const loss = (n: number): Effect =>
   risk({ credit: true, creditLoss: n }, function* (g) {
     g.gain('runner', -Math.min(g.runner.credits, n))
   })
 
-export const selfTrash: Effect = risk({ selfTrash: true }, function* (g, p) {
+export const selfTrash: Effect = risk({ selfTrash: true, safeToFire: true }, function* (g, p) {
   yield* g.trash(p)
 })
 

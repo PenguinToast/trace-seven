@@ -44,6 +44,9 @@ export type SubEffect = Readonly<{
   trash?: true
   returnToGrip?: true
   selfTrash?: true
+  /** The complete subroutine benefits the Runner or has no harmful effect. */
+  safeToFire?: true
+  runnerGain?: number
   credit?: true
   creditLoss?: number
 }>

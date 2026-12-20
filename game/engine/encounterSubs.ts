@@ -1,4 +1,5 @@
 import { ruleIndex } from './ruleIndex.ts'
+import { plainStop } from './encounterData.ts'
 import { catalogKey, joinMessages, labeled, msg } from './messages.ts'
 import { registry, type EncounterSub, type Game, type Piece, type Run, type Subroutine } from './api.ts'
 import { def } from './pieces.ts'
@@ -123,7 +124,8 @@ export function describeSub(instruction: Subroutine, noEnd?: number) {
   const { end, ...rest } = subEffect
   const simple = end === 'run' && !Object.keys(rest).length
   const prevented = msg('Can’t end the run this encounter.')
-  return { ...labeled(simple ? prevented : joinMessages([labelMessage, prevented])), subEffect: rest }
+  return { ...labeled(simple ? prevented : joinMessages([labelMessage, prevented])),
+    subEffect: subEffect === plainStop ? { safeToFire: true as const } : rest }
 }
 
 // CR 9.8.3–4. An ice's variable subroutines disappear last-in first-out.

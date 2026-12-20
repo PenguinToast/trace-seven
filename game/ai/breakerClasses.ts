@@ -24,13 +24,14 @@ export function supports(id: string, ice: Face) {
   if (!iceBlank(ice) && (icePreview[ice.id!]?.noAI || ice.id === 'hortum' && counters(ice) >= 3) &&
       cards[id]?.subtypes.includes('ai')) return false
   if (cardHints[id]?.powerBreakTypes?.types.some(t => spec(ice)?.subtypes.includes(t))) return true
+  const types = cardHints[id]?.declaredIceTypes
+  if (types) return types.some(t => sub.includes(t))
   switch (baseDesign(id)) {
     // Encounter faces enumerate only the three core subtypes. Other
     // interfaces still use the public print.
     case 'gingerbread': return !!spec(ice)?.subtypes.includes('tracer')
     case 'deus_x': return !!spec(ice)?.subtypes.includes('ap')
     case 'sharpshooter': return !!spec(ice)?.subtypes.includes('destroyer')
-    case 'chameleon': return coreIce.some(t => sub.includes(t))
     case 'aghora': return (spec(ice)?.cost ?? 0) >= 5
     case 'sadyojata': return sub.filter(t => coreIce.includes(t)).length +
       (spec(ice)?.subtypes.filter(t => !coreIce.includes(t)).length ?? 0) >= 3

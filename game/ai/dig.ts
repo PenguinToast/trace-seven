@@ -1,3 +1,4 @@
+import { currentIntent } from './intent.ts'
 import { projectedPayout } from './runner/payout.ts'
 import { cards } from '../catalog.ts'
 import type { CardHints } from '../engine/api.ts'
@@ -34,11 +35,11 @@ export function matches(id: string, filter: Tutor) {
 // Use the desired print only for this physical card's immediate search.
 // If the target disappeared, let the ordinary picker rank today's menu.
 export function tutorAnswer(x: Context): Pick | undefined {
-  const { v, m } = x, intent = m.tutor
-  if (!intent || !x.hard || !x.skirmish || v.phase !== 'choice' || v.focus?.uid !== intent.source) return
+  const { v } = x, title = currentIntent(x)?.title
+  if (!title || !x.hard || !x.skirmish || !v.focus) return
   const tutor = cardHints[v.focus.id!]?.searchToHand
-  if (!tutor || !matches(intent.target, tutor)) return
-  const action = v.actions.find(a => a.kind === 'select' && a.pickByTitle && a.id === intent.target)
+  if (!tutor || !matches(title, tutor)) return
+  const action = v.actions.find(a => a.kind === 'select' && a.pickByTitle && a.id === title)
   if (action) return { ...plan(20, fetch), action }
 }
 

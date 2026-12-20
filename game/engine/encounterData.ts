@@ -2,6 +2,9 @@ import type { Card } from '../catalog.ts'
 import type { SubEffect } from '../types.ts'
 import type { Definition, Effect, Value } from './api.ts'
 
+// Other effects can end a run and do more than their estimate describes.
+export const plainStop: SubEffect = Object.freeze({ end: 'run' })
+
 // Attach only public possibilities to a new effect. Never evaluate a
 // condition, consume randomness or peek at hidden state for a preview.
 export function risk(subEffect: SubEffect | undefined, effect: Effect): Effect {
@@ -21,6 +24,10 @@ export function combined(effects: Effect[]) {
     const damage = (result?.damage ?? 0) + (subEffect.damage ?? 0)
     const creditLoss = (result?.creditLoss ?? 0) + (subEffect.creditLoss ?? 0)
     result = { ...result, ...subEffect, ...(damage ? { damage } : {}), ...(creditLoss ? { creditLoss } : {}) }
+  }
+  if (result?.safeToFire && !effects.every(fx => fx.subEffect?.safeToFire)) {
+    const { safeToFire, ...rest } = result
+    return rest
   }
   return result
 }

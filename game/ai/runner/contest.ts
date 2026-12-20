@@ -1,14 +1,30 @@
 import type { Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, isAgenda, remote, type Plan } from '../shared.ts'
+import { counters, isAgenda, remote, stealValue, type Plan } from '../shared.ts'
 import { fastWindow, scoreWindow } from './scoreWindow.ts'
-import { paySteal, stealFee, type StealBudget } from './targets.ts'
+import { accessDamage, paySteal, stealFee, type StealBudget } from './targets.ts'
 
 // All alternatives start with the same potential loss to a Corp score.
 // Credit a continuation only for the part it prevents. This also prices
 // setup before a breach, using the resources left at access.
 function urgency(points: number, wins: number) {
   return 2.5 * points + 20 * wins
+}
+
+// With one unidentified root, an ambush and a decisive agenda are
+// mutually exclusive. How often can we pay to win now on the very
+// card that lets the Corp win next turn if we wait?
+export function decisiveContest(x: Context, site: Server, budget: StealBudget) {
+  if (!x.opponent?.list || site.root.length !== 1 || site.root[0].id) return 0
+  const { runner, corp } = x.v
+  const card = site.root[0], fee = stealFee(x, counters(card), site)
+  let chance = 0
+  for (const t of scoreWindow(x, site).candidates) {
+    if (corp.points + t.points < corp.goal || runner.points + stealValue(t.id) < runner.goal) continue
+    const hand = budget.hand - accessDamage(x, t.id, card, site.id)
+    if (hand >= 0 && paySteal(x, { ...budget, hand }, t.id, fee, site)) chance += t.ready
+  }
+  return chance
 }
 
 export function contest(x: Context, site: Server, budget: StealBudget, cards = 1) {

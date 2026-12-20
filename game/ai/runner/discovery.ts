@@ -133,6 +133,7 @@ function blockedAccess(x: Context, best: Pick) {
     const line = pursue(x, best, routes, { left: 64 })
     if (line?.action) return {
       action: line.action, ...plan(line.goal.score, 'Several accesses in one breach improve your chance of finding an agenda.'),
+      breachServer: line.goal.site.id,
       sequence: line.action === best.action ? undefined : line.path,
     }
   }
@@ -189,5 +190,6 @@ export function runnerDiscovery(x: Context, best: Pick): Pick {
     ? msg('Prepare to steal enough agenda points from {0} to win this turn.', serverName(goal.site.label))
     : msg('Prepare to breach {0} for this objective.', serverName(goal.site.label))
   return { action: line.action, ...plan(goal.score, why), prize: goal.prize, window: goal.window,
+    breachServer: goal.site.id,
     sequence: line.action === initial ? undefined : line.path }
 }

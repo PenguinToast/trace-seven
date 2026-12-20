@@ -33,7 +33,7 @@ export function bypassBlocked(ice: Face, s: Server) {
     s.root.some(f => f.rezzed && !f.suppressed && cardHints[f.id!]?.noLocalBypass)
 }
 export function markedBypassCost(x: Context, ice: Face, s: Server) {
-  if (!x.v.choices?.some(t => t.id === 'femme_fatale' && t.card === ice.uid &&
+  if (!x.v.choices?.some(t => cardHints[t.id!]?.markedBypass && t.card === ice.uid &&
       x.breakers.some(b => b.uid === t.source)) || bypassBlocked(ice, s)) return Infinity
   return ice.subs?.length ?? iceEffects(ice, s, x.v).length
 }
@@ -150,8 +150,29 @@ function installBonus(x: Context, id: string) {
 
 // Use live subroutines whenever possible. They include effects added by
 // other cards and can differ even for two copies of the same ice.
-function rowEffect(ice: Face, i: number) {
+export function rowEffect(ice: Face, i: number) {
   const sub = ice.subs![i], fx = sub.subEffect
+  // Older projections omit safety. A pure self-trash may appear
+  // alongside a variable number of stops. An unmarked reward is
+  // identifiable only if all the printed effects still match.
+  if (!sub.granted && !fx?.safeToFire && (!fx || fx.selfTrash)) {
+    const preview = icePreview[ice.id!]?.subs
+    if (fx?.selfTrash && Object.keys(fx).length === 1) {
+      const matching = preview?.filter(p => p.selfTrash)
+      if (matching?.length === 1 && matching[0].safeToFire) return matching[0]
+    }
+    if (!fx && preview?.some(p => p.safeToFire)) {
+      const printed = ice.subs!.filter(t => !t.granted)
+      const reward = preview[printed.indexOf(sub)]
+      if (reward?.safeToFire && printed.length === preview.length &&
+          printed.every((row, j) => {
+            const { safeToFire, runnerGain, ...expected } = preview[j]
+            const { safeToFire: _, runnerGain: _gain, ...actual } = row.subEffect ?? {}
+            return (safeToFire || Object.keys(expected).length > 0) &&
+              JSON.stringify(actual) === JSON.stringify(expected)
+          })) return reward
+    }
+  }
   // A saved view can predate the run-long payment lock hint.
   if (!fx && !sub.granted) {
     const printed = icePreview[ice.id!]?.subs
@@ -262,8 +283,11 @@ function forcedEffects(ice: Face, s?: Server) {
 
 export function breaksNeeded(ice: Face, s?: Server, v?: View) {
   const list = iceEffects(ice, s, v)
-  if (ice.id === 'envelopment') return list.filter(fx => !fx?.selfTrash).length
-  return list.length - (forcedEffects(ice, s)?.length ?? 0)
+  const forced = forcedEffects(ice, s)
+  let n = 0
+  for (const fx of list) if (!fx?.safeToFire) n++
+  if (forced) for (const fx of forced) if (!fx?.safeToFire) n--
+  return n
 }
 
 // Pay from run funding first. Losses can only empty the regular pool
@@ -336,7 +360,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   }
   if (s && (rates?.target === 'outermost' || rates?.target === 'innermost') &&
       ice.uid !== s.ice.at(rates.target === 'outermost' ? -1 : 0)?.uid) return Infinity
-  if (baseDesign(id) === 'chameleon' && !fresh) {
+  if (cardHints[id]?.declaredIceTypes) {
     const chosen = v.choices?.find(t => t.source === b.uid)?.value
     if (chosen && !iceTypes(ice).includes(chosen.toLowerCase())) return Infinity
   }
@@ -573,6 +597,7 @@ export function planBreak(
 }
 
 export function subDanger(fx?: SubEffect): number {
+  if (fx?.safeToFire) return -3
   if (fx?.end || fx?.noSteal) return 14
   if (fx?.core || fx?.trash) return 12
   if (fx?.returnToGrip || fx?.noSpend) return 11

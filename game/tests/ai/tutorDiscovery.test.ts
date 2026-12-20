@@ -21,7 +21,7 @@ function turn(g: ReturnType<typeof fixture>, list: Record<string, number>) {
   } catch (error) {
     if (g.winner !== seat) throw error
   }
-  assert.equal(memory.tutor, undefined)
+  assert.equal(memory.intent?.title, undefined)
   return picks
 }
 

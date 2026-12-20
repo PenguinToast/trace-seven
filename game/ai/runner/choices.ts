@@ -12,7 +12,7 @@ import type { Context } from '../context.ts'
 import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
 import { historicalChoice, lethalInstall } from './historical.ts'
 import { cashEvents } from '../traits.ts'
-import { classes, encounterInstallCost, planBreak, price, subDanger, supports } from '../encounters.ts'
+import { classes, encounterInstallCost, planBreak, price, rowEffect, subDanger, supports } from '../encounters.ts'
 import { playValue, batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
 import { canRefreshIncome, programFits, programPrice, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
@@ -527,9 +527,10 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
   if (v.run?.ice && a.subIndex !== undefined) {
-    const sub = x.face(v.run.ice)?.subs?.[a.subIndex]
+    const ice = x.face(v.run.ice)
+    const fx = ice?.subs?.[a.subIndex] && rowEffect(ice, a.subIndex)
     return plan(
-      x.opponent?.list && sub?.subEffect?.core ? 16 : subDanger(sub?.subEffect),
+      x.opponent?.list && fx?.core ? 16 : subDanger(fx),
       'Prioritize effects that block access, damage you or remove a program.',
     )
   }

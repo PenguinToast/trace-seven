@@ -152,7 +152,7 @@ const disposable = (type: string): Definition => ({
 })
 const types = ['barrier', 'code gate', 'sentry'] as const
 const chooseIce = ask({ card: 'chameleon', choose: 'ice-type' },
-  ({ g, p }: CardContext) => g.choose('runner', msg('Choose ice subtypes'), types.map(t => ({ value: t, ...labeled(msg(t)) })), p),
+  ({ g, p }: CardContext) => g.choose('runner', msg('Choose ice subtypes'), types.map(t => ({ value: t, mode: t, ...labeled(msg(t)) })), p),
   function*({ p }, i): Flow { p.marks.iceType = i })
 const power = termsOffer({ effect: msg('Add 1 power counter'), cost: msg('{0}₡', 2) })
 const study = cardRule('study_guide', function*({ g, p }: CardContext): Flow { addCounters(g, p, 'power') },
@@ -196,6 +196,7 @@ export const breakersSanSan: Record<string, Definition> = {
   },
   faust: faustBreaker(1),
   chameleon: {
+    ai: { declaredIceTypes: types },
     install: (g, p) => chooseIce({ g, p }), choice: (_g, p) => ({ effect: msg('Choose ice subtypes'), value: msg(types[p.marks.iceType || 0]) }),
     abilities: customBreak((g, p) => needIceType(g, types[p.marks.iceType || 0]), 1, (g, p) => needPayment(g, 'runner', 1, 'ability', p), 1,
       (g, p) => g.fund('runner', 1, { purpose: 'ability', target: p })),

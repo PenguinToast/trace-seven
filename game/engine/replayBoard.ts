@@ -66,7 +66,7 @@ const subEffect = shape({
   replacement: opt(text), copySub: opt(bool),
   end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool),
   endOnOddCost: opt(bool), damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), returnToGrip: opt(bool),
-  selfTrash: opt(bool), credit: opt(bool), creditLoss: opt(count),
+  selfTrash: opt(bool), safeToFire: opt(bool), runnerGain: opt(count), credit: opt(bool), creditLoss: opt(count),
 })
 const faces = list((v, budget) => face(v, budget))
 const abilityLimits = opt(list(shape({ label: text, used: bool }), 8))
