@@ -343,6 +343,22 @@ class DualQueueTest(unittest.TestCase):
                 q.stage_delta(*params)
             stage.assert_not_called()
 
+    def test_relay_cache_miss_keeps_generic_fallback_and_respects_an_interrupted_upload(self):
+        import circuit_delta
+        folder = q.directory_for('f'*64, 'inputs')
+        archive = Path('.neural/cloud-relay-e859/inputs.tar.gz')
+        opts = (None, 'ssh', folder, archive, 'a'*64, [(self.root, 'other')], None)
+        with (patch.object(q, 'execute', side_effect=['resume', '', '', '', '', '']),
+              patch.object(circuit_delta, 'stage_delta', wraps=circuit_delta.stage_delta) as route,
+              patch.object(q, 'plan', return_value=(None, 'other')) as prior,
+              patch.object(q, 'digest', return_value='e'*64)):
+            self.assertEqual(q.stage_delta(*opts), ('ssh', None))
+            route.assert_not_called()
+            prior.assert_not_called()
+            self.assertEqual(q.stage_delta(*opts), ('ssh', None))
+            route.assert_called_once_with(*opts)
+            prior.assert_called_once_with(self.root)
+
     def test_delta_uses_pinned_sources_and_retains_budget_and_reconnected_transport(self):
         _, key, payload = self.fixture()
         archive = self.root / 'next.tar.gz'

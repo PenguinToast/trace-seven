@@ -1381,6 +1381,23 @@ files if the worker still holds the matching base. It verifies exact
 content by SHA-256 before accepting a reconstructed package. Preserve
 the E849 base and measured endpoints through the next handoff.
 
+For E859 keep both E851 lane endpoints on each GPU through staging.
+The relay delta can use the same slot's retained update 239 files as
+the four parents. Both the size and SHA-256 must match. The controller
+first reconstructs the entire pinned package locally. The worker
+checks its own files and the reconstructed archive, with the existing
+full-transfer fallback on a miss. An endpoint file alone never
+authorizes training.
+
+Keep running an existing lease from the original operator data directory.
+When changing Git worktrees, run the new branch's scripts by absolute
+path from the original game directory for reattachment. Verify both
+uploaded manifests and the exact launch identity before starting a
+single replacement controller. The scoped Git attributes retain the
+deployed bytes of all 35 E851 worker scripts, including three historical
+CRLF files. Stage new plans in their own source checkout. Never copy a
+live watchdog lock or mint a second claim to move an experiment.
+
 For E844 use `peer_follow.py stream` after the verified E834 attempt.
 Run the preflight without `--run` first. The project watchdog, transfer
 ledger, lease deadline and $30 total daily ceiling still apply. Under

@@ -33439,3 +33439,55 @@ added 57 from A and 63 from B. Retain all 771 receipts for the same
 binary and verifier. At the endpoint require both terminal archives
 and the remaining 189 updates, including any intervening receipts.
 Neither the Rust checks nor a replay for timing teaches a new game.
+
+### E883. Do the midpoint policies beat contemporary peers?
+
+Use `cross_field.py --stage ATTEMPT --through 120`, then
+`cross_field.py --play --through 120` and `cross_results.py --through 120`
+from game with the pinned CPU runtime. The four directions pair A0
+with B1 and A1 with B0, crossing parents at a matched learning rate.
+Swap both seats and independently vary both checkpoint ages over the
+same 144 development openings. Apply temperature 0.6 once to each
+actor. Bind each result to the two weight hashes, actor, source and
+schedule. Resume by reusing only complete validated cells.
+
+All 16 cells finished (2,304 games). The equal-seat change against
+both peer ages was −0.43 points [−2.78, +1.82]. Corp gained 0.78
+[−2.34, +3.99] and Runner lost 1.65 [−5.12, +1.74]. The faster
+pair gained 1.56 points and the slower pair lost 2.43. The difference
+of +3.99 [−0.52, +8.51] is inconclusive. These 4,000 paired bootstrap
+draws resample openings, conditional on the four policies. They
+cannot separate rates from training seeds. Hard and the sealed
+confirmation set did not participate. At 240 retain the 16 cells
+and play only the 20 new ones.
+
+### E884. Hold verifier processes open across generations
+
+`persistent_inputs.py` stages a private copy of the frozen E880
+referee. `persistent_probe.py` opens both paths in the same Bun
+process. In five generations on Windows and Linux, both replacement
+games matched their original independent verdicts on either path,
+four impossible choices were reported at step zero, an idle seal
+reset the counters and seven malformed exchanges failed closed.
+The two games covered 163 and 1,141 eligible rows with 51 and 76
+focus fallbacks respectively. Neither exercised the access fallback.
+The probe changes no live learner or acceptance gate. Test sustained
+service time with the production worker count before adoption.
+
+### E885. Preserve the training operator across a worktree split
+
+The retained lease, claim, costs and backups stay in their original
+private data directory. Source changes now live on the research
+branch. Both GPU upload manifests agreed on 35 Python worker hashes.
+On a new Windows checkout, default line endings changed 32 of those
+files. Scoped attributes reproduce the full E851 launch identity
+and make the six E859 additions deterministic across checkouts.
+An active controller can read worker files even after deployment.
+Validate the replacement source before switching the old checkout
+and reattach the original attempt if the local controller exits.
+
+E859 can reuse the four verified E851 endpoints already on the
+worker. The synthetic reconstruction transferred 417 bytes of delta
+payload for a 131,894-byte archive before helpers. It exercised the
+matching, rejection and full-upload fallback paths. Actual network
+savings require measuring the next handoff.
