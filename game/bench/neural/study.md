@@ -31733,3 +31733,31 @@ this comparison. This measures repeated play only. The schedule,
 weights and development grids can still be familiar. Future
 long runs should carry each optimizer forward and reserve fresh
 matchups across consecutive blocks.
+
+### E850 · Validate the newer Linux Rust actor against all accepted E844 games
+
+The two E844 corrections occurred on the locked E599 build.
+The first difference at step 1,008 on B lane 0, update 20, deal 66
+involved trashing a hosted Monkeywrench during Pharos. The second
+at step 137 on B lane 1, update 21, deal 8 involved a nested run
+ending before Zahya and Mayfly finished resolving. These paths had
+already changed in ef81112e and 2e6dc8ab. Avoid another rules patch.
+
+From `game/` build with `python -IB bench/neural/linux_actor.py e850
+--commit 7ecc50f3bea60c4392bafb529be88902937f1d94`. The verified Linux
+binary SHA-256 is
+`03165bdaa6427e7a51180549d5147eddcfec22c9ca6c46edcf587e37b8cfe0ab`.
+On Ubuntu 24.04 use `python3 -IB bench/neural/actor_promotion.py
+ATTEMPT --receipts .neural/replay-e850/verified`. Authenticate the
+archive and reuse individual checks only when the simulator,
+verification code, registrations, decisions and referee evidence match.
+On the terminal publication 141 checks were reusable and 19 updates
+were new. No training or panel games were needed.
+
+All 69,120 accepted trajectories from the 160 saves matched,
+including both repairs. There were 58,666,756 steps, 31,902,005
+ordered acting-seat observations with menus and actions and 26,764,751
+automatic passes. Outcomes were 39,130 Corp and 29,990 Runner wins.
+Both streams registered all 613 designs. The check covers the recorded
+paths. Keep the independent referee for unvisited choices. Keep the
+already sealed E849 comparison on its original simulator.
