@@ -33521,3 +33521,34 @@ queue had complete games available from the start and no concurrent
 GPU training. The next test should measure the reduction in waiting
 time on the critical path of verified training. Preserve the E859
 comparison unchanged.
+
+### E887. Terminal circuit audit and relay identity
+
+Both E851 training processes finished on their original devices.
+Moving the operator source interrupted local backup polling. The
+replacement attached to the same claim and recovered both streams.
+The final R2 generations were 25 for A and 24 for B. The scorer
+authenticated the previous panels again and reused the saved games.
+
+The terminal pair contains 414,720 accepted games in 960 updates.
+E869 matched every accepted trace over 355,906,456 steps, including
+six recovered games. The last two incremental passes added 150 and
+39 updates to 771 earlier proofs. These checks add no training games.
+
+| E851 | Accepted games | Games per GPU-hour | Voluntary decisions/s |
+| --- | ---: | ---: | ---: |
+| A | 207,360 | 71,366 | 8,083 |
+| B | 207,360 | 73,681 | 8,223 |
+| Pooled by GPU time | 414,720 | 72,505 | 8,152 |
+
+The pooled figure uses 20,591.68 GPU-seconds of logged training time.
+It excludes setup, off-device evaluation and final backup drain.
+Keep the two training passes and the independent acceptance checks.
+
+The E859 preview, assembly and independent readback agreed on
+667 files and 194,321,237 input archive bytes. Source the four new
+parents from the terminal E851 lanes with lineage, optimizer state
+and rate intact. The deal check uses the next registration cycle.
+The new operator pins are in `relay_plan.py`. The origin manifest
+hash is `7a16bb248204c418c31aa96f54847cea65ab4710f8af179bae7d809fc19b73e6`.
+Keep the confirmation suite sealed.

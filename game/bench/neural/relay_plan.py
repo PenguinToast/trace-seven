@@ -50,8 +50,8 @@ SOURCES = {
 }
 # A launch committed before the four terminal SHA-256s exist could only
 # refer to provisional weights. A preview never sets these values.
-PLAN = None
-LAUNCH = None
+PLAN = 'e5083cecbbbd591dba3c92c2d33c9f2040745660f91aa92392dbfb47d85a3d62'
+LAUNCH = 'e1ba6264c93b00fd15486dfbbb9feb0905ae0f637d09920e956a4cbb7586f5e1'
 
 
 jobs = _bind(source.jobs, job=job, SEEDS=SEEDS, EXE=EXE)
