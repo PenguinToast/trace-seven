@@ -27537,3 +27537,25 @@ backups at 196 and 200 saved updates. It passed all 31 targeted
 recovery cases (73,002 steps across the checked traces), including
 the previously invalid continuation at B lane 1 update 62 deal
 363. This is regression coverage only. It adds no training games.
+
+### E729 · Count the first completed self-cloning fork once
+
+E711 positive completed 20,736 games with 8,156,115 voluntary
+choices in 798.25 seconds (93,516 games/h). Ordinary E686 took
+772.65 seconds (96,615 games/h). Mean sampled GPU activity was
+57.84% versus 58.86%. CPU evaluation overlapped training.
+The different histories and concurrent work limit attribution.
+
+Use `selfplay_overlap.py` on both graph learner folders under
+continued-e686, then both under clone-e711/positive. The 41,472
+accepted records contain 20,736 distinct deals and 40,259
+distinct transcripts. Of 1,213 duplicates in positive (613 A,
+600 B), 864 were in the opening updates. The other 349 occur
+after the policies diverge. Relative to the matched control,
+positive therefore contributes 19,523 additional transcripts.
+This supersedes the E726 prefix. Do not add those prefix counts.
+
+Both training histories passed paired readback. The CPU panels
+started separately while the GPU began uniform self-cloning.
+Wait for both scores and the direct selectivity contrast to
+judge whether selecting positive-advantage actions helps.
