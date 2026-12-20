@@ -23034,3 +23034,43 @@ archives matched, including 15,574 accepted steps out of 36,544
 total replay steps. Publications 13 added 17 and 16 updates with
 no new recovery. Running and scheduled experiments keep their
 original simulators.
+
+### E612 · Do later policy draws explain terminal gradient noise?
+
+From game/ with one BLAS thread run
+`python -IB bench/neural/future_credit.py .neural/step-e610 NEW.json`.
+Report `451150011470112d366953ffcdf9fb7759d3103a22a093c2568b66aa1df2e62c`.
+Use E610 captures only. All predictors are offline. No reward,
+policy input, checkpoint or game changes.
+
+For a voluntary draw let x be the sampled final-layer feature minus
+its legal policy mean. For each seat, regress terminal credit and
+separately .8 GAE on x with zero intercept and one mean eigenvalue
+of ridge damping on the sampled Gram matrix. In a new game predict
+the contribution of **strictly later** actions by summing those
+predictions, negating the other player's terms. Exact on-policy
+draws have conditional mean zero at the time of each later action.
+The current move is excluded because its score is also the multiplier
+in its own gradient. BF16 sampling and FP32 probability reconstruction
+make the centering approximate here.
+
+Use the E610 matchup folds. Fit slopes on three folds, calibrate one
+multiplier per seat and predictor on a fourth to minimize the sum
+of squared final-layer game gradients, and score the fifth. Rotate
+all five ways. Subtract the scaled future term from terminal credit.
+Compute one squared norm per game **after** summing all the seat's
+gradient vectors. Divide totals by the uncorrected terminal total.
+Intervals use 4,000 paired resamples of whole registration groups,
+conditional on the fitted predictors and calibration.
+
+| Parent | Seat | Ordinary .8 GAE | Future terminal predictor [95%] | Future .8 predictor [95%] |
+| --- | --- | ---: | --- | --- |
+| A | Corp | .0419 | 1.0115 [.9932, 1.0316] | 1.0034 [.9915, 1.0151] |
+| A | Runner | .0086 | .9982 [.9888, 1.0078] | 1.0036 [.9904, 1.0167] |
+| B | Corp | .0394 | 1.0076 [.9972, 1.0191] | 1.0008 [.9960, 1.0053] |
+| B | Runner | .0101 | 1.0057 [.9993, 1.0137] | 1.0064 [.9948, 1.0206] |
+
+All eight intervals include one. Drop this correction. Ordinary
+GAE has a much smaller second moment but also changes the target.
+This comparison cannot establish lower estimation error or better
+play for GAE. The matched play test uses the uncorrected methods.
