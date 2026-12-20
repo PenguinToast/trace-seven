@@ -23126,3 +23126,59 @@ Retain the four authenticated opening tapes, fitted steps, serialized
 policies and complete panel evidence. Regenerate the 2.94 GB of
 activation tables only for a new fit or diagnostic. The E610 joint
 readback reproduced the same report after those tables were removed.
+
+### E614 · Do the stronger Scratch players leave different hidden-card evidence?
+
+Use the four E610 authenticated tapes with Bun 1.4.4 and one CPU
+thread per Torch process. Run `opening_worlds.py collect DIR`,
+then `fit DIR` and `score DIR` from game/. The collector replays
+only ordinary games and rebuilds each reference digest, step count,
+pass count and winner. It follows each seat's typed history at the
+same non-skipped prompts as compact 9-pass. At the first eligible
+action each turn, draw eight joint allocations from the corrected
+registered-list sampler before extracting the hidden labels. Skip
+positions with no unknown target or an incomplete set of proposals.
+No observed facts contradicted the labels. The sampling network sees
+neither the real assignment nor the move or outcome.
+
+| Parent | Lane | Games | Rule steps | Observations | Skipped | Dataset SHA-256 prefix |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| A | Fit | 430 | 346,224 | 12,539 | 49 | 3164e034c1d1 |
+| A | Test | 430 | 359,351 | 13,015 | 36 | 7d32cba1d23b |
+| B | Fit | 430 | 367,994 | 13,238 | 33 | 1fa506694f2c |
+| B | Test | 430 | 364,330 | 13,031 | 120 | ffb6d70d2602 |
+
+Fit [the two-draw model](search.md) independently for each parent
+on lane 0 and test on lane 1. Keep its width 32, seed 17, six
+epochs, batch 256 and AdamW rate .003. Use the same eight proposals
+for each method and integrate over the ordered pair of draws without
+replacement. Uniform gives each legal proposal equal weight. Old is
+the 16,384-game Scratch fit. Other uses the opposite E475 parent.
+Below are Brier losses averaged within games, then across eligible
+games. Lower is better. Intervals are nominal paired 95% estimates
+for the matching fit minus uniform. Sampled losses include the
+variance from actually taking two draws.
+
+| Parent | Target | Uniform | Old | Other | Matching | Change [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| A | Agenda | .22548 | .21957 | .21968 | .21812 | −.00736 [−.00867, −.00605] |
+| B | Agenda | .21935 | .21256 | .21091 | .21207 | −.00727 [−.00844, −.00611] |
+| A | Card | .98875 | .99588 | .99270 | .99281 | +.00406 [.00317, .00495] |
+| B | Card | .99004 | .99684 | .99500 | .99372 | +.00368 [.00278, .00458] |
+| A | Sampled agenda | .28967 | .27768 | .27842 | .27558 | −.01409 [−.01543, −.01275] |
+| B | Sampled agenda | .28420 | .27119 | .26881 | .27137 | −.01283 [−.01404, −.01162] |
+| A | Sampled card | 1.26050 | 1.25960 | 1.25444 | 1.25334 | −.00716 [−.00810, −.00622] |
+| B | Sampled card | 1.26181 | 1.26037 | 1.25540 | 1.25523 | −.00658 [−.00746, −.00570] |
+
+Matching minus uniform agenda loss was −.03950 and −.05443 on
+remote roots first observed this turn (402 and 392 games). On
+older roots it was −.02518 and −.03148. On HQ it was −.00582
+and −.00465, on R&D −.00287 and −.00194 and at run decisions
+−.00848 and −.00940. Unrezzed ice card loss changed by −.00569
+and −.00240. The report also separates histories with remembered
+cards, recent installs, shuffles and other visible events. Groups
+overlap. The test deals are independent draws on the same roster.
+This supports testing both learned samplers in play, without
+assuming that a better forecast implies a stronger player.
+The models are `abfd2e30981e` and `df79ad2113e0`. The score
+report is `920672daf1f5`. No confirmation deals were used.
