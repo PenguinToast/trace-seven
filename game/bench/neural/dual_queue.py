@@ -33,6 +33,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected two nonempty ordered job lists')
     if any(j['name'] in queue.SHARED for j in jobs) and lanes != [[name] for name in queue.SHARED]:
         raise ValueError('Expected the fixed E721 parent and treatment order')
+    if any(j['name'] in queue.MECHANICS for j in jobs) and lanes != [[name] for name in queue.MECHANICS]:
+        raise ValueError('Expected the fixed E770 parent and treatment order')
     owner = {name: i for i, lane in enumerate(lanes) for name in lane}
     if (sum(map(len, lanes)) != len(owner) or len(owner) != len(jobs)
             or set(owner) != {j['name'] for j in jobs}):

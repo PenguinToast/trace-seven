@@ -25,11 +25,12 @@ def _equal(x, expected):
     return math.isclose(_number(x), expected, rel_tol=1e-12, abs_tol=1e-8)
 
 
-def _commit(raw, start, previous, phases, wait):
+def _commit(raw, start, previous, phases, wait, *, window=None):
     """Bound the native timer's unlogged start using the surrounding gates.
 
     StreamAudit opens after the timer starts. Resident enters after credit,
-    and both collected and learning occur inside staging. The marker is
+    and learning occurs inside staging. With early handoff use the verified
+    stamp there instead of the earlier collector release. The marker is
     timestamped after native save but before the saved gate is released.
     """
     marker = json.loads(raw)
@@ -46,12 +47,59 @@ def _commit(raw, start, previous, phases, wait):
     _require(len(epochs) == 2 and all(_number(t) > 0 for t in epochs)
              and _equal(total, staged + sum(epochs) + _number(timer['save_s'])), 'learner timers')
     lower = max(previous, learning - staged)
-    upper = min(rollout - wait, collected - first, commit - total)
+    verified = collected
+    if window is not None:
+        reports = [r for r in marker['log'] if 'verified' in r]
+        _require(len(reports) == 1 and reports[0]['verified'] == 432
+                 and reports[0]['streamed'] is True, 'unverified early release')
+        native = _number(reports[0]['native_s'])
+        _require(wait < native <= timer['rollout_s'] + EPS, 'invalid primary duration')
+        # Both the final Rust frame and the collector release precede
+        # native's write of the choices, timed before any repair play.
+        lower = max(lower, max(collected, window['primary_end']) - native)
+        verified = window['verified']
+    upper = min(rollout - wait, verified - first, commit - total)
     _require(lower <= upper + EPS, 'inconsistent learner and gate clocks')
     return wall
 
 
-def verify(clock, files, runs, *, rounds=ROUNDS):
+def _window(block):
+    w = block[1]['early']
+    _require(type(w) is dict and set(w) == {'released_at', 'tail_rows', 'tail_frames',
+                                           'primary_end', 'verified'}, 'handoff fields')
+    at, frames, rows = (w[k] for k in ('released_at', 'tail_frames', 'tail_rows'))
+    _require(all(type(n) is int and n >= 0 for n in (at, frames, rows)), 'tail counts')
+    release = block[1]['clock']
+    primary, verified = _number(w['primary_end']), _number(w['verified'])
+    if at:
+        _require(at <= 32 and frames and at + frames - 1 <= rows <= at * frames
+                 and release <= primary, 'invalid tail release')
+    else:
+        _require(frames == rows == 0 and primary <= release, 'invalid full primary release')
+    _require(block[0]['clock'] < primary and max(primary, release) <= verified
+             <= block[2]['clock'] - block[2]['wait_s'] + EPS, 'handoff timing')
+    return w
+
+
+def _handoff(spans, windows):
+    """Keep released collector time distinct from the portion actually overlapped."""
+    totals = dict(updates=len(windows), early=0, tail_frames=0, tail_rows=0,
+                  remaining_s=0., tail_s=0., overlap_s=0., tail_overlap_s=0.)
+    for i, w in windows.items():
+        release = spans[i][1]
+        totals['early'] += int(w['released_at'] > 0)
+        totals['tail_frames'] += w['tail_frames']
+        totals['tail_rows'] += w['tail_rows']
+        totals['remaining_s'] += w['verified'] - release
+        totals['tail_s'] += max(0., w['primary_end'] - release)
+        if i+1 in windows:
+            left, right = spans[i+1][0], windows[i+1]['primary_end']
+            totals['overlap_s'] += max(0., min(right, w['verified']) - left)
+            totals['tail_overlap_s'] += max(0., min(right, w['primary_end']) - left)
+    return totals
+
+
+def verify(clock, files, runs, *, rounds=ROUNDS, early=False):
     """Count both children's accepted work once over the coordinator's full wall."""
     start, end = _number(clock['start']), _number(clock['end'])
     seconds = end - start
@@ -60,7 +108,8 @@ def verify(clock, files, runs, *, rounds=ROUNDS):
              and set(runs) == {'lane0', 'lane1'}, 'expected two GPU learners')
     _require(0 < start < end and 0 < unix < _number(clock['unix_end'])
              and abs(clock['unix_end'] - unix - seconds) < .1, 'inconsistent Unix anchors')
-    spans = {}
+    _require(type(early) is bool, 'invalid early mode')
+    spans, windows = {}, {}
     previous_launch = start
     for slot, child in enumerate(clock['runs']):
         lane = f'lane{slot}'
@@ -87,13 +136,17 @@ def verify(clock, files, runs, *, rounds=ROUNDS):
                 reserved = event['reserved']
                 _require(type(event['index']) is int and event['index'] == index
                          and event['event'] == phase, 'wrong gate order')
+                _require(('early' in event) == (early and phase == 'collected'), 'handoff mode')
                 _require(type(reserved) is int and 0 < reserved <= MAX_RESERVED, 'GPU reservation')
                 before = stamps[-1] if stamps else previous
                 _require(before < stamp <= end and wait <= stamp-before+EPS
                          and (not wait or index and phase in ('rollout', 'learning')), 'gate time or wait')
                 stamps.append(stamp)
             spans[index] = stamps
-            wall = _commit(files[f'{lane}/{i:04d}.ready.json'], start, previous, stamps, block[0]['wait_s'])
+            if early:
+                windows[index] = _window(block)
+            wall = _commit(files[f'{lane}/{i:04d}.ready.json'], start, previous, stamps, block[0]['wait_s'],
+                           window=windows.get(index))
             previous = stamps[-1]
         _require(wall == stats['wall_s'] and previous + _number(child['finish_s']) <= end + EPS
                  and _equal(child['wait_s'], sum(e['wait_s'] for e in events)), 'child wall or waits')
@@ -109,6 +162,8 @@ def verify(clock, files, runs, *, rounds=ROUNDS):
     times = dict(seconds=seconds, overlap_s=overlap, learning_s=learning, rollout_s=rollout,
                  outside_s=seconds+overlap-rollout-learning)
     _require(all(_equal(clock[k], t) for k, t in times.items()), 'phase totals')
+    if early:
+        times['handoff'] = _handoff(spans, windows)
     games = sum(r['games'] for r in runs.values())
     decisions = sum(r['decisions'] for r in runs.values())
     return dict(times, games=games, games_h=games*3600/seconds, voluntary_s=decisions/seconds)

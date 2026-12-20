@@ -17,7 +17,8 @@ TILING = 'cloud-tiling-e599'
 SHARED = 'cloud-shared-e721'
 SHARED_RETRY = 'cloud-shared-e763'
 SHARED_ROOTS = (SHARED, SHARED_RETRY)
-ROOTS = (ROOT, PHASE, BASELINE, TILING, *SHARED_ROOTS)
+MECHANICS = 'cloud-mechanics-e770'
+ROOTS = (ROOT, PHASE, BASELINE, TILING, *SHARED_ROOTS, MECHANICS)
 NAMES = ('direct', 'lane0-40', 'lane1-40', 'lane0-16', 'lane1-16')
 STAMPS = ('launch', 'start', 'end', 'exit')
 FIELDS = {'name', *STAMPS, *('unix_'+s for s in STAMPS)}
@@ -63,13 +64,13 @@ def intervals(study):
     return spans
 
 
-def timing(study, files, runs):
+def timing(study, files, runs, *, early=False):
     """Called after curve_results verifies the two prefixes and restart status."""
     spans = intervals(study)
     if study['resumed']:
         return None
     clock, panels = study['clock'], study['panels']
-    stats = duplex_clock.verify(clock, files, runs, rounds=40)
+    stats = duplex_clock.verify(clock, files, runs, rounds=40, early=early)
     elapsed = spans[-1][1]-clock['start']
     overlap = fsum(min(a['end'], b['end'])-max(a['start'], b['start'])
                    for a, b in (panels[1:3], panels[3:]))

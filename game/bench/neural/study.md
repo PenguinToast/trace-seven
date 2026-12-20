@@ -29020,3 +29020,68 @@ including repeats, and yields 6,912 games per condition. Include
 all 20,736 games and startup in the full clock. Phase seconds
 sum overlapping workers. No independent strength contrast follows
 from interleaving both modes in the same learners.
+
+### E770 · Does the mechanics loss still help late Scratch?
+
+E106 was a short early comparison. Test continued supervision
+from two later E475 parents on fresh deals. This cannot identify
+whether learning mechanics from initialization helped. Use the
+E763 package, registrations, corrected actor and two shared PPO
+passes on every learner. Keep the .003 entropy bonus, .2 KL
+penalty, 3e−6 step size and full AdamW state. On each device
+assign the same seed and deal to both arms. Use 1217 on A and
+1223 on B. Remove the .2 weight on all 14 predicted changes
+in lane 1 on A and lane 0 on B. Keep the head connected with
+zero gradient so its AdamW age and diagnostics continue. The
+stored momentum may still move the head. No prediction or label
+is supplied to the policy. Compare Hard separately from transfer
+in both seats at updates 16 and 40. Each seed adds 17,280 games
+per arm at the endpoint. Keep confirmation closed.
+
+`mechanics_plan.py` seals the pair once. Use `--check` to verify
+the original sources, both workloads and the resulting 644-file
+bundle. The launch digest starts `b6d01506ef148cd2`. From game/
+use `window_rehearsal.py NEW --exe EXE --mechanics --counts 5`
+with the training Python, Bun and CPU libraries. The rehearsal
+recovered five committed saves, including one omitted weight,
+and reproduced the remaining three saves, 2,976 steps and five
+panels. The four paired CPU tapes matched. Weights differed in
+each pair. CPU results do not count toward playing strength.
+
+The opt-in collector handoff at 32 remaining games applies to
+both arms. A child can begin another rollout while its peer
+finishes the tail, verification, recovery and credit. Each
+learner must still verify before entering its exclusive update.
+Preserve the earlier receipt format elsewhere. Read exposure,
+overlap, two-pass coverage and paired results with
+`mechanics_results.py ATTEMPT`. E763 changed the PPO path in
+only one lane and used other seeds. Between-run throughput alone
+cannot isolate the effect of overlap.
+
+`peer_follow.py mechanics` uses the existing supervised worker.
+Require the E763 terminal records, local and R2 readback, the
+E721 failure evidence, the original lease and admission limits.
+Preview all eligible copies before retirement. Retain all scored
+checkpoints, manifests and delta seeds. Limit older workload
+retirement to the eight verified duplicates on E542 and E712.
+
+### E771 · Close the Runner mechanics horizon test
+
+Read the E756 `paired.json`. E767 contains the training clocks.
+The primary contrast was second minus first on Runner transfer
+against Medium, Guarded and Past. The ordinary reference, both
+parent sets, deal seeds and controls are the existing E726 ones.
+
+| Field | Ordinary | First voluntary | Second voluntary | Second minus first in points [paired 95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Runner transfer / 864 | 511 | 497 | 509 | +1.39 [−1.95, 4.72] |
+| Runner Hard / 288 | 94 | 96 | 89 | −2.43 [−8.09, 3.23] |
+| Corp transfer / 864 | 625 | 632 | 642 | +1.16 [−2.36, 4.68] |
+| Corp Hard / 288 | 135 | 126 | 147 | +7.29 [0.84, 13.74] |
+
+Second minus first on Runner gave +11, −5, +6 wins by transfer
+opponent and +7, +5 across the two grids. Against ordinary it
+gave +12 and −14 by grid. Corp gained 12 wins against Hard over
+ordinary, +4.17 points [−2.28, 10.62]. The larger comparison to
+first is secondary. Keep the original label timing. The more
+distinctive E755 label did not produce a clear transfer gain.

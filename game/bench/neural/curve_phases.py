@@ -41,17 +41,20 @@ def measurements(clock, files):
             raw, credit, staging = (timer[k] for k in ('rollout_s', 'credit_s', 'staging_s'))
             epoch1, epoch2 = timer['epochs_s']
             native, recovery, audit = (verified[k] for k in ('native_s', 'recovery_s', 'audit_s'))
+            # Early handoff releases the collector before the primary and
+            # independent audit finish. Staging still starts after both.
+            ready = block[1]['early']['verified'] if 'early' in block[1] else c
             require(actor_wait <= native and native+recovery+audit <= raw
-                    and learner_wait <= l-c+duplex_clock.EPS and l-c <= staging+duplex_clock.EPS,
+                    and learner_wait <= l-ready+duplex_clock.EPS and l-ready <= staging+duplex_clock.EPS,
                     'Gate wait exceeds its enclosing timer')
 
             # Native does not timestamp timer start. Its staging end is no
             # earlier than the learning gate and no later than either the
-            # collected boundary plus staging or the receipt minus PPO/save.
+            # verified boundary plus staging or the receipt minus PPO/save.
             staged = raw+credit+staging
             commit = clock['start']+marker['wall_s']
             low = max(l, previous+staged)
-            high = min(r-actor_wait+staged, c+staging, commit-epoch1-epoch2-timer['save_s'])
+            high = min(r-actor_wait+staged, ready+staging, commit-epoch1-epoch2-timer['save_s'])
             require(low <= high+duplex_clock.EPS, 'Impossible staging window')
             previous = s
             yield dict(collector_gate=c-r, learner_gate=s-l,
@@ -102,7 +105,7 @@ def verified_devices(attempt, verified):
         runs = {lane: dict(stats, wall_s=study['performance'][lane]['wall_s'])
                 for lane, stats in device['training'].items()}
         totals = curve_results.timing(study, files, runs, ages=(120, 240) if span else (16, 40),
-                                      grouped=spec.root in group_clock.ROOTS)
+                                      grouped=spec.root in group_clock.ROOTS, early=spec.root == group_clock.MECHANICS)
         require(totals and totals == device['totals'], 'Report clock mismatch')
         yield device, study['clock'], files
         del files

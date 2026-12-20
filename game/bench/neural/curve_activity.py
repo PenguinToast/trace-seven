@@ -114,7 +114,7 @@ def report(attempt, verified):
         # A 40-update controller may still have the original timing API loaded.
         if grouped:
             require(spec.rounds == 40, 'Wrong grouped evaluation schedule')
-            totals = curve_results.timing(study, files, runs, grouped=True)
+            totals = curve_results.timing(study, files, runs, grouped=True, early=spec.root == group_clock.MECHANICS)
         elif spec.rounds == 240:
             totals = curve_results.timing(study, files, runs, ages=(120, 240))
         else:

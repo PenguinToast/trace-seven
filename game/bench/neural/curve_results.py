@@ -80,6 +80,9 @@ def study_for(root):
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
+    if root.name == group_clock.MECHANICS:
+        import mechanics_results
+        return mechanics_results.protocol()
     if root.name == group_clock.SHARED_RETRY:
         import shared_retry_plan
         import shared_results
@@ -144,7 +147,7 @@ def compare(panels, recorded, seeds, *, ages=(16, 40)):
     return rows
 
 
-def timing(study, files, runs, *, ages=(16, 40), grouped=False):
+def timing(study, files, runs, *, ages=(16, 40), grouped=False, early=False):
     """Exclude restarted launches, even if all updates finished before the restart."""
     paths, end = panel_paths(*ages), ages[1]
     clock = study['clock']
@@ -154,10 +157,10 @@ def timing(study, files, runs, *, ages=(16, 40), grouped=False):
             and all(type(k) is int and 0 <= k <= end for k in starts) and starts[0]-starts[1] in (0, 1)
             and all(c['slot'] == i and c['end_iteration'] == end for i, c in enumerate(children)),
             'Changed resume status or incomplete learner')
-    require(type(grouped) is bool, 'Invalid panel schedule')
+    require(type(grouped) is bool and type(early) is bool and (grouped or not early), 'Invalid panel schedule')
     if grouped:
         require(tuple(paths) == group_clock.NAMES, 'Unexpected grouped evaluation ages')
-        return group_clock.timing(study, files, runs)
+        return group_clock.timing(study, files, runs, early=early)
     previous = clock
     for label, panel in zip(paths, study['panels'], strict=True):
         require(panel['name'] == label and all(type(panel[k]) in (float, int) and math.isfinite(panel[k])
@@ -247,7 +250,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']})
             == len(LANES)*spec.rounds + (2 if warm else 3) - int(shared_opening),
             'Repeated checkpoint or frozen reference')
-    totals = timing(study, files, runs, ages=(mid, end), grouped=grouped)
+    totals = timing(study, files, runs, ages=(mid, end), grouped=grouped, early=spec.root == group_clock.MECHANICS)
     hits = {label: _hits(files, label, first='direct') for label in paths}
     panels = {label: checked_panel(files, cache, queue, label, args[1]+'/'+path, hashes[path], spec)
               for label, path in paths.items()}

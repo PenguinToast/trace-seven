@@ -468,6 +468,10 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 import shared_space
                 check(quoted and not then and cleanup is None and after is not None, 'Unexpected E721 chain')
                 shared_space.release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
+            if root.name == 'cloud-mechanics-e770' and not (folder/'staging.json').exists():
+                import mechanics_space
+                check(quoted and not then and cleanup is None and after is not None, 'Unexpected E770 chain')
+                mechanics_space.release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             wait_for_space(ssh, guard, schedule)
             if retry_after_retirement:
                 check(retired_union(folder, key, after, receipt, instance, cleanup.launch, devices=devices) == token,

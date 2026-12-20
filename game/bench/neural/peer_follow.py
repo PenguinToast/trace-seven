@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'mechanics':
+        import shared_retry_plan
+        return shared_retry_plan.TARGET, shared_retry_plan.LAUNCH, 'shared.verified.json'
     if group == 'shared-retry':
         import shared_plan
         return shared_plan.TARGET, shared_plan.LAUNCH, 'campaign.log'
@@ -148,9 +151,16 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
               'Changed '+{'tiling': 'readout', 'readout': 'stream', 'encoder': 'union',
                           'range': 'encoder'}[group]+' benchmark receipt')
         return True
-    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union', 'shared'):
+    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union', 'shared', 'mechanics'):
         import heads_replicates
-        if group == 'shared':
+        if group == 'mechanics':
+            import retire_rounds
+            expected, _, proof = predecessor(group)
+            check(earlier.parent == expected.resolve(strict=True) and filename == proof,
+                  'Wrong shared PPO predecessor')
+            reader = retire_rounds.window_reader(expected.name)
+            ages = (16, 40)
+        elif group == 'shared':
             import range_results as reader
             ages = (120, 240)
         elif group == 'switch':
@@ -173,7 +183,7 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
             ages = (16, 40)
         spec = reader.protocol()
         terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
-        counts = 'games_per_arm' if group in ('phase', 'baseline', 'streams', 'union') else 'games_per_seed'
+        counts = 'games_per_arm' if group in ('phase', 'baseline', 'streams', 'union', 'mechanics') else 'games_per_seed'
         check(data[counts] == {str(n): n*432 for n in ages}
               and [item['job'] for item in data['devices']] == list(spec.seeds)
               and all(item['archive'] == terminal[item['job']]
@@ -257,7 +267,11 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
           'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'shared-retry':
+    if group == 'mechanics':
+        import mechanics_plan as plan
+        import mechanics_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'shared-retry':
         from functools import partial
         import shared_retry_plan as plan
         import shared_results as reader
@@ -394,7 +408,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         save(folder/(group+'.verified.json'), result)
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
-    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range', 'shared') else 'peer'
+    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range', 'shared', 'mechanics') else 'peer'
     if group == 'shared-retry':
         prefix = 'shared'
     save(folder/(prefix+'.verified.json'), result)
@@ -412,7 +426,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
-                                     'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry'))
+                                     'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry', 'mechanics'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

@@ -301,7 +301,9 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root in group_clock.SHARED_ROOTS:
+        if protocol.root == group_clock.MECHANICS:
+            from mechanics_rule import assignment
+        elif protocol.root in group_clock.SHARED_ROOTS:
             from shared_rule import assignment
         elif protocol.root == group_clock.TILING:
             from end_tiling import assignment
@@ -316,6 +318,12 @@ def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
                 and timer.get('warm_rate') == expected and timer.get('effective_lr') == 3e-6
                 and timer.get('effective_entropy') == expected['entropy']
                 and timer.get('ppo_no_prefill') is True, 'Changed entropy treatment')
+        if protocol.root == group_clock.MECHANICS:
+            require(timer['warm_rate']['shared'] is True and type(timer['warm_rate']['mechanics']) is float
+                    and type(timer.get('effective_mechanics')) is float
+                    and timer['effective_mechanics'] == expected['mechanics'], 'Wrong mechanics supervision')
+        else:
+            require('effective_mechanics' not in timer, 'Unexpected mechanics supervision')
         return
     if protocol.root == 'cloud-switch-e546':
         from switch_results import assignment

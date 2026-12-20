@@ -119,6 +119,9 @@ def window_reader(root):
     if root == 'cloud-group-e549':
         import group_results
         return group_results
+    if root == 'cloud-mechanics-e770':
+        import mechanics_results
+        return mechanics_results
     if root == 'cloud-shared-e763':
         from functools import partial
         from types import SimpleNamespace
