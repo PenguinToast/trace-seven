@@ -2,7 +2,9 @@ import { canonicalSpelling } from './cards/names.ts'
 import { opaque, cardName, msg } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
 import { baseDesign } from '../reboot.ts'
-import { cardLegality, cards, catalogOnly, rebootIds, setNames, type Card, type Deck } from '../catalog.ts'
+import { cardLegality, cards, catalogOnly, formatSpec, rebootIds, setNames, type Card, type Deck } from '../catalog.ts'
+import { latest } from '../ruleChoice.ts'
+import reboot from '../data/rebootPools.json' with { type: 'json' }
 import { normalize } from '../searchText.ts'
 import { importedName, resolvePrinting } from './deckPrintings.ts'
 import type { LocalizeCard } from './workshop/search.ts'
@@ -45,11 +47,31 @@ function cardTitles(localize?: LocalizeCard): Titles {
   return names
 }
 
+const retekiCards = new Set(Object.values(reboot.codes))
+export function canShareOnReteki(deck: Deck) {
+  return retekiCards.has(deck.identity) && Object.keys(deck.cards).every(id => retekiCards.has(id))
+}
+
+// RetekiDB discards parenthesized text before matching cards. A standalone
+// footer preserves the edition on a return trip without creating a card row.
+const rebootFooter = '(Format: Reboot)'
+export function identifiesReboot(text: string) {
+  // A published Markdown or BBCode list links back to its actual source;
+  // RetekiDB's plain-text footer still says netrunnerdb.com.
+  return /^[ \t]*\(Format: Reboot\)[ \t]*$/m.test(text)
+    || /^Decklist .*https?:\/\/nrdb\.reteki\.fun\/(?:[a-z]{2}\/)?decklist\/\d+/im.test(text)
+}
+
+export function retekiSpelling(id: string) {
+  return canonicalSpelling(cards[baseDesign(id)]).replace(/[“”]/g, '"').replaceAll('’', "'").replaceAll('₂', '2')
+}
+
 export function exportList(d: Deck) {
-  // An invalid draft can contain both versions. Preserve the original
-  // with its printing code whenever a bare title would pick the variant.
+  const reboot = formatSpec(d.format)?.pool.family === 'reboot'
   const title = (id: string) => {
     const c = cards[id]
+    if (reboot && retekiCards.has(id)) return retekiSpelling(id)
+    // A draft may contain an FFG original that would import as the patch.
     const name = canonicalSpelling(c)
     return editionCard(c, d.format) === c ? name : name + ' (' + c.code + ')'
   }
@@ -57,6 +79,7 @@ export function exportList(d: Deck) {
     title(d.identity),
     '',
     ...Object.entries(d.cards).map(([id, n]) => n + 'x ' + title(id)),
+    ...(reboot ? ['', rebootFooter] : []),
   ].join('\n')
 }
 
@@ -139,11 +162,14 @@ function startsWithDeckName(lines: string[], separated: boolean, names: Titles) 
 
 export function parseList(text: string, format: string, fallbackName = '', localize?: LocalizeCard): Deck {
   const names = cardTitles(localize)
+  // An explicitly marked source pins the designs even in a different
+  // target format. Let the usual legality check flag ineligible cards.
+  const edition = identifiesReboot(text) ? latest('reboot') : format
   const counts: Deck['cards'] = {}
   let identity: Card | undefined
   let name = ''
   const rows = text.trim().split(/\r\n?|\n/).map(plainLine)
-  const lines = rows.filter(Boolean)
+  const lines = rows.filter(line => line && line !== rebootFooter)
   if (startsWithDeckName(lines, rows[1] === '', names)) name = lines.shift()!
   for (const line of lines) {
     if (line.startsWith(';;')) {
@@ -160,10 +186,13 @@ export function parseList(text: string, format: string, fallbackName = '', local
     }
     if (isMetadata(line)) continue
     const count = line.match(quantity)
-    const card = findCard(line.slice(count?.[0].length ?? 0), names, true, format)
+    // Pack headings can also name a playable card (e.g. The Source).
+    const group = !count && /^(.*)\s\(\d+\)$/.exec(line)
+    if (group && packs.has(normalize(group[1]))) continue
+    const card = findCard(line.slice(count?.[0].length ?? 0), names, true, edition)
     if (!card) {
       // The grouping heading can be a type, faction or pack name.
-      if (!count && /\s\(\d+\)$/.test(line)) continue
+      if (group) continue
       throw new MessageError(msg('{0} · {1}', msg('Unknown card'), opaque(line)))
     }
     const n = Number(count?.[1] ?? 1)

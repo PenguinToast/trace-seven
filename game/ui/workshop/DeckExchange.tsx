@@ -5,8 +5,9 @@ import { usePoolArtwork } from '../cards/artwork.ts'
 import { secondaryIdentity } from '../cards/names.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, deckStats, formatSpec, validate, type Deck } from '../../catalog.ts'
-import { deckEndpoint, exportOctgn, fetchDeck, readDeck } from '../deckExchange.ts'
-import { AmbiguousCard, exportList, parseList } from '../deckText.ts'
+import { deckEndpoint, exportOctgn, fetchDeck, isRetekiEndpoint, readDeck } from '../deckExchange.ts'
+import { AmbiguousCard, canShareOnReteki, exportList, identifiesReboot, parseList } from '../deckText.ts'
+import { opaque } from '../../engine/messageFormat.ts'
 import { FormatPicker, SeatEdition } from '../formatRules.tsx'
 import { chosenFormat, type RuleChoice } from '../../ruleChoice.ts'
 import { useRuleChoices } from '../useRuleChoices.ts'
@@ -25,7 +26,7 @@ const message = (e: unknown) => e instanceof AmbiguousCard ? e : e instanceof Er
 
 function Summary({ deck, showFormat, issues = validate(deck).length }: { deck: Deck; showFormat?: boolean; issues?: number }) {
   const cardArt = usePoolArtwork(deck.format, deck.format)
-  const { t, card, quantity } = useLanguage()
+  const { t, card, quantity } = useLanguage(deck.format)
   const identity = card(cards[deck.identity])
   const subtitle = secondaryIdentity(deck.name, identity.title, cards[deck.identity])
   return <div className={'exchangeSummary ' + deck.side}>
@@ -49,18 +50,27 @@ function preview(input: string, format: string, card?: LocalizeCard, name?: stri
   } catch (e) { return { error: message(e) } }
 }
 
-export function ImportDeck({ room, load, focusField, close }: {
+function fromReboot(input: string) {
+  if (input.length > maxLength) return false
+  if (identifiesReboot(input)) return true
+  try { return isRetekiEndpoint(deckEndpoint(input) ?? '') }
+  catch { return false } // preview reports malformed links
+}
+
+export function ImportDeck({ room, draftFormat, load, focusField, close }: {
   room?: WorkshopRoom
+  draftFormat: string
   focusField: boolean
   load: (deck: Deck, choice: RuleChoice) => void
   close: () => void
 }) {
-  const language = useLanguage()
-  const { t } = language
-  const card = language.locale === 'en' ? undefined : language.card
   const { deckChoice } = useRuleChoices()
-  const [choice, setChoice] = useState<RuleChoice>(() => room ? { exact: room.format } : deckChoice)
+  const [choice, setChoice] = useState<RuleChoice>(() => room ? { exact: room.format }
+    : formatSpec(draftFormat)?.pool.family === 'reboot' ? { exact: draftFormat } : deckChoice)
   const format = chosenFormat(choice)
+  const language = useLanguage(format)
+  const { t, reboot } = language
+  const card = language.locale === 'en' && !reboot ? undefined : language.card
   const [input, edit] = useState('')
   const [sourceFile, setSourceFile] = useState<{ filename: string; deckName: string }>()
   const [busy, setBusy] = useState(false)
@@ -69,6 +79,7 @@ export function ImportDeck({ room, load, focusField, close }: {
   const file = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const result = useMemo(() => preview(input, format, card, sourceFile?.deckName), [input, format, card, sourceFile])
+  const reteki = result.endpoint && isRetekiEndpoint(result.endpoint)
   const wrongSide = (deck?: Deck) => room && deck && deck.side !== room.side
     ? room.side === 'corp' ? 'Import a Corp deck for this seat.' : 'Import a Runner deck for this seat.'
     : undefined
@@ -82,6 +93,7 @@ export function ImportDeck({ room, load, focusField, close }: {
   }, [focusField])
 
   function change(text: string) {
+    if (!room && !reboot && fromReboot(text) && !fromReboot(input)) setChoice({ current: 'reboot' })
     edit(text)
     if (!text.trim()) setSourceFile(undefined)
     setError('')
@@ -92,7 +104,8 @@ export function ImportDeck({ room, load, focusField, close }: {
       if (source.size > maxLength) throw Error(tooLarge)
       const text = await source.text()
       if (!text.trim()) throw Error('This file is empty. Choose another deck.')
-      const deck = readDeck(text, format, source.name, card)
+      const target = !room && fromReboot(text) ? chosenFormat({ current: 'reboot' }) : format
+      const deck = readDeck(text, target, source.name, card)
       setSourceFile({ filename: source.name, deckName: deck.name })
       change(exportList(deck))
     } catch (e) {
@@ -117,7 +130,7 @@ export function ImportDeck({ room, load, focusField, close }: {
         else load(deck, choice)
       }
     } catch (e) {
-      setError(controller.signal.reason === 'timeout' ? 'NetrunnerDB timed out. Try again or paste the list.' : message(e))
+      setError(!reteki && controller.signal.reason === 'timeout' ? 'NetrunnerDB timed out. Try again or paste the list.' : message(e))
     } finally {
       clearTimeout(timeout)
       setBusy(false)
@@ -127,11 +140,12 @@ export function ImportDeck({ room, load, focusField, close }: {
   return <Modal label={t('Import deck')} close={close}>
     <div className="deckExchange">
       <h2>{t('Import deck')}</h2>
-      <p>{t('Paste a published or shared NetrunnerDB link. For a private deck, paste the list or open an exported file.')}</p>
-      <textarea ref={field} aria-label={t('NetrunnerDB link or decklist')} spellCheck={false} autoCapitalize="off"
+      <p>{t('Paste a decklist or a public link from NetrunnerDB or RetekiDB. For plain RetekiDB lists, select Reboot.')}</p>
+      <textarea ref={field} aria-label={t('Deck link or decklist')} spellCheck={false} autoCapitalize="off"
         readOnly={busy} value={input} onChange={e => change(e.target.value)}
         onPaste={() => setSourceFile(undefined)}
-        placeholder={'https://netrunnerdb.com/en/decklist/…\n\n' + t('or paste an identity and card quantities')}
+        placeholder={(reboot ? 'https://nrdb.reteki.fun/en/decklist/…' : 'https://netrunnerdb.com/en/decklist/…')
+          + '\n\n' + t('or paste an identity and card quantities')}
         onKeyDown={e => {
           if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
           if (result.endpoint || (result.deck && (e.ctrlKey || e.metaKey))) {
@@ -152,6 +166,7 @@ export function ImportDeck({ room, load, focusField, close }: {
       <div className="exchangeResult" aria-live="polite">
         {problem ? <p role="alert">{importProblem(problem, language)}</p>
           : result.deck ? <Summary deck={result.deck} issues={issues} />
+          : reteki ? <p>{t('Import will request this published list from RetekiDB.')}</p>
           : result.endpoint ? <p>{t('Import will request this')} {result.endpoint.includes('/decklist/') ? t('published list') : t('shared deck')} {t('from NetrunnerDB.')}</p>
           : !room && <p>{t('Opens as a new draft. Your saved decks stay intact.')}</p>}
       </div>
@@ -181,6 +196,8 @@ export function ExportDeck({ deck, close }: { deck: Deck; close: () => void }) {
   const { t } = useLanguage()
   const text = exportList(deck)
   const reboot = formatSpec(deck.format)?.pool.family === 'reboot'
+  const canShare = !reboot || canShareOnReteki(deck)
+  const site = opaque(reboot ? 'RetekiDB' : 'NetrunnerDB')
   const field = useRef<HTMLTextAreaElement>(null)
   const [copy, setCopy] = useState<'idle' | 'copied' | 'manual'>('idle')
   async function copyList() {
@@ -204,15 +221,15 @@ export function ExportDeck({ deck, close }: { deck: Deck; close: () => void }) {
         <button onClick={() => download(deck, 'o8d')}><Glyph name="download" /> {t('OCTGN')}</button>
         <span>{t('OCTGN keeps exact card IDs.')}</span>
       </div>
-      <p aria-live="polite">{reboot ? t('Use this list in Trace Seven. NetrunnerDB does not support Reboot.') : t(copy === 'manual'
-        ? 'Copy the selected text manually, then paste it into NetrunnerDB.'
-        : 'Sign in to NetrunnerDB, paste the list and enter the deck name separately.')}</p>
+      <p aria-live="polite">{copy === 'manual' ? t('Copy the selected text manually, then paste it into {site}.', { site: canShare ? site : opaque('Trace Seven') })
+        : canShare ? t('Sign in to {site}, paste the list and enter the deck name separately.', { site })
+          : t('RetekiDB can’t import every card in this draft. Keep this list in Trace Seven.')}</p>
       <footer>
         <button className="primary" onClick={copyList}>
           <Glyph name={copy === 'copied' ? 'check' : 'copy'} /> {t(copy === 'copied' ? 'Copied' : 'Copy list')}
         </button>
-        {!reboot && <a href="https://netrunnerdb.com/en/deck/import" target="_blank" rel="noreferrer">
-          {t('Open NetrunnerDB')} <Glyph name="launch" />
+        {canShare && <a href={reboot ? 'https://nrdb.reteki.fun/en/deck/import' : 'https://netrunnerdb.com/en/deck/import'} target="_blank" rel="noreferrer">
+          {t('Open {site}', { site })} <Glyph name="launch" />
         </a>}
       </footer>
     </div>

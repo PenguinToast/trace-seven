@@ -1632,5 +1632,12 @@
       "In Hard Skirmish, the Runner bot saves credits for stealing agendas and makes fewer repeat runs on cards it has already seen.",
       "During a run, paying a click and credits together no longer stalls the game if spending the click empties your credit pool."
     ]
+  },
+  {
+    "id": "sharing-reboot-decks",
+    "title": "Sharing Reboot decks",
+    "changes": [
+      "In the workshop, copy Reboot decklists to RetekiDB or import a list or public link from RetekiDB."
+    ]
   }
 ]

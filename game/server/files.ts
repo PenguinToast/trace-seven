@@ -201,7 +201,8 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
       const worker = origin.includes('[') ? "'self'" : origin + '/join-alerts.js'
       res.setHeader('Content-Security-Policy', locked +
         gameSources + "; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src " + worker + "; connect-src 'self'" + ws +
-        ' https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/')
+        ' https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/' +
+        ' https://nrdb.reteki.fun/api/2.0/public/decklist/')
     }
 
     const voice = logical.startsWith('/voice/')

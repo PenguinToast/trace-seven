@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Sharing Reboot decks · December 20, 2026
+
+- Compared all 971 English titles to the [RetekiDB catalog](https://nrdb.reteki.fun/api/2.0/public/cards) and imported each in all 13 interface languages. All 25 published links returned the expected identity and quantities. In Chromium, imported [HB Fast Advance](https://nrdb.reteki.fun/en/decklist/15/-preconstructed-hb-fast-advance) from the live public API without credentials or a referrer.
+- Ran the public site's [importer](https://nrdb.reteki.fun/js/directimport.js), [name matcher](https://nrdb.reteki.fun/js/nrdb.fuzzy_search.js) and [clipboard exporters](https://nrdb.reteki.fun/js/nrdb.js) locally with the public card data. All 25 outbound lists matched the expected codes and quantities. The importer ignored the standalone format line. Its first choice matched for all 971 cards, with alternatives for 23 names. Inbound plain text, Markdown and BBCode passed with all four groupings for all 25 decks after accounting for the pack heading The Source. No external account or save was used.
+- Checked import and export in Chromium and WebKit across all 80 [responsive profiles](#responsive-ui-checks), including short landscape phones, all iPhone Duo layouts and 60 rotations. Checked text, files, published links, copy failure and success, mixed drafts, missing links and samples in all 12 translations. Used recorded API responses for the layout matrix. Also checked wrong-side rejection and fixed room rules on desktop and short landscape. Clipboard responses were simulated. Physical devices, on-screen keyboards and screen readers remain untested.
+
 ## Reboot names and All decks · December 20, 2026
 
 - Opened both Skirmish shortcuts with and without a saved deck, changed sides, selected an AI deck and inspected a linked guide card across all 80 profiles, with 60 rotations and samples in the 12 translations. All decks included the save. Reboot preconstructed offered just the 12 Runner or 13 Corp community lists. A workshop draft with both Jackson Howard designs showed their different trash costs and switched labels with the format. Repeated a timed-out scroll successfully.

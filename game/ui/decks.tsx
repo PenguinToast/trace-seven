@@ -184,7 +184,7 @@ export function Editor({ all, put, play, room }: {
     {dialog === 'library' && <LibraryPicker copies={!!room} selected={key} load={load} focusField={focusField}
       all={room ? Object.fromEntries(Object.entries(all).filter(([, d]) => d.side === room.side && !fixedList(d.format))) : all}
       create={() => open('new')} manage={manage} feedback={feedback} close={close} />}
-    {dialog === 'import' && <ImportDeck room={room} load={start} focusField={focusField} close={close} />}
+    {dialog === 'import' && <ImportDeck room={room} draftFormat={deck.format} load={start} focusField={focusField} close={close} />}
     {dialog === 'new' && <DeckSetup room={room} apply={start} close={close} />}
   </>
   if (room && !key) return dialog ? source : <Modal label={t('Deck workshop')} close={room.back}>

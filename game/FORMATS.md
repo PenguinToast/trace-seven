@@ -38,7 +38,7 @@ A patched card has its own design ID. In Reboot, the patch uses the familiar tit
 
 The six Collaboration agendas belong to both of their printed factions. Either faction can include them, unless the identity excludes the other faction. For example, Custom Biotics cannot import a [Haas-Bioroid and Jinteki collaboration](https://nrdb.reteki.fun/en/rulings#52016). Gandiva limits each two-point agenda to two copies, or fewer if the agenda has a stricter limit.
 
-When importing a plain-text list, select Reboot to resolve unqualified names to the eligible patched cards. Qualified names and explicit printing codes always select the named version. The original FFG codes still identify the originals. Exported text includes Reboot qualifiers, and OCTGN files use distinct codes for the patches. These exports are for Trace Seven. NetrunnerDB does not list the Reboot designs.
+When pasting plain text from RetekiDB, select Reboot so bare names resolve to the eligible designs. A public RetekiDB link or a marked Trace Seven list identifies the edition automatically. Copy a Reboot deck to the [RetekiDB importer](https://nrdb.reteki.fun/en/deck/import) with its English titles and one format footer. See [Sharing Reboot decks](REBOOT.md#sharing-reboot-decks) for printing codes and mixed drafts.
 
 ## Playing an earlier format
 

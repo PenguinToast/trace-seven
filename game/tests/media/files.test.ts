@@ -87,7 +87,8 @@ test('Only allowlisted assets are exposed and the privacy page cannot run script
     } else {
       assert.match(csp, /script-src 'self'/)
       assert.equal(csp.split('connect-src ')[1].split(';')[0],
-        "'self' wss://table.example https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/")
+        "'self' wss://table.example https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/" +
+        " https://nrdb.reteki.fun/api/2.0/public/decklist/")
       assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/)
     }
   }

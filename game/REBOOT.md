@@ -43,9 +43,17 @@ Reboot cards use the [shared board controls](engine/cards/README.md#shared-board
 
 [rebootCards.json](data/rebootCards.json) records the extra designs with their printed values and English rules. Patched designs build on the game's existing card wording. Reboot-only designs use locally written ability descriptions. The art and printed credits are indexed separately from the card definitions.
 
-The [pool manifest](data/rebootPools.json) pins membership, maps patched designs to originals for shared abilities, and records RetekiDB printing numbers. Original-set patches have distinct local printing numbers beginning with 7. Boosters retain their source numbers. Extra reverse numbers begin with 59 unless Reteki already assigned one. In text imports, an unqualified title follows the selected pool. An explicit FFG number always means the original. Exports retain the distinct Reboot name or code.
+The [pool manifest](data/rebootPools.json) pins membership, maps patched designs to originals for shared abilities, and records RetekiDB printing numbers. Original-set patches have distinct local printing numbers beginning with 7. Boosters retain their source numbers. Extra reverse numbers begin with 59 unless Reteki already assigned one.
 
 Run `python3 -B game/data/rebootPools.py --check` from the repository root to reconstruct and verify the edition offline. To also cross-check all 971 cards against a saved RetekiDB card export, append `--reteki /path/to/cards.json`. This compares membership, type, side, faction, numeric values and uniqueness. It cannot verify ability behavior. Review card text and test effects separately. For a new balance update, preserve this edition's IDs and membership and add a new edition. Saved decks and recordings depend on these identities.
+
+## Sharing Reboot decks
+
+In the workshop, choose **Export → Copy list → Open RetekiDB**. Sign in to [RetekiDB](https://nrdb.reteki.fun/en/deck/import), paste the list and enter your deck name separately. Clipboard and text downloads use RetekiDB’s English titles in every language. Review any alternatives that RetekiDB offers for short names. Its [importer](https://nrdb.reteki.fun/js/nrdb.fuzzy_search.js) ignores the final `(Format: Reboot)` line. Trace Seven uses that line to preserve the patches when you import the list again.
+
+To bring a published deck into Trace Seven, paste its full HTTPS RetekiDB link into **Import deck**. For a private deck, select **Reboot** and paste RetekiDB’s plain text including the identity. [RetekiDB’s plain text](https://nrdb.reteki.fun/js/nrdb.js) can show netrunnerdb.com in the footer, even for Reboot decks. Published Markdown and BBCode lists that link back to RetekiDB identify the edition automatically. A room keeps its selected rules.
+
+RetekiDB reuses some FFG printing numbers for patches. Only a RetekiDB link uses that numbering system. Bare deck numbers refer to NetrunnerDB. Explicit card codes in text, JSON and OCTGN still select the original Trace Seven printing, and older lists with `(Reboot)` still work. Drafts containing an out-of-pool card keep their exact designs in Trace Seven. The workshop hides the RetekiDB link for those drafts because RetekiDB could substitute another card.
 
 ## Preconstructed decks
 

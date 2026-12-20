@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { deckEndpoint, readDeck } from '../../ui/deckExchange.ts'
+import { deckEndpoint, fetchDeck, isRetekiEndpoint, readDeck } from '../../ui/deckExchange.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { language } from '../../ui/i18n/translator.ts'
 import { cards, deckIssues, decks } from '../../catalog.ts'
@@ -54,6 +54,47 @@ test('Published and shared deck links request only the public NetrunnerDB deck I
     assert.throws(() => deckEndpoint(input), /NetrunnerDB/)
   }
   assert.equal(deckEndpoint('https://netrunnerdb.com/en/decklist/99237\n1x Sure Gamble'), undefined)
+})
+
+test('RetekiDB requires an explicit HTTPS published list and drops everything except its ID', () => {
+  const origin = 'https://nrdb.reteki.fun/'
+  const endpoint = origin + 'api/2.0/public/decklist/15'
+  for (const link of [origin + 'en/decklist/15/-preconstructed-hb-fast-advance/?token=secret#comments',
+    origin + 'decklist/15', endpoint]) assert.equal(deckEndpoint(link), endpoint)
+  assert.ok(isRetekiEndpoint(endpoint))
+  assert.ok(!isRetekiEndpoint(deckEndpoint('15')!))
+  for (const link of ['http://nrdb.reteki.fun/decklist/15', 'https://nrdb.reteki.fun.example/decklist/15',
+    'https://user@nrdb.reteki.fun/decklist/15', 'https://nrdb.reteki.fun:999/decklist/15',
+    origin + 'en/deck/view/15', origin + 'api/2.0/public/deck/15', origin + 'api/2.0/private/decklist/15',
+    origin + 'decklist/15%2F2', origin + 'private/../decklist/15']) {
+    assert.throws(() => deckEndpoint(link))
+    assert.ok(!isRetekiEndpoint(link))
+  }
+})
+
+test('Only a published RetekiDB response assigns shared printing numbers to patches', async t => {
+  const format = 'history:reboot-new_normal:'
+  const signal = new AbortController().signal
+  const quantities: Record<string, number> = { '01017': 1, '01018': 3, '01050': 2 }
+  const payload = { data: [{ name: 'Gabriel', cards: quantities }] }
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json(payload))
+  const reteki = deckEndpoint('https://nrdb.reteki.fun/en/decklist/10')!
+  await assert.rejects(fetchDeck(reteki + '?token=secret', format, signal))
+  assert.equal(request.mock.callCount(), 0)
+  const original = await fetchDeck(deckEndpoint('10')!, format, signal)
+  assert.equal(original.identity, 'gabriel_santiago_consummate_professional')
+  assert.deepEqual(original.cards, { account_siphon: 3, sure_gamble: 2 })
+  assert.deepEqual(readDeck(JSON.stringify(payload), format), original)
+
+  quantities['50001'] = 2
+  quantities['50007'] = 1
+  const patched = await fetchDeck(reteki, format, signal)
+  assert.equal(patched.identity, 'reboot_gabriel_santiago_consummate_professional')
+  assert.deepEqual(patched.cards, { reboot_account_siphon: 3, sure_gamble: 2, reboot_molotov: 2, high_stakes_job: 1 })
+  // An ordinary printing or an internal patch number cannot fill a missing RetekiDB entry.
+  quantities['30030'] = 1
+  quantities[cards.reboot_account_siphon.code] = 1
+  await assert.rejects(fetchDeck(reteki, format, signal), /Unknown card · 30030, 71018/)
 })
 
 test('Local text and API files use the selected format and retain invalid drafts for repairs', () => {
