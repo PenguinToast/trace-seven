@@ -24962,3 +24962,71 @@ policies using E657's isolated cache in `graph/`. For readback use
 and paired transfer on the same development deals. Keep the existing
 curriculum unless new matchups improve learning. The local scheduler
 waits for E657 to finish before starting the new training.
+
+### E660 · What would close the remaining gap?
+
+For either E657 implementation run
+`python -IB bench/neural/encoder_capacity.py E657_DIR graph`
+or replace `graph` with `dense`. The tool first verifies the measured
+training session. Then it uses the observed per-update durations to
+compute the earliest legal dispatch. A new collection waits for
+the other collector to release and for the last save of its own
+learner. Learning waits for its own final verification and credit
+and for the previous save on the shared device. Preserve startup
+and drain. Changing just the release time moves the handoff within
+the rollout. It leaves the duration of that rollout intact.
+
+With 24 shared updates the earliest calculated finish is 387.98 s,
+0.08 s below the measured clock. The two learners each have more
+than 371 s of dependent work. The first rollout and final saves also
+limit overlap. Even immediate release would only reduce the estimate
+to 386.65 s. The target for the full sample is 373.248 s.
+
+| Shared phase varied alone | Sum of phase seconds | Estimated finish at 90% duration | Estimated reduction needed for target |
+| --- | ---: | ---: | ---: |
+| Primary rollout including the tail | 392.62 | 367.17 s | 7.03% |
+| Post-rollout through credit and verification | 49.44 | 385.24 s | 60.02% |
+| Staging, both PPO passes and save | 301.23 | 373.30 s | 10.04% |
+
+Keep the current handoff. Prioritize actor time and the learner over
+further adjustments to this threshold. The estimates hold contention
+and all other timings fixed. A real schedule change can alter CPU
+pressure, GPU contention and memory usage. No independent check or PPO
+pass may be dropped to meet a forecast.
+
+**Matched E657 comparison**
+
+Both sessions completed without retries or disputes. The dense report
+starts `0ea6ea0cce6c`, with endpoint hashes `63a8cb94ae51` and
+`bee655fa5166`. Reconstruct both sessions with
+`encoder_stretch.py E657_DIR`. For each of the four learners and 12
+updates, collect the digest of each of the 432 final rows using
+`span_transcripts.accepted` on the corresponding audit. Key each
+digest by parent, update and deal ordinal. Each session produced
+10,368 different transcripts. Exactly 1,337 matched across sessions,
+all at the same coordinates. The counts by update were 864, 306,
+45, 28, 22, 14, 16, 15, 1, 6, 7 and 13. The first update for each
+parent had to match before the different PPO implementation could
+affect play. Count **19,399 distinct transcripts** for diversity and
+20,736 processed games for the cost of the two arms.
+
+| One local 4090 | Dense | Shared |
+| --- | ---: | ---: |
+| Verified steps | 8,755,784 | 8,758,026 |
+| Voluntary decisions | 4,123,003 | 4,136,524 |
+| Full clock, s | 585.61 | 388.06 |
+| Games/h | 63,736 | 96,184 |
+| Interior games/h | 65,041 | 99,385 |
+| Voluntary decisions/s | 7,040 | 10,660 |
+| Total seconds inside PPO | 532.74 | 240.13 |
+| Device activity | 89.2% | 74.1% |
+| Peak sampled memory, MiB | 21,628 | 21,019 |
+
+The faster path processed 50.9% more games per hour at lower device
+activity. Dense learning occupied 563.01 seconds including staging
+and saves. Its two learners waited on one another. Shortening only
+its rollout cannot close the gap. Shared encoding instead shifts the
+constraint toward collection. These individual Windows runs are
+sequential with some other CPU work on the host. Retain the audited
+two-pass recipe, evaluate the paired policies before changing the
+default and check Linux performance independently.
