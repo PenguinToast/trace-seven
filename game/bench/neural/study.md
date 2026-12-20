@@ -31498,3 +31498,20 @@ weight omitted reproduced the remaining three updates and all five
 small panels. This test uses the stock primary path on CPU. The GPU
 crossover starts at update eight. Use `stream_curve_results.py
 ATTEMPT` to verify both full terminal archives without training.
+
+The E834 handoff verified the terminal archives and retired
+4,631,546,336 bytes of unscored intermediate states, 178,140,819
+bytes of archived tapes and 538,910,416 bytes of duplicate worker
+inputs. Free disk rose from 6,197,616,640 to 11,550,404,608 bytes.
+The trial reserves 7 GB for training files and 4 GB for concurrent
+uploads. Several older package archives shared file identities.
+They remain untouched.
+
+Use `stream_curve_results.py ATTEMPT --progress` for live readback.
+Count a receipt once across all generations of a rolling backup.
+Validate both PPO passes, the teacher-free assignment, primary upload
+and streamed verification count. Separate accepted voluntary choices
+from primary actor rows. Count the overlapping worker clock once.
+Rates exclude pending updates and evaluation, and are suppressed
+for restarted training. Rerun without flags for terminal evidence,
+which also verifies the complete trajectories and both gate clocks.

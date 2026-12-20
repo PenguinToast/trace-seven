@@ -64,7 +64,13 @@ E840 and E841 verify the Linux streaming library and compare all
 streamed receipt checks to the worker and operator. It crosses
 the two primary upload methods on four independent training streams.
 Read the protocol and recovery checks in [the study](study.md).
-Benchmark the deployment before changing the cloud default.
+For a running E844 attempt use
+`python -IB bench/neural/stream_curve_results.py ATTEMPT --progress`.
+This reads the latest published sparse archive on each GPU. It
+reports each committed update once, including any restored prefix.
+The provisional clock ends at the latest save. After a restart the
+reader omits rates. Use the terminal report without `--progress`
+for the complete audited clock and playing strength.
 
 E827–828 establish that each seat can resume a historical Scratch
 position with its own memory and learn from the continuation.

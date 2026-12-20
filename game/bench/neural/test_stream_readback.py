@@ -118,6 +118,20 @@ class SpaceTest(unittest.TestCase):
 
 
 class BlockTest(unittest.TestCase):
+    def test_progress_uses_one_overlapping_clock_and_suppresses_restarts(self):
+        from stream_curve_results import prefix_totals
+        row = dict(segment=10, wall=30, decisions=200, disputes=1, replays=1,
+                   primary=400, uploaded=2000, batches=8, indexed=False)
+        rows = [row, dict(row, wall=32, primary=300, uploaded=2400, batches=2),
+                dict(row, wall=36, indexed=True, uploaded=800)]
+        stats = prefix_totals(rows)
+        self.assertEqual(stats['games'], 1296)
+        self.assertEqual(stats['decisions'], 600)
+        self.assertEqual(stats['pace']['games_h'], 129600)
+        self.assertEqual(stats['uploads']['stock']['mean_batch'], 70)
+        self.assertEqual(stats['uploads']['indexed']['upload_bytes_per_primary'], 2)
+        self.assertIsNone(prefix_totals([*rows, dict(row, segment=42)])['pace'])
+
     def test_matched_exposure_and_pooled_seconds_on_opposite_clocks(self):
         import stock_gate
         from stream_curve_results import protocol, rates

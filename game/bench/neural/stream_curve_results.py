@@ -108,6 +108,75 @@ def summarize(devices):
                      'the first pair after each boundary. Full training rates include every update.')
 
 
+def progress(attempt):
+    """Read completed updates in each published sparse prefix exactly once.
+
+    The child wall clocks have a common coordinator origin only within
+    a segment. Suppress pace after a restart. This is a progress signal,
+    not the terminal archive, overlap or strength verdict.
+    """
+    import published_window
+    import stream_epoch
+    spec = protocol()
+    jobs, _ = heads.plan(attempt.parent, study=spec)
+    result = {}
+    for job in jobs:
+        name = job['name']
+        if not (attempt/(name+'.tar.gz')).exists():
+            continue
+        files, manifest, sha = published_window.read(attempt, job)
+        count = manifest['count']
+        require(manifest['initial'] == plan.PARENTS[name] and 0 < count <= 80,
+                'Wrong published parent or update count')
+        rows = []
+        for j in range(count):
+            slot, i = j % 2, j // 2
+            lane = base.LANES[slot]
+            record = json.loads(files[f'{lane}/{i:04d}.ready.json'])
+            tag = plan.CROSSOVER.verify_marker(record, name, lane, i)
+            log = record['log']
+            checked = stream_epoch.verify(log)
+            timer = log[-1]
+            audit, = (entry for entry in log if 'verified' in entry)
+            active = log[-4]['decisions']
+            key = f'{name}-{slot}'
+            workload = digest(files[lane+'-workload.json'])
+            expected = plan.adapter.assignment(plan.SEEDS[name][slot], lane, workload)
+            require(plan.WORKLOADS[key] == workload and timer['warm_rate'] == expected
+                    and timer['shared']['device'] == 'cuda' and len(checked['passes']) == 2
+                    and audit['verified'] == 432 and audit['streamed'] is True
+                    and log[-3]['ppo']['choices'] == log[-2]['ppo']['choices'] == active > 0,
+                    'Changed prefix receipt')
+            arena = tag['arena']
+            rows.append(dict(segment=record['segment'], wall=record['wall_s'], decisions=active,
+                             disputes=len(audit['disputed']), replays=len(audit['replayed']),
+                             batches=arena['batches'], primary=arena['neural_steps'],
+                             uploaded=arena['upload_bytes'], indexed=tag['indexed']))
+        result[name] = dict(archive=sha, terminal=manifest['terminal'], **prefix_totals(rows))
+    return result
+
+
+def prefix_totals(rows):
+    totals = {k: sum(r[k] for r in rows) for k in ('decisions', 'disputes', 'replays')}
+    modes = {}
+    for mode in (False, True):
+        selected = [r for r in rows if r['indexed'] is mode]
+        if selected:
+            primary = sum(r['primary'] for r in selected)
+            modes['indexed' if mode else 'stock'] = dict(
+                updates=len(selected), primary=primary, mean_batch=primary/sum(r['batches'] for r in selected),
+                upload_bytes_per_primary=sum(r['uploaded'] for r in selected)/primary)
+    pace = None
+    games = 432*len(rows)
+    if len({r['segment'] for r in rows}) == 1:
+        require(all(isfinite(r['wall']) and r['wall'] > 0 for r in rows), 'Invalid prefix clock')
+        # Adjacent saves may be close. Use the last child elapsed time
+        # across the two overlapping processes, never their sum.
+        wall = max(r['wall'] for r in rows)
+        pace = dict(games_h=3600*games/wall, decisions_s=totals['decisions']/wall, wall_s=wall)
+    return dict(games=games, updates=len(rows), pace=pace, uploads=modes, **totals)
+
+
 def report(attempt, controller=None):
     spec = protocol()
     jobs, pins = heads.plan(attempt.parent, study=spec)
@@ -121,6 +190,9 @@ def report(attempt, controller=None):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('attempt', type=Path)
-    cli.add_argument('--controller', type=Path)
+    group = cli.add_mutually_exclusive_group()
+    group.add_argument('--controller', type=Path)
+    group.add_argument('--progress', action='store_true', help='Read published training prefixes only')
     args = cli.parse_args()
-    print(json.dumps(report(args.attempt, args.controller), allow_nan=False))
+    value = progress(args.attempt) if args.progress else report(args.attempt, args.controller)
+    print(json.dumps(value, allow_nan=False))
