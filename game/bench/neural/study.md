@@ -23489,3 +23489,148 @@ Report prefixes `d65eeb15eb4d` and `138c28565190`.
 Keep the active worker unchanged. Test under concurrent PPO and
 independent verification before inferring an improvement in accepted
 games/hour. The extra PCIe traffic may cost more on the rented host.
+
+### E623 — What did the first 51,840 additional games buy?
+
+Freeze all four E542 Scratch learners at update 120 of 240. Each parent
+has two independent training seeds with the same schedule. Use **fresh
+development deals** for this midpoint question. Leave the scheduled
+endpoint and confirmation alone. Each parent and its children played
+both seats against Hard and against the other frozen Scratch parent.
+The latter checks transfer to a related policy outside the current
+training pair. It is distinct from the reserved evaluation rival.
+
+Both groups used the same 96 family pairings, deal seeds
+`cross-e623-a` and `cross-e623-b`, and separate controls. On each
+opening average the two children before subtracting the parent.
+The nominal paired intervals use 1.96 standard errors across 192
+openings conditional on the six policies. The 384 games per cell share
+openings. Do not treat them as 384 independent trials or infer variation
+across training runs from those intervals.
+
+| Rival | Seat | Parent /192 | Midpoints /384 | Hard control /192 | Gain in points (95%) | Points per GPU-hour |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Hard | Corp | 82 | 168 (43.75%) | 112 | +1.04 [−5.75, +7.83] | +1.23 |
+| Hard | Runner | 52 | 109 (28.39%) | 80 | +1.30 [−5.27, +7.87] | +1.53 |
+| Other parent | Corp | 127 | 243 (63.28%) | 145 | −2.86 [−9.93, +4.20] | −3.37 |
+| Other parent | Runner | 90 | 194 (50.52%) | 130 | +3.65 [−3.46, +10.75] | +4.29 |
+
+Against Hard, A went from 48 Corp wins to 44 and 39 on the two
+seeds, while B went from 34 to 41 and 44. Runner went from 25 to
+25 and 29 for A, from 27 to 29 and 26 for B. Each count is out of
+96. Parent, deals and rival vary together across groups. A single
+group would have been misleading. The Hard control playing the same
+seat still leads by 14.58 and 13.28 points against Hard and by 12.24
+and 17.19 against frozen Scratch. Each family has only 16 openings.
+No reliable evidence here that doubling this budget alone closes
+the gap to 70% in each seat.
+
+For timing, `ppo_capacity.py ATTEMPT --updates 240` reads both lanes
+per GPU through the same midpoint. Publication 19 archives
+`03aae6119f9c` and `0c1daa18a50c` covered 103,680 accepted games
+each in 6,130.775 and 6,108.799 seconds, or 60,881 and 61,100 games
+per GPU-hour (6,778 and 6,891 voluntary decisions/s). This includes
+startup, recovery, independent verification, both passes and saving,
+excluding panels. Divide by four for 0.850 GPU-hours per child. The
+last column scales the observed change by that cost without assuming
+linear future gains. Even with perfect overlap, 22.85 and 22.90
+seconds of PPO per update need to fall by about 32% to fit the
+15.552-second budget for 432 games.
+
+Reproduce from `game/` with Bun 1.4.4 on PATH. Run the scripts below
+under `bench/neural/` with Python in isolated mode and a new ignored
+ROOT. ATTEMPT is the verified E542 attempt. Use the saved result for
+the same pins. No training is required.
+
+1. `span_cross.py ROOT --stage ATTEMPT` authenticates both archives
+   and pins the parents and four lane snapshots at index 119.
+   Publication 18 had prefixes `a994cd0af373` and `12af9dba7be9`,
+   with source receipt `53ec8ea7850d`. Later publications must contain
+   identical weights.
+2. `span_cross.py ROOT --play a` and `--play b` use the E619 referee,
+   compact manual timing, four workers, 96 slots and a 6,000-step
+   limit. CPU Torch 2.9.1+cu130, one thread, deterministic FP32,
+   sampling seed 17, candidate temperature .6 and frozen opponent 1.
+   All 2,304 candidate games finished. The isolated 192 Hard mirror
+   and 384 Hard versus frozen controls were each reused twice.
+3. `span_cross_report.py ROOT` validates policies, settings, deals,
+   wins, roster, control keys, checksums and all 1,152 warm hits.
+   Report digest prefix `b092568e2215` without the trailing newline.
+
+### E624 — Are the two training seeds moving in the same direction?
+
+For each group, `span_agreement.py ROOT a` or `b` takes 144
+hash-selected ordinary games from the other group's first E542
+lane 1 batch. Replay the verified moves, advancing each model's own
+seat memory on every observation, including forced moves. Score
+voluntary menus only. Both continuations are compared with the same
+parent on the same trajectories. Measure the cosine between the two
+vectors of changes in action probability, concatenated over legal
+moves. Bootstrap complete games 4,000 times with seed 624.
+
+| Group | Seat | Menus | Mean TV from parent | TV between children | Cosine at 1 (95%) | Cosine at .6 | Brier change |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Corp | 14,759 | .097 | .078 | .670 [.646, .694] | .656 | +.00437 |
+| A | Runner | 47,517 | .052 | .035 | .762 [.736, .784] | .757 | +.00388 |
+| B | Corp | 15,761 | .088 | .074 | .603 [.572, .634] | .601 | +.00554 |
+| B | Runner | 42,202 | .051 | .030 | .816 [.794, .835] | .806 | +.00404 |
+
+Total variation (TV) uses training temperature 1. The two seeds
+shifted policy in similar directions, especially on Runner. The
+children still disagreed on their favorite move on 8.6–9.4% of Corp
+and 4.3–4.5% of Runner menus. All four intervals for change in mean
+individual squared win forecast error include zero. Those outcomes
+came from another policy's play. E623 measures actual playing strength.
+The reports covered 71,785 and 66,175 observations, digest prefixes
+`502b2c857800` and `6c9fd549ebb5`.
+
+### E625 — Which games actually repeat?
+
+Run `span_pool.py ATTEMPT/span-a.tar.gz ROOT` with the E623 output
+and Bun on PATH. The four E542 learners share one authenticated
+registration schedule (`533c571480d8`). Compare identities and exact
+card counts, ignoring names and order. The combined row also ignores
+format. No registration overlaps the 48 measured development lists
+in either half. Report prefix `80e2c920cf2d`.
+
+| Pool | Games per half | Lists Corp × Runner | First 120 unique pairs | Last 120 unique pairs | Seen earlier | New pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard | 19,320 | 161 × 133 | 19,320 | 19,320 | 17,227 | 2,093 |
+| Open | 32,280 | 745 × 580 | 32,205 | 32,205 | 155 | 32,050 |
+| Ordinary combined | 51,600 | 850 × 668 | 51,047 | 50,969 | 17,452 | 33,517 |
+
+Neither seat sees a new individual list in the second half. The
+shorter Standard roster cycles after 133 rounds, so 89.2% of its
+second-half pairings recur with fresh deals. E592 checks actual
+action transcripts separately. The first half includes 240 lesson
+games per learner and registers all 340 Corp and 273 Runner designs,
+including the 19 Corp and 13 Runner designs banned in Standard.
+Only the two lesson identities are absent from ordinary play. A card
+appearing on a list says nothing about how often it resolves correctly
+or whether the network has learned to play it.
+
+### E626 — A second Standard rotation, dry run only
+
+`bun bench/neural/offline/standard_rotation.ts` checks all 240 rounds.
+Keep every original first meeting. When the schedule wraps, move a
+single copy between two existing titles in one deck, alternating
+sides where possible. Require the same faction, card type, agenda
+points and icebreaker status. Validate each alternative, excluding
+original Standard, Swiss and development registrations. Use a
+deterministic maximum matching to give different original lists
+distinct alternatives. The identities, deck sizes and title sets
+are unchanged. The order of draws and their probabilities can change.
+
+Eligible replacements covered 158 of 161 Corp and 127 of 133 Runner
+lists. Across 38,640 games, 8,759 Corp and 8,453 Runner changes raised
+the distinct pair count from 21,413 to 38,625. Fifteen repeats remain.
+The round digest starts `bfa349064a31`. The regression test checks
+legality, the preserved card properties, collisions and the original
+cycle. The dry run reads no game outcomes.
+
+Keep E542 and queued comparisons unchanged. These are nearby variants
+of the same decks. Counting unique pairs alone would overstate their
+strategic diversity. Earlier Exchange-a changed whole playsets and
+showed no reliable transfer gain. A future training test should change
+only the recurring Standard pairs and compare both seats on fresh
+deals under equal game budgets, with Open and lessons held fixed.
