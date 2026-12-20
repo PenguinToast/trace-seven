@@ -22040,3 +22040,202 @@ limited precision. These trajectories fix every move. Check four
 queries in live development games before testing GPU speed or
 continued training. The two archives vary the deals and first
 updates, while query merging uses a single common set of weights.
+
+### E588 · Predict the other player's next voluntary reply
+
+Test a general auxiliary learning signal without changing play.
+Use the E547 CPU captures' deal split. Follow a player's voluntary
+choice to the next voluntary menu in the same game, ignoring forced
+rows for target selection. If the other player acts next, sum its
+frozen Scratch policy probabilities by typed move kind. Otherwise
+record no immediate reply. Opposing menu probabilities are offline
+targets only. No hidden features enter the policy or the predictors.
+
+Fit a regularized multinomial model on context, value and the
+mean action readout. Compare adding the chosen readout minus
+the mean and, separately, adding an independent policy draw
+minus the mean. Train and test in both directions between lanes.
+Each side of the split has 54 games with disjoint registration
+indices. Verify 432 accepted games per lane. Four jobs replay
+3,456 games and score 432, reusing 108 registration indices and
+one parent. Each job uses a different game schedule.
+
+From game/ with CPU Torch, hidden CUDA and one BLAS thread run
+`reply_forecast.py capture JOB`, then `reply_forecast.py fit JOB SHA256`
+with the printed hash. Score the ordered voluntary history using the
+FP32 replica on recorded BF16 games. The maximum absolute difference
+from E510/E516's FP32 scores was 1.24e−6. Of 44,391 Corp and 103,575
+Runner decisions, 21,391 and 21,168 respectively had an immediate
+opposing reply. Below, negative means the chosen move reduced
+conditional reply log loss in nats over the menu predictor. Intervals
+resample whole games 4,000 times within lane conditional on the fits.
+
+| Job | Capture prefix | Corp [95%] | Runner [95%] |
+| --- | --- | --- | --- |
+| ppo-428-a | `4351cddc0c5c` | −.00773 [−.01247, −.00304] | −.03098 [−.03897, −.02400] |
+| ppo-428-b | `961c407b5e4f` | −.00656 [−.01151, −.00172] | −.02961 [−.03871, −.02217] |
+| curve-a | `8e0fa666b1e0` | −.00344 [−.00777, +.00062] | −.02358 [−.02995, −.01791] |
+| curve-b | `4fcef8a40c57` | −.00163 [−.00682, +.00320] | −.02268 [−.02946, −.01648] |
+
+All eight seat by job comparisons also beat the independent draw.
+After seeing the first job, remove the distinction between Continue
+and other moves and score conditional non-Continue kinds weighted by
+their mass. Runner still gained .02193 to .02827 nats per reply.
+A second exploratory check used predicted reply mix to correct
+the frozen win probability, centering the correction against the
+menu predictor. No Brier improvement had an interval excluding
+zero. Corp worsened by .000193 [.000096, .000293] on curve-a.
+The readout can anticipate immediate replies, especially for Runner.
+Leave the learner unchanged until there is evidence that a training
+intervention would improve play.
+
+### E589 · Fit inference graph sizes to actual batch shapes
+
+Measure complete compact-9 batches without splitting them. Use the
+E556 simulator and CPU Torch from game/. Supply the four E495
+workloads A0/8, B1/7, A1/8, B0/8 in that order. A1/8 and A0/8
+have different play on the same deal schedule. The reader keeps
+only the first of each workload hash. Add each E428 lane's first
+rotation to the test set. No selected action is changed.
+
+```text
+python -B bench/neural/actor_shapes.py --exe SIM --out COUNTS --archives ppo-428-a ppo-428-b -- A0 B1 A1 B0
+python -B bench/neural/actor_capacity.py COUNTS
+```
+
+A previous capture can supply the first four inputs via `--prior`.
+The seven unique rotations passed all 3,024 original TypeScript
+receipts, including one repaired game. Fit the first two rotations.
+Starting at the original table, swap one graph at a time. Preserve
+coverage for all 384-slot batches and the dynamic fallback for
+large boards and menus. Keep at most 17 captures and bound the
+total capacities of padded rows, board slots and action slots
+separately by their original totals. Minimize the estimated cost of
+matrix products in the ordinary 192-wide, eight-token forward pass.
+The estimate includes both board reads, the belief head and action
+readout. It excludes the per-batch print table, scalar operations,
+indexing and transfers.
+
+| Five separate test rotations | Live | Original capacity used | Fitted capacity used | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Batch rows | 877,766 | 1,003,511 | 981,379 | 2.21% |
+| Board rows | 80,556,842 | 180,239,327 | 167,924,127 | 6.83% |
+| Action slots | 4,557,091 | 52,068,185 | 47,655,481 | 8.48% |
+| Multiply-accumulates | — | 79.27 trillion | 73.79 trillion | 6.91% |
+
+Both layouts use dynamic dispatch on the same 35 of 6,051 frames.
+Fit-set arithmetic fell 9.74%. The fitted table still allocates
+more than ten action slots per legal move. Target the dense layers
+after action attention first. Changing capture shapes can also
+change BF16 outputs. These are operation counts, with no timing,
+device memory or learning claims.
+
+### E590 · How well do the four merged queries play?
+
+Use the two frozen teacher-free E475 parents from E570. Cluster the
+eight latent queries in each as in E587 and replace each pair with its
+mean. Keep all other weights. These evaluation copies have 2,609,539
+parameters, just 768 fewer. The main potential saving is less work in
+attention. The original optimizer and policies remain untouched.
+
+Reuse E570's exact CPU FP32 reference, with CUDA hidden, at temperature
+.6. BASE is the E570 workspace. OUT must be new. FROZEN is the archived
+E570 game tree with reference digest
+`09d1b8555bda38eebac7d83194832281a12f56750027fde4cb6b8d64a630b466`.
+Run the middle command for P = a and b, substituting the names in
+both the paths and deal labels.
+
+```text
+python -B bench/neural/query_panel.py BASE OUT --stage
+python -B FROZEN/bench/neural/panel.py OUT/P --checkpoint OUT/P.pt --past BASE/past.pt --games 144 --parallel 144 --workers 6 --runtime bun --manual --sample --deterministic --binary --headless --profile --compact --deals choice-e570-P-dev --control-cache BASE/P-controls --temperature 0.6
+python -B bench/neural/query_panel.py BASE OUT
+```
+
+The verifier reconstructs both networks (`4c4b5d247f1f`,
+`74a96bf98c89`) and checks both plans against the eight-token results.
+All 2,016 isolated controls were cache hits. The two 12 by 12
+development grids supplied 2,304 new candidate games with no caps.
+Each count below is wins. Hard control plays the candidate seat on the
+same deals. The change is four minus eight in percentage points, with
+a paired 95% interval by opening conditional on these two policies.
+
+| Seat | Opponent | Games | Eight | Four | Hard control | Change |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Corp | Medium | 288 | 187 | 183 | 217 | −1.39 [−4.99, +2.21] |
+| Corp | Guarded | 288 | 241 | 236 | 254 | −1.74 [−4.85, +1.38] |
+| Corp | Past | 288 | 205 | 210 | 224 | +1.74 [−2.17, +5.65] |
+| Corp | Transfer | 864 | 633 | 629 | 695 | −.46 [−2.76, +1.83] |
+| Corp | Hard | 288 | 115 | 111 | 174 | −1.39 [−4.86, +2.08] |
+| Runner | Medium | 288 | 141 | 151 | 174 | +3.47 [−2.05, +9.00] |
+| Runner | Guarded | 288 | 157 | 169 | 207 | +4.17 [−.63, +8.96] |
+| Runner | Past | 288 | 207 | 206 | 221 | −.35 [−5.49, +4.80] |
+| Runner | Transfer | 864 | 505 | 526 | 602 | +2.43 [−.60, +5.46] |
+| Runner | Hard | 288 | 90 | 101 | 114 | +3.82 [−1.57, +9.21] |
+
+Runner gained 20 and 1 transfer wins on A and B respectively and
+8 and 3 against Hard. Corp changed by −5 and +1 on transfer and
+0 and −4 against Hard. Runner transfer improved on 7 of 12 own
+families and against 5 of 12 Corp families. Runner family 8 accounts
+for 12 of the 21 extra transfer wins and 7 of 11 extra Hard wins.
+Grouping by opponent instead, Corp family 10 accounts for 13 of
+the transfer wins gained. Against Medium and Guarded together,
+Runner gained 3.82 points [+.05, +7.59] and Corp lost 1.56
+[−3.99, +.87]. This exploratory comparison has no adjustment for
+multiple tests. Retain eight queries. These games test compression
+after training and cannot settle how well four queries learn.
+
+### E591 · Pack the policy readout after attention
+
+E589's five test rotations had 4,557,091 real choices but provisioned
+52,068,185 action slots. Leave graph sizes, action attention and all
+legal menus unchanged. In the ordered actor, for frames over 16 padded
+rows, pool eight slots per padded row across the whole frame. Charge
+one synthetic choice per pad row. One seat can still have a much
+larger menu. Use the full dense path if the batch exceeds capacity,
+including repeated overflows and later returns to packed dispatch.
+
+Inside the fixed graph, rank valid actions before padding in stable
+order. Use a unique destination per slot, run the two dense readout
+networks on the prefix, restore the positions and apply the original
+mask. Check capacity in the graph as well as on the host. Preserve
+ordinary fallback for unusual link counts and dynamic shapes. This
+is an isolated benchmark. No change to training, PPO or evaluation.
+
+```text
+python -B bench/neural/readout_trial.py --counts COUNTS
+python -B bench/neural/actor_readout.py TAPE SIM PARENT
+python -B bench/neural/readout_trial.py --fixture FIXTURE --exe SIM --tag a0
+```
+
+Use the E589 counts and the **original** buckets. Assuming ordinary
+link counts and no capture failures, 4,169 of 6,051 frames pack,
+15 exceed capacity and 35 remain dynamic. Estimated readout slots
+fall 82.52% to 9,100,889. This removes 14.27 of 79.27 trillion dense
+multiply-accumulates before indexing costs. Do not add E589's saving.
+
+The second command uses E495 lane 0 update 8 in each arm, its E475
+parent and the E556 simulator. Run one CPU thread with CUDA hidden.
+Verify all 432 games per tape and score every eighth ordinary deal
+through both seats' full histories. Alternate which actor goes first.
+Time packing and inference only. Other CPU work overlapped.
+
+| Tape | Rows | Frames | Packed | Overflow | Ordered seconds | Packed seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | 22,347 | 979 | 543 | 2 | 60.91 | 55.54 |
+| B0 | 21,228 | 1,360 | 489 | 1 | 69.52 | 64.70 |
+
+Across 43,575 rows no top choice changed. Maximum total variation
+was 5.36e−8. Values and final memories agreed exactly. A0 also
+checked memory at each frame. Combined actor time fell 7.8%.
+The last command used the E573 fixture and checked all 170,384
+wire rows in A0 against the referee. Compare the first four full
+384-seat frames on CPU with cold and reversed execution. The actors
+agreed on samples, log probabilities, values, hidden state, bytes
+uploaded and fallback counts, with two packed and two overflow frames.
+
+For the full trial, expose one BF16 GPU in the pinned E300 image and
+add `--cuda` for each E573 tag. Require exact archived draws and
+bit-identical evidence between actors, then compare four warm passes
+in balanced order. The clock includes output copies and excludes
+sampling and verification. GPU speed, full training throughput and
+learning effects remain unmeasured.
