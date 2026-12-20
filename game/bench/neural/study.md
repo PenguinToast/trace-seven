@@ -27480,3 +27480,60 @@ learner took .018–.030 s in this interval. E726 records wall
 and thread CPU time around unpacking and deletion separately
 in both arms. Keep ownership, synchronization and training
 unchanged until measurements isolate the cost.
+
+### E728 · Does ordinary self-play improve strength over the full continuation?
+
+Run `continued_growth.py` with the training Python from game/.
+Read the E542 starting panels, E686, E689 and E699 on the
+original two E657 development grids. Check the saved training
+reports, checkpoint chain, AdamW ages, shared GPU clock for
+both learners, settings and all four controls before comparing.
+Recompute the final difference directly from paired outcomes.
+Adjacent changes share a policy and cannot give independent
+confidence intervals. No new deals, panel replays or confirmation
+matches in this readback.
+
+| Metric | E542 | E686 | E689 | E699 | Hard control | E699 minus E542 in points [paired 95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| New games per learner | 0 | 10,368 | 41,472 | 103,680 |  |  |
+| Corp vs Hard | 141 | 130 | 127 | 146 | 170 | +1.74 [−5.38, +8.85] |
+| Runner vs Hard | 99 | 96 | 106 | 105 | 118 | +2.08 [−4.23, +8.40] |
+| Corp vs Medium | 203 | 201 | 205 | 200 | 220 | −1.04 [−7.33, +5.24] |
+| Runner vs Medium | 155 | 148 | 150 | 153 | 179 | −.69 [−7.09, +5.70] |
+| Corp vs Guarded | 252 | 241 | 254 | 245 | 255 | −2.43 [−7.00, +2.13] |
+| Runner vs Guarded | 169 | 159 | 171 | 175 | 201 | +2.08 [−3.78, +7.94] |
+| Corp vs Past | 204 | 210 | 209 | 212 | 214 | +2.78 [−3.16, +8.71] |
+| Runner vs Past | 216 | 203 | 215 | 204 | 230 | −4.17 [−10.40, +2.06] |
+| Corp transfer | 659 | 652 | 668 | 657 | 689 | −.23 [−3.56, +3.09] |
+| Runner transfer | 540 | 510 | 536 | 532 | 610 | −.93 [−4.71, +2.86] |
+
+Each opponent has 288 games per seat. Transfer pools the three
+non-Hard opponents over the same 288 openings and clusters by
+opening. The control puts Hard in the evaluated seat. E699
+played all 2,304 candidate games and reused 2,016 controls.
+Zero step caps. The CPU panels took 654.60 and 657.22 seconds
+concurrently. Intervals condition on these trained policies.
+
+The immediate change against Hard was +19 Corp wins (+10, +9
+by grid) and −1 Runner win (−2, +1). The Corp change of +6.60
+points [−.28, +13.47] mostly recovers earlier losses. Relative
+to E542, Corp gained 57 outcomes and lost 52. Runner gained 46
+and lost 40. The resulting 50.69% and 36.46% remain below 70%.
+The six net additional Runner wins came from only three improved
+own deck families, five ties and four declines. Dropping any one
+opposing family kept Runner transfer between −1.64 and −.51
+points. This sensitivity check does not remove sampling uncertainty.
+
+Do not extend this unchanged local schedule on a short-term
+rebound. Use the existing E712 variation in registrations and
+training seeds to test whether the pattern persists at the same
+per-learner horizon. Its other grids and simulator build preclude
+a clean paired attribution to registration diversity. Prioritize
+E711, E718 and E726 for changes to learning at matched exposure.
+Keep both ancestries and the sealed confirmation set intact.
+
+Separately, the E725 listener followed E712 through the twelfth
+backups at 196 and 200 saved updates. It passed all 31 targeted
+recovery cases (73,002 steps across the checked traces), including
+the previously invalid continuation at B lane 1 update 62 deal
+363. This is regression coverage only. It adds no training games.
