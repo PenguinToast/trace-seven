@@ -30814,3 +30814,25 @@ between E828 arms persisted exactly as before. No Linux runtime,
 concurrent worker rate or new quality result is inferred. The
 separate stock driver tests exercise retirement, refill, ordered
 hashes and restoration of the normal driver on failure.
+
+### E831 · Prepare a stock upload crossover for the sealed actor
+
+Run `stock_overlay.py` from `game/` with CPU Torch. In disposable
+copies of both E763 and E815, validate the archives, split just
+the request decoder out of the original native driver and stage
+E829's library and the two E830 modules. The original receive method
+retains terminal processing and the callback used for early release.
+Bind and restore the actual runpy classes. The two inventories passed
+with 646 and 648 files. The live packages remain unchanged.
+
+For a new deployment wire `stock_gate.Crossover` to the authenticated
+worker. Keep stock rollout through eight update pairs. Then alternate
+four-pair blocks ABBA BAAB, reversing the order on the other GPU.
+Both lanes on the same GPU switch at the same absolute update. Keep
+release at 32. Bind actor counters to the verified marker at commit.
+Check them against the original primary tapes, including when a
+replacement exists. Use only uninterrupted clocks for the paired
+wall time, also dropping one pair per block for a sensitivity check.
+The tests cover resumed assignment, corrupted counts, correction
+tapes and the independent verification gate. A full package rehearsal
+and Linux timing on a new campaign remain outstanding.
