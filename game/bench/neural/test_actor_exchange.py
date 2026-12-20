@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import unittest
 from types import SimpleNamespace as Bag
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from actor_exchange import Exchange, aggregate, ordered
@@ -14,11 +14,9 @@ class TestExchange(unittest.TestCase):
         rows = []
         for slot, arm in enumerate('ab'):
             pattern = [ordered(slot, i) for i in range(12)]
-            self.assertEqual(sum(pattern[:2]), 1)
-            self.assertEqual(sum(pattern[2:]), 5)
-            self.assertEqual([sum(pattern[i:i+2]) for i in range(0, 12, 2)], [1]*6)
+            self.assertEqual(pattern, [slot == 0]*6 + [slot == 1]*6)
             rows.extend(dict(arm=arm, ordered=flag, iteration=i, neural_steps=10, choices=5,
-                             inference_s=500 if i < 2 else 1, rollout_s=2) for i, flag in enumerate(pattern))
+                             inference_s=500 if i in (0, 6) else 1, rollout_s=2) for i, flag in enumerate(pattern))
         result = aggregate(rows)
         self.assertEqual(result['ordered'], result['stock'])
         self.assertEqual(result['ordered']['decisions_s'], 2.5)
@@ -39,6 +37,20 @@ class TestExchange(unittest.TestCase):
         actor.finish({})
         self.assertEqual(actor.proofs[0]['frames'], [0, 5, 1])
         self.assertEqual(actor.session.previous, [4, 7, 1])
+        self.assertFalse(actor.enabled())
+
+    @patch('torch.cuda.synchronize')
+    def test_exchange_releases_both_caches_and_preserves_counters(self, sync):
+        actor = Exchange.__new__(Exchange)
+        actor.slot, actor.proofs = 1, [{} for _ in range(5)]
+        stock, fast = Bag(entries={1: True}, replays=13), Bag(entries={2: True}, replays=4)
+        actor.session = Bag(stock=stock, fast=fast, previous=[4, 9, 0], entries=(1, 2),
+                            fallback=1, ledger=Bag(games={}), oom=())
+        actor.finish({})
+        sync.assert_called_once_with()
+        self.assertEqual(actor.proofs[-1]['retired'], 2)
+        self.assertEqual(actor.session.previous, [4, 13, 1])
+        self.assertFalse(stock.entries or fast.entries)
         self.assertTrue(actor.enabled())
 
 

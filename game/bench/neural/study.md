@@ -25233,13 +25233,15 @@ slots use fresh deals with their original registrations. Use learner
 seeds 983 and 991 and deal prefixes `fresh-667-a` and `fresh-667-b`.
 
 E663 checked actor equality under training, so measure the actor
-implementations on new experience. On A, cycle ordered, stock, stock,
-ordered. Use the opposite assignment on B. Share no learned weights
-between processes. Keep separate captures for the two inference paths
-with no guard cost for stock. Record each route, every replay counter
-and full end-to-end wall time. Use the same handoff and two verified
-passes throughout. Each learner warms both paths in its first two
-updates. Exclude only those updates from the secondary actor comparison.
+implementations on new experience. Before launch, the E657 and E663
+reservation records showed that two full capture sets could exceed the
+26% actor allowance. Use six ordered updates then six stock on A, with
+the opposite order on B. Between halves synchronize and release both
+the active and fallback captures while retaining all replay counters.
+Share no learned weights between processes. Stock incurs no guard cost.
+Record each route, every replay counter and full end-to-end wall time.
+Use the same handoff and two verified passes throughout. Exclude only
+updates 1 and 7 from the secondary actor comparison to warm each path.
 Measure inference seconds per million rows and rollout decisions/s
 over ten warm updates per path. The whole-run rate covers both paths.
 It cannot establish a sustained rate for an exclusively ordered run.

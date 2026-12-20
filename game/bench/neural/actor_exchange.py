@@ -49,10 +49,13 @@ def schedule():
 
 
 
+HALF = study.ROUNDS // 2
+
+
 def ordered(slot, iteration):
-    """ABBA in learner A, BAAB in B. Each two-update block contains both."""
+    """Six updates on each actor, with opposite order across learners."""
     require(slot in (0, 1) and 0 <= iteration < study.ROUNDS, 'Unexpected actor slot')
-    return (iteration % 4 in (0, 3)) == (slot == 0)
+    return (iteration < HALF) == (slot == 0)
 
 
 class Exchange(Actor):
@@ -77,7 +80,25 @@ class Exchange(Actor):
 
     def finish(self, resume):
         if self.enabled():
-            return super().finish(resume)
+            super().finish(resume)
+        else:
+            self.finish_stock()
+        if len(self.proofs) == HALF:
+            self.retire()
+
+    def retire(self):
+        # One set of captures plus the resident learner already approaches
+        # the actor limit. Release both the active and fallback captures.
+        # Keep cumulative counters intact. The saved gate empties the cache.
+        import torch
+        actor = self.session
+        require(not actor.ledger.games and not actor.oom, 'Unfinished actor at exchange')
+        torch.cuda.synchronize()
+        self.proofs[-1]['retired'] = len(actor.entries)
+        actor.fast.entries.clear()
+        actor.stock.entries.clear()
+
+    def finish_stock(self):
         actor = self.session
         totals = [actor.fast.replays, actor.stock.replays, actor.fallback]
         delta = [a-b for a, b in zip(totals, actor.previous, strict=True)]
@@ -102,6 +123,10 @@ def verify(arm, folder):
         enabled = ordered('ab'.index(arm), i)
         require(enabled != p.get('stock', False) and not graph['oom'] and p['before'] == before,
                 'Actor or graph history changed')
+        if i+1 == HALF:
+            require(p['retired'] == graph['graphs'] > 0, 'Incomplete graph retirement')
+        else:
+            require('retired' not in p, 'Unexpected graph retirement')
         before = [a+b for a, b in zip(before, p['frames'], strict=True)]
         require(sum(before[:2]) == graph['replays'] and before[2] == graph['dynamic'],
                 'Incorrect replay count')
@@ -126,14 +151,14 @@ def verify(arm, folder):
 
 
 def aggregate(rows):
-    """Drop the first two rounds per learner only for warm phase comparisons."""
+    """Exclude the first update on each path only in the warm comparison."""
     require(len(rows) == study.ROUNDS*2 and all(r['ordered'] == ordered('ab'.index(r['arm']), r['iteration'])
             for r in rows) and all({r['arm'] for r in rows if r['iteration'] == i} == {'a', 'b'}
             and sum(r['ordered'] for r in rows if r['iteration'] == i) == 1 for i in range(study.ROUNDS)),
             'Unbalanced actor exposure')
     results = {}
     for key, enabled in [('stock', False), ('ordered', True)]:
-        group = [r for r in rows if r['ordered'] == enabled and r['iteration'] >= 2]
+        group = [r for r in rows if r['ordered'] == enabled and r['iteration'] not in (0, HALF)]
         sums = {k: sum(row[k] for row in group) for k in group[0] if k not in ('arm', 'iteration', 'ordered')}
         results[key] = dict(sums, updates=len(group), per_million_rows=sums['inference_s']*1e6/sums['neural_steps'],
                             decisions_s=sums['choices']/sums['rollout_s'])
