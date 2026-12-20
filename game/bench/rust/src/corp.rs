@@ -1878,6 +1878,31 @@ mod tests {
     }
 
     #[test]
+    fn regolith_rezzed_under_light_the_fire_can_be_clicked_for_zero_and_trashed() {
+        let mut g = roots(&["regolith_mining_license"]);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.rig.fire_start = Some((id("light_the_fire").unwrap(), None));
+        crate::run::accepted_toll(&mut g, "remote1").unwrap();
+        play(&mut g, "continue");
+        play(&mut g, "rez");
+        let mine = &g.servers.sites[3].root[0];
+        assert!(mine.rezzed && mine.credit == 0);
+        crate::run::finish(&mut g);
+        assert!(g.run.is_none());
+
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.phase = Phase::Action;
+        g.clicks[0] = 3;
+        let credits = g.credits[0];
+        play(&mut g, "ability");
+        assert_eq!((g.clicks[0], g.credits[0]), (2, credits));
+        assert_eq!(g.discard[0], [id("regolith_mining_license").unwrap()]);
+        assert_eq!(g.servers.sites.len(), 3);
+    }
+
+    #[test]
     fn a_rez_after_runner_pass_restarts_priority_with_corp() {
         let mut g = roots(&["regolith_mining_license"]);
         g.active = Side::Runner;

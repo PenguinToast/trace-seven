@@ -32385,3 +32385,49 @@ repairs in the assigned group, include both learners' saves and report
 the interior separately. Assign by absolute update so a resumed
 learner retains its path. The throughputs from a restarted trial
 must be reported separately.
+
+### E857 · Rezzed asset with suppressed starting credits
+
+E851 generation 5 has 84 updates for A and 86 for B in archives
+`518d43a08fad` and `676b180bd82e`. Both optimizers on each GPU have
+passed their previous 40-update horizon. The ongoing run has 73,440
+accepted games, 29,355,037 voluntary decisions, 70,400 and 72,265
+games per GPU hour through saves, and three referee recoveries.
+
+A1 update 21, deal 381 first diverged at step 522. Ansel installed
+Regolith Mining License during Light the Fire! Rezzing while blank
+suppressed its starting credits. After the failed run the Corp could
+still spend a click to take zero and trash it. Rust had suppressed
+the ability. The regression plays through the rez, ends the run,
+activates the asset and checks click, credits, discard and server.
+
+Use the E855 `curve_recoveries.py` commands with the new listener
+and no inherited cursor. The listener hash is
+`21354d6fe86095c092b5128a6bb6ef355ead9df640a967e2fd7d64b8437bd031`.
+All three original and three accepted traces passed, with 6,659 total
+steps, 6,665 states and 6,665 listener frames. The new pair took
+1,188 and 981 steps. Both ended in Corp wins. All 1,206 Rust library
+tests passed. The new Linux build from `linux_actor.py e857` has hash
+`50d678419408a0c6f4a2371852577070f5ea7d56937657a32165b79a9762f8bd`.
+This checks the disputed cases. The replacement still needs a full
+accepted-tape check before promotion. E851 remains on E850.
+
+#### E853 interim transport measurement
+
+Use `circuit_activity.pipe` on the two verified prefixes. The first
+complete complementary pair uses updates 16–23 and 24–31 per learner,
+excluding warmup. Subtract lane 1 ready marker wall times at the last
+save before each block and at the last save in the block, within the
+same uninterrupted segment. Pool seconds over GPUs. Sum accepted
+decisions on both learners. Each mode covers 13,824 games.
+
+| Observation pipe | Games/GPU hour | Decisions/s | Sampled body MiB/s | Body ms/batch |
+| --- | ---: | ---: | ---: | ---: |
+| 64 KiB | 72,904 | 8,137 | 642 | 1.423 |
+| 1 MiB | 75,852 | 8,398 | 803 | 1.189 |
+
+Four primary rollouts per mode provide read samples. Actual capacity
+matched the request. The +4.0% game rate and +3.2% decision rate are
+early observations from one block pair. Preserve the full 14-pair
+comparison with independent save clocks and boundary trimming before
+choosing a default.

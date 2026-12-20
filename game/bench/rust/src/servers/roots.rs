@@ -711,7 +711,9 @@ pub(crate) fn click(g: &Game, site: Site, p: &Installed) -> bool {
     }
     match card(p.id).id.as_str() {
         "ezam" => g.servers.ice_count() > 1,
-        "regolith_mining_license" => p.credit > 0,
+        // Light the Fire! can suppress the rez payout. The click ability
+        // still withdraws up to three credits and trashes an empty mine.
+        "regolith_mining_license" => true,
         "storgotic_resonator" => p.power > 0,
         "prana_condenser" => g.clicks[0] >= 2,
         "roughneck_repair_squad" => g.clicks[0] >= 3,
