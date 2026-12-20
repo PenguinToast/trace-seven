@@ -22352,3 +22352,41 @@ accepted games combined. Both recovered cases passed, covering
 reaction suite matched all 1,053 cases and all 122 physical
 orderings. Formatting, Clippy and both Rust test configurations
 passed. The running jobs retain the pinned binaries.
+
+### E595 · How much PPO work could packing remove?
+
+Read the first **52 updates per device** of E542, 26 on each
+learner, from A `b7929a18d026` and B `ba6f5c4675fd`. From game/
+run `python -IB bench/neural/ppo_capacity.py ATTEMPT --updates 52`.
+Check publication, the four schedules, parent assignments, accepted
+TypeScript evidence and two ordered PPO passes. Count a game once.
+Include both shuffles when counting the actual padded tensors. The
+clock starts with the training segment and ends at its 52nd saved
+marker. These are initial rates, including startup, independent checks,
+recovery and saves. Later panels and final upload time are outside it.
+
+| GPU | Games | Games/h | Voluntary decisions/s | Two PPO passes per update | Empty steps | Empty board slots | Empty menu slots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 22,464 | 59,129 | 6,480 | 23.28 s | 0.79% | 9.18% | 20.70% |
+| B | 22,464 | 59,137 | 6,568 | 23.35 s | 0.78% | 8.74% | 20.83% |
+
+The last three columns partition wasted dense **forward**
+multiply-accumulates as shares of the total. The step column covers
+the step-level network only. The other columns include board and
+menu work on padded steps. Count the selected move's 14 effect
+outputs with the step and omit the unused belief head. Exclude the
+per-batch catalogue, gathers, elementwise work, softmax, backward
+and optimizer. Live key and value projections for the two cross
+reads alone account for 33.40% and 33.58% of this total.
+
+The learners alternate PPO on each GPU. Even perfect overlap with
+collection leaves 15.552 seconds for both passes to reach 100k
+games/h. That requires cutting at least 33.2% and 33.4% of PPO
+time at the measured workload. Even if elapsed time scaled exactly
+with these dense operations, removing all padding would leave
+16.14 and 16.26 seconds. This thought experiment is neither a timing
+prediction nor a bound on actual savings. Empty slots in just the
+post-attention move layers account for 10.70% and 10.77%. E593
+tests those layers **in the actor**. E126 already tested packing in
+PPO and changed the update. Avoid repeating that trial. The next
+learner experiment should address computation on live entries too.
