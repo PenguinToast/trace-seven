@@ -30501,3 +30501,30 @@ retirement. Rust tests exercise retirement, truncation, invalid
 indices and atomic failure. The host preparation saving is about
 .40 seconds per 432 games. Check real inference and full training
 before enabling this in the worker.
+
+### E820 · Would practicing from natural late positions transfer to openings?
+
+Run `natural_subgames.py --check` and then omit the flag with
+one BLAS thread. The four E588 archives contain 432 mature Scratch
+games on 108 registration pairs. 339 games reached a decision after
+the first 192 voluntary moves across both seats. Fit E752's diagonal
+actor direction separately on earlier and later choices with .8 GAE.
+Give both directions equal displacement on independent early draws
+in the fit fold. Measure their inner product with early signed
+outcomes minus predicted value on the opposite registration fold,
+then swap. Per 1,000 early choices with 4,000 paired registration
+resamples and a refit in each draw, the results were
+
+| Seat | Early / late choices | Late fit on early choices | Difference from early fit |
+| --- | ---: | ---: | ---: |
+| Corp | 25,513 / 18,878 | +13.93 [1.84, 25.44] | +5.05 [−5.46, 21.43] |
+| Runner | 50,393 / 53,182 | +2.36 [−6.26, 10.57] | +.06 [−8.60, 9.18] |
+
+The Corp signal transfers across folds. Neither comparison establishes
+an advantage over fitting early choices. These are local gradient
+projections on surviving games, with no new wins or training games.
+For a future curriculum test use only verified teacher-free prefixes,
+rebuild both players' memory from their own observations, and restart
+both policies without any historical labels, outcomes or split signal.
+Charge prefix verification and burn-in. Record these as continuations
+and score on ordinary full games. Keep the full-game baseline.
