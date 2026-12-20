@@ -189,6 +189,9 @@ export function drawFirst(x: Context, best: Pick, picks: Pick[]): Pick {
   const floor = runner ? Math.min(p.handSize, Math.max(2, scoreExposure(x).clean)) :
     p.hand.some(isAgenda) ? 3 : 0
   const refill = a.kind === 'play' && p.hand.length - 1 - coreCost(id) < floor
+  // With enough cover for a blind encounter, don't postpone a
+  // useful play merely to fill the last slot in grip.
+  if (runner && !refill && p.hand.length >= Math.max(3, floor)) return best
   const after = committed(x, picks, best)
   // The mandatory draw can put HQ over its limit. It is still safe to
   // draw first if two independent plays will make room before discard.

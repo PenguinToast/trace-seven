@@ -15,14 +15,16 @@ type Node<S> = { state: S; used: bigint; parent?: Node<S>; via?: string; first?:
 // Breadth first over small, seat-visible resource states. Different orders of
 // the same payments often converge. Keep the shortest visit, but distinguish
 // remaining copies and timing locks even when the balances are identical.
-export function search<S extends Budget>(start: S, moves: Move<S>[], goal: (s: S) => number | undefined, limit = 256): Line<S> | undefined {
+export function search<S extends Budget>(start: S, moves: Move<S>[], goal: (s: S) => number | undefined, limit = 256, first?: Action): Line<S> | undefined {
   const sources = new Map<string, bigint>()
   const edges = moves.map(move => {
     const id = move.source
     if (id && !sources.has(id)) sources.set(id, 1n << BigInt(sources.size))
     return { move, bit: id ? sources.get(id)! : 0n }
   })
-  const queue: Node<S>[] = [{ state: start, used: 0n, depth: 0 }]
+  // A continuation may start just after a real offer resolved. Its
+  // source must already be removed or marked spent in the projection.
+  const queue: Node<S>[] = [{ state: start, used: 0n, depth: 0, first }]
   const seen = new Set(['0/' + JSON.stringify(start)])
   let winner: Node<S> | undefined, value = -Infinity
   for (let i = 0; i < queue.length; i++) {
@@ -52,4 +54,26 @@ export function search<S extends Budget>(start: S, moves: Move<S>[], goal: (s: S
   const spent: string[] = []
   for (const [id, bit] of sources) if (winner.used & bit) spent.push(id)
   return { action: winner.first, path: path.reverse(), sources: spent, value, state: winner.state }
+}
+
+type Outcome<T> = { observation: T; probability: number }
+type Response<U> = { value: number; choice: U }
+
+// One first move, many possible observations. Maximize *after* learning
+// the observation, averaging over still-hidden information within respond.
+// Supply disjoint masses. Misses, illegal or unsearched branches keep the
+// fallback value; never renormalize the search to just its successful hits.
+export function contingencies<T, U>(outcomes: Iterable<Outcome<T>>,
+    respond: (observation: T) => Response<U> | undefined, fallback: number) {
+  const branches: (Outcome<T> & Response<U>)[] = []
+  let probability = 0, value = 0
+  for (const outcome of outcomes) {
+    if (outcome.probability <= 0) continue
+    const response = respond(outcome.observation)
+    if (!response) continue
+    probability += outcome.probability
+    value += outcome.probability * response.value
+    branches.push({ ...outcome, ...response })
+  }
+  return { branches, probability, value: value + Math.max(0, 1 - probability) * fallback }
 }

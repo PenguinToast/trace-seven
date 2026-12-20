@@ -254,8 +254,13 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
         return s.root.some(t => !t.id && !m.checked?.includes(t.uid) && hand < 2 + counters(t) && hand <= r.handSize)
       })
       const urgent = hand < 2 || danger || (!!r.tags && hand < (x.opponent?.list ? tagDamage(x, r.tags) : 4))
+      // Save up when ice is on the table. Damage cover and draws with
+      // a priced continuation still compete separately.
+      const saving = x.opponent?.list && money < 7 && hand >= 3 && v.servers.some(s => s.ice.length) &&
+        !responseRisk(x, hand, money)
+      const refill = saving ? 2.6 : hard ? 4.2 : 3.2
       return plan(
-        urgent ? 6.7 : hand < r.handSize ? (hard ? 4.2 : 3.2) : money >= moneyGoal(x) ? 1.5 : 0,
+        urgent ? 6.7 : hand < r.handSize ? refill : money >= moneyGoal(x) ? 1.5 : 0,
         urgent
           ? 'Each point of damage trashes a card. Draw before risking a facedown remote.'
           : 'Look for income or a missing icebreaker.',

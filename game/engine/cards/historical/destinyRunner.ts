@@ -310,6 +310,7 @@ export const destinyRunner: Record<string, Definition> = {
     },
   },
   adam_compulsive_hacker: {
+    ai: { startingRig: { choices: directives, count: directives.length - 1 } },
     when: { openingStack: (_g, p, t) => t === p },
     on: {
       // Choose with the identities revealed, before seeing the opening grip.

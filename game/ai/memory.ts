@@ -18,6 +18,8 @@ import { observeCards, rememberCards, type RevealedCards } from './revealed.ts'
 // belong to Context. Only facts available to this seat belong here.
 export type Difficulty = 'easy' | 'medium' | 'hard'
 export interface Memory {
+  /** Observed opening additions, independent of where these copies move. */
+  startingCards?: string[]
   // Restore the choice, remaining branches and visit counts together.
   puzzle?: {
     line: number
@@ -166,6 +168,13 @@ export function observeDecision(view: View, difficulty: Difficulty | number, m: 
     observeCards(view, m)
   if (m.turn !== view.turn) beginTurn(view, m)
   if (view.side === 'corp') m.corpStyle ??= corpStyle(view)
+  if (view.side === 'runner' && view.turn <= 1 && !m.startingCards) {
+    const seed = cardHints[view.runner.identity.id!]?.startingRig
+    if (seed) {
+      const extra = view.rig.flatMap(f => f.id && seed.choices.includes(f.id) ? [f.id] : [])
+      if (extra.length === seed.count) m.startingCards = extra
+    }
+  }
   const x = context(view, difficulty, m, opponentList, skirmish)
   if (x.opponent) m.shown = x.opponent.seen
   if (x.opponent?.list && view.side === 'corp') observeFlood(x.v, m)

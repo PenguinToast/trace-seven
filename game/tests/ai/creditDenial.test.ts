@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { context } from '../../ai/context.ts'
 import { iceFee } from '../../ai/encounters.ts'
+import { run } from '../../ai/runner/runs.ts'
 import { add, fixture, play, put, rez, use } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
@@ -70,4 +71,37 @@ test('Geist derezzes expensive ice with Crescentus after a full break', () => {
   play(g.makeRun('rd'), hardPilot(g, 'runner', { tollbooth: 1, hedge_fund: 3 }))
   assert.equal(device.zone, 'discard')
   assert.ok(!ice.rezzed)
+})
+
+test('Breach income is capped by the remaining bank even if HQ is empty', () => {
+  const g = fixture()
+  const event = add(g, 'diversion_of_funds')
+  const value = (credits: number) => {
+    g.corp.credits = credits
+    const x = context(g.project('runner'), 'hard', {})
+    return run(x, x.server('hq')!, event.id).score
+  }
+  assert.equal(value(7), value(5))
+  assert.ok(value(5) > value(3))
+  assert.ok(value(0) < value(3))
+  play(g.play(event), hardPilot(g, 'runner'))
+  assert.equal(g.corp.credits, 0)
+})
+
+test('A known payable HQ steal keeps its value without adding the optional credit transfer', () => {
+  const g = fixture()
+  const list = { project_atlas: 1, hedge_fund: 8 }
+  const agenda = add(g, 'project_atlas')
+  g.revealCards('corp', [agenda])
+  const event = add(g, 'diversion_of_funds')
+  const value = (credits: number) => {
+    g.corp.credits = credits
+    const x = context(g.project('runner'), 'hard', {}, list)
+    x.opponent!.held = [agenda.id]
+    return run(x, x.server('hq')!, event.id)
+  }
+  assert.deepEqual(value(0), value(5))
+  play(g.play(event), hardPilot(g, 'runner', list))
+  assert.equal(g.corp.credits, 5)
+  assert.ok(g.runner.scored.includes(agenda))
 })

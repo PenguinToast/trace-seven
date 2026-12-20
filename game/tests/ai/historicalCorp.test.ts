@@ -357,3 +357,14 @@ test('Reboot Biotic Labor can score AstroScript but its counter cannot score a f
   assert.ok(!m.corp.scored.includes(next))
   assert.equal(astro.counters.agenda, 1)
 })
+
+test('Advance the agenda when the eligible installations also include a hidden Runner card', () => {
+  const g = fixture('tennin_institute_the_secrets_within', 'apex_invasive_predator')
+  const hidden = add(g, 'faust')
+  play(g.installFacedown([hidden], g.runner.identity))
+  const agenda = put(g, 'nisei_mk_ii', 'new')
+  g.active = 'corp'
+  play(g.emit('turnStart'), hardPilot(g, 'corp', { faust: 1 }))
+  assert.equal(agenda.counters.advancement, 1)
+  assert.equal(hidden.counters.advancement, undefined)
+})

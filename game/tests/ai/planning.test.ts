@@ -297,6 +297,17 @@ test('R&D gaps are sampled without replacement, excluding known cards below the 
   assert.ok(Math.abs(odds(['offworld_office'])!.win - 1 / 7) < 1e-9)
 })
 
+test('With enough damage cover, fund the breaker before digging for more cards', () => {
+  const g = fixture()
+  rez(g, 'ice_wall', 'rd')
+  g.runner.credits = 5
+  g.runner.clicks = 3
+  add(g, 'femme_fatale')
+  add(g, 'corroder')
+  add(g, 'sure_gamble')
+  assert.equal(decide(menu(g), 'hard', {}, { hedge_fund: 8, ice_wall: 1 }).action.id, 'sure_gamble')
+})
+
 test('Draw before a flexible income play on either side, while preserving first-action income', () => {
   for (const id of ['hedge_fund', 'sure_gamble', 'petty_cash']) {
     const g = fixture()

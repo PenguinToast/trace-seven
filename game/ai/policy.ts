@@ -1,3 +1,6 @@
+import { economySearch } from './runner/economySearch.ts'
+import { rezPressure } from './runner/rezPressure.ts'
+import { rigHorizon } from './runner/rigHorizon.ts'
 import { scoreDiscovery } from './corp/scoreDiscovery.ts'
 import { fundedDefense } from './corp/fundedDefense.ts'
 import { corpDiscovery } from './corp/discovery.ts'
@@ -176,6 +179,12 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number, re
     // not speculate about cards that a future draw might provide.
     else if (x.v.side === 'corp' && !x.v.mission && !x.v.heist)
       prepared = record(review, 'effect search', scoreDiscovery(x, damageDiscovery(x, prepared)))
+  }
+  if (options && x.v.side === 'runner' && x.opponent?.list) {
+    prepared = record(review, 'rez pressure', rezPressure(x, prepared))
+    prepared = record(review, 'breaker preparation', rigHorizon(x, prepared, options))
+    if (prepared === best)
+      prepared = record(review, 'income search', economySearch(x, prepared, options))
   }
   if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
   return prepared

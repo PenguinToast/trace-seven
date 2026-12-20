@@ -80,6 +80,11 @@ test('Keep the last credits for a priced steal and buy extra accesses with surpl
   }
   assert.equal(pick(4).server, 'rd')
   assert.equal(pick(14).id, 'r_d_interface')
+  // A compulsory next run still needs cash for the steal.
+  put(g, 'always_be_running')
+  g.flags.acted = 1
+  assert.notEqual(pick(7).id, 'r_d_interface')
+  assert.equal(pick(14).id, 'r_d_interface')
 })
 
 test('Free memory for a breaker without selling the income program to buy it right back', () => {

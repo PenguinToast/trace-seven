@@ -216,3 +216,21 @@ test('A tutor can find repeatable program income without a Scavenge package', ()
   assert.ok(g.rig.includes(opus))
   assert.equal(g.runner.credits, 2)
 })
+
+test('A second install saves a click only if the rig can keep the working programs', () => {
+  for (const room of [false, true]) {
+    const g = fixture(undefined, 'hayley_kaplan_universal_scholar')
+    put(g, 'corroder')
+    if (room) put(g, 'akamatsu_mem_chip')
+    g.flags = {}
+    g.serial += 2
+    const extra = add(g, 'reboot_hyperdriver')
+    const cache = add(g, 'cache')
+    play(g.install(cache), d => {
+      const v = decisionView(g, d)
+      return v.actions.indexOf(decide(v, 'hard', {}, { ice_wall: 3 }).action)
+    })
+    assert.ok(g.rig.includes(cache) && g.rig.some(t => t.id === 'corroder'))
+    assert.equal(g.rig.includes(extra), room)
+  }
+})

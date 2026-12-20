@@ -356,8 +356,9 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   if (rates?.target === 'zero') return diff + Math.max(0, required) + 3 * n
   // A successful Eater run still supports replacement effects, but
   // cannot deliver an ordinary breach or steal.
-  if (baseDesign(id) === 'eater' && !cardHints[via]?.skipsCentralAccess &&
-      !['account_siphon', 'vamp', 'keyhole', 'security_testing', 'singularity', 'wanton_destruction', 'apocalypse'].includes(via))
+  if (cardHints[id]?.blocksAccessOnBreak && !cardHints[via]?.skipsCentralAccess &&
+      !cardHints[via]?.breachDrain && cardHints[via]?.replaceBreach !== 'creditsForDrain' &&
+      !['keyhole', 'security_testing', 'singularity', 'wanton_destruction', 'apocalypse'].includes(via))
     return Infinity
   if (hint?.powerBreakTypes) {
     const power = hint.powerBreakTypes.types.some(t => spec(ice).subtypes.includes(t)) && n <= limitedUses(v, b)!

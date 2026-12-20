@@ -569,7 +569,7 @@ export function historicalChoice(x: Context, a: Action, f?: Face) {
     return plan(a.answer === replace ? 14 : 0, damage)
   }
   if ((h?.accessAdvancesInstalled || h?.advanceIfNoSuccess) && f && a.kind === 'select')
-    return plan(isAgenda(f) && left(f) > 0 ? 16 : spec(f).type === 'ice' ? 4 : 2, acceleration)
+    return plan(isAgenda(f) && left(f) > 0 ? 16 : spec(f)?.type === 'ice' ? 4 : 2, acceleration)
   const sale = cardHints[print!]?.sellRezzedIce
   if (sale && a.pickPurpose === 'trash') return f === surplusIce(x, sale) ? plan(12, economy) : skip
   if (a.kind === 'select' && f && cardHints[print!]?.rescueOnSuccess)

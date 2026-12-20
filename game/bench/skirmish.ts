@@ -30,7 +30,11 @@ export function skirmish(seed: string, decks: Record<Side, Deck>, pilots: Pilots
       const opponent = level === 'hard' ? decks[seat === 'corp' ? 'runner' : 'corp'].cards : undefined
       const pick = pilots[seat](view, level, memory[seat], opponent, true, policyRoll(seed, view, match.decisionNumber))
       if (!Number.isFinite(pick.score)) throw Error('Nonfinite decision')
-      if (trace) console.log(view.turn, seat, view.phase, view[seat].credits, pick.action.label, pick.reason)
+      if (trace) {
+        console.log(view.turn, seat, view.phase, view[seat].credits, pick.action.label, pick.reason)
+        if (pick.coverage || pick.pressure || pick.contingent)
+          console.log(JSON.stringify({ sequence: pick.sequence, coverage: pick.coverage, pressure: pick.pressure, contingent: pick.contingent }))
+      }
       match.apply(seat, pick.action.key)
       evidence?.observe(match, view, pick)
     }

@@ -13,7 +13,7 @@ import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './system
 import { historicalChoice, lethalInstall } from './historical.ts'
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, planBreak, price, subDanger, supports } from '../encounters.ts'
-import { batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
+import { playValue, batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
 import { canRefreshIncome, programFits, programPrice, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, coreCost, lethalCore, padma } from './core.ts'
@@ -437,6 +437,14 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     )
   if ((a.pickPurpose === 'install' || a.pickPurpose === 'recover') && !installed) {
     if (fromDiscard && !programFits(v, id)) return skip
+    // Saving a click on a bonus install is different from keeping a
+    // useful card in grip. It still costs money and may displace a
+    // working breaker, even the program that enabled the install.
+    if (x.opponent?.list && a.pickPurpose === 'install' && cardHints[v.focus?.id ?? '']?.installPair) {
+      if (a.replaces?.length || a.programInstall === 'required' && !programFits(v, id)) return skip
+      const offer = playValue(x, { ...a, kind: 'play' }, id)
+      return offer.score > 0 ? offer : skip
+    }
     const value = gripValue(x, id, duplicate)
     if (fromDiscard && cards[id].type === 'hardware' && value >= 5)
       return plan(10 + value, 'Install the hardware now to save a click next turn.')

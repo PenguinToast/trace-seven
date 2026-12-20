@@ -25,7 +25,7 @@ type Draw = {
 }
 const fetch = 'Search for a useful card.'
 
-function matches(id: string, filter: Tutor) {
+export function matches(id: string, filter: Tutor) {
   const card = cards[id]
   return card && (!filter.type || card.type === filter.type) &&
     (!filter.subtype || card.subtypes.includes(filter.subtype))
@@ -44,7 +44,7 @@ export function tutorAnswer(x: Context): Pick | undefined {
 
 // A provider changes both the chance of a hit and which lines remain
 // affordable. Keep the basic draw as well as larger, paid draws.
-function offers(x: Context, limit: number) {
+export function drawOffers(x: Context, limit: number) {
   const { v } = x, p = v[v.side]
   const choices: Draw[] = [], tutors: Draw[] = []
   const seen = new Set<string>()
@@ -102,7 +102,7 @@ function offers(x: Context, limit: number) {
   return offers
 }
 
-function drawnContext(x: Context, offer: Draw, drawn: Face[]): Context {
+export function drawnContext(x: Context, offer: Draw, drawn: Face[]): Context {
   const { v } = x, { side } = v, p = v[side], a = offer.action
   const spent = [a, offer.second].filter(t => t?.card).map(t => t!.card)
   const hand = p.hand.filter(f => !spent.includes(f.uid)).concat(drawn)
@@ -169,7 +169,7 @@ type Objective = {
 export function dig(x: Context, best: Pick, goal: Objective): Pick {
   const { v } = x, p = v[v.side]
   if (!p.deck || !p.clicks) return best
-  const options = offers(x, goal.drawLimit ?? Infinity)
+  const options = drawOffers(x, goal.drawLimit ?? Infinity)
   if (!options.length) return best
   const all = remainingDeck(v)
   if (!all) return best
@@ -242,6 +242,8 @@ export function dig(x: Context, best: Pick, goal: Objective): Pick {
     pick = { ...plan(score, 'Draw a card that can fix the hand this turn.'), action,
       sequence: [action.id ?? 'draw', ...(offer.followDraw ? ['draw'] : []),
         'if ' + live[0].needs.join(' + '), ...live[0].path],
+      contingent: hits.flatMap((hit, i) => probable[i] > 0
+        ? [{ observation: hit.needs.join(' + '), probability: probable[i], path: hit.path }] : []),
       dig: { draws: offer.count, probability, outs, ...(sets.length && { sets }),
         ...(offer.followDraw && { followDraw: true }) } }
   }

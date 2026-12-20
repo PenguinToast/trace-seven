@@ -11,9 +11,13 @@ export function deckPrint(id: string) {
 
 // Only count our own cards. Incomplete lists or scripted extra cards can
 // make the remaining composition unknowable even from the acting seat.
-export function remainingDeck(v: View) {
+export function remainingDeck(v: View & { startingCards?: string[] }) {
   if (!v.decklist) return
   const pool = { ...v.decklist }, us = v[v.side]
+  for (const title of v.startingCards ?? []) {
+    const id = deckPrint(title)
+    if (id) pool[id] = (pool[id] ?? 0) + 1
+  }
   const outside = [...us.hand, ...us.discard, ...us.other, ...v.corp.scored, ...v.runner.scored, ...v.rig,
     ...v.servers.flatMap(s => [...s.root, ...s.ice])]
   for (const f of outside) {

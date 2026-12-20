@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import { advanceable, breakerRates, cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { breakCost, classes, firstEncounter, iceFee, iceStrength, openIce, planBreak, supports } from '../encounters.ts'
+import { breakCost, classes, encounterFee, firstEncounter, iceClicks, iceEffects, iceFee, iceStrength, openIce, planBreak, supports } from '../encounters.ts'
 import { counters, iceBlank, spec, threat } from '../shared.ts'
 
 // Bypassing during the encounter still passes the ice without a break.
@@ -93,4 +93,58 @@ export function risksPrograms(x: Context, site: Server, layer: Face, rez: number
     if (iceFee(x, ice, site) <= rez && planBreak(x, ice, site).cost > bank) return true
   }
   return false
+}
+
+// The opponent counts already exclude faceup cards on the board. A
+// remembered print in either central pile can't occupy an unknown slot.
+export function icePool(x: Context) {
+  const o = x.opponent!
+  const unseen = new Map<string, number>()
+  for (const id in o.list) {
+    if (cards[id].type === 'ice' && o.possible(id)) unseen.set(id, o.possible(id))
+  }
+  const located = [...o.held ?? [], ...x.rd ?? []]
+  for (const site of x.v.servers)
+    for (const f of site.ice) if (!f.id && f.seenId) located.push(f.seenId)
+  for (const id of located) {
+    const n = id && unseen.get(id)
+    if (n && n > 1) unseen.set(id!, n - 1)
+    else if (id) unseen.delete(id)
+  }
+  return unseen
+}
+
+// Restrict the cash comparison to unconditional stops with ordinary
+// credit rez costs. A bioroid click, an affordable tutor or a bypass
+// can make an apparently contested layer passable already.
+export function rezScenarios(x: Context, site: Server, layer: Face, pool: Map<string, number>, via = '',
+  bank = x.v.runner.credits) {
+  const { v } = x
+  const known = layer.id ?? layer.seenId
+  const prints = known ? [[known, 1] as const] : [...pool]
+  return prints.map(([id, n]) => {
+    const f = { ...layer, id }, ice = layer === site.ice.at(-1) ? firstEncounter(x, f) : f
+    const rows = iceEffects(ice, site, v), hint = cardHints[id]
+    const fee = iceFee(x, f, site)
+    const closed = fee <= v.corp.credits && !hint?.derezToRez && !hint?.forfeitToRez &&
+      rows.some(row => row?.end === 'run') && !iceClicks(ice) && !opensRoute(x, ice, site) &&
+      planBreak(x, ice, site, via).cost > bank && !openIce(x, ice, site, v.runner.clicks - 1, bank)
+    const plain = closed && !hint?.runTag && !hint?.advancedEncounterDamage && !encounterFee(ice) &&
+      rows.every(row => row?.end === 'run' && !row.damage && !row.tag && !row.credit && !row.trash && !row.creditLoss)
+    return { id, n, fee, later: iceFee(x, f, site, false), closed, plain, hidden: !known }
+  })
+}
+
+// The Corp can choose to let the run through, but a costly one-shot
+// reward is a poor bet against many affordable hard stops.
+export function eventStopRisk(x: Context, site: Server, via: string, bank: number) {
+  const layer = site.ice.at(-1), hint = cardHints[via]
+  if (!x.opponent?.list || !layer || layer.rezzed || layer.seenId ||
+      x.m.blockOuter || hint?.maxIceRezzes === 0 || hint?.bypassDuringRun || hint?.increaseRunRez || hint?.iceRezModifier) return 0
+  let stops = 0, total = 0
+  for (const row of rezScenarios(x, site, layer, icePool(x), via, bank)) {
+    total += row.n
+    if (row.closed) stops += row.n
+  }
+  return total ? stops / total : 0
 }

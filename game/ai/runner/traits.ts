@@ -11,6 +11,7 @@ export const runnerTraits = {
   historicalRecurring: new Set<string>(),
   draw: new Set<string>(),
   income: new Set<string>(),
+  runFirst: new Set<string>(),
   multiaccess: new Set(['climactic_showdown', 'severnius_stim_implant', 'black_hat', 'akiko_nisei_head_case']),
   disruption: new Set([...disposableBypass, 'climactic_showdown', 'chastushka', 'avgustina_ivanovskaya', 'marrow', 'time_bomb']),
 }
@@ -19,6 +20,7 @@ for (const { id, side } of Object.values(cards)) {
   if (side !== 'runner') continue
   const rule = registry[id]
   if (rule.mod?.basicDrawReward) runnerTraits.basicDrawReward.add(id)
+  if (rule.mod?.runFirstAction) runnerTraits.runFirst.add(id)
   const hint = cardHints[id]
   const effects = [rule.play, rule.install, ...Object.values(rule.on ?? {})]
   if (historicalIds.has(baseDesign(id))) {

@@ -50,7 +50,7 @@ function payout(action: Action, f: Face, deck: number): Move<State> | undefined 
   } }
 }
 
-export function setup(x: Context) {
+export function setup(x: Context, searches = false) {
   const { v } = x, r = v.runner
   const pair = installPair(v)
   const deck = Math.min(r.deck, availableDraws(x))
@@ -98,7 +98,7 @@ export function setup(x: Context) {
       }
       continue
     }
-    if (card?.cost == null || coreCost(id) || !(classes[id] ||
+    if (card?.cost == null || coreCost(id) || !(classes[id] || searches && cardHints[id]?.stackSearchCost !== undefined ||
         cardHints[id]?.access && (card.type === 'hardware' || card.type === 'program'))) continue
     if (card.unique && has(v.rig, id)) continue
     const action = v.actions.find(a => a.kind === 'play' && a.card === f.uid && !a.secondary)

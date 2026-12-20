@@ -21,6 +21,8 @@ export type BreakDiscount = {
 export type CardHints = {
   /** This design can only be created in play. It consumes no registered copy. */
   outsideDeck?: true
+  /** Additional faceup opening copies. Registered copies may still be in the stack. */
+  startingRig?: { choices: string[]; count: number }
   /** Installed link and hosted credits usable in a trace, regardless of source. */
   linkBonus?: number
   tracePool?: true
@@ -118,6 +120,9 @@ export type CardHints = {
   trashIceOnRun?: 'archivesCopy' | 'sacrificeStrength'
   firstEncounterEscape?: true
   increaseRunRez?: 'double' | 'bidFirst'
+  /** Optional breach replacement. Each Corp credit lost pays gain credits to the Runner. */
+  breachDrain?: { limit: number; gain: number; tags?: number }
+  blocksAccessOnBreak?: true
   replaceBreach?: 'freeHeapProgram' | 'creditsForDrain' | 'clicksForHQTrash'
   removeIce?: 'forceRez' | 'derez' | 'corpChoice'
   breakerBankOnSuccess?: number

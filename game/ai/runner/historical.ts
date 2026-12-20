@@ -13,6 +13,8 @@ import { remainingDeck } from '../remaining.ts'
 import { costlySteal, stealGrip } from '../historicalDamage.ts'
 import { counters, designCount, has, hasDesign, iceBlank, isAgenda, plan, type Plan, remote, skip, spec, stealValue, strength } from '../shared.ts'
 import { breakerValue, installValue, moneyGoal, setupReason } from './cards.ts'
+import { accessWidth, closingPressure, hqDensity } from './closing.ts'
+import { centralPrizes } from './prizes.ts'
 import { bestRun } from './runs.ts'
 import { lethalTagOperation, runClicks, stealFee } from './targets.ts'
 
@@ -245,12 +247,20 @@ export function historicalAbility(x: Context, a: Action, f: Face): Plan | undefi
   if (a.terms?.creditGain && a.singleClick) return plan(need ? 5.1 : 1, economy)
 }
 
-function siphonValue(x: Context, amount: number, clicks: number) {
-  const { v } = x, r = v.runner
-  const tagged = has(v.rig, 'paparazzi') || x.runnerStyle().tags
-  if (amount < 2 || !tagged && clicks < 2 && (!x.opponent?.list ||
-      lethalTagOperation(x, r.hand.length, v.corp.credits - amount + 2))) return -2
-  return amount * 2.2 - (tagged ? 0 : clicks >= 2 ? 5 : 7)
+// The bank at success bounds both denial and income. These credits
+// cannot fund the trip in, or contribute to an ordinary steal.
+export function drainPayoff(x: Context, via: string, bank: number, hand: number, clicks: number, offer = bank): Plan {
+  const fx = cardHints[via]?.breachDrain
+  if (!fx) return skip
+  const amount = Math.min(fx.limit, bank, offer)
+  if (amount <= 0) return skip
+  const tags = has(x.v.rig, 'paparazzi') || x.runnerStyle().tags ? 0 : fx.tags ?? 0
+  if (clicks < tags && (!x.opponent?.list || lethalTagOperation(x, hand, bank - amount + 2, tags))) return skip
+  // Clearing each tag costs two credits and a click. As for other run
+  // income, additional credits have diminishing value.
+  const income = fx.gain * amount
+  const value = amount * 1.1 + 0.7 * Math.min(3, income) + income * 0.65 - tags * (clicks >= tags ? 2.5 : 3.5)
+  return value > 0 ? plan(value, economy) : skip
 }
 
 // Vamp spends our own bank. Empty theirs only with enough left to
@@ -324,8 +334,6 @@ export function historicalRun(x: Context, s: Server, via: string, repeat: boolea
       if (s.ice.filter(f => !f.rezzed).length <= (cardHints[via]?.maxIceRezzes ?? 0)) return bonus - 6
       if (!v.corp.credits) return bonus
       return bonus + (remote(s) ? 3.2 : 1.9)
-    case 'account_siphon': return bonus + siphonValue(x, Math.min(v.corp.credits, 5), runClicks(v, via))
-    case 'diversion_of_funds': return bonus + Math.min(5, v.corp.credits) * 1.6 - 2
     case 'dirty_laundry': return bonus + 5
     case 'high_stakes_job': case 'hot_pursuit': return bonus + 7
     case 'early_bird': case 'marathon': case 'mobius': return bonus + 2
@@ -344,9 +352,19 @@ export function historicalRun(x: Context, s: Server, via: string, repeat: boolea
 export function historicalChoice(x: Context, a: Action, design: string, id: string, f?: Face): Plan | undefined {
   const effect = eventChoice(x, a, design, id, f)
   if (effect) return effect
+  const { v } = x, r = v.runner, mode = a.mode
+  if (cardHints[design]?.breachDrain && v.run && v.actions.some(t => t.amountOffer?.replaces)) {
+    if (typeof mode === 'number') return drainPayoff(x, design, v.corp.credits, r.hand.length, r.clicks, mode)
+    const site = x.server(v.run.server)!
+    const budget = { hand: r.hand.length, clicks: r.clicks, credits: r.credits, runCredits: v.run.credits ?? 0, afterRun: 0 }
+    const known = centralPrizes(x, site, design, budget)
+    const width = Math.min(v.corp.hand.length, accessWidth(x, site, design, budget))
+    const value = width ? 3.65 + 1.45 * (width - 1) +
+      (known?.score ?? 2.5 * closingPressure(x, site, design, budget) + 24 * Math.max(0, hqDensity(x, budget) - 0.25)) : 0
+    return plan(Math.max(0, value), known?.reason ?? 'HQ can hold agendas the Corp cannot safely install.')
+  }
   const source = baseDesign(design)
   if (!historicalIds.has(source)) return
-  const { v } = x, r = v.runner, mode = a.mode
   if (source === 'infiltration' && a.kind === 'choice' && !v.funding)
     return plan(v.actions.indexOf(a) === 0 ? 9 : 0, economy)
   if ((cardHints[design]?.removeIce === 'forceRez' || source === 'social_engineering') && f && a.kind === 'select') {
@@ -371,8 +389,6 @@ export function historicalChoice(x: Context, a: Action, design: string, id: stri
   }
   if (typeof mode === 'number') {
     if (source === 'medium' || source === 'nerve_agent') return plan(extraVirusAccess(x, source, mode) + 1, pressure)
-    if (source === 'account_siphon') return plan(siphonValue(x, mode, r.clicks), economy)
-    if (source === 'diversion_of_funds') return mode > 0 ? plan(2 * mode, economy) : skip
     if (source === 'bank_job') {
       const site = x.server(v.run?.server)
       return site?.root.some(t => isAgenda(t) || (!t.id && counters(t))) ? skip : plan(mode, economy)

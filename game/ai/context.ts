@@ -74,7 +74,9 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   let style: ReturnType<typeof runnerStyle> | undefined
   let estimates: Map<string, number> | undefined
   return {
-    v,
+    // Leave the registered list and physical projection intact. Only
+    // the pilot's working inventory counts cards created during setup.
+    v: v.side === 'runner' && m.startingCards ? { ...v, startingCards: m.startingCards } : v,
     m,
     opponent,
     skirmish,

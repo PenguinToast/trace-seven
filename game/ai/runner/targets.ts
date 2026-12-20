@@ -15,9 +15,9 @@ import { backupDraw, systemReady } from './systems.ts'
 import { bank, counters, firstAgendaDamage, has, isAgenda, left, plan, printedScoreDamage, remote, responsesCovered, spec, stealValue, threat, visitRig } from '../shared.ts'
 
 const fixed: Record<string, string> = {
-  account_siphon: 'hq', vamp: 'hq', escher: 'hq', feint: 'hq', wanton_destruction: 'hq',
+  escher: 'hq', feint: 'hq', wanton_destruction: 'hq',
   cbi_raid: 'hq', information_sifting: 'hq', fear_the_masses: 'hq', rip_deal: 'hq',
-  embezzle: 'hq', diversion_of_funds: 'hq', hot_pursuit: 'hq',
+  embezzle: 'hq', hot_pursuit: 'hq',
   indexing: 'rd', code_siphon: 'rd', showing_off: 'rd', data_breach: 'rd', mobius: 'rd',
   retrieval_run: 'archives', immolation_script: 'archives', political_graffiti: 'archives',
   glut_cipher: 'archives', divide_and_conquer: 'archives', reboot: 'archives',

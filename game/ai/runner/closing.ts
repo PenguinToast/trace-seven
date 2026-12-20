@@ -66,6 +66,15 @@ export function hqDensity(x: Context, budget?: StealBudget) {
   return prizes / slots * (1 - held.length / corp.hand.length)
 }
 
+export function canTakePoints(x: Context, s: Server, budget: StealBudget) {
+  const fee = stealFee(x, 0, s)
+  for (const id in x.opponent?.list) {
+    if (cards[id].type === 'agenda' && stealValue(id) && x.opponent!.possible(id) &&
+        paySteal(x, budget, id, fee, s)) return true
+  }
+  return false
+}
+
 // Conditional on finding an agenda. A steal can win immediately, while
 // the Corp would still need a scoring window. No guess at HQ or R&D order.
 export function closingPressure(x: Context, s: Server, via: string, budget: StealBudget, freshness = 1) {

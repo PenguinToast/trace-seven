@@ -1639,5 +1639,13 @@
     "changes": [
       "In the workshop, copy Reboot decklists to RetekiDB or import a list or public link from RetekiDB."
     ]
+  },
+  {
+    "id": "architect-unrezzed-ice",
+    "title": "Planning for unrezzed ice",
+    "changes": [
+      "As the Runner in Hard Skirmish, Architect uses your Corp decklist to find icebreakers and save up for them before you rez ice. Your facedown cards stay hidden.",
+      "In Hard Skirmish, the Runner bot can probe one server, then run on another if you no longer have enough credits to defend both."
+    ]
   }
 ]
