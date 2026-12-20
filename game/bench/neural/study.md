@@ -28214,3 +28214,101 @@ repeats include 864 in the first update before policies could
 diverge. Each arm had no repeated deals internally. Reuse the same
 ordinary checkpoints, both parents and verified panel results in
 E734 and E737.
+
+### E749 · Would the same training change win on the other grid?
+
+Run `panel_screen.py e686` on CPU with NumPy. Reuse all five
+completed changes to the 24-update comparison with the same
+ordinary endpoints and initial policies. Validate the saved
+checkpoint receipts, deal assignments and fixed controls. Keep
+E690 separate because its control is later. The analysis plays
+zero games.
+
+Select by total transfer wins across Corp and Runner against
+Medium, Guarded and Past. Include ordinary as an option, disclose
+ties, and keep Hard out of selection. Inspect the selected method
+on the other grid without changing it. Each grid has a different
+training parent, seed and set of deals. These are previously
+inspected development results.
+
+| Selection grid | Selected | Transfer gain / 864 | Opposite Corp / 432 | Opposite Runner / 432 | Opposite Hard Corp / Runner |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | E718 merge | +25 | −3 | +31 | +2 / −1 |
+| B | E718 half | +33 | +7 | −14 | −1 / −1 |
+
+Of 20 contrasts with ordinary (five methods × two seats × Hard
+or pooled transfer), six gained on both grids, three lost on both,
+and eleven changed sign or tied on at least one. Against the
+starting policies only two gained on both, E687 Runner vs Hard
+and E718 merge Runner transfer. No method gained across both seats
+and fields on both grids.
+
+Estimate simultaneous sensitivity across the 40 contrasts with
+both comparators. Average the two observations for each of 144
+family pairs and apply the same random sign to each pair's centered
+residual across all methods, seats, opponents and comparators.
+Use the 95th percentile of the maximum absolute standardized sum
+from 32,768 draws, seed 749 (3.140). All bands include zero.
+For merge Runner transfer the estimate is +5.32 points vs ordinary
+[−.53, +11.17] and +1.85 vs parent [−3.28, +6.99]. These
+approximate bands condition on the trained weights, treat family
+pairs as independent clusters and cover this comparison set only.
+They cannot quantify training-seed variance or account for all
+earlier studies.
+
+Keep the same analysis for the five scheduled E726 changes
+(Runner-only credit, both E734 offsets and both E737 critics).
+Run `panel_screen.py e726` only after all three paired receipts.
+Keep each experiment's original primary comparison. Use this
+additional screen to decide where a fresh replication is worth
+the cost. Keep confirmation sealed.
+
+### E750 · Does exposure persist without the training adjustment?
+
+E734 offer trained for 20,736 games in 812.98 seconds (91,822/h,
+8,350,558 voluntary decisions, 57.40% mean sampled activity).
+No repairs or disputes. On the low-use titles defined before
+training, the Runner selected 6,766 of 51,285 offered title-game
+pairs (13.19%). E726 ordinary selected 1,415 of 51,388 (2.75%).
+Count a title once per game even if multiple targets or copies
+were available. The policies visit different states.
+
+Use `exposure_readback.py control` and `exposure_readback.py offer`
+on CPU to separate persistent behavior from the temporary score
+adjustment. Replay no games. Use the E744 observations with full
+seat memory from the start through each menu, and the ordinary
+unmodified inference model from each final checkpoint. Score an
+extra copy of the logits with that arm's training adjustment.
+Sum probability across the eligible moves, average over eligible
+menus within a history, then average across histories.
+
+| Policy | With training rule at 1 | Unadjusted at 1 | Unadjusted at .6 |
+| --- | ---: | ---: | ---: |
+| Ordinary A | .1098% | .1098% | .0238% |
+| Offer A | .9412% | .0796% | .0171% |
+| Ordinary B | .1107% | .1107% | .0225% |
+| Offer B | 1.2179% | .0894% | .0154% |
+
+These are per-menu probabilities on 474 main decisions from 87
+of the 128 Runner openings, covering 28 low-use designs. The
+adjustment directly increases the probability for those cards.
+Once removed, the learned policy gives them less mass on both
+learners. By contrast, the total probability of *any* play on
+772 eligible menus at .6 rose from 41.35% to 46.23% on A and
+41.62% to 43.37% on B. The fixture uses early states from A's
+first ordinary training rotation. It cannot establish generalization,
+later play or whether these actions are good. Apply the same
+readout to common when verified. The primary result remains paired
+transfer with the adjustment removed.
+
+The E748 arena edit also changed the full evaluator fingerprint
+used by the separate E740 watcher. Its prior cursor correctly
+stopped matching. For readback, export the tracked TypeScript,
+data, benchmark JSON and Python inputs from `73eaa81f` to an
+ignored directory, run the watcher from that directory with the
+absolute attempt, same listener and `--resume-from` the original
+log. The oracle fingerprint matched `bb4807bca9f5e297`.
+Each job resumed with exactly 17 new updates. Through E712 counts
+408 and 412 the listener passed all 59 recovery cases (140,511
+steps including accepted replacements). Training, backup and the
+mandatory independent audit continued throughout.

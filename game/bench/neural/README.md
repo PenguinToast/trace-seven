@@ -14,13 +14,20 @@ improvement and checks for regressions against other opponents.
 
 ## Current Scratch comparisons
 
-E719 found no clear strength benefit from facing the other current
-learner in one third of rounds. Use ordinary E686 as the full-step
-reference. E717 compares independent updates at the same estimated
-policy distance. E718 tests repeated averaging and a serial half-step
-control using the same two opening saves and separate AdamW histories
-for each learner in the averaging experiment. See the
-[training and evaluation commands](study.md#e718--average-independent-updates-repeatedly-at-equal-game-budgets).
+The E686 comparison is closed. Read `panel_screen.py e686` on CPU
+to compare the five completed forks with ordinary training and
+with the original parents on the same deals. E749 found different
+winners on the two grids. No method improved both seats on both
+Hard and transfer consistently. Keep ordinary two-pass PPO.
+
+The next five interventions share E726's two parents, ordinary
+checkpoints, panels and fixed controls. E726 tests Runner-only
+credit. E734 compares rare-card exploration with a common adjustment.
+E737 compares a history critic using the acting seat's information
+with one using both histories for training only. E748 measures
+observation storage inside those same two jobs. Read the three
+paired reports when complete, then run `panel_screen.py e726`.
+Each report is evidence about the same control. Count it once.
 
 For a running E712 job, use `ppo_capacity.py ATTEMPT --range --updates N`
 with an even number of published updates shared by both GPUs. Read the
@@ -40,8 +47,8 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 | Are we replaying the same training games? | E649 checked all 414,720 accepted E542 games. Every transcript was distinct. E625 found that 17,227 of 19,320 second-half Standard pairings recur with fresh deals. Open introduces 32,050 new pairs. | E716 counted 265,622 distinct final transcripts and 120,912 distinct deals across 279,072 processed local games. Use `selfplay_overlap.py --live` with the folders in attribution order. Resumed learners contribute only their executed suffix. |
 | Can changes to displayed choices affect training? | E495, E515, E523, E526 and E540 check seat history and inputs under changed projections. E584 covers selective breaks. E615 removed two lazy display reads and verified 21,154 choices. E664 keeps pick hints, disabled choices and run prohibition text out of the full-policy and search evidence. The adapter reads the seat transcript and retains the original legal actions. New source fingerprints require fresh control caches. | Use the typed state and history. Test any new input with enumerable throwing display getters and permuted menus. Physical copy ties still need care. |
 | Are we covering new opponents and lists? | E712 schedules 102,998 unseen list pairings in 103,680 slots relative to the preceding 480 rounds. Each stream uses independent shuffles. | Run `range_plan.py --check --deals` for the manifests and `range_results.py ATTEMPT` for verified results. Count two evaluation grids across four streams. |
-| Does changing the credit horizon help? | E713 compares delayed actor credit and shifting second-pass history boundaries. Both gained against Hard and lost Corp transfer. | Keep ordinary PPO. Study Runner credit separately on an independent parent before adopting it. |
-| Does extra weight on successful choices help? | E711 reuses the E686 ordinary comparison. Runner dropped 30 transfer wins in 864 games across two development grids. | Compare positive-advantage self-imitation with equal mass spread across each seat history and ordinary PPO. Use `continued_panels.py selectivity` to compare the two saved panels directly. |
+| Does changing the credit horizon help? | E713 compares delayed actor credit and shifting second-pass history boundaries. Both gained against Hard and lost Corp transfer. | Keep ordinary PPO. The follow-up is E726 on A1/B0, with the ordinary comparison reused in E734 and E737. |
+| Does extra weight on successful choices help? | E735 compared positive-advantage self-imitation with uniform copying and ordinary PPO. E749 found no convincing improvement over the parents. | Retire both copying variants. Read `continued_panels.py selectivity` for the direct comparison. |
 | Which changes helped learning? | E506, E535, E544 and E551 found no consistent two-seat gain. In E570 a colder sampler improved Runner transfer by 5.09 points but lost six games against Hard. | Keep temperature .6 for comparisons. E572 and E574 did not justify GPU forks. E581 found no reliable advantage for ranking moves by the raw critic gap. |
 | What did we learn from the frozen policies? | E588 predicted replies better than the menu alone, with no reliable improvement in win forecasts. E590 halved the latent tokens. One parent supplied 20 of 21 extra Runner transfer wins, and Corp lost four. | Retain eight tokens. Keep reply prediction separate from the policy until a learning test warrants a change. |
 | Did longer self-play help both seats? | E645 measured all 414,720 new E542 games. Corp won 271/576 and Runner 214/576 against Hard across four children. Transfer moved +1.56 and −.41 points. None of these gains was conclusive. | Keep the endpoints. Read `span_growth.py ATTEMPT` for seed and deck sensitivity. E556 tests phase weighting, E565 the Runner baseline and E599 the recurrent boundaries on the second PPO pass. |
@@ -51,7 +58,7 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 | Which designs actually enter play? | E652 counted distinct games per card. All 613 designs were registered. Of 563 non-identities, 562 had a voluntary play or install offer and 512 entered play through any recorded route. | Run `offline/realized_coverage.ts` on E638. Check `offline/realized_coverage_field.ts` for exposure on the 48 development lists, especially rarely selected Runner cards. |
 | How fast is verified training? | E645 measured 61,408 and 61,836 games per GPU-hour including startup and exit. The pooled rate including evaluation was 57,586. E642 measured over 22 seconds per two-pass PPO update. | Target 100,000 per GPU-hour with both passes. That allows 15.55 seconds per update. E658 measured 59,964 to 67,035 games per GPU-hour in E546's alternating periods. E549 tests concurrent panels. |
 | Did the four E546 learners improve? | E658 verified 69,120 new games. Against Hard, Corp stayed at 43.4% and Runner gained 3.30 points to 36.6%. One of four seeds supplied 15 of 19 additional Runner wins. | Use `switch_results.py ATTEMPT --growth` for paired intervals with one control per opening. All four policies used both implementations. |
-| Which throughput tests already ran? | E536, E539, E553, E557 and E559 tested routing, fused board lookups, CUDA MPS, shared casts and projected card caching. | E579 found no consistent second-pass penalty. E578 queues E573's comparison of separate processes with two streams in one process after E565. Read the verified timings before considering a live training change. |
+| Which throughput tests already ran? | E536, E539, E553, E557 and E559 tested routing, fused board lookups, CUDA MPS, shared casts and projected card caching. | E704 found no end-to-end speedup with a shared CUDA context. E736 and E747 saved time on isolated work. Check E737 and E748 before applying either change more widely. |
 | Which actor changes saved GPU time? | E617 saved 32% of estimated arithmetic but E620 saved only 1% of elapsed time and changed 547 sampled moves. E622 captured the seat memory update with the original shapes and matched every local output on both tapes, saving 4.6% of pooled time. | Drop the split. Test the seat graph under load because upload bytes grew 51%. E701 rejected both E593 measurements at the parity check. E704 found no end-to-end gain from a shared CUDA context. |
 | Do more accurate beliefs improve play? | E614 improved agenda forecasts. E619 gained one win in 768 games compared with equal weighting. In E621 learned weighting changed 2,356 hidden pairs but just 17 of 8,519 moves. | Keep search optional. Match how often search overrides the policy before comparing different search rules. |
 | How much PPO work is padding? | E595 found about 30% of dense forward math went to padding. E597 reduced live work but moved the policy more than a full update. E598 measured 57.7% and 55.7% mean GPU activity during concurrent jobs. | Retain the full attention projections. Measure accepted throughput and transfer before adopting any speedup. |
@@ -63,7 +70,7 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 | Can the Windows actor shorten inference? | E661 and E663 matched all 24 checkpoints. Ordered inference saved 27% in that phase. With concurrent CPU evaluation, the wall rate fell to 86,264 games/hour. | Use `local_delivery.py --check` and `delivery_training.py E657_DIR NEW --run`. Keep verification. E667 uses `actor_exchange.py NEW --stage` then `--run` to alternate both actors across 10,320 new ordinary matchups. |
 | Does the PPO objective transfer? | E662 found positive raw gain on the sibling games but negative gain after the KL penalty in all 16 lane and seat comparisons. | Use `actor_transfer.py .neural/update-e510`. Keep the current rate until there is evidence of stronger play. |
 | Why look at Corp's ordinary actions? | E630 traced 72–78% of disagreement to main actions. E632 isolated the large final value change. E635 found no clear improvement on outcome projections from suppressing it. | Keep all timing windows and terminal credit. Read E556 before changing phase weights. Reuse E632 and E635 compact tables for new contrasts. |
-| How fast are longer audited runs? | E703 measured 94,089 games/hour on one 4090 across 62,208 new games. Activity fell while a peer finished verification and prepared inputs. | Use `duplex_activity.py GRAPH` on the recorded local clock. E705 tests host preparation on new games only after E695 passes. E709 isolates simultaneous collection on one reciprocal pair. |
+| How fast are longer audited runs? | E703 measured 94,089 games/hour on one 4090 across 62,208 new games. Activity fell while a peer finished verification and prepared inputs. | Use `duplex_activity.py GRAPH` on the recorded local clock. E748 measures save-to-save throughput on E737. Its time slots already differed by about 4% in E726 with no change to storage. |
 | Is reduced critic sharing ready? | E706 measured all three reductions against the same control. Reducing both seats gained transfer wins but lost Corp games against Hard. | Keep full sharing and E682's existing comparison panels. E708 also found little support for scaling actor gradients on confident binary menus. |
 | Do the selected E542 policies transfer? | E710 gained 25 Corp wins and lost six Runner wins against Hard on the two E657 grids. Runner gained 38 on transfer. | Use `continued_panels.py start` for the existing parent readout. The ordinary, two-step, extended and after panels compare successive forks to their direct controls. |
 
