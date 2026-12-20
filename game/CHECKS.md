@@ -700,7 +700,7 @@ Checked the guest notice with registration disabled and with registration simula
 
 With a signed-in test account at 390×844 and 1366×768 in both browsers, opened all three destinations, used Back and Forward and confirmed the guest notice was absent. Rotated the phone with each guide and the lesson picker open. During rapid navigation WebKit reported an interrupted profile request. Waiting for the account recheck to finish before navigating confirmed successful responses and the correct destinations.
 
-In Chromium, checked the homepage and three guides with JavaScript disabled and with the account response delayed. Checked all 12 translations and confirmed the guides load without the game script, session requests or a WebSocket. The [server tests](tests/server/files.test.ts) verified the four sitemap entries, canonical URLs, game bookmarks and indexing exclusions. Physical devices, screen readers and a production search recrawl were untested.
+In Chromium, checked the homepage and three guides with JavaScript disabled and with the account response delayed. Checked all 12 translations and confirmed the guides load without the game script, session requests or a WebSocket. The [server tests](tests/media/files.test.ts) verified the four sitemap entries, canonical URLs, game bookmarks and indexing exclusions. Physical devices, screen readers and a production search recrawl were untested.
 
 ## React updates on repeat encounters · December 16, 2026
 

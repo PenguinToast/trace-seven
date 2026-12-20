@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
 import { sleeveArt, locationMats, locationThumb, characterPortraits } from '../appearance.ts'
 import { styleArtPaths } from '../cardStyles.ts'
 import translatedArt from '../data/translatedArt.json' with { type: 'json' }
@@ -62,4 +64,8 @@ export function mediaPaths() {
     }
   }
   return paths
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  await writeFile(process.argv[2], JSON.stringify([...mediaPaths()]))
 }

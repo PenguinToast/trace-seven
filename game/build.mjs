@@ -25,7 +25,7 @@ import { version, replaySchema } from './version.ts'
 const staged = process.env.TRACE7_STAGED_MEDIA
 const media = staged
   ? await readFile(staged, 'utf8')
-  : await (await import('./deploy/stage-media.mjs')).stageMedia()
+  : await (await import('./deploy/stage-media.mjs')).stageMedia(mediaPaths())
 const entries = mediaEntries(media)
 if (staged) {
   const expected = mediaPaths()

@@ -59,9 +59,9 @@ def read_image_files(digest, directory, limits):
     image = f"{GHCR}@{digest}"
     def docker(*args):
         return subprocess.check_output(["docker", *args], stderr=subprocess.DEVNULL, timeout=180)
-    docker("pull", "--platform", "linux/amd64", image)
-    # The inspection container has no network and is never started.
-    container = docker("create", "--platform", "linux/amd64", "--network=none", image).decode().strip()
+    # Reuse the pinned digest across planning and publication. The inspection
+    # container has no network and is never started.
+    container = docker("create", "--pull=missing", "--platform", "linux/amd64", "--network=none", image).decode().strip()
     if not re.fullmatch(r"[0-9a-f]{64}", container):
         raise RuntimeError("Docker did not return the inspection container ID.")
     try:

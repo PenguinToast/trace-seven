@@ -37,6 +37,11 @@ function payload(hash: string) {
 type Faces = Record<string, [string, string[]]>
 let last: { code: string; faces: Faces } | undefined
 export function archivedFace(path: string, expected?: string): Buffer {
+  return verifiedFace(path, expected).bytes
+}
+
+// The exporter also needs the SHA-256 already checked against the archive.
+export function verifiedFace(path: string, expected?: string) {
   const code = /^\/historical\/(?:hd\/)?[\w-]+\/(\d{5}(?:\/\d+)?)\.svg$/.exec(path)?.[1]
   if (!code || !index.prints[code]) throw Error('Missing archived printing: ' + path)
   if (last?.code !== code) {
@@ -50,5 +55,5 @@ export function archivedFace(path: string, expected?: string): Buffer {
   if (expected && digest !== expected) throw Error('Unpublished archived card face: ' + path)
   const svg = Buffer.concat(parts.map((part, i) => i % 2 ? payload(part) : Buffer.from(part)))
   if (sha(svg) !== digest) throw Error('Incorrect archived card face: ' + path)
-  return svg
+  return { bytes: svg, sha256: digest }
 }

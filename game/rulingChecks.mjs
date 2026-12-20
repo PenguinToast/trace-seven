@@ -2,10 +2,10 @@ import { run } from 'node:test'
 import { relative, resolve } from 'node:path'
 import { readdir, readFile } from 'node:fs/promises'
 
-// Database tests run in the integration image. Share the actual build
-// entry points with the packaging check.
+// Media and server tests need the built game. Share the earlier browser
+// build's entry points with the packaging check.
 export const rulesSuite = files => files.filter(f =>
-  f.startsWith('tests/') && f.endsWith('.test.ts') && !f.startsWith('tests/server/')).sort()
+  f.startsWith('tests/') && f.endsWith('.test.ts') && !/^tests\/(media|server)\//.test(f)).sort()
 export const rulesAudit = './tests/auditGameplay.ts'
 
 // Record assertions that actually ran. A comment, skipped case, renamed

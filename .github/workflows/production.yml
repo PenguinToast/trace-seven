@@ -123,10 +123,9 @@ jobs:
           merge-multiple: true
       - name: Supply the handoff stage with public keys and tracked source paths
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
-        id: media-context
         run: |
           git ls-files -z -- game/public library/art/objects > "$RUNNER_TEMP/media-inventory/tracked-paths"
-          echo "context=media-inventory=$RUNNER_TEMP/media-inventory" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/media-handoff"
 
       - name: Monitor the integration build
         id: watch-build
@@ -136,18 +135,14 @@ jobs:
 
       - name: Build and check game
         timeout-minutes: 15
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
-        with:
-          context: .
-          file: game/deploy/Dockerfile
-          target: ${{ steps.media-context.outputs.context && 'integration-deploy' || 'integration-ci' }}
-          build-contexts: ${{ steps.media-context.outputs.context }}
-          build-args: |
-            GAME_RELEASE_NUMBER=${{ github.run_number }}
-            GAME_COMMIT_SHA=${{ github.sha }}
-          load: true
-          tags: netrunner-integration:ci
-          cache-from: type=gha,scope=netrunner-linux-amd64
+        shell: bash
+        run: |
+          docker buildx bake --builder "$CI_BUILDER" -f game/deploy/ci.hcl \
+            --allow "fs.read=$RUNNER_TEMP/media-inventory" \
+            --allow "fs.write=$RUNNER_TEMP/media-handoff" \
+            --set "integration-ci.args.GAME_RELEASE_NUMBER=$GITHUB_RUN_NUMBER" \
+            --set "integration-ci.args.GAME_COMMIT_SHA=$GITHUB_SHA" \
+            integration-ci ${{ needs.media-inventory.result == 'success' && 'media-export' || '' }}
 
       - name: Stop the integration build monitor
         cancel: watch-build
@@ -173,7 +168,7 @@ jobs:
           docker run --rm --network game-tests \
             -e TEST_DATABASE_URL=postgresql://game@game-db/game \
             netrunner-integration:ci bun test --no-env-file --no-install --isolate \
-            ./tests/server/{accessIdentity,googleOAuth,files,concurrentMatches,clusterEvents,initialize}.test.ts
+            ./tests/server/{accessIdentity,googleOAuth,concurrentMatches,clusterEvents,initialize}.test.ts
           docker exec game-db createuser -U postgres player
           docker run --rm --network game-tests --read-only --cap-drop=ALL \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
@@ -225,23 +220,6 @@ jobs:
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
 
-      - name: Copy the verified handoff from the tested CI image
-        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
-        timeout-minutes: 5
-        shell: bash
-        run: |
-          set -euo pipefail
-          container=$(docker create --pull=never --network=none netrunner-integration:ci)
-          trap 'docker rm -v "$container" >/dev/null' EXIT
-          for attempt in 1 2; do
-            tmp=$(mktemp -d "$RUNNER_TEMP/media-copy.XXXXXX")
-            if timeout -k 5s 120s docker cp "$container:/handoff/." "$tmp"; then
-              mv "$tmp" "$RUNNER_TEMP/media-handoff"
-              exit 0
-            fi
-          done
-          exit 1
-
       - name: Pass media checksums and generated files to the deployment runner
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
         id: media-handoff
@@ -264,7 +242,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 -B game/deploy/retain_skopeo.py
 
-      - name: Monitor image and cache publication
+      - name: Monitor image publication
         id: watch-publish
         background: true
         continue-on-error: true
@@ -286,10 +264,6 @@ jobs:
             ${{ env.IMAGE }}:sha-${{ github.sha }}
             ${{ env.IMAGE }}:main-${{ github.run_number }}-${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/PenguinToast/trace-seven
-          cache-from: type=gha,scope=netrunner-linux-amd64
-          # Keep intermediate media on the SSD. Export only runtime layers
-          # to Actions so a new scan cannot trigger a second multi-GB upload.
-          cache-to: type=gha,scope=netrunner-linux-amd64,mode=min
 
       - name: Stop the publication monitor
         cancel: watch-publish

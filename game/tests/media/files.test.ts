@@ -1,47 +1,31 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
-import { after, test, type TestContext } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { cards } from '../../catalog.ts'
 import { pagePath, parsePath, type PagePath } from '../../routes.ts'
 import { securityHeaders, serveAsset } from '../../server/files.ts'
-import { mediaEntries, mediaPath, objectName } from '../../server/mediaManifest.ts'
+import { mediaEntries } from '../../server/mediaManifest.ts'
 import { script } from '../../story/recordedLines.ts'
 import { fullArt } from '../../ui/cards/cardArt.ts'
 
 const media = mediaEntries(await readFile(new URL('../../media-manifest.json', import.meta.url), 'utf8'))
-const collect = process.env.TRACE7_COLLECT_MEDIA
-const requested = new Set<string>()
 
-// BuildKit mounts the whole export. Keep the real bodies this suite exercises
-// so Node and Bun can repeat the same requests in the loaded image, offline.
-if (collect) after(async () => {
-  assert.equal(process.env.TRACE7_MEDIA_MODE, 'packed')
-  const written = new Set<string>()
-  await mkdir(collect, { recursive: true })
-  for (const entry of media) {
-    if (!requested.has(entry.path) && !requested.has(mediaPath(entry))) continue
-    const key = objectName(entry)
-    if (written.has(key)) continue
-    const bytes = await readFile(new URL('../../media-objects/' + key, import.meta.url))
-    assert.equal(bytes.length, entry.size, entry.path)
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), entry.sha256, entry.path)
-    await writeFile(join(collect, key), bytes, { flag: 'wx' })
-    written.add(key)
-  }
-  assert.ok(written.size, 'No packed media exercised')
-  console.log('Packed', written.size, 'offline test objects from', media.length, 'media routes')
-})
+function mediaHash(path: string, body: Buffer) {
+  const entry = media.find(x => x.path === path)
+  assert.ok(entry, path)
+  const digest = createHash('sha256').update(body).digest('hex')
+  assert.equal(body.length, entry.size, path)
+  assert.equal(digest, entry.sha256, path)
+  return digest
+}
 
 async function host(t: TestContext, externalMedia?: boolean) {
   const server = createServer((req, res) => {
     securityHeaders(res, true)
-    const path = req.url!.split('?')[0]
-    if (collect && !externalMedia) requested.add(path)
-    void serveAsset(req, res, path, 'https://table.example', externalMedia)
+    void serveAsset(req, res, req.url!.split('?')[0], 'https://table.example', externalMedia)
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
   t.after(() => server.close())
@@ -161,7 +145,8 @@ test('Mutable files revalidate, while catalog image hashes cache across games', 
   for (const path of ['/', '/back-orbit.webp', '/back-koi.webp', f.art, fullArt(f.art)]) {
     const first = await get(path)
     assert.equal(first.status, 200, path)
-    const hash = createHash('sha256').update(Buffer.from(await first.arrayBuffer())).digest('hex')
+    const bytes = Buffer.from(await first.arrayBuffer())
+    const hash = path === '/' ? createHash('sha256').update(bytes).digest('hex') : mediaHash(path, bytes)
     assert.equal(first.headers.get('etag'), `W/"${hash}"`)
     const cached = await get(path, { headers: { 'If-None-Match': first.headers.get('etag')! } })
     assert.equal(cached.status, 304)
@@ -262,7 +247,7 @@ test('Campaign audio supports byte probes, suffix ranges and full playback', asy
   assert.equal(whole.headers.get('cache-control'), 'no-cache')
   assert.equal(whole.headers.get('content-type'), 'audio/mpeg')
   const bytes = Buffer.from(await whole.arrayBuffer())
-  const sha = createHash('sha256').update(bytes).digest('hex')
+  const sha = mediaHash(clip, bytes)
   const immutable = await get('/static/' + sha + '.mp3', { headers: { Range: 'bytes=0-1' } })
   assert.equal(immutable.status, 206)
   assert.match(immutable.headers.get('cache-control')!, /immutable/)
@@ -290,14 +275,10 @@ test('Only published media names redirect at the production origin, and storage 
     '/heist-art/river-dusk-empty.webp', '/heist-art/heist_agenda_workbench.svg', Object.values(cards)[0].art,
     thumb.path, full,
   ]) {
-    const entry = media.find(x => x.path === path)
-    assert.ok(entry, path)
     const response = await local(path)
     assert.equal(response.status, 200)
     const body = Buffer.from(await response.arrayBuffer())
-    const hash = createHash('sha256').update(body).digest('hex')
-    assert.equal(body.length, entry.size, path)
-    assert.equal(hash, entry.sha256, path)
+    const hash = mediaHash(path, body)
     const object = '/static/' + hash + path.slice(path.lastIndexOf('.'))
     const canonical = await local(object)
     assert.deepEqual(Buffer.from(await canonical.arrayBuffer()), body)

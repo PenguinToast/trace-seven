@@ -12,32 +12,26 @@ RUN --mount=type=cache,id=netrunner-npm,target=/root/.npm \
 FROM dependencies AS production-dependencies
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 
-# Verify and export static media. Neither build stage installs or runs
-# card authoring tools. Mount the larger source archives for this step.
-FROM base AS media
-COPY --link game/package.json game/appearance.ts game/cardStyles.ts game/catalog.ts game/formatHistory.ts game/mediaUrl.ts game/outcomes.ts ./
-COPY --link game/historicalPrints.ts game/reboot.ts ./
-COPY --link game/data/rebootCards.json game/data/rebootPools.json ./data/
-COPY --link game/data/historicalCards.json game/data/historicalRules.json game/data/setIndex.json ./data/
-COPY --link game/data/poolPrintings.json game/data/earlierRules.json ./data/
+FROM dependencies AS source
+COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=server.ts \
+    --exclude=tests/recovery --exclude=tests/server --exclude=tests/media game/ ./
+
+# Catalog imports can change without changing any published paths. Share
+# the browser's sources and key the expensive export on the resulting list.
+FROM source AS catalog
+COPY --link game/server/mediaManifest.ts ./server/
 COPY --link game/server/printDetails/stockZoom.ts ./server/printDetails/
-COPY --link game/data/cards.json game/data/cardArt.json game/data/rebootArtists.json game/data/stockDigests.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json game/data/formatHistory.json ./data/
-COPY --link game/story/ ./story/
-COPY --link game/heist/ ./heist/
-COPY --link game/engine/messages.ts game/engine/messageFormat.ts ./engine/
-COPY --link game/ui/i18n/messages.ts game/ui/i18n/slots.ts ./ui/i18n/
-COPY --link game/ui/art/sources.ts ./ui/art/
-COPY --link game/ui/cards/cardArt.ts ./ui/cards/
+COPY --link game/deploy/media-paths.mjs ./deploy/
+RUN --network=none node --experimental-strip-types deploy/media-paths.mjs /tmp/media-paths.json
+
+FROM base AS media
+COPY --link --from=catalog /tmp/media-paths.json /tmp/media-paths.json
 COPY --link game/server/mediaManifest.ts game/server/archiveFaces.ts ./server/
-COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs ./deploy/
+COPY --link game/deploy/stage-media.mjs ./deploy/
 RUN --network=none --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
     --mount=type=bind,source=game/data/faceArchive,target=/srv/netrunner/game/data/faceArchive \
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
-    node --experimental-strip-types deploy/stage-media.mjs /export
-
-FROM dependencies AS source
-COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=server.ts \
-    --exclude=tests/recovery --exclude=tests/server game/ ./
+    node --experimental-strip-types deploy/stage-media.mjs /tmp/media-paths.json /export
 
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
@@ -46,6 +40,7 @@ RUN npm run audit:log
 COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
 COPY --link game/tests/server/ ./tests/server/
+COPY --link game/tests/media/ ./tests/media/
 COPY --link game/tests/recovery/ ./tests/recovery/
 # Check the same stage inputs locally and in CI without invalidating the
 # media export or browser build when the packaging check changes.
@@ -54,12 +49,9 @@ COPY --link game/deploy/ ./deploy/
 RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \
     npm run check
 
-FROM source AS build
+FROM catalog AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
-COPY --link game/server/mediaManifest.ts ./server/
-COPY --link game/server/printDetails/stockZoom.ts ./server/printDetails/
 COPY --link game/public/trace-seven.webmanifest ./public/
-COPY --link game/deploy/media-paths.mjs ./deploy/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/
 # The catalog test checks each printed face against the source archive. Both
@@ -117,40 +109,34 @@ EXPOSE 4310
 CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
 # Inherit the real launch command for the public-mode smoke test.
-FROM release AS server-tests
+FROM release AS integration-ci
 ENV TRACE7_MEDIA_MODE=packed
 # Server tests share fixtures and helpers with the rules and engine tests.
 COPY --link game/tests/ ./tests/
+COPY --link --from=base /usr/local/bin/node ./tests/server/node
+# Both HTTP test clients see the complete, read-only media export offline.
+# No files from the mount enter the loaded image.
 # Exercise recovery and trace export with the serving runtime and packaged
 # dependencies. These tests need no database.
 # A complete Heist history cold-loads and plays 167 prefixes in one test.
 RUN --network=none --mount=from=media,source=/export/objects,target=/srv/netrunner/game/media-objects \
+    ./tests/server/node --experimental-strip-types --test ./tests/media/*.test.ts && \
     bun test --no-env-file --no-install --isolate --timeout 30000 ./tests/server/position.test.ts \
     ./tests/server/priorOutcomes.test.ts ./tests/server/printedRules.test.ts \
     ./tests/server/fundingRecovery.test.ts ./tests/server/decisionOrder.test.ts \
     ./tests/server/obligations.test.ts ./tests/server/continuations.test.ts ./tests/server/frozenPositions.test.ts \
-    ./tests/server/tracing.test.ts ./tests/server/files.test.ts
+    ./tests/server/tracing.test.ts ./tests/media/*.test.ts
 # Integration clients decode recordings and compute the browser's scorecard.
 COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts game/ui/table/matchStats.ts ./ui/table/
 # Start Skirmish with the same preset selection as the browser.
 COPY --link game/ui/practiceRules.ts ./ui/
-# Keep Node and npm ws private to the integration clients.
-COPY --link --from=base /usr/local/bin/node ./tests/server/node
+# Keep npm ws private to the integration clients.
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
 
 # Retain a fully playable offline image for explicit local builds.
-FROM server-tests AS integration
+FROM integration-ci AS integration
 COPY --link --from=media /export/index.json ./index.json
 COPY --link --from=media /export/objects/ ./media-objects/
-
-# Run against the complete immutable export. Collect the actual files exercised
-# for the unchanged Node/Bun suites on the disposable PostgreSQL network.
-FROM server-tests AS fixtures
-RUN --network=none --mount=from=media,source=/export/objects,target=/srv/netrunner/game/media-objects \
-    TRACE7_COLLECT_MEDIA=/tmp/test-objects ./tests/server/node --experimental-strip-types --test tests/server/files.test.ts
-
-FROM server-tests AS integration-ci
-COPY --link --from=fixtures /tmp/test-objects/ ./media-objects/
 
 # Buildx supplies this context only for deployments. Inventory changes must
 # not invalidate the media stage, the offline tests or the production image.
@@ -162,7 +148,7 @@ RUN --network=none --mount=from=media,source=/export,target=/export \
     --mount=from=media-inventory,target=/inventory \
     python3 -B deploy/media_handoff.py /export /handoff /inventory
 
-FROM integration-ci AS integration-deploy
-COPY --link --from=handoff /handoff/ /handoff/
+FROM scratch AS media-export
+COPY --from=handoff /handoff/ /
 
 FROM release AS runtime

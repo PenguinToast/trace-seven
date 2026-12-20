@@ -6,26 +6,25 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { checkoutMediaPath, mediaEntries, objectName } from '../server/mediaManifest.ts'
-import { archivedFace } from '../server/archiveFaces.ts'
-import { verifyStockPairs } from '../server/printDetails/stockZoom.ts'
-import { mediaPaths } from './media-paths.mjs'
+import { verifiedFace } from '../server/archiveFaces.ts'
 
-export async function stageMedia(output) {
+export async function stageMedia(paths, output) {
   if (output) await mkdir(resolve(output, 'objects'), { recursive: true })
   const assets = []
   const index = {}, firstPath = new Map()
   // Both sizes and all languages of a printing share an archive record.
   // Keep them together to read it once. No image processing belongs here.
-  for (const path of mediaPaths()) {
+  for (const path of paths) {
     const historical = path.startsWith('/historical/')
-    let bytes
-    if (historical) bytes = archivedFace(path)
+    let bytes, sha256
+    if (historical) ({ bytes, sha256 } = verifiedFace(path))
     else {
       const file = checkoutMediaPath(path)
       if (await realpath(file) !== file) throw Error('Invalid media source path ' + path)
       bytes = await readFile(file)
+      sha256 = createHash('sha256').update(bytes).digest('hex')
     }
-    const entry = { path, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length }
+    const entry = { path, sha256, size: bytes.length }
     assets.push(entry)
     if (!output) continue
     const git = !historical
@@ -45,7 +44,8 @@ export async function stageMedia(output) {
   assets.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
   const manifest = JSON.stringify({ version: 1, assets }) + '\n'
   mediaEntries(manifest) // also verifies the declared hash in each printed card URL
-  verifyStockPairs(assets)
+  // browserPrintings checks the stock pairs against this manifest on
+  // every browser build, including when BuildKit reuses the media export.
   if (output) {
     await writeFile(resolve(output, 'media-manifest.json'), manifest)
     await writeFile(resolve(output, 'index.json'), JSON.stringify(index))
@@ -54,7 +54,8 @@ export async function stageMedia(output) {
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  if (process.argv.length !== 3) throw Error('Usage: stage-media.mjs EXPORT_DIRECTORY')
-  const manifest = await stageMedia(process.argv[2])
-  console.log('Exported', mediaEntries(manifest).length, 'media paths')
+  if (process.argv.length !== 4) throw Error('Usage: stage-media.mjs PATH_LIST EXPORT_DIRECTORY')
+  const paths = JSON.parse(await readFile(process.argv[2], 'utf8'))
+  await stageMedia(paths, process.argv[3])
+  console.log('Exported', paths.length, 'media paths')
 }

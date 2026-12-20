@@ -87,6 +87,8 @@ function check(label, { files: available }, roots) {
   }
 }
 
+const catalog = at('catalog', 'node ')
+check('Media paths', catalog, programPaths(catalog.command))
 const media = at('media', 'node ')
 check('Media export', media, programPaths(media.command))
 check('Log audit', at('checked', 'npm run audit:log'), programPaths(scripts['audit:log']))
@@ -100,9 +102,8 @@ check('Browser build', at('build', 'npm run build'), [
 ])
 const runtime = stages.get('runtime')
 check('Production', runtime, [...programPaths(runtime.cmd.join(' ')), 'server/initDatabase.ts'])
-const bun = at('server-tests', 'bun test ')
-check('Bun integration tests', bun, programPaths(bun.command))
-const fixtures = at('fixtures', '--test ')
-check('Offline media tests', fixtures, programPaths(fixtures.command))
+const mounted = at('integration-ci', 'bun test ')
+check('Bun integration tests', mounted, programPaths(mounted.command).filter(f => f !== './tests/media/*.test.ts'))
+check('Offline media tests', mounted, files.filter(f => /^tests\/media\/[^/]+\.test\.ts$/.test(f)))
 check('Server integration tests', stages.get('integration-ci'), files.filter(f => /^tests\/server\/[^/]+\.test\.ts$/.test(f)))
 if (!process.exitCode) console.log('Verified Docker source imports for ' + imports.size + ' files.')
