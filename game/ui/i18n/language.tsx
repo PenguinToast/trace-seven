@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { Select } from '../Select.tsx'
+import { LoadingBar } from '../LoadingBar.ts'
 import { SettingsHelp } from '../SettingsHelp.tsx'
 import { local, useStored } from '../storage.ts'
 import { languages, preferredLocale, type Locale } from './messages.ts'
@@ -7,6 +8,7 @@ import { language, loadLanguage, type Language } from './translator.ts'
 import { browserDataEnabled } from '../../browserData.ts'
 import { loadHistoricalRules, useHistoricalDemand } from '../cards/historicalRules.ts'
 import './language.css'
+import './download.css'
 
 const key = 'language'
 const read = () => {
@@ -16,6 +18,7 @@ const read = () => {
 export type LogClockFormat = 'auto' | '12' | '24'
 type Settings = Language & {
   loading?: boolean
+  downloading?: Locale
   historicalReady?: boolean
   failed?: boolean
   retry?: () => void
@@ -57,13 +60,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     )
     return () => { current = false }
   }, [locale, historical, attempt])
+  const downloading = !failed && (strings?.locale !== locale || historical && !strings?.historicalReady)
+    ? locale : undefined
   const value = useMemo(() => ({
-    ...(strings ?? english), loading: !strings, preference, failed, logClock, setLogClock,
+    ...(strings ?? english), loading: !strings, downloading, preference, failed, logClock, setLogClock,
     retry: () => retry(n => n + 1), setLocale(next?: Locale) {
       local.set(key, next ?? null)
       set(next)
     },
-  }), [strings, preference, failed, logClock])
+  }), [strings, downloading, preference, failed, logClock])
   useLayoutEffect(() => { document.documentElement.lang = value.locale }, [value.locale])
   useEffect(() => {
     const sync = (e: StorageEvent) => { if (!e.key || e.key === key) set(read()) }
@@ -78,19 +83,34 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 
+// Keep the live region mounted so it can announce the requested language.
+// The control stays available if the player changes their mind.
+export function DownloadStatus({ locale }: { locale?: Locale }) {
+  const { t } = useLanguage()
+  return <span className="downloadStatus" role="status">
+    {locale && <>
+      <span className="downloadLabel">{t('Loading…')} <span lang={locale}>{languages[locale]}</span></span>
+      <LoadingBar />
+    </>}
+  </span>
+}
+
 export function LocaleSettings() {
-  const { t, preference, setLocale, failed, retry, logClock, setLogClock } = useLanguage()
+  const { t, preference, setLocale, downloading, failed, retry, logClock, setLogClock } = useLanguage()
   return <>
     <span className="settingName">
       <label htmlFor="language">{t('Language')}</label>
       <SettingsHelp id="language" label={t('Language')}
         help={t('Story audio is in English. Subtitles and game text follow your language.')} />
     </span>
-    <Select id="language" value={preference ?? ''} aria-describedby="language-note"
-      onChange={e => setLocale(e.target.value ? e.target.value as Locale : undefined)}>
-      <option value="">{t('Use browser language')}</option>
-      {Object.entries(languages).map(([tag, name]) => <option lang={tag} key={tag} value={tag}>{name}</option>)}
-    </Select>
+    <div className="localePicker">
+      <Select id="language" value={preference ?? ''} aria-describedby="language-note" aria-busy={!!downloading}
+        onChange={e => setLocale(e.target.value ? e.target.value as Locale : undefined)}>
+        <option value="">{t('Use browser language')}</option>
+        {Object.entries(languages).map(([tag, name]) => <option lang={tag} key={tag} value={tag}>{name}</option>)}
+      </Select>
+      <DownloadStatus locale={downloading} />
+    </div>
     {failed && <button onClick={retry}>{t('Retry language download')}</button>}
     <label htmlFor="log-clock">{t('In-game clock')}</label>
     <Select id="log-clock" value={logClock} onChange={e => setLogClock(e.target.value as LogClockFormat)}>

@@ -29,6 +29,7 @@ import { destinations, useNavigation } from './ui/navigation.ts'
 import { Frame, SignInPrompt, type SessionFrame } from './ui/Frame.tsx'
 import { BrowserUpdates } from './ui/ReleaseNotes.tsx'
 import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
+import { LoadingBar, OpeningGame } from './ui/LoadingBar.ts'
 import { Mark } from './ui/Brand.tsx'
 import './ui/style.css'
 
@@ -49,7 +50,7 @@ function App({ account }: { account: SessionControl }) {
     const next = grantStyles(cardStyles, pastOverdrive(nav.games, heist.attempts))
     if (next !== cardStyles) profile.setCardStyles(next)
   }, [nav.games, heist.attempts, cardStyles])
-  if (language.loading) return <main className="checkingAccount" role="status"><Mark />{language.t('Loading…')}</main>
+  if (language.loading) return <OpeningGame t={language.t} />
   return <PrintChoices.Provider value={choices}><ArtworkContext.Provider value={artwork}>
     <CardPreview />
     {conn.user && <RoomJoinNotice conn={conn} nav={nav} />}
@@ -99,12 +100,10 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
     import('./ui/pages.ts').then(p => { if (current) setPages(p) }, () => { if (current) fail(true) })
     return () => { current = false }
   }, [needsPages, pages, failed])
-  if (needsPages && !pages) return <main className="checkingAccount" role="status"><Mark />
-    {failed ? <>
-      <button onClick={() => fail(false)}>{t('Try again')}</button>
-      <button onClick={() => location.reload()}>{t('Refresh game')}</button>
-    </> : t('Loading…')}
-  </main>
+  if (needsPages && !pages) return failed ? <main className="checkingAccount" role="status"><Mark />
+    <button onClick={() => fail(false)}>{t('Try again')}</button>
+    <button onClick={() => location.reload()}>{t('Refresh game')}</button>
+  </main> : <OpeningGame t={t} />
 
   if (!conn.user) {
     const reason = route.page === 'table' && route.viewing ? 'spectator'
@@ -126,10 +125,10 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   if (needCatalog && (!catalog.puzzles?.length || (puzzleId && !catalog.puzzles.some(p => p.id === puzzleId)))) {
     return <Frame {...frame} title={t('Puzzles')} back={puzzleId ? () => go('puzzles') : undefined}>
       <main className="onlineGate" role="status">
-        {!conn.online ? t('Reconnecting to the game…') : catalog.failed ? <>
+        {conn.online && catalog.failed ? <>
           <p>{t('Couldn’t load the puzzle library.')}</p>
           <button onClick={catalog.retry}>{t('Try again')}</button>
-        </> : t('Loading…')}
+        </> : <div className="loadingGate"><LoadingBar />{t(conn.online ? 'Loading…' : 'Reconnecting to the game…')}</div>}
       </main>
     </Frame>
   }
@@ -137,7 +136,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
     const { match } = route
     if (!snap) return <Frame {...frame} title={t('Restoring table')} back={route.fromProfile ? () => go('profile') : route.fromHistory ? () => go('archive') : undefined}>
       <main className="onlineGate" role="status">
-        {t(conn.online ? 'Restoring the table…' : 'Reconnecting to the game…')}
+        <div className="loadingGate"><LoadingBar />{t(conn.online ? 'Restoring the table…' : 'Reconnecting to the game…')}</div>
       </main>
     </Frame>
     if (snap.spectator) return <WatchScreen key={match} frame={frame} snap={snap} />
@@ -187,18 +186,29 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   )
 }
 
-// Prepare the tiny credit glyph while connecting. The first screen with
-// prices would otherwise lay out with a system fallback and then again.
-void document.fonts.load('1em credit', '₡').catch(() => {})
+// Fetch CSS alongside JS without blocking the HTML loading indicator.
+// Change the sheet's media list without refetching the link, then mount.
+const styles = document.querySelector<HTMLLinkElement>('link[rel=stylesheet][media=print]')
+function start() {
+  // Chromium can expose an empty sheet even when its request failed.
+  if (document.documentElement.classList.contains('openingFailed')) return
+  if (styles?.sheet) styles.sheet.media.mediaText = 'all'
 
-createRoot(document.querySelector('#root')!).render(
-  <LanguageProvider>
-    <MotionPreferences>
-      <OpponentHandProvider>
-        <ActionHandProvider>
-          <Accounts>{(account) => <App account={account} />}</Accounts>
-        </ActionHandProvider>
-      </OpponentHandProvider>
-    </MotionPreferences>
-  </LanguageProvider>,
-)
+  // Prepare the tiny credit glyph while connecting. The first screen with
+  // prices would otherwise lay out with a system fallback and then again.
+  void document.fonts.load('1em credit', '₡').catch(() => {})
+
+  createRoot(document.querySelector('#root')!).render(
+    <LanguageProvider>
+      <MotionPreferences>
+        <OpponentHandProvider>
+          <ActionHandProvider>
+            <Accounts>{(account) => <App account={account} />}</Accounts>
+          </ActionHandProvider>
+        </OpponentHandProvider>
+      </MotionPreferences>
+    </LanguageProvider>,
+  )
+}
+if (!styles || styles.sheet) start()
+else styles.addEventListener('load', start, { once: true })

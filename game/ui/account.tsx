@@ -8,7 +8,8 @@ import { bootstrapAccount, guestSignup, moveGuestSaves } from './account/guest.t
 import { retryConnection } from './reconnect.ts'
 import { ProfilePanel, Recovery, syncStatus, type PlayerProfile } from './account/player.tsx'
 import { Glyph, Icon } from './icons.tsx'
-import { Mark, Wordmark } from './Brand.tsx'
+import { OpeningGame } from './LoadingBar.ts'
+import { Wordmark } from './Brand.tsx'
 import { Opening } from './entryPages.ts'
 import { parsePath } from '../routes.ts'
 import { Modal } from './shared.tsx'
@@ -156,12 +157,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
         <AccountStorage.Provider key={serial} value={session.user !== null ? accountStorageKey(session) : null}>
           {children({ session, accept, check })}
         </AccountStorage.Provider>
-      ) : !entry && parsePath(location.pathname)?.page === 'home' ? <Opening t={t} /> : (
-        <main className="checkingAccount" role="status">
-          <Mark />
-          {t('Connecting…')}
-        </main>
-      )}
+      ) : !entry && parsePath(location.pathname)?.page === 'home' ? <Opening t={t} /> : <OpeningGame t={t} connecting />}
       {session && secret && <Recovery {...secret} done={() => setSecret(undefined)} />}
     </>
   )

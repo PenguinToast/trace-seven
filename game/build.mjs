@@ -8,6 +8,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { build } from 'esbuild-wasm'
+import { openingScript, openingStyle } from './openingShell.ts'
+import { OpeningGame } from './ui/LoadingBar.ts'
 import { guides } from './routes.ts'
 import { Opening, PlayGuide, guideCopy } from './ui/entryPages.ts'
 import { mediaEntries } from './server/mediaManifest.ts'
@@ -176,13 +178,15 @@ const t = key => key
 function page(content, description, module = gameModule) {
   const meta = description ? renderToStaticMarkup(createElement('meta', { name: 'description', content: description })) : ''
   return html.replace('{{description}}', () => meta + (module === gameModule ? moduleTags : ''))
-             .replace('{{script}}', module)
+             .replace('{{opening}}', () => module === gameModule ? `<style>${openingStyle}</style>` : '')
+             .replace('{{media}}', module === gameModule ? ' disabled media="print" fetchpriority="high"' : '')
+             .replace('{{script}}', () => module === gameModule ? `<script>${openingScript}</script>${module}` : module)
              .replace('{{content}}', () => content ? renderToStaticMarkup(content) : '')
 }
 const pages = new Map([
-  ['index.html', page(createElement(Opening, { t }),
+  ['index.html', page(createElement(Opening, { t, boot: true }),
     'Play Netrunner online for free in your browser. Learn both sides in nine guided lessons, practice against AI, play a solo campaign or challenge a friend.')],
-  ['pages/game.html', page()],
+  ['pages/game.html', page(createElement(OpeningGame, { t }))],
 ])
 for (const guide of guides) {
   const { title, description } = guideCopy[guide]

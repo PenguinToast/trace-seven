@@ -1,0 +1,9 @@
+/* Take no space under the picker or the expanded rulings heading.
+   Delay the bar so switching back to a cached language doesn't flash. */
+.localePicker { display: grid; position: relative; min-width: 0; }
+.localePicker > .downloadStatus { position: absolute; inset: auto 14px 4px; }
+.cardRulings > .downloadStatus { display: block; height: 0; }
+.downloadStatus { pointer-events: none; }
+.downloadStatus > .loadingBar { animation: showDownload 150ms step-end; }
+@keyframes showDownload { from { opacity: 0; } }
+.downloadLabel { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }

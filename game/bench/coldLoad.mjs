@@ -67,6 +67,38 @@ async function compressedOrigin(t, origin) {
   return 'http://127.0.0.1:' + proxy.address().port
 }
 
+// CDP timestamps and NavigationStart share a monotonic clock. Record the
+// first board delivery without modifying the client or logging frame contents.
+async function timeline(cdp, page) {
+  await cdp.send('Performance.enable')
+  const stamps = {}
+  cdp.on('Network.webSocketWillSendHandshakeRequest', e => { stamps.connect ??= e.timestamp })
+  cdp.on('Network.webSocketFrameSent', ({ timestamp, response }) => {
+    if (response.opcode !== 1) return
+    const { op } = JSON.parse(response.payloadData)
+    if (op === 'hello' || op === 'watch') stamps[op] ??= timestamp
+  })
+  cdp.on('Network.webSocketFrameReceived', ({ timestamp, response }) => {
+    if (response.opcode !== 1) return
+    const msg = JSON.parse(response.payloadData)
+    if (msg.hello) stamps.welcome ??= timestamp
+    if (msg.snapshot || msg.value?.view) stamps.snapshot ??= timestamp
+  })
+  return async () => {
+    const { metrics } = await cdp.send('Performance.getMetrics')
+    const start = metrics.find(m => m.name === 'NavigationStart').value
+    const socket = Object.fromEntries(Object.entries(stamps).map(([k, t]) => [k, Math.round((t - start) * 1000)]))
+    const resources = await page.evaluate(() =>
+      [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]
+        .map(e => ({
+          path: e.entryType === 'navigation' ? 'html' : new URL(e.name).pathname,
+          start: Math.round(e.startTime), firstByte: Math.round(e.responseStart),
+          end: Math.round(e.responseEnd), bytes: e.encodedBodySize,
+        })))
+    return { socket, resources }
+  }
+}
+
 test('cold Standard board', async t => {
   const server = await localServer(t)
   const url = await compressedOrigin(t, server.url())
@@ -107,6 +139,7 @@ test('cold Standard board', async t => {
       })
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Network.enable')
+      const times = process.env.TIMELINE === '1' ? await timeline(cdp, page) : undefined
       await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false, latency: 150, downloadThroughput: 200000,
@@ -137,17 +170,20 @@ test('cold Standard board', async t => {
       await page.locator('.table[data-revision="1"]').waitFor()
       const sample = await page.evaluate(() => ({
         acceptedMs: Math.round(performance.now()),
+        firstPaintMs: Math.round(performance.getEntriesByName('first-paint')[0].startTime),
+        contentPaintMs: Math.round(performance.getEntriesByName('first-contentful-paint')[0].startTime),
         assets: performance.getEntriesByType('resource').filter(e => /\.(js|css|json)(\?|$)/.test(e.name))
           .map(e => [new URL(e.name).pathname, e.encodedBodySize, e.decodedBodySize]),
       }))
       assert.equal((await session(id).watch(corp)).brief.revision, 1)
       assert.deepEqual(requests.sort(), sample.assets.map(([path]) => path).sort(), 'Incomplete download count')
       assert.equal(requests.filter(p => p.endsWith('.js')).length, 1, 'Unexpected script')
+      assert.equal(requests.filter(p => p.endsWith('.css')).length, 1, 'Unexpected stylesheet')
       if (process.env.ALLOW_ENGLISH_ART === '1') assert(otherPrints.every(p => prints.get(p).has('en')))
       else assert.deepEqual(otherPrints, [])
       assert.deepEqual(errors, [])
       console.log(JSON.stringify({ locale, round, chrome: browser.version(), playableMs: await playableMs.jsonValue(),
-        artMs: art.artMs, faces: art.paths.length, otherPrints: otherPrints.length, ...sample }))
+        artMs: art.artMs, faces: art.paths.length, otherPrints: otherPrints.length, ...sample, timeline: await times?.() }))
     } finally { await browser.close() }
   }
 })

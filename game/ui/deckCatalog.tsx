@@ -3,6 +3,7 @@ import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
+import { LoadingBar } from './LoadingBar.ts'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cards, workshopCards, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
@@ -166,7 +167,7 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
       {incomplete && <div className="ws-empty" role="status">
         {language.failed
           ? <button onClick={language.retry}>{t('Card text')} · {t('Try again')}</button>
-          : t('Loading…')}
+          : <>{t('Loading…')}<LoadingBar /></>}
       </div>}
       {!matches.length && !incomplete && <div className="ws-empty">
         <h3>{t('No matching cards')}</h3>

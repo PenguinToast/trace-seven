@@ -54,14 +54,6 @@
   text-transform: uppercase;
   letter-spacing: .09em;
 }
-.homeLoading [role=status]::before {
-  content: '';
-  width: .48em;
-  height: .48em;
-  border-radius: 50%;
-  background: var(--ember);
-  box-shadow: 0 0 .7em #ffa46e80;
-}
 .homeLoading h1 { margin: .16em 0 .25em; font-size: clamp(2.2rem, min(6vw, 10dvh), 5rem); text-wrap: balance; }
 .homeLoading p { margin: 0; max-width: 34.5em; font-size: clamp(1rem, 1.32vw, 1.35rem); text-wrap: pretty; }
 .homeLoading a { text-underline-offset: .2em; text-decoration-color: #73f5d77a; }

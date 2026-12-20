@@ -4,11 +4,15 @@ import { open, realpath, type FileHandle } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { openingScript, openingStyle } from '../openingShell.ts'
 import { heistArtPaths } from '../heist/overdrive.ts'
 import { translated } from '../ui/i18n/messages.ts'
 import { guideAt, guidePaths, guides, pagePath, parsePath } from '../routes.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath, objectName, type MediaEntry } from './mediaManifest.ts'
 import { publicOrigin } from './network.ts'
+
+const pin = (bytes: string) => "'sha256-" + createHash('sha256').update(bytes).digest('base64') + "'"
+const gameSources = `; script-src 'self' ${pin(openingScript)}; style-src 'self' ${pin(openingStyle)}`
 
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -177,7 +181,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
       const ws = origin.includes('[') ? '' : ' ' + origin.replace(/^http/, 'ws')
       const worker = origin.includes('[') ? "'self'" : origin + '/join-alerts.js'
       res.setHeader('Content-Security-Policy', locked +
-        "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src " + worker + "; connect-src 'self'" + ws +
+        gameSources + "; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src " + worker + "; connect-src 'self'" + ws +
         ' https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/')
     }
 

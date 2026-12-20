@@ -1,5 +1,33 @@
 # Cold loads on a Standard board
 
+## First paint with the loading bar
+
+Compared with `368c6436` using the same [throttled Standard match](#time-from-navigation). Each trial opened a fresh browser. Both builds ran concurrently. **First content** is Chromium's First Contentful Paint. The old match page painted a plain background while the script downloaded. The new HTML paints the wordmark, loading label and bar while the bundles load.
+
+| Language | Trials per build | First content (s) | Playable (s) | With hand art (s) |
+| --- | ---: | ---: | ---: | ---: |
+| English | 5 | 8.31 → 0.70 | 9.24 → 9.29 | 12.23 → 12.17 |
+| Japanese | 3 | 8.22 → 0.41 | 12.28 → 11.72 | 14.99 → 14.49 |
+
+These are medians. The main change is earlier visual feedback. Differences in playable time are small relative to the wait and may reflect shared host load. A Japanese trial stopped because Chromium rejected a card image decode. We reran both Japanese groups and used the complete comparison. All 16 reported runs decoded the localized opening hands, made one stylesheet request each and verified the move with the server.
+
+Including HTML, JS, CSS and the selected language packs, gzip response bodies grew by **2,161 bytes**. English rose from 1,403,197 to 1,405,358 bytes and Japanese from 1,918,965 to 1,921,126 bytes. Match HTML grew from 971 to 2,560 bytes. The entry script and stylesheet added 489 and 83 bytes respectively. Images, fonts, headers and match traffic are outside these size totals.
+
+### English timeline with the bar
+
+In the middle English run by playable time, the script request started at 644 ms and the stylesheet request at 698 ms. First content appeared at 700 ms while both were in flight. CSS finished at 2,944 ms. The intervals below add up to the playable time without counting these overlapping events twice.
+
+| Step | Duration (ms) | Time since navigation (ms) |
+| --- | ---: | ---: |
+| Receive HTML and start the first bundle request | 644 | 644 |
+| Download JS and CSS | 7,192 | 7,836 |
+| Start the client up to the first account request | 609 | 8,445 |
+| Check the account and start the socket handshake | 238 | 8,683 |
+| Open the socket and receive the board | 293 | 8,976 |
+| Apply the board and render a reachable Keep control | 311 | 9,287 |
+
+See the [earlier profile](#where-the-english-wait-goes) for the V8 trace and the [loading indicator checks](#loading-indicator-checks) for failure handling and other screens.
+
 ## Loading the selected language and deferring optional features
 
 This comparison starts from `94e9fa7c`, **after** the [first pass](#first-pass). The baseline and target used the same seed, card art and media manifest. To reduce differences in host load, we ran the [mobile benchmark](bench/coldLoad.mjs) for both builds at the same time for each language, with up to four languages in parallel and a fresh browser per trial. We ran five trials in English and three in each of the 12 translations for each build. The [device profile and checkpoints](#time-from-navigation) were unchanged. All 82 runs decoded five opening cards in the selected language, tapped Keep and verified that the server had advanced to revision 1.
@@ -33,6 +61,25 @@ The entry script fell from 4,797,717 to 3,689,744 bytes raw, 1,541,958 to 1,198,
 The local checkout also picked up separate changes to card names and artwork during the comparison. Its startup files were within 0.5 KiB gzip of the isolated target in every language. The table excludes those concurrent changes.
 
 Historical card text adds 51 KiB gzip for English and another 63 KiB for Japanese when needed. The rulings inspector uses 176 KiB for the English answers and 143 KiB for Japanese translations. The three optional modules in the measured build were approximately 199 KiB for hints, 107 KiB for secondary pages and 6 KiB for replay import, all gzip.
+
+### Where the English wait goes
+
+We profiled five more cold English loads of the same Standard board and entry script (`375767f0…`). Median time to play was **8.81 seconds** (range 8.62–8.86) versus 9.02 seconds in the all-language comparison. The breakdown uses the middle run by playable time. Each interval ends where the next begins.
+
+| Interval | Elapsed ms | End time ms |
+| --- | ---: | ---: |
+| Navigate, receive HTML and discover bundles | 242 | 242 |
+| Fetch JS and CSS on the shared connection | 7,183 | 7,425 |
+| Finish loading and run the client up to its first account request | 556 | 7,981 |
+| Check account and initiate the WebSocket handshake | 230 | 8,211 |
+| Open the socket, exchange hello, watch the match and receive the board | 345 | 8,556 |
+| Apply the board and render a reachable Keep control | 252 | 8,808 |
+
+Bundle delivery accounted for 82% of the wait. At 200,000 bytes/s, the gzip bodies alone cost 5.99 seconds of link capacity for JavaScript and 1.02 seconds for CSS. Both started at about 0.24 seconds. CSS finished at 2.44 seconds and JS at 7.43. A separate Chromium trace showed V8 parsing during the download and spending 0.44 seconds evaluating the module afterward. The 556 ms startup interval also includes browser scheduling and the first render.
+
+The first account response took 164 ms. A second account check overlapped match delivery. Fonts and images continued downloading after the control was usable. This sample fetched 306,315 bytes of card images and 213,700 bytes of fonts. The five opening faces finished decoding at 12.10 seconds in this run and 11.97 seconds across the five runs (median).
+
+Set `TIMELINE=1` on the benchmark to include Resource Timing and WebSocket milestones in milliseconds from navigation. These intervals describe a throttled local connection. The socket and account steps can differ on a live connection.
 
 ### Interaction checks
 
@@ -112,3 +159,17 @@ done
 ```
 
 Set `ALLOW_ENGLISH_ART=1` on the older build only to measure English prints requested before the selected language loads. The test creates and drops its own database schema. Each sample prints times in milliseconds and completed asset paths with encoded and decoded body sizes. It rejects requests for historical and unrelated language packs, including requests still in flight when the server accepts the move.
+
+## Loading indicator checks
+
+The game HTML includes a small [style and script](openingShell.ts) with separate content security policy hashes. The [opening screen](ui/LoadingBar.ts) draws before the full stylesheet, even in WebKit. After the first frame, the script enables the stylesheet. The [client](main.tsx) waits for it before mounting. The existing integrity checks still apply. The bar indicates activity because the network, account and table steps have no common measure of completion. It stops moving with the system reduced-motion setting. After startup the game also respects the in-game preference.
+
+Across all 80 [responsive configurations](CHECKS.md#responsive-ui-checks) in Chromium and WebKit, including the short landscape phones and every Duo layout, we checked these flows.
+
+- Pause both bundles on Home and a match link. Confirm the first paint, hit-test all three Home guides and follow one. Fail the entry script, refresh and check the full match URL including its fragment. Hold the account and socket, then restore the table and check the bar clears. On a 390 × 844 phone in both engines, also check the 25-second refresh prompt, a stylesheet arriving after JavaScript and stylesheet failures in either order.
+- On an Eternal board with an install pending, hold historical text and translated rulings. Change languages twice in Settings, finish the first download late, fail the second and retry. Check that the picker stays usable and announces its requested language, the inspector stays open across translation changes and the server accepts the install.
+- In the workshop, hold and fail English historical text, edit the search, retry and inspect the result. Check that a numeric search skips the download. In Puzzles, fail and retry the optional page script and puzzle catalog, reaching the real library.
+
+The workshop, Eternal and puzzle sweeps used builds from before the final WebKit startup adjustment. The interactive components were unchanged. The workshop used a simulated guest and placeholder images. On the final build, a separate cold Standard run in each of the 13 languages decoded all 65 opening faces in the requested language, skipped historical packs and accepted Keep. A solo English-to-Japanese switch kept the socket and pending choice, used one AI download for hints in both languages, and fetched no historical rules. These checks used light throttling and are separate from the timing runs.
+
+We checked element bounds, status text, reduced motion and automated taps or selections. Physical devices, native picker gestures and screen reader announcements remain untested.

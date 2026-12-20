@@ -3,7 +3,7 @@ import type { Rulings, RulingTranslations } from './i18n/translator.ts'
 import { browserDataEnabled, loadPack } from '../browserData.ts'
 import { visibleLimit } from './disabled.ts'
 import { UnavailableDetails } from './cards/Unavailable.tsx'
-import { LocaleSettings, useLanguage } from './i18n/language.tsx'
+import { DownloadStatus, LocaleSettings, useLanguage } from './i18n/language.tsx'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { catalogOnly, cards, historicalIds, type Card } from '../catalog.ts'
 import { DetailsPrint, hasPrintChoices, PrintZoom } from './cards/PrintPicker.tsx'
@@ -116,6 +116,7 @@ function RulingList({ id }: { id: string }) {
   const [rows, setRows] = useState<Rulings[string]>([])
   const [open, setOpen] = useState(false)
   const [answers, setAnswers] = useState<{ locale: Locale; text: RulingTranslations }>()
+  const [downloading, setDownloading] = useState<Locale>()
   useEffect(() => {
     let current = true
     const request = rulingData ??= browserDataEnabled ? loadPack<Rulings>('rulings-en') : fetch('/rulings.json').then(r => {
@@ -130,17 +131,20 @@ function RulingList({ id }: { id: string }) {
     return () => { current = false }
   }, [id])
   useEffect(() => {
-    if (!open || locale === 'en' || !browserDataEnabled) return
+    if (!open || locale === 'en' || !browserDataEnabled || answers?.locale === locale) return
     let current = true
+    setDownloading(locale)
     // The original stays readable on failure. Reopening the list retries.
     loadPack<RulingTranslations>('rulings-' + locale).then(
-      text => { if (current) setAnswers({ locale, text }) }, () => {},
+      text => { if (current) { setAnswers({ locale, text }); setDownloading(undefined) } },
+      () => { if (current) setDownloading(undefined) },
     )
     return () => { current = false }
-  }, [locale, open])
+  }, [locale, open, answers])
   return rows.length ? (
     <details className="cardRulings" onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>{t('NetrunnerDB rulings')} ({rows.length})</summary>
+      <DownloadStatus locale={open && downloading === locale ? locale : undefined} />
       {open && rows.map(r => {
         const key = r.source ? 'ruling/' + r.row : r.value
         const full = 'ruling/full/' + r.row

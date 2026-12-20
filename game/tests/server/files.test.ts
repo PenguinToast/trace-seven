@@ -87,7 +87,13 @@ test('Game links round-trip through the browser routes and serve only the app sh
   const get = await host(t, true)
   const home = await get('/')
   const shell = await (await get('/skirmish')).text()
-  assert.match(shell, /<div id="root"><\/div>/)
+  assert.match(shell, /<div id="root"><main class="openingGame" role="status">/)
+  const csp = home.headers.get('content-security-policy')!
+  for (const tag of ['style', 'script']) {
+    const bytes = shell.match(new RegExp(`<${tag}>(.*?)</${tag}>`, 's'))![1]
+    const digest = createHash('sha256').update(bytes).digest('base64')
+    assert.ok(csp.split(tag + '-src ')[1].split(';')[0].includes("'sha256-" + digest + "'"))
+  }
   const routes: PagePath[] = [
     { page: 'camp' }, { page: 'practice' }, { page: 'heist' }, { page: 'safehouse' }, { page: 'puzzles' },
     { page: 'lobby' }, { page: 'deck' }, { page: 'archive' },
