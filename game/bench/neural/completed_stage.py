@@ -4,8 +4,6 @@ Run from game/ with the CPU training Python and CUDA hidden. Use the two
 E849 archives and the simulator accepted in E852. No network or weight load.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-import ctypes as ct
 import gc
 from hashlib import sha256
 import json
@@ -18,6 +16,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from completed_carry import Completed
 import curve_replay
 import descriptor_stage as baseline
 from descriptor_carry import Frames
@@ -91,86 +90,10 @@ def capture(attempt, arm):
     return frames, results
 
 
-class Completed:
-    """One bounded worker, one owned handle per deal. No borrowed row survives a build."""
-    def __init__(self):
-        # CDLL releases the GIL. The worker may only consume the inactive seat buffers.
-        lib = ct.CDLL(str(LIB.resolve(strict=True)))
-        ptr, size = ct.c_void_p, ct.c_size_t
-        array = np.ctypeslib.ndpointer(np.uintp, flags=('C_CONTIGUOUS', 'ALIGNED'))
-        self.build = lib.trace7_completed_build_v1
-        self.build.argtypes = [array, size, array, size, array]
-        self.build.restype = ptr
-        self.join = lib.trace7_completed_join_v1
-        self.join.argtypes = [array, size, ct.POINTER(stream._View)]
-        self.join.restype = ptr
-        self.free = lib.trace7_compact_free_v1
-        self.free.argtypes = [ptr]
-        self.free.restype = None
-        self.pool = ThreadPoolExecutor(1)
-        self.jobs = {}
-        self.owned = []
-
-    def close(self):
-        self.pool.shutdown(wait=True)
-        # Futures retain raw handles. Invalidate them before freeing the shards.
-        self.jobs.clear()
-        for handle in self.owned:
-            self.free(handle)
-        self.owned.clear()
-
-    def submit(self, deal, histories):
-        require(type(deal) is int and 0 <= deal < 432 and deal not in self.jobs,
-                'Duplicate or out-of-range terminal')
-        seats = tuple(tuple(item[0] for item in histories[deal, s]) for s in native.SEATS)
-        self.jobs[deal] = (self.pool.submit(self._pack, seats), seats)
-
-    def _pack(self, seats):
-        lengths = np.array([len(s) for s in seats], dtype=np.uintp)
-        pointers = []
-        for seat in seats:
-            for row in seat:
-                require(type(row) is np.ndarray and row.ndim == 1 and row.dtype == np.int16
-                        and row.flags.c_contiguous and row.flags.aligned and row.size >= 52,
-                        'Invalid completed observation')
-                row.flags.writeable = False
-                pointers.append((row.ctypes.data, row.size))
-        require(lengths.min() > 0, 'Missing seat history')
-        peak = np.zeros(2, np.uintp)
-        handle = self.build(np.array(pointers, dtype=np.uintp), len(pointers), lengths, 2, peak)
-        require(handle, 'Rejected completed histories')
-        self.owned.append(handle)
-        return handle, peak
-
-    def stage(self, sequences):
-        # A trainer must call this only after referee admission. A repair
-        # discards the complete set via close() and uses ordinary staging.
-        require(len(self.jobs) == 432 and len(sequences) == 864, 'Incomplete update')
-        handles, maxima = [], []
-        for deal in range(432):
-            task, seats = self.jobs[deal]
-            for i, rows in enumerate(seats):
-                require(all(a is b for a, b in zip(rows, sequences[2*deal+i].rows, strict=True)),
-                        'Replaced or reordered history')
-            handle, peak = task.result()
-            handles.append(handle)
-            maxima.append(peak)
-        view = stream._View()
-        owner = self.join(np.asarray(handles, np.uintp), len(handles), ct.byref(view))
-        require(owner, 'Rejected completed tables')
-        try:
-            lengths = [len(s.rows) for s in sequences]
-            cache = stream._Cache(sequences, 'cpu', lengths)
-            layout = stream._Layout(cache, view, sum(lengths), view.pieces, view.moves)
-            return layout, np.max(maxima, axis=0).tolist()
-        finally:
-            self.free(owner)
-
-
 def trial(frames, results, overlap, delay):
     gc.collect()
     start, cpu = perf_counter(), process_time()
-    completed = Completed() if overlap else None
+    completed = Completed(LIB) if overlap else None
     storage = Frames()
     pending = {}
     try:

@@ -32326,3 +32326,62 @@ these openings at updates 120 and 240. Keep the two independent
 grids separate in paired intervals. Two learners per rate give
 limited information about variance across training seeds.
 Confirmation remains sealed.
+
+### E856 · Prepare completed games inside the verified worker
+
+Use `completed_overlay.stage` on a private copy of the E851 inputs
+and bind `completed_gate.Gate` to the two worker names in the next
+package. The callback runs once per winner, after recording both
+terminal rewards, even in an empty final request frame. Pack only
+retired seats. Join in deal and seat order after referee admission
+and credit, then free all the partial tables before device transfer.
+The stream learner reads the maximum message counts from this join.
+On any replay, release every partial table, run regular staging and
+measure those counts on the accepted histories. Verification failure
+also drains the worker without staging.
+
+From `game/`, run `wsl.exe -d Ubuntu --exec /usr/bin/python3 -IB
+bench/neural/completed_linux.py` for a new build. Recheck with
+`wsl.exe -d Ubuntu-24.04 --exec /usr/bin/python3 -IB
+bench/neural/completed_linux.py --check`. Both builds reproduced
+E854's 364,616-byte library. Six native tests passed. Both libraries
+passed both ABI probes, including all twelve E807 tables after
+retiring the source buffers and freeing the out-of-order shards.
+The original stream library is still required for controls and
+repairs. A separate completed-game receipt binds the additional
+library digest, submitted games, games ready at rollout end and
+whether the join supplied the training input.
+
+Run `test_completed_gate.py` with CPU Torch, the E851 inputs and
+the E807 and E854 libraries. The admission tests run the modified
+arena and stream preparation with synthetic games and a stand-in
+for inference. They exercise both staging paths, a substituted seat,
+a final empty frame, failure after rollout, and restoration in both
+assignments. No live worker changed.
+
+With CUDA hidden, run `python -IB bench/neural/completed_replay.py
+E849_ATTEMPT a --delay-ms 0 5` and repeat for b. These two existing
+captures check 391,013 rows including 344,349 voluntary choices against
+the frozen E854 input hashes. Both matched, including behavior, memory,
+strides, terminal rewards and maximum inbox sizes. Each arm ran once
+per delay and mode, in opposite orders. Times are means in seconds.
+
+| Simulated delay per frame | E849 carry | Completed games | Staging alone before → after | CPU time before → after |
+| --- | ---: | ---: | ---: | ---: |
+| 0 ms | 3.208 | 2.076 | 1.749 → 0.283 | 3.156 → 3.445 |
+| 5 ms | 10.671 | 9.285 | 1.783 → 0.168 | 3.258 → 3.586 |
+
+At 5 ms, 431/432 games were ready when each rollout ended. Recording,
+credit and staging together used 13.0% less wall time and 10.1% more
+CPU. The two timings at zero delay used 35.3% less wall time overall.
+These are local replay measurements. They exclude actual inference,
+simulator work, independent verification and optimization.
+
+For the concurrent check keep E849 descriptor carry on both arms.
+After 16 warmup updates per learner, alternate complementary groups
+of eight updates per learner over a sustained 240-update run. Use
+`Gate.blocks` on verified uninterrupted training clocks. Count all
+repairs in the assigned group, include both learners' saves and report
+the interior separately. Assign by absolute update so a resumed
+learner retains its path. The throughputs from a restarted trial
+must be reported separately.
