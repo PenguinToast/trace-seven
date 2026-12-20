@@ -94,7 +94,7 @@ class Track:
                 and root['p'] >= 0, 'Wrong continuation forecasts or terminal padding')
 
 
-def branch(path, original, lane, draw, move, data, audit):
+def branch(path, original, lane, draw, move, data, audit, *, observe_step=None):
     from native import Manual
     from native_replay import drive
     n = len(original)
@@ -111,7 +111,10 @@ def branch(path, original, lane, draw, move, data, audit):
 
     def observe(batch):
         for item in batch:
-            tracks[item['i']].step(item['row'])
+            track = tracks[item['i']]
+            track.step(item['row'])
+            if observe_step is not None:
+                observe_step(item['i'], track.index-1, item['row'])
 
     sim = Manual(path, pilot.EXE, shadow=True)
     ends, _ = drive(sim, choices, observe=observe)

@@ -28350,3 +28350,134 @@ all parent, ordinary and control outcomes. Confirmation is unopened.
 Separately, E740's resumed watcher passed all 65 recovery cases
 through 425 and 429 published updates (153,882 checked steps).
 This incremental read includes the prior 59 cases.
+
+### E752 · Can a move benefit from comparing the other legal actions?
+
+Run `menu_gradient.py` on CPU with one BLAS thread. Read the four
+pinned E588 tables once. These cover 432 existing games on 108
+registration indices with a shared Scratch ancestor. Score a
+zero-initialized additive logit on the frozen features immediately
+before the policy head. The three 192-weight heads use the move
+vector directly, multiplied elementwise by the seat context, or
+multiplied by the policy-weighted mean of this menu. No selected
+action enters the multiplying vector.
+
+At initialization the score derivative for the linear head is the
+chosen move minus the policy mean. For the other heads multiply
+that difference by the same context or menu vector. Sum the
+derivatives weighted by ordinary .8 GAE, per seat. Fit on one
+registration fold across all four jobs and score on the other,
+then reverse. Scale to unit RMS log-probability movement on
+E588's independent draws from the **fit** menus. Score against
+the final result minus the prior value, per 1,000 voluntary moves.
+Refit the direction and scale on each of 4,000 paired whole-index
+resamples, reusing counts across jobs. Seed 752.
+
+| Seat | Choices | Linear | Context | Menu | Menu minus linear [95%] | Menu minus context [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 44,391 | 10.10 | 12.23 | 5.02 | −5.08 [−11.00, +1.95] | −7.21 [−13.07, +.28] |
+| Runner | 103,575 | 1.19 | 2.25 | .90 | −.29 [−3.71, +3.25] | −1.36 [−5.39, +3.00] |
+
+Menu trailed both alternatives on all four Corp jobs. Runner
+reversed sign across folds. Against GAE itself the menu head
+gained 1.48 on Corp and lost .17 on Runner vs linear. This tests
+a local gradient at one frozen model using FP32 estimates of
+BF16 behavior. There is no consistent outcome signal to justify
+a dedicated training arm. No new simulation or evaluation.
+
+### E753 · Is another continuation worth the cost?
+
+Read `antithetic_probe.py` on CPU with one BLAS thread. On the
+same E581 binary roots and E745 advantage estimates compare two
+independent draws on each world to two uniforms U and 1−U. Also
+try one continuation per move, combining their advantages with
+the original policy probabilities. Never insert forced choices
+in ordinary training. The index is twice the second moment of the
+pair's mean binary logit gradient, divided by the ordinary single
+sample's second moment, in percent. This charges for two draws,
+ignoring different suffix lengths. Use 4,000 registration resamples
+with seed 753.
+
+| Method | Corp index [95%] | Runner index [95%] |
+| --- | ---: | ---: |
+| Independent coins, same root | 104.94 | 106.59 |
+| Complementary coins | 71.57 [52.40, 87.16] | 85.94 [72.87, 100.25] |
+| Both moves, independent futures | 18.88 [11.97, 27.38] | 26.16 [12.12, 41.71] |
+| Both moves, shared future draws | 16.15 [8.58, 23.20] | 21.41 [8.15, 36.14] |
+
+The improvement at these roots is substantial. The cost across
+a game is unfavorable. In E510 and E516 the first binary prompt
+after skipping 4, 16, 32 or 64 voluntary choices accounted for
+under .50% of Corp row gradient energy and under .12% of Runner
+energy. Use a zero contribution if the prompt never occurred.
+The original suffix covers 72.5–72.7% of all encoded rows for a
+Corp root or 83.9% for Runner. The second path can have another
+length. Even across *all* binary decisions, the historical upper
+estimate for complementary savings was below 12.5% and 9.8% by
+seat before duplication. Do not allocate full-game forks.
+
+### E754 · Can a short policy baseline save the alternative rollout?
+
+Run `short_branch.py` on those same records. Truncate a .8-weighted
+return at the value on the h-th subsequent same-seat voluntary
+decision, using the result only when the game ended earlier.
+Call the two truncated advantages C₀ and C₁, with p the probability
+of move 1. Subtract the same baseline from both full advantages.
+Try the favorite's C alone, or pC₀ + (1−p)C₁ for both. Both leave
+the expected unregularized score at the behavior policy unchanged
+for any fixed pair of branches. Finite PPO updates with clipping
+can differ. A favorite sample already gives that branch for free.
+The second rule needs the unplayed branch every time.
+
+| Voluntary depth | Favorite Corp / Runner | Both Corp / Runner |
+| --- | ---: | ---: |
+| 1 | 87.9 / 93.1 | 48.2 / 116.5 |
+| 2 | 87.8 / 80.7 | 47.2 / 63.6 |
+| 4 | 71.4 / 73.9 | 30.8 / 36.2 |
+| 8 | 50.0 / 83.0 | 10.0 / 16.0 |
+
+Here 100 is the ordinary second moment **before** any charge for
+the additional observations. At depth four, 4,000 paired resamples
+(seed 754) give favorite intervals [43.6, 98.6] and [42.7, 116.1],
+both-move intervals [13.2, 60.8] and [18.3, 60.3]. No estimate
+of whole-model gradient variance or playing strength follows.
+
+On E510 and E516 estimate the extra work at all binary prompts
+from actual favorite visits weighted by (1−f)/f, where f is its
+probability. Split exact ties evenly. Include the other seat and
+forced inputs up to the next prediction or game end. Already at
+depth four this adds 17.9% of total rows for Corp plus 7.8–7.9%
+for Runner. FP32 reconstructions approximate behavior. The binary
+menus themselves accounted for about 20–33% and 15–25% respectively
+of row logit energy. Skip the rollout change. E755 uses these
+branches to examine targets available on a single factual path.
+
+### E755 · How soon can the mechanics target distinguish moves?
+
+`effect_paths.py --capture` extracted the 14 existing mechanics features
+from E581 by replaying the 896 archived transcripts once, checking the
+choices and observation digests against their audits. Use `--read` on
+the pinned cache thereafter. At 211 binary decisions compare the asinh
+resource changes from the same root after each choice. Within a draw
+use common randomness. Take the dot product of the two independent
+draws' move differences to estimate the repeatable component, and the
+mean squared length to include noise. Resample registration pairs
+4,000 times with seed 755. At depth four the expected extra encoded
+rows for the unplayed branch are 17.07 Corp and 7.01 Runner per root,
+or 1.54 and 0.27 if only missing favorite branches are needed.
+
+| Runner horizon | Moves differ in either draw / 105 | Repeatable | Total | Paired change in repeatable vs next row (95%) |
+| --- | ---: | ---: | ---: | ---: |
+| Next encoded row | 54 | 1.208 | 1.375 | reference |
+| First voluntary | 60 | 1.391 | 1.565 | +0.182 [0.046, 0.373] |
+| Second voluntary | 91 | 2.199 | 3.320 | +0.991 [0.528, 1.487] |
+| Fourth voluntary | 96 | 1.910 | 4.352 | +0.701 [0.225, 1.177] |
+| Eighth voluntary | 98 | 1.096 | 5.646 | −0.113 [−0.807, 0.579] |
+
+All Runner roots reached every horizon. For Corp use 102 roots
+reaching four voluntary choices in all branches through depth four
+and 96 reaching eight for depth eight. First voluntary gained 0.462
+[0.125, 0.841], second only 0.095 [−0.927, 1.101]. The Runner gap at
+two includes the effects of intervening play. More distinctive labels
+could also be harder to predict. Test playing strength with only the
+observed trajectory and no additional simulation during training.

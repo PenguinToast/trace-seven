@@ -232,7 +232,7 @@ def losses(train, test):
     return scores
 
 
-def report(job, path, pin):
+def read(job, path, pin):
     require(not path.is_symlink() and 0 < path.stat().st_size < 256 << 20, 'Wrong capture file')
     raw = path.read_bytes()
     require(sha256(raw).hexdigest() == pin, 'Changed capture')
@@ -253,6 +253,11 @@ def report(job, path, pin):
                             for k in ('context', 'mean', 'chosen', 'draw')), 'Incomplete frozen readouts')
             lanes.append(data)
     require(len(lanes) == 2, 'Missing training or test lane')
+    return lanes, receipts
+
+
+def report(job, path, pin):
+    lanes, receipts = read(job, path, pin)
     result = dict(job=job, archive=transfer.JOBS[job], parent=transfer.PARENT, captures=receipts,
                   scores=TABLES[job], simulator=SIM, pin=pin, penalty=PENALTY, shrink=SHRINK,
                   note='Both train-test directions, disjoint games by registration index. Conditional '
