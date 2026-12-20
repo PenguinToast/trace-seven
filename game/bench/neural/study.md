@@ -22909,3 +22909,103 @@ eleventh archives matched both traces. Of 27,370 checked steps,
 11,505 belong to accepted replacements. The two 174-update backups
 cover 150,336 training games. The diagnostic replays add zero games.
 The observer continues from each passing prefix.
+
+### E610 · Change only the learned move scores using game-level credit
+
+Does information about the eventual win help when it can directly
+change every legal move's score? The early Runner-only exercise used
+hand-designed server features. Here fit both final linear rows and
+all move kinds from the network's own post-GELU activations. Freeze
+the feature extractor, recurrence, value function, policy bias and
+opponents. Keep E475 A and B independent. Both are teacher-free.
+
+Take the first two lanes from each E542 device, before any updates.
+The first markers and their four files per lane matched byte for
+byte between publications 11 and 12. Rust replay with the E556
+simulator matched the TypeScript evidence for all 1,728 games over
+1,443,274 steps. Omit eight scripted lessons. Per lane keep 161
+Standard and 269 Open games. The 430 slots contain 429 distinct
+registered matchups because slots 7 and 249 use the same cards in
+different formats. All four streams have distinct chance seeds.
+
+Preserve both players' complete observation histories separately.
+Of 779,200 observations, 676,280 were voluntary. Score all 3,791,724
+legal options. Let x be the final linear layer's input for a move,
+centered on its probability-weighted menu mean. Accumulate the full
+categorical Fisher F as the sum of expected xxᵀ across menus. Sum x
+of the sampled move times the seat's credit to get g. Solve
+`(F + I trace(F)/192) d = g` separately per seat. Terminal credit is
+signed result minus pre-action value. The second fit uses ordinary
+generalized advantage estimation (GAE) with .8 decay on the voluntary
+decision clock. Add a positive scalar multiple of d to that seat's
+weight row. Evaluation copies omit optimizer state.
+
+Use the same .12 budget per seat for each method. On the original
+paths, sum the conditional parent-to-child KL of every legal menu in
+a game. Bound the **mean** of the game sums at both training temperature
+1 and evaluation temperature .6 using scalar bisection. This does not
+cap individual paths or fresh trajectories. Credit uses FP32 replay
+of actions collected with BF16. No changes to the reward or game rules.
+
+| Parent | Seat | Credit | Choices | Favorite changes | KL at 1 | KL at .6 | 95th percentile at .6 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| A | Corp | Terminal | 85,310 | 926 | .0758 | .1200 | .2515 |
+| A | Corp | GAE | 85,310 | 770 | .1141 | .1200 | .2382 |
+| A | Runner | Terminal | 246,376 | 1,714 | .0670 | .1200 | .2544 |
+| A | Runner | GAE | 246,376 | 657 | .1200 | .0896 | .1671 |
+| B | Corp | Terminal | 81,436 | 926 | .0779 | .1200 | .2727 |
+| B | Corp | GAE | 81,436 | 806 | .1063 | .1200 | .2424 |
+| B | Runner | Terminal | 263,158 | 1,865 | .0728 | .1200 | .2431 |
+| B | Runner | GAE | 263,158 | 930 | .1200 | .0988 | .1933 |
+
+For a separate directional check, split by the 429 matchup hashes,
+keeping repetitions across lanes together. Fit four fifths, scale
+to quadratic KL .12 at temperature 1 using only those folds, then
+measure the held-out sum of centered score changes times terminal
+credit per game, multiplied by 50. Repeat with GAE credit for scoring.
+These are local derivatives on logged decisions. They do not measure
+a change in win rate.
+
+| Parent | Seat | Terminal step × terminal | GAE step × terminal | Terminal step × GAE | GAE step × GAE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | Corp | +2.15 | +1.13 | +.33 | +.92 |
+| B | Corp | +.81 | −.37 | −.10 | +.49 |
+| A | Runner | +.22 | −.21 | −.05 | +.79 |
+| B | Runner | −1.01 | +.97 | +.25 | +.80 |
+
+GAE directions aligned with GAE on all four splits by seat and
+parent. The relationship to final outcomes varied. Compare actual
+play before drawing conclusions about the learner.
+
+From `game/` use CPU Torch with CUDA hidden, a single thread per
+numerical library and the E590 frozen tree and BASE. DIR below
+is `.neural/step-e610`. Extract once or omit `--extract` to verify
+a retained copy. Repeat the capture for P = a, b and L = 0, 1.
+Repeat the fit for P = a, b. Use METHOD = terminal with PREFIX = fit,
+then METHOD = gae with PREFIX = gae. For each, use the two printed
+fit digests as A_SHA and B_SHA. Run the E590 middle command with
+OUT = DIR/METHOD for each P. Use the printed stage hashes for the
+last command.
+
+```text
+python -IB bench/neural/opening_tapes.py --extract
+python -IB bench/neural/step_capture.py P L DIR/PL.npz
+python -IB bench/neural/step_fit.py DIR P
+python -IB bench/neural/step_panel.py BASE DIR/METHOD --fit DIR/PREFIX-a.npz DIR/PREFIX-b.npz --fit-sha256 A_SHA B_SHA --stage
+python -IB bench/neural/step_compare.py BASE DIR --terminal-stage TERMINAL_SHA --gae-stage GAE_SHA
+```
+
+Stage hashes for the terminal and GAE comparisons respectively
+are `7c7b3ec84fd4d9583d66308f8afa7b58e88dab56c2d5977b5d81b8899ae8ba1f`
+and `7c25939b8b4840ae8ea16271ba76f7c7ae87ea0282be7076eab76f76c29f4245`.
+The joint verifier checks matched input hashes, parent weights,
+every tensor of each evaluation copy, checkpoint digests and
+shared controls. It pairs each comparison by opening.
+
+The table uses the fit's projected scores. As an independent
+numerical check, recompute all legal scores in FP64 using the
+stored FP32 parent and candidate weights, including the biases.
+Maximum parent logit deviation from Torch FP32 was 6.51e−6 or
+less. This counted one more favorite change on B Runner for each
+method. The largest recomputed mean KL was .12000000482 or less,
+within 5e−9 of the nominal budget.
