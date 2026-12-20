@@ -250,7 +250,9 @@ if __name__ == '__main__':
         from peer_follow import save
         require(args.controller is None and folder.parent == plan.TARGET.resolve(strict=True)
                 and folder.name.startswith('attempt-'), 'Expected the original E834 attempt and ledger')
-        result = report(folder)
+        # Seeds in the experiment plan are tuples. Compare the exact JSON
+        # representation that the publisher stores (arrays for both lanes).
+        result = json.loads(json.dumps(report(folder), allow_nan=False))
         output = folder/'late.verified.json'
         if not output.exists():
             save(output, result, exclusive=True)

@@ -31357,3 +31357,37 @@ the relocated Bun convention before starting any games. Bind the
 operator to the full runtime path when verifying the frozen E673
 evaluator. Its process and key computation stay unchanged. Check
 all eight cached references before either candidate starts.
+
+#### E834 and E836 · Delayed conversion results
+
+Both devices completed generation seven and the operator verified
+both terminal backups. The original reporter rejected the changed
+control keys after backup. The recovery path verified all eight
+reference files as described above. Compare the JSON representation
+of the verified report to the persisted copy so plan tuples round
+trip through JSON arrays. All ten panels completed with 8,064
+actual cache hits, 2,016 replayed controls and 11,520 live candidate
+games. The four training disagreements and one other replay were
+resolved before learning.
+
+The 69,120 games took 3,876.91 GPU seconds through both passes and
+saves. The two 4090s ran at 62,497 and 65,963 games/h. Pooled per
+GPU this was 64,183 games/h and 6,923 voluntary decisions/s. Include
+the panels and the rate falls to 44,529 games/h. The reused E449
+training and evaluation are outside these costs.
+
+| Seat | Opponent | Late direct | Late at 16 | Late at 40 | Late minus early at 40 in points [paired 95%] | Difference in growth [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 90/288 | 223/576 | 237/576 | +3.30 [−1.34, 7.93] | −0.87 [−8.79, 7.06] |
+| Corp | Three other rivals | 520/864 | 1,178/1,728 | 1,218/1,728 | +0.81 [−2.08, 3.70] | −1.62 [−6.59, 3.35] |
+| Runner | Hard | 85/288 | 200/576 | 199/576 | −2.78 [−7.62, 2.07] | −6.60 [−14.67, 1.47] |
+| Runner | Three other rivals | 481/864 | 1,024/1,728 | 1,036/1,728 | −0.35 [−2.92, 2.22] | 0.00 [−4.40, 4.40] |
+
+Compare the E836 table above on the same 288 openings. Final wins
+against Medium, Guarded and Past changed by +36, −22 and 0 for
+Corp, and −8, −2 and +4 for Runner out of 576 each. The initial
+Runner edge against Hard reversed. Growth against Hard trailed
+the early conversion by 8.68 and 4.51 points on the two grids.
+There is no consistent return here for the extra 32,768 full-model
+games per origin. Retire this delay. Keep this suite separate from
+the E638 panels.

@@ -23,9 +23,11 @@ interaction tied ordinary PPO against Hard in each seat and
 did not improve both seats on transfer. Keep release at 32.
 Across eight short continuations from the same E475 starting pair,
 seven lost Runner wins against Hard. Retire that comparison for
-minor variants. E834 instead measures a later conversion to compact
-training against the authenticated E449 switches. Read the signed
-pair with `late_growth.py ATTEMPT` after it closes.
+minor variants. E834 delayed conversion to compact training by
+32,768 full-model games per origin. At 40 updates Corp gained 19
+wins and Runner lost 16 out of 576 against Hard relative to E449.
+Neither seat showed a clear transfer gain. Retire that delay.
+Read the verified comparison with `late_growth.py ATTEMPT`.
 
 Use the saved evidence before spending GPU time on a repeat.
 From `game/` these commands only need the completed local archives.
