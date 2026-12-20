@@ -667,7 +667,12 @@ def _check_structured(args):
             raise ValueError(f'Compact 9 treatments cannot use {flag}')
 
 
-def run(args, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False, curriculum=None):
+def run(args, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False,
+        curriculum=None, specialists=None):
+    if specialists is not None and (league or pool or staging or curriculum or stop_after or profile_release
+            or not all(getattr(args, k, False) for k in ('persistent_audit', 'stream_audit', 'audit_workers',
+                'repair_mismatches', 'joint_recovery', 'carry_adam', 'shared_encoder'))):
+        raise ValueError('Seat specialists need standalone audited two-pass training')
     if hasattr(args, 'natural_starts') != (curriculum is not None):
         raise ValueError('Expected the matching natural-start schedule')
     if curriculum is not None and (league or pool or staging or stop_after or getattr(args, 'overlap_credit', False)
@@ -710,7 +715,7 @@ def run(args, *, league=None, staging=None, stop_after=None, pool=None, profile_
         from native_audit import AuditWorkers
         with AuditWorkers() as workers:
             return _train(args, workers, league=league, staging=staging, stop_after=stop_after, pool=pool,
-                          profile_release=profile_release, curriculum=curriculum)
+                          profile_release=profile_release, curriculum=curriculum, specialists=specialists)
     if league is not None:
         raise ValueError('Reciprocal learners require persistent audit')
     return _train(args, None, profile_release=profile_release)
@@ -730,7 +735,7 @@ def _align_temperature(net):
 
 
 def _train(args, audit_session, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False,
-           curriculum=None):
+           curriculum=None, specialists=None):
     schedule = _schedule(args)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -793,6 +798,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         boundary = Boundary(args, raw)
     if resume:
         model, state = boundary.read(args, spec, rounds)
+        if ('specialist' in state['metadata']) != (specialists is not None):
+            raise ValueError('A specialist restart needs both policies from a single verified pair')
         if 'reciprocal' in state['metadata']:
             raise ValueError('A coupled checkpoint requires both policies and their transfer receipts')
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
@@ -1002,6 +1009,9 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             pool.begin(model, opt, boundary, args)
     graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
     simulate = play if curriculum is None else curriculum.play
+    if specialists is not None:
+        specialists.begin(args, model, opt, rng, graphs, boundary, rounds, teacher_free, treatment, encoder_library)
+        simulate = specialists.play
     source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
     if boundary and not resume and boundary.initial != source_hash:
         raise ValueError('Initial weights changed during loading')
@@ -1220,6 +1230,12 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                                        two_step=two_step,
                                        robust=robust, gru_width=gru_width, focus=focus,
                                        runner_critic=runner_critic, anchor_menus=anchor is not None, **verified)
+        if specialists is not None:
+            # One physical rollout and joint audit. Train each seat exactly once
+            # per pass and publish the two checkpoints as a single generation.
+            specialists.update(i, prepared, results, trajectories, sim, checked, start)
+            del prepared, trajectories
+            continue
         if anchor is not None:
             sequences, masks, digest, original, decisions, info = prepared
             if (info or masks or provisional is not None or len(checked['checked']) != len(results)

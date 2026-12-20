@@ -31190,3 +31190,53 @@ dense lanes. A new campaign must assign streamed lanes explicitly,
 bind both worker and operator verification to `stream_epoch.verify`
 and check the actual primary uploads, resume and CUDA path. The
 archived E763 queue cannot launch this overlay directly.
+
+### E842 · Split the entire policy by seat
+
+E638 changed the readout, E706 modulated the critic and E786
+balanced gradients. This fork gives each seat independent weights,
+moments, minibatches and updates all the way back through its card
+encoder. Use the E712 teacher-free parents and the E769 ordinary
+24 × 432 schedules, optimizer settings, seeds, registrations and
+chance streams. Play each physical game once. Keep both previous
+policies fixed through primary inference and all TS replacements.
+Check the merged observation and action sequence against the final
+referee digest. Partition ordinary credited histories by seat.
+Apply two complete passes on each disjoint population.
+
+A split changes the inference batch shapes, shuffle populations
+and number of optimizer steps per seat. This estimates the effect
+of deploying the package together. A benefit would require a
+same-partition shared-weight check and fresh origins before attributing
+it to reduced interference. At update zero on A, 241/432 transcripts
+matched E769 despite both policies starting at identical weights.
+In the next three updates the counts were 21, 7 and 7. The first
+update supplies distinct Corp and Runner gradients even on matching
+histories. Never count such matches as new unique games.
+
+From game/ use E769's Torch, Bun, Rust simulator, frame and E627
+encoder libraries. Run `specialist_trial.py --train a`, then
+`--train b`. Keep outputs under `.neural/specialist-e842/fit`.
+Only publish the pair receipt after both checkpoints sync. Restart
+with the same arm, `--resume` pointing to the last pair JSON,
+`--sha256` its trusted digest and `--output` a fresh segment.
+Review interrupted segments separately. The uninterrupted report
+requires both complete chains. The ordinary native resume rejects
+a single specialist.
+
+With CUDA hidden, `specialist_smoke.py` exercised two updates of
+two games and restarted the second. Both accepted histories and
+all fields of the loaded states matched exactly, including optimizer
+and RNG tensors. Serialized checkpoint hashes differed on restart.
+Verify each generation against its own receipt. The first CUDA
+batch trained 45,358 Corp and 121,095 Runner decisions with 110
+and 274 optimizer steps respectively. The CPU recovery check alone
+does not establish CUDA restart equivalence.
+
+Run `specialist_results.py` and `specialist_panels.py --evaluate`
+with CUDA hidden. The latter wraps the frozen E673 loader and
+routes each row by acting seat after padding. Each private recurrent
+state stays attached to its original game and seat. Reuse E802's
+E712 and E769 scores on E638 development openings and every cached
+control. Execute 2,304 new challenger games. Compare each seat
+against Hard, Medium, Guarded and Past. Keep confirmation sealed.
