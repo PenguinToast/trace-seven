@@ -80,6 +80,7 @@ export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
 type PublicHints = CardHints & Pick<Definition, 'front' | 'stealthCost' | 'firstRunEventRefund' | 'extraPlayClicks' | 'stealDamageCost'> & {
+  noCorpWin?: true
   accessOnly?: true
   hostRezzedIce?: true
   clickLossOnly?: boolean[]
@@ -108,6 +109,7 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
       Object.keys(d).every(k => ['access', 'when', 'ambush', 'revealFromRD', 'advanceable', 'ai'].includes(k))
     const hints: PublicHints = {
       ...historicalHints[base ?? id], ...d.ai, ...(base && historicalHints[id]),
+      ...(d.mod?.noCorpWin && { noCorpWin: true }),
       ...(accessOnly && { accessOnly: true }),
       ...(d.front && { front: d.front }),
       ...(d.hostRezzedIce && { hostRezzedIce: true }),

@@ -8,6 +8,8 @@ Architect combines short tactical searches, estimates based on public card effec
 
 For the replay study of uncontested scores and the paired deck tests, see [Could the Runner have stolen it?](bench/uncontested-remotes.md).
 
+Before advancing an ambush on Hard, the Corp asks whether it would put any plausible agenda in that server and leave it with that many counters. [Would the Corp put the winning agenda here?](bench/credible-scores.md) explains that decision, its limits and what still ended games when both new pilots played.
+
 [Should I spend four credits for one card?](bench/funding-the-steal.md) explains how the Runner weighs a blind run. For the previous paired Reboot and historical NetrunnerDB results, see [Budgeting a complete run](bench/layered-runs.md). [Scoring windows and Adam](bench/score-windows.md) describes the previous Runner at `d638f2594`. [Planning against unrezzed ice](bench/ice-horizon.md) covers breaker preparation and probing for a paid rez at `426e370d3`. The [previous Runner comparison](bench/runner-reevaluation.md) explains the spending and access changes at `53a0856f4`. The earlier two-seat benchmark below uses the Runner at `8fce942e2`.
 
 Skirmish and hints use the active [Reboot](REBOOT.md) print for the cost, strength, abilities, agenda value and deck counts. A patch with the same rule can reuse its public estimates. An explicit replacement doesn't inherit an outdated estimate. Added facts about shared cards are also available to the other formats. The opponent model counts each seen reverse as its registered front and doesn't subtract pieces created outside the deck. No search gets the order of an unseen pile.

@@ -1,5 +1,4 @@
 import { cardHints } from '../../registry.ts'
-import { baseDesign } from '../../reboot.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceFee } from '../encounters.ts'
@@ -173,7 +172,7 @@ function secureFinish(x: Context, best: Pick, options: Pick[], trace?: NextWindo
   const targets = c.hand.filter(f => isAgenda(f) && c.points + spec(f).points! >= c.goal &&
     regularAgenda(f) && basicAdvanceAllowed(x, f))
   if (!targets.length) return
-  if (x.v.rig.some(t => !t.suppressed && !t.facedown && baseDesign(t.id!) === 'the_black_file') ||
+  if (x.v.rig.some(t => !t.suppressed && !t.facedown && cardHints[t.id!]?.noCorpWin) ||
       x.v.runner.other.some(t => t.otherZone !== 'removed' && cardHints[t.id!]?.drainOnAdvance)) return
   const values = pileValues(x)
   if (!values) return

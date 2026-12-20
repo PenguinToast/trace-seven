@@ -4,6 +4,8 @@ We replayed 1,046 agendas the Corp scored without a run on the scoring remote. I
 
 ## Fresh matches against a fixed Corp
 
+A [follow-up with both pilots changed](credible-scores.md) examines whether the gains persist when the Corp changes how it places agendas and traps. Its deals are separate from the two panels below.
+
 The Runner won more often on unfamiliar NetrunnerDB decks. In Reboot, it stole more remote agendas but the win-rate change remains uncertain. Both Runners played Hard against the same Hard Corp and engine at `825164f3e`. The candidate adds the Runner and card metadata changes from `2e1cf0019`. We froze the candidate before inspecting either panel. A pair shares decks and a shuffle seed. Each pilot sees its own seat and the opponent's registered counts. All 6,552 games finished.
 
 | Panel | Pairs | Runner wins before → after | Win rate | Gained / lost | Change in percentage points (95% interval) |
