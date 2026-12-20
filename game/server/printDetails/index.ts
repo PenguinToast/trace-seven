@@ -19,12 +19,17 @@ export function paperDetails(c: Card, code: string) {
   return c.side === 'runner' ? runnerStamp(c, code) + runnerCircuit(c, code) : corpStamp(c, code)
 }
 
+// Ordinary faces keep some scan texture. A changed number or socket
+// must cover the source ink completely.
+function numericInk(c: Card, ink: string, opacity: string) {
+  if (!ink || c.designer === 'reboot') return ink
+  return '<g opacity="' + opacity + '">' + ink + '</g>'
+}
+
 export function frameLines(c: Card, code: string) {
   if (code >= '26000') return ''
   if (c.side === 'runner') return runnerRails(c, code)
-  const ink = corpNumbers(c, code)
-  return corpCircuit(c, code) + corpRails(c, code) +
-    (ink ? '<g opacity=".86">' + ink + '</g>' : '')
+  return corpCircuit(c, code) + corpRails(c, code) + numericInk(c, corpNumbers(c, code), '.86')
 }
 
 // Print-specific geometry in the text plates' viewBox. The champion
@@ -36,8 +41,7 @@ export function printDetails(c: Card, code: string) {
   if (!emblem && !c.faction.startsWith('neutral_')) throw Error('Missing faction emblem: ' + code)
   // Carry the scan's ink variation through the metal, clear enamel
   // and lights. The old contours and new outlines share the same trim.
-  const track = printTrack(c, code)
   return legalCredits(c, code) + artCredits(c, code) + identityStats(c, code) + trashCost(c, code) +
-    (track ? '<g opacity=".92">' + track + '</g>' : '') +
+    numericInk(c, printTrack(c, code), '.92') +
     (emblem ? '<g opacity=".97">' + emblem + '</g>' : '')
 }

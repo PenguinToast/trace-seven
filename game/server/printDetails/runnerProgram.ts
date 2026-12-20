@@ -1,5 +1,5 @@
 import type { Card } from '../../catalog.ts'
-import { costPath } from './costInk.ts'
+import { costPath, scannedDesign } from './costInk.ts'
 
 // Trace the white ridges of the hexagonal tiles, stopping where a
 // foreground tile interrupts one underneath. Keep the translucent
@@ -44,14 +44,19 @@ function strength(c: Card, code: string) {
   if (n === 11) return number(costPath('1'), 42.5, y) + number(costPath('1'), 85.5, y)
   // Darwin shows X. Other programs without a base strength print a dash,
   // placed further right on the original printing of Au Revoir.
-  if (n === null) return c.id === 'darwin' ? number(costPath('X'), x + 1.5, y, 1.17)
+  if (n === null) return scannedDesign(c).id === 'darwin' ? number(costPath('X'), x + 1.5, y, 1.17)
     : number('M-13.7-2H13.7V2H-13.7Z', code === '06119' ? 72.5 : x, y - .5)
   const offset = n === 1 ? -2.1 : n === 3 ? -.45 : n === 5 ? 1.4 : 0
   return number(costPath(String(n)), x + offset, y)
 }
 
 export function programInk(c: Card, code: string) {
+  const printed = scannedDesign(c)
   return '<path fill="none" stroke="#fff" stroke-opacity=".47" stroke-width="2.2" d="' +
     ridges + (code < '20000' ? upperRight : '') + '"/>' +
+    (printed.memory !== c.memory ? chip : '') +
+    (printed.strength !== c.strength ? '<radialGradient id="breakerPlate">' +
+      '<stop offset=".78" stop-color="#f3f8fa"/><stop offset="1" stop-color="#f3f8fa" stop-opacity="0"/>' +
+      '</radialGradient><circle cx="67" cy="993" r="45" fill="url(#breakerPlate)"/>' : '') +
     '<g opacity=".93">' + memory(c.memory) + strength(c, code) + '</g>'
 }

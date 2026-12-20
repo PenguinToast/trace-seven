@@ -1,8 +1,8 @@
 import type { Card } from '../../catalog.ts'
 import { runnerRegistration } from './runnerRegistration.ts'
 import { programInk } from './runnerProgram.ts'
-import { creditDial, line } from './creditDial.ts'
-import { runnerCost } from './costInk.ts'
+import { costPlate, creditDial, line } from './creditDial.ts'
+import { runnerCost, scannedDesign } from './costInk.ts'
 
 // Edges traced on the supplied 750 × 1050 FFG scans. Draw only the
 // highlights and shadows of the bevels. The scan supplies the surface
@@ -125,6 +125,7 @@ const trim: Record<string, string> = { identity, hardware, resource, event, prog
 
 export function runnerRails(c: Card, code: string) {
   const cost = c.type === 'identity' ? '' :
+    (scannedDesign(c).cost !== c.cost ? costPlate : '') +
     '<g opacity=".86">' + creditDial + runnerCost(c, code) + '</g>'
   // Only the smaller brass dial appears on the full-bleed event.
   if (code === '23100')

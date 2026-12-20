@@ -1,4 +1,8 @@
-import type { Card } from '../../catalog.ts'
+import { cards, type Card } from '../../catalog.ts'
+import { baseDesign } from '../../reboot.ts'
+
+// Preserve the scanned ink wherever the two editions print the same value.
+export const scannedDesign = (c: Card) => c.designer === 'reboot' ? cards[baseDesign(c.id)] : c
 
 // Centered outlines of the extended numerals on FFG's printed dials.
 // Height is 28 at 750 × 1050. Counters use the even-odd fill rule.
@@ -35,6 +39,7 @@ export function runnerCost(c: Card, code: string): string {
   // On the full-bleed event the dial shrinks more than its numeral.
   if (code === '23100') return numeral(String(c.cost), 82.16, 90.75, 1.17)
   if (c.cost === 18) return numeral('1', 61.4, 91.5) + numeral('8', 95.7, 91.5)
+  if (c.cost === 12) return numeral('1', 66.1, 91.5) + numeral('2', 93.8, 91.5)
   if (c.cost === 11) return numeral('1', 64.6, 91.5) + numeral('1', 90.7, 91.5)
 
   // The text has unequal side bearings. The first packs and the prize

@@ -9,6 +9,11 @@ const arcs = (r: number) => {
   return `M${84 - d} ${92 - e}A${r} ${r} 0 0 1 ${84 + e} ${92 + d}M${84 - e} ${92 - d}A${r} ${r} 0 0 0 ${84 + d} ${92 + e}`
 }
 const credit = 'M119 70C111 58 99 51.5 84 51.5A40.5 40.5 0 1 0 123.3 82L113 72V65M111 59L119 51L129 61V74L122 81'
+// Paint inside the white ring before restoring its edges and the new numeral.
+export const costPlate = '<linearGradient id="dialInset" x1="0" x2=".3" y2="1">' +
+  '<stop stop-color="#56535a"/><stop offset=".53" stop-color="#242127"/>' +
+  '<stop offset="1" stop-color="#0b0b0e"/></linearGradient>' +
+  '<circle cx="84" cy="92" r="40.5" fill="url(#dialInset)"/>'
 export const creditDial =
   '<defs><linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="57" y1="15" x2="104" y2="168">' +
     '<stop stop-color="#fff4c9"/><stop offset=".35" stop-color="#ffdc85"/>' +

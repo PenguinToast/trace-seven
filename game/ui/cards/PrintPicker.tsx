@@ -124,7 +124,12 @@ export function DetailsPrint({ card, status }: { card: Card; status: string }) {
   const { code, locked } = usePrintSelection(card)
   const print = selectedPrint(card, format, code)
   const set = printName(print, t)
-  const artist = printedArtist(print.code) ?? print.artist
+  // Details displays every face together. A reverse can have its own
+  // illustrator even when the printing has only one catalog number.
+  const artist = [...new Set([
+    printedArtist(print.code) ?? print.artist,
+    ...card.faces.map((_, i) => printedArtist(print.code + '/' + (i + 1))),
+  ].filter(Boolean))].join(' · ')
   const credit = <small>{status} · {set}{artist && ' · ' + artist}</small>
   if (locked || !choices || !hasPrintChoices(card)) return credit
   return <div className="printCredit">

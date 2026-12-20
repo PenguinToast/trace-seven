@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Published Reboot card faces · December 19, 2026
+
+The workshop and inspector passed in Chromium and WebKit across all 80 [responsive layouts](#responsive-ui-checks), including short landscape phones, simulated safe areas and every iPhone Duo layout. We checked Account Siphon, Caterpillar and Project Genesis, including all seven faces, zoom and artist credits. Extra runs covered all 12 translations and separately numbered reverses in the catalog. Two Chromium image decodes failed and two deck imports timed out on a shared test server. All four passed individually and in a full Chromium run with isolated servers.
+
+An offline comparison covered all 8,489 pairs of board and inspector images across 13 languages, including the existing placeholder for Rasmin Bridger. The 14 separately numbered reverses matched their inspector faces. All other formats kept their previous print records. The build, localization checks and nine media delivery tests passed. Browser checks sampled the artwork. Physical devices, screen readers and native-language review were outside this check.
+
 ## Public Netrunner guides · December 19, 2026
 
 Checked all three guides across the 80 [responsive layouts](#responsive-ui-checks) in Chromium and WebKit. Rotated through English and all 12 translations using browser and saved language preferences. The headings, tips, page titles and descriptions matched the requested language. Every line and both links were reachable, with scrolling where needed. We repeated the four safe-area cases after a second screenshot session cleared the simulated insets. All passed. Both browsers also showed the complete English pages and working links with JavaScript disabled on desktop and phone.

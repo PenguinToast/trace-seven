@@ -49,6 +49,7 @@ export function trashCost(c: Card, code: string): string {
     : c.type === 'operation' ? 'translate(258.66 364.38)'
     : c.type === 'upgrade' ? (early ? 'translate(273.36 364.17)' : 'translate(273.41 364.41)')
     : early ? 'translate(268.16 362.45)' : 'translate(268.2 362.6)'
-  return `<g transform="translate(${x} ${y}) scale(${sx} ${sy}) ${place}" opacity=".94" fill="none" stroke="#827e6d">` +
+  const opacity = c.designer === 'reboot' ? '1' : '.94'
+  return `<g transform="translate(${x} ${y}) scale(${sx} ${sy}) ${place}" opacity="${opacity}" fill="none" stroke="#827e6d">` +
     bin(n) + `<path fill="#807d6b" stroke="none" fill-rule="evenodd" d="${path}"/></g>`
 }

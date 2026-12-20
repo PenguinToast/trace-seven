@@ -28,7 +28,7 @@ Reboot changes which designs you can play and what their abilities do. All forma
 
 ## Maintaining the edition
 
-[rebootCards.json](data/rebootCards.json) records the extra designs with their printed values and English rules. Patched designs build on the game's existing card wording. Reboot-only designs use locally written ability descriptions. Reboot artwork and flavor text from external sources are outside this catalog.
+[rebootCards.json](data/rebootCards.json) records the extra designs with their printed values and English rules. Patched designs build on the game's existing card wording. Reboot-only designs use locally written ability descriptions. The art and printed credits are indexed separately from the card definitions.
 
 The [pool manifest](data/rebootPools.json) pins membership, maps patched designs to originals for shared abilities, and records RetekiDB printing numbers. Original-set patches have distinct local printing numbers beginning with 7. Boosters retain their source numbers. Extra reverse numbers begin with 59 unless Reteki already assigned one. In text imports, an unqualified title follows the selected pool. An explicit FFG number always means the original. Exports retain the distinct Reboot name or code.
 
@@ -36,8 +36,18 @@ Run `python3 -B game/data/rebootPools.py --check` from the repository root to re
 
 ## Card faces and play checks
 
-The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. The Reboot frames use the existing local illustrations for patches and original vector illustrations for new designs. The four [example decks](data/rebootDecks.json) are Trace Seven lists.
+The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. Patched designs use the original local FFG frames and illustrations. The new designs use the published booster prints, with the exception noted below. The four [example decks](data/rebootDecks.json) are Trace Seven lists.
 
 The [legality tests](tests/rebootLegality.test.ts) cover the pool, deck restrictions, collaboration agendas and import/export. The `tests/engine/reboot*.test.ts` suites cover card behavior, including progression through interrupts, changes of face and NSG precedence. A four-game check of the presets on Hard restored 1,382 decisions from saved state and replayed 1,386 frames. The catalog and translation audits cannot establish that every interaction is correct or replace native-language review.
 
 The [recovery inventory](tests/recovery/coverage.json) includes 119 additional synthetic positions. The first 1,720 positions and their expected outcomes are unchanged. Of the 87 new decision types, 31 are exercised inside matches and 56 in isolation. Of the 43 new resumable abilities, nine are exercised inside matches and 34 at settlement. See the [recovery guide](REPLAY.md) for the limits of each level of evidence.
+
+## Reboot print sources
+
+Each of the 501 patches uses its FFG printing as the base for artwork, paper, frame, flavor and credit. The type, rules and numbers come from the patched design. The title carries the Reboot qualifier.
+
+The [booster print index](data/rebootPlates.json) records each individual RetekiDB file, its SHA-256 digest and the digest of the cleaned plate. The [print credits](data/rebootArtists.json) use the visible attribution or, where missing, the catalog credit. Double-sided designs use the [Reboot project's face numbering](https://github.com/presheaf/reteki_data/blob/c22be071b2ae1d07c735f252cbfc335a16366701/proxyserver/proxy_data.py). The additional printing numbers used during play point to the same plates as their corresponding reverses. The Horde uses the version with the full effects below the screen. This makes all six outcomes readable in the selected language.
+
+There are 119 new designs with published artwork, including all eight from New Normal. Rasmin Bridger still uses its previously archived Trace Seven illustration. The [Reboot catalog](https://nrdb.reteki.fun/en/card/53013) credits Brice Parker, who illustrated the earlier Proteus card. The earlier illustration is absent from this checkout.
+
+To reproduce the plates, put the individual source JPEGs named in the index together in a directory. From `game/`, run `node data/authoring/reboot-plates.mjs /path/to/prints` followed by `node --experimental-strip-types data/authoring/archive-faces.mjs` with the print authoring dependencies installed. Only measured lettering regions are cleared. The published illustrations, faction symbols, badges and artist strips remain. Titles, types, rules and reverse names are typeset in each language. The localized booster faces omit printed flavor text. The archive stores each illustration once per size and derives the board image from the finished inspector face. Builds and matches work offline.

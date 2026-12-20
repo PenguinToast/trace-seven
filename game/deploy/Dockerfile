@@ -21,7 +21,7 @@ COPY --link game/data/rebootCards.json game/data/rebootPools.json ./data/
 COPY --link game/data/historicalCards.json game/data/historicalRules.json game/data/setIndex.json ./data/
 COPY --link game/data/poolPrintings.json game/data/earlierRules.json ./data/
 COPY --link game/server/printDetails/stockZoom.ts ./server/printDetails/
-COPY --link game/data/cards.json game/data/cardArt.json game/data/stockDigests.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json game/data/formatHistory.json ./data/
+COPY --link game/data/cards.json game/data/cardArt.json game/data/rebootArtists.json game/data/stockDigests.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json game/data/formatHistory.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
 COPY --link game/engine/messages.ts game/engine/messageFormat.ts ./engine/
@@ -91,7 +91,7 @@ COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
 # The deployed server only uses published files. Keep the archive reader
 # and offline card renderers out of both the release and packed tests.
-COPY --link --exclude=systemArt.ts --exclude=archiveFaces.ts --exclude=historicalArt.ts --exclude=frameColor.ts --exclude=printDetails --exclude=rebootScene.ts --exclude=reprintEmblem.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
+COPY --link --exclude=systemArt.ts --exclude=archiveFaces.ts --exclude=historicalArt.ts --exclude=frameColor.ts --exclude=printDetails --exclude=rebootCorpFrame.ts --exclude=rebootRunnerFrame.ts --exclude=reprintEmblem.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
     --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/ui/i18n/messages.ts game/ui/i18n/lobby.ts ./ui/i18n/

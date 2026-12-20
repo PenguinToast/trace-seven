@@ -1,4 +1,5 @@
-import type { Card } from '../../catalog.ts'
+import { cards, type Card } from '../../catalog.ts'
+import { baseDesign } from '../../reboot.ts'
 import { corpRegistration } from './corpRegistration.ts'
 import { costPath } from './costInk.ts'
 
@@ -23,7 +24,21 @@ function pointInk(code: string) {
     + '</linearGradient>'
 }
 
-function dial(kind: Ink, value: number | null, x: number, y: number): string {
+// A changed digit needs a clean dial, including the holes in the new
+// numeral. Feather the edge into the scan beyond the old ink and shadow.
+function dialSurface(kind: Ink, original: number | null): string {
+  if (kind === 'cost' && original !== null && original >= 10)
+    return '<path fill="#242326" stroke="none" d="M-6-14.5H6L14.5-6V6L6 14.5H-6L-14.5 6V-6Z"/>'
+  const [radius, color] = {
+    cost: [14, '#212124'], strength: [15, '#f6fbff'],
+    advance: [17, '#f5f2eb'], points: [original === 1 ? 13.5 : 16, '#d5e8ec'],
+  }[kind]
+  return `<radialGradient id="surface-${kind}"><stop offset=".9" stop-color="${color}"/>` +
+    `<stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>` +
+    `<circle r="${radius}" fill="url(#surface-${kind})" stroke="none"/>`
+}
+
+function dial(kind: Ink, value: number | null, x: number, y: number, original = value): string {
   const { h, fill, edge, stroke } = inks[kind]
   const text = String(value ?? 'X')
   const digit = (n: string, offset: number) => {
@@ -40,7 +55,8 @@ function dial(kind: Ink, value: number | null, x: number, y: number): string {
   else throw Error('Unknown Corp numeral: ' + kind + ' ' + text)
   return '<g transform="translate(' + round(x) + ' ' + round(y) + ')' + (kind === 'strength' ? ' rotate(-90)' : '')
     + '" fill="' + fill + '" fill-rule="evenodd" stroke="' + edge + '" stroke-width="' + stroke
-    + '" stroke-linejoin="round" paint-order="stroke fill">' + ink + '</g>'
+    + '" stroke-linejoin="round" paint-order="stroke fill">'
+    + (original === value ? '' : dialSurface(kind, original)) + ink + '</g>'
 }
 
 // A handful of the source scans have displaced numbers within the dials.
@@ -57,12 +73,13 @@ export function corpNumbers(c: Card, code: string): string {
   if (c.side !== 'corp' || c.type === 'identity' || code >= '26000') return ''
   const { x, y, sx, sy } = corpRegistration(code)
   const first = code < '06021', prize = code.startsWith('23')
+  const original = c.designer === 'reboot' ? cards[baseDesign(c.id)] : c
   let ink = ''
   if (c.type === 'agenda') {
     if (c.advancement !== null)
-      ink += dial('advance', c.advancement, prize || code === '06001' ? 270.9 : first ? 271.34 : 271.19, prize ? 22.2 : first ? 23.42 : 23.58)
+      ink += dial('advance', c.advancement, prize || code === '06001' ? 270.9 : first ? 271.34 : 271.19, prize ? 22.2 : first ? 23.42 : 23.58, original.advancement)
     if (c.points !== null)
-      ink += pointInk(code) + dial('points', c.points, prize ? 33.15 : 33.45, prize ? 224.91 : first ? 226.29 : 226.52)
+      ink += pointInk(code) + dial('points', c.points, prize ? 33.15 : 33.45, prize ? 224.91 : first ? 226.29 : 226.52, original.points)
   } else {
     const operation = c.type === 'operation'
     // Only four operations have a printed X cost. Other null values
@@ -71,11 +88,11 @@ export function corpNumbers(c: Card, code: string): string {
       const [u, v] = costCenters[code] ?? (operation
         ? [first ? 33.43 : 33.22, code >= '06021' && code < '06041' ? 37 : 36.56]
         : [prize ? 33.47 : first ? 33.33 : 33.21, prize ? 32.65 : first ? 33.26 : 33.47])
-      ink += dial('cost', c.cost, u, v)
+      ink += dial('cost', c.cost, u, v, original.cost)
     }
     if (c.type === 'ice' && (c.strength !== null || code === '21118')) {
       const [u, v] = strengthCenters[code] ?? (prize ? [18.95, 389.01] : first ? [code.startsWith('06') ? 19.55 : 19.87, 389.24] : [20.03, 389.75])
-      ink += dial('strength', c.strength, u, v)
+      ink += dial('strength', c.strength, u, v, original.strength)
     }
   }
   return ink ? '<g transform="translate(' + x + ' ' + y + ') scale(' + sx + ' ' + sy + ')">' + ink + '</g>' : ''

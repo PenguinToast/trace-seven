@@ -1,12 +1,16 @@
 import { originalArtUrl } from '../../mediaUrl.ts'
 import { workshopCards as cards } from '../../catalog.ts'
 import type { Language } from '../i18n/translator.ts'
+import rebootArtists from '../../data/rebootArtists.json' with { type: 'json' }
 import data from '../../data/cardArt.json' with { type: 'json' }
 
-// These two faces disagree with the printing index. Use the printed
+// A few originals and the community Reboot prints have different credits. Use the printed
 // attribution (with the artist's current name) on the face and in the
 // picker, without changing metadata hashed into old games.
 export function printedArtist(code: string) {
+  if (Object.hasOwn(rebootArtists, code)) return rebootArtists[code as keyof typeof rebootArtists]
+  // Reboot uses the Creation and Control illustration, not the NSG reprint.
+  if (code === '73009') return 'Ed Mattinian'
   if (code === '12006') return 'Mia Siergiejew'
   if (code === '31080') return 'Zoe Cohen & Alexis Spicer'
 }

@@ -1,7 +1,7 @@
 import type { Card } from '../../catalog.ts'
 import { corpRegistration } from './corpRegistration.ts'
 import { runnerRegistration } from './runnerRegistration.ts'
-import { costPath } from './costInk.ts'
+import { costPath, scannedDesign } from './costInk.ts'
 
 // The two nameplates use the same embossed digits and two-tier metal inset.
 // Coordinates are relative to the deck size on the 750 × 1050 frame.
@@ -16,7 +16,7 @@ const silver = '<linearGradient id="idStats" x2="0" y2="1">' +
   '<stop offset=".96" stop-color="#dbdbe0"/><stop offset="1" stop-color="#eeeef0"/>' +
   '</linearGradient>'
 
-const inset = '<path fill="url(#idStats)" fill-opacity=".96" stroke="#181920" stroke-opacity=".85" ' +
+const inset = (opaque: boolean) => `<path fill="url(#idStats)" fill-opacity="${opaque ? '1' : '.96'}" stroke="#181920" stroke-opacity=".85" ` +
   'stroke-width="2.9" d="M-42-28H35L44-19V82H-21L-42 61Z"/>' +
   rule('M-39 23V-25H34L41-18V22M-19 79H41V35', '#fff', 1.2, .74)
 
@@ -46,10 +46,18 @@ const links = 'M111 60.8H102.8V34.4H130V60.8H123M136 47.8H144V74.5H117V47.8H124'
 
 function linkPlate(c: Card) {
   const apex = c.faction === 'apex'
+  // The link changes on Shaper and Criminal IDs. Use the surrounding
+  // enamel's colors inside the rim so neither digit shows through the other.
+  const shaper = c.faction === 'shaper'
+  const plate = c.link === scannedDesign(c).link ? '' :
+    '<radialGradient id="linkPlate" cy=".28" r=".8">' +
+    `<stop stop-color="${shaper ? '#769244' : '#277898'}"/>` +
+    `<stop offset="1" stop-color="${shaper ? '#22331e' : '#0e2e42'}"/></radialGradient>` +
+    '<path fill="url(#linkPlate)" d="M29 120V49L54 24H156V86L122 120Z"/>'
   const trim = rule('M23 131H126L167 90V18', '#120f17', 3, apex ? .45 : .8) +
     rule('M24 126H124L162 88V18H52L23 47V124', '#fff', 1.7, apex ? .9 : .57) +
     rule('M29 120V49L54 24H156V86L122 120Z', '#121019', 2.6, .85)
-  return trim +
+  return plate + trim +
     '<g transform="translate(3 3)">' + rule(links, '#100f17', 5.2, .92) + '</g>' +
     rule(links, '#121019', 5.9, .75) + rule(links, '#fff', 3.4, 1) +
     `<g transform="translate(${c.link === 1 ? 66 : 68.5} 87)">` +
@@ -66,7 +74,7 @@ export function identityStats(c: Card, code: string) {
   return `<g transform="translate(${x} ${y}) scale(${sx * .4} ${sy * 419 / 1050})" fill-rule="evenodd" stroke-linejoin="round">` +
     (runner ? linkPlate(c) : '') +
     `<g transform="translate(${runner ? '675 943' : '65 942'})">` +
-    silver + (runner ? runnerRim : corpRim) + inset +
+    silver + (runner ? runnerRim : corpRim) + inset(c.designer === 'reboot') +
     '<g transform="translate(1 0)" fill="#17151a">' + digits(c.minSize, .87) + '</g>' +
     '<g transform="translate(0 56)">' + embossed('idInfluence', digits(c.limit, .87), 2.7) + '</g></g></g>'
 }

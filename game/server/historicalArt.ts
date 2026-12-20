@@ -70,7 +70,9 @@ function printLabels(locale: Locale | 'en', code: string, c: Card) {
   let rules = field('text') ?? ''
   if (locale === 'en') {
     const face = reprints[code] ? '0' : code.split('/')[1] ?? '0'
-    const spans = emphasis[c.id + '/' + face] ?? []
+    const original = cards[baseDesign(c.id)]
+    const text = face === '0' ? original.text : original.faces[Number(face) - 1]?.text
+    const spans = emphasis[(text === rules ? original.id : c.id) + '/' + face] ?? []
     for (let i = spans.length - 1; i >= 0; i--) {
       const [start, length, tag] = spans[i]
       rules = rules.slice(0, start) + '<' + tag + '>' + rules.slice(start, start + length)
@@ -131,29 +133,35 @@ function scan(c: Card, art: string, code: string) {
 export function historicalArt(path: string) {
   const match = /^\/historical\/hd\/([\w-]+)\/(\d{5}(?:\/\d+)?)\.svg$/.exec(path)
   if (!match) return
-  const locale = match[1] === 'en' ? 'en' : translated.find(l => l === match[1]), code = match[2]
-  if (!locale || historicalPrint(locale, code, true) !== path) return
-  const [base, reverse] = code.split('/')
-  const reprint = reprints[code]
-  const design = reprint ? cards[reprint.id] : byCode.get(base)!
-  const c = !reprint && reverse ? { ...design, ...design.faces[Number(reverse) - 1] } : design
-  if (rebootIds.has(design.id)) {
-    const source = cards[baseDesign(design.id)]
-    const from = reverse ? source.faces[Number(reverse) - 1] : source
-    const sourceCode = source.code + (reverse ? '/' + reverse : '')
-    const art = source !== design && from ? scan(source, from.art, sourceCode) : undefined
+  const locale = match[1] === 'en' ? 'en' : translated.find(l => l === match[1]), printCode = match[2]
+  if (!locale || historicalPrint(locale, printCode, true) !== path) return
+  const [base, reverse] = printCode.split('/')
+  const design = reprints[printCode] ? cards[reprints[printCode].id] : byCode.get(base)!
+  const c = !reprints[printCode] && reverse ? { ...design, ...design.faces[Number(reverse) - 1] } : design
+  const source = cards[baseDesign(design.id)]
+  if (rebootIds.has(design.id) && source === design) {
     const printed = reverse ? reversePrints.get(c.title) ?? c : c
-    return rebootFace(printed, code, locale, printLabels(locale, code, printed), art)
+    return rebootFace(printed, printCode, locale, printLabels(locale, printCode, printed),
+      (flipCode, flip) => printLabels(locale, flipCode, flip).title)
   }
+
+  // Patched designs keep their own title, text and every printed value.
+  // Only the measured frame, art, flavor and credits follow the FFG scan.
+  // Core through Data and Destiny use 7xxxx for FFG 0xxxx, even
+  // when the design's default is a newer printing (Cerebral Overwriter).
+  const original = base.startsWith('7') ? '0' + base.slice(1) : source.code
+  const code = source === design ? printCode : original + (reverse ? '/' + reverse : '')
+  const artwork = source === design ? c.art : reverse ? source.faces[Number(reverse) - 1].art : source.art
+  const reprint = reprints[code]
   const frame = reprint ? reprintFrame(c, code) : c.side === 'runner' ? runnerFrame(c, code) : corpFrame(c, code)
-  const { title, type, prose } = printLabels(locale, code, c)
+  const { title, type, prose } = printLabels(locale, printCode, c)
   const paint: Parameters<typeof overprint>[0] = []
   const split = frame.subtitle ? title.search(/[:：—]/) : -1
   const diamond = c.unique && c.type !== 'identity' ? '◆ ' : ''
   paint.push(['title', frame.title, diamond + (split < 0 ? title : title.slice(0, split).trim())])
   if (frame.subtitle) paint.push(['subtitle', frame.subtitle, split < 0 ? '' : title.slice(split + 1).trim()])
   paint.push(['type', frame.type, type])
-  const caption = reprint?.stockCaption ? flavor[design.code] : reprint?.flavor ?? flavor[code]
+  const caption = reprint?.stockCaption ? flavor[source.code] : reprint?.flavor ?? flavor[code]
   if (caption && !caption[locale]?.trim()) throw Error('Missing flavor text: ' + locale + ' ' + code)
   paint.push(['rules', frame.rules, prose, caption?.[locale]])
   if (frame.credit) paint.push(['credit', frame.credit, frame.credit.name])
@@ -162,7 +170,7 @@ export function historicalArt(path: string) {
   // The same measured correction aligns the scan and its paper samples.
   // Avoid rotating the new lettering, tracks and frame strokes with the scan.
   const image = '<image width="300" height="419" preserveAspectRatio="none" href="' +
-    scan(c, reprint?.art ?? c.art, code) + '"/>'
+    scan(c, reprint?.art ?? artwork, code) + '"/>'
   const fit = scanFits.get(code)
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + (fit?.viewBox ?? '0 0 300 419') + '" preserveAspectRatio="none" ' +
     'width="750" height="1050" xml:lang="' +
