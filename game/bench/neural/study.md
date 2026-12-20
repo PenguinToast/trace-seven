@@ -25313,3 +25313,38 @@ through return to play. The second check matched both complete games
 observer verified all 160 E549 published markers, all three recovery
 pairs and both terminal publications. It now watches E556 with the
 same pinned oracle. Active workers retain their locked binaries.
+
+### E670 · Average adjacent complete PPO gradients before clipping
+
+Use `paired_exposure.py .neural/batches-e519` on the eight E519
+archives. Verify both original shuffles, exposure totals and source
+pins. Keep each 64-history chunk intact. During one pass, average
+each disjoint pair of consecutive full chunks. A leftover full chunk
+and the final partial chunk each retain their own step. Each half
+contributes its ordinary scalar objective with its own denominators.
+
+| Cohort | Full chunks over 90% one seat | Complete pairs over 90% | Runner exposure RMS, pp before / after | AdamW steps |
+| --- | ---: | ---: | ---: | ---: |
+| E428 | 552/1,372 | 95/684 | 32.84 / 22.06 | 1,380 → 696 |
+| E398 | 544/1,370 | 92/684 | 32.91 / 21.67 | 1,378 → 694 |
+
+The paired RMS weights halves equally. Pooling voluntary counts instead
+gives 21.83 and 21.53. More balanced exposure alone cannot establish
+improved gradient estimates or playing strength.
+
+The actual test uses E667 as its independent control. Both have the
+same two teacher-free parents, 12 fresh updates each, two PPO passes,
+3e−6 learning rate and midpoint actor exchange. Save the first gradient
+in separate storage because graph replay overwrites the original.
+Average before the single global clip and AdamW update. Leave missing
+gradients absent. Validate the pair and tail counts and all AdamW step
+counters against every checkpoint. Fewer updates and any resulting
+change in policy movement are part of this treatment.
+
+Run `paired_training.py E667_DIR NEW --run` with the E667 CUDA
+environment. A file lock serializes these GPU comparisons. Run
+`paired_training.py E667_DIR NEW --compare` for both after training.
+Require matched first actions, PPO inputs, audit, learner settings
+and opening shuffle. The paired arm ran first while CPUs evaluated
+E659 and scored E665. Compare strength at equal games. Keep timing
+descriptive because host load differs.

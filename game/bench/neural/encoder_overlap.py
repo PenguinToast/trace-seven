@@ -115,7 +115,10 @@ def child(base, root, slot):
     target = root/name
     if info.get('exchange'):
         from actor_exchange import SEEDS
-        args = native.arguments(command(base, name, target, seeds=SEEDS, iterations=info['rounds']))
+        argv = command(base, name, target, seeds=SEEDS, iterations=info['rounds'])
+        if info.get('pair_gradients'):
+            argv.append('--pair-gradients')
+        args = native.arguments(argv)
     elif 'fresh' in info:
         from encoder_stretch import fresh_command
         args = native.arguments(fresh_command(base, name, target))
@@ -180,7 +183,9 @@ def child(base, root, slot):
             json.dump(release.windows, out, allow_nan=False)
 
 
-def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False, exchange=False):
+def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False,
+           exchange=False, pair_gradients=False):
+    require(not pair_gradients or exchange, 'Paired gradients require the exchange schedule')
     require(not exchange or delivery, 'Exchange requires guarded actor')
     require(not delivery or (fresh == 'graph' and tail_release), 'Ordered delivery requires E657 shared')
     if fresh is None:
@@ -210,6 +215,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info['delivery'] = True
             if exchange:
                 info['exchange'] = True
+            if pair_gradients:
+                info['pair_gradients'] = True
             if early_release or tail_release:
                 info['early_release'] = True
             if tail_release:

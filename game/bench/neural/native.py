@@ -719,7 +719,7 @@ def _train(args, audit_session):
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
-                    'freeze_board', 'shared_encoder', 'seat_projection', 'align_temperature'):
+                    'freeze_board', 'shared_encoder', 'pair_gradients', 'seat_projection', 'align_temperature'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -800,6 +800,10 @@ def _train(args, audit_session):
         import encoder_live
         encoder_library = encoder_live.check(args, model, teacher_free)
         treatment['shared_encoder'] = True
+    if getattr(args, 'pair_gradients', False):
+        if not encoder_library:
+            raise ValueError('Pairing requires audited shared-encoder training')
+        treatment['pair_gradients'] = True
     lookup = 'dense'
     if getattr(args, 'catalogue_embedding', False):
         lookup = 'embedding'
@@ -1181,6 +1185,8 @@ def arguments(argv=None):
                    help='Preload PPO batches and check gradient norms in groups on audited resident updates')
     p.add_argument('--shared-encoder', action='store_true', default=argparse.SUPPRESS,
                    help='Share visible inputs within each 16-step seat history and capture CUDA batches')
+    p.add_argument('--pair-gradients', action='store_true', default=argparse.SUPPRESS,
+                   help='Average gradients of neighboring full shared-encoder batches before clipping')
     p.add_argument('--seat-projection', action='store_true', default=argparse.SUPPRESS,
                    help='Give Runner a separate copy of the hidden move-scoring projection')
     p.add_argument('--align-temperature', action='store_true', default=argparse.SUPPRESS,

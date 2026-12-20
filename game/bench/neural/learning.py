@@ -639,6 +639,9 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
     queued = getattr(args, 'queued_ppo', False)
     if encoder is not None and (not queued or encoder.layout.cache is not resident or hasattr(args, 'critic_loss')):
         raise ValueError('Shared encodings require the same queued PPO rollout and ordinary critic')
+    pairing = None
+    if getattr(args, 'pair_gradients', False) and (encoder is None or sampler is not None):
+        raise ValueError('Pairing requires ordinary shared-encoder PPO')
     batch_update = update if encoder is None else encoder.update
     indices = CHANGES
     if queued:
@@ -648,6 +651,9 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
             raise ValueError('Queued PPO requires audited bucketed resident updates')
         resident = Schedule(resident, chunks)
         chunks = resident.chunks
+        if getattr(args, 'pair_gradients', False):
+            from gradient_pairs import GradientPairs
+            pairing = GradientPairs(net.parameters(), map(len, chunks))
         indices = torch.as_tensor(CHANGES, device=net.device)
         norms = []
     if sampler is not None and (resident is None or queued or not rl or mode != 'none'
@@ -668,6 +674,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         if queued:
             # Keep clipping and AdamW in order on the same stream. Only the
             # host check is delayed. On failure the worker must exit.
+            if pairing is not None and not pairing.ready(i-1):
+                continue
             norms.append(torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=False))
             optimizer.step()
             if len(norms) == 128 or i == len(chunks):
@@ -685,6 +693,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
                   value_mse=round(critic/steps, 5), entropy=round(entropy/count, 5))
     if encoder is not None:
         result['batches'] = resident.next
+        if pairing is not None:
+            result['pairing'] = pairing.receipt()
     if sampler is not None:
         result['block_sample'] = sampler.receipt(int(steps), int(count))
     if allocation is not None:

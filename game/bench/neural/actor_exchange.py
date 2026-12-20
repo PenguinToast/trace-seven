@@ -6,8 +6,10 @@ Omit both flags to audit the completed job from CPU.
 import argparse
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import sys
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from delivery_training import Actor
@@ -165,11 +167,33 @@ def aggregate(rows):
     return results
 
 
-def report(root):
+def train(root, *, pair_gradients=False):
+    """Own the local device for the entire clock, including child shutdown."""
+    with Path('.neural/actor-exchange.lock').open('a+b') as lock:
+        if os.name == 'nt':
+            import msvcrt
+            lock.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except PermissionError:
+                    time.sleep(3)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        study.launch(root, root/'graph', tail_release=True, fresh='graph', delivery=True,
+                     exchange=True, pair_gradients=pair_gradients)
+
+
+def report(root, *, pair_gradients=False):
     study.check_workloads(root, pins=PINS)
     info = json.loads((root/'graph/clock.json').read_bytes())
-    require(info['delivery'] is True and info['exchange'] is True, 'Missing exchange')
-    total, _ = study.session(root, 'graph', pins=PINS, seeds=SEEDS)
+    require(info['delivery'] is True and info['exchange'] is True
+            and info.get('pair_gradients', False) is pair_gradients, 'Wrong exchange treatment')
+    total, details = study.session(root, 'graph', pins=PINS, seeds=SEEDS)
+    require(all(item[2].get('pair_gradients', False) is pair_gradients for item in details.values()),
+            'Wrong learner steps')
     rows = [row for arm in 'ab' for row in verify(arm, root/'graph'/(arm+'-graph'))]
     require(sum(r['choices'] for r in rows) == total['decisions'], 'Changed decision coverage')
     return dict(total=total, warm=aggregate(rows), updates=rows)
@@ -192,5 +216,5 @@ if __name__ == '__main__':
         study.check_workloads(root, pins=PINS)
     else:
         if args.run:
-            study.launch(root, root/'graph', tail_release=True, fresh='graph', delivery=True, exchange=True)
+            train(root)
         print(json.dumps(report(root), allow_nan=False))
