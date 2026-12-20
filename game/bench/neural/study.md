@@ -33491,3 +33491,33 @@ worker. The synthetic reconstruction transferred 417 bytes of delta
 payload for a 131,894-byte archive before helpers. It exercised the
 matching, rejection and full-upload fallback paths. Actual network
 savings require measuring the next handoff.
+
+### E886. Saturated verifier capacity on a linked worktree
+
+From the new research checkout use `python3 -IB bench/neural/persistent_load.py`
+under Linux with E884 already staged. Keep the two frozen batches and
+their accepted repairs. Use the original E880 StreamAudit scheduler
+and independent row comparison with 12 persistent Bun processes.
+After warming both paths, time A with ordinary first and B with
+direct first. Each path received 864 games in deal order, 733,396
+total steps and 387,169 voluntary decisions. Both paths exactly
+matched the archived verdicts.
+
+| Measurement | Ordinary | Direct |
+| --- | ---: | ---: |
+| A wall seconds | 11.464 | 9.269 |
+| B wall seconds | 11.309 | 9.619 |
+| Worker CPU seconds, both batches | 297.716 | 249.435 |
+| Driver CPU seconds | 0.331 | 0.330 |
+| Games per hour at full verifier load | 136,580 | 164,675 |
+
+Direct construction covered 332,906 rows, with 54,218 focus and 45
+access fallbacks. It skipped all 6,554,790 label renders. Wall fell
+17.1% and worker CPU fell 16.2%. All 576 altered seal checks failed
+closed. Timing receipt SHA-256
+`88a4366888884ebb07c2d35a76cb09391dbe6d2551b03537eac3c3d86d5b9c11`.
+The two batches offer limited evidence about workload variation. This
+queue had complete games available from the start and no concurrent
+GPU training. The next test should measure the reduction in waiting
+time on the critical path of verified training. Preserve the E859
+comparison unchanged.
