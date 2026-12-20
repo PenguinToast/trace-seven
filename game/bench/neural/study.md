@@ -32183,3 +32183,63 @@ before extracting weights. This keeps an archive replacement
 during validation from affecting which checkpoints get scored.
 A restored terminal can report zero new saves only with the exact
 terminal digest and a validated complete manifest.
+
+### E854 · Pack completed games in Rust while the next games run
+
+In E849 the two jobs spent 927.0 of 3,470.1 GPU seconds with one
+learner staging and its sibling running the wide part of a rollout.
+Mean sampled GPU activity in that combination was 29.3%. Verification
+and credit concurrent with wide rollout occupied another 734.6 seconds
+at 22.0%. These are time-weighted means over the two devices. The
+overlap makes it impossible to treat that time as fully recoverable.
+
+Move CPU preparation earlier. Once a game ends, finalize both histories
+and submit them to one background worker. Keep the original rows for
+verification and credit. Count the largest message inbox on the original
+board, including null self deliveries, before reducing duplicate rows.
+After admission, join the compact tables in deal and seat order. Rebase
+the action, state, group and terminal references while preserving the
+recurrent blocks and menu masks. Only then attach credit and memory.
+The benchmark accepts only primary games that passed the TS referee.
+A live implementation must discard all shards on any replacement
+and stage the accepted update normally. No early PPO or policy lag.
+
+Build `completed_stream.rs` as an extension to the pinned E807 source,
+using the commands at the top of the file. The Windows library hash is
+`b3051681fbd26aa42064e4e559f581f24673b5cad3a899dea28bd11ec374bc33`.
+On Ubuntu feed the two LF-normalized sources with an intervening newline
+to E840's rustc via stdin in `bench/rust`, using `stream_linux.FLAGS`,
+`--crate-name completed_stream --crate-type cdylib`. Two independent
+Linux builds gave
+`bad46bf2465e10ef58b61b17ef44fb4a55f3c1c9cf19a53858a2248115f5a403`.
+Both systems passed the original E840 ABI probe and six Rust tests,
+including out-of-order completion, a 513-step seat, changed targets,
+duplicate handles, ownership and global terminal sentinels.
+
+From `game/` with CUDA hidden, use the CPU training Python with
+`-IB bench/neural/completed_stage.py E849_ATTEMPT a --delay-ms 5`.
+Also run arm b, then both with zero delay. The Windows E852 stock
+executable is a locked offline Cargo release build of the E850 source
+in `.neural/lookahead-e852`. Use the E825 frame decoder and E807
+library. Replay A0 update 4 and B1 update 5 against the original
+accepted TS outcomes and action digests. Generate matching synthetic
+policy outputs using seed 8. Compare E849 descriptor retention and
+ordinary staging with the same retention plus completed-game packing.
+Run ABBA on A and BAAB on B. Every table, shape, stride, inbox peak,
+credit, behavior and history digest matched across 391,013 rows,
+344,349 voluntary decisions and 864 games. These are timing replays
+and add zero training games.
+
+| Mean seconds per 432 games | Stage after credit | Stage with overlap | Total before | Total with overlap | Process CPU before / after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 5 ms between frames | 2.243 | .211 | 11.604 | 9.901 | 4.320 / 4.738 |
+| No delay | 2.249 | .235 | 4.123 | 2.718 | 4.082 / 4.551 |
+
+At 5 ms, 431 games were already packed at the last frame each time.
+With no delay, 204–208 were ready. Total time includes recording,
+the artificial wait, credit and table construction. It excludes the
+preceding simulator replay, live inference, validation, GPU transfers,
+PPO and final fingerprint. The 14.7% and 34.1% savings combine
+overlap with native inbox counting. CPU demand rose 9.7% and 11.5%.
+The CPU evaluation panels were active. Keep E851 unchanged and
+measure contention in a future concurrent crossover before promotion.
