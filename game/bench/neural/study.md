@@ -30208,3 +30208,72 @@ training receipts matched exactly. The 23.93-second single update
 had different contention and scheduling from the original run.
 Count no new research games and make no sustained throughput claim.
 This opt-in path does not alter the running E803 package.
+
+### E810 · Would coordinating the action draws reduce gradient noise?
+
+Run `stratified_probe.py` from game/ with CUDA hidden and one BLAS
+thread. Use the four E588 training archives (432 histories on 108
+registration indices). Reconstruct the two legal actions and slot
+refills, including forced rows. The maximum error reconstructing
+FP32 probabilities was 6.18e−7. In one dispatch, allocate disjoint
+strata to contemporaneous binary menus of the same seat. Compute
+the change in each pair's joint probability by integrating over
+the two CDF intervals. Contract with the exact inner product of
+chosen gradients on the shared policy.1 weight. Test against small
+enumerated permutations and autograd.
+
+| Group within seat | Corp | Runner |
+| --- | ---: | ---: |
+| Ordered action kinds | −.201% | +.008% |
+| Phase | −.102% | −.063% |
+| All eligible binaries | −.149% | +.163% |
+
+These are estimated changes in variance trace of the sum relative
+to individual eligible gradient energy. Ordered kinds grouped
+8,784/13,852 Corp and 32,566/39,668 Runner draws. Centering on the
+other lane gives −.187% and effectively zero. Runner changes across
+jobs range from −.475% to +.471%. The two lanes retain 54 games each.
+Assume independent continuations after one intervention. This proxy
+cannot measure repeated coupling, clipping, BF16 or playing strength.
+
+### E811 · Measure the scope and replay cost on actual actor frames
+
+`draw_coverage.py` replays the two 432-game E726 openings with
+synthetic independent 24-bit uniforms. Group ordered kind pairs by
+seat and decompose each group into powers of two up to 32. Randomly
+permute the high bits and keep independent low bits. The marginal
+uniform law is unchanged for each seat. Test exact stratum counts,
+invariance to hidden labels and replay through reordered subsets.
+
+Of 345,903 voluntary decisions, 118,358 (34.2%) could share strata.
+Mixing took .230 and .249 seconds across 1,124 and 1,174 frames.
+104,257 uniform values changed. The actual archived choices were
+held fixed. Replaying the uniforms by game, seat and occurrence in
+reverse game order reproduced both tapes (652ec928 and 23bce8db).
+This leaves the live actor untouched. Given E810, skip a dedicated
+training experiment. Count zero new games from both screens.
+
+### E812 · Locate the idle intervals across the paired collectors
+
+Run `actor_overlap.py .neural/cloud-balance-e786/attempt-6ecf0755263e4b90bc750895ff550a8d`.
+Use the verified training markers and the original load log
+(312cc612). Keep the uncertainty at PPO boundaries separate. Count
+only whole cgroup intervals inside each window for CPU use. Here
+"wide" means primary collection before handoff at 32 games remaining.
+
+| Concurrent work | GPU 0 seconds | GPU 1 seconds | GPU 0 busy | GPU 1 busy |
+| --- | ---: | ---: | ---: | ---: |
+| Wide with staging | 549.71 | 531.15 | 31.09% | 28.45% |
+| Wide with verification and credit | 317.07 | 360.89 | 25.66% | 23.23% |
+| Wide with PPO | 519.45 | 516.05 | 80.18% | 74.48% |
+
+The first two rows account for 48.87% of the 3,598.73 GPU-seconds.
+Activity measures kernels running, independent of how much GPU
+compute they use. The shared container averaged about 22.6 cores
+out of a 30.72 quota. Both primary collectors overlapped for only
+3.49% of the total. Pooling those two inference streams would miss
+most of the gap. Across 160 handoffs, completed games already held
+84.92% and 85.10% of primary rows. This favors testing bounded CPU
+preparation before the tail ends, subject to discarding repaired
+games and verifying every trajectory before learning. No change to
+the E786 rates or game counts.
