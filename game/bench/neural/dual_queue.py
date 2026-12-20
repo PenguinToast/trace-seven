@@ -181,6 +181,14 @@ def stage_delta(connect, ssh, directory, archive, expected, bases, budget):
     from input_delta import prepare
     if execute(ssh, f'test ! -e {directory}/inputs.tar.gz || echo resume'):
         return ssh, None
+    if archive.parent.name == 'cloud-circuit-e851':
+        import circuit_delta
+        ssh, checks = circuit_delta.stage_delta(connect, ssh, directory, archive, expected, bases, budget)
+        if checks is not None:
+            return ssh, checks
+        # A channel can close after atomic publication but before acknowledgment.
+        if execute(ssh, f'test ! -e {directory}/inputs.tar.gz || echo resume'):
+            return ssh, None
     local, remote = [], []
     for root, key in bases:
         if plan(root)[1] != key:

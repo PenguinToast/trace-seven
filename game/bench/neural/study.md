@@ -31814,3 +31814,28 @@ sibling, origin, original optimizer age, all moments, parameter order
 and new rate. Retain the exact rate on resume. This stage tests
 handoff with simulated archives and real CPU AdamW slots. The E849
 terminal inputs and full E851 launch still require independent checks.
+
+#### Transfer the next schedule without sending four checkpoints back to their worker
+
+The E849 deployment used 58,397,798 bytes of delta input. Two checks
+roughly 105 seconds apart during upload found 20,643,840 and
+40,140,800 bytes present. Remote write times were current. These
+measure the operator-to-worker path only. R2 uploads take another
+path. Keep the existing healthy instance and deliver fewer bytes.
+
+For the E851 target only, `dual_queue.stage_delta` tries
+`circuit_delta.py` when the pinned E849 base is present. Hash the
+four sealed target members and build a temporary second base.
+Require byte-exact reconstruction on the operator before transfer.
+On the worker read only the four fixed E849 endpoint paths, check
+sizes and hashes, then reconstruct the exact target. Avoid loading
+the weights. On a cache miss retain the usual delta or prefix-checked
+full upload. Keep the original bundle and lease guards.
+
+In a local rehearsal with the four E844 terminal files as substitutes,
+the target was 194,022,691 bytes. A normal delta used 116,341,888
+bytes. Adding the verified endpoints reduced this to 1,851,258
+bytes, saving 98.4% before transfer of the helper scripts. Target
+SHA-256 prefix 32d3b38d, reproduced exactly. Preparation and local
+verification took 17.60 seconds and the simulated worker took
+12.32 seconds. The actual E851 bundle and network time are unknown.

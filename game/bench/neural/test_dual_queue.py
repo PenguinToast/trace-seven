@@ -313,6 +313,24 @@ class DualQueueTest(unittest.TestCase):
                                                   budget='ledger')
                 self.assertIn(f"echo '{sha}  inputs.tar.gz' | sha256sum -c --quiet -", execute.call_args.args[1])
 
+    def test_endpoint_reuse_keeps_session_and_respects_partial_or_published_inputs(self):
+        import circuit_delta
+        folder = q.directory_for('f'*64, 'inputs')
+        archive = Path('.neural/cloud-circuit-e851/inputs.tar.gz')
+        opts = (None, 'old', folder, archive, 'a'*64, [], object())
+        for exists, checks in [('resume', None), ('', ['ready']), ('', None)]:
+            with (patch.object(q, 'execute', side_effect=[exists, 'resume']) as execute,
+                  patch.object(circuit_delta, 'stage_delta', return_value=('new', checks)) as reuse):
+                result = q.stage_delta(*opts)
+                if exists:
+                    reuse.assert_not_called()
+                    self.assertEqual(result, ('old', None))
+                else:
+                    reuse.assert_called_once_with(*opts)
+                    self.assertEqual(result, ('new', checks))
+                    if checks is None:
+                        self.assertEqual(execute.call_args.args[0], 'new')
+
     def test_input_delta_keeps_partial_upload_and_checks_earlier_identity(self):
         _, key, payload = self.fixture()
         with (patch.object(q, 'execute', return_value='resume') as execute,
