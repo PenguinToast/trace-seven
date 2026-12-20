@@ -1,9 +1,10 @@
-// Explicit authoring only. Snapshot exact SVG bytes, splitting at base64
-// payloads so languages, sizes and Reboot variants share the same images.
+// Explicit authoring only. Derive the board face from the finished inspector
+// SVG. Its vector layers, metadata and viewBox are identical at both sizes.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { brotliCompressSync, constants } from 'node:zlib'
+import sharp from 'sharp'
 import hd from '../historicalHD.json' with { type: 'json' }
 import { historicalPrintPairs } from '../../historicalPrints.ts'
 import { historicalArt } from '../../server/historicalArt.ts'
@@ -19,7 +20,7 @@ for (const [code, { hd: full, small }] of Object.entries(hd)) {
 }
 
 // Keep unmodified stock and HD scans at their existing paths. Only new
-// raster data (calibrated scans and plates) belongs in the archive.
+// raster data (calibrated scans, thumbnails and plates) belongs in the archive.
 const sources = new Map()
 function save(file, bytes) {
   if (!existsSync(file) || !readFileSync(file).equals(bytes))
@@ -43,11 +44,29 @@ function store(payload) {
   return hash
 }
 
+// Languages and Reboot variants reuse art. Resize once per source, leaving
+// small paper plates and emblems untouched. No HD bitmap goes to the board.
+const thumbnails = new Map()
+async function thumbnail(hash, payload) {
+  if (!thumbnails.has(hash)) {
+    const image = sharp(Buffer.from(payload, 'base64'))
+    const { width, height, format } = await image.metadata()
+    if (format !== 'webp') throw Error('Unexpected inspector image ' + hash)
+    let small = payload
+    if (width > 300 || height > 420) {
+      const bytes = await image.resize(300, 420, { fit: 'inside' })
+        .webp({ quality: 90, smartSubsample: true }).toBuffer()
+      small = bytes.toString('base64')
+    }
+    thumbnails.set(hash, { payload: small, hash: small === payload ? hash : store(small) })
+  }
+  return thumbnails.get(hash)
+}
+
 const printings = new Map()
 for (const { code, thumb, full } of historicalPrintPairs()) {
-  if (!printings.has(code)) printings.set(code, { thumb: [], full: [] })
-  printings.get(code).thumb.push(thumb)
-  printings.get(code).full.push(full)
+  if (!printings.has(code)) printings.set(code, [])
+  printings.get(code).push({ thumb, full })
 }
 
 await prepareGrades()
@@ -56,18 +75,26 @@ mkdirSync(resolve(root, 'prints'), { recursive: true })
 const prints = new Map()
 const chunks = new Map()
 let count = 0
-for (const [code, { thumb, full }] of printings) {
+for (const [code, pairs] of printings) {
   const records = {}, seen = new Map()
-  for (const path of [...thumb, ...full]) {
-    const svg = historicalArt(path)
-    if (!svg) throw Error('Missing face ' + path)
+  for (const { thumb, full } of pairs) {
+    const svg = historicalArt(full)
+    if (!svg) throw Error('Missing face ' + full)
     const parts = svg.split(/(?<=;base64,)([A-Za-z0-9+/]+=*)(?=")/g)
+    const compact = parts.slice()
+    compact[0] = parts[0].replace(/^(<svg [^>]*?)width="750" height="1050"/, '$1width="300" height="420"')
+    if (compact[0] === parts[0]) throw Error('Unexpected inspector viewport: ' + full)
+    const digest = createHash('sha256').update(compact[0])
     for (let i = 1; i < parts.length; i += 2) {
       if (!seen.has(parts[i])) seen.set(parts[i], store(parts[i]))
+      const small = await thumbnail(seen.get(parts[i]), parts[i])
+      digest.update(small.payload).update(compact[i + 1])
+      compact[i] = small.hash
       parts[i] = seen.get(parts[i])
     }
-    records[path] = [sha(svg), parts]
-    count++
+    records[thumb] = [digest.digest('hex'), compact]
+    records[full] = [sha(svg), parts]
+    count += 2
   }
   const bytes = brotliCompressSync(JSON.stringify(records),
     { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } })

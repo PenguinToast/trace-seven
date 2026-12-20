@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cards, type Card, factions, rebootIds } from '../catalog.ts'
-import corrected from '../data/historicalOverprints.json' with { type: 'json' }
 import hd from '../data/historicalHD.json' with { type: 'json' }
 import plates from '../data/historicalPaper.json' with { type: 'json' }
 import reprintPlates from '../data/reprintPaper.json' with { type: 'json' }
@@ -36,7 +35,6 @@ type Caption = Partial<Record<Locale | 'en', string>>
 const reprints: Record<string, { id: string; art: string; large?: string; stockCaption?: boolean; flavor?: Caption }> = sources
 type Locale = typeof translated[number]
 const packs = new Map<Locale, Record<string, string>>()
-const corrections: Record<string, string[]> = corrected
 const flavor: Record<string, Caption> = { ...captions, ...copyCaptions }
 const papers = new Map<string, string>()
 for (const [codes, webp] of [...plates, ...reprintPlates]) {
@@ -96,32 +94,30 @@ function printLabels(locale: Locale | 'en', code: string, c: Card) {
 
 // Media export visits the languages of each face consecutively. Keep only
 // the current scan, without retaining a second in-memory copy of the library.
-const enlarged: Record<string, { source: string; hd: string; small?: string }> = hd
+const enlarged: Record<string, { source: string; hd: string }> = hd
 let last: { path: string; image: string } | undefined
-export function historicalSource(art: string, code: string, large: boolean) {
+export function historicalSource(art: string, code: string) {
   const key = code.replace('/', '-')
   const ref = enlarged[key]
   const published = reprints[code]?.large
-  if (code.startsWith('32') && (!ref?.small || !published?.endsWith('/' + ref.hd + '.webp')))
+  if (code.startsWith('32') && (!ref || !published?.endsWith('/' + ref.hd + '.webp')))
     throw Error('Incorrect booster source: ' + code)
-  const restored = large ? !published : !!ref?.small
-  const path = restored ? '/historical-hd/' + key + (large ? '.webp' : '-small.webp')
-    : large && published ? published : art
-  if (restored && (!ref || !art.endsWith('/' + ref.source + '.jpg')))
+  const path = published ?? '/historical-hd/' + key + '.webp'
+  if (!published && (!ref || !art.endsWith('/' + ref.source + '.jpg')))
     throw Error('Incorrect historical enlargement: ' + code)
-  const sha = restored ? (large ? ref.hd : ref.small) : printedPath.exec(path)?.[2]
+  const sha = published ? printedPath.exec(published)?.[2] : ref.hd
   if (!sha) throw Error('Missing historical scan digest: ' + code)
   return { path: checkoutMediaPath(path), sha }
 }
 
-export function gradedFile(code: string, large: boolean) {
-  return resolve(import.meta.dirname, '../.print-cache/grade', code.replace('/', '-') + (large ? '.hd' : '.small') + '.webp')
+export function gradedFile(code: string) {
+  return resolve(import.meta.dirname, '../.print-cache/grade', code.replace('/', '-') + '.hd.webp')
 }
 
-function scan(c: Card, art: string, code: string, large: boolean) {
+function scan(c: Card, art: string, code: string) {
   // Prepared scans and their original sources were verified at media staging.
   const { path, sha } = frameGrade(c, code)
-    ? { path: gradedFile(code, large), sha: undefined } : historicalSource(art, code, large)
+    ? { path: gradedFile(code), sha: undefined } : historicalSource(art, code)
   if (last?.path !== path) {
     const bytes = readFileSync(path)
     if (sha && createHash('sha256').update(bytes).digest('hex') !== sha)
@@ -133,11 +129,10 @@ function scan(c: Card, art: string, code: string, large: boolean) {
 }
 
 export function historicalArt(path: string) {
-  const large = path.startsWith('/historical/hd/')
-  const match = /^\/historical\/(?:hd\/)?([\w-]+)\/(\d{5}(?:\/\d+)?)\.svg$/.exec(path)
+  const match = /^\/historical\/hd\/([\w-]+)\/(\d{5}(?:\/\d+)?)\.svg$/.exec(path)
   if (!match) return
   const locale = match[1] === 'en' ? 'en' : translated.find(l => l === match[1]), code = match[2]
-  if (!locale || historicalPrint(locale, code, large) !== path) return
+  if (!locale || historicalPrint(locale, code, true) !== path) return
   const [base, reverse] = code.split('/')
   const reprint = reprints[code]
   const design = reprint ? cards[reprint.id] : byCode.get(base)!
@@ -146,50 +141,37 @@ export function historicalArt(path: string) {
     const source = cards[baseDesign(design.id)]
     const from = reverse ? source.faces[Number(reverse) - 1] : source
     const sourceCode = source.code + (reverse ? '/' + reverse : '')
-    const art = source !== design && from ? scan(source, from.art, sourceCode, large) : undefined
+    const art = source !== design && from ? scan(source, from.art, sourceCode) : undefined
     const printed = reverse ? reversePrints.get(c.title) ?? c : c
-    return rebootFace(printed, code, locale, large, printLabels(locale, code, printed), art)
+    return rebootFace(printed, code, locale, printLabels(locale, code, printed), art)
   }
-  // A missing miniature would change the faction color when zoom opens.
-  if (!reprint && c.side === 'runner' && c.type === 'identity' && !enlarged[code.replace('/', '-')]?.small)
-    throw Error('Missing graded portrait: ' + code)
   const frame = reprint ? reprintFrame(c, code) : c.side === 'runner' ? runnerFrame(c, code) : corpFrame(c, code)
   const { title, type, prose } = printLabels(locale, code, c)
   const paint: Parameters<typeof overprint>[0] = []
-  const changes = new Set(corrections[code])
-  if (large || locale !== 'en' || reprint) {
-    if (large || title !== c.title || reprint) changes.add('title')
-    changes.add('type')
-    changes.add('rules')
-  }
-  if (changes.delete('title')) {
-    const split = frame.subtitle ? title.search(/[:：—]/) : -1
-    const diamond = c.unique && c.type !== 'identity' ? '◆ ' : ''
-    paint.push(['title', frame.title, diamond + (split < 0 ? title : title.slice(0, split).trim())])
-    if (frame.subtitle) paint.push(['subtitle', frame.subtitle, split < 0 ? '' : title.slice(split + 1).trim()])
-  }
-  if (changes.delete('type')) paint.push(['type', frame.type, type])
+  const split = frame.subtitle ? title.search(/[:：—]/) : -1
+  const diamond = c.unique && c.type !== 'identity' ? '◆ ' : ''
+  paint.push(['title', frame.title, diamond + (split < 0 ? title : title.slice(0, split).trim())])
+  if (frame.subtitle) paint.push(['subtitle', frame.subtitle, split < 0 ? '' : title.slice(split + 1).trim()])
+  paint.push(['type', frame.type, type])
   const caption = reprint?.stockCaption ? flavor[design.code] : reprint?.flavor ?? flavor[code]
   if (caption && !caption[locale]?.trim()) throw Error('Missing flavor text: ' + locale + ' ' + code)
-  if (changes.delete('rules')) paint.push(['rules', frame.rules, prose, caption?.[locale]])
+  paint.push(['rules', frame.rules, prose, caption?.[locale]])
   if (frame.credit) paint.push(['credit', frame.credit, frame.credit.name])
-  if (changes.size) throw Error('Missing overprint region: ' + code + ' ' + [...changes].join(', '))
   const paper = papers.get(code)
   if (!paper) throw Error('Missing historical paper plate: ' + code)
   // The same measured correction aligns the scan and its paper samples.
   // Avoid rotating the new lettering, tracks and frame strokes with the scan.
-  const dimensions = large ? 'width="750" height="1050"' : 'width="300" height="419"'
   const image = '<image width="300" height="419" preserveAspectRatio="none" href="' +
-    scan(c, reprint?.art ?? c.art, code, large) + '"/>'
+    scan(c, reprint?.art ?? c.art, code) + '"/>'
   const fit = scanFits.get(code)
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + (fit?.viewBox ?? '0 0 300 419') + '" preserveAspectRatio="none" ' +
-    dimensions + ' xml:lang="' +
+    'width="750" height="1050" xml:lang="' +
     locale + '" lang="' + locale + '"><title>' + xml(title) + '</title>' +
     (code < '26000'
       ? '<g id="plate"' + (fit ? ' transform="' + fit.transform + '"' : '') + '>' + image + '</g>'
-      : image) + frameLines(c, code, large) +
-    (large && (code.startsWith('31') || code.startsWith('28'))
+      : image) + frameLines(c, code) +
+    (code.startsWith('31') || code.startsWith('28')
       ? reprintEmblem(c, code) + reprintLines(c, code) : '') +
-    (paint.length ? overprint(paint, paper, large ? paperDetails(c, code) : '') : '') +
+    overprint(paint, paper, paperDetails(c, code)) +
     (code < '26000' ? printDetails(c, code) : reprintCredits(c, code)) + '</svg>'
 }

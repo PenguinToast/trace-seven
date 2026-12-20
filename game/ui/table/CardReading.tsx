@@ -19,19 +19,22 @@ function region([x, y, width, height]: number[]) {
 // of the paragraph top, width of the run instruction and paragraph bottom.
 const conduitRun: Record<Exclude<Locale, 'en'>, [number, number, number]> = {
   ca: [73.5, 49, 87], de: [70.5, 58, 81], es: [72.5, 55, 86], fr: [73.5, 54, 86],
-  it: [73.5, 62, 84], ja: [70.5, 21, 81], ko: [72.5, 69, 85], pl: [72.5, 49, 86],
-  pt: [74.5, 45, 89], ru: [73.5, 46, 87], 'zh-Hans': [71.5, 37, 83], 'zh-Hant': [72, 39, 84],
+  it: [73.5, 62, 84], ja: [70.5, 29, 81], ko: [72.5, 69, 85], pl: [72.5, 49, 86],
+  pt: [74.5, 45, 85.5], ru: [73.5, 46, 87], 'zh-Hans': [70.75, 39, 82], 'zh-Hant': [71, 36.5, 83],
 }
 
-function readingBoxes(note: Note, art: string, locale: Locale): Note['boxes'] {
+// Lessons always show the annotated stock printing. Derive both the
+// highlight and its hit region from the lesson and language so opening the
+// HD image or choosing an alternate printing for the table can't move either.
+function readingBoxes(note: Note, locale: Locale): Note['boxes'] {
   if (locale === 'en') return note.boxes
-  // The illustrated lesson uses its annotated stock print even when the table uses a different frame.
-  if (art !== translatedPrinting(locale, cards.sure_gamble.code) &&
-      art !== translatedPrinting(locale, cards.conduit.code)) return note.boxes
   const { sure_gamble, conduit } = cardReadings
   const gain: Note['boxes'][number] = [8, 66, 32, 6]
   if (note === sure_gamble.effect) return [gain]
   if (note === sure_gamble.cost) return [note.boxes[0], gain]
+  if (note === sure_gamble.type) return [[8, 60, 31, 5]]
+  if (note === sure_gamble.flavor) return [[8, 72, 84, 14]]
+  if (note === conduit.install) return [note.boxes[0], [8, 54, 40, 6]]
   const [y, width, bottom] = conduitRun[locale]
   if (note === conduit.counter) return [[8, 62, 84, y - 62]]
   if (note === conduit.run) return [[8, y, width, 3.5]]
@@ -78,7 +81,7 @@ export function MarkedArt({ cardId, note, targets, children }: {
   const card = cards[cardId]
   const { locale } = useLanguage()
   const art = translatedPrinting(locale, card.code) ?? card.art
-  const boxes = readingBoxes(note, art, locale)
+  const boxes = readingBoxes(note, locale)
   return (
     <span className="readingArt" data-type={card.type}>
       <CardPrint art={art} />
@@ -113,7 +116,7 @@ export function CardReading({ lesson }: { lesson: Reading }) {
         parts.toReversed().map(([key, part]) =>
           <g key={key} className="readingTarget" onClick={() => select(key)}>
             {/* Sure Gamble highlights both paying and gaining, but tapping the gain selects Effect. */}
-            {(part === cardReadings.sure_gamble.cost ? [part.boxes[0]] : readingBoxes(part, art, locale))
+            {(part === cardReadings.sure_gamble.cost ? [part.boxes[0]] : readingBoxes(part, locale))
               .map((box, i) => <rect key={i} {...region(box)} />)}
           </g>
         )

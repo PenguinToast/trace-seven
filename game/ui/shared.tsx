@@ -13,6 +13,7 @@ import { TokenSummary } from './cards/CardTokens.tsx'
 import { AbilityLimitDetails } from './cards/AbilityLimits.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { CardPrint } from './cards/CardPrint.tsx'
+import { fullArt } from './cards/cardArt.ts'
 import { cardLabel } from './cards/names.ts'
 import { cardLanguage } from './i18n/cards.ts'
 import { supported } from '../registry.ts'
@@ -258,7 +259,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
   const system = c?.set === 'heist'
   return (
     <div className={system ? 'details systemDetails' : 'details'}>
-      {c && !multiple && art && (!system && (hasPrintChoices(c) || art !== c.art && (locale !== 'en' || historicalIds.has(c.id))) ? <>
+      {c && !multiple && art && (!system && (hasPrintChoices(c) || art !== c.art || fullArt(art) !== art) ? <>
         <button type="button" className="bare translatedPrint" aria-haspopup="dialog"
           aria-label={t('View full card') + ' · ' + name} onClick={() => enlarge(true)}>
           <CardPrint art={art} alt={name} reveal={hasPrintChoices(c)} />

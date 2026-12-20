@@ -27,7 +27,7 @@ type Fields = Parameters<typeof overprint>[0]
 type Labels = { title: string; type: string; prose: string; faction: string }
 // This is a separate edition. Every face, including every badge and
 // influence pip, is drawn from its own card record in the active language.
-export function rebootFace(c: Card, code: string, locale: string, large: boolean, labels: Labels, scan?: string) {
+export function rebootFace(c: Card, code: string, locale: string, labels: Labels, scan?: string) {
   const accent = accents[c.collaboration?.[0] ?? c.faction] ?? '#b5d4df'
   const fields: Fields = []
   const add = (name: string, value: string, box: [number, number, number, number], size: number,
@@ -36,8 +36,8 @@ export function rebootFace(c: Card, code: string, locale: string, large: boolean
   }
   const dark = '#0b1724'
   const parts = [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 419" width="' + (large ? 750 : 300) +
-    '" height="' + (large ? 1050 : 419) + '" xml:lang="' + locale + '" lang="' + locale + '">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 419" width="750" height="1050" ' +
+    'xml:lang="' + locale + '" lang="' + locale + '">' +
     '<title>' + xml(labels.title) + '</title>',
     '<defs><linearGradient id="foil" x2="1" y2=".6"><stop stop-color="' + accent +
     '"/><stop offset=".62" stop-color="#ecf7ff"/><stop offset="1" stop-color="' + (accents[c.collaboration?.[1] ?? ''] ?? accent) + '"/></linearGradient>' +

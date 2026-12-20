@@ -1,11 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import type { Plugin } from 'esbuild-wasm'
-import compact from './data/compactPrints.json' with { type: 'json' }
 import rebootCards from './data/rebootCards.json' with { type: 'json' }
 import historicalCards from './data/historicalCards.json' with { type: 'json' }
 import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
 import { historicalPrintPairs } from './historicalPrints.ts'
-import { localizedZoom } from './server/printDetails/stockZoom.ts'
+import { localizedZoom, stockPairs, verifyStockPairs } from './server/printDetails/stockZoom.ts'
 import translatedArt from './data/translatedArt.json' with { type: 'json' }
 import type { PrintImages } from './ui/cards/printings.ts'
 import type { HistoricalText } from './ui/cards/historicalRules.ts'
@@ -18,9 +17,10 @@ export function englishHistoricalRules(): HistoricalText {
 // the browser-only catalog. Replay versions still hash the original paths.
 function printUrls(media: MediaEntry[]) {
   const paths = new Map(media.map(entry => [entry.path, mediaPath(entry)]))
-  for (const [source, replacement] of Object.entries(compact)) {
-    const url = paths.get(replacement)
-    if (!url || !paths.has(source)) throw Error('Unpublished stock printing: ' + replacement)
+  for (const { source, thumb } of stockPairs()) {
+    if (thumb === source) continue
+    const url = paths.get(thumb)
+    if (!url || !paths.has(source)) throw Error('Unpublished stock printing: ' + thumb)
     paths.set(source, url)
   }
   return paths
@@ -63,6 +63,7 @@ export function printingData(media: MediaEntry[], split = true) {
 // Only the browser copy uses CDN URLs. The server's logical card catalog
 // is part of the replay fingerprint and must remain identical across builds.
 export function browserPrintings(media: MediaEntry[], split = false): Plugin {
+  verifyStockPairs(media)
   const paths = printUrls(media)
   return {
     name: 'browser-printed-art',

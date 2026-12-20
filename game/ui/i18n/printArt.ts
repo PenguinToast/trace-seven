@@ -1,6 +1,20 @@
 import { messages } from './messages.ts'
 
 export const printArt = messages({
+  'In card details, select the image to enlarge it, even for English cards with only one printing. The image on the board now matches the enlarged view.': [
+    'Als detalls de la carta, selecciona la imatge per ampliar-la, fins i tot si és una carta en anglès amb una sola edició. Ara la imatge del tauler coincideix amb l’ampliada.',
+    'Wähle in den Kartendetails das Bild aus, um es zu vergrößern. Das geht jetzt auch bei englischen Karten mit nur einer Druckversion. Das Bild auf dem Spielfeld entspricht jetzt der vergrößerten Ansicht.',
+    'En los detalles de la carta, selecciona la imagen para ampliarla, incluso si es una carta en inglés con una sola edición. Ahora la imagen del tablero coincide con la vista ampliada.',
+    'Dans la fiche d’une carte, sélectionnez l’image pour l’agrandir, même si la carte en anglais n’a qu’une seule édition. L’image sur le plateau correspond désormais à la vue agrandie.',
+    'Nei dettagli della carta, seleziona l’immagine per ingrandirla, anche per le carte in inglese con una sola edizione. Ora l’immagine sul tavolo corrisponde a quella ingrandita.',
+    'カードの詳細で画像を選ぶと拡大できます。英語版の絵柄が1種類しかないカードでも拡大できるようになりました。盤面と拡大表示で同じ画像が使われます。',
+    '카드 상세 정보에서 이미지를 선택하면 확대할 수 있습니다. 이제 판본이 하나뿐인 영문 카드도 확대할 수 있습니다. 게임판과 확대 화면에 같은 이미지가 표시됩니다.',
+    'W szczegółach karty wybierz obraz, aby go powiększyć. Teraz działa to również w przypadku angielskich kart z jednym wydaniem. Obraz na planszy odpowiada powiększeniu.',
+    'Nos detalhes da carta, selecione a imagem para ampliá-la, mesmo em cartas em inglês com uma única edição. Agora a imagem no tabuleiro corresponde à versão ampliada.',
+    'В окне сведений о карте выберите изображение, чтобы увеличить его. Теперь это работает и для карт на английском с единственным изданием. На столе и при увеличении показано одно и то же изображение.',
+    '在卡牌详情中，点选牌面即可放大。现在，即使英文卡牌只有一个印刷版本，也可以放大查看。牌桌上显示的牌面与放大后的牌面一致。',
+    '在卡牌詳情中，點選牌面即可放大。現在，即使英文卡牌只有一個印刷版本，也可以放大查看。牌桌上顯示的牌面與放大後的牌面一致。',
+  ],
   'Decks and matches now show artwork from the selected card pool. The rules text stays current.': [
     'Ara les baralles i les partides mostren les il·lustracions de la selecció de cartes triada. El text de les regles es manté al dia.',
     'Decks und Partien zeigen jetzt die Kartenbilder aus dem gewählten Kartenpool. Der Regeltext bleibt aktuell.',

@@ -21,7 +21,7 @@ COPY --link game/data/rebootCards.json game/data/rebootPools.json ./data/
 COPY --link game/data/historicalCards.json game/data/historicalRules.json game/data/setIndex.json ./data/
 COPY --link game/data/poolPrintings.json game/data/earlierRules.json ./data/
 COPY --link game/server/printDetails/stockZoom.ts ./server/printDetails/
-COPY --link game/data/cards.json game/data/cardArt.json game/data/compactPrints.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json game/data/formatHistory.json ./data/
+COPY --link game/data/cards.json game/data/cardArt.json game/data/stockDigests.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json game/data/formatHistory.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
 COPY --link game/engine/messages.ts game/engine/messageFormat.ts ./engine/
@@ -83,7 +83,7 @@ COPY --link --from=production-dependencies /srv/netrunner/game/node_modules ./no
 RUN ! command -v node && test ! -e node_modules/ws
 COPY --link game/public/privacy.html game/public/join-alerts.js ./public/
 COPY --link --from=media /export/media-manifest.json ./media-manifest.json
-COPY --link --exclude=faceArchive game/data/ ./data/
+COPY --link --exclude=faceArchive --exclude=stockDigests.json game/data/ ./data/
 COPY --link game/ai/ ./ai/
 COPY --link --exclude=bench.ts game/heist/ ./heist/
 COPY --link game/engine/ ./engine/

@@ -8,7 +8,7 @@ import { preparePrints } from './print-cache.mjs'
 
 // Render only the frame mask in SVG. Work at the native scan resolution,
 // before applying the trim shared by the illustration and the vector ink.
-async function grade({ ink, mask, sha, large, code }, [bytes]) {
+async function grade({ ink, mask, sha, code }, [bytes]) {
   if (createHash('sha256').update(bytes).digest('hex') !== sha)
     throw Error('Incorrect historical scan: ' + code)
   const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true })
@@ -26,7 +26,7 @@ async function grade({ ink, mask, sha, large, code }, [bytes]) {
       pixels[j] = data[j] + fraction * (pixels[j] - data[j])
   }
   return sharp(Buffer.from(pixels.buffer), { raw: { width, height, channels } })
-    .webp({ quality: large ? 95 : 93 }).toBuffer()
+    .webp({ quality: 95 }).toBuffer()
 }
 
 export async function prepareGrades() {
@@ -35,11 +35,9 @@ export async function prepareGrades() {
     const ink = frameGrade(c, code)
     if (!ink) return
     const mask = frameMask(c, code)
-    for (const large of [false, true]) {
-      const { path, sha } = historicalSource(art, code, large)
-      jobs.push({ sources: [path], output: gradedFile(code, large), key: JSON.stringify([sha, ink, mask]),
-        sha, ink, mask, code, large })
-    }
+    const { path, sha } = historicalSource(art, code)
+    jobs.push({ sources: [path], output: gradedFile(code), key: JSON.stringify([sha, ink, mask]),
+      sha, ink, mask, code })
   }
   for (const id of historicalIds) {
     const c = cards[id]

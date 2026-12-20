@@ -49,9 +49,8 @@ def check_art(image, locale, key):
     if key not in read('printedTitles.json')[locale]:
         raise ValueError(f'Unregistered printing {locale}/{key}')
     path = read('translatedArt.json')[locale][key]
-    resolved = read('compactPrints.json').get(path, path)
     ice = key.partition('/')[0] in ice_codes()
-    with Image.open(public / resolved.lstrip('/')) as compact:
+    with Image.open(public / path.lstrip('/')) as compact:
         old = art_sample(compact, ice)
     new = art_sample(image, ice)
     similarity = statistics.correlation(old, new)
@@ -70,19 +69,31 @@ def _native_size(images, box):
     return None
 
 
-def _devil_charm(doc, peer, number, slot, trim):
-    # Only Catalan Devil Charm includes bleed inside the cut marks.
-    # The German original has the identical illustration, frame and
-    # credit at 744 × 1039. Keep every letter from the Catalan edition
-    # (684 × 955 inside its trim), including the flavor in the last box.
-    with pymupdf.open(peer) as german, pymupdf.open() as composite:
-        page = composite.new_page(width=size[0], height=size[1])
-        page.show_pdf_page(page.rect, german, number, clip=slot, keep_proportion=False)
-        project = page.rect.torect(trim)
-        for region in [(233, 51, 568, 90), (84, 592, 295, 629), (84, 652, 670, 884)]:
-            field = pymupdf.Rect(region)
-            page.show_pdf_page(field, doc, number, clip=field * project, keep_proportion=False)
-        return page.get_pixmap(colorspace=pymupdf.csRGB)
+def _devil_charm(cache, layout, doc, number, slot, step):
+    from devilCharm import typeset
+
+    # Only the Catalan card has bleed within the trim marks. Its German
+    # peer provides the full-resolution stock. Recover typefaces from
+    # pinned sheets, including the Catalan Minion Pro accent glyphs.
+    peer = pdf_file(cache, layout, 'de')
+    verify(peer, layout['sources']['de']['sha256'])
+    fonts = next(row for row in read('translatedArtSources.json')
+                 if row['set'] == 'rebellion_without_rehearsal' and 'ca' in row['sources'])
+    source = pdf_file(cache, fonts, 'ca')
+    verify(source, fonts['sources']['ca']['sha256'])
+    with pymupdf.open(peer) as german, pymupdf.open(source) as rebellion:
+        page = german[number]
+
+        def stock(offset):
+            rect = slot + (offset, 0, offset, 0)
+            matrix = rect.torect(pymupdf.Rect(0, 0, *size))
+            pix = page.get_pixmap(matrix=matrix, clip=rect, colorspace=pymupdf.csRGB)
+            if (pix.width, pix.height) != size:
+                raise ValueError('Check German Devil Charm trim')
+            return Image.frombytes('RGB', size, pix.samples)
+
+        image = typeset(stock(0), [stock(step), stock(2 * step)], doc, german, rebellion)
+        return image, _native_size(page.get_image_info(), slot)
 
 
 def sheet_faces(cache, layout, locale, source):
@@ -108,17 +119,13 @@ def sheet_faces(cache, layout, locale, source):
                 top = y + (slot // 3) * step_y
                 box = pymupdf.Rect(left, top, left + w, top + h)
                 if (locale, key) == ('ca', '26068'):
-                    # Printer's bleed in this one slot. Match compactPrints.mjs.
-                    trim = pymupdf.Rect(left + w * 18/450, top + h * 18/630,
-                                        left + w * 432/450, top + h * 597/630)
-                    peer = pdf_file(cache, layout, 'de')
-                    verify(peer, layout['sources']['de']['sha256'])
-                    pix = _devil_charm(doc, peer, page.number, box, trim)
-                    box = trim
-                else:
-                    sx, sy = size[0] / box.width, size[1] / box.height
-                    matrix = pymupdf.Matrix(sx, 0, 0, sy, -box.x0 * sx, -box.y0 * sy)
-                    pix = display.get_pixmap(matrix=matrix, clip=box, colorspace=pymupdf.csRGB)
+                    image, native_size = _devil_charm(cache, layout, doc, page.number, box, step_x)
+                    check_art(image, locale, key)
+                    yield key, image, native_size
+                    continue
+                sx, sy = size[0] / box.width, size[1] / box.height
+                matrix = pymupdf.Matrix(sx, 0, 0, sy, -box.x0 * sx, -box.y0 * sy)
+                pix = display.get_pixmap(matrix=matrix, clip=box, colorspace=pymupdf.csRGB)
                 if (pix.width, pix.height) != size:
                     raise ValueError(f'Unexpected trim on {locale}/{key}')
                 image = Image.frombytes('RGB', size, pix.samples)

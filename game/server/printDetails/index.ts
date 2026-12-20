@@ -19,11 +19,11 @@ export function paperDetails(c: Card, code: string) {
   return c.side === 'runner' ? runnerStamp(c, code) + runnerCircuit(c, code) : corpStamp(c, code)
 }
 
-export function frameLines(c: Card, code: string, large: boolean) {
+export function frameLines(c: Card, code: string) {
   if (code >= '26000') return ''
   if (c.side === 'runner') return runnerRails(c, code)
   const ink = corpNumbers(c, code)
-  return (large ? corpCircuit(c, code) : '') + corpRails(c, code) +
+  return corpCircuit(c, code) + corpRails(c, code) +
     (ink ? '<g opacity=".86">' + ink + '</g>' : '')
 }
 

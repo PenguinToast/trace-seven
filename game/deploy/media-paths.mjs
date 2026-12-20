@@ -1,12 +1,11 @@
 import { sleeveArt, locationMats, locationThumb, characterPortraits } from '../appearance.ts'
 import { styleArtPaths } from '../cardStyles.ts'
-import compact from '../data/compactPrints.json' with { type: 'json' }
 import translatedArt from '../data/translatedArt.json' with { type: 'json' }
 import { workshopCards as cards, historicalIds, rebootIds } from '../catalog.ts'
 import { historicalPrintPaths } from '../historicalPrints.ts'
 import { systemArtPaths } from '../heist/physical.ts'
 import { printedPath } from '../server/mediaManifest.ts'
-import { localizedZoom } from '../server/printDetails/stockZoom.ts'
+import { stockPairs } from '../server/printDetails/stockZoom.ts'
 import { script } from '../story/recordedLines.ts'
 import { scenePaths } from '../ui/art/sources.ts'
 import { fullArt } from '../ui/cards/cardArt.ts'
@@ -28,8 +27,12 @@ export function mediaPaths() {
     ...scenePaths(),
     '/voice/silence.mp3', ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
     ...systemArtPaths, ...historicalPrintPaths(),
-    ...styleArtPaths, ...Object.values(compact),
+    ...styleArtPaths,
   ])
+  for (const { thumb, full } of stockPairs()) {
+    paths.add(thumb)
+    paths.add(full)
+  }
   // Derive the inventory from the catalog. Walking only the supplied
   // translations would let a missing face silently show an English scan.
   for (const card of Object.values(cards)) {
@@ -55,8 +58,6 @@ export function mediaPaths() {
         const expected = '/translations/' + locale + '/' + code.replace('/', '-') + '.webp'
         if (path !== expected) throw Error('Missing or incorrect card face: ' + expected)
         paths.add(path)
-        const zoom = localizedZoom(locale, code)
-        if (zoom) paths.add(zoom)
       }
     }
   }

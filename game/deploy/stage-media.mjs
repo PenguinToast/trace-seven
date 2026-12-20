@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { checkoutMediaPath, mediaEntries, objectName } from '../server/mediaManifest.ts'
 import { archivedFace } from '../server/archiveFaces.ts'
+import { verifyStockPairs } from '../server/printDetails/stockZoom.ts'
 import { mediaPaths } from './media-paths.mjs'
 
 export async function stageMedia(output) {
@@ -44,6 +45,7 @@ export async function stageMedia(output) {
   assets.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
   const manifest = JSON.stringify({ version: 1, assets }) + '\n'
   mediaEntries(manifest) // also verifies the declared hash in each printed card URL
+  verifyStockPairs(assets)
   if (output) {
     await writeFile(resolve(output, 'media-manifest.json'), manifest)
     await writeFile(resolve(output, 'index.json'), JSON.stringify(index))

@@ -1,4 +1,4 @@
-"""Typeset localized stock where no translated printing is available."""
+"""Typeset localized 750 × 1050 stock where no translated printing is available."""
 import hashlib
 import json
 import math
@@ -256,22 +256,19 @@ def prepare(paths, symbols):
 
 
 def build_face(job):
-    key, card, digest, prints, folder, native = job
+    key, card, digest, prints, folder = job
     source = here.parents[1] / 'library/art/objects' / digest[:2] / (digest + '.webp')
     if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
         raise ValueError('Changed English source for ' + key)
     with Image.open(source) as source_image:
         image = source_image.convert('RGB')
-        if native:
-            if image.size != (750, 1050):
-                raise ValueError('Unexpected native dimensions for ' + key)
-        else:
-            image = image.resize((450, 630), Image.Resampling.LANCZOS)
+        if image.size != (750, 1050):
+            raise ValueError('Unexpected native dimensions for ' + key)
     boxes = dict(headers(card, key), rules=rules_area(card, key))
     excluded = corners(card, key)
     regions = {k: at_resolution(rect, image.width) for k, rect in boxes.items()}
     badges = [at_resolution(rect, image.width) for rect in excluded]
-    saved = [(rect, image.crop(rect)) for rect in badges] if native else []
+    saved = [(rect, image.crop(rect)) for rect in badges]
     fields = {k: blank(image, rect, badges if k == 'rules' else []) for k, rect in regions.items()}
     for locale, (title, types, text, flavor) in prints.items():
         body = faces.get(locale, faces['body'])
@@ -290,7 +287,7 @@ def build_face(job):
         for rect, badge in saved:
             image.paste(badge, rect)
         output = folder / locale / (key.replace('/', '-') + '.webp')
-        image.save(output, quality=94 if native else 82)
+        image.save(output, quality=94)
     return key
 
 
@@ -312,24 +309,24 @@ def flavor_keys():
     return keys
 
 
-def complete(cache, download, manifest, public, locales, native=False):
+def complete(cache, folder):
     """Group by English face so all translations share one prepared frame."""
     published = json.loads((here / 'printedTitles.json').read_text())
     cards = {c['code']: c for c in json.loads((here / 'cards.json').read_text())}
     hashes = json.loads((here / 'cardArt.json').read_text())
     keys = {k + ('/' + str(i) if i else '') for k, hs in hashes.items() for i in range(len(hs))}
-    needed = {lang: keys - published[lang].keys() for lang in locales}
+    needed = {lang: keys - published[lang].keys() for lang in published}
     if not any(needed.values()):
         return
-    folder = public if native else public / 'translations'
-    earlier = set(json.loads((here / 'earlierRules.json').read_text())) if native else set()
+    earlier = set(json.loads((here / 'earlierRules.json').read_text()))
     with_flavor = flavor_keys()
     paths = {}
     for family, (url, digest) in fonts.items():
         if family in ('ja', 'ko') and not needed.get(family):
             continue
         paths[family] = cache / url.split('/')[-1]
-        download({'sha256': digest, 'url': url}, paths[family])
+        if hashlib.sha256(paths[family].read_bytes()).hexdigest() != digest:
+            raise ValueError(f'Changed print font {paths[family]}')
 
     prints, symbols = {}, {}
     for locale, missing in needed.items():
@@ -350,7 +347,6 @@ def complete(cache, download, manifest, public, locales, native=False):
             row += (flavor.get(key, ''),)
             chars.update(''.join(row))
             prints.setdefault(key, {})[locale] = row
-            manifest[locale][key] = '/translations/' + locale + '/' + key.replace('/', '-') + '.webp'
         for family in ([locale] if locale in ('ja', 'ko') else ['body', 'title', 'flavor']):
             font = pymupdf.Font(fontfile=str(paths[family]))
             unsupported = [c for c in chars if not c.isspace() and c != '₰' and c not in icons
@@ -363,7 +359,7 @@ def complete(cache, download, manifest, public, locales, native=False):
     jobs = []
     for key, translations in sorted(prints.items()):
         code, _, index = key.partition('/')
-        jobs.append((key, cards[code], hashes[code][int(index or 0)], translations, folder, native))
+        jobs.append((key, cards[code], hashes[code][int(index or 0)], translations, folder))
     with ProcessPoolExecutor(max_workers=4, initializer=prepare, initargs=(paths, symbols)) as pool:
         for _ in pool.map(build_face, jobs):
             pass
@@ -380,9 +376,4 @@ if __name__ == '__main__':
     if args.native.exists() and any(args.native.iterdir()):
         parser.error('Use an empty --native folder to preserve existing printings')
 
-    def verify_font(source, path):
-        if hashlib.sha256(path.read_bytes()).hexdigest() != source['sha256']:
-            raise ValueError(f'Changed print font {path}')
-
-    languages = json.loads((here / 'printedTitles.json').read_text())
-    complete(args.cache, verify_font, {lang: {} for lang in languages}, args.native, languages, native=True)
+    complete(args.cache, args.native)
