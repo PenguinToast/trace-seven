@@ -1,0 +1,171 @@
+"""E667. Cross over actor implementations on new matched self-play schedules.
+
+Stage with actor_exchange.py NEW --stage. Use --run on one local 4090.
+Omit both flags to audit the completed job from CPU.
+"""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from delivery_training import Actor
+from dual_report import require
+import encoder_stretch as study
+import matchup_rotation as rotation
+import ordered_actor
+
+PINS = dict(a='c0b039e9630d8caef1caf8910b4609fea325cd0826d92d380ab1b90383ba37e8',
+            b='9f24dce96a721552346fe800418e76f793d8b05c46484219549d627fa48eb2a1')
+SEEDS = dict(a=983, b=991)
+
+
+def schedule():
+    """New opponents for every ordinary registration, even across the two runs."""
+    seen = set()
+    work = {}
+    for arm in 'ab':
+        old = rotation.earlier(arm)
+        require(len(old) == 40, 'Wrong parent window')
+        for folder, pins in [('stretch-e657', study.PINS), ('rotation-e659', rotation.PINS)]:
+            data = (Path('.neural')/folder/(arm+'.json')).read_bytes()
+            require(sha256(data).hexdigest() == pins[arm], 'Changed prior schedule')
+            prior = json.loads(data)
+            old.extend(prior['rounds'])
+            if folder == 'stretch-e657':
+                work[arm] = prior
+        seen.update((rotation.deck(c), rotation.deck(r)) for row in old for c, r in row['pairs'])
+    start = len(seen)
+    for arm, workload in work.items():
+        for i, row in enumerate(workload['rounds']):
+            require(row['seed'] == f'fresh-657-{arm}/{i}/0', 'Unexpected deal')
+            row['seed'] = f'fresh-667-{arm}/{i}/0'
+            for _, lo, hi in rotation.POOLS:
+                pairs = row['pairs']
+                pairs[lo:hi] = rotation.match(pairs[lo:hi], seen, int(arm == 'b'))
+    require(len(seen)-start == 2*12*430, 'Repeated matchup')
+    return {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')).encode() for k, v in work.items()}
+
+
+
+def ordered(slot, iteration):
+    """ABBA in learner A, BAAB in B. Each two-update block contains both."""
+    require(slot in (0, 1) and 0 <= iteration < study.ROUNDS, 'Unexpected actor slot')
+    return (iteration % 4 in (0, 3)) == (slot == 0)
+
+
+class Exchange(Actor):
+    """The ordinary path gets its normal graph, without paying for the guard."""
+
+    def __init__(self, args, play, slot):
+        super().__init__(args, play)
+        self.slot = slot
+
+    def enabled(self):
+        return ordered(self.slot, len(self.proofs))
+
+    def __call__(self, settings, jobs, networks, *, graphs, simulator, **kwargs):
+        if self.enabled():
+            return super().__call__(settings, jobs, networks, graphs=graphs, simulator=simulator, **kwargs)
+        if self.session is None:
+            self.session = ordered_actor.attach(graphs, self.args, self.teacher_free)
+        require(graphs['net'] is self.session and kwargs['packed_rollout']
+                and kwargs['sample'] and kwargs['record'], 'Changed ordinary actor')
+        return self.play(settings, jobs, networks, graphs={'net': self.session.stock},
+                         simulator=simulator, **kwargs)
+
+    def finish(self, resume):
+        if self.enabled():
+            return super().finish(resume)
+        actor = self.session
+        totals = [actor.fast.replays, actor.stock.replays, actor.fallback]
+        delta = [a-b for a, b in zip(totals, actor.previous, strict=True)]
+        require(not actor.oom and not actor.ledger.games and delta[0] == 0 and delta[1] > 0
+                and delta[2] >= 0, 'Wrong ordinary graph')
+        self.proofs.append(dict(stock=True, before=actor.previous, frames=delta))
+        actor.previous = totals
+
+
+def verify(arm, folder):
+    proofs = json.loads((folder/'delivery.json').read_bytes())
+    log = study.training.records(folder)
+    graphs = [r for r in log if 'replays' in r]
+    batches = [r for r in log if 'iteration' in r]
+    audits = [r for r in log if 'verified' in r]
+    timers = [r for r in log if 'epochs_s' in r]
+    arenas = [r['arena'] for r in log if 'arena' in r]
+    require(len(proofs) == len(graphs) == len(batches) == len(timers) == len(audits) == study.ROUNDS,
+            'Incomplete schedule')
+    rows, before, index = [], [0]*3, 0
+    for i, (p, graph, batch, audit, timer) in enumerate(zip(proofs, graphs, batches, audits, timers, strict=True)):
+        enabled = ordered('ab'.index(arm), i)
+        require(enabled != p.get('stock', False) and not graph['oom'] and p['before'] == before,
+                'Actor or graph history changed')
+        before = [a+b for a, b in zip(before, p['frames'], strict=True)]
+        require(sum(before[:2]) == graph['replays'] and before[2] == graph['dynamic'],
+                'Incorrect replay count')
+        if enabled:
+            checked = json.loads((folder/f'{i:04d}.audit.json').read_bytes())['checked']
+            require(p['guard_s'] > 0 and p['ordered'][1] > 0
+                    and sum(p[k][0] for k in ordered_actor.ROUTES) == sum(r['steps']-r['passes'] for r in checked)
+                    and sum(p[k][1] for k in ordered_actor.ROUTES) == batch['decisions'], 'Wrong guarded coverage')
+        else:
+            require(p['frames'][0] == 0 and p['frames'][1] > 0, 'Unexpected ordered frame')
+        # Count the whole rollout including recoveries when present.
+        start = index
+        while index < len(arenas) and sum(a['batches'] for a in arenas[start:index]) < sum(p['frames']):
+            index += 1
+        parts = arenas[start:index]
+        require(parts and sum(r['batches'] for r in parts) == sum(p['frames']), 'Missing actor frames')
+        rows.append(dict(arm=arm, iteration=i, ordered=enabled, choices=batch['decisions'],
+                         retries=len(audit['replayed']), audit_s=audit['audit_s'], rollout_s=timer['rollout_s'],
+                         **{k: sum(r[k] for r in parts) for k in ('inference_s', 'neural_steps', 'read_s', 'pack_s')}))
+    require(index == len(arenas), 'Unassigned actor frames')
+    return rows
+
+
+def aggregate(rows):
+    """Drop the first two rounds per learner only for warm phase comparisons."""
+    require(len(rows) == study.ROUNDS*2 and all(r['ordered'] == ordered('ab'.index(r['arm']), r['iteration'])
+            for r in rows) and all({r['arm'] for r in rows if r['iteration'] == i} == {'a', 'b'}
+            and sum(r['ordered'] for r in rows if r['iteration'] == i) == 1 for i in range(study.ROUNDS)),
+            'Unbalanced actor exposure')
+    results = {}
+    for key, enabled in [('stock', False), ('ordered', True)]:
+        group = [r for r in rows if r['ordered'] == enabled and r['iteration'] >= 2]
+        sums = {k: sum(row[k] for row in group) for k in group[0] if k not in ('arm', 'iteration', 'ordered')}
+        results[key] = dict(sums, updates=len(group), per_million_rows=sums['inference_s']*1e6/sums['neural_steps'],
+                            decisions_s=sums['choices']/sums['rollout_s'])
+    return results
+
+
+def report(root):
+    study.check_workloads(root, pins=PINS)
+    info = json.loads((root/'graph/clock.json').read_bytes())
+    require(info['delivery'] is True and info['exchange'] is True, 'Missing exchange')
+    total, _ = study.session(root, 'graph', pins=PINS, seeds=SEEDS)
+    rows = [row for arm in 'ab' for row in verify(arm, root/'graph'/(arm+'-graph'))]
+    require(sum(r['choices'] for r in rows) == total['decisions'], 'Changed decision coverage')
+    return dict(total=total, warm=aggregate(rows), updates=rows)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root', type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--stage', action='store_true')
+    mode.add_argument('--run', action='store_true')
+    args = parser.parse_args()
+    root = args.root
+    if args.stage:
+        data = schedule()
+        require({k: sha256(v).hexdigest() for k, v in data.items()} == PINS, 'Changed new schedule')
+        root.mkdir()
+        for arm, raw in data.items():
+            (root/(arm+'.json')).write_bytes(raw)
+        study.check_workloads(root, pins=PINS)
+    else:
+        if args.run:
+            study.launch(root, root/'graph', tail_release=True, fresh='graph', delivery=True, exchange=True)
+        print(json.dumps(report(root), allow_nan=False))

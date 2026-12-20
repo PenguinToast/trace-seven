@@ -113,7 +113,10 @@ def child(base, root, slot):
     mode = info.get('fresh', 'graph')
     name = 'ab'[slot]+'-'+mode
     target = root/name
-    if 'fresh' in info:
+    if info.get('exchange'):
+        from actor_exchange import SEEDS
+        args = native.arguments(command(base, name, target, seeds=SEEDS, iterations=info['rounds']))
+    elif 'fresh' in info:
         from encoder_stretch import fresh_command
         args = native.arguments(fresh_command(base, name, target))
     else:
@@ -129,7 +132,11 @@ def child(base, root, slot):
     if info.get('delivery'):
         from delivery_training import Actor
         require(mode == 'graph' and tail, 'Expected E657 shared handoff')
-        actor = Actor(args, release.play)
+        if info.get('exchange'):
+            from actor_exchange import Exchange
+            actor = Exchange(args, release.play, slot)
+        else:
+            actor = Actor(args, release.play)
         release.play = actor
     receive = native.Driver.receive
 
@@ -173,7 +180,8 @@ def child(base, root, slot):
             json.dump(release.windows, out, allow_nan=False)
 
 
-def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False):
+def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False, exchange=False):
+    require(not exchange or delivery, 'Exchange requires guarded actor')
     require(not delivery or (fresh == 'graph' and tail_release), 'Ordered delivery requires E657 shared')
     if fresh is None:
         from encoder_matched import report
@@ -181,7 +189,10 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
     else:
         from encoder_stretch import ROUNDS, check_workloads
         require(fresh in ('graph', 'dense', 'rotate') and tail_release, 'Unknown fresh protocol')
-        if fresh == 'rotate':
+        if exchange:
+            from actor_exchange import PINS
+            check_workloads(base, pins=PINS)
+        elif fresh == 'rotate':
             from matchup_rotation import PINS
             check_workloads(base, pins=PINS)
         else:
@@ -197,6 +208,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info.update(fresh=fresh, rounds=ROUNDS)
             if delivery:
                 info['delivery'] = True
+            if exchange:
+                info['exchange'] = True
             if early_release or tail_release:
                 info['early_release'] = True
             if tail_release:

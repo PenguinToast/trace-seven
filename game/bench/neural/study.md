@@ -25217,3 +25217,61 @@ All six replays agreed with TypeScript. Start the new listener at
 the beginning of both published archives. The E641 frozen oracle
 (`6a6799a22487`) checked 69 markers on each job through backup 5 with
 zero failures. The diagnostic branches never enter learning.
+
+### E667 · Cross over the two actors during fresh training
+
+Run `actor_exchange.py NEW --stage` with the E657 and E659 schedules
+available. Then use `--run` under E663's CUDA environment. Omit both
+flags for CPU readback. Preserve the 12 batches per learner, both
+registered deck multisets per batch, pool boundaries and the two
+curriculum slots. Exclude the pairs from **both** 40-update parent
+windows, both E657 and E659 workloads and all earlier assignments in
+the new run. Alternate the anchored seat between learners. Both new
+workload hashes (`c0b039e9630d`, `9f24dce96a72`) reproduced when
+staged. All 10,320 ordinary pairings are distinct. The 48 lesson
+slots use fresh deals with their original registrations. Use learner
+seeds 983 and 991 and deal prefixes `fresh-667-a` and `fresh-667-b`.
+
+E663 checked actor equality under training, so measure the actor
+implementations on new experience. On A, cycle ordered, stock, stock,
+ordered. Use the opposite assignment on B. Share no learned weights
+between processes. Keep separate captures for the two inference paths
+with no guard cost for stock. Record each route, every replay counter
+and full end-to-end wall time. Use the same handoff and two verified
+passes throughout. Each learner warms both paths in its first two
+updates. Exclude only those updates from the secondary actor comparison.
+Measure inference seconds per million rows and rollout decisions/s
+over ten warm updates per path. The whole-run rate covers both paths.
+It cannot establish a sustained rate for an exclusively ordered run.
+
+### E668 · E657 development outcomes split by seat and parent
+
+Use `encoder_stretch.py E657_DIR --panels`. Readback digest begins
+`c597a0055671`. Keep the 144 openings per parent, opponent and seat
+paired across the parent, dense and shared checkpoints. Reuse the
+frozen controls. There were no capped games. Hard control means
+Hard playing the same seat on the same deals. Transfer aggregates
+Medium, Guarded and Past. The differences and paired intervals are
+shared minus dense, in percentage points.
+
+| Seat | Rival | Games | Parent | Dense | Shared | Hard control | Change [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 288 | 116 | 123 | 116 | 170 | −2.43 [−8.48, +3.62] |
+| Corp | Medium | 288 | 196 | 185 | 184 | 220 | −.35 [−6.41, +5.71] |
+| Corp | Guarded | 288 | 242 | 238 | 237 | 255 | −.35 [−5.02, +4.33] |
+| Corp | Past | 288 | 200 | 197 | 191 | 214 | −2.08 [−7.94, +3.78] |
+| Corp | Transfer | 864 | 638 | 620 | 612 | 689 | −.93 [−4.19, +2.33] |
+| Runner | Hard | 288 | 105 | 98 | 99 | 118 | +.35 [−5.94, +6.63] |
+| Runner | Medium | 288 | 140 | 144 | 154 | 179 | +3.47 [−2.54, +9.48] |
+| Runner | Guarded | 288 | 158 | 163 | 174 | 201 | +3.82 [−1.49, +9.13] |
+| Runner | Past | 288 | 204 | 205 | 203 | 230 | −.69 [−6.71, +5.33] |
+| Runner | Transfer | 864 | 502 | 512 | 531 | 610 | +2.20 [−1.23, +5.63] |
+
+Parent A gained 3 and 2 wins over dense against Hard as Corp and
+Runner, and 7 and 20 on transfer. Parent B lost 10 and 1 against
+Hard and 15 and 1 on transfer. Own-family differences against Hard
+ranged from −5 to +3 wins per 24 on Corp and −4 to +5 on Runner.
+These descriptive ranges are exploratory. All pooled shared-versus-
+dense intervals include zero. Faster shared encoding remains worth
+testing, but the comparison does not establish equal playing strength.
+The 70% per-seat Hard target remains distant. Keep confirmation sealed.

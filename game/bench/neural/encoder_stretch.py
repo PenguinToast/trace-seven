@@ -50,7 +50,7 @@ def fresh_command(base, name, target):
     return training.command(base, name, target, seeds=SEEDS, iterations=ROUNDS)
 
 
-def session(root, mode, *, pins=PINS):
+def session(root, mode, *, pins=PINS, seeds=SEEDS):
     """One wall clock across both processes, including startup and exit."""
     base = root/mode
     info = json.loads((base/'clock.json').read_bytes())
@@ -63,7 +63,7 @@ def session(root, mode, *, pins=PINS):
         run = finish['runs'][i]
         folder = base/(arm+'-'+mode)
         elapsed = run['finished'] - run['spawn']
-        stats, shuffle, opts = training.result(folder, seeds=SEEDS, workload=pins,
+        stats, shuffle, opts = training.result(folder, seeds=seeds, workload=pins,
                                                 iterations=ROUNDS, concurrent_s=elapsed)
         require(Path(opts['workload']).resolve() == (root/(arm+'.json')).resolve()
                 and Path(opts['checkpoint']).resolve() == (training.BASE/(arm+'.pt')).resolve()
