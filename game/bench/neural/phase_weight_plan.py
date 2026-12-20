@@ -25,7 +25,7 @@ LAUNCH = '0feac5a379d88e41ee906942f9ce1d791fb6f4b8b7b8e32381ce693c053ef8b0'
 FIELD, ENABLED, LABEL = 'phase_weights', 'phase_weight', 'phase'
 
 
-def hooks(native, warm, study=None):
+def hooks(native, warm, study=None, *, intervention=None):
     """Keep the sealed warm restore and insert one adjustment after adjudication."""
     require(digest(native) == source.SCRIPTS['native.py'] and digest(warm) == source.SCRIPTS['warm_rate.py'],
             'Changed E549 workers')
@@ -33,10 +33,12 @@ def hooks(native, warm, study=None):
     module = study.adapter.__name__
     field = study.FIELD
     text = native.decode()
+    if intervention is None:
+        intervention = ('        # Stage only the final, credited batch after all repairs and audits.',
+                        f'        from {module} import adjust\n'
+                        f"        {field} = adjust(sequences, len(results), decisions, warm['{study.ENABLED}'])")
     for old, new in [
-        ('        # Stage only the final, credited batch after all repairs and audits.',
-         f'        from {module} import adjust\n'
-         f"        {field} = adjust(sequences, len(results), decisions, warm['{study.ENABLED}'])"),
+        intervention,
         ('dict(warm_rate=warm, effective_entropy=', f'dict(warm_rate=warm, {field}={field}, effective_entropy='),
     ]:
         require(text.count(old) == 1, 'Changed E549 phase hook')
@@ -57,10 +59,10 @@ def hooks(native, warm, study=None):
 def jobs(study=None):
     study = study or sys.modules[__name__]
     return [study.job([PREFIX+'native_trial.py', '.neural/'+name, '--window-curve', '40',
-                 '--scratch', parent_file(name), '--past', PAST, '--exe', EXE]) for name in study.SEEDS]
+                 '--scratch', parent_file(name), '--past', PAST, '--exe', study.EXE]) for name in study.SEEDS]
 
 
-def overlay(folder, study=None):
+def overlay(folder, study=None, *, intervention=None, binary='.neural/linux-e552/trace7-sim'):
     study = study or sys.modules[__name__]
     base, lanes, files = read_plan(source.TARGET)
     require(fingerprint([base, lanes, files]) == source.PLAN and dual_queue.plan(source.TARGET)[1] == source.LAUNCH
@@ -75,15 +77,17 @@ def overlay(folder, study=None):
         (folder/old).rename(folder/new)
         expected[new] = expected.pop(old)
     src = folder/PREFIX
-    for name, data in hooks((src/'native.py').read_bytes(), (src/'warm_rate.py').read_bytes(), study).items():
+    scripts = hooks((src/'native.py').read_bytes(), (src/'warm_rate.py').read_bytes(), study,
+                    intervention=intervention)
+    for name, data in scripts.items():
         (src/name).write_bytes(data)
         expected[PREFIX+name] = digest(data)
-    data = Path('.neural/linux-e552/trace7-sim').read_bytes()
-    require(EXE not in expected and digest(data) == SIM, 'Changed E552 Linux build')
+    data = Path(binary).read_bytes()
+    require(study.EXE not in expected and digest(data) == study.SIM, 'Changed paired Linux build')
     (folder/source.EXE).unlink()
     del expected[source.EXE]
-    (folder/EXE).write_bytes(data)
-    expected[EXE] = SIM
+    (folder/study.EXE).write_bytes(data)
+    expected[study.EXE] = study.SIM
     require(all(expected[PREFIX+k] == v for k, v in study.SCRIPTS.items()), 'Changed paired actor scripts')
     return base, expected
 

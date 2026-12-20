@@ -75,8 +75,10 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
     span = protocol.root == bounded.SPAN_ROOT
-    if protocol.root in ('cloud-group-e549', 'cloud-phase-e556', 'cloud-baseline-e565'):
-        if protocol.root == 'cloud-baseline-e565':
+    if protocol.root in ('cloud-group-e549', 'cloud-phase-e556', 'cloud-baseline-e565', 'cloud-tiling-e599'):
+        if protocol.root == 'cloud-tiling-e599':
+            from queue_tiling import PARENTS, SEEDS
+        elif protocol.root == 'cloud-baseline-e565':
             from queue_baseline import PARENTS, SEEDS
         elif protocol.root == 'cloud-phase-e556':
             from queue_phase import PARENTS, SEEDS

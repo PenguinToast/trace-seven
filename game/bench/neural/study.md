@@ -22457,3 +22457,102 @@ Meanwhile E542 A `e9882ef34ee4` and B `adf2b9812d6c` reached
 71 saved updates each. The E596 verifier advanced by 17 and 18
 updates respectively, with no new recoveries. Only E542 contributes
 to current training progress, 61,344 games across the four learners.
+
+### E598 · Concurrent device activity inside E542
+
+Read the first 1,053 paired samples of the existing two-second
+`gpu_load.py` trace. The prefix is 671,154 bytes, SHA-256
+`772e68069ffb6aae33e09971f75851d81596d437fa645d09b4236ea899f126f9`.
+Use `gpu_load.summary` on that prefix. There were no sample errors.
+Use the 1,050 polls with both job flags present before and after the
+query. The campaign was still training, before the panels. Keep these
+sample windows separate from the shorter E595 throughput interval.
+
+| 4090 | Mean busy | p95 busy | Mean memory activity | Peak MiB | Mean W |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 57.68% | 90% | 32.15% | 17,703 | 176.5 |
+| B | 55.74% | 90% | 32.67% | 18,707 | 165.5 |
+
+Both were at least 80% busy in 111 polls and at least 90% busy
+in 16. Together they used 19.83 CPU cores on average under a
+30.72-core quota. Throttling affected 2.49% of cgroup periods.
+Restricting to the 600 polls between seconds 900 and 2,100 still
+gives 59.39% and 57.95% busy, so setup alone cannot explain the
+gaps. These counters measure time with activity. They cannot
+establish achieved FLOPs, bandwidth or the cause of each gap.
+Keep the process versus stream comparison and the paired actor
+benchmark separate from changes to the learning algorithm.
+
+### E599 · Shift the recurrent training boundaries on pass two
+
+PPO cuts each player's history into blocks of 16 observations. A
+decision at the start of a block sees the stored behavior memory
+but its loss cannot train the network through the preceding step.
+Repeating the same partition makes the same cuts on both passes.
+Keep the ordinary first pass. For the second, put the short block
+first, then take full blocks ending at the last observation. For
+a 35-row history this changes starts 0, 16, 32 to 0, 3, 19. Always
+right-pad the short block with its last valid row. Mask those repeats.
+Histories divisible by 16 stay unchanged. The initial state at each
+new cut comes from the corresponding seat just before that row.
+The inference policy does not know the future length of the game.
+
+Run `python -B bench/neural/end_tiling.py .neural/update-e510` on
+the eight authenticated E510 and E516 lanes. Count all observations
+when measuring distance and only voluntary choices in the denominator.
+The middle columns count choices with at least eight earlier observations
+in the same gradient calculation on either pass. The last column counts
+internal block starts with a preceding observation on pass two.
+
+| Seat | Choices | Ordinary | Shifted | Regain a predecessor |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | 343,538 | 165,249 (48.10%) | 245,712 (71.52%) | 18,862 / 19,911 |
+| Runner | 843,031 | 415,051 (49.23%) | 613,765 (72.80%) | 47,463 / 51,113 |
+
+These 3,440 games show which losses can train through more history.
+They cannot establish how much gradient flows or whether play improves.
+The test also changes the position of each cut relative to the end
+of the game, where the outcome is close. It does not isolate a benefit
+of extra history from that alignment.
+
+Keep the E565 matched design and ordinary learning settings in both
+arms. Use E475 A and B at 3e−6 with intact AdamW moments, entropy
+.003, KL penalty .2, two passes and 1,024 rows per optimizer batch.
+Reverse the treatment slot between seeds 863 and 877. The arms use
+identical opening deals, registered lists and shuffled block ordinals
+within each pair. The second pass keeps the same block count for a
+given trajectory but changes which observations are in each block.
+Compute both partitions before selecting one. Retain the partition
+and hidden-state digests and the selected digest across restarts.
+Require the original actions, behavior, both partitions and first
+epoch metrics to match within each pair at the opening.
+
+Build the Linux training simulator with
+`python -IB bench/neural/linux_actor.py e599 --commit 24434f42e2686765d154c6ce0b9700ce41594ba8`.
+The clean tree and commit builds matched on 133 inputs, source digest
+`4d5938e87c969fcde85ccfdd156c1a151e283603022a7fd5ac6f9186c2f8b60d`,
+binary `a26e6fdaa47acd99048f11a357eb47feb1f12327013eef97a1bfa9a88eda4ac9`.
+This build matched the E594 and E596 continuations, replacements and
+all 864 accepted games from their two updates over 730,866 steps.
+Keep full independent TypeScript checking and recovery before PPO.
+
+See [CLOUD.md](CLOUD.md) for rehearsal and launch. Plan
+`be2293e7d3e8a05f689941b1388a2760aa784a67cdac0370989b39e5edf92e08`
+and launch `57acdb2d82a3fe8f1d7a7fb6c3250d4df0d2b4d6fabcbc36738c9e6723e64c63`
+use 636 input files. E556, E565 and E593 reproduced their original
+pins. Train 40 × 432 games per arm and seed, 69,120 scheduled games.
+At updates 16 and 40 report paired changes and intervals by seat
+against Medium, Guarded, Past and Hard on each parent's development
+grid. Compare strength per game and GPU-hour. Leave confirmation sealed.
+
+The CPU rehearsals restored five and six alternating markers, omitting
+one and two superseded weights. Both retained all five panels, both
+epoch metrics, the submitted and alternate cut digests, and the
+checkpoint commitments. In the newly executed updates the audit
+files differed only on native, recovery and audit elapsed seconds.
+Both pairs matched through their first opening epoch. Across 16
+markers and 15,756 voluntary choices, the treatment moved 524 of
+583 block starts. The independent CPU receipt digest is
+`e9e1ba843ce0e2755e4665d04e00c84263dc8ed78ae4d0131db920d534f4f936`.
+The new job is queued after E593 on the same lease. The CPU games
+do not count toward training or playing strength.

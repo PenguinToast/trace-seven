@@ -288,8 +288,10 @@ def paired_digest(update, arm, epochs):
 
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
-    if protocol.root in ('cloud-group-e549', 'cloud-phase-e556', 'cloud-baseline-e565'):
-        if protocol.root == 'cloud-baseline-e565':
+    if protocol.root in ('cloud-group-e549', 'cloud-phase-e556', 'cloud-baseline-e565', 'cloud-tiling-e599'):
+        if protocol.root == 'cloud-tiling-e599':
+            from end_tiling import assignment
+        elif protocol.root == 'cloud-baseline-e565':
             from runner_baseline import assignment
         elif protocol.root == 'cloud-phase-e556':
             from phase_actor import assignment

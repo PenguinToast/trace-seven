@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'tiling':
+        import readout_plan
+        return readout_plan.TARGET, readout_plan.LAUNCH, 'readout.verified.json'
     if group == 'readout':
         import streams_plan
         return streams_plan.TARGET, streams_plan.LAUNCH, 'streams.verified.json'
@@ -69,13 +72,16 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group == 'readout':
-        # This predecessor stores only timing and verification records.
+    if group in ('readout', 'tiling'):
+        # Both benchmarks store only timing and verification records.
         # Rebuild the summary from both terminal archives and the monitor.
-        import streams_report
-        expected = streams_report.report(earlier)
+        if group == 'tiling':
+            import readout_report as benchmark
+        else:
+            import streams_report as benchmark
+        expected = benchmark.report(earlier)
         check(json.dumps(data, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True, allow_nan=False),
-              'Changed stream benchmark receipt')
+              'Changed '+('readout' if group == 'tiling' else 'stream')+' benchmark receipt')
         return True
     if group in ('switch', 'group', 'phase', 'baseline', 'streams'):
         import heads_replicates
@@ -161,7 +167,11 @@ def waiting_files(folder, identity):
 def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
     check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
-    if group == 'readout':
+    if group == 'tiling':
+        import tiling_plan as plan
+        import tiling_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'readout':
         import readout_plan as plan
         import readout_report as reader
         protocol, build = None, plan.build
@@ -257,7 +267,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         save(folder/(group+'.verified.json'), result)
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
-    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline') else 'peer'
+    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
@@ -272,7 +282,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams', 'readout'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams', 'readout', 'tiling'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

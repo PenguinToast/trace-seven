@@ -42,7 +42,7 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
               'order_plan': 'queue_order.py', 'peer_plan': 'queue_peer.py',
               'span_plan': 'queue_span.py', 'switch_plan': 'queue_switch.py',
               'group_plan': 'queue_group.py', 'phase_weight_plan': 'queue_phase.py',
-              'baseline_plan': 'queue_baseline.py'}[plan.__name__]
+              'baseline_plan': 'queue_baseline.py', 'tiling_plan': 'queue_tiling.py'}[plan.__name__]
     require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
             'Unexpected sparse training command')
     job['args'][-1] = str(exe)
@@ -180,6 +180,7 @@ if __name__ == '__main__':
     group.add_argument('--switch', action='store_true', help='Use E546 warm continuations on CPU')
     group.add_argument('--group', action='store_true', help='Exercise E549 entropy and paired panels')
     group.add_argument('--baseline', action='store_true', help='Exercise E565 lagged Runner baseline')
+    group.add_argument('--tiling', action='store_true', help='Exercise E599 shifted second PPO pass')
     group.add_argument('--phase', action='store_true', help='Exercise E556 actor weights and paired panels')
     group.add_argument('--soft', action='store_true', help='Use E484 matched critic losses')
     group.add_argument('--order', action='store_true', help='Use E521 seat interleaving')
@@ -195,6 +196,9 @@ if __name__ == '__main__':
         os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     elif args.group:
         import group_plan as plan
+        os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
+    elif args.tiling:
+        import tiling_plan as plan
         os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     elif args.baseline:
         import baseline_plan as plan

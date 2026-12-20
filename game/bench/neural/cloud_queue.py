@@ -149,7 +149,7 @@ def window_manifest(path, job, terminal=None):
     if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
                                 'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
                                 'queue_peer.py', 'queue_span.py', 'queue_switch.py', 'queue_group.py',
-                                'queue_phase.py', 'queue_baseline.py'):
+                                'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py'):
         raise ValueError('Invalid sparse recovery job')
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
@@ -228,7 +228,7 @@ def harness_for(job):
                 if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
                         or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
                     raise ValueError('Expected a matched reference panel and learner')
-                families = ('group', 'phase', 'baseline')
+                families = ('group', 'phase', 'baseline', 'tiling')
                 matched = tuple(f'{family}-{arm}' for family in families for arm in ('a', 'b'))
                 prefixes = tuple(f'.neural/{family}-' for family in families)
                 name = job.get('name')
@@ -535,9 +535,10 @@ def plan_inputs(root):
     if 'queue_switch.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.append(here / 'queue_switch.py')
-    if {'queue_phase.py', 'queue_baseline.py'} & harnesses:
-        if len(harnesses) != 1 or any(j['args'][-1] != '.neural/progress-e552' for j in plan['jobs']):
-            raise ValueError('Expected E552 for both matched jobs')
+    if {'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py'} & harnesses:
+        build = 'E599' if 'queue_tiling.py' in harnesses else 'E552'
+        if len(harnesses) != 1 or any(j['args'][-1] != '.neural/progress-'+build.lower() for j in plan['jobs']):
+            raise ValueError(f'Expected {build} for both matched jobs')
         worker, = harnesses
         harnesses.add('queue_warm.py')
         payload.extend(here / name for name in (worker, 'group_panels.py'))

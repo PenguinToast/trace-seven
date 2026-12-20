@@ -17,6 +17,7 @@ import lean_results
 import peer_follow
 import peer_plan
 import phase_weight_plan
+import tiling_plan
 import retire_rounds
 
 
@@ -86,6 +87,22 @@ class PeerAdmission(unittest.TestCase):
         self._grouped_terminals('baseline', phase_weight_plan, 'phase')
         self._grouped_terminals('streams', baseline_plan, 'baseline')
 
+    def test_tiling_requires_both_verified_readout_records(self):
+        import readout_plan
+        import readout_report
+        root, launch, proof = peer_follow.predecessor('tiling')
+        self.assertEqual((root, launch, proof), (readout_plan.TARGET, readout_plan.LAUNCH, 'readout.verified.json'))
+        with TemporaryDirectory() as tmp, patch.object(readout_report, 'report') as verify:
+            prior = Path(tmp).resolve()
+            self.assertFalse(peer_follow.signed_off('tiling', prior, proof))
+            verify.assert_not_called()
+            verify.return_value = dict(archives={'a': 'first', 'b': 'second'})
+            (prior/proof).write_text(json.dumps(verify.return_value))
+            self.assertTrue(peer_follow.signed_off('tiling', prior, proof))
+            del verify.return_value['archives']['b']
+            with self.assertRaisesRegex(RuntimeError, 'Changed readout'):
+                peer_follow.signed_off('tiling', prior, proof)
+
     def test_readout_requires_the_exact_verified_stream_replay(self):
         import streams_plan
         import streams_report
@@ -147,7 +164,8 @@ class PeerAdmission(unittest.TestCase):
         a, b = group_plan.jobs()
         phase = phase_weight_plan.jobs()[0]
         baseline = baseline_plan.jobs()[0]
-        for job, driver in [(a, 'queue_group.py'), (phase, 'queue_phase.py'), (baseline, 'queue_baseline.py')]:
+        for job, driver in [(a, 'queue_group.py'), (phase, 'queue_phase.py'), (baseline, 'queue_baseline.py'),
+                            (tiling_plan.jobs()[0], 'queue_tiling.py')]:
             self.assertEqual(cloud_queue.harness_for(job), driver)
             with patch.object(window_archive, 'validate', return_value={'count': 80}) as verify:
                 self.assertEqual(cloud_queue.window_manifest(Path('snapshot'), job, True)[0], 80)

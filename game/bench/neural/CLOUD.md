@@ -1208,6 +1208,27 @@ both actors' identical output hashes. Read `readout.verified.json` or
 run `python -IB bench/neural/readout_report.py ATTEMPT`. Report only
 fixed-work actor timing. Exclude these games from training totals.
 
+E599 resumes training after E593 on the same lease. Use a fresh attempt
+under `.neural/cloud-tiling-e599`. Verify the E599 Linux binary from
+the [study log](study.md) and the sealed E549 input archive. Use the
+training Python with the local CPU packing libraries for both rehearsals.
+
+```sh
+python -IB bench/neural/tiling_plan.py --check
+python -B bench/neural/window_rehearsal.py .neural/FRESH_A --exe WINDOWS_ACTOR --tiling --slot 0 --counts 5
+python -B bench/neural/window_rehearsal.py .neural/FRESH_B --exe WINDOWS_ACTOR --tiling --slot 1 --counts 6
+python -B bench/neural/peer_follow.py tiling ATTEMPT --after E593_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+```
+
+Omit `--check` only to assemble the package the first time. Append
+`--run` once to the last command after rehearsal. The operator waits
+for the original claim, checks the E593 report against both terminal
+archives and the monitor, and keeps the lease and traffic guards. The
+worker retains the two ordered PPO passes and records both candidate
+partitions in every update. Use `python -IB bench/neural/tiling_results.py
+ATTEMPT` on the terminal pair. Check the opening trajectory, initial
+layout digests and first PPO pass before comparing playing strength.
+
 To investigate recovered games before an experiment finishes, read a
 published archive locally. The listener is a separate diagnostic
 build. This command never updates a learner or a recovery point.
