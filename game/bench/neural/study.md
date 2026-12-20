@@ -30302,3 +30302,39 @@ worker inventory matched all counts and sizes. Require fresh locked
 evidence, matching terminal R2 receipts, a drained journal and the
 normal protected-file preview before retirement. No weight or worker
 file was removed during this inventory.
+
+### E814 · A direct action and context interaction with 384 parameters
+
+E789 compared frozen derivatives. Here each seat learns a length-192
+vector. Add the sum of readout × current context × seat weights,
+scaled by a fixed gain, to each legal move logit in FP32. Context
+uses the player's observation and memory. No event text, hidden
+targets or sampler feedback enters scoring. Leave the value,
+mechanics and recurrent outputs unchanged at a fixed backbone.
+
+Size the change on archived training data with `interaction_scale.py
+--age 10000` on CPU, one BLAS thread. Pool the 432 E588 games, use
+E519 block shapes, eight shuffles and 342 simulated AdamW steps at
+3e−6. Initialize the extra moments to zero, inheriting bias correction.
+Gain 1 produced RMS movement .01279 Corp and .00925 Runner on the
+independent draw minus the menu mean. The E510/E516 sibling
+updates moved .04320 and .04060. The head's median and 95th
+percentile gradient norms were .0295 and .0811. The held-out GAE
+alignments were positive on both splits for each seat. Fix gain 1
+without consulting opponent results. Frozen features omit evolving
+PPO ratios, shared gradient clipping, KL and entropy.
+
+Use `native.py --interaction-gain 1` with the ordinary audited warm
+shared PPO recipe. Append to the single AdamW group only after strict
+parent restoration. The step counter continues from the real parent,
+including for the zero extra slot. Restore the full group on resume.
+No initialization draw is consumed. Test the two seat gradients,
+ordinary and packed readouts, shared PPO, future reveals and restart.
+
+With the E809 inputs run `interaction_check.py --run` once and omit
+the flag for readback. On the local 4090 the first 432 games matched
+the parent on every sampled action, 166,114 voluntary choices,
+behavior inputs, audit receipts and random states. No disputes.
+After both passes the two weight norms reached .0026403 and .0024334
+at step 223,956. The opening took 23.65 seconds. This checks plumbing
+only. Count zero additional independent deals or evaluation games.

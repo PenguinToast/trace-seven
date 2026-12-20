@@ -132,7 +132,7 @@ def forward(net, data, state, board, actions, hidden, selected, *, compute_belie
     """Equivalent to Policy.forward for the compact E542 PPO objective only."""
     require(net.training and torch.is_grad_enabled() and net.linked and not net._pack_moves
             and net.spec['profile'] == 'manual-compact-9-pass' and tuple(net._board_reads) == (0, 2)
-            and net.config == dict(width=192, depth=3, mechanics=True) and not compute_belief
+            and net.grouped_architecture() and not compute_belief
             and not detach_belief and not return_chosen and readout_layout is None,
             'Expected ordinary compact PPO without beliefs')
     p, a, links, edges, prior, back, mask = data
@@ -172,6 +172,8 @@ def forward(net, data, state, board, actions, hidden, selected, *, compute_belie
     side = state[:, :1].long()
     scores = net.policy(readout)
     logits = scores.gather(2, side[:, None].expand(-1, scores.size(1), -1)).squeeze(2).float()
+    if net.interaction is not None:
+        logits = logits + net.interaction(readout, context, side)
     value = net.value(critic_input(context, side, seat_critic)).gather(1, side).squeeze(1).float()
     choice = readout[torch.arange(n, device=state.device), selected]
     return logits.masked_fill(~legal, -torch.inf), value, None, final[0].float(), net.effects(choice).float()

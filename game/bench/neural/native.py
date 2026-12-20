@@ -786,7 +786,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'bounded_hedge', 'anchor_credit', 'streaming_encoder'):
+                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'bounded_hedge', 'anchor_credit', 'streaming_encoder', 'interaction_gain'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -923,6 +923,26 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                 and hashlib.sha256(streaming_resident.LIBRARY.read_bytes()).hexdigest() == streaming):
             raise ValueError('Expected ordinary audited Scratch training and the pinned streaming library')
         treatment['streaming_encoder'] = streaming
+    if hasattr(args, 'interaction_gain'):
+        from interaction_adam import append_interaction
+        gain = args.interaction_gain
+        ordinary = dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
+                        carry_adam=True, ppo_no_prefill=True)
+        if streaming is not None:
+            ordinary['streaming_encoder'] = streaming
+        if (not (teacher_free and encoder_library and boundary and args.stream_audit and args.repair_mismatches)
+                or treatment != ordinary or staging is not None or pool is not None or league is not None
+                or any(hasattr(args, k) for k in ('play_prior', 'runner_effects', 'terminal_mix',
+                                                  'history_critic', 'anchor_credit'))):
+            raise ValueError('Interaction fork requires ordinary shared-encoder Scratch and audited AdamW')
+        if resume:
+            if model.interaction is None or model.interaction.gain != gain:
+                raise ValueError('Different interaction on resume')
+        else:
+            append_interaction(model, opt, gain)
+        treatment['interaction_gain'] = gain
+    elif model.interaction is not None:
+        raise ValueError('Use --interaction-gain to resume the interaction fork')
     history = anchor = None
     if any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'anchor_credit')):
         ordinary = dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
@@ -1446,6 +1466,8 @@ def arguments(argv=None):
                    help='Keep the pinned Scratch parent’s AdamW history when starting a fresh audited fork')
     p.add_argument('--pair-gradients', action='store_true', default=argparse.SUPPRESS,
                    help='Average gradients of neighboring full shared-encoder batches before clipping')
+    p.add_argument('--interaction-gain', type=float, default=argparse.SUPPRESS,
+                   help='Append a neutral diagonal action-context term to a warm Scratch parent')
     p.add_argument('--seat-projection', action='store_true', default=argparse.SUPPRESS,
                    help='Give Runner a separate copy of the hidden move-scoring projection')
     p.add_argument('--align-temperature', action='store_true', default=argparse.SUPPRESS,

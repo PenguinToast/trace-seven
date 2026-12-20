@@ -224,11 +224,33 @@ def state_width(net):
     return getattr(net, 'state_width', net.width)
 
 
+class ActionContext(nn.Module):
+    """An initially neutral, seat-specific diagonal product on the existing readout."""
+
+    def __init__(self, width, gain):
+        super().__init__()
+        if type(gain) is not float or not 0 < gain < float('inf'):
+            raise ValueError('Expected a finite positive interaction gain')
+        self.gain = gain
+        self.weight = nn.Parameter(torch.zeros(2, width))
+
+    def forward(self, readout, context, side, index=None, count=None):
+        # Select before multiplication. Avoid a [rows, moves, 2, width] tensor.
+        # Use the same context as the actor. Hidden answers never enter here.
+        coeff = torch.where(side.bool(), self.weight[1], self.weight[0]) * context.float()
+        if index is None:
+            return (readout.float() * coeff[:, None]).sum(-1) * self.gain
+        packed = coeff.index_select(0, index // count)
+        delta = (readout.float() * packed).sum(-1) * self.gain
+        dense = delta.new_zeros(len(context) * count)
+        return dense.index_copy_(0, index, delta).view(len(context), count)
+
+
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
                  route_features=False, route_scale=1., action_attention=False, latent_tokens=8,
                  depth_layout='alternating', separate_value_context=False, relation_attention=None,
-                 seat_projection=False):
+                 seat_projection=False, interaction_gain=None):
         super().__init__()
         if width % 8 or width < 8 or type(depth) is not int or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
@@ -299,6 +321,26 @@ class Policy(nn.Module):
         self.runner_projection = None
         if seat_projection:
             self.enable_seat_projection()
+        self.interaction = None
+        if interaction_gain is not None:
+            self.enable_interaction(interaction_gain)
+
+    def enable_interaction(self, gain):
+        """Append after the parent's parameters, preserving its RNG and AdamW order."""
+        if self.interaction is not None:
+            if type(gain) is not float or gain != self.interaction.gain:
+                raise ValueError('Cannot change the interaction gain')
+            return
+        if not self.linked or set(self.config) != {'width', 'depth', 'mechanics'}:
+            raise ValueError('Expected the original v2 architecture')
+        self.interaction = ActionContext(self.width, gain).to(self.queries).train(self.training)
+        self.config['interaction_gain'] = gain
+
+    def grouped_architecture(self):
+        expected = dict(width=192, depth=3, mechanics=True)
+        if self.interaction is not None:
+            expected['interaction_gain'] = self.interaction.gain
+        return self.config == expected
 
     def enable_seat_projection(self):
         """Fork just the policy's hidden linear layer, preserving the initial policy and RNG."""
@@ -666,6 +708,8 @@ class Policy(nn.Module):
             dense = scores.new_zeros((n * actions.size(1), 2))
             scores = dense.index_copy_(0, index, scores).view(n, -1, 2)
         logits = scores.gather(2, side[:, None].expand(-1, scores.size(1), -1)).squeeze(2).float()
+        if self.interaction is not None:
+            logits = logits + self.interaction(readout, context, side, index, actions.size(1))
         if self.routes is not None:
             logits = logits + self.routes(state, board, actions)
         balance = self.config.get('kind_balance', 0.)

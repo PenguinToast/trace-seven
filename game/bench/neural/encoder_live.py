@@ -20,7 +20,7 @@ LIBRARIES = {
 
 def check(args, net, teacher_free):
     """Reject any objective or architecture the captured forward would bypass."""
-    require(teacher_free is True and net.config == dict(width=192, depth=3, mechanics=True)
+    require(teacher_free is True and net.grouped_architecture()
             and net.spec['profile'] == 'manual-compact-9-pass' and tuple(net._board_reads) == (0, 2)
             and net.linked and not net._pack_moves and args.audit_workers > 0 and not args.reference
             and args.epochs == 2 and args.length == 16 and args.batch == 1024 and args.resident
