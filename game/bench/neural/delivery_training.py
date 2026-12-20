@@ -27,7 +27,8 @@ class Actor:
         self.args = args
         self.play = play
         self.session = None
-        self.teacher_free = torch.load(args.checkpoint, map_location='cpu', weights_only=True)['metadata']['teacher_free']
+        self.teacher_free = torch.load(args.checkpoint or args.resume, map_location='cpu',
+                                       weights_only=True)['metadata']['teacher_free']
         require(self.teacher_free is True and args.shared_encoder, 'Expected shared Scratch parent')
         self.proofs = []
 

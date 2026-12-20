@@ -29117,3 +29117,67 @@ is Runner transfer against Medium, Guarded and Past, alongside
 Corp transfer and Hard in each seat. Keep per-grid differences
 and mark the reused openings as development. The E726 control
 and all fixed references are already scored.
+
+### E773 · Resume the two actor chains without repeating the first 6,912 games
+
+On E769 update index eight B needed another 72 MiB. The original
+.26 cap allowed 6.24 GiB, including 5.15 GiB in private pools.
+Both delivery modes retain CUDA graphs. The error reported 15.93
+GiB free across the device. Keep .92 combined, split .37 for
+collection and .55 for the exclusive learner on this local run.
+No change to the shared cloud worker.
+
+After the failed launch, use `scatter_resume.py --run` once. Both
+learners continue from their authenticated eighth save. With CUDA
+hidden use `scatter_readback.py`. The verified result was saved as
+`.neural/scatter-e769r/trained.json` with SHA-256 starting
+`c1c74907b4844ecc`. Verify 226,724 and 224,776 optimizer steps
+at resume, both shuffles, the interrupted 246,022 choices and
+the completed 432-game audit from A against the next update.
+Both finished at 24 saves with 232,950 and 231,004 optimizer
+steps respectively. All 20,736 games passed with no repairs
+or disputes. The interrupted process lost its end-of-run delivery
+and handoff files, so use only the new ABBA segment for timing
+the two modes. This replaces E769's planned eight-block contrast.
+
+| Window | Games | Seconds | Games/h | Voluntary/s |
+| --- | ---: | ---: | ---: | ---: |
+| Both launches including failed work | 20,736 | 827.90 | 90,167 | 9,868 |
+| Ordinary interior | 5,184 | 196.45 | 95,000 | 10,383 |
+| Captured interior | 5,184 | 190.70 | 97,865 | 10,709 |
+
+Exclude 179.94 seconds idle between processes, using the original
+error log timestamp as the abort end. The resumed run alone took
+535.81 seconds for 13,824 games (92,881/h). Sampled GPU activity
+averaged 55.2% originally and 56.7% after resuming. Each resumed
+block has four updates per learner. Omit the first save interval
+as planned. Block times were 99.69, 92.59, 98.11 and 96.76 s.
+The adjacent pairs disagree on the direction. Captured delivery
+handled 15,178 of 15,215 primary batches in its timed windows.
+Summed packing and inference fell from 22.66 to 17.15 and 84.98
+to 68.87 s, while exposed verification grew from 23.04 to 31.35 s.
+Both arms used about 105 s of PPO. The 3.02% net advantage is
+provisional. Keep the recovery overhead visible.
+
+### E774 · Repeat the exploration comparison on the two other parents
+
+E766 completed 20,736 games and 8,141,005 voluntary decisions
+in 795.20 seconds (93,876/h, 58.0% sampled activity). The CPU
+panels needed 609 and 611 seconds in parallel, reusing the fixed
+references. Read `common-e766/paired.json` under `.neural`.
+
+| Field | Parent | Ordinary | Common | Common minus ordinary in points [paired 95%] | Net wins A / B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp transfer / 864 | 659 | 652 | 667 | +1.74 [−1.64, 5.11] | +12 / +3 |
+| Runner transfer / 864 | 540 | 510 | 543 | +3.82 [0.47, 7.17] | +3 / +30 |
+| Corp Hard / 288 | 141 | 130 | 126 | −1.39 [−7.17, 4.39] | 0 / −4 |
+| Runner Hard / 288 | 99 | 96 | 91 | −1.74 [−7.64, 4.16] | +5 / −10 |
+
+The primary direction repeated on both grids in both seats.
+Against Medium, Guarded and Past the Corp differences were
++8, +8, −1 and the Runner differences +16, +5, +12. But Runner
+transfer beat the parent by just three wins, +0.35 points
+[−3.06, 3.76]. Most of the relative improvement prevented
+regression. Neither seat improved against Hard. Keep this as
+evidence for a retention effect on these deals. Do not promote
+the offset or merge E734's selection results into this estimate.

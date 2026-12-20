@@ -20,13 +20,19 @@ BLOCK = 3
 ROUNDS = len(ORDER)*BLOCK
 
 
-def enabled(i):
-    require(0 <= i < ROUNDS, 'Unexpected scatter update')
-    return ORDER[i//BLOCK] == 'B'
+def enabled(i, *, order=ORDER, block=BLOCK):
+    require(0 <= i < len(order)*block, 'Unexpected scatter update')
+    return order[i//block] == 'B'
 
 
 class Crossover(scatter_session.Session):
-    index = 0
+    def __init__(self, *args, start=0, order=ORDER, block=BLOCK):
+        super().__init__(*args)
+        self.start = self.index = start
+        self.order, self.block = order, block
+
+    def selected(self):
+        return enabled(self.index-self.start, order=self.order, block=self.block)
 
     def actor(self, jobs):
         actor = super().actor(jobs)
@@ -34,44 +40,50 @@ class Crossover(scatter_session.Session):
             # Both modes zero the same private history at begin(). A limit
             # of zero sends every nonempty batch through OrderedForward.
             # Recovery gets a separate ordinary actor in either mode.
-            actor.limit = 384 if enabled(self.index) else 0
+            actor.limit = 384 if self.selected() else 0
         return actor
 
     def finish(self, traces, replayed):
         proof = super().finish(traces, replayed)
         scatter = proof['scatter']
         scatter.update(index=self.index, limit=self.primary.limit)
-        require(bool(scatter['calls']) == enabled(self.index), 'Wrong primary delivery')
+        require(bool(scatter['calls']) == self.selected(), 'Wrong primary delivery')
         self.index += 1
         return proof
 
 
 def attach(graphs, args, teacher_free):
     base = ordered_actor.attach(graphs, args, teacher_free)
-    graphs['net'] = Crossover(base.stock, base.fast)
+    settings = {}
+    if getattr(args, 'resume', None):
+        from scatter_resume import settings_for
+        settings = settings_for(args)
+    graphs['net'] = Crossover(base.stock, base.fast, **settings)
     return graphs['net']
 
 
-def lane(log, proofs):
+def lane(log, proofs, *, start=0, order=ORDER, block=BLOCK):
+    rounds = len(order)*block
     primaries = [r['arena'] for r in log if 'arena' in r and r['arena']['games'] == 432]
     updates = [r for r in log if 'iteration' in r]
     timers = [r for r in log if 'total_s' in r]
     audits = [r for r in log if 'audit_s' in r]
     graphs = [r for r in log if 'replays' in r]
     passes = [r['ppo'] for r in log if 'ppo' in r]
-    require(len(proofs) == ROUNDS and len(passes) == 2*ROUNDS, 'Incomplete training')
+    require(len(proofs) == rounds and len(passes) == 2*rounds, 'Incomplete training')
     rows = []
     captures = 0
     for i, (p, a, u, t, audit, g) in enumerate(zip(proofs, primaries, updates, timers, audits, graphs, strict=True)):
-        require(u['iteration'] == i and u['teacher_free'] and u['games'] == audit['verified'] == 432
+        active = enabled(i, order=order, block=block)
+        require(u['iteration'] == start+i and u['teacher_free'] and u['games'] == audit['verified'] == 432
                 and audit['streamed'] and not audit['disputed'] and len(t['epochs_s']) == 2
                 and all(epoch['choices'] == u['decisions'] > 0 for epoch in passes[2*i:2*i+2]),
                 'Unverified update or missing PPO choices')
         s = p['scatter']
-        require(all(type(v) is int for v in s.values()) and s['index'] == i
-                and s['limit'] == (384 if enabled(i) else 0) and s['bytes'] == a['upload_bytes'] > 0
+        require(all(type(v) is int for v in s.values()) and s['index'] == start+i
+                and s['limit'] == (384 if active else 0) and s['bytes'] == a['upload_bytes'] > 0
                 and captures <= s['graphs'] <= g['graphs'] and not g['oom'], 'Wrong scatter receipt')
-        if enabled(i):
+        if active:
             # Every eligible primary frame must be captured. The ordered
             # ledger also includes ordinary TypeScript recovery frames.
             repairs = sum(p['frames']) - a['batches']

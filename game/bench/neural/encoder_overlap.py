@@ -136,7 +136,11 @@ def child(base, root, slot):
         args = native.arguments(command(base, name, target))
     cuda = torch.cuda
     require(cuda.device_count() == 1 and '4090' in cuda.get_device_name(), 'Expose just one RTX 4090')
-    cuda.set_per_process_memory_fraction(ACTOR)
+    if info.get('scatter_resume'):
+        from scatter_resume import configure_child
+        configure_child(base, slot, info, args, cuda)
+    else:
+        cuda.set_per_process_memory_fraction(ACTOR)
     gate_type = _Gate
     if info.get('cross_pilot'):
         from cross_gate import CrossGate
@@ -309,6 +313,10 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info.update(pool=pool, starts=[1, 1], timeout=75*ROUNDS)
             if continuation is not None:
                 info.update(continuation=continuation, timeout=75*ROUNDS)
+                if continuation.get('scatter_crossover'):
+                    import scatter_resume
+                    if base == scatter_resume.ROOT:
+                        scatter_resume.configure_launch(info)
             if delivery:
                 info['delivery'] = True
             if exchange:
