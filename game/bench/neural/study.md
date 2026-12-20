@@ -30464,3 +30464,40 @@ production panels, measure anonymous memory and try the parent alone
 at lower priority with unchanged seeds, batch shapes and controls.
 Use training plus evaluation wall time to decide, as in E389 and E407.
 Do not book the estimated spare core-seconds as a throughput gain.
+
+### E819 · Read compact simulator frames directly on the GPU
+
+From game/ build `bench/rust/frame_offsets.rs` with Rust 2024, first
+`--test`, then `--crate-type cdylib -O --out-dir .neural`. Use the
+local training environment with the E497 guard DLL. Run
+`frame_offsets.py a` and `b` on CPU, then `offset_scatter.py` on
+the local 4090. The recordings are E726 control update zero. Validate
+all 864 games and choices against the archived TypeScript digests.
+Clear the terminal prefix before upload. Each descriptor addresses
+one seat's visible state, board and menu only. Retain the original
+observation bytes for the audit, including the masked label suffix.
+
+Time the normal Driver with a replay stream and deferred hashing.
+At its existing pre-decode hook the alternative indexes the whole
+response in Rust, checks the active set and prepares one contiguous
+packet with descriptors. Reuse Driver.send, including SHA and answer
+validation. Exclude simulation, IPC, credit, learning, inference and
+recording training history. Warm both paths once, then ABBA and BAAB.
+Seconds are medians of two measured repeats per rotation and path.
+
+| Rotation | Decisions | Padded / indexed preparation | Padded / indexed replay | Payload GB |
+| --- | ---: | ---: | ---: | ---: |
+| A | 191,782 | .588 / .227 | 1.273 / .906 | 2.034 / 1.276 |
+| B | 200,399 | .680 / .243 | 1.421 / .968 | 2.219 / 1.350 |
+
+The isolated GPU check compared 3,320,088,049 elements including
+padding, history addresses and GRU inputs across all 2,298 frames.
+Counts, writer peaks, sends and hashes matched. An initial check
+assumed every menu fit a graph. Compare out-of-bucket frames to
+dynamic widening and keep the ordinary fallback for 293 A and 327 B
+rows in any actor timing trial. A separate E769r update 21 decoder
+check covered another 383,314 rows. Neither replay exercises a live
+retirement. Rust tests exercise retirement, truncation, invalid
+indices and atomic failure. The host preparation saving is about
+.40 seconds per 432 games. Check real inference and full training
+before enabling this in the worker.
