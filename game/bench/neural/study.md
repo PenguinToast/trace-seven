@@ -27302,3 +27302,67 @@ and archives `f8c19ce1faf0` and `130f7c4203dd`. Subtract the 88-save
 prefix. The additional 15,552 games per GPU ran at 63,861 and
 64,078 games/h including repairs and saves. PPO alone averaged
 21.805 and 22.316 seconds per additional update. No panels included.
+
+### E725 · Respect trash prohibitions after the Runner chooses
+
+Inspect E712 B, lane 1, update 62, deal 363. The reference takes
+132 choices and 257 automatic passes before the recorded index 2
+is illegal in a two-choice menu. The first divergence was earlier.
+At step 306 both engines offered the three Stargate targets. The
+Runner selected Hedge Fund under a run-wide trash restriction.
+TypeScript kept it in R&D. Rust removed it, changing the deck at
+307 and the subsequent draws.
+
+Keep the selection intact. Before moving a direct target, check
+the current run restriction for Runner trash from R&D and installed
+targets. Skip payment and reactions when prohibited. A visible
+title may be protected separately. A menu showing the top cards
+leaves their deck zone hidden for this check. Run-end reactions
+and standalone breaches do not inherit the restriction. Include
+Cold Site, Stargate, grip payment and Charm Offensive regressions
+in the normal and listener builds.
+
+Run `bench/rust/recoveries.ts` with the listener preload, the new
+binary, `--listeners --conflict DIR/0062.json --invalid-choice`.
+The 1,587-step continuation preserves the original legal prefix
+and ends with Runner winning. The actual recovered game ends with
+Corp winning in 85 steps. Only the latter contributes to learning.
+The listener results match at every step in both games.
+
+Start `watch_recoveries.py ATTEMPT --exe LISTENER --sha256 PIN
+--minutes 245` for the E712 attempt. A new build must establish
+its own first prefix. Generation nine used listener `713c6e45b31e`
+and TS verifier `bb4807bca9f5`. A matched 14 pairs across 142
+updates (`f13b9b4fba34`), B matched 11 pairs across 145 updates
+(`cf5163d517fe`). In total, 60,211 transitions and 60,261 state
+and listener checks. Reuse each successful cursor only with the
+same source, binary, job and earlier markers. For a restart use
+`--resume-from` with the saved watcher log and a fresh output file.
+
+Build the default release separately with
+`cargo build --release --offline --locked -j 1 --manifest-path bench/rust/Cargo.toml --target-dir .neural/engine-e725/target`.
+Copy the executable to `.neural/engine-e725/trace7-sim.exe`. The tested
+Windows executable SHA-256 is
+`2456dd43957e0d7fc024617a1a8b41320d4b974a66a0f3dbd1ace70f5f6431ed`.
+For the compact protocol run
+`python -IB bench/neural/release_sample.py EXE --sha256 PIN --through 108 --replay`
+in the training environment. Read back without `--replay` on the
+operator. Use 125 in place of 108 to include the next sample.
+The flag fills missing checks only. Each receipt binds one numbered
+workload, its final choices, independent TS audit, checkpoint and
+the executable and replay sources. A mismatch never writes a success.
+These receipts are local diagnostics. Keep the independent referee
+in the training loop.
+
+Select both learners at updates 0, 18, 36 and so on, plus every
+repaired update in the requested prefix. Through 108 rounds the 18
+updates included 7,776 games and six repairs. Readback reproduced
+`a6a06fb7f086c3da` with no simulations. Through 125 rounds, only
+three more updates needed replay. The 21 updates cover 9,072
+distinct accepted games including all seven repairs, 7,732,256
+steps and 4,134,333 observations. No mismatches or unsupported
+games in the sample. Readback again ran zero games and matched
+`25bc8cb3716e0d79`. Separately the expanded listener check matched
+both traces of B 124/14 (2,364 steps), the next Eru retirement on
+the pinned E678 actor. Keep E725 available for the next independent
+comparison. None of this verification counts as new self-play.

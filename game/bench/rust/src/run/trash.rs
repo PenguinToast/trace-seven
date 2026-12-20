@@ -83,6 +83,18 @@ impl Listeners {
     }
 }
 
+// Match.trashBatch checks the Runner's instruction even outside an
+// access. A named title protects only a visible target. Revealing a
+// selection menu does not turn the cards in R&D faceup.
+fn prohibited(g: &Game, visible: Option<CardId>) -> bool {
+    g.run.as_ref().is_some_and(|r| {
+        !r.ended
+            && !r.standalone
+            && !r.outside_run
+            && (r.access_lock || visible.is_some_and(|id| r.protected.contains(&id)))
+    })
+}
+
 pub(crate) fn from_rd(
     g: &mut Game,
     slot: usize,
@@ -91,6 +103,9 @@ pub(crate) fn from_rd(
 ) -> Result<(), &'static str> {
     if slot >= g.deal.corp.deck.len() {
         return Err("Missing card to trash from R&D");
+    }
+    if prohibited(g, None) {
+        return finish(g);
     }
     let id = g.deal.corp.deck.remove(slot);
     if let Some(r) = &mut g.run {
@@ -154,7 +169,10 @@ pub(super) fn pay_grip(g: &mut Game, count: usize) {
 
 fn allowed(g: &Game, site: Site) -> bool {
     g.servers.get(site).is_some_and(|p| {
-        !p.rezzed || card(p.id).id != "kessleroid" || crate::rig::hosts::suppressed(g, site)
+        !prohibited(g, (p.rezzed || p.faceup_agenda).then_some(p.id))
+            && (!p.rezzed
+                || card(p.id).id != "kessleroid"
+                || crate::rig::hosts::suppressed(g, site))
     }) && grip_cost(g, site) <= g.deal.runner.hand.len()
 }
 
@@ -501,6 +519,34 @@ mod tests {
     }
 
     #[test]
+    fn a_run_lock_prevents_an_installed_trash_before_costs_or_listeners() {
+        let mut g = installed_cards(&["whitespace", "daniela_jorge_inacio"]);
+        let ice = ("rd", true, 0);
+        let grid = ("remote1", false, 0);
+        let grip = g.deal.runner.hand.clone();
+        let title = g.servers.get(ice).unwrap().id;
+        g.run = Some(Run {
+            server: "rd",
+            protected: vec![title],
+            ..Run::default()
+        });
+        assert!(allowed(&g, ice));
+        g.servers.get_mut(ice).unwrap().rezzed = true;
+        assert!(!allowed(&g, ice));
+        g.run.as_mut().unwrap().access_lock = true;
+        assert_eq!(grip_cost(&g, grid), 2);
+        batch(&mut g, vec![grid, ice], |g| {
+            g.phase = Phase::ApproachServer;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(g.phase, Phase::ApproachServer);
+        assert!(g.servers.get(ice).is_some() && g.servers.get(grid).is_some());
+        assert_eq!(g.deal.runner.hand, grip);
+        assert!(g.discard[0].is_empty() && g.servers.installed_trash.is_none());
+    }
+
+    #[test]
     fn runner_batch_loses_programs_in_host_order_before_the_trash_offer() {
         let mut g = installed_cards(&["scatter_field", "whitespace"]);
         let first = ("rd", true, 0);
@@ -601,6 +647,8 @@ mod tests {
         g.run = Some(Run {
             server: "archives",
             successful: true,
+            // This run's restriction expires before Charm Offensive resolves.
+            access_lock: true,
             charm: vec![plaza],
             ..Run::default()
         });

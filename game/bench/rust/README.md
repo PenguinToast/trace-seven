@@ -65,6 +65,7 @@ Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, incl
 | Paying for an installed run can trash its source | Carry the original installation through [tag and toll payment](src/rig.rs). The ability still starts the run if paid. Only that live copy can replace the breach. |
 | A run event continues after an attempt | Return through [after_run_attempt](src/effects.rs) on a declined or unaffordable toll too. Only an actual run emits run-end reactions. |
 | A hosted program blanks ice | Check the [host's current text](src/rig/hosts.rs) at match and resolution. Account for external bonuses separately from the host's text. |
+| The Runner chooses a Corp card to trash | Check the [active run restriction](src/run/trash.rs) before paying or moving a direct target. An instruction may still offer all choices. Title protection requires a visible target and the run restriction expires before run-end reactions. |
 | A draw may be interrupted | Pass its completion function to [draw::then](src/rig/draw.rs) so both paths return to the same instruction. |
 | A card can prevent pending damage | Use [prevention priority](src/encounter/prevention.rs). Offer paid prevention again if the other player changes the amount. Match damage and trash reactions only for the resulting hit. |
 | A breach forces an encounter | Call [from_access](src/encounter.rs). Use the normal encounter interpreter. Preserve the breached server, the attacked server and the accessed card separately. |

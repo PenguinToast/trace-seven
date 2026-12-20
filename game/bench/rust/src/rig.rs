@@ -4376,6 +4376,20 @@ mod tests {
         g.actions(&mut options);
         assert_eq!(options.len(), 3);
         assert_eq!(options[2].deck_position, Some(3));
+        // Ansel still lets the Runner choose. The prohibition applies to
+        // the trash instruction, after Stargate has replaced the breach.
+        let mut locked = g.clone();
+        locked.run.as_mut().unwrap().access_lock = true;
+        let mut choices = vec![];
+        locked.actions(&mut choices);
+        assert_eq!(choices, options);
+        locked.apply(choices[2]).unwrap();
+        assert!(locked.run.is_none());
+        assert_eq!(locked.deal.corp.deck, g.deal.corp.deck);
+        assert!(locked.discard[0].is_empty() && locked.archives_public.is_empty());
+        assert!(!crate::menu::available(&locked, "oppo_research"));
+        // Title protection alone cannot block trash of a hidden R&D card.
+        g.run.as_mut().unwrap().protected.push(agenda);
         g.apply(options[2]).unwrap();
         assert_eq!(g.deal.corp.deck, [agenda, hedge, hedge]);
         assert_eq!(g.discard[0], [agenda]);
