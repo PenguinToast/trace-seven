@@ -8,6 +8,7 @@ import argparse
 from contextlib import contextmanager, ExitStack
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -268,10 +269,35 @@ def retirement_plan(after, then, launch):
     return spec
 
 
-def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False, retire_window=None):
+def unstarted(folder, key, after):
+    """Allow an inspected preflight failure only before any retirement intent or deployment."""
+    fields = {'selection.json', 'claimed.json', 'uploads.lock', 'campaign.log', 'outbox'}
+    outbox = folder/'outbox'
+    check(folder.resolve(strict=True) == folder and {p.name for p in folder.iterdir()} == fields
+          and not any(p.is_symlink() for p in folder.iterdir())
+          and outbox.is_dir() and {p.name for p in outbox.iterdir()} == {'uploads.lock'}
+          and all(p.is_file() and p.resolve(strict=True) == p and p.stat().st_nlink == 1
+                  for p in [*(folder/name for name in fields-{'outbox'}), outbox/'uploads.lock'])
+          and (folder/'campaign.log').read_text().splitlines()
+          == ['dual plan '+folder.parent.name+' '+key, 'attempt '+str(folder)]
+          and not any(os.path.lexists(after/('retire-window.'+suffix+'.json')) for suffix in ('intent', 'done')),
+          'Inspect previous retirement or deployment before resuming')
+
+
+def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False, retire_window=None,
+        retry_preflight=False):
     cleanup = retirement_plan(after, then, retire_window)
-    check(cleanup is None or not (folder/'claimed.json').exists(),
-          'Only a fresh successor may retire the predecessor. Inspect any prior intent before resuming.')
+    if retry_preflight:
+        check(cleanup is not None and quoted and not then, 'Expected one inspected handoff')
+        unstarted(folder, key, after)
+        campaign = pin_sequence(sequence(folder, key, after, then), receipt, instance, write=False)
+        token = json.loads(receipt.with_suffix('.stream').read_bytes())
+        d.lease.check_stream(receipt, token)
+        check(token['campaign'] == campaign and Path(token['claimed']) == folder/'claimed.json',
+              'Lost the original claim')
+    else:
+        check(cleanup is None or not (folder/'claimed.json').exists(),
+              'Only a fresh successor may retire the predecessor. Inspect any prior intent before resuming.')
     order = sequence(folder, key, after, then)
     vast, stores, original, token = acquire(folder, receipt, key, instance, tools, after=after, then=then)
     lease, host = original['lease'], original['host']

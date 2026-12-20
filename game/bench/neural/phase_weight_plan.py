@@ -13,7 +13,7 @@ from ordered_curve_plan import PREFIX
 import phase_actor as adapter
 from queue_phase import EXE, PARENTS, PAST, PAST_SHA, ROUNDS, SCRIPTS, SEEDS, SIM, TREATMENT, WORKLOADS, job
 from segment_plan import members, read_plan
-from warm_plan import parent_file, REFERENCE
+from warm_plan import parent_file, REFERENCE, REGISTRATIONS
 
 
 TARGET = Path('.neural/cloud-phase-e556')

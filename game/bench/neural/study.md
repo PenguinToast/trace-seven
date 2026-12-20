@@ -25878,3 +25878,53 @@ first updates. Across 93,312 accepted games there were 37,968 unique
 deals and **85,621** distinct accepted trajectories. Reuse E667 for
 the three comparisons. Wait for its panel before attributing any
 change in win rate to the optimizer, entropy or accumulation.
+
+### E685 · Recover the main-phase readout and keep the same cloud worker
+
+Both E556 archives and their R2 uploads completed. The verifier
+then lacked the registration fingerprint on the E556 plan. Use the
+same E549 registration-order constant already enforced at input
+construction. Check for it in the common E556, E565 and E599
+protocol before launching. Regenerate the report from the original
+terminal archives with `phase_weight_results.report` and verify
+the paired statistics with `group_intervals.py ATTEMPT/phase.verified.json`.
+All 160 update markers passed. Each archive kept the parent and
+both lanes' updates 16 and 40.
+
+At update 40 the changes below compare main-phase weighting with
+ordinary PPO on 144 openings per parent and two starting policies.
+Transfer combines Medium, Guarded and frozen Past, keeping rivals
+for one deal together in the interval. Positive effects favor
+weighting. The intervals condition on the fitted policies.
+
+| Seat | Field | Control | Weighted | Change in points | Paired 95% | Net wins by grid |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 118/288 | 126/288 | +2.78 | −4.10 to +9.66 | +9, −1 |
+| Runner | Hard | 96/288 | 104/288 | +2.78 | −3.90 to +9.46 | +2, +6 |
+| Corp | Transfer | 629/864 | 630/864 | +.12 | −3.39 to +3.62 | +4, −3 |
+| Runner | Transfer | 523/864 | 526/864 | +.35 | −2.89 to +3.59 | −2, +5 |
+
+The individual transfer gains were −1, +2 and 0 Corp and −5, +5
+and +3 Runner. At update 16 against Hard the differences were +3
+and −7 wins. Keep ordinary PPO. The late Hard improvement alone
+does not establish broad transfer. No confirmation games were used.
+
+The retained dual 4090 processed 69,120 games and 27,496,397
+voluntary decisions. Training rates were 60,192 and 60,175 games
+per GPU-hour. The pooled rate was 60,183 during training and
+44,228 through panel exit. Training activity averaged 58.0% and
+55.4%, dropping to 15.1% and 14.9% during panels. This earlier
+cloud build does not measure the local shared-encoder changes.
+
+E565's waiting process also had the old plan in memory. It stopped
+in the predecessor preview before any retirement or staging.
+For an inspected failure at this exact point, `peer_follow.py`
+accepts `--retry-preflight` with the original selection. It checks
+the original held stream and exclusive claim, watchdog, lease,
+budget, predecessor sign-off, untouched campaign header and empty
+upload queue. A retirement intent, completion marker, staging,
+deployment or extra activity rules this path out. Rerun all
+archive checks before permitting any cleanup. The recovered
+operator verified the R2 and local archives, retired exactly
+148 intermediate weight files (4,631,660,000 bytes) and started
+both E565 jobs on the same rental. No E556 games were repeated.

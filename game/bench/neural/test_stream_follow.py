@@ -15,6 +15,31 @@ import stream_follow as follow
 from stream_follow import d
 
 
+class PreparationRetryTest(unittest.TestCase):
+    def test_retry_stops_at_first_retirement_intent_or_sign_of_deployment(self):
+        with TemporaryDirectory() as name:
+            prior = Path(name).resolve()
+            folder = prior/'successor'
+            outbox = folder/'outbox'
+            outbox.mkdir(parents=True)
+            for file in ('selection.json', 'claimed.json', 'uploads.lock', 'outbox/uploads.lock'):
+                (folder/file).touch()
+            log = folder/'campaign.log'
+            log.write_text(f'dual plan {prior.name} key\nattempt {folder}\n')
+            follow.unstarted(folder, 'key', prior)
+            for path in [prior/'retire-window.intent.json', prior/'retire-window.done.json',
+                         folder/'staging.json', folder/'deployed.json', outbox/'uploads.json']:
+                with self.subTest(file=path.name):
+                    path.touch()
+                    with self.assertRaises(RuntimeError):
+                        follow.unstarted(folder, 'key', prior)
+                    path.unlink()
+            with log.open('a') as f:
+                print('started new training', file=f)
+            with self.assertRaises(RuntimeError):
+                follow.unstarted(folder, 'key', prior)
+
+
 class HandoffSpaceTest(unittest.TestCase):
     def setUp(self):
         self.queue = SimpleNamespace(check=MagicMock(), pending_bytes=2_000_000_000)

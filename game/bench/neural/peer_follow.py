@@ -175,8 +175,10 @@ def waiting_files(folder, identity):
     return tuple((s.st_dev, s.st_ino) for s in (folder.stat(), pin.stat(), lock.stat()))
 
 
-def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False):
+def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False, retry_preflight=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
+    check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
+          'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
     if group == 'encoder':
         import encoder_graph_plan as plan
@@ -237,7 +239,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
               and json.loads(receipt.read_bytes()) == lease, 'Unexpected or unavailable worker')
 
     safe()
-    check((resume_wait or not os.path.lexists(folder)) and folder.parent == plan.TARGET.resolve()
+    check((resume_wait or retry_preflight or not os.path.lexists(folder)) and folder.parent == plan.TARGET.resolve()
           and after.resolve(strict=True) == after and receipt.resolve(strict=True) == receipt
           and after.parent == expected.resolve() and (protocol is None or plan.LAUNCH == protocol().launch),
           'Wrong project or plans')
@@ -249,36 +251,44 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     check(build(check=True)['launch'] == plan.LAUNCH, 'Changed worker package')
     sequence = follow.sequence(folder, plan.LAUNCH, after, ())
     print('Verified', group, 'raw transfer headroom', room(receipt), flush=True)
+    if retry_preflight:
+        follow.unstarted(folder, plan.LAUNCH, after)
+        follow.pin_sequence(sequence, receipt, instance, write=False)
     if not run:
         if resume_wait:
             follow.pin_sequence(sequence, receipt, instance, write=False)
         return
     if resume_wait:
         check(waiting_files(folder, identity) == original, 'Waiter changed during validation')
-    else:
+    elif not retry_preflight:
         folder.mkdir()
     with follow._claim(folder) as lock:
         if resume_wait:
             check(waiting_files(folder, identity) == original
                   and os.path.samestat(os.fstat(lock.fileno()), (folder/'uploads.lock').stat()),
                   'Waiter changed before claim')
-        follow.pin_sequence(sequence, receipt, instance, write=not resume_wait)
-        follow.wait_turn(folder, receipt, instance, after)
-        d.queue.wait_for_idle(receipt, folder.parent)
-        print('Waiting for prior evidence and sufficient lease and bandwidth', flush=True)
-        deadline = time.monotonic()+90
-        while True:
+        follow.pin_sequence(sequence, receipt, instance, write=not (resume_wait or retry_preflight))
+        if retry_preflight:
             safe()
-            check(receipt.with_suffix('.idle').is_file() and not os.path.lexists(receipt.with_suffix('.stream')),
-                  'Lost handoff')
-            if admit(group, receipt, lease) and signed_off(group, after, proof, recover_probe=time.monotonic() >= deadline):
-                break
-            time.sleep(20)
+            check(admit(group, receipt, lease) and signed_off(group, after, proof),
+                  'Insufficient headroom or missing prior evidence for retry')
+        else:
+            follow.wait_turn(folder, receipt, instance, after)
+            d.queue.wait_for_idle(receipt, folder.parent)
+            print('Waiting for prior evidence and sufficient lease and bandwidth', flush=True)
+            deadline = time.monotonic()+90
+            while True:
+                safe()
+                check(receipt.with_suffix('.idle').is_file() and not os.path.lexists(receipt.with_suffix('.stream')),
+                      'Lost handoff')
+                if admit(group, receipt, lease) and signed_off(group, after, proof, recover_probe=time.monotonic() >= deadline):
+                    break
+                time.sleep(20)
         if resume_wait:
             check(waiting_files(folder, identity) == original, 'Waiter changed during handoff')
         follow.pin_sequence(sequence, receipt, instance, write=False)
         # E532 has no training weights. E542 retires superseded weights online.
-        follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
+        follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True, retry_preflight=retry_preflight,
                    retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams', 'union') else None)
 
     result = reader.report(folder)
@@ -307,7 +317,10 @@ if __name__ == '__main__':
     p.add_argument('--receipt', type=Path, required=True)
     p.add_argument('--instance', type=int, required=True)
     p.add_argument('--ssm-tools', type=Path, required=True)
+    p.add_argument('--retry-preflight', action='store_true',
+                   help='Retry an inspected original claim before any retirement intent, staging or job launch')
     p.add_argument('--resume-wait', action='store_true', help='Reuse an unclaimed E549 waiter on the original lease')
     p.add_argument('--run', action='store_true')
     a = p.parse_args()
-    launch(a.group, a.folder, a.after, a.receipt, a.instance, a.ssm_tools, run=a.run, resume_wait=a.resume_wait)
+    launch(a.group, a.folder, a.after, a.receipt, a.instance, a.ssm_tools, run=a.run, resume_wait=a.resume_wait,
+           retry_preflight=a.retry_preflight)

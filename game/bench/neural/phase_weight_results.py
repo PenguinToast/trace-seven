@@ -22,6 +22,7 @@ from tail_results import contrasts
 def protocol(*, study=plan, root=group_clock.PHASE, prefix='phase'):
     actor = study.adapter
     require(study.TARGET.name == root and study.ROUNDS == 40
+            and study.REGISTRATIONS == study.source.REGISTRATIONS
             and list(study.SEEDS.items()) == list(actor.SEEDS.items())
             and study.TREATMENT == actor.TREATMENT == {prefix+'-a': 1, prefix+'-b': 0}
             and study.PARENTS == {k: actor.PARENTS[k]['checkpoint'] for k in study.SEEDS}

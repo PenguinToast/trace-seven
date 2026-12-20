@@ -80,7 +80,7 @@ class PeerAdmission(unittest.TestCase):
             admit.assert_called_once_with('group', receipt, lease)
             signed.assert_called_once_with('group', after, proof, recover_probe=False)
             run.assert_called_once_with(folder, receipt, group_plan.LAUNCH, 123, args[-1],
-                                        after=after, quoted=True, retire_window=previous)
+                                        after=after, quoted=True, retry_preflight=False, retire_window=previous)
 
     def test_both_grouped_terminals_required_before_next_launch(self):
         self._grouped_terminals('phase', group_plan, 'group')

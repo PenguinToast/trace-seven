@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import phase_weight_plan as paired
-from phase_weight_plan import REFERENCE, source
+from phase_weight_plan import REFERENCE, REGISTRATIONS, source
 from queue_baseline import EXE, PARENTS, ROUNDS, SCRIPTS, SEEDS, SIM, TREATMENT, WORKLOADS, job
 import runner_baseline as adapter
 
