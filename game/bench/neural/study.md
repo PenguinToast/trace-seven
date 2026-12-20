@@ -23243,3 +23243,46 @@ sampler, opponent and checkpoint fingerprints. Require a complete
 two-world search for each changed move, isolated controls in every
 panel, fresh controls on the first arm and full reuse on the other
 two. No training or confirmation uses these games.
+
+### E617 · Put long menus in a separate part of the same inference graph
+
+A single long menu or large board can force all 384 rows into the
+largest capture. E589 varied capture sizes. E593 packs only the
+readout. Here route each eligible frame to one capture containing
+up to two forward passes. Use a small board and menu for most rows
+and the full 192 by 64 capacity for the rest. Spill extra short rows
+into free full slots. Gather the results back into the original
+order before writing either seat's memory or sampling. Route only by
+seat-visible sizes, with the existing fallback for wide links and
+oversized inputs. Retain the entire unmodified menu.
+
+Run `python -IB bench/neural/paired_capacity.py` from game/ with the
+E610 tapes, E556 Windows simulator, E570 checkpoints and one CPU
+thread. Fit 17 capture shapes by greedy single replacements on A0
+and B0, bounding total row, board and action slots by the original
+plan. Measure on A1 and B1. All 1,728 games including lessons
+matched the original TypeScript receipts over 1,443,274 steps.
+
+| Test | Observations | Frames | Stock dense MACs, trillions | Paired MACs, trillions | Reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A1 | 197,076 | 1,211 | 16.288 | 11.096 | 31.88% |
+| B1 | 198,964 | 1,272 | 16.815 | 11.360 | 32.44% |
+
+Together the held-out tapes used 21.65% fewer board slots, 54.43%
+fewer menu slots and 32.16% fewer estimated dense multiply-accumulates.
+This includes ordinary fallbacks. Mixed frames accounted for 386,283
+observations. Fitting tapes saved 32.74%.
+
+Repeat the command with `--check a --stride 8 --prefix 12` and then
+`--check b --stride 8 --prefix 12`. Compare FP32 policy probabilities,
+values and recurrent memory on complete histories of 54 deals per
+tape plus all other rows of the first 12 frames. Across 27,118 and
+28,247 rows respectively the favorite never changed. Maximum total
+variation was below 3.82e−7 and the maximum absolute differences in
+memory and value were below 5.67e−7 and 2.10e−7.
+
+Leave the live actors unchanged. The estimate excludes repeated card
+table work, routing, extra copies, kernel launches and synchronization.
+A CUDA trial must time staging and output restoration too, measure BF16
+drift and recheck the sampled moves. Only audited end-to-end games
+and paired strength can establish a training improvement.
