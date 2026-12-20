@@ -12,42 +12,31 @@ RUN --mount=type=cache,id=netrunner-npm,target=/root/.npm \
 FROM dependencies AS production-dependencies
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 
-# Build only from the catalog, voice script, artwork and generators. A server
-# or ordinary UI change can reuse this complete export on the build runner.
-FROM dependencies AS media
+# Verify and export static media. Neither build stage installs or runs
+# card authoring tools. Mount the larger source archives for this step.
+FROM base AS media
 COPY --link game/package.json game/appearance.ts game/cardStyles.ts game/catalog.ts game/formatHistory.ts game/mediaUrl.ts game/outcomes.ts ./
 COPY --link game/historicalPrints.ts game/reboot.ts ./
-COPY --link game/data/rebootCards.json game/data/rebootPools.json game/data/localizedCatalog.ts game/data/rebootTranslations.ts ./data/
-COPY --link game/data/rebootTranslations/ ./data/rebootTranslations/
-COPY --link game/server/rebootPrintFrame.ts game/server/rebootScene.ts ./server/
-COPY --link game/ui/i18n/formatFields.ts ./ui/i18n/
+COPY --link game/data/rebootCards.json game/data/rebootPools.json ./data/
 COPY --link game/data/historicalCards.json game/data/historicalRules.json game/data/setIndex.json ./data/
-COPY --link game/data/historicalOverprints.json game/data/historicalCaptions.json game/data/historicalPaper.json game/data/historicalHD.json game/data/creditPath.json ./data/
-COPY --link game/data/poolPrintings.json game/data/earlierRules.json game/data/copyCaptions.json game/data/reprintPaper.json game/data/reprintEmblems.json game/data/reprintSources.json game/data/printedTitles.json game/data/gameTitles.json game/data/translations.json ./data/
-COPY --link game/ui/printedGlyphs.ts ./ui/
-COPY --link game/ui/cards/printedEmphasis.ts game/ui/cards/names.ts ./ui/cards/
-COPY --link library/raw/netrunnerdb-cards.json ../library/raw/
-COPY --link game/data/languages/ ./data/languages/
-COPY --link game/ui/i18n/messages.ts game/ui/i18n/common.ts game/ui/i18n/cards.ts game/ui/i18n/slots.ts ./ui/i18n/
-COPY --link game/server/historicalArt.ts game/server/frameColor.ts game/server/reprintEmblem.ts game/server/printFrame.ts game/server/corpPrintFrame.ts game/server/runnerPrintFrame.ts game/server/reprintFrame.ts ./server/
-COPY --link game/server/printDetails/ ./server/printDetails/
+COPY --link game/data/poolPrintings.json game/data/earlierRules.json ./data/
+COPY --link game/server/printDetails/stockZoom.ts ./server/printDetails/
 COPY --link game/data/cards.json game/data/cardArt.json game/data/compactPrints.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json game/data/formatHistory.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
 COPY --link game/engine/messages.ts game/engine/messageFormat.ts ./engine/
+COPY --link game/ui/i18n/messages.ts game/ui/i18n/slots.ts ./ui/i18n/
 COPY --link game/ui/art/sources.ts ./ui/art/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
-COPY --link game/server/overdriveMotion/ ./server/overdriveMotion/
-COPY --link game/server/systemArt.ts game/server/overdrive.ts game/server/overdriveGlyphs.json \
-    game/server/mediaManifest.ts ./server/
-COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs game/deploy/grade-frames.mjs game/deploy/prepare-stock.mjs game/deploy/stock-zoom.mjs game/deploy/print-cache.mjs ./deploy/
-RUN --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
-    --mount=type=cache,id=netrunner-prints,target=/srv/netrunner/game/.print-cache,sharing=locked \
+COPY --link game/server/mediaManifest.ts game/server/archiveFaces.ts ./server/
+COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs ./deploy/
+RUN --network=none --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
+    --mount=type=bind,source=game/data/faceArchive,target=/srv/netrunner/game/data/faceArchive \
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     node --experimental-strip-types deploy/stage-media.mjs /export
 
 FROM dependencies AS source
-COPY --link --exclude=public --exclude=deploy --exclude=server --exclude=server.ts \
+COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=server.ts \
     --exclude=tests/recovery --exclude=tests/server game/ ./
 
 # These checks and the browser build can run in parallel. Editing a server
@@ -94,15 +83,15 @@ COPY --link --from=production-dependencies /srv/netrunner/game/node_modules ./no
 RUN ! command -v node && test ! -e node_modules/ws
 COPY --link game/public/privacy.html game/public/join-alerts.js ./public/
 COPY --link --from=media /export/media-manifest.json ./media-manifest.json
-COPY --link game/data/ ./data/
+COPY --link --exclude=faceArchive game/data/ ./data/
 COPY --link game/ai/ ./ai/
 COPY --link --exclude=bench.ts game/heist/ ./heist/
 COPY --link game/engine/ ./engine/
 COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
-# The checkout builds Heist faces from source paintings. Neither its
-# renderer nor its inputs are needed by the release or packed tests.
-COPY --link --exclude=systemArt.ts --exclude=historicalArt.ts --exclude=frameColor.ts --exclude=printDetails --exclude=rebootScene.ts --exclude=reprintEmblem.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
+# The deployed server only uses published files. Keep the archive reader
+# and offline card renderers out of both the release and packed tests.
+COPY --link --exclude=systemArt.ts --exclude=archiveFaces.ts --exclude=historicalArt.ts --exclude=frameColor.ts --exclude=printDetails --exclude=rebootScene.ts --exclude=reprintEmblem.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
     --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/ui/i18n/messages.ts game/ui/i18n/lobby.ts ./ui/i18n/

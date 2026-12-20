@@ -29,10 +29,9 @@ function dependencies(file) {
   const edges = new Set()
   function add(spec, dynamic = false) {
     if (!spec || !ts.isStringLiteralLike(spec) || !spec.text.startsWith('.')) return
-    // Only local, unstaged builds render media. Neither the R2 server
-    // nor the packed integration server renders original paintings.
+    // Only local builds and the development server read the card archives.
     if (dynamic && file === 'build.mjs' && spec.text === './deploy/stage-media.mjs') return
-    if (dynamic && file === 'server/files.ts' && ['./systemArt.ts', './historicalArt.ts'].includes(spec.text)) return
+    if (dynamic && file === 'server/files.ts' && spec.text === './archiveFaces.ts') return
     edges.add(path.join(path.dirname(file), spec.text))
   }
   function visit(node) {

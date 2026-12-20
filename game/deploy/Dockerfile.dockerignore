@@ -8,10 +8,6 @@
 !game/rulingChecks.mjs
 !game/deploy/stage-media.mjs
 !game/deploy/media-paths.mjs
-!game/deploy/grade-frames.mjs
-!game/deploy/prepare-stock.mjs
-!game/deploy/stock-zoom.mjs
-!game/deploy/print-cache.mjs
 !game/deploy/Dockerfile
 !game/deploy/Dockerfile.dockerignore
 !game/deploy/check-packaging.mjs
@@ -22,7 +18,6 @@
 !game/engine/restore/*.json
 !game/engine/cardPool2026.json
 !game/server/**/*.ts
-!game/server/printDetails/currentPanels.json
 !game/server/overdriveGlyphs.json
 !game/server/releaseNotes.json
 !game/puzzles/**/*.ts
@@ -70,10 +65,14 @@
 !game/public/playmats/*.webp
 !game/public/portraits/*.webp
 !game/public/cel-*.webp
-!game/public/heist-art/*.webp
+!game/public/heist-art/*.svg
 !game/public/home-art/*.webp
 !game/public/historical-hd/*.webp
 !game/public/translations/*/*.webp
+!game/public/translations/hd/*/*.webp
+!game/data/faceArchive/index.json
+!game/data/faceArchive/images/*.webp
+!game/data/faceArchive/prints/*.br
 !game/public/barlow*.ttf
 !game/public/credit.ttf
 !game/public/barlow*-OFL.txt

@@ -20,7 +20,9 @@ for (const card of Object.values(cards)) {
   for (const [i, face] of [localized, ...localized.faces].entries()) {
     const key = i ? card.code + '/' + i : card.code
     rules[key] = face.text
-    titles[key] = face.title
+    // English qualifiers distinguish colliding titles in the inspector.
+    // They are not part of the lettering on the card.
+    titles[key] = face.printedTitle ?? face.title
     // The catalog stores front subtypes. Two identities change subtype when flipped.
     const subtypes = key === '26066/1' ? ['digital'] : i && card.code === '36036' ? ['department'] : card.subtypes
     types[key] = typeLabel(card.type, pack.t) +

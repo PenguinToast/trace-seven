@@ -5,34 +5,20 @@ import { writeFileSync } from 'node:fs'
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { checkoutMediaPath, mediaEntries, objectName, preparedZoom } from '../server/mediaManifest.ts'
-import { historicalArt } from '../server/historicalArt.ts'
-import { systemArt } from '../server/systemArt.ts'
+import { checkoutMediaPath, mediaEntries, objectName } from '../server/mediaManifest.ts'
+import { archivedFace } from '../server/archiveFaces.ts'
 import { mediaPaths } from './media-paths.mjs'
-import { prepareGrades } from './grade-frames.mjs'
-import { prepareStock } from './prepare-stock.mjs'
-
-// The inventory pairs thumbnails with HD faces. Visit HD faces separately
-// so each size's translations reuse the renderer's one cached scan.
-function* scanOrder(paths) {
-  for (const hd of [false, true])
-    for (const path of paths)
-      if (path.startsWith('/historical/hd/') === hd) yield path
-}
 
 export async function stageMedia(output) {
   if (output) await mkdir(resolve(output, 'objects'), { recursive: true })
-  const paths = mediaPaths()
-  await prepareGrades()
-  await prepareStock()
   const assets = []
   const index = {}, firstPath = new Map()
-  for (const path of scanOrder(paths)) {
+  // Both sizes and all languages of a printing share an archive record.
+  // Keep them together to read it once. No image processing belongs here.
+  for (const path of mediaPaths()) {
     const historical = path.startsWith('/historical/')
-    const drawing = historical ? historicalArt(path) : systemArt.get(path)
-    if (historical && !drawing) throw Error('Missing historical card face: ' + path)
     let bytes
-    if (drawing) bytes = Buffer.from(drawing)
+    if (historical) bytes = archivedFace(path)
     else {
       const file = checkoutMediaPath(path)
       if (await realpath(file) !== file) throw Error('Invalid media source path ' + path)
@@ -41,7 +27,7 @@ export async function stageMedia(output) {
     const entry = { path, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length }
     assets.push(entry)
     if (!output) continue
-    const git = !drawing && !preparedZoom(path)
+    const git = !historical
     const key = objectName(entry)
     if (!firstPath.has(key)) {
       // Compute the R2 cache validator while the SHA-256 input is in memory.

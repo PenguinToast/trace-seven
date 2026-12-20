@@ -40,25 +40,36 @@ icons = {'♦': 'M12 3 21 12 12 21 3 12Z', '−': 'M2 11H22V13H2Z',
          '→': 'M1 11H17L12 6H15L22 12L15 18H12L17 13H1Z'}
 
 
+def at_resolution(rect, width):
+    """Round shared coordinates once so adjoining fields still meet."""
+    return tuple(round(x * width / 450) for x in rect)
+
+
 def blank(image, rect, exclusions):
     """Clear ink inside a text field without touching the frame or badges."""
     import cv2
     import numpy as np
 
+    ratio = image.width / 450
     l, t, r, b = rect
-    assert 0 <= l < r <= 450 and 0 <= t < b <= 630
+    assert 0 <= l < r <= image.width and 0 <= t < b <= image.height
     field = np.array(image.crop(rect))
     gray = cv2.cvtColor(field, cv2.COLOR_RGB2GRAY)
-    if min(gray.shape) <= 35:
+
+    def kernel(radius):
+        diameter = 2 * round(radius * ratio) + 1
+        return np.ones((diameter, diameter), np.uint8)
+
+    if min(gray.shape) <= 35 * ratio:
         strokes = gray < 115
     else:
-        peak = cv2.dilate(gray, np.ones((17, 17), np.uint8))
+        peak = cv2.dilate(gray, kernel(8))
         strokes = peak - gray > 47
-    mask = cv2.dilate(strokes.astype(np.uint8), np.ones((5, 5), np.uint8))
+    mask = cv2.dilate(strokes.astype(np.uint8), kernel(2))
     for x, y, x2, y2 in exclusions:
         if x < r and y < b and x2 > l and y2 > t:
             mask[max(0, y-t):y2-t, max(0, x-l):x2-l] = 0
-    return Image.fromarray(cv2.inpaint(field, mask, 4, cv2.INPAINT_NS))
+    return Image.fromarray(cv2.inpaint(field, mask, round(4 * ratio), cv2.INPAINT_NS))
 
 
 class Typeface:
@@ -152,6 +163,7 @@ def layout(font, paragraphs, box, exclusions, size, y=2):
 
 
 def rules(field, font, text, box, exclusions, japanese, flavor, italic, buzz=False):
+    width, height = box[2] - box[0], box[3] - box[1]
     paragraphs = [chunks(p, japanese) for p in text.splitlines() if p]
     quote = [chunks(p, japanese) for p in flavor.splitlines() if p]
     if buzz:
@@ -169,7 +181,8 @@ def rules(field, font, text, box, exclusions, japanese, flavor, italic, buzz=Fal
             break
     else:
         raise ValueError(f'Rules and flavor do not fit: {text}, {flavor}')
-    panel = field.resize((field.width * scale, field.height * scale))
+    # Both output sizes draw the same layout at 1350px before downsampling.
+    panel = field.resize((width * scale, height * scale))
     reminder = False
     costs = iter(re.search(r'[:：]', p) for p in text.splitlines() if p)
     first = True
@@ -192,24 +205,26 @@ def rules(field, font, text, box, exclusions, japanese, flavor, italic, buzz=Fal
         if first:
             attribution = tokens[0].startswith('—')
         if attribution:
-            _, width = line_area(box, exclusions, y, small)
-            x += max(0, width - sum(italic.width(t) for t in tokens) * small)
+            _, space = line_area(box, exclusions, y, small)
+            x += max(0, space - sum(italic.width(t) for t in tokens) * small)
         for t in tokens:
             italic.draw(panel, t, x, y + small * 0.94, small, False, (65, 55, 53))
             x += italic.width(t) * small
         first = last
     if buzz:
-        advance = (field.width - 44) / len(flavor)
+        advance = (width - 44) / len(flavor)
         size = min(21, advance / max(italic.width(c) for c in flavor))
         for i, c in enumerate(flavor):
-            y = field.height - 51 - 23 * math.sin(2.2 * math.pi * i / len(flavor))
+            y = height - 51 - 23 * math.sin(2.2 * math.pi * i / len(flavor))
             italic.draw(panel, c, 22 + i * advance, y, size, False, ink)
     return panel.resize(field.size, Image.Resampling.LANCZOS)
 
 
-def label(field, font, text, kind, vertical, east_asian):
+def label(field, font, text, kind, vertical, east_asian, box):
+    w, h = box[2] - box[0], box[3] - box[1]
     if vertical:
         field = field.transpose(Image.Transpose.ROTATE_270)
+        w, h = h, w
     tokens = re.findall(r'[♦−→]|[^♦−→]+', text)
     bold = kind == 'type' or east_asian
     width = sum(font.width(t) for t in tokens)
@@ -217,11 +232,11 @@ def label(field, font, text, kind, vertical, east_asian):
     top = min(y for y, w, h in extents)
     bottom = max(y + h for y, w, h in extents)
     target = {'type': 17.5, 'title': 22, 'subtitle': 17}[kind]
-    size = min(target, (field.height-2) / (bottom-top), (field.width-6) / width)
-    panel = field.resize((field.width * scale, field.height * scale))
+    size = min(target, (h-2) / (bottom-top), (w-6) / width)
+    panel = field.resize((w * scale, h * scale))
     x = 3
     for t in tokens:
-        font.draw(panel, t, x, (field.height - (bottom+top)*size)/2, size, bold, ink)
+        font.draw(panel, t, x, (h - (bottom+top)*size)/2, size, bold, ink)
         x += size * font.width(t)
     out = panel.resize(field.size, Image.Resampling.LANCZOS)
     return out.transpose(Image.Transpose.ROTATE_90) if vertical else out
@@ -241,15 +256,23 @@ def prepare(paths, symbols):
 
 
 def build_face(job):
-    key, card, digest, prints, public = job
+    key, card, digest, prints, folder, native = job
     source = here.parents[1] / 'library/art/objects' / digest[:2] / (digest + '.webp')
     if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
         raise ValueError('Changed English source for ' + key)
     with Image.open(source) as source_image:
-        image = source_image.convert('RGB').resize((450, 630), Image.Resampling.LANCZOS)
+        image = source_image.convert('RGB')
+        if native:
+            if image.size != (750, 1050):
+                raise ValueError('Unexpected native dimensions for ' + key)
+        else:
+            image = image.resize((450, 630), Image.Resampling.LANCZOS)
     boxes = dict(headers(card, key), rules=rules_area(card, key))
     excluded = corners(card, key)
-    fields = {k: blank(image, rect, excluded if k == 'rules' else []) for k, rect in boxes.items()}
+    regions = {k: at_resolution(rect, image.width) for k, rect in boxes.items()}
+    badges = [at_resolution(rect, image.width) for rect in excluded]
+    saved = [(rect, image.crop(rect)) for rect in badges] if native else []
+    fields = {k: blank(image, rect, badges if k == 'rules' else []) for k, rect in regions.items()}
     for locale, (title, types, text, flavor) in prints.items():
         body = faces.get(locale, faces['body'])
         head = faces.get(locale, faces['title'])
@@ -262,10 +285,12 @@ def build_face(job):
                               flavor, faces.get(locale, faces['flavor']), key == '36042')
             else:
                 panel = label(fields[k], body if k == 'type' else head, labels[k], k,
-                              k == 'type' and card['type'] == 'ice', locale in ('ja', 'ko'))
-            image.paste(panel, rect[:2])
-        output = public / 'translations' / locale / (key.replace('/', '-') + '.webp')
-        image.save(output, quality=82)
+                              k == 'type' and card['type'] == 'ice', locale in ('ja', 'ko'), rect)
+            image.paste(panel, regions[k])
+        for rect, badge in saved:
+            image.paste(badge, rect)
+        output = folder / locale / (key.replace('/', '-') + '.webp')
+        image.save(output, quality=94 if native else 82)
     return key
 
 
@@ -287,7 +312,7 @@ def flavor_keys():
     return keys
 
 
-def complete(cache, download, manifest, public, locales):
+def complete(cache, download, manifest, public, locales, native=False):
     """Group by English face so all translations share one prepared frame."""
     published = json.loads((here / 'printedTitles.json').read_text())
     cards = {c['code']: c for c in json.loads((here / 'cards.json').read_text())}
@@ -296,6 +321,8 @@ def complete(cache, download, manifest, public, locales):
     needed = {lang: keys - published[lang].keys() for lang in locales}
     if not any(needed.values()):
         return
+    folder = public if native else public / 'translations'
+    earlier = set(json.loads((here / 'earlierRules.json').read_text())) if native else set()
     with_flavor = flavor_keys()
     paths = {}
     for family, (url, digest) in fonts.items():
@@ -313,6 +340,7 @@ def complete(cache, download, manifest, public, locales):
         expected = with_flavor & missing
         if flavor.keys() != expected or not all(v.strip() for v in flavor.values()):
             raise ValueError(f'Check {locale} flavor entries: {expected ^ flavor.keys()}')
+        missing = {key for key in missing if cards[key[:5]]['id'] not in earlier}
         symbols.update(data['symbols'])
         chars = set()
         for key in sorted(missing):
@@ -329,13 +357,32 @@ def complete(cache, download, manifest, public, locales):
                            and not font.has_glyph(ord(c))]
             if unsupported:
                 raise ValueError(f'Missing {locale} glyphs: {unsupported}')
-        (public / 'translations' / locale).mkdir(parents=True, exist_ok=True)
+        (folder / locale).mkdir(parents=True, exist_ok=True)
         print(f'{locale}: typesetting {len(missing)} localized faces', flush=True)
 
     jobs = []
     for key, translations in sorted(prints.items()):
         code, _, index = key.partition('/')
-        jobs.append((key, cards[code], hashes[code][int(index or 0)], translations, public))
+        jobs.append((key, cards[code], hashes[code][int(index or 0)], translations, folder, native))
     with ProcessPoolExecutor(max_workers=4, initializer=prepare, initargs=(paths, symbols)) as pool:
         for _ in pool.map(build_face, jobs):
             pass
+
+
+if __name__ == '__main__':
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description='Typeset native 750 × 1050 faces offline')
+    parser.add_argument('--native', type=Path, required=True, help='Empty staging folder for localized HD faces')
+    parser.add_argument('--cache', type=Path, required=True, help='Folder with the pinned print fonts')
+    args = parser.parse_args()
+    if args.native.exists() and any(args.native.iterdir()):
+        parser.error('Use an empty --native folder to preserve existing printings')
+
+    def verify_font(source, path):
+        if hashlib.sha256(path.read_bytes()).hexdigest() != source['sha256']:
+            raise ValueError(f'Changed print font {path}')
+
+    languages = json.loads((here / 'printedTitles.json').read_text())
+    complete(args.cache, verify_font, {lang: {} for lang in languages}, args.native, languages, native=True)

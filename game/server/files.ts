@@ -135,14 +135,14 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
   const logical = entry?.path ?? url
   const isFace = entry && (heistArtPaths.has(entry.path) || entry.path.startsWith('/historical/'))
   if (isFace) res.setHeader('Content-Security-Policy', locked + '; img-src data:')
-  const svg = isFace && mode === 'local' && (logical.startsWith('/historical/')
-    ? (await import('./historicalArt.ts')).historicalArt(logical)
-    : (await import('./systemArt.ts')).systemArt.get(logical))
-  if (svg) {
-    // Scenario faces embed a single approved illustration. No external
-    // images, scripts or other document resources are allowed.
-    const etag = 'W/"' + createHash('sha256').update(svg).digest('hex') + '"'
-    if (canonical && etag !== 'W/"' + canonical.sha256 + '"') return void res.writeHead(404).end()
+  if (entry && mode === 'local' && logical.startsWith('/historical/')) {
+    let svg: Buffer
+    try {
+      svg = (await import('./archiveFaces.ts')).archivedFace(logical, entry.sha256)
+    } catch {
+      return void res.writeHead(404).end()
+    }
+    const etag = 'W/"' + entry.sha256 + '"'
     res.setHeader('Cache-Control', canonical ? 'public,max-age=31536000,immutable' : 'no-cache')
     res.setHeader('ETag', etag)
     if (matchesETag(req, etag)) return void res.writeHead(304).end()
@@ -190,7 +190,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     const hash = await contentHash(path, file, stat)
     const oldBundle = (url === '/game.js' || url === '/game.css') && req.url?.startsWith(url + '?v=')
     if ((oldBundle && req.url !== url + '?v=' + hash) || (bundle && bundle[1] !== hash) || (pack && pack[2] !== hash) ||
-        ((art || canonical) && hash !== entry?.sha256))
+        ((art || canonical || isFace) && hash !== entry?.sha256))
       return void res.writeHead(404).end()
     const cache = art || canonical || bundle || pack ? 'public,max-age=31536000,immutable' : 'no-cache'
     const tag = `W/"${hash}"`

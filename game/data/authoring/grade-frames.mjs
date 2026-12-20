@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
-import { cards, historicalIds } from '../catalog.ts'
-import reprints from '../data/reprintSources.json' with { type: 'json' }
-import { frameGrade, frameMask, matchInk } from '../server/frameColor.ts'
-import { gradedFile, historicalSource } from '../server/historicalArt.ts'
+import { cards, historicalIds } from '../../catalog.ts'
+import reprints from '../reprintSources.json' with { type: 'json' }
+import { frameGrade, frameMask, matchInk } from '../../server/frameColor.ts'
+import { gradedFile, historicalSource } from '../../server/historicalArt.ts'
 import { preparePrints } from './print-cache.mjs'
 
 // Render only the frame mask in SVG. Work at the native scan resolution,
@@ -48,5 +48,5 @@ export async function prepareGrades() {
     c.faces.forEach((face, i) => add({ ...c, ...face }, c.code + '/' + (i + 1), face.art))
   }
   for (const [code, { id, art }] of Object.entries(reprints)) add(cards[id], code, art)
-  await preparePrints('grade', jobs, [new URL(import.meta.url), new URL('../server/frameColor.ts', import.meta.url)], grade)
+  await preparePrints('grade', jobs, [new URL(import.meta.url), new URL('../../server/frameColor.ts', import.meta.url)], grade)
 }

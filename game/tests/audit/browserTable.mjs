@@ -1,7 +1,6 @@
 import { stop } from 'esbuild-wasm'
 import { readFile } from 'node:fs/promises'
 import { bundleBrowser } from '../../ui/bundle.ts'
-import { heistArtPaths } from '../../heist/overdrive.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath } from '../../server/mediaManifest.ts'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const media = mediaEntries(await readFile('media-manifest.json', 'utf8'))
@@ -46,12 +45,8 @@ export async function tablePage(width, height, motion = true) {
     if (path === '/game.css') return route.fulfill({ contentType: 'text/css', body: css })
     const logical = byFingerprint.get(path) ?? path
     if (logical.startsWith('/historical/')) {
-      const body = (await import('../../server/historicalArt.ts')).historicalArt(logical)
+      const body = (await import('../../server/archiveFaces.ts')).archivedFace(logical)
       return route.fulfill({ body, contentType: 'image/svg+xml' })
-    }
-    if (heistArtPaths.has(logical)) {
-      const bytes = (await import('../../server/systemArt.ts')).systemArt.get(logical)
-      return bytes ? route.fulfill({ body: bytes, contentType: 'image/svg+xml' }) : route.fulfill({ status: 404 })
     }
     return route.fulfill({ path: checkoutMediaPath(logical) })
   })

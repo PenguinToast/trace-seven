@@ -4,7 +4,7 @@ The fourteen system paintings in [public/heist-art](../public/heist-art/) were g
 
 The filenames and original prompts below retain the system IDs. Reserve Cell uses `capacitor.webp`, Echo Loop uses `afterimage.webp`, Tailwind uses `slipstream.webp` and Scrap Yard uses `salvage.webp`.
 
-Original illustrations were encoded as 960-pixel-wide WebP at quality 86. The release image needs the WebP files. Source PNGs, proofs and generated card faces stay out of Git.
+Original illustrations were encoded as 960-pixel-wide WebP at quality 86. After changing a painting or printed text, run `node --experimental-strip-types data/authoring/heist-faces.mjs` from `game/`. Review and commit the finished standard, Overdrive and animated SVG faces. Builds and games read the finished files. Keep source PNGs and proofs out of Git.
 
 ## New Angeles
 

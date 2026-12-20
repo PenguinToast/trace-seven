@@ -165,7 +165,7 @@ The modern print templates use existing marks and trims from the library. From `
 
 To prepare an enlargement, run `node --experimental-strip-types data/historicalHD.mjs --preview /tmp/bases 12061` from `game/`. The compositor documents its commands and sheet format. Use original bases and a separate destination. Check the protected frame regions and compare each result with the source before updating the image index. Generated illustration details can differ from the original. Keep lettering and symbols out of the generated area.
 
-The media export rejects absent stock printings, missing game text or plates, unexpected symbols, wrong enlargement hashes and incomplete staged inventories. The bundle keeps both size digests in language order. Card definitions, replay fingerprints and saved choices do not contain image URLs from that bundle.
+The offline printers reject missing game text or plates, unexpected symbols and wrong source hashes. The media export rejects missing faces, changed archive bytes and incomplete staged inventories. The bundle keeps both size digests in language order. Card definitions, replay fingerprints and saved choices do not contain image URLs from that bundle.
 
 ### Frame and emblem checks
 
@@ -193,15 +193,52 @@ The updated art passed board, alternate printing and zoom checks in all 13 local
 
 ### HD frames and offline processing
 
-The media export sharpens the shared outlines on 1,548 FFG faces and 88 low-resolution Magnum Opus and System Update reprints. The other 22 historical templates use supplied HD scans. Bevels, divider lines, sockets, circuitry and print-specific numerals follow the original trim. The existing offline ImageGen detail is confined to the illustrations. Neither a model nor a sharpening filter processes an image during play.
+The offline printer restores the shared outlines on 1,548 FFG faces and 88 low-resolution Magnum Opus and System Update reprints. The other 22 historical templates use supplied HD scans. Bevels, divider lines, sockets, circuitry and print-specific numerals follow the original trim. The existing offline ImageGen detail is confined to the illustrations. Neither a model nor a sharpening filter processes an image during play.
 
 - There are 255 FFG trash costs, including printed zeroes, three on ice and six on operations. All values matched their source scans. Checked 191 program printings, 95 identity fronts, four stat-free backs and 170 reprint stat values. Repainted fields respect the absent, variable and two-digit cases. In Chromium and WebKit, all 846 identity digits matched the expected values at both sizes.
 - FFG illustrator lines follow the pictured printing, including 54 reprints with different art. Sixteen Corp identities have no illustrator line. Nine designer credits retain the printed English phrasing. Collector numbers, copyright dates, set symbols and Core copy dots follow the edition. The 47 Revised Core numbers that differ from the catalog are display only. Tiny set symbols are hand-traced.
 - Two [artist credits](ui/cards/cardArt.ts) follow the scan where the index disagrees. Bio-Modeled Network (12006) uses the credited artist’s current name, Mia Siergiejew. PAD Campaign (31080) credits Zoe Cohen and Alexis Spicer. The blank line on 31077 uses Zoe Cohen from the supplied index. Card IDs and replay metadata are unchanged.
 
-All 7,440 translated stock faces have a compact and a 750 × 1050 inspection version. Thirty-six already have corrected templates. Of the remaining 7,404, 2,806 use a matching English HD source outside the exact lettering regions from [localPrint.py](data/localPrint.py). The other 4,598 use their own edition throughout. A published translation can have different art, costs in different positions, a different trim or a different credit. For example, the Catalan 33053 uses another illustration. Enlargement cannot recover original detail absent from a 450-pixel source.
+### Static card files
 
-From `game/`, check the localized typesetting areas with `python3 -B data/stockPanels.py --check`. Omit `--check` to regenerate them. [Media staging](deploy/stage-media.mjs) prepares the FFG ink corrections and translated stock zooms with Sharp. The [build cache](deploy/print-cache.mjs) checks recipe, processor version and source and output digests. A new checkout needs a full media build. Rebuild after clearing `.print-cache/`. The published stock zoom is one WebP. Historical faces use pregraded artwork and scalable lettering and frame paths. Production serves static assets by digest. The local development server assembles historical SVGs from the same templates and preprocessed artwork. Only the requested printing and size load in the browser.
+The board loads compact faces. Inspection and zoom load the selected 750 × 1050 printing. The [media build](deploy/stage-media.mjs) reads, hashes and exports existing bytes. It has no card renderer, fonts to download or image processor. Changing rules, text or a frame requires an explicit authoring pass and review of the affected faces.
+
+- Of 7,440 modern translated faces, 36 have corrected historical templates. The other [7,404 zooms](public/translations/hd/) are individual WebPs. The game preserves printing codes, thumbnail paths and saved choices.
+- 4,598 zooms use published translations. Of these, 4,257 use the [pinned print sheets](data/translatedArtSources.json), and 341 use Simplified Chinese originals. The sheets contain rasterized card faces. Most original images are 744–751 pixels wide. The printer normalizes the trim to 750 × 1050 and typesets corrected rules at that density.
+- The [Catalan Midnight Sun Letter sheet](https://nullsignal.games/wp-content/uploads/2022/07/MSCatalan-Letter-Printable-Sheets-1x.pdf) supplies 751 × 1046 images where A4 supplies 481 × 669. The two revised slots use the same printing on the board and in zoom. 33048 adds a divider. On 33053, [NSG replaced the artwork and flavor text](https://nullsignal.games/blog/mestnichestvo-and-russian-imperialism/). The crop on Catalan Devil Charm leaves 684 × 955 pixels. Its zoom combines the matching German art, frame and credits with the original Catalan lettering.
+- 2,806 locally translated faces use the matching HD English edition with newly typeset titles, types, rules, symbols and flavor. Twenty-two titles omit inspector-only qualifiers. A revision to the Polish wording on Front Company also appears on its compact face.
+- The [archive](server/archiveFaces.ts) stores 60,080 completed historical and Reboot SVGs in 2,311 compressed records. It references unchanged images by digest, shares paper and graded scans, and verifies the restored file digest. Export and local play recover the same bytes. Production serves individual static objects. The 168 [Heist faces](heist/ILLUSTRATIONS.md) are separate SVG files.
+
+#### Updating the static files
+
+Run these commands from `game/` only when the corresponding source changes. Keep the source cache and proof folder outside the checkout. For the localized printers, use Python 3.11 or newer with Pillow, PyMuPDF, NumPy, OpenCV, and the game's Node dependencies. Set `CACHE` to a directory for the pinned sources and `PROOFS` to an empty directory. The first command can fetch missing files with `--download`. Without that flag all four commands are offline.
+
+```sh
+python3 -B data/nativeSources.py --cache "$CACHE"
+python3 -B data/localPrint.py --cache "$CACHE" --native "$PROOFS"
+python3 -B data/nativeSheets.py --cache "$CACHE" --out "$PROOFS"
+python3 -B data/nativeChinese.py --cache "$CACHE" --out "$PROOFS"
+```
+
+Compare with the registered compact edition and the current language pack. Check both identity faces, sideways text, stat badges, reflows and footer credits. Copy only reviewed files into `public/translations/hd/`. For a changed thumbnail, update its source and compact art as well.
+
+After historical, Reboot or Heist edits, explicitly refresh the relevant static files. The historical authoring tool alone needs Sharp and uses temporary scratch space in `.print-cache/`. The game, build and media export do not read that folder.
+
+```sh
+npm ci --prefix data/authoring --ignore-scripts
+node --experimental-strip-types data/authoring/archive-faces.mjs
+node --experimental-strip-types data/authoring/heist-faces.mjs
+```
+
+#### Static media checks
+
+All 7,404 translated WebPs decoded at 750 × 1050 and matched their registered locale, printing and SHA-256. No clipped glyphs or overlaps with the stat badges were detected in the 2,806 locally typeset faces. Repeating the Catalan Uprising and Midnight Sun exports reproduced all 129 files byte for byte. Relative to the preceding enlargements, median edge contrast increased 31% in text and 40% in credits on the 4,598 published translations. Edge contrast is a proxy for sharpness. The median zoom size increased from 136,350 to 173,227 bytes. The combined size is 1,295,446,234 bytes.
+
+The export ran with imports of the card renderers and Sharp blocked. Only the 7,404 zooms and three compact faces changed. The local and production manifests matched, all 78,368 unique export objects passed the handoff checks, and the restarted local game served the expected build and 933 sampled media digests.
+
+Board, inspector, zoom and workshop checks passed across 45 Chromium and 35 WebKit profiles in English and all 12 translations. They included short landscape phones, every iPhone Duo layout, printing selection, identity backs, hidden cards and returning to the board. Two Chromium transitions to 385 × 609 and 720 × 540 timed out during parallel runs and passed unchanged on retry. The browsers used a simulated table with release assets and reduced motion. Live multiplayer, physical devices and screen readers were not exercised.
+
+#### Previous enlargement checks
 
 All 43,102 historical SVGs were checked for runtime filters. Relative to the preceding frame update, 1,636 printings changed. The median uncompressed increase per changed face was 6,214 bytes on the board and 7,400 bytes in zoom. The 486 pregraded scans use high-quality lossy WebP, so some illustration pixels can differ slightly from the supplied scans. The warm build reused all 972 pregraded images and all 7,404 translated enlargements. Checks with altered inputs, changed settings and missing or corrupt outputs rebuilt the affected image.
 

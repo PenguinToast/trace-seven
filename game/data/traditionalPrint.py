@@ -46,35 +46,45 @@ def paper(image, box, program, trash_corner):
     import cv2
     import numpy as np
 
-    left, top, _, bottom = box
-    stock = image.crop(box)
+    # All reviewed panel coordinates (including cutouts) are in 450 × 630
+    # units. Sample the paper at the source density, even for HD sheets.
+    factor = image.width / 450
+
+    def pixel(v):
+        return round(v * factor)
+
+    rect = tuple(map(pixel, box))
+    left, top, _, bottom = rect
+    stock = image.crop(rect).convert('RGB')
     gray = np.array(stock.convert('L'))
-    peak = cv2.dilate(gray, np.ones((21, 21), np.uint8))
-    mask = cv2.dilate((peak - gray > 54).astype(np.uint8), np.ones((5, 5), np.uint8))
+    peak = cv2.dilate(gray, np.ones((2 * pixel(10) + 1,) * 2, np.uint8))
+    mask = cv2.dilate((peak - gray > 54).astype(np.uint8), np.ones((2 * pixel(2) + 1,) * 2, np.uint8))
     if program:
-        mask[:4, 398 - left:] = 0
-        mask[:9, 406 - left:] = 0
-        if bottom > 565:
-            mask[565 - top:, :96 - left] = 0
+        mask[:pixel(4), pixel(398) - left:] = 0
+        mask[:pixel(9), pixel(406) - left:] = 0
+        if bottom > pixel(565):
+            mask[pixel(565) - top:, :pixel(96) - left] = 0
     if trash_corner:
-        mask[568 - top:, 391 - left:] = 0
-    return Image.fromarray(cv2.inpaint(np.array(stock), mask, 4, cv2.INPAINT_NS))
+        mask[pixel(568) - top:, pixel(391) - left:] = 0
+    return Image.fromarray(cv2.inpaint(np.array(stock), mask, pixel(4), cv2.INPAINT_NS))
 
 
 class Printer:
-    def __init__(self, path):
-        self.boxes = json.loads((here / 'traditionalPanels.json').read_text())
-        data = inspector('zh-Hant')
+    def __init__(self, path, locale='zh-Hant', boxes=None):
+        self.boxes = boxes if boxes is not None else json.loads((here / 'traditionalPanels.json').read_text())
+        # TC centers punctuation in the em. SC puts it at the left edge.
+        self.left_aligned = closing if locale == 'zh-Hans' else '）」》'
+        data = inspector(locale)
         self.rules = data['rules']
         self.symbols = {k: glyph(svg) for k, svg in data['symbols'].items()}
         self.font = ImageFont.truetype(str(path), 96, layout_engine=ImageFont.Layout.BASIC)
         if self.boxes.keys() - self.rules.keys():
-            raise ValueError('Unknown Traditional printing in panel index')
+            raise ValueError(f'Unknown {locale} printing in panel index')
         font = pymupdf.Font(fontfile=str(path))
         characters = set(''.join(self.rules[k] for k in self.boxes))
         missing = {c for c in characters if not c.isspace() and not font.has_glyph(ord(c))}
         if missing:
-            raise ValueError(f'Missing Traditional characters: {missing}')
+            raise ValueError(f'Missing {locale} characters: {missing}')
 
     @lru_cache(maxsize=4096)
     def advance(self, c):
@@ -87,7 +97,8 @@ class Printer:
     def layout(self, rules, width, height, size, program):
         lines = []
         y = 0
-        for para in rules.splitlines():
+        for part in rules.splitlines(keepends=True):
+            para = part.rstrip('\r\n\u2028')
             tokens = re.findall(r'\[[\w-]+\]|\d+|.', para)
             if ''.join(tokens) != para:
                 raise ValueError(para)
@@ -112,7 +123,8 @@ class Printer:
                 offset += len(''.join(tokens[:end]))
                 tokens = tokens[end:]
                 y += size * 1.17
-            y += size * 0.27
+            if not part.endswith('\u2028'):
+                y += size * 0.27
         return lines
 
     @lru_cache(maxsize=8192)
@@ -132,7 +144,7 @@ class Printer:
     def render(self, key, image, program):
         box = self.boxes[key]
         left, top, right, bottom = box
-        if not (0 <= left < right <= image.width and 0 <= top < bottom <= image.height):
+        if not (0 <= left < right <= 450 and 0 <= top < bottom <= 630 and image.width * 7 == image.height * 5):
             raise ValueError('Invalid print area for ' + key)
         # Leave space for the strength badge and round faction emblem on programs.
         width = right - left - 10
@@ -148,7 +160,7 @@ class Printer:
             raise ValueError('Rules do not fit on ' + key)
 
         stock = paper(image, box, program, trash_corner)
-        panel = stock.resize((stock.width * scale, stock.height * scale))
+        panel = stock.resize(((right - left) * scale, (bottom - top) * scale))
         reminder = False
         for y, line, cost in lines:
             x = 5
@@ -160,7 +172,7 @@ class Printer:
                     mask = self.ink(c, cost >= 0 and not reminder)
                     mw = size * mask.width / mask.height
                     # Corner brackets occupy one side of the full-width em.
-                    dx = w - mw if c in opening else 0 if c in '）」》' else (w - mw) / 2
+                    dx = w - mw if c in opening else 0 if c in self.left_aligned else (w - mw) / 2
                     dest = round((x + dx) * scale), round((4 + y) * scale)
                     mask = mask.resize((round(mw * scale), round(size * scale)), Image.Resampling.LANCZOS)
                     panel.paste((72, 66, 65) if reminder else (19, 17, 18), dest, mask)
@@ -168,7 +180,8 @@ class Printer:
                     reminder = False
                 x += w
                 cost -= len(c)
-        image.paste(panel.resize(stock.size, Image.Resampling.LANCZOS), (left, top))
+        dest = (round(left * image.width / 450), round(top * image.height / 630))
+        image.paste(panel.resize(stock.size, Image.Resampling.LANCZOS), dest)
         return size
 
 

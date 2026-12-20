@@ -1,0 +1,3 @@
+# Preserve the exact bytes of authored faces, including embedded SVG images.
+data/faceArchive/prints/*.br binary
+public/heist-art/*.svg binary

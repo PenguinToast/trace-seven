@@ -1,12 +1,11 @@
-// Expensive raster processing belongs to the media build, never a request.
-// The checkout and BuildKit each retain only the current image per path.
+// Private scratch space for the offline authoring commands.
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
 import { dirname, relative, resolve, sep } from 'node:path'
 import sharp from 'sharp'
 
-const base = resolve(import.meta.dirname, '../.print-cache')
+const base = resolve(import.meta.dirname, '../../.print-cache')
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 
 async function read(path) {

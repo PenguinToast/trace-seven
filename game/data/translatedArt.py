@@ -38,7 +38,7 @@ def download(source, path):
             raise ValueError(f'Changed source, review the printing before updating {path}')
 
 
-def crops(page, set_id, original):
+def grid(set_id, original):
     # Print dimensions in PDF points. Midnight Sun leaves gutters between cards.
     x, y, width, height, step_x, step_y = 29.78, 49.90, 178.56, 247.37, 178.56, 247.37
     if set_id == 'midnight_sun':
@@ -47,6 +47,13 @@ def crops(page, set_id, original):
         y, height, step_y = 46.91, 249.36, 249.36
     elif original:
         y, height, step_y = 47.26, 249.12, 249.12
+    return x, y, width, height, step_x, step_y
+
+
+def crops(page, set_id, original, origin=None):
+    x, y, width, height, step_x, step_y = grid(set_id, original)
+    if origin:
+        x, y = origin
     scale = 460 / width
     raster = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
     sheet = Image.frombytes('RGB', (raster.width, raster.height), raster.samples)
@@ -63,30 +70,51 @@ def art_sample(image, ice):
     return small.crop((6, 28, 31, 46) if ice else (5, 8, 31, 23)).tobytes()
 
 
+def pdf_file(cache, layout, locale, native=False):
+    edition = '-original' if layout.get('original') else ''
+    suffix = '-hd' if native else ''
+    return cache / f'{layout["set"]}{edition}-{locale}{suffix}.pdf'
+
+
+def standalone(cache, locale, key):
+    # Sneakdoor Beta numbers the first alternate face -0.
+    code, _, face = key.partition('/')
+    suffix = f'-{int(face) - 1}' if face else ''
+    return cache / locale / f'{code}{suffix}.webp'
+
+
 def source_faces(cache, layout, locale, source):
     if 'faces' in source:
         folder = cache / locale
         folder.mkdir(exist_ok=True)
         for key, digest in source['faces'].items():
-            # Sneakdoor Beta numbers the first alternate face -0.
-            code, _, face = key.partition('/')
-            suffix = f'-{int(face) - 1}' if face else ''
-            path = folder / f'{code}{suffix}.webp'
+            path = standalone(cache, locale, key)
             download({'url': source['url'] + path.name, 'sha256': digest}, path)
             with Image.open(path) as image:
                 yield key, image.resize((450, 630), Image.Resampling.LANCZOS)
         return
     set_id = layout['set']
     original = layout.get('original', False)
-    edition = '-original' if original else ''
-    pdf = cache / f'{set_id}{edition}-{locale}.pdf'
-    download(source, pdf)
-    with pymupdf.open(pdf) as doc:
-        for page, row in layout['pages'].items():
-            sheets = crops(doc[int(page) - 1], set_id, original)
-            for key, image in zip(row.split(), sheets, strict=True):
-                if key != '-' and key not in source.get('omit', ()):
-                    yield key, image
+    # Keep the A4 stock except for updated slots on the Catalan Letter
+    # sheet, including the revised illustration and flavor on Mestnichestvo.
+    native = source.get('native', {})
+    replaced = set(native.get('replaces', ()))
+    slots = set(' '.join(layout['pages'].values()).split()) - {'-'} - set(source.get('omit', ()))
+    if not replaced <= slots:
+        raise ValueError(f'Unknown replacement for {locale}: {replaced - slots}')
+    for sheet, keys, hd in [(source, slots - replaced, False), (native, replaced, True)]:
+        if not keys:
+            continue
+        pdf = pdf_file(cache, layout, locale, hd)
+        download(sheet, pdf)
+        with pymupdf.open(pdf) as doc:
+            for page, row in layout['pages'].items():
+                if not keys.intersection(row.split()):
+                    continue
+                images = crops(doc[int(page) - 1], set_id, original, sheet.get('origin'))
+                for key, image in zip(row.split(), images, strict=True):
+                    if key in keys:
+                        yield key, image
 
 
 def extract(task):
@@ -107,8 +135,7 @@ def extract(task):
         with Image.open(library / printed['art'].lstrip('/')) as english:
             similarity = statistics.correlation(art_sample(english, ice), art_sample(image, ice))
         # These reviewed slots use a different art crop or illustration.
-        reviewed = (layout.get('original') and key in ('26008', '26010', '26019', '30025', '30053')) or (
-            locale == 'ca' and key == '33053')
+        reviewed = layout.get('original') and key in ('26008', '26010', '26019', '30025', '30053')
         if key in paths or (similarity < 0.63 and not reviewed):
             raise ValueError(f'Check {key} in {source["url"]}: {similarity:.3f}')
         if printer and key in printer.boxes:

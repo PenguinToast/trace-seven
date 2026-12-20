@@ -171,6 +171,12 @@
       "ca": {
         "url": "https://nullsignal.games/wp-content/uploads/2022/07/MSCatalan-A4-Printable-Sheets-1x.pdf",
         "sha256": "5755b2b5e86a90f40950100896b85e8a1fe40e08f8bdc1d4725aee52c9a3c4d8",
+        "native": {
+          "url": "https://nullsignal.games/wp-content/uploads/2022/07/MSCatalan-Letter-Printable-Sheets-1x.pdf",
+          "sha256": "be9a49f07bf29db27228b996de78c0273d8f1d4798a6c76228c4b92ac803c4ec",
+          "origin": [32.528, 17.221],
+          "replaces": ["33048", "33053"]
+        },
         "corrections": [
           "33023"
         ]
