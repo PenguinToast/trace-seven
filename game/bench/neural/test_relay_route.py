@@ -1,6 +1,8 @@
 """Check the E859 launch boundary, completion evidence and recovery envelope."""
 from contextlib import chdir
 import json
+import os
+import subprocess
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -24,6 +26,26 @@ import stream_space
 
 
 class Relay(unittest.TestCase):
+    def test_only_the_explicit_primary_checkout_can_host_a_linked_operator(self):
+        base = Path(self.enterContext(TemporaryDirectory())).resolve()
+        main, linked, other = [base/name/'game' for name in ('main', 'linked', 'other')]
+        for game in (main, other):
+            game.mkdir(parents=True)
+            subprocess.run(['git', 'init', '-q', str(game.parent)], check=True)
+        git = ['git', '-C', str(main.parent)]
+        subprocess.run(git + ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                              'commit', '-qm', 'fixture', '--allow-empty'], check=True)
+        subprocess.run(git + ['worktree', 'add', '-q', '--detach', str(linked.parent)], check=True)
+        linked.mkdir()
+        self.assertTrue(plan.operator_directory(linked, linked))
+        with patch.dict(os.environ, TRACE7_OPERATOR_GAME=''):
+            self.assertFalse(plan.operator_directory(linked, main))
+        with patch.dict(os.environ, TRACE7_OPERATOR_GAME=str(main)):
+            self.assertTrue(plan.operator_directory(linked, main))
+            self.assertFalse(plan.operator_directory(linked, other))
+        with patch.dict(os.environ, TRACE7_OPERATOR_GAME=str(other), GIT_DIR=str(other.parent/'.git')):
+            self.assertFalse(plan.operator_directory(linked, other))
+
     def test_ordered_pair_and_authenticated_recovery(self):
         root = Path(self.enterContext(TemporaryDirectory())) / plan.TARGET.name
         root.mkdir()

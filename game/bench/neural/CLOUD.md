@@ -1395,8 +1395,13 @@ path from the original game directory for reattachment. Verify both
 uploaded manifests and the exact launch identity before starting a
 single replacement controller. The scoped Git attributes retain the
 deployed bytes of all 35 E851 worker scripts, including three historical
-CRLF files. Stage new plans in their own source checkout. Never copy a
-live watchdog lock or mint a second claim to move an experiment.
+CRLF files. For E859 only, when running the linked branch's relay scripts
+from the primary checkout's game directory, set `TRACE7_OPERATOR_GAME`
+to that absolute working directory in the operator process. The plan
+checks Git membership, reads reviewed sources from the linked branch
+and keeps the existing operator's direct data paths. Clear the setting
+for ordinary single-checkout use. Never copy a live watchdog lock or
+mint a second claim to move an experiment.
 
 For E844 use `peer_follow.py stream` after the verified E834 attempt.
 Run the preflight without `--run` first. The project watchdog, transfer

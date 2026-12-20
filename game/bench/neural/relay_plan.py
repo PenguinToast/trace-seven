@@ -6,6 +6,7 @@ temporary storage. Publication and subsequent readbacks require both pins.
 import argparse
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -69,7 +70,7 @@ def evidence(folder, expected):
             require(original.count(old) == 1, 'Unexpected control sources')
             data = original.replace(old, old+b" 'bench/rust/compact_titles.json',")
         else:
-            data = regular(Path(name)).read_bytes().replace(b'\r\n', b'\n')
+            data = regular(HERE.parents[1]/name).read_bytes().replace(b'\r\n', b'\n')
         require(digest(data) == sha, 'Unreviewed evidence input '+name)
         with target.open('wb' if key in updated else 'xb') as dest:
             dest.write(data)
@@ -147,8 +148,25 @@ def script_pins(root):
     return _sealed(root)[2]
 
 
+def operator_directory(source, cwd):
+    """A linked source worktree can serve its own explicitly named primary operator."""
+    if cwd == source:
+        return True
+    owner = os.environ.get('TRACE7_OPERATOR_GAME')
+    if (not owner or Path(owner) != cwd or cwd.name != 'game' or source.name != 'game'
+            or not (cwd.parent/'.git').is_dir() or not (source.parent/'.git').is_file()):
+        return False
+    # Do not use an inherited Git directory as proof of membership.
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+    info = subprocess.check_output(
+        ['git', 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
+        cwd=source, env=env, text=True).splitlines()
+    return (len(info) == 2 and Path(info[0]) == source.parent and Path(info[1]) == cwd.parent/'.git'
+            and Path(info[1]).resolve(strict=True) == Path(info[1]))
+
+
 def build(attempt=None, check=False, deals=False, *, preview=False):
-    require(Path.cwd() == HERE.parents[1] and TARGET.resolve() == TARGET.absolute()
+    require(operator_directory(HERE.parents[1], Path.cwd()) and TARGET.resolve() == TARGET.absolute()
             and not (preview and check), 'Unexpected location or operation')
     if not check and os.path.lexists(TARGET):
         raise FileExistsError(TARGET)
