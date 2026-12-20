@@ -7,10 +7,29 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from selfplay_overlap import count, matched, records
+from unittest.mock import patch
+from selfplay_overlap import count, joined, matched, records
 
 
 class TestOverlap(unittest.TestCase):
+    def test_join_uses_only_commits_through_the_exact_resumed_weight(self):
+        with TemporaryDirectory() as path:
+            old, new = Path(path)/'old', Path(path)/'new'
+            old.mkdir()
+            new.mkdir()
+            pt = old/'0001.pt'
+            pt.write_bytes(b'one')
+            base = dict(start_iteration=0, seed=31, workload_sha256='a'*64)
+            end = dict(base, start_iteration=2, resume=str(pt), resume_sha256=sha256(b'one').hexdigest())
+            (old/'args.json').write_text(json.dumps(base))
+            (new/'args.json').write_text(json.dumps(end))
+            with patch('selfplay_overlap.records', side_effect=lambda f, **kw:
+                       [(f, b'', i, [1]) for i in (range(3) if f == old else range(2, 4))]):
+                self.assertEqual([(r[0], r[2]) for r in joined(new)], [(old, 0), (old, 1), (new, 2), (new, 3)])
+                (old/'args.json').write_text(json.dumps(dict(base, seed=32)))
+                with self.assertRaisesRegex(ValueError, 'changed recipe'):
+                    list(joined(new))
+
     def test_live_suffix_ignores_unfinished_update_and_binds_opening(self):
         with TemporaryDirectory() as path:
             root = Path(path)

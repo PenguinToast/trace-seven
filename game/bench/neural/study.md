@@ -30073,3 +30073,138 @@ development panels per GPU gives 49,118 games/hour and 5,456
 decisions/s. Active samples measure busy time. They cannot determine
 achieved FLOPs. The ongoing E803 crossover measures the score copy while
 keeping both independent learners and the audit.
+
+### E806 · How much of the frozen reference experiment was repeated?
+
+Use `selfplay_overlap.py` on the E769r and E802r learner folders
+in that order, once per arm, with `--shared-updates 0 2 --join-resumes`.
+This joins a checkpoint to its source run after verifying the weight
+hash, recipe, original parent and deal stream. It stops the earlier
+record at the resume cursor. Exclude incomplete updates, including
+the 864 games of the interrupted fourth update, from the count of
+accepted games. Charge their time to the interrupted launch.
+
+| Compared with the ordinary learner | A | B |
+| --- | ---: | ---: |
+| Matched deals | 10,368 | 10,368 |
+| Identical games in the first two updates | 864 | 864 |
+| Later complete histories also identical | 230 | 224 |
+| Later action rows in a matching prefix | 400,319 | 385,744 |
+| Later action rows overall | 4,253,256 | 4,281,178 |
+
+The first actor correction is zero because the parent still matches
+the learner exactly. The second update collects the same games and
+changes the actual training inputs. Of the remaining 19,008 games,
+18,554 followed different paths (97.61%). About 9.21% of later
+recorded action rows matched the control up to the first changed
+choice. Identical moves alone do not permit reuse of a learner's
+log probabilities, recurrent memory or GAE targets.
+
+The restored pair verified 48 distinct saves, 8,219,461 voluntary
+decisions and 20,736 accepted games with no disputes or replays.
+The two launches occupied 1,087.16 seconds, or 68,665 games/hour.
+Including the 153.70-second repair gap, throughput was 60,160/h.
+Reference scoring used 244.77 and 260.56 seconds across the learners,
+partly overlapped. The E769 ordinary pair previously ran at 90,167/h
+excluding idle time. Concurrent CPU work and recovery costs differ.
+The final mean KL to the fixed parent was .00545 and .00529 as
+Corp, .00210 and .00242 as Runner.
+
+The 6,912 live games across the three development panels include
+both seats, 144 deals on each grid and four opponents. Use
+`anchor_panels.py` to recheck all checkpoints and raw results.
+
+| Seat and opponent | Parent | Ordinary | Anchored | Anchored minus ordinary in points [paired 95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Hard | 146/288 | 145/288 | 139/288 | −2.08 [−8.25, 4.09] |
+| Runner vs Hard | 95/288 | 93/288 | 96/288 | +1.04 [−4.62, 6.70] |
+| Corp vs three others | 650/864 | 646/864 | 656/864 | +1.16 [−2.13, 4.45] |
+| Runner vs three others | 526/864 | 515/864 | 523/864 | +.93 [−2.40, 4.25] |
+
+Hard controls won 164/288 and 124/288 in the same seats. Corp lost
+three wins on each grid versus ordinary training against Hard. Runner
+changed by −2 and +5. Gains against other opponents mainly came from
+Past for Runner (+11) and Medium for Corp (+7). Both lost games
+against Guarded. No primary interval excludes zero. The additional
+reference inference has no established payoff. Keep ordinary PPO.
+
+The E803 operator verified the E786 results and held the same lease.
+Removing verified worker copies raised free space from 5,831,311,360
+to 12,043,489,280 bytes. This included E786 intermediate weights,
+tapes and lane inputs, the E593 deployment inputs, the E712 seed
+archive and duplicate E565/E556 schedules. All scored checkpoints,
+recovery evidence, archives and four active staging bases remain.
+
+### E807 · Build the grouped board without a dense host cache
+
+Compile `bench/rust/compact_stream.rs` as a standalone library with
+Rust 2024, `--crate-type cdylib -O -C codegen-units=1` into
+`.neural/compact-e807`. Leave the two sealed Rust modules unchanged.
+Borrow the saved rows in one synchronous call. Apply the original
+scatter and planning kernels to 32 recurrent blocks at a time, carry
+next-state links through chunk boundaries within a seat, and rebase
+only absolute indices. Preserve ordering, masks, multiplicities and
+local endpoints. Copy the outputs before freeing their sole owner.
+
+The Rust tests compare seven chunk sizes and reject invalid input
+after a valid chunk. The Python tests exercise seat boundaries,
+partial blocks, hidden label changes, backward gradients, data
+ownership and cleanup on error. Run `streaming_upload.py` with the
+E790 and E627 DLLs on the same 4090. The ordinary reference and
+all three alternatives produced identical inputs for both shuffles
+of both archived E726 openings (794 CUDA batches per comparison).
+
+| Median seconds from credited sequences through GPU staging | A | B |
+| --- | ---: | ---: |
+| Ordinary dense | 2.430 | 2.443 |
+| Rust scatter, dense | 2.054 | 2.023 |
+| Rust scatter, compact after planning | 1.923 | 1.968 |
+| Streamed scatter and compact planning | 1.795 | 1.823 |
+
+Four calls per method, rotating through every order position. These
+measurements include construction of the host cache, unlike E804.
+The combined change cut this phase by 26.1% and 25.4%. Relative to
+compacting after scatter the smaller difference was 128 and 145 ms.
+Peak extra allocation dropped from 1,285/1,360 to 245/259 MB. Use
+these as local stage times only. No new games or live learner change.
+
+### E808 · Does the gain survive two actual optimization passes?
+
+`streaming_ppo.py` uses two verified 432-game E542 openings, lane 0
+on each grid. Hold actions fixed, replay the local pre-action policy
+and use those probabilities and memories for both methods. The local
+BF16 behavior hashes differ from the archived worker's. Treat these
+as comparisons between local implementations only. The E627 replay
+fixture initializes the same local optimizer for every trial.
+
+| Mean seconds over two calls, crossed order | A | B |
+| --- | ---: | ---: |
+| Ordinary staging | 2.411 | 2.425 |
+| Streamed staging | 1.850 | 1.828 |
+| Ordinary staging plus two PPO passes | 8.480 | 8.513 |
+| Streamed staging plus two PPO passes | 7.794 | 7.878 |
+
+For each opening all four updates matched in final parameter and
+optimizer digest (ad78cb54c4 and 83a98d74d9 respectively), archived
+shuffle and batch shapes. Combined time fell by 8.1% and 7.5%.
+These small samples include cold graph setup and concurrent CPU
+evaluation. Exclude game collection, verification, credit and saving
+from this timing. Compute no new game rate from these replays.
+
+### E809 · Verify streamed staging in the native training path
+
+Opt in with `--streaming-encoder SHA256` and select the built library
+with `TRACE7_COMPACT_STREAM_LIBRARY`. The default is off. Check the
+binary at launch and before use, include its hash in the checkpoint
+recipe and allow only ordinary audited, two-pass, shared-encoder
+Scratch. Admit only final verified trajectories after repairs.
+
+`streaming_check.py --run` runs the first E769 A update and saves
+it once. Without the flag it checks the existing result on CPU.
+All 432 games, 166,114 voluntary decisions, recorded choices and
+independent audits matched the ordinary run. There were no disputes
+or replay repairs. Model tensors, optimizer, random states and the
+training receipts matched exactly. The 23.93-second single update
+had different contention and scheduling from the original run.
+Count no new research games and make no sustained throughput claim.
+This opt-in path does not alter the running E803 package.

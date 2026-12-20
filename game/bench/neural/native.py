@@ -786,7 +786,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'bounded_hedge', 'anchor_credit'):
+                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'bounded_hedge', 'anchor_credit', 'streaming_encoder'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -911,6 +911,18 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         if not resume:
             from native_resume import start_with_moments
             start_with_moments(model, opt, args.checkpoint, boundary.initial)
+    streaming = getattr(args, 'streaming_encoder', None)
+    if streaming is not None:
+        import streaming_resident
+        if not (encoder_library and boundary and teacher_free and staging is None and pool is None
+                and league is None and args.stream_audit and args.repair_mismatches and args.bf16
+                and treatment == dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
+                                      carry_adam=True, ppo_no_prefill=True)
+                and not any(hasattr(args, k) for k in ('play_prior', 'runner_effects', 'terminal_mix',
+                                                        'history_critic', 'anchor_credit'))
+                and hashlib.sha256(streaming_resident.LIBRARY.read_bytes()).hexdigest() == streaming):
+            raise ValueError('Expected ordinary audited Scratch training and the pinned streaming library')
+        treatment['streaming_encoder'] = streaming
     history = anchor = None
     if any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'anchor_credit')):
         ordinary = dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
@@ -1223,6 +1235,14 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         if provisional is not None:
             resident, encoder = provisional.stage(sequences, model.spec, model.device, args, encoder_library)
             provisional = None
+        elif streaming is not None:
+            if (len(checked['checked']) != len(results) or checked['disputed'] or not checked['streamed']
+                    or hashlib.sha256(streaming_resident.LIBRARY.read_bytes()).hexdigest() != streaming):
+                raise ValueError('Missing complete final audits or changed streaming library')
+            from encoder_graph import Plan
+            layout = streaming_resident.stage(sequences, model.spec, model.device)
+            resident, encoder = layout.cache, Plan(layout, args, capture=True)
+            del layout
         elif args.epochs and getattr(args, 'resident', False):
             from resident import Resident
             resident = Resident(sequences, model.spec, args.length, 'cpu' if encoder_library else model.device,
@@ -1418,6 +1438,8 @@ def arguments(argv=None):
                    help='Preload PPO batches and check gradient norms in groups on audited resident updates')
     p.add_argument('--shared-encoder', action='store_true', default=argparse.SUPPRESS,
                    help='Share visible inputs within each 16-step seat history and capture CUDA batches')
+    p.add_argument('--streaming-encoder', metavar='SHA256', default=argparse.SUPPRESS,
+                   help='Use the pinned streaming library after final audit in ordinary shared PPO')
     p.add_argument('--seat-critic', type=float, nargs=2, metavar=('CORP', 'RUNNER'), default=argparse.SUPPRESS,
                    help='Scale only the value gradient into each seat’s shared features')
     p.add_argument('--carry-adam', action='store_true', default=argparse.SUPPRESS,

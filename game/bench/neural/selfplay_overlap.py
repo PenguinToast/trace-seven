@@ -71,6 +71,31 @@ def records(folder, *, live=False, paths=False):
                 yield record
 
 
+def joined(folder):
+    """Follow one verified resume back to its uninterrupted prefix, once."""
+    end = json.loads((folder/'args.json').read_bytes())
+    cursor = end['start_iteration']
+    if cursor:
+        checkpoint = Path(end['resume'])
+        prefix = checkpoint.parent
+        base = json.loads((prefix/'args.json').read_bytes())
+        changed = {'resume', 'resume_sha256', 'output', 'checkpoint', 'checkpoint_sha256',
+                   'start_iteration', 'workload'}
+        require(base['start_iteration'] == 0 and checkpoint.stem == f'{cursor-1:04d}'
+                and prefix.resolve() != folder.resolve()
+                and end['resume_sha256'] == sha256(checkpoint.read_bytes()).hexdigest()
+                and all(base.get(k) == end.get(k) for k in (base.keys() | end.keys()) - changed),
+                'Broken resume or changed recipe')
+        last = -1
+        for row in records(prefix, live=True, paths=True):
+            if row[2] >= cursor:
+                break
+            last = row[2]
+            yield row
+        require(last == cursor-1, 'Missing committed prefix')
+    yield from records(folder, paths=True)
+
+
 def count(runs):
     unique, deals = set(), set()
     output = {}
@@ -137,7 +162,10 @@ if __name__ == '__main__':
     p.add_argument('folders', type=Path, nargs='+')
     p.add_argument('--live', action='store_true')
     p.add_argument('--shared-updates', type=int, nargs='+')
+    p.add_argument('--join-resumes', action='store_true',
+                   help='Include the original prefix of each completed matched learner')
     args = p.parse_args()
+    require(not args.join_resumes or args.shared_updates is not None, 'Use with --shared-updates')
     folders = args.folders
     require(len({f.resolve() for f in folders}) == len(folders), 'Repeated path')
     if args.shared_updates is not None:
@@ -145,7 +173,8 @@ if __name__ == '__main__':
         settings = [json.loads((f/'args.json').read_bytes()) for f in folders]
         for k in ('workload_sha256', 'initial_sha256', 'exe', 'profile', 'seed', 'parallel'):
             require(len({s[k] for s in settings}) == 1, 'Changed matched schedule or profile: '+k)
-        result = matched([(str(f), records(f, paths=True)) for f in folders], args.shared_updates)
+        result = matched([(str(f), joined(f) if args.join_resumes else records(f, paths=True))
+                          for f in folders], args.shared_updates)
     else:
         result = count((str(f), records(f, live=args.live)) for f in folders)
     print(json.dumps(result))
