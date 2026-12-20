@@ -23074,3 +23074,55 @@ All eight intervals include one. Drop this correction. Ordinary
 GAE has a much smaller second moment but also changes the target.
 This comparison cannot establish lower estimation error or better
 play for GAE. The matched play test uses the uncorrected methods.
+
+### E613 · Do either of the E610 updates improve play?
+
+Read back with the E610 `step_compare.py` command. Report
+`51b00525c63202581be304b11e4cfa8ae59b2e75f2d15b7b5fe4666551990287`
+compares four evaluation copies against the E570 CPU baselines.
+All 4,608 candidate games finished with no caps. The isolated cache
+served 4,032 control slots, including Hard against frozen Past.
+The two methods reuse the same controls. No control counts as a new
+game. Numbers below are wins. Hard control plays the tested seat.
+Transfer pools Medium, Guarded and Past. The final column pairs
+GAE and terminal directly by opening. Differences are percentage
+points with nominal 95% intervals conditional on these parents.
+
+| Seat | Opponent | Games | Original | Terminal | GAE | Hard control | GAE minus terminal |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Corp | Medium | 288 | 187 | 184 | 185 | 217 | +.35 [−4.71, +5.40] |
+| Corp | Guarded | 288 | 241 | 230 | 225 | 254 | −1.74 [−5.99, +2.52] |
+| Corp | Past | 288 | 205 | 207 | 210 | 224 | +1.04 [−4.10, +6.19] |
+| Corp | Transfer | 864 | 633 | 621 | 620 | 695 | −.12 [−3.00, +2.77] |
+| Corp | Hard | 288 | 115 | 117 | 126 | 174 | +3.12 [−2.01, +8.26] |
+| Runner | Medium | 288 | 141 | 138 | 144 | 174 | +2.08 [−3.19, +7.36] |
+| Runner | Guarded | 288 | 157 | 160 | 158 | 207 | −.69 [−5.70, +4.31] |
+| Runner | Past | 288 | 207 | 194 | 206 | 221 | +4.17 [−.63, +8.96] |
+| Runner | Transfer | 864 | 505 | 492 | 508 | 602 | +1.85 [−.98, +4.68] |
+| Runner | Hard | 288 | 90 | 96 | 84 | 114 | −4.17 [−8.77, +.43] |
+
+| Seat | Opponent | Terminal minus original | GAE minus original |
+| --- | --- | --- | --- |
+| Corp | Transfer | −1.39 [−4.20, +1.43] | −1.50 [−4.08, +1.07] |
+| Corp | Hard | +.69 [−3.93, +5.32] | +3.82 [−1.22, +8.86] |
+| Runner | Transfer | −1.50 [−4.24, +1.23] | +.35 [−2.33, +3.03] |
+| Runner | Hard | +2.08 [−2.43, +6.60] | −2.08 [−6.70, +2.53] |
+
+Terminal lost transfer wins for both seats on both parents. Leaving
+out any one own or opposing family retained those losses. GAE gained
+5 and 6 Corp wins against Hard but changed transfer by +2 and −15.
+Runner gained 1 and 2 transfer wins and lost 1 and 5 against Hard.
+Both methods lost Corp wins against Guarded, −3.82 [−7.20, −.44]
+and −5.56 [−9.48, −1.63] respectively. Repeated use of the same
+two development grids and multiple comparisons limit inference.
+
+Do not adopt either one-step readout update. Even the GAE directions
+that consistently aligned with their own training target failed to
+show clear transfer. This experiment does not compare end-to-end
+PPO methods or training from scratch with different credit. Leave
+the E542 continuations unchanged. Confirmation remains sealed.
+
+Retain the four authenticated opening tapes, fitted steps, serialized
+policies and complete panel evidence. Regenerate the 2.94 GB of
+activation tables only for a new fit or diagnostic. The E610 joint
+readback reproduced the same report after those tables were removed.
