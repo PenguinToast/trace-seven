@@ -31,20 +31,26 @@
 }
 .desk[data-break-picker] .tape { flex: 1 1 38px; }
 .task[data-ice] { animation: none; }
+.subChoice { position: relative; min-width: 0; }
+.subRow, .cascade .subText { font: .96rem/1.21 bar; }
 .subRow {
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
-  gap: 8px;
+  gap: 7px;
   align-items: center;
   text-align: left;
-  font: .96rem/1.21 bar;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 33px 6px 6px;
+  border: 1px solid var(--line);
+  background: #122939;
   overflow-wrap: anywhere;
 }
-.breakPicker .subRow { padding: 6px 9px; min-height: 38px; }
-.subChoice { position: relative; }
-.subChoice .subRow { width: 100%; padding-inline: 6px 33px; gap: 7px; background: #122939; }
+/* Whether this instruction can be selected changes its outline, not
+   the number, text, help target or wrapping. */
+div.subRow { border-color: transparent; background: #102331; }
 .subChoice .subRow:has(.subBreakPrice) { row-gap: 2px; }
 .subChoice .subRow:has(.subBreakPrice) .subNumber { grid-row: span 2; }
 /* Repeated paid breaks must never slide a new target under the pointer.
@@ -60,8 +66,7 @@
   > :not(.paidSubScroll) { flex: none; }
   > .paidSubScroll { overflow: auto; min-height: 54px; }
 }
-.subChoice .subRow[aria-pressed=false]:enabled .subNumber { color: #bfdae8; border-color: #547184; }
-.subChoice .subRow:hover:not(:disabled) { background: #193849; }
+.subChoice button.subRow:hover:not(:disabled) { background: #193849; }
 .subChoice .subRow[aria-pressed=true] { background: #134047; border-color: var(--c); color: #edfffb; }
 .subText span.lessonTerm:hover { text-decoration: underline dotted #92cdff; text-underline-offset: .17em; }
 .subChoice button.subExplain {
@@ -72,7 +77,7 @@
   cursor: help;
   color: #92cdff;
 }
-.subExplain + .statTip { max-height: min(320px, 68dvh); overflow-y: auto; }
+:is(.subExplain, .subNumber) + .statTip { max-height: min(320px, 68dvh); overflow-y: auto; }
 .subDefinition { display: block; margin-top: 7px; }
 .subDefinition b { color: #a7d7ff; margin-right: .15em; }
 .spliceNote, .spliceClip {
@@ -122,7 +127,7 @@
 .spliceName { margin-left: auto; max-width: 45%; flex: none; color: #cebcff; }
 .spliceCount + .spliceLine { text-decoration: line-through; }
 .still :is(.spliceNote, .spliceBeam) { display: none; }
-.task [aria-live] .subRow { margin-block: 4px; }
+.task [aria-live] > .subChoice { margin-block: 4px; }
 .subSheen {
   position: absolute;
   inset: 0;
@@ -151,6 +156,7 @@
   opacity: 0;
 }
 .subNumber {
+  position: relative;
   display: grid;
   place-items: center;
   height: 22px;
@@ -159,6 +165,7 @@
   border: 1px solid currentColor;
   border-radius: 3px;
 }
+.subRow .subNumber { color: var(--ember); border-color: #ffb1775c; }
 button.subNumber {
   background: none;
   min-height: 0;
@@ -166,13 +173,25 @@ button.subNumber {
   cursor: help;
 }
 .subRow[aria-pressed=true] .subNumber { background: var(--c); color: #071721; border-color: var(--c); }
+.subRow:is([aria-pressed=true], .wasFired) .subNumber::after {
+  content: '✓';
+  position: absolute;
+  bottom: -4px;
+  right: -5px;
+  width: 12px;
+  background: #102331;
+  color: var(--c);
+  border-radius: 50%;
+  text-align: center;
+  font: bold 10px/12px system-ui;
+}
 .breakPicker .subRow:disabled { opacity: 1; color: var(--dim); background: #0e202d; }
 .subRow:disabled .subNumber { color: var(--dim); border-color: transparent; }
 .subRow.wasBroken, .subRow.wasFired { color: var(--dim); border: 1px solid transparent; }
 .subRow.wasBroken .subText { text-decoration: line-through #76eed3; }
 .subRow.wasBroken .subNumber { color: #86f7db; background: #123e3e; border-color: #63eaca70; }
-.subRow.wasFired .subNumber { border: 0; color: inherit; }
-.subRow.sub .subNumber { color: var(--ember); border-color: #ffb1775c; }
+.subRow.wasFired .subNumber { color: inherit; }
+.subRow.wasFired .subNumber::after { color: var(--ember); }
 .task[data-unrezzed] .subRow, .task[data-unrezzed] .subNumber { color: var(--dim); border-color: transparent; }
 .subRow .sr-only { position: absolute; clip-path: inset(50%); }
 .breakChipPrice { display: block; white-space: nowrap; letter-spacing: 0; }
@@ -226,6 +245,9 @@ button.subNumber {
 .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 52px; }
 .inlineIce { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; }
 .inlineIce small { color: var(--ember); letter-spacing: 0; }
+/* A narrow 1 must not unwrap the heading while a player weakens ice.
+   Leave room for a second digit or a minus sign in condensed fonts. */
+.task .strengthValue { display: inline-block; min-width: 1.1em; font-variant-numeric: tabular-nums; text-align: start; }
 .task:has(.inlineIce) .row > small { display: none; }
 @media (max-width: 850px) {
   .desk .task:has(.breakPicker) { max-height: none; padding-block: 6px; }
@@ -241,7 +263,7 @@ button.subNumber {
 }
 @media (max-width: 850px) and (max-height: 640px) {
   .breakConfirm strong { font-size: .98em; }
-  .breakPicker .subRow { padding-block: 4px; min-height: 32px; }
+  .subChoice .subRow { padding-block: 4px; min-height: 32px; }
   .breakHeading { min-height: 26px; }
   .breakConfirm, .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 46px; padding-block: 3px; }
 }

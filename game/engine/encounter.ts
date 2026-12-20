@@ -424,8 +424,10 @@ const orderRank = (r: Run, s: Run['subs'][number]) => r.boosts[rankKey(r, s)] ||
 const unorderedSubs = (e: Encounter) => liveSubs(e).filter(s => !orderRank(e.g.run!, s))
 const firingOrder = ask({ choose: 'firing-order' }, (encounter: Encounter) => {
   const { g } = encounter
-  return g.choose('runner', msg('Choose a subroutine'), unorderedSubs(encounter).map(s =>
-    ({ value: g.run!.subs.indexOf(s), ...labeled(describeSub(replacementSub(g) ?? s).labelMessage) })), g.run!.ice)
+  return g.choose('runner', msg('Choose a subroutine'), unorderedSubs(encounter).map(s => {
+    const index = g.run!.subs.indexOf(s)
+    return { value: index, orderSub: index, ...labeled(describeSub(replacementSub(g) ?? s).labelMessage) }
+  }), g.run!.ice)
 }, function* (encounter, i): Flow {
   const r = encounter.g.run!, rows = unorderedSubs(encounter)
   r.boosts[rankKey(r, rows[i])] = rows.length

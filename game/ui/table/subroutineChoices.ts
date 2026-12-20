@@ -26,6 +26,24 @@ export function exceptionQuotes(v: View, actions: Action[]) {
   })
 }
 
+// Firing can target another piece of ice, even one in Archives.
+// Only order choices refer to the live encounter. Keep all its rows
+// in place while the remaining choices shrink.
+export function firingChoices(ice: Face | undefined, actions: Action[]) {
+  if (!actions.length) return
+  if (ice?.subs && actions.every(a => a.orderSub !== undefined && ice.subs![a.orderSub])) {
+    const byIndex = new Map(actions.map(a => [a.orderSub!, a]))
+    return ice.subs.map((sub, index) => ({ index, sub, action: byIndex.get(index) }))
+  }
+  if (!actions.every(a => a.pickPurpose === 'fireSub')) return
+  const rows = actions.flatMap(action => {
+    if (typeof action.mode !== 'number') return []
+    const { label, labelMessage } = action
+    return [{ index: action.mode, action, sub: { label, labelMessage, broken: false, fired: false } }]
+  })
+  return rows.length ? rows : undefined
+}
+
 // Incomplete menus, mixed choices and old replays use ordinary controls.
 export function breakPrevention(ice: Face | undefined, actions: Action[]) {
   if (!ice?.id || !ice.subs || !actions.length) return

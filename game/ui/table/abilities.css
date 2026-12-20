@@ -30,6 +30,9 @@
 .abilityLabel { display: grid; gap: 2px; }
 .abilityLabel b { color: var(--mint); font: 1.05em/1.08 cond; }
 .abilityLabel > span { color: #c5dfe0; font-size: .92em; }
+/* Condensed 1₡ can be narrower than 2₡ even with tabular numerals.
+   Leave room for either so repricing cannot wrap the card title. */
+.breakConfirm .abilityPrice { min-width: 1.5em; }
 .abilityPrice { text-align: right; color: #ffda8e; font-variant-numeric: tabular-nums; }
 .abilityPrice strong { font: 1.12em/1.05 cond; }
 .abilityNote { grid-column: 1/-1; font-size: .92em; }
@@ -142,7 +145,7 @@
   .table .desk .task .abilityOffer .abilityUse:has(> .abilityPrice > strong:not(.boostFirst), .gripAmount) {
     display: flex; flex-wrap: wrap; justify-content: flex-start;
     > .abilityLabel { flex: 1 0 66%; min-width: 0; }
-    > .abilityPrice { min-width: 0; text-align: left; }
+    &:not(.breakConfirm) > .abilityPrice { min-width: 0; text-align: left; }
     > .abilityNote { flex: 1 0 100%; min-width: 0; }
   }
 }

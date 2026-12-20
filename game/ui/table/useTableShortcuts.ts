@@ -11,7 +11,7 @@ const groups: Group[] = ['subs', 'actions', 'servers', 'board']
 const waitingKeys: Shortcut[] = ['hold', 'timing', 'prepare', 'cancelPrepare', 'log']
 const locations = {
   prepare: '.prepareChoices button[data-prepare]',
-  subs: '.breakPicker .subRow[aria-pressed]',
+  subs: '.breakPicker .subRow[aria-pressed], .firingPicker button.subRow',
   servers: '.serverrow .sitename[data-action], .serverrow .siteRun, .serverrow .addSite',
   board: ':is(.rig, .serverrow, .scoreTray) .face.available:not(.lit, [data-blocked])',
   actions: [

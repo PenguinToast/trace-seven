@@ -95,6 +95,58 @@ function check(g: Match, name: string, role: (a: Action) => Role | undefined,
 const keep = (g: Match) => { step(g, 'keep'); step(g, 'keep') }
 const rd = (g: Match) => g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
 
+// One counter enables a break. The next counter exhausts the tool.
+// Neither change should replace the tool with a different command.
+{
+  const g = fixture()
+  g.active = 'runner'
+  live(g, 'palisade', 'rd')
+  const tool = install(g, 'leech')
+  const breaker = install(g, 'rising_tide')
+  tool.counters.virus = 2
+  start(g)
+  g.runner.credits = 1
+  rd(g)
+  for (const counters of [2, 1, 0]) {
+    const buttons = check(g, 'Lower ice strength', a => a.kind === 'continue' ? 'warn'
+      : a.card === tool.uid || a.dynamic === 'auto-pump-and-break' ? 'ability' : undefined)
+    const uses = buttons.filter(b => b.class?.split(' ').includes('abilityUse'))
+    assert.equal(uses.length, 2)
+    for (const [i, copy] of [breaker, tool].entries()) {
+      const button = uses[i]
+      assert.ok(button.body.includes(cards[copy.id].title))
+      if (counters === (i ? 0 : 2)) {
+        assert.equal(button['aria-disabled'], 'true')
+        assert.ok(button['aria-describedby'] && !button['data-action'])
+      } else assert.ok(button['data-action'])
+    }
+    assert.equal(buttons.filter(b => b.class?.includes('subExplain')).length, 1)
+    if (counters) g.apply('runner', uses[1]['data-action'])
+  }
+}
+
+// A card with two legal modes no longer has a direct board tap.
+// Both labelled buttons must still be playable in the panel.
+{
+  const g = fixture()
+  g.active = 'runner'
+  live(g, 'whitespace', 'rd')
+  const cash = install(g, 'coalescence'), tool = install(g, 'hyperbaric')
+  start(g)
+  cash.counters.power = 1
+  g.runner.credits = 0
+  rd(g)
+  const modes = () => check(g, 'Fund two abilities', a => a.kind === 'continue' ? 'warn'
+    : a.card === cash.uid || a.card === tool.uid && (a.dynamic === 'auto-pump-and-break' || a.dynamic === 'pump')
+      ? 'ability' : undefined).filter(b => b.class?.split(' ').includes('abilityUse'))
+  const before = modes()
+  step(g, 'ability', cash)
+  const after = modes()
+  assert.equal(before.length, 3)
+  assert.deepEqual(after.map(b => b['aria-disabled'] === 'true'), before.map(b => !!b['data-action']))
+  assert.equal(after.filter(b => b['data-action']).length, 2)
+}
+
 {
   const g = fixture()
   start(g)

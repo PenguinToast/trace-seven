@@ -1,12 +1,12 @@
 import { cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
-import type { DisplayText } from '../i18n/slots.ts'
 import type { NativeDisabled } from '../disabled.ts'
-import { DisabledButton } from '../DisabledButton.tsx'
+import { arrangeEncounter, type BlockedBreak } from './encounterOffers.ts'
 import { AbilityGrid } from './AbilityGrid.tsx'
+import { retainPanelScroll } from './observeLayout.ts'
 import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { type MouseEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Component, createRef, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AbilityButton, readSource } from './AbilityButton.tsx'
 import { sharedAbilitySource } from './abilitySources.ts'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
@@ -17,7 +17,7 @@ import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
 import { displayKeywords } from './keywordText.tsx'
-import { definitionText, glossaryEntry, type Term } from './lessonTerms.ts'
+import { SubStatus, SubroutineChoice } from './SubroutineRow.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import { slots } from './shortcuts.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
@@ -29,6 +29,29 @@ import './subroutines.css'
 
 type Offer = Action & { breakQuote: BreakQuote }
 const none: number[] = []
+
+// WebKit can clamp scrollTop while a ready command replaces its disabled
+// explanation, even if the finished panel is exactly as tall. Snapshot
+// before DOM changes. Only retain the position within the same encounter.
+type PickerProps = { decision: string; disabled: NativeDisabled; label: string; children: ReactNode }
+class EncounterPicker extends Component<PickerProps> {
+  private rows = createRef<HTMLFieldSetElement>()
+
+  getSnapshotBeforeUpdate(previous: PickerProps) {
+    if (previous.decision === this.props.decision) return null
+    return retainPanelScroll(this.rows.current!) ?? null
+  }
+
+  componentDidUpdate(_previous: PickerProps, _state: unknown, restore?: (() => void) | null) {
+    restore?.()
+  }
+
+  render() {
+    return <fieldset ref={this.rows} className="breakPicker" disabled={this.props.disabled} aria-label={this.props.label}>
+      {this.props.children}
+    </fieldset>
+  }
+}
 
 // A selection is local to this decision. The board and the sidebar always
 // quote the same targets, including when only part of the ice is affordable.
@@ -44,18 +67,7 @@ export function useBreakSelection(actions: Action[] | undefined, chosen?: Face) 
   }, [actions, chosen, picked])
 }
 
-const subroutine = glossaryEntry('Subroutine')!
-export function SubroutineNumber({ index, status, icon }: {
-  index?: number; status: string; icon?: 'close' | 'check'
-}) {
-  const { locale, t } = useLanguage()
-  const number = index === undefined ? undefined : index + 1
-  const suffix = number ? ' ' + number : ''
-  const label = locale === 'en' ? status + ' subroutine' + suffix : t('Subroutine') + suffix + ' · ' + t(catalogKey(status))
-  return <Readout className="subNumber" localizedLabel label={label} help={subroutine.help}>
-    {icon ? <Glyph name={icon} /> : number ?? <Glyph name="branch" />}
-  </Readout>
-}
+export { SubStatus, SubroutineChoice }
 
 export function IceStats({ ice }: { ice: Face }) {
   const language = useLanguage()
@@ -66,82 +78,9 @@ export function IceStats({ ice }: { ice: Face }) {
   </>
 }
 
-export function SubStatus({ sub, index }: {
-  sub: NonNullable<Face['subs']>[number]
-  index: number
-}) {
-  const language = useLanguage()
-  const instruction = language.translate(sub.labelMessage ?? msg('@legacy', sub.label))
-  const status = sub.broken ? 'Broken' : sub.fired ? 'Fired' : 'Unbroken'
-  return (
-    <div className={'subRow ' + (sub.broken ? 'wasBroken' : sub.fired ? 'wasFired' : 'sub')} data-sub={index}>
-      <span aria-hidden="true" className="subSheen" />
-      <SubroutineNumber index={index} status={status} icon={sub.broken ? 'close' : sub.fired ? 'check' : undefined} />
-      <span className="subText">{displayKeywords(instruction, undefined, language, sub.label)}</span>
-    </div>
-  )
-}
-
-export function SubroutineChoice({ sub, index: i, verb, action, controls, selected, disabled,
-  unavailable, numbered, note, description, preview, resolved, onSelect }: {
-  index: number
-  sub: NonNullable<Face['subs']>[number]
-  verb: string
-  action?: Action
-  controls: BoardControls
-  selected?: boolean
-  disabled: NativeDisabled
-  unavailable?: DisplayText
-  numbered?: boolean
-  note?: ReactNode
-  description?: string
-  preview?: 'break' | 'broken' | 'fired'
-  resolved?: 'Broken' | 'Fired'
-  onSelect: (event: MouseEvent) => void
-}) {
-  const language = useLanguage()
-  const { t: tr, translate, text } = language
-  const terms = new Set<Term>()
-  const instruction = translate(sub.labelMessage ?? msg('@legacy', sub.label))
-  const line = displayKeywords(instruction, terms, language, sub.label, true)
-  const label = verb + ' ' + tr('Subroutine') + ' ' + (i + 1) + ' · ' + text(instruction)
-  const body = <>
-    <span aria-hidden="true" className="subSheen" />
-    <span aria-hidden="true" className="subNumber">{selected ? <Glyph name="check" /> : i + 1}</span>
-    <span className="subText">{line}</span>
-    {note}
-  </>
-  return (
-    <div className="subChoice" data-preview-state={preview}>
-      {resolved ? <div className={'subRow was' + resolved} data-sub={i} role="group"
-        aria-label={translate(msg('Subroutine {0}', i + 1))}>
-        {body}
-      </div> : unavailable ? <DisabledButton className="subRow" data-sub={i} label={label}
-        reason={unavailable}>
-        {body}
-      </DisabledButton> : <button
-        className="subRow"
-        data-sub={i}
-        data-number-key={numbered || undefined}
-        {...controls.control(action)}
-        aria-label={label}
-        aria-description={description}
-        aria-pressed={selected}
-        disabled={disabled}
-        onClick={onSelect}
-      >{body}</button>}
-      <Readout className="subExplain bare" aria-label={translate(msg('Explain subroutine {0}', i + 1))}
-        localizedLabel label={translate(msg('Subroutine {0}', i + 1))}
-        help={<>{tr(catalogKey(subroutine.help))}{[...terms].filter(t => t !== subroutine).map(t => (
-          <span className="subDefinition" key={t.label}><b>{tr(catalogKey(t.label))}</b> {definitionText(t, language)}</span>
-        ))}</>}>
-        <Glyph name="info" />
-      </Readout>
-    </div>
-  )
-}
-
-export function Subroutines({ controls, ice, manual, full, other, disabled, keyboard }: {
+export function Subroutines({ controls, ice, manual, full, other, disabled, keyboard, statusOnly, blocked }: {
+  statusOnly?: boolean
+  blocked?: BlockedBreak[]
   controls: BoardControls
   keyboard: TableShortcuts
   ice: Face
@@ -189,19 +128,12 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
     const box = pane.getBoundingClientRect(), row = first.getBoundingClientRect()
     if (row.bottom > box.bottom) pane.scrollTop += row.top - box.top
   }, [paid?.ice])
+  // Put guidance beside the payment it describes. A lone full-break
+  // button already names the sole target; its row can also toggle it off.
+  const showHeading = (!statusOnly && (!full.length || live > 1 && (n > 0 || markAll))) ||
+    (!blocked?.length && sharesBreakVerb(prices, other))
   const picker = (
-    <fieldset className="breakPicker" disabled={!controls.repeatOffer && disabled} aria-label={tr("Ice subroutines")}>
-      {!manual.length && (
-        <div className="breakHeading" data-full={!!full.length || undefined}>
-          <span>{displayKeywords(translate(heading), undefined, language, english(heading))}</span>
-          {n ? <button className="bare" onClick={clear} disabled={disabled}>{tr('Clear')}</button>
-            : markAll && <button className="bare markAll" disabled={disabled} onClick={() => breaks.pick(remaining)} aria-label={tr('Select all')}>
-              <span>{tr('Select all')}</span>
-              <span aria-hidden="true"><Glyph name="check" /> {tr('All')}</span>
-            </button>}
-          {prices.sharedKey && <CostHelp entries={prices.entries} />}
-        </div>
-      )}
+    <EncounterPicker key={ice.uid} decision={controls.decisionId} disabled={!controls.repeatOffer && disabled} label={tr("Ice subroutines")}>
       {ice.subs!.map((sub, i) => {
         const action = manual.find(a => a.subIndex === i || a.paidSub?.eligible.includes(i))
         const selected = picked.includes(i)
@@ -209,7 +141,7 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
           ? !!action
           : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i], true))
         const resolved = sub.broken ? 'Broken' : sub.fired ? 'Fired' : undefined
-        if (resolved && !paid) return <SubStatus sub={sub} index={i} key={i} />
+        if (statusOnly || resolved && !paid) return <SubStatus sub={sub} index={i} key={i} />
         return <SubroutineChoice key={i} index={i} sub={sub} controls={controls} action={action}
           resolved={resolved}
           numbered={!!numbered && keyboard.keys[slots[i]] === String(i + 1)}
@@ -229,9 +161,20 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
             else toggle(i)
           }} />
       })}
-      {!!(actions.length || other.length) && <BreakButtons controls={controls} prices={prices} keyboard={keyboard} disabled={disabled}
+      {!manual.length && (showHeading || prices.sharedKey) && (
+        <div className="breakHeading" data-full={!!full.length || undefined}>
+          {showHeading && <span>{displayKeywords(translate(heading), undefined, language, english(heading))}</span>}
+          {n && showHeading ? <button className="bare" onClick={clear} disabled={disabled}>{tr('Clear')}</button>
+            : markAll && <button className="bare markAll" disabled={disabled} onClick={() => breaks.pick(remaining)} aria-label={tr('Select all')}>
+              <span>{tr('Select all')}</span>
+              <span aria-hidden="true"><Glyph name="check" /> {tr('All')}</span>
+            </button>}
+          {prices.sharedKey && <CostHelp entries={prices.entries} />}
+        </div>
+      )}
+      {!!(actions.length || other.length || blocked?.length) && <BreakButtons blocked={blocked} controls={controls} prices={prices} keyboard={keyboard} disabled={disabled}
         heading={controls.chosen} other={other.filter(o => !actions.some(a => a.key === o.key))} />}
-    </fieldset>
+    </EncounterPicker>
   )
   return paid ? <div className="paidSubScroll" ref={paidRows}>{picker}</div> : picker
 }
@@ -244,7 +187,7 @@ function useBreakPrices(controls: BoardControls, actions: Action[], live?: numbe
     const locations = cardLocations(controls.v)
     const installed = [...locations.values()].filter(s => s.face.hostedState === 'installed')
     const copies = rigCopies([...controls.v.rig, ...installed.map(s => s.face)])
-    return (a: Action) => {
+    return (a: Pick<Action, 'card' | 'id'>) => {
       const face = locations.get(a.card!)?.face ?? { id: a.id, uid: a.card! }
       const copy = copies.get(a.card!)
       return { face, copy, name: cardLabel(title(face)) + (copy ? ' #' + copy : '') }
@@ -327,14 +270,16 @@ function sharesBreakVerb({ entries }: Prices, other: Action[]) {
     new Set(entries.map(e => e.face.uid)).size === entries.length
 }
 
-function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: ButtonProps & { prices: Prices }) {
+function BreakButtons({ controls, prices, keyboard, disabled, other, heading, blocked = [] }: ButtonProps & { prices: Prices; blocked?: BlockedBreak[] }) {
   const { text, label, locale } = useLanguage()
   const { n, verb, entries } = prices
   const extra = other.map(a => ({ a, ...prices.source(a) }))
-  const offers = [...entries, ...extra]
-  const sources = offers.map(e => e.face)
+  const waiting = blocked.map(({ face, blocked }) => ({ blocked, ...prices.source({ card: face.uid, id: face.id }) }))
+  type Entry = typeof entries[number] | typeof extra[number] | typeof waiting[number]
+  const offers = arrangeEncounter<Entry>(controls.v.rig, [...entries, ...extra, ...waiting])
+  const sources = offers.map(({ entry }) => entry.face)
   const shared = sharedAbilitySource(heading ? [heading, ...sources] : sources)
-  const commonVerb = sharesBreakVerb(prices, other)
+  const commonVerb = !waiting.length && sharesBreakVerb(prices, other)
   // Only these offers hide the changing verb and reserve a full price per
   // copy. Reprice them in place. Extra modes still need their own sizing.
   const reservedQuotes = commonVerb && entries.every(e => (n ? e.reserve : e)?.price != null) &&
@@ -343,38 +288,45 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: 
     : undefined
   return <>
     {shared && shared.uid !== heading?.uid &&
-      <ChoiceSource face={shared} copy={offers[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
+      <ChoiceSource face={shared} copy={offers[0].entry.copy} onBoard inspect={() => readSource(controls, shared)} />}
     <AbilityGrid className="breakOffers" reservedQuotes={reservedQuotes} aria-live="polite">
-      {entries.map(({ a, face, name, copy, amount, fullKey, reserve, cost, price, math }) => {
-        return (
-          <AbilityButton key={reservedQuotes ? fullKey : a.key} controls={controls} face={face} copy={copy} shared={!!shared} verb={verb}
-            price={<span className="quoteSlot">
-              <span>{amount}</span>{reserve && <span aria-hidden="true">{reserve.amount}</span>}
-            </span>}
-            className="breakConfirm" disabled={disabled}
-            {...keyboard.button(entries.length === 1 && (n || a.gripBreak) ? 'break' : controls.runKey(a))}
-            {...controls.control(a)} data-kind={a.kind}
-            data-full-break={n ? undefined : a.card}
-            data-shared-break={commonVerb || undefined}
-            data-trash={cost?.key === 'Trash' || a.abilityMode === 'trash' || undefined}
-            aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
-            aria-description={math}
-            aria-haspopup={a.gripBreak ? 'dialog' : undefined}
-            onClick={e => {
-              if (e.detail >= 2) return
-              if (!n && a.gripBreak) controls.startGrip(a, a.gripBreak.eligible)
-              else if (n) controls.breakSelected(a)
-              else controls.pressed(a.key)
-            }} />
-        )
-      })}
-      {extra.map(({ a, face, copy }) => {
+      {offers.map(({ entry, key }) => {
+        const { face, copy } = entry
+        if ('blocked' in entry) return <AbilityButton key={key}
+          controls={controls} face={face} copy={copy} shared={!!shared}
+          className={entry.blocked.encounterBreak ? 'breakConfirm' : 'runAbility'}
+          terms={entry.blocked.terms} blocked={entry.blocked} />
+        const { a } = entry
+        if ('fullKey' in entry) {
+          const { name, amount, reserve, cost, price, math } = entry
+          return (
+            <AbilityButton key={key} controls={controls} face={face} copy={copy} shared={!!shared} verb={verb}
+              price={<span className="quoteSlot">
+                <span>{amount}</span>{reserve && <span aria-hidden="true">{reserve.amount}</span>}
+              </span>}
+              className="breakConfirm" disabled={disabled}
+              {...keyboard.button(entries.length === 1 && (n || a.gripBreak) ? 'break' : controls.runKey(a))}
+              {...controls.control(a)} data-kind={a.kind}
+              data-full-break={n ? undefined : a.card}
+              data-shared-break={commonVerb || undefined}
+              data-trash={cost?.key === 'Trash' || a.abilityMode === 'trash' || undefined}
+              aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
+              aria-description={math}
+              aria-haspopup={a.gripBreak ? 'dialog' : undefined}
+              onClick={e => {
+                if (e.detail >= 2) return
+                if (!n && a.gripBreak) controls.startGrip(a, a.gripBreak.eligible)
+                else if (n) controls.breakSelected(a)
+                else controls.pressed(a.key)
+              }} />
+          )
+        }
         const q = a.breakQuote
         const terms = a.terms ?? (q?.breakCounter && a.breakCount ? {
           effect: msg('Break {0}', a.breakCount), cost: msg(q.breakCounter.type === 'virus' ? '{0} virus' : '{0} power', q.breakCounter.count),
           cue: undefined, detail: undefined,
         } : undefined)
-        return <AbilityButton key={a.key} controls={controls} face={face} copy={copy} shared={!!shared}
+        return <AbilityButton key={key} controls={controls} face={face} copy={copy} shared={!!shared}
           terms={terms} verb={!terms ? richText(label(a)) : undefined}
           className="runAbility" data-run-ability={face.uid} data-kind={a.kind} {...controls.control(a)}
           data-trash={terms?.cue === 'trash' || a.abilityMode === 'trash' || undefined}

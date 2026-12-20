@@ -149,7 +149,8 @@ export const breakersFlashpoint: Record<string, Definition> = {
   dai_v: {
     ...breaker('all', 0, 0, 1, 1), stealthCost: true, abilities: activated({
       terms: dai.terms, kind: 'break', need: (g, p, _s, phase) =>
-        breakTargetReason(g, p, { type: 'all' }, phase) ?? needStrength(g, p) ?? needPayment(g, 'runner', 2, 'stealth', p)
+        breakTargetReason(g, p, { type: 'all' }, phase),
+      breakCost: (g, p) => needStrength(g, p) ?? needPayment(g, 'runner', 2, 'stealth', p),
     },
       (g, p) => [{ kind: 'ability', ...dai, breakCount: 999, creditCost: 2, exec: () => daiPaid.resolve({ g, p }, g.fund('runner', 2, { purpose: 'stealth', target: p })) }])
   },

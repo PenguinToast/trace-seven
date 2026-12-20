@@ -27,9 +27,9 @@ import { accessNotes } from './accessNotes.ts'
 import { PanelCommand } from './PanelCommand.tsx'
 import { AbilityButton, CopyBadge, readSource } from './AbilityButton.tsx'
 import { buttonTerms } from './buttonTerms.ts'
-import { breakPrevention } from './subroutineChoices.ts'
-import { BreakExceptions, BreakPreventionChoices, PendingBreak } from './SpecificBreakChoices.tsx'
-import { encounterOffers, preventionMenu } from './encounterOffers.ts'
+import { breakPrevention, firingChoices } from './subroutineChoices.ts'
+import { BreakExceptions, BreakPreventionChoices, FiringChoices, PendingBreak } from './SpecificBreakChoices.tsx'
+import { blockedEncounterOffers, encounterOffers, manualEncounterOffer, preventionMenu } from './encounterOffers.ts'
 import { panelAbilitySources, printedAbility, sharedAbilitySource, simpleConfirmation } from './abilitySources.ts'
 import { UpfrontEffects, upfrontPair } from './UpfrontEffects.tsx'
 import { DamageChoices } from './DamageChoices.tsx'
@@ -199,7 +199,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const quickActions = !guide && !advice && !chosen && !decidingEarly && controls.board.quick && v.run
     ? [...menu.cards.keys()] : []
   const quickOffers = quickActions.filter(a => a.dynamic === 'auto-pump-and-break' || controls.board.fullGrip(a) ||
-    ((a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a)))
+    manualEncounterOffer(v, a) ||
+    ((a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a, 'ability')))
   const panelOffers = !guide && !decidingEarly && v.window === 'encounter-ice'
     ? commands.filter(a => a.card && a.id && !a.trigger && !a.cardPick && !a.playWarning &&
       !a.costExplanation && printedAbility(a))
@@ -300,7 +301,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     ? cardMenu(v, shown, chosen) : undefined
   const unavailable = useUnavailable(chosen)
   const duplicateHint = v.pickHintMessage && unavailable.some(a => sameJSON(a.reason, v.pickHintMessage))
-  const commandsShown = draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown
+  const firingRows = !chosen && firingChoices(encountered, shown)
+  const commandsShown = firingRows ? shown.filter(a => !firingRows.some(row => row.action === a))
+    : draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown
   // Panel filters produce a fresh list even when the underlying offer hasn't
   // changed. Reuse its amount index while inspecting a card or resizing.
   const completeChoices = !chosen && !guide && !advice && !instruction && !preventing && !offer &&
@@ -352,10 +355,18 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const amountPrompt = amounts && genericEffect && !targetPrompt && !ordering && !v.winner && amounts.heading()
   const { full: fullBreaks, other: runAbilities } = encounterOffers(
     panelOffers.filter(a => list.includes(a)), quickOffers, controls.board.fullGrip, !!chosen, liveSubs ?? 0)
+  const runnerIce = livePlayer && onMove && !guide && !instruction && !advice && !chosen &&
+    v.side === 'runner' && v.window === 'encounter-ice' && !v.prompt && encountered?.subs?.length
+    ? encountered : undefined
+  const encounterList = picker ?? runnerIce
+  const blocked = runnerIce && controls.board.quick ? blockedEncounterOffers(v, runnerIce) : []
+  const represented = (uid?: string) => blocked.some(b => b.face.uid === uid)
   const windowAction = !guide && !advice && !picker && !decidingEarly && opportunity?.source &&
-    !fullBreaks.some(a => a.card === opportunity.source?.card) && !runAbilities.includes(opportunity.source) && opportunity.source
+    !represented(opportunity.source.card) && !fullBreaks.some(a => a.card === opportunity.source?.card) &&
+    !runAbilities.includes(opportunity.source) && opportunity.source
   const source = windowAction && menu.cards.get(windowAction)
-  const windowTools = !guide && !advice && !picker && opportunity?.tools?.filter(f => !runAbilities.some(a => a.card === f.uid))
+  const windowTools = !guide && !advice && !picker && opportunity?.tools?.filter(f =>
+    !represented(f.uid) && !runAbilities.some(a => a.card === f.uid))
   const reviewAtIce = chosen && priority && list.length > 0 && encountered?.rezzed && chosen.uid !== encountered.uid
   const nextTool = breaks.picked.length ? (breaks.sources.length === 1 ? breaks.sources[0] : undefined)
     : windowAction || (attention?.pickVerb || attention?.dynamic === 'auto-pump-and-break' ? attention : undefined)
@@ -450,7 +461,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     }
     // The numeric preview keeps one button while the offered key changes.
     // Its parent is already keyed by decision.
-    const buttonKey = main ? 'amount' : a.key
+    // Replacing the bottom command can clamp WebKit's scroll position
+    // even if the replacement takes exactly the same space.
+    const buttonKey = main ? 'amount' : fires && encountered ? 'fire:' + encountered.uid : a.key
     const button = (
       <PanelCommand
         tone={
@@ -750,13 +763,14 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           {!chosen && !inlineHeader && !waitingIce && !preventing && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{cardLabel(title(encountered))} · </b>}<IceStats ice={encountered} /></small>
           )}
-          {!picker && !protect && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
+          {!encounterList && !protect && !chosen && !firingRows && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
+        {firingRows && <FiringChoices board={controls.board} rows={firingRows} keyboard={keyboard} />}
         {exceptions ? <BreakExceptions key={controls.board.decisionId} board={controls.board}
           keyboard={keyboard} ice={picker} source={chosen} actions={commands} />
-          : picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual}
-          full={fullBreaks} other={runAbilities} disabled={disabled} />}
-        {!picker && !!(fullBreaks.length || runAbilities.length) && <BreakOffers live={liveSubs} other={runAbilities} controls={controls.board} actions={fullBreaks} keyboard={keyboard} heading={chosen} disabled={disabled} />}
+          : encounterList && <Subroutines controls={controls.board} keyboard={keyboard} ice={encounterList} manual={manual}
+          statusOnly={!picker} blocked={blocked} full={fullBreaks} other={runAbilities} disabled={disabled} />}
+        {!encounterList && !!(fullBreaks.length || runAbilities.length) && <BreakOffers live={liveSubs} other={runAbilities} controls={controls.board} actions={fullBreaks} keyboard={keyboard} heading={chosen} disabled={disabled} />}
         {(!chosen || v.side === 'corp' || controls.board.editInstall) &&
           <InstallPreference board={controls.board} actions={chosen ? menu.primary : controls.board.actions} />}
         {source && windowAction && (
@@ -777,7 +791,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
             ))}
           </div>
         )}
-        {hasCue && !offer && !rez && !source && !fullBreaks.length && !runAbilities.length && !windowTools && !v.pickProgress && !picker && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {hasCue && !offer && !rez && !source && !fullBreaks.length && !runAbilities.length && !blocked.length && !windowTools && !v.pickProgress && !picker && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <>
             {pointer && !hostPrompt && !picks?.automatic && <p className="boardCue" role="status">
               <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
@@ -908,7 +922,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     <aside ref={desk} className="desk" inert={covered}
       data-opponent-bar={opponentMove && !puzzle && !snap.spectator && !v.run && !v.prepare && !nextAction && !discardOnly || undefined}
       data-log-mode={review?.playback ? 'replay' : logMode === 'hidden' ? undefined : logMode}
-      data-break-picker={!!picker || undefined}>
+      data-break-picker={!!encounterList || undefined}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
       {puzzle}
       {(dockChat || hasLog) && (

@@ -5,6 +5,14 @@ import { browser, runTable } from './runTable.mjs'
 
 const pass = a => a.kind === 'continue'
 const stopText = s => s.p.locator('.task').innerText()
+async function reviewCard(runner, button) {
+  await runner.press(button)
+  assert.deepEqual(await runner.sent(), [])
+  // A short phone can put the spending action exactly where Review was.
+  // Give the next tap a separate gesture after the 350 ms repeat window.
+  await runner.p.waitForTimeout(360)
+}
+
 async function approach(g, server, width, extra = 0) {
   g.program = (function* () {
     yield* g.makeRun(server, undefined, { extra })
@@ -12,6 +20,38 @@ async function approach(g, server, width, extra = 0) {
   })()
   g.next()
   return runTable(g, width)
+}
+
+// Unlocking a different paid ability must leave the original hit target
+// under the player's finger, including on a scrolled landscape phone.
+async function weakenIce(width) {
+  const g = fixture()
+  const ice = rez(g, 'palisade', 'rd')
+  const tool = put(g, 'leech')
+  put(g, 'rising_tide')
+  tool.counters.virus = 2
+  g.runner.credits = 1
+  const t = await approach(g, ice.server, width)
+  const { runner } = t
+  try {
+    const p = runner.p
+    const leech = p.locator('.abilityUse').filter({ hasText: 'Leech' })
+    const breaker = p.locator('.abilityUse').filter({ hasText: 'Rising Tide' })
+    assert.equal(await breaker.getAttribute('aria-disabled'), 'true')
+    await p.evaluate(() => document.fonts.ready.then(() => {}))
+    await leech.scrollIntoViewIfNeeded()
+    const point = await leech.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return [box.left + box.width / 2, box.top + box.height / 4]
+    })
+    await runner.click(leech)
+    assert.equal(tool.counters.virus, 1)
+    assert(await leech.evaluate((el, point) => el.contains(document.elementFromPoint(...point)), point))
+    assert(await breaker.getAttribute('data-action'))
+    assert(await breaker.locator('..').locator('.abilityInspect').isVisible())
+    await runner.click(breaker)
+    assert.equal(g.runner.credits, 0)
+  } finally { await t.close() }
 }
 
 // A legal pump is not a legal break. The Runner should see and accept
@@ -27,11 +67,11 @@ async function blockedRun(width, toll) {
   try {
     if (toll) {
       await runner.pick(pass)
-      assert.match(await stopText(runner), /Manegarm Skunkworks requires 2 clicks/i)
-      assert.deepEqual(runner.view().actions.map(a => a.mode), ['end'])
+      assert.match(await stopText(runner), /Manegarm Skunkworks.*2 clicks.*5₡/is)
+      assert.deepEqual(runner.view().actions.filter(a => !pass(a)).map(a => a.mode), ['end'])
     } else {
       assert.equal(runner.view().window, 'encounter-ice')
-      assert.match(await stopText(runner), /No break right now/i)
+      assert.equal(await runner.p.locator('.task button.subRow, .task [data-full-break]').count(), 0)
       assert.match(await stopText(runner), /Let Palisade end the run/i)
       assert.ok(!g.run.subs[0].fired)
     }
@@ -58,8 +98,7 @@ async function installBeforeRez(width) {
     // Buffer Drive is also legal. Only Simulchip caused this stop.
     const review = runner.p.locator('.windowPlay')
     assert.match(await review.innerText(), /Simulchip/i)
-    await runner.press(review)
-    assert.deepEqual(await runner.sent(), [])
+    await reviewCard(runner, review)
     await runner.pick(a => a.id === 'simulchip')
     await runner.pick(a => a.id === 'unity')
     assert.doesNotMatch(await runner.p.locator('dialog[open]').innerText(), /Palisade/)
@@ -95,11 +134,11 @@ async function searchDuringEncounter(width) {
   const t = await approach(g, 'rd', width)
   const {runner, corp} = t
   try {
+    if (runner.view().actions.some(pass)) await runner.pick(pass)
     await corp.pick(a => a.kind === 'rez' && a.card === ice.uid)
     if (runner.view().window === 'approach-ice') await runner.pick(pass)
-    assert.match(await stopText(runner), /No break right now/i)
-    await runner.press(runner.p.locator('.windowTools button').filter({hasText: 'Self-modifying Code'}))
-    assert.deepEqual(await runner.sent(), [])
+    assert.equal(await runner.p.locator('.task button.subRow, .task [data-full-break]').count(), 0)
+    await reviewCard(runner, runner.p.locator('.windowTools button').filter({hasText: 'Self-modifying Code'}))
     assert.equal(leech.counters.virus, 1)
     assert.equal(code.zone, 'installed')
     await runner.pick(a => a.card === code.uid)
@@ -112,7 +151,7 @@ async function searchDuringEncounter(width) {
     await runner.pick(a => a.card === breaker.uid)
     assert.equal(breaker.zone, 'installed')
     assert.equal(g.runner.credits, 2)
-    assert.doesNotMatch(await stopText(runner), /No break right now/i)
+    assert.ok(await runner.p.locator('.task [data-full-break]').count())
     await runner.pick(a => a.dynamic === 'auto-pump-and-break')
     assert.equal(g.runner.credits, 1)
     await runner.pick(pass)
@@ -187,6 +226,7 @@ async function payDuringBreach(width) {
 
 try {
   for (const width of [390, 568, 1440]) {
+    await weakenIce(width)
     await blockedRun(width, false)
     await blockedRun(width, true)
     await installBeforeRez(width)

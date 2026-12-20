@@ -578,7 +578,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
     .subRow { margin-block: 1px; }
     /* An unrezzed card can be inspected on the board. Its inactive
        subroutines can crowd out the decision to turn it on. */
-    &[data-unrezzed]:has(.lessonText) .subRow { display: none; }
+    &[data-unrezzed]:has(.lessonText) .subChoice { display: none; }
     .lessonReading {
       grid-template-columns: 48px minmax(0, 1fr);
       margin-block: 3px 4px;
@@ -608,7 +608,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
       h3 { grid-area: 1 / 2; margin: 0; }
       .guideHint { grid-area: 2 / 2; }
       .printedCue { grid-area: 3 / 2; }
-      .lessonText, .iceStats, .subRow { grid-column: 1 / -1; }
+      .lessonText, .iceStats, .subChoice { grid-column: 1 / -1; }
       .lessonText { margin: 4px 0; }
       &:not(:has(.guideHint)) .iceStats { grid-area: 2 / 2; }
     }

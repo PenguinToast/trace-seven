@@ -143,22 +143,28 @@ export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
 
 // Ice abilities belong to the Corp. Restrictions on Runner cards don't
 // apply, and a click price doesn't determine the number of subroutines.
-export function iceBreakReason(g: Game, ice: Piece, cost: number) {
+function iceBreakTarget(g: Game, ice: Piece) {
   if (g.run!.ice !== ice) return msg('Only while encountering this ice.')
   if (!g.run!.subs.some(s => !s.broken && !s.fired)) return msg('No subroutines left to break.')
-  const restriction = iceAbilityLock(g, ice) ?? iceBreakRestriction(g, def(ice).iceBreakRestriction)
-  if (restriction) return restriction
-  return breakRestriction(g, ice, 1)
-    ?? (cost >= 0 ? needPayment(g, 'runner', cost) : needClicks(-cost, g.runner.clicks))
+  return iceAbilityLock(g, ice) ?? iceBreakRestriction(g, def(ice).iceBreakRestriction) ?? breakRestriction(g, ice, 1)
+}
+
+function iceBreakCost(g: Game, cost: number) {
+  return cost >= 0 ? needPayment(g, 'runner', cost) : needClicks(-cost, g.runner.clicks)
+}
+
+export function iceBreakReason(g: Game, ice: Piece, cost: number) {
+  return iceBreakTarget(g, ice) ?? iceBreakCost(g, cost)
 }
 
 export function printedIceBreak(g: Game, p: Piece, d: Definition, phase: string) {
   const price = d.iceBreakCost
   if (price === undefined) return
   const count = d.iceBreakCount ?? 1
-  const reason = needIce(g, phase) ?? iceBreakReason(g, p, price)
+  const targetReason = needIce(g, phase) ?? iceBreakTarget(g, p)
+  const reason = targetReason ?? iceBreakCost(g, price)
   const terms = { effect: breakLabel(count), cost: price < 0 ? clickAmount(-price) : msg('{0}₡', price) }
-  return { count, price, terms, reason }
+  return { count, price, terms, reason, targetReason }
 }
 
 export function outsideBoost(g: Game, p: Piece) {

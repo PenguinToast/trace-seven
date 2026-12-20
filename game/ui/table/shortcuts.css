@@ -67,17 +67,18 @@
   left: 6px;
   translate: 0 -50%;
 }
-/* Use the matching key as the row number. A remap still needs both. */
+/* Highlight the number in place. Replacing it with a keycap changes
+   line wrapping and hides the target of the break animation. */
 .table .desk .subRow[data-number-key][data-keycap] {
   padding-left: 6px;
-  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 7px;
 }
-.table .desk .subRow[data-number-key][data-keycap]::before { position: static; translate: none; }
-.subRow[data-number-key][data-keycap] .subNumber { display: none; }
-.table .subRow[data-number-key][data-keycap][aria-pressed=true]::before {
-  color: #071721;
-  background: var(--c);
-  border-color: var(--c);
+.table .desk .subRow[data-number-key][data-keycap]::before { display: none; }
+.table .subRow[data-number-key][data-keycap]:not([aria-pressed=true]) .subNumber {
+  background: #0a1825;
+  color: #ffdf91;
+  border-color: #e9bc6d;
+  box-shadow: 0 2px 0 #030b12b3;
 }
 .table :is(.cardWrap, .markDiscard, .sitename, .addSite)[data-keycap]::before {
   position: absolute;

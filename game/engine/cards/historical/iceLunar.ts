@@ -169,8 +169,10 @@ function blackatMode(pump: boolean) {
     detail: joinMessages([msg('stealth'), pump ? msg('+{0} strength', 2) : msg('Break up to {0}', 3)])
   }
   return activated({
-    terms, kind: pump ? 'pump' : 'break', need: (g, p, _s, phase) =>
-      (pump ? undefined : breakTargetReason(g, p, { type: 'barrier' }, phase) ?? needStrength(g, p)) ?? needPayment(g, 'runner', price, 'ability', p)
+    terms, kind: pump ? 'pump' : 'break',
+    need: (g, p, _s, phase) => pump ? needPayment(g, 'runner', price, 'ability', p)
+      : breakTargetReason(g, p, { type: 'barrier' }, phase),
+    breakCost: pump ? undefined : (g, p) => needStrength(g, p) ?? needPayment(g, 'runner', price, 'ability', p),
   },
     (g, p, _s, phase) => pump && phase !== 'encounter-ice' && phase !== 'outside-pump' ? [] : [{
       kind: 'ability', ...termsOffer(terms), creditCost: price, ...(pump ? { dynamic: 'pump' as const } : { breakCount: 1 }),

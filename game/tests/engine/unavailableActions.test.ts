@@ -141,6 +141,71 @@ test('A breaker can explain its blocked interface while retaining a legal pump',
   assert.deepEqual(reasons(), [])
 })
 
+test('Spending the last virus unlocks a matching breaker and explains the exhausted tool on the same ice', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const ice = live(g, 'palisade', 'rd')
+  const tide = install(g, 'rising_tide'), leech = install(g, 'leech'), decoder = install(g, 'unity')
+  leech.counters.virus = 1
+  start(g)
+  g.runner.credits = 1
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  const before = g.project('runner')
+  const blocked = before.unavailable![tide.uid].find(a => a.encounterBreak === ice.uid)!
+  assert.equal(english(blocked.reason), 'Requires strength 2.')
+  assert.equal(english(blocked.terms.cost!), '1₡')
+  assert(!('key' in blocked))
+  assert(!before.unavailable![decoder.uid].some(a => a.encounterBreak))
+  assert(before.actions.some(a => a.card === tide.uid && a.dynamic === 'pump'))
+  assert(!before.actions.some(a => a.card === tide.uid && a.dynamic === 'auto-pump-and-break'))
+  step(g, 'ability', leech)
+  const after = g.project('runner')
+  assert(!after.unavailable?.[tide.uid]?.some(a => a.encounterBreak))
+  assert(after.actions.some(a => a.card === tide.uid && a.dynamic === 'auto-pump-and-break' && a.creditCost === 1))
+  assert(!after.actions.some(a => a.card === leech.uid))
+  const spent = after.unavailable![leech.uid].find(a => a.encounterAbility === ice.uid)!
+  assert.match(english(spent.reason), /virus counter/)
+  assert(!('key' in spent))
+  assert(!g.project('corp').unavailable?.[leech.uid])
+  assert(!Object.hasOwn(packBoard(after), 'unavailable'))
+})
+
+test('Only strength and payment failures keep matching interfaces in the encounter', () => {
+  const g = fixture(), ice = live(g, 'palisade', 'rd')
+  const tools = ['atman', 'wyrm', 'corroder'].map(id => install(g, id))
+  g.runner.credits = 0
+  const r = run(g)
+  r.ice = ice
+  r.subs = g.subs(ice).map(s => ({ ...s, broken: false, fired: false }))
+  for (const p of tools) {
+    assert.equal(blockedBreaks(g, p, r.phase)[0].encounterBreak, ice.uid)
+    assert(!blockedBreaks(g, p, 'closed').some(a => a.encounterBreak))
+    assert(!blockedBreaks(g, p, r.phase, undefined, needPriority).some(a => a.encounterBreak))
+    r.flags['noBreak' + p.uid] = 1
+    assert(!blockedBreaks(g, p, r.phase).some(a => a.encounterBreak))
+  }
+})
+
+test('Funding during an encounter can unlock two modes without suggesting abilities for a different ice subtype', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const ice = live(g, 'whitespace', 'rd')
+  const cash = install(g, 'coalescence'), banner = install(g, 'banner'), tool = install(g, 'hyperbaric')
+  start(g)
+  cash.counters.power = 1
+  g.runner.credits = 0
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  const before = g.project('runner')
+  assert(before.unavailable![tool.uid].some(a => a.encounterAbility === ice.uid))
+  assert(before.unavailable![tool.uid].some(a => a.encounterBreak === ice.uid))
+  assert(!before.unavailable![banner.uid].some(a => a.encounterAbility))
+  step(g, 'ability', cash)
+  const after = g.project('runner')
+  assert(after.unavailable![cash.uid].some(a => a.encounterAbility === ice.uid))
+  assert(after.actions.some(a => a.card === tool.uid && a.dynamic === 'auto-pump-and-break'))
+  assert.deepEqual(after.actions.find(a => a.card === tool.uid && a.dynamic === 'pump')!.quickAbility, { repeat: true })
+})
+
 test('After the other seat plays and passes, the final combined menu still explains paid plays as open', () => {
   const g = fixture()
   const spin = live(g, 'spin_doctor')

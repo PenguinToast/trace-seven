@@ -275,7 +275,7 @@ export type RuleChoice = {
   value: string | number
   label: string
   labelMessage: Message
-} & Pick<Action, 'message' | 'mode' | 'amountOffer' | 'creditCost' | 'clickCost' | 'subEffect' | 'terms' | 'protectSub'>
+} & Pick<Action, 'message' | 'mode' | 'amountOffer' | 'creditCost' | 'clickCost' | 'subEffect' | 'terms' | 'protectSub' | 'orderSub'>
 export type Option = Omit<Action, 'key'> & {
   labelMessage: Message
   exec?: () => Flow
@@ -904,7 +904,12 @@ export type Definition = {
   expend?: Effect
   handAbilities?: Abilities
   identityAbility?: (g: Game, p: Piece) => View['corp']['identityAbility']
-  quickAbility?: Action['quickAbility'] & { mode?: string; badge?: Message }
+  /** Repeatable and counter-spending shortcuts must declare whether to
+   * keep their explanation in place when blocked during an encounter. */
+  quickAbility?: Action['quickAbility'] & { mode?: string; badge?: Message } & (
+    | { whenBlockedAtIce: (g: Game, p: Piece) => boolean }
+    | { whenBlockedAtIce?: never; repeat?: never; spend?: never }
+  )
   abilities?: Abilities
 }
 export interface Game {

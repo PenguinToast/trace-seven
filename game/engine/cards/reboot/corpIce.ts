@@ -105,8 +105,10 @@ export const rebootCorpIce: Record<string, Definition> = {
   reboot_monarch: { front: 'reboot_caterpillar', cannotLower: true, subs: [net(1), end, net(1)] },
   reboot_thicket: {
     ai: { gripPerBreak: 1 },
-    abilities: customBreak('all', 1, (g, p) => g.run?.ice !== p ? msg('Breaking is prevented.') :
-      needCards(g.runner.hand, msg('Grip')), grip, (g, p) => thicket({ g, p })),
+    abilities: customBreak('all', 1, {
+      need: (g, p) => g.run?.ice !== p ? msg('Breaking is prevented.') : undefined,
+      cost: g => needCards(g.runner.hand, msg('Grip')),
+    }, grip, (g, p) => thicket({ g, p })),
     subs: [end, end],
   },
   reboot_talent_scout: {

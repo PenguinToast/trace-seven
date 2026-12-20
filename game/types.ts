@@ -202,6 +202,8 @@ export type Action = {
   // Display hints for single, already priced choices. They never accept a break plan.
   exceptSub?: number
   protectSub?: number
+  // The printed position of a firing-order choice. Does not change its key.
+  orderSub?: number
   breakingCard?: string
   // Optional hint for a Yes immediately followed by one mandatory break.
   paidSub?: { ice: string; eligible: number[]; price: number; skipRepeats?: boolean }
@@ -239,6 +241,10 @@ export type Action = {
   poolAfter?: number // guaranteed pool balance immediately after this payment
   trashFromHQ?: number // additional cards the Corp must trash to remove this resource
   breakCount?: number
+  /** Matching combined boost and break, even before it reaches strength. */
+  encounterBreak?: string
+  /** Printed interface behind a planned break. A pump can quote another mode. */
+  breakMode?: string
   // This printed activation also powers this copy's offered full break.
   fullBreakActivation?: true
   abilityMode?: string
@@ -661,6 +667,10 @@ export type PersistentChoice = {
 // Display only. These controls have no key, targets or executable choice.
 export type UnavailableAction = {
   access?: 'steal' | 'trash'
+  /** Keep a matching break or quick ability visible on this ice.
+   * Differences in strength, resources or uses can disable it temporarily. */
+  encounterBreak?: string
+  encounterAbility?: string
   kind?: 'play' | 'install' | 'advance' | 'rez' | 'score' | 'trash-resource' | 'break' | 'pump' | 'expend'
   abilityMode?: string
   abilityOrder?: number

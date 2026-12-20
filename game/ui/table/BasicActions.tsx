@@ -1,5 +1,5 @@
 import { visibleLimit } from '../disabled.ts'
-import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 import type { Action } from '../../types.ts'
 import { StatGlyph } from '../cards/CardTokens.tsx'
 import { useLanguage } from '../i18n/language.tsx'
@@ -30,16 +30,6 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
   const run = !!v.run
   const totalsOnly = run || (!credit && !draw && !third)
   const bonus = runner ? v.run?.credits ?? 0 : 0
-  const thirdTap = useRef<{ x: number; y: number; at: number } | undefined>(undefined)
-  function activate(e: MouseEvent, a: Action) {
-    const previous = thirdTap.current
-    // Closing the third column can move Draw under the pointer. Some
-    // browsers restart the click count when the target changes.
-    if (e.detail && previous && !showThird && a === draw && e.timeStamp - previous.at < 350 &&
-        Math.hypot(e.clientX - previous.x, e.clientY - previous.y) < 12) return
-    thirdTap.current = e.detail && a === third ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
-    pressed(a.key)
-  }
   function cell(kind: 'credit' | 'draw' | 'remove-tag' | 'purge', a: Action | undefined,
     value: ReactNode, description: string, label: ReactNode, over = false) {
     // Explain missing offers in the caption, without dimming the total.
@@ -61,7 +51,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
         {...control(a)} {...here(!!a && board.guide?.action === a.key)}
         {...keyboard.button(a && (kind === 'remove-tag' ? 'removeTag' : kind))}
         title={description} aria-label={a ? text(labels(a).spoken) : description} aria-description={a ? description : undefined}
-        onClick={a ? e => activate(e, a) : undefined}>
+        onClick={a ? () => pressed(a.key) : undefined}>
         <span className="basicValue" data-over={over || undefined}>{value}</span>
         {!totalsOnly && <span className="basicLabel">{label}</span>}
       </button>

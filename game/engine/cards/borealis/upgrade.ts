@@ -4,7 +4,7 @@ import { describe, preventDamage } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { describeSub } from '../../encounterSubs.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
+import { cardName, joinMessages, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
@@ -49,7 +49,7 @@ const payout: Effect = orderAs('fixed', function* (g) {
 
 const subChoices = (source: Piece, list: Subroutine[]) =>
   list.map((s, i) => ({
-    value: 'sub/' + source.uid + '/' + i, mode: i, ...labeled(joinMessages([msg('#{0}', i + 1), describeSub(s).labelMessage])), subEffect: s.effect.subEffect,
+    value: 'sub/' + source.uid + '/' + i, mode: i, ...describeSub(s),
   }))
 
 const hendrik = { kind: 'ambush', cost: 2, base: 1, core: true, preventWithClicks: true } as const

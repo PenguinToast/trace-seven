@@ -1,6 +1,6 @@
 import type { UnavailableAction, View } from '../types.ts'
 import type { Match } from './match.ts'
-import { registry, type Abilities, type CardWindow, type Decision, type ModeRestriction, type Piece } from './api.ts'
+import { registry, type Abilities, type CardWindow, type Decision, type Definition, type ModeRestriction, type Piece } from './api.ts'
 import {
   actionKind, advanceCandidate, advanceReason, clickWindow, playableHand, printedActionKind,
   repeatRestriction, responseWindow, trashResourceQuote, trashResourceTargets, windowRez, windowScoreReason,
@@ -11,7 +11,7 @@ import { basicTerms, trashResourceTerms } from './actionTerms.ts'
 import { pendingInstallTerms } from './installPlan.ts'
 import { msg, type Message } from './messages.ts'
 import { advanceCost } from './payments.ts'
-import { def } from './pieces.ts'
+import { def, programLocked } from './pieces.ts'
 import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
 import { isVisible } from './projection.ts'
 import { actionTiming, needPriority } from './requirements.ts'
@@ -58,7 +58,7 @@ function unavailableActions(
     const rows = out[p.uid] ??= []
     rows.push(blocked)
   }
-  function ability(p: Piece, rule?: Abilities) {
+  function ability(p: Piece, rule?: Abilities, quick?: Definition['quickAbility']) {
     if (!rule) return
     // While the other seat holds priority, check printed requirements in
     // this window. A mode that otherwise qualifies still needs priority.
@@ -69,7 +69,10 @@ function unavailableActions(
         : undefined
     for (const row of rule.unavailable(g, p, side, phase, restriction)) {
       if (phase === 'closed' && offered.get(p.uid)?.has(abilityKind(p.uid, row.abilityMode))) continue
-      add(p, row)
+      const ice = side === 'runner' && !waiting && phase === 'encounter-ice' && g.run?.ice
+      add(p, ice && quick?.whenBlockedAtIce && quick.mode === row.abilityMode &&
+        !programLocked(g, p) && quick.whenBlockedAtIce(g, p)
+        ? { ...row, encounterAbility: ice.uid } : row)
     }
   }
 
@@ -131,7 +134,7 @@ function unavailableActions(
   for (const p of active) {
     if (!isVisible(side, p) || suppressed.has(p)) continue
     const d = def(p)
-    ability(p, d.abilities)
+    ability(p, d.abilities, d.quickAbility)
     if (side === 'runner' && (d.breaker || d.iceBreakCost !== undefined))
       for (const blocked of blockedBreaks(g, p, phase, d, waiting)) add(p, blocked)
   }

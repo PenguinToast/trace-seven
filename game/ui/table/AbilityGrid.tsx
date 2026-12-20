@@ -2,7 +2,7 @@ import { Children, isValidElement, useLayoutEffect, useRef, useState, type React
 import { AbilityButton } from './AbilityButton.tsx'
 import { ActionWithTip } from './ActionReason.tsx'
 import { ResolvedEffect } from './EffectChoices.tsx'
-import { observeResize } from './observeLayout.ts'
+import { observeResize, retainPanelScroll } from './observeLayout.ts'
 
 // Basic commands, copy groups and Skip separate independent menus.
 function ability(node: ReactNode): boolean {
@@ -64,9 +64,10 @@ function MixedGrid({ items, fixed, reservedQuotes, ...props }: Grid & { items: R
     let width: number
     const measure = () => {
       const fit: number[] = []
-      // The first render already uses the measurement track. Resize and
-      // content updates switch to it before *any* geometry reads.
+      // Re-measuring at tile width can clamp a scrolled panel in WebKit.
+      // Keep the scroll offset, then batch the reads of the offers.
       const initial = grid.hasAttribute('data-sizing')
+      const restore = initial ? undefined : retainPanelScroll(grid)
       if (!initial) grid.setAttribute('data-sizing', '')
       width = grid.clientWidth
       if (width) {
@@ -75,6 +76,7 @@ function MixedGrid({ items, fixed, reservedQuotes, ...props }: Grid & { items: R
         }
       }
       if (!initial) grid.removeAttribute('data-sizing')
+      restore?.()
       if (width) setShort(fit.join(''))
     }
     measure()

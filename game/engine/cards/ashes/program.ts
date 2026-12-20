@@ -66,7 +66,7 @@ const installedNow = (g: Game, p: Piece) => currentTurn(g, p) ? undefined : msg(
 
 function repeatableBreak(type: string, cost: number, need: (g: Game, p: Piece) => Message | undefined, mode?: string) {
   const enabled = (g: Game, p: Piece) => !need(g, p)
-  const manual = customBreak(type, 1, (g, p) => need(g, p) ?? needPayment(g, 'runner', cost, 'ability', p), cost,
+  const manual = customBreak(type, 1, { need, cost: (g, p) => needPayment(g, 'runner', cost, 'ability', p) }, cost,
     function* (g, p) {
       if (cost) yield* g.fund('runner', cost, { purpose: 'ability', target: p })
     })
@@ -137,7 +137,7 @@ export const programCards: Record<string, Definition> = {
         customBreak(
           'code gate',
           999,
-          (g, p) => usedThisRun(g, p) ? msg('Already used this run.') : undefined,
+          { need: (g, p) => usedThisRun(g, p) ? msg('Already used this run.') : undefined },
           msg('once per run'),
           'once-per-run',
         ),
@@ -148,7 +148,7 @@ export const programCards: Record<string, Definition> = {
   gauss: { ...breaker('barrier', 1, 1, 2, 2), strength: (g, p) => (currentTurn(g, p) ? 3 : 0) },
   pelangi: {
     spentVirus: (g, p) => pelangiChangeSubtypeChoice({ g, p, target: g.run!.ice! }),
-    quickAbility: { spend: { type: 'virus', count: 1 } },
+    quickAbility: { spend: { type: 'virus', count: 1 }, whenBlockedAtIce: () => true },
     turnLimits: [turnLimit('Add ice subtype')],
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
 

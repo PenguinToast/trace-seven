@@ -89,7 +89,8 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   banner: {
-    quickAbility: { badge: joinMessages([msg('Prevent'), msg('{0}₡', bannerCost)]) },
+    quickAbility: { badge: joinMessages([msg('Prevent'), msg('{0}₡', bannerCost)]),
+      whenBlockedAtIce: g => !needIceType(g, 'barrier') },
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
 
     abilities: activated({
@@ -180,7 +181,8 @@ export const programCards: Record<string, Definition> = {
     abilities: customBreak(
       needHostIce,
       1,
-      (g, p) => g.run?.boosts['used:' + p.uid] ? msg('Already used this encounter.') : needPayment(g, 'runner', 1, 'ability', p),
+      { need: (g, p) => g.run?.boosts['used:' + p.uid] ? msg('Already used this encounter.') : undefined,
+        cost: (g, p) => needPayment(g, 'runner', 1, 'ability', p) },
       1,
       function* (g, p) {
         g.run!.boosts['used:' + p.uid] = 1
@@ -300,7 +302,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   coalescence: {
-    quickAbility: { repeat: true, spend: { type: 'power', count: 1 } },
+    quickAbility: { repeat: true, spend: { type: 'power', count: 1 }, whenBlockedAtIce: (g, p) => !needOwnTurn(g, p) },
     ai: { powerIncome },
     smartStop: runnerTiming.emergencyCredits,
 

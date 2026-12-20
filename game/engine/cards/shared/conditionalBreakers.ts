@@ -1,4 +1,4 @@
-import { activated } from '../../activated.ts'
+import { activated, type Requirement } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
 import type { CardContext, Definition, Flow, Game, Piece, RuleChoice } from '../../api.ts'
 import { breakTargetReason, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
@@ -87,6 +87,7 @@ const variable = ask({ mechanic: 'ice', choose: 'boost-and-break-amount' },
   (data, i) => payCombined({ ...data, fee: i + 1, boost: i + 1 }))
 export function combinedBreaker(type: string, fee: number): Definition {
   const amount = fee ? 2 : 'X'
+  const breakTarget: Requirement = (g, p, _s, phase) => breakTargetReason(g, p, { type }, phase)
   const terms = pumpTerms({ effect: joinMessages([msg('+{0} strength', amount), msg('Break up to {0}', amount)]), cost: msg('{0}₡', fee || 'X') })
   return {
     ...breaker(type, 0, 0, 0, 0),
@@ -96,13 +97,19 @@ export function combinedBreaker(type: string, fee: number): Definition {
     on: { encounter: (g, p) => heapInstall({ g, p }) },
     // CR 9.5.6a,c applies to the entire combined ability, even if a
     // separate effect would let this program retain the strength increase.
-    abilities: activated({ kind: 'pump', publicTerms: terms, need: (g, p, _s, phase) =>
-      (g.cardPoolVersion >= 6 ? needIce(g, phase) ?? needIceType(g, type) : undefined) ??
-      needPayment(g, 'runner', fee || 1, 'ability', p) },
-      (g, p, _s, phase) => phase === 'encounter-ice' || phase === 'outside-pump' ? [{
+    abilities: activated({
+      kind: 'pump', publicTerms: terms, breakTarget,
+      need: (g, _p, _s, phase) => g.cardPoolVersion >= 6 ? needIce(g, phase) ?? needIceType(g, type) : undefined,
+      breakCost: (g, p) => needPayment(g, 'runner', fee || 1, 'ability', p),
+    }, (g, p, side, phase) => {
+      if (phase !== 'encounter-ice' && phase !== 'outside-pump') return []
+      const ice = !breakTarget(g, p, side, phase) && g.run?.ice
+      return [{
         kind: 'ability', ...termsOffer(terms(g, p, phase)), creditCost: fee || 1,
-        ...(!breakTargetReason(g, p, { type }, phase) && !needStrength(g, p) ? { breakCount: fee ? 2 : 1 } : { dynamic: 'pump' as const }),
+        ...(ice && { encounterBreak: ice.uid }),
+        ...(ice && !needStrength(g, p) ? { breakCount: fee ? 2 : 1 } : { dynamic: 'pump' as const }),
         exec: () => fee ? payCombined({ g, p, fee, boost: 2, type, phase }) : variable({ g, p, type, phase })
-      }] : [])
+      }]
+    })
   }
 }

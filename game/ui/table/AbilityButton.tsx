@@ -51,9 +51,13 @@ export function AbilityButton({ controls, face, copy, shared, name, context, cou
     {price != null && <span className="abilityPrice">{price}</span>}
     {detail && <span className="abilityNote">{detail}</span>}
   </>
-  return <div className="abilityOffer" data-shared={shared || undefined}>
-    {blocked ? <UnavailableButton action={blocked} source={source} className="abilityUse">{() => body}</UnavailableButton>
-      : <button {...button} className={className ? 'abilityUse ' + className : 'abilityUse'} data-preview={art}
+  const buttonClass = className ? 'abilityUse ' + className : 'abilityUse'
+  // Replace the inspection target with its sibling when a disabled
+  // popover becomes a button. Chromium can otherwise keep its old
+  // empty layout box and hide the artwork and magnifier.
+  return <div key={blocked ? 'blocked' : 'ready'} className="abilityOffer" data-shared={shared || undefined}>
+    {blocked ? <UnavailableButton action={blocked} source={source} className={buttonClass}>{() => body}</UnavailableButton>
+      : <button {...button} className={buttonClass} data-preview={art}
         data-action-note={button['aria-description']} {...controls.preview.link(undefined, face.uid)}>{body}</button>}
     {!shared && <button className="abilityInspect bare" aria-label={t('Inspect') + ' ' + source}
       data-preview={art} aria-haspopup="dialog" {...controls.preview.link(undefined, face.uid)}

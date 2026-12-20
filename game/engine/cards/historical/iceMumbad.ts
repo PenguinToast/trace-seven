@@ -117,8 +117,9 @@ export const breakersMumbad: Record<string, Definition> = {
     onlyEndSub: true,
     abilities: activated({
       terms: hunger.terms, kind: 'break', need: (g, p, _s, phase) =>
-        breakTargetReason(g, p, { type: 'all' }, phase) ?? needStrength(g, p) ??
-        (g.run!.subs.some(s => s.effect === end && !s.broken && !s.fired) ? undefined : msg('No subroutines left to break.'))
+        breakTargetReason(g, p, { type: 'all' }, phase) ??
+        (g.run!.subs.some(s => s.effect === end && !s.broken && !s.fired) ? undefined : msg('No subroutines left to break.')),
+      breakCost: (g, p) => needStrength(g, p),
     },
       (g, p) => [{ kind: 'ability', ...hunger, breakCount: 1, exec: () => food({ g, p }) }])
   },

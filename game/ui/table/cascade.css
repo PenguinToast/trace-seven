@@ -30,7 +30,7 @@
   position: relative;
   display: grid;
   align-items: center;
-  grid-template-columns: 1.3em minmax(0, 1fr) fit-content(36%);
+  grid-template-columns: 22px minmax(0, 1fr) fit-content(36%);
   gap: 6px;
   margin-top: 3px;
   padding: 5px 6px;
@@ -47,8 +47,8 @@
   pointer-events: none;
 }
 .cascade [data-status] > :is(.subNumber,.subText,strong) { position: relative; }
-.cascade [data-status] > :is(.subNumber,strong) { color: var(--ink); font-size: .89em; }
-.cascade [data-status] > strong { text-align: right; }
+.cascade [data-status] > :is(.subNumber,strong) { color: var(--ink); }
+.cascade [data-status] > strong { font-size: .89em; text-align: right; }
 .cascade [data-status="broken"] { --ink: #75dcc8; color: var(--ink); background: #36cfb116; }
 .cascade [data-status="broken"] > .subText { text-decoration: line-through; }
 .cascade :is([data-status="skipped"], [data-status="live"]) {
@@ -105,7 +105,7 @@
   .task:has(.clickCount) .cascade { max-height: max(82px, 35dvh); }
 }
 .task .cascade:not(:has(header)) [data-status=resolving]:not([data-prevented]) {
-  grid-template-columns: 1.3em minmax(0, 1fr);
+  grid-template-columns: 22px minmax(0, 1fr);
 }
 .task .cascade:not(:has(header)) [data-status=resolving]:not([data-prevented]) > strong { display: none; }
 
@@ -162,7 +162,7 @@
 }
 .cascade .cascadePrevention img { object-position: center 20%; }
 .cascadePrevention b { display: block; color: #e2fffa; font: .9em cond; }
-.cascade[data-folded] [data-status] { grid-template-columns: 1.3em minmax(0, 1fr); }
+.cascade[data-folded] [data-status] { grid-template-columns: 22px minmax(0, 1fr); }
 .cascade[data-folded] [data-status][hidden] { display: none; }
 .cascade[data-folded] [data-status] > strong { text-align: left; }
 .table .task .cascade[data-folded] .subNumber ~ .cascadePrevention.bare { grid-column: 2; }

@@ -354,7 +354,7 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
       if (option.breakCount && g.run?.flags.breakTax && !taxedInterface(g, p, option, breakIndex++)) continue
       if (option.playWarningMessage) warn(option, option.playWarningMessage)
       if (d.quickAbility && d.quickAbility.mode === a.abilityMode) {
-        const { mode, badge, ...quick } = d.quickAbility
+        const { mode, badge, whenBlockedAtIce, ...quick } = d.quickAbility
         option.quickAbility = quick
         if (badge) {
           option.pickVerb = english(badge)

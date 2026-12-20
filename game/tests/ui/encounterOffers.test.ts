@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { board } from '../../ui/table/board.ts'
-import { damageRisk, encounterOffers } from '../../ui/table/encounterOffers.ts'
+import { arrangeEncounter, blockedEncounterOffers, damageRisk, encounterOffers } from '../../ui/table/encounterOffers.ts'
 import { Match } from '../../engine.ts'
+import { cardAbilities } from '../../engine/actions.ts'
+import { publicAction } from '../../engine/projection.ts'
+import { def } from '../../engine/pieces.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
 import { add, fixture, put, rez, run } from '../rulings/rigCases.ts'
@@ -29,6 +32,30 @@ test('A hosted full break replaces only its own printed activation, on the same 
   g.apply('runner', full.find(a => a.card === second.uid)!.key)
   assert.equal(first.counters.virus, 1)
   assert.equal(second.counters.virus, 0)
+})
+
+test('The power and trash interfaces keep their positions as a breaker gains strength and runs out of counters', () => {
+  const g = fixture(), ice = rez(g, 'tithe'), p = put(g, 'revolver')
+  const r = run(g, ice)
+  r.phase = 'encounter-ice'
+  r.boosts[p.uid] = g.strength(ice) - g.strength(p) - 1
+  const slots = () => {
+    const v = g.project('runner')
+    const face = v.rig.find(f => f.uid === p.uid)!
+    const target = v.servers.flatMap(s => s.ice).find(f => f.uid === ice.uid)!
+    v.actions = cardAbilities(g, 'runner', { phase: r.phase }).map((o, i) => publicAction(g, o, String(i)))
+    v.unavailable = { [p.uid]: def(p).abilities!.unavailable(g, p, 'runner', r.phase) }
+    const offered = v.actions.filter(a => a.card === p.uid && (a.dynamic === 'auto-pump-and-break' || a.abilityMode === 'trash'))
+    const entries = arrangeEncounter(v.rig, [...offered.map(a => ({ face, a, fullKey: a.key })),
+      ...blockedEncounterOffers(v, target)])
+    return { keys: entries.map(e => e.key), blocked: entries.map(e => 'blocked' in e.entry) }
+  }
+  const before = slots()
+  assert.deepEqual(before.blocked, [false, true])
+  r.boosts[p.uid]++
+  assert.deepEqual(slots(), { keys: before.keys, blocked: [false, false] })
+  p.counters.power = 0
+  assert.deepEqual(slots(), { keys: before.keys, blocked: [true, false] })
 })
 
 test('A damage warning uses printed costs, respects prevention and never forecasts from the other seat', () => {

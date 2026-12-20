@@ -291,7 +291,7 @@ Access hints describe the destination, bonus, counter cap and conditions such as
 
 Keep the printed batch in `breaker.breaks`. Use `breaker.target` for a marked server, ice on the host’s server, or ice hosting a trojan. This keeps the button’s effect and price stable when the target fails a requirement. The live menu rechecks eligibility after payments. The planner gets the target condition and count and evaluates them from visible cards. An alternate interface for another ice subtype automatically labels both buttons with their subtype.
 
-For `customBreak`, pass the ice subtype or a target check such as `needHostIce`. For `toolBreak`, put the link or host check in `target` and the counter requirement in `cost`. The [shared break check](../breakRequirements.ts) verifies the target before citing an effect that prevents breaking.
+For `customBreak`, pass the ice subtype or a target check such as `needHostIce`. The third argument checks payment. Use `{ need, cost }` when the mode also has a prerequisite such as a once-per-run limit. For `toolBreak`, put the link or host check in `target` and the counter requirement in `cost`. The [shared break check](../breakRequirements.ts) verifies the target before citing an effect that prevents breaking. A matching interface short on strength or payment keeps its encounter label. The disabled row has no command.
 
 For the ice’s own paid ability, declare `iceBreakCost` (negative for clicks) and `iceBreakCount` if it can break more than one subroutine. Use `iceBreakRestriction: 'untagged'` when tags prevent only the printed ability. The restriction applies again at resolution and leaves the Runner’s own breakers available.
 

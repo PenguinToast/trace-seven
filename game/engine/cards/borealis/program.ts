@@ -1,4 +1,5 @@
 import { needPayment } from '../../requirements.ts'
+import { canPumpToBreak } from '../../breakers.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -81,7 +82,8 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   hyperbaric: {
-    quickAbility: { badge: joinMessages([msg('+1 power'), hyperbaricOffer.terms.cost!]), repeat: true },
+    quickAbility: { badge: joinMessages([msg('+1 power'), hyperbaricOffer.terms.cost!]),
+      repeat: true, whenBlockedAtIce: canPumpToBreak },
     smartStop: ({ game, window }) => window === 'response' && game.active === 'runner',
     pumpBenefit: (g, p, ice) => !ice,
 

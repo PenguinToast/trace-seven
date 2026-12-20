@@ -72,10 +72,15 @@ function menuIntent(plays: readonly Action[], scored?: boolean, priority?: View)
 
 // A sole legal option may still trash a card or expose a hand. Only the
 // printed ability can opt in, and a lesson cannot hide competing modes.
-export function quickAbility(v: View, a: Action) {
-  if (!a.quickAbility || a.kind !== 'ability' || !a.card || a.secondary || a.playWarning || a.breakQuote || a.runTargets?.length === 0 ||
-      (!v.window && v.phase !== 'action' && !isMovementDecision(v)) || !v.actions.includes(a) ||
-      v.actions.some(o => o.card === a.card && o !== a)) return
+export function quickAbility(v: View, a: Action, target: 'card' | 'ability' = 'card') {
+  if (!a.quickAbility || a.kind !== 'ability' || !a.card || a.playWarning || a.breakQuote || a.runTargets?.length === 0 ||
+      (!v.window && v.phase !== 'action' && !isMovementDecision(v)) || !v.actions.includes(a)) return
+  // A card tap and a buffered repeat need an unambiguous play. An
+  // explicitly labelled setup button can stay when a break unlocks.
+  if (target === 'ability' && v.window === 'encounter-ice' && a.quickAbility.repeat &&
+      v.actions.some(o => o.card === a.card && (o.breakQuote || o.dynamic === 'auto-pump-and-break')))
+    return a.quickAbility
+  if (a.secondary || v.actions.some(o => o.card === a.card && o !== a)) return
   return a.quickAbility
 }
 

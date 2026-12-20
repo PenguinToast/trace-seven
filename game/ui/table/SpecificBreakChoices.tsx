@@ -10,10 +10,24 @@ import { PanelCommand } from './PanelCommand.tsx'
 import { cardLocations } from './choiceLabels.ts'
 import { slots } from './shortcuts.ts'
 import { SubroutineChoice, SubStatus } from './Subroutines.tsx'
-import type { breakPrevention } from './subroutineChoices.ts'
+import type { breakPrevention, firingChoices } from './subroutineChoices.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import './specificBreakChoices.css'
+
+export function FiringChoices({ board, rows, keyboard }: {
+  board: BoardControls; rows: NonNullable<ReturnType<typeof firingChoices>>; keyboard: TableShortcuts
+}) {
+  const { t } = useLanguage()
+  const numbered = keyboard.binding('subs') && keyboard.group !== 'actions'
+  return <fieldset className="breakPicker firingPicker" aria-label={t('Ice subroutines')}>
+    {rows.map(({ sub, index, action }) => action
+      ? <SubroutineChoice key={index} index={index} sub={sub} controls={board} action={action}
+          numbered={!!numbered && keyboard.keys[slots[index]] === String(index + 1)}
+          disabled={board.disabled} verb={t('Choose')} onSelect={e => { if (e.detail < 2) board.pressed(action.key) }} />
+      : <SubStatus key={index} index={index} sub={sub} />)}
+  </fieldset>
+}
 
 type Prevention = NonNullable<ReturnType<typeof breakPrevention>>
 

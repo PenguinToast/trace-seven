@@ -411,13 +411,14 @@ export const switchPump = (type: string, cost: number, n: number) => breaker(typ
 
 // Non-credit and mixed costs are deliberately paid one activation at a time.
 export function customBreak(
-  ice: string | BreakCheck, n: number, need: BreakCheck,
+  ice: string | BreakCheck, n: number, checks: BreakCheck | { need: BreakCheck; cost?: BreakCheck },
   cost: number | Message, pay: Effect | PerSubCost, fixedBatch = false,
 ): NonNullable<Definition['abilities']> {
   const perSub = typeof pay === 'string'
   const otherCost = breakCostLabel(cost)
   const type = typeof ice === 'string' ? ice : ''
   const target = typeof ice === 'string' ? { type } : ice
+  const { need, cost: payable } = typeof checks === 'function' ? { need: undefined, cost: checks } : checks
   const terms = (g: Game, p: Piece, count?: number) => interfaceTerms(p, type,
     (perSub || fixedBatch) && count ? msg('Break {0}', count) : breakLabel(count ?? n),
     perSub ? msg('{0}₡ + {1}', count ? count + g.mod('breakFee', p) : 'X', otherCost)
@@ -425,8 +426,8 @@ export function customBreak(
   )
   return activated({
     side: 'runner', kind: 'break', publicTerms: (g, p) => terms(g, p),
-    need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase)
-      ?? need(g, p) ?? needStrength(g, p)
+    need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase) ?? need?.(g, p),
+    breakCost: (g, p) => payable?.(g, p) ?? needStrength(g, p)
       ?? ((perSub || g.mod('breakFee', p)) ? needPayment(g, 'runner',
         (perSub ? 1 : typeof cost === 'number' ? cost : 0) + g.mod('breakFee', p), 'ability', p) : undefined),
   }, (g, p) => {

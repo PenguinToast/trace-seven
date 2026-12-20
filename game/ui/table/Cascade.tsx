@@ -6,9 +6,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Cascade, CascadeEffect, Face, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { SubroutineNumber } from './Subroutines.tsx'
+import { SubroutineResult } from './SubroutineRow.tsx'
 import { displayKeywords } from './keywordText.tsx'
-import { glossaryEntry } from './lessonTerms.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { Glyph } from '../icons.tsx'
 import { boardFlash } from './motionElements.ts'
@@ -40,7 +39,6 @@ function CascadeRows({ cascade: c, named: showName, runContinues, id, read, fold
   return <div data-cascade={c.seq} id={id}>
     {c.rows.map(({ status, label, labelMessage, effects, prevented }, i) => {
       const stop = prevented?.some(p => p.kind === 'endRun')
-      const instruction = translate(labelMessage ?? msg('@legacy', label))
       const results = effects?.length && joinMessages(effects.map(outcome))
       const result = results ? displayKeywords(translate(results), undefined, language, english(results))
         : t(prevented?.length && status === 'fired' ? 'Prevented' : statuses[status])
@@ -48,11 +46,9 @@ function CascadeRows({ cascade: c, named: showName, runContinues, id, read, fold
       return <div key={i} data-status={status} data-prevented={prevented?.length || undefined}
         hidden={folded && !results && !prevented?.length}>
         <i aria-hidden="true" />
-        <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />
-        {!folded && <span className="subText">
-          {showName && <b data-preview={art(card.art)}>{cardLabel(card.title)} · </b>}
-          {displayKeywords(instruction, undefined, language, label, false, stop ? glossaryEntry('End the run') : undefined)}
-        </span>}
+        <SubroutineResult index={c.standalone ? undefined : i} status={statuses[status]}
+          sub={{ label, labelMessage }} stop={stop} folded={folded}
+          prefix={showName && <b data-preview={art(card.art)}>{cardLabel(card.title)} · </b>} />
         {(!folded || !!results) && <strong>{result}</strong>}
         {prevented?.map((p, j) => {
           const source = cards[p.source]

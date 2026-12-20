@@ -48,10 +48,22 @@ test('CR 3.9.5 · every breaker checks ice type, strength and encounter timing b
       assert.ok(!direct(), context + ' before the encounter')
       r.phase = 'encounter-ice'
       assert.equal(direct(), matches, context + ' at equal strength')
+      const printed = menu().some(a => a.breakCount)
       r.boosts[p.uid]--
       assert.ok(!direct(), context + ' below strength')
-      if (!matches)
+      // A combined boost-and-break can still offer the same activation.
+      // Every other printed break should explain the gap at this ice only.
+      const disabled = [...blockedBreaks(g, p, r.phase), ...def(p).abilities?.unavailable(g, p, 'runner', r.phase) ?? []]
+      const retained = disabled.some(a => a.encounterBreak === ice.uid)
+      if (printed && !retained) {
+        assert.ok(menu().some(a => a.dynamic === 'pump' && a.encounterBreak === ice.uid), context)
+        g.runner.credits = 0
+        assert.ok(def(p).abilities!.unavailable(g, p, 'runner', r.phase).some(a => a.encounterBreak === ice.uid), context)
+      }
+      if (!matches) {
+        assert.equal(retained, false, context)
         assert.ok(!menu().some(o => o.breakQuote || o.dynamic === 'auto-pump-and-break'), context)
+      }
     }
   }
 })
@@ -101,8 +113,10 @@ test('Penrose spends stealth for strength and a run credit to break a barrier on
   const menu = () => cardAbilities(g, 'runner', { phase: r.phase }).filter(o => o.card === p.uid)
   const barrier = def(p).abilities!.unavailable(g, p, 'runner', r.phase).find(a => a.kind === 'break')!
   assert.equal(english(barrier.terms.detail!), 'barrier')
+  assert.equal(barrier.encounterBreak, ice.uid)
   const [decoder] = blockedBreaks(g, p, r.phase)
   assert.equal(english(decoder.terms.detail!), 'code gate')
+  assert.equal(decoder.encounterBreak, undefined)
   const boost = menu().find(o => o.dynamic === 'pump')
   assert.ok(boost)
   play(boost.exec!())
@@ -123,6 +137,26 @@ test('Penrose spends stealth for strength and a run credit to break a barrier on
   r.credits = 1
   g.serial++
   assert.ok(!menu().some(o => o.breakCount))
+  assert.ok(!def(p).abilities!.unavailable(g, p, 'runner', r.phase).some(a => a.encounterBreak))
+})
+
+test('A spent hosted tool explains its cost at its host only, while there are targets to break', () => {
+  const g = fixture(), host = rez(g, 'palisade'), p = put(g, 'botulus'), other = rez(g, 'diviner')
+  assert.equal(p.host, host)
+  const blocked = () => def(p).abilities!.unavailable(g, p, 'runner', 'encounter-ice')
+  p.counters.virus = 0
+  run(g, other).phase = 'encounter-ice'
+  assert.ok(!blocked().some(a => a.encounterBreak))
+  const r = run(g, host)
+  r.phase = 'encounter-ice'
+  assert.equal(blocked()[0].encounterBreak, host.uid)
+  assert.equal('key' in blocked()[0], false)
+  p.counters.virus = 1
+  assert.ok(!blocked().length)
+  assert.ok(cardAbilities(g, 'runner', { phase: r.phase }).some(a => a.card === p.uid && a.breakCount))
+  p.counters.virus = 0
+  r.subs[0].broken = true
+  assert.ok(!blocked().some(a => a.encounterBreak))
 })
 
 test('Outside an encounter, the pump price and duration survive loss of funding', () => {
@@ -158,6 +192,9 @@ test('An ice ability’s price and printed batch independently govern eligibilit
     assert(!offer())
     const [blocked] = blockedBreaks(g, source, r.phase)
     assert.deepEqual(blocked.reason, needClicks(2, 1))
+    assert.equal(blocked.encounterBreak, source.uid)
+    const other = source === ice ? single : ice
+    assert.equal(blockedBreaks(g, other, r.phase)[0].encounterBreak, undefined)
     g.runner.clicks = 2
     const legal = offer()!
     assert.deepEqual(legal.terms, blocked.terms)

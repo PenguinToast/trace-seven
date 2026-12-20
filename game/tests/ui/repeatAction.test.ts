@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Snapshot } from '../../protocol.ts'
-import { canBuffer, nextRepeat, repeatLimit } from '../../ui/table/repeatAction.ts'
+import { canBuffer, nextRepeat, repeatLimit, retargeted, spillsIntoAction } from '../../ui/table/repeatAction.ts'
 import { agenda, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { Match } from '../../engine.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
@@ -82,6 +82,28 @@ test('paid repeats can spend counters without clicks but cannot switch to differ
   const second = snap(2)
   const next = nextRepeat(first, weaken, second)!
   assert.equal(repeatLimit(second.view, next), 1)
+  const press = { x: 120, y: 70, at: 100, repeat: weaken }
+  const follow = { x: 124, y: 72, at: 160 }
+  assert.equal(spillsIntoAction(press, { ...follow, repeat: next }), false)
+  assert.equal(spillsIntoAction(press, { ...follow, repeat: { ...next, card: 'other' } }), true)
+  assert.equal(spillsIntoAction(press, follow), true)
+  assert.equal(spillsIntoAction(press, { ...follow, at: 451 }), false)
+  assert.equal(spillsIntoAction(press, { ...follow, y: 112 }), false)
+  const down = { decision: '1', key: weaken.key, action: weaken }
+  const click = { decision: '2', key: next.key, action: next }
+  assert.equal(retargeted(down, click, next), false)
+  assert.equal(retargeted(down, click), true)
+  assert.equal(retargeted({ decision: '1' }, click, next), true)
+  assert.equal(retargeted(down, { ...down, key: 'continue' }), true)
   second.view.run!.ice = 'other'
   assert.equal(nextRepeat(first, weaken, second), undefined)
+})
+
+test('a rapid tap can deselect the same row but cannot pay or target a replacement', () => {
+  const first = { x: 80, y: 50, at: 200, sub: 'ice:1' }
+  const again = { x: 80, y: 50, at: 260 }
+  assert.equal(spillsIntoAction(first, { ...again, sub: 'ice:1' }), false)
+  assert.equal(spillsIntoAction(first, { ...again, sub: 'ice:2' }), true)
+  assert.equal(spillsIntoAction(first, again), true)
+  assert.equal(spillsIntoAction({ ...first, sub: undefined }, again), true)
 })

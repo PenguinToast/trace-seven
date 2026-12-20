@@ -14,7 +14,7 @@ import type { Definition, Effect, Flow, Game, Option, Piece, Run } from './api.t
 import { choiceValue } from './api.ts'
 import { activated, needEncounter } from './activated.ts'
 import {
-  breakRestriction, breakTargetReason, iceBreakReason, type BreakCheck,
+  breakLabel, breakRestriction, breakTargetReason, iceBreakReason, type BreakCheck,
   outsideBoost, printedBreak, printedIceBreak, printedPump, withDuration,
 } from './breakRequirements.ts'
 import { action, def, priced, programLocked } from './pieces.ts'
@@ -281,25 +281,37 @@ export function toolBreak(
   label: OfferLabel, per: number, cost: Message, pay: Effect, checks: { target?: BreakCheck; cost?: BreakCheck },
 ): NonNullable<Definition['abilities']> {
   const offer = abilityOffer(label, 0)
+  const terms = offer.terms ?? { effect: breakLabel(per), cost }
   const target: BreakCheck = (g, p) => needEncounter(g) ?? checks.target?.(g, p)
   return activated({
-    side: 'runner', kind: 'break', terms: offer.terms ?? { effect: offer.labelMessage },
-    need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase) ?? checks.cost?.(g, p),
-  }, (g, p) => [{ kind: 'ability', ...offer, ...singleBreak(g, p, per, cost, pay) }])
+    side: 'runner', kind: 'break', terms,
+    need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase),
+    breakCost: checks.cost,
+  }, (g, p) => [{ kind: 'ability', ...offer, terms, ...singleBreak(g, p, per, cost, pay) }])
 }
 
 // Printed modes only. Full-break shortcuts must never suggest an
 // unavailable sequence of plays.
 export function blockedBreaks(g: Game, p: Piece, phase: string, d = def(p), waiting?: Message): UnavailableAction[] {
   const out: UnavailableAction[] = []
-  function add(kind: 'break' | 'pump', printed?: { terms: ActionTerms; reason?: Message }) {
+  function add(kind: 'break' | 'pump', printed?: { terms: ActionTerms; reason?: Message }, encounterBreak?: string) {
     if (!printed) return
     const reason = printed.reason ?? waiting
-    if (reason) out.push({ kind, terms: printed.terms, reason })
+    if (reason) out.push({ kind, terms: printed.terms, reason, ...(encounterBreak && { encounterBreak }) })
   }
-  add('break', printedIceBreak(g, p, d, phase))
+  const own = printedIceBreak(g, p, d, phase)
+  if (own) add('break', own, !waiting && !own.targetReason ? p.uid : undefined)
   if (d.breaker) {
-    if (!d.counterBreak) add('break', printedBreak(g, p, d.breaker, phase))
+    if (!d.counterBreak) {
+      const b = d.breaker
+      const printed = printedBreak(g, p, b, phase)
+      // A fixed ceiling or exact strength is also a target requirement.
+      // Ignore just that test for display, retaining subtype, locks and limits.
+      const strengthTarget = b.target === 'zero' || b.target === 'equal'
+      const ice = phase === 'encounter-ice' && !waiting && printed?.reason && g.run?.ice
+      const matches = ice && (!printed.targetReason || strengthTarget && !breakTargetReason(g, p, { type: b.type }, phase))
+      add('break', printed, matches ? ice.uid : undefined)
+    }
     add('pump', printedPump(g, p, d.breaker, phase))
   }
   return out
@@ -486,7 +498,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       : preferred && !preferred.targetReason
     const valid = canTarget && charges > 0 && (!counterBoost || p.counters[counterBoost.type] >= counterBoost.count)
     let hasFull = false
-    let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined
+    let selective: Pick<Option, 'breakQuote' | 'breakSelected' | 'breakMode'> | undefined
     if (valid && Number.isFinite(times) && money >= times * pumpCost + breakCost) {
       const quick = function* (subs?: number[]): Flow {
         const pending = subs?.map((i) => r.subs[i]) ?? r.subs.filter((s) => !s.fired && !s.broken)
@@ -510,12 +522,14 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       if (counterBoost) breakQuote.counterBoost = counterBoost
       if (rule) breakQuote.breakCounter = { type: rule.counter, count: rule.cost }
       selective = { breakSelected: quick, breakQuote }
+      if (special?.mode) selective.breakMode = special.mode
       if (token) Object.assign(token, selective)
       if (manual) Object.assign(manual, selective)
       const total = spend + Math.ceil(left / breaks) * breakCost
       if (left <= max && left <= afford * breaks && money >= total) {
         const full = action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick)
         full.dynamic = 'auto-pump-and-break'
+        if (special?.mode) full.breakMode = special.mode
         if (spend) full.boostCredits = spend
         if (!rule || total) priced(full, total)
         else full.creditCost = 0

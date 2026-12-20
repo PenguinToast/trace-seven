@@ -7,7 +7,7 @@ import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
 import { tableSounds } from '../../ui/audio/table.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
-import { breakPrevention, exceptionQuotes } from '../../ui/table/subroutineChoices.ts'
+import { breakPrevention, exceptionQuotes, firingChoices } from '../../ui/table/subroutineChoices.ts'
 import { reopen } from '../engine/restore.ts'
 
 test('Both players hear and see an E3 break only if Tyr’s Hand lets it resolve', () => {
@@ -81,4 +81,28 @@ test('A selected pair trashes only the chosen Hook and Tyr’s Hand can save one
   resume.apply('corp', menu.offers[1].key)
   assert.deepEqual(resume.run!.subs.map(s => s.broken), [true, false, false])
   assert.ok(resume.corp.discard.some(p => p.id === 'tyrs_hand'))
+})
+
+test('Street Magic keeps identical subroutines distinct after ordering one and resuming', () => {
+  const puzzle = {
+    ...findPuzzle('pressure-test')!, clicks: 3, rig: ['street_magic'],
+    servers: [{ id: 'hq', ice: ['heimdall_1_0'], root: [] }],
+  }
+  const { corp, runner } = puzzleDecks(puzzle)
+  const g = new Match('street-order', corp, runner, undefined, puzzle)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'continue')!.key)
+  const rows = (game: Match) => {
+    const v = game.project('runner')
+    return firingChoices(v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice), v.actions.toReversed())!
+  }
+  const before = rows(g)
+  assert.equal(before[1].sub.label, before[2].sub.label)
+  assert.notEqual(before[1].action!.key, before[2].action!.key)
+  g.apply('runner', before[1].action!.key)
+  const resumed = reopen(g)
+  const after = rows(resumed)
+  assert.deepEqual(after.map(r => r.action?.orderSub), [0, undefined, 2])
+  resumed.apply('runner', after[2].action!.key)
+  assert.ok(!resumed.run && !resumed.flags.success)
 })

@@ -10,6 +10,28 @@ export function sameOffer(a: Action, b: Action) {
   return a === b || (a.kind === b.kind && a.card === b.card && sameJSON({ ...a, key: b.key }, b))
 }
 
+export type Tap = { x: number; y: number; at: number; repeat?: Action; sub?: string }
+
+// Touch and remounted buttons can restart the browser's click count.
+// Across receipts only a verified repeat may spend again. A local row
+// may still toggle, but never become a paid break under the same finger.
+export function spillsIntoAction(previous: Tap | undefined, next: Tap) {
+  if (!previous || next.at - previous.at >= 350 ||
+      Math.hypot(next.x - previous.x, next.y - previous.y) >= 12) return false
+  if (next.sub !== undefined && next.sub === previous.sub) return false
+  return !(next.repeat && previous.repeat && sameOffer(previous.repeat, next.repeat))
+}
+
+export type PressTarget = { decision: string; key?: string; sub?: string; action?: Action }
+
+// A button kept mounted for layout or focus can receive pointerdown
+// before a receipt and click afterwards. The DOM node is not a command.
+export function retargeted(down: PressTarget, click: PressTarget, repeat?: Action) {
+  if (down.sub !== click.sub) return true
+  if (down.decision === click.decision && down.key === click.key) return false
+  return !(down.action && repeat && sameOffer(down.action, repeat))
+}
+
 // Only unambiguous board shortcuts can accept more presses while waiting.
 // Even these must come back undoable and still direct before the next play.
 export function canBuffer(v: View, a: Action) {

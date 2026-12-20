@@ -47,9 +47,10 @@ const tranquilizer = { growth: 1, derezAt: 3 }
 const leechOffer = weakenIceOffer(leech.amount, counter(leech.cost, leech.counter))
 
 export function virusWeakener(rezzedOnly: boolean): Definition {
+  const matches = (g: Game) => !rezzedOnly || !!(g.run?.ice?.rezzed && g.run.ice.zone === 'installed')
   return {
     spentVirus: function* (g) { g.boost(g.run!.ice!, -leech.amount) },
-    quickAbility: { repeat: true, spend: { type: leech.counter, count: leech.cost } },
+    quickAbility: { repeat: true, spend: { type: leech.counter, count: leech.cost }, whenBlockedAtIce: matches },
     ai: { discount: leech },
     smartStop: runnerTiming.canAffectIce,
     iceRemoval: (g, p) => ({ reduction: viruses(g, p) }),
@@ -58,7 +59,7 @@ export function virusWeakener(rezzedOnly: boolean): Definition {
     abilities: activated({
       terms: leechOffer.terms,
       need: (g, p, _s, phase) => needIce(g, phase) ??
-        (rezzedOnly && !(g.run?.ice?.rezzed && g.run.ice.zone === 'installed') ? msg('Unrezzed ice') : needVirus(g, p, leech.cost)),
+        (matches(g) ? needVirus(g, p, leech.cost) : msg('Unrezzed ice')),
     }, (g, p) => [
       {
         kind: 'ability',

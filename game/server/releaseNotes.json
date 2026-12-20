@@ -1743,5 +1743,12 @@
       "In Hard Skirmish, the Runner bot can pay to trash a defense that would protect your next agenda. When saving up for a run, it can also draw a card if the draw earns a credit.",
       "In Hard Skirmish, when you rez ice, the Runner bot can fetch and use a matching icebreaker during the same run."
     ]
+  },
+  {
+    "id": "ice-encounter-controls",
+    "title": "Breaking subroutines",
+    "changes": [
+      "During ice encounters, subroutines keep their numbers. Tap or hover over a dimmed break button to see why you can’t use it yet."
+    ]
   }
 ]

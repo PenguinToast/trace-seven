@@ -107,7 +107,8 @@ export function StrengthReadout({ face, compact }: { face: Face; compact?: boole
   </>
   return <Readout className={compact ? 'bare strengthReadout' : 'lessonTerm strengthReadout'}
     localizedLabel label={title} heading={<>{shield}{title}</>} help={help} preferAbove>
-    {compact ? <span className="tokenSummaryItem" data-stat="strength">{shield}{value}</span> : title}
+    {compact ? <span className="tokenSummaryItem" data-stat="strength">{shield}{value}</span>
+      : language.inline('Strength {0}', { 0: <span key="value" className="strengthValue">{value}</span> })}
   </Readout>
 }
 

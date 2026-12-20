@@ -1015,6 +1015,7 @@ export class Match implements Game {
         const option: Option = { kind: 'choice', label, labelMessage, [choiceValue]: value }
         if (choice.message) option.message = choice.message
         if (choice.protectSub !== undefined) option.protectSub = choice.protectSub
+        if (choice.orderSub !== undefined) option.orderSub = choice.orderSub
         if (choice.amountOffer) option.amountOffer = choice.amountOffer
         if (choice.terms) option.terms = choice.terms
         if (publicPurpose) option.pickPurpose = publicPurpose

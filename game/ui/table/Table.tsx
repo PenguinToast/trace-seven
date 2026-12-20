@@ -1,6 +1,6 @@
 import { useCardArt } from '../cards/artwork.ts'
 import { Unavailable } from '../cards/Unavailable.tsx'
-import { memo, useContext, useEffect, useInsertionEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { memo, useContext, useEffect, useInsertionEffect, useLayoutEffect, type CSSProperties } from 'react'
 import { prepareRunTrails } from './trailCanvas.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { bindMotionText } from './motionText.ts'
@@ -27,7 +27,7 @@ import { TableTip } from './TableTip.tsx'
 import { useGameTip } from './useGameTip.ts'
 import { ShortcutDialog } from './Shortcuts.tsx'
 import { useTableControls, type TableProps } from './useTableControls.ts'
-import { canBuffer } from './repeatAction.ts'
+import { useTapGuard } from './useTapGuard.ts'
 import { useShallowStable } from './useTableEvents.ts'
 import './guide.css'
 import './discard.css'
@@ -60,8 +60,8 @@ function TableView(match: TableProps) {
     if (!motion.hands.reduce) void prepareRunTrails()
   }, [b.id, motion.hands.reduce])
   const { v, guide, cancel } = board
-  const lastTap = useRef<{ x: number; y: number; at: number; beforePaidRow?: boolean }>(undefined)
-  const touchStart = useRef<{ x: number; y: number; at: number }>(undefined)
+  const taps = useTapGuard(board, !match.command || !!match.editor || !!review ||
+    !!board.planning || !!guide || !!controls.lesson.scripted)
   useChoiceEcho(board, motion.table)
   useLivePointers(match, controls, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
@@ -112,41 +112,10 @@ function TableView(match: TableProps) {
       data-damage={hit?.lethal ? hit.type : undefined}
       onPointerDownCapture={e => {
         keyboardMove.current = false
-        // WebKit can move a synthesized click toward the new button's
-        // center, even for two touches at exactly the same screen position.
-        touchStart.current = e.pointerType === 'touch'
-          ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
+        taps.pointer(e)
       }}
-      onPointerCancelCapture={() => { touchStart.current = undefined }}
-      onClickCapture={e => {
-        // Touch and replaced buttons can restart the browser's click count.
-        // Don't let a burst spill into a new action at the same location.
-        const previous = lastTap.current
-        lastTap.current = undefined
-        const touch = touchStart.current
-        touchStart.current = undefined
-        if (!e.detail || e.shiftKey || e.ctrlKey || !match.command || match.editor || review ||
-            board.planning || guide || controls.lesson.scripted) return
-        const button = (e.target as Element).closest('button')
-        if (!button) return
-        const key = button.dataset.action
-        const action = key ? v.actions.find(a => a.key === key) : undefined
-        const tap = touch && e.timeStamp - touch.at < 500
-          ? touch : { x: e.clientX, y: e.clientY, at: e.timeStamp }
-        if (previous && (!previous.beforePaidRow || action?.paidSub) &&
-            tap.at - previous.at < 350 && Math.hypot(tap.x - previous.x, tap.y - previous.y) < 12 &&
-            (!key || key !== board.repeatOffer?.key)) {
-          lastTap.current = tap
-          e.preventDefault()
-          e.stopPropagation()
-          return
-        }
-        // A split can put the next effect under the same finger as soon
-        // as the first changes columns, before its label finishes moving.
-        if (button.hasAttribute('data-effect') || action && (canBuffer(v, action) || action.paidSub || action.splitMask))
-          lastTap.current = tap
-        else if (button.hasAttribute('data-sub')) lastTap.current = { ...tap, beforePaidRow: true }
-      }}
+      onPointerCancelCapture={taps.cancel}
+      onClickCapture={taps.click}
       className={'table ' + side + (review ? ' replay' : '') + (guide ? ' guided' : '')}
       onClick={(e) => {
         if (!(e.target as Element).closest('button,aside,dialog,.overlay,input,select')) cancel()

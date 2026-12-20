@@ -350,7 +350,7 @@ export const destinyRunner: Record<string, Definition> = {
         p.marks.used = g.serial
         g.spendClicks(R, 2, p)
       },
-      { cost: (g, p) => needUnused(g, p) ?? needClicks(2, g.runner.clicks) },
+      { target: needUnused, cost: g => needClicks(2, g.runner.clicks) },
     ),
   },
   dr_lovegood: turn((g, p) => mute({ g, p })),
