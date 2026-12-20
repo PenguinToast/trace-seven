@@ -71,7 +71,6 @@ pub struct Installed {
     pub virus: Option<u16>,
     pub power: Option<u16>,
     pub used: Option<u32>,
-    pub(crate) trash_at_run_end: bool,
     pub(crate) cupellation: Option<CardId>,
     // Reference an installed ICE instance, never an address or a hidden print.
     pub(crate) boomerang: Option<u32>,
@@ -1099,7 +1098,6 @@ fn place_paid(
             _ => None,
         },
         used: None,
-        trash_at_run_end: false,
         cupellation: None,
         boomerang: None,
     });
@@ -7601,7 +7599,11 @@ mod tests {
         g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 3];
         g.apply(action(&g, "ability")).unwrap();
         // Model a prior break on the same run. The flag survives movement.
-        g.rig.pieces[0].trash_at_run_end = true;
+        g.run
+            .as_mut()
+            .unwrap()
+            .trash_at_run_end
+            .push(g.rig.pieces[0].target());
         to_access(&mut g);
         g.apply(action(&g, "choice")).unwrap();
         let mut rows = Vec::new();

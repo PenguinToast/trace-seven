@@ -32,7 +32,7 @@ pub(crate) fn begin(g: &mut Game) -> Result {
             continue;
         };
         let matches = match rule {
-            Mayfly => p.trash_at_run_end,
+            Mayfly => run.trash_at_run_end.contains(&p.target()),
             InfoBounty => first_mark,
             Virtuoso => run.virtuoso == Some(p.instance),
             Amelia => matches!(run.server, "hq" | "rd") && run.index >= 3,
@@ -275,11 +275,11 @@ mod tests {
         let event = id("bravado").unwrap();
         g.identities[1] = arissana;
         place(&mut g, mayfly, 0, None).unwrap();
-        g.rig.pieces[0].trash_at_run_end = true;
         let target = g.rig.pieces[0].target();
         g.resolving = Some(event);
         let r = g.run.get_or_insert_default();
         r.server = "hq";
+        r.trash_at_run_end.push(target);
         r.deferred.push(Deferred::Temporary(arissana, target));
         crate::run::finish(&mut g);
         let mut menu = vec![];
@@ -307,6 +307,44 @@ mod tests {
             assert_eq!(branch.credits[RUNNER], 16);
             assert!(branch.run.is_none());
         }
+    }
+
+    #[test]
+    fn backup_plan_suspends_mayfly_without_matching_it_again_on_the_retry() {
+        let mut g = crate::menu::test_game(Side::Runner, &[], 4, 10);
+        let mayfly = id("mayfly").unwrap();
+        let event = id("always_have_a_backup_plan").unwrap();
+        g.identities[1] = id(crate::identity::ZAHYA).unwrap();
+        place(&mut g, mayfly, 0, None).unwrap();
+        g.resolving = Some(event);
+        let r = g.run.get_or_insert_default();
+        r.server = "hq";
+        r.trash_at_run_end.push(g.rig.pieces[0].target());
+        crate::run::finish(&mut g);
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(
+            menu.iter().map(|a| a.id.unwrap()).collect::<Vec<_>>(),
+            [mayfly, event]
+        );
+        g.apply(menu[1]).unwrap();
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.answer == Some(true)).unwrap())
+            .unwrap();
+
+        // The second run accesses HQ without breaking anything. Zahya
+        // alone fires. Only the parent run can trash the waiting Mayfly.
+        let child = g.run.as_mut().unwrap();
+        child.successful = true;
+        child.index = 1;
+        crate::run::finish(&mut g);
+        assert_eq!(g.phase, Phase::Identity);
+        assert_eq!(g.rig.pieces.len(), 1);
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.answer == Some(true)).unwrap())
+            .unwrap();
+        assert!(g.run.is_none() && g.rig.pieces.is_empty());
+        assert_eq!(g.discard[RUNNER], [mayfly, event]);
     }
 
     #[test]

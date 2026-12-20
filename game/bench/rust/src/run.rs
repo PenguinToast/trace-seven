@@ -160,6 +160,9 @@ pub struct Run {
     // HQ or a shuffle of R&D can make them available during this breach.
     deferred_central: usize,
     pub(crate) broke: bool,
+    // Mayfly marks its own physical installation on this run. A run
+    // started by a run-end listener has an independent set of marks.
+    pub(crate) trash_at_run_end: Vec<crate::rig::RigTarget>,
     hidden: Vec<usize>,
     // Visibility follows physical copies independently of the remaining
     // random targets. Only a completed selection grants knowledge.

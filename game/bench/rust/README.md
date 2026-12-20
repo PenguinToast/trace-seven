@@ -2487,3 +2487,12 @@ encounter before movement. See E607 and E608 in the
 
 From `game/` run the focused tests with
 `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit --lib -- skimming_reveal shred_reveals mycoweb stavka`.
+
+Keep a delayed effect that belongs to one run on that run. Mayfly
+records its physical installation when it breaks a subroutine.
+The run-end window matches it once. A second run started during
+resolution can mark that installation independently. Its own
+window must never inherit the suspended run's marks. Regress with
+`cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --lib mayfly`.
+E611 in the [training study](../neural/study.md) includes both the
+disputed game and the accepted replacement.

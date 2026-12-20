@@ -727,10 +727,15 @@ fn finish_break(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
         return Err("Nested break activation");
     }
     if let Some(i) = slot {
-        let p = &mut g.rig.pieces[i];
+        let p = &g.rig.pieces[i];
         // The source's own onBreak finishes before listeners are matched.
         match card(p.id).id.as_str() {
-            "mayfly" => p.trash_at_run_end = true,
+            "mayfly" => {
+                let marks = &mut g.run.as_mut().unwrap().trash_at_run_end;
+                if !marks.contains(&p.target()) {
+                    marks.push(p.target());
+                }
+            }
             "umbrella" => {
                 g.side = g.active;
                 g.phase = Phase::Break;
@@ -2655,6 +2660,7 @@ mod tests {
     #[test]
     fn only_the_mayfly_that_broke_a_subroutine_is_trashed_at_run_end() {
         let mut g = encounter("karuna", &["mayfly", "mayfly"]);
+        let survivor = g.rig.pieces[0].target();
         let rows = menu(&g);
         g.apply(rows[1]).unwrap();
         g.apply(rows[2]).unwrap();
@@ -2666,7 +2672,7 @@ mod tests {
         assert_eq!(g.rig.pieces.len(), 2);
         take(&mut g, "jack-out");
         assert_eq!(g.rig.pieces.len(), 1);
-        assert!(!g.rig.pieces[0].trash_at_run_end);
+        assert_eq!(g.rig.pieces[0].target(), survivor);
         assert_eq!(g.discard[1], vec![id("mayfly").unwrap()]);
     }
 }

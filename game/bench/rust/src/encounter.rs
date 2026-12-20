@@ -5858,7 +5858,6 @@ mod tests {
                 virus: None,
                 power: None,
                 used: None,
-                trash_at_run_end: false,
                 cupellation: None,
                 boomerang: None,
             });

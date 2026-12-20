@@ -23009,3 +23009,28 @@ Maximum parent logit deviation from Torch FP32 was 6.51e−6 or
 less. This counted one more favorite change on B Runner for each
 method. The largest recomputed mean KL was .12000000482 or less,
 within 5e−9 of the nominal budget.
+
+### E611 · Match delayed trash to the run that caused it
+
+In E542 A archive 12
+`06e308b7ea4cb4a09cd59eb97103cbf84abc87de5c92b5e6e756f8dfb7c16b2d`,
+`lane0/0092` deal 70, Mayfly broke a subroutine. The Runner resolved
+Always Have a Backup Plan first, starting another run. Rust had
+stored the trash condition on the installed program, making it match
+again during the second run. Track each physical installation once
+on the run where it broke a subroutine. When the second run ends at
+step 584, only Zahya fires. The parent window handles Mayfly at 585.
+
+Run the E607 conflict command on the extracted `0092.json`. At step
+601 the original prefix had 413 choices and 188 automatic passes.
+The referee rejected index 2 of two options. Listener
+`e8bd9172723dd701f4ef0098e186a1a5172f857f075fd1024f14c5f8723fffea`
+matched 1,674 steps with the diagnostic continuation and all 992
+accepted replacement steps. Both Rust configurations, Clippy,
+formatting, 1,053 reaction scenarios and 122 physical orders passed.
+The frozen TypeScript comparison covered 75,480 and 12,196 steps
+on the two suites. All 13 recoveries through the thirteenth E542
+archives matched, including 15,574 accepted steps out of 36,544
+total replay steps. Publications 13 added 17 and 16 updates with
+no new recovery. Running and scheduled experiments keep their
+original simulators.
