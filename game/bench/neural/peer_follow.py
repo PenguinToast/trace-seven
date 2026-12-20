@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'cost':
+        import balance_plan
+        return balance_plan.TARGET, balance_plan.LAUNCH, 'balance.verified.json'
     if group == 'balance':
         import mechanics_plan
         return mechanics_plan.TARGET, mechanics_plan.LAUNCH, 'mechanics.verified.json'
@@ -154,9 +157,9 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
               'Changed '+{'tiling': 'readout', 'readout': 'stream', 'encoder': 'union',
                           'range': 'encoder'}[group]+' benchmark receipt')
         return True
-    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union', 'shared', 'mechanics', 'balance'):
+    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union', 'shared', 'mechanics', 'balance', 'cost'):
         import heads_replicates
-        if group in ('mechanics', 'balance'):
+        if group in ('mechanics', 'balance', 'cost'):
             import retire_rounds
             expected, _, proof = predecessor(group)
             check(earlier.parent == expected.resolve(strict=True) and filename == proof,
@@ -186,7 +189,8 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
             ages = (16, 40)
         spec = reader.protocol()
         terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
-        counts = 'games_per_arm' if group in ('phase', 'baseline', 'streams', 'union', 'mechanics', 'balance') else 'games_per_seed'
+        per_arm = group in ('phase', 'baseline', 'streams', 'union', 'mechanics', 'balance', 'cost')
+        counts = 'games_per_arm' if per_arm else 'games_per_seed'
         check(data[counts] == {str(n): n*432 for n in ages}
               and [item['job'] for item in data['devices']] == list(spec.seeds)
               and all(item['archive'] == terminal[item['job']]
@@ -275,7 +279,11 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
           'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'balance':
+    if group == 'cost':
+        import menu_cost_plan as plan
+        import menu_cost_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'balance':
         import balance_plan as plan
         import balance_results as reader
         protocol, build = reader.protocol, plan.build
@@ -420,7 +428,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         save(folder/(group+'.verified.json'), result)
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
-    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range', 'shared', 'mechanics', 'balance') else 'peer'
+    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range',
+                                'shared', 'mechanics', 'balance', 'cost') else 'peer'
     if group == 'shared-retry':
         prefix = 'shared'
     save(folder/(prefix+'.verified.json'), result)
@@ -436,7 +445,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
-                                     'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry', 'mechanics', 'balance'))
+                                     'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry',
+                                     'mechanics', 'balance', 'cost'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

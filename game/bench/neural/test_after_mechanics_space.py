@@ -106,10 +106,13 @@ class Handoff(unittest.TestCase):
             self.free += row['total_bytes']
             return dict(row, committed=True)
 
+        predecessor, _, _, _, _, seeds, _, _ = space._inventory(self.successor)
+        report_name = 'balance' if predecessor is space.balance_plan else 'mechanics'
+
         def tapes(ssh, folder, key, store, *, devices, guard, report, preview=None):
             guard()
-            self.assertEqual((folder, key, report), (self.after, space.previous.LAUNCH,
-                                                     self.after/'mechanics.verified.json'))
+            self.assertEqual((folder, key, report), (self.after, predecessor.LAUNCH,
+                                                     self.after/(report_name+'.verified.json')))
             return response(store, 'tapes', self.tapes, preview)
 
         def inputs(ssh, folder, key, store, *, seed, guard, preview=None):
@@ -118,7 +121,7 @@ class Handoff(unittest.TestCase):
                 self.assertEqual(folder, self.after)
                 return response(store, 'inputs', self.inputs, preview)
             self.assertEqual(folder, self.history[store])
-            (plan, n, size), = [x for x in space.SEEDS if x[0].TARGET.name == store]
+            (plan, n, size), = [x for x in seeds if x[0].TARGET.name == store]
             self.assertEqual(key, plan.LAUNCH)
             slots = {k: dict(files=0, bytes=0, missing=n) for k in ('0', '1')}
             if self.missing_seeds:
@@ -145,12 +148,38 @@ class Handoff(unittest.TestCase):
             self.free += 4_631_660_000
             return 4_631_660_000
 
+        if predecessor is space.balance_plan:
+            import readout_space
+
+            def readout(ssh, past, devices, guard, preview=None):
+                guard()
+                self.assertEqual(past, self.history['cloud-readout-e593'])
+                self.assertEqual(devices, self.devices)
+                return response(past.parent.name, 'inputs',
+                                dict(committed=False, total_bytes=readout_space.TOTAL_BYTES), preview)
+
+            self.enterContext(patch.object(readout_space, 'retire', readout))
         self.enterContext(patch.object(space.tapes, 'retire', tapes))
         self.enterContext(patch.object(space.closed, 'closed_inputs', inputs))
         self.enterContext(patch.object(space, '_schedules', schedules))
         self.enterContext(patch.object(space.retire_rounds, 'handoff', handoff))
         return space.release(self.ssh, self.folder, self.successor.LAUNCH, self.after, self.receipt,
                              self.lease, self.devices, None, guard, self.budget, successor=self.successor)
+
+    def test_cost_keeps_new_delta_bases_and_reclaims_failed_measurement_inputs(self):
+        import menu_cost_plan
+        self.successor = menu_cost_plan
+        self.after = space.balance_plan.TARGET.absolute()/self.after.name
+        self.history[space.previous.TARGET.name] = self.after
+        self.tapes['launch'] = space.balance_plan.LAUNCH
+        self.inputs.update(launch=space.balance_plan.LAUNCH, total_bytes=697_132_178,
+                           slots={k: dict(files=644, missing=0, bytes=348_566_089) for k in ('0', '1')})
+        self.free = 5_856_686_080
+        self.assertGreaterEqual(self.release(), space.MINIMUM)
+        self.assertEqual([name for name, yes in self.steps if yes], [
+            'cloud-balance-e786.weights', 'cloud-balance-e786.tapes', 'cloud-balance-e786.inputs',
+            'cloud-readout-e593.inputs', 'cloud-range-e712.seed', 'cloud-baseline-e565.workloads',
+            'cloud-phase-e556.workloads'])
 
     def test_stop_at_actual_space_even_if_more_copies_are_eligible(self):
         self.assertGreaterEqual(self.release(), space.MINIMUM)

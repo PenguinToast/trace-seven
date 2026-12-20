@@ -77,7 +77,9 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
     span = protocol.root in bounded.SUSTAINED_ROOTS
     if protocol.root in group_clock.ROOTS:
-        if protocol.root == group_clock.BALANCE:
+        if protocol.root == group_clock.MENU_COST:
+            from queue_menu_cost import PARENTS, SEEDS
+        elif protocol.root == group_clock.BALANCE:
             from queue_balance import PARENTS, SEEDS
         elif protocol.root == group_clock.MECHANICS:
             from queue_mechanics import PARENTS, SEEDS

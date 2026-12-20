@@ -87,6 +87,8 @@ def _training_inputs(root, launch, jobs, lanes, files):
             import shared_plan as study
         elif root.name == 'cloud-shared-e763':
             import shared_retry_plan as study
+        elif root.name == 'cloud-cost-e803':
+            import menu_cost_plan as study
         elif root.name == 'cloud-balance-e786':
             import balance_plan as study
         elif root.name == 'cloud-mechanics-e770':
@@ -248,7 +250,15 @@ def idle(roots):
 
 def main(encoded):
     launch, lanes, files, archive, seed, commit, *strict = json.loads(zlib.decompress(base64.b64decode(encoded)))
-    if strict:
+    rejected = bool(strict and archive is not None)
+    if rejected:
+        # Only E593, which produced no outputs. Pin the exact launch, slots,
+        # input allowlist, seed and protected deployment, log and exit hashes.
+        scope = json.dumps([launch, lanes, files, archive, seed, *strict], sort_keys=True, separators=(',', ':'))
+        check(hashlib.sha256(scope.encode()).hexdigest() ==
+              'de9abb71c4bc8a270db68b7b678d24c1b55e00bec6b1fc319a7d1ba9bd01bfcd',
+              'Unrecognized rejected measurement')
+    elif strict:
         check(len(strict) == 1 and archive is None and seed is False
               and set(strict[0]) == set(files) == {'0', '1'}, 'Invalid protected checkpoint scope')
     with ExitStack() as stack:
@@ -267,7 +277,7 @@ def main(encoded):
             roots[slot] = fd, base
         idle(roots)
         markers = []
-        for slot, jobs in enumerate(lanes):
+        for slot, jobs in enumerate([] if rejected else lanes):
             for job in jobs:
                 path = 'reports/' + job + '.exit'
                 info = verify(roots[str(slot)], path, hashlib.sha256(b'0\n').hexdigest())
@@ -276,12 +286,13 @@ def main(encoded):
 
         pending, slots = [], {}
         for slot, root in roots.items():
-            if strict:
+            if strict and slot != 'inputs':
                 # Sparse terminal archives have commitments instead of some
                 # original weights. Bind every receipt and survivor to the
                 # preview and recheck them just like the terminal markers.
                 protected = strict[0][slot]
-                check(protected and not protected.keys() & files[slot].keys(), 'Overlapping checkpoint scope')
+                inputs = files if rejected else files[slot]
+                check(protected and not protected.keys() & inputs.keys(), 'Overlapping protected scope')
                 for path, sha in sorted(protected.items()):
                     info = verify(root, path, sha)
                     check(info is not None, 'Missing protected evidence at ' + path)
@@ -295,7 +306,7 @@ def main(encoded):
             n = size = 0
             for path, sha in sorted(items.items()):
                 info = verify(root, path, sha)
-                check(not strict or info is not None, 'Missing committed checkpoint at ' + path)
+                check(not strict or rejected or info is not None, 'Missing committed checkpoint at ' + path)
                 if info is not None:
                     pending.append((slot, path, info))
                     n += 1

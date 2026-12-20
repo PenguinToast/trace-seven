@@ -105,6 +105,7 @@ RANGE = ('range-a', 'range-b')
 SHARED = ('shared-a', 'shared-b')
 MECHANICS = ('mechanics-a', 'mechanics-b')
 BALANCE = ('balance-a', 'balance-b')
+MENU_COST = ('cost-a', 'cost-b')
 
 
 def window_loader(job=None):
@@ -183,7 +184,7 @@ def window_manifest(path, job, terminal=None):
                                 'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
                                 'queue_peer.py', 'queue_span.py', 'queue_range.py', 'queue_switch.py', 'queue_group.py',
                                 'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
-                                'queue_mechanics.py', 'queue_balance.py'):
+                                'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py'):
         raise ValueError('Invalid sparse recovery job')
     window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
@@ -231,16 +232,18 @@ def contents(path, job, *, terminal=None):
 def harness_for(job):
     args = job['args']
     name = job.get('name')
-    prefixes = ('shared-', 'mechanics-', 'balance-')
-    if ((name or '').startswith(prefixes) or any(p.startswith(('.neural/shared-', '.neural/mechanics-', '.neural/balance-'))
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-')
+    if ((name or '').startswith(prefixes) or any(p.startswith(('.neural/shared-', '.neural/mechanics-', '.neural/balance-', '.neural/cost-'))
             for p in [*args[1:2], *job.get('outputs', ())])):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
-        if (name not in SHARED + MECHANICS + BALANCE or len(args) != 10
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', '40', '--scratch', f'.neural/study/{name}/parent.pt',
                                 '--past', '.neural/long-d/horizon-past.pt', '--exe']
                 or job['outputs'] != [args[1], args[1]+'-controls']):
-            raise ValueError('Mismatched E721 shared learner job, E770 mechanics job or E786 balance job')
+            raise ValueError('Mismatched E721 shared learner job, E770 mechanics job, E786 balance job or E803 menu cost job')
+        if name in MENU_COST:
+            return 'queue_menu_cost.py'
         if name in BALANCE:
             return 'queue_balance.py'
         return 'queue_mechanics.py' if name in MECHANICS else 'queue_shared.py'
@@ -594,6 +597,12 @@ def plan_inputs(root):
                 or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):
             raise ValueError('Expected the E786 pair with the E599 simulator')
         payload.extend(here / name for name in ('queue_balance.py', 'early_duplex.py'))
+        harnesses = {'queue_shared.py'}
+    if 'queue_menu_cost.py' in harnesses or root.name == 'cloud-cost-e803':
+        if (harnesses != {'queue_menu_cost.py'} or tuple(j['name'] for j in plan['jobs']) != MENU_COST
+                or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):
+            raise ValueError('Expected the E803 pair with the E599 simulator')
+        payload.extend(here / name for name in ('queue_menu_cost.py', 'early_duplex.py', 'readback_crossover.py'))
         harnesses = {'queue_shared.py'}
     if 'queue_encoder.py' in harnesses:
         harnesses.add('queue_compact_recent.py')

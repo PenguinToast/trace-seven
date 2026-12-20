@@ -37,6 +37,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the fixed E770 parent and treatment order')
     if any(j['name'] in queue.BALANCE for j in jobs) and lanes != [[name] for name in queue.BALANCE]:
         raise ValueError('Expected the fixed E786 parent and treatment order')
+    if any(j['name'] in queue.MENU_COST for j in jobs) and lanes != [[name] for name in queue.MENU_COST]:
+        raise ValueError('Expected the fixed E803 parent and treatment order')
     owner = {name: i for i, lane in enumerate(lanes) for name in lane}
     if (sum(map(len, lanes)) != len(owner) or len(owner) != len(jobs)
             or set(owner) != {j['name'] for j in jobs}):

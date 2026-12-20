@@ -478,6 +478,12 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 check(quoted and not then and cleanup is None and after is not None, 'Unexpected E786 chain')
                 after_mechanics_space.release(ssh, folder, key, after, receipt, lease, devices, tools,
                                               guard, budget, successor=balance_plan)
+            if root.name == 'cloud-cost-e803' and not (folder/'staging.json').exists():
+                import after_mechanics_space
+                import menu_cost_plan
+                check(quoted and not then and cleanup is None and after is not None, 'Unexpected E803 chain')
+                after_mechanics_space.release(ssh, folder, key, after, receipt, lease, devices, tools,
+                                              guard, budget, successor=menu_cost_plan)
             wait_for_space(ssh, guard, schedule)
             if retry_after_retirement:
                 check(retired_union(folder, key, after, receipt, instance, cleanup.launch, devices=devices) == token,

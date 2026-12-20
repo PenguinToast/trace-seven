@@ -29962,3 +29962,44 @@ without rerunning either. Use `anchor_panels.py --evaluate` with
 control, parent and anchor, then read the paired results without
 arguments. The E638 development grid reuses eight frozen control
 sets, with 2,304 live games per stage. Keep confirmation sealed.
+
+### E803 · Price future menu concentration and time the score readback
+
+Do earlier moves change when a learner also accounts for future
+policy concentration? Keep the .003 direct entropy term. On each
+voluntary menu of size m record log(m) + log(p_chosen), whose
+expectation is the KL to uniform. Cost the acting player and credit
+the other, at .0003. The actor includes only future costs. The critic
+includes the current one as well. Keep .8 and .95 seat clocks, two
+PPO passes and independent replay before either arm sees credit.
+Use the accepted order after any TypeScript repairs. Both arms compute
+the same statistics and only the assigned arm changes training targets.
+No menu score, hidden state or opponent action enters the policy input.
+
+At .003 the absolute net game adjustment reached .873/.887 at p95
+on two 1,720-game archives (E510/E516). At a tenth that strength on
+432 E588 games, p95 was .086. The actor change was 1.80%/0.76% of
+ordinary Corp/Runner RMS. Critic targets exceeded the tanh range on
+52 Corp and 22 Runner voluntary decisions. Leave these unclamped and
+report this limitation. A player can also affect the number and sizes
+of future menus. Assess strength directly across both seats.
+
+`menu_cost_plan.py --check` verifies the E763 overlay, two E475
+parents, seeds 1277/1279 and per-pair common deals. Each GPU alternates
+two matched learners for 40 updates each, swapping the treatment order on the second GPU. The E799 readback experiment
+uses both score transfer paths in both arms on a balanced schedule.
+Compare within-device wall times and check the opening rollout and
+unmodified training digests before comparing changed targets.
+`window_rehearsal.py --cost --counts 5` matched an uninterrupted CPU
+reference after restoring five updates and completing three, including
+3,008 steps and five panels. This fixture tests recovery only.
+
+Queued once with `peer_follow.py cost` behind signed E786 on the same
+supervised dual worker. Preserve the 12 GB free-space gate. Admissible
+copies include E786 intermediates after local and R2 verification,
+the rejected E593 deployment inputs with both pinned exit logs, the
+E712 archive outside the four delta bases and duplicate schedules of
+closed studies. Preview and revalidate each group and stop on actual
+free space. Keep every scored checkpoint, failure log, active delta
+base and local or R2 archive. The read-only E593 and E712 previews
+matched 429,729,473 and 136,592,762 bytes.

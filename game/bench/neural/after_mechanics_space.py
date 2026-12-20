@@ -1,4 +1,4 @@
-"""Operator-only space gate for the first standalone successor of E770.
+"""Operator-only space gate for consecutive paired Scratch studies.
 
 The caller holds the authenticated, quoted stream and both successor locks.
 Preflight is read-only. Only release may retire copies. Do not retry a partial
@@ -14,6 +14,8 @@ from pathlib import Path
 import time
 
 import async_snapshot
+import balance_plan
+import balance_results
 import baseline_plan
 import encoder_graph_plan
 import group_plan
@@ -22,6 +24,7 @@ import mechanics_plan as previous
 import mechanics_results
 import mechanics_space
 import phase_weight_plan
+import range_plan
 import retire_rounds
 import retire_sequence as closed
 import retire_tapes as tapes
@@ -61,12 +64,48 @@ SCHEDULES = (
 )
 
 
+BALANCE_SELECTION = 'cb47104ffef0d5f8c031d38116357edd2fc2d900c011a992c8e9bd7240c76532'
+BALANCE_HANDOFF = '475ef60495e9ceed9f1ac672a7db52d8bafd51e9fbd29636b37aab16675bd6db'
+BALANCE_RECEIPTS = ('cloud-encoder-e631.seed', 'cloud-mechanics-e770.inputs', 'cloud-mechanics-e770.tapes',
+                    'cloud-shared-e763.workloads', 'cloud-tiling-e599.seed', 'cloud-tiling-e599.workloads',
+                    'cloud-union-e606.seed')
+OLDER_SCHEDULES = (*SCHEDULES[2:], (previous, 'mechanics.verified.json', 16_598_924,
+                                    '6afb74fac54d8cd6f43f176434d402c2e0ac9c900159c52053b69b55fdfb3a66'))
+READOUT_BYTES = 429_729_473
+
+
+def _inventory(successor):
+    if successor.TARGET.name == 'cloud-cost-e803':
+        import menu_cost_plan
+        check(successor is menu_cost_plan, 'Unrecognized cost successor')
+        return (balance_plan, balance_results, BALANCE_SELECTION, BALANCE_HANDOFF, BALANCE_RECEIPTS,
+                ((range_plan, 637, 136_592_762),), OLDER_SCHEDULES, 348_566_089)
+    receipts = ('cloud-range-e712.workloads', 'cloud-shared-e763.inputs', 'cloud-shared-e763.tapes',
+                'cloud-span-e542.workloads')
+    return previous, mechanics_results, SELECTION, HANDOFF, receipts, SEEDS, SCHEDULES, 348_556_787
+
+
+def _history(pin, study, receipt, devices):
+    extra = {}
+    if study is balance_plan:
+        older = previous.TARGET.absolute()/json.loads(pin)['after']['attempt']
+        pin = closed._file(older/'selection.json')
+        check(sha256(pin).hexdigest() == SELECTION and json.loads(pin)['plan'] == previous.LAUNCH
+              and d.digest(older/'claimed.json') == shared_failed.PINS['claimed.json']
+              and json.loads(closed._file(older/'deployed.json')) ==
+              dict(key=previous.LAUNCH, devices=devices, attempt=older.name), 'Changed E770 deployment')
+        extra[older.parent.name] = older
+    shared = shared_retry_plan.TARGET.absolute()/json.loads(pin)['after']['attempt']
+    return {**extra, **mechanics_space._closed(shared, receipt, devices)}
+
+
 def preflight(folder, key, after, receipt, lease, devices, *, successor):
     """Validate the original campaigns and the new uncopied claim without SSH."""
+    study, reader, selection, handoff, labels, seeds, _, _ = _inventory(successor)
     check(folder.parent == successor.TARGET.resolve(strict=True) and key == successor.LAUNCH
-          and after.parent == previous.TARGET.resolve(strict=True) and after.resolve(strict=True) == after
+          and after.parent == study.TARGET.resolve(strict=True) and after.resolve(strict=True) == after
           and after.parent.parent == Path('.neural').resolve() and len(devices) == len(set(devices)) == 2
-          and not os.path.lexists(after/'sequence.json'), 'Expected one standalone successor after E770')
+          and not os.path.lexists(after/'sequence.json'), 'Expected one standalone successor')
     follow.unstarted(folder, key, after)
     stream = receipt.with_suffix('.stream')
     token = json.loads(closed._file(stream))
@@ -74,33 +113,31 @@ def preflight(folder, key, after, receipt, lease, devices, *, successor):
     claim = shared_failed.PINS['claimed.json']
     check(token['lease'] == lease and token['campaign'] == campaign and token['claimed'] == str(folder/'claimed.json')
           and token['sha256'] == d.digest(folder/'claimed.json') == d.digest(after/'claimed.json') == claim,
-          'Changed successor or E770 ownership')
+          'Changed successor or predecessor ownership')
     pin = closed._file(after/'selection.json')
-    check(sha256(pin).hexdigest() == SELECTION and json.loads(pin)['plan'] == previous.LAUNCH
+    check(sha256(pin).hexdigest() == selection and json.loads(pin)['plan'] == study.LAUNCH
           and json.loads(closed._file(after/'deployed.json')) ==
-          dict(key=previous.LAUNCH, devices=devices, attempt=after.name), 'Changed E770 deployment')
-    shared = shared_retry_plan.TARGET.absolute()/json.loads(pin)['after']['attempt']
-    history = mechanics_space._closed(shared, receipt, devices)
+          dict(key=study.LAUNCH, devices=devices, attempt=after.name), 'Changed predecessor deployment')
+    history = _history(pin, study, receipt, devices)
     check(shared_failed.captured(history['cloud-shared-e721']), 'Changed E721 failure evidence')
     bases = follow.staging_bases(folder, receipt, lease['id'], after)
-    check([p for p, _ in bases] == [after.parent, *(history[name].parent for name in mechanics_space.HISTORY[:3])]
-          and all(plan.TARGET.absolute() not in {p for p, _ in bases} for plan, _, _ in SEEDS),
+    check([p for p, _ in bases] == [after.parent, *(p.parent for p in list(history.values())[:3])]
+          and all(plan.TARGET.absolute() not in {p for p, _ in bases} for plan, _, _ in seeds)
+          and all(p.name != 'cloud-readout-e593' for p, _ in bases),
           'Changed delta staging window')
-    copies = [after/(label+'.done.json') for label in (
-        'cloud-range-e712.workloads', 'cloud-shared-e763.inputs', 'cloud-shared-e763.tapes',
-        'cloud-span-e542.workloads')]
-    check(sha256(b''.join(map(closed._file, copies))).hexdigest() == HANDOFF, 'Changed previous retirement')
-    report = after/'mechanics.verified.json'
+    copies = [after/(label+'.done.json') for label in labels]
+    check(sha256(b''.join(map(closed._file, copies))).hexdigest() == handoff, 'Changed previous retirement')
+    report = after/('balance.verified.json' if study is balance_plan else 'mechanics.verified.json')
     paths = [stream, receipt, folder/'claimed.json', folder/'selection.json', report, *copies]
     for past in (after, *history.values()):
         paths.extend(past/name for name in ('selection.json', 'deployed.json', 'claimed.json'))
     paths.extend(after/p for p in ('campaign.log', 'load.jsonl', 'outbox/uploads.json'))
-    paths.extend(after/(job+'.tar.gz') for job in previous.SEEDS)
+    paths.extend(after/(job+'.tar.gz') for job in study.SEEDS)
     stamps = {p: tapes._stamp(p) for p in paths}
     signed = json.loads(closed._file(report))
     check(json.dumps(signed, sort_keys=True, allow_nan=False) ==
-          json.dumps(mechanics_results.report(after), sort_keys=True, allow_nan=False),
-          'Changed E770 terminal report')
+          json.dumps(reader.report(after), sort_keys=True, allow_nan=False),
+          'Changed predecessor terminal report')
     return token, history, stamps
 
 
@@ -126,7 +163,7 @@ def _schedules(ssh, past, study, store, devices, guard, preview=None):
     plan, filename, size, pin = study
     guard()
     launch = plan.LAUNCH
-    check(study in SCHEDULES and past.parent == plan.TARGET.absolute() and store.run == past.parent.name
+    check(study in (*SCHEDULES, *OLDER_SCHEDULES) and past.parent == plan.TARGET.absolute() and store.run == past.parent.name
           and store.lane == 'scratch', 'Wrong schedule deployment')
     outbox = past/'outbox'
     with ExitStack() as locks:
@@ -182,7 +219,9 @@ def _seed_size(row, plan, missing, size):
 
 
 def release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget, *, successor):
-    """Release E770 worker copies, then only the additional groups required by df."""
+    """Release closed worker copies, then only the additional groups required by df."""
+    study, _, _, _, _, seeds, schedules, lane_bytes = _inventory(successor)
+    project = study.TARGET.name
     guard()
     token, history, stamps = preflight(folder, key, after, receipt, lease, devices, successor=successor)
 
@@ -222,38 +261,51 @@ def release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
 
     budget.reserve(8_388_608)
     before = available()
-    print('Before E770 handoff', before, 'free bytes', flush=True)
+    print('Before handoff', project, before, 'free bytes', flush=True)
     secret, = d.credentials(tools, ['r2-checkpoints'])
 
     def store(plan):
         return d.archives(plan.TARGET.name, secret)['scratch']
 
-    spec = follow.retirement_plan(after, (), previous.LAUNCH)
-    archive = store(previous)
-    args = ssh, after, previous.LAUNCH, archive
+    spec = follow.retirement_plan(after, (), study.LAUNCH)
+    archive = store(study)
+    args = ssh, after, study.LAUNCH, archive
     calls = dict(tapes=partial(tapes.retire, *args, devices=devices, guard=verify,
-                               report=after/'mechanics.verified.json'),
+                               report=after/('balance.verified.json' if study is balance_plan else 'mechanics.verified.json')),
                  inputs=partial(closed.closed_inputs, *args, seed=False, guard=verify))
     previews = {name: call() for name, call in calls.items()}
     t, i = previews['tapes'], previews['inputs']
-    check(all(row['committed'] is False and row['launch'] == previous.LAUNCH for row in previews.values())
+    check(all(row['committed'] is False and row['launch'] == study.LAUNCH for row in previews.values())
           and t['files'] == 480 and len(t['batches']) == 2 and t['total_bytes'] > 0
-          and i['seed'] is False and i['total_bytes'] == 697_113_574
-          and i['slots'] == {k: dict(files=644, missing=0, bytes=348_556_787) for k in ('0', '1')},
-          'Unexpected E770 tape or lane inventory')
+          and i['seed'] is False and i['total_bytes'] == lane_bytes*2
+          and i['slots'] == {k: dict(files=644, missing=0, bytes=lane_bytes) for k in ('0', '1')},
+          'Unexpected tape or lane inventory')
     # Even the largest admissible window must fit with the reviewed groups.
-    extra = sum(n for _, _, n in SEEDS) + sum(4*n for _, _, n, _ in SCHEDULES)
+    extra = sum(n for _, _, n in seeds) + sum(4*n for _, _, n, _ in schedules)
+    if study is balance_plan:
+        extra += READOUT_BYTES
     check(before + t['total_bytes'] + i['total_bytes'] + 148*33_000_000 + extra >= MINIMUM,
           'Insufficient eligible space for a successor')
     for name, preview in previews.items():
-        save(previous.TARGET.name+'.'+name, 'preview', preview)
+        save(project+'.'+name, 'preview', preview)
     size = retire_rounds.handoff(ssh, after, spec, archive, devices, recheck)
-    print('Retired verified E770 intermediate weights', size, 'bytes', flush=True)
+    print('Retired verified intermediate weights', project, size, 'bytes', flush=True)
     for name, call in calls.items():
-        apply(previous.TARGET.name+'.'+name, call, previews[name])
+        apply(project+'.'+name, call, previews[name])
 
     free = available()
-    for plan, missing, size in SEEDS:
+    if free < MINIMUM and study is balance_plan:
+        import readout_space
+        past = history['cloud-readout-e593']
+        call = partial(readout_space.retire, ssh, past, devices, verify)
+        preview = call()
+        check(preview['committed'] is False and preview['total_bytes'] == READOUT_BYTES,
+              'Unexpected E593 input inventory')
+        label = past.parent.name+'.inputs'
+        save(label, 'preview', preview)
+        apply(label, call, preview)
+        free = available()
+    for plan, missing, size in seeds:
         if free >= MINIMUM:
             break
         past = history[plan.TARGET.name]
@@ -265,7 +317,7 @@ def release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
         save(label, 'preview', preview)
         apply(label, call, preview)
         free = available()
-    for study in SCHEDULES:
+    for study in schedules:
         if free >= MINIMUM:
             break
         plan, _, size, _ = study
@@ -277,6 +329,6 @@ def release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
         save(label, 'preview', preview)
         apply(label, call, preview)
         free = available()
-    print('After E770 handoff', free, 'free bytes', flush=True)
+    print('After handoff', project, free, 'free bytes', flush=True)
     check(free >= MINIMUM, 'Insufficient space after all eligible retirements')
     return free
