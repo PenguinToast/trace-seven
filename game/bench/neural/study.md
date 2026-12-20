@@ -25793,3 +25793,36 @@ as of readback. Keep the original binary for matched controls and
 use the validated E678 build for new independent workloads with
 continued TypeScript verification. This sample cannot certify all
 printed cards or all possible choices.
+
+### E682 · Separate the critic contribution from each seat
+
+E123's uniform quarter share looked better on Runner against Hard
+and worse on Corp transfer in three pairs, with wide intervals.
+E384 also changed the value target and loss. Isolate the shared
+gradient from each seat here. E676 already supplies both full-share
+controls. Keep its parents, fresh AdamW, pinned deals, seeds 997
+and 1009, two passes, KL .2 and entropy .003. Each new cell trains
+for eight updates per parent. This costs 20,736 games in addition
+to the existing 6,912 control games. Do not rerun those controls.
+
+Use `triple_training.py .neural/seat-critic-e682 --seat-critic`
+with `--stage`, then `--arm a --run` and `--arm b --run` under
+the E676 setup. Omit `--run` for CPU verification. The cell names
+identify which seats send a quarter gradient to the backbone.
+In Corp/Runner order the settings are corp (.25, 1), runner
+(1, .25) and both (.25, .25). Keep the value head gradient
+intact before common clipping. Pick the share from each packed
+observation's side at execution, including on CUDA graph replay.
+Leave policy, auxiliary losses, returns and all forward values
+untouched. Pin the shares in training and resume metadata.
+
+Compare the first policy, referee, actions, training records and
+shuffle to the original E676 control for each parent. Check every
+later checkpoint against its own audits and the requested pair.
+The CPU test compares every mixed-seat gradient to an independent
+backward hook. Gate the run on a CUDA replay test that changes
+seat ordering under the same graph. Use `triple_panels.py NAME
+--evaluate` with CUDA hidden after the E676 control panel.
+Compare both seats against all four development rivals. Keep
+the same paired deals through the four cells. Do not infer a
+seat-specific effect from the two reduced settings alone.

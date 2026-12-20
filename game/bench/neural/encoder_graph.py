@@ -51,6 +51,13 @@ class Batch:
 class Plan:
     def __init__(self, layout, args, capture):
         self.layout, self.args, self.capture = layout, args, capture
+        # The pair is a constant of every graph in this plan. The seat
+        # selecting a share is a live input and can change on each replay.
+        pair = getattr(args, 'seat_critic', (1., 1.))
+        require(isinstance(pair, (tuple, list)) and len(pair) == 2
+                and all(type(x) in (float, int) and 0 <= x <= 1 for x in pair),
+                'Expected Corp and Runner critic shares between zero and one')
+        self.seat_critic = tuple(pair)
         self.graphs = {}
         self.packed = self.legal_slots = self.hits = self.tail = 0
         self.setup_s = 0.
@@ -62,6 +69,8 @@ class Plan:
 
 
     def update(self, net, opt, blocks, length, rl, amp, bonus, kl, **kwargs):
+        require(tuple(getattr(self.args, 'seat_critic', (1., 1.))) == self.seat_critic,
+                'Changed seat critic shares within a PPO plan')
         schedule = kwargs['resident']
         pos = schedule.next
         require(schedule.chunks[pos] is blocks and schedule.cache is self.layout.cache and rl
@@ -97,14 +106,14 @@ class Plan:
             if key not in self.graphs:
                 start = perf_counter()
                 batch = Batch(self.layout, ids.clone(), key)
-                with patch.object(net, 'forward', partial(batch.forward, net)):
+                with patch.object(net, 'forward', partial(batch.forward, net, seat_critic=self.seat_critic)):
                     self.graphs[key] = Replay(net, opt, batch, blocks, self.args, indices)
                 self.setup_s += perf_counter()-start
             graph = self.graphs[key]
             graph.data.ids.copy_(ids)
             return graph.run()
         batch = Batch(self.layout, ids, widths)
-        with patch.object(net, 'forward', partial(batch.forward, net)):
+        with patch.object(net, 'forward', partial(batch.forward, net, seat_critic=self.seat_critic)):
             return compute(net, opt, batch, blocks, self.args, indices)
 
     def report(self):

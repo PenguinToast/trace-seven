@@ -111,8 +111,24 @@ def members(net, pieces, edges):
     return net.local_norm(pieces + net.receive(inbox[:, 1:]))
 
 
+def critic_input(context, side, shares):
+    """Scale only the value gradient into the shared context, before clipping."""
+    corp, runner = shares
+    if corp == runner == 1.:
+        return context
+    if corp == runner:
+        scale = corp
+    else:
+        # State column zero is 0 for Corp and 1 for Runner. Keep this
+        # selection on device so replay can change the seats in any row.
+        seat = side.to(context.dtype)
+        scale = (1. - seat) * corp + seat * runner
+    detached = context.detach()
+    return detached + scale * (context - detached)
+
+
 def forward(net, data, state, board, actions, hidden, selected, *, compute_belief=False,
-            detach_belief=False, return_chosen=False, readout_layout=None):
+            detach_belief=False, return_chosen=False, readout_layout=None, seat_critic=(1., 1.)):
     """Equivalent to Policy.forward for the compact E542 PPO objective only."""
     require(net.training and torch.is_grad_enabled() and net.linked and not net._pack_moves
             and net.spec['profile'] == 'manual-compact-9-pass' and tuple(net._board_reads) == (0, 2)
@@ -156,6 +172,6 @@ def forward(net, data, state, board, actions, hidden, selected, *, compute_belie
     side = state[:, :1].long()
     scores = net.policy(readout)
     logits = scores.gather(2, side[:, None].expand(-1, scores.size(1), -1)).squeeze(2).float()
-    value = net.value(context).gather(1, side).squeeze(1).float()
+    value = net.value(critic_input(context, side, seat_critic)).gather(1, side).squeeze(1).float()
     choice = readout[torch.arange(n, device=state.device), selected]
     return logits.masked_fill(~legal, -torch.inf), value, None, final[0].float(), net.effects(choice).float()

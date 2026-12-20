@@ -3,7 +3,9 @@
 Run triple_training.py NEW --stage, then NEW --run --arm a and --arm b
 separately. Omit --run to read the existing arm. Treat each as a matched
 KL comparison and a hardware pilot. Never pool the arms as independent
-evidence for a single policy.
+evidence for a single policy. Pass --seat-critic on all invocations
+for E682, the three remaining cells of a two-seat comparison using
+the existing E676 full-share control.
 """
 import argparse
 from hashlib import sha256
@@ -31,6 +33,16 @@ SEEDS = dict(a=997, b=1009)
 PENALTY = dict(control=.2, low=.1, high=.4)
 ORDER = dict(a=['low', 'control', 'high'], b=['high', 'low', 'control'])
 ROUNDS = 8
+REFERENCE = Path('.neural/triple-e676')
+SHARES = dict(corp=[.25, 1.], runner=[1., .25], both=[.25, .25])
+SEAT_ORDER = dict(a=['corp', 'both', 'runner'], b=['runner', 'corp', 'both'])
+
+
+def settings(arm, seat):
+    if seat:
+        encoder_stretch.check_workloads(REFERENCE, pins=PINS)
+        return SEAT_ORDER[arm], {name: .2 for name in SHARES}
+    return ORDER[arm], PENALTY
 
 
 def stage(root):
@@ -48,10 +60,13 @@ def folder(root, arm, name):
 
 def command(root, arm, name):
     target = folder(root, arm, name)
+    if name in SHARES:
+        argv = training.command(root, target.name, target, seeds=SEEDS, iterations=ROUNDS)
+        return argv + ['--seat-critic', *map(str, SHARES[name])]
     return training.command(root, target.name, target, seeds=SEEDS, iterations=ROUNDS, kl=PENALTY[name])
 
 
-def child(root, arm, slot):
+def child(root, arm, slot, *, seat=False):
     import native
     import torch
     from capture_streams import streams
@@ -59,12 +74,14 @@ def child(root, arm, slot):
     encoder_stretch.check_workloads(root, pins=PINS)
     path = root/arm
     info = json.loads((path/'clock.json').read_bytes())
-    name = ORDER[arm][slot]
-    require(info['order'] == ORDER[arm] and torch.cuda.device_count() == 1
+    order, penalty = settings(arm, seat)
+    name = order[slot]
+    require(info['order'] == order and torch.cuda.device_count() == 1
             and '4090' in torch.cuda.get_device_name(), 'Wrong worker or device')
     gate = triple_gate.Gate(path, slot, info['start']+900, torch.cuda)
     args = native.arguments(command(root, arm, name))
-    require(args.kl_penalty == PENALTY[name] and args.epochs == 2 and args.entropy == .003,
+    require(args.kl_penalty == penalty[name] and args.epochs == 2 and args.entropy == .003
+            and getattr(args, 'seat_critic', None) == SHARES.get(name),
             'Wrong learner settings')
     with streams() as ids:
         encoder_overlap.train_child(path, slot, info, args, folder(root, arm, name), gate, stride=3)
@@ -72,25 +89,28 @@ def child(root, arm, slot):
         json.dump({role: [len(calls), len(set(calls))] for role, calls in ids.items()}, f)
 
 
-def run(root, arm):
+def run(root, arm, *, seat=False):
+    order, penalty = settings(arm, seat)
     encoder_stretch.check_workloads(root, pins=PINS)
     path = root/arm
-    require(not path.exists() and all(not folder(root, arm, name).exists() for name in PENALTY),
+    require(not path.exists() and all(not folder(root, arm, name).exists() for name in penalty),
             'Refusing to repeat a started arm')
     path.mkdir()
-    for name in PENALTY:
+    for name in penalty:
         (root/name).mkdir(exist_ok=True)
     workers, runs = [], []
     with (path/'gpu.csv').open('xb') as samples:
         monitor = subprocess.Popen(['nvidia-smi', '-i', '0', '--format=csv,noheader,nounits', '-lms', '500',
                                     '--query-gpu=timestamp,utilization.gpu,memory.used,power.draw'], stdout=samples)
         try:
-            info = dict(start=time.monotonic(), order=ORDER[arm], rounds=ROUNDS, fresh='graph',
+            info = dict(start=time.monotonic(), order=order, rounds=ROUNDS, fresh='graph',
                         early_release=True, tail_release=True, delivery=True)
             (path/'clock.json').write_text(json.dumps(info))
-            for slot, name in enumerate(ORDER[arm]):
+            for slot, name in enumerate(order):
                 with folder(root, arm, name).with_suffix('.log').open('xb') as out:
                     cmd = [sys.executable, '-IB', __file__, root, '--arm', arm, '--slot', str(slot)]
+                    if seat:
+                        cmd.append('--seat-critic')
                     runs.append(dict(spawn=time.monotonic()))
                     workers.append(subprocess.Popen(cmd, stdout=out))
             while any('end' not in r for r in runs):
@@ -110,25 +130,42 @@ def run(root, arm):
     (path/'finish.json').write_text(json.dumps(dict(runs=runs, end=end)))
 
 
-def report(root, arm):
+def reference(arm):
+    """Check only the shared control. The other KL treatments are unrelated."""
+    path = REFERENCE/arm
+    saved = json.loads((REFERENCE/(arm+'.log')).read_bytes())['learners']['control']
+    stats, opening, recipe = training.result(
+        folder(REFERENCE, arm, 'control'), seeds=SEEDS, workload=PINS, iterations=ROUNDS,
+        concurrent_s=saved['wall_s'], gpu_csv=path/'gpu.csv')
+    require(all(saved[k] == v for k, v in stats.items()) and recipe.pop('kl_penalty') == .2,
+            'Changed E676 control')
+    recipe.pop('workload')
+    return opening, recipe
+
+
+def report(root, arm, *, seat=False):
+    order, penalty = settings(arm, seat)
     encoder_stretch.check_workloads(root, pins=PINS)
     path = root/arm
     start = json.loads((path/'clock.json').read_bytes())
     finish = json.loads((path/'finish.json').read_bytes())
     timing = triple_gate.validate(path, ROUNDS)
     seconds = finish['end']-start['start']
-    require(0 < timing['seconds'] < seconds and start['order'] == ORDER[arm]
+    require(0 < timing['seconds'] < seconds and start['order'] == order
             and len(finish['runs']) == 3, 'Invalid wall clock')
     stats, recipes = {}, []
-    for slot, name in enumerate(ORDER[arm]):
+    for slot, name in enumerate(order):
         dest = folder(root, arm, name)
         run = finish['runs'][slot]
         require(start['start'] <= run['spawn'] <= timing['windows'][slot]['rollout']
                 < timing['windows'][-3+slot]['saved'] <= run['end'] <= finish['end'], 'Invalid worker clock')
         result, opening, opts = training.result(
             dest, seeds=SEEDS, workload=PINS, iterations=ROUNDS, concurrent_s=run['end']-run['spawn'],
-            kl=PENALTY[name], gpu_csv=path/'gpu.csv')
-        require(opts.pop('kl_penalty') == PENALTY[name] and not opts.get('pair_gradients'), 'Wrong treatment')
+            kl=penalty[name], gpu_csv=path/'gpu.csv', seat_critic=SHARES.get(name))
+        require(opts.pop('kl_penalty') == penalty[name] and not opts.get('pair_gradients')
+                and opts.pop('seat_critic', None) == SHARES.get(name), 'Wrong treatment')
+        if seat:
+            opts.pop('workload')  # The pinned workload is copied to a different root.
         recipes.append((opening, opts))
         result['delivery'] = delivery_training.coverage(dest, rounds=ROUNDS, repairs=True)
         streams = json.loads((path/f'{slot}.streams.json').read_bytes())
@@ -136,9 +173,11 @@ def report(root, arm):
                 'Missing capture reuse')
         result['streams'] = streams
         if name != 'control':
-            check_prefix(folder(root, arm, 'control'), dest, 1, identical_updates=False)
+            check_prefix(folder(REFERENCE if seat else root, arm, 'control'), dest, 1, identical_updates=False)
         stats[name] = result
     require(recipes[0] == recipes[1] == recipes[2], 'Different opening shuffle or unrelated setting')
+    if seat:
+        require(recipes[0] == reference(arm), 'Changed control recipe or opening shuffle')
     samples = [s.split(',') for s in (path/'gpu.csv').read_text().splitlines() if s]
     games, decisions = (sum(v[key] for v in stats.values()) for key in ('games', 'decisions'))
     return dict(arm=arm, seconds=seconds, games=games, games_h=games*3600/seconds, decisions=decisions,
@@ -150,6 +189,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('--arm', choices='ab')
+    parser.add_argument('--seat-critic', action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--stage', action='store_true')
     mode.add_argument('--run', action='store_true')
@@ -161,9 +201,9 @@ if __name__ == '__main__':
     elif not args.arm:
         parser.error('Specify a parent with --arm')
     elif args.slot is not None:
-        child(args.root, args.arm, args.slot)
+        child(args.root, args.arm, args.slot, seat=args.seat_critic)
     else:
         if args.run:
             with exchange.device_lock():
-                run(args.root, args.arm)
-        print(json.dumps(report(args.root, args.arm), allow_nan=False))
+                run(args.root, args.arm, seat=args.seat_critic)
+        print(json.dumps(report(args.root, args.arm, seat=args.seat_critic), allow_nan=False))

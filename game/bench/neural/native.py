@@ -719,7 +719,7 @@ def _train(args, audit_session):
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
-                    'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_projection', 'align_temperature'):
+                    'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'seat_projection', 'align_temperature'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -800,6 +800,13 @@ def _train(args, audit_session):
         import encoder_live
         encoder_library = encoder_live.check(args, model, teacher_free)
         treatment['shared_encoder'] = True
+    if hasattr(args, 'seat_critic'):
+        if not (encoder_library and teacher_free and boundary and len(args.seat_critic) == 2
+                and all(0 <= value <= 1 for value in args.seat_critic)
+                and getattr(args, 'critic_share', 1.) == 1.
+                and not any(getattr(args, k, False) for k in ('carry_adam', 'pair_gradients'))):
+            raise ValueError('Seat critic requires two valid shares and resumable shared-encoder Scratch')
+        treatment['seat_critic'] = list(args.seat_critic)
     if getattr(args, 'pair_gradients', False):
         if not encoder_library:
             raise ValueError('Pairing requires audited shared-encoder training')
@@ -1193,6 +1200,8 @@ def arguments(argv=None):
                    help='Preload PPO batches and check gradient norms in groups on audited resident updates')
     p.add_argument('--shared-encoder', action='store_true', default=argparse.SUPPRESS,
                    help='Share visible inputs within each 16-step seat history and capture CUDA batches')
+    p.add_argument('--seat-critic', type=float, nargs=2, metavar=('CORP', 'RUNNER'), default=argparse.SUPPRESS,
+                   help='Scale only the value gradient into each seat’s shared features')
     p.add_argument('--carry-adam', action='store_true', default=argparse.SUPPRESS,
                    help='Keep the pinned E475 AdamW history when starting a fresh audited fork')
     p.add_argument('--pair-gradients', action='store_true', default=argparse.SUPPRESS,

@@ -105,7 +105,7 @@ def verify_passes(epochs, timer, steps, choices, shared):
 
 
 def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=None, zero_entropy=False, kl=.2,
-           gpu_csv=None):
+           gpu_csv=None, seat_critic=None):
     arm, mode = folder.name.split('-')
     shared = mode == 'graph'
     parent = PARENTS['span-'+arm]['checkpoint']
@@ -121,6 +121,7 @@ def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=
             and args['device'] == 'cuda' and args['audit_workers'] == 9 and args['runtime'] == 'bun'
             and all(args[k[2:].replace('-', '_')] is True for k in FLAGS)
             and args['batch'] == 1024 and args['length'] == 16 and args['lr'] == 3e-6
+            and args.get('seat_critic') == seat_critic
             and args['kl_penalty'] == kl and args['entropy'] == (0. if zero_entropy else .003) and args['epochs'] == 2,
             'Wrong matched training protocol')
     log = records(folder)
@@ -153,6 +154,7 @@ def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=
                 and saved['teacher_free'] is True and saved['workload_sha256'] == workload[arm]
                 and saved['next_iteration'] == i+1 and state['step'] == 2*(i+1) and meta['games'] == 432*(i+1)
                 and meta.get('shared_encoder', False) is shared and saved['config'].get('shared_encoder', False) is shared
+                and meta.get('seat_critic') == saved['config'].get('seat_critic') == seat_critic
                 and saved['config']['entropy'] == args['entropy'] and saved['config']['kl_penalty'] == kl
                 and all(len(m) == r['steps']-r['passes'] for m, r in zip(actions, audit['checked'], strict=True)),
                 'Checkpoint does not match verified games')
