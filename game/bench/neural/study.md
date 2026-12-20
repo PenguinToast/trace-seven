@@ -25030,3 +25030,131 @@ constraint toward collection. These individual Windows runs are
 sequential with some other CPU work on the host. Retain the audited
 two-pass recipe, evaluate the paired policies before changing the
 default and check Linux performance independently.
+
+### E661 · Ordered inference on the Windows 4090
+
+E660 suggests testing a shorter rollout. Reuse the exact first update
+of each shared E657 learner. The local PyTorch 2.9.1+cu130 build has
+NVRTC on Ada. `local_delivery.py` compiles a warp per source and
+channel for 48-wide link messages. Only the first matching sender
+writes. The warp walks senders in order, sums each channel in FP32
+and rounds the first sum to the input dtype before adding the second.
+Keep the E497 Rust guard (DLL digest starts `2e7c1116db71`) and ordinary
+actor fallback for wide fan-in. Leave PPO unchanged.
+
+Use the E633 CUDA environment. Run `local_delivery.py --check` and
+then the same script with `.neural/stretch-e657/graph/a-graph/0000.json
+--exe .neural/phase-e556/trace7-sim.exe --checkpoint .neural/choice-e570/a.pt
+--seed 967 --device cuda --frames 0 --repeat 2 --match-answers --arms links`.
+For B change both paths, use seed 971 and add `--reverse`.
+
+The scalar check matched all 1,570,272 FP32 and BF16 outputs at 13
+sizes through 256 slots, including fan-in 31. Both fixed replays
+recovered every archived answer. The log probabilities, values,
+memory outputs and final recurrent states matched the ordinary route
+(digests begin `abb502d0a856` and `209b1c805f52`).
+
+| Parent | Steps | Observations | Frames | Peak fan-in | First ordinary / ordered, s | Mean of two warm passes, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 362,697 | 196,360 | 1,325 | 24 | 7.22 / 4.99 | 5.92 / 4.17 |
+| B | 359,229 | 193,541 | 2,358 | 22 | 7.98 / 6.54 | 7.46 / 5.39 |
+
+Warm actor time fell by 29.5% and 27.6% while development evaluation
+used the CPU. Setup may have overlapped the last A pass. These 864
+games are already counted in E657. This test times fixed frames only.
+
+### E662 · Does improvement on the training objective survive a change of games?
+
+Run `actor_transfer.py .neural/update-e510` with one BLAS thread.
+Reuse all eight E510 and E516 first-update lanes, 3,440 ordinary games
+from the same parent. Each lane supplies one update fitted on those
+games and an update fitted on a sibling's different deals. The FP32
+replay of BF16 behavior is approximate. Resample the 430 registration
+indices together across lanes and seats, 4,000 times with seed 662.
+Results are gains per 1,000 voluntary decisions, conditional on these
+policies and registrations. Report the clipped surrogate less .2 times
+full-menu KL first, without entropy.
+
+| Seat | Choices | Fitted gain (95%) | Sibling gain (95%) | Sibling linear → ratio → clipped | Sibling KL cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 343,538 | +.514 [.475, .553] | −.055 [−.085, −.025] | .187 → .176 → .146 | .201 |
+| Runner | 843,031 | +.089 [.073, .104] | −.066 [−.078, −.054] | .134 → .129 → .101 | .167 |
+
+All 16 sibling seat-by-lane means were negative after the penalty.
+Separately, use the sampled PPO penalty .2(r − 1 − log r) and
+estimate the .003 entropy bonus with log p − r log q. Fit the mixture
+fraction between parent and sibling on one cohort and score the
+other in both directions, refitting each bootstrap. Each of the four
+fits chose .4 on the 0 to 1 grid spaced by .1.
+
+| Seat | Full sibling | Half | Cross-fitted (95%) |
+| --- | ---: | ---: | ---: |
+| Corp | −.0690 | +.0306 | +.0332 [.0209, .0450] |
+| Runner | −.0650 | +.0222 | +.0251 [.0202, .0299] |
+
+Shrinking the step reduced the clipped gain before penalties by .0763
+and .0505. A smaller KL therefore explains much of the apparent
+improvement. E603's outcome diagnostic slightly favored the full step.
+Keep the rate unchanged. A useful follow-up would reduce sample-specific
+movement while preserving the raw advantage on independent games.
+
+### E663 · Training parity with the Windows ordered actor
+
+Use E657's GPU environment with `delivery_training.py E657_DIR NEW
+--run`. Omit the flag for independent CPU readback. Use the shared
+encoder, two PPO passes, original deals, both independent learners and
+32-game handoff throughout. Restrict E661 to the packed actor. Verify
+every trajectory and behavior digest, the PPO statistics and the saved
+model, optimizer and random state at each of 24 boundaries. Check every
+guard receipt against the learner and audit counts. This is an exact
+reproduction, adding **zero** training games to the corpus.
+
+Both arms agreed at every boundary, across 10,368 accepted games,
+8,758,026 steps and 4,136,524 voluntary decisions. There were no
+recoveries. The ordered route covered 33,915 frames and 4,129,324
+decisions. The original graph handled 9 frames and 868 decisions with
+wide fan-in. Dynamic execution covered 32 frames and 6,332 decisions.
+Host guard time summed to 6.35 seconds.
+
+| One local 4090 | E657 shared | E663 shared + ordered actor |
+| --- | ---: | ---: |
+| Full wall, s | 388.06 | 432.68 |
+| Games/h | 96,184 | 86,264 |
+| Voluntary decisions/s | 10,660 | 9,560 |
+| Device activity | 74.1% | 55.7% |
+| Peak sampled MiB | 21,019 | 20,913 |
+| Summed actor inference, s | 237.86 | 173.33 |
+| Of which readback wait, s | 151.45 | 52.43 |
+| Simulator read, s | 100.28 | 138.39 |
+| Packing, s | 30.62 | 48.40 |
+| Arena, s | 391.11 | 391.01 |
+| Audit wait, s | 4.75 | 59.24 |
+| Credit and staging, s | 101.79 | 149.62 |
+| PPO, s | 240.13 | 215.46 |
+
+The sums overlap across the two processes. Derive them from the
+`arena`, `audit_s` and iteration timing rows of both graph logs.
+Inference time fell by 27.1%. The arena as a whole barely changed.
+Unlike the E657 clock, E663 coincided with the CPU panels, first two
+parents and then four candidates. This is evidence of parity and
+a poor combined schedule. It cannot identify a net throughput effect
+of the kernel in isolation. Keep the previous default pending a
+comparison with comparable CPU availability. Reuse the E657 evaluation
+because the checkpoints are identical.
+
+### E664 · Isolate structured seat evidence from prompt display fields
+
+The full-policy and search adapter eagerly read five enumerable fields
+on the way to building seat evidence. Skip `pickHint`, `pickHintMessage`,
+`unavailable`, `nextUnavailable` and `prohibitedRuns` before value
+access. Preserve typed history and choices. Compact 9 self-play already
+bypassed this path. The new regression with throwing getters failed on
+the original adapter. All 72 Bun tests in 10 files and the TypeScript
+check then passed. In four fixed complete games, all 1,808 packed rows
+(877 and 931 by seat) and the outcomes agreed. Combined
+digest begins `3c68de994bbf`.
+
+The verified change is committed separately at `9930bac1` on
+`codex/seat-projection-e664`. Keep E657 and E659 on their original
+reference until the locked comparisons finish. Changing any adapter
+source changes the evaluation fingerprint, even for identical results.

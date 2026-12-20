@@ -125,6 +125,12 @@ def child(base, root, slot):
     audit, stage, publish = native_audit.StreamAudit, resident.Resident, native.save
     tail = info.get('tail_release', False)
     release = _EarlyRelease(gate, native.play, tail) if info.get('early_release') else None
+    actor = None
+    if info.get('delivery'):
+        from delivery_training import Actor
+        require(mode == 'graph' and tail, 'Expected E657 shared handoff')
+        actor = Actor(args, release.play)
+        release.play = actor
     receive = native.Driver.receive
 
     def observe(driver, worker):
@@ -148,6 +154,8 @@ def child(base, root, slot):
     def save(path, *a, **kw):
         require(path == target/f'{gate.index//2:04d}.pt' and kw.get('resume')
                 and kw.get('shared_encoder', False) is (mode == 'graph'), 'Unexpected training boundary')
+        if actor is not None:
+            actor.finish(kw['resume'])
         publish(path, *a, **kw)
         gate.event('saved')
 
@@ -157,12 +165,16 @@ def child(base, root, slot):
             patch.object(native, 'save', save), play, frames:
         native.run(args)
     require(gate.step == 0 and gate.index == 2*args.iterations+slot, 'Missing save')
+    if actor is not None:
+        with (target/'delivery.json').open('x') as out:
+            json.dump(actor.proofs, out, allow_nan=False)
     if release:
         with (root/f'{slot}.handoff.json').open('x') as out:
             json.dump(release.windows, out, allow_nan=False)
 
 
-def launch(base, root, *, early_release=False, tail_release=False, fresh=None):
+def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False):
+    require(not delivery or (fresh == 'graph' and tail_release), 'Ordered delivery requires E657 shared')
     if fresh is None:
         from encoder_matched import report
         report(base)
@@ -183,6 +195,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None):
             info = dict(start=time.monotonic(), unix_start=time.time(), serial=False, starts=[0, 0], rounds=3)
             if fresh:
                 info.update(fresh=fresh, rounds=ROUNDS)
+            if delivery:
+                info['delivery'] = True
             if early_release or tail_release:
                 info['early_release'] = True
             if tail_release:
