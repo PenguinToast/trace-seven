@@ -26893,3 +26893,50 @@ dense, 40.969 s for eight-step grouping and 40.117 s for sixteen.
 The grouped methods projected 84.22% and 90.56% fewer slots.
 Reject this implementation for standalone speed. Count zero new
 games. Evaluate CUDA graph capture separately on the same material.
+
+### E716 · Count completed play and isolate the cost of changing opponents
+
+E690 (`89c2d2618af37ac1` in league.log) started after the 864
+common opening games from E689. It accepted 61,344 more games,
+including 20,736 against the other current policy. The 24,353,699
+voluntary choices took 2,912.09 s through saves on the local 4090.
+That is 75,835 games/h and 8,363 choices/s. Mean activity was 50.05%
+and peak memory 20,913 MiB. Score against E689 on the two development
+grids before deciding whether the additional cost bought any strength.
+
+Append E690 A and B to the closed E702 order in `selfplay_overlap.py`.
+All 61,344 deals were matched. There were 196 repeated referee digests
+(0.32%) and 61,148 new ones. Across these local runs there were
+279,072 executed training games on 120,912 deals, 265,622 distinct
+transcripts and 13,450 exact repeats, 8,642 in first updates. Digests
+cannot measure how similar the strategies were.
+
+E709 reproduced the first crossed pair with simultaneous collection.
+All 864 games, 341,952 voluntary decisions, exchanged data and saved
+learner states passed the comparison. Collection overlapped for 18.98 s.
+From launch through the second save, 68.21 s fell to 53.53 s (1.27×).
+From first rollout, 63.48 s fell to 49.38 s. This is a single pair.
+E695 separately passed 432 games and 168,123 decisions with 2.99 s of
+early preparation. E699 enabled the E705 timing comparison during
+new ordinary training. Both replay pilots count as zero new games.
+
+E631 (`70b8433ce51b58a8` in encoder.verified.json) used the same
+fixed E428 material as E606. Sum two warm measurements on each
+cloud 4090. Include layout, capture and two PPO passes.
+
+| Update | Time | Speed relative to dense | Peak MiB | Warm interior activity |
+| --- | ---: | ---: | ---: | ---: |
+| Dense | 33.066 s | 1.000× | 8,612 | 87.9% |
+| Padded eager | 30.632 s | 1.079× | 8,404 | 75.8% |
+| Padded CUDA graph | 25.888 s | 1.277× | 7,664 | 84.6% |
+
+The graph ran 1.183× faster than eager. Maximum absolute parameter
+difference from dense reached 0.000229 in each padded arm. Keep the
+Linux strength and full training comparison open. No new games.
+
+E712 staged a 59,498,820-byte delta for 136,592,762 bytes of inputs.
+The first save on each of four streams passed both PPO epochs after
+432 independent checks each. The 1,728 games had 671,649 voluntary
+decisions, no disputes and no replays. Both workers published their
+first verified backups. Treat 414,720 as the full schedule until the
+closed reports and terminal receipts are available.
