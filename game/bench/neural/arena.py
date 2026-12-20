@@ -301,9 +301,13 @@ def pilot_profiles(config, jobs, networks):
         return {}
     active = {job[s] for job in jobs for s in ('corp', 'runner')}
     profiles = {key: name for key, name in available.items() if key in active}
+    if profiles and config.get('refinement') and (
+            profiles != {'net': 'manual-compact-9-pass'} or config.get('pool') != 'dev'
+            or any((j['corp'] == 'net') == (j['runner'] == 'net') for j in jobs)):
+        raise ValueError('Compact refinement requires one isolated 9-pass challenger on development deals')
     if profiles and (not config.get('manual') or any(config.get(k) for k in (
-            'training', 'search', 'selective', 'refinement', 'supervise', 'registrationPrefix'))):
-        raise ValueError('Compact reference evaluation requires manual unsupervised play without search or selective breaks')
+            'training', 'search', 'selective', 'supervise', 'registrationPrefix'))):
+        raise ValueError('Compact reference evaluation requires manual unsupervised play without tactical search or selective breaks')
     return profiles
 
 

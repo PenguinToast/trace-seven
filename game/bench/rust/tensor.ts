@@ -184,6 +184,30 @@ export class RunHistory {
     this.structured = structured
   }
 
+  /** The Runner's seat history for a compact 9 hypothetical position.
+   * The sampled board uses fresh handles. Only carry visible locations
+   * across the initial reconstruction, before applying either move. */
+  branch(live: View, sampled: View): RunHistory {
+    if (this.structured || live.side !== sampled.side || live.turn !== sampled.turn)
+      throw Error('Incompatible compact search history')
+    const copy = new RunHistory()
+    // A simulated Runner cannot inherit the real opponent's memory.
+    if (live.side !== 'runner') return copy
+    copy.turn = this.turn
+    copy.target = this.target
+    copy.runs = new Map(this.runs)
+    copy.reached = new Set(this.reached)
+    for (const site of sampled.servers) {
+      const source = live.servers.find(s => s.id === site.id)
+      if (!source || source.root.length !== site.root.length) throw Error('Changed sampled server')
+      site.root.forEach((f, i) => {
+        const turn = this.roots.get(source.root[i].uid)
+        if (turn !== undefined) copy.roots.set(f.uid, turn)
+      })
+    }
+    return copy
+  }
+
   // Compact 10 consumes the Runner's typed stream even when the Corp
   // acts or a sole Continue skips inference. Keep only the aggregates.
   afterStep(game: { transcript: Pick<Match['transcript'], 'eventWindow'> }) {

@@ -30,8 +30,8 @@ export function seatEvidence(game: Match, view: View): View {
   return evidence as View
 }
 
-export function trainingBranch(x: Context, world: World) {
-  const start = branch(x, world)
+export function trainingBranch(x: Context, world: World, manualAction = false) {
+  const start = branch(x, world, manualAction)
   if (!start) return
   const synthetic = seatEvidence(start.g, start.synthetic)
   // branch carries forward the root seat's known cards. Anchor those

@@ -47,11 +47,13 @@ def validate_profiles(config):
             or not isinstance(profiles['net'], str)
             or not re.fullmatch(r'manual-compact-(?:[2-9](?:-pass)?|1[01]-pass)', profiles['net'])):
         raise ValueError('Expected one supported compact challenger profile and a full Past')
+    if config.get('refinement') is not None and profiles['net'] != 'manual-compact-9-pass':
+        raise ValueError('Only compact 9-pass supports frozen-policy refinement')
     if (config.get('pool') != 'dev' or type(config.get('version')) is not int or config['version'] != 2
             or config.get('manual') is not True or config.get('selective', False) is not False
             or config.get('search', 0) != 0 or config.get('routes', False) is not False
-            or config.get('refinement') is not None or config.get('registrationPrefix')):
-        raise ValueError('Compact evaluation requires a manual v2 development panel without search or selective play')
+            or config.get('registrationPrefix')):
+        raise ValueError('Compact evaluation requires a manual v2 development panel without tactical search or selective play')
 
 
 def _encode(value):
@@ -117,6 +119,8 @@ class ControlCache:
         self.path = self.pending = None
         if 'profiles' in config:
             validate_profiles(config)
+            if config.get('refinement') is not None:
+                raise ValueError('Apply refinement only to isolated challengers after splitting controls')
             if directory is None:
                 raise ValueError('Compact evaluation requires a control cache')
         if directory is None:

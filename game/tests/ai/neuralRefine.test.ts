@@ -3,7 +3,8 @@ import test from 'node:test'
 import { observeDecision } from '../../ai/memory.ts'
 import { leaves } from '../../bench/neural/refine.ts'
 import { drawWorlds } from '../../bench/neural/resample.ts'
-import { worlds } from '../../bench/neural/worlds.ts'
+import { trainingBranch, worlds } from '../../bench/neural/worlds.ts'
+import { inspectLinks, RunHistory, words } from '../../bench/rust/tensor.ts'
 import { deckCopies } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { library } from '../../lists.ts'
@@ -14,7 +15,7 @@ const corp = library['spar-weyland'], runner = library.docklands
 
 // Both full lists are in circulation. Scoring wins immediately, but drawing
 // three cards when there are only two left in R&D loses immediately.
-function position(side: Side, advancement: number) {
+function position(side: Side, advancement: number, manual = false) {
   const rd = deckCopies(corp.cards), stack = deckCopies(runner.cards)
   function take(id: string) {
     assert.ok(rd.includes(id))
@@ -30,7 +31,17 @@ function position(side: Side, advancement: number) {
     },
     runner: { identity: runner.identity, credits: 5, hand: stack.splice(0, 3), deck: stack },
   }
-  const g = new Match('refine', corp, runner, undefined, { position: puzzle, restore() {} })
+  const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
+  const g = new Match('refine', corp, runner, undefined, { position: puzzle, restore() {} }, false, undefined, timing)
+  if (manual) {
+    for (const seat of [side, side === 'corp' ? 'runner' as const : 'corp' as const]) {
+      assert.equal(g.actingSeat, seat)
+      const response = g.project(seat)
+      assert.equal(response.phase, 'response')
+      g.apply(seat, response.actions.find(a => a.kind === 'continue')!.key)
+    }
+    assert.equal(g.project(side).phase, 'action')
+  }
   const list = side === 'corp' ? runner.cards : corp.cards
   const x = observeDecision(g.project(side), 2, { beliefWeight: 0.31 }, list)
   const samples = worlds(x, list, 3)
@@ -123,6 +134,42 @@ test('Equal and weighted proposals share the same keyed draws without replacemen
     assert.deepEqual(drawWorlds(weights, 5, key), selected)
     assert.deepEqual([...expected].sort((a, b) => a - b), uniform.map((_, i) => i))
   }
+})
+
+test('Compact search restores passed timing and keeps each hypothetical Runner history private', () => {
+  const { x, samples, actions } = position('runner', 2, true)
+  const run = actions.find(a => a.kind === 'run' && a.server === 'remote1')!
+  const credit = actions.find(a => a.kind === 'credit')!
+  const live = new RunHistory()
+  inspectLinks({ ...x.v, turn: x.v.turn - 2 }, corp.cards, undefined, live)
+  const before = inspectLinks(x.v, corp.cards, undefined, live)
+  const noFull = () => assert.fail('Compact search used a full-v2 row')
+  const result = leaves(x, samples, [run, credit], noFull, live)
+  assert.equal(result.rejected, 0)
+  assert.deepEqual(result.pairs, leaves(x, samples, [credit, run], noFull, live).pairs.map(([a, b]) => [b, a]))
+  assert.deepEqual(inspectLinks(x.v, corp.cards, undefined, live), before)
+  const start = trainingBranch(x, samples[0], true)!
+  assert.equal(start.synthetic.phase, 'action')
+  assert.deepEqual(start.g.manualWindows, { corp: true, runner: true })
+  const copy = live.branch(x.v, start.synthetic)
+  const root = inspectLinks(start.synthetic, corp.cards, undefined, copy)
+  assert.equal(root.row.board.find(b => b[1] === 16)![17], 2)
+  const action = start.resolve(run)!
+  const previous = root.base.actions[start.synthetic.actions.indexOf(action)]
+  start.g.apply('runner', action.key)
+  // No mandatory Continue between the root and this choice may enter the GRU.
+  let passes = 0
+  while (passes < 32) {
+    const side = start.g.actingSeat, v = start.g.project(side)
+    if (v.actions.length !== 1 || v.actions[0].kind !== 'continue') break
+    start.g.apply(side, v.actions[0].key)
+    passes++
+  }
+  assert.ok(passes > 0)
+  assert.equal(start.g.actingSeat, 'runner')
+  const next = inspectLinks(start.g.project('runner'), corp.cards, previous, copy)
+  assert.ok(next.row.actions.length > 1)
+  assert.deepEqual(result.pairs[0][0], { same: true, row: Buffer.from(words(next.row).buffer).toString('base64') })
 })
 
 test('Reject invalid proposal weights and budgets instead of silently shrinking the search', () => {

@@ -23202,3 +23202,44 @@ agreed after mapping the permuted choices back. Compact 9 changed
 17,773 selected indices. The 18 remaining ambiguous selections
 involved indistinguishable copies. This replays the recorded physical
 choice and does not guarantee identical draws after permuting ties.
+
+### E616 · Use joint beliefs with the compact Scratch critic
+
+The E614 models need a search path that matches both frozen agents'
+manual timing and observation profiles. The first four-deal smoke
+test rejected every reconstruction in the Guarded games. Puzzle
+setup reopened a paid response before a manual action. Exclude
+that pilot. For an open registered position with a separate manual
+action, restore the passes in that response window and verify the
+same legal menu as usual. Leave every later decision to the engine,
+with manual windows for both seats. This option applies only to
+offline development refinement.
+
+The synthetic critic now uses compact 9 observations, remembers
+the original compact 8 action row and skips only sole Continues.
+Each branch copies the live Runner's run counts and root ages to
+new physical addresses by visible location. A simulated opponent
+starts with empty memory. Missing or inconsistent reconstructions
+retain the sampled move. The tests reverse the candidate order,
+check the live history afterward and compare the exact bytes of
+the next decision to a manually advanced branch. Only the acting
+seat's typed history supplies hidden-card evidence.
+
+Use the [original search protocol](search.md) from game/. For
+each parent `P` in a and b use `panel.py ROOT/search/P/ARM` with
+`--checkpoint .neural/choice-e570/P.pt --past .neural/choice-e570/past.pt
+--runtime bun --control-cache ROOT/search/controls --deals scratch-belief-e616-P
+--games 48 --parallel 96 --workers 4 --temperature .6 --deterministic
+--sample --profile --headless --manual --compact`. Use CPU Torch with
+Bun 1.4.4. Legal and learned add `--refine-worlds 2 --proposals 8
+--refine-limit 6`. Learned also adds `--generator ROOT/verified/P.json`
+from E614. The sampler is separate from the frozen critic and policy.
+Use legal, base, learned on A and the reverse on B. The two parents
+run concurrently with independent deals on the same family pairs.
+
+Use `compact_search.py ROOT` for a fresh read of candidate rows,
+controls, timings and paired comparisons. Check the exact reference,
+sampler, opponent and checkpoint fingerprints. Require a complete
+two-world search for each changed move, isolated controls in every
+panel, fresh controls on the first arm and full reuse on the other
+two. No training or confirmation uses these games.

@@ -21,9 +21,11 @@ def pilot_profiles(args):
     from model import COMPACT_PROFILES, checkpoint_profile, checkpoint_version
     compact = getattr(args, 'compact', False)
     if compact and (args.confirm or not args.manual or args.selective or args.search
-                    or args.routes or args.refine_worlds or args.generator):
-        raise ValueError('--compact needs --manual on development deals without selective play or search')
+                    or args.routes or (args.generator and not args.refine_worlds)):
+        raise ValueError('--compact needs --manual on development deals without selective play or tactical search')
     profile = checkpoint_profile(args.checkpoint)
+    if compact and args.refine_worlds and profile != 'manual-compact-9-pass':
+        raise ValueError('Compact refinement requires 9-pass')
     if checkpoint_profile(args.past) is not None:
         raise ValueError('Use a full checkpoint as Past')
     if profile is None and not compact:

@@ -120,9 +120,11 @@ def evaluation_schema(args, base):
             raise ValueError('--pass-facts requires --compact')
         return base
     if (args.mode != 'eval' or base['version'] != 2 or args.pool != 'dev' or not args.control_cache
-            or not args.manual or args.selective or args.search or args.refine_worlds or args.routes or args.decks):
-        raise ValueError('Compact policies require cached manual development games without selective breaks or search')
+            or not args.manual or args.selective or args.search or args.routes or args.decks):
+        raise ValueError('Compact policies require cached manual development games without selective breaks or tactical search')
     profile = checkpoint_profile(args.checkpoint)
+    if args.refine_worlds and profile != 'manual-compact-9-pass':
+        raise ValueError('Compact refinement requires 9-pass')
     if destinations or links:
         from scorecard import validate_links
         validate_links({'net': profile}, vars(args))

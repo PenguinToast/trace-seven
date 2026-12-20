@@ -55,6 +55,23 @@ class ArenaTest(unittest.TestCase):
                     pilot_profiles(dict(config, **overrides), [job], loaded)
         self.assertEqual(config, dict(manual=True, profiles=profiles))
 
+    def test_compact_search_only_uses_one_frozen_development_seat(self):
+        config = dict(manual=True, pool='dev', refinement=dict(count=2, proposals=8, limit=6))
+        profile = 'manual-compact-9-pass'
+        loaded = dict(net=Counter(dict(version=2, profile=profile)), past=Counter(dict(version=2)))
+        job = dict(corp='past', runner='net')
+        self.assertEqual(pilot_profiles(config, [job], loaded), dict(net=profile))
+        for flags in (dict(pool='confirm'), dict(manual=False), dict(selective=True),
+                      dict(training=True), dict(supervise=True), dict(search=1)):
+            with self.subTest(flags=flags), self.assertRaises(ValueError):
+                pilot_profiles(dict(config, **flags), [job], loaded)
+        for other in (dict(corp='net', runner='net'), dict(corp='hard', runner='past')):
+            with self.assertRaises(ValueError):
+                pilot_profiles(config, [job, other], loaded)
+        for name in ('manual-compact-9', 'manual-compact-10-pass', 'manual-compact-8-pass'):
+            with self.subTest(profile=name), self.assertRaises(ValueError):
+                pilot_profiles(config, [job], dict(net=Counter(dict(version=2, profile=name))))
+
     def test_deal_streams_memory_and_rewards_survive_worker_changes(self):
         # Each worker starts at local index zero. A repeated deal uses a
         # different opponent. Separate the job, seat and deal identifiers.

@@ -174,8 +174,11 @@ function pilotProfiles(config: Options) {
       currentLinks, structuredRuns, linkedChoices }
   }
   if (!modes.net && !modes.past) return
+  if (config.refinement && (profiles.net !== 'manual-compact-9-pass' || profiles.past ||
+      config.fastContinues || config.decks || config.runAudit || config.timingProbe))
+    throw Error('Compact refinement needs an isolated 9-pass challenger')
   if (config.version !== 2 || config.manual !== true || config.selective || config.file || config.training ||
-      config.registrationPrefix || config.search || config.routes || config.refinement || config.hiddenFolder ||
+      config.registrationPrefix || config.search || config.routes || config.hiddenFolder ||
       config.supervise || config.handicap || config.breakerPractice)
     throw Error('Compact pilots require manual evaluation without extra moves or training labels')
   return modes
@@ -384,6 +387,8 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
   const stacks: Partial<Record<Side, StackMemory>> = {}
   const planning = count && (job.corp === 'net' || job.runner === 'net') ? counters() : undefined
   const stats = refinement && (job.corp === 'net' || job.runner === 'net') ? refinementStats() : undefined
+  if (refinement && profiles && (job.corp === 'net') === (job.runner === 'net'))
+    throw Error('Expected one compact search seat')
   const targets: Record<Side, Buffer[]> = { corp: [], runner: [] }
   let prefix: number[][] | undefined
   const timing = probe && { prompts: 0, choices: 0, passes: 0 }
@@ -414,7 +419,8 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
     const projected = game.project(side), list = lists[side]
     const neural = pilot === 'net' || pilot === 'past'
     const mode = neural ? (profiles ? profiles[pilot] : probe) : undefined
-    const v = neural && !mode?.compact ? seatEvidence(game, projected) : projected
+    const evidence = neural && (!mode?.compact || (pilot === 'net' && !!refinement))
+    const v = evidence ? seatEvidence(game, projected) : projected
     if (audit && side === 'runner') audit.observeRunner(v)
     if (neural) {
       if (timing) {
@@ -434,7 +440,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
         steps++
         continue
       }
-      const x = mode?.compact ? undefined : observeDecision(v, 'hard', memory[side], list)
+      const x = evidence ? observeDecision(v, 'hard', memory[side], list) : undefined
       if (x && (planning || collection || stats) && pilot === 'net') {
         stacks[side] = observeStack(v, stacks[side])
         if (collection || stats) updateAges(x, ages[side])
@@ -512,7 +518,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
           const { pairs, rejected } = leaves(x, samples, [v.actions[index], v.actions[other]], (view, opp, m, last) => {
             const leaf = encode(selective ? options(view) : view, opp, m, last)
             return { actions: leaf.actions, pack: () => pack(schema.dimensions, leaf).toString('base64') }
-          })
+          }, mode?.compact ? history : undefined)
           stats.rejected += rejected
           stats.pairs += pairs.length
           if (pairs.length === refinement.count) {

@@ -352,9 +352,11 @@ function restoreRestrictions(g: Match, v: View, ref: Map<string, Piece>, rig: Fa
   return !muted.size
 }
 
-export function branch(x: Context, w: World) {
+export function branch(x: Context, w: World, manualAction = false) {
   const v = x.v
   const open = !!w.info.evidence.registered
+  if (manualAction && (!open || !v.manualWindows || v.phase !== 'action' || v.window || v.run || v.active !== v.side))
+    return
   // placePuzzle builds real engine pieces with fresh addresses.
   // Restore all visible effects before computing the legal action menu.
   const ref = new Map<string, Piece>()
@@ -431,10 +433,25 @@ export function branch(x: Context, w: World) {
       if (f.id === 'tsakhia_bankhar_gantulga' && x.m.bankhar) p.marks['bankhar:' + x.m.bankhar] = g.serial
     }
   }
-  const timing = open ? { [v.side]: { manualWindows: v.manualWindows, stops: v.stops } } : undefined
+  const timing = manualAction
+    ? { corp: { manualWindows: true }, runner: { manualWindows: true } }
+    : open ? { [v.side]: { manualWindows: v.manualWindows, stops: v.stops } } : undefined
   const g = new Match(w.seed, w.corp, w.runner, w.scene ? { heist: w.scene, setup: {} } : undefined,
     { position: w.puzzle, restore }, false, undefined, timing)
   if (!restored) return
+  if (manualAction) {
+    // Puzzle setup starts before the paid response window. The observed
+    // manual action proves that both seats already passed. Restore just
+    // those passes, with no abilities or future timing decisions assumed.
+    for (let i = 0; i < 2 && !g.winner; i++) {
+      const side = g.actingSeat, view = g.project(side)
+      if (view.phase !== 'response' || view.window !== 'response') break
+      const passes = view.actions.filter(a => a.kind === 'continue')
+      if (passes.length !== 1) return
+      g.apply(side, passes[0].key)
+    }
+    if (g.winner || g.actingSeat !== v.side) return
+  }
   for (const id of x.m.checked ?? []) if (address(id)) mem.checked!.push(address(id)!)
   for (const id of x.m.agendas ?? []) if (address(id)) mem.agendas!.push(address(id)!)
   for (const [k, t] of Object.entries(x.m.seen ?? {})) if (address(k)) mem.seen![address(k)!] = t
