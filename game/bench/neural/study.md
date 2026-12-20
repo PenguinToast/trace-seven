@@ -28013,3 +28013,132 @@ The local E740 listener checked E712 recovery cases from cloud
 backups covering 338 and 343 saved updates.
 All 50 cases passed (119,458 steps). Later backups need only the
 increment beyond these verified cursors while the pins hold.
+
+### E744 · Can late checkpoints still adapt?
+
+Use a prediction change task motivated by
+[Lyle et al.](https://proceedings.mlr.press/v202/lyle23b.html)
+and an activation check motivated by
+[Sokar et al.](https://proceedings.mlr.press/v202/sokar23a.html).
+The fitted copies are diagnostic only. The targets never enter play
+or the training queue.
+
+Run `opening_inputs.py` once from game/ on CPU, then `plasticity.py
+--seed SEED` for 744 and 745. Reconstruct the first ordinary E726 A
+rotation from accepted choices. All 432 games, 360,160 steps and
+191,782 observations matched the TS audit. Keep the first 16
+observations of each seat of 128 distinct complete matchups with
+at least that much history per seat. The cache (digest starts
+`9efe9cdbadba211f`) contains only visible inputs before the move.
+Of 4,096 observations, 3,517 were voluntary. Include forced prompts
+in recurrent memory but exclude their losses.
+
+Compare E542 A0/B1 before and after 103,680 ordinary games each
+through E699. Each target comes from an independent random network
+on these same inputs. Fit the change from each model's starting
+outputs to a common perturbation. Center logits on the legal menu
+and use value logits before tanh. Scale to .25 RMS separately for
+each head and seat using only the first 64 games. Run two passes
+of eight minibatches with fresh AdamW, no decay, rate .00003 and
+gradient norm limit 1. Score on the other 64 games. A separate
+untrained comparator uses seed 7440. No real outcomes in this fit.
+
+| Remaining scoring MSE / initial MSE, mean over two targets | Corp policy | Runner policy | Corp value | Runner value |
+| --- | ---: | ---: | ---: | ---: |
+| A before | .416 | .400 | .760 | .719 |
+| A after | .452 | .434 | .769 | .722 |
+| B before | .439 | .430 | .765 | .725 |
+| B after | .505 | .376 | .765 | .716 |
+| Untrained | .605 | .465 | .436 | .327 |
+
+Corp policy fitting slowed in all four comparisons. Repeat seed 744
+with `--lr .000003` to check sensitivity at the PPO rate. Corp policy
+error ratios now fell .477 → .451 and .475 → .453. Runner fell
+.321 → .303 and .327 → .304. The four trained value ratios remained
+.968–.983. This test changes the optimizer history and uses artificial
+targets on early positions. It measures adaptation on these functions,
+not the accuracy or training speed of a game critic.
+
+Over voluntary inputs the policy hidden layer had zero of 192
+units below a tenth of mean absolute activation. Value had 1–3
+of 192. Across the three blocks and action readout, at most 6 of
+3,072 fell below this threshold. No broad collapse or consistent
+late loss of adaptability across rates. Skip reinitialization.
+
+### E745 · How much noise comes from sampling one move?
+
+E581 played out both alternatives at a binary menu on two
+independent sets of policy draws in the same hidden world. Use
+`branch_credit.py` on those exact pinned archives. No replay. E581
+checked the forecast at individual horizons. This time estimate
+the error of the actor gradient at its original move distribution.
+
+Write p for the probability of action 1, w = p(1−p), and A₀, A₁
+for either .8 actor advantage on that draw. The gradient on logit 1
+is −pA₀ with probability 1−p or (1−p)A₁ with probability p.
+Integrate this coin exactly. Use signed outcomes on the **other**
+draw to estimate the target gradient w(z₁−z₀). Report differences in
+squared error, cancelling the target square. Average the two orders.
+After 32 voluntary observations bootstrap from the last stored
+prediction. For shorter tapes use the actual terminal value. Compare
+with the E726 two-step rule using the same truncation.
+
+The conditional variance over the coin equals w times
+[pA₀ + (1−p)A₁]². Split the remaining second moment into variance
+of its conditional mean between continuation draws (half the squared
+difference) and the product of the means on the two draws. Replacing
+the square inside the coin term with a cross-draw product estimates
+the part a perfect baseline could remove knowing the fixed world
+and expected branch returns. This upper benchmark includes information
+unavailable during ordinary play. It is not an achievable saving.
+
+| Percent of ordinary gradient second moment | Corp | Runner |
+| --- | ---: | ---: |
+| Move sampling | 91.93 [88.45, 95.89] | 89.30 [81.90, 96.02] |
+| Of total, persistent part of move sampling | 82.98 [74.14, 87.66] | 76.40 [65.03, 85.98] |
+| Continuation draws | 3.13 | 4.12 |
+| Cross-draw product | 4.94 | 6.59 |
+| Two-step minus ordinary squared error | +25.30 [+10.72, +38.77] | +41.46 [+15.94, +63.34] |
+
+Intervals use 4,000 paired resamples of the 80 Corp and 81 Runner
+registration groups, keeping both actions, draws and repeated lists
+together. Only 41 of 106 Corp and 11 of 105 Runner menus assigned
+both moves at least .1. The squared sum of per-position energies
+divided by the sum of their squares is just 10.69 and 15.78.
+These are highly concentrated, selected binary decisions from an
+earlier parent. The result cautions against extending the delay on
+this subset. It cannot decide the E726 comparison of playing strength.
+
+### E746 · Can policy confidence predict that baseline?
+
+Run `binary_baseline.py` on CPU with one BLAS thread. The four E510
+and four E516 opening schedules shared the same ordered registrations.
+Check the 430 ordinary positions by identities and sorted copy counts
+against E453c and the first 112 against E581. Fit on E510 slots
+112–429 except 249, a duplicate of 7 (317 matchups, four lanes).
+Score only indices 0–111, clustering by index across lanes with
+4,000 paired resamples. No confirmation deals.
+
+Fit a pre-action shift to .8 GAE separately by seat and only on
+binary menus. Use squared logit score weights (1−p_chosen)², ridge
+.05 times the diagonal, and a cubic in V. Compare also multiplying
+all four terms by (2p−1)² and (2p−1)⁴. Both choices give the same
+shift because p and 1−p yield identical concentration. Limit the
+adjusted baseline to [−1, 1]. Apply no change to larger menus.
+The replayed FP32 probabilities approximate BF16 collection.
+
+| Sample | Corp gradient energy change | Runner gradient energy change |
+| --- | ---: | ---: |
+| Paired E581 branches | +.09% [−4.64, +8.25] | −1.50% [−8.93, +5.17] |
+| E510 recorded choices | −2.23% [−3.28, −.95] | −.06% [−.60, +.62] |
+| E516 recorded choices | −1.45% [−2.66, −.15] | −.63% [−1.23, +.03] |
+
+Across the two recorded groups there were 37,315 Corp and 110,403
+Runner binary choices. On the entire game gradient projected onto
+the independent sibling update, Runner variance changed by −.67%
+[−1.48, −.07] and −.65% [−1.30, −.11]. The value-only correction
+gave −.01% and −.06%. Corp changed by −.53% and −1.55% with
+confidence versus −.87% and −1.37% using V alone. The practical
+effect is small relative to E745's world-specific benchmark. Skip
+a dedicated GPU fork. E737 tests richer history and training-only
+information on all menus.
