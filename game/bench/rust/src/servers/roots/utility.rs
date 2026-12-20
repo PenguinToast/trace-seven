@@ -101,10 +101,10 @@ pub(crate) fn corp_trash_batch(g: &mut Game, targets: &[usize]) -> Result<(), &'
     Ok(())
 }
 
-/// An operation can remove the Runner's memory source. Match its listeners
+/// An effect can remove the Runner's memory source. Match its listeners
 /// on the original trash, wait for the game's memory trashes, then restore
-/// the interrupted operation before executing its next instruction.
-pub(crate) fn operation_trash(
+/// the interrupted operation or event before its next instruction.
+pub(crate) fn effect_trash(
     g: &mut Game,
     targets: &[usize],
     then: fn(&mut Game) -> Result<(), &'static str>,

@@ -299,7 +299,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         ("trust_operation", Some("trash")) => {
             let i = a.rig.ok_or("Missing Trust Operation resource")?;
-            return crate::servers::roots::utility::operation_trash(g, &[i], |g| {
+            return crate::servers::roots::utility::effect_trash(g, &[i], |g| {
                 offer(g, "trust_operation")
             });
         }

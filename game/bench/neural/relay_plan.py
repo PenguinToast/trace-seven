@@ -27,7 +27,7 @@ from span_window import _bind
 
 
 TARGET = Path('.neural/cloud-relay-e859')
-BINARY = Path('.neural/linux-e860/trace7-sim')
+BINARY = Path('.neural/linux-e869/trace7-sim')
 WORKERS = (*source.WORKERS[:2], *cloud_queue.RELAY_WORKERS, *source.WORKERS[2:])
 REFERENCE = '73c9e9a676eb7f5b78550dba738612fd226e971b0ad14bd71abbfef6d3d14a8e'
 # Typed choices and structured seat evidence. Keep E851's indexed deal

@@ -45,7 +45,7 @@ class Relay(unittest.TestCase):
                 stage(*pair)
         with self.assertRaises(ValueError):
             stage(a, b, reverse=True)
-        for index, replacement in [(3, '40'), (5, b['args'][5]), (9, prior.EXE), (9, '.neural/progress-e857')]:
+        for index, replacement in [(3, '40'), (5, b['args'][5]), (9, prior.EXE), (9, '.neural/progress-e860')]:
             args = a['args'].copy()
             args[index] = replacement
             with self.assertRaises(ValueError):

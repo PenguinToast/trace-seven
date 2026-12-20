@@ -1,11 +1,14 @@
 """Offline E850 promotion must use the verified accepted tape, even on resume."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import struct
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -20,6 +23,27 @@ def encoded(value):
 
 
 class ActorPromotion(unittest.TestCase):
+    def test_parallel_replay_propagates_a_failure_in_the_last_partial_batch(self):
+        raw = encoded(dict(rounds=[dict(seed='first', pairs=[[]]), dict(seed='next', pairs=[[]])]))
+        plan = SimpleNamespace(PARENTS={'job': 'parent'}, ROUNDS=2, CROSSOVER=None,
+                               WORKLOADS={f'job-{i}': check.digest(raw) for i in range(2)})
+        files = {f'lane{i}-workload.json': raw for i in range(2)}
+        window = dict(initial='parent', count=3, terminal=False,
+                      markers={'lane0/0000': 'a', 'lane0/0001': 'b', 'lane1/0000': 'c'})
+        counts = dict(games=432, steps=864, rows=432, passes=432, corp=216, runner=216, recovered=0)
+
+        def listen(_binary, _pin, _receipt, record, *_):
+            if json.loads(record)['marker'] == 'c':
+                raise ValueError('different observation')
+            return True
+
+        with (ThreadPoolExecutor(2) as pool, redirect_stdout(StringIO()),
+              patch.object(check.published_window, 'read', return_value=(files, window, 'archive')),
+              patch.object(check, 'inputs', return_value=(b'', [], [], counts)),
+              patch.object(check, 'verify_one', side_effect=listen),
+              self.assertRaisesRegex(ValueError, 'job/lane1/0000 first: different observation')):
+            check.verify_job(None, dict(name='job'), None, 'pin', Path('.'), plan=plan, pool=pool, workers=2)
+
     def test_verified_schedule_and_accepted_replacement_take_priority(self):
         key = 'lane0/0000'
         expected = dict(seed='stream-a-0/0/0', games=432, pairs=[[]]*432)

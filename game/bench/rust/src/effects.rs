@@ -1026,7 +1026,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "retribution" => {
             let index = a.rig.ok_or("Missing trash target")?;
-            return crate::servers::roots::utility::operation_trash(g, &[index], |g| {
+            return crate::servers::roots::utility::effect_trash(g, &[index], |g| {
                 finish(g);
                 Ok(())
             });
@@ -2195,6 +2195,73 @@ mod tests {
             (Phase::Response, [3, 4], true)
         );
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn chain_reaction_uses_available_copies_and_trashes_together() {
+        let event = id("chain_reaction").unwrap();
+        let ice = id("palisade").unwrap();
+        for count in 0..=3 {
+            let mut g = test_game(Side::Corp, &["palisade"; 3], 4, 20);
+            for installed in 0..count {
+                pick(&mut g, |a| a.hand == Some(0) && a.server == Some("rd"));
+                if installed > 0 {
+                    pick(&mut g, |a| a.mode == Some("decline"));
+                }
+                for _ in 0..2 {
+                    pick(&mut g, |a| a.kind == "continue");
+                }
+            }
+            g.side = Side::Runner;
+            g.active = Side::Runner;
+            g.rig.successful_centrals = 7;
+            g.deal.runner.hand = vec![event];
+            g.clicks[1] = 2;
+            g.credits[1] = 10;
+            crate::rig::place(&mut g, id("cleaver").unwrap(), 0, None).unwrap();
+            play_first(&mut g);
+            for i in 0..count.min(2) {
+                assert_eq!(g.side, Side::Runner);
+                let choices = menu(&g);
+                assert_eq!(choices.len(), count - i);
+                assert!(
+                    choices
+                        .iter()
+                        .all(|a| a.id.is_none() && a.purpose == Some("trash"))
+                );
+                assert!(g.discard[0].is_empty());
+                assert_eq!(choices[0].site, Some(("rd", true, i)));
+                g.apply(choices[0]).unwrap();
+            }
+            assert_eq!(g.discard[0], vec![ice; count.min(2)]);
+            assert_eq!(g.servers.ice_count(), count.saturating_sub(2));
+            assert_eq!((g.phase, g.side), (Phase::Effect, Side::Corp));
+            pick(&mut g, |a| a.rig == Some(0));
+            assert_eq!(g.discard[1], [id("cleaver").unwrap(), event]);
+            assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
+        }
+    }
+
+    #[test]
+    fn chain_reaction_waits_for_memory_after_the_corp_trashes_a_chip() {
+        let mut g = test_game(Side::Runner, &["chain_reaction"], 2, 10);
+        g.rig.successful_centrals = 7;
+        for name in ["borrowed_goods", "stargate", "leech", "stargate"] {
+            crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        play_first(&mut g);
+        assert_eq!(g.side, Side::Corp);
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert_eq!(g.discard[1], [id("borrowed_goods").unwrap()]);
+        assert_eq!(g.resolving, id("chain_reaction").ok());
+        pick(&mut g, |a| a.rig == Some(1));
+        assert_eq!(g.rig.memory(), 4);
+        assert_eq!(
+            g.discard[1][1..],
+            [id("leech").unwrap(), id("chain_reaction").unwrap()]
+        );
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
     }
 
     #[test]

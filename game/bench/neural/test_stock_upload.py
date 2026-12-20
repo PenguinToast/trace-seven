@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import native
 import native_forward
+import request_stage
 import stock_upload as stock
 from test_native_frames import frame
 from test_offset_check import LIB, row
@@ -65,3 +66,37 @@ class StockTests(unittest.TestCase):
             d.receive(0)
             with self.assertRaisesRegex(ValueError, 'Incomplete'):
                 p.finish()
+
+    def test_one_pass_keeps_referee_views_and_rebases_only_the_packet(self):
+        data = wire()
+
+        def consume(cls):
+            actor = cls(LIB)
+            d = driver(actor.driver(native.Driver), data)
+            actor.hook = request_stage.Hook(actor.index, d)
+            packets = []
+            for _ in range(2):
+                batch = d.receive(0)['batch']
+                actor.consume(batch)
+                for item, (deal, view) in zip(batch, d._unhashed, strict=True):
+                    self.assertIs(view, item['row'])
+                    self.assertEqual(item['i'], deal)
+                packets.append((actor.hook.packet.numpy().tobytes(), actor.hook.stats, batch))
+                d.drain_hashes()
+                d.send(0, [0]*384)
+            return packets, [h.digest() for h in d.hashes]
+
+        self.assertEqual(consume(stock.Primary), consume(request_stage.OnePass))
+
+    def test_one_pass_rejects_out_of_order_refills_and_missing_active_games(self):
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                actor = request_stage.OnePass(LIB)
+                d = driver(actor.driver(native.Driver), wire())
+                actor.hook = request_stage.Hook(actor.index, d)
+                if missing:
+                    d.active.add(431)
+                else:
+                    d.started = 1
+                with self.assertRaisesRegex(ValueError, 'Missing live deal' if missing else 'refill order'):
+                    d.receive(0)

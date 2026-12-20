@@ -32831,3 +32831,94 @@ on one Windows process. Throughput rose 5.35% when the control went
 first and 3.80% with the candidate first. Keep this isolated from both
 E851 and E859. Neither total training throughput nor Linux behavior
 has been measured for this candidate. These are archived games.
+
+### E869 · Resolve partial selections through the shared reaction sequence
+
+E851 A lane 1, update 98, deal 263 reached Chain Reaction at step 74
+with fewer than two installed Corp targets. Rust rejected the choice.
+The structured selection in `engine/cards/shared/selection.ts` caps
+the count at the current number of legal targets. In the replacement
+simulator, collect up to two distinct sites before moving either. Trash
+the group, then offer the Corp the resulting rig choice when applicable.
+If no sites are eligible, skip only the first selection. Reuse the
+operation trash handler to resolve any mandatory memory loss before
+the event finishes.
+
+Exercise zero through three targets including hidden copies and the
+case where removing a memory chip forces the Runner to discard a
+program. The accepted 134-step game and the original continuation
+of 1,197 steps both ended in Runner wins. Full-state comparison of
+both traces for each of five recoveries covered 11,187 steps.
+The Rust test counts were 1,235 ordinary and 1,238 instrumented.
+
+Build with `python -IB bench/neural/linux_actor.py e869`. On Linux use
+`python3 -IB bench/neural/actor_promotion.py E851_ATTEMPT --receipts .neural/replay-e869/verified --exe .neural/linux-e869/trace7-sim --sha256 37bf39e6334e698423495a3f67a17d1b7471ccaf0eb7d550a479b964412d7228 --workers 4`.
+The verifier always authenticates the current archive and assignment,
+then admits an existing local proof only for the same checker, actor,
+accepted marker and counts. The pool keeps at most four updates in
+flight with two simulator threads each. Check every result in order,
+including a short final batch. Archive replays add no training games.
+
+This build matched 184,464 accepted games in 158,490,706 steps with
+84,440,686 input rows and 74,050,020 forced passes. Both registration
+sets covered all 613 prints. The two archives were published at different
+times, A `86ecc8e459ad` through 198 commits and B `e655216f072c` through
+229. These include five referee recoveries. Keep all 427 proofs.
+E859 now pins this build. E851 still uses its original E850 executable.
+
+Run `relay_rehearsal.py --fixture --count 5 --exe .neural/listener-e869/debug/trace7-sim.exe`
+with the CPU setup from E859. Both slots restored after commit five
+and reproduced all three further saves, including their weight hashes.
+This exercises synthetic ages and local CPU weights. Keep PLAN and
+LAUNCH unset until the four actual optimizer endpoints are available.
+
+Generation 13 of E851 has 102,384 and 108,000 accepted games with
+85,170,579 voluntary choices in total. That is 69,397 and 73,050
+games per hour, or 7,838 and 8,181 voluntary choices/s, on the two
+devices through saves. The four learners reached updates 119, 118,
+125 and 125. The development comparison needs 120 on each learner.
+
+### E870 · Prepare requests in one pass over verified descriptors
+
+Use the Windows training Python with `-IB bench/neural/request_trial.py`.
+The benchmark uses E852's exact actor frame digests and binary. Keep
+the E819 Rust validation. Build both the policy requests and the
+deferred referee views from each validated descriptor, accumulating
+the shape statistics as we go. Offset only the packet descriptors for
+the dropped terminal prefix. The original views still address the
+immutable input. Leave production and the two cloud packages untouched.
+
+Use the native driver with one CPU and ordinary host buffers on both
+paths. Before timing, compare the packet and final per-game hashes,
+refill order, player, menu, view identity, traces and terminal results.
+Both paths rejected reordered initial deals, a changed private input
+sentinel and a missing active deal. After one validation pass per path,
+time four repetitions each in ABBA BAAB order, reversed on tape B.
+
+| Tape | Rows | Median ordinary s | Median single pass s |
+| --- | ---: | ---: | ---: |
+| A | 198221 | .311928 | .258800 |
+| B | 192792 | .285039 | .261328 |
+
+The sum of the medians fell by 12.87%. Only request preparation was
+timed. Simulation, terminal handling, hashing, responses, CUDA and
+training are outside that interval. A host gain of this size cannot
+by itself bridge the observed shortfall relative to 100k games/h.
+
+### E871 · Preserve old simulator traces in less local space
+
+Use `python -IB bench/neural/archive_tensors.py` from `game/` to list
+unpacked tapes. With Python zstandard installed, `--pack` applies only
+to old, single-link simulator JSONL tapes in the top level of
+`.neural/`. Save a Zstandard file with checksum and a separate
+`.zst.json` receipt containing the original name, timestamp, size and
+SHA-256. Expand and hash the saved data, then independently recheck
+the original and both archive files before retiring the raw copy.
+Use `--check` to validate the archives or `--restore rust-tensors-z-varied.jsonl`
+to restore that original without overwriting any existing path.
+
+Packed 44 tapes from 45,394,312,669 logical bytes to 428,749,186
+compressed bytes plus receipts. Free space rose from 9.55 GB to
+25.40 GB during this operation. The originals already used filesystem
+compression and other jobs were active. Checkpoints, game saves,
+source, evaluation data and active runs were outside scope.

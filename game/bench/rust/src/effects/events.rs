@@ -165,15 +165,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
         "direct_access" if !g.identities.into_iter().all(crate::identity::can_blank) => {
             return Err("Unsupported Direct Access identity blanking");
         }
-        "chain_reaction"
-            if g.servers
-                .iter()
-                .map(|s| s.root.len() + s.ice.len())
-                .sum::<usize>()
-                < 2 =>
-        {
-            return Err("Unsupported partial Chain Reaction selection");
-        }
+        "chain_reaction" => return board::chain(g),
         "deep_dive" => {
             let n = 8.min(g.deal.corp.deck.len());
             if n == 0 {

@@ -1,13 +1,18 @@
-"""E850. Replay a replacement Rust actor against accepted E844, E849 or E851 seat observations.
+"""Replay a replacement Rust actor against accepted E844, E849, E851 or E859 observations.
 
 From game/ on Ubuntu 24.04 use python3 -IB bench/neural/actor_promotion.py
 ATTEMPT --receipts .neural/replay-e850/verified. Rerun on later publications
 to check only new or changed commitments. Never extract a model, execute code
 from a backup or substitute provisional choices for accepted decisions.
+--workers N checks at most N complete updates in flight (two Rust threads each).
 """
 import argparse
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from hashlib import file_digest, sha256
 import json
+from multiprocessing import get_context
 import os
 from pathlib import Path
 import subprocess
@@ -103,15 +108,15 @@ def verify_one(binary, pin, receipt, record, data, choices, checked):
     return True
 
 
-def verify_job(attempt, job, binary, pin, receipts, *, plan, circuit=None):
+def verify_job(attempt, job, binary, pin, receipts, *, plan, circuit=None, pool=None, workers=1):
     files, window, archive = published_window.read(attempt, job)
     name = job['name']
     if circuit is not None:
-        import circuit_results
+        reader, course, scripts = circuit
         # Bind both independent parent hashes, the alternating prefix and the
         # assigned training recipe. The manifest alone only names lane zero.
-        circuit_results._review(files, window, job, *circuit)
-        gates = circuit_results.worker.CROSSOVER
+        reader._review(files, window, job, course, scripts)
+        gates = reader.worker.CROSSOVER
     else:
         require(window['initial'] == plan.PARENTS[name] and 0 < window['count'] <= 2*plan.ROUNDS,
                 'Changed parent or count')
@@ -121,6 +126,22 @@ def verify_job(attempt, job, binary, pin, receipts, *, plan, circuit=None):
     cards = set()
     new = 0
     started = monotonic()
+    waiting = deque()
+
+    def finish():
+        nonlocal new
+        stem, seed, counts, future = waiting.popleft()
+        try:
+            fresh = future.result() if pool is not None else verify_one(*future)
+        except Exception as exc:
+            raise ValueError(f'{name}/{stem} {seed}: {exc}') from exc
+        new += int(fresh)
+        for k in totals:
+            totals[k] += counts[k]
+        if fresh:
+            print(json.dumps(dict(job=name, stem=stem, games=totals['games'], new_updates=new,
+                                  elapsed_s=round(monotonic()-started, 2))), flush=True)
+
     for slot in (0, 1):
         lane = f'lane{slot}'
         workload = files.pop(lane+'-workload.json')
@@ -135,21 +156,18 @@ def verify_job(attempt, job, binary, pin, receipts, *, plan, circuit=None):
             proof = dict(job=name, stem=stem, marker=marker, actor=pin, verifier=cursor, counts=counts)
             record = json.dumps(proof, sort_keys=True, separators=(',', ':')).encode()
             receipt = receipts/(digest(record)+'.json')
-            try:
-                fresh = verify_one(binary, pin, receipt, record, data, choices, checked)
-            except Exception as exc:
-                raise ValueError(f'{name}/{stem} {schedule["seed"]}: {exc}') from exc
-            new += int(fresh)
+            args = binary, pin, receipt, record, data, choices, checked
+            future = pool.submit(verify_one, *args) if pool is not None else args
+            waiting.append((stem, schedule['seed'], counts, future))
+            if len(waiting) == workers:
+                finish()
             for pair in schedule['pairs']:
                 for deck in pair:
                     cards.add(deck['identity'])
                     cards.update(deck['cards'])
-            for k in totals:
-                totals[k] += counts[k]
-            if fresh:
-                print(json.dumps(dict(job=name, stem=stem, games=totals['games'], new_updates=new,
-                                      elapsed_s=round(monotonic()-started, 2))), flush=True)
         del rounds
+    while waiting:
+        finish()
     require(totals['games'] == 432*window['count'] and totals['corp']+totals['runner'] == totals['games']
             and totals['steps'] == totals['passes']+totals['rows'] and cursor == identity(pin),
             'Incomplete or inconsistent verification')
@@ -158,27 +176,35 @@ def verify_job(attempt, job, binary, pin, receipts, *, plan, circuit=None):
                 new_updates=new, prints=len(cards), full_catalog=cards == catalog, verifier=cursor, **totals)
 
 
-def verify(attempt, receipts, binary=EXE, pin=PIN):
+def verify(attempt, receipts, binary=EXE, pin=PIN, *, workers=1):
     import circuit_plan
     import frontier_plan
+    import relay_plan
     root = attempt.resolve(strict=True).parent
+    require(1 <= workers <= 4, 'Invalid replay concurrency')
     require(Path('.neural').resolve() in receipts.resolve().parents, 'Use private local evidence')
-    plans = {p.TARGET.resolve(): p for p in (stream_plan, frontier_plan, circuit_plan)}
-    require(root in plans, 'Expected a published E844, E849 or E851 attempt')
+    plans = {p.TARGET.resolve(): p for p in (stream_plan, frontier_plan, circuit_plan, relay_plan)}
+    require(root in plans, 'Expected a published E844, E849, E851 or E859 attempt')
     plan, circuit = plans[root], None
-    if plan is circuit_plan:
+    if plan in (circuit_plan, relay_plan):
         import circuit_results
-        jobs, course, scripts = circuit_results._inputs(attempt)
-        circuit = course, scripts
+        import relay_results
+        reader = circuit_results if plan is circuit_plan else relay_results
+        jobs, course, scripts = reader._inputs(attempt)
+        circuit = reader, course, scripts
     else:
         jobs = plan.jobs()
     pinned(binary, pin)
     receipts.mkdir(parents=True, exist_ok=True)
     results = []
-    for job in jobs:
-        result = verify_job(attempt, job, binary, pin, receipts, plan=plan, circuit=circuit)
-        print(json.dumps(result), flush=True)
-        results.append(result)
+    executor = (ProcessPoolExecutor(workers, mp_context=get_context('spawn'))
+                if workers > 1 else nullcontext())
+    with executor as pool:
+        for job in jobs:
+            result = verify_job(attempt, job, binary, pin, receipts, plan=plan, circuit=circuit,
+                                pool=pool, workers=workers)
+            print(json.dumps(result), flush=True)
+            results.append(result)
     pinned(binary, pin)
     return dict(simulator=pin, streams=results, **{k: sum(r[k] for r in results) for k in FIELDS})
 
@@ -189,7 +215,9 @@ if __name__ == '__main__':
     parser.add_argument('--receipts', type=Path, required=True)
     parser.add_argument('--exe', type=Path, default=EXE)
     parser.add_argument('--sha256', default=PIN)
+    parser.add_argument('--workers', type=int, default=1, choices=range(1, 5))
     args = parser.parse_args()
     if hasattr(os, 'nice'):
         os.nice(8)
-    print(json.dumps(verify(args.attempt, args.receipts, args.exe, args.sha256)), flush=True)
+    print(json.dumps(verify(args.attempt, args.receipts, args.exe, args.sha256,
+                            workers=args.workers)), flush=True)

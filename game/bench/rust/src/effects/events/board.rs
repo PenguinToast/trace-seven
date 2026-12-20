@@ -55,6 +55,21 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     }
 }
 
+// Match selectCards: take the printed count or every available copy,
+// whichever is smaller. Nothing moves until all picks are committed.
+pub(super) fn chain(g: &mut Game) -> Result<(), &'static str> {
+    let installed = g
+        .servers
+        .iter()
+        .map(|s| s.ice.len() + s.root.len())
+        .sum::<usize>();
+    if g.effect.sites.len() < installed.min(2) {
+        return Ok(());
+    }
+    let targets = std::mem::take(&mut g.effect.sites);
+    crate::run::trash::batch(g, targets, after_chain)
+}
+
 fn after_chain(g: &mut Game) -> Result<(), &'static str> {
     if g.rig.pieces.is_empty() {
         finish(g);
@@ -93,16 +108,16 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             return Ok(());
         }
         _ if g.side.is_corp() => {
-            crate::servers::roots::corp_trash(g, a.rig.ok_or("Missing Runner target")?)?
+            let target = a.rig.ok_or("Missing Runner target")?;
+            return crate::servers::roots::utility::effect_trash(g, &[target], |g| {
+                finish(g);
+                Ok(())
+            });
         }
         _ => {
             let site = a.site.ok_or("Missing Corp target")?;
-            if g.effect.sites.is_empty() {
-                g.effect.sites.push(site);
-                return Ok(());
-            }
-            let first = g.effect.sites.pop().unwrap();
-            return crate::run::trash::batch(g, vec![first, site], after_chain);
+            g.effect.sites.push(site);
+            return chain(g);
         }
     }
     finish(g);

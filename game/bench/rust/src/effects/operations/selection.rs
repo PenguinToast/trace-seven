@@ -598,7 +598,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             let targets: Vec<_> = (0..g.rig.pieces.len())
                 .filter(|&i| candidate(g, i))
                 .collect();
-            return roots::utility::operation_trash(g, &targets, publicity);
+            return roots::utility::effect_trash(g, &targets, publicity);
         }
         "scapegoat" => {
             if a.first_option == Some(true) {

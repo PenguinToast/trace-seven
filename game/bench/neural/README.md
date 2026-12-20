@@ -50,9 +50,10 @@ along its own ancestry.
   advantage. Retain the full card pool and current mix.
 - E859 is the prepared continuation for the four E851 endpoints.
   It uses new pairings, the typed choice and history readers, and
-  the E860 actor. Require both verified terminal archives before
-  sealing the launch. Use the E860 replay receipts to check only
-  new updates on the same binary.
+  the E869 actor. Require both verified terminal archives before
+  sealing the launch. Keep the 427 replay receipts from E869.
+  Use `actor_promotion.py` with that same binary and `--workers 4`
+  for new updates only. See E869 in the study for the full command.
 - E861 cut simulator traffic by 81% but lost time with delayed
   replies on the larger pipe. Keep ordinary observations.
 - E862 and E863 ruled out the tested shortcuts for replaying a
@@ -64,6 +65,14 @@ along its own ancestry.
   `paired_transcripts.py --published ATTEMPT` to count distinct
   accepted histories across all four learners. At generation ten
   all 158,976 E851 histories were distinct within that run.
+- E867 found substantial CPU time in rollout and staging. The isolated
+  E868 verifier and E870 request reader both saved CPU time. Leave them
+  out of the E859 packing comparison. Neither has a measured gain in
+  training games per hour yet.
+
+- E871 packed the 44 retired simulator tapes. To restore one, use
+  `python -IB bench/neural/archive_tensors.py --restore NAME.jsonl`
+  with the exact filename. The archives and receipts stay in `.neural/`.
 
 ### Earlier controls
 
