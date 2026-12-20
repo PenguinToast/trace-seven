@@ -64,6 +64,9 @@ def requested(root, config, plan):
             if root == recovery.ROOT:
                 args.update(checkpoint_sha256=None, start_iteration=recovery.START,
                             resume_sha256=recovery.HASHES[slot])
+        if config.get('anchor_credit') and args.get('resume'):
+            from anchor_trial import START
+            args.update(checkpoint_sha256=None, start_iteration=START)
         if args.get('mechanics_weight') == .2:
             args.pop('mechanics_weight')
         if args.get('action_attention_lr') is None:

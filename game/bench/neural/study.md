@@ -29896,3 +29896,69 @@ The two new module variants compiled from the frozen input bytes.
 Tests exercised receipt mismatches, assignment and a recovery inside
 one window. This is a staging experiment only. No speedup measured,
 no new worker deployed, no revision of E786 or old results.
+
+### E800 · Measure a fixed Scratch reference before training
+
+[DeepNash](https://arxiv.org/abs/2206.15378) uses regularization relative
+to an updating reference. Here the starting checkpoint stays fixed
+for a short PPO fork. Recurrent inference takes the same seat history,
+registrations and ordered legal menus as the current policy. Opposing
+events enter through that player's observations. There is no privileged
+state, teacher, hand-authored move or update from evaluation.
+
+Run `anchor_probe.py` on E769r update 21 from each learner. On 432
+accepted games each, the two warm reference passes took 3.15 and
+3.42 seconds including transfers for 189,559 and 193,755 rows.
+Repeats reproduced all legal scores (digest prefixes f0ff7862 and
+23a3aef1). Mean voluntary KL in nats was .01463/.01712 as Corp
+and .00767/.00649 as Runner. The 95th percentile absolute net game
+cost was 3.22/2.42 before scaling. At .03 the change to actor credit
+was about 4.75–4.95% of its original RMS. This selects a measurable
+intervention without seeing the win rates.
+
+### E801 · A nonlinear estimate of the return for each move
+
+`nonlinear_control.py` uses 432 archived E588 games on 108 registration
+groups and six folds, each with 72 groups for fitting, 18 for calibration
+and 18 for testing. Keep different draws for the same group together.
+Fit the product of two 32-unit tanh projections of action and context for
+three AdamW epochs on .8 GAE. With 4,000 paired resamples (seed 801),
+the error reduction relative to predicting zero was +1.27% [.91, 1.63]
+on 44,391 Corp decisions and −1.35% [−2.10, −.57] on 103,575 Runner
+decisions.
+
+For a zero-initialized additive logit on the centered frozen move
+features, estimate the squared norm of a whole game's gradient before
+PPO clipping. Smaller is better. Unscaled changes were +.37% [−1.17,
+2.01] and +6.67% [2.50, 10.81]. Calibrated changes were −.50% [−1.29,
+.27] and −.22% [−1.56, 1.10]. The simpler calibrated linear estimator
+already gave −.62% [−1.08, −.14] and −.15% [−.87, .53].
+The FP32 reconstruction approximates BF16 behavior and assumes exact
+on-policy sampling. These results do not justify a GPU training fork.
+
+### E802 · Charge both seats for departure from their own parent
+
+Use `anchor_trial.py --stage`, then `--train` on the E769 pair. Reuse
+the original unmodified run as the control. For each voluntary menu
+compute D = sum p log(p/ρ), using the live behavior distribution p
+and parent ρ. Charge the acting seat D and credit its opponent D.
+The local actor correction is D − log(p_chosen/ρ_chosen). Add the
+future signed costs on the existing .8 voluntary decision clock.
+The critic includes the current cost on its .95 clock. Forced rows
+do not advance either clock. Scale by .03 after independent replay,
+before two PPO passes. Verify that the first update is unchanged
+and later ones change the behavior digest only after scoring.
+
+The learner reached its process memory limit at update four. The
+first three saves per learner survived. `--recover` resumes those exact
+weights, optimizer and random states, splits the same .92 reservation
+.27/.65 and reuses the captured inference graph by temporarily copying
+the parent into the live addresses. The two policies retain independent
+recurrent state. Restore every live parameter and buffer even on error.
+The two interrupted batches reproduced 379,148 actions and 864
+audits. The first also reproduced its full reference and credit
+digests. Count completed updates once. `--report` reads the two parts
+without rerunning either. Use `anchor_panels.py --evaluate` with
+control, parent and anchor, then read the paired results without
+arguments. The E638 development grid reuses eight frozen control
+sets, with 2,304 live games per stage. Keep confirmation sealed.

@@ -47,6 +47,10 @@ class Schedule:
 
 
 def schedule(config, root=None):
+    if 'anchor_credit' in config:
+        require(config == dict(dispatch=False, two_step=False, scatter_crossover=True, anchor_credit=True)
+                and all(type(v) is bool for v in config.values()), 'E802 requires the E769 control')
+        return schedule(dict(dispatch=False, two_step=False, scatter_crossover=True))
     if 'bounded_hedge' in config:
         if 'runner_trial' not in config:
             require(set(config) == {'dispatch', 'two_step', 'bounded_hedge'} and config['dispatch'] is True
@@ -148,6 +152,14 @@ def command(root, slot, target, config):
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
     args[args.index('--exe')+1] = str(plan.exe)
+    if config.get('anchor_credit'):
+        from anchor_trial import ROOT, RECOVERY, HASHES, checkpoint
+        if root == RECOVERY:
+            i = args.index('--checkpoint')
+            args[i:i+2] = ['--resume', str(checkpoint(slot)), '--resume-sha256', HASHES[slot]]
+        else:
+            require(root == ROOT, 'Unexpected reference directory')
+        return args + ['--carry-adam', '--anchor-credit']
     if config.get('bounded_hedge'):
         return args + ['--carry-adam', '--bounded-hedge']
     if config.get('terminal_mix'):
@@ -173,9 +185,16 @@ class Dispatch(Actor):
         self.slot, self.config = slot, config
 
     def __call__(self, *args, simulator, **kw):
-        if self.config.get('scatter_crossover') and self.session is None:
+        resumed = self.config.get('anchor_credit') and getattr(self.args, 'resume', None) is not None
+        if self.config.get('scatter_crossover') and self.session is None and not resumed:
             from scatter_crossover import attach
             self.session = attach(kw['graphs'], self.args, self.teacher_free)
+        if self.config.get('anchor_credit') and simulator.shadow and len(self.proofs) in (1, 2):
+            from anchor_trial import opening, check_replay
+            if not resumed:
+                opening(self.args.output, len(self.proofs))
+            elif len(self.proofs) == 1:
+                check_replay(self.args.output, self.slot)
         if self.config.get('bounded_hedge') and simulator.shadow and len(self.proofs) == 1:
             if self.config.get('runner_trial'):
                 from terminal_trial import compare_opening
@@ -273,6 +292,7 @@ def measurements(folder, slot, config, *, plan=None):
                         and d.get('play_prior') == config.get('play_prior')
                         and d.get('history_critic') == config.get('history_critic')
                         and d.get('runner_effects') == config.get('runner_effects')
+                        and d.get('anchor_credit') is config.get('anchor_credit')
                         and d.get('terminal_mix') is config.get('terminal_mix')
                         for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
         if config.get('history_critic'):
@@ -353,6 +373,7 @@ def report(root, config):
                 and opts.get('history_critic') == config.get('history_critic')
                 and opts.get('runner_effects') == config.get('runner_effects')
                 and opts.get('terminal_mix') is config.get('terminal_mix')
+                and opts.get('anchor_credit') is config.get('anchor_credit')
                 and opts.get('bounded_hedge') is config.get('bounded_hedge')
                 and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),

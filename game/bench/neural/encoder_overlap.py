@@ -139,6 +139,15 @@ def child(base, root, slot):
     if info.get('scatter_resume'):
         from scatter_resume import configure_child
         configure_child(base, slot, info, args, cuda)
+    elif info.get('continuation', {}).get('anchor_credit'):
+        # Score the parent on the rollout graph after audit and release
+        # that memory to the learner. Only this child changes.
+        import duplex_worker
+        require((duplex_worker.ACTOR, duplex_worker.LEARNER) == (.26, .66)
+                and args.anchor_credit and info['caps'] == [.27, .65]
+                and bool(getattr(args, 'resume', None)) == bool(info.get('anchor_resume')), 'Wrong reference budget')
+        duplex_worker.ACTOR, duplex_worker.LEARNER = info['caps']
+        cuda.set_per_process_memory_fraction(duplex_worker.ACTOR)
     else:
         cuda.set_per_process_memory_fraction(ACTOR)
     gate_type = _Gate
@@ -313,6 +322,12 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info.update(pool=pool, starts=[1, 1], timeout=75*ROUNDS)
             if continuation is not None:
                 info.update(continuation=continuation, timeout=75*ROUNDS)
+                if continuation.get('anchor_credit'):
+                    from anchor_trial import RECOVERY, START
+                    info['caps'] = [.27, .65]
+                    if base == RECOVERY:
+                        info.update(starts=[START, START], anchor_resume=True)
+                    info['timeout'] = 120*ROUNDS
                 if continuation.get('scatter_crossover'):
                     import scatter_resume
                     if base == scatter_resume.ROOT:

@@ -60,10 +60,15 @@ def clock(root, start):
         return dict(seconds=elapsed, unix_start=info['unix_start'], unix_end=FAILURE_END,
                     end_source='failure log last write', failure_sha256=FAILURE_LOG,
                     last_save_s=events[1][-2]['clock']-info['start'])
+    require(info['scatter_resume'] == RESUME and info['caps'] == CAPS, 'Unexpected restart capacity')
+    return completion(graph, info, events)
+
+
+def completion(graph, info, events):
+    """Join both learner clocks to the terminal and early-release observations."""
     finish = read(graph/'finish.json')
-    require(info['scatter_resume'] == RESUME and info['caps'] == CAPS and len(finish['runs']) == 2
-            and abs(finish['end']-info['start']-(finish['unix_end']-info['unix_start'])) < .1,
-            'Unexpected restart clock or capacity')
+    require(len(finish['runs']) == 2 and abs(finish['end']-info['start']-(finish['unix_end']-info['unix_start'])) < .1,
+            'Unexpected restart clock')
     for slot, run in enumerate(finish['runs']):
         run['events'] = events[slot]
         streams = read(graph/f'{slot}.streams.json')
@@ -125,7 +130,7 @@ def arguments(root, slot, plan):
     return args
 
 
-def restore(args, raw, rounds, schema):
+def restore(args, raw, rounds, schema, *, start=START):
     """Independently exercise native checkpoint admission and AdamW restore on CPU."""
     cpu = copy(args)
     cpu.device = 'cpu'
@@ -138,7 +143,7 @@ def restore(args, raw, rounds, schema):
         same(dict(model.state_dict()), dict(state['model']))
         same(opt.state_dict(), state['optimizer'])
         streams = state['metadata']['resume']['rng']
-        require(boundary.start == START and rng.bit_generator.state == streams['shuffle']
+        require(boundary.start == start and rng.bit_generator.state == streams['shuffle']
                 and torch.equal(torch.get_rng_state(), streams['cpu'])
                 and torch.equal(boundary.cuda_rng, streams['cuda']), 'Changed optimizer boundary or RNG')
     return dict(checkpoint=str(args.resume), sha256=args.resume_sha256, next_iteration=boundary.start,
@@ -167,20 +172,25 @@ def check_delivery(proof, audit, arenas, graph, choices, before):
     return after
 
 
-def segment(args, raw, rounds, start, end, seconds, rng, age, plan):
+def segment(args, raw, rounds, start, end, seconds, rng, age, plan, *, trailing=None,
+            delivery=None, validate_update=None):
     slot = 'ab'.index(args.output.name[0])
     arm, folder = 'ab'[slot], args.output
     paths = [folder/f'{i:04d}.pt' for i in range(start, end)]
     require(sorted(folder.glob('*.pt')) == paths, 'Missing or duplicate weights')
     log = records(folder)
-    trailing = ('arena', 'verified', 'replays') if not start and not slot else ()
+    if trailing is None:
+        trailing = ('arena', 'verified', 'replays') if not start and not slot else ()
     chunks = completed(log, end-start, trailing)
     result = summarize_updates(folder, [r for chunk in chunks for r in chunk], rounds[start:end], 'scratch',
                                seconds, run_history=True, access_links=True, current_links=True, start=start)
     require(result['games'] == (end-start)*GAMES and 0 < result['iterations_s'] <= seconds,
             'Invalid committed game count or learner wall')
     proofs = read(folder/'delivery.json') if start else []
-    rows = lane(log, proofs, **RESUME) if start else []
+    if delivery is None:
+        rows = lane(log, proofs, **RESUME) if start else []
+    else:
+        rows = delivery(log, proofs, start, end)
     config = Boundary(args, raw).config
     before = [0, 0, 0]
     checkpoints, observations, frames = [], 0, 0
@@ -213,8 +223,8 @@ def segment(args, raw, rounds, start, end, seconds, rng, age, plan):
         if start:
             before = check_delivery(proofs[i-start], audit, arenas, graph, update['decisions'], before)
         else:
-            # The failed run did not publish a delivery ledger. All eight
-            # committed primaries in each lane had no repairs.
+            # The failed run did not publish a delivery ledger. Require all
+            # committed primaries in each lane to have no repairs.
             require(not audit['replayed'] and len(arenas) == 1 and arenas[0]['games'] == GAMES
                     and arenas[0]['neural_steps'] == n
                     and arenas[0]['steps'] == n+update['forced_passes'], 'Unverified prefix frames')
@@ -235,6 +245,8 @@ def segment(args, raw, rounds, start, end, seconds, rng, age, plan):
                 and saved['config'] == config and saved['rng']['shuffle'] == rng.bit_generator.state
                 and len(moments) == 100 and {float(s['step']) for s in moments.values()} == {age},
                 'Changed checkpoint ancestry, audit, PPO shuffle or optimizer steps')
+        if validate_update:
+            validate_update(i, meta, update, timer, n)
         checkpoints.append(sha256(data).hexdigest())
     result.update(observations=observations, checkpoints=checkpoints, final_step=age, passes=2*len(paths),
                   actor_frames=frames, audit_and_choices_sha256=witness.hexdigest())

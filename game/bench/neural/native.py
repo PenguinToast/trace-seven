@@ -439,7 +439,8 @@ def _runner_targets(sequences, games, options):
 
 
 def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False, gru_width=None,
-                    focus=False, paired_actor=None, traces=None, digests=None, runner_critic=None, two_step=False):
+                    focus=False, paired_actor=None, traces=None, digests=None, runner_critic=None, two_step=False,
+                    anchor_menus=False):
     """Pure CPU work. Do not modify rollout data, stage tensors or publish evidence here."""
     if two_step and (robust or uncertainty or focus or paired_actor is not None or runner_critic is not None
                      or gru_width is not None or pump_spec is not None):
@@ -459,7 +460,7 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
     clocks, standard = [], []
     decisions = 0
     for t in trajectories:
-        saved = [item[1:4] if uncertainty or focus else item[1:] for item in t]
+        saved = [item[1:4] if uncertainty or focus or anchor_menus else item[1:] for item in t]
         seq = Sequence([item[0] for item in t], int(t[-1][0][3]), saved)
         for row in seq.rows:
             digest.update(row)
@@ -785,7 +786,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'bounded_hedge'):
+                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'bounded_hedge', 'anchor_credit'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -910,14 +911,22 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         if not resume:
             from native_resume import start_with_moments
             start_with_moments(model, opt, args.checkpoint, boundary.initial)
-    history = None
-    if any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects', 'terminal_mix')):
+    history = anchor = None
+    if any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'anchor_credit')):
         ordinary = dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
                         carry_adam=True, ppo_no_prefill=True)
         if (teacher_free is not True or not boundary or not encoder_library or pool is not None
                 or league is not None or staging is not None or args.epochs != 2 or treatment != ordinary
                 or not args.stream_audit or not args.repair_mismatches or not args.audit_workers):
             raise ValueError('Expected ordinary audited two-pass shared-encoder Scratch')
+    if hasattr(args, 'anchor_credit'):
+        if (args.anchor_credit is not True or args.parallel != 384 or not packed_rollout
+                or not args.bf16 or not args.cuda_graphs or not pinned_readback or split or pipeline
+                or any(hasattr(args, k) for k in ('play_prior', 'runner_effects', 'history_critic', 'terminal_mix'))):
+            raise ValueError('Expected fresh single-actor frozen reference comparison')
+        from anchor_learner import Anchor
+        anchor = Anchor.restore(model, boundary) if resume else Anchor(model, boundary.initial)
+        treatment['anchor_credit'] = True
     if hasattr(args, 'terminal_mix'):
         if args.terminal_mix is not True or any(hasattr(args, key) for key in (
                 'play_prior', 'history_critic', 'runner_effects')):
@@ -1035,8 +1044,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             primary = dict(settings, workers=2, groups=2) if split else settings
             results, trajectories = play(primary, jobs, {'net': model}, sample=True, record=True,
                                          simulator=sim, graphs=graphs, packed_rollout=packed_rollout,
-                                         record_menu=uncertainty or focus,
-                                         record_order=paired_actor is not None or history is not None,
+                                         record_menu=uncertainty or focus or anchor is not None,
+                                         record_order=paired_actor is not None or history is not None or anchor is not None,
                                          pinned_readback=pinned_readback, pipeline=pipeline,
                                          **({'dispatch_before_record': True} if dispatch else {}),
                                          **({'early_frame': early} if early is not None else {}))
@@ -1061,8 +1070,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                     recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
                                             {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs,
                                             packed_rollout=packed_rollout, pinned_readback=pinned_readback,
-                                            record_order=paired_actor is not None or history is not None,
-                                            record_menu=uncertainty or focus)
+                                            record_order=paired_actor is not None or history is not None or anchor is not None,
+                                            record_menu=uncertainty or focus or anchor is not None)
                     return recovered, fresh, retry
 
                 pending = retired if getattr(args, 'joint_recovery', False) else []
@@ -1113,7 +1122,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                         prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
                                                    two_step=two_step,
                                                    robust=robust, gru_width=gru_width, focus=focus,
-                                                   runner_critic=runner_critic)
+                                                   runner_critic=runner_critic, anchor_menus=anchor is not None)
                     except (IndexError, ValueError, RuntimeError):
                         # Always run the independent audit. A surviving error
                         # fails the normal path before any optimizer step.
@@ -1159,7 +1168,18 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
                                        two_step=two_step,
                                        robust=robust, gru_width=gru_width, focus=focus,
-                                       runner_critic=runner_critic, **verified)
+                                       runner_critic=runner_critic, anchor_menus=anchor is not None, **verified)
+        if anchor is not None:
+            sequences, masks, digest, original, decisions, info = prepared
+            if (info or masks or provisional is not None or len(checked['checked']) != len(results)
+                    or checked['disputed'] or not checked['streamed']):
+                raise ValueError('Expected ordinary verified games for reference scoring')
+            info['baseline_behavior_sha256'] = original.hexdigest()
+            info['anchor_credit'] = anchor.apply(sequences, trajectories, sim, i, decisions, graphs['net'])
+            actual = _hash_behavior(sequences, info)
+            if (actual.digest() == original.digest()) != (i == 0):
+                raise ValueError('Unexpected reference update')
+            prepared = sequences, masks, digest, actual, decisions, info
         if hasattr(args, 'terminal_mix'):
             if provisional is not None or checked['disputed'] or len(checked['checked']) != len(results):
                 raise ValueError('Terminal credit requires a verified, unstaged batch')
@@ -1311,6 +1331,8 @@ def arguments(argv=None):
     p.add_argument('--self-clone', choices=('positive', 'uniform'), default=argparse.SUPPRESS,
                    help='Add positive-advantage self-imitation or its matched block-uniform control')
     delayed = p.add_mutually_exclusive_group()
+    delayed.add_argument('--anchor-credit', action='store_true', default=argparse.SUPPRESS,
+                         help='Account for both sides’ departure from their initial policy during training')
     delayed.add_argument('--bounded-hedge', action='store_true', default=argparse.SUPPRESS,
                          help='Use a bounded, centered logit gradient for the clipped actor objective')
     delayed.add_argument('--terminal-mix', action='store_true', default=argparse.SUPPRESS,
