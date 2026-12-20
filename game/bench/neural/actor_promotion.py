@@ -1,4 +1,4 @@
-"""E850. Replay a replacement Rust actor against accepted E844 seat observations.
+"""E850. Replay a replacement Rust actor against accepted E844, E849 or E851 seat observations.
 
 From game/ on Ubuntu 24.04 use python3 -IB bench/neural/actor_promotion.py
 ATTEMPT --receipts .neural/replay-e850/verified. Rerun on later publications
@@ -40,12 +40,12 @@ def identity(pin):
     return h.hexdigest()
 
 
-def inputs(job, stem, marker, files, expected):
+def inputs(job, stem, marker, files, expected, *, gates=stream_plan.CROSSOVER):
     lane, number = stem.split('/')
     raw = files[stem+'.ready.json']
     require(digest(raw) == marker, 'Changed update marker')
     record = json.loads(raw)
-    stream_plan.CROSSOVER.verify_marker(record, job, lane, int(number))
+    gates.verify_marker(record, job, lane, int(number))
     _, _, data, moves, evidence = curve_replay._task(None, job, stem, files)
     work, choices, audit = map(json.loads, (data, moves, evidence))
     require(work == dict(expected, parallel=384, forced_passes=True, live_ice=True, subroutines=True,
@@ -103,11 +103,19 @@ def verify_one(binary, pin, receipt, record, data, choices, checked):
     return True
 
 
-def verify_job(attempt, job, binary, pin, receipts):
+def verify_job(attempt, job, binary, pin, receipts, *, plan, circuit=None):
     files, window, archive = published_window.read(attempt, job)
     name = job['name']
-    require(window['initial'] == stream_plan.PARENTS[name] and 0 < window['count'] <= 80,
-            'Changed parent or count')
+    if circuit is not None:
+        import circuit_results
+        # Bind both independent parent hashes, the alternating prefix and the
+        # assigned training recipe. The manifest alone only names lane zero.
+        circuit_results._review(files, window, job, *circuit)
+        gates = circuit_results.worker.CROSSOVER
+    else:
+        require(window['initial'] == plan.PARENTS[name] and 0 < window['count'] <= 2*plan.ROUNDS,
+                'Changed parent or count')
+        gates = plan.CROSSOVER
     cursor = identity(pin)
     totals = dict.fromkeys(FIELDS, 0)
     cards = set()
@@ -116,14 +124,14 @@ def verify_job(attempt, job, binary, pin, receipts):
     for slot in (0, 1):
         lane = f'lane{slot}'
         workload = files.pop(lane+'-workload.json')
-        require(digest(workload) == stream_plan.WORKLOADS[f'{name}-{slot}'], 'Wrong lane schedule')
+        require(digest(workload) == plan.WORKLOADS[f'{name}-{slot}'], 'Wrong lane schedule')
         rounds = json.loads(workload)['rounds']
         del workload
         for i in range(slot, window['count'], 2):
             stem = f'{lane}/{i//2:04d}'
             marker = window['markers'][stem]
             schedule = rounds[i//2]
-            data, choices, checked, counts = inputs(name, stem, marker, files, schedule)
+            data, choices, checked, counts = inputs(name, stem, marker, files, schedule, gates=gates)
             proof = dict(job=name, stem=stem, marker=marker, actor=pin, verifier=cursor, counts=counts)
             record = json.dumps(proof, sort_keys=True, separators=(',', ':')).encode()
             receipt = receipts/(digest(record)+'.json')
@@ -151,13 +159,24 @@ def verify_job(attempt, job, binary, pin, receipts):
 
 
 def verify(attempt, receipts, binary=EXE, pin=PIN):
-    require(attempt.resolve().parent == stream_plan.TARGET.resolve() and
-            Path('.neural').resolve() in receipts.resolve().parents, 'Use E844 and private local evidence')
+    import circuit_plan
+    import frontier_plan
+    root = attempt.resolve(strict=True).parent
+    require(Path('.neural').resolve() in receipts.resolve().parents, 'Use private local evidence')
+    plans = {p.TARGET.resolve(): p for p in (stream_plan, frontier_plan, circuit_plan)}
+    require(root in plans, 'Expected a published E844, E849 or E851 attempt')
+    plan, circuit = plans[root], None
+    if plan is circuit_plan:
+        import circuit_results
+        jobs, course, scripts = circuit_results._inputs(attempt)
+        circuit = course, scripts
+    else:
+        jobs = plan.jobs()
     pinned(binary, pin)
     receipts.mkdir(parents=True, exist_ok=True)
     results = []
-    for job in stream_plan.jobs():
-        result = verify_job(attempt, job, binary, pin, receipts)
+    for job in jobs:
+        result = verify_job(attempt, job, binary, pin, receipts, plan=plan, circuit=circuit)
         print(json.dumps(result), flush=True)
         results.append(result)
     pinned(binary, pin)
@@ -171,5 +190,6 @@ if __name__ == '__main__':
     parser.add_argument('--exe', type=Path, default=EXE)
     parser.add_argument('--sha256', default=PIN)
     args = parser.parse_args()
-    os.nice(8)
+    if hasattr(os, 'nice'):
+        os.nice(8)
     print(json.dumps(verify(args.attempt, args.receipts, args.exe, args.sha256)), flush=True)

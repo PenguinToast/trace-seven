@@ -48,6 +48,33 @@ class ActorPromotion(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'accepted tape'):
             check.inputs(*args, expected)
 
+    def test_late_update_uses_the_actual_circuit_and_seat(self):
+        import circuit_results
+        import curve_results
+        from test_queue_circuit import receipt
+        plan = circuit_results.plan
+        self.assertEqual(curve_results.study_for(plan.TARGET), circuit_results.protocol())
+        key = 'lane1/0239'
+        expected = dict(seed='circuit-a-1/239/0', games=432, pairs=[[]]*432)
+        work = dict(expected, parallel=384, forced_passes=True, live_ice=True, subroutines=True,
+                    captions=True, access_links=True, current_links=True, run_history=True,
+                    mode='policy', warmup=0)
+        rows = [dict(deal=i, winner='runner', steps=2, passes=1, digest='b'*64) for i in range(432)]
+        files = {key+'.json': encoded(work), key+'.choices.json': encoded([[0]]*432),
+                 key+'.audit.json': encoded(dict(checked=rows, replayed=[]))}
+        marker = receipt('circuit-a', 1, 239)
+        marker['files'] = {k[len(key):]: check.digest(v) for k, v in files.items()}
+
+        def read():
+            files[key+'.ready.json'] = encoded(marker)
+            return check.inputs('circuit-a', key, check.digest(files[key+'.ready.json']), files, expected,
+                                gates=circuit_results.worker.CROSSOVER)
+
+        self.assertEqual(read()[-1]['runner'], 432)
+        marker['upload']['lane'] = 'lane0'
+        with self.assertRaisesRegex(ValueError, 'assignment'):
+            read()
+
     def test_wrong_seat_and_privileged_labels_fail_even_when_outcomes_match(self):
         for word, value in ((4, 0), (-1, 0)):
             wire, choices, expected = fixture()

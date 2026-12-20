@@ -32243,3 +32243,86 @@ PPO and final fingerprint. The 14.7% and 34.1% savings combine
 overlap with native inbox counting. CPU demand rose 9.7% and 11.5%.
 The CPU evaluation panels were active. Keep E851 unchanged and
 measure contention in a future concurrent crossover before promotion.
+
+### E855 · Preserve encounter identity and check run destinations at the right time
+
+Check only the newly committed games from E851. At generation 2,
+A had 22 updates and B had 24, with one contested history each.
+Across 19,872 training games there were 7,872,765 voluntary
+decisions. The independent referee replayed both before PPO.
+No rejected history was used to calculate credit. The 62,713
+and 67,053 games per GPU hour include startup.
+
+* A1 update 9, deal 87 first diverged at step 361. Knowledge Seeker
+  derezzed itself just before Window of Opportunity offered a new rez.
+  Keep settled subroutines with the same installation through the
+  run-end decision. The Corp still sees all three fired subroutines.
+  The Runner remembers the identity without seeing private rows. A
+  replacement in the same slot never inherits the encounter.
+* B0 update 6, deal 348 first diverged at step 207. Light the Fire!
+  requires an existing remote for activation. Pay its cost, then
+  check each destination against current prohibitions. Share the
+  server menu and empty choice with the other resource runs.
+  The original took 858 steps and its replacement took 670.
+
+Use `cargo build --manifest-path bench/rust/Cargo.toml --locked
+--offline --features listener-audit --bin trace7-sim`. For each of
+circuit-a and circuit-b use `python -IB bench/neural/curve_recoveries.py
+ATTEMPT --exe BINARY --sha256 PIN --window-job NAME`.
+Supply the successful cursor with `--after` for later publications.
+It binds the exact history, listener build and oracle. All 4,490
+steps and 4,494 listener and state frames across original and accepted
+checks matched. A had identical original and accepted choices. B's
+two histories differed. All 1,205 Rust library tests passed.
+
+Use `actor_promotion.py` directly on E844, E849 or E851 with the
+appropriate replacement simulator and its hash. The longer E851
+check binds each learner to its own optimizer history and training
+schedule before it can reuse per-update evidence. Keep that replay
+separate from the locked worker and the independent TS checks.
+
+Build from `game/` with `python -IB bench/neural/linux_actor.py e855`.
+The Linux actor SHA-256 is
+`93a3db0e73b17ebe5711dea260cfe4e8ba88795c03a3d8a9db64afbeb1496cea`.
+From Ubuntu use `python3 -IB bench/neural/actor_promotion.py ATTEMPT
+--receipts .neural/replay-e855/verified --exe .neural/linux-e855/trace7-sim
+--sha256 PIN`. Retain the same receipt directory for later prefixes.
+
+Generation 3 passed all 87 updates against the new binary. Both
+streams included all 613 prints in the registered lists. The accepted
+37,584 games, including two recoveries, matched over 32,033,220 steps
+with 16,963,040 observation rows and 15,070,180 forced passes.
+The check used archives `2da71df88bfb` (A, 42 updates) and
+`faa5b6dc9cc4` (B, 45 updates). The running E851 experiment still
+uses E850. Its 14,976,886 voluntary decisions and cumulative rates
+of 66,874 and 70,238 accepted games per GPU hour include verification,
+repair, both PPO passes and saves. Scoring is separate.
+
+### E851 · Starting strength on the two new development grids
+
+Read `through-0.json` from the circuit scorer. Each grid has 144
+openings. On each grid one learner will use each rate. These are
+the E849 parents before any updates at the assigned rates. The four
+panels played 4,608 candidate games. The second parent on each grid
+reused all 1,008 controls. No game reached the cap.
+
+| Seat | Rival | Assigned 3e-6 | Assigned 6e-6 | Hard control | Games per column |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 124 | 141 | 173 | 288 |
+| Corp | Medium | 201 | 187 | 228 | 288 |
+| Corp | Guarded | 240 | 249 | 257 | 288 |
+| Corp | Past | 201 | 214 | 232 | 288 |
+| Runner | Hard | 98 | 91 | 115 | 288 |
+| Runner | Medium | 149 | 149 | 170 | 288 |
+| Runner | Guarded | 170 | 176 | 214 | 288 |
+| Runner | Past | 201 | 212 | 221 | 288 |
+
+The faster group already led by 5.90 points as Corp against Hard
+and trailed by 2.43 as Runner. Across both groups, wins against
+Hard ranged from 10 to 36 per 48 games by Corp deck family and
+11 to 24 per 48 by Runner family. Each opening appears twice,
+once per policy. Compare gains from each parent's own baseline on
+these openings at updates 120 and 240. Keep the two independent
+grids separate in paired intervals. Two learners per rate give
+limited information about variance across training seeds.
+Confirmation remains sealed.

@@ -1453,6 +1453,12 @@ pub(crate) fn trash_rotary(g: &mut Game, a: Action) -> Result<(), &'static str> 
     Ok(())
 }
 
+// needRemote checks existence at activation. Only chooseRunServer
+// checks prohibitions, after the Runner pays the ability's costs.
+fn has_remote(servers: &crate::servers::Servers) -> bool {
+    servers.iter().any(|s| s.id.starts_with("remote"))
+}
+
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.side != Side::Runner || g.clicks[RUNNER] == 0 {
         return;
@@ -1469,7 +1475,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         };
         let available = match card(p.id).id.as_str() {
             "light_the_fire" => {
-                if fire::available(g) {
+                if has_remote(&g.servers) {
                     out.push(Action {
                         dynamic: Some("resource-action"),
                         ..action
@@ -1487,10 +1493,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             "detente" => p.extra_hosts.len() >= 2,
             "hush" => g.servers.ice_count() > 1,
             "hannah_wheels_pilintra" => {
-                // Activation requires a remote. Prohibitions apply later,
-                // at the server prompt, after spending and refunding a click.
-                if p.used != Some(g.serial) && g.servers.iter().any(|s| s.id.starts_with("remote"))
-                {
+                if p.used != Some(g.serial) && has_remote(&g.servers) {
                     out.push(Action {
                         ability_mode: Some("run"),
                         dynamic: Some("resource-action"),
@@ -1982,8 +1985,7 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "hannah_wheels_pilintra" if a.dynamic == Some("resource-action") => {
             if a.ability_mode == Some("run") {
-                if p.used == Some(g.serial) || !g.servers.iter().any(|s| s.id.starts_with("remote"))
-                {
+                if p.used == Some(g.serial) || !has_remote(&g.servers) {
                     return Err("Hannah needs an unused activation and a remote");
                 }
                 // Spend and refund the click before the server menu. Choosing
@@ -2401,7 +2403,7 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
         return untag::choices(out);
     }
     if g.rig.fire_start.is_some() {
-        return fire::choices(g, out);
+        return resource_server_choices(g, out);
     }
     if let Some(tool) = &g.rig.tool {
         return tool.choices(g, out);
@@ -2510,19 +2512,27 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
             ..choice
         }));
     } else {
-        let start = out.len();
-        for s in g.servers.iter().filter(|s| resource_target(g, s.id)) {
-            out.push(Action {
-                mode: Some(s.id),
-                purpose: Some("run"),
-                ..choice
-            });
-        }
-        // chooseRunServer supplies a single continuation when every
-        // destination is prohibited. No run or run-end event occurs.
-        if out.len() == start && g.rig.run_source.is_some() {
-            out.push(choice);
-        }
+        resource_server_choices(g, out);
+    }
+}
+
+fn resource_server_choices(g: &Game, out: &mut Vec<Action>) {
+    let start = out.len();
+    for server in resource_targets(g) {
+        out.push(Action {
+            kind: "choice",
+            mode: Some(server),
+            purpose: Some("run"),
+            ..Action::default()
+        });
+    }
+    // chooseRunServer supplies a single continuation when every
+    // destination is prohibited. No run or run-end event occurs.
+    if out.len() == start && (g.rig.run_source.is_some() || g.rig.fire_start.is_some()) {
+        out.push(Action {
+            kind: "choice",
+            ..Action::default()
+        });
     }
 }
 
@@ -2568,9 +2578,19 @@ fn can_pay_resource_toll(g: &Game, server: &str) -> bool {
         && g.clicks[RUNNER] >= crate::servers::roots::run_clicks(g, server)
 }
 
+fn resource_targets(g: &Game) -> impl Iterator<Item = &'static str> + '_ {
+    g.servers
+        .iter()
+        .map(|s| s.id)
+        .filter(|s| resource_target(g, s))
+}
+
 fn resource_target(g: &Game, server: &str) -> bool {
     if !crate::servers::roots::can_run(g, server) {
         return false;
+    }
+    if g.rig.fire_start.is_some() {
+        return server.starts_with("remote");
     }
     match g
         .rig
@@ -2634,7 +2654,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return q.apply(g, a);
     }
     if g.rig.fire_start.is_some() {
-        return fire::launch(g, a);
+        return select_resource_server(g, a);
     }
     if let Some(tool) = g.rig.tool.take() {
         return tool.apply(g, a);
@@ -2773,19 +2793,34 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::run::finish(g);
         return Ok(());
     }
+    select_resource_server(g, a)
+}
+
+fn select_resource_server(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if a == (Action {
         kind: "choice",
         ..Action::default()
-    }) && g.rig.run_source.is_some()
-        && !g.servers.iter().any(|s| resource_target(g, s.id))
+    }) && (g.rig.run_source.is_some() || g.rig.fire_start.is_some())
+        && resource_targets(g).next().is_none()
     {
         g.rig.run_source = None;
+        g.rig.fire_start = None;
         g.phase = Phase::Response;
         return Ok(());
     }
     let server = a.mode.ok_or("Missing resource run target")?;
-    if a.purpose != Some("run") || !resource_target(g, server) {
+    if a.kind != "choice" || a.purpose != Some("run") || !resource_targets(g).any(|s| s == server) {
         return Err("Invalid resource run target");
+    }
+    if g.rig.fire_start.is_some() {
+        return crate::run::initiate(
+            g,
+            Action {
+                kind: "run",
+                server: Some(server),
+                ..Default::default()
+            },
+        );
     }
     request_run(g, server)
 }
@@ -5848,6 +5883,38 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn light_the_fire_pays_before_front_company_prohibits_all_destinations() {
+        let mut g = game(&["light_the_fire", "sure_gamble"]);
+        play(&mut g, "play");
+        let fire = id("light_the_fire").unwrap();
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        assert!(!menu.iter().any(|a| a.id == Some(fire)));
+
+        let mut corp = crate::menu::test_game(Side::Corp, &["front_company"], 3, 7);
+        corp.apply(action(&corp, "play")).unwrap();
+        g.servers = corp.servers;
+        g.servers.sites[3].root[0].rezzed = true;
+        let clicks = g.clicks[RUNNER];
+        g.apply(action(&g, "ability")).unwrap();
+        assert_eq!((g.clicks[RUNNER], g.core), (clicks - 1, 1));
+        assert_eq!(g.discard[RUNNER], [fire, id("sure_gamble").unwrap()]);
+        menu.clear();
+        g.actions(&mut menu);
+        assert_eq!(
+            menu,
+            [Action {
+                kind: "choice",
+                ..Action::default()
+            }]
+        );
+        g.apply(menu[0]).unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.run.is_none() && g.rig.fire_start.is_none());
+        assert!(!crate::servers::roots::can_run(&g, "remote1"));
     }
 
     #[test]

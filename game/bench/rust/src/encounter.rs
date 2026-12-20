@@ -278,13 +278,13 @@ pub(crate) fn nested(g: &Game) -> bool {
         .is_some_and(|e| e.outer.is_some())
 }
 
-/// Visible faces retain settled rows through Baklan's tag interrupt and
-/// movement. Never transfer them to a replacement at the same position.
+/// Settled rows belong to the encountered installation through movement
+/// and run-end choices, even if an encounter-end reaction derezzed it.
+/// The viewer's face still determines whether those rows are visible.
 pub(crate) fn displayed(g: &Game) -> Option<&Encounter> {
     let run = g.run.as_ref()?;
     if let Some(e) = &run.encounter {
-        let p = g.servers.get(e.site)?;
-        return (p.rezzed || matches!(e.pending, Pending::BaklanDerez)).then_some(e);
+        return (g.servers.get(e.site)?.instance == e.instance).then_some(e);
     }
     let (instance, e) = run.baklan_rows.as_deref()?;
     (g.servers.get(e.site)?.instance == *instance).then_some(e)
@@ -5614,6 +5614,38 @@ mod tests {
         let ice = g.servers.get(site).unwrap();
         assert!(!ice.rezzed && ice.seen);
         assert_eq!(ice.extra.virus, Some(0));
+    }
+
+    #[test]
+    fn encounter_end_derez_keeps_fired_rows_private_through_the_run_end_choice() {
+        let mut g = encounter("knowledge_seeker", &[]);
+        let site = current(&g).site;
+        g.servers.get_mut(site).unwrap().extra.virus = Some(2);
+        g.deal.corp.deck.truncate(1);
+        g.resolving = Some(id("window_of_opportunity").unwrap());
+        g.run.as_mut().unwrap().window_target = Some(current(&g).instance);
+        fire(&mut g);
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::RigChoice));
+        assert!(g.run.as_ref().unwrap().ended);
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        let face = |viewer| {
+            let mut servers = g.servers.projection(&g, Some(viewer));
+            projection(&g, &mut servers);
+            servers[0]["ice"][0].take()
+        };
+        assert_eq!(face(Side::Corp)["subs"], json!([[0, 1], [0, 1], [0, 1]]));
+        let hidden = face(Side::Runner);
+        assert_eq!(hidden["seenId"], "knowledge_seeker");
+        assert!(hidden.get("subs").is_none());
+
+        let mut replacement = g.clone();
+        let ice = replacement.servers.get_mut(site).unwrap();
+        ice.instance += 1;
+        ice.rezzed = true;
+        assert!(displayed(&replacement).is_none());
+
+        select(&mut g, |a| a.answer == Some(true));
+        assert!(g.run.is_none() && displayed(&g).is_none());
     }
 
     #[test]
