@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { communityPageSize, isCommunityPuzzle, type CommunityPuzzle, type DraftSummary } from '../../puzzles/author.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
+import { currentCardPool } from '../../engine/poolVersion.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { sweepReplays } from '../../server/replayRetention.ts'
 import { accountNodes } from './publicServer.ts'
@@ -29,6 +30,23 @@ test('Importing a shared puzzle’s JSON preserves its seed, plans and facedown 
   assert.equal(listing.plans, 2)
   for (const field of ['moves', 'replies', 'preferWhen', 'decisions', 'alternatives']) assert.ok(!(field in listing))
   assert.deepEqual(await author.send('communityPuzzles'), [listing])
+})
+
+test('An old empty draft starts on the current pool and later edits cannot silently drop the pin', async t => {
+  const { peer } = await localServer(t)
+  const author = await peer('author')
+  const recorded = findPuzzle('cover-charge')!
+  const empty = { ...recorded, moves: [] }
+  const old = await author.send('savePuzzleDraft', { puzzle: empty })
+  const first = await author.send('puzzleDraft', address(old))
+  assert.equal(first.puzzle.solutionPool, currentCardPool)
+  const recordedNow = { ...first.puzzle, moves: recorded.moves }
+  const saved = await author.send('savePuzzleDraft', { ...address(first), puzzle: recordedNow })
+  const edited = await author.send('savePuzzleDraft', { ...address(saved), puzzle: { ...recorded, title: 'Revised' } })
+  assert.equal((await author.send('puzzleDraft', address(edited))).puzzle.solutionPool, currentCardPool)
+
+  const fork = await author.send('savePuzzleDraft', { puzzle: { ...empty, alternatives: [{ moves: recorded.moves }] } })
+  assert.equal((await author.send('puzzleDraft', address(fork))).puzzle.solutionPool, undefined)
 })
 
 test('Opening and saving a migrated recording preserves its edition, private link and snapshot', async t => {

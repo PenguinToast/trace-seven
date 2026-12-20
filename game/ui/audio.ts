@@ -3,6 +3,7 @@ import type { Snapshot } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { Review } from './table/Review.tsx'
 import { boardEvents } from '../logEvents.ts'
+import { runIce } from '../decisionLabels.ts'
 import { mediaUrl } from '../mediaUrl.ts'
 import { alertLimiter, incomingChat, type MultiplayerAlert } from './audio/alerts.ts'
 import { createEffects, type BreakSound, type Cue } from './audio/effects.ts'
@@ -205,7 +206,7 @@ function tableScene(view?: View, brief?: Snapshot['brief']): Scene {
   // A forced encounter can point at ice on another server. Use only
   // the current, publicly rezzed face, including when playing a tape.
   if ((run.phase === 'approach-ice' || run.phase === 'encounter-ice') &&
-      view.servers.some(s => s.ice.some(f => f.uid === run.ice && f.rezzed))) return 'ice'
+      runIce(view)?.rezzed) return 'ice'
   return 'run'
 }
 

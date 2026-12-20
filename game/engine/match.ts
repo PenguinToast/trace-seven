@@ -881,7 +881,8 @@ export class Match implements Game {
     const ice = r?.phase === 'encounter-ice' ? r.ice : undefined
     // Funding can suspend a shortcut. Measure each resolved activation
     // while both cards are public, before temporary strength expires.
-    const from = ice?.rezzed && ice.zone === 'installed' && p.owner === 'runner' && p.zone === 'installed' && p.faceup
+    const from = ice?.rezzed && ice.installedOrEncountered &&
+      p.owner === 'runner' && p.zone === 'installed' && p.faceup
       ? this.strength(p) : undefined
     if (typeof change === 'number' && change < 0 && p.rezzed && def(p).cannotLower) return
     if (typeof change === 'number' && change > 0) firstBreakerIncrease(this, p)
@@ -997,6 +998,10 @@ export class Match implements Game {
     publicPurpose?: Action['pickPurpose'],
     context?: ChoiceContext,
   ): Decision {
+    // Sign a bid against the physical card in a central access. A different
+    // copy could occupy the same public encounter slot after a rewind.
+    if ((context?.traceBid || context?.psiBid) && focus?.zone === 'encounter' && this.reveal?.marks === focus.marks)
+      focus = this.reveal
     return {
       side,
       phase: 'choice',
@@ -1031,7 +1036,12 @@ export class Match implements Game {
   ): Offer<number> {
     if (!choices.length) throw Error('No options for ' + english(question))
     const build = () => this.choiceMenu(side, question, choices, focus, publicPurpose, context)
-    return reactionAnswers(this, focus, offer(build, index => index, () => {
+    return reactionAnswers(this, focus, offer(build, (index, d) => {
+      const value = d.options[index][choiceValue]
+      const chosen = choices[index]?.value === value ? index : choices.findIndex(c => c.value === value)
+      if (chosen < 0) throw new InvalidPick('Invalid or stale input')
+      return chosen
+    }, () => {
       if (publicPurpose !== 'run' || choices.length !== 1) return
       if (!this.manualTiming(side)) return { value: 0 }
     }))
@@ -1056,10 +1066,11 @@ export class Match implements Game {
           ...(paidSubCost !== undefined && focus && { paidSub: paidSubOffer(this, focus, paidSubCost, !!declined) }) },
         { kind: 'choice', ...labeled(no), answer: false, pickPurpose, [choiceValue]: 'no' },
       ],
-    }), index => {
-      if (index === 0) this.usedOptional(side, focus)
+    }), (index, d) => {
+      const yes = d.options[index][choiceValue] === 'yes'
+      if (yes) this.usedOptional(side, focus)
       else declined?.add(key)
-      return index === 0
+      return yes
     }, () => {
       if (declined?.has(key)) return { value: false }
     }))
@@ -1083,9 +1094,12 @@ export class Match implements Game {
     // Search menus never expose deck order.
     const deck = pieces.every(p => p.zone === 'deck')
     const list = deck ? pieces.slice().sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : pieces
-    return offer(() => this.pickMenu(side, question, list, deck, optional, focus, details), index => {
-      const selected = list[index]
-      if (selected && optional) this.usedOptional(side, focus)
+    return offer(() => this.pickMenu(side, question, list, deck, optional, focus, details), (index, d) => {
+      const option = d.options[index]
+      if (optional && option.mode === 'decline') return
+      const selected = list[index]?.uid === option.card ? list[index] : list.find(p => p.uid === option.card)
+      if (!selected) throw new InvalidPick('Invalid or stale input')
+      if (optional) this.usedOptional(side, focus)
       return selected
     }, () => {
       if (!list.length && !(optional && details?.emptyHint)) return { value: undefined }
@@ -2911,7 +2925,7 @@ export class Match implements Game {
       if (offer.ice?.rezzed) offer.declined = options.filter(o => o.kind !== 'continue').map(paidAbility)
     }
     if (passing && !r && (window === 'end-window' || window === 'start-window' || window === 'response'))
-      this.rememberPass(side, window, options.slice(0, -1))
+      this.rememberPass(side, window, options.filter(action => action.kind !== 'continue'))
     else if (window === 'response' && side !== this.active) this.responsePass = ''
     if (!o.exec) return
     this.upgradeTimingAt('play')
@@ -2976,9 +2990,9 @@ export class Match implements Game {
       }
     }
   }, (child, state) => state.deal === 'setup' || state.deal === 'openingStack' ? child.event === state.deal : child.draw)
-  private static readonly redraw = reply(function* (data: Mulligan, reset: number): Flow {
+  private static readonly redraw = reply(function* (data: Mulligan, option: Option): Flow {
     const { g, side, fixed } = data
-    if (!reset) {
+    if (option.kind === 'keep') {
       g.log(L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp keeps their hand' : 'Runner keeps their hand'))))
       return yield* g.finishMulligan(data)
     }
@@ -3810,11 +3824,32 @@ export class Match implements Game {
     if (match === -1) throw invalid()
     return match
   }
+  // Check a batch against one fresh offer, in the submitted order. Never
+  // retain a signature across a change of price, branch or eligibility.
+  private selectedOptions(side: Side, keys: string[]) {
+    const { options } = this.current
+    const invalid = () => new InvalidPick('Invalid or stale input')
+    if (side !== this.current.side || keys.length > options.length) throw invalid()
+    if (!this.wire || keys.length === 1) return keys.map(k => options[this.wireIndex(side, k)])
+    const slots = new Map(keys.map((key, i) => [key, i]))
+    if (slots.size !== keys.length) throw invalid()
+    const selected: Option[] = []
+    let found = 0
+    for (let i = 0; i < options.length; i++) {
+      const slot = slots.get(this.wireKey(i))
+      if (slot === undefined) continue
+      if (selected[slot]) throw invalid()
+      selected[slot] = options[i]
+      found++
+    }
+    if (found !== keys.length) throw invalid()
+    return selected
+  }
   // The recorder advances a batch one choice at a time. Keep private copy
   // handles and the identity of the pending effect inside the engine.
   plannedPicks(side: Side, keys: string[]) {
     const d = this.current
-    const selected = keys.map(k => d.options[this.wireIndex(side, k)])
+    const selected = this.selectedOptions(side, keys)
     const pick = selected[0]?.mode === 'skip-faceup' ? planArchivesDeclines(this, d, selected) : planPicks(d, selected)
     return (step: number) => pick(this.current, step)
   }
@@ -3948,7 +3983,7 @@ export class Match implements Game {
       if (passOnApproach && shortcut?.option !== option)
         throw new InvalidPick('This approach cannot be passed automatically')
       const picks = pickKeys && this.plannedPicks(side, pickKeys)
-      if (orderKeys) d.turnOrder!.schedule(d.options, orderKeys.map(k => d.options[this.wireIndex(side, k)]))
+      if (orderKeys) d.turnOrder!.schedule(d.options, this.selectedOptions(side, orderKeys))
       const paidSub = breakPlan !== undefined && d.focus && option.answer && option.paidSub
         ? planPaidSub(this, d.focus, option.paidSub, breakPlan) : undefined
       if (breakPlan !== undefined && !paidSub) this.selectedBreak = plannedBreak(option, breakPlan)
@@ -4156,7 +4191,7 @@ export class Match implements Game {
       ...(d.traceBid && { traceBid: { ...d.traceBid } }),
       ...(this.incoming && !this.winner && { incomingDamage: this.incomingDamage(viewer) }),
       ...(this.winner ? { winner: this.winner, winCondition: this.winCondition, reason: this.reason } : {}),
-      ...(r ? { run: runView(this, r) } : {}),
+      ...(r ? { run: runView(this, r, face) } : {}),
       reaction: reactionView(this, viewer, d),
       runSource: runSource(this, d),
       // Capture visibility at access time. A later trash or zone change

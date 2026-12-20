@@ -17,7 +17,7 @@ import { canAdvance, def, printed, reverseIdentity } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Side } from '../../../types.ts'
 import { amounts, choiceValue, choosePrints, orderAs, promptFields, registry } from '../../api.ts'
-import type { CardModes, Decision, Definition, Effect, Flow, Game, PickDetails, Piece, Site } from '../../api.ts'
+import type { CardModes, Decision, Definition, Effect, Flow, Game, Option, PickDetails, Piece, Site } from '../../api.ts'
 
 export const C = 'corp'
 
@@ -210,7 +210,7 @@ function contestSource(p: Piece) {
 
 function bidder({ corp }: Psi) { return corp === undefined ? C : R }
 
-const onPsiBid = reply(commitPsi)
+const onPsiBid = reply((data: Psi, option: Option) => commitPsi(data, Number(option[choiceValue])))
 const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => {
   const { g, copiedFrom } = data, p = psiSource(data), side = bidder(data)
   const stakes = psiRule(copiedFrom ?? p.id)
@@ -429,7 +429,7 @@ function modeMenu(order: ModeOrder): Decision {
 }
 
 const modeQuestion = repeatedQuestion({ choose: 'card-mode' },
-  (order: ModeOrder) => offer(() => modeMenu(order), i => i), takeMode)
+  (order: ModeOrder) => offer(() => modeMenu(order), (i, d) => String(d.options[i][choiceValue])), takeMode)
 
 // Only the first mode can share priority. Later modes keep the same
 // progress record and follow the effects of earlier choices.
@@ -441,15 +441,14 @@ function* chooseMode(order: ModeOrder): Flow {
   const { step, limit, optional, available } = modeChoices(order)
   if (step > limit) return
   if (step > 1 && !optional && available.length === 1 && !g.manualTiming(p.owner))
-    return yield* takeMode(order, 0, true)
+    return yield* takeMode(order, available[0], true)
   return yield* modeQuestion(order)
 }
 
-function* takeMode(order: ModeOrder, selected: number, automatic = false): Flow {
+function* takeMode(order: ModeOrder, mode: string, automatic = false): Flow {
   const { g, p, taken } = order
   const { choices, available } = modeChoices(order)
-  const mode = available[selected]
-  if (!mode) return
+  if (!available.includes(mode)) return
   const choice = choices[mode]
   if (automatic) g.logSelection(p.owner, L.source(p, choice.labelMessage))
   // A reaction to the last mode must remain distinguishable from a
@@ -715,7 +714,7 @@ function traceInfo({ p, origin, base }: Trace) {
   return { ...contestSource(p), base, consequence: english(consequenceMessage), consequenceMessage }
 }
 
-const onTraceBid = reply(commitTrace)
+const onTraceBid = reply((data: Trace, option: Option) => commitTrace(data, Number(option[choiceValue])))
 const traceBid = domainQuestion({ choose: 'bid', contest: 'trace' }, (data: Trace) => {
   const { g, p, base, corp } = data
   const side = traceSide(data)

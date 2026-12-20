@@ -33,13 +33,18 @@ test('A private Cataloguer order preserves exact copies across a restart', () =>
   const actions = g.project('runner').actions
   assert.ok(actions.every(a => !a.card))
   const keys = [4, 2, 3, 1].map(n => actions.find(a => a.deckPosition === n)!.key)
+  const otherBranch = reopen(g)
+  otherBranch.upgradeMenu('offline', 1)
+  const stale = otherBranch.project('runner').actions.find(a => a.deckPosition === 1)!.key
   const before = g.frame()
-  for (const pickKeys of [keys.slice(0, 3), [...keys.slice(0, 3), keys[1]], keys.slice().reverse()])
+  for (const pickKeys of [keys.slice(0, 3), [...keys.slice(0, 3), keys[1]],
+    [...keys.slice(0, 3), stale], [...keys, ...keys], keys.slice().reverse()])
     assert.throws(() => g.apply('runner', keys[0], { pickKeys }), InvalidPick)
   assert.deepEqual(g.frame(), before)
   g.apply('runner', keys[0], { pickKeys: keys })
   assert.deepEqual(g.corp.deck.slice(0, 4), [top[3], top[1], top[2], top[0]])
   assert.equal(g.run, undefined)
+  copy['current'].options.reverse()
   copy.apply('runner', keys[0], { pickKeys: keys })
   assert.deepEqual(copy.frame(), g.frame())
 })

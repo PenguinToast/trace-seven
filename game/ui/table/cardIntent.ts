@@ -1,3 +1,4 @@
+import { runIce } from '../../decisionLabels.ts'
 import { english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
 import { termsOffer } from '../../engine/actionTerms.ts'
 import { titleMessage } from '../cards/names.ts'
@@ -138,7 +139,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   }
   const full = plays.filter(a => a.dynamic === 'auto-pump-and-break')
   if (!picked && quick && full.length === 1) {
-    const ice = v.servers.find(s => s.id === v.run?.server)?.ice.find(t => t.uid === v.run?.ice)
+    const ice = runIce(v)
     const manual = !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1)
     const price = fullBreakPrice(full[0])
     const base = price ? joinMessages([msg('Break all'), price]) : msg('Break all')

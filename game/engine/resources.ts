@@ -245,7 +245,7 @@ export class Resources {
 
   card(p: Piece, cost?: HiddenCost): CardName {
     const audience = this.board.sourceAudience(p)
-    if (!audience && p.zone === 'installed' && publicCard(p)) return installedSource(p)
+    if (!audience && p.installedOrEncountered && publicCard(p)) return installedSource(p)
     return { card: p, audience, cost: audience ? cost : undefined }
   }
 

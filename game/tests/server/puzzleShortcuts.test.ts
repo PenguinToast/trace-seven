@@ -80,6 +80,25 @@ test('An opponent install on the rig retains the host discount', () => {
   assert.equal(after.runner.clicks, 1)
 })
 
+test('A recorded selective break follows the public encounter without naming the hidden R&D copy', () => {
+  const { puzzle, capture, record } = opening()
+  puzzle.corp.deck = ['herald', 'hedge_fund']
+  puzzle.servers = []
+  puzzle.rig = ['gordian_blade']
+  puzzle.runner.credits = 10
+  record(capture().view.actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  record(capture().view.actions.find(a => a.kind === 'continue')!.key)
+  const { view, offer } = capture()
+  assert.equal(offer!.step.at.ice, 'herald')
+  assert.equal(offer!.step.at.copy, undefined)
+  const breaker = view.actions.find(a => a.breakQuote)!
+  const move = record(breaker.key, { breakPlan: { ice: breaker.breakQuote!.ice, subs: [1] } })
+  assert.deepEqual(move.bundle, { breakPlan: { ice: { slot: 'encounter.1', id: 'herald' }, subs: [1] } })
+  const after = capture().view
+  assert.equal(after.runner.credits, view.runner.credits - 1)
+  assert.deepEqual(after.run!.temporaryIce!.subs!.map(s => s.broken), [false, true])
+})
+
 function encounter() {
   const rec = opening()
   rec.puzzle.rig = [{ id: 'audrey_v2', counters: { virus: 1 } }]

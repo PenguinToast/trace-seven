@@ -367,7 +367,7 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
         // A choice made while passing priority takes effect only at 6.9.4c.
         if (choice?.state === 'queued') {
           commitIntent(g)
-          return yield* onMovementChoice(path, choice.choice === 'jack-out' ? 1 : 0)
+          return yield* onMovementChoice(path, { kind: choice.choice })
         }
         return yield* jackOut(path)
       }
@@ -539,9 +539,9 @@ function* movement(path: Path): Flow {
   return yield* runTiming.resolve({ ...path, window: 'movement' }, path.g.window('movement'))
 }
 
-const onMovementChoice = reply(function* (path: Path, jack: number): Flow {
+const onMovementChoice = reply(function* (path: Path, { kind }: { kind: string }): Flow {
   clearIntent(path.g, 'movement')
-  if (jack) return yield* runTiming.resolve({ ...path, event: 'jackOut' }, path.g.jackOut())
+  if (kind === 'jack-out') return yield* runTiming.resolve({ ...path, event: 'jackOut' }, path.g.jackOut())
   return yield* inward(path)
 })
 

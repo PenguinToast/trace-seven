@@ -1,4 +1,5 @@
 import { cards, printedFace } from '../catalog.ts'
+import { runIce } from '../decisionLabels.ts'
 import { raidChoices } from '../heist/playback.ts'
 import { printedMode, recordedMode } from './cards/modeLabels.ts'
 import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.ts'
@@ -166,6 +167,8 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
 
 function visible(view: View, key?: string, id?: string): CardRef {
   if (key) {
+    const ice = view.run?.temporaryIce
+    if (ice?.id && ice.uid === key) return { id: ice.id, uid: ice.uid }
     const find = (card: Face): Face | undefined => card.uid === key ? card : card.hosted?.map(find).find(Boolean)
     for (const site of view.servers) for (const zone of serverZones) {
       for (const [i, face] of site[zone].entries()) {
@@ -246,7 +249,7 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
     case 'counterPump': return { kind: 'counter-pump', actor, source: card, counter: a.message.type }
   }
   if (a.dynamic === 'auto-pump-and-break' && view.run?.ice) {
-    const ice = view.servers.flatMap(s => s.ice).find(f => f.uid === view.run!.ice)
+    const ice = runIce(view)
     const subs = ice?.subs?.flatMap((sub, index) => !sub.fired && !sub.broken ? [index] : [])
     if (ice && subs?.length) return { kind: 'break', actor, breaker: card, ice: visible(view, ice.uid), subroutines: subs,
       credits: quote.credits ?? 0, clicks: quote.clicks ?? 0,

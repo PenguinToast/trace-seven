@@ -124,7 +124,7 @@ function quote(
 function available(g: Game, p: Piece, ice: Piece, selected: Run['subs']) {
   const r = g.run
   return !!r && !r.ended && !r.flags.redirected && !r.flags.bypass && r.ice === ice &&
-    ice.rezzed && ice.zone === 'installed' &&
+    ice.rezzed && ice.installedOrEncountered &&
     selected.every((s) => !s.broken && !s.fired && r.subs.includes(s)) &&
     selected.length <= g.breakLimit(ice, p) &&
     selected.filter((s) => s.native).length <= g.printedLeft(ice, p)

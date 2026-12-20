@@ -53,8 +53,8 @@ export class TurnOrder {
 
   // Rebuilt with the question after a restart. Never persist menu keys or
   // include a joint decline appended after the actual triggers.
-  offer(options: Option[], pending: Pending[]) {
-    this.offered = new Map(pending.map((p, i) => [options[i], p]))
+  offer(matched: Map<Option, Pending>) {
+    this.offered = matched
   }
 
   schedule(options: Option[], selected: Option[]) {

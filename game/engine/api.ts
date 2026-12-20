@@ -2,6 +2,7 @@ import type { GainReceipt, EventRef, TrashReceipt } from './transcript.ts'
 import type { LogOrigin } from './logOrigin.ts'
 import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
+import { InvalidPick } from './errors.ts'
 import type { RegisteredDefinition } from './publicQuestion.ts'
 import type { CardHints } from './cardHints.ts'
 export type { BreakDiscount, CardHints } from './cardHints.ts'
@@ -56,6 +57,10 @@ export class Piece {
     this.installed = fields.installed
     this.marks = fields.marks
   }
+
+  // Ice encountered during access has live strength and subroutines
+  // without becoming an installed card.
+  get installedOrEncountered() { return this.zone === 'installed' || this.zone === 'encounter' }
 
   get faceup() { return this.#orientation === 'faceup' }
   set faceup(up: boolean) {
@@ -400,6 +405,10 @@ export type PickDetails = {
 }
 // A revealed copy keeps its UID private so the seat can't track a later
 // facedown install. Name-a-card menus use catalogue IDs instead.
+function printValue(print: Card | Piece) {
+  return 'uid' in print ? print.uid : print.id
+}
+
 export function choosePrints(
   side: Side,
   prompt: Message,
@@ -408,7 +417,17 @@ export function choosePrints(
   alternative?: Message,
   details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>,
 ): Offer<number> {
-  return offer(() => choosePrint.open({ side, prompt, prints, focus, alternative, details }), i => i)
+  return offer(() => choosePrint.open({ side, prompt, prints, focus, alternative, details }), (i, d) => {
+    const option = d.options[i]
+    if (alternative && option.mode === 'decline') return prints.length
+    // The effect indexes the original pile. The authenticated offer
+    // identifies a private copy or public design even if it was reordered.
+    const value = option[choiceValue]
+    if (prints[i] && printValue(prints[i]) === value) return i
+    const index = prints.findIndex(p => printValue(p) === value)
+    if (index < 0) throw new InvalidPick('Invalid or stale input')
+    return index
+  })
 }
 
 export const choosePrint = { open:
@@ -418,7 +437,7 @@ export const choosePrint = { open:
   }): Decision => {
     const options: Option[] = prints.map((print) => {
       const { id } = print
-      const option: Option = { kind: 'choice', ...labeled(cardName(print)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
+      const option: Option = { kind: 'choice', ...labeled(cardName(print)), id, cardPick: true, [choiceValue]: printValue(print) }
       if ('uid' in print) {
         if (details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
         else if (!details?.fromTop && !details?.group && (print.zone === 'hand' || print.zone === 'deck'))

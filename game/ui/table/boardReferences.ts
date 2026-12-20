@@ -63,6 +63,7 @@ export function boardReferences(view: View, selected?: string, openHands?: boole
     const opponent = view.side === 'runner' ? 'corp' : 'runner'
     for (const f of view[opponent].hand) add(f, msg('Opponent’s hand'))
   }
+  if (view.run?.temporaryIce) add(view.run.temporaryIce, msg('Card being accessed'))
   if (view.phase === 'access' && view.focus) add(view.focus, msg('Card being accessed'))
 
   // Prefer an exact lesson/action target or the ice being encountered.

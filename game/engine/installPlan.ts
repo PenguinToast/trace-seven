@@ -410,7 +410,7 @@ export function installDestination(
     })
     return { side: p.owner, phase: 'choice', ...promptFields(question), focus: p, options }
   }
-  return offer(menu, index => sites[index].id, () => {
+  return offer(menu, (index, d) => d.options[index].server!, () => {
     // No valid site in the caller's restricted set. Do not redirect the
     // install to an unrestricted server or open a decision with no options.
     if (!sites.length) return { value: '' }

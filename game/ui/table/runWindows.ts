@@ -1,7 +1,7 @@
 import { msg, serverName } from '../../engine/messages.ts'
 import type { Action, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
-import { runEndingOnPass } from '../../decisionLabels.ts'
+import { runEndingOnPass, runIce } from '../../decisionLabels.ts'
 import { titleMessage } from '../cards/names.ts'
 import type { board } from './board.ts'
 import { breakerPairs } from './breakerPairs.ts'
@@ -112,14 +112,14 @@ export function waitingOnRun(v: View) {
     case 'inward': return 'Responding before the next ice'
     case 'approach-server': return r.phase === 'approach-server' ? 'Responding before server effects' : undefined
     case 'approach-ice': {
-      const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === r.ice)
+      const ice = runIce(v)
       if (!ice || r.phase !== 'approach-ice') return
       return v.decision === 'corp' && !ice.rezzed ? 'Deciding whether to rez the ice'
         : ice.rezzed ? 'Responding before the encounter' : 'Responding before the rez decision'
     }
     case 'encounter-ice':
       if (r.phase === 'encounter-ice') {
-        const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === r.ice)
+        const ice = runIce(v)
         if (!ice?.subs?.some(s => !s.broken && !s.fired)) return 'Responding before the encounter ends'
         return v.decision === 'runner' ? 'Choosing how to face the ice' : 'Responding before subroutines fire'
       }

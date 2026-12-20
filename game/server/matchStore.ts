@@ -163,8 +163,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   type Decision = Pick<View, 'turn' | 'phase'> & { caption?: Message }
   async function add(m: Match, game: Game, fact: PlaybackMove, decision?: Decision, before?: View) {
-    // Rewinding to an unversioned ancestor must keep the pool recovered
-    // from a naming decision even after the active build stamp changes.
+    // An older writer can save a position without a pin. Keep the pool
+    // in match metadata as well so recovery and rewinds agree.
     m.cardPoolVersion = game.cardPoolVersion
     const f = game.frame(!!m.room)
     // Private timing preferences do not advance the game or its deadline.

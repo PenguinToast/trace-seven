@@ -122,7 +122,7 @@ export function sampleCardStats(g: Match, record: SampleStat) {
   const sample = (p: Piece) => {
     const disabled = suppressionBy(g, p, blanking)
     record('suppression', p, disabled ? 1 : 0, disabled ? [{ source: disabled.source, value: 1 }] : [])
-    if (p.zone !== 'installed') return
+    if (!p.installedOrEncountered) return
     const attached = p.marks.suppressHost ? g.hosted(p).find(q => def(q).suppressHost) : undefined
     const parts: Parts = []
     const observe: ModifierObserver = (source, value) => parts.push({ source, value })
@@ -145,6 +145,7 @@ export function sampleCardStats(g: Match, record: SampleStat) {
   }
   sample(g.corp.identity)
   sample(g.runner.identity)
+  if (g.run?.ice?.zone === 'encounter') sample(g.run.ice)
   for (const p of g.rig) sample(p)
   for (const site of g.servers) {
     for (const p of site.ice) sample(p)

@@ -41,6 +41,7 @@ export function visitCaptions(view: View, add: Caption, beforeAction?: (action: 
   })
   view.cascades?.forEach(cascade => cascade.rows.forEach(row => add(row, 'label', 'labelMessage', true)))
   if (view.focus) face(view.focus)
+  if (view.run?.temporaryIce) face(view.run.temporaryIce)
   view.resources?.forEach(row => {
     add(row, 'source', 'sourceMessage', true)
     add(row, 'bank', 'bankMessage')

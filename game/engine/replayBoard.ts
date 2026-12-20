@@ -298,7 +298,7 @@ const viewShape = shape({
   })),
   runSource: opt(piece),
   run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer), replacement: replacement(piece),
-    ice: opt(token), preventedStop: opt(bool), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),
+    ice: opt(token), temporaryIce: opt(face), preventedStop: opt(bool), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),
   holding: opt(bool), manualFunding: opt(bool), manualWindows: opt(bool),
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
   mission: opt(missionState),

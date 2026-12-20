@@ -15,7 +15,8 @@ function targets(table: HTMLElement, refs: References, anchor: HTMLElement) {
     const id = '[data-uid="' + CSS.escape(uid) + '"]'
     const card = find('[data-opponent-uid="' + CSS.escape(uid) + '"]') ?? find(':is(.arena, .pilot, .openHand) ' + id)
     if (card?.closest('.openHand') && !card.offsetWidth) return find('.peekHand')
-    return card ?? (score ? find('.pilot.' + score + ' .track') : find('.accessCard' + id))
+    return card ?? (score ? find('.pilot.' + score + ' .track') : find('.accessCard' + id)) ??
+      find('.task[data-ice="' + CSS.escape(uid) + '"] :is(.inlineIce, .iceStats)')
   })
 }
 

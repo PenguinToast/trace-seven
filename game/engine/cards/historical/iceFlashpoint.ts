@@ -2,7 +2,7 @@ import { isTagged, tagCount } from '../../requirements.ts'
 import { breakTargetReason, needStrength } from '../../breakRequirements.ts'
 import { activated } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { duringRun, Piece, type CardContext, type Definition, type Effect, type Flow, type Game } from '../../api.ts'
+import { duringRun, type Piece, type CardContext, type Definition, type Effect, type Flow, type Game } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import * as L from '../../logMessages.ts'
@@ -11,14 +11,14 @@ import { needPayment } from '../../requirements.ts'
 import { redirectRun } from '../../run.ts'
 import { addCounters } from '../shared/counters.ts'
 import { amounts, psi } from '../shared/events.ts'
-import { adv, advanceable, arrow, breaker, canPayIceDamage, core, eligible, end, gain, gainThen, net, payEnd, payOr, purge, tag, trashProgram, when } from '../shared/ice.ts'
+import { adv, advanceable, arrow, breaker, canPayIceDamage, core, eligible, encounterOnAccess, end, gain, gainThen, net, payEnd, payOr, purge, tag, trashProgram, when } from '../shared/ice.ts'
 import { combinedBreaker, hawk, mixedPump, bottomProgram } from '../shared/conditionalBreakers.ts'
 import { trashOwn } from './iceLunar.ts'
 import { traced } from './traced.ts'
 
 const entered: Definition = {
   revealFromRD: true, when: { access: (_g, p) => p.zone !== 'discard' },
-  access: (g, p) => g.encounterIce(new Piece({ ...p, server: g.run?.server ?? 'rd' }, 'rezzed'))
+  access: encounterOnAccess
 }
 const payTrash = ask({ mechanic: 'ice', choose: 'pay-or-trash-own' },
   ({ g, p, n }: CardContext & { n: number }) => g.choose('runner', cardName(p), [

@@ -22,6 +22,7 @@ export function disclosedCards(view: Partial<View>, add: (id?: string) => void) 
     site.root.forEach(face)
   }
   if (view.focus) face(view.focus)
+  if (view.run?.temporaryIce) face(view.run.temporaryIce)
   add(view.accessing?.id)
   add(view.priorAccess?.id)
   add(view.runSource?.id)

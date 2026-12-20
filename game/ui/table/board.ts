@@ -1,3 +1,4 @@
+import { runIce } from '../../decisionLabels.ts'
 import { english, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { isTraceSpend } from './traceBids.ts'
@@ -294,7 +295,7 @@ export function panelActions(v: View, available: Action[], context: {
   const { chosen, guided } = context
   const trace = !chosen && !guided && v.traceBid
   const encountered = v.run?.ice && ['encounter-ice', 'approach-ice'].includes(v.run.phase)
-    ? v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
+    ? runIce(v)
     : undefined
   const manual = !guided && !chosen && encountered?.subs
     ? available.filter(a => a.subIndex !== undefined && encountered.subs![a.subIndex] ||

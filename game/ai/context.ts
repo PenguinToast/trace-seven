@@ -27,6 +27,7 @@ function indexFaces(v: View) {
     s.root.forEach(register)
     s.ice.forEach(register)
   }
+  if (v.run?.temporaryIce) register(v.run.temporaryIce)
   if (v.focus && !faces.has(v.focus.uid)) register(v.focus)
   return faces
 }

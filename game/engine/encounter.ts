@@ -106,9 +106,10 @@ function* chooseBreak(data: Breaking, automatic?: Run['subs']): Flow {
   return yield* finishBreak(data)
 }
 
-const onBreakChoice = reply(function* (data: Breaking, i: number): Flow {
-  const chosen = breakable(data)[i]
-  if (!chosen) return yield* finishBreak(data)
+const onBreakChoice = reply(function* (data: Breaking, option: Option): Flow {
+  if (option.mode === 'done' && canStop(data)) return yield* finishBreak(data)
+  const chosen = data.r.subs[option.subIndex!]
+  if (!breakable(data).includes(chosen)) throw new InvalidBreak('Invalid selection of subroutines')
   recordBreak(data, chosen)
   return yield* chooseBreak(data)
 })

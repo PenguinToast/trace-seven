@@ -1,7 +1,7 @@
 import { reply, ask, domainQuestion, mechanic, publish, positionAt } from './effects.ts'
 import { cardName, joinMessages, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
-import type { Decision, Flow, Option, Piece, Site } from './api.ts'
+import { choiceValue, type Decision, type Flow, type Option, type Piece, type Site } from './api.ts'
 import type { Match } from './match.ts'
 import { programInstallTotals } from '../programInstall.ts'
 import { programMemory } from './memory.ts'
@@ -227,7 +227,7 @@ function discounts(data: AtSite) {
 }
 
 const discountChosen = reply(
-  (data: AtSite, index: number) => fundCorpInstall(data, discounts(data)[index]))
+  (data: AtSite, option: Option) => fundCorpInstall(data, Number(option[choiceValue])))
 const divideDiscount = domainQuestion({ choose: 'divide-install-discount' }, (data: AtSite) => {
   const { g, p, discount: total } = data
   const choices = discounts(data)

@@ -1,8 +1,11 @@
 import { cardAbilities } from '../../engine/actions.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { priorityStep } from '../../decisionLabels.ts'
 import { registry } from '../../registry.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
+import { InvalidBreak } from '../../engine/errors.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
 import { interfaceReason, printedBreak } from '../../engine/breakRequirements.ts'
 import { add, fixture, exercise, install, live, pass, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
@@ -71,7 +74,10 @@ test('Hunter trace survives both bid prompts and a tie avoids the tag', () => {
   for (let i = 0; !g.project(g.actingSeat).traceBid && i < 10; i++) step(g, 'continue')
   assert.ok(g.project('corp').traceBid)
   g = reopen(g)
-  g.apply('corp', g.project('corp').actions[0].key)
+  const zero = g.project('corp').actions[0].key
+  g['current'].options.reverse()
+  g.apply('corp', zero)
+  assert.equal(g.project('runner').traceBid?.corp, 0)
   g = reopen(g)
   g.apply('runner', g.project('runner').actions[3].key)
   assert.equal(g.runner.tags, 0)
@@ -560,7 +566,7 @@ test('Chameleon returns after discard. Study Guide buys lasting strength while F
 })
 
 test('Archangel springs from R&D and resumes its trace inside the interrupted access', () => {
-  let g = fixture()
+  let g = fixture(true)
   g.active = 'runner'
   start(g)
   install(g, 'corroder')
@@ -572,21 +578,72 @@ test('Archangel springs from R&D and resumes its trace inside the interrupted ac
     const side = g.actingSeat, view = g.project(side)
     g.apply(side, (view.actions.find(a => a.label === 'Yes') ?? view.actions.find(a => a.kind === 'continue') ?? view.actions[0]).key)
   }
-  assert.equal(g.project('corp').traceBid?.uid, 'access')
+  const encounter = g.project('corp').run?.ice
+  assert.ok(encounter && encounter !== ice.uid)
+  const viewers = ['corp', 'runner', 'spectator'] as const
+  for (const viewer of viewers) assert.equal(g.project(viewer).traceBid?.uid, encounter)
   g = reopen(g)
-  assert.equal(g.project('corp').traceBid?.uid, 'access')
+  for (const viewer of viewers) {
+    const v = g.project(viewer)
+    assert.equal(v.run?.ice, encounter)
+    assert.equal(v.traceBid?.uid, encounter)
+    assert.ok(!JSON.stringify(v).includes(ice.uid))
+  }
   for (let i = 0; i < 15 && g.run; i++) {
     const side = g.actingSeat, view = g.project(side)
     g.apply(side, (view.actions.find(a => a.label === 'Yes') ?? view.actions.find(a => a.kind === 'continue') ?? view.actions[0]).key)
   }
-  assert.equal(g.corp.deck[0].id, ice.id)
-  for (const side of ['corp', 'runner'] as const) {
+  assert.equal(g.corp.deck[0].uid, ice.uid)
+  for (const side of viewers) {
     const result = g.project(side).events?.find(e => e.kind === 'trace')
     assert.equal(result?.id, ice.id)
-    assert.equal(result?.uid, 'access')
+    assert.equal(result?.uid, encounter)
+    assert.equal(result?.action?.uid, encounter)
   }
   assert.ok(g.runner.hand.some(p => p.id === 'corroder'))
   assert.ok(!g.run)
+})
+
+test('a selective break on accessed ice targets only this encounter and survives recovery', () => {
+  let g = fixture(true)
+  g.active = 'runner'
+  start(g)
+  install(g, 'gordian_blade')
+  const hidden = add(g, 'herald', 'deck').uid
+  let previous = hidden
+  for (let access = 0; access < 2; access++) {
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    step(g, 'continue')
+    const v = g.project('runner')
+    const ice = v.run!.temporaryIce!
+    const offer = v.actions.find(a => a.breakQuote)!
+    assert.equal(priorityStep(v)?.fires, true)
+    assert.equal(offer.breakQuote!.ice, ice.uid)
+    assert.equal(ice.id, 'herald')
+    assert.notEqual(ice.uid, hidden)
+    assert.notEqual(ice.uid, previous)
+    assert.throws(() => g.apply('runner', offer.key, { breakPlan: { ice: previous, subs: [0] } }), InvalidBreak)
+    const plan = { breakPlan: { ice: ice.uid, subs: [0] } }
+    const move = playedMove(v, offer.key, plan)
+    assert.ok(move.kind === 'break')
+    assert.deepEqual(move.ice, { id: 'herald', uid: ice.uid })
+    g.apply('runner', offer.key, plan)
+    g = reopen(g)
+    for (const viewer of ['runner', 'corp', 'spectator'] as const) {
+      const after = g.project(viewer)
+      assert.ok(!JSON.stringify(after).includes(hidden))
+      assert.equal(after.runner.credits, v.runner.credits - 1)
+      assert.deepEqual(after.run!.temporaryIce!.subs!.map(s => s.broken), [true, false])
+      const receipt = after.events!.findLast(e => e.kind === 'run' && e.break)
+      assert.ok(receipt?.kind === 'run')
+      assert.equal(receipt.break!.ice.uid, ice.uid)
+      assert.deepEqual(receipt.break!.indices, [0])
+    }
+    step(g, 'continue')
+    g.apply('runner', g.project('runner').actions.find(a => a.access === 'leave')!.key)
+    assert.equal(g.corp.deck[0].uid, hidden)
+    previous = ice.uid
+  }
 })
 
 test('Harvester discards excess cards and a Deva swap changes the applicable interface condition', () => {

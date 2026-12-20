@@ -1,3 +1,4 @@
+import { runIce } from '../../decisionLabels.ts'
 import { pending as pendingRequest } from '../disabled.ts'
 import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
@@ -216,7 +217,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   }
   const fullGrip = useCallback((a: Action) => {
     if (!canPickGrip || !a.gripBreak) return false
-    const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
+    const ice = runIce(v)
     const remaining = ice?.subs?.flatMap((s, i) => s.fired || s.broken ? [] : [i])
     return !!remaining && canBreak(a.gripBreak, remaining)
   }, [canPickGrip, v])

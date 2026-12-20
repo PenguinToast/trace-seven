@@ -78,6 +78,9 @@ export async function saveDraft(db: Client, owner: string, p: Fields) {
   }
   const draft = await editable(db, owner, p)
   check(puzzle.id === draft.puzzle.id, 'Invalid puzzle')
+  // A client from before pool pins must not silently revert existing lines.
+  if (puzzle.solutionPool === undefined && draft.puzzle.solutionPool !== undefined)
+    puzzle.solutionPool = draft.puzzle.solutionPool
   // Merely opening and saving a migrated line must not rotate its share link.
   if (draft.publication?.current && draft.puzzle.solutionVersion !== puzzle.solutionVersion &&
       isDeepStrictEqual(puzzle, migrateSolution(draft.puzzle, true))) {

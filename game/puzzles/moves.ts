@@ -1,7 +1,7 @@
 import { puzzleIdentity } from '../engine/puzzleChoices.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { createHash } from 'node:crypto'
-import { decisionLabel } from '../decisionLabels.ts'
+import { decisionLabel, runIce } from '../decisionLabels.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { labeled } from '../engine/messages.ts'
 import type { Match } from '../engine.ts'
@@ -269,10 +269,12 @@ export function puzzleMoment(view: View, memory: Memory): PuzzleMoment {
     ...(focus?.id && { focus: focus.id }),
     ...(phase === 'choice' && view.promptMessage && { question: view.promptMessage.key }),
   }
-  const ice = run?.ice && view.servers.flatMap(s => s.ice).find(c => c.uid === run.ice)
-  if (ice && run) {
+  const ice = runIce(view)
+  if (ice?.id) at.ice = ice.id
+  // A central encounter has no installed copy or position. Its design
+  // and occurrence distinguish repeated visits without tracking hidden ice.
+  if (ice && run && ice !== run.temporaryIce) {
     at.copy = ice.uid
-    if (ice.id) at.ice = ice.id
     if (ice.rezzed) at.rezzed = true
     if (run.position > 0) at.position = run.position
   }

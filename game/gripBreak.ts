@@ -67,7 +67,7 @@ export function* gripBreakMoves(
     next = game.project('runner', false, false)
     if (next.window !== 'encounter-ice' || game.run !== run || run.ice !== target ||
         !source.faceup || source.zone !== 'installed' || source.id !== first.id ||
-        !target.rezzed || target.zone !== 'installed' || run.ended || run.flags.redirected || run.flags.bypass ||
+        !target.rezzed || !target.installedOrEncountered || run.ended || run.flags.redirected || run.flags.bypass ||
         subs.some((index, j) => run.subs[index] !== rows[j] || rows[j].broken || rows[j].fired)) return
   }
 

@@ -10,7 +10,7 @@ import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { currentSolutionVersion, puzzleTurn, type PuzzleMove } from '../puzzles/types.ts'
 import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult, type AuthorState, type OpponentStep } from '../puzzles/author.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
-import { decisionMessage } from '../decisionLabels.ts'
+import { decisionMessage, runIce } from '../decisionLabels.ts'
 import { boardMoves, runnerShortcut } from '../boardMoves.ts'
 import { InvalidPick } from '../engine/errors.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
@@ -79,9 +79,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   const steps: OpponentStep[] = []
   const states: AuthorState[] = []
   function before(v: View, action?: Action): AuthorState {
-    const ice = v.run?.ice
-    const card = action?.id ?? v.focus?.id ??
-      (ice ? v.servers.find(s => s.id === v.run?.server)?.ice.find(c => c.uid === ice)?.id : undefined)
+    const card = action?.id ?? v.focus?.id ?? runIce(v)?.id
     return { turn: puzzleTurn(v, side), active: v.active, corp: v.corp.credits, runner: v.runner.credits, card }
   }
   let offer: AuthorResult['offer']

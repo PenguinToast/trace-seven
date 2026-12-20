@@ -788,6 +788,8 @@ export type View = {
     position: number
     credits?: number
     ice?: string
+    // An access can force an encounter without installing the ice.
+    temporaryIce?: Face
     // Position on the run path, independent of any forced encounter.
     // Off-run encounters and breaches have no path. Older frames omit it.
     traversal?: RunTraversal | null

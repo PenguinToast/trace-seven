@@ -1,3 +1,4 @@
+import { runIce } from '../../decisionLabels.ts'
 import { msg } from '../../engine/messages.ts'
 import type { Action, Face, View } from '../../types.ts'
 
@@ -5,7 +6,7 @@ import type { Action, Face, View } from '../../types.ts'
 // set selectable alongside other breakers. It is never sent as a break plan.
 export function exceptionQuotes(v: View, actions: Action[]) {
   if (!actions.some(a => a.exceptSub !== undefined)) return actions
-  const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
+  const ice = runIce(v)
   if (!ice?.subs) return actions
   const live = ice.subs.flatMap((s, i) => s.broken || s.fired ? [] : [i])
   const firstSpent = new Map<string, number>()

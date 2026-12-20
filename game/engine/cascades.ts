@@ -99,7 +99,7 @@ export class Cascades {
   current?: CascadeRow
 
   begin(ice: Piece, standalone = false) {
-    if ((ice.zone !== 'installed' && ice.zone !== 'discard') || !isVisible('runner', ice)) return
+    if ((!ice.installedOrEncountered && ice.zone !== 'discard') || !isVisible('runner', ice)) return
     const resolution = new Resolution(++this.serial, ice, standalone)
     this.open.push(resolution.view)
     return resolution

@@ -1,6 +1,6 @@
 import { baseDesign } from '../reboot.ts'
 import type { Interruption } from './interruption.ts'
-import type { Decision, Flow, Run, Piece, RezPayment } from './api.ts'
+import type { Decision, Flow, Option, Run, Piece, RezPayment } from './api.ts'
 import type { Match } from './match.ts'
 import type { ResourceSource } from './resources.ts'
 import type { CascadeRow, Side } from '../types.ts'
@@ -238,10 +238,10 @@ export function ask<D extends object, T, R>(
 
 export function domainQuestion<D extends object, T, S extends boolean = false>(
   intent: Choice, open: (data: D) => Decision,
-  reply: Answer<NoInfer<D>, S extends true ? Selection : number, T>, selection?: S,
+  reply: Answer<NoInfer<D>, S extends true ? Selection : Option, T>, selection?: S,
 ): (data: D) => Flow<T> {
   return ask(intent, (data: D) => offer(() => open(data), (index, decision) =>
-    (selection ? { decision, index } : index) as S extends true ? Selection : number), reply)
+    (selection ? { decision, index } : decision.options[index]) as S extends true ? Selection : Option), reply)
 }
 
 export function positionAt(decision: Decision): Position {

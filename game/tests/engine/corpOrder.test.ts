@@ -100,6 +100,7 @@ test('Only fixed income can be collected together, including after a restart', (
     assert.throws(() => g.apply('corp', keys[0], { pickKeys: [keys[0], other.key] }), InvalidPick)
     assert.deepEqual(g.frame(), before)
   }
+  copy['current'].options.reverse()
   for (const game of [g, copy]) game.apply('corp', keys[0], { pickKeys: keys })
   assert.deepEqual(copy.frame(), g.frame())
   assert.equal(g.corp.credits, 8)
@@ -142,6 +143,7 @@ test('A saved order uses copy identities, stops for fresh choices and can be can
   for (const order of [keys(1, 2, 3), keys(1, 2, 3, 1)])
     assert.throws(() => g.apply('corp', order[0], { orderKeys: order }), InvalidPick)
   assert.deepEqual(g.frame(), before)
+  g['current'].options.reverse()
   g.apply('corp', orderKeys[0], { orderKeys })
   const copy = reopen(g)
   assert.deepEqual(copy.frame(), g.frame())

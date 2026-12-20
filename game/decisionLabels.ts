@@ -3,6 +3,17 @@ import { stops } from './engine/timing.ts'
 import { cards } from './catalog.ts'
 import type { Action, Face, View } from './types.ts'
 
+// Ice encountered on access has a public face for this encounter only.
+// A forced encounter can also name installed ice at a different server.
+export function runIce(v: Pick<View, 'run' | 'servers'>, uid = v.run?.ice) {
+  if (!uid) return
+  if (v.run?.temporaryIce?.uid === uid) return v.run.temporaryIce
+  for (const server of v.servers) {
+    const ice = server.ice.find(f => f.uid === uid)
+    if (ice) return ice
+  }
+}
+
 // Use the same copy number on the rig, in trigger orders and in pickers.
 // Physical slots change when identical cards move together. Count even
 // exhausted copies, regardless of the subset a particular menu offers.
@@ -92,9 +103,7 @@ export function priorityStep(v: View): PriorityStep | undefined {
     case 'encounter-ice': {
       // Bypassing ice or redirecting a run can leave the original window
       // open, even though the ice is no longer being approached or faced.
-      const ice = v.run?.phase === window
-        ? v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
-        : undefined
+      const ice = v.run?.phase === window ? runIce(v) : undefined
       if (!ice) return { phase: msg(forced ? 'Encounter ends' : 'Movement'), ...labeled(msg(forced ? 'Finish encounter' : 'Continue run')) }
       if (window === 'approach-ice')
         return { phase, ...labeled(msg(ice.rezzed ? 'Encounter ice' : runner ? 'Let Corp decide on rez' : 'Leave unrezzed')) }

@@ -653,10 +653,15 @@ export function reactionAnswers<T>(g: Match, focus: Piece | undefined, offer: Of
 }
 
 type ReactionOrder = { reactions: Reactions; ready?: Pending[] }
+// Bind both single answers and scheduled orders to the same occurrences.
+// The live menu can be reordered without moving a trigger to another card.
+const occurrences = new WeakMap<Decision, Map<Decision['options'][number], Pending>>()
 function orderDecision({ reactions, ready }: ReactionOrder): Decision {
   const { g, side, event, batch, turnOrder, list } = reactions
   const offered = ready ?? list
   const decision = explainOrder(g, reactionMenu(g, side, offered), offered, batch)
+  const matched = new Map(offered.map((p, i) => [decision.options[i], p]))
+  occurrences.set(decision, matched)
   const declines = g.run?.flags.reactionShortcuts && declineSources(reactions, offered)
   if (declines) {
     const mode = event === 'encounter' ? 'skip-encounter' : 'skip-card'
@@ -666,7 +671,7 @@ function orderDecision({ reactions, ready }: ReactionOrder): Decision {
   }
   if (turnOrder) {
     decision.turnOrder = turnOrder
-    if (!reactions.learnOrder) turnOrder.offer(decision.options, offered)
+    if (!reactions.learnOrder) turnOrder.offer(matched)
   }
   return decision
 }
@@ -682,7 +687,7 @@ const onOrder = reply(function* ({ reactions, ready }: ReactionOrder, { decision
     reactions.list = reactions.list.filter(p => !declined.has(p))
     return yield* nextReaction(reactions)
   }
-  const selected = ready ? reactions.list.indexOf(ready[index]) : index
+  const selected = reactions.list.indexOf(occurrences.get(decision)!.get(chosen)!)
   if (selected < 0) throw Error('Missing matched ability')
   return yield* takeReaction(reactions, selected)
 })

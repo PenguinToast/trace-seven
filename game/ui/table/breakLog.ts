@@ -1,3 +1,4 @@
+import { runIce } from '../../decisionLabels.ts'
 import { captionOrdinal } from '../../engine/recordedLinks.ts'
 import { cards } from '../../catalog.ts'
 import { amount, line, type StructuredLog } from '../../engine/logMessages.ts'
@@ -36,7 +37,7 @@ export function groupBreakLog(previous: View, current: View, lines: StructuredLo
   const hit = result?.break
   if (!hit || !result?.logAt || end === undefined || !lines.length || hit.source.uid === hit.ice.uid) return []
   if (previous.logCount === undefined || end - previous.logCount !== lines.length) return []
-  const subs = previous.servers.flatMap(s => s.ice).find(f => f.uid === hit.ice.uid)?.subs
+  const subs = runIce(previous, hit.ice.uid)?.subs
   if (!subs || !subs.length || subs.length !== hit.indices.length ||
       subs.some((s, i) => s.broken || s.fired || !hit.indices.includes(i))) return []
 

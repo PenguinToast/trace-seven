@@ -278,9 +278,9 @@ export function privateBoard(v: View, s: Side): View {
     corp = { ...corp, hand }
   }
   if (access && !aliases.has(access)) {
-    // Preserve public locations, including Deep Dive's set-aside cards.
+    // Preserve public locations, including temporary forced encounters.
     const matches = (f: Face): boolean => f.uid === access || !!f.hosted?.some(matches)
-    const onBoard =
+    const onBoard = v.run?.temporaryIce?.uid === access ||
       matches(corp.identity) || corp.discard.some(matches) || corp.other.some(matches) || corp.scored.some(matches) ||
       v.runner.scored.some(matches) || v.rig.some(matches) ||
       v.servers.some((s) => s.root.some(matches) || s.ice.some(matches))

@@ -369,9 +369,15 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
 const onOrder = reply(function* (order: AccessOrder, { decision, index }: { decision: Decision; index: number }): Flow {
   const { breach } = order, { g } = breach
   const candidates = offeredAccess(order)
-  const tool = decision.options[index].accessSource
+  const { accessSource: tool, card } = decision.options[index]
   delete g.run!.flags.archivesShortcuts
-  if (!tool) return yield* takeAccess(candidates, index)
+  if (!tool) {
+    // The central pile is one anonymous choice. Root and Archives
+    // choices identify public board slots independently of menu order.
+    const slot = card ? candidates.visible.findIndex(p => p.uid === card) : candidates.visible.length
+    if (slot < 0 || (!card && !candidates.hidden.length)) throw Error('Missing access target')
+    return yield* takeAccess(candidates, slot)
+  }
   declineFaceupDiscards(g, tool, candidates.visible, decision)
   return yield* nextAccess(breach)
 })

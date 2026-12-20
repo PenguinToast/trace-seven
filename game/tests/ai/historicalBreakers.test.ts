@@ -8,6 +8,17 @@ import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
 import { rank } from '../../ai/policy.ts'
 
+test('The runner spends its last credit to survive Chrysalis on access', () => {
+  const g = fixture()
+  put(g, 'mimic')
+  add(g, 'chrysalis', 'deck')
+  g.runner.credits = 1
+  play(g.makeRun('rd'), hardPilot(g, 'runner'))
+  assert.equal(g.winner, undefined)
+  assert.equal(g.runner.credits, 0)
+  assert.ok(g.project('runner').events?.some(e => e.kind === 'run' && e.break?.ice.id === 'chrysalis'))
+})
+
 test('Both seats price an encounter install and combined pump/break from the heap', () => {
   for (const [breaker, ice, cost] of [
     ['paperclip', 'curtain_wall', 13],

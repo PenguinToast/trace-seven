@@ -151,14 +151,15 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
         f.face = p.marks.face
         f.title = p.card.faces[p.marks.face - 1]?.title
       }
-      if (p.card.strength !== null && p.zone === 'installed') {
+      const inPlay = p.installedOrEncountered
+      if (p.card.strength !== null && inPlay) {
         f.strength = g.strength(p, (source, amount, label) => {
           if (source === p || publicCard(source))
             (f.strengthSources ??= []).push({ label: label ?? cardName(source), amount })
         })
       }
       if (p.card.type === 'agenda') f.advancement = g.advancement(p)
-      if (p.card.type === 'ice' && p.zone === 'installed') {
+      if (p.card.type === 'ice' && inPlay) {
         if (showsIceTypes(g, p))
           f.iceTypes = displayedIceTypes.filter(type => g.subtype(p, type))
         f.subs = displayedSubs(g, p, replacement, (s, noEnd, row) => ({
@@ -241,13 +242,15 @@ export function runTraversal(g: Game, r: Run): RunTraversal {
   }
 }
 
-export function runView(g: Game, r: Run): View['run'] {
+export function runView(g: Game, r: Run, face: (p: Piece) => Face): View['run'] {
+  const ice = displayedIce(r)
   const source = r.source
   const eventCredits = source?.card.type === 'event' && duringRun(g) && def(source).creditFor?.(g, source, '')
     ? source.counters.credit || 0
     : 0
   return {
-    server: r.server, position: r.position, ice: displayedIce(r)?.uid,
+    server: r.server, position: r.position, ice: ice?.uid,
+    ...(ice?.zone === 'encounter' && { temporaryIce: face(ice) }),
     ...(r.flags.preventedStop && { preventedStop: true }),
     ...(r.replacement && r.phase !== 'run-end' && { replacement: r.replacement }),
     phase: r.phase, credits: r.credits + eventCredits,
@@ -311,11 +314,14 @@ export function decisionView(
   const splitEffects = viewer === side ? d.splitEffects : undefined
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
   const key = index === undefined ? undefined : wireKey(index)
-  const focus = d.focus && face(d.focus, side === 'runner' && d.focus === revealed)
-  // The Corp can inspect a publicly revealed R&D contest too. Use the
-  // same access slot as the bid, even in the owning seat's view.
-  const contest = d.psiBid ?? d.traceBid
-  if (focus && contest && d.focus?.zone === 'deck') focus.uid = contest.uid
+  const bid = d.traceBid ?? d.psiBid
+  const ice = g.run?.ice
+  const target = ice?.zone === 'encounter' && ice.uid === bid?.uid ? ice : d.focus
+  const focus = target && face(target, side === 'runner' && target === revealed)
+  // An on-access ability may ask the Corp about a revealed R&D card.
+  // Neither that prompt nor a public contest identifies the physical copy.
+  if (focus && target === revealed && revealed?.zone === 'deck' && (side === 'corp' || bid))
+    focus.uid = 'access'
   return {
     ...(d.naming && { naming: d.naming }),
     ...(d.pause && { pause: { reason: d.pause.reason, key } }),

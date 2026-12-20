@@ -1,4 +1,5 @@
 import { turnSteals } from '../revealed.ts'
+import { runIce } from '../../decisionLabels.ts'
 import { coreCost } from './core.ts'
 import { flatlineBlocked, canPayHistoricalSteal, historicalMeat, meatBonus, meatShield, operationHit, stealGrip, stolenLastTurn } from '../historicalDamage.ts'
 import { traceBoostNeeded } from '../trace.ts'
@@ -846,7 +847,7 @@ export function runFunding(v: View, s: Server, id: string) {
 export function encounterBudget(v: View) {
   const s = v.servers.find(s => s.id === v.run?.server)
   const source = v.rig.find(f => f.uid === v.runSource?.uid)
-  const ice = s?.ice.find(f => f.uid === v.run?.ice)
+  const ice = runIce(v)
   return v.runner.credits + (v.run?.credits ?? 0) + breakerFunds(v) + (ice ? breakerFunds(v, ice) : 0) +
     (s ? runFunding(v, s, source?.id ?? '') - (v.corp.badPub ?? 0) : 0)
 }

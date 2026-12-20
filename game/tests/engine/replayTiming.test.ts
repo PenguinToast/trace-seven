@@ -175,7 +175,12 @@ test('A saved response pass survives a credit click but expires after Hypoxia ch
     return g
   }
   const g = position()
-  for (const kind of ['keep', 'keep', 'continue', 'credit']) act(g, kind)
+  act(g, 'keep')
+  act(g, 'keep')
+  // Pass covers the offered abilities even when it moves to the front.
+  g['current'].options.reverse()
+  act(g, 'continue')
+  act(g, 'credit')
   assert.equal(g.project('corp').phase, 'action')
   const h = reopen(g)
   for (const game of [g, h]) {

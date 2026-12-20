@@ -1,3 +1,4 @@
+import { runIce } from '../../decisionLabels.ts'
 import { canonicalSpelling, cardLabel } from './names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { type NativeDisabled, visibleLimit } from '../disabled.ts'
@@ -224,8 +225,9 @@ export function CardChooser({
   const results = held ? rows.filter(item => item !== held.item) : rows
   const count = results.reduce((total, item) => total + item.copies.length, 0)
   const installing = items.some(({ a }) => a.pickPurpose === 'install')
-  const ice = installing && view.run && ['approach-ice', 'encounter-ice'].includes(view.run.phase)
-    ? view.servers.flatMap(s => s.ice).find(f => f.uid === view.run?.ice && f.rezzed && f.id) : undefined
+  const encountered = installing && view.run && ['approach-ice', 'encounter-ice'].includes(view.run.phase)
+    ? runIce(view) : undefined
+  const ice = encountered?.rezzed && encountered.id ? encountered : undefined
   // Keep the ice beside potential breakers. For a resource install during
   // a subroutine, its existing disclosure can also carry the ice details.
   const foldIce = ice && view.cascades?.some(c => c.ice.uid === ice.uid) &&

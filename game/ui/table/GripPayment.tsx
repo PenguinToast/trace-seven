@@ -1,3 +1,4 @@
+import { runIce } from '../../decisionLabels.ts'
 import { useState } from 'react'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { counter } from '../../engine/logMessages.ts'
@@ -23,7 +24,7 @@ export function GripPayment({ board, source, subs, close, keyboard }: {
   const { v } = board
   const breaker = v.rig.find(f => f.uid === source.card)!
   const quote = subs.length ? source.gripBreak : undefined
-  const ice = quote && v.servers.flatMap(s => s.ice).find(f => f.uid === quote.ice)
+  const ice = quote && runIce(v, quote.ice)
   const count = quote?.cards ?? 1
   const cost = quote && breakCost(quote, subs.length).breakCounter
   const verb = quote ? 'Trash & break' : 'Trash'

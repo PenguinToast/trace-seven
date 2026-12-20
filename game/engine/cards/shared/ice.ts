@@ -12,12 +12,24 @@ import { cardName, creditMessage, joinMessages, labeled, msg, type Message } fro
 import { choiceLabel, counterStrength, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
 import { def, canAdvance, hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, plainStop, risk } from '../../encounterData.ts'
-import { choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
+import { Piece, choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, TraceRule, Value } from '../../api.ts'
 import { boostWithCounter, singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
 
 export { is }
+
+// Central or set-aside ice is encountered as a temporary rezzed copy.
+// Its public handle identifies this encounter, never the hidden card.
+// Use a new slot each time so run-long effects cannot cross copies.
+export function encounterOnAccess(g: Game, p: Piece) {
+  const temporary = p.zone !== 'installed'
+  const ice = new Piece({
+    ...p, server: g.run?.server ?? 'rd',
+    ...(temporary && { zone: 'encounter', uid: 'encounter-' + g.serial + '-' + (g.flags.encounters ?? 0) }),
+  }, 'rezzed')
+  return g.encounterIce(ice)
+}
 
 // Keep a printed arrow's interruption with its effect. The declaration
 // outlives an individual call, including when another ice copies the arrow.

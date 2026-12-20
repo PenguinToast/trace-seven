@@ -3,7 +3,7 @@ import test from 'node:test'
 import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { gripBreakMoves } from '../../gripBreak.ts'
 import { movePrefix } from '../../protocol.ts'
-import { add, fixture, install, live, start } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { localServer, session } from './testServer.ts'
 
 function encounter(ice = 'pharos', virus = 1) {
@@ -43,6 +43,27 @@ test('A grip break validates all targets first and records each explicit copy an
   assert.deepEqual(last.breakCounter, { type: 'virus', count: 1 })
   assert.deepEqual(game.run!.subs.map(s => !!s.broken), [true, false, true])
   assert.equal(breaker.counters.virus, 0)
+})
+
+test('A grip payment finishes its selective break on ice encountered during access', () => {
+  const game = fixture(true)
+  game.active = 'runner'
+  start(game)
+  const breaker = install(game, 'audrey_v2')
+  breaker.counters.virus = 1
+  const hidden = add(game, 'herald', 'deck')
+  game.apply('runner', game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  step(game, 'continue')
+  const view = game.project('runner')
+  const pump = view.actions.find(a => a.gripBreak)!
+  const card = view.runner.hand[0].uid
+  const plan = { ice: view.run!.ice, subs: [1], cards: [card] }
+  assert.notEqual(plan.ice, hidden.uid)
+  for (const move of gripBreakMoves(game, pump.key, plan))
+    game.apply('runner', move.key, move.plan)
+  assert.ok(game.runner.discard.some(f => f.uid === card))
+  assert.equal(breaker.counters.virus, 0)
+  assert.deepEqual(game.run!.subs.map(s => !!s.broken), [false, true])
 })
 
 test('A grip pump stays available when ice restrictions or missing counters prevent the shortcut', () => {

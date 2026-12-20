@@ -2,7 +2,7 @@ import { devaFinish } from '../shared/swapProgram.ts'
 import * as L from '../../logMessages.ts'
 import { activated, needCards } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, Piece } from '../../api.ts'
+import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { needStrength, breakTargetReason } from '../../breakRequirements.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
@@ -11,7 +11,7 @@ import { cardName, labeled, msg } from '../../messages.ts'
 import { needPayment } from '../../requirements.ts'
 import { paidTrap } from '../shared/assets.ts'
 import { link, psi } from '../shared/events.ts'
-import { arrow, bounce, breaker, core, eligible, end, eSub, grantSub, iceSubtypes, tag } from '../shared/ice.ts'
+import { arrow, bounce, breaker, core, eligible, encounterOnAccess, end, eSub, grantSub, iceSubtypes, tag } from '../shared/ice.ts'
 import { selectCards } from '../shared/selection.ts'
 import { copySub } from './iceSanSan.ts'
 import { traced } from './traced.ts'
@@ -37,7 +37,7 @@ const tax: Effect = function*(g) { if (duringRun(g)) g.run!.flags.breakTax = (g.
 export const iceMumbad: Record<string, Definition> = {
   archangel: {
     revealFromRD: true, when: { access: (_g, p) => p.zone !== 'discard' }, access: paidTrap('archangel', 3),
-    ambush: (g, p) => g.encounterIce(new Piece({ ...p, server: g.run?.server ?? 'rd' }, 'rezzed')),
+    ambush: encounterOnAccess,
     ...traced('archangel', { base: 6, success: bounce, consequenceMessage: msg('Return an installed card to the grip') })
   },
   news_hound: {

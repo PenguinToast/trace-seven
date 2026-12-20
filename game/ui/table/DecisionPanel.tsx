@@ -267,9 +267,11 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     commands.every(a => a.card === chosen.uid && a.exceptSub !== undefined && a.terms?.cost && picker.subs?.[a.exceptSub])
   const damageIce = incoming && cascade && !cascade.complete && cascade.ice.id === incoming.source &&
     cascade.rows.some(r => r.status === 'resolving') ? cascade.ice : undefined
-  // The waiting seat sees the public hit, not the opponent's prevention menu.
-  const waitingIce = opponentMove && !instruction && !review && !v.prompt && !focus &&
-    damageIce && encountered?.uid === damageIce.uid && encountered.id === damageIce.id ? encountered : undefined
+  // During an access there is no installed ice to inspect on the mat.
+  // Keep the public face available to the waiting seat and spectators.
+  const waitingIce = opponentMove && !v.prompt && !focus && encountered?.id &&
+    (damageIce ? encountered.uid === damageIce.uid && encountered.id === damageIce.id
+      : encountered === v.run?.temporaryIce && v.phase === 'encounter-ice') ? encountered : undefined
   const damageHeading = !!damageIce && (!!prevention || !!waitingIce)
   const firing = damageIce && encountered?.uid === damageIce.uid && cascade && !cascade.standalone
     ? encountered.subs?.[cascade.rows.findIndex(r => r.status === 'resolving')] : undefined
@@ -667,7 +669,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         {result && !chosen && <PsiResult key={eventNumber(v, result) ?? result.at} event={result}
           nextChoice={!psi && v.phase === 'choice' && focus?.uid === result.uid && !!v.prompt} />}
         {waitingIce && <div className="inlineIce">
-          <ChoiceSource face={waitingIce} onBoard suffix={' · ' + t('Resolving')} inspect={() => readSource(controls.board, waitingIce)} />
+          <ChoiceSource face={waitingIce} onBoard suffix={damageIce && ' · ' + t('Resolving')} inspect={() => readSource(controls.board, waitingIce)} />
           <small><IceStats ice={waitingIce} /></small>
         </div>}
         {incoming && !(prevention && damageIce) && <IncomingDamage threat={incoming} grip={v.runner.hand.length}

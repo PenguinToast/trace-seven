@@ -7,6 +7,7 @@ import { wasCommitted } from '../engine/earlyChoice.ts'
 import { english, joinMessages, msg, type Message } from '../engine/messages.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { Match } from '../engine.ts'
+import { currentCardPool } from '../engine/poolVersion.ts'
 import { replayFormatVersion, type Tape } from '../protocol.ts'
 import { authorLines, hasRecording } from '../puzzles/author.ts'
 import { currentSolutionVersion, type PublishedPuzzle } from '../puzzles/types.ts'
@@ -38,9 +39,14 @@ function auditLine(p: PublishedPuzzle, line: number, draft: boolean) {
 }
 
 export function migrateSolution(p: PublishedPuzzle, draft = false): PublishedPuzzle {
+  // An unrecorded draft can start on today's pool. A single opponent
+  // reply on any line is enough to depend on the original menu.
+  if (!hasRecording(p) && !p.alternatives?.some(hasRecording)) {
+    if (!draft || (p.solutionVersion === currentSolutionVersion && p.solutionPool !== undefined)) return p
+    return { ...p, solutionVersion: currentSolutionVersion, solutionPool: p.solutionPool ?? currentCardPool }
+  }
   if (p.solutionVersion === currentSolutionVersion) return p
   const updated = { ...p, solutionVersion: currentSolutionVersion } as const
-  if (!hasRecording(p) && !p.alternatives?.some(hasRecording)) return draft ? updated : p
   const key = createHash('sha256').update(JSON.stringify([p, draft])).digest('hex')
   let valid = compatible.get(key)
   if (valid === undefined) {
