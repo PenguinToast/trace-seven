@@ -47,6 +47,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the fixed E844 parent and upload order')
     if any(j['name'] in queue.FRONTIER for j in jobs) and lanes != [[name] for name in queue.FRONTIER]:
         raise ValueError('Expected the fixed E849 parent and descriptor order')
+    if any(j['name'] in queue.STRIDE for j in jobs) and lanes != [[name] for name in queue.STRIDE]:
+        raise ValueError('Expected the E900 continuation order')
     if any(j['name'] in queue.RELAY for j in jobs) and lanes != [[name] for name in queue.RELAY]:
         raise ValueError('Expected the E859 continuation order')
     if any(j['name'] in queue.CIRCUIT for j in jobs) and lanes != [[name] for name in queue.CIRCUIT]:
@@ -185,7 +187,7 @@ def stage_delta(connect, ssh, directory, archive, expected, bases, budget):
     from input_delta import prepare
     if execute(ssh, f'test ! -e {directory}/inputs.tar.gz || echo resume'):
         return ssh, None
-    if archive.parent.name in ('cloud-circuit-e851', 'cloud-relay-e859'):
+    if archive.parent.name in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900'):
         import circuit_delta
         ssh, checks = circuit_delta.stage_delta(connect, ssh, directory, archive, expected, bases, budget)
         if checks is not None:

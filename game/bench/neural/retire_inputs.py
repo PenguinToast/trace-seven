@@ -74,8 +74,11 @@ def _training_inputs(root, launch, jobs, lanes, files):
         # E834 uses the same two canonical parent paths. Rebuild both
         # commands through queue_late.job without needing the E449 archive.
         expected = phase_weight_plan.jobs(study)
-    elif root.name == 'cloud-circuit-e851':
-        import circuit_plan as study
+    elif root.name in ('cloud-circuit-e851', 'cloud-relay-e859'):
+        if root.name == 'cloud-relay-e859':
+            import relay_plan as study
+        else:
+            import circuit_plan as study
         # Unlike E712, each lane has its own parent. Only the four staged
         # copies below study/ qualify, never scratch.pt or a trained tip.
         if (not re.fullmatch('[a-f0-9]{64}', launch) or launch != study.LAUNCH

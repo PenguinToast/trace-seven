@@ -369,7 +369,7 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         import after_interaction_space
         check(quoted and not then and retire_window is None and after is not None, 'Unexpected E834 chain')
         after_interaction_space.scope(folder, key, after, receipt, instance)
-    streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859')
+    streamed_roots = ('cloud-stream-e844', 'cloud-frontier-e849', 'cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900')
     streamed = folder.parent.name in streamed_roots
     if streamed or any(p.parent.name in streamed_roots for p, _ in then):
         import stream_space
@@ -622,8 +622,11 @@ if __name__ == '__main__':
             run(target, path, args.plan, args.instance, args.ssm_tools, after=after, then=then,
                 quoted=args.quoted_bandwidth, retire_window=args.retire_window)
         # A reattached operator must publish the same proof as the original launcher.
-        if target.parent.name in ('cloud-circuit-e851', 'cloud-relay-e859'):
-            if target.parent.name == 'cloud-relay-e859':
+        if target.parent.name in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900'):
+            if target.parent.name == 'cloud-stride-e900':
+                import stride_results as reader
+                group = 'stride'
+            elif target.parent.name == 'cloud-relay-e859':
                 import relay_results as reader
                 group = 'relay'
             else:

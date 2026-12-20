@@ -30,7 +30,10 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+STRIDE = 'cloud-stride-e900'
 RELAY = 'cloud-relay-e859'
+RELAY_ATTEMPT = 'attempt-e9aff00db0bd4ba1bd1aa98cc5b76553'
+RELAY_SELECTION = '65bde2d44717b0cb10d749c1bffc0081399ff769f85343ccb4f650bc3d5630e8'
 CIRCUIT_ATTEMPT = 'attempt-af35537aee004c1ba46511940f59648e'
 CIRCUIT_SELECTION = '924eb00366a6e4a70816346f367d3372c31f8f38ac2a95578b818f5de41c0636'
 
@@ -40,26 +43,31 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root in ('cloud-circuit-e851', RELAY):
+    if root in ('cloud-circuit-e851', RELAY, STRIDE):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name == RELAY:
-        import circuit_plan
-        import circuit_results as reader
-        import relay_plan
-        source, target = circuit_plan, relay_plan
-        prior = source.TARGET/CIRCUIT_ATTEMPT
-        selection = CIRCUIT_SELECTION
-        report = 'circuit.verified.json'
+    if folder.parent.name in (RELAY, STRIDE):
+        if folder.parent.name == STRIDE:
+            import relay_plan as source
+            import relay_results as reader
+            import stride_plan as target
+            prior, selection = source.TARGET/RELAY_ATTEMPT, RELAY_SELECTION
+            report, reason = 'relay.verified.json', 'Expected sealed stride and online E859 retirement'
+        else:
+            import circuit_plan as source
+            import circuit_results as reader
+            import relay_plan as target
+            prior, selection = source.TARGET/CIRCUIT_ATTEMPT, CIRCUIT_SELECTION
+            report, reason = 'circuit.verified.json', 'Expected sealed relay and online E851 retirement'
         signed = None
         check(all(re.fullmatch('[0-9a-f]{64}', pin or '') for pin in (target.PLAN, target.LAUNCH))
-              and target.TARGET.name == RELAY
+              and target.TARGET.name == folder.parent.name
               and not any(os.path.lexists(after/f'retire-window.{stage}.json') for stage in ('intent', 'done')),
-              'Expected sealed relay and online E851 retirement')
+              reason)
     elif folder.parent.name == 'cloud-circuit-e851':
         import circuit_plan
         import frontier_plan
@@ -92,8 +100,17 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         # Recompute the complete predecessor report from the two committed
         # archives. This also works for a successor staged before they close.
         import json
-        check(owner._read(after/report) == json.loads(json.dumps(reader.report(after), allow_nan=False)),
+        result = reader.report(after)
+        check(owner._read(after/report) == json.loads(json.dumps(result, allow_nan=False)),
               'Changed streaming predecessor result')
+        if folder.parent.name == STRIDE:
+            # The new package must bind the very report authorizing this
+            # retirement. Never derive future pins from a preview or a prefix.
+            signed_plan, _, _ = target._sealed(folder.parent)
+            raw = (folder.parent/'origins.json').read_bytes()
+            check(target.parents.digest(raw) == signed_plan['origins']
+                  and json.loads(raw)['report'] == target.parents.digest(target.parents.canonical(result)),
+                  'Changed Stride predecessor proof')
     elif signed is not None:
         check(d.digest(after/report) == signed, 'Changed predecessor report')
     return source, report
@@ -101,31 +118,35 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
 
 def inventory(previews, source=late_plan):
     t, i = previews['tapes'], previews['inputs']
-    if source.TARGET.name == 'cloud-circuit-e851':
-        import circuit_plan
-        # The sealed E851 package has 658 eligible inputs per lane and a
-        # private copy of inputs.tar.gz. Keep the shared delta base intact.
-        lane = dict(files=659, bytes=479_308_298, missing=0)
-        check(source is circuit_plan and i['launch'] == source.LAUNCH and i['committed'] is False
+    if source.TARGET.name in ('cloud-circuit-e851', RELAY):
+        # Each device has one private inputs.tar.gz in addition to the
+        # authorized deployed files. The shared staging archive is excluded.
+        if source.TARGET.name == RELAY:
+            import relay_plan as expected
+            lane = dict(files=664, bytes=480_070_098, missing=0)
+        else:
+            import circuit_plan as expected
+            lane = dict(files=659, bytes=479_308_298, missing=0)
+        check(source is expected and i['launch'] == source.LAUNCH and i['committed'] is False
               and i['seed'] is False and i['slots'] == {'0': lane, '1': lane}
-              and i['total_bytes'] == 2*lane['bytes'], 'Unexpected E851 input copies')
+              and i['total_bytes'] == 2*lane['bytes'], 'Unexpected training input copies')
         # Each round includes three tapes per lane and may have
         # additional repair evidence. retire_tapes authenticates their exact
         # paths, sizes and hashes against the verified terminal archives.
         check(t['launch'] == source.LAUNCH and t['committed'] is False
-              and len(t['batches'])*retire_tapes.BATCH == source.ROUNDS, 'Incomplete E851 tapes')
+              and len(t['batches'])*retire_tapes.BATCH == source.ROUNDS, 'Incomplete training tapes')
         count = size = 0
         low = 2*retire_tapes.BATCH*len(retire_tapes.SUFFIXES)
         high = low + 2*retire_tapes.BATCH*len(retire_tapes.CIRCUIT_REPAIRS)
         for batch in t['batches']:
             check(batch['launch'] == source.LAUNCH and batch['seed'] is False and batch['committed'] is False
-                  and set(batch['slots']) == {'0', '1'}, 'Wrong E851 tape batch')
+                  and set(batch['slots']) == {'0', '1'}, 'Wrong training tape batch')
             rows = batch['slots'].values()
             check(all(low <= row['files'] <= high and row['missing'] == 0 and row['bytes'] > 0 for row in rows)
-                  and batch['total_bytes'] == sum(row['bytes'] for row in rows), 'Changed E851 tape batch')
+                  and batch['total_bytes'] == sum(row['bytes'] for row in rows), 'Changed training tape batch')
             count += sum(row['files'] for row in rows)
             size += batch['total_bytes']
-        check(t['files'] == count and t['total_bytes'] == size, 'Changed E851 tape totals')
+        check(t['files'] == count and t['total_bytes'] == size, 'Changed training tape totals')
         return
     import frontier_plan
     inputs = {late_plan: (634, 269_455_208), stream_plan: (649, 348_957_707),
@@ -152,12 +173,15 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     evidence = [folder/'selection.json', folder/'claimed.json', after/'selection.json',
                 after/'deployed.json', after/report, after/'outbox/uploads.json',
                 *(after/(job+'.tar.gz') for job in source.SEEDS)]
-    # E851's publisher already retired unmeasured checkpoints after each
+    # The E851 and E859 publishers already retired unmeasured checkpoints after each
     # verified generation. Never schedule another pass over those weights.
-    online = folder.parent.name == RELAY
+    online = folder.parent.name in (RELAY, STRIDE)
     copies = [tuple(folder/f'{source.TARGET.name}.{label}.{stage}.json' for stage in ('preview', 'done'))
               for label in ('tapes', 'inputs')]
     receipts = copies if online else [(after/'retire-window.intent.json', after/'retire-window.done.json'), *copies]
+
+    if folder.parent.name == STRIDE:
+        evidence.extend(folder.parent/name for name in ('origins.json', 'jobs.json', 'files.json', 'lanes.json'))
 
     def proof():
         paths = list(evidence)

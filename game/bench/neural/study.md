@@ -33813,3 +33813,148 @@ Runner −0.52 [−4.95, +3.91]. The lower-rate pair had a −5.04
 This gives little evidence that gains were confined to close
 relatives. The intervals are conditional on the four learners and
 do not isolate an effect of the training opponent selection rule.
+
+### E898. Estimate how much preparation can overlap rollout
+
+`relay_activity.py ATTEMPT` checks both published E859 windows, then
+compares complete adjacent blocks after 16 warmup updates per learner.
+Generation eight held 60,912 games on A and 62,640 on B. Rates including
+warmup were 70,807 and 71,308 accepted games per GPU-hour. The operator
+confirmed both local publications and the R2 markers for generations
+six through eight.
+
+Through update 64 per learner, three of 14 planned pairs were complete.
+The common prefix gave 41,472 games in each condition.
+
+| Preparation | Games/GPU-hour | Voluntary decisions/s | Staging s/update | Rollout s/update |
+| --- | ---: | ---: | ---: | ---: |
+| Carry | 71,991 | 8,048 | 5.09 | 24.27 |
+| Overlap | 73,531 | 8,202 | 0.83 | 27.47 |
+
+Overlap gained 2.14% on games and 1.92% on decisions. Gains in games
+were 2.27% on A and 2.01% on B. Trimming one update at both block
+edges reduced the gains to 1.39% and 1.14% respectively for games
+and decisions. Of 41,472 games, 41,361 were staged by rollout end.
+The independent referee caught a disagreement in B lane 0 update 49,
+deal 24 at step 921. The worker replayed that game before learning.
+Keep the repair in the measurement. Marker times precede gate release
+and learner phases run concurrently. Use the complete coordinator
+clocks for a decision on the default.
+
+### E899. Predict changes to the acting player's future choices
+
+E881 found predictive information in the chosen action. Test whether
+learning that information helps the policy itself. Use an auxiliary
+linear head on the learner representation in two modes. In `probe`
+detach the input, use an independent AdamW and clip the head separately.
+In `shared` allow the same loss to backpropagate into the representation.
+Use zero initialization, learning rate 0.0003 and weight 0.02. Neither
+labels nor predictions are policy inputs. There is no change to rewards.
+
+After independent verification and repair, `future_menu.py` computes
+presence of each typed action kind in the current menu. A kind with
+several legal targets counts once. Subtract current presence from
+the weighted mean at the next four voluntary decisions of that seat
+in that game. The weights are 125, 100, 80 and 64 divided by 369.
+Exclude the two repeated lessons, singleton menus, padding and the
+last four voluntary rows. This conditions on reaching a fourth
+decision. It gives no direct supervision on how to end a game.
+
+A candidate pilot would take two independent Scratch parents and
+compare shared against probe on matching schedules for 40 updates
+of 432 games per arm, 69,120 games total. Evaluate gains from the
+parent within each pair on fresh development openings against
+Medium, Guarded and Past, and report Hard separately. Check both
+seats and cost per gain. Lower forecast error alone cannot justify
+promotion. E900 keeps this loss off. See E902 for CPU evidence.
+
+### E900. Continue four independent Scratch lineages
+
+`stride_registration.py --generate` replayed 543,747 prior physical
+registration pairs. All 103,200 new ordinary pairs per learner are
+distinct from that history and each other. There are 38,640 Standard
+and 64,560 Open pairs. Individual lists recur. Each of rounds
+1312–1551 covers all 613 prints with 430 ordinary games and the same
+two lessons. Four 99,628,719-byte chance workloads passed the
+independent schedule check. This is a proposed 414,720-game course.
+
+Preserve the four E859 endpoints with their AdamW states. Keep
+the learning rates 3, 6, 6 and 3 times 10⁻⁶, in slot order on A
+then B. Assign seeds 1447, 1451, 1453 and 1459. Use the same two PPO
+passes and descriptor carry across both verifier assignments. Leave
+the E859 completion-overlap treatment out of this comparison.
+
+In `stride_rehearsal.py`, CPU fixtures replaced the four future
+endpoints. Each device exercised two learners with four updates
+each and two games per update. Restore the first five alternating
+commits with one old checkpoint omitted and recompute the remaining
+three. Both devices reproduced the checkpoint and game commitments.
+The rehearsal verifies restart behavior with small fixtures. Only
+the two authenticated E859 terminal archives can supply actual parents.
+
+### E901. Compare two independent referee implementations in training
+
+Use the E890 direct construction and label suppression inside the
+private verifier only. Compare to ordinary rendering in the same
+persistent processes. Keep the original fallback for repaired games.
+The signed seed selects the mode independently in Python and Bun.
+Check every worker's response at open and seal and keep the mode,
+seed and worker count on each committed update. Bind the concrete
+audit class before the instrumented constructor replaces its global
+name. Otherwise the factory wrapper can silently disable the comparison.
+
+Warm up with 16 alternating updates per learner. Use seven repetitions
+of four eight-update blocks in ordinary, direct, direct, ordinary
+order on A and the reverse on B. Compare 14 adjacent pairs by games
+per GPU-hour and voluntary decisions per second, also trimming the block edges.
+Use only uninterrupted terminal clocks for this comparison.
+
+A first unwrapped check of E859 round 37 matched 1,728 games,
+774,529 decisions and 1,458,599 total steps. The final wrapped client
+matched round 46 across all four streams and all 613 prints. That
+was 1,728 games, 771,052 decisions and 690,640 forced passes for
+1,461,692 steps, with no recovered games. The checks covered both
+paths. These are correctness tests on archived choices. An integrated
+GPU speed comparison is still pending.
+
+### E902. Check forecast gradients and recovery on CPU
+
+Run `future_smoke.py` on the E846 replay inputs with the frozen
+E859 learner. Across 432 accepted games and 199,966 rows, the head
+can learn from 44,903 of 46,623 ordinary voluntary Corp decisions
+and 125,786 of 127,506 Runner decisions. Input digest
+`441b176a39057c628f52003f37c4245dd3108c224a46e3880074ed036168a2a1`.
+
+Two PPO passes over the first eight games exercised 2,117 rows,
+1,855 voluntary choices and 1,791 eligible labels. At three optimizer
+steps per pass the no-head and detached runs produced identical
+policy parameters, optimizer states and ordinary PPO metrics. The
+shared run changed the policy parameters and optimizer state.
+The pre-action scores and recurrent inputs in this CPU fixture were
+synthetic. The result establishes gradient isolation only.
+
+`future_rehearsal.py` exercises the queue's normal checkpoint loader
+and writer with synthetic games and a stand-in verifier. Save the
+head and optimizer alongside the policy, check both step counts and
+restore the AdamW keys with the same interning as the queue. In both
+modes a restart after the first update reproduced both checkpoint
+files byte for byte and all four optimizer steps. Changing mode at
+restart failed. GPU graph capture, throughput and playing strength
+have yet to be measured.
+
+### E903. Transfer and score the next course without copying old results
+
+A temporary E900 package from CPU fixtures contained 1,177 members,
+including the 507-file private verifier. The generic delta from four
+staging bases used 116,663,880 bytes. Reusing the four verified
+E859-style endpoints reduced this to 2,065,566 bytes. Both produced
+the same 204,299,410-byte archive. These counts describe a local
+reconstruction with fixture weights. The live payload will differ.
+
+The two fresh development grids use the existing frozen CPU scorer
+and Past. Each starts a separate control cache on 144 openings, plays
+both seats against Hard, Medium, Guarded and Past and scores every
+candidate at updates 0, 120 and 240. A scorer integrity check passed
+with an empty output directory. No Stride GPU training, evaluation
+or confirmation games have run. See [CLOUD.md](CLOUD.md) for the
+handoff and retention rules.

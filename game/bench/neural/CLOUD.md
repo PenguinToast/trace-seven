@@ -1426,7 +1426,7 @@ path from the original game directory for reattachment. Verify both
 uploaded manifests and the exact launch identity before starting a
 single replacement controller. The scoped Git attributes retain the
 deployed bytes of all 35 E851 worker scripts, including three historical
-CRLF files. For E859 only, when running the linked branch's relay scripts
+CRLF files. For E859 and E900, when running the linked branch's scripts
 from the primary checkout's game directory, set `TRACE7_OPERATOR_GAME`
 to that absolute working directory in the operator process. The plan
 checks Git membership, reads reviewed sources from the linked branch
@@ -1438,6 +1438,45 @@ The relay preflight checks up to four available prior input packages,
 including the older E834 worker, before claiming the retained machine.
 Actual staging checks the chain again. Missing optional packages are
 skipped. A present package with a different identity must be repaired.
+
+For E900 keep the E859 package and all four update 239 endpoints
+until the authenticated handoff is complete. The endpoint delta uses
+those same-device weights only after checking their lengths and
+hashes. The operator and worker each reconstruct the signed package.
+The ordinary delta and full-package routes remain available.
+
+Use the same linked operator setting as for E859. Run these commands
+from the original game directory with the linked scripts, pinned Bun
+on PATH and the training Python on CPU.
+
+* `stride_registration.py --generate` checks the full registration history.
+* `stride_rehearsal.py --fixture --count 5 --deals --exe .neural/listener-e869/debug/trace7-sim.exe`
+  uses temporary fixtures and cannot publish a launch.
+* Once E859 has finished, use `stride_plan.py ATTEMPT --preview --deals`
+  with that exact E859 attempt. Independently review both terminal
+  archives, the four inherited optimizer states, workload hashes,
+  verifier sources and resulting plan and launch hashes. Pin the two
+  reviewed values before building the live package. The checked-in
+  unsealed plan rejects publication. A CPU fixture hash is invalid.
+* The `stride` group in `peer_follow.py` requires the original lease,
+  verified relay result, capacity and transfer checks. Keep the
+  watchdog and existing budget. A delayed upload keeps its worker
+  copy. Bound the two snapshots to 768 MiB each, with 2 GB for the
+  outbox and 7 GB reserved for training. On handoff remove only
+  verified duplicate inputs and closed tapes. Keep the shared staging
+  archives. The earlier publisher already retired surplus weights.
+* `circuit_panels.py --stride --stage` prepares a separate output
+  directory once. Keep the E859 scorer and Past in place, along with
+  the E851 source manifest for its integrity check. The Stride grids
+  have different deal IDs and empty control caches. Use
+  `circuit_panels.py STRIDE_ATTEMPT --stride --follow` to score the
+  starts, midpoints and endpoints on CPU. Check prefix progress with
+  `stride_results.py STRIDE_ATTEMPT --progress` and use a terminal
+  report for the verifier throughput comparison.
+
+Before retiring E900 itself, review the new private referee tree
+and the next consumer's dependencies. The E859 retirement list is
+specific to E859 and cannot be applied to that larger package.
 
 E889 reuses the most recently verified terminal pair in the same operator
 process. Every caller still checks the sealed package, parents, worker

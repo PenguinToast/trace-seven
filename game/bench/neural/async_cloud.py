@@ -67,7 +67,7 @@ _FREEZE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
 bound=int(limit)
-if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b')):
+if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b','relay-a','relay-b','stride-a','stride-b')):
     raise ValueError('Invalid staging limit')
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
@@ -152,6 +152,10 @@ _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8'
 
 def freeze_bound(job):
     """Limit the two concurrent long training archives to the reserved workspace."""
+    if job.name in cloud_queue.STRIDE and job.name == job.spec['name'] and cloud_queue.span_job(job.spec):
+        import stride_plan
+        if stride_plan.LAUNCH and job.key == stride_plan.LAUNCH:
+            return 768 << 20
     if job.name in cloud_queue.RELAY and job.name == job.spec['name'] and cloud_queue.span_job(job.spec):
         import relay_plan
         if relay_plan.LAUNCH and job.key == relay_plan.LAUNCH:

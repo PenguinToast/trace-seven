@@ -1,7 +1,9 @@
-"""E851 and E859. Separate CPU development panels for the four continuing policies.
+"""E851, E859 and E900. Separate CPU development panels for the four continuing policies.
 
 Run with the pinned Bun on PATH and CUDA disabled. Recreate the evaluator
-once with --stage. Select E859 with --relay on every command. Each of the two grids has one reference, six independent
+once with --stage. Select E859 with --relay or E900 with --stride on every
+command. E900 shares only the frozen scorer and Past with E859. Each of
+the two grids has one reference, six independent
 challengers, 144 opening clusters, both seats and four opponents.
 """
 import argparse
@@ -65,9 +67,37 @@ class Field:
     rule: ModuleType
     reference: Callable
     receipt: str
+    scorer: Path | None = None
+
+    @property
+    def source(self):
+        return self.scorer or self.root
 
 
-def study(relay=False):
+def study(relay=False, *, stride=False):
+    require(not (relay and stride), 'Expected a single course')
+    if stride:
+        import relay_reference
+        import stride_plan
+        import stride_results
+        import stride_rule
+        prior = study(relay=True)
+        root = Path('.neural/stride-field-e900')
+        require((stride_rule.LANES, stride_rule.MID, stride_rule.ROUNDS, stride_plan.PAST,
+                 stride_plan.PAST_SHA, stride_plan.REFERENCE) ==
+                (LANES, MID, ROUNDS, prior.plan.PAST, prior.plan.PAST_SHA, prior.plan.REFERENCE)
+                and prior.rule.SEEDS.keys().isdisjoint(stride_rule.SEEDS), 'Unexpected E900 scoring field')
+
+        def stride_reference(stage=False):
+            key = relay_reference.reference()
+            if stage:
+                require(root.resolve() == root.absolute(), 'Unexpected Stride scoring path')
+                root.mkdir()
+            require(root.is_dir() and root.resolve(strict=True) == root.absolute(), 'Missing Stride field')
+            return key
+
+        return Field(root, stride_plan, stride_results, stride_rule, stride_reference,
+                     'stride.verified.json', prior.source)
     if relay:
         import relay_plan
         import relay_reference
@@ -198,7 +228,7 @@ def extract(attempt, through, jobs, course, scripts, field):
 def command(folder, checkpoint, name, cache, games=144, *, field=None):
     field = field or study()
     return [sys.executable, '-IB', 'bench/neural/panel.py', str(folder.resolve()),
-            '--checkpoint', str(checkpoint.resolve()), '--past', str((field.root/field.plan.PAST).resolve()),
+            '--checkpoint', str(checkpoint.resolve()), '--past', str((field.source/field.plan.PAST).resolve()),
             '--control-cache', str(cache.resolve()), '--games', str(games), '--parallel', str(games),
             '--workers', str(min(games, 6)), '--runtime', 'bun', '--deals', name+'-dev',
             '--temperature', '.6', '--manual', '--sample', '--deterministic', '--binary',
@@ -211,7 +241,7 @@ def play(folder, name, path, cache, field):
     require(not folder.exists(), 'Partial panel at '+str(folder))
     folder.parent.mkdir(exist_ok=True, parents=True)
     with folder.with_suffix('.log').open('xb') as out:
-        status = subprocess.run(command(folder, path, name, cache, field=field), cwd=field.root/SOURCE,
+        status = subprocess.run(command(folder, path, name, cache, field=field), cwd=field.source/SOURCE,
                                 stdout=out, stderr=subprocess.STDOUT)
     require(status.returncode in (0, 1) and (folder/'report.json').is_file(),
             'Incomplete CPU panel at '+str(folder))
@@ -339,13 +369,15 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('attempt', type=Path, nargs='?')
     cli.add_argument('--through', type=int, choices=AGES, default=ROUNDS)
-    cli.add_argument('--relay', action='store_true', help='Use E859 sources, receipts and fresh deals')
+    course = cli.add_mutually_exclusive_group()
+    course.add_argument('--relay', action='store_true', help='Use E859 sources, receipts and fresh deals')
+    course.add_argument('--stride', action='store_true', help='Use E900 receipts and fresh deals')
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument('--stage', action='store_true')
     mode.add_argument('--play', action='store_true')
     mode.add_argument('--follow', action='store_true', help='Score each milestone when both GPUs publish')
     args = cli.parse_args()
-    selected = study(args.relay)
+    selected = study(args.relay, stride=args.stride)
     if args.stage:
         print(selected.reference(stage=True))
     elif args.attempt is None:

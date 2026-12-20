@@ -51,7 +51,7 @@ def build(root, jobs, extra, bun):
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
     names_at_start = tuple(j['name'] for j in compact)
-    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY)
+    stream = names_at_start in (STREAM, FRONTIER, CIRCUIT, RELAY, STRIDE)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -78,7 +78,7 @@ def build(root, jobs, extra, bun):
                     or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so',
                                 '.neural/libunion_pack.so') or exe
                     or (stream and name in ('.neural/libframe_offsets.so', '.neural/libcompact_stream.so'))
-                    or (names_at_start == RELAY and name == '.neural/libcompleted_stream.so')):
+                    or (names_at_start in (RELAY, STRIDE) and name == '.neural/libcompleted_stream.so')):
                     raise ValueError('Disallowed file: ' + name)
                 elif not file.exists():
                     file = Path(name)
@@ -116,6 +116,9 @@ STREAM = ('stream-a', 'stream-b')
 FRONTIER = ('frontier-a', 'frontier-b')
 CIRCUIT = ('circuit-a', 'circuit-b')
 RELAY = ('relay-a', 'relay-b')
+STRIDE = ('stride-a', 'stride-b')
+STRIDE_WORKERS = ('queue_stride.py', 'stride_rule.py', 'stride_parents.py', 'stride_registration.py',
+                  'stride_window.py', 'stride_gate.py')
 RELAY_WORKERS = ('queue_relay.py', 'relay_rule.py', 'relay_parents.py', 'relay_registration.py',
                  'relay_window.py', 'completed_gate.py')
 
@@ -126,10 +129,12 @@ def window_loader(job=None):
     modules = ['checkpoint_window', 'window_archive']
     if job is not None and span_job(job):
         modules.append('span_window')
-        if job['name'] in CIRCUIT + RELAY:
+        if job['name'] in CIRCUIT + RELAY + STRIDE:
             modules.append('circuit_window')
         if job['name'] in RELAY:
             modules.append('relay_window')
+        if job['name'] in STRIDE:
+            modules.append('stride_window')
     pins = {name: digest(here/(name+'.py')) for name in modules}
     loader = f"""
 import hashlib, json, runpy, sys, types
@@ -169,8 +174,8 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 
 
 def span_job(job):
-    return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT, *RELAY)
-            and harness_for(job) in ('queue_span.py', 'queue_range.py', 'queue_circuit.py', 'queue_relay.py'))
+    return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT, *RELAY, *STRIDE)
+            and harness_for(job) in ('queue_span.py', 'queue_range.py', 'queue_circuit.py', 'queue_relay.py', 'queue_stride.py'))
 
 
 @cache
@@ -191,6 +196,9 @@ def window_validator(job):
         if job['name'] in RELAY:
             import relay_window
             return relay_window
+        if job['name'] in STRIDE:
+            import stride_window
+            return stride_window
         if job['name'] in CIRCUIT:
             import circuit_window
             return circuit_window
@@ -208,7 +216,7 @@ def window_manifest(path, job, terminal=None):
                                 'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
                                 'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py',
                                 'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py',
-                                'queue_relay.py'):
+                                'queue_relay.py', 'queue_stride.py'):
         raise ValueError('Invalid sparse recovery job')
     window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
@@ -265,19 +273,21 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-', 'relay-', 'stride-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if (name or '').startswith(prefixes) or any(
             p.startswith(paths) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
-        length = '240' if name in CIRCUIT + RELAY else '40'
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY
+        length = '240' if name in CIRCUIT + RELAY + STRIDE else '40'
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT + RELAY + STRIDE
                 or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
                                 '--past', '.neural/long-d/horizon-past.pt', '--exe']
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched shared learner job')
+        if name in STRIDE:
+            return 'queue_stride.py'
         if name in RELAY:
             return 'queue_relay.py'
         if name in CIRCUIT:
@@ -635,13 +645,16 @@ def plan_inputs(root):
     courses = {
         'cloud-circuit-e851': ('queue_circuit.py', CIRCUIT, '.neural/progress-e850'),
         'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e869'),
+        'cloud-stride-e900': ('queue_stride.py', STRIDE, '.neural/progress-e869'),
     }
     if root.name in courses or harnesses.intersection(runner for runner, _, _ in courses.values()):
         runner, pair, actor = courses.get(root.name, (None, None, None))
         if (harnesses != {runner} or tuple(j['name'] for j in plan['jobs']) != pair
                 or any(j['args'][-1] != actor for j in plan['jobs'])):
             raise ValueError('Expected the fixed sustained pair and simulator')
-        if pair == RELAY:
+        if pair == STRIDE:
+            payload.extend(here / name for name in STRIDE_WORKERS)
+        if pair in (RELAY, STRIDE):
             payload.extend(here / name for name in RELAY_WORKERS)
         payload.extend(here / name for name in (
             'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',

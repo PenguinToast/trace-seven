@@ -31,12 +31,23 @@ def _stamp(path):
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
+def _training_reader(root):
+    if root == 'cloud-circuit-e851':
+        import circuit_results as reader
+        return reader, 'circuit.verified.json'
+    if root == 'cloud-relay-e859':
+        import relay_results as reader
+        return reader, 'relay.verified.json'
+    return None
+
+
 def _protocol(root, launch):
     # The long studies retain different weights from the 40-round
     # retirement path. Only the post-close tape inventory is common.
-    if root == 'cloud-circuit-e851':
-        import circuit_results as reader
-        require(re.fullmatch('[a-f0-9]{64}', launch), 'Unsealed E851 launch')
+    training = _training_reader(root)
+    if training:
+        reader, _ = training
+        require(re.fullmatch('[a-f0-9]{64}', launch or ''), 'Unsealed training launch')
     elif root == 'cloud-range-e712':
         import range_results as reader
     elif root == 'cloud-span-e542':
@@ -51,14 +62,17 @@ def _protocol(root, launch):
 
 def _archive(path, job, sha, device, rounds):
     """Derive paths from fixed indices, never from an archive member or marker key."""
-    circuit = job['name'] in ('circuit-a', 'circuit-b')
-    if circuit:
-        import circuit_plan as plan
-        require(rounds == plan.ROUNDS and job in plan.jobs() and path.parent.parent.name == plan.TARGET.name,
-                'Unexpected E851 deployment')
+    training = job['name'] in ('circuit-a', 'circuit-b', 'relay-a', 'relay-b')
+    if training:
+        if job['name'] in ('relay-a', 'relay-b'):
+            import relay_plan as plan
+        else:
+            import circuit_plan as plan
+        require(rounds == plan.ROUNDS and job in plan.jobs() and isinstance(path, Path)
+                and path.parent.parent.name == plan.TARGET.name, 'Unexpected training deployment')
     if rounds == 240:
         from cloud_queue import window_validator
-        require(circuit or job['name'] in heads.SUSTAINED_JOBS, 'Unknown sustained job')
+        require(training or job['name'] in heads.SUSTAINED_JOBS, 'Unknown sustained job')
         window = window_validator(job)
     else:
         window = window_archive
@@ -73,17 +87,20 @@ def _archive(path, job, sha, device, rounds):
     # against physical file digests, optimizer commitments and the job identity.
     physical = {k: v for k, v in hashes.items() if k != 'window.json' and not window_archive._receipt(k)}
     physical.update({root+'-controls/'+k: v for k, v in cache.items()})
-    if circuit:
+    if training:
+        # Relay validates its own job scope above, then delegates both
+        # independent parent checks to the same E851 window implementation.
+        import circuit_window
         pair = plan.course(path.parent.parent).parents[job['name']]
         lanes = ('lane0', 'lane1')
         origins = tuple(pair[k]['checkpoint'] for k in lanes)
-        manifest = window._record(job, True, rounds, plan.MID, physical, markers, parents=origins)
+        manifest = circuit_window._record(job, True, rounds, plan.MID, physical, markers, parents=origins)
         # E851's training-only report binds omitted weights through the
         # complete manifest digest and reports both surviving pairs directly.
         require(not cache and tuple(device['training'][k]['parent'] for k in lanes) == origins
                 and all(device[key] == {k: hashes[f'{k}/{n-1:04d}.pt'] for k in lanes}
                         for key, n in (('midpoints', plan.MID), ('endpoints', rounds))),
-                'Changed E851 retained weights')
+                'Changed retained training weights')
     else:
         manifest = window._record(job, True, rounds, 120 if rounds == 240 else 16, physical, markers)
         require(device['window']['omitted_commitments'] == manifest['omitted']
@@ -99,7 +116,7 @@ def _archive(path, job, sha, device, rounds):
             stem = f'{lane}/{i:04d}'
             protected[root+'/'+stem+'.ready.json'] = manifest['markers'][stem]
             # _record has bound these optional files to the protected marker.
-            repairs = tuple(k for k in CIRCUIT_REPAIRS if stem+k in hashes) if circuit else ()
+            repairs = tuple(k for k in CIRCUIT_REPAIRS if stem+k in hashes) if training else ()
             for suffix in SUFFIXES + repairs:
                 key = stem+suffix
                 require(files[key], 'Empty archived tape')
@@ -196,13 +213,14 @@ def retire(ssh, folder, launch, store, *, devices, guard, report, preview=None):
         drained(_file(outbox/'uploads.json'), jobs, {(launch, k): v for k, v in terminal.items()})
         evidence, names, stamps = {}, [], {}
         result = json.loads(_file(report))
-        if root.name == 'cloud-circuit-e851':
-            import circuit_results
+        training = _training_reader(root.name)
+        if training:
+            reader, filename = training
             # This checks the independent referee's repair evidence as well
             # as the original two-pass learner receipts. No game is replayed.
-            require(report == folder/'circuit.verified.json'
-                    and result == json.loads(json.dumps(circuit_results.report(folder), allow_nan=False)),
-                    'Changed E851 terminal report')
+            require(report == folder/filename
+                    and result == json.loads(json.dumps(reader.report(folder), allow_nan=False)),
+                    'Changed terminal training report')
             guard()
         verified = result['devices']
         for slot, ((job,), device) in enumerate(zip(groups, verified, strict=True)):
