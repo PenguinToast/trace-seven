@@ -756,11 +756,11 @@ export const redRunner: Record<string, Definition> = {
     on: {
       noGrip: function* (g, p) {
         mark(g, p)
-        return yield* respiro.resolve({ g, p }, g.draw(R, 1))
+        return yield* respiro.resolve({ g, p }, g.draw(R, p.id === 'reboot_respirocytes' ? 2 : 1))
       },
       turnStart: function* (g, p) {
         mark(g, p)
-        return yield* respiro.resolve({ g, p }, g.draw(R, 1))
+        return yield* respiro.resolve({ g, p }, g.draw(R, p.id === 'reboot_respirocytes' ? 2 : 1))
       },
     },
   },

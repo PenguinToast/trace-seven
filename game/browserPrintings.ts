@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Plugin } from 'esbuild-wasm'
 import compact from './data/compactPrints.json' with { type: 'json' }
+import rebootCards from './data/rebootCards.json' with { type: 'json' }
 import historicalCards from './data/historicalCards.json' with { type: 'json' }
 import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
 import { historicalPrintPairs } from './historicalPrints.ts'
@@ -9,7 +10,7 @@ import type { PrintImages } from './ui/cards/printings.ts'
 import type { HistoricalText } from './ui/cards/historicalRules.ts'
 
 export function englishHistoricalRules(): HistoricalText {
-  return Object.fromEntries(historicalCards.map(c => [c.id, [c.text, ...c.faces.map(f => f.text)]]))
+  return Object.fromEntries([...historicalCards, ...rebootCards].map(c => [c.id, [c.text, ...c.faces.map(f => f.text)]]))
 }
 
 // Resolve registered thumbnails before emitting either language packs or
@@ -66,7 +67,7 @@ export function browserPrintings(media: MediaEntry[], split = false): Plugin {
       build.onLoad({ filter: /[\\/]data[\\/]translatedArt\.json$/ }, () => ({
         contents: split ? '{}' : JSON.stringify(printingData(media, false)), loader: 'json',
       }))
-      build.onLoad({ filter: /[\\/]data[\\/](?:cards|historicalCards)\.json$/ }, async ({ path }) => {
+      build.onLoad({ filter: /[\\/]data[\\/](?:cards|historicalCards|rebootCards)\.json$/ }, async ({ path }) => {
         const cards = JSON.parse(await readFile(path, 'utf8'))
         for (const card of cards) for (const face of [card, ...card.faces]) {
           const url = paths.get(face.art)
@@ -74,7 +75,7 @@ export function browserPrintings(media: MediaEntry[], split = false): Plugin {
           face.art = url
           // Retain the presence of text so even a cold inspector renders
           // its loading/retry control. The language provider fills it in.
-          if (split && path.endsWith('historicalCards.json') && face.text) face.text = '…'
+          if (split && path.endsWith('Cards.json') && face.text) face.text = '…'
         }
         // Deck validation, search, replay and hints need synchronous access
         // across pools. Group like fields together for compression, and

@@ -141,6 +141,118 @@ export const formatFields = messages({
     "Set base originale", "初版基本セット", "초판 코어 세트", "Pierwszy zestaw podstawowy",
     "Conjunto básico original", "Первый базовый набор", "初版核心系列", "初版核心系列",
   ],
+  "Reboot": [
+    "Reboot", "Reboot", "Reboot", "Reboot",
+    "Reboot", "リブート", "리부트", "Reboot",
+    "Reboot", "Reboot", "重启", "重啟"
+  ],
+  "Mako": [
+    "Mako", "Mako", "Mako", "Mako",
+    "Mako", "マコ", "마코", "Mako",
+    "Mako", "Мако", "真子", "真子"
+  ],
+  "Reflections": [
+    "Reflexos", "Spiegelungen", "Reflejos", "Reflets",
+    "Riflessi", "残像", "반영", "Odbicia",
+    "Reflexos", "Отражения", "倒影", "倒影"
+  ],
+  "Mind and Mayhem": [
+    "Ment i caos", "Geist und Chaos", "Mente y caos", "Esprit et chaos",
+    "Mente e caos", "精神と混沌", "정신과 혼란", "Umysł i zamęt",
+    "Mente e caos", "Разум и хаос", "心智与混乱", "心智與混亂"
+  ],
+  "Style and Slander": [
+    "Estil i calúmnia", "Stil und Verleumdung", "Estilo y calumnia", "Style et calomnie",
+    "Stile e calunnia", "流儀と中傷", "멋과 비방", "Styl i oszczerstwo",
+    "Estilo e calúnia", "Стиль и клевета", "风尚与诽谤", "風尚與誹謗"
+  ],
+  "Equity and Eternity": [
+    "Equitat i eternitat", "Gerechtigkeit und Ewigkeit", "Equidad y eternidad", "Équité et éternité",
+    "Equità ed eternità", "公平と永遠", "공평과 영원", "Równość i wieczność",
+    "Equidade e eternidade", "Справедливость и вечность", "公平与永恒", "公平與永恆"
+  ],
+  "Fate and Freedom": [
+    "Destí i llibertat", "Schicksal und Freiheit", "Destino y libertad", "Destin et liberté",
+    "Destino e libertà", "運命と自由", "운명과 자유", "Los i wolność",
+    "Destino e liberdade", "Судьба и свобода", "命运与自由", "命運與自由"
+  ],
+  "New Normal": [
+    "Nova normalitat", "Neue Normalität", "Nueva normalidad", "Nouvelle normalité",
+    "Nuova normalità", "新たな日常", "새로운 일상", "Nowa normalność",
+    "Novo normal", "Новая реальность", "新常态", "新常態"
+  ],
+  "klesha": [
+    "Klesha", "Klesha", "Klesha", "Klesha",
+    "Klesha", "煩悩", "번뇌", "Klesza",
+    "Klesha", "Клеша", "烦恼", "煩惱"
+  ],
+  "collaboration": [
+    "Col·laboració", "Zusammenarbeit", "Colaboración", "Collaboration",
+    "Collaborazione", "協力", "협력", "Współpraca",
+    "Colaboração", "Сотрудничество", "协作", "協作"
+  ],
+  "illicit": [
+    "Il·lícit", "Illegal", "Ilícito", "Illicite",
+    "Illecito", "違法", "불법", "Nielegalny",
+    "Ilícito", "Нелегальное", "非法", "非法"
+  ],
+  "Reboot uses rebalanced and new cards. When rulings differ, Null Signal Games rules apply.": [
+    "Reboot inclou cartes reequilibrades i cartes noves. En cas de discrepància, s’apliquen les regles de Null Signal Games.",
+    "Reboot enthält überarbeitete und neue Karten. Bei widersprüchlichen Regelauslegungen gelten die Regeln von Null Signal Games.",
+    "Reboot incluye cartas reequilibradas y cartas nuevas. En caso de discrepancia, se aplican las reglas de Null Signal Games.",
+    "Reboot propose des cartes rééquilibrées et de nouvelles cartes. En cas de désaccord, les règles de Null Signal Games prévalent.",
+    "Reboot include carte ribilanciate e carte nuove. In caso di divergenze, si applicano le regole di Null Signal Games.",
+    "リブートには調整されたカードと新しいカードが含まれます。裁定が異なる場合はNull Signal Gamesのルールを適用します。",
+    "리부트에는 밸런스를 조정한 카드와 새로운 카드가 포함됩니다. 판정이 다르면 Null Signal Games의 규칙을 따릅니다.",
+    "Reboot zawiera zmienione i nowe karty. W razie rozbieżności obowiązują zasady Null Signal Games.",
+    "Reboot inclui cartas reequilibradas e cartas novas. Em caso de divergência, valem as regras da Null Signal Games.",
+    "В Reboot есть изменённые и новые карты. При расхождениях действуют правила Null Signal Games.",
+    "重启赛制包含平衡调整后的卡牌和新卡牌。如遇裁定冲突，以 Null Signal Games 的规则为准。",
+    "重啟賽制包含平衡調整後的卡牌和新卡牌。如遇裁定衝突，以 Null Signal Games 的規則為準。"
+  ],
+  "Use this list in Trace Seven. NetrunnerDB does not support Reboot.": [
+    "Fes servir aquesta llista a Trace Seven. NetrunnerDB no admet Reboot.",
+    "Verwende diese Liste in Trace Seven. NetrunnerDB unterstützt Reboot nicht.",
+    "Usa esta lista en Trace Seven. NetrunnerDB no admite Reboot.",
+    "Utilisez cette liste dans Trace Seven. NetrunnerDB ne prend pas en charge Reboot.",
+    "Usa questa lista in Trace Seven. NetrunnerDB non supporta Reboot.",
+    "このリストはTrace Sevenで使えます。NetrunnerDBはリブートに対応していません。",
+    "이 목록은 Trace Seven에서 사용하세요. NetrunnerDB는 리부트를 지원하지 않습니다.",
+    "Użyj tej listy w Trace Seven. NetrunnerDB nie obsługuje formatu Reboot.",
+    "Use esta lista no Trace Seven. O NetrunnerDB não oferece suporte a Reboot.",
+    "Используйте этот список в Trace Seven. NetrunnerDB не поддерживает Reboot.",
+    "请在 Trace Seven 中使用此牌表。NetrunnerDB 不支持重启赛制。",
+    "請在 Trace Seven 中使用此牌表。NetrunnerDB 不支援重啟賽制。"
+  ],
+  "News cycle": [
+    "Cicle de notícies", "Nachrichtenzyklus", "Ciclo informativo", "Cycle médiatique",
+    "Ciclo delle notizie", "ニュースサイクル", "뉴스 주기", "Cykl wiadomości",
+    "Ciclo de notícias", "Новостной цикл", "新闻周期", "新聞週期"
+  ],
+  "Crowd control": [
+    "Control de multituds", "Kontrolle der Massen", "Control de masas", "Contrôle des foules",
+    "Controllo delle folle", "群衆制御", "군중 통제", "Kontrola tłumu",
+    "Controle de multidões", "Контроль толпы", "人群管控", "人群管控"
+  ],
+  "Tool kit": [
+    "Caixa d’eines", "Werkzeugkoffer", "Caja de herramientas", "Boîte à outils",
+    "Cassetta degli attrezzi", "工具箱", "공구 상자", "Skrzynka z narzędziami",
+    "Caixa de ferramentas", "Набор инструментов", "工具箱", "工具箱"
+  ],
+  "Choose Reboot in the deck workshop, Skirmish or multiplayer to play with rebalanced cards and new designs. Try four ready-made decks.": [
+    "Tria Reboot al taller de baralles, a Escaramussa o en multijugador per jugar amb cartes reequilibrades i cartes noves. Prova quatre baralles ja fetes.",
+    "Wähle Reboot in der Deckwerkstatt, im Gefecht oder im Mehrspielermodus, um mit überarbeiteten und neuen Karten zu spielen. Probiere vier fertige Decks aus.",
+    "Elige Reboot en el taller de mazos, en Escaramuza o en multijugador para jugar con cartas reequilibradas y cartas nuevas. Prueba cuatro mazos listos para jugar.",
+    "Choisissez Reboot dans l’atelier de decks, en Escarmouche ou en multijoueur pour jouer avec des cartes rééquilibrées et de nouvelles cartes. Essayez quatre decks prêts à jouer.",
+    "Scegli Reboot nell’officina dei mazzi, in Schermaglia o in multigiocatore per giocare con carte ribilanciate e carte nuove. Prova quattro mazzi già pronti.",
+    "デッキ工房、対AI戦、マルチプレイで「リブート」を選ぶと、バランス調整されたカードや新カードで遊べます。4種類の構築済みデッキを試してみましょう。",
+    "덱 작업실, AI 대전 또는 멀티플레이에서 리부트를 선택하면 밸런스가 조정된 카드와 새로운 카드로 플레이할 수 있습니다. 미리 구성된 덱 네 가지를 사용해 보세요.",
+    "Wybierz Reboot w warsztacie talii, Potyczce lub grze wieloosobowej, aby zagrać zmienionymi i nowymi kartami. Wypróbuj cztery gotowe talie.",
+    "Escolha Reboot na oficina de baralhos, no Confronto ou no modo multijogador para jogar com cartas reequilibradas e cartas novas. Experimente quatro baralhos prontos.",
+    "Выберите Reboot в мастерской колод, в «Схватке» или в сетевой игре, чтобы сыграть с изменёнными и новыми картами. Попробуйте четыре готовые колоды.",
+    "在牌组工坊、人机对战或多人游戏中选择重启赛制，即可使用平衡调整后的卡牌和全新卡牌。试试四套预组牌组。",
+    "在牌組工坊、人機對戰或多人遊戲中選擇重啟賽制，即可使用平衡調整後的卡牌和全新卡牌。試試四套預組牌組。"
+  ],
   "Eternal": [
     "Eternal", "Eternal", "Eternal", "Eternal",
     "Eternal", "エターナル", "이터널", "Eternal",

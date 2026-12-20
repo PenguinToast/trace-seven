@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { localizedCatalog } from '../data/localizedCatalog.ts'
 import type { Plugin } from 'esbuild-wasm'
 import { cards, workshopCards } from '../catalog.ts'
 import printedTitles from '../data/printedTitles.json' with { type: 'json' }
@@ -20,7 +20,7 @@ export async function localeData(rulings: Rulings) {
   }
   const rulingKeys = new Set(published.filter(r => !r.source && !shared.has(r.value)).map(r => r.value))
   for (const [index, locale] of translated.entries()) {
-    const catalog: Catalog = JSON.parse(await readFile('data/languages/' + locale + '.json', 'utf8'))
+    const catalog: Catalog = localizedCatalog(locale)
     for (const [key, row] of Object.entries(rows)) catalog[key] = row[index]
     // Use the pinned index's row numbers so translated rulings don't
     // retransmit full English answers. Titles stay available for search.

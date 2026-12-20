@@ -16,7 +16,11 @@ RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 # or ordinary UI change can reuse this complete export on the build runner.
 FROM base AS media
 COPY --link game/package.json game/appearance.ts game/cardStyles.ts game/catalog.ts game/formatHistory.ts game/mediaUrl.ts game/outcomes.ts ./
-COPY --link game/historicalPrints.ts ./
+COPY --link game/historicalPrints.ts game/reboot.ts ./
+COPY --link game/data/rebootCards.json game/data/rebootPools.json game/data/localizedCatalog.ts game/data/rebootTranslations.ts ./data/
+COPY --link game/data/rebootTranslations/ ./data/rebootTranslations/
+COPY --link game/server/rebootPrintFrame.ts game/server/rebootScene.ts ./server/
+COPY --link game/ui/i18n/formatFields.ts ./ui/i18n/
 COPY --link game/data/historicalCards.json game/data/historicalRules.json game/data/setIndex.json ./data/
 COPY --link game/data/historicalOverprints.json game/data/historicalCaptions.json game/data/historicalPaper.json game/data/historicalHD.json game/data/creditPath.json ./data/
 COPY --link game/data/poolPrintings.json game/data/earlierRules.json game/data/copyCaptions.json game/data/reprintPaper.json game/data/reprintEmblems.json game/data/reprintSources.json game/data/printedTitles.json game/data/gameTitles.json game/data/translations.json ./data/
@@ -96,7 +100,7 @@ COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
 # The checkout builds Heist faces from source paintings. Neither its
 # renderer nor its inputs are needed by the release or packed tests.
-COPY --link --exclude=systemArt.ts --exclude=historicalArt.ts --exclude=frameColor.ts --exclude=printDetails --exclude=reprintEmblem.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
+COPY --link --exclude=systemArt.ts --exclude=historicalArt.ts --exclude=frameColor.ts --exclude=printDetails --exclude=rebootScene.ts --exclude=reprintEmblem.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
     --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/ui/i18n/messages.ts game/ui/i18n/lobby.ts ./ui/i18n/

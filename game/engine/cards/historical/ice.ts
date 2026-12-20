@@ -19,7 +19,8 @@ import { activated, needCounter } from '../../activated.ts'
 import { termsOffer, preventDamage } from '../../actionTerms.ts'
 import { choosePrints, duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece, type RuleChoice } from '../../api.ts'
 import { breakRestriction, needIce, needStrength } from '../../breakRequirements.ts'
-import { ask, cardRule, publishRez } from '../../effects.ts'
+import { forfeiture } from '../shared/forfeiture.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
@@ -66,11 +67,11 @@ const ichiSuccess = arrow(risk({ damage: 1, core: true, tag: true }, function* (
 const mineTrash = cardRule('data_mine', function* ({ g, p }: CardContext): Flow {
   if (p.zone === 'installed') yield* g.trash(p)
 }, child => child.damage)
-const archerCost = ask({ card: 'archer', choose: 'agenda-to-forfeit' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Forfeit an agenda'), g.corp.scored.filter(t => !t.marks.noForfeit), false, p, { purpose: 'forfeit', verb: 'Forfeit' }),
-  function* (_data, card): Flow<{ kind: 'forfeit'; card: Piece }> {
-    return publishRez({ kind: 'forfeit', card: card! })
-  })
+export const dataMine = (damage: number): Definition => ({
+  subs: [arrow(risk({ damage, selfTrash: true }, function* (g, p) {
+    return yield* mineTrash.resolve({ g, p }, g.damage(damage, 'net', p))
+  }), child => !!child.card || child.trash)],
+})
 const matrixPay = cardRule('matrix_analyzer', function* ({ g, p, target }: CardContext & { target: Piece }): Flow {
   g.placeAdvancement(target, 1, p)
 }, child => child.pays('corp', undefined, 1))
@@ -289,13 +290,11 @@ export const ice: Record<string, Definition> = {
       ;(r.persistent ??= []).push(source)
     }],
     persistent: { mod: ['strength'], on: ['encounterEnd'] },
-    mod: { strength: (g, p, ice) => chumActive(g, p) && g.run!.ice === ice ? 2 : 0 },
+    mod: { strength: (g, p, ice) => chumActive(g, p) && g.run!.ice === ice ? (p.id === 'reboot_chum' ? 4 : 2) : 0 },
     when: { encounterEnd: (g, p) => chumActive(g, p) && !g.run!.boosts.fullyBroken },
     on: { encounterEnd: net(3) },
   },
-  data_mine: { subs: [arrow(risk({ damage: 1, selfTrash: true }, function* (g, p) {
-    return yield* mineTrash.resolve({ g, p }, g.damage(1, 'net', p))
-  }), child => !!child.card || child.trash)] },
+  data_mine: dataMine(1),
   neural_katana: { subs: [net(3)] },
   wall_of_thorns: { subs: [net(2), end] },
   data_raven: {
@@ -329,8 +328,7 @@ export const ice: Record<string, Definition> = {
   },
   archer: {
     ai: { forfeitToRez: true },
-    rezRestriction: (g, _p, discount) => discount === Infinity || g.corp.scored.some(t => !t.marks.noForfeit) ? undefined : msg('Forfeit an agenda'),
-    additionalRezCost: (g, p) => archerCost({ g, p }),
+    ...forfeiture('archer', 'agenda-to-forfeit', 'Forfeit'),
     subs: [gain(2), trashProgram, trashProgram, end],
   },
   hadrians_wall: { ...armored, subs: [end, end] },

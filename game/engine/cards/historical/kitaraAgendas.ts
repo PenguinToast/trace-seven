@@ -119,10 +119,10 @@ const armed = ask(
     g.choose(
       R,
       cardName(p),
-      [msg('{0} meat damage', 5), msg('Take 2 tags')].map((m, value) => ({ value, ...labeled(m) })),
+      [msg('{0} meat damage', 5), p.id === 'reboot_armed_intimidation' ? msg('Take {0} tag', 3) : msg('Take 2 tags')].map((m, value) => ({ value, ...labeled(m) })),
       p,
     ),
-  ({ g, p }, i) => (i ? g.tag(2) : g.damage(5, 'meat', p)),
+  ({ g, p }, i) => (i ? g.tag(p.id === 'reboot_armed_intimidation' ? 3 : 2) : g.damage(5, 'meat', p)),
 )
 
 type Target = CardContext & { t: Piece }

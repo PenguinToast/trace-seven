@@ -1,3 +1,4 @@
+import { declaresRule } from '../reboot.ts'
 import { ruleIndex } from './ruleIndex.ts'
 import { publicCard } from './projection.ts'
 import { cardOrigin } from './logOrigin.ts'
@@ -266,7 +267,10 @@ function checkFired(child: Interruption, state: Fired) {
   // A compound ability belongs to the printed instruction even when
   // another ice fired it. The physical source is always the firing ice.
   const owner = child.child ? child.card : child.position.choice.card
-  if (owner && (owner !== print || child.selection.p && child.selection.p !== source.card)) return false
+  // Rebalanced prints can delegate the continuation to the original
+  // instruction without changing either the firing ice or the trace.
+  if (owner && !declaresRule(print, owner)) return false
+  if (owner && child.selection.p && child.selection.p !== source.card) return false
   if (child.card && 'arrow' in child.selection && child.selection.arrow !== arrow) return false
   if (during) return during(child, source.card)
   return !child.card && (!!owner || child.ability)

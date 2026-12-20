@@ -1,6 +1,6 @@
 import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
-import { immuneToTrash, printed } from '../../pieces.ts'
+import { canDerez, immuneToTrash, printed } from '../../pieces.ts'
 import { tagCount } from '../../requirements.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -71,7 +71,7 @@ const elivagarDerezTarget = ask({ card: 'elivagar_bifurcation', choose: 'card-to
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Derez a card'),
-    g.installed('corp').filter((t) => t.rezzed),
+    g.installed('corp').filter(canDerez),
     true,
     p,
   ),

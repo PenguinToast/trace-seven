@@ -1,8 +1,10 @@
+import { baseDesign } from '../../../reboot.ts'
 import { activated, needCards } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
 import { duringRun, registry, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { needIceType, pumpTerms } from '../../breakRequirements.ts'
-import { ask, cardRule, publishRez } from '../../effects.ts'
+import { forfeiture } from '../shared/forfeiture.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import { describeSub } from '../../encounterSubs.ts'
 import * as L from '../../logMessages.ts'
@@ -44,7 +46,7 @@ export const copySub = arrow(risk({ copySub: true }, function*(g, p): Flow {
   // The unrestricted space-ice arrow also cannot escape a table of
   // only Wormholes. A single granted non-copy arrow keeps the choice.
   if ((g.cardPoolVersion ?? 4) >= 7 && !copySubtype(g, p) && defenses(g).every(q =>
-    !q.rezzed || g.subs(q).every(s => q.id === 'wormhole' && s.effect === copySub))) return
+    !q.rezzed || g.subs(q).every(s => baseDesign(q.id) === 'wormhole' && s.effect === copySub))) return
   return yield* pickCopied({ g, p })
 }),
   child => child.choice === 'copy-other-ice' || child.choice === 'fire-copied-subroutine' || child.mechanic === 'subroutine')
@@ -73,7 +75,7 @@ function atSuccess(effect: Effect): Definition {
 const tracking = { base: (g: Game, p: Piece) => adv(p, g), success: tag(), consequenceMessage: msg('Give the Runner 1 tag.') }
 const nextCount = (g: Game) => defenses(g).filter(q => q.rezzed && g.subtype(q, 'next')).length
 const nextTrash = selectCards('next_gold', ({ g, p }: CardContext) => ({
-  count: p.id === 'next_gold' ? nextCount(g) : 0, focus: p, side: 'corp', verb: 'Trash', purpose: 'trash',
+  count: baseDesign(p.id) === 'next_gold' ? nextCount(g) : 0, focus: p, side: 'corp', verb: 'Trash', purpose: 'trash',
   prompt: msg('Trash a program'), pieces: eligible(g, 'program')
 }), ({ g }, cards) => g.trashMany(cards, 'corp'))
 const crick = ask({ card: 'crick', choose: 'install-from-archives' },
@@ -96,9 +98,6 @@ const monitor = ask({ card: 'clairvoyant_monitor', choose: 'advance-target' },
     if (q) g.placeAdvancement(q, 1, p)
     g.endRun()
   })
-const forfeit = ask({ card: 'enforcer_1_0', choose: 'forfeit-agenda' },
-  ({ g, p }: CardContext) => g.pick('corp', msg('Forfeit an agenda'), g.corp.scored.filter(t => !t.marks.noForfeit), false, p, { purpose: 'forfeit', verb: 'Forfeit' }),
-  function*(_data, card): Flow<{ kind: 'forfeit'; card: Piece }> { return publishRez({ kind: 'forfeit', card: card! }) })
 const consoleTarget = ask({ card: 'enforcer_1_0', choose: 'installed-console' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Trash 1 installed piece of hardware'), eligible(g, 'hardware').filter(q => g.subtype(q, 'console')), false, p, { purpose: 'trash' }),
   function*({ g }, q): Flow { if (q) yield* g.trash(q) })
@@ -115,7 +114,7 @@ export const iceSanSan: Record<string, Definition> = {
   },
   searchlight: { advanceable: true, ...traced('searchlight', tracking, tracking) },
   next_gold: {
-    subs: [risk({ damage: 1 }, (g, p) => g.damage(p.id === 'next_gold' ? nextCount(g) : 0, 'net', p)),
+    subs: [risk({ damage: 1 }, (g, p) => g.damage(baseDesign(p.id) === 'next_gold' ? nextCount(g) : 0, 'net', p)),
     risk({ trash: true }, (g, p) => nextTrash({ g, p }))]
   },
   bandwidth: {
@@ -141,8 +140,7 @@ export const iceSanSan: Record<string, Definition> = {
   enforcer_1_0: {
     ai: { forfeitToRez: true },
     iceBreakCost: -1,
-    rezRestriction: (g, _p, d) => d === Infinity || g.corp.scored.some(t => !t.marks.noForfeit) ? undefined : msg('Forfeit an agenda'),
-    additionalRezCost: (g, p) => forfeit({ g, p }),
+    ...forfeiture('enforcer_1_0', 'forfeit-agenda', 'Forfeit'),
     subs: [trashProgram, core(), risk({ trash: true }, (g, p) => consoleTarget({ g, p })), risk({ trash: true }, g => g.trashMany(eligible(g, 'resource').filter(q => g.subtype(q, 'virtual')), 'corp'))]
   },
 }
@@ -160,13 +158,33 @@ const power = termsOffer({ effect: msg('Add 1 power counter'), cost: msg('{0}₡
 const study = cardRule('study_guide', function*({ g, p }: CardContext): Flow { addCounters(g, p, 'power') },
   (child, { p }) => child.pays('runner', p, 2, 'ability'))
 const grip = msg('Trash a card from the grip')
-const pump = pumpTerms({ effect: msg('+{0} strength', 2), cost: grip })
 const faust = cardRule('faust', function*({ g, p, boost }: CardContext & { boost: boolean }): Flow {
   if (boost) g.boost(p, 2)
 }, child => child.trash)
 const faustDiscard = ask({ card: 'faust', choose: 'grip-card' },
   ({ g, p }: CardContext & { boost: boolean }) => g.pick('runner', grip, g.runner.hand, false, p, { purpose: 'trash' }),
   function*(data, q): Flow { if (q && !data.boost) return yield* data.g.trashAsCost(q); if (q) yield* faust.resolve(data, data.g.trashAsCost(q)) })
+const discardThree = selectCards('reboot_faust', ({ g, p }: CardContext) => ({
+  side: 'runner', prompt: msg('Trash {0} cards from your grip', 3), pieces: g.runner.hand,
+  count: 3, focus: p, verb: 'Trash', purpose: 'trash',
+}), function* ({ g, p }, cards) {
+  return yield* faust.resolve({ g, p, boost: true }, g.trashMany(cards, 'runner', 'cost'))
+})
+export function faustBreaker(cards: 1 | 3): Definition {
+  const cost = cards === 1 ? grip : msg('Trash {0} cards from your grip', cards)
+  const terms = { effect: msg('+{0} strength', 2), cost }
+  const pump = pumpTerms(terms)
+  const need = (g: Game) => needCards(g.runner.hand, msg('Grip')) ?? (g.runner.hand.length < cards ? cost : undefined)
+  return {
+    ...breaker('all', 0, 0, 0, 0), abilities: alternatives(
+      customBreak('all', 1, g => needCards(g.runner.hand, msg('Grip')), grip, (g, p) => faustDiscard({ g, p, boost: false })),
+      activated({ kind: 'pump', publicTerms: pump, need },
+        (g, p, _s, phase) => phase !== 'encounter-ice' && phase !== 'outside-pump' ? [] : [{
+          kind: 'ability', ...termsOffer(terms), dynamic: 'pump',
+          exec: () => cards === 1 ? faustDiscard({ g, p, boost: true }) : discardThree({ g, p }),
+        }])),
+  }
+}
 export const breakersSanSan: Record<string, Definition> = {
   eater: { breaker: { ...breaker('all', 1, 1, 1, 1).breaker!, onBreak: function*(g) { if (duringRun(g)) g.run!.flags.noAccess = 1 } } },
   spike: disposable('barrier'), shiv: disposable('sentry'), crowbar: disposable('code gate'),
@@ -176,12 +194,7 @@ export const breakersSanSan: Record<string, Definition> = {
       { kind: 'ability', ...power, creditCost: 2, exec: () => study.resolve({ g, p }, g.fund('runner', 2, { purpose: 'ability', target: p })) }
     ])
   },
-  faust: {
-    ...breaker('all', 0, 0, 0, 0), abilities: alternatives(
-      customBreak('all', 1, g => needCards(g.runner.hand, msg('Grip')), grip, (g, p) => faustDiscard({ g, p, boost: false })),
-      activated({ kind: 'pump', publicTerms: pump, need: g => needCards(g.runner.hand, msg('Grip')) },
-        (g, p, _s, phase) => phase !== 'encounter-ice' && phase !== 'outside-pump' ? [] : [{ kind: 'ability', ...termsOffer(pump(g, p, phase)), dynamic: 'pump', exec: () => faustDiscard({ g, p, boost: true }) }]))
-  },
+  faust: faustBreaker(1),
   chameleon: {
     install: (g, p) => chooseIce({ g, p }), choice: (_g, p) => ({ effect: msg('Choose ice subtypes'), value: msg(types[p.marks.iceType || 0]) }),
     abilities: customBreak((g, p) => needIceType(g, types[p.marks.iceType || 0]), 1, (g, p) => needPayment(g, 'runner', 1, 'ability', p), 1,

@@ -1,10 +1,12 @@
+export { forfeiture } from '../shared/forfeiture.ts'
 import { duringRun, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
-import { ask, cardRule, publishRez } from '../../effects.ts'
+import { forfeiture } from '../shared/forfeiture.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { finishInstall } from '../../install.ts'
 import { waiveInstallCost } from '../../installPlan.ts'
 import type { Match } from '../../match.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
-import { accessOrigin, canAdvance, printed } from '../../pieces.ts'
+import { accessOrigin, canAdvance, canDerez, printed } from '../../pieces.ts'
 import { rezReason } from '../../rez.ts'
 import { runCosts } from '../../run.ts'
 import { ability, adv, atStart, C, install, R } from '../shared/assets.ts'
@@ -41,15 +43,6 @@ const trip = selectCards('recruiting_trip', ({ g, p }: CardContext) => ({
   for (const t of cards) g.move(t, 'hand')
   g.shuffle(C)
 })
-export const forfeiture = (card: string): Definition => {
-  const forfeit = ask({ card, choose: 'forfeit-agenda' },
-    ({ g, p }: CardContext) => g.pick(C, msg('Forfeit an agenda'), g.corp.scored, false, p, { purpose: 'forfeit' }),
-    function* (_data, chosen): Flow<{kind: 'forfeit'; card: Piece}> { return publishRez({ kind: 'forfeit', card: chosen! }) })
-  return {
-    rezRestriction: (g, _p, d) => d === Infinity || g.corp.scored.length ? undefined : msg('Forfeit an agenda'),
-    additionalRezCost: (g, p) => forfeit({ g, p }),
-  }
-}
 const town = ask({ card: 'corporate_town', choose: 'trash-resource' },
   ({ g, p }: CardContext) => g.pick(C, msg('Trash a resource'), g.rig.filter(t => printed(t)?.type === 'resource'), true, p, { purpose: 'trash' }),
   function* ({ g }, t): Flow { if (t) return yield* g.trashAsCost(t) })
@@ -58,7 +51,7 @@ const trial = cardRule('test_ground', function* (data: Amount): Flow {
   if (data.n) return yield* trialChoice(data)
 }, { owns: child => child.trash || child.event === 'derez' })
 const trialChoice = ask({ card: 'test_ground', choose: 'derez' },
-  ({ g, p }: Amount) => g.pick(C, msg('Derez a card'), g.installed(C).filter(t => t.rezzed), false, p),
+  ({ g, p }: Amount) => g.pick(C, msg('Derez a card'), g.installed(C).filter(canDerez), false, p),
   function* ({ g, p, n }, t): Flow {
     if (!t) return
     if (n === 1) return yield* derez(g, t, p)
@@ -125,7 +118,7 @@ const casting = ask({ card: 'casting_call', choose: 'agenda' },
   })
 const channels = ask({ card: 'back_channels', choose: 'remote' },
   ({ g, p }: CardContext) => g.pick(C, msg('Trash'), g.servers.filter(s => !central.includes(s.id)).flatMap(s => s.root), false, p, { purpose: 'trash' }),
-  function* ({ g, p }, t): Flow { if (t) { g.gain(C, 3 * adv(t), p); return yield* g.trashMany([t], C) } })
+  function* ({ g, p }, t): Flow { if (t) { g.gain(C, (p.id === 'reboot_back_channels' ? 4 : 3) * adv(t), p); return yield* g.trashMany([t], C) } })
 const plaza = cardRule('worlds_plaza', function* ({ g, p, t }: Target): Flow {
   if (t.host === p) return yield* g.rez(t, 2)
 }, { owns: child => child.placed || child.event === 'install' })
@@ -163,7 +156,7 @@ export const sansanCorp: Record<string, Definition> = {
   student_loans: { mod: { additionalPlayCost: (g, _p, t) => t?.card.type === 'event' && g.runner.discard.some(q => t.id === q.id && q !== t) ? 2 : 0 } },
   breaker_bay_grid: { mod: { rezCost: (_g, p, t) => root(p, t) ? -5 : 0 } },
   cybernetics_division_humanity_upgraded: { mod: { handSize: () => -1, opposingHandSize: () => -1 } },
-  oaktown_grid: { smartRez: threatened, mod: { trashCost: (_g, p, t) => root(p, t) ? 3 : 0 } },
+  oaktown_grid: { smartRez: threatened, mod: { trashCost: (_g, p, t) => root(p, t) ? (p.id === 'reboot_oaktown_grid' ? 4 : 3) : 0 } },
   ryon_knight: { smartRez: threatened, abilities: ability({ cost: trash, effect: msg('{0} core damage', 1) }, msg('Trash'), 0,
     (g, p) => knight.resolve({ g, p }, g.trashAsCost(p)), (g, p) => localRun(g, p) ?? (g.runner.clicks ? msg('{0} clicks left', g.runner.clicks) : undefined)) },
   corporate_town: { ...forfeiture('corporate_town'), ...atStart((g, p) => town({ g, p })) },

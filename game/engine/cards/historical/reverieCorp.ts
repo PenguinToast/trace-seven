@@ -1,3 +1,4 @@
+import { canDerez } from '../../pieces.ts'
 import {
   type CardContext,
   type Definition,
@@ -75,7 +76,7 @@ const divert = selectCards(
   ({ g, p }: CardContext) => ({
     side: C,
     prompt: msg('Derez'),
-    pieces: g.installed(C).filter(t => t.rezzed),
+    pieces: g.installed(C).filter(canDerez),
     count: Infinity,
     optional: true,
     verb: 'Derez',

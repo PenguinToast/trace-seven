@@ -53,6 +53,10 @@ export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null):
     }
     if (legal(id)) return id
     if (matchup) return matchup[side]
+    if (pool?.family === 'reboot') {
+      const preset = Object.keys(decks).find(key => library[key]?.format === format && legal(key))
+      if (preset) return preset
+    }
     if (pool?.family === 'eternal') {
       const spar = Object.keys(sparringSets.eternal).find(legal)
       if (spar) return spar

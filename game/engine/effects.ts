@@ -1,3 +1,4 @@
+import { baseDesign } from '../reboot.ts'
 import type { Interruption } from './interruption.ts'
 import type { Decision, Flow, Run, Piece, RezPayment } from './api.ts'
 import type { Match } from './match.ts'
@@ -192,7 +193,7 @@ export function cardRule<S extends object, R>(
 }
 
 export function requiresProgress(print: string, child: Interruption) {
-  return !!prints.get(print)?.owns?.(child)
+  return !!(prints.get(print) ?? prints.get(baseDesign(print)))?.owns?.(child)
 }
 
 type Answer<D, A, T> = (data: D, result: A) => Flow<T>

@@ -1,6 +1,8 @@
 # Card coverage by product
 
-The workshop indexes 2054 designs. 2016 are playable, including the two teaching identities. 38 are reference only. A reprint counts in each product below.
+The workshop indexes 2054 FFG and NSG designs. 2016 are playable, including the two teaching identities. 38 are reference only. A reprint counts in each product below.
+
+[Reboot](REBOOT.md) has its own coverage table. It counts rebalanced designs separately from the originals.
 
 The playable count excludes draft, campaign and NAPD multiplayer designs. It does not certify every interaction or translation. To refresh the counts, run `node --experimental-strip-types data/coverage.mjs`.
 

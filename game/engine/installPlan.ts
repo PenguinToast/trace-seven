@@ -40,10 +40,11 @@ function installModifiers(g: Game, p: Piece, observe?: ModifierObserver) {
 }
 
 // CR 1.16.5. Infinity waives all costs. A waiver of only the main
-// install cost leaves any additional cost required by the server.
+// install cost leaves additional costs in force.
 export const waiveInstallCost = (g: Game) => (g.cardPoolVersion ?? 4) >= 6 ? Number.MAX_SAFE_INTEGER : Infinity
 
-function serverTax(g: Game, p: Piece, server?: string, observe?: ModifierObserver) {
+function installTax(g: Game, p: Piece, server?: string, observe?: ModifierObserver) {
+  if (p.owner === 'runner') return g.mod('additionalInstallCost', p, undefined, observe) + g.mod('totalInstallCost', p, undefined, observe)
   let tax = 0
   if (p.owner === 'corp' && server) for (const q of g.rig) {
     if (def(q).taxChosenServer && q.marks['server:' + server]) { tax++; observe?.(q, 1) }
@@ -52,13 +53,13 @@ function serverTax(g: Game, p: Piece, server?: string, observe?: ModifierObserve
 }
 
 const additionalInstall = (g: Game, p: Piece, server?: string) =>
-  (g.cardPoolVersion ?? 4) >= 6 ? serverTax(g, p, server) : 0
+  (g.cardPoolVersion ?? 4) >= 6 ? Math.max(0, installTax(g, p, server)) : 0
 
 function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver, server?: string) {
   const outerTax = p.card.type === 'ice' && server && !p.marks.innermostInstall && g.servers.find(s => s.id === server)?.ice.length &&
     ((g.cardPoolVersion ?? 4) < 6 || !g.mod('freeIceInstall', p))
     ? g.mod('outerIceTax', p, undefined, observe) : 0
-  const tax = outerTax + serverTax(g, p, server, observe)
+  const tax = outerTax + installTax(g, p, server, observe)
   const perProgram = def(p).discountPerProgram
   let reduction = 0
   if (perProgram) for (const q of g.rig) if (q.faceup) reduction += perProgram(q)
@@ -106,7 +107,13 @@ export function destinations(g: Game, p: Piece) {
   return [
     ...g.servers.filter((s) => !local || !central(s.id)),
     ...(p.card.type !== 'ice' && !local ? [] : g.servers.flatMap(s => s.root
-      .filter(t => t.rezzed && (local ? def(t).installLocalOnSelf && g.hosted(t).length < def(t).hosts!.limit! : def(t).installsIceOnSelf?.(p)))
+      .filter(t => {
+        if (!t.rezzed) return false
+        const d = def(t)
+        if (!local) return d.installsIceOnSelf?.(p)
+        return d.installLocalOnSelf && d.hosts?.accepts?.(p.card, t.card) !== false &&
+          g.hosted(t).length < (d.hosts?.limit ?? Infinity)
+      })
       .map(t => ({ id: 'host/' + t.uid, label: s.label })))),
     ...(g.servers.length - 3 < limit ? [{ id: 'new', label: 'New remote' }] : []),
   ].filter((t) => def(p).location?.(t.id) ?? true)
@@ -164,7 +171,7 @@ function installFundingReason(g: Game, p: Piece, discount: number, removed?: Pie
   // Trashed programs do not contribute stored credits (Cezve) or
   // install discounts (Principia). Find the most funding we can retain
   // within the remaining memory, without changing the live rig.
-  let needed = printedInstallCost(g, p) + installModifiers(g, p) - g.money(p.owner, 'install', p) - discount
+  let needed = printedInstallCost(g, p) + installModifiers(g, p) + installTax(g, p) - g.money(p.owner, 'install', p) - discount
   const sources = (g.flags.noSpend || g.run?.flags.noSpend) ? [] : creditSources(g, 'runner', 'install', p)
   const best = new Array<number>(available + 1).fill(0)
   for (const q of g.rig) {
@@ -417,7 +424,7 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 }
 
 export function installReason(g: Game, p: Piece, discount = 0) {
-  if (g.run?.flags.noInstall || p.owner === 'runner' && g.flags.noRunnerInstall) return msg('This card cannot be installed.')
+  if (g.run?.flags.noInstall || p.owner === 'runner' && (g.flags.noRunnerInstall || g.mod('blockInstall', p))) return msg('This card cannot be installed.')
   if (p.card.type === 'resource' && !g.subtype(p, 'virtual') && g.mod('virtualResources')) return msg('Virtual resources only')
   if (p.card.type === 'ice' && g.mod('noIceInstall', p)) return msg('This card cannot be installed.')
   if (['event', 'operation', 'identity'].includes(p.card.type)) return msg('This card cannot be installed.')

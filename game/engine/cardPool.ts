@@ -1,4 +1,4 @@
-import { cards, cardLegality, historicalFormat, type Card } from '../catalog.ts'
+import { cards, rebootIds, cardLegality, historicalFormat, type Card } from '../catalog.ts'
 import firstPools from './cardPool2026.json' with { type: 'json' }
 import { iceKinds, iceKinds2026 } from './gameplayMessages.ts'
 import { currentCardPool, lastUnversionedPool } from './poolVersion.ts'
@@ -55,25 +55,38 @@ export function cardPool(g: PublicGame) {
     pool = buildPool(firstPools, version)
     pools.set(version, pool)
   }
-  return g.publicFormat?.startsWith('history:') ? historicalPool(pool, g.publicFormat, version) : pool
+  return scopedFormat(g.publicFormat) ? historicalPool(pool, g.publicFormat!, version) : pool
 }
 
 // Only a new edition scopes the menu. All legacy IDs keep their original
 // ordering and memberships, including the old modern/Unlimited distinction.
 type Pool = ReturnType<typeof buildPool>
 const editions = new Map<string, Pool>()
+const mixed = 'mixed:'
+const rebootFormat = (format: string) => format.startsWith('history:reboot-')
+const scopedFormat = (format?: string) => format?.startsWith('history:') || format?.startsWith(mixed)
 function historicalPool(pool: Pool, format: string, version: number): Pool {
   const key = version + '/' + format
   const saved = editions.get(key)
   if (saved) return saved
-  if (!historicalFormat(format)) throw Error('Unknown saved format: ' + format)
-  const all = Object.freeze(pool.all.filter(card => cardLegality(card, format) === 'legal'))
+  const crossPool = format.startsWith(mixed)
+  const editionId = crossPool ? format.slice(mixed.length) : format
+  const reboot = rebootFormat(editionId)
+  if (!historicalFormat(editionId) || crossPool && !reboot || reboot && version < 8)
+    throw Error('Unknown saved format: ' + format)
+  // A mixed table uses the union of two public catalogs. Never derive
+  // these options (or hidden defense windows) from the private decks.
+  const eligible = (c: Card) => cardLegality(c, editionId) === 'legal'
+  const all = Object.freeze([
+    ...pool.all.filter(c => eligible(c) || crossPool && pool.includesDesign(c.id, 'unlimited')),
+    ...(reboot ? [...rebootIds].map(id => cards[id]).filter(eligible) : []),
+  ])
   const ids = new Set(all.map(c => c.id))
   const types = new Set(all.flatMap(c => c.subtypes))
   const edition = Object.freeze({
     ...pool, all,
     modern: Object.freeze(pool.modern.filter(c => ids.has(c.id))),
-    subtypes: Object.freeze(pool.subtypes.filter(type => types.has(type))),
+    subtypes: Object.freeze(reboot ? [...types].sort() : pool.subtypes.filter(type => types.has(type))),
     has: (id: string) => ids.has(id),
     includesDesign: (id: string, announced: string) => announced === format && ids.has(id),
     rootPrice: Math.max(0, ...all.filter(c => c.type === 'asset' || c.type === 'upgrade').map(c => c.cost ?? 0)),
@@ -88,13 +101,14 @@ function historicalPool(pool: Pool, format: string, version: number): Pool {
 // which historical cards are in either deck through the public menu.
 export function soloCardFormat(corp: string, runner: string) {
   if (historicalFormat(corp) && corp === runner) return corp
+  if (rebootFormat(corp) || rebootFormat(runner)) return mixed + (rebootFormat(corp) ? corp : runner)
   if (corp === 'unlimited' || runner === 'unlimited' || historicalFormat(corp) || historicalFormat(runner))
     return 'unlimited'
 }
 
 export function publicPrints(g: PublicGame) {
   const pool = cardPool(g)
-  return g.publicFormat === 'unlimited' || g.publicFormat?.startsWith('history:') ? pool.all : pool.modern
+  return g.publicFormat === 'unlimited' || scopedFormat(g.publicFormat) ? pool.all : pool.modern
 }
 
 // Choosing a title does not target any object in play. Use the public

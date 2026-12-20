@@ -4,14 +4,15 @@ The deck workshop, skirmish and multiplayer use the same offline rules. The serv
 
 ## Active lists
 
-Checked against [Null Signal Games](https://nullsignal.games/players/supported-formats/) and NetrunnerDB on November 25, 2026.
+NSG lists checked against [Null Signal Games](https://nullsignal.games/players/supported-formats/) and NetrunnerDB on November 25, 2026.
 
 | Format | Card pool | Restrictions |
 | --- | --- | --- |
 | First game and Boosted starter | Exact teaching lists, including the teaching identities | None |
 | Startup | Core Sets and Vantage Point | [26.09](https://nullsignal.games/blog/startup-balance-update-26-09/), effective September 21, 2026. 5 bans. |
 | Standard | Startup sets plus Ashes, Borealis and Liberation | [26.08](https://nullsignal.games/blog/standard-balance-update-26-09/), effective August 1, 2026. 32 bans. |
-| Eternal | All released constructed sets through Vantage Point | [26.03](https://nullsignal.games/blog/eternal-point-list-update-26-03/), effective March 2, 2026. 7 bans and a 7-point budget. |
+| Eternal | FFG and NSG constructed sets through Vantage Point | [26.03](https://nullsignal.games/blog/eternal-point-list-update-26-03/), effective March 2, 2026. 7 bans and a 7-point budget. |
+| Reboot | Rebalanced Core through Data and Destiny plus the releases through New Normal | No additional list. Printed limits still apply. |
 
 New decks, new rooms and Skirmish default to current **Standard**. Choose **Startup** for the smaller tournament pool. **Eternal** includes earlier releases. Open **Other rules** in room or Skirmish setup to choose a preset teaching game.
 
@@ -26,6 +27,18 @@ Older decks and rooms may use System Gateway alone (`system_gateway`) or Gateway
 Under Startup 26.09, a Corp deck may include up to four agendas with a printed value of three or more points. Count each copy. NBN: Reality Plus is legal in both Startup and Standard.
 
 A ban applies to all printings of a card, including identities. A card from a set outside the selected pool is ineligible even if absent from the ban list. The two teaching identities are exclusive to the fixed decks. See [registration by product](CARD_COVERAGE.md).
+
+## Playing Reboot
+
+Select **Reboot** in the workshop, Skirmish or room setup. In Skirmish, try Sizzler against The Horde, or open either seat’s deck menu to play with Engineering the Future or Kate. These [four presets](data/rebootDecks.json) are Trace Seven lists.
+
+The [Reboot Project](https://sites.google.com/view/netrunner-reboot-project/) rebalances earlier sets and adds new designs. The [New Normal pool](data/rebootPools.json) follows the [Reteki catalog](https://nrdb.reteki.fun/) and includes all six releases from Reflections through New Normal. The edition ID is `history:reboot-new_normal:`. **Other rules** can pin this edition. Null Signal Games rulings take precedence wherever the two rulesets differ. All formats use the same engine.
+
+A patched card is a separate design, with its own ID and a **(Reboot)** qualifier. Reboot admits the patched version and excludes its FFG original. Unchanged designs keep their existing IDs and art. Standard, Startup, Eternal and Unlimited exclude Reboot-only cards. Changing a saved deck’s format keeps the exact designs in the deck and flags ineligible ones.
+
+The six Collaboration agendas belong to both of their printed factions. Either faction can include them, unless the identity excludes the other faction. For example, Custom Biotics cannot import a [Haas-Bioroid and Jinteki collaboration](https://nrdb.reteki.fun/en/rulings#52016). Gandiva limits each two-point agenda to two copies, or fewer if the agenda has a stricter limit.
+
+When importing a plain-text list, select Reboot to resolve unqualified names to the eligible patched cards. Qualified names and explicit printing codes always select the named version. The original FFG codes still identify the originals. Exported text includes Reboot qualifiers, and OCTGN files use distinct codes for the patches. These exports are for Trace Seven. NetrunnerDB does not list the Reboot designs.
 
 ## Playing an earlier format
 

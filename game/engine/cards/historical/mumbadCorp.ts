@@ -15,7 +15,7 @@ import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
 import { cardName, msg } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
-import { printed } from '../../pieces.ts'
+import { def, printed } from '../../pieces.ts'
 import { needPayment } from '../../requirements.ts'
 import { canRez } from '../../rez.ts'
 import { ability, adv, advancementTransfer, atStart, C, gain, install, power, R } from '../shared/assets.ts'
@@ -159,7 +159,7 @@ const recalled = ask(
     g.pick(
       C,
       msg('Trash'),
-      g.installed(C).filter(q => q.rezzed && ['asset', 'upgrade'].includes(q.card.type)),
+      g.installed(C).filter(q => q.rezzed && !def(q).noUninstall && ['asset', 'upgrade'].includes(q.card.type)),
       false,
       p,
       { purpose: 'trash' },
@@ -519,7 +519,7 @@ const salem = ask(
 const zealous = cardRule('zealous_judge', ({ g, p }: CardContext) => g.tag(1, false, p), {
   owns: child => child.paying,
 })
-const election = cardRule('election_day', ({ g }: CardContext) => g.draw(C, 5), { owns: child => child.trash })
+const election = cardRule('election_day', ({ g, p }: CardContext) => g.draw(C, p.id === 'reboot_election_day' ? 6 : 5), { owns: child => child.trash })
 const contracted = cardRule(
   'subcontract',
   function* ({ g, p, n }: CardContext & { n: number }): Flow {

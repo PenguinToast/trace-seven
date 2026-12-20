@@ -12,13 +12,16 @@ const original = 'history:standard-core_set:'
 test('every design admitted by an archived pool has a printing in that pool, independent of its list', () => {
   for (const c of Object.values(cards)) {
     const prints = cardPrintings[c.id]
-    if (cardSets(c).length > 1) assert.ok(prints, c.id)
+    if (cardSets(c).filter(set => !set.startsWith('reboot_')).length > 1) assert.ok(prints, c.id)
     if (prints) assert.ok(prints.some(p => p.code === c.code && p.set === c.set), c.id)
     for (const pool of historyPools) {
       if (!inHistoryPool(pool.id, c.id)) continue
       const code = defaultCardPrint(c, formatId(pool, pool.list))
       const set = code === c.code ? c.set : prints?.find(p => p.code === code)?.set
-      assert.ok(set && pool.sets.includes(set), pool.id + ' ' + c.id)
+      // Unchanged booster reprints share the original stock artwork.
+      const reprint = pool.family === 'reboot' && code === c.code &&
+        cardSets(c).some(id => id.startsWith('reboot_') && pool.sets.includes(id))
+      assert.ok(reprint || set && pool.sets.includes(set), pool.id + ' ' + c.id)
       assert.equal(defaultCardPrint(c, formatId(pool, '')), code)
     }
   }

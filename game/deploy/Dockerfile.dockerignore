@@ -42,6 +42,9 @@
 !game/ui/**/*.css
 !game/ui/audio/taps.json
 !game/data/*.json
+!game/data/localizedCatalog.ts
+!game/data/rebootTranslations.ts
+!game/data/rebootTranslations/*.json
 !game/data/languages/*.json
 !game/bench/*.ts
 !game/bench/neural/*.ts

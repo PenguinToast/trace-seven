@@ -39,6 +39,7 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { formerSystemTitles, heistCards } = await import('../heist/physical.ts')
   const { cardReference } = await import('../catalog.ts')
   const sharedTitles = new Set([...heistCards.map(c => c.title), ...formerSystemTitles.values()])
+  const { localizedCatalog } = await import('../data/localizedCatalog.ts')
   const checked = new Set<string>()
   const packs = new Map<string, Record<string, string>>()
   function check(message: Message) {
@@ -49,7 +50,11 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
     if (!checked.has(key) && key !== '@card' && key !== '@join' && /[a-z]/i.test(key.replace(/\{\w+\}/g, '')) && !builtIn.hasKey(key)) {
       for (const locale of translated) {
         if (!packs.has(locale)) packs.set(locale, JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8')))
-        const pack = packs.get(locale)!
+        let pack = packs.get(locale)!
+        if (!Object.hasOwn(pack, key) && !Object.hasOwn(pack, '[subroutine] ' + key)) {
+          pack = localizedCatalog(locale)
+          packs.set(locale, pack)
+        }
         assert.ok(Object.hasOwn(pack, key) || Object.hasOwn(pack, '[subroutine] ' + key), locale + ' missing gameplay key ' + key)
       }
       checked.add(key)

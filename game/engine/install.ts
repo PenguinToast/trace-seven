@@ -72,6 +72,8 @@ export function* install(
   if (p.owner === 'runner') {
     const patch = Number.isFinite(discount) && trashDiscount(g, p)
     if (patch) return yield* def(patch).discountByTrash!(g, patch, p, discount)
+    const offer = Number.isFinite(discount) && def(p).installDiscount?.(g, p, discount)
+    if (offer) return yield* offer
     delete p.marks.declinePatch
     return yield* installRunner(g, p, discount)
   }
@@ -290,6 +292,8 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
   // The incoming card is out of the grip, but not yet active.
   if (p.zone === 'hosted') p.host = undefined
   g.detach(p)
+  if (origin.zone === 'discard' && (g.abilitiesOf(g.runner.identity).mod?.heapAsHand ||
+      g.rig.some(t => def(t).mod?.totalInstallCost))) p.marks.heapInstall = 1
   p.zone = 'installing'
   p.faceup = true
   g.runner.other.push(p)
@@ -470,7 +474,7 @@ function* placeRunnerCard({ g, p, fee, recurring, origin, price }: RunnerPlaceme
   if (origin.zone === 'hand' && p.card.type === 'program' && (g.rig.some(t => def(t).tracksGripPrograms) ||
       g.deckIncludes('runner', d => !!d.tracksGripPrograms)))
     p.marks.gripProgram = g.flags.gripPrograms = (g.flags.gripPrograms || 0) + 1
-  if (origin.zone === 'discard' && (g.abilitiesOf(g.runner.identity).tracksHeapInstall || g.corp.scored.some(t => def(t).tracksHeapInstall)))
+  if (origin.zone === 'discard' && (def(p).tracksHeapInstall || g.abilitiesOf(g.runner.identity).tracksHeapInstall || g.corp.scored.some(t => def(t).tracksHeapInstall)))
     p.marks.heapInstall = 1
   const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p) }), ...g.attribution(p)), p,
     { ...origin, clickCost: g.takeCardClicks(p) })
@@ -486,6 +490,7 @@ function* placeRunnerCard({ g, p, fee, recurring, origin, price }: RunnerPlaceme
 // CR 8.8.4b. Replace a card in place. There is no install cost or
 // optional trash, but the incoming card still meets install triggers.
 export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): Flow {
+  if (old.rezzed && def(old).noUninstall) return
   const site = g.servers.find((s) => s.id === old.server)
   const origin = installOrigin(g, next)
   if (!site || (origin.zone !== 'hand' && origin.zone !== 'discard')) return

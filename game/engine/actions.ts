@@ -12,7 +12,7 @@ import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import type { EventRef } from './transcript.ts'
 import { priorityPhase, type Stop } from './timing.ts'
-import { canAdvance, action, def, priced, printed, warn, programLocked } from './pieces.ts'
+import { gripForInstall, canAdvance, action, def, priced, printed, warn, programLocked } from './pieces.ts'
 import { rezCandidate, rezQuote, rezReason } from './rez.ts'
 import { addedCost, collectPrice, menuPrice, publicPart, quotePrice, recordPrice } from './priceDetails.ts'
 import { additionalCost, hqRequirement, trashFromHQ, trashResourceCredits, trashResourceMessage } from './actionTerms.ts'
@@ -63,7 +63,9 @@ export function checkActivation(child: Interruption, side: Side, origin: Priorit
   switch (origin) {
     case 'score':
       // A score selected during priority need not attribute a paid card.
-      return side === 'corp' && (!source || source.card.type === 'agenda') &&
+      // A scored agenda can install itself on its reverse during that score.
+      return side === 'corp' && (!source || source.card.type === 'agenda' ||
+        event === 'score' && cards[def(source).front ?? '']?.type === 'agenda') &&
         (event === 'score' || mechanic === 'mission' || mechanic === 'agenda' &&
           (!source || selection.p === source) && selection.side !== 'runner')
     case 'rez':
@@ -76,12 +78,14 @@ export function checkActivation(child: Interruption, side: Side, origin: Priorit
 
 export function playableHand(g: Match, side: Side) {
   const pl = g[side]
-  return [...pl.hand, ...pl.other.filter(t => t.host && def(t.host).mod?.hostedAsHand?.(g, t.host, t))]
+  const hand = side === 'runner' ? gripForInstall(g) : pl.hand
+  return [...hand, ...pl.other.filter(t => t.host && def(t.host).mod?.hostedAsHand?.(g, t.host, t))]
 }
 
 export const advanceCandidate = canAdvance
 export const advanceReason = (g: Match, p: Piece) =>
   g.flags.cannotAdvance ? msg('Cannot advance this turn.') :
+  g.abilitiesOf(p).advanceRestriction?.(g, p) ??
   needClicks(1, g.corp.clicks) ?? needPayment(g, 'corp', advanceCost, 'advance', p)
 
 export function trashResourceTargets(g: Match) {

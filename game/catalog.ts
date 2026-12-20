@@ -2,6 +2,9 @@ import { catalogKey, opaque, english, msg, named, type Message } from './engine/
 import cardData from './data/cards.json' with { type: 'json' }
 import historicalCards from './data/historicalCards.json' with { type: 'json' }
 import historicalRules from './data/historicalRules.json' with { type: 'json' }
+import rebootCards from './data/rebootCards.json' with { type: 'json' }
+import rebootPools from './data/rebootPools.json' with { type: 'json' }
+import { baseDesign } from './reboot.ts'
 import setIndex from './data/setIndex.json' with { type: 'json' }
 import deckData from './data/decks.json' with { type: 'json' }
 import restrictionData from './data/banLists.json' with { type: 'json' }
@@ -25,6 +28,7 @@ export type Card = {
   subtypes: string[]
   set: string
   faction: string
+  collaboration?: string[] | null
   formats: string[]
   cost: number | null
   strength: number | null
@@ -62,6 +66,8 @@ export const formats = labelsById({
   open: 'Open NSG',
   unlimited: 'Unlimited',
 })
+export const familyName = (id: string) =>
+  id === 'eternal' ? 'Eternal' : id === 'reboot' ? 'Reboot' : formats[id]
 export const fixedList = (format: string) => format === 'starter' || format === 'boosted'
 
 // Legacy IDs are edition pins. Never replace these with a moving "latest" rule.
@@ -104,7 +110,7 @@ export function formatName(id: string) {
   if (Object.hasOwn(formats, id) && (!spec || spec.list)) return msg(formats[id])
   if (!spec) return msg('Choose a known format.')
   const { pool, list } = spec
-  const family = pool.family === 'eternal' ? msg('Eternal') : msg(formats[pool.family])
+  const family = msg(familyName(pool.family))
   return msg('{0} · {1} · {2}', family, msg(catalogKey(pool.name)), listName(list))
 }
 
@@ -148,7 +154,10 @@ for (const card of cardData) {
 // engine catalog, even via puzzle setup, import or name-a-card effects.
 export const workshopCards: Record<string, Card> = Object.assign(Object.create(null), cards)
 export const historicalIds = new Set<string>(historicalCards.map(c => c.id))
-export const setNames: Record<string, string> = setIndex.names
+export const rebootIds = new Set<string>(rebootCards.map(c => c.id))
+// Generated printings share the deferred rules and localized art pipeline.
+export const generatedIds = new Set([...historicalIds, ...rebootIds])
+export const setNames: Record<string, string> = { ...rebootPools.names, ...setIndex.names }
 const reprints: Record<string, string[]> = Object.assign(Object.create(null), setIndex.reprints)
 export const cardSets = (card: Card) => reprints[card.id] ?? [card.set]
 for (const card of Object.values(cards)) if (card.formats.includes('open')) card.formats.push('unlimited')
@@ -161,8 +170,24 @@ for (const id of historicalRules as string[]) {
   cards[id] = workshopCards[id] = { ...workshopCards[id], formats: specialProducts.has(workshopCards[id].set) ? [] : ['unlimited'] }
 }
 
+// Rebalanced designs have independent IDs. Unchanged cards share their
+// original records. Reverse sides and created cards cannot go in a deck.
+const rebootEditions = historyPools.filter(pool => pool.family === 'reboot')
+for (const c of rebootCards) {
+  if (workshopCards[c.id]) throw Error('Duplicate Reboot design: ' + c.id)
+  const formats = rebootEditions.filter(pool => inHistoryPool(pool.id, c.id)).map(pool => formatId(pool, ''))
+  cards[c.id] = workshopCards[c.id] = { ...c as Card, formats }
+}
+// Include unchanged booster reprints when filtering by set. They use the
+// original printing and do not change any archived NSG pool membership.
+for (const [set, ids] of Object.entries(rebootPools.sets)) {
+  if (!set.startsWith('reboot_')) continue
+  for (const id of ids)
+    if (!rebootIds.has(id)) reprints[id] = [...cardSets(cards[id]), set]
+}
+
 // Starter identities belong to fixed lists and don't carry format tags.
-export const catalogOnly = (c: Card) => historicalIds.has(c.id) && !c.formats.length
+export const catalogOnly = (c: Card) => generatedIds.has(c.id) && !c.formats.length
 
 // Lookup includes scenario pieces. Enumeration is deliberately restricted
 // to playable cards (deckbuilding, name-a-card effects and art staging).
@@ -279,28 +304,40 @@ type IdentityDeckRule = {
   factionAgendas?: 2
   excludedFaction?: string
   freeFirstProgram?: true
+  twoPointAgendaLimit?: number
 }
 export const identityDeckRules: Record<string, IdentityDeckRule> = {
   ampere_cybernetics_for_anyone: { singleton: true, factionAgendas: 2 },
+  reboot_gandiva_therapeutics_tailored_security: { twoPointAgendaLimit: 2 },
   nova_initiumia_catalyst_impetus: { singleton: true },
   custom_biotics_engineered_for_success: { excludedFaction: 'jinteki' },
   the_professor_keeper_of_knowledge: { freeFirstProgram: true },
 }
 
+for (const id of rebootIds) {
+  const rule = identityDeckRules[baseDesign(id)]
+  if (rule && !identityDeckRules[id]) identityDeckRules[id] = rule
+}
+
+// Collaboration agendas belong to either of their two printed factions.
+export const cardFactions = (c: Card) => c.collaboration ?? [c.faction]
+
 // Neutral cards have no faction, even with a neutral identity (CR 1.4.5).
 export function outOfFaction(identity: Card | undefined, card: Card) {
+  if (card.collaboration) return !identity || !card.collaboration.includes(identity.faction)
   return card.faction !== identity?.faction || card.faction.startsWith('neutral_')
 }
 
 export function copyLimit(identity: Card, card: Card, format?: string) {
   const limit = format && cards[card.id] && formatSpec(format)?.list?.copyLimits[card.id]
-  const copies = identityDeckRules[identity.id]?.singleton ? 1 : card.copies
-  return limit ? Math.min(limit, copies) : copies
+  const rule = identityDeckRules[identity.id]
+  const agendaCap = card.type === 'agenda' && card.points === 2 ? rule?.twoPointAgendaLimit : undefined
+  return Math.min(card.copies, rule?.singleton ? 1 : Infinity, limit || Infinity, agendaCap ?? Infinity)
 }
 
 export function factionLocked(identity: Card, card: Card) {
   const rule = identityDeckRules[identity.id]
-  if (rule?.excludedFaction === card.faction) return true
+  if (rule?.excludedFaction && cardFactions(card).includes(rule.excludedFaction)) return true
   return outOfFaction(identity, card) && card.influence === null &&
     !(rule?.factionAgendas && card.type === 'agenda')
 }

@@ -38,7 +38,7 @@ const profiteer = ask({ card: 'profiteering', choose: 'bad-publicity' },
   function* ({ g, p }, n) {
     if (n) return yield* profits.resolve({ g, p, before: g.corp.badPub }, g.badPublicity(n))
   })
-const retire = (id: string, limit: number): Effect => {
+export const retire = (id: string, limit: number): Effect => {
   const pick = ask({ card: id, choose: 'remove-bad-publicity' },
     ({ g, p }: CardContext) => g.choose(C, msg('Remove {0} bad publicity?', Math.min(g.corp.badPub, limit)),
       amounts(Math.min(g.corp.badPub, limit)), p),
@@ -49,7 +49,7 @@ const aresAfter = cardRule('project_ares', function* ({ g, targets }: CardContex
   if (targets.some(t => t.marks.fromInstalled && !t.marks.byGame)) return yield* g.badPublicity(1)
 }, child => child.trash)
 const ares = selectCards('project_ares', ({ g, p }: CardContext) => ({
-  count: Math.max(0, (p.marks.advanced || 0) - 4), pieces: g.rig, verb: 'Trash', side: R, focus: p, purpose: 'trash', prompt: msg('Trash one installed card'),
+  count: Math.max(0, (p.marks.advanced || 0) - (p.id === 'reboot_project_ares' ? 2 : 4)), pieces: g.rig, verb: 'Trash', side: R, focus: p, purpose: 'trash', prompt: msg('Trash one installed card'),
 }), function* (data, targets) {
   if (targets.length) return yield* aresAfter.resolve({ g: data.g, p: data.p, targets }, data.g.trashMany(targets, R))
 })
@@ -88,16 +88,9 @@ export const agendas: Record<string, Definition> = {
   gila_hands_arcology: { abilities: ability({ effect: msg('Gain {0}₡', 3), creditGain: true }, msg('Gain {0}₡', 3), 2, gain(3)) },
   project_ares: { score: (g, p) => ares({ g, p }) },
   character_assassination: { score: (g, p) => assassinate({ g, p }) },
-  geothermal_fracking: {
-    score: count(2), abilities: paid({ effect: msg('Gain {0}₡', 7), detail: msg('Take 1 bad publicity') }, msg('Gain {0}₡', 7),
-      (g, p) => frack.resolve({ g, p }, gain(7)(g, p)), undefined, true),
-  },
+  geothermal_fracking: fracking(7),
   clone_retirement: { score: retire('clone_retirement', 1), steal: publicity },
-  the_cleaners: {
-    mod: { corpMeatBonus: () => 1 },
-    when: { beforeDamage: g => g.flags['damage:meat'] > 0 },
-    on: { beforeDamage: function* (g) { g.flags['damage:meat']++ } },
-  },
+  the_cleaners: cleaners(1),
   profiteering: { score: (g, p) => profiteer({ g, p }) },
   unorthodox_predictions: { score: (g, p) => predict({ g, p }) },
   tgtbt: { revealFromRD: true, access: tag() },
@@ -105,8 +98,23 @@ export const agendas: Record<string, Definition> = {
   market_research: {
     legacyStolenActive: true,
     score: function* (g, p) { if (isTagged(g)) g.loadCounters(p, 'agenda', 1, 'score') },
-    mod: { points: (_g, p, t) => +(p === t && !!p.counters.agenda) },
+    mod: { points: (_g, p, t) => p === t && p.counters.agenda ? (p.id === 'reboot_market_research' ? 2 : 1) : 0 },
   },
   vulcan_coverup: { score: (g, p) => g.damage(2, 'meat', p), steal: publicity },
   napd_contract: { requirement: g => g.corp.badPub + g.mod('extraBadPub'), stealFee: () => 4, ai: { stealCost: { credits: 4 } } },
+}
+
+export function fracking(credits: number): Definition {
+  return {
+    score: count(2), abilities: paid({ effect: msg('Gain {0}₡', credits), detail: msg('Take 1 bad publicity') }, msg('Gain {0}₡', credits),
+      (g, p) => frack.resolve({ g, p }, gain(credits)(g, p)), undefined, true),
+  }
+}
+
+export function cleaners(bonus: number): Definition {
+  return {
+    mod: { corpMeatBonus: () => bonus },
+    when: { beforeDamage: g => g.flags['damage:meat'] > 0 },
+    on: { beforeDamage: function* (g) { g.flags['damage:meat'] += bonus } },
+  }
 }

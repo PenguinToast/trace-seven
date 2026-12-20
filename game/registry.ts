@@ -12,6 +12,11 @@ import { corp } from './engine/cards/historical/corp.ts'
 import { runner } from './engine/cards/historical/runner.ts'
 import { cards, historicalIds } from './catalog.ts'
 import { registry, type CardHints, type Definition, type TurnAction } from './engine/api.ts'
+import { baseDesign } from './reboot.ts'
+import { rebootCorp } from './engine/cards/reboot/corp.ts'
+import { rebootRunner } from './engine/cards/reboot/runner.ts'
+import { corpPatches } from './engine/cards/reboot/corpPatches.ts'
+import { runnerPatches } from './engine/cards/reboot/runnerPatches.ts'
 import { ashes } from './engine/cards/ashes/index.ts'
 import { borealis } from './engine/cards/borealis/index.ts'
 import { elevation } from './engine/cards/elevation/index.ts'
@@ -46,7 +51,26 @@ for (const group of [ice, breakers, corp, runner, agendas]) {
 // The ordinary agenda, hardware and upgrade rules handle interactions.
 // Their scenario text is evaluated by HeistRules and Effects.
 for (const print of systemPrintings) registry[print.card.id] = systemDefinition(print)
+for (const group of [rebootCorp, rebootRunner, corpPatches, runnerPatches]) {
+  for (const [id, rule] of Object.entries(group)) {
+    if (registry[id] || !cards[id]) throw Error('Invalid Reboot definition: ' + id)
+    registry[id] = inferQuestion(rule)
+  }
+}
 installStackSearches()
+// A change of printed stats can keep the same callbacks. Give each
+// printed arrow its own reference for interrupted encounters and replays.
+for (const id of Object.keys(cards)) {
+  const base = baseDesign(id)
+  if (base === id) continue
+  const rule = registry[id] ?? registry[base]
+  if (!rule) throw Error('Missing base definition: ' + id)
+  registry[id] = {
+    ...rule,
+    ...(Array.isArray(rule.subs) && { subs: [...rule.subs] }),
+    ...(rule.replacementSub && { replacementSub: { ...rule.replacementSub } }),
+  }
+}
 export const { rezBluffs, discardEvents } = installRules()
 export { registry }
 // A replacement can show or trash cards without letting the Runner steal
@@ -61,7 +85,7 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
   Object.entries(registry).flatMap(([id, d]) => {
     const route = d.breachPreview
     const skipsCentralAccess = route && !route.breach && route.single !== 'rd'
-    const historical = historicalHints[id]
+    const historical = historicalHints[baseDesign(id)]
     const beforeTag = cards[id]?.side === 'runner' && !!d.on?.beforeTag
     const beforeDamage = cards[id]?.side === 'runner' && !!d.on?.beforeDamage
     if (!historical && !d.ai && !skipsCentralAccess && !d.firstRunEventRefund && !beforeTag && !beforeDamage && !d.stealDamageCost) return []

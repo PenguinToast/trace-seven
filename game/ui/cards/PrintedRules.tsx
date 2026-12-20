@@ -1,5 +1,5 @@
 import { Fragment, memo, type ReactNode } from 'react'
-import { cards, historicalIds } from '../../catalog.ts'
+import { cards, generatedIds } from '../../catalog.ts'
 import { requestHistoricalRules } from './historicalRules.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { LoadingBar } from '../LoadingBar.ts'
@@ -18,7 +18,7 @@ export const PrintedRules = memo(function PrintedRules({ id, face, rules, englis
 }) {
   const language = useLanguage()
   const { card } = language
-  if (language.historicalReady === false && historicalIds.has(id)) {
+  if (language.historicalReady === false && generatedIds.has(id)) {
     requestHistoricalRules()
     return language.failed
       ? <button type="button" onClick={language.retry}>{language.t('Try again')}</button>

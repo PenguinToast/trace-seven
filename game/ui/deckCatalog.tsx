@@ -5,7 +5,7 @@ import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
 import { LoadingBar } from './LoadingBar.ts'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { cards, workshopCards, type Card } from '../catalog.ts'
+import { cardFactions, cards, workshopCards, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
 import { cardLabel } from './cards/names.ts'
@@ -50,7 +50,7 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
       next = {
         ...next,
         type: side.some(c => c.type === next.type) ? next.type : '',
-        faction: side.some(c => c.faction === next.faction) ? next.faction : '',
+        faction: side.some(c => cardFactions(c).includes(next.faction)) ? next.faction : '',
         subtype: side.some(c => c.subtypes.includes(next.subtype)) ? next.subtype : '',
       }
     }
@@ -61,7 +61,7 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
   const { candidates, hits, historical } = useMemo(() => {
     const candidates = owned ? scope.filter(c => owned[c.id] || deck.identity === c.id) : scope
     const faction = cards[deck.identity].faction
-    const priority = (c: Card) => c.faction === faction ? 0 : c.faction.startsWith('neutral') ? 1 : 2
+    const priority = (c: Card) => cardFactions(c).includes(faction) ? 0 : c.faction.startsWith('neutral') ? 1 : 2
     const usable = (c: Card) => filters.all || filters.owned || !restriction(deck, c)
     const eligible = candidates.filter(usable)
     // Include restricted titles when explicitly sought. Rank them alongside

@@ -4,7 +4,7 @@ import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus, needVirus } from '../shared/viruses.ts'
 import { canRez, rez } from '../../rez.ts'
 import type { Match } from '../../match.ts'
-import { def } from '../../pieces.ts'
+import { gripForInstall, def } from '../../pieces.ts'
 import { type CardContext, type Definition, type Flow, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { gainCredits } from '../../actionTerms.ts'
@@ -129,7 +129,7 @@ const capstone = selectCards('capstone', ({ g, p }: CardContext) => ({
   pieces: g.runner.hand, focus: p, optional: true, count: g.runner.hand.length, purpose: 'trash',
 }), function* ({ g, p }, cards): Flow {
   const count = cards.filter(t => g.rig.some(q => q.faceup && t.id === q.id)).length
-  return yield* drawCopies.resolve({ g, p, count }, g.trashMany(cards, R))
+  return yield* drawCopies.resolve({ g, p, count: count * (p.id === 'reboot_capstone' ? 3 : 1) }, g.trashMany(cards, R))
 })
 const quest = ask({ card: 'quest_completed', choose: 'access' },
   ({ g, p }: CardContext) => g.pick(R, msg('Access'), g.installed(C).filter(q => q.card.type !== 'ice' && !g.flags['skipAccess:' + q.uid]), false, p),
@@ -137,8 +137,10 @@ const quest = ask({ card: 'quest_completed', choose: 'access' },
 const hemorrhage = ask({ card: 'hemorrhage', choose: 'hq-trash' },
   ({ g, p }: CardContext) => g.pick(C, msg('Choose cards to trash'), g.corp.hand, false, p, { purpose: 'trash' }),
   function* ({ g }, t) { if (t) return yield* g.trashMany([t], C) })
-const tallie = cardRule('tallie_perrault', ({ g, draw }: CardContext & { draw: boolean }) =>
-  draw ? g.draw(R, (g.corp.badPub + g.mod('extraBadPub'))) : g.tag(1), (child, data) => data.draw ? child.trash : child.event === 'badPub')
+const tallieDraw = ({ g, p }: CardContext) =>
+  (g.corp.badPub + g.mod('extraBadPub')) * (p.id === 'reboot_tallie_perrault' ? 2 : 1)
+const tallie = cardRule('tallie_perrault', ({ g, p, draw }: CardContext & { draw: boolean }) =>
+  draw ? g.draw(R, tallieDraw({ g, p })) : g.tag(1), (child, data) => data.draw ? child.trash : child.event === 'badPub')
 const report = ask({ card: 'tallie_perrault', choose: 'report' },
   ({ g, p }: CardContext) => g.yes(R, { prompt: cardName(p), yes: joinMessages([msg('{0} bad publicity', 1), msg('Take 1 tag')]) }, p),
   function* ({ g, p }, yes) { if (yes) return yield* tallie.resolve({ g, p, draw: false }, g.badPublicity(1)) })
@@ -158,7 +160,12 @@ const gambit = ask({ card: 'queens_gambit', choose: 'unrezzed-card' },
     .flatMap(s => s.root.filter(t => !t.rezzed)), false, p),
   function* ({ g, p }, t) { if (t) return yield* gambitCount({ g, p, t }) })
 const savoir = cardRule('savoir_faire', defineInstall('savoir_faire', R, ({ g, p }: CardContext) =>
-  ({ cards: g.runner.hand.filter(program), source: p, optional: false })), child => child.paying)
+  ({ cards: gripForInstall(g).filter(program), source: p, optional: false })), child => child.paying)
+export const savoirFaire = (price: number): Definition => ({
+  abilities: paid({ effect: msg('Install a program from your grip'), cost: msg('{0}₡', price) },
+    function* (g, p) { p.marks.used = g.serial; return yield* savoir.resolve({ g, p }, pay(g, p, price)) },
+    (g, p) => p.marks.used === g.serial ? msg('Used this turn') : needPayment(g, R, price, 'ability', p)),
+})
 const fall = cardRule('fall_guy', function* ({ g, p }: CardContext) { g.gain(R, 2, p) }, child => child.trash)
 const types = ['sentry', 'code gate', 'barrier']
 const paintType = ask({ card: 'paintbrush', choose: 'subtype' },
@@ -282,7 +289,7 @@ export const spinRunner: Record<string, Definition> = {
     runnerPayoff: { draw: true },
     when: { play: (g, _p, t) => t?.zone === 'discard' && t.card.type === 'operation' &&
       (g.subtype(t, 'gray ops') || g.subtype(t, 'black ops')) }, on: { play: (g, p) => report({ g, p }) },
-    abilities: paid(publicQuote(g => ({ effect: msg('Draw {0} cards', (g.corp.badPub + g.mod('extraBadPub'))), cost: trash })), (g, p) => tallie.resolve({ g, p, draw: true }, g.trashAsCost(p))),
+    abilities: paid(publicQuote((g, p) => ({ effect: msg('Draw {0} cards', tallieDraw({ g, p })), cost: trash })), (g, p) => tallie.resolve({ g, p, draw: true }, g.trashAsCost(p))),
   },
   executive_wiretaps: { play: function* (g, p) { g.revealCards(C, g.corp.hand, { by: p }) } },
   blackguard: { mod: { mu: () => 2 }, on: { expose: function* (g, p, t) {
@@ -303,9 +310,7 @@ export const spinRunner: Record<string, Definition> = {
     runnerPayoff: { credits: true },
     play: (g, p) => gambit({ g, p }),
   },
-  savoir_faire: { abilities: paid({ effect: msg('Install a program from your grip'), cost: msg('{0}₡', 2) },
-    function* (g, p) { p.marks.used = g.serial; return yield* savoir.resolve({ g, p }, pay(g, p, 2)) },
-    (g, p) => p.marks.used === g.serial ? msg('Used this turn') : needPayment(g, R, 2, 'ability', p)) },
+  savoir_faire: savoirFaire(2),
   fall_guy: {
     runnerPayoff: { credits: true },
     protectResourceByTrashingSelf: true,

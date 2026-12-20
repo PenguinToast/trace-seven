@@ -1,5 +1,7 @@
+import { canonicalSpelling } from '../cards/names.ts'
+import { baseDesign } from '../../reboot.ts'
 import { catalogKey } from '../i18n/messages.ts'
-import { cards, cardSets, historicalIds, setNames, type Card, type Deck } from '../../catalog.ts'
+import { cards, cardFactions, cardSets, generatedIds, setNames, type Card, type Deck } from '../../catalog.ts'
 import { requestHistoricalRules } from '../cards/historicalRules.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -28,18 +30,21 @@ function indexCard(card: Card, language: SearchLanguage) {
   const localized = [translation, ...translation.faces.slice(0, card.faces.length)]
   if (translation !== card) faces.push(...localized)
   const titles = faces.map(face => normalize(face.title))
+  // A search for an unqualified title ranks the eligible version first.
+  const base = baseDesign(card.id)
+  if (base !== card.id) titles.push(normalize(canonicalSpelling(cards[base])), normalize(localize(cards[base]).title))
   for (const face of localized) if (face.printedTitle) titles.push(normalize(face.printedTitle))
   if (translation.alias) titles.push(normalize(translation.alias))
   const types = [card.type, ...card.subtypes]
   if (card.subtypes.includes('icebreaker')) types.push('ice breaker')
-  const fields = [card.side, card.faction, ...cardSets(card), ...cardSets(card).map(s => setNames[s] ?? s), ...types, ...types.map(plural)]
+  const fields = [card.side, ...cardFactions(card), ...cardSets(card), ...cardSets(card).map(s => setNames[s] ?? s), ...types, ...types.map(plural)]
   if (faces.some(face => face.text.includes('[mu]'))) fields.push('mu')
-  if (card.faction === 'haas_bioroid') fields.push('hb')
+  if (cardFactions(card).includes('haas_bioroid')) fields.push('hb')
   if (card.unique) fields.push('unique')
   const rules = faces.map(face => normalize(text(face.text)))
   if (typeof language !== 'function') {
     const { t } = language
-    fields.push(t(catalogKey(prettify(card.side))), t(factionName(card.faction)), ...cardSets(card).map(s => t(catalogKey(setNames[s] ?? prettify(s)))),
+    fields.push(t(catalogKey(prettify(card.side))), ...cardFactions(card).map(f => t(factionName(f))), ...cardSets(card).map(s => t(catalogKey(setNames[s] ?? prettify(s)))),
       ...types.map(type => typeLabel(type, t)))
     if (card.unique) fields.push(t('Unique'))
     for (const face of localized)
@@ -137,7 +142,7 @@ export function deckContains(deck: Deck, term: string, localize: SearchLanguage)
   return [deck.identity, ...Object.keys(deck.cards)].some(id => {
     const card = cards[id]
     if (!card) return false
-    if (historicalIds.has(id)) requestHistoricalRules()
+    if (generatedIds.has(id)) requestHistoricalRules()
     const { titles, rules } = lookup(card, localize)
     return titles.some(title => title.includes(term)) || wordStart(rules, { words: term, quoted: false })
   })
@@ -162,7 +167,7 @@ function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean,
   const title = compact(phrase)
   const quoted = terms.some(t => t.quoted)
   function rank(card: Card) {
-    if (!titlesOnly && historicalIds.has(card.id)) historical = true
+    if (!titlesOnly && generatedIds.has(card.id)) historical = true
     const { titles, joined, fields, rules } = lookup(card, localize)
     // Match M.I.C., Boi-tatá and similar titles even without separators.
     if (joined.includes(title)) return terms.length * 7

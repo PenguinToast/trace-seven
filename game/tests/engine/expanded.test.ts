@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { Match } from '../../engine.ts'
-import { cards, decks } from '../../catalog.ts'
+import { historicalPrint } from '../../historicalPrints.ts'
+import { cards, decks, rebootIds } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
 import { advance, create, installed } from '../rulings/actionCases.ts'
@@ -18,7 +19,11 @@ const fixture = () => {
 
 test('Catalog faces have local art and events, operations, resources and upgrades have rules', () => {
   for (const card of Object.values(cards)) {
-    for (const f of [card, ...card.faces]) {
+    for (const [i, f] of [card, ...card.faces].entries()) {
+      if (rebootIds.has(card.id)) {
+        assert.equal(f.art, historicalPrint('en', card.code + (i ? '/' + i : '')), card.id)
+        continue
+      }
       assert.match(f.art, /^\/art\/objects\//)
       assert.ok(existsSync(new URL('../../../library' + f.art, import.meta.url)), card.id)
     }

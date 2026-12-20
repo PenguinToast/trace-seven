@@ -9,7 +9,7 @@ import { describeSub, displayedSubs, replacementSub } from '../../encounterSubs.
 import { activated, needEncounter, needUnused } from '../../activated.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
-import { def } from '../../pieces.ts'
+import { gripForInstall, def } from '../../pieces.ts'
 import { firstRunEvent, isRunEvent } from '../../turnLimits.ts'
 import { needFirstAction, R, C } from '../shared/events.ts'
 import { expose } from '../shared/expose.ts'
@@ -49,12 +49,13 @@ const pistol = ask({ card: 'unregistered_s_w_35', choose: 'target' },
   function* ({ g }, t) { if (t) return yield* g.trashMany([t], R) })
 const gun = abilityDisplay(msg('Choose rezzed cards to trash'), 2)
 type Target = CardContext & { t: Piece }
+const bugCost = (p: Piece) => p.id === 'reboot_bug' ? 1 : 2
 const bugReveal = cardRule('bug', function* ({ g, p, t }: Target) {
   if (t.zone === 'hand') g.revealCards(C, [t], { by: p })
 }, child => child.paying)
 const bug = ask({ card: 'bug', choose: 'reveal-draw' },
-  ({ g, p }: Target) => g.yes(R, { prompt: cardName(p), yesTerms: { effect: msg('Reveal'), cost: msg('{0}₡', 2) } }, p),
-  function* (data, yes) { if (yes) return yield* bugReveal.resolve(data, pay(data.g, data.p, 2)) })
+  ({ g, p }: Target) => g.yes(R, { prompt: cardName(p), yesTerms: { effect: msg('Reveal'), cost: msg('{0}₡', bugCost(p)) } }, p),
+  function* (data, yes) { if (yes) return yield* bugReveal.resolve(data, pay(data.g, data.p, bugCost(data.p))) })
 const unbroken = (g: Game) => g.run?.subs.filter(s => !s.fired && !s.broken).length ?? 0
 // CR 9.8.6b. The exception is a target, even if it was already broken.
 // Preserve its identity through the trash payment. Older positions selected
@@ -131,7 +132,7 @@ const test = ask({ card: 'security_testing', choose: 'server' },
   })
 const massPick = ask({ card: 'mass_install', choose: 'program' },
   ({ g, p }: CardContext & { n: number }) => g.pick(R, msg('Install a program from your grip'),
-    g.runner.hand.filter(t => t.card.type === 'program' && g.canInstall(t)), true, p, { installDiscount: 0 }),
+    gripForInstall(g).filter(t => t.card.type === 'program' && g.canInstall(t)), true, p, { installDiscount: 0 }),
   function* ({ g, p, n }, t): Flow { if (t) return yield* mass.resolve({ g, p, n: n - 1 }, g.install(t)) })
 const mass = cardRule('mass_install', function* (data: CardContext & { n: number }): Flow {
   if (data.n) return yield* massPick(data)
@@ -185,8 +186,8 @@ export const honorRunner: Record<string, Definition> = {
       return yield* g.draw(R, 1)
     }),
   },
-  bug: { playRestriction: needHQ, when: { cardDrawn: (g, p, t) => t?.owner === C && money(g, p) >= 2 },
-    on: { cardDrawn: function* (g, p, t) { if (money(g, p) >= 2 && t?.zone === 'hand') return yield* bug({ g, p, t }) } } },
+  bug: { playRestriction: needHQ, when: { cardDrawn: (g, p, t) => t?.owner === C && money(g, p) >= bugCost(p) },
+    on: { cardDrawn: function* (g, p, t) { if (money(g, p) >= bugCost(p) && t?.zone === 'hand') return yield* bug({ g, p, t }) } } },
   grappling_hook: { abilities: hook },
   push_your_luck: { play: (g, p) => luck({ g, p }) },
   security_testing: {

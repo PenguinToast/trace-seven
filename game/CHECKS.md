@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Reboot through New Normal · December 19, 2026
+
+- An English walkthrough passed all 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit, including short landscape, every iPhone Duo layout, hinges, safe areas and mixed input. It covered workshop rules, identity selection, imports, exports, collaboration searches and card inspection. In Skirmish it covered pinning the edition and playing a preset. In multiplayer it covered room creation and deck selection. After integrating the shared title changes, we repeated the walkthrough at 320 × 568, 568 × 320 and 594 × 368.
+- In both browsers, the Reboot menu, format details, rules and artwork for patched and new agendas passed in the 12 other languages at 320 × 568 and after rotation to 568 × 320. All 8,489 thumbnail and zoom pairs agreed on their labels, including reverse faces.
+- A disposable two-player room rejected an original FFG identity, accepted two Reboot decks and preserved both seats’ format through the opening choices. See the [pool and gameplay checks](REBOOT.md#card-faces-and-play-checks).
+- The walkthroughs used emulated input and screen sizes. Physical devices, screen readers and native-speaker review remain untested. The language walkthrough sampled designs and layouts. The export check did not inspect the system clipboard.
+
 ## Shared translated card names · December 19, 2026
 
 - Compared 2,054 workshop designs and their 11 reverse faces across all 13 languages. The [regular language check](tests/checkLanguages.ts) compares the table, named references, workshop and structured log, checks compact qualifiers and verifies search spellings. [Interface checks](tests/checkInterface.ts) reject raw titles and unqualified spellings in rendered labels. TypeScript requires resolved names in translated log entries. Temporary probes rejected 18 bypasses and accepted nine legitimate uses.

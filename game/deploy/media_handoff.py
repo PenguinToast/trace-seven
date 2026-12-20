@@ -17,9 +17,10 @@ MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "i
         "ico": "image/vnd.microsoft.icon", "mp3": "audio/mpeg", "ttf": "font/ttf", "txt": "text/plain"}
 STATIC_MIME = {**MIME, "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 MAX_FILE = MAX_OBJECT
-MAX_MANIFEST = 8 * 1024**2
-# Allow historical faces, localized zooms and both bundles within the same 8 MiB cap.
-MAX_ASSETS = 60_000
+# Includes localized Reboot fronts, reverses and zooms. Individual objects
+# retain their size limits. The full inventory is under 10 MiB.
+MAX_MANIFEST = 10 * 1024**2
+MAX_ASSETS = 80_000
 HEX = re.compile("[0-9a-f]{64}")
 ROUTE = re.compile(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 

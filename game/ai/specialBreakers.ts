@@ -1,3 +1,4 @@
+import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
 import type { Face, View } from '../types.ts'
 import { counters, spec, visitRig } from './shared.ts'
@@ -18,10 +19,10 @@ export const hungerFood = (v: View) => v.rig.reduce((n, f) =>
 // Number of payments still available from this copy. A hypothetical
 // installation has printed strength and no counters yet.
 export function limitedUses(v: View, b: Face) {
-  const id = b.id!, fresh = b.strength === undefined
+  const id = baseDesign(b.id!), fresh = b.strength === undefined
   if (dogs.has(id)) return fresh ? 4 : counters(b, 'power')
   if (id === 'endless_hunger') return hungerFood(v)
-  if (id === 'overmind') return fresh ? unusedMemory(v, id) : counters(b, 'power')
+  if (id === 'overmind') return fresh ? unusedMemory(v, b.id!) : counters(b, 'power')
   if (id === 'mammon') return counters(b, 'power')
   if (id === 'god_of_war') return counters(b, 'virus')
   if (id === 'crypsis') return counters(b, 'virus') + 1
@@ -29,10 +30,11 @@ export function limitedUses(v: View, b: Face) {
   if (id === 'faust') return v.runner.hand.length
 }
 
-export function usesNeeded(id: string, rows: number, gap: number) {
+export function usesNeeded(design: string, rows: number, gap: number) {
+  const id = baseDesign(design)
   if (dogs.has(id)) return Math.ceil(rows / 2)
   if (id === 'crypsis' || singleEncounter.has(id)) return 1
-  return id === 'faust' ? rows + Math.ceil(gap / 2) : rows
+  return id === 'faust' ? rows + Math.ceil(gap / 2) * (design === 'reboot_faust' ? 3 : 1) : rows
 }
 
 const stealthClass: Record<string, string> = {
@@ -41,7 +43,7 @@ const stealthClass: Record<string, string> = {
 export function stealth(v: View, b: Face) {
   let available = 0
   visitRig(v, f => {
-    const required = stealthClass[f.id!]
+    const required = stealthClass[baseDesign(f.id!)]
     if (required && !spec(b)?.subtypes.includes(required)) return
     if (!f.suppressed && !f.facedown && spec(f)?.subtypes.includes('stealth'))
       available += counters(f, 'credit') + counters(f, 'recurring')
@@ -52,9 +54,9 @@ export function stealth(v: View, b: Face) {
 // Prices for abilities that combine pumping and breaking or use a
 // different currency. Return undefined for ordinary printed rates.
 export function specialCost(v: View, b: Face, rows: number, gap: number) {
-  const id = b.id!
+  const id = baseDesign(b.id!)
   const limit = limitedUses(v, b)
-  if (limit !== undefined && usesNeeded(id, rows, gap) > limit) return Infinity
+  if (limit !== undefined && usesNeeded(b.id!, rows, gap) > limit) return Infinity
   if (dogs.has(id)) return gap
   switch (id) {
     case 'paperclip': return Math.max(rows, gap)

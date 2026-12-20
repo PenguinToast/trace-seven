@@ -19,7 +19,7 @@ import type { Match } from '../../match.ts'
 import { needCounter, needRun } from '../../activated.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardAlias, cardName, labeled, msg, serverName, opaque } from '../../messages.ts'
+import { cardAlias, cardName, joinMessages, labeled, msg, serverName, opaque } from '../../messages.ts'
 import { accessOrigin, printed } from '../../pieces.ts'
 import { ability, adv, atStart, paidTrap } from '../shared/assets.ts'
 import { searchToHQ } from '../shared/deck.ts'
@@ -110,15 +110,16 @@ const betaPick = ask({ card: 'accelerated_beta_test', choose: 'free-install' },
     return yield* beta.resolve({ g, p, top: top.filter(q => q !== t) }, free(g, t))
   })
 const betaStart = ask({ card: 'accelerated_beta_test', choose: 'look-at-top' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Look at the top 3 cards of R&D'), p, 'optional'),
+  ({ g, p }: CardContext) => g.yes(C, p.id === 'reboot_accelerated_beta_test'
+    ? joinMessages([msg('Top of R&D'), msg('{0} cards', 2)]) : msg('Look at the top 3 cards of R&D'), p, 'optional'),
   function* ({ g, p }, yes): Flow {
     if (!yes) return
-    const top = g.corp.deck.slice(0, 3)
+    const top = g.corp.deck.slice(0, p.id === 'reboot_accelerated_beta_test' ? 2 : 3)
     g.lookAtTop(C, top)
     return yield* betaPick({ g, p, top })
   })
 
-const subcontract = cardRule('security_subcontract', ({ g, p }: CardContext) => g.gainFrom(p, 4), child => child.trash)
+const subcontract = cardRule('security_subcontract', ({ g, p }: CardContext) => g.gainFrom(p, p.id === 'reboot_security_subcontract' ? 6 : 4), child => child.trash)
 const subcontractPick = ask({ card: 'security_subcontract', choose: 'trash-ice' },
   ({ g, p }: CardContext) => g.pick(C, msg('Choose ice'), defenses(g).filter(rezzed), false, p, { purpose: 'trash' }),
   function* (data, t): Flow {
@@ -187,7 +188,7 @@ const core: Record<string, Definition> = {
     abilities: ability({ effect: msg('+{0} strength', 'X'), cost: msg('Trash this card') }, msg('Strength'), 0,
       (g, p) => boostPick({ g, p }), (g, p) => iceAt(g, p.server).some(rezzed) ? undefined : msg('No eligible ice')),
   },
-  experiential_data: { ...encounterRez('root', () => true), mod: { strength: (_g, p, t) => +protects(p, t) } },
+  experiential_data: { ...encounterRez('root', () => true), mod: { strength: (_g, p, t) => protects(p, t) ? (p.id === 'reboot_experiential_data' ? 2 : 1) : 0 } },
   jinteki_personal_evolution: { ai: { scoreDamage: { base: 1 } }, on: { score: damage(1), steal: damage(1) } },
   nisei_mk_ii: {
     score: count(1), smartStop: endRunWindow,
@@ -222,7 +223,7 @@ const core: Record<string, Definition> = {
     play: damage(1),
   },
   precognition: { play: function* (g, p) {
-    const top = g.corp.deck.slice(0, 5)
+    const top = g.corp.deck.slice(0, p.id === 'reboot_precognition' ? 7 : 5)
     g.lookAtTop(C, top)
     yield* order({ g, top, source: p })
   } },
@@ -236,12 +237,7 @@ const core: Record<string, Definition> = {
     score: count(1), smartStop: advanceRoot, abilities: paid({ effect: msg('Place 1 advancement counter') }, msg('Advance'),
       (g, p) => advance(1, true)(g, p), agendaTarget(g => all(g).some(advanceable), msg('No eligible cards'))),
   },
-  breaking_news: {
-    ai: { giveTags: { base: 2 } },
-    score: function* (g, p) { p.marks.scoredTurn = g.serial; return yield* g.tag(2, false, p) },
-    when: { turnEnd: (g, p) => p.marks.scoredTurn === g.serial },
-    on: { turnEnd: (g, p) => g.removeTags(2, p) },
-  },
+  breaking_news: breakingNews(2),
   anonymous_tip: { ai: { refill: { draw: 3 } }, play: g => g.draw(C, 3) },
   closed_accounts: { ai: { drainTaggedCredits: true }, playRestriction: needTag, play: function* (g, p) { g.gain(R, -g.runner.credits, p) } },
   psychographics: {
@@ -271,10 +267,7 @@ const core: Record<string, Definition> = {
   },
   hostile_takeover: { score: (g, p) => hostile.resolve({ g, p }, g.gainFrom(p, 7)) },
   posted_bounty: { score: (g, p) => takeBounty({ g, p }) },
-  security_subcontract: {
-    abilities: ability({ effect: msg('Gain {0}₡', 4), cost: msg('Trash {0}', msg('Ice')) }, msg('Gain {0}₡', 4), 1,
-      (g, p) => subcontractPick({ g, p }), g => defenses(g).some(rezzed) ? undefined : msg('No eligible ice')),
-  },
+  security_subcontract: subcontractAbility(4),
   aggressive_negotiation: {
     ai: { searchToHand: {} },
     playRestriction: g => g.flags.score ? undefined : msg('Score an agenda this turn first.'),
@@ -293,7 +286,7 @@ const core: Record<string, Definition> = {
   pad_campaign: { ...atStart(gain(1)), ai: { deferredIncome: true } },
 }
 
-const overadvance = (step: number): Effect => (g, p) =>
+export const overadvance = (step: number): Effect => (g, p) =>
   count(Math.floor(Math.max(0, (p.marks.advanced || 0) - 3) / step))(g, p)
 const onServer = (g: Game, p: Piece) => g.run?.server === p.server
 const traceTag: TraceRule = { consequenceMessage: msg('Give {0} tag', 1), success: tag() }
@@ -336,7 +329,7 @@ const amazon = ask({ card: 'amazon_industrial_zone', choose: 'rez' },
   function* ({ g, t }, yes): Flow { if (yes) return yield* g.rez(t, 3) })
 
 const freelancer = selectCards('freelancer', ({ g, p }: CardContext) => ({
-  side: C, focus: p, prompt: msg('Trash a resource'), verb: 'Trash', purpose: 'trash', count: 2,
+  side: C, focus: p, prompt: msg('Trash a resource'), verb: 'Trash', purpose: 'trash', count: p.id === 'reboot_freelancer' ? 4 : 2,
   pieces: g.rig.filter(t => printed(t)?.type === 'resource'), optional: true,
 }), ({ g }, targets) => g.trashMany(targets, C))
 
@@ -344,8 +337,8 @@ const commercialization = ask({ card: 'commercialization', choose: 'advanced-ice
   ({ g, p }: CardContext) => g.pick(C, msg('Choose ice'), defenses(g), false, p),
   function* ({ g, p }, t): Flow { if (t) return yield* g.gainFrom(p, adv(t)) })
 
-const clearance = cardRule('green_level_clearance', ({ g }: CardContext) => g.draw(C, 1), child => child.event === 'agendaOpCredit')
-const rework = shuffleIntoRD('rework', 'hand', () => ({ count: 1 }))
+const clearance = cardRule('green_level_clearance', ({ g, p }: CardContext) => g.draw(C, p.id === 'reboot_green_level_clearance' ? 2 : 1), child => child.event === 'agendaOpCredit')
+const rework = shuffleIntoRD('rework', 'hand', ({ p }) => p.id === 'reboot_rework' ? { count: 3, optional: true } : { count: 1 })
 const ronin = cardRule('ronin', ({ g, p }: CardContext) => g.damage(3, 'net', p), child => child.trash)
 const oversight = cardRule('oversight_ai', function* ({ g, p, t }: Target): Flow {
   if (t.rezzed) g.host(t, p)
@@ -442,7 +435,7 @@ const genesis: Record<string, Definition> = {
   },
   executive_retreat: {
     score: function* (g, p) {
-      g.loadCounters(p, 'agenda', 1, 'score')
+      g.loadCounters(p, 'agenda', p.id === 'reboot_executive_retreat' ? 2 : 1, 'score')
       for (const t of g.corp.hand.slice()) g.move(t, 'deck')
       g.shuffle(C)
     },
@@ -510,3 +503,19 @@ const genesis: Record<string, Definition> = {
 }
 const recoverVitruvius = toHQ('project_vitruvius', 'discard')
 export const corp: Record<string, Definition> = { ...core, ...genesis, ...creationCorp, ...spinCorp, ...honorCorp, ...lunarCorp, ...orderCorp, ...sansanCorp, ...destinyCorp, ...mumbadCorp, ...flashpointCorp, ...redCorp, ...terminalCorp }
+
+export function breakingNews(tags: number): Definition {
+  return {
+    ai: { giveTags: { base: tags } },
+    score: function* (g, p) { p.marks.scoredTurn = g.serial; return yield* g.tag(tags, false, p) },
+    when: { turnEnd: (g, p) => p.marks.scoredTurn === g.serial },
+    on: { turnEnd: (g, p) => g.removeTags(tags, p) },
+  }
+}
+
+export function subcontractAbility(credits: number): Definition {
+  return {
+    abilities: ability({ effect: msg('Gain {0}₡', credits), cost: msg('Trash {0}', msg('Ice')) }, msg('Gain {0}₡', credits), 1,
+      (g, p) => subcontractPick({ g, p }), g => defenses(g).some(rezzed) ? undefined : msg('No eligible ice')),
+  }
+}

@@ -1,12 +1,24 @@
 import { canonicalSpelling } from './cards/names.ts'
 import { opaque, cardName, msg } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
-import { cards, setNames, type Card, type Deck } from '../catalog.ts'
+import { baseDesign } from '../reboot.ts'
+import { cardLegality, cards, catalogOnly, rebootIds, setNames, type Card, type Deck } from '../catalog.ts'
 import { normalize } from '../searchText.ts'
 import { importedName, resolvePrinting } from './deckPrintings.ts'
 import type { LocalizeCard } from './workshop/search.ts'
 
-const titles = new Map(Object.values(cards).map(card => [normalize(canonicalSpelling(card)), [card]]))
+const importable = Object.values(cards).filter(card => !catalogOnly(card))
+const titles = new Map(importable.map(card => [normalize(canonicalSpelling(card)), [card]]))
+// Text copied from a Reboot list often omits the qualifier. Resolve a
+// bare title in the selected edition only. A printing code always wins.
+const variants = new Map([...rebootIds].filter(id => baseDesign(id) !== id)
+  .map(id => [baseDesign(id), cards[id]]))
+
+function editionCard(card: Card, format?: string) {
+  const variant = variants.get(card.id)
+  return variant && format && cardLegality(variant, format) === 'legal' ? variant : card
+}
+
 const packs = new Set(Object.values(setNames).map(normalize))
 type Titles = ReadonlyMap<string, Card[]>
 const languages = new WeakMap<LocalizeCard, Titles>()
@@ -18,7 +30,7 @@ function cardTitles(localize?: LocalizeCard): Titles {
   // Always accept canonical exports. Don't guess when two localized
   // titles normalize to the same spelling.
   const names = new Map(titles)
-  for (const card of Object.values(cards)) {
+  for (const card of importable) {
     const local = localize(card)
     for (const name of [local.title, local.printedTitle, local.alias]) {
       if (!name) continue
@@ -34,10 +46,17 @@ function cardTitles(localize?: LocalizeCard): Titles {
 }
 
 export function exportList(d: Deck) {
+  // An invalid draft can contain both versions. Preserve the original
+  // with its printing code whenever a bare title would pick the variant.
+  const title = (id: string) => {
+    const c = cards[id]
+    const name = canonicalSpelling(c)
+    return editionCard(c, d.format) === c ? name : name + ' (' + c.code + ')'
+  }
   return [
-    canonicalSpelling(cards[d.identity]),
+    title(d.identity),
     '',
-    ...Object.entries(d.cards).map(([id, n]) => n + 'x ' + canonicalSpelling(cards[id])),
+    ...Object.entries(d.cards).map(([id, n]) => n + 'x ' + title(id)),
   ].join('\n')
 }
 
@@ -59,7 +78,7 @@ export class AmbiguousCard extends Error {
   }
 }
 
-function findCard(value: string, names: Titles, reportAmbiguity = false) {
+function findCard(value: string, names: Titles, reportAmbiguity = false, format?: string) {
   const title = value.replace(/^identity:\s*/i, '').replace(/[•●○★♘]/g, '').trim()
   // Parentheses can belong to the title itself, e.g. Masterwork (v37).
   // Only strip a final pack name or collector number after a full lookup.
@@ -73,20 +92,23 @@ function findCard(value: string, names: Titles, reportAmbiguity = false) {
   // Gesamtbild operations. Never let a code silently change the named card.
   if (suffix && /^\d{5}$/.test(suffix[1].trim())) {
     const printed = resolvePrinting(suffix[1].trim())
-    if (printed && matches.includes(printed)) return printed
-    if (matches.length === 1 || canonical) return
+    if (printed && (matches.includes(printed) || matches.includes(cards[baseDesign(printed.id)]))) return printed
+    if (!canonical && reportAmbiguity && matches.length > 1) throw new AmbiguousCard(matches)
+    return
   } else if (suffix) {
     // In another UI language a qualifier might look like a pack label.
     // Never drop a conflicting design name. Some sets share a card title.
     const label = normalize(suffix[1])
     const design = titles.get(label)?.[0]
-    if (design && !packs.has(label)) return matches.includes(design) ? design : undefined
+    if (design && !packs.has(label)) return matches.includes(design) ? editionCard(design, format) : undefined
   }
   // French Trade-In prints as Reprise, itself another English title.
   // Without a printing code the canonical export must still round-trip.
-  if (canonical) return canonical
-  if (matches.length === 1) return matches[0]
-  if (reportAmbiguity) throw new AmbiguousCard(matches)
+  if (canonical) return editionCard(canonical, format)
+  const candidates = matches.filter(c => baseDesign(c.id) === c.id || !matches.includes(cards[baseDesign(c.id)]))
+    .map(c => editionCard(c, format))
+  if (candidates.length === 1) return candidates[0]
+  if (reportAmbiguity) throw new AmbiguousCard(candidates)
 }
 
 function isMetadata(line: string) {
@@ -129,7 +151,7 @@ export function parseList(text: string, format: string, fallbackName = '', local
     }
     if (isMetadata(line)) continue
     const count = line.match(quantity)
-    const card = findCard(line.slice(count?.[0].length ?? 0), names, true)
+    const card = findCard(line.slice(count?.[0].length ?? 0), names, true, format)
     if (!card) {
       // The grouping heading can be a type, faction or pack name.
       if (!count && /\s\(\d+\)$/.test(line)) continue

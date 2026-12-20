@@ -1,3 +1,4 @@
+import { baseDesign } from '../../reboot.ts'
 import { historicalIds } from '../../catalog.ts'
 import { accessDamage } from '../runner/targets.ts'
 import { assetTriggers, cardHints } from '../../registry.ts'
@@ -28,7 +29,7 @@ const purgeTarget = (x: Context) => x.v.rig.some(t => counters(t, 'virus') >= 2 
   t.id === 'clot' && !t.suppressed && (x.roots.some(isAgenda) || x.v.corp.hand.some(isAgenda)))
 
 function mushinTarget(f: Face) {
-  if (['project_junebug', 'ronin', 'cerebral_overwriter', 'grndl_refinery', 'plan_b'].includes(f.id!)) return 8
+  if (['project_junebug', 'ronin', 'cerebral_overwriter', 'grndl_refinery', 'plan_b'].includes(baseDesign(f.id!))) return 8
   // The fresh server has no ice. In particular, The Future Perfect
   // loses its psi protection once installed.
   return 0
@@ -37,7 +38,8 @@ function mushinTarget(f: Face) {
 // The legal play already encodes play restrictions. Estimate payouts on
 // this board, counting HQ after the operation leaves and terminal clicks.
 export function historicalOperation(x: Context, f: Face, installed?: Face): Plan | undefined {
-  if (!historicalIds.has(f.id!)) return
+  const id = baseDesign(f.id!)
+  if (!historicalIds.has(id)) return
   const { corp: c, runner: r, servers, rig } = x.v
   const { subtypes, cost } = spec(f)
   if (subtypes.includes('terminal') && c.clicks > 1) return skip
@@ -46,7 +48,7 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
   const hint = cardHints[f.id!]
   const { credits: gain, draw: draws } = hint?.refill ?? {}
   if (draws && !safeDraw(x, draws)) return skip
-  switch (f.id) {
+  switch (id) {
     // These payouts have side effects, so don't offer them as plain
     // funding to the multi-action resource planner.
     case 'medical_research_fundraiser': return cash(x, 8 - (cost ?? 0))
@@ -62,7 +64,7 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
     case 'market_forces':
     case 'economic_warfare': return r.credits >= 4 ? plan(9, economy) : skip
     case 'attitude_adjustment': return safeDraw(x, 2) && surplus(x) ? plan(10, protect) : skip
-    case 'corporate_shuffle': return safeDraw(x, 5) && surplus(x) ? plan(10, protect) : skip
+    case 'corporate_shuffle': return safeDraw(x, f.id === id ? 5 : 6) && surplus(x) ? plan(10, protect) : skip
     case 'special_report':
     case 'rework': return surplus(x) ? plan(10, protect) : skip
     case 'preemptive_action':
@@ -80,7 +82,7 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
     case 'oversight_ai':
     case 'bioroid_efficiency_research':
       return ice(x).some(t => freeRez(t) >= (cost ?? 0) + 3 &&
-        (f.id === 'oversight_ai' || spec(t).subtypes.includes('bioroid'))) ? plan(9, defend) : skip
+        (id === 'oversight_ai' || spec(t).subtypes.includes('bioroid'))) ? plan(9, defend) : skip
     case 'shipment_from_mirrormorph':
       return c.hand.filter(t => spec(t).type !== 'operation').length >= 2 ? plan(9, defend) : skip
     case 'shipment_from_sansan':
@@ -97,13 +99,14 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
     case 'financial_collapse': return rig.some(t => spec(t)?.type === 'resource') ? plan(9, defend) : skip
     case 'cyberdex_trial':
       return purgeTarget(x) ? plan(10, defend) : skip
-    case 'election_day': return safeDraw(x, 5) && c.hand.length <= 3 && !c.hand.some(isAgenda) ? plan(6, search) : skip
+    case 'election_day': return safeDraw(x, f.id === id ? 5 : 6) && c.hand.length <= 3 && !c.hand.some(isAgenda) ? plan(6, search) : skip
     // Both put cards back after drawing three. Hasty also mills one first.
     case 'heritage_committee':
     case 'hasty_relocation':
       return safeDraw(x, f.id === 'hasty_relocation' ? 4 : 3) && c.hand.length <= c.handSize ? plan(6, search) : skip
     // Keep costly accelerators for a funded scoring line. Avoid optional
     // forfeits and uncontrolled trashing without a specific payoff.
+    case '24_7_news_cycle':
     case 'game_changer':
     case 'sacrifice':
     case 'success':
@@ -116,9 +119,9 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
     case 'ad_blitz': return [...c.hand, ...c.discard].some(t => spec(t)?.subtypes.includes('advertisement') &&
       (spec(t).cost ?? 0) < c.credits) ? plan(5, economy) : skip
     case 'accelerated_diagnostics':
-      return safeDraw(x, 3) && (has(x.roots, 'jackson_howard') || has(x.roots, 'spin_doctor') ||
+      return safeDraw(x, f.id === id ? 3 : 2) && (x.roots.some(t => baseDesign(t.id!) === 'jackson_howard') || has(x.roots, 'spin_doctor') ||
         x.rd?.[0] && spec({ id: x.rd[0], uid: '' })?.type === 'operation') ? plan(5, search) : skip
-    case 'back_channels': return cash(x, 3 * Math.max(0, ...x.roots.filter(t => !isAgenda(t)).map(t => counters(t))))
+    case 'back_channels': return cash(x, (f.id === id ? 3 : 4) * Math.max(0, ...x.roots.filter(t => !isAgenda(t)).map(t => counters(t))))
     case 'liquidation':
       return c.credits < 5 && x.roots.filter(t => t.rezzed && spec(t).type === 'asset').length >= 3
         ? plan(7, economy) : skip
@@ -146,7 +149,7 @@ const proactive = new Set(['off_the_grid', 'ruhr_valley', 'expo_grid', 'breaker_
   'mason_bellamy', 'embolus', 'neotokyo_grid', 'simone_diego', 'bio_vault'])
 
 export function historicalUpgrade(x: Context, s: Server, f: Face) {
-  const id = f.id!
+  const id = baseDesign(f.id!)
   if (!historicalIds.has(id)) return
   if (spec(f).subtypes.includes('region') && s.root.some(t => spec(t)?.subtypes.includes('region'))) return skip
   if (id === 'sansan_city_grid' || id === 'calibration_testing')
@@ -168,7 +171,7 @@ const advanceGoals: Record<string, number> = {
 }
 
 export function historicalAdvance(x: Context, f: Face) {
-  const id = f.id!, n = counters(f)
+  const id = baseDesign(f.id!), n = counters(f)
   if (!historicalIds.has(id)) return
   if (n < advanceGoals[id]) {
     if (id === 'ngo_front' || id === 'grndl_refinery') return plan(8, economy)
@@ -206,13 +209,13 @@ function saveArchives(x: Context, f: Face) {
 }
 
 export function historicalRez(x: Context, f: Face) {
-  const id = f.id!
+  const id = baseDesign(f.id!)
   if (!historicalIds.has(id)) return
   const { v } = x
   const at = x.server(v.run?.server)?.root.includes(f)
   const type = spec(f).type
   if (type === 'upgrade') {
-    if (spec(f).unique && x.roots.some(t => t.rezzed && t.id === id)) return skip
+    if (spec(f).unique && x.roots.some(t => t.rezzed && t.id === f.id)) return skip
     if (id === 'sansan_city_grid' || id === 'calibration_testing') return skip // activated by scoring line
     if (needsIce.has(id) && !v.servers.some(s => s.ice.length && s.root.includes(f))) return skip
     if (id === 'cyberdex_virus_suite' && purgeTarget(x)) return plan(12, defend)
@@ -236,19 +239,20 @@ export function historicalRez(x: Context, f: Face) {
   if (advanceGoals[id] && counters(f) < advanceGoals[id] && id !== 'haas_arcology_ai') return skip
   if (id === 'rashida_jaheem' && !safeDraw(x, 4)) return skip
   if (starts.has(id) || ends.has(id)) return // let the timing policy collect the first payout
-  if (id === 'toshiyuki_sakai' || spec(f).subtypes.includes('ambush') || cardHints[id]?.accessDamage) return skip
+  if (id === 'toshiyuki_sakai' || spec(f).subtypes.includes('ambush') || cardHints[f.id!]?.accessDamage) return skip
   if (id === 'ronin' || id === 'contract_killer') return v.active === 'corp' && v.corp.clicks ? plan(11, damage) : skip
   return plan(6, economy)
 }
 
 export function historicalAbility(x: Context, a: Action, f: Face) {
-  if (!historicalIds.has(f.id!)) return
+  const id = baseDesign(f.id!)
+  if (!historicalIds.has(id)) return
   const { v } = x, { corp: c, runner: r } = v
   const power = counters(f, 'power')
   const held = counters(f, 'credit')
   const at = x.server(v.run?.server)?.root.includes(f)
   const own = v.active === 'corp' && v.phase === 'action'
-  switch (f.id) {
+  switch (id) {
     case 'jinteki_biotech_life_imagined': return x.roots.some(t => isAgenda(t) && left(t) >= 3)
       ? plan(30, acceleration) : skip
     case 'nisei_mk_ii':
@@ -296,7 +300,7 @@ export function historicalAbility(x: Context, a: Action, f: Face) {
     case 'private_security_force':
     case 'ronin':
     case 'contract_killer': {
-      const n = f.id === 'chief_slee' ? 5 : f.id === 'ronin' ? 3 : f.id === 'private_security_force' ? 1 : 2
+      const n = f.id === 'chief_slee' ? 5 : id === 'ronin' ? 3 : f.id === 'private_security_force' ? 1 : 2
       return plan(n > r.hand.length ? 80 : n > 1 || c.clicks > r.hand.length ? 8 : 3, damage)
     }
     case 'gene_splicer':
@@ -330,7 +334,7 @@ export function historicalAbility(x: Context, a: Action, f: Face) {
   if (draws) return safeDraw(x, draws) ? plan(4, search) : skip
   if (hint?.searchToHand?.ability || f.id === 'lily_lockwell')
     return c.deck > 1 ? plan(4, search) : skip
-  if (f.id === 'saraswati_mnemonics_endless_exploration' || f.id === 'worlds_plaza')
+  if (f.id === 'saraswati_mnemonics_endless_exploration' || id === 'worlds_plaza')
     return plan(4, defend)
 }
 
@@ -340,7 +344,7 @@ export function historicalResource(x: Context, f?: Face) {
   if (!f || f.suppressed) return
   if (cardHints[f.id!]?.hostInsteadOfSteal) return plan(f.hosted?.length ? 16 : 6, protect)
   const c = x.v.corp
-  switch (f.id) {
+  switch (baseDesign(f.id!)) {
     case 'the_black_file': return plan(c.points >= c.goal ? 80 : 8, protect)
     case 'data_leak_reversal': return plan(c.deck <= 6 ? 18 : 10, protect)
     case 'the_turning_wheel':
@@ -354,14 +358,14 @@ export function historicalResource(x: Context, f?: Face) {
 function tutor(x: Context, f: Face) {
   const c = x.v.corp
   const agenda = c.hand.some(isAgenda) || x.roots.some(isAgenda)
-  const id = f.id!
+  const id = baseDesign(f.id!)
   if (isAgenda(f)) {
     if (c.discard.includes(f)) return 18
     if (agenda) return 1
     return 10 + points(f) - Math.max(0, left(f) - 3) + Number(id === 'astroscript_pilot_program')
   }
-  if (has(c.hand, id) || has(x.roots, id) || id === 'archived_memories') return 1
-  if (id === 'biotic_labor' && agenda && c.credits >= 7) return 16
+  if (has(c.hand, f.id!) || has(x.roots, f.id!) || id === 'archived_memories') return 1
+  if (id === 'biotic_labor' && agenda && c.credits >= (spec(f).cost ?? 0) + 3) return 16
   if (id === 'jackson_howard' && (surplus(x) || recycle(x))) return 14
   if (corpTraits.tagPayoff.has(id) && x.v.runner.tags) return 13
   if (corpTraits.fastAdvance.has(id)) return 8
@@ -373,11 +377,12 @@ function tutor(x: Context, f: Face) {
 
 export function historicalChoice(x: Context, a: Action, f?: Face) {
   const { v } = x
-  const id = v.focus?.id ?? (typeof a.mode === 'number' ? x.m.variableCost : undefined)
+  const print = v.focus?.id ?? (typeof a.mode === 'number' ? x.m.variableCost : undefined)
+  const id = print && baseDesign(print)
   if (!id || !historicalIds.has(id) || a.trigger) return
   if (a.answer !== undefined && id === 'accelerated_beta_test') {
-    const rescue = has(x.roots, 'jackson_howard') || has(x.roots, 'spin_doctor')
-    const safe = safeDraw(x, 3) && (rescue || v.runner.points + 3 < v.runner.goal)
+    const rescue = x.roots.some(t => baseDesign(t.id!) === 'jackson_howard') || has(x.roots, 'spin_doctor')
+    const safe = safeDraw(x, print === id ? 3 : 2) && (rescue || v.runner.points + 3 < v.runner.goal)
     return plan(a.answer === safe ? 10 : 0, protect)
   }
   if (typeof a.mode === 'number') {
@@ -392,7 +397,7 @@ export function historicalChoice(x: Context, a: Action, f?: Face) {
     if (id === 'jinteki_biotech_life_imagined') return plan(a.mode === 2 ? 8 : 0, acceleration)
     if (id === 'power_shutdown') return plan(a.mode === shutdownCost(x) ? 9 : 0, defend)
     if (id === 'ad_blitz' || id === 'recruiting_trip') return plan(a.mode === 1 ? 9 : 0, search)
-    if (cardHints[id]?.placeCounters?.amount === 'payUpToTags') {
+    if (cardHints[print!]?.placeCounters?.amount === 'payUpToTags') {
       const agenda = x.roots.find(isAgenda)
       if (!agenda) return skip
       const total = a.mode + counters(agenda)
@@ -442,7 +447,7 @@ export function historicalChoice(x: Context, a: Action, f?: Face) {
     case 'blue_sun_powering_the_future':
       // Reclaim a free rez. Bouncing a normal defense every turn
       // would repeatedly spend the install click for no net income.
-      return f.hosted?.some(t => t.id === 'oversight_ai') ? plan(12, economy) : skip
+      return f.hosted?.some(t => baseDesign(t.id!) === 'oversight_ai') ? plan(12, economy) : skip
     case 'daily_business_show':
     case 'sensie_actors_union':
     case 'rework': return plan(surplus(x) && isAgenda(f) ? 20 : 12 - tutor(x, f) - Number(isAgenda(f)) * 12, protect)

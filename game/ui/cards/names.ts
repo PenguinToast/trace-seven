@@ -43,7 +43,11 @@ for (const card of Object.values(cards)) {
 }
 // Canonical names are also used in imports, saved messages and comparisons.
 // This version deliberately cannot produce a display title.
-export function originalIdentityName(printed: string, original = printed) {
+export function originalIdentityName(printed: string, original = printed): string {
+  // Keep the edition even when shortening a Runner name drops its subtitle.
+  const reboot = ' (Reboot)'
+  if (printed.endsWith(reboot))
+    return originalIdentityName(printed.slice(0, -reboot.length), original.replace(/ \(Reboot\)$/, '')) + reboot
   // The distinguishing subtitle can be inside an English qualifier.
   // Splitting there would make the two identity faces identical again.
   if (/ \([^()]*:\s[^()]*\)$/u.test(printed)) return printed

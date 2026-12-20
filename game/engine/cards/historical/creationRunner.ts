@@ -1,3 +1,4 @@
+import { gripForInstall } from '../../pieces.ts'
 import { viruses } from '../shared/viruses.ts'
 import { type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -35,7 +36,7 @@ const romp = ask({ card: 'exploratory_romp', choose: 'advanced-card' },
     .filter(t => t.server === g.run!.server && !t.host && t.counters.advancement > 0), true, p),
   function* ({ g, p }, t) { if (t) return yield* removeAdvancement({ g, p, t }) })
 const freelance = cardRule('freelance_coding_contract', function* ({ g, p, count }: CardContext & { count: number }) {
-  g.gain(R, 2 * count, p)
+  g.gain(R, 2 * count + (p.id === 'reboot_freelance_coding_contract' ? 2 : 0), p)
 }, child => child.trash)
 const contract = selectCards('freelance_coding_contract', ({ g, p }: CardContext) => ({
   side: R, prompt: msg('Choose programs to trash'), verb: 'Trash',
@@ -60,7 +61,7 @@ const levy = cardRule('levy_ar_lab_access', function* ({ g, p }: CardContext) {
 type Monolith = CardContext & { left: number }
 const installNext = ask({ card: 'monolith', choose: 'install-program' },
   ({ g, p }: Monolith) => g.pick(R, msg('Choose a card to install'),
-    g.runner.hand.filter(t => program(t) && g.canInstall(t, 4)), true, p, { installDiscount: 4 }),
+    gripForInstall(g).filter(t => program(t) && g.canInstall(t, 4)), true, p, { installDiscount: 4 }),
   function* ({ g, p, left }, t): Flow {
     if (!t) return
     return yield* monolith.resolve({ g, p, left: left - 1 }, g.install(t, undefined, 4))

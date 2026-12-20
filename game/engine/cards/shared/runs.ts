@@ -116,6 +116,7 @@ type RunChoice = {
   // Gateway events track eligible servers across redirects, and may
   // host credits as soon as the player names the server.
   eligible?: boolean
+  flags?: Record<string, number>
   hosted?: number
   runEnd?: ReturnType<typeof cardRule<CardContext, void>>
 }
@@ -173,7 +174,8 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
     const { g, p } = data
     if (site && choice.hosted) g.store(p, choice.hosted, 'run')
     // Redirects can reach sites prohibited at initiation.
-    const flags = choice.eligible ? Object.fromEntries(targets(g).map(s => ['eligible:' + s.id, 1])) : undefined
+    const flags = choice.eligible || choice.flags ? { ...choice.flags } : undefined
+    if (choice.eligible) for (const target of targets(g)) flags!['eligible:' + target.id] = 1
     const run = site ? g.makeRun(site.id, p, flags ? { flags } : undefined) : resolved()
     if (choice.runEnd) return yield* choice.runEnd.resolve(data, run)
     return yield* run

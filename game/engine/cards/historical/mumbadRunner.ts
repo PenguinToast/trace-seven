@@ -317,7 +317,8 @@ const slums = cardRule(
 const party = cardRule(
   'exclusive_party',
   function* ({ g, p }: CardContext) {
-    g.gain(R, g.runner.discard.filter(t => t.id === p.id).length, p)
+    const copies = g.runner.discard.filter(t => t.id === p.id).length
+    g.gain(R, copies + (p.id === 'reboot_exclusive_party' ? 1 : 0), p)
   },
   child => child.draw,
 )

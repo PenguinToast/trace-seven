@@ -47,7 +47,7 @@ function pending(
 ): Pending {
   return {
     card, trigger, intrinsic, target, requiresActive,
-    marks: requiresActive || (intrinsic && trigger === 'trash') ? card.marks : undefined,
+    marks: requiresActive || (intrinsic && trigger === 'trash') || def(card).inactiveTriggers ? card.marks : undefined,
     epoch: card.marks.derezzed,
   }
 }
@@ -89,6 +89,13 @@ function eventSources(g: Match, common: Piece[], event: string, retained?: Piece
   if (event === 'beforeBreak') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezBeforeBreak))
   if (event === 'expose') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).on?.expose))
   if (event === 'beforeExpose') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezBeforeExpose))
+  for (const { zone, events } of ruleIndex().inactiveEvents) {
+    if (!events.has(event)) continue
+    for (const side of sides) {
+      const list = zone === 'installed' ? g.installed(side) : g[side][zone]
+      common = common.concat(list.filter(p => def(p).inactiveTriggers?.[zone]?.includes(event) && !common.includes(p)))
+    }
+  }
   const persistent = g.run?.persistent
   const searchDiscards = ruleIndex().discardEvents.has(event)
   if (!persistent && !searchDiscards && !retained?.length) return common

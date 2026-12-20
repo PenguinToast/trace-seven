@@ -24,7 +24,7 @@ export function scoreRestriction(g: Match, p: Piece) {
   if (g.flags.noScore) return declarationReason(g, 'scoreLock') ?? msg('Prevented this turn.')
   if (p.marks.noScore === g.serial) return declarationReason(g, 'scoreLock', p) ?? msg('Prevented this turn.')
   if (p.marks.noScoreRez === g.serial || p.marks.lockUntilCorpTurn) return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
-  if (p.installed === g.serial && g.mod('blockFastScore')) return msg('Installed this turn.')
+  if (p.installed === g.serial && g.mod('blockFastScore', p)) return msg('Installed this turn.')
   return g.abilitiesOf(p).scoreRestriction?.(g, p)
 }
 
@@ -38,13 +38,21 @@ export function scoreReason(g: Match, p: Piece) {
 }
 
 export function* forfeit(g: Game, p: Piece) {
-  // Leaving the score area clears counters and may disable point modifiers.
-  const points = 0 - pointValue(g, p)
-  const side = g.runner.scored.includes(p) ? 'runner' : 'corp'
-  const hosted = g.hosted(p)
-  g.move(p, 'other')
-  p.marks.removed = 1
-  g.flags['forfeitedPoints:' + p.uid] = -points
-  g.report({ kind: 'forfeit', side, id: p.id, uid: p.uid, points }, L.line(side, 'score', L.text(side === 'corp' ? 'Corp forfeits {card}' : 'Runner forfeits {card}', { card: L.card(p) })))
-  return yield* g.forfeitReactions(p, side, hosted)
+  return yield* forfeitGroup(g, [p])
+}
+
+// One instruction can forfeit several agendas from the same score area.
+// Quote all point values before leaving play, then open one reaction window.
+export function* forfeitGroup(g: Game, agendas: Piece[]) {
+  if (!agendas.length) return
+  const side = g.runner.scored.includes(agendas[0]) ? 'runner' : 'corp'
+  const hosted = agendas.flatMap(p => g.hosted(p))
+  const values = agendas.map(p => ({ p, points: 0 - pointValue(g, p) }))
+  for (const { p, points } of values) {
+    g.move(p, 'other')
+    p.marks.removed = 1
+    g.flags['forfeitedPoints:' + p.uid] = -points
+    g.report({ kind: 'forfeit', side, id: p.id, uid: p.uid, points }, L.line(side, 'score', L.text(side === 'corp' ? 'Corp forfeits {card}' : 'Runner forfeits {card}', { card: L.card(p) })))
+  }
+  return yield* g.forfeitReactions(agendas, side, hosted)
 }

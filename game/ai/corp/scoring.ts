@@ -142,6 +142,7 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
   if (hint?.agendaAction && corp.scored.includes(p)) {
     const effect = hint.agendaAction
     if (!counters(p, 'agenda') || p.suppressed || effect.locksAdvance) return
+    if (effect.olderTarget && (install || agenda.installedThisTurn)) return
     if (effect.advance) return tool(0, effect.advance)
     const use = x.v.actions.find(a => a.card === p.uid && a.kind === 'ability')
     if (use && effect.clicks) return tool((use.clickCost ?? 1) - effect.clicks, 0)

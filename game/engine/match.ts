@@ -495,6 +495,13 @@ export class Match implements Game {
       installed: -1,
     }, zone === 'scored' ? 'faceup' : 'facedown')
   }
+  createEvent(id: string, host?: Piece) {
+    if (cards[id]?.type !== 'event') throw Error('Expected a Runner event')
+    const p = this.makePiece(id, 'runner', 'other')
+    p.marks.created = 1
+    if (host) this.host(host, p, false)
+    else this.move(p, 'hand')
+  }
   private player(deck: Deck, scoredAgenda?: string): PlayerState {
     const piece = (id: string, zone = 'deck') => this.makePiece(id, deck.side, zone)
     return {
@@ -667,6 +674,9 @@ export class Match implements Game {
     this.resources.click(side, this[side].clicks, amount, source)
     this[side].clicks += amount
     if (side === 'runner' && amount < 0 && this.run) {
+      if (duringRun(this) && (this.deckIncludes('corp', d => !!d.tracksRunClickLoss) ||
+          this.deckIncludes('runner', d => !!d.tracksRunClickLoss) || this.rig.some(t => def(t).tracksRunClickLoss)))
+        this.run.flags.clickLost = (this.run.flags.clickLost || 0) - amount
       if (duringRun(this) && !this.flags.firstRunClickLost) {
         this.flags.firstRunClickLost = 1
         if (this.observes('firstRunClickLost')) this.payments.note('firstRunClickLost')
@@ -843,6 +853,8 @@ export class Match implements Game {
       if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedBy(target)) return 1
     }
     let total = key === 'rezCost' && this.heist ? -this.heist.rezDiscount(this, target, contribute) : 0
+    if (key === 'trashCost' && target?.card.type === 'asset' && duringRun(this))
+      total += this.run!.flags.assetTrashTax || 0
     if (this.heist?.effects) total += this.heist.effects.mod(key, target, contribute)
     for (const p of modifierSources(this, key, side)) {
       const value = def(p).mod?.[key]?.(this, p, target) ?? 0
@@ -1242,7 +1254,14 @@ export class Match implements Game {
     }
   }
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: MoveContext) {
+    if (p.rezzed && def(p).noUninstall) return
     if (this.heapLocked(p)) return
+    // Created copies keep their provenance after changing zones and UID.
+    const created = p.marks.created
+    if (created && (zone === 'deck' || zone === 'discard')) {
+      this.removeFromGame(p)
+      return
+    }
     if (p.counters.hostedBadPub && this.activeCards('corp').includes(p)) {
       this.changeBadPublicity(p.counters.hostedBadPub, p)
       this.payments.note('badPub')
@@ -1304,6 +1323,11 @@ export class Match implements Game {
     p.zone = zone
     p.rezzed = false
     p.faceup = faceup
+    const front = (origin === 'installed' || zone !== 'other') && registry[p.id].front
+    if (front) {
+      p.id = front
+      p.card = cards[front]
+    }
     this.heist?.moved(p)
     p.host = undefined
     // CR 1.13.13 preserves hosted counters between score areas.
@@ -1311,6 +1335,7 @@ export class Match implements Game {
     if (p.playAction) delete p.playAction
     if (p.playEntry) delete p.playEntry
     p.marks = bag()
+    if (created) p.marks.created = 1
     if (removed) p.marks.removed = 1
     // A replacement from the grip has to be present when the run
     // succeeds. A success reaction can return a new copy to the grip.
@@ -1325,6 +1350,7 @@ export class Match implements Game {
     return p.owner === 'runner' && p.zone === 'discard' && !!this.mod('lockHeap')
   }
   removeFromGame(p: Piece, text?: L.StructuredLog) {
+    if (p.rezzed && def(p).noUninstall) return
     if (this.heapLocked(p)) return
     const { owner: side, id, zone, marks, playEntry, playAction } = p
     const from = side === 'corp' ? accessOrigin(p) : undefined
@@ -1336,6 +1362,7 @@ export class Match implements Game {
       : { kind: 'remove', side, id, uid, zone, from }, playEntry, text, playAction)
   }
   *uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side = p.owner): Flow {
+    if (p.rezzed && def(p).noUninstall) return
     const uninstall = p.zone === 'installed' && p.faceup && this.abilitiesOf(p).uninstall
     const children = p.zone === 'scored' && zone === 'scored' ? [] : this.hosted(p).filter(t => !t.marks.guestIdentity)
     if (zone === 'removed' || (p.zone === 'installed' && p.faceup && def(p).removeOnUninstall))
@@ -1375,6 +1402,11 @@ export class Match implements Game {
     this.log(L.runner(L.card(next)))
   }
   // These starting cards come from outside the deck and do not trigger installs.
+  startWithUpgrade(id: string) {
+    const p = this.makePiece(id, 'corp', 'other')
+    this.corp.other.push(p)
+    return this.installAndRez(p, Infinity)
+  }
   startWithCard(id: string, side: 'runner') {
     const p = this.makePiece(id, side, 'installed')
     p.installed = this.serial
@@ -1482,15 +1514,17 @@ export class Match implements Game {
     ({ g, direct, mode, receipt }: RigProtection) => g.offerRigProtection(direct, mode, receipt), child => child.trash || child.paying)
   // Cards on a forfeited agenda are trashed by the game at the same
   // checkpoint. Resolve both sets of reactions under the forfeit window.
-  forfeitReactions(p: Piece, side: Side, hosted: Piece[]): Flow {
+  forfeitReactions(agendas: Piece[], side: Side, hosted: Piece[]): Flow {
     const event = side === 'runner' ? 'runnerForfeit' : 'forfeit'
-    if (!hosted.length) return this.emit(event, p)
-    return this.finishTrash(new Map(hosted.map(t => [t, 'game'])), undefined, undefined, undefined, undefined, { event, target: p })
+    if (!hosted.length && agendas.length === 1) return this.emit(event, agendas[0])
+    const batch = agendas.map(target => ({ event, target }))
+    if (!hosted.length) return this.triggers({ event, batch })
+    return this.finishTrash(new Map(hosted.map(t => [t, 'game'])), undefined, undefined, undefined, undefined, batch)
   }
   private *applyTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef): Flow {
     if (!direct.size) return
     for (const [p, who] of direct) {
-      if (who !== 'game' && immuneToTrash(p)) {
+      if ((who !== 'game' && immuneToTrash(p)) || (p.rezzed && def(p).noUninstall)) {
         direct.delete(p)
         continue
       }
@@ -1526,7 +1560,7 @@ export class Match implements Game {
       if (removed) p.marks.used = g.serial
       return g.finishTrash(direct, mode, receipt, damage, removed)
     })
-  private *finishTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef, removed?: Piece, forfeit?: Occurrence): Flow {
+  private *finishTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef, removed?: Piece, forfeit?: Occurrence[]): Flow {
     // Count actual Corp trashes after prevention. Runner payments and
     // cards losing their host do not consume an ice's encounter limit.
     const ice = this.firingIce, r = this.run
@@ -1600,7 +1634,12 @@ export class Match implements Game {
           const origin = accessOrigin(before)
           if (origin) this.flags['fromServer:' + origin + ':' + p.uid] = group
           m.runnerTrash = this.flags.runnerTrash
-          if (m.accessTrash) this.flags.trashedDuringAccess = 1
+          if (m.accessTrash) {
+            this.flags.trashedDuringAccess = 1
+            if ((origin === 'hq' || origin === 'rd' || origin === 'archives') &&
+                (active.some(t => def(t).tracksCentralTrash) || this.deckIncludes('runner', d => !!d.tracksCentralTrash)))
+              this.flags.firstCentralAccessTrash ??= group
+          }
           this.heist?.collected(p)
         }
       }
@@ -1652,8 +1691,8 @@ export class Match implements Game {
     this.check()
     // Both instructions trash cards, but only a trash instruction can
     // interrupt the source's trash cost. Keep the cause on the window.
-    if (forfeit) receipts.push(forfeit)
-    const window = { event: forfeit?.event ?? (mode === 'damage' ? 'damage' : 'trash'), batch: receipts, retained }
+    if (forfeit) receipts.push(...forfeit)
+    const window = { event: forfeit?.[0]?.event ?? (mode === 'damage' ? 'damage' : 'trash'), batch: receipts, retained }
     if (this.heist?.effects && receipts.some(r => r.target?.marks.runnerTrash))
       return yield* Match.reactionsResolution.resolve({ g: this, window, cause: 'collection' }, this.heist.effects.collected(this))
     return yield* this.triggers(window)
@@ -1902,7 +1941,8 @@ export class Match implements Game {
     })
   private *applyDamage({ type, previous, origin, formula }: Damage, cost: boolean, chosen?: Piece, selected?: Piece[]): Flow {
     const key = 'damage:' + type
-    const n = this.flags[key]
+    const n = this.flags[key] > this.runner.hand.length && this.mod('cannotFlatline')
+      ? this.runner.hand.length : this.flags[key]
     if (!selected && n > (chosen ? 1 : 0) && n < this.runner.hand.length && this.mod('selectDamage'))
       return yield* Match.chooseRunnerDamage({ g: this, type, previous, origin, formula, cost, selected: chosen ? [chosen] : [] })
     const lost: Piece[] = selected || []
@@ -2141,6 +2181,8 @@ export class Match implements Game {
     if (score && p.installed < this.serial) this.flags.scoredOlder = 1
     p.marks.advanced = counters
     this.flags[event] = (this.flags[event] ?? 0) + 1
+    if (!score && source === 'archives' && this.cardPoolVersion >= 8)
+      this.flags.stealArchives = (this.flags.stealArchives || 0) + 1
     this.heist?.agenda(this, p, score)
     if (!score) this.heist?.collected()
     if (!score) this.flags.stolenPoints = (this.flags.stolenPoints || 0) + (p.card.points || 0)
@@ -2875,6 +2917,7 @@ export class Match implements Game {
     // but never play the queued card against a changed board.
     if (window === 'response' && this.responseRequest) delete this.responseRequest.choice
     const program = o[sourcePiece] ?? this.rig.find(p => p.uid === o.card)
+    if (this.run && program) def(program).programUse?.used(this, program)
     if (this.run?.source && def(this.run.source).tracksProgramUse && program?.card.type === 'program')
       this.run.flags['used:' + program.uid] = 1
     const exec = this.selectedBreak ?? o.exec
@@ -2989,6 +3032,8 @@ export class Match implements Game {
       this.flags.lastResources = prev['install:resource'] || 0
       this.flags.lastStolenPoints = prev.stolenPoints || 0
     }
+    if (side === 'corp' && prev.firstRunClickLost && this.deckIncludes('corp', d => !!d.tracksRunClickLoss))
+      this.flags.lastRunClickLost = 1
     if (side === 'corp' && prev.runs && this.deckIncludes('corp', d => !!d.remembersRuns)) {
       this.flags.lastRuns = prev.runs
       if (prev.neutralRuns) this.flags.lastNeutralRuns = prev.neutralRuns
@@ -3307,7 +3352,7 @@ export class Match implements Game {
 
   private *discardPhase(side: Side): Flow {
     const size = this.handSize(side)
-    if (!this.flags.skipDiscard && size < 0 && side === 'runner') {
+    if (!this.flags.skipDiscard && size < 0 && side === 'runner' && !this.mod('cannotFlatline')) {
       this.fatal = { kind: 'handSize', limit: size }
       const entry = this.effect('handLimit', L.runner(L.text('Runner’s maximum hand size is {n} at discard', { n: size })),
         ruleOrigin('discard'))
@@ -3524,7 +3569,7 @@ export class Match implements Game {
       if (attacked) return yield* finishRun({ g, previousRun: attacked.previousRun })
     }, child => child.breach || child.event === 'cleanBreach' || child.event === 'afterAttackedBreach');
   *access(p: Piece, scope?: BreachStep | { protectAgenda: Piece }): Flow {
-    if (this.flags['skipAccess:' + p.uid]) return
+    if (this.flags['skipAccess:' + p.uid] || (p.rezzed && def(p).noAccess)) return
     if (this.run?.flags.noAccess || this.run?.flags.singleAccess && this.run.accessed) return
     const step = scope && 'breach' in scope ? scope : undefined
     let protectedRun: Run | undefined

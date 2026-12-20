@@ -1,3 +1,4 @@
+import { declaresRule } from '../reboot.ts'
 import { setDerezzed } from './pieces.ts'
 import { stampPrefix } from './encounterSubs.ts'
 import { mechanic } from './effects.ts'
@@ -130,6 +131,7 @@ function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
       g.logBoard({ kind: 'derez', uid: cost.card.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(cost.card) })))
       return yield* g.emit('derez', cost.card)
     case 'forfeit': return yield* forfeit(g, cost.card)
+    case 'trash': return yield* g.trashAsCost(cost.card)
     case 'reveal-trash':
       g.revealCards('corp', cost.cards)
       return yield* g.trashMany(cost.cards, 'corp', 'faceup')
@@ -144,6 +146,7 @@ function additionalCost(extra: RezPayment): L.Message {
   switch (extra.kind) {
     case 'derez': return L.text('Derezzed {card}', { card: L.card(extra.card) })
     case 'forfeit': return msg('Forfeit {0}', L.card(extra.card))
+    case 'trash': return msg('Trash {0}', L.card(extra.card))
     case 'reveal-trash': return msg('Reveal and trash {0}', L.list(extra.cards))
     case 'remove-tag': return msg('Remove 1 tag')
     case 'bad-publicity': return msg('Take 1 bad publicity')
@@ -190,8 +193,8 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
       // The printed cost can ask a question directly or remain active
       // while resolving its own nested reactions before quoting the price.
       const { choice } = child.position
-      return child.child ? child.card === state.p.id :
-        child.selection.p === state.p && (choice.card === state.p.id || choice.mechanic === 'rez')
+      if (child.child) return !!child.card && declaresRule(state.p.id, child.card)
+      return child.selection.p === state.p && (choice.mechanic === 'rez' || !!choice.card && declaresRule(state.p.id, choice.card))
     }
   }
 }, undefined, (state, event) => {

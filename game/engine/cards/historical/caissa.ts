@@ -1,5 +1,6 @@
 import type { CardContext, Definition, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { baseDesign } from '../../../reboot.ts'
 import { canHostOnIce } from '../../installPlan.ts'
 import { msg } from '../../messages.ts'
 import { defineInstall, R } from '../shared/events.ts'
@@ -9,15 +10,16 @@ const row = (g: Game, t: Piece) => g.servers.find(s => s.id === t.server)!.ice
 const isPiece = (g: Game, t: Piece) => g.subtype(t, 'caissa')
 function hosts(g: Game, p: Piece) {
   const from = p.host?.card.type === 'ice' ? p.host : undefined
+  const kind = baseDesign(p.id)
   return ice(g).filter(to => {
     if (!canHostOnIce(to, p) || to === from) return false
-    if (p.id === 'pawn') return central(to.server!) && row(g, to).at(-1) === to
+    if (kind === 'pawn') return central(to.server!) && row(g, to).at(-1) === to
     if (g.hosted(to).some(t => isPiece(g, t))) return false
     if (!from) return true
     const same = from.server === to.server
     const distance = Math.abs(row(g, to).indexOf(to) - row(g, from).indexOf(from))
-    if (p.id === 'rook') return same || distance === 0
-    if (p.id === 'bishop') return central(from.server!) !== central(to.server!)
+    if (kind === 'rook') return same || distance === 0
+    if (kind === 'bishop') return central(from.server!) !== central(to.server!)
     return !same || distance > 1
   })
 }

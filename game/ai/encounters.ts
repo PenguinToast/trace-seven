@@ -1,3 +1,4 @@
+import { baseDesign } from '../reboot.ts'
 import { nexusCost } from './trace.ts'
 import { cards } from '../catalog.ts'
 import { iceBreakRestriction } from '../engine/requirements.ts'
@@ -43,9 +44,9 @@ export function iceFee(x: Context, f: Face, s?: Server) {
     return rule && (!rule.subtype || iceTypes(f).includes(rule.subtype)) ? rule.amount : 0
   }
   let cost = (spec(f).cost ?? 0) + modifier(x.v.runSource?.id)
-  for (const t of x.v.rig) if (!t.suppressed && !t.facedown) cost += t.id === 'xanadu' ? 1 : modifier(t.id)
+  for (const t of x.v.rig) if (!t.suppressed && !t.facedown) cost += baseDesign(t.id!) === 'xanadu' ? 1 : modifier(t.id)
   if (s) for (const ice of s.ice) for (const t of ice.hosted ?? [])
-    if (t.id === 'rook' && !t.suppressed && !t.facedown) cost += 2
+    if (baseDesign(t.id!) === 'rook' && !t.suppressed && !t.facedown) cost += 2
   if (s) for (const t of s.root) if (t.rezzed && !t.suppressed) cost += modifier(t.id)
   if (f.id === 'iq') cost += x.v.corp.hand.length
   if (['asteroid_belt', 'nebula', 'wormhole', 'orion'].includes(f.id!)) cost -= 3 * counters(f)
@@ -271,7 +272,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   }
   if (s && (rates?.target === 'outermost' || rates?.target === 'innermost') &&
       ice.uid !== s.ice.at(rates.target === 'outermost' ? -1 : 0)?.uid) return Infinity
-  if (id === 'chameleon' && !fresh) {
+  if (baseDesign(id) === 'chameleon' && !fresh) {
     const chosen = v.choices?.find(t => t.source === b.uid)?.value
     if (chosen && !iceTypes(ice).includes(chosen.toLowerCase())) return Infinity
   }
@@ -285,7 +286,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   if (rates?.target === 'zero') return diff + Math.max(0, required) + 3 * n
   // A successful Eater run still supports replacement effects, but
   // cannot deliver an ordinary breach or steal.
-  if (id === 'eater' && !cardHints[via]?.skipsCentralAccess &&
+  if (baseDesign(id) === 'eater' && !cardHints[via]?.skipsCentralAccess &&
       !['account_siphon', 'vamp', 'keyhole', 'security_testing', 'singularity', 'wanton_destruction', 'apocalypse'].includes(via))
     return Infinity
   const special = specialCost(v, b, n, diff)
@@ -299,7 +300,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   const rule = cardHints[id]?.discount
   if (rule?.gripPump && rule.counter)
     return counters(b, rule.counter) * rule.amount >= n && Math.ceil(diff / rule.gripPump) <= v.runner.hand.length ? 0 : Infinity
-  switch (id) {
+  switch (baseDesign(id)) {
     case 'endless_hunger':
       return diff || iceEffects(ice, s, v).some(t => t?.end !== 'run') ? Infinity : 0
     case 'baba_yaga':
@@ -452,7 +453,7 @@ export function planBreak(
           if (!Number.isFinite(cost)) continue
           const uses = usesNeeded(b.id!, n, Math.max(0, iceStrength(x.v, f, s) - reduction - strength(b)))
           if (uses <= pool.limits![b.uid]) choices.push({
-            cost, grip: b.id === 'faust' ? uses : 0, used: { [b.uid]: uses },
+            cost, grip: baseDesign(b.id!) === 'faust' ? uses : 0, used: { [b.uid]: uses },
           })
         }
         return choices
@@ -565,7 +566,7 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
   const chisel = hosted?.some(f => f.id === 'chisel' && !f.suppressed)
   const crew = budget < 2 ? [] : v.rig.filter(t => t.id === 'arruaceiras_crew' &&
     !t.suppressed && !t.facedown && !pool.usedCrew?.includes(t.uid))
-  const parasite = hosted?.some(f => f.id === 'parasite' && !f.suppressed)
+  const parasite = hosted?.some(f => baseDesign(f.id!) === 'parasite' && !f.suppressed)
   if (chisel || parasite || crew.length) {
     // Chisel resolves as the encounter starts. Paid abilities are too late.
     let left = iceStrength(v, ice, s)

@@ -294,7 +294,7 @@ export const destinyCorp: Record<string, Definition> = {
   },
   rutherford_grid: {
     ...encounterRez('root', () => true, threatened),
-    mod: { traceStrength: (g, p) => (here(g, p) ? 2 : 0) },
+    mod: { traceStrength: (g, p) => here(g, p) ? (p.id === 'reboot_rutherford_grid' ? 3 : 2) : 0 },
   },
   launch_campaign: {
     rez: load(6, 'rez'),

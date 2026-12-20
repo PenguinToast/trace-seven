@@ -1,10 +1,10 @@
-import { cards, historicalIds } from './catalog.ts'
+import { cards, generatedIds } from './catalog.ts'
 import printings from './data/poolPrintings.json' with { type: 'json' }
 import earlierRules from './data/earlierRules.json' with { type: 'json' }
 import { translated, type Locale } from './ui/i18n/messages.ts'
 
 // Logical media paths. The exporter and local server use the same template.
-const codes = new Set([...historicalIds].flatMap(id => cards[id]
+const codes = new Set([...generatedIds].flatMap(id => cards[id]
   ? [cards[id].code, ...cards[id].faces.map((_, i) => cards[id].code + '/' + (i + 1))] : []))
 // Several products may share the same printing. Keep both sizes for
 // each, so changing the card pool never forces HD downloads on the board.

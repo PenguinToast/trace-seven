@@ -23,7 +23,7 @@ const hollywood = ask({card:'hollywood_renovation',choose:'advance-another'},
   ({g,p}:CardContext) => g.pick(C,msg('Place {0}',p.counters.advancement>=6 ? 2 : 1),targets(g,p),true,p),
   function* ({g,p},t) { if(t) g.placeAdvancement(t,p.counters.advancement>=6 ? 2 : 1,p) })
 const baitAmount = ask({card:'award_bait',choose:'counter-count'},
-  ({g,t}: CardContext & {t: Piece}) => g.choose(C,msg('Advancement counters'),amounts(2),t),
+  ({g,p,t}: CardContext & {t: Piece}) => g.choose(C,msg('Advancement counters'),amounts(p.id === 'reboot_award_bait' ? 3 : 2),t),
   function* ({g,t,p},n) { if(n) g.placeAdvancement(t,n,p) })
 const bait = ask({card:'award_bait',choose:'card-to-advance'},
   ({g,p}:CardContext) => g.pick(C,msg('Advancement counters'),g.installed(C).filter(canAdvance),true,p),

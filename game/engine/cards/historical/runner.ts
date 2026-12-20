@@ -1,4 +1,4 @@
-import { immuneToTrash } from '../../pieces.ts'
+import { gripForInstall, immuneToTrash } from '../../pieces.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { viruses } from '../shared/viruses.ts'
 import { access } from './access.ts'
@@ -87,7 +87,7 @@ function search(id: string, subtype: 'virus' | 'icebreaker'): Effect {
 
 const modded = defineInstall('modded', R, ({ g, p }: CardContext) => ({
   optional: (g.cardPoolVersion ?? 4) < 6,
-  cards: g.runner.hand.filter(hwProg), discount: 3, source: p,
+  cards: gripForInstall(g).filter(hwProg), discount: 3, source: p,
 }))
 const rabbit = searchAndInstall('rabbit_hole', ({ g, p }: CardContext) => ({
   cards: g.runner.deck.filter(t => t.id === p.id), source: p,

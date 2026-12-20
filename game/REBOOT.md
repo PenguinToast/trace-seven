@@ -1,0 +1,34 @@
+# Reboot card pool
+
+**Reboot** uses the [Netrunner Reboot Project's constructed pool](https://sites.google.com/view/netrunner-reboot-project/). The edition through **New Normal** contains 971 deck-eligible designs. It has no ban list. The pool covers the original Core Set through Data and Destiny, the five 30-card Reboot boosters, and the eight cards in New Normal. Draft cards are excluded.
+
+| Releases | Shared designs | Patched designs | New designs |
+| --- | ---: | ---: | ---: |
+| Core Set through Data and Destiny | 338 | 475 | 0 |
+| Reflections through New Normal | 12 | 26 | 120 |
+| Total | 350 | 501 | 120 |
+
+An unchanged card keeps its existing ID. Each patched card has a distinct ID beginning with `reboot_` and a visible Reboot label. Even a change to influence or deck limits alone gets a separate design. Selecting another printing of an original card cannot make it eligible in place of its patch. The format also has 14 registered reverses with separate designs for use during play, including the upgrade created by Iris Capital. None can be put in a deck.
+
+Reboot changes which designs you can play and what their abilities do. All formats use the same NSG timing, breach, damage and card movement rules. When an older Reboot ruling conflicts with NSG, NSG takes precedence. For example, abilities referring to brain damage use core damage. The Runner still needs enough cards in their grip to pay a damage cost in full under [NSG rule 1.16.1](../library/rules/comprehensive-rules-v26.03.txt). This applies even after Echo Memvaults flips, despite the [Reboot ruling for Ben Musashi](https://nrdb.reteki.fun/en/rulings#51001). Older wording alone does not make a new design. Where NSG has updated printed subtypes, the Reboot variants retain the current subtypes.
+
+## Sources
+
+- The [Reboot master spreadsheet](https://docs.google.com/spreadsheets/d/1J2rLDnDd800BjgxKfQffMU2Mg6Fdmzlg5vHuIfGfILs/edit) identifies the core balance changes. They include Jinteki Biotech's Greenhouse reverse. Proposed changes to unreleased sets in the spreadsheet are outside the pool.
+- The [RetekiDB card export](https://nrdb.reteki.fun/api/2.0/public/cards), [pack export](https://nrdb.reteki.fun/api/2.0/public/packs) and [Reteki catalog](https://www.reteki.fun/data/cards) give printed values, pack numbers and eligibility. The release date on the edition is the published date of New Normal. Marcus Batty's text and the spreadsheet specify one copy per deck despite the export's numeric limit of three.
+- Reteki's [format definition](https://github.com/presheaf/reteki_data/blob/c22be071b2ae1d07c735f252cbfc335a16366701/edn/formats.edn) includes the Limit cycle and the boosters. Its [individual faces](https://github.com/presheaf/reteki_data/tree/c22be071b2ae1d07c735f252cbfc335a16366701/edn/faces) supply reverse values, including Project Genesis's three forms. Consolidation is listed separately by Reteki but is the reverse of Iris Capital.
+- The [RetekiDB rulings](https://nrdb.reteki.fun/en/rulings) identify the two factions on collaboration agendas. The catalog stores both factions explicitly, including the NBN and Jinteki combination on Oddly Specific Horoscope.
+
+## Maintaining the edition
+
+[rebootCards.json](data/rebootCards.json) records the extra designs with their printed values and English rules. Patched designs build on the game's existing card wording. Reboot-only designs use locally written ability descriptions. Reboot artwork and flavor text from external sources are outside this catalog.
+
+The [pool manifest](data/rebootPools.json) pins membership, maps patched designs to originals for shared abilities, and records RetekiDB printing numbers. Original-set patches have distinct local printing numbers beginning with 7. Boosters retain their source numbers. Extra reverse numbers begin with 59 unless Reteki already assigned one. In text imports, an unqualified title follows the selected pool. An explicit FFG number always means the original. Exports retain the distinct Reboot name or code.
+
+Run `python3 -B game/data/rebootPools.py --check` from the repository root to reconstruct and verify the edition offline. To also cross-check all 971 cards against a saved RetekiDB card export, append `--reteki /path/to/cards.json`. This compares membership, type, side, faction, numeric values and uniqueness. It cannot verify ability behavior. Review card text and test effects separately. For a new balance update, preserve this edition's IDs and membership and add a new edition. Saved decks and recordings depend on these identities.
+
+## Card faces and play checks
+
+The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. The Reboot frames use the existing local illustrations for patches and original vector illustrations for new designs. The four [example decks](data/rebootDecks.json) are Trace Seven lists.
+
+The [legality tests](tests/rebootLegality.test.ts) cover the pool, deck restrictions, collaboration agendas and import/export. The `tests/engine/reboot*.test.ts` suites cover card behavior, including progression through interrupts, changes of face and NSG precedence. A four-game check of the presets on Hard restored 1,382 decisions from saved state and replayed 1,386 frames. The catalog and translation audits cannot establish that every interaction is correct or replace native-language review.

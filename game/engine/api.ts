@@ -207,7 +207,7 @@ export type Flow<T = void> = Generator<Decision, T, number>
 export const waiveRezCredits = 999
 export type RezPayment =
   | { kind: 'bad-publicity' | 'remove-tag' }
-  | { kind: 'derez' | 'forfeit'; card: Piece }
+  | { kind: 'derez' | 'forfeit' | 'trash'; card: Piece }
   | { kind: 'reveal-trash'; cards: Piece[] }
 export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
 // An absent question is meaningful during priority windows. If an
@@ -625,7 +625,7 @@ export type CardHints = {
   /** Base strength of a trace that gives one tag per point of winning margin. */
   traceMarginTags?: number
   /** Effect of spending one scored agenda counter. */
-  agendaAction?: { advance?: number; clicks?: number; locksAdvance?: true; once?: true }
+  agendaAction?: { advance?: number; olderTarget?: true; clicks?: number; locksAdvance?: true; once?: true }
   /** Pool income, draws or clicks from one installed card's activation. */
   economyAction?: {
     clicks: number; credits: number; draw?: number; gainClicks?: number; mode?: string
@@ -728,6 +728,8 @@ export type CardModes = {
 
 export type StackSearch = { g: Game; p?: Piece; t?: Piece; old?: Piece; type?: string; n?: number; stack?: boolean }
 export type Definition = {
+  requiresFreeAccessTrash?: (g: Game, p: Piece, target: Piece) => boolean
+  tracksCentralTrash?: true
   legacySelectionPool?: (selection?: Readonly<Record<string, unknown>>) => number | undefined
   resumeStackSearch?: (data: StackSearch) => Flow
   tracksGripPrograms?: true
@@ -741,6 +743,11 @@ export type Definition = {
   protectRigByTrashingSelf?: boolean
   protectRigFromGrip?: true
   grantHost?: Definition['abilities']
+  /** Restore the deck face when this reverse leaves play. */
+  front?: string
+  tracksRunClickLoss?: true
+  replacesForfeit?: true
+  inactiveTriggers?: Partial<Record<'hand' | 'deck' | 'installed', string[]>>
   tracksRezTurn?: true
   tracksDamagePoints?: true
   tracksMeatDamage?: true
@@ -968,6 +975,8 @@ export type Definition = {
   staticTrigger?: string
   tracksRunnerDerez?: boolean
   mod?: Record<string, Value>
+  // Optional intrinsic install cost. The quote reflects the best discount.
+  installDiscount?: (g: Game, p: Piece, discount: number) => Flow | undefined
   discountPerProgram?: (program: Piece) => number
   cost?: Value
   strength?: Value
@@ -976,6 +985,7 @@ export type Definition = {
   // Describe a card's own strength condition, even if it gives no bonus.
   strengthLabel?: (p: Piece, amount: number) => Message | undefined
   advanceable?: boolean
+  advanceRestriction?: (g: Game, p: Piece) => Message | undefined
   advanceRezzedOnly?: true
   advanceUnrezzedOnly?: true
   releaseTarget?: (g: Game, p: Piece) => void
@@ -1002,6 +1012,9 @@ export type Definition = {
   noBypass?: true
   cannotLower?: true
   immuneToTrash?: true
+  noAccess?: true
+  noDerez?: true
+  noUninstall?: true
   replaceSubtype?: (g: Game, p: Piece, type: string) => boolean | undefined
   tracksStealth?: true
   remembersClickBreak?: true
@@ -1015,6 +1028,11 @@ export type Definition = {
   tracksCorpDamage?: true
   tracksPassedIce?: true
   tracksBrokenIce?: true
+  // A restriction on all activations, including a pump or planned break.
+  programUse?: {
+    allowed: (g: Game, p: Piece) => boolean
+    used: (g: Game, p: Piece) => void
+  }
   tracksProgramUse?: true
   usesAccessQuota?: true
   tracksRigTrash?: true
@@ -1208,6 +1226,8 @@ export interface Game {
   accessedInArchives(p: Piece): boolean
   switchIdentity(id: string): void
   startWithCard(id: string, side: 'runner'): void
+  startWithUpgrade(id: string): Flow
+  createEvent(id: string, host?: Piece): void
   installFacedown(cards: Piece[], source: Piece): Flow
   trashCosts(cards: Piece[]): Flow
   trashAsCost(p: Piece): Flow
@@ -1241,7 +1261,7 @@ export interface Game {
   endRun(): void
   breakSubs(p: Piece, n: number, targets?: BreakTargets, creditsPaid?: number): Flow
   emit(event: string, target?: Piece): Flow
-  forfeitReactions(p: Piece, side: Side, hosted: Piece[]): Flow
+  forfeitReactions(agendas: Piece[], side: Side, hosted: Piece[]): Flow
   successfulTrace(target: Piece, trace: import('./trace.ts').TraceResult): Flow
   observes(event: string, target?: Piece): boolean
   deckIncludes(side: Side, accepts: (rule: Definition) => boolean): boolean

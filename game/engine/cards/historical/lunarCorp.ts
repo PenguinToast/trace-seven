@@ -11,7 +11,7 @@ import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
 import { enforceMemory, reservedMemory } from '../../memory.ts'
 import { cardName, msg, opaque, named as labeledMessage, labeled, creditMessage, joinMessages } from '../../messages.ts'
-import { immuneToTrash, printed } from '../../pieces.ts'
+import { def, immuneToTrash, printed } from '../../pieces.ts'
 import { canRez, rezFee, rezFreeGroup } from '../../rez.ts'
 import { ability, adv, atStart, ice, paidTrap } from '../shared/assets.ts'
 import { threatened } from '../shared/corpTiming.ts'
@@ -38,24 +38,33 @@ const mutation = cardRule('mutate', function* ({ g, p, t, rezzing }: Target & { 
 function memoryLoss(g: Game) {
   const choices = []
   const viruses = reservedMemory(g, 'virus'), chess = reservedMemory(g, 'caissa')
-  const available = g.maxMemory(), lost = Math.min(2, available + viruses + chess)
+  const support = reservedMemory(g, 'utility')
+  const available = g.maxMemory(), lost = Math.min(2, available + viruses + chess + support)
   for (let virus = 0; virus <= Math.min(viruses, lost); virus++) {
     for (let caissa = 0; caissa <= Math.min(chess, lost - virus); caissa++) {
-      const general = lost - virus - caissa
-      if (general > available) continue
-      const parts = []
-      if (general) parts.push(msg('Unrestricted MU −{0}', general))
-      if (virus) parts.push(msg('Virus MU −{0}', virus))
-      if (caissa) parts.push(msg('Caïssa MU −{0}', caissa))
-      choices.push({ value: virus + '/' + caissa, virus, caissa, ...labeled(joinMessages(parts)) })
+      for (let utility = 0; utility <= Math.min(support, lost - virus - caissa); utility++) {
+        const general = lost - virus - caissa - utility
+        if (general > available) continue
+        const parts = []
+        if (general) parts.push(msg('Unrestricted MU −{0}', general))
+        if (virus) parts.push(msg('Virus MU −{0}', virus))
+        if (caissa) parts.push(msg('Caïssa MU −{0}', caissa))
+        if (utility) {
+          const source = g.activeCards(R).find(t => def(t).mod?.utilityMemory)!
+          parts.push(joinMessages([cardName(source), msg('−{0}', utility)]))
+        }
+        const value = virus + '/' + caissa + (utility ? '/' + utility : '')
+        choices.push({ value, virus, caissa, utility, ...labeled(joinMessages(parts)) })
+      }
     }
   }
   return choices
 }
 
-function* loseMemory(g: Game, virus: number, caissa: number): Flow {
+function* loseMemory(g: Game, virus: number, caissa: number, utility = 0): Flow {
   g.flags.memoryPenalty = (g.flags.memoryPenalty || 0) + 2
   if (virus) g.flags.virusMemoryPenalty = (g.flags.virusMemoryPenalty || 0) + virus
+  if (utility) g.flags.utilityMemoryPenalty = (g.flags.utilityMemoryPenalty || 0) + utility
   if (caissa) g.flags.caissaMemoryPenalty = (g.flags.caissaMemoryPenalty || 0) + caissa
   return yield* enforceMemory(g)
 }
@@ -63,8 +72,8 @@ function* loseMemory(g: Game, virus: number, caissa: number): Flow {
 const chooseMemory = ask({ card: 'bad_times', choose: 'memory' },
   ({ g, p }: CardContext) => g.choose('runner', msg('Which memory will you lose?'), memoryLoss(g), p),
   ({ g }, i) => {
-    const { virus, caissa } = memoryLoss(g)[i]
-    return loseMemory(g, virus, caissa)
+    const { virus, caissa, utility } = memoryLoss(g)[i]
+    return loseMemory(g, virus, caissa, utility)
   })
 
 const foundryPick = ask({ card: 'the_foundry_refining_the_process', choose: 'copy' },
@@ -146,10 +155,10 @@ export const lunarCorp: Record<string, Definition> = {
   midway_station_grid: { smartRez: threatened, mod: { breakFee: (g, p, t) => +(!!t && local(g, p) && g.subtype(t, 'icebreaker')) } },
   the_root: { recurring: 3, creditFor: (_g, _p, purpose) => ['advance', 'install', 'rez'].includes(purpose) },
   bad_times: { playRestriction: needTag, play: function* (g, p) {
-    if (!reservedMemory(g, 'virus') && !reservedMemory(g, 'caissa')) return yield* loseMemory(g, 0, 0)
+    if (!reservedMemory(g, 'virus') && !reservedMemory(g, 'caissa') && !reservedMemory(g, 'utility')) return yield* loseMemory(g, 0, 0)
     const choices = memoryLoss(g)
     if (choices.length > 1) return yield* chooseMemory({ g, p })
-    return yield* loseMemory(g, choices[0].virus, choices[0].caissa)
+    return yield* loseMemory(g, choices[0].virus, choices[0].caissa, choices[0].utility)
   } },
   the_foundry_refining_the_process: { tracksFirstIceRez: true, when: { rez: (_g, _p, t) => t?.marks.iceRez === 1 },
     on: { rez: (g, p, t) => foundry({ g, p, t: t! }) } },
@@ -198,7 +207,7 @@ const reversed = cardRule('reversed_accounts', function* ({ g, p, amount }: Coun
 const blue = cardRule('blue_sun_powering_the_future', function* ({ g, p, amount }: Count): Flow { g.gain(C, amount, p) },
   { owns: child => child.uninstall })
 const blueAsk = ask({ card: 'blue_sun_powering_the_future', choose: 'return' },
-  ({ g, p }: CardContext) => g.pick(C, msg('Return a card to HQ'), g.installed(C).filter(t => t.rezzed), true, p),
+  ({ g, p }: CardContext) => g.pick(C, msg('Return a card to HQ'), g.installed(C).filter(t => t.rezzed && !def(t).noUninstall), true, p),
   function* ({ g, p }, t): Flow {
     if (t) return yield* blue.resolve({ g, p, amount: rezFee(g as Match, t) }, g.uninstall(t, 'hand'))
   })
@@ -235,6 +244,7 @@ const boost = ask({ card: 'it_department', choose: 'ice' },
   function* ({ g, p }, t): Flow {
     if (!t) return
     addCounters(g, p, 'power', -1)
+    if (p.id === 'reboot_it_department') p.marks.lastBoost = g.serial
     const amount = 1 + p.counters.power
     t.marks.turnStrength = (t.marks.strengthTurn === g.serial ? t.marks.turnStrength : 0) + amount
     t.marks.strengthTurn = g.serial
@@ -246,7 +256,7 @@ const moon = selectCards('shoot_the_moon', ({ g, p }: CardContext) => ({
 }), ({ g }, targets) => rezFreeGroup(g as Match, targets))
 const detonate = cardRule('self_destruct', function* (data: CardContext & { server: string; count?: number }): Flow {
   const { g, p, server, count } = data
-  if (count !== undefined) return yield* resolveTrace({ print: 'self_destruct' }, count)(g, p)
+  if (count !== undefined) return yield* resolveTrace({ print: p.id }, count)(g, p)
   const s = g.servers.find(q => q.id === server)
   const targets = s ? [...s.root, ...s.ice].filter(t => !immuneToTrash(t)) : []
   return yield* detonate.resolve({ g, p, server, count: targets.length }, g.trashMany(targets, C))
@@ -284,7 +294,7 @@ const secondHalf: Record<string, Definition> = {
     abilityMode('withdraw', ability({ effect: msg('Take {0}₡', opaque('X')) }, msg('Take {0}₡', opaque('X')), 1, function* (g, p) { g.withdraw(p, Infinity) }, needUnused)),
   ) },
   it_department: { ongoingStrength: source => 1 + (source?.counters.power ?? 0), abilities: historicalModes(loadPower(1), abilityMode('boost', ability({ cost: msg('{0} power', 1), effect: msg('Ice boost') },
-    msg('Ice boost'), 0, (g, p) => boost({ g, p }), (g, p) => needCounter(p, 'power', 1) ?? (rezzedIce(g).length ? undefined : msg('No eligible ice'))))) },
+    msg('Ice boost'), 0, (g, p) => boost({ g, p }), (g, p) => p.marks.lastBoost === g.serial ? msg('Already used this turn.') : needCounter(p, 'power', 1) ?? (rezzedIce(g).length ? undefined : msg('No eligible ice'))))) },
   industrial_genomics_growing_solutions: { mod: { trashCost: g => g.corp.discard.filter(t => !t.faceup).length } },
   turtlebacks: { tracksNewRemote: true, when: { install: (_g, _p, t) => !!t?.marks.createdRemote },
     on: { install: function* (g, p) { g.gain(C, 1, p) } } },

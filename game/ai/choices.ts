@@ -1,3 +1,4 @@
+import { baseDesign } from '../reboot.ts'
 import { cardHints } from '../registry.ts'
 import { isDeclineRestMode } from '../engine/gameplayMessages.ts'
 import { optionalRun, runnerOptional } from './runner/optional.ts'
@@ -22,9 +23,9 @@ function retain(x: Context, id: string) {
   if (has(x.v.rig, id)) return 0
   if (x.hard && (id === 'retribution' || id === 'public_trail')) return 6
   if (classes[id]) return Math.max(1, breakerValue(x, id))
-  if (historicalIds.has(id)) {
+  if (historicalIds.has(baseDesign(id))) {
     const hint = cardHints[id]
-    if (engineCards.has(id) || cashEvents.has(id) || hint?.findBreaker || hint?.access ||
+    if (engineCards.has(baseDesign(id)) || cashEvents.has(baseDesign(id)) || hint?.findBreaker || hint?.access ||
         corpTraits.fastAdvance.has(id) || corpTraits.tagPayoff.has(id)) return 7
     if (hint?.refill || runnerTraits.income.has(id) || corpTraits.income.has(id)) return 5
   }

@@ -5,7 +5,7 @@ import { historyPools, type HistoryFamily } from './formatHistory.ts'
 // the resolved edition, even when created from a moving preference.
 export type RuleChoice = { current: HistoryFamily } | { exact: string }
 export const defaultChoice: RuleChoice = { current: 'standard' }
-export const tournamentFamilies = ['standard', 'startup', 'eternal'] as const satisfies readonly HistoryFamily[]
+export const tournamentFamilies = ['standard', 'startup', 'eternal', 'reboot'] as const satisfies readonly HistoryFamily[]
 
 export function latest(family: HistoryFamily) {
   const pool = historyPools.find(pool => pool.family === family)!

@@ -25,7 +25,7 @@ import { threatened } from '../shared/corpTiming.ts'
 import { addCounters } from '../shared/counters.ts'
 import { central, needTag, resolveTrace } from '../shared/events.ts'
 import { selectCards } from '../shared/selection.ts'
-import { forfeiture } from './sansanCorp.ts'
+import { forfeiture, forfeitable, offerForfeit } from '../shared/forfeiture.ts'
 
 type Target = CardContext & { t: Piece }
 type Count = CardContext & { n: number }
@@ -35,6 +35,7 @@ const trash = msg('Trash this card'),
 const attacked = (g: Game, p: Piece) => duringRun(g) && g.run!.server === p.server
 const local = (g: Game, p: Piece) => (attacked(g, p) ? undefined : msg('Only during a run on this server.'))
 const noHQ = (g: Game) => (g.corp.hand.length ? undefined : msg('No eligible card'))
+const noForfeit = (g: Game) => (forfeitable(g).length ? undefined : msg('Forfeit an agenda'))
 const noAgenda = (g: Game) => (g.corp.scored.length ? undefined : msg('Forfeit an agenda'))
 const toHQ = selectCards(
   'defense_construct',
@@ -86,11 +87,17 @@ const cheap = ask(
 const forfeitCost = (card: string) =>
   ask(
     { card, choose: 'forfeit-cost' },
-    ({ g, p }: CardContext) => g.pick(C, msg('Forfeit an agenda'), g.corp.scored, false, p, { purpose: 'forfeit' }),
+    ({ g, p }: CardContext) => card === 'quarantine_system'
+      ? g.pick(C, msg('Forfeit an agenda'), g.corp.scored, false, p, { purpose: 'forfeit' })
+      : offerForfeit({ g, p }),
     function* ({ g, p }, t): Flow {
       if (!t) return
       if (card === 'quarantine_system')
         return yield* quarantine.resolve({ g, p, n: 3, discount: 2 * (t.card.points || 0) }, forfeit(g, t))
+      if (t.zone === 'installed') {
+        p.marks.x = 0
+        return yield* g.trashAsCost(t)
+      }
       p.marks.x = card === 'success' ? (g as Match).advancement(t) : pointValue(g, t)
       return yield* forfeit(g, t)
     },
@@ -479,7 +486,7 @@ export const redCorp: Record<string, Definition> = {
   },
   clyde_van_rite: atStart((g, p) => (g.money(R) ? clyde({ g, p }) : g.trashMany(g.runner.deck.slice(0, 1), R))),
   sacrifice: {
-    payExtraRestriction: noAgenda,
+    payExtraRestriction: noForfeit,
     payExtra: (g, p) => sacrifice({ g, p }),
     play: function* (g, p) {
       const n = Math.min(p.marks.x || 0, g.corp.badPub)
@@ -557,7 +564,7 @@ export const redCorp: Record<string, Definition> = {
     on: { rez: resolveTrace({ print: 'traffic_analyzer' }, 2) },
     traces: { play: { consequenceMessage: msg('Gain {0}₡', 1), success: gain(1) } },
   },
-  success: { payExtraRestriction: noAgenda, payExtra: (g, p) => success({ g, p }), play: (g, p) => successful({ g, p }) },
+  success: { payExtraRestriction: noForfeit, payExtra: (g, p) => success({ g, p }), play: (g, p) => successful({ g, p }) },
   whampoa_reclamation: {
     abilities: ability(
       { cost: msg('Trash 1 card from HQ'), effect: msg('Bottom of R&D') },

@@ -7,6 +7,7 @@ import { DownloadStatus, LocaleSettings, useLanguage } from './i18n/language.tsx
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { catalogOnly, cards, historicalIds, type Card } from '../catalog.ts'
 import { DetailsPrint, hasPrintChoices, PrintZoom } from './cards/PrintPicker.tsx'
+import { printedFactions } from './cards/labels.ts'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
 import { AbilityLimitDetails } from './cards/AbilityLimits.tsx'
@@ -268,6 +269,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
       <div>
         <small>{c ? <>{statText(t(catalogKey(c.type)), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
         {multiple && c ? <IdentityFaces key={'faces-' + c.id} card={c} face={face} /> : <h2>{name || t('Facedown')}</h2>}
+        {c?.collaboration && <small>{printedFactions(c, t)}</small>}
         {c && <PrintedStats card={c} face={face} />}
         {actions}
         {face && <TokenSummary face={face} stats={cardStats(face, { strength: true, hosted: true, language })} />}

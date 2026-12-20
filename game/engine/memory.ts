@@ -3,7 +3,7 @@ import { msg } from './messages.ts'
 import { def, printed } from './pieces.ts'
 import type { Flow, Game, Piece } from './api.ts'
 
-type Pool = 'virus' | 'caissa'
+type Pool = 'virus' | 'caissa' | 'utility'
 export function reservedMemory(g: Game, pool: Pool) {
   return Math.max(0, g.mod(pool + 'Memory', undefined, 'runner') - (g.flags[pool + 'MemoryPenalty'] || 0))
 }
@@ -11,7 +11,7 @@ export function reservedMemory(g: Game, pool: Pool) {
 export function memoryPenalty(g: Game) {
   let penalty = g.flags.memoryPenalty || 0
   // If restricted MU disappears, the remaining penalty affects ordinary MU.
-  if (penalty) for (const pool of ['virus', 'caissa']) {
+  if (penalty) for (const pool of ['virus', 'caissa', 'utility']) {
     const assigned = g.flags[pool + 'MemoryPenalty']
     if (assigned) penalty -= Math.min(assigned, g.mod(pool + 'Memory', undefined, 'runner'))
   }
@@ -20,7 +20,8 @@ export function memoryPenalty(g: Game) {
 
 const size = (p: Piece) => (p.card.memory || 0) + (def(p).extraMemory?.(p) || 0)
 const pool = (p: Piece): Pool | undefined =>
-  p.card.subtypes.includes('caissa') ? 'caissa' : p.card.subtypes.includes('virus') ? 'virus' : undefined
+  p.card.subtypes.includes('caissa') ? 'caissa' : p.card.subtypes.includes('virus') ? 'virus' :
+  p.card.subtypes.includes('icebreaker') ? undefined : 'utility'
 
 export function programMemory(g: Game, p: Piece, host = p.host) {
   if (host?.faceup && def(host).freeHostedMemory || def(p).memoryWaived?.(g)) return 0
@@ -28,6 +29,9 @@ export function programMemory(g: Game, p: Piece, host = p.host) {
   if (!memory) return 0
   const type = pool(p)
   if (!type) return memory
+  const utility = type === 'virus' ? 0 : reservedMemory(g, 'utility')
+  if (utility) return utilityAllocation(g, p, memory, utility)
+  if (type === 'utility') return memory
   let reserved = reservedMemory(g, type)
   for (const t of g.rig) {
     if (t === p || reserved <= 0) break
@@ -37,9 +41,35 @@ export function programMemory(g: Game, p: Piece, host = p.host) {
   return Math.max(0, memory - Math.max(0, reserved))
 }
 
+// Knight can use only Caïssa MU. Other chess pieces can use either
+// restricted pool. Charge each incoming program the increase in ordinary
+// MU after assigning the most constrained programs first.
+function utilityAllocation(g: Game, p: Piece, memory: number, utility: number) {
+  let chess = reservedMemory(g, 'caissa')
+  let flexible = 0
+  const allocate = (t: Piece, amount: number) => {
+    const type = pool(t)
+    if (type === 'utility') utility -= amount
+    if (type === 'caissa') {
+      if (t.card.subtypes.includes('icebreaker') || t.card.subtypes.includes('virus')) chess -= amount
+      else flexible += amount
+    }
+  }
+  const ordinary = () => Math.max(0, -chess) + Math.max(0, -utility) +
+    Math.max(0, flexible - Math.max(0, chess) - Math.max(0, utility))
+  for (const t of g.rig) {
+    if (t === p) break
+    if (printed(t) && !def(t).memoryWaived?.(g) && !(t.host?.faceup && def(t.host).freeHostedMemory))
+      allocate(t, size(t))
+  }
+  const before = ordinary()
+  allocate(p, memory)
+  return ordinary() - before
+}
+
 // Unused restricted MU still counts for card text referring to all unused MU.
 export function unusedMemory(g: Game) {
-  const restricted = reservedMemory(g, 'virus') + reservedMemory(g, 'caissa')
+  const restricted = reservedMemory(g, 'virus') + reservedMemory(g, 'caissa') + reservedMemory(g, 'utility')
   if (!restricted) return g.maxMemory() - g.memory()
   const occupied = g.rig.reduce((total, t) => total + (printed(t) &&
     !(t.host?.faceup && def(t.host).freeHostedMemory) && !def(t).memoryWaived?.(g) ? size(t) : 0), 0)

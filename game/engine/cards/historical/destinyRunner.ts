@@ -207,9 +207,9 @@ const nexus = ask(
   },
 )
 const breakers = (g: Game) => g.rig.filter(t => g.subtype(t, 'icebreaker'))
-const strengthen = (g: Game, t: Piece) => {
+const strengthen = (g: Game, p: Piece, t: Piece) => {
   const key = 'strength:' + t.uid
-  g.run!.flags[key] = (g.run!.flags[key] || 0) + link(g)
+  g.run!.flags[key] = (g.run!.flags[key] || 0) + link(g) * (p.id === 'reboot_security_chip' ? 2 : 1)
 }
 const cloud = selectCards(
   'security_chip',
@@ -222,8 +222,8 @@ const cloud = selectCards(
     verb: 'Select',
     focus: p,
   }),
-  function* ({ g }, cards) {
-    for (const t of cards) strengthen(g, t)
+  function* ({ g, p }, cards) {
+    for (const t of cards) strengthen(g, p, t)
   },
 )
 const pickBreaker = ask(
@@ -233,7 +233,7 @@ const pickBreaker = ask(
     (g.cardPoolVersion ?? 4) >= 6, p, { declineLabel: msg('None') }),
   function* ({ g, p }, t) {
     if (t) {
-      strengthen(g, t)
+      strengthen(g, p, t)
       if (g.subtype(t, 'cloud')) return yield* cloud({ g, p, t })
     }
   },

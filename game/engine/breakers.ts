@@ -1,3 +1,4 @@
+import { declaresRule } from '../reboot.ts'
 import { viruses } from './purge.ts'
 import type { Interruption } from './interruption.ts'
 import { abilityFlow, mechanic } from './effects.ts'
@@ -161,17 +162,18 @@ export function checkBreakerActivation(child: Interruption, origin: 'pump' | 'st
     if (cost.kind === 'pump') return origin === 'pump'
     return cost.kind === 'plan' ? origin === 'planned-break' : origin === 'break' || origin === 'planned-break'
   }
+  const printedRule = !!source && !!child.card && declaresRule(source.id, child.card)
   if (source && selection.p === source && (
     mechanic === 'boost-and-break' || child.choice === 'boost-and-break-amount' ||
     origin === 'pump' && (mechanic === 'mixed-stealth-boost' || child.choice === 'mixed-boost-amount') ||
-    def(source).stealthCost && child.card === source.id && !def(source).tracksStealth))
+    def(source).stealthCost && printedRule && !def(source).tracksStealth))
     return true
   if (origin === 'pump')
     return !!source && (!!child.card || child.ownChoice) && child.ability
-  if (source && def(source).tracksStealth && child.card === source.id && selection.p === source)
+  if (source && def(source).tracksStealth && printedRule && selection.p === source)
     return Reflect.get(selection, 'pump') === false
   if (mechanic === 'break-tax') return !!source && selection.p === source
-  if (source && def(source).onlyEndSub && (child.card === source.id || child.ownChoice)) return selection.p === source
+  if (source && def(source).onlyEndSub && (printedRule || child.ownChoice)) return selection.p === source
   if (child.event === 'break') return true
   if (child.choice !== 'break-subroutine' && mechanic !== 'subroutine-break' && mechanic !== 'protect-subroutine') return false
   return source ? selection.p === source : selection.p?.card.type === 'ice'
@@ -236,7 +238,7 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
     case 'single':
       if (!state.price && child.choice === 'spend-virus-counter')
         return child.selection.p === state.p && Reflect.get(child.selection, 'breaking') === true
-      if (!state.price && child.choice === 'grip-card' && child.position.choice.card === state.p.id)
+      if (!state.price && child.choice === 'grip-card' && child.position.choice.card && declaresRule(state.p.id, child.position.choice.card))
         return child.selection.p === state.p && Reflect.get(child.selection, 'boost') === false
       return state.price ? child.pays('runner', state.p, state.price, 'ability') : child.trash || child.paying
     case 'ice':

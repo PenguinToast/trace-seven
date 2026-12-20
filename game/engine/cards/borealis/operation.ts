@@ -4,7 +4,7 @@ import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { selectCards, shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
-import { printed } from '../../pieces.ts'
+import { def, printed } from '../../pieces.ts'
 import {
   C,
   R,
@@ -153,7 +153,7 @@ const extractRule = cardRule('extract', function* (state: ExtractProgress): Flow
 
 const madTargets = selectCards('mutually_assured_destruction',
   ({ g }: { g: Game }) => ({
-    side: C, pieces: g.installed(C).filter(t => t.rezzed), count: Infinity,
+    side: C, pieces: g.installed(C).filter(t => t.rezzed && !def(t).noUninstall), count: Infinity,
     prompt: msg('Choose rezzed cards to trash'),
     optional: true, purpose: 'trash', verb: 'Trash',
     hint: msg('Give the Runner 1 tag for each card trashed.'),

@@ -8,27 +8,31 @@ import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { R, hwProg } from '../shared/events.ts'
 import { expose } from '../shared/expose.ts'
+import { publicQuote } from '../shared/abilityDisplay.ts'
 import { click, ice } from '../shared/gateway.ts'
 import { paid, pay } from '../shared/rig.ts'
 import { selectCards } from '../shared/selection.ts'
 
 type Target = CardContext & { t: Piece }
+const cortezFee = (p: Piece) => p.id === 'reboot_cortez_chip' ? 3 : 2
 const chipTarget = ask({ card: 'cortez_chip', choose: 'target-ice' },
   ({ g, p }: CardContext) => g.pick(R, msg('Choose ice'), ice(g), false, p),
-  function* ({ g }, t) {
+  function* ({ g, p }, t) {
     if (!t) return
     const m = t.marks
-    m.extraRez = (m.extraRezTurn === g.serial ? m.extraRez : 0) + 2
+    m.extraRez = (m.extraRezTurn === g.serial ? m.extraRez : 0) + cortezFee(p)
     m.extraRezTurn = g.serial
   })
 const chipTrash = cardRule('cortez_chip', chipTarget, child => child.trash)
 type Uplink = CardContext & { cards: Piece[] }
 const uplink = cardRule('satellite_uplink', function* ({ g, p, cards }: Uplink): Flow {
+  if (cards.length > 1) return yield* uplink.resolve({ g, p, cards: cards.slice(1) }, expose(g, p, cards[0]))
   if (cards.length) return yield* expose(g, p, cards[0])
 }, child => child.mechanic === 'expose' || child.event === 'expose')
 const uplinkTargets = selectCards('satellite_uplink', ({ g, p }: CardContext) => ({
   side: R, prompt: msg('Expose'), verb: 'Expose',
-  pieces: g.installed('corp').filter(q => !q.rezzed && !q.faceup), focus: p, optional: true, count: 2,
+  pieces: g.installed('corp').filter(q => !q.rezzed && !q.faceup), focus: p, optional: true,
+  count: p.id === 'reboot_satellite_uplink' ? 3 : 2,
 }), function* ({ g, p }, cards): Flow {
   if (cards.length) return yield* uplink.resolve({ g, p, cards: cards.slice(1) }, expose(g, p, cards[0]))
 })
@@ -134,7 +138,7 @@ const li = cardRule('mr_li', liBottom, child => child.draw, undefined,
 
 export const genesisChoices: Record<string, Definition> = {
   cortez_chip: {
-    abilities: paid({ effect: joinMessages([msg('Rez cost'), msg('{0}₡', 2)]), cost: msg('Trash this card') },
+    abilities: paid(publicQuote((_g, p) => ({ effect: joinMessages([msg('Rez cost'), msg('{0}₡', cortezFee(p))]), cost: msg('Trash this card') })),
       (g, p) => chipTrash.resolve({ g, p }, g.trashAsCost(p)), g => ice(g).length ? undefined : msg('No eligible ice')),
   },
   satellite_uplink: { play: (g, p) => uplinkTargets({ g, p }) },

@@ -1,3 +1,4 @@
+import { baseDesign } from '../../reboot.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
@@ -52,16 +53,18 @@ for (const c of printed) for (const line of c.text.split('\n')) {
   if (!m || /stealth|virtual resources/.test(line)) continue
   test(c.title + ' enforces strength, subtype and single-activation price for ' + line, () => {
     const price = Number(m[1]), batch = Number(m[2]) || 5
-    const subtype = m[3] || (c.id === 'ika' || c.id === 'living_mural' ? 'sentry' : '')
-    const { g, p, ice, menu, broken } = encounter(c.id, subtype || 'barrier', c.id === 'vamadeva' ? 1 : 5)
-    if (c.id === 'tunnel_vision') g.flags['mark:hq'] = 1
-    if (c.id === 'ika' || c.id === 'knight') g.rehost(ice, p)
-    if (c.id === 'sadyojata') ice.card.subtypes.push('sentry', 'code gate')
-    if (c.id === 'umbrella') put(g, 'botulus')
+    const design = baseDesign(c.id)
+    const subtype = m[3] || (design === 'ika' || design === 'living_mural' ? 'sentry' : '')
+    const { g, p, ice, menu, broken } = encounter(c.id, subtype || 'barrier', design === 'vamadeva' ? 1 : 5)
+    if (design === 'tunnel_vision') g.flags['mark:hq'] = 1
+    if (design === 'ika' || design === 'knight') g.rehost(ice, p)
+    if (design === 'sadyojata') ice.card.subtypes.push('sentry', 'code gate')
+    if (design === 'umbrella') put(g, 'botulus')
+    if (c.subtypes.includes('klesha')) ice.counters.virus = 1
     const select = () => menu().find(o => o.breakCount && (o.creditCost ?? 0) === price)
     ice.card.strength = g.strength(p) + 1
     assert.ok(!select(), c.id)
-    ice.card.strength = c.id === 'wyrm' ? 0 : g.strength(p)
+    ice.card.strength = design === 'wyrm' ? 0 : g.strength(p)
     if (subtype) {
       ice.card.subtypes = ['mythic']
       assert.ok(!select(), c.id)

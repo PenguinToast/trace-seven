@@ -1,6 +1,6 @@
 import { duringRun, registry, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { needRun, needUnused } from '../../activated.ts'
-import { ask } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { msg } from '../../messages.ts'
 import { canAdvance } from '../../pieces.ts'
@@ -12,9 +12,9 @@ import { gain } from '../shared/gateway.ts'
 
 const scoreCounters = (n: number): Effect => function* (g, p) { addCounters(g, p, 'agenda', n) }
 const knives = (p: Piece) => 'knives:' + p.uid
-const boost = (type: string): Definition => ({
-  mod: { strength: (g, _p, t) => +(!!t && t.card.type === 'ice' && g.subtype(t, type)) },
-  score: (g, p) => gain(g.installed(C).filter(t => t.card.type === 'ice' && t.rezzed && g.subtype(t, type)).length)(g, p),
+export const boost = (type: string, strength = 1, credits = 1): Definition => ({
+  mod: { strength: (g, _p, t) => strength * +(!!t && t.card.type === 'ice' && g.subtype(t, type)) },
+  score: (g, p) => gain(credits * g.installed(C).filter(t => t.card.type === 'ice' && t.rezzed && g.subtype(t, type)).length)(g, p),
 })
 const lock = ask({ card: 'labyrinthine_servers', choose: 'prevent-jack-out' },
   ({ g, p }: CardContext) => g.yes(C, { prompt: msg('Prevent jack out?'), yes: msg('Spend 1 power counter') }, p),
@@ -37,12 +37,20 @@ const bifrost = ask({ card: 'bifrost_array', choose: 'repeat-score' },
   function* ({ g }, t): Flow {
     if (t) return yield* registry[t.id].score!(g, t)
   })
+const nextLicense = cardRule('reboot_license_acquisition', function* (data: CardContext): Flow {
+  return yield* licensed({ ...data, last: true })
+}, child => child.mechanic === 'install-and-rez')
 const licensed = ask({ card: 'license_acquisition', choose: 'asset-or-upgrade' },
-  ({ g, p }: CardContext) => g.pick(C, msg('Install and rez'), [...g.corp.hand, ...g.corp.discard].filter(t =>
+  ({ g, p }: CardContext & { last?: true }) => g.pick(C, msg('Install and rez'), [...g.corp.hand, ...g.corp.discard].filter(t =>
     ['asset','upgrade'].includes(t.card.type) && g.canInstall(t, Infinity)), true, p, { installDiscount: Infinity }),
-  function* ({ g }, t) { if (t) return yield* free(g, t) })
+  function* ({ g, p, last }, t): Flow {
+    if (!t) return
+    const install = free(g, t)
+    if (!last && p.id === 'reboot_license_acquisition') return yield* nextLicense.resolve({ g, p }, install)
+    return yield* install
+  })
 const heliumAmount = ask({ card: 'helium_3_deposit', choose: 'power-counters' },
-  ({ g, t }: CardContext & { t: Piece }) => g.choose(C, msg('Power counters'), amounts(2), t),
+  ({ g, p, t }: CardContext & { t: Piece }) => g.choose(C, msg('Power counters'), amounts(p.id === 'reboot_helium_3_deposit' ? 4 : 2), t),
   function* ({ g, p, t }, n) { addCounters(g, t, 'power', n, p) })
 const helium = ask({ card: 'helium_3_deposit', choose: 'powered-card' },
   ({ g, p }: CardContext) => {

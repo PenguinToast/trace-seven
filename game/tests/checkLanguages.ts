@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { localizedCatalog } from '../data/localizedCatalog.ts'
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { checkDisabled } from './checkDisabled.ts'
@@ -196,7 +197,7 @@ function checkNames(lang: ReturnType<typeof language>) {
 }
 checkNames(language('en'))
 for (const locale of translated) {
-  const catalog: Catalog = JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8'))
+  const catalog: Catalog = localizedCatalog(locale)
   const lang = language(locale, catalog)
   checkNames(lang)
   const { t, hasKey, card } = lang

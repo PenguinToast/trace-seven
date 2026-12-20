@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { cards, type Card, factions } from '../catalog.ts'
+import { cards, type Card, factions, rebootIds } from '../catalog.ts'
 import corrected from '../data/historicalOverprints.json' with { type: 'json' }
 import hd from '../data/historicalHD.json' with { type: 'json' }
 import plates from '../data/historicalPaper.json' with { type: 'json' }
@@ -21,8 +21,14 @@ import { reprintEmblem } from './reprintEmblem.ts'
 import { printDetails, frameLines } from './printDetails/index.ts'
 import { scanFits } from './printDetails/scanFit.ts'
 import { reprintFrame } from './reprintFrame.ts'
+import { rebootFace } from './rebootPrintFrame.ts'
+import { baseDesign } from '../reboot.ts'
+import { localizedCatalog } from '../data/localizedCatalog.ts'
+import { formatFields } from '../ui/i18n/formatFields.ts'
 import { overprint, xml } from './printFrame.ts'
 
+const reversePrints = new Map([...rebootIds].filter(id => !cards[id].formats.length)
+  .map(id => [cards[id].title, cards[id]]))
 const byCode = new Map(Object.values(cards).map(c => [c.code, c]))
 type Caption = Partial<Record<Locale | 'en', string>>
 const reprints: Record<string, { id: string; art: string; large?: string; stockCaption?: boolean; flavor?: Caption }> = sources
@@ -47,11 +53,11 @@ const printNames: Record<string, string> = {
 const capitalize = (s: string) => s.replace(/\b\w/g, letter => letter.toUpperCase())
 function printLabels(locale: Locale | 'en', code: string, c: Card) {
   if (locale !== 'en' && !packs.has(locale))
-    packs.set(locale, JSON.parse(readFileSync(new URL('../data/languages/' + locale + '.json', import.meta.url), 'utf8')))
+    packs.set(locale, localizedCatalog(locale))
   const pack = locale === 'en' ? undefined : packs.get(locale)!
   const label = (s: string) => {
     if (locale === 'en') return /^(ai|ap|ice)$/.test(s) ? s.toUpperCase() : printNames[s] ?? capitalize(s)
-    const value = common[s]?.[translated.indexOf(locale)] ?? pack![s] ?? pack![capitalize(s)]
+    const value = (common[s] ?? formatFields[s])?.[translated.indexOf(locale)] ?? pack![s] ?? pack![capitalize(s)]
     if (!value) throw Error('Missing printed type: ' + locale + ' ' + s)
     return value
   }
@@ -81,9 +87,13 @@ function printLabels(locale: Locale | 'en', code: string, c: Card) {
     return name ? pack?.[name] ?? name : key
   })
   // Biotech's three departments have a different subtype from its front.
-  const subtypes = code.startsWith('08012/') ? ['department'] : c.subtypes
+  const subtypes = (code.startsWith('08012/') || code.startsWith('78012/')) ? ['department'] : c.subtypes
   const type = label(c.type).toLocaleUpperCase(locale) + (subtypes.length ? ': ' + subtypes.map(label).join(' – ') : '')
-  return { title, type, prose }
+  const faction = (c.collaboration ?? [c.faction]).map(id => {
+    const name = factions[id] ?? (id.startsWith('neutral') ? 'Neutral' : capitalize(id.replaceAll('_', ' ')))
+    return locale === 'en' ? name : (common[name] ?? formatFields[name])?.[translated.indexOf(locale)] ?? pack![name] ?? name
+  }).join(' + ')
+  return { title, type, prose, faction }
 }
 
 // Media export visits the languages of each face consecutively. Keep only
@@ -123,6 +133,14 @@ export function historicalArt(path: string) {
   const reprint = reprints[code]
   const design = reprint ? cards[reprint.id] : byCode.get(base)!
   const c = !reprint && reverse ? { ...design, ...design.faces[Number(reverse) - 1] } : design
+  if (rebootIds.has(design.id)) {
+    const source = cards[baseDesign(design.id)]
+    const from = reverse ? source.faces[Number(reverse) - 1] : source
+    const sourceCode = source.code + (reverse ? '/' + reverse : '')
+    const art = source !== design && from ? scan(from.art, sourceCode, large) : undefined
+    const printed = reverse ? reversePrints.get(c.title) ?? c : c
+    return rebootFace(printed, code, locale, large, printLabels(locale, code, printed), art)
+  }
   // A missing miniature would change the faction color when zoom opens.
   if (!reprint && c.side === 'runner' && c.type === 'identity' && !enlarged[code.replace('/', '-')]?.small)
     throw Error('Missing graded portrait: ' + code)

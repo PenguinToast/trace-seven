@@ -1581,5 +1581,12 @@
     "changes": [
       "When cards share a translated name, the table, match log and deck workshop also show their English names."
     ]
+  },
+  {
+    "id": "reboot-format",
+    "title": "Reboot",
+    "changes": [
+      "Choose Reboot in the deck workshop, Skirmish or multiplayer to play with rebalanced cards and new designs. Try four ready-made decks."
+    ]
   }
 ]

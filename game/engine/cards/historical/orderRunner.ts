@@ -54,7 +54,10 @@ const exclude = ask({ card: 'archives_interface', choose: 'remove-instead' },
   ({ g, p, t }: CardContext & { t: Piece }) => g.yes(R, msg('Remove {0} from the game?', t.faceup ? cardName(t) : msg('a facedown card')), p),
   function* ({ g, p, t }, yes) {
     if (!yes) return
-    p.marks.breach = archivesKey(g)
+    const key = archivesKey(g)
+    if (p.id === 'reboot_archives_interface')
+      p.marks.removed = p.marks.breach === key ? p.marks.removed + 1 : 1
+    p.marks.breach = key
     g.removeFromGame(t)
   })
 const chopBonus = ask({ card: 'chop_bot_3000', choose: 'bonus' },
@@ -85,7 +88,7 @@ const cloneShield = ask({ card: 'sacrificial_clone', choose: 'prevent-all' },
   function* ({ g, p, key }, yes) { if (yes) return yield* clone.resolve({ g, p, key, lose: false }, g.trashAsCost(p)) })
 const breed = ask({ card: 'virus_breeding_ground', choose: 'move-counter' },
   ({ g, p }: CardContext) => g.pick(R, msg('Move virus counters'),
-    [...g.rig, ...g.installed(C)].filter(t => t !== p && viruses(g, t) > 0), false, p),
+    [...g.rig, ...g.installed(C), g.runner.identity, g.corp.identity].filter(t => t !== p && viruses(g, t) > 0), false, p),
   function* ({ g, p }, t) { if (t) { addCounters(g, p, 'virus', -1); addCounters(g, t, 'virus', 1, p) } })
 const recover = ask({ card: 'uninstall', choose: 'return-to-grip' },
   ({ g, p }: CardContext) => g.pick(R, msg('Return a card to the grip'),
@@ -133,7 +136,8 @@ export const orderRunner: Record<string, Definition> = {
     programHost: (g, p, t) => t.card.type === 'program' && g.subtype(t, 'virus') && !g.hosted(p).length },
   archives_interface: {
     declineRest: { timing: 'beforeArchivesAccess', since: 6, quick: { action: 'remove', question: 'remove-instead' } },
-    when: { beforeArchivesAccess: (g, p, t) => !!t && p.marks.breach !== archivesKey(g) },
+    when: { beforeArchivesAccess: (g, p, t) => !!t && (p.marks.breach !== archivesKey(g) ||
+      p.id === 'reboot_archives_interface' && p.marks.removed < 3) },
     on: { beforeArchivesAccess: function* (g, p, t) { if (t?.zone === 'discard') return yield* exclude({ g, p, t }) } },
   },
   chop_bot_3000: {

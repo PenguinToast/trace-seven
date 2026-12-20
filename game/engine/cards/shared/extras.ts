@@ -1,5 +1,5 @@
 import { spentAgenda } from '../shared/counters.ts'
-import { canAdvance, setDerezzed } from '../../pieces.ts'
+import { canAdvance, canDerez, setDerezzed } from '../../pieces.ts'
 import { ask } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, msg, type Message } from '../../messages.ts'
@@ -99,7 +99,7 @@ export function* free(g: Game, t: Piece) {
 
 // Simultaneous derezzes all happen before their first reaction window.
 export function markDerezzed(g: Game, target: Piece, source?: Piece, actor = (source ?? g.effectSource)?.owner) {
-  if (!target.rezzed) return
+  if (!canDerez(target)) return
   setDerezzed(g, target, actor)
   const card = L.card(target)
   const via = g.attribution(target, source)
@@ -109,6 +109,7 @@ export function markDerezzed(g: Game, target: Piece, source?: Piece, actor = (so
 }
 
 export function* derez(g: Game, target: Piece, source?: Piece, actor = (source ?? g.effectSource)?.owner) {
+  if (target.rezzed && !canDerez(target)) return
   markDerezzed(g, target, source, actor)
   yield* g.emit('derez', target)
 }

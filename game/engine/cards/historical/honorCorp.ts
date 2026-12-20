@@ -51,7 +51,7 @@ const cast = ask({ card: 'cerebral_cast', choose: 'tag-or-damage' },
   ], p),
   ({ g, p }, i) => i ? g.damage(1, 'core', p) : g.tag(1, false, p))
 const medical = cardRule('medical_research_fundraiser', function* ({ g, p }: CardContext): Flow {
-  g.gain(R, 3, p)
+  g.gain(R, p.id === 'reboot_medical_research_fundraiser' ? 2 : 3, p)
 }, child => child.event === 'agendaOpCredit')
 
 const mushin = cardRule('mushin_no_shin', function* ({ g, p, t }: Target): Flow {

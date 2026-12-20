@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { usePoolArtwork } from '../cards/artwork.ts'
 import { secondaryIdentity } from '../cards/names.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { cards, deckStats, validate, type Deck } from '../../catalog.ts'
+import { cards, deckStats, formatSpec, validate, type Deck } from '../../catalog.ts'
 import { deckEndpoint, exportOctgn, fetchDeck, readDeck } from '../deckExchange.ts'
 import { AmbiguousCard, exportList, parseList } from '../deckText.ts'
 import { FormatPicker, SeatEdition } from '../formatRules.tsx'
@@ -180,6 +180,7 @@ function download(deck: Deck, type: 'txt' | 'o8d') {
 export function ExportDeck({ deck, close }: { deck: Deck; close: () => void }) {
   const { t } = useLanguage()
   const text = exportList(deck)
+  const reboot = formatSpec(deck.format)?.pool.family === 'reboot'
   const field = useRef<HTMLTextAreaElement>(null)
   const [copy, setCopy] = useState<'idle' | 'copied' | 'manual'>('idle')
   async function copyList() {
@@ -203,16 +204,16 @@ export function ExportDeck({ deck, close }: { deck: Deck; close: () => void }) {
         <button onClick={() => download(deck, 'o8d')}><Glyph name="download" /> {t('OCTGN')}</button>
         <span>{t('OCTGN keeps exact card IDs.')}</span>
       </div>
-      <p aria-live="polite">{t(copy === 'manual'
+      <p aria-live="polite">{reboot ? t('Use this list in Trace Seven. NetrunnerDB does not support Reboot.') : t(copy === 'manual'
         ? 'Copy the selected text manually, then paste it into NetrunnerDB.'
         : 'Sign in to NetrunnerDB, paste the list and enter the deck name separately.')}</p>
       <footer>
         <button className="primary" onClick={copyList}>
           <Glyph name={copy === 'copied' ? 'check' : 'copy'} /> {t(copy === 'copied' ? 'Copied' : 'Copy list')}
         </button>
-        <a href="https://netrunnerdb.com/en/deck/import" target="_blank" rel="noreferrer">
+        {!reboot && <a href="https://netrunnerdb.com/en/deck/import" target="_blank" rel="noreferrer">
           {t('Open NetrunnerDB')} <Glyph name="launch" />
-        </a>
+        </a>}
       </footer>
     </div>
   </Modal>

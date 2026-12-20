@@ -8,6 +8,7 @@ import sparringCorp from './data/sparringCorp.json' with { type: 'json' }
 import sparringRunner from './data/sparringRunner.json' with { type: 'json' }
 import advancedSparring from './data/advancedSparring.json' with { type: 'json' }
 import eternalSparring from './data/eternalSparring.json' with { type: 'json' }
+import rebootDecks from './data/rebootDecks.json' with { type: 'json' }
 import historicalStandard from './data/historicalStandard.json' with { type: 'json' }
 
 type Guides = Record<string, Deck & { opening: string; watch: string; counter: string }>
@@ -52,6 +53,7 @@ export const library: Record<string, Deck> = Object.assign(
   originals,
   historicalDecks,
   sparringSets.eternal,
+  rebootDecks,
 )
 export const bots = library
 

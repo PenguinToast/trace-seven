@@ -1,3 +1,4 @@
+import { baseDesign } from '../reboot.ts'
 import { historicalIds } from '../catalog.ts'
 import { projectedAccesses } from '../engine/accessHints.ts'
 import { cardHints } from '../registry.ts'
@@ -10,7 +11,7 @@ export function historicalAccess(v: View, s: Server, via: string, repeat: boolea
   if (s.id !== 'rd' && s.id !== 'hq') return 0
   const n = projectedAccesses(v, s, cardHints, 1, {
     via, credits: v.runner.credits, usable(id) {
-      if (!historicalIds.has(id)) return false
+      if (!historicalIds.has(baseDesign(id))) return false
       const hint = cardHints[id]?.access
       return !repeat || s.id === 'hq' || hint?.when === 'source' || typeof hint?.cards === 'object'
     },

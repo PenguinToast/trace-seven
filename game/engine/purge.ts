@@ -22,7 +22,8 @@ export function beforeVirusTrigger(g: Game) {
 export function* purge(g: Game, source?: Piece) {
   const removed: VirusRemoval[] = []
   let total = 0
-  for (const p of [...g.installed('corp'), ...g.rig]) {
+  // CR 10.1.2 includes counters hosted on identities outside the rig.
+  for (const p of [...g.installed('corp'), ...g.rig, g.corp.identity, g.runner.identity]) {
     if (!infected(p)) continue
     const amount = p.counters.virus - (p.host?.faceup && def(p.host).protectsVirus ? 1 : 0)
     if (!amount) continue
@@ -43,6 +44,7 @@ export function hasPurgeEffect(g: Game) {
     return !!d.on?.purge && d.when?.purge?.(g, p) !== false
   }
   return (
+    infected(g.runner.identity) || infected(g.corp.identity) ||
     g.rig.some(p => infected(p) || reacts(p)) ||
     g.servers.some(s => s.ice.some(infected) || s.root.some(infected)) ||
     // Cyberdex Sandbox checks the count AFTER the purge is recorded.

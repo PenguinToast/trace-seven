@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { cards, decks } from '../../catalog.ts'
-import { cardPool, publicPrints, currentCardPool, earlyMarketingPool } from '../../engine/cardPool.ts'
+import { cards, decks, rebootIds } from '../../catalog.ts'
+import { cardPool, publicPrints, soloCardFormat, currentCardPool, earlyMarketingPool } from '../../engine/cardPool.ts'
 import manifest from '../../engine/cardPool2026.json' with { type: 'json' }
 import { packBoard } from '../../engine/playback.ts'
 import { captureEngine, restoreEngine } from '../../engine/restore/engineState.ts'
@@ -37,9 +37,10 @@ test('Published card pools are immutable and the latest one matches the playable
     'Append a pool version. Rewriting old manifests can change pending decisions.',
   )
   const pool = cardPool({ cardPoolVersion: currentCardPool })
-  assert.deepEqual(new Set(pool.all.map(c => c.id)), new Set(Object.keys(cards)))
-  assert.deepEqual(pool.subtypes, [...new Set(Object.values(cards).flatMap(c => c.subtypes))].sort())
-  for (const c of Object.values(cards))
+  const nsg = Object.values(cards).filter(c => !rebootIds.has(c.id))
+  assert.deepEqual(new Set(pool.all.map(c => c.id)), new Set(nsg.map(c => c.id)))
+  assert.deepEqual(pool.subtypes, [...new Set(nsg.flatMap(c => c.subtypes))].sort())
+  for (const c of nsg)
     for (const format of c.formats) {
       assert.ok(pool.defense(c.id, '', format), c.id + ' • ' + format)
     }
@@ -110,4 +111,26 @@ test('Early Targeted Marketing decisions pin the smaller pool across branch upgr
       c => c.id === 'emp_device',
     ),
   )
+})
+
+test('Reboot names, defenses and mixed tables are pinned without widening legacy pools', () => {
+  const format = 'history:reboot-new_normal:'
+  const game = { cardPoolVersion: 8, publicFormat: soloCardFormat(format, format) }
+  assert.equal(game.publicFormat, format)
+  const pool = cardPool(game)
+  const names = publicPrints(game).map(c => c.id)
+  assert.equal(createHash('sha256').update(names.join(' ')).digest('hex'),
+    'f7599166fe4676a667226f2304d94435be0c677a81877ace3337f1c8b6e440c7',
+    'Do not reorder an existing edition’s public choices.')
+  assert.ok(pool.includesDesign('reboot_account_siphon', format))
+  assert.ok(!pool.has('account_siphon'))
+  assert.ok(!pool.has('reboot_blaze'))
+  assert.ok(pool.defense('reboot_hokusai_grid', '', format))
+  assert.ok(!cardPool({ cardPoolVersion: 8 }).has('reboot_hokusai_grid'))
+  assert.throws(() => cardPool({ ...game, cardPoolVersion: 7 }), /Unknown saved format/)
+  const mixed = soloCardFormat(format, 'standard')
+  assert.equal(soloCardFormat('standard', format), mixed)
+  const combined = publicPrints({ ...game, publicFormat: mixed })
+  assert.ok(combined.includes(cards.account_siphon) && combined.includes(cards.reboot_account_siphon))
+  assert.ok(!combined.includes(cards.reboot_consolidation))
 })

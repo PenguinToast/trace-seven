@@ -8,6 +8,7 @@ export type PrintField = {
   size: number
   align?: 'left' | 'center' | 'right'
   rotate?: -90 | 90
+  middle?: boolean
   smallCaps?: boolean
   reversed?: boolean // White text on dark title strips.
 }
@@ -151,7 +152,7 @@ function typeset(text: string, field: PrintField, name: string, used: Set<keyof 
     '" font-variant="' + (field.smallCaps ? 'small-caps' : 'normal') + '" fill="currentColor"' +
     (field.smallCaps ? ' stroke="currentColor" stroke-width=".014em" paint-order="stroke"' : '') + '>'
   const spareHeight = height - depth(lines) * size
-  let top = -height / 2 + (rules ? Math.min(2, spareHeight / 2) : spareHeight / 2)
+  let top = -height / 2 + (rules && !field.middle ? Math.min(2, spareHeight / 2) : spareHeight / 2)
   let italic = false, strong = false
   for (const line of lines) {
     top += size * line.gap
@@ -193,7 +194,7 @@ function typeset(text: string, field: PrintField, name: string, used: Set<keyof 
 // Use the registered, ink-free plate in scan coordinates. Clip once to
 // the union of the changed fields. Untouched English text, illustration,
 // frame edges and corner badges belong to the underlying scan.
-export function overprint(fields: [string, PrintField, string, string?][], paper: string) {
+export function overprint(fields: [string, PrintField, string, string?][], paper?: string) {
   const symbols = new Set<keyof typeof printedGlyphs>()
   const cutouts: string[] = [], ink: string[] = []
   for (const [name, field, value, flavor] of fields) {
@@ -203,6 +204,7 @@ export function overprint(fields: [string, PrintField, string, string?][], paper
     ink.push('<g data-field="' + name + '" color="' + (field.reversed ? '#fff' : '#171412') + '">' +
       typeset(value, field, name, symbols, flavor) + '</g>')
   }
+  if (!paper) return '<defs>' + Array.from(symbols, glyph).join('') + '</defs>' + ink.join('')
   return '<defs>' + Array.from(symbols, glyph).join('') +
     '<clipPath id="paper">' + cutouts.join('') + '</clipPath></defs>' +
     '<image width="300" height="419" clip-path="url(#paper)" href="data:image/webp;base64,' +

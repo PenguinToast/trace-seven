@@ -116,7 +116,7 @@ function* angelReveal({ g, p }: CardContext) {
 }
 const angel = cardRule('angel_arena', angelReveal, child => child.trash)
 const leela = ask({ card: 'leela_patel_trained_pragmatist', choose: 'return-to-hq' },
-  ({ g, p }: CardContext) => g.pick(R, msg('Return a card to HQ'), g.installed(C).filter(t => !t.rezzed), false, p),
+  ({ g, p }: CardContext) => g.pick(p.id === 'reboot_leela_patel_trained_pragmatist' ? C : R, msg('Return a card to HQ'), g.installed(C).filter(t => !t.rezzed), false, p),
   function* ({ g }, t) { if (t) return yield* g.uninstall(t, 'hand') })
 const bounce: Effect = (g, p) => leela({ g, p })
 const incubate = ask({ card: 'incubator', choose: 'virus' },
@@ -125,15 +125,15 @@ const incubate = ask({ card: 'incubator', choose: 'virus' },
   function* ({ g, p, count }, t) { if (t) addCounters(g, t, 'virus', count, p) })
 const incubator = cardRule('incubator', incubate, child => child.trash)
 const siphonTag = cardRule('code_siphon', ({ g }: CardContext) => g.tag(1), child => child.install)
-const discount = (g: Game) => 3 * g.servers.find(s => s.id === 'rd')!.ice.length
+const discount = (g: Game, p: Piece) => (p.id === 'reboot_code_siphon' ? 5 : 3) * g.servers.find(s => s.id === 'rd')!.ice.length
 const siphonPick = stackSearch('code_siphon', ask({ card: 'code_siphon', choose: 'program' },
   ({ g, p }: CardContext) => g.pick(R, msg('Choose a card to install'),
-    g.runner.deck.filter(t => t.card.type === 'program' && g.canInstall(t, discount(g))), true, p,
-    { installDiscount: discount(g), emptyHint: msg('No eligible program'), declineLabel: 'Shuffle only' }),
+    g.runner.deck.filter(t => t.card.type === 'program' && g.canInstall(t, discount(g, p))), true, p,
+    { installDiscount: discount(g, p), emptyHint: msg('No eligible program'), declineLabel: 'Shuffle only' }),
   function* ({ g, p }, t): Flow {
     if (t) g.move(t, 'other')
     g.shuffle(R)
-    if (t) return yield* siphonTag.resolve({ g, p }, g.install(t, undefined, discount(g)))
+    if (t) return yield* siphonTag.resolve({ g, p }, g.install(t, undefined, discount(g, p)))
     return yield* g.tag(1)
   }))
 const siphon = ask({ card: 'code_siphon', choose: 'replace-breach' },

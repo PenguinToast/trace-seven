@@ -1,3 +1,4 @@
+import { declaresRule } from '../reboot.ts'
 import type { Activity, Position } from './effects.ts'
 import type { Piece } from './api.ts'
 import type { Allocation } from './payments.ts'
@@ -68,7 +69,7 @@ export class Interruption {
   }
   get firing() { return !!this.position.active[this.index - 1]?.control?.subroutine }
   get ownChoice() {
-    return !this.child && !!this.position.choice.card && this.position.choice.card === this.source?.id
+    return !this.child && !!this.position.choice.card && !!this.source && declaresRule(this.source.id, this.position.choice.card)
   }
   get paying() { return !!this.funding || this.event === 'payment' }
   get trash() { return this.event === 'trash' || this.choice === 'replace-heap-trash' || this.choice === 'prevent-rig-trash' || this.mechanic === 'rig-protection' }
@@ -82,14 +83,14 @@ export class Interruption {
   // but the pending action still targets the card being played or installed.
   get discountTarget(): Piece | undefined {
     const print = this.card ?? (!this.child && this.position.choice.card)
-    if (!print || this.selection.p?.id !== print || !this.game.abilitiesOf(this.selection.p).discountByTrash) return
+    if (!print || !this.selection.p || !declaresRule(this.selection.p.id, print) || !this.game.abilitiesOf(this.selection.p).discountByTrash) return
     const target = (this.selection as { t?: Piece }).t
     if (target?.owner === 'runner') return target
   }
   get installing() {
     if (this.discountTarget && typeof Reflect.get(this.selection, 'discount') === 'number') return true
     return this.mechanic === 'installation' || this.choosing('install-destination', 'install-replacement',
-      'divide-install-discount', 'install-host', 'host-ice', 'trash-for-memory')
+      'divide-install-discount', 'install-discount', 'install-host', 'host-ice', 'trash-for-memory')
   }
   get install() { return this.placed || this.installing }
   get rez() { return this.mechanic === 'rez' || this.event === 'rez' }
@@ -146,7 +147,7 @@ export class Interruption {
     }
     if (this.source && this.identifiesSource && !this.discountTarget) {
       const print = this.card ?? (!this.child && this.position.choice.card)
-      if (print && print !== this.source.id && print !== copiedAgenda(this.source)) return false
+      if (print && !declaresRule(this.source.id, print) && !declaresRule(copiedAgenda(this.source) ?? '', print)) return false
       if (this.selection.p && this.selection.p !== this.source) return false
     }
     return !this.choosing('action', 'mulligan', 'discard-to-hand-size') &&

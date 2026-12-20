@@ -1,3 +1,4 @@
+import { baseDesign } from '../../reboot.ts'
 import { cards, historicalIds } from '../../catalog.ts'
 import { cardHints, registry } from '../../registry.ts'
 import { disposableBypass } from '../specialBreakers.ts'
@@ -18,10 +19,10 @@ for (const { id, side } of Object.values(cards)) {
   const rule = registry[id]
   const hint = cardHints[id]
   const effects = [rule.play, rule.install, ...Object.values(rule.on ?? {})]
-  if (historicalIds.has(id)) {
+  if (historicalIds.has(baseDesign(id))) {
     // This estimate is for any program in grip. Exclude subtype-specific
     // memory and the two variable bonuses based on grip or score.
-    if (rule.mod?.mu && id !== 'ekomind' && id !== 'brain_chip') runnerTraits.historicalMemory.add(id)
+    if (rule.mod?.mu && baseDesign(id) !== 'ekomind' && baseDesign(id) !== 'brain_chip') runnerTraits.historicalMemory.add(id)
     if (!rule.hostsIdentity && (rule.recurring || rule.recurringAmount)) runnerTraits.historicalRecurring.add(id)
   }
   if (rule.runnerPayoff?.draw || hint?.refill?.draw || hint?.economyAction?.draw || hint?.clickDraw || hint?.firstSuccessDraw ||

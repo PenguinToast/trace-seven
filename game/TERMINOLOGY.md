@@ -194,3 +194,19 @@ Card rulings reviewed for the inspector use the version and verification flags
 in data/rulingUpdates.json where newer than the bundled ruling. Older localized
 printings can predate errata. Completeness of the title and text fields alone
 does not establish that every localized instruction reflects a later ruling.
+
+## Reboot faces
+
+Reboot uses the same locale packs and generated prints as historical cards.
+[The locale loader](data/rebootTranslations.ts) uses a variant’s original
+localized title with a ` (Reboot)` suffix. It reuses the original rules
+translation only when the English rules on that face match exactly.
+
+Keep new design titles and rules and any revised rules in
+[the Reboot locale files](data/rebootTranslations/). Keys are design IDs.
+A reverse that can appear as its own card uses that card’s ID. Otherwise
+append the face number, as in `reboot_jinteki_biotech_life_imagined/3`.
+The loader rejects missing and unused rows. When updating an ability, review
+the text in every locale even if the revision leaves the cost and symbols
+unchanged. The language checks compare symbols, card titles and zone terms.
+The new translations have not had a native-speaker or publisher review.

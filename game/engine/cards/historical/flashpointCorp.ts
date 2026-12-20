@@ -107,7 +107,7 @@ const liquid = selectCards(
     side: C,
     focus: p,
     verb: 'Trash',
-    pieces: g.installed(C).filter(t => t.rezzed),
+    pieces: g.installed(C).filter(t => t.rezzed && !def(t).noUninstall),
     prompt: msg('Trash'),
     count: Infinity,
     optional: true,

@@ -1,12 +1,18 @@
 import { opaque, cardName, msg, named } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
 import { catalogOnly, cards, type Card, type Deck } from '../catalog.ts'
+import reboot from '../data/rebootPools.json' with { type: 'json' }
 import olderPrintings from '../data/olderPrintings.json' with { type: 'json' }
 import { canonicalSpelling, identityName, originalIdentityName } from './cards/names.ts'
 import type { LocalizeCard } from './workshop/search.ts'
 
 const printings = new Map(Object.values(cards).map(card => [card.code, card]))
 for (const [code, id] of Object.entries(olderPrintings)) printings.set(code, cards[id])
+
+// Some unchanged designs also appear in Reboot boosters. Codes through
+// Data and Destiny always identify the FFG printing, never a patch.
+for (const [code, id] of Object.entries(reboot.codes))
+  if (code.startsWith('5') && !printings.has(code)) printings.set(code, cards[id])
 
 export function resolvePrinting(code: string): Card | undefined {
   // Some exports treat printing IDs as numbers and lose the leading zero.

@@ -2,7 +2,7 @@ import { sleeveArt, locationMats, locationThumb, characterPortraits } from '../a
 import { styleArtPaths } from '../cardStyles.ts'
 import compact from '../data/compactPrints.json' with { type: 'json' }
 import translatedArt from '../data/translatedArt.json' with { type: 'json' }
-import { workshopCards as cards, historicalIds } from '../catalog.ts'
+import { workshopCards as cards, historicalIds, rebootIds } from '../catalog.ts'
 import { historicalPrintPaths } from '../historicalPrints.ts'
 import { systemArtPaths } from '../heist/physical.ts'
 import { printedPath } from '../server/mediaManifest.ts'
@@ -32,6 +32,12 @@ export function mediaPaths() {
   // Derive the inventory from the catalog. Walking only the supplied
   // translations would let a missing face silently show an English scan.
   for (const card of Object.values(cards)) {
+    if (rebootIds.has(card.id)) {
+      // Reboot stock is the generated English face, already in the inventory.
+      for (const face of [card, ...card.faces])
+        if (!paths.has(face.art)) throw Error('Missing Reboot stock printing: ' + face.art)
+      continue
+    }
     const historical = historicalIds.has(card.id)
     for (const [i, face] of [card, ...card.faces].entries()) {
       const code = card.code + (i ? '/' + i : '')

@@ -344,3 +344,16 @@ test('Ravana can leave an otherwise recursive Wormhole pair', () => {
     return i
   })
 })
+
+test('Reboot Biotic Labor can score AstroScript but its counter cannot score a fresh install', () => {
+  const m = fixture()
+  m.corp.credits = 14
+  add(m, 'reboot_biotic_labor')
+  const astro = add(m, 'reboot_astroscript_pilot_program')
+  turn(m)
+  assert.ok(m.corp.scored.includes(astro))
+  const next = add(m, 'project_beale')
+  turn(m)
+  assert.ok(!m.corp.scored.includes(next))
+  assert.equal(astro.counters.agenda, 1)
+})

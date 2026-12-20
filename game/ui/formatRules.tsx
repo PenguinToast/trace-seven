@@ -278,6 +278,7 @@ function FormatDetails({ format }: { format: string }) {
   if (format === 'starter' || format === 'boosted') return <><h2>{heading}</h2><p>{t(guides[format])}</p></>
   return <div className="ban-list formatDetails">
     <h2>{heading}</h2>
+    {spec?.pool.family === 'reboot' && <p>{t('Reboot uses rebalanced and new cards. When rulings differ, Null Signal Games rules apply.')}</p>}
     <details>
       <summary>{t('Sets')} · {sets.length} · {quantity(count, 'card')}</summary>
       {spec && <p>{t(spec.pool.family === 'eternal' ? 'No rotation' : 'Card pool')} · {date(spec.pool.date)}</p>}

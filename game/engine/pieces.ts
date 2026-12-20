@@ -25,10 +25,12 @@ export const def = (p: Piece): RegisteredDefinition => {
   return d
 }
 
+export const canDerez = (p: Piece) => p.rezzed && !def(p).noDerez
+
 // Some effects issue their own derez receipt or resolve multiple derezzes
 // before the first reaction. Keep card state and attribution consistent.
 export function setDerezzed(g: Game, target: Piece, actor?: Side) {
-  if (!target.rezzed) return
+  if (!canDerez(target)) return
   def(target).releaseTarget?.(g, target)
   target.rezzed = false
   // "First time" includes derezzes before the observer entered play.
@@ -40,7 +42,16 @@ export function setDerezzed(g: Game, target: Piece, actor?: Side) {
   }
 }
 
+// An as-if permission expands install choices only. The card never
+// actually enters the grip and keeps its original zone for costs and triggers.
+export function gripForInstall(g: Game) {
+  const { identity, hand, discard } = g.runner
+  const fromHeap = def(identity).mod?.heapAsHand
+  return fromHeap ? hand.concat(discard.filter(p => g.mod('heapAsHand', p))) : hand
+}
+
 export function programLocked(g: Game, p: Piece, exemptFromPaidLock = false) {
+  if (def(p).programUse?.allowed(g, p) === false) return true
   if (!exemptFromPaidLock && g.run && p.owner === 'runner' && p.zone === 'installed' &&
       g.mod('lockNonBreakerAbilities', p)) return true
   return !!(g.run?.flags['noUse:' + p.uid] || g.run?.flags.noPrograms && p.card.type === 'program')

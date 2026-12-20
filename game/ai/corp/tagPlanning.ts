@@ -10,6 +10,10 @@ import { counters, isAgenda, left, plan, type Plan, remote, skip, spec } from '.
 import { defaultServer, scoringBlocked, scoringPoints } from './scoring.ts'
 
 const discount = (f: Face) => f.suppressed ? 0 : cardHints[f.id!]?.localScoreDiscount ?? 0
+const freshAdvance = (f: Face) => {
+  const action = cardHints[f.id!]?.agendaAction
+  return action?.olderTarget ? 0 : action?.advance ?? 0
+}
 const payByTag = (f: Face) => cardHints[f.id!]?.placeCounters?.amount === 'payUpToTags'
 const bank = 'Bank the credits and keep the agenda in HQ for a score next turn.'
 const tag = 'A tag can enable a follow-up attack on the Runner or their rig.'
@@ -68,7 +72,7 @@ function prepare(x: Context) {
   const upgrade = grid ?? inHQ
   if (!upgrade || !c.deck || x.roots.some(isAgenda)) return results
   const stock = c.scored.reduce((n, f) => n + (f.suppressed ? 0 :
-    counters(f, 'agenda') * (cardHints[f.id!]?.agendaAction?.advance ?? 0)), 0)
+    counters(f, 'agenda') * freshAdvance(f)), 0)
   const price = upgrade.rezzed ? 0 : find('rez', upgrade)?.creditCost ?? spec(upgrade).cost ?? 0
   const capacity = 2 + discount(upgrade)
   for (const agenda of c.hand.filter(isAgenda)) {
@@ -76,7 +80,7 @@ function prepare(x: Context) {
     const wins = c.points + scoringPoints(x, agenda) >= c.goal
     // A score that yields a saved placement extends the same upgrade
     // to larger agendas. Fund both turns when the next prize is known.
-    const saved = cardHints[agenda.id!]?.agendaAction?.advance ?? 0
+    const saved = freshAdvance(agenda)
     const chain = saved && c.deck >= 2 && c.hand.some(t =>
       isAgenda(t) && left(t) > capacity && left(t) <= capacity + saved)
     if (c.credits < price + 2 + (chain ? 2 : 0)) {

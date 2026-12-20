@@ -1,3 +1,4 @@
+import { declaresRule } from '../../../reboot.ts'
 // Search reactions resolve before choosing a matching card. Keep the search
 // type and parameters in the save if a reaction interrupts the search.
 import { registry, type Definition, type Flow, type StackSearch as Search } from '../../api.ts'
@@ -21,7 +22,7 @@ const search = mechanic(
   },
   (child, state) =>
     !!registry[state.searchId]?.resumeStackSearch &&
-    (!state.p || state.p.id === state.searchId) &&
+    (!state.p || declaresRule(state.p.id, state.searchId)) &&
     child.event === 'searchedStack',
 )
 

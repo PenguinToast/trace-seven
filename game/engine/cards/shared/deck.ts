@@ -24,6 +24,7 @@ export function searchToHQ(g: Game, found: Piece[], reveal: boolean, firstPool =
 export function placeOnDeck(g: Game, p: Piece, end: 'top' | 'bottom', actor = p.owner) {
   const card = publicCard(p) ? L.card(p) : L.msg('a card')
   g.move(p, 'deck')
+  if (p.zone !== 'deck') return
   const deck = g[p.owner].deck
   if (end === 'bottom') deck.push(deck.shift()!)
   const server = L.msg('R&D')

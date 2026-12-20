@@ -1,3 +1,4 @@
+import { baseDesign } from '../../reboot.ts'
 import type { Face } from '../../types.ts'
 
 type Reminder = {
@@ -22,6 +23,21 @@ const campus = (server: string) => cue(
 // Use only the public face. Every secret Méliès choice shares face 0 until
 // a successful run on a central reveals which campus the Corp chose.
 const reminders: Record<string, Reminder[]> = {
+  reboot_chaos_theory_wunderkind: [cue('Memory +2')],
+  reboot_nbn_the_world_is_yours: [cue('Hand limit +3')],
+  reboot_exile_streethawk: [cue('Install program from heap → draw 2')],
+  reboot_grndl_power_unleashed: [cue('Start with 12₡ and 1 bad pub')],
+  reboot_nisei_division_the_next_generation: [cue('Psi bids revealed +2₡')],
+  reboot_leela_patel_trained_pragmatist: [cue('Corp chooses return to HQ')],
+  reboot_haarpsichord_studios_entertainment_unleashed: [cue('1 steal per turn outside Archives')],
+  reboot_echo_memvaults_reality_reimagined: [cue('Runner turn ends → 2 core'), cue('Runner cannot flatline')],
+  reboot_the_horde_defiant_disenfrancistos: [cue('First HQ/R&D success → +1 power')],
+  reboot_sizzler_igniting_the_discourse: [cue('Score new title → +1₡, −1 bad pub')],
+  reboot_dionysus_bagbiter_luxe_larcenist: [cue('Steal → empty credit pool')],
+  reboot_iris_capital_trading_tomorrow: [cue('Start with a rezzed upgrade'), cue('Host 2 assets, rez −1₡')],
+  reboot_sonia_nahar_steadfast_salvager: [cue('Shaper programs from heap')],
+  reboot_mako_shuusei_black_sheep: [cue('4 virus counters → sabotage')],
+  reboot_gandiva_therapeutics_tailored_security: [cue('Wait to score 2-point agendas')],
   asa_group_security_through_vigilance: [cue('First install → install again')],
   kabonesa_wu_netspace_thrillseeker: [cue('Temporary program −1₡', undefined, { owner: 'Temporary program −1₡', ownerShort: 'Temporary program −1₡' })],
   azmari_edtech_shaping_the_future: [cue('Named type → +2₡')],
@@ -330,6 +346,10 @@ const reminders: Record<string, Reminder[]> = {
   ],
 }
 
+reminders.reboot_jinteki_biotech_life_imagined = [
+  ...reminders.jinteki_biotech_life_imagined.slice(0, 3), cue('5 advancement counters'),
+]
+
 export function identityReminder({ id, face = 0 }: Pick<Face, 'id' | 'face'>): Reminder | undefined {
-  return id ? reminders[id]?.[face] : undefined
+  return id ? (reminders[id] ?? reminders[baseDesign(id)])?.[face] : undefined
 }

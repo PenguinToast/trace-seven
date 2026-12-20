@@ -1,3 +1,6 @@
+import { waiveInstallCost } from '../../installPlan.ts'
+import { gripForInstall, canDerez } from '../../pieces.ts'
+import { publicQuote } from '../shared/abilityDisplay.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import {
   choosePrints,
@@ -69,7 +72,7 @@ const career = defineInstall('career_fair', R, ({ g, p }: CardContext) => ({
 }))
 const hayley = defineInstall('hayley_kaplan_universal_scholar', R, ({ g, p, t }: Target) => ({
   source: p,
-  cards: g.runner.hand.filter(q => q.card.type === t.card.type),
+  cards: gripForInstall(g).filter(q => q.card.type === t.card.type),
 }))
 const dorm = runOn('dorm_computer')
 const nextEvent = ask(
@@ -92,15 +95,15 @@ const libraryAdd = ask(
     g.pick(
       R,
       install,
-      g.runner.hand.filter(t => t.card.type === 'program' && !g.subtype(t, 'virus') && g.canInstall(t, Infinity)),
+      gripForInstall(g).filter(t => t.card.type === 'program' && !g.subtype(t, 'virus') && g.canInstall(t, waiveInstallCost(g))),
       false,
       p,
-      { installDiscount: Infinity },
+      { installDiscount: waiveInstallCost(g) },
     ),
   function* ({ g, p }, t) {
     if (t) {
       t.host = p
-      return yield* g.install(t, undefined, Infinity)
+      return yield* g.install(t, undefined, waiveInstallCost(g))
     }
   },
 )
@@ -297,7 +300,7 @@ const muertosDerez = ask(
     g.pick(
       C,
       msg('Derez'),
-      g.installed(C).filter(t => t.rezzed),
+      g.installed(C).filter(canDerez),
       false,
       p,
     ),
@@ -319,7 +322,8 @@ const muertosRez = ask(
     if (t) return yield* g.rez(t, waiveRezCredits)
   },
 )
-const muertosDraw = cardRule('muertos_gang_member', ({ g }: CardContext) => g.draw(R, 1), {
+const muertosCount = (p: Piece) => p.id === 'reboot_muertos_gang_member' ? 2 : 1
+const muertosDraw = cardRule('muertos_gang_member', ({ g, p }: CardContext) => g.draw(R, muertosCount(p)), {
   owns: child => child.trash,
 })
 const hyper = ask(
@@ -416,7 +420,7 @@ const genius = defineInstall('davinci', R, ({ g, p, max }: CardContext & { max: 
   source: p,
   discount: Infinity,
   optional: false,
-  cards: g.runner.hand.filter(t => (t.card.cost || 0) <= max),
+  cards: gripForInstall(g).filter(t => (t.card.cost || 0) <= max),
 }))
 const daVinci = cardRule('davinci', genius, child => child.trash)
 
@@ -593,7 +597,7 @@ export const sansanRunner: Record<string, Definition> = {
     uninstall: (g, p) => muertosRez({ g, p }),
     when: { selfTrash: (_g, p) => !!p.marks.fromInstalled },
     trash: (g, p) => muertosRez({ g, p }),
-    abilities: paid({ effect: msg('Draw 1 card'), cost: trash }, (g, p) =>
+    abilities: paid(publicQuote((_g, p) => ({ effect: muertosCount(p) === 1 ? msg('Draw 1 card') : msg('Draw {0} cards', 2), cost: trash })), (g, p) =>
       muertosDraw.resolve({ g, p }, g.trashAsCost(p)),
     ),
   },
@@ -663,7 +667,7 @@ export const sansanRunner: Record<string, Definition> = {
     on: {
       access: function* (g, p) {
         p.marks.used = g.serial
-        g.gain(R, 7, p)
+        g.gain(R, p.id === 'reboot_power_to_the_people' ? 9 : 7, p)
       },
     },
   },

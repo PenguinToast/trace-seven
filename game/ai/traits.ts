@@ -1,3 +1,4 @@
+import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
 import { assetTriggers, cardHints, registry, turnActions } from '../registry.ts'
 export { runnerTraits } from './runner/traits.ts'
@@ -41,6 +42,11 @@ export const corpTraits = {
 // tactics evaluate the actual board, costs and currently legal actions.
 for (const { id, side, type, subtypes } of Object.values(cards)) {
   if (side !== 'corp') continue
+  const base = baseDesign(id)
+  if (id !== base) {
+    for (const trait of Object.values(corpTraits)) if (trait.has(base)) trait.add(id)
+    if (turnPayout[base]) turnPayout[id] = turnPayout[base]
+  }
   const rule = registry[id]
   const h = cardHints[id]
   if (h?.directDamage || h?.tagDamage || h?.successDamage || h?.accessDamage || h?.firstAgendaDamage ||

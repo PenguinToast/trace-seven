@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { matchups, variedPasses } from '../../bench/neural/decks.ts'
 import registrations from '../../bench/worlds2026/swiss.json' with { type: 'json' }
-import { cards, fixedList, validate, type Deck } from '../../catalog.ts'
+import { cards, catalogOnly, fixedList, validate, type Deck } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 
 const key = (deck: Deck) => JSON.stringify([deck.identity, Object.entries(deck.cards).sort()])
@@ -13,7 +13,7 @@ const heldOut = new Set(swiss.map(key))
 test('Every training round covers its whole legal pool and excludes Swiss registrations', () => {
   for (const pool of ['standard', 'open', 'all', 'varied'] as const) {
     const full = pool === 'all' || pool === 'varied'
-    const expected = Object.values(cards).filter(c => full ? (!c.formats.length && c.set !== 'terminal_directive_campaign') || c.formats.includes('open') : c.formats.includes(pool))
+    const expected = Object.values(cards).filter(c => full ? (!c.formats.length && !catalogOnly(c)) || c.formats.includes('open') : c.formats.includes(pool))
     for (let round = 0; round < (pool === 'varied' ? variedPasses : 2); round++) {
       const seen = new Set<string>()
       for (const [corp, runner] of matchups(pool, round)) {

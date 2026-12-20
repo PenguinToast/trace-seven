@@ -47,6 +47,7 @@ function placements<State extends Budget & Progress>(x: Context, target: Face, i
   for (const f of c.scored) {
     const effect = cardHints[f.id!]?.agendaAction
     if (!effect || f.suppressed || !counters(f, 'agenda')) continue
+    if (effect.olderTarget && (installing || target.installedThisTurn)) continue
     const action = actions.find(a => a.card === f.uid && a.kind === 'ability')
     // An advance target can be absent before installation. Click abilities
     // must be offered, since some have an additional once-per-turn limit.

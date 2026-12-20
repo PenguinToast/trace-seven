@@ -84,7 +84,7 @@ export const orderCorp: Record<string, Definition> = {
       ['hardware', 'program', 'resource'].reduce((n, key) => n + (g.flags['install:' + key] || 0), 0) === 1 },
     on: { install: (g, p) => clean({ g, p }) },
   },
-  patch: { ...hosted('patch'), mod: { strength: (_g, p, t) => p.host === t ? 2 : 0 } },
+  patch: { ...hosted('patch'), mod: { strength: (_g, p, t) => p.host === t ? (p.id === 'reboot_patch' ? 3 : 2) : 0 } },
   traffic_accident: { playRestriction: g => tagCount(g) >= 2 ? undefined : msg('Requires 2 tags.'),
     play: (g, p) => g.damage(2, 'meat', p) },
   the_twins: {

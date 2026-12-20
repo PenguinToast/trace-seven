@@ -310,7 +310,7 @@ const malia = ask(
     }
   },
 )
-const anyVirus = (g: Game) => [...g.rig, ...g.installed(C)].filter(t => t.counters.virus > 0)
+const anyVirus = (g: Game) => [...g.rig, ...g.installed(C), g.runner.identity, g.corp.identity].filter(t => t.counters.virus > 0)
 const freedom = ask(
   { card: 'freedom_khumalo_crypto_anarchist', choose: 'virus' },
   ({ g, p }: Target & { n: number }) => g.pick(R, msg('Spend virus counter'), anyVirus(g), false, p),

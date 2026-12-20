@@ -200,7 +200,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
     r.flags['excluded:' + p.uid] !== g.flags['breach:' + server] &&
     (!r.flags.onlyAccess || !!r.flags['only:' + p.uid]) &&
     (!limited || !r.flags.othersAccessed || limited.uid === p.uid)
-  const visible = r.flags.skipRoot ? [] : site.root.filter(newCard)
+  const visible = r.flags.skipRoot ? [] : site.root.filter(p => newCard(p) && !(p.rezzed && def(p).noAccess))
   const automatic: Piece[] = []
   let independent = false, shortcuts = false
   if (server === 'archives') {
@@ -438,7 +438,7 @@ function payGrip(g: Match, n: number, sources: Piece[]) {
   for (let i = 0; i < n; i++) {
     const t = g.runner.hand[g.random(g.runner.hand.length)]
     g.move(t, 'deck')
-    g.runner.deck.push(g.runner.deck.shift()!)
+    if (t.zone === 'deck') g.runner.deck.push(g.runner.deck.shift()!)
   }
   // The cost and its public sources are known. The sampled cards and
   // the identity of the card being accessed may both still be private.
@@ -632,6 +632,11 @@ function accessChoices(g: Match, p: Piece, step?: BreachStep, unavailable?: Unav
   const options = stealOptions(g, p, restrictions, unavailable)
   const notes = restrictions.map(rule => restrictionHint(p.id, 'steal', rule))
   offerAccessAbilities(g, p, options, notes, step, unavailable)
+  const mandatory = options.filter(o => {
+    const tool = o[sourcePiece]
+    return o.access === 'trash' && tool && def(tool).requiresFreeAccessTrash?.(g, tool, p)
+  })
+  if (mandatory.length) return { options: mandatory, notes, restrictions }
   // CR 7.1.5c–d. Neutralize requires the basic trash if affordable.
   // Virtual Tour also accepts Imp, but never removal instead of a possible trash.
   if (g.flags['forceTrash:' + p.uid]) {

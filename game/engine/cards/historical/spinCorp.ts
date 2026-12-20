@@ -58,7 +58,7 @@ const diagnostics = cardRule('accelerated_diagnostics', function* ({ g, p, top, 
   if (g.flags.terminal) return
   // A shuffle makes every card a new object. Older suspended plays have no
   // saved UIDs; they still respect the original three deck positions.
-  const eligible = g.corp.deck.slice(0, 3)
+  const eligible = g.corp.deck.slice(0, p.id === 'reboot_accelerated_diagnostics' ? 2 : 3)
   const remaining = top.filter((t, i) => eligible.includes(t) && (!uids || uids[i] === t.uid))
   if (remaining.length) return yield* chooseOperation({ g, p, top: remaining })
 }, { owns: child => child.mechanic === 'play' || child.choosing('variable-cost') })
@@ -89,12 +89,13 @@ const shutdownAmount = ask({ card: 'power_shutdown', choose: 'trash-count' },
   },
   ({ g, p }, cost) => shutdown.resolve({ g, p, cost }, g.trashMany(g.corp.deck.slice(0, cost), C)))
 
+const rexCredits = (p: Piece) => p.id === 'reboot_rex_campaign' ? 7 : 5
 const rexPayout = ask({ card: 'rex_campaign', choose: 'payout' },
   ({ g, p }: CardContext) => g.choose(C, msg('Choose one effect'), [
-    { value: 'credits', ...labeled(msg('Gain {0}₡', 5)) },
+    { value: 'credits', ...labeled(msg('Gain {0}₡', rexCredits(p))) },
     { value: 'badPub', ...labeled(msg('Remove {0} bad publicity', 1)) },
   ], p),
-  function* ({ g, p }, i): Flow { if (i) g.removeBadPublicity(1); else g.gain(C, 5, p) })
+  function* ({ g, p }, i): Flow { if (i) g.removeBadPublicity(1); else g.gain(C, rexCredits(p), p) })
 const rex = cardRule('rex_campaign', rexPayout, child => child.trash)
 const panic = cardRule('panic_button', ({ g }: CardContext) => g.draw(C, 1), child => child.paying)
 const blue = cardRule('blue_level_clearance', ({ g }: CardContext) => g.draw(C, 2), child => child.event === 'agendaOpCredit')
@@ -189,7 +190,7 @@ export const spinCorp: Record<string, Definition> = {
   restructure: opMoney(15),
   isabel_mcguire: { abilities: ability({ effect: msg('Return a card to HQ') }, msg('To HQ'), 1, (g, p) => isabel({ g, p })) },
   accelerated_diagnostics: { play: function* (g, p) {
-    const top = g.corp.deck.slice(0, 3)
+    const top = g.corp.deck.slice(0, p.id === 'reboot_accelerated_diagnostics' ? 2 : 3)
     g.lookAtTop(C, top)
     return yield* chooseOperation({ g, p, top })
   } },
@@ -222,7 +223,7 @@ export const spinCorp: Record<string, Definition> = {
     remembersRunnerTurn: true, play: resolveTrace({ print: 'punitive_counterstrike' }, 5),
     traces: { play: { consequenceMessage: msg('{0} damage', opaque('X')), success: (g, p) => g.damage(g.flags.lastStolenPoints || 0, 'meat', p) } },
   },
-  blue_level_clearance: { play: (g, p) => blue.resolve({ g, p }, g.gainFrom(p, 5)) },
+  blue_level_clearance: { play: (g, p) => blue.resolve({ g, p }, g.gainFrom(p, p.id === 'reboot_blue_level_clearance' ? 6 : 5)) },
   strongbox: { smartRez: threatened, persistent: { mod: ['stealClicks'] },
     mod: { stealClicks: (_g, p, t) => +(!!t && accessOrigin(t) === p.server) } },
   toshiyuki_sakai: { advanceable: true, when: { access: (_g, p) => p.zone === 'installed' }, access: (g, p) => sakaiPick({ g, p }) },
@@ -246,10 +247,10 @@ export const spinCorp: Record<string, Definition> = {
       if (!g.flags.preventBadPub) return yield* resolveTrace({ print: 'broadcast_square' }, 3)(g, p)
     } },
   },
-  corporate_shuffle: { play: function* (g) {
+  corporate_shuffle: { play: function* (g, p) {
     for (const t of g.corp.hand.slice()) g.move(t, 'deck')
     g.shuffle(C)
-    return yield* g.draw(C, 5)
+    return yield* g.draw(C, p.id === 'reboot_corporate_shuffle' ? 6 : 5)
   } },
   caprice_nisei: {
     ...passAllRez, ai: { psi: 'endRun' },

@@ -1,4 +1,4 @@
-import { cards, historicalIds, workshopCards, type Card } from '../../catalog.ts'
+import { cards, generatedIds, workshopCards, type Card } from '../../catalog.ts'
 import { formerSystemTitles, heistCards } from '../../heist/physical.ts'
 import translations from '../../data/translations.json' with { type: 'json' }
 import previousRules from '../../data/earlierRules.json' with { type: 'json' }
@@ -35,7 +35,7 @@ const titleKey = (title: string) => nameKey(title).replace(/[“”]/g, '"')
 const mentions = new Map<string, { card: Card; face?: number; short?: boolean; subtitle?: boolean }>()
 const shortTitle = (title: string) => title.split(/\s*:\s+|\s*：\s*/u, 1)[0]
 for (const card of [...Object.values(cards), ...heistCards]) {
-  if (historicalIds.has(card.id)) continue
+  if (generatedIds.has(card.id)) continue
   // Title-only lookup prefers constructed cards. System forms share a
   // name and their public IDs select the individual printings.
   if (card.set !== 'heist' || !mentions.has(titleKey(card.title))) mentions.set(titleKey(card.title), { card })
@@ -72,7 +72,7 @@ let rulingPattern: RegExp | undefined
 // Legacy names include ordinary gameplay words such as "Breach". Resolve
 // explicit card slots without rewriting those words in unrelated prose.
 for (const card of Object.values(workshopCards)) {
-  if (!historicalIds.has(card.id)) continue
+  if (!generatedIds.has(card.id)) continue
   mentions.set(titleKey(card.title), { card })
   card.faces.forEach((reverse, i) => mentions.set(titleKey(reverse.title), { card, face: i + 1 }))
 }
@@ -96,7 +96,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
   const { fields, sheet, extra } = translations
   const cache = new WeakMap<Card, TranslatedCard>()
   function archived(c: Card, field: string) {
-    if (locale === 'en' || !historicalIds.has(c.id)) return
+    if (locale === 'en' || !generatedIds.has(c.id)) return
     for (const prefix of ['local/', 'print/']) {
       const key = prefix + c.code + '/' + field
       const value = t(catalogKey(key))

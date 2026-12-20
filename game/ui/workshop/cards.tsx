@@ -6,7 +6,7 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
 import { catalogOnly, printedInfluence, outOfFaction, cardRestrictions, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
-import { factionName, prettify, typeLabel } from '../cards/labels.ts'
+import { printedFactions, prettify, typeLabel } from '../cards/labels.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
 import { cardLabel, identityName } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
@@ -35,7 +35,7 @@ export function restriction(deck: DeckRules, card: Card, t: Translate = formatMe
   if (status === 'banned') return t('Banned')
   if (status === 'outside') return t('Outside pool')
   if (card.type !== 'identity' && factionLocked(cards[deck.identity], card))
-    return t('{side} only', { side: t(factionName(card.faction)) })
+    return t('{side} only', { side: printedFactions(card, t) })
   return ''
 }
 
@@ -106,7 +106,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const traits = (compact ? card.subtypes.filter(s => iceAndBreakerRoles.has(s)) : card.subtypes)
     .map(s => typeLabel(s, t))
   const subtypes = traits.join(compact ? ' / ' : ' • ')
-  const faction = t(factionName(card.faction))
+  const faction = printedFactions(card, t)
   const type = typeLabel(card.type, t)
   const price = card.points != null ? <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>
     : card.cost != null ? <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span> : null

@@ -1,7 +1,7 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react'
 import type { Snapshot, Tape } from '../../protocol.ts'
 import type { Locale } from '../i18n/messages.ts'
-import { cards, formatSpec, historicalFormat, historicalIds, type Card } from '../../catalog.ts'
+import { cards, formatSpec, historicalFormat, generatedIds, type Card } from '../../catalog.ts'
 import { inHistoryPool } from '../../formatHistory.ts'
 import { requestHistoricalRules } from './historicalRules.ts'
 import { styleCatalog } from '../../cardStyles.ts'
@@ -53,7 +53,7 @@ const historicalPools = new Map<string, boolean>()
 function historicalPool(format?: string) {
   if (!format || !historicalFormat(format)) return format === 'unlimited'
   const { id } = formatSpec(format)!.pool
-  if (!historicalPools.has(id)) historicalPools.set(id, [...historicalIds].some(card => inHistoryPool(id, card)))
+  if (!historicalPools.has(id)) historicalPools.set(id, [...generatedIds].some(card => inHistoryPool(id, card)))
   return historicalPools.get(id)
 }
 

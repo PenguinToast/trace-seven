@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
 import { advanceReason } from '../../engine/actions.ts'
-import { cardSets, cards, printedInfluence, validate, workshopCards } from '../../catalog.ts'
+import { cardSets, cards, rebootIds, printedInfluence, validate, workshopCards } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { resolvePrinting } from '../../ui/deckPrintings.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, run, scored, step, use } from '../rulings/corpRulingsHelpers.ts'
@@ -12,7 +12,9 @@ import { add, agenda, exercise, fixture, identity, install, live, pick, run, sco
 test('Unlimited admits the constructed archive and keeps special products out of deck imports', () => {
   const excluded = ['terminal_directive_campaign', 'draft', 'napd_multiplayer']
   for (const c of Object.values(workshopCards)) {
-    if (excluded.includes(c.set)) {
+    if (rebootIds.has(c.id)) {
+      assert.ok(!c.formats.includes('unlimited'), c.id)
+    } else if (excluded.includes(c.set)) {
       assert.deepEqual(c.formats, [], c.id)
       assert.equal(resolvePrinting(c.code), undefined, c.id)
     } else if (!['the_catalyst_convention_breaker','the_syndicate_profit_over_principle'].includes(c.id)) {

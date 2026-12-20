@@ -1,11 +1,11 @@
-import { formats, formatSpec } from '../catalog.ts'
+import { familyName, formatSpec } from '../catalog.ts'
 import type { HistoryList, HistoryPool } from '../formatHistory.ts'
 import { catalogKey, type Translate } from './i18n/messages.ts'
 import { display } from './i18n/slots.ts'
 
 // The glossary keeps the English term too. A picker only needs the local name.
 export function familyLabel(id: string, t: Translate) {
-  const key = id === 'eternal' ? 'Eternal' : formats[id]
+  const key = familyName(id)
   return display(t(key).replace(/\s*[(（](?:Startup|Standard|Eternal)[)）]$/i, ''))
 }
 
