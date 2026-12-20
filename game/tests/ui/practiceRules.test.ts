@@ -105,9 +105,9 @@ test('Reboot Skirmish offers all 25 community decks as either seat and submits t
   assert.equal(rebootRatings[pair.enemy], 1)
   assert.deepEqual(practiceSets(format), [])
   const { lists, bots } = practiceSeats(library, pair, format)
-  assert.equal(Object.keys(lists).filter(id => rebootRatings[id]).length, 12)
-  assert.equal(Object.keys(bots).filter(id => rebootRatings[id]).length, 13)
-  assert(lists['reboot-shaper'] && bots['reboot-nbn'])
+  assert.equal(Object.keys(lists).length, 12)
+  assert.equal(Object.keys(bots).length, 13)
+  assert.deepEqual(new Set([...Object.keys(lists), ...Object.keys(bots)]), new Set(Object.keys(rebootRatings)))
   for (const set of Object.values(sparringSets)) {
     for (const id of Object.keys(set)) assert(!lists[id] && !bots[id])
   }
@@ -134,5 +134,5 @@ test('Reboot preserves factions when switching presets and keeps a legal saved o
   const mixed = practicePair(all, { ...before, key: 'saved' }, choice)
   assert.deepEqual(mixed, { ...pair, key: 'saved' })
   assert.equal(practiceSeats(all, mixed, chosenFormat(choice)).deck, saved)
-  assert.equal(initialPracticePair(all, choice, 'reboot-shaper').key, 'reboot-shaper')
+  assert.equal(initialPracticePair(all, choice, 'saved').key, 'saved')
 })

@@ -224,21 +224,6 @@ export const formatFields = messages({
     "请在 Trace Seven 中使用此牌表。NetrunnerDB 不支持重启赛制。",
     "請在 Trace Seven 中使用此牌表。NetrunnerDB 不支援重啟賽制。"
   ],
-  "News cycle": [
-    "Cicle de notícies", "Nachrichtenzyklus", "Ciclo informativo", "Cycle médiatique",
-    "Ciclo delle notizie", "ニュースサイクル", "뉴스 주기", "Cykl wiadomości",
-    "Ciclo de notícias", "Новостной цикл", "新闻周期", "新聞週期"
-  ],
-  "Crowd control": [
-    "Control de multituds", "Kontrolle der Massen", "Control de masas", "Contrôle des foules",
-    "Controllo delle folle", "群衆制御", "군중 통제", "Kontrola tłumu",
-    "Controle de multidões", "Контроль толпы", "人群管控", "人群管控"
-  ],
-  "Tool kit": [
-    "Caixa d’eines", "Werkzeugkoffer", "Caja de herramientas", "Boîte à outils",
-    "Cassetta degli attrezzi", "工具箱", "공구 상자", "Skrzynka z narzędziami",
-    "Caixa de ferramentas", "Набор инструментов", "工具箱", "工具箱"
-  ],
   "Choose Reboot in the deck workshop, Skirmish or multiplayer to play with rebalanced cards and new designs. Try four ready-made decks.": [
     "Tria Reboot al taller de baralles, a Escaramussa o en multijugador per jugar amb cartes reequilibrades i cartes noves. Prova quatre baralles ja fetes.",
     "Wähle Reboot in der Deckwerkstatt, im Gefecht oder im Mehrspielermodus, um mit überarbeiteten und neuen Karten zu spielen. Probiere vier fertige Decks aus.",

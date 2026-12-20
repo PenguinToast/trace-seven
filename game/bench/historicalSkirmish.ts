@@ -2,7 +2,7 @@
 // Set BASELINE to an earlier game/ai.ts for paired play against a fixed opponent.
 // Select CORP, RUNNER or LEVEL to narrow the run. TRACE=<seed> prints every decision.
 // Historical lists use today's Unlimited rules and errata. REBOOT=1 selects
-// the Reboot library, preserving published counts, patched IDs and format.
+// the published Reboot preconstructed decks and four archived test decks.
 // Use DECKS for an external keyed set of lists. PLAYS records voluntary plays.
 import { readFileSync } from 'node:fs'
 import { loadPilot, skirmish, type Pilots } from './skirmish.ts'
@@ -10,6 +10,7 @@ import { validate, type Deck } from '../catalog.ts'
 import { constructedPairs, library } from '../lists.ts'
 import worlds from './historicalWorlds.json' with { type: 'json' }
 import classics from './classicArchetypes.json' with { type: 'json' }
+import rebootFixtures from './rebootFixtures.json' with { type: 'json' }
 
 const rounds = Number(process.argv[2] ?? 1)
 if (!Number.isSafeInteger(rounds) || rounds < 1) throw Error('Expected positive rounds per pairing')
@@ -21,7 +22,9 @@ const earlier = await loadPilot(BASELINE)
 const pilots = { corp: await loadPilot(CORP_PILOT), runner: await loadPilot(RUNNER_PILOT) }
 const opponents = CROSS_ERA ? /^worlds26-(02|03|06)-/ : /^original-/
 const decks: Record<string, Deck> = DECKS ? JSON.parse(readFileSync(DECKS, 'utf8')) : REBOOT
-  ? Object.fromEntries(Object.entries(library).filter(([, d]) => d.format.startsWith('history:reboot-')))
+  ? Object.assign(
+    Object.fromEntries(Object.entries(library).filter(([key]) => key.startsWith('reboot-precon-'))), rebootFixtures,
+  )
   : Object.assign(
     Object.fromEntries(Object.entries(library).filter(([key]) => opponents.test(key))), worlds, CLASSICS ? classics : {},
   )

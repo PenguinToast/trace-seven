@@ -45,7 +45,7 @@ test('Reboot identity restrictions stack with printed limits and preserve the or
   assert.equal(copyLimit(cards.reboot_sizzler_igniting_the_discourse, cards.project_beale, format), 3)
   assert.equal(factionLocked(cards.reboot_custom_biotics_engineered_for_success, cards.snare), true)
   const identity = 'reboot_the_professor_keeper_of_knowledge'
-  const deck = { ...library['reboot-shaper'], identity, cards: { corroder: 2, mimic: 1 } }
+  const deck = { ...library['reboot-precon-5'], identity, cards: { corroder: 2, mimic: 1 } }
   assert.equal(deckStats(deck).influence, cards.corroder.influence)
   assert.equal(copyLimit(cards[identity], cards.reboot_fisk_investment_seminar, format), 1)
   assert.equal(copyLimit(cards[identity], cards.fisk_investment_seminar), 3)

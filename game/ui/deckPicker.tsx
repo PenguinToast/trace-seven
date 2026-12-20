@@ -11,7 +11,7 @@ import { cardLabel } from './cards/names.ts'
 import { cardMentions, messageMentions } from './cards/cardMentions.tsx'
 import { deckGuides } from './deckGuides.ts'
 import { useId, useState } from 'react'
-import { cards, deckStats, fixedList, formatSpec, type Deck } from '../catalog.ts'
+import { cards, deckStats, fixedList, type Deck } from '../catalog.ts'
 import worlds from '../data/worlds.json' with { type: 'json' }
 import { historicalDecks, library, rebootRatings, sparringSet } from '../lists.ts'
 import { Glyph } from './icons.tsx'
@@ -25,7 +25,7 @@ export const sparringLabels = {
 
 export const deckGroups = {
   saved: 'Saved', faction: sparringLabels.faction, advanced: sparringLabels.advanced, worlds: 'Worlds', historical: 'Historical Standard',
-  preconstructed: 'Reboot preconstructed', reboot: 'Trace Seven examples', teaching: 'Teaching', other: 'Other',
+  preconstructed: 'Reboot preconstructed', teaching: 'Teaching', other: 'Other',
 } as const
 export type DeckGroup = keyof typeof deckGroups
 export const deckGroupOrder = Object.keys(deckGroups) as DeckGroup[]
@@ -34,7 +34,6 @@ export function deckGroup(id: string): DeckGroup {
   if (!library[id]) return 'saved'
   if (Object.hasOwn(worlds, id)) return 'worlds'
   if (rebootRatings[id]) return 'preconstructed'
-  if (formatSpec(library[id].format)?.pool.family === 'reboot') return 'reboot'
   if (historicalDecks[id]) return 'historical'
   if (fixedList(library[id].format)) return 'teaching'
   const set = sparringSet(id)

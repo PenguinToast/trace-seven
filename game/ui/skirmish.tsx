@@ -79,7 +79,7 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
       </header>
       <FormatPicker choice={choice} onChange={changeRules} allowOwn includeFixed />
       {(reboot || sets.length > 0) && <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label={t('Deck selection')}>
-        <ChangeDeck {...own} all />
+        {(!reboot || Object.keys(lists).some(id => !rebootRatings[id])) && <ChangeDeck {...own} all />}
         {reboot && <ChangeDeck {...own} all initialGroup="preconstructed" />}
         {sets.map(set => <button
           key={set}

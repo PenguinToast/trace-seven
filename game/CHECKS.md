@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Retiring the four Trace Seven Reboot presets · December 19, 2026
+
+- Both Skirmish seats, both multiplayer roles and the workshop showed the 12 Runner and 13 Corp community decks across all 80 [responsive profiles](#responsive-ui-checks), including short landscape phones and every iPhone Duo layout. Checked guide inspection, personal copies of drafts from all four former presets, saved deck selection and the All decks shortcut, plus 60 rotations and samples in the 12 translations. Repeated checks with separate temporary servers after hitting a connection limit and corrected a readiness check in the walkthrough. On the 933 × 392 landscape layout, scroll after switching roles to bring Choose deck above the bottom inset. Physical devices and screen readers remain untested.
+- Using a temporary database and real WebSocket connections, started one Skirmish against each former opponent on the earlier build. After restarting on the new build, resumed each game, kept the opening hand, played to the next decision, conceded and rematched. Both decklists matched exactly on resuming and rematching all four games.
+- The [offline benchmark](AI.md#paired-hard-matches) still includes its 29 original lists and 210 pairings. Its documented Smear Campaign score reproduced on turn 14 with four credits remaining. The full tournament was not repeated.
+
 ## Reboot deck guides · December 19, 2026
 
 - Opened the [25 published guides](REBOOT.md#preconstructed-decks) on desktop. Checked each byline and source URL on RetekiDB. All 70 card references across the game plans and tips matched their Reboot designs, including cards in the opposing deck and Adam’s starting directive. The [guide check](tests/ui/deckSummary.test.ts) also covers a translation that reverses two links.

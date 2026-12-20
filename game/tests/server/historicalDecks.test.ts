@@ -96,13 +96,13 @@ test('A Reboot room rejects the FFG original and starts both seats with the pinn
   const { peer } = await localServer(t)
   const corp = await peer('Builder'), runner = await peer('Player')
   t.after(() => { corp.ws.close(); runner.ws.close() })
-  const deck = library['reboot-shaper'], { format } = deck
+  const deck = library['reboot-precon-5'], { format } = deck
   const room = await corp.send('room', { format, ruleChoice: { current: 'reboot' }, side: 'corp', private: true })
   await runner.send('join', { room, side: 'runner' })
   const original = { ...deck, identity: 'kate_mac_mccaffrey_digital_tinker' }
   await assert.rejects(runner.send('deck', { room, deck: original }))
   await runner.send('deck', { room, deck })
-  await corp.send('deck', { room, deck: library['reboot-nbn'] })
+  await corp.send('deck', { room, deck: library['reboot-precon-22'] })
   for (const player of [corp, runner]) await player.send('ready', { room, ready: true })
   const { match } = await runner.send('inspect', { room })
   const { watch, move } = session(match)

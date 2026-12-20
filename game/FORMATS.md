@@ -30,7 +30,7 @@ A ban applies to all printings of a card, including identities. A card from a se
 
 ## Playing Reboot
 
-Select **Reboot** in the workshop, Skirmish or room setup. Switching from a sparring deck in Skirmish picks the simplest Reboot deck for that faction when possible. Choose **Reboot preconstructed** or tap either deck name to browse the [Reboot Project's 25 lists](REBOOT.md#preconstructed-decks). **Deck details** shows the game plan and the project's complexity rating from 1 (simplest) to 4 (most complex). Open **Guide & decklist** for more advice. **All decks** also offers your saved decks and the four [Trace Seven examples](REBOOT.md#trace-seven-examples).
+Select **Reboot** in the workshop, Skirmish or room setup. Switching from a sparring deck in Skirmish picks the simplest Reboot deck for that faction when possible. Choose **Reboot preconstructed** or tap either deck name to browse the [Reboot Project's 25 lists](REBOOT.md#preconstructed-decks). **Deck details** shows the game plan and the project's complexity rating from 1 (simplest) to 4 (most complex). Open **Guide & decklist** for more advice. **All decks** appears when you have saved decks for that side.
 
 The [Reboot Project](https://sites.google.com/view/netrunner-reboot-project/) rebalances earlier sets and adds new designs. The [New Normal pool](data/rebootPools.json) follows the [Reteki catalog](https://nrdb.reteki.fun/) and includes all six releases from Reflections through New Normal. The edition ID is `history:reboot-new_normal:`. **Other rules** can pin this edition. Null Signal Games rulings take precedence wherever the two rulesets differ. All formats use the same engine.
 

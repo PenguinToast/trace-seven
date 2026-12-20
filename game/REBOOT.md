@@ -49,7 +49,7 @@ Run `python3 -B game/data/rebootPools.py --check` from the repository root to re
 
 ## Preconstructed decks
 
-The [Reboot Project's preconstructed collection](https://sites.google.com/view/netrunner-reboot-project/preconstructed) offers 12 Runner and 13 Corp decks to play as published. The [local lists](data/rebootPreconstructed.json) include the last three entries in the [project spreadsheet](https://docs.google.com/spreadsheets/d/12Tqg2pG6F3soIhNmzm9C4kseHV4iuATFLDyXPShhrxQ/edit). All 25 use the same Reboot rules through New Normal. The four [Trace Seven example decks](data/rebootDecks.json) remain separate.
+The [Reboot Project's preconstructed collection](https://sites.google.com/view/netrunner-reboot-project/preconstructed) offers 12 Runner and 13 Corp decks to play as published. The [local lists](data/rebootPreconstructed.json) include the last three entries in the [project spreadsheet](https://docs.google.com/spreadsheets/d/12Tqg2pG6F3soIhNmzm9C4kseHV4iuATFLDyXPShhrxQ/edit). All 25 use the same Reboot rules through New Normal.
 
 To reproduce the lists, read the **Decklists** tab in order. Column A supplies the deck name, B links to a RetekiDB decklist and C gives the project's complexity rating from 1 to 4. Keep every row with a decklist link. For each linked number, read `data[0].cards` from the [public decklist API](https://nrdb.reteki.fun/api/2.0/public/decklist/4), replacing the final number with the ID from the link. The local keys are `reboot-precon-4` through `reboot-precon-27` and `reboot-precon-53`.
 
@@ -59,15 +59,13 @@ The [deck guides](data/rebootGuides.json) adapt the game plans and tips by presh
 
 The workshop and Skirmish use the same **Guide & decklist** as sparring. The English templates use card design IDs as slots so translated links open the correct printing, including for opposing cards. The [language check](tests/checkLanguages.ts) requires every template in all 12 additional languages. Guides and ratings stay with the preset when you edit a copy.
 
-## Trace Seven examples
-
-These four [local decks](data/rebootDecks.json) predate the community collection in Trace Seven. In Skirmish, find them under **All decks → Trace Seven examples**. **News cycle** (Sizzler) and **Crowd control** (The Horde) feature Reboot booster cards absent from all 25 preconstructed lists. **Assembly line** and **Tool kit** use different builds of Engineering the Future and Kate. Their preset IDs remain available to workshop drafts and Skirmish selections.
+The four former Trace Seven presets are [offline benchmark fixtures](bench/rebootFixtures.json). Removing them from the game library leaves saved copies and ongoing matches intact. A workshop draft based on a retired preset can be saved as a personal copy.
 
 ## Card faces and play checks
 
 The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. Patched designs use the original local FFG frames and illustrations. All 120 new designs use the published booster prints.
 
-The [legality tests](tests/rebootLegality.test.ts) cover the pool, deck restrictions, collaboration agendas and import/export. The `tests/engine/reboot*.test.ts` suites cover card behavior, including progression through interrupts, changes of face and NSG precedence. A four-game check of the presets on Hard restored 1,382 decisions from saved state and replayed 1,386 frames. The catalog and translation audits cannot establish that every interaction is correct or replace native-language review.
+The [legality tests](tests/rebootLegality.test.ts) cover the pool, deck restrictions, collaboration agendas and import/export. The `tests/engine/reboot*.test.ts` suites cover card behavior, including progression through interrupts, changes of face and NSG precedence. A four-game check of the former Trace Seven presets on Hard restored 1,382 decisions from saved state and replayed 1,386 frames. The catalog and translation audits cannot establish that every interaction is correct or replace native-language review.
 
 The [recovery inventory](tests/recovery/coverage.json) includes 119 additional synthetic positions. The first 1,720 positions and their expected outcomes are unchanged. Of the 87 new decision types, 31 are exercised inside matches and 56 in isolation. Of the 43 new resumable abilities, nine are exercised inside matches and 34 at settlement. See the [recovery guide](REPLAY.md) for the limits of each level of evidence.
 
