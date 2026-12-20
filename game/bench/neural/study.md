@@ -24599,3 +24599,59 @@ and repeat for b. Read `python -IB bench/neural/span_cross_report.py MID --end E
 from the updated checkout. The report starts `8955457d7d57`. The 1,536
 new challenger games all finished. All 1,152 control slots were hits.
 No new parent games, training or midpoint comparisons were simulated.
+
+### E652 · Which cards did the players see and use?
+
+From `game/` run the following with Bun 1.4.4 and the E638 output.
+Each learner supplies three workloads, action tapes and audit receipts.
+The combined input digest starts `c1186d17469c`. Create the output
+directory first.
+
+```sh
+bun --no-env-file --no-install bench/neural/realized_coverage.ts .neural/seat-e638 > .neural/coverage-e652/report.json
+bun --no-env-file --no-install bench/neural/realized_coverage_field.ts .neural/coverage-e652/report.json
+bun test bench/neural/realized_coverage.test.ts
+```
+
+Verify all 2,592 transcripts against the TypeScript referee including
+its packed inputs. Replay the moves for exposure analysis. Use
+`transcript.eventWindow(side)` on both seat streams for historical
+facts and typed actions on the owner's view for choice opportunities.
+All 2,161,549 steps matched, including 1,028,359 voluntary choices,
+152,474 other singletons and 980,716 skipped Continues. The raw Windows
+report starts `7b86aa23c02d`.
+
+| Non-identity designs | Corp | Runner |
+| --- | ---: | ---: |
+| Registered and seen in own hand | 312 | 251 |
+| Voluntary play or install offered | 312 | 250 |
+| Voluntary play or install selected | 303 | 193 |
+| Entered play by any recorded play or install | 304 | 208 |
+| Offered in at least ten games and never selected | 4 | 17 |
+| Selected in fewer than ten games | 133 | 160 |
+| Median games offering a design | 58 | 59 |
+| Median games selecting a design | 17 | 4 |
+
+Count each design once per game in each column, regardless of copies,
+targets or repeated offers. Chain Reaction appeared in five hands
+without a voluntary play offer. Other routes matter. One Corp and 15
+Runner designs entered play without any voluntary play selection in
+the sample. Ability links appeared on 24 of 28 Corp identities and 17
+of 22 Runner identities. Subroutine links appeared for 91 of 93 ice.
+A link identifies the source. It cannot prove the whole instruction
+worked. All 32 Standard bans were registered including three identities.
+All 18 Corp and 11 Runner banned non-identities had voluntary offers.
+The players selected 18 and four respectively.
+
+Weight by copies in the 48 E623 development registrations (digest
+`074c0854ca7d`). No match outcome enters the counts. Of those cards,
+8 of 131 Corp titles (42/1,116 copies) and 46 of 124 Runner titles
+(304/1,084) received fewer than ten voluntary selections. Requiring
+at least 100 games offering the card still leaves 3 Corp titles
+(18 copies, 1.6%) and 24 Runner titles (194 copies, 17.9%). Entry
+through any recorded route occurred in fewer than ten games for
+42 Corp and 244 Runner copies. This sample covers two short continuations
+with different draws on the same schedules. It measures experience,
+without establishing optimal selection rates or missing rules. Test
+general exploration and credit changes against ordinary transfer.
+Do not reward individual cards or fit a training roster to these lists.
