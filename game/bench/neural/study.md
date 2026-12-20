@@ -28142,3 +28142,75 @@ confidence versus −.87% and −1.37% using V alone. The practical
 effect is small relative to E745's world-specific benchmark. Skip
 a dedicated GPU fork. E737 tests richer history and training-only
 information on all menus.
+
+### E747 · Free retained observation buffers together
+
+In E726, replacing the previous sequences consumed 42.56 seconds
+of learner wall time (42.11 thread CPU) across the 46 reused
+updates with a prior history. Runner credit used 53.17 (52.27 CPU).
+Dropping the current trajectory wrappers accounted for 1.14 and
+1.24 seconds. Both workers can overlap, so these are component
+costs and must not be added to end-to-end elapsed time.
+
+Run `frame_records_bench.py a` and `b` on CPU. Reuse the first
+accepted E726 rotations. Both original choice streams pass the
+independent check with no repairs over 864 games, 732,310 steps
+and 392,181 encoded rows. Compare private writable copies per row
+(A) with one disjoint slice per row from a writable buffer per
+inference frame (B). The wire stays immutable. No padding or new
+device layout. Use ABBA on the first rotation and BAAB on the
+second, with identical synthetic policy outputs from the CPU
+fixture. Require identical annotated row, behavior and staged
+input digests within each rotation.
+
+| Rotation | Frames | Row seconds | Frame seconds | Release alone, row → frame |
+| --- | ---: | ---: | ---: | ---: |
+| A | 1,124 | 5.096 | 4.562 | .608 → .239 |
+| B | 1,174 | 5.841 | 4.781 | .691 → .240 |
+
+Combined time fell 14.6% for these CPU operations. Include recording,
+verdicts, credit, hashing, CPU staging and sequence destruction.
+Exclude gathering the fixture, inference, audit, checking and
+freeing the staged tables, transfers and PPO. Credit and staging
+were sometimes slower. This is a reason to test in training.
+
+### E748 · Compare storage during the two scheduled history trials
+
+Keep the control, active E734 and cloud workers unchanged. Use
+the E737 comparison itself, without extra self-play. Both critics
+and both learners use `BAABABBA` in three-update blocks. Only
+the primary sampled Rust actor may use B. Validate its actual
+encoded row count and require ordinary storage on repairs.
+Start on B so E737's checks against the ordinary E726 control
+cover the new path before the third collection. Preserve the two
+independent rollout checks and the comparison of the first model,
+optimizer and RNG state. No changes to seeds, deal order or losses.
+
+Read the storage field of `history_trial.py --verify own` and
+`--verify joint`. Compare the time from the first to third save of
+the second learner in each block. The first save excludes the
+transition, so the prior history released in each counted update
+belongs to the current method. Each storage mode gets 6,912 games
+per critic. Count both PPO passes, audit, repairs and saves.
+Report all block times, accepted games/h, voluntary decisions/s,
+and the release and staging costs. Keep the first block despite
+the opening comparison. Check sensitivity to it before adoption.
+
+Apply the planned intervals to the two completed E726 clocks as a
+negative control. Both used ordinary storage throughout. A versus
+B time slots already measured 95,717 versus 91,923 games/h on
+ordinary and 89,860 versus 86,075 on Runner credit. Both B slots
+were about 4% slower. Treat small effects as inconclusive. Do not
+mechanically add that gap to a future speedup.
+
+E726 Runner credit completed 20,736 accepted games in 877.24 s
+(85,096 games/h, 8,399,993 voluntary choices, 54.7% sampled GPU
+activity). Ordinary used 807.65 s (92,429/h, 8,451,144 choices,
+59.3%). The parent CPU panels ran during the Runner fork. Neither
+had a dispute or replacement. Read `selfplay_overlap.py` over
+control A/B then Runner A/B. All 20,736 openings were matched,
+yielding 40,140 distinct histories out of 41,472. The 1,332
+repeats include 864 in the first update before policies could
+diverge. Each arm had no repeated deals internally. Reuse the same
+ordinary checkpoints, both parents and verified panel results in
+E734 and E737.

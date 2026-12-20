@@ -130,7 +130,7 @@ def _record(pending, seats, rows, moves, output, width, record_menu):
 
 
 def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback,
-            *, defer_record=False):
+            *, defer_record=False, frame_storage=False):
     """Submit a packed self-play frame. Resolve exactly once before reusing its cohort."""
     start = perf_counter()
     logits, values, hidden, ready = memory.step(batch, bf16=bf16)
@@ -142,7 +142,12 @@ def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_
         if drain_hashes is not None:
             drain_hashes()
         seats = [(item['i'], item['side']) for item in batch]
-        rows = [words(item['row']).copy() for item in batch]
+        if frame_storage:
+            from frame_records import retain
+            rows = retain(batch)
+            stats['frame_storage_rows'] += len(rows)
+        else:
+            rows = [words(item['row']).copy() for item in batch]
         draws = _draws(seats, generators)
     except BaseException:
         readback.wait()
@@ -178,7 +183,8 @@ def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
             refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False,
-            drain_hashes=None, readback=None, past_corp_temperature=1., defer_answer=False, defer_record=False):
+            drain_hashes=None, readback=None, past_corp_temperature=1., defer_answer=False, defer_record=False,
+            frame_storage=False):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if readback is not None and (not packed_rollout or generators is None):
@@ -192,7 +198,7 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         if temperature != 1.:
             raise ValueError('Pinned readback requires unit training temperature')
         finish = _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback,
-                         defer_record=defer_record)
+                         defer_record=defer_record, frame_storage=frame_storage)
         return finish if defer_answer else finish()
     if defer_answer:
         raise ValueError('Delayed answers require pinned readback')
@@ -325,13 +331,16 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
          schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False,
          pinned_readback=False, pipeline=False, record_order=False, early_frame=None,
-         dispatch_before_record=False) -> tuple[list[dict], list[Trajectory]]:
+         dispatch_before_record=False, frame_storage=False) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if early_frame is not None and (not packed_rollout or config.get('workers', 1) != 1
                                     or not getattr(simulator, 'shadow', False) or pipeline):
         raise ValueError('Early inference requires a single packed shadow simulator')
     if pinned_readback and not packed_rollout:
         raise ValueError('Pinned readback requires packed rollouts')
+    if frame_storage and (not pinned_readback or not record_order or config.get('workers', 1) != 1
+                          or not getattr(simulator, 'shadow', False) or pipeline):
+        raise ValueError('Frame storage requires ordered single pinned shadow self-play')
     if dispatch_before_record and (not pinned_readback or config.get('workers', 1) != 1
                                    or not getattr(simulator, 'shadow', False) or pipeline):
         raise ValueError('Dispatch before recording requires a single pinned shadow simulator')
@@ -405,6 +414,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         raise ValueError('Ready schedules require multi-worker sampled training without alternating groups')
     stats = dict(workers=workers, parallel=parallel, batches=0, neural_steps=0, max_batch=0,
                  read_s=0., pack_s=0., inference_s=0., sample_record_s=0.)
+    if frame_storage:
+        stats['frame_storage_rows'] = 0
     if dispatch_before_record:
         stats.update(post_dispatch_record_s=0., post_dispatch_batches=0)
     generators = {} if sample else None
@@ -537,7 +548,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
                                   record_menu, ice_style, packed_rollout=packed_rollout, drain_hashes=drain,
                                   readback=readback, past_corp_temperature=past_corp_temperature,
-                                  defer_record=dispatch_before_record)
+                                  defer_record=dispatch_before_record, frame_storage=frame_storage)
                 if dispatch_before_record:
                     answers, retained = answers
                 for w, offset, size in routes:

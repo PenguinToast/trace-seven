@@ -81,11 +81,13 @@ class HistoryTrial(unittest.TestCase):
         driver.args = SimpleNamespace(output=Path('trial/graph/a-graph'))
         driver.config = trial.config('own')
         driver.session = object()
-        with patch.object(trial.training.Actor, '__call__'), patch.object(trial, 'compare_opening') as check:
+        with patch.object(trial.training.Actor, '__call__') as play, patch.object(trial, 'compare_opening') as check:
             for count in range(4):
                 driver.proofs = [None]*count
                 driver(simulator=SimpleNamespace(shadow=True))
+                self.assertEqual(play.call_args.kwargs.get('frame_storage', False), count < 3)
                 driver(simulator=SimpleNamespace(shadow=False))
+                self.assertNotIn('frame_storage', play.call_args.kwargs)
                 self.assertEqual(check.call_count, int(count >= 2))
             check.assert_called_once_with(driver.args.output, trial.CONTROL/'graph/a-graph')
 

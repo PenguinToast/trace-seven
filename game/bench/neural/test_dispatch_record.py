@@ -32,10 +32,10 @@ class DispatchRecordTest(unittest.TestCase):
         torch.manual_seed(683)
         self.net = Policy(dict(SPEC, profile='manual-compact-9-pass'), width=16, depth=1)
 
-    def play(self, enabled, *, menus=False, defer=True):
+    def play(self, enabled, *, menus=False, defer=True, frames=False):
         def play(config, *args, **kwargs):
             return arena.play(dict(config, profile=True), *args, **kwargs,
-                              dispatch_before_record=enabled, record_order=True)
+                              dispatch_before_record=enabled, record_order=True, frame_storage=frames)
 
         with patch('test_native_forward.play', play), patch('arena.print') as logged:
             results, kept, sim = manual(self.net, True, FRAMES, record_menu=menus,
@@ -46,6 +46,14 @@ class DispatchRecordTest(unittest.TestCase):
                                             menu[0].tobytes() if menu else None)
                                            for row, logp, value, state, *menu in t]) for t in kept]
         return stats, (sim.trace, sim.digests, results, samples)
+
+    def test_frame_views_match_record_order_digest_behavior_and_survive_retirement(self):
+        for menus in (True, False):
+            stock, expected = self.play(False, menus=menus)
+            shared, actual = self.play(False, menus=menus, frames=True)
+            self.assertEqual(actual, expected)
+            self.assertNotIn('frame_storage_rows', stock)
+            self.assertEqual(shared['frame_storage_rows'], stock['neural_steps'])
 
     def test_send_then_record_matches_original_hashes_rewards_and_behavior(self):
         events = []

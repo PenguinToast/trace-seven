@@ -142,6 +142,9 @@ class Dispatch(Actor):
 
     def __call__(self, *args, simulator, **kw):
         if self.config.get('history_critic'):
+            from frame_records import enabled
+            if simulator.shadow and enabled(len(self.proofs)):
+                kw['frame_storage'] = True
             if self.session is None:
                 from scatter_session import attach
                 self.session = attach(kw['graphs'], self.args, self.teacher_free)
@@ -200,6 +203,8 @@ def measurements(folder, slot, config, *, plan=None):
             if not enabled or actors[j] is not primary:
                 require('post_dispatch_batches' not in actors[j] and 'post_dispatch_record_s' not in actors[j],
                         'Wrong dispatch mode or modified recovery')
+            if actors[j] is not primary or not config.get('history_critic'):
+                require('frame_storage_rows' not in actors[j], 'Unexpected frame storage')
             steps -= actors[j]['batches']
             j += 1
         require(steps == 0, 'Mismatched recovery boundaries')

@@ -13,6 +13,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import continued_training as training
 from encoder_overlap import same
+import frame_records
 from history_critic import BATCH, Critic
 import native
 import runner_trial
@@ -46,6 +47,8 @@ def recipe(opts):
 
 def check():
     protocol = runner_trial.check()
+    require(runner_trial.plan().rounds == len(frame_records.ORDER)*frame_records.BLOCK,
+            'Changed storage crossover length')
     for slot, arm in enumerate('ab'):
         def options(root, setup):
             command = training.command(root, slot, root/'graph'/(arm+'-graph'), setup)
@@ -59,6 +62,8 @@ def check():
 
 
 def verify_update(update, primary, proof, meta, mode, i):
+    require((primary.get('frame_storage_rows') == primary['neural_steps']) if frame_records.enabled(i)
+            else 'frame_storage_rows' not in primary, 'Wrong observation storage')
     scatter = proof['scatter']
     require(0 < scatter['calls'] <= primary['batches'] and 0 < scatter['rows'] <= primary['neural_steps']
             and scatter['graphs'] > 0 and scatter['bytes'] > 0, 'Missing capture coverage')
@@ -120,6 +125,9 @@ def result(mode):
         del opts['shared_encoder']
         require(recipe(opts) == recipe(details[arm][2]), 'Changed settings after launch')
         compare_opening(BASE/mode/'graph'/(arm+'-graph'), original)
+    total['storage'] = frame_records.measure(
+        [r['events'] for r in total['timeline']['runs']],
+        [training.records(BASE/mode/'graph'/(arm+'-graph')) for arm in 'ab'])
     return total
 
 
