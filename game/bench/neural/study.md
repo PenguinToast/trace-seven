@@ -28549,3 +28549,64 @@ opening counts matter. These figures overlap the individual study
 reports. They do not measure diversity of strategies. A matching
 action prefix does not allow reusing behavior probabilities, memory
 or training credit under different weights.
+
+### E758 · Does exploration transfer when its adjustment is removed?
+
+Read the E734 `paired.json` produced by `offer_panels.py --evaluate`.
+Each intervention added 20,736 accepted training games with two PPO
+passes and no repairs. Reuse E726's ordinary endpoint and exactly
+the same fixed controls. These are the two E726 development grids.
+The primary contrast is exposure-weighted (offer) minus uniform
+(common) exploration for Runner against Medium, Guarded and Past.
+
+| Run | Low-use titles selected / offered | Training seconds | Games/h | Voluntary decisions/s | Sampled GPU activity |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 1,415 / 51,388 | 807.65 | 92,429 | 10,464 | 59.3% |
+| Offer | 6,766 / 51,285 | 812.98 | 91,822 | 10,272 | 57.4% |
+| Common | 2,509 / 51,302 | 744.79 | 100,229 | 11,379 | 62.3% |
+
+The local 4090 clock includes launch, simulation, independent
+verification, learning and saves. Counting the outer launcher and
+post-training readback too gives 90,530 and 98,942 games/h for
+offer and common. Common overlapped fewer CPU panel minutes. Its
+two learners summed 774 s of rollout vs 868 for offer, while PPO
+took 424 vs 420 s. Component times overlap. The speed difference
+does not establish a causal effect of the exploration rule.
+
+Complete E750 with `exposure_readback.py common`. On the same
+474 Runner menus, mean low-use probability at temperature 1
+fell from .2798% / .1851% with the adjustment to .1283% / .0777%
+without it on A / B. At evaluation temperature .6 it was .0306% /
+.0096%. Total play probability at .6 across the 772 eligible
+menus fell to 39.27% / 38.92%. These are early-state diagnostics.
+
+| Seat and field | Ordinary | Common | Offer | Hard control | Offer − common in points [paired 95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard / 288 | 135 | 132 | 139 | 172 | +2.43 [−3.77, 8.64] |
+| Runner Hard / 288 | 94 | 96 | 94 | 116 | −0.69 [−6.71, 5.33] |
+| Corp transfer / 864 | 625 | 651 | 637 | 714 | −1.62 [−4.95, 1.71] |
+| Runner transfer / 864 | 511 | 537 | 511 | 616 | −3.01 [−6.61, .60] |
+
+Offer lost 13 Runner transfer wins on each grid against common.
+Those 26 net losses split −7, −10, −9 across the three rivals.
+Against ordinary, offer broke even on Runner transfer (+6, −6).
+It increased training exposure without a broad improvement.
+
+Common gained 26 wins over ordinary on transfer in each seat,
++3.01 points Corp [−.31, 6.33] and Runner [−.34, 6.36].
+The two grids each improved (+21 / +5 and +19 / +7). Against
+Medium, Guarded and Past the net changes were +5, +12 and +9
+as Corp, +24, +8 and −6 as Runner. Runner's Medium result alone
+was +8.33 points [2.16, 14.51] in a set of multiple comparisons.
+Hard changed by −3 and +2 wins respectively. No caps.
+Keep ordinary training. Retain common in the planned E749 screen.
+Do not extend the rare-card intervention. Confirmation is untouched.
+
+Both new CPU panel pairs reused controls, 598.49 / 609.37 and
+561.35 / 572.98 seconds, 1,220.79 seconds together including
+verification and reports. The 4,608 challenger games are evaluation only.
+
+Separately the E740 listener passed 78 recovery cases with
+182,808 steps through E712's published counts of 478 / 480.
+These are cumulative including the original cursor. No additional
+training credit or inference about terminal strength follows.

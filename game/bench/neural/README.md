@@ -22,7 +22,10 @@ Hard and transfer consistently. Keep ordinary two-pass PPO.
 
 The next five interventions share E726's two parents, ordinary
 checkpoints, panels and fixed controls. E751 closes E726's Runner-only
-credit trial. E734 compares rare-card exploration with a common adjustment.
+credit trial. E758 closes E734. Uniform exploration gained 26 of 864
+transfer wins per seat over ordinary, but changed Hard wins by −3
+as Corp and +2 as Runner. Rare-card exploration did worse on the
+primary Runner comparison. Retain ordinary training.
 E737 compares a history critic using the acting seat's information
 with one using both histories for training only. E748 measures
 observation storage inside those same two jobs. Read the three
