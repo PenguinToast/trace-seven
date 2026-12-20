@@ -194,7 +194,11 @@ def train(root, config):
             import after_training, staging_crossover
             after_training.bind(root)
             staging = staging_crossover.activate(root)
-        check(root, config)
+        plan = check(root, config)
+        # Match starts independent of output path. An interrupted prefix
+        # is a recovery candidate even if it has no final training report.
+        import continuation_index as index
+        index.check_fresh(index.requested(root, config, plan), index.attempts())
         if config['dispatch']:
             from dispatch_trial import report as parity
             require(parity(Path('.neural/dispatch-e683'))['verified'] == 432, 'Dispatch parity missing')

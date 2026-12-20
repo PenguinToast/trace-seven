@@ -29181,3 +29181,54 @@ transfer beat the parent by just three wins, +0.35 points
 regression. Neither seat improved against Hard. Keep this as
 evidence for a retention effect on these deals. Do not promote
 the offset or merge E734's selection results into this estimate.
+
+### E775 · Full training clocks for the E763 shared learner
+
+Use `ppo_capacity.py ATTEMPT --shared --updates 80 --actors`.
+The generation-six recovery archive digests start `ddd5235e65227723`
+and `2cbf1e1ce250dbaa`. The result is `capacity-e775.json`
+under `.neural`. Each GPU ran 40 ordinary and 40 shared updates,
+two PPO passes per update. Measure through the final save,
+excluding shutdown and evaluation. These totals replace the E768
+snapshot after eight updates per learner.
+
+| Per 4090 | A | B |
+| --- | ---: | ---: |
+| Accepted games | 34,560 | 34,560 |
+| Voluntary choices | 13,591,454 | 13,851,175 |
+| Wall seconds | 1,973.28 | 1,980.77 |
+| Games/h through save | 63,050 | 62,812 |
+| Choices/s end to end | 6,888 | 6,993 |
+| Choices/s in ordinary PPO | 7,083 | 7,484 |
+| Choices/s in shared PPO | 17,816 | 18,831 |
+| Primary arena seconds per update | 18.83 | 17.63 |
+| Median inference rows | 57 | 45 |
+| Calls under 64 rows | 59,730 / 116,593 | 65,669 / 122,996 |
+
+The shared path processes about 2.52× as many voluntary choices
+per PPO second. The 15.552 s target per update still requires
+faster collection or overlap. A and B spent 5.61 and 5.16 s
+on receiving, 2.64 and 2.44 s on packing, 8.09 and 7.69 s on
+inference and 1.18 and 1.13 s on sampling and recording per
+primary rollout. Increasing slots to 432 could remove at most
+1,218 and 1,950 calls on these tapes. Measure end-to-end rates
+again with E770's earlier collector handoff.
+
+### E776 · Prevent an accidental second launch under a new path
+
+`continuation_index.py` found 36 distinct starts among 36 paired
+local learner records during E772, including the two resumed
+segments. Reconstructed all 36 keys with the current command
+builders. Each matched its own receipt and none of the others.
+Bind the continuation settings, initial weights and deal digests,
+random seed and recorded training options. Distinguish restarts
+by their checkpoint and starting index. Exclude output and
+relocatable checkpoint and workload paths.
+
+Check before launching under the local device lock. A prior
+attempt is visible even without a final clock. A match directs
+the operator to existing evidence. The index cannot make a result
+valid or identify similar methods under different configurations.
+A paired comparison can reuse deals after a change in the learning
+rule. The cloud uses its independent plan and claim checks. E767
+measures repeated trajectories separately.

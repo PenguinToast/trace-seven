@@ -28,20 +28,22 @@ as Corp and +2 as Runner. Rare-card exploration did worse on the
 primary Runner comparison. Retain ordinary training.
 E737 compares a history critic using the acting seat's information
 with one using both histories for training only. E748 measures
-observation storage inside those same two jobs. Read the three
-paired reports when complete, then run `panel_screen.py e726`.
-Each report is evidence about the same control. Count it once.
+observation storage inside those same two jobs. E764 closed this
+screen. Read `panel_screen.py e726` for the original selection set.
 
-E756 uses these same deals and controls for a separate comparison
-of Runner mechanics supervision at the next and second subsequent
-voluntary decisions. Read `effect_trial.py --verify first` or
-`--verify second` after each finishes. Read `offer_panels.py --effects`
-after both CPU panels. Leave these arms out of the E749 selection set.
+E771 closed E756's two mechanics horizons. Neither improved Runner
+transfer versus ordinary. E774 repeated the uniform exploration result
+using the two other parents. Both seats improved transfer versus
+ordinary on both grids, but the gains over the parents were small and
+neither seat gained against Hard. E772 tests a separate actor update
+with a 10% outcome residual and reuses the ordinary E726 reference.
+Read `terminal_trial.py --report` after training and `--panels` after
+evaluation. Keep these tests separate from the selection screen.
 
-E757 counted 99,694 distinct transcripts in 103,680 accepted games
-through the first history treatment. See `selfplay_overlap.py
---shared-updates` to distinguish required opening checks, exact repeats
-and shared action prefixes. Count this set once across comparisons.
+E767 supersedes the E757 subtotal. Eight matched runs produced
+155,987 distinct transcripts in 165,888 accepted games. See
+`selfplay_overlap.py --shared-updates` to distinguish required opening
+checks, exact repeats and shared prefixes. Count this set once.
 
 E762 closes E712. The final concurrent 4090 clocks reached 62,838 and
 63,421 games/hour, including shutdown. The four policies ended at
@@ -51,6 +53,17 @@ Guarded alone. Read `growth-e762.json` for paired changes and
 new work. All 829,440 combined E542 and E712 transcripts were distinct.
 
 ## Before scheduling another experiment
+
+For paired local Scratch continuations, run
+`python -IB bench/neural/continuation_index.py` from game/ to see
+recorded starts, including interruptions. The launcher checks again
+under its GPU lock and stops before spawning if either learner has
+the same recorded inputs in a different output folder. Use the
+appropriate study reader to verify that run or recover its saved
+prefix. The index covers local `PROJECT/graph` and `PROJECT/ARM/graph`
+layouts. It does not check cloud jobs, infer equivalent algorithms
+from source code or verify weights. E773 records how to read the
+interrupted and resumed E769 segments together.
 
 Search the [study log](study.md) for the experiment number, its result
 and the parent checkpoint. Count only newly accepted games toward training.
