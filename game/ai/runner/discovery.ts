@@ -12,6 +12,7 @@ import { counters, has, plan, remote, spec, type Pick } from '../shared.ts'
 import { breakerValue } from './cards.ts'
 import { accessWidth } from './closing.ts'
 import { coreCost } from './core.ts'
+import { bindsOnInstall, installOptions, routeTool } from './installEffects.ts'
 import { opening, project, setup, type State } from './setup.ts'
 import { availableDraws } from './grinder.ts'
 import { pointsInReach } from './prizes.ts'
@@ -49,10 +50,10 @@ function pursue(x: Context, best: Pick, routes: Route[], estimates: { left: numb
       if (via && ((cards[via].cost ?? 0) > s.credits || !has(next.v.runner.hand, via))) continue
       if (estimates.left <= end) break
       estimates.left--
-      const attack = run(next, site, via)
+      const attack = run(next, next.server(site.id)!, via)
       if (known && !(attack.prize && attack.prize > (best.prize ?? 0))) continue
       const setupCost = s === start ? 0 : Math.max(1, start.clicks - s.clicks) + 0.5 * s.spent.length
-      const future = known ? 0 : remote(site) ? -2 :
+      const future = known || remote(site) ? 0 :
         Math.max(0, ...s.installed.map(uid => futureValue.get(uid) ?? 0))
       const score = attack.score - setupCost + future
       if (score > (goal?.score ?? best.score)) goal = { ...route, score, prize: attack.prize, window: attack.window }
@@ -72,7 +73,8 @@ function pursue(x: Context, best: Pick, routes: Route[], estimates: { left: numb
     const sources = line.sources
     const event = drawn && goal.via && x.v.runner.hand.find(f => f.id === goal.via && !sources.includes(f.uid))
     if (event) sources.push(event.uid)
-    return { goal, action: line.action, path: [...line.path, goal.via || 'run', goal.site.id], sources }
+    return { goal, action: line.action, installChoice: line.state.bindings?.[line.action.card!],
+      path: [...line.path, goal.via || 'run', goal.site.id], sources }
   }
 }
 
@@ -82,9 +84,12 @@ function missingPieces(x: Context, best: Pick, routes: Route[]) {
   function candidate(id: string) {
     const hint = cardHints[id]
     if (coreCost(id)) return false
-    if (classes[id])
-      return !has(x.v.rig, id) && !has(x.v.runner.hand, id) &&
-        sites.some(({ site }) => site.ice.some(f => supports(id, f)))
+    if (routeTool(id)) {
+      if (has(x.v.rig, id) || has(x.v.runner.hand, id)) return false
+      if (bindsOnInstall(id)) return sites.some(({ site }) =>
+        site.ice.length && installOptions(x, { id, uid: '' }, site).length)
+      return sites.some(({ site }) => site.ice.some(f => !classes[id] || !f.id || supports(id, f)))
+    }
     if (sites.every(({ site, known }) => !known && !remote(site))) return false
     if (hint?.refill || hint?.gainClicks || hint?.setCredits || hint?.createEvents) return true
     if (hint?.access && typeof hint.access.cards === 'number') return sites.some(({ site }) => !remote(site))
@@ -151,10 +156,13 @@ export function runnerDiscovery(x: Context, best: Pick): Pick {
   const routes: Route[] = []
   for (const site of v.servers) {
     const points = pointsInReach(x, site)
-    if (best.prize && points < need || site.ice.some(f => !f.rezzed)) continue
+    // A known prize earns its face value, so still require a confirmed
+    // route. Hidden-remote grades already price stops and missed steals,
+    // even when the alternative is an immediate run at the same server.
+    if (best.prize && points < need || points && site.ice.some(f => !f.rezzed)) continue
     if (!points) {
       const hidden = remote(site) && site.root.find(f => !f.id && !x.m.checked?.includes(f.uid))
-      if (!hidden || initial.kind === 'run' && initial.server === site.id ||
+      if (!hidden ||
           (x.agendaProbability(site) < (counters(hidden) ? 0.75 : 0.9) && scoreWindow(x, site).points < 0.6)) continue
     }
     if (!v.actions.some(a => a.kind === 'run' && a.server === site.id)) continue
@@ -190,6 +198,6 @@ export function runnerDiscovery(x: Context, best: Pick): Pick {
     ? msg('Prepare to steal enough agenda points from {0} to win this turn.', serverName(goal.site.label))
     : msg('Prepare to breach {0} for this objective.', serverName(goal.site.label))
   return { action: line.action, ...plan(goal.score, why), prize: goal.prize, window: goal.window,
-    breachServer: goal.site.id,
+    breachServer: goal.site.id, installChoice: line.installChoice,
     sequence: line.action === initial ? undefined : line.path }
 }

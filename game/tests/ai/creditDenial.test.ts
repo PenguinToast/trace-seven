@@ -6,6 +6,24 @@ import { run } from '../../ai/runner/runs.ts'
 import { add, fixture, play, put, rez, use } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
+test('Siphon cannot take the credits already spent boosting a trace on the way in', () => {
+  const g = fixture('weyland_consortium_building_a_better_world', 'kate_mac_mccaffrey_digital_tinker')
+  rez(g, 'viper', 'hq')
+  g.corp.hand.length = 0
+  g.corp.credits = 5
+  g.runner.credits = 12
+  add(g, 'account_siphon')
+  for (let i = 0; i < 3; i++) add(g, 'surfer')
+  function siphon() {
+    g.check()
+    const x = context(g.project('runner'), 'hard', {}, { viper: 1, project_atlas: 3 })
+    return run(x, x.server('hq')!, 'account_siphon').score
+  }
+  assert.ok(siphon() < 0)
+  put(g, 'gordian_blade')
+  assert.ok(siphon() > 0)
+})
+
 test('Knight uses its click to cover a locked server and stays hosted for the run', () => {
   const g = fixture(undefined, 'reina_roja_freedom_fighter')
   const knight = put(g, 'knight')

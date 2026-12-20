@@ -9,6 +9,7 @@ import { ability } from '../shared/assets.ts'
 import { addCounters } from '../shared/counters.ts'
 import { amounts, C } from '../shared/events.ts'
 
+const tracerBonus = 1
 const gene = ask({card:'genetic_resequencing',choose:'agenda-counter'},
   ({g,p}:CardContext) => g.pick(C,msg('Agenda counter'),g.corp.scored.filter(t => t.card.type === 'agenda'),true,p),
   function* ({g,p},t) { if(t) addCounters(g,t,'agenda',1,p) })
@@ -53,9 +54,9 @@ export const sansanAgendas: Record<string, Definition> = {
       g.move(p,'deck',C,'shuffle')
       g.shuffle(C)
     })},
-  improved_tracers: {mod:{
+  improved_tracers: {ai:{ subTrace: tracerBonus },mod:{
     strength:(g,_p,t) => +(!!t && t.card.type === 'ice' && g.subtype(t,'tracer')),
-    subTraceStrength:() => 1,
+    subTraceStrength:() => tracerBonus,
   }},
   rebranding_team: {mod:{'subtype:advertisement':(_g,_p,t) => +(t?.card.type === 'asset')}},
   quantum_predictive_model: {revealFromRD:true,access:function* (g,p) { if(isTagged(g)) g.addToScore(p,C) }},

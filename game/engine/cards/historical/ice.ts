@@ -47,6 +47,8 @@ const traceTag = (base: number): PrintedTrace => ({ base, consequenceMessage: ms
 const traceEnd = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('End the run'), success: end })
 const traceCore = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('Do 1 core damage'), success: core() })
 const traceClick = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('The Runner loses [click].'), success: click })
+const traceIncome = (base: number, income: number): PrintedTrace =>
+  ({ base, income, consequenceMessage: msg('Gain {0} credits', income), success: gain(income) })
 const armored: Definition = { advanceable: true, strength: (g, p) => adv(p, g) }
 const spaceIce = advanceToDiscount(3)
 const bioroid = { iceBreakCost: -1 }
@@ -402,7 +404,7 @@ export const ice: Record<string, Definition> = {
     } },
     subs: [arrow(risk({ end: 'conditional' }, psi('snowflake')), child => child.mechanic === 'psi' || child.choice === 'bid')],
   },
-  caduceus: traced('caduceus', { base: 3, consequenceMessage: msg('Gain {0} credits', 3), success: gain(3) }, traceEnd(2)),
+  caduceus: traced('caduceus', traceIncome(3, 3), traceEnd(2)),
   viper: traced('viper', traceClick(3), traceEnd(3)),
   satellite_grid: { mod: { virtualAdvancements: (_g, p, t) => Number(t?.server === p.server && t?.card.type === 'ice') } },
   pop_up_window: { encounter: gain(1), subs: [payEnd('pop_up_window', 1, 1)] },

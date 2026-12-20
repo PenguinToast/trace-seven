@@ -32,6 +32,10 @@ export interface Memory {
   // Replay older puzzle answers with the original priority scoring.
   legacyPriority?: true
   seen?: Record<string, number>
+  /** Last Corp balance observed during the Runner's turn. */
+  corpBalance?: number
+  /** Largest observed balance entering a turn this hidden root survived. */
+  pastBalance?: Record<string, number>
   shown?: Observations
   // For ablations in offline self-play only.
   beliefWeight?: number
@@ -112,6 +116,13 @@ function beginTurn(view: View, m: Memory) {
   m.runCard = undefined
   m.bankhar = undefined
   const visible = new Set(view.servers.flatMap((s) => s.root.map((f) => f.uid)))
+  if (m.corpBalance !== undefined) {
+    const past: Record<string, number> = {}
+    for (const uid of visible) if ((m.seen?.[uid] ?? view.turn) < view.turn)
+      past[uid] = Math.max(m.corpBalance, m.pastBalance?.[uid] ?? 0)
+    m.pastBalance = past
+    delete m.corpBalance
+  }
   m.checked = (m.checked ?? []).filter((uid) => visible.has(uid))
   if (m.agendas) m.agendas = m.agendas.filter((uid) => visible.has(uid))
   if (m.knownRoots)
@@ -181,6 +192,7 @@ export function observeDecision(view: View, difficulty: Difficulty | number, m: 
   const x = context(view, difficulty, m, opponentList, skirmish)
   if (x.opponent) m.shown = x.opponent.seen
   if (x.opponent?.list && view.side === 'corp') observeFlood(x.v, m)
+  if (x.opponent?.list && view.side === 'runner' && view.active === 'runner') m.corpBalance = view.corp.credits
   if (cardHints[view.runner.identity.id!]?.firstEncounterType &&
       view.run?.phase === 'encounter-ice' && !m.usedTools?.includes(view.runner.identity.uid))
     (m.usedTools ??= []).push(view.runner.identity.uid)

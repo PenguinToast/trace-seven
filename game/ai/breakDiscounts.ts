@@ -1,10 +1,14 @@
 import type { BreakDiscount } from '../engine/api.ts'
-import { cardHints, icePreview } from '../registry.ts'
+import { cardHints, hosting, icePreview } from '../registry.ts'
 import type { Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { counters, fracterOnly, iceBlank, strength, visitRig } from './shared.ts'
 import { limitedUses } from './specialBreakers.ts'
 import { iceTypes } from './breakerClasses.ts'
+
+export function breakerStrength(x: Context, f: Face) {
+  return strength(f) + (x.installBoost?.[f.uid] ?? 0) + (x.runBoost?.breaker === f ? x.runBoost.amount : 0)
+}
 
 type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; strength: number }
 export type BreakPool = { tools: Tool[]; limits?: Spend; grip: number; usedHost?: boolean; usedCrew?: string[] }
@@ -12,8 +16,10 @@ export type Spend = Record<string, number>
 
 // A known host must be rezzed for the encounter. The counters on a
 // blanked program remain visible even though it cannot spend them.
-export const suppressesHosted = (ice: Face) =>
-  !!icePreview[ice.id ?? ice.seenId ?? '']?.suppressHosted && !iceBlank(ice)
+export function suppressesHosted(ice: Face) {
+  const id = ice.id ?? ice.seenId
+  return !!id && (!!icePreview[id]?.suppressHosted || hosting.noHost.includes(id)) && !iceBlank(ice)
+}
 
 // On the Corp's turn a spent counter can return before the next
 // attack. Add it once per inventory, never again between two runs.
@@ -36,7 +42,7 @@ export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool 
       : host?.uid
     if (rule.target && !target) return
     const uses = rule.counter ? Math.floor((counters(f, rule.counter) + breakGrowth(x, f)) / (rule.cost ?? 1)) : 1
-    if (uses) tools.push({ uid: f.uid, rule, uses, target, strength: strength(f) })
+    if (uses) tools.push({ uid: f.uid, rule, uses, target, strength: breakerStrength(x, f) })
   }
   visitRig(x.v, add)
   const identity = x.v.runner.identity
@@ -71,6 +77,7 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
   const { ice, strength, subs, price } = layer
   const used: Spend = {}, choices: Quote[] = []
   const eligible = pool.tools.filter(t => t.uses && (!t.target || t.target === ice.uid) &&
+    (t.rule.target !== 'host' || !suppressesHosted(ice)) &&
     (!t.rule.subtype || iceTypes(ice).includes(t.rule.subtype)) &&
     (!t.rule.minStrength || strength >= t.rule.minStrength) &&
     (!t.rule.onEncounter || layer.canWeakenOnEncounter) &&

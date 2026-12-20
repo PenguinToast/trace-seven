@@ -1,3 +1,4 @@
+import { installExtra, installOptions, projectInstall } from './installEffects.ts'
 import { cards } from '../../catalog.ts'
 import { msg, serverName } from '../../engine/messages.ts'
 import { cardHints } from '../../registry.ts'
@@ -141,35 +142,36 @@ export function prepareWin(x: Context, best: Pick): Pick {
     const clicks = Number(!!card) + Number(!!tutor && !freeInstall)
     const installed: Face = { uid: card?.uid ?? '', id }
     if (cardHints[id]?.coreStrength) installed.strength = (cards[id].strength ?? 0) + sufferedCore(r) + damage
-    const rig = id ? [...v.rig, installed] : v.rig
-    const breakers = classes[id] ? [...x.breakers, installed] : x.breakers
-    for (const pay of payments) {
+    for (const choice of id ? installOptions(x, installed) : [undefined]) for (const pay of payments) {
       if (pay?.use && pay.use === card) continue
       const hand = r.hand.filter(t => t !== card && t !== pay?.use)
       const drawn = basicCards(x, Number(!!pay?.draw))
       for (let i = 0; i < drawn; i++) hand.push({ uid: '' })
       if (hand.length < damage) continue
       const spent = clicks + Number(!!pay)
-      const cash = r.credits - price - fee + (pay?.income ?? 0)
+      const cash = r.credits - price - installExtra(installed, choice) - fee + (pay?.income ?? 0)
       const limit = Math.min(3, r.clicks - 1) - spent
       for (let bank = Math.max(0, -cash); bank <= limit; bank++) {
         const first = search ? action : pay?.a ?? (bank ? credit : action)
         if (!first) continue
         const runner = { ...r, hand: hand.slice(damage), credits: cash + bank, clicks: r.clicks - spent - bank,
           handSize: r.handSize - damage, deck: r.deck - drawn }
-        const next = { ...x, breakers, v: { ...v, runner, rig, phase: 'action' as const } }
+        const funded = { ...x, v: { ...v, runner, phase: 'action' as const } }
+        const next = id ? projectInstall(funded, installed, choice) : funded
         // A random core hit might discard an event. Never rely on it
         // surviving to fund or widen the run.
         const events = damage ? [] : runner.hand.flatMap(f => f.id && cards[f.id].subtypes.includes('run') &&
           (cards[f.id].cost ?? 0) <= runner.credits && !lethalCore(runner, f.id, true) &&
           !(r.tags && cardHints[f.id]?.access?.requiresUntagged) ? [f.id] : [])
-        for (const s of targets) for (const via of ['', ...events]) {
+        for (const target of targets) for (const via of ['', ...events]) {
+          const s = next.server(target.id)!
           if (via && !suitable(next, via, s)) continue
           const line = run(next, s, via)
           if ((line.prize ?? 0) < need) continue
           const score = line.score - spent - bank - Number(!!id) * 0.1
           if (score > best.score) best = {
-            action: first, prize: line.prize, breachServer: s.id,
+            action: first, installChoice: !tutor && first === action ? choice : undefined,
+            prize: line.prize, breachServer: s.id,
             ...plan(score, msg('Prepare to steal enough agenda points from {0} to win this turn.', serverName(s.label))),
           }
         }
@@ -219,20 +221,22 @@ export function prepareRemote(x: Context, best: Pick) {
     const h = v.runner.hand.filter((f) => f !== step.use).slice(damage)
     const drawn = basicCards(x, Number(!!step.draw))
     for (let i = 0; i < drawn; i++) h.push({ uid: '' })
-    const rig = step.install ? [...v.rig, step.install] : v.rig
-    const breakers = step.install && classes[step.install.id!] ? [...x.breakers, step.install] : x.breakers
-    for (const extra of more) {
+    for (const choice of step.install ? installOptions(x, step.install) : [undefined]) for (const extra of more) {
       const moreCards = extra === 'draw' ? basicCards(x, 1 + Number(!!step.draw)) - drawn : 0
       if (extra === 'draw' && !moreCards) continue
       const runner = {
         ...v.runner,
-        credits: v.runner.credits + step.income + Number(extra === 'credit'),
+        credits: v.runner.credits + step.income + Number(extra === 'credit') - (step.install ? installExtra(step.install, choice) : 0),
         hand: moreCards ? h.concat(Array.from({ length: moreCards }, () => ({ uid: '' }))) : h,
         deck: x.opponent?.list ? v.runner.deck - drawn - moreCards : v.runner.deck,
         clicks: v.runner.clicks - 1 - Number(!!extra),
       }
-      const next = { ...x, breakers, v: { ...v, rig, runner } }
-      for (const { site: s, events } of routes) {
+      // An extra credit clicked after installing can't pay the install fee.
+      if (runner.credits < Number(extra === 'credit')) continue
+      const funded = { ...x, v: { ...v, runner } }
+      const next = step.install ? projectInstall(funded, step.install, choice) : funded
+      for (const { site, events } of routes) {
+        const s = next.server(site.id)!
         for (const event of events) {
           if (event && (damage || (cards[event].cost ?? 0) > runner.credits || !has(runner.hand, event) ||
               cardHints[event]?.firstAction || cards[event].subtypes.includes('priority') ||
@@ -244,7 +248,7 @@ export function prepareRemote(x: Context, best: Pick) {
             const drawFirst = x.opponent?.list && extra === 'draw' && v.actions.find(a => a.kind === 'draw')
             best = {
               action: drawFirst || step.a, window: line.window, breachServer: s.id,
-              prize: line.prize,
+              prize: line.prize, installChoice: drawFirst ? undefined : choice,
               ...plan(score,
                 (v.mission && !remote(s)) || v.heist?.targets.includes(s.id)
                   ? msg('Prepare to breach {0} for this objective.', serverName(s.label))

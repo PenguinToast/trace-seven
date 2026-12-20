@@ -15,13 +15,18 @@ type Attack = { server: string; via: string; path: string[]; score: number }
 // may change the best attack. Only consider events we could already
 // play, and don't spend the same copy to set up the route.
 function continuation(x: Context, site: Server, routes: string[], deeper: boolean) {
+  // This branch assumes the Corp cannot rez the omitted guard. Keep
+  // that site consistent in both lookups, including after hosted installs.
+  const lookup = x.server
+  x = { ...x, v: { ...x.v, servers: x.v.servers.map(s => s.id === site.id ? site : s) },
+    server: id => id === site.id ? site : lookup(id) }
   let best: Attack | undefined
   function consider(next: Context, cost: number) {
     let bestHere: Attack | undefined
     for (const via of routes) {
       if (runClicks(next.v, via) < 0 || via &&
           (!has(next.v.runner.hand, via) || (cards[via].cost ?? 0) > next.v.runner.credits)) continue
-      const score = run(next, site, via).score - cost
+      const score = run(next, next.server(site.id)!, via).score - cost
       if (score > (bestHere?.score ?? 0))
         bestHere = { server: site.id, via, path: [via || 'run ' + site.id], score }
     }

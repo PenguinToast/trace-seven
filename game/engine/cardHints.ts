@@ -415,6 +415,10 @@ export type CardHints = {
   /** Run ability: load one credit per power and suffer core damage at run end. */
   powerRun?: number
   selfMeat?: number
+  /** Choose one installed icebreaker at run start for this run's strength bonus. */
+  chooseBreakerStrength?: number
+  /** Until the end of the turn in which a breaker was installed. */
+  onInstallBreakerStrength?: number
   /** First damage refill, or cards drawn when ice rezzes. */
   damageDraw?: number
   iceRezDraw?: number
@@ -468,6 +472,9 @@ export type CardHints = {
   cashOutPerAdvance?: number
   rootStrength?: number
   rootTrace?: number
+  /** Fixed trace that can end a run, with at most one earlier toll. */
+  traceStop?: { base: number; prior?: { income: number } | { loseClick: true } }
+  subTrace?: number
   rootTrash?: number
   /** What must be present in or protecting this server to use the upgrade. */
   supportsServer?: 'ice' | 'bioroid' | 'trace' | 'asset' | 'advance' | 'nextIce' | 'hostBioroid'
@@ -541,6 +548,10 @@ export type CardHints = {
   iceRezModifier?: { amount: number; subtype?: string }
   infectToBreak?: number
   eventStrength?: number
+  initialCounters?: { power?: number; virus?: number }
+  virusInstallBonus?: number
+  /** Credits per permanent strength bought when installing this breaker. */
+  onInstallStrengthCost?: number
   powerBreakTypes?: { types: string[]; initial: number }
   successfulBreakLoss?: number
   eventIceFace?: string

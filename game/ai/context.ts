@@ -104,4 +104,7 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
 export type Context = ReturnType<typeof context> & {
   /** Cards drawn in hypothetical steps since the last seat observation. */
   projectedDraws?: number
+  installBoost?: Record<string, number>
+  /** Run-start choice, bound before sampling hidden layers. Live faces already include it. */
+  runBoost?: { breaker: Face; amount: number } | null
 }

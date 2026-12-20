@@ -5,6 +5,8 @@ import { cardHints } from '../registry.ts'
 import { central } from '../engine/state.ts'
 import type { Action, Face, Server, View } from '../types.ts'
 
+export type InstallChoice = { card?: string; server?: string; power?: number }
+
 export type Plan = {
   score: number
   reason: string
@@ -13,6 +15,8 @@ export type Plan = {
   prize?: number
   /** Planned run target, which can differ from the site of a delayed score. */
   breachServer?: string
+  /** Parameters of the current physical install, never a queued future play. */
+  installChoice?: InstallChoice
   /** Expected next-turn Corp points and winning scores prevented on reaching the objective. */
   window?: { server: string; points: number; wins: number }
   /** The last-resort affirmative score, after any card-specific vetoes. */

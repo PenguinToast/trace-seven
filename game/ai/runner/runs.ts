@@ -1,4 +1,4 @@
-import { bindSubtypes } from './declarations.ts'
+import { bindRun } from './declarations.ts'
 import { runnerTraits } from '../traits.ts'
 import { clickSteal } from './clickSteal.ts'
 import { centralStep } from './rigPayoffs.ts'
@@ -299,7 +299,8 @@ function targetValue(x: Context, s: Server, via: string, drain = false) {
       const weight = m.beliefWeight ?? 12
       if (hard && weight) {
         // A strong read never removes the danger of a lethal ambush.
-        const premium = weight * (x.agendaProbability(s) - 0.55)
+        const probability = x.opponent?.list && s.ice.length ? scoreWindow(x, s).agenda : x.agendaProbability(s)
+        const premium = weight * (probability - 0.55)
         reward += atAccess < need ? Math.min(0, premium) : premium
       }
       // Against Demolition, waiting lets an advanced Clearinghouse fire.
@@ -477,7 +478,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
   if (bypass === 2 && via === 's_dobrado') clicks--
   let first = !tail && !!cardHints[r.identity.id!]?.firstEncounterType
   const rezLimit = cardHints[via]?.maxIceRezzes ?? Infinity
-  let bankAtSuccess = c.credits
+  let bankAtSuccess = c.credits, traceReserve = 0
   let unknownRezzes = 0, lostClick = false, noSpend = false
   let anonymousRisk = 0, encountered = 0
   for (let i = (tail?.ahead ?? s.ice.length) - 1; i >= 0; i--) {
@@ -570,8 +571,10 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
     const before = poolDrain(encounterDrain(ice), budget - funding, funding, cost)
     budget -= before
     drained += before
-    const encounter = tags && (ice.id === 'f2p' || cardHints[ice.id!]?.endOrTagCost || cardHints[ice.id!]?.stopPerTagAtThreat !== undefined)
-      ? { ...x, v: { ...x.v, runner: { ...x.v.runner, tags: (r.tags ?? 0) + tags } } } : x
+    const tagCost = tags && (ice.id === 'f2p' || cardHints[ice.id!]?.endOrTagCost || cardHints[ice.id!]?.stopPerTagAtThreat !== undefined)
+    const noClicks = !clicks && r.clicks && cardHints[ice.id!]?.clickLossOnly
+    const encounter = tagCost || noClicks
+      ? { ...x, v: { ...x.v, runner: { ...x.v.runner, clicks, tags: (r.tags ?? 0) + tags } } } : x
     const quote = planBreak(encounter, ice, s, via, pool)
     // Restricted credits cannot pay an ice's own toll or be carried
     // through to the steal. A delayed loss happens only after access.
@@ -622,7 +625,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
       risk += click * 1.2
       passage = 0
     } else if (!Number.isFinite(passage) || passage > budget - cost) {
-      const alternative = openIce(encounter, ice, s, clicks, budget - cost, pool)
+      const alternative = openIce(encounter, ice, s, clicks, budget - cost, pool, bankAtSuccess - traceReserve)
       if (!alternative) {
         // Reserve one limited bypass for a layer the rig can't pass.
         if (usedBypass || !opensRoute(x, ice, s)) return
@@ -632,6 +635,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
         continue
       }
       passage = alternative.cost
+      traceReserve += alternative.traceReserve ?? 0
       if (alternative.fetched) x = afterInstall(x, alternative.fetched)
       noSpend ||= !!alternative.noSpend
       drain = alternative.drain ?? 0
@@ -721,6 +725,9 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target, fee
     return
   const spent = entry + drained + Math.max(0, cost - funding) - earned
   const rebate = clickIncome(v, beforeIce - clicks)
+  // A trace we've paid through can't leave the same credits available
+  // for a transfer on success. The reserve nets out prior ice income.
+  bankAtSuccess = Math.max(0, bankAtSuccess - traceReserve)
   return { pool, breakerBank, after: x, spent, upfront, successLoss, bankAtSuccess, cost, clicks, damage, rebate, tags, grip: grip - target.shield, reward, risk, noSpend, anonymousRisk,
     runCredits: noSpend ? 0 : Math.max(0, funding - cost) }
 }
@@ -767,7 +774,7 @@ function afterSuccess(x: Context, s: Server, target: ReturnType<typeof runGrip>,
 
 export function routeOdds(x: Context, site: Server, via = '', limit = 8,
     options?: Assessment & { carry?: Inventory }): RouteOdds | undefined {
-  x = bindSubtypes(x, site)
+  x = bindRun(x, site, via)
   const target = { ...runGrip(x, via), reward: 0, risk: 0, reason: '', repeat: false,
     extra: 0, charge: false, trashCost: 0, unknown: 0 }
   const { runner: r, corp: c } = x.v
@@ -797,14 +804,17 @@ export function followupReach(x: Context, site: Server, after: StealBudget, carr
   const { v } = x, r = v.runner
   const runner = { ...r, clicks: after.clicks, credits: after.credits + after.afterRun,
     hand: r.hand.slice(0, Math.max(0, after.hand)) }
-  const next: Context = { ...x, m: { ...x.m, success: true, runCard: undefined },
+  // A live breach already includes the strength bonus on the breaker's
+  // face. Repeating that assignment is legal. A projected route can choose again.
+  const runBoost = v.run ? null : undefined
+  const next: Context = { ...x, runBoost, m: { ...x.m, success: true, runCard: undefined },
     v: { ...v, runner, phase: 'action', successfulRun: true, run: undefined, runSource: undefined } }
   return routeOdds(next, site, '', 8, { carry })?.steal ?? 0
 }
 
 export function run(x: Context, s: Server, via = ''): Plan {
   if (repeatsStop(x, s, via)) return skip
-  x = bindSubtypes(x, s)
+  x = bindRun(x, s, via)
   if (!cardHints[via]?.breachDrain) return runOutcome(x, s, via, false)
   // Price alternatives in the same projected world. Eater can earn
   // the transfer, but it can't also deliver a winning access.
@@ -927,7 +937,7 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
       }
       reward += 6 * fundedSteals(x, s, budget, reach)
       const denial = scoreDenial(x, s, available + trashCredits(v))
-      if (denial) reward += denial * (1 - x.agendaProbability(s))
+      if (denial) reward += denial * (1 - scoreWindow(x, s).agenda)
     }
     // Every agenda has this fee, even before its identity is known.
     // Keep income, replacement breaches and runs with other payoffs live.

@@ -538,7 +538,7 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
   if (v.run?.ice && a.subIndex !== undefined) {
     const ice = x.face(v.run.ice)
-    const fx = ice?.subs?.[a.subIndex] && rowEffect(ice, a.subIndex)
+    const fx = ice?.subs?.[a.subIndex] && rowEffect(ice, a.subIndex, v)
     return plan(
       x.opponent?.list && fx?.core ? 16 : subDanger(fx),
       'Prioritize effects that block access, damage you or remove a program.',

@@ -154,3 +154,44 @@ test('Use a discounted hosted decoder on the current run even when its normal in
   assert.equal(decoder.zone, 'installed')
   assert.ok(g.runner.scored.includes(agenda))
 })
+
+test('Reinstalling a spent counter tool can open multiple layers, but only with its fresh counters', () => {
+  for (const extra of [true, false]) {
+    const g = fixture()
+    put(g, 'reboot_clone_chip')
+    const breaker = add(g, 'reboot_d4v1d', 'discard')
+    const site = rez(g, 'hadrians_wall', 'new').server!
+    rez(g, extra ? 'hadrians_wall' : 'tollbooth', site)
+    const prize = put(g, 'project_atlas', site)
+    prize.faceup = true
+    g.runner.credits = 12
+    const x = context(g.project('runner'), 'hard', {}, {})
+    const forecast = run(x, x.server(site)!)
+    if (extra) assert.ok(!forecast.prize)
+    else {
+      assert.equal(forecast.prize, 2)
+      play(g.makeRun(site), hardPilot(g, 'runner', {}))
+      assert.ok(g.runner.scored.includes(prize))
+      assert.equal(breaker.counters.power ?? 0, 0)
+    }
+  }
+})
+
+test('A virus installation bonus can remove a strength-one host during the run', () => {
+  const g = fixture()
+  put(g, 'clone_chip')
+  add(g, 'parasite', 'discard')
+  const site = rez(g, 'ice_wall', 'new').server!
+  const prize = put(g, 'project_atlas', site)
+  prize.faceup = true
+  g.runner.credits = 8
+  const path = () => {
+    const x = context(g.project('runner'), 'hard', {}, {})
+    return run(x, x.server(site)!).prize
+  }
+  assert.ok(!path())
+  put(g, 'grimoire')
+  assert.equal(path(), 2)
+  play(g.makeRun(site), hardPilot(g, 'runner', {}))
+  assert.ok(g.runner.scored.includes(prize))
+})

@@ -1,3 +1,4 @@
+import { openProbability } from '../remoteBelief.ts'
 import { cards } from '../../catalog.ts'
 import { advanceable, cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
@@ -35,9 +36,12 @@ function inventory(x: Context) {
   const unseen = v.corp.deck + v.corp.hand.length + v.corp.discard.filter(f => !f.id).length - known.length
   const agendas: [string, number][] = [], central: [string, number][] = [], tools: Tool[] = [basic]
   let others = 0, advanced = 0
+  let canProtect = v.servers.some(s => remote(s) && s.ice.length > 0)
   for (const id in o?.list) {
     const card = cards[id], h = cardHints[id]
-    const count = Math.max(0, o!.possible(id) - known.filter(t => t === id).length)
+    const copies = o!.possible(id)
+    if (card.type === 'ice' && copies > 0) canProtect = true
+    const count = Math.max(0, copies - known.filter(t => t === id).length)
     if (card.type === 'agenda' && count) {
       central.push([id, count])
       if (!card.subtypes.includes('public')) agendas.push([id, count])
@@ -70,7 +74,7 @@ function inventory(x: Context) {
     if (income > earn.clicks) tools.push({ ...basic, clicks: earn.clicks, income })
   }
   const income = startIncome({ ...x, v: { ...v, active: 'corp' } })
-  return { agendas, central, others, advanced, tools, draws, unseen, income, repeats }
+  return { agendas, central, others, advanced, canProtect, tools, draws, unseen, income, repeats }
 }
 
 function forecast(x: Context, s: Server, credits: number, pool: Pool): ScoreWindow {
@@ -92,9 +96,9 @@ function forecast(x: Context, s: Server, credits: number, pool: Pool): ScoreWind
     agenda = total / (pool.unseen + remotes)
   } else if (!shown && pool.others && !blind.some(f => x.m.agendas?.includes(f.uid))) {
     agenda = x.agendaProbability(s)
-    // An unadvanced agenda may be staged this turn. Keep a conservative
-    // fraction of the inventory prior for fresh installs on a wide board.
-    if (!placed && blind.some(f => (x.m.seen?.[f.uid] ?? x.v.turn) === x.v.turn))
+    // Leaving a new install open is evidence against an agenda only
+    // when the Corp has an iced remote or could still draw/install ice.
+    if ((s.ice.length || !pool.canProtect) && !placed && blind.some(f => (x.m.seen?.[f.uid] ?? x.v.turn) === x.v.turn))
       agenda = Math.max(agenda, 0.5 * total / (total + pool.others))
     if (placed) agenda = Math.min(agenda, total / (total + pool.advanced))
   }
@@ -209,6 +213,49 @@ function estimate(x: Context, site: Server, credits: number) {
   let balances = sites.get(site)
   if (!balances) sites.set(site, balances = new Map())
   let result = balances.get(credits)
-  if (!result) balances.set(credits, result = forecast(x, site, credits, pool))
+  if (!result) {
+    result = forecast(x, site, credits, pool)
+    if (result.agenda && remote(site) && site.ice.length && !site.root.some(isAgenda))
+      selectWindow(x, site, credits, pool, result)
+    balances.set(credits, result)
+  }
   return result
+}
+
+// A deliberate install behind ice is more likely to be an agenda
+// the Corp can finish next turn than one it must expose again. Use the
+// bank before any projected defensive spending to infer what was placed.
+function selectWindow(x: Context, site: Server, credits: number, pool: Pool, result: ScoreWindow) {
+  const blind = site.root.filter(f => !f.id && !x.m.checked?.includes(f.uid))
+  const placed = blind.some(f => counters(f))
+  const old = blind.every(f => (x.m.seen?.[f.uid] ?? x.v.turn) < x.v.turn)
+  const balance = x.v.corp.credits
+  const past = old ? Math.min(...blind.map(f => x.m.pastBalance?.[f.uid] ?? Infinity)) : balance
+  if (old && (placed || balance <= past)) return
+  const staged = credits === balance ? result : forecast(x, site, balance, pool)
+  let prior = staged.agenda
+  if (old) {
+    // Waiting says less if the Corp never had enough cash. Restore
+    // only the share of the fresh estimate that has just become live.
+    const poor = forecast(x, site, past, pool)
+    if (poor.ready >= staged.ready) return
+    const seen = { ...x.m.seen }
+    for (const f of blind) if (x.m.pastBalance?.[f.uid] === past) seen[f.uid] = x.v.turn
+    const fresh = openProbability(x.v, site, seen, x.opponent!)
+    prior += Math.max(0, fresh - prior) * (staged.ready - poor.ready) / staged.ready
+  }
+  // Relative likelihoods for a slower agenda, another root and a
+  // timely agenda. Leave room for both bluffs and missed deadlines.
+  const weighted = (possible: number, timely: number) => 0.25 * possible + 1.5 * timely
+  const mass = weighted(staged.agenda, staged.ready)
+  const weight = prior * mass / staged.agenda
+  result.agenda = Math.min(placed ? prior : 1, weight / (1 - prior + weight))
+  result.ready = result.points = result.wins = 0
+  for (const t of result.candidates) {
+    const before = result === staged ? t.ready : staged.candidates.find(a => a.id === t.id)?.ready ?? 0
+    t.ready = weighted(t.ready, Math.min(before, t.ready)) * result.agenda / mass
+    result.ready += t.ready
+    result.points += t.points * t.ready
+    if (x.v.corp.points + t.points >= x.v.corp.goal) result.wins += t.ready
+  }
 }

@@ -179,3 +179,78 @@ test('A projected subtype choice is fixed before any hidden ice is revealed', ()
   put(g, 'corroder')
   assert.equal(odds(), 1)
 })
+
+test('A run-start strength choice applies to one breaker across all layers, including the live prompt', () => {
+  const g = fixture('weyland_consortium_building_a_better_world')
+  const prize = put(g, 'project_atlas', 'new')
+  const site = prize.server!
+  for (const id of ['lotus_field', 'lotus_field', 'wall_of_static']) rez(g, id, site)
+  for (const id of ['sure_gamble', 'mimic']) add(g, id)
+  for (const id of ['corroder', 'yog_0', 'net_ready_eyes']) put(g, id)
+  g.runner.credits = 2
+  const v = decisionView(g, { side: 'runner', phase: 'action', options: [] })
+  const list = { project_atlas: 1 }
+  const odds = (credits: number) => {
+    const x = context({ ...v, runner: { ...v.runner, credits } }, 'hard', {}, list)
+    return routeOdds(x, x.server(site)!)!.steal
+  }
+  // Both tools could use the boost. Yog must have it to pass the gates,
+  // leaving two credits to pump Corroder and break the outer barrier.
+  assert.equal(odds(1), 0)
+  assert.equal(odds(2), 1)
+  play(g.makeRun(site), hardPilot(g, 'runner', list))
+  assert.ok(g.runner.scored.includes(prize))
+})
+
+test('The run-start choice cannot depend on which hidden ice the Corp will rez', () => {
+  const g = fixture('weyland_consortium_building_a_better_world')
+  const site = put(g, 'project_atlas', 'new').server!
+  put(g, 'lotus_field', site)
+  for (const id of ['sure_gamble', 'mimic']) add(g, id)
+  for (const id of ['corroder', 'yog_0', 'net_ready_eyes']) put(g, id)
+  g.runner.credits = 1
+  g.corp.credits = 10
+  const v = decisionView(g, { side: 'runner', phase: 'action', options: [] })
+  const x = context(v, 'hard', {}, { lotus_field: 1, wall_of_static: 1, project_atlas: 1 })
+  // One credit suffices for either ice only with the matching bonus.
+  assert.equal(routeOdds(x, x.server(site)!)!.breach, 0.5)
+  // Without a registered list, neither hidden print is available to price.
+  const blind = context(v, 'medium', {})
+  assert.equal(routeOdds(blind, blind.server(site)!), undefined)
+})
+
+test('Partial counter breaks leave enough clicks for a second bioroid', () => {
+  const g = fixture('weyland_consortium_building_a_better_world')
+  const prize = put(g, 'project_atlas', 'new')
+  const site = prize.server!
+  for (const id of ['eli_1_0', 'eli_1_0', 'reboot_hudson_1_0']) rez(g, id, site)
+  put(g, 'corroder')
+  const tool = put(g, 'reboot_d4v1d')
+  const list = { project_atlas: 1 }
+  g.runner.credits = 5
+  g.runner.clicks = 4
+  const chance = (counters: number) => {
+    tool.counters.power = counters
+    const v = decisionView(g, { side: 'runner', phase: 'action', options: [] })
+    const x = context(v, 'hard', {}, list)
+    return routeOdds(x, x.server(site)!)!.steal
+  }
+  assert.equal(chance(0), 0)
+  assert.equal(chance(1), 1)
+  g.runner.clicks-- // Pay for the basic run.
+  play(g.makeRun(site), hardPilot(g, 'runner', list))
+  assert.ok(g.runner.scored.includes(prize))
+})
+
+test('The same power counter cannot supplement clicks on two bioroids', () => {
+  const g = fixture('weyland_consortium_building_a_better_world')
+  const site = put(g, 'project_atlas', 'new').server!
+  rez(g, 'reboot_hudson_1_0', site)
+  rez(g, 'reboot_hudson_1_0', site)
+  put(g, 'reboot_d4v1d').counters.power = 1
+  g.runner.clicks = 3
+  const v = decisionView(g, { side: 'runner', phase: 'action', options: [] })
+  const x = context(v, 'hard', {}, { project_atlas: 1 })
+  // Two spare clicks and one counter only answer three of four stops.
+  assert.equal(routeOdds(x, x.server(site)!)!.steal, 0)
+})

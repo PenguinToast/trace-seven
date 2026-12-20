@@ -1750,5 +1750,13 @@
     "changes": [
       "During ice encounters, subroutines keep their numbers. Tap or hover over a dimmed break button to see why you can’t use it yet."
     ]
+  },
+  {
+    "id": "hard-runner-contests-remotes",
+    "title": "Contesting a remote server",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can plan which ice to weaken or what strength to give a newly installed breaker. That can leave it enough credits to get through several layers of ice and steal your agenda.",
+      "If you leave a card in a remote while you’re short on credits, the Runner bot in Hard Skirmish may come after it once you have enough to score."
+    ]
   }
 ]

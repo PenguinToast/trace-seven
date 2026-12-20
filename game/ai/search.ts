@@ -8,6 +8,8 @@ export type Move<S extends Budget> = {
   /** Only actions offered by the engine can start a line. */
   action?: Action
   step: (before: S) => S | undefined
+  /** Mutually exclusive effects chosen after paying the common costs. */
+  resolve?: (before: S, paid: S) => S[]
 }
 export type Line<S> = { action: Action; path: string[]; sources: string[]; value: number; state: S }
 type Node<S> = { state: S; used: bigint; parent?: Node<S>; via?: string; first?: Action; depth: number }
@@ -38,14 +40,20 @@ export function search<S extends Budget>(start: S, moves: Move<S>[], goal: (s: S
     for (const { move, bit } of edges) {
       const first = node.first ?? move.action
       if (!first || (node.used & bit)) continue
-      const state = move.step(node.state)
-      if (!state || state.clicks < 0 || state.credits < 0 || state.grip < 0) continue
-      const used = node.used | bit
-      const key = used + '/' + JSON.stringify(state)
-      if (seen.has(key)) continue
-      seen.add(key)
-      queue.push({ state, used, parent: node, via: move.label, first, depth: node.depth + 1 })
-      if (queue.length === limit) break
+      const paid = move.step(node.state)
+      if (!paid || paid.clicks < 0 || paid.credits < 0 || paid.grip < 0) continue
+      const branches = move.resolve?.(node.state, paid)
+      for (let j = 0; j < (branches?.length ?? 1); j++) {
+        const state = branches ? branches[j] : paid
+        if (branches && (state.credits < 0 || state.grip < 0 || state.clicks < 0)) continue
+        const used = node.used | bit
+        const key = used + '/' + JSON.stringify(state)
+        if (seen.has(key)) continue
+        seen.add(key)
+        queue.push({ state, used, parent: node, via: move.label, first, depth: node.depth + 1 })
+        if (queue.length === limit) break
+      }
+      if (queue.length >= limit) break
     }
   }
   if (!winner?.first) return

@@ -1,4 +1,4 @@
-import { currentIntent } from './intent.ts'
+import { currentIntent, installAnswer } from './intent.ts'
 import { baseDesign } from '../reboot.ts'
 import { cardHints } from '../registry.ts'
 import { isDeclineRestMode } from '../engine/gameplayMessages.ts'
@@ -46,6 +46,8 @@ function retain(x: Context, id: string) {
   return cards[id]?.type === 'ice' ? 3 : 2
 }
 export function choice(x: Context, a: Action, f?: Face): Plan {
+  if (!f?.selected && installAnswer(x, a))
+    return plan(200, 'Stop the dangerous subroutines using the available counters or credits.')
   if (isDeclineRestMode(a.mode)) {
     // Prefer individual decisions in order pickers, Archives and older
     // confirmations. Rate a sole joint decline like the answer it replaces.

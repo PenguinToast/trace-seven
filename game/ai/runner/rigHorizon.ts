@@ -12,12 +12,13 @@ import { remainingDeck } from '../remaining.ts'
 import { has, plan, remote, type Pick } from '../shared.ts'
 import { coreCost } from './core.ts'
 import { availableDraws } from './grinder.ts'
+import { bindsOnInstall, routeTool } from './installEffects.ts'
 import { installPrice, programFits } from './programs.ts'
 import { opening, setup } from './setup.ts'
 import { routeHorizon } from './routeHorizon.ts'
 
 type Gap = { site: string; weight: number; expiry: number; cost: number; turn: number }
-export type Answer = { id: string; held?: Face; cost: number; gaps: Gap[] }
+export type Answer = { id: string; held?: Face; cost: number; gaps: Gap[]; directed: boolean }
 
 // Expected number of consequential layers a tool opens. Count marginal
 // coverage, not a guaranteed breach: the other layers may still stop us.
@@ -27,13 +28,15 @@ function answers(x: Context, stack: Record<string, number>) {
   const { v } = x, r = v.runner
   const tools: Answer[] = []
   for (const id of new Set([...r.hand.map(t => t.id!), ...Object.keys(stack).filter(t => stack[t])])) {
-    if ((!classes[id] && cardHints[id]?.stackSearchCost === undefined) || has(x.breakers, id) || !programFits(v, id) || coreCost(id) ||
-        cardHints[id]?.conditionalPlay || breakerRates[id]?.target === 'host') continue
+    const h = cardHints[id]
+    const directed = routeTool(id) && (!classes[id] || !!bindsOnInstall(id))
+    if ((!routeTool(id) && h?.stackSearchCost === undefined) || (!directed && has(x.breakers, id)) || !programFits(v, id) || coreCost(id) ||
+        h?.conditionalPlay || breakerRates[id]?.target === 'host') continue
     const held = r.hand.find(t => t.id === id)
     const offer = held && v.actions.find(a => a.kind === 'play' && a.card === held.uid && !a.secondary)
     const cost = offer?.installCost ?? offer?.creditCost ?? installPrice(v, id)
     if (offer?.playWarningMessage || held && !offer && cost <= r.credits) continue
-    tools.push({ id, held, cost, gaps: [] })
+    tools.push({ id, held, cost, gaps: [], directed })
   }
   if (!tools.length) return tools
   const searches = v.rig.filter(f => !f.suppressed && !f.facedown && cardHints[f.id!]?.stackSearchCost !== undefined)
@@ -59,6 +62,9 @@ function answers(x: Context, stack: Record<string, number>) {
         if (searches.some(b => Number.isFinite(encounterInstallCost(x, b.id!, ice, site, 0)))) continue
         let held = Infinity
         for (const tool of tools) {
+          // One strength or physical host cannot cover all possible
+          // guards. Leave these choices to the bound route estimate.
+          if (cardHints[tool.id]?.onInstallStrengthCost || breakerRates[tool.id]?.target === 'hostServer') continue
           const search = cardHints[tool.id]?.stackSearchCost !== undefined
           if (!search && !supports(tool.id, ice)) continue
           const b = { id: tool.id, uid: '' }
@@ -72,7 +78,7 @@ function answers(x: Context, stack: Record<string, number>) {
       }
     }
   }
-  return tools.filter(t => t.gaps.length)
+  return tools.filter(t => t.gaps.length || t.directed)
 }
 
 // Project each offered first step once. Both the partial coverage
@@ -169,6 +175,7 @@ export function rigHorizon(x: Context, best: Pick, options: Pick[]) {
         const reason = filter ? 'Search for a useful card.' : digging ? 'Look for income or a missing icebreaker.' :
           installed ? 'Cover an ice type your rig is missing.' : 'Fund the next install or run with fewer clicks.'
         pick = { ...plan(score, reason), action: option.action, tutor: filter ? id : undefined,
+          installChoice: installed && breakerRates[id]?.target === 'chosenServer' ? { server: hits[0].server } : undefined,
           sequence: [move.label, ...(draws ? ['draw ' + draws] : []), ...(digging ? ['if ' + id] : []),
             ...(spare > draws ? ['credit ' + (spare - draws)] : []), ...(!installed ? [id] : []), 'run'],
           nextTurn: turn > 0,

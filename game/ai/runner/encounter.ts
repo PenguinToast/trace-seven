@@ -133,7 +133,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     // threats. Only the complete, explicitly harmless rows may fire.
     const live = remaining(blocker)
     const safe = blocker.subs?.reduce((n, row, i) =>
-      !row.broken && !row.fired && rowEffect(blocker, i)?.safeToFire ? n + 1 : n, 0)
+      !row.broken && !row.fired && rowEffect(blocker, i, v)?.safeToFire ? n + 1 : n, 0)
     if (safe) {
       const auto = a.dynamic === 'auto-pump-and-break'
       if (live?.length === safe && (auto || partialBreak(a, f, blocker))) return skip

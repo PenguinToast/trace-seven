@@ -3,9 +3,11 @@ import { breakerRates, cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import { type BreakPool, type Spend } from '../breakDiscounts.ts'
 import type { Context } from '../context.ts'
-import { classes, encounterInstallCost, removeIce } from '../encounters.ts'
+import { baseIceStrength, breaksNeeded, classes, encounterInstallCost, iceStrength, iceTypes, removeIce } from '../encounters.ts'
 import { remainingDeck } from '../remaining.ts'
-import { iceBlank, spec } from '../shared.ts'
+import { freshProgram } from './freshProgram.ts'
+import { breaksLocked } from '../iceConditions.ts'
+import { counters, fracterOnly, iceBlank, spec } from '../shared.ts'
 import { limitedUses } from '../specialBreakers.ts'
 import { coreCost } from './core.ts'
 import { programFits, programPrice, spentIncome } from './programs.ts'
@@ -15,17 +17,35 @@ import { programFits, programPrice, spentIncome } from './programs.ts'
 export function removesNow(x: Context, id: string, ice: Face, site: Server, pool?: BreakPool) {
   const virus = cardHints[id]?.virus
   if (virus?.trashAtZero !== 'immediate' || !ice.id || (!iceBlank(ice) && icePreview[ice.id]?.cannotLower)) return
-  const hosted = [...(ice.hosted ?? []), { id, uid: '' }]
-  return removeIce(x, { ...ice, hosted }, site, 0, pool)
+  const fresh = freshProgram({ id, uid: '' }, x.v)
+  const hosted = [...(ice.hosted ?? []), fresh]
+  const loss = counters(fresh, 'virus')
+  const strength = loss ? baseIceStrength(x.v, ice, site) - loss : ice.strength
+  return removeIce(x, { ...ice, hosted, strength }, site, 0, pool)
 }
 
-export type Install = { cost: number; used?: Spend; source: Face; target: Face; removal: boolean }
+// An independent counter tool can be installed during this encounter.
+// Keep only the activations left *after* getting through this layer.
+export function freshBreaks(x: Context, tool: Face, ice: Face, site?: Server) {
+  const rule = cardHints[tool.id!]?.discount
+  if (rule?.kind !== 'break' || !rule.counter || rule.target || rule.gripPump || rule.afterBreak ||
+      !ice.id || fracterOnly(ice) || breaksLocked(x, ice) ||
+      rule.minStrength && iceStrength(x.v, ice, site) < rule.minStrength ||
+      rule.subtype && !iceTypes(ice).includes(rule.subtype)) return
+  const fresh = freshProgram(tool, x.v)
+  const uses = Math.floor(counters(fresh, rule.counter) / (rule.cost ?? 1))
+  const need = Math.ceil(breaksNeeded(ice, site, x.v) / rule.amount)
+  if (need && uses >= need) return { uid: tool.uid, rule, strength: 0, uses: uses - need }
+}
+
+export type Install = { tool?: ReturnType<typeof freshBreaks>; cost: number; used?: Spend; source: Face; target: Face; removal: boolean }
 
 // Keep the original seat projection intact. Inner layers can use a new
 // breaker, but the installer and the fetched copy have both moved zones.
-export function afterInstall(x: Context, { source, target, removal }: Install): Context {
+export function afterInstall(x: Context, { source, target, removal, tool }: Install): Context {
   const { v } = x, id = target.id!
-  const fresh = { id, uid: target.uid, installedThisTurn: true }
+  const fresh = freshProgram(target, v)
+  if (tool) fresh.counters![tool.rule.counter!] = tool.uses * (tool.rule.cost ?? 1)
   const discard = v.runner.discard.filter(f => f.uid !== target.uid)
   discard.push({ id: source.id, uid: source.uid }, ...(source.hosted ?? []).filter(f => f.uid !== target.uid))
   const rig = v.rig.filter(f => f.uid !== source.uid)
@@ -76,10 +96,11 @@ export function reactiveInstall(x: Context, source: Face, ice: Face, site: Serve
         !programFits(v, id, freed)) continue
     const setup = Math.max(0, programPrice(v, id) - (h.installHostedDiscount ?? 0)) + (search ?? 0)
     const removal = removesNow(x, id, ice, site, pool)
-    if (!removal && !classes[id] && !(search !== undefined && (id === 'chromatophores' || id === 'botulus'))) continue
-    const cost = removal ? setup : encounterInstallCost(x, id, ice, site, setup)
+    const tool = !classes[id] ? freshBreaks(x, t, ice, site) : undefined
+    if (!removal && !classes[id] && !tool && !(search !== undefined && (id === 'chromatophores' || id === 'botulus'))) continue
+    const cost = removal || tool ? setup : encounterInstallCost(x, id, ice, site, setup)
     if (cost < (best?.cost ?? Infinity))
-      best = { cost, source, target: t, used: removal?.used, removal: !!removal }
+      best = { cost, tool, source, target: t, used: removal?.used, removal: !!removal }
   }
   return best
 }

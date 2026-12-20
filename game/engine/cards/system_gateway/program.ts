@@ -76,7 +76,7 @@ export function virusWeakener(rezzedOnly: boolean): Definition {
 export const programCards: Record<string, Definition> = {
   botulus: {
     counterBreak: botulus,
-    ai: { discount: botulus, virus: { growth: 1 } },
+    ai: { initialCounters: { virus: 1 }, discount: botulus, virus: { growth: 1 } },
     ...virusCard(),
     hostIce: true,
     abilities: toolBreak(

@@ -8,7 +8,8 @@ import { cardHints } from '../../registry.ts'
 import { runnerTraits } from '../traits.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { classes, price, supports } from '../encounters.ts'
+import { strengthValue } from './declarations.ts'
+import { classes, price } from '../encounters.ts'
 import { eventChoice, eventValue, runEventBonus } from './eventEffects.ts'
 import { remainingDeck } from '../remaining.ts'
 import { costlySteal, stealGrip } from '../historicalDamage.ts'
@@ -396,10 +397,10 @@ export function historicalChoice(x: Context, a: Action, design: string, id: stri
     }
   }
   if (source === 'quest_completed' && f) return plan(isAgenda(f) ? 20 : !f.id ? 7 + counters(f) : 1, search)
-  if (source === 'net_ready_eyes' && f && classes[id]) {
+  const boost = source && cardHints[source]?.chooseBreakerStrength
+  if (boost && f && classes[id]) {
     const site = x.server(v.run?.server)
-    const fits = site?.ice.some(t => t.rezzed && supports(id, t) && strength(t) > strength(f))
-    return plan(fits ? 9 : 1, search)
+    if (site) return plan(1 + strengthValue(x, f, site, boost, v.runSource?.id ?? ''), search)
   }
   if (source === 'the_turning_wheel') return plan(v.run?.server === mode ? 8 : 0, pressure)
   if (source === 'deuces_wild')

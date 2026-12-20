@@ -9,7 +9,7 @@ import { library } from '../../lists.ts'
 import { firstHeist, planHeist } from '../../heist/model.ts'
 import { centralCredits, expressCredits, perimeterCredits, type System } from '../../heist/systems.ts'
 import { HeistRules } from '../../heist/rules.ts'
-import { decisionView } from './pilot.ts'
+import { decisionView, hardPilot } from './pilot.ts'
 
 // Drive real options from the rules engine, including choices that do
 // not have a "fully break" shortcut. The policy sees only its own view.
@@ -900,4 +900,22 @@ test('A known blocker on another central keeps Hard from probing empty Archives 
     g.runner.credits = 4
     assert.equal(action(g, policy(g, { [id]: 1, sure_gamble: 2 })).kind, 'credit')
   }
+})
+
+test('On a last-click run a click-loss row can fire, saving the credit needed to steal', () => {
+  const g = fixture()
+  const prize = put(g, 'napd_contract', 'new')
+  prize.faceup = true
+  rez(g, 'enigma', prize.server!)
+  put(g, 'gordian_blade')
+  g.runner.clicks = 1
+  g.runner.credits = 5
+  g.runner.extraPoints = g.goal - 2
+  g.check()
+  const pilot = hardPilot(g, 'runner', { enigma: 1, napd_contract: 1 })
+  const options = g['clickActions']('runner')
+  const chosen = options[pilot({ side: 'runner', phase: 'action', options })]
+  assert.equal(chosen.server, prize.server)
+  assert.throws(() => play(chosen.exec!(), pilot), () => g.winner === 'runner')
+  assert.equal(g.runner.credits, 0)
 })

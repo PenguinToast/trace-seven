@@ -111,10 +111,13 @@ test('A same-type bonus install lets two newly drawn breakers open a remote with
 
 test('The first-tool discount makes the drawn pair affordable only once per turn', () => {
   const { g, pick } = scoringRemote(['corroder', 'gordian_blade', 'sure_gamble'], 'diesel', 'reboot_kate_mac_mccaffrey_digital_tinker')
-  g.runner.credits = 7
+  // Five for the two installs and one per stop. Enigma can't take a
+  // click when the run already spent the last one.
+  g.runner.credits = 6
   assert.equal(pick().selected.dig, undefined)
-  g.runner.credits = 8
+  g.runner.credits = 7
   assert.deepEqual(pick().selected.dig?.sets, [['corroder', 'gordian_blade']])
   for (let i = 0; i < 3; i++) pick().act()
+  assert.equal(g.runner.credits, 2)
   assert.throws(() => pick().act(), () => g.winner === 'runner')
 })

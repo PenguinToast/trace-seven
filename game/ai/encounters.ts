@@ -1,10 +1,10 @@
-import { reactiveInstall, type Install } from './runner/reactiveInstall.ts'
+import { freshBreaks, reactiveInstall, type Install } from './runner/reactiveInstall.ts'
 import { baseDesign } from '../reboot.ts'
-import { nexusCost } from './trace.ts'
+import { nexusCost, tracePassage } from './trace.ts'
 import { cards } from '../catalog.ts'
 import { iceBreakRestriction } from '../engine/requirements.ts'
 import { printedCap } from '../engine/encounterData.ts'
-import { allocate, breakPool, suppressesHosted, type BreakPool, type Layer, type Quote, type Spend } from './breakDiscounts.ts'
+import { allocate, breakPool, breakerStrength, suppressesHosted, type BreakPool, type Layer, type Quote, type Spend } from './breakDiscounts.ts'
 import { breakerRates, cardHints, icePreview } from '../registry.ts'
 import type { Face, Server, SubEffect, View } from '../types.ts'
 import type { Context } from './context.ts'
@@ -80,11 +80,15 @@ export const remaining = (ice: Face) => ice.subs?.filter((t) => !t.broken && !t.
 
 const encounterLoss = new WeakMap<View, number>()
 export function iceStrength(v: View, ice: Face, s?: Server) {
-  const base = baseIceStrength(v, ice, s)
+  let base = baseIceStrength(v, ice, s)
   // Once the encounter starts, the projected strength already
   // includes these effects. Apply them only to future encounters.
   if (v.run?.phase === 'encounter-ice' && v.run.ice === ice.uid ||
       !iceBlank(ice) && icePreview[ice.id!]?.cannotLower) return base
+  // A face-down host acquires its strength only when a print is sampled.
+  if (!ice.rezzed && ice.strength === undefined && ice.hosted && !suppressesHosted(ice))
+    for (const t of ice.hosted) if (!t.suppressed && cardHints[t.id!]?.virus?.weakensIce)
+      base -= counters(t, 'virus')
   let loss = encounterLoss.get(v)
   if (loss === undefined) {
     loss = v.rig.reduce((n, t) => n + (t.facedown || t.suppressed ? 0 : cardHints[t.id!]?.encounterStrengthLoss ?? 0), 0)
@@ -149,10 +153,22 @@ function installBonus(x: Context, id: string) {
   }
 }
 
+const harmless: SubEffect = { safeToFire: true }
+
+// A printed row consisting solely of click loss has no effect once
+// the Runner has spent the last click. Never infer this for a new row.
+function idleRows(ice: Face, v?: View) {
+  if (v?.runner.clicks === 0 && (v.side === 'runner' || v.run)) return cardHints[ice.id!]?.clickLossOnly
+}
+
 // Use live subroutines whenever possible. They include effects added by
 // other cards and can differ even for two copies of the same ice.
-export function rowEffect(ice: Face, i: number) {
+export function rowEffect(ice: Face, i: number, v?: View) {
   const sub = ice.subs![i], fx = sub.subEffect
+  if (!fx && !sub.granted) {
+    const idle = idleRows(ice, v)
+    if (idle?.length === ice.subs!.length && idle[i] && !ice.subs!.some(row => row.granted)) return harmless
+  }
   // Older projections omit safety. A pure self-trash may appear
   // alongside a variable number of stops. An unmarked reward is
   // identifiable only if all the printed effects still match.
@@ -189,11 +205,11 @@ export function rowEffect(ice: Face, i: number) {
   return fx
 }
 
-function currentEffects(ice: Face, s?: Server) {
+function currentEffects(ice: Face, s?: Server, v?: View) {
   if (ice.rezzed && ice.subs) {
     const effects: (SubEffect | undefined)[] = []
     ice.subs.forEach((sub, i) => {
-      if (!sub.broken && !sub.fired) effects.push(rowEffect(ice, i))
+      if (!sub.broken && !sub.fired) effects.push(rowEffect(ice, i, v))
     })
     return effects
   }
@@ -203,13 +219,14 @@ function currentEffects(ice: Face, s?: Server) {
   if (['tyrant', 'woodcutter', 'salvage', 'swarm'].includes(baseDesign(ice.id!)))
     return Array<SubEffect | undefined>(counters(ice)).fill(preview[0])
   if (ice.id === 'winchester' && s?.id !== 'hq') return preview.slice(0, 2)
-  return preview
+  const idle = idleRows(ice, v)
+  return idle?.length === preview.length ? preview.map((fx, i) => idle[i] ? harmless : fx) : preview
 }
 
 // Before an encounter, include the stops its trigger would add.
 // During the encounter, the live rows already include those grants.
 export function iceEffects(ice: Face, s?: Server, v?: View) {
-  const rows = currentEffects(ice, s)
+  const rows = currentEffects(ice, s, v)
   const type = icePreview[ice.id!]?.copySubtype
   if (v && type && rows.some(fx => fx?.copySub)) {
     // Estimate only directly copyable rows from public, active ice.
@@ -266,7 +283,7 @@ export function livePotSubs(v: View, ice: Face) {
 // A batch or a second breaker can't exceed the printed limit. Reserve
 // those breaks for the same dangerous rows the live picker prioritizes.
 // Granted subroutines can be broken separately, even after the last one.
-function forcedEffects(ice: Face, s?: Server) {
+function forcedEffects(ice: Face, s?: Server, v?: View) {
   const preview = icePreview[ice.id!]
   if (!preview?.printedCap || iceBlank(ice)) return
   let left = printedCap(preview.printedCap, s?.id, counters(ice))
@@ -276,15 +293,15 @@ function forcedEffects(ice: Face, s?: Server) {
     ice.subs.forEach((sub, i) => {
       if (sub.granted) return
       if (sub.broken) left--
-      else if (!sub.fired) rows.push(rowEffect(ice, i))
+      else if (!sub.fired) rows.push(rowEffect(ice, i, v))
     })
-  } else rows.push(...preview.subs)
+  } else rows.push(...currentEffects(ice, s, v))
   return rows.sort((a, b) => subDanger(b) - subDanger(a)).slice(Math.max(0, left))
 }
 
 export function breaksNeeded(ice: Face, s?: Server, v?: View) {
   const list = iceEffects(ice, s, v)
-  const forced = forcedEffects(ice, s)
+  const forced = forcedEffects(ice, s, v)
   let n = 0
   for (const fx of list) if (!fx?.safeToFire) n++
   if (forced) for (const fx of forced) if (!fx?.safeToFire) n--
@@ -347,12 +364,15 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   if (breaksLocked(x, ice, b) || (s && b.blockedServers?.includes(remote(s) ? 'remote' : s.id))) return Infinity
   const rates = breakerRates[id]
   if (rates?.target === 'marked' && !s?.marked) return Infinity
-  if (rates?.target === 'hostServer' && !fresh) {
+  // A projected install can lack a displayed strength and still be
+  // bound to one host, or waiting for a separate action to acquire one.
+  const installed = !fresh || b.installedThisTurn
+  if (rates?.target === 'hostServer' && installed) {
     const host = s?.ice.find(t => t.hosted?.includes(b))
     if (!host || ((host.rezzed || host.uid === ice.uid) && suppressesHosted(host))) return Infinity
   }
   if (rates?.target === 'trojan' && !ice.hosted?.some(t => spec(t)?.subtypes.includes('trojan'))) return Infinity
-  if (rates?.target === 'host' && !fresh && !ice.hosted?.some(t => t.uid === b.uid) && id !== 'ika') return Infinity
+  if (rates?.target === 'host' && installed && !ice.hosted?.some(t => t.uid === b.uid) && id !== 'ika') return Infinity
   if (rates?.target === 'host' && suppressesHosted(ice)) return Infinity
   if (rates?.target === 'central' && s && remote(s)) return Infinity
   if (rates?.target === 'chosenServer' && s) {
@@ -375,9 +395,10 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   if (id === 'berserker' && v.run?.ice !== ice.uid) base += iceEffects(ice, s, v).length
   if (id === 'nanotk' && !v.run) base += s?.ice.length ?? 0
   const required = iceStrength(v, ice, s) - reduction
-  const diff = Math.max(0, required - strength(b) - base)
-  if (rates?.target === 'equal') return fresh && required >= strength(b)
-    ? diff + n : required === strength(b) ? n : Infinity
+  const current = breakerStrength(x, b)
+  const diff = Math.max(0, required - current - base)
+  if (rates?.target === 'equal') return fresh && required >= current
+    ? diff + n : required === current ? n : Infinity
   if (rates?.target === 'zero') return diff + Math.max(0, required) + 3 * n
   // A successful Eater run still supports replacement effects, but
   // cannot deliver an ordinary breach or steal.
@@ -406,7 +427,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
       return diff || iceEffects(ice, s, v).some(t => t?.end !== 'run') ? Infinity : 0
     case 'baba_yaga':
       return Math.min(...(b.hosted ?? []).filter(t => t.id !== id).map(t =>
-        activationCost(x, { ...t, strength: strength(b) }, ice, n, s, via, reduction)))
+        activationCost(x, { ...t, strength: current }, ice, n, s, via, reduction)))
     case 'savant':
       if (!iceTypes(ice).includes('code gate')) batch = 1
       break
@@ -571,7 +592,7 @@ export function planBreak(
           }
           const cost = activationCost(x, b, f, n, s, via, reduction, 'power')
           if (!Number.isFinite(cost)) continue
-          const uses = usesNeeded(b.id!, n, Math.max(0, iceStrength(x.v, f, s) - reduction - strength(b)))
+          const uses = usesNeeded(b.id!, n, Math.max(0, iceStrength(x.v, f, s) - reduction - breakerStrength(x, b)))
           if (uses <= pool.limits![b.uid]) choices.push({
             cost, grip: baseDesign(b.id!) === 'faust' ? uses : 0, used: { [b.uid]: uses },
           })
@@ -632,6 +653,7 @@ export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Serv
   if (id === 'chromatophores')
     return setup + price(x, { ...ice, iceTypes: coreIce }, s)
   if (id === 'botulus' && !fracterOnly(ice) && breaksNeeded(ice, s) === 1) return setup
+  if (!classes[id] && freshBreaks(x, { id, uid: '' }, ice, s)) return setup
   return setup + breakCost(x, { id, uid: '' }, ice, s)
 }
 
@@ -731,9 +753,10 @@ type Passage = {
   cost: number; clicks: number; risk: number; damage: number; used?: Spend
   tags?: number; install?: boolean; drain?: number; damageToll?: number; noSpend?: boolean
   fetched?: Install
+  traceReserve?: number
 }
 
-export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x)): Passage | undefined {
+export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x), bank = x.v.corp.credits): Passage | undefined {
   const { v } = x
   const removal = removeIce(x, ice, s, budget, pool)
   if (removal) return removal
@@ -783,6 +806,7 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     }
     if (best) {
       ;(pool.usedCrew ??= []).push(best.source.uid, best.target.uid)
+      if (best.tool?.uses) pool.tools.push(best.tool)
       return { cost: best.cost, clicks: 0, risk: 1, damage: 0, fetched: best, used: best.used,
         drain: best.removal ? 0 : breakDrain(ice, s) }
     }
@@ -793,7 +817,9 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   if (!ice.id) return
   // A marked tool can stop the most dangerous subs even if the Runner
   // cannot afford the rest. Include any remaining tax or live stop.
-  if (breaksLocked(x, ice)) return
+  const traced = x.opponent?.list && v.side === 'runner' && cardHints[ice.id]?.traceStop
+  if (breaksLocked(x, ice))
+    return traced ? tracePassage(v, s, ice, iceEffects(ice, s, v).length, clicks, bank, budget) : undefined
   const partial = x.hard && !fracterOnly(ice) &&
     pool.tools.find(t => t.uses && t.rule.target === 'marked' && t.target === ice.uid)
   let effects = partial
@@ -802,6 +828,18 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   if (iceClicks(ice)) {
     const dangerous = effects.filter(fx => subDanger(fx) >= 9).length
     const n = iceClicks(ice, dangerous)!
+    // A single remaining counter needn't cover the entire bioroid.
+    // Price the other rows in clicks and debit the same tool inventory
+    // used on the inner ice. Don't charge a marked break twice.
+    if (x.hard && !partial && dangerous > 1 && clicks &&
+        pool.tools.some(t => t.uses && t.rule.kind === 'break')) {
+      const quote = allocate({ ...pool, grip: 0 }, [{
+        ice, strength: iceStrength(v, ice, s), subs: dangerous,
+        canWeakenOnEncounter: false, price: rows => iceClicks(ice, rows)!,
+      }], clicks)
+      if (quote.cost < n && quote.cost <= clicks)
+        return { cost: 0, clicks: quote.cost, used: quote.used, risk: quote.cost * 1.2, damage: 0 }
+    }
     if (clicks >= n) return { cost: 0, clicks: n, risk: n * 1.2, damage: 0 }
   }
   // Hunger can pay for the plain stops on mixed ice such as Enigma.
@@ -821,7 +859,12 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     effects = [...effects].sort((a, b) => subDanger(b) - subDanger(a)).slice(1)
     paidClicks = cardHints[directive.id!]!.oncePerTurnBreakClicks!
   }
-  if (effects.some(fx => subDanger(fx) >= 12 && !(fx?.end === 'unless' && fx.damage))) return
+  if (effects.some(fx => subDanger(fx) >= 12 && !(fx?.end === 'unless' && fx.damage))) {
+    if (traced && !partial && !paidClicks && !used &&
+        effects.at(-1)?.end === 'conditional')
+      return tracePassage(v, s, ice, effects.length, clicks, bank, budget)
+    return
+  }
   let cost = 0
   const returns = effects.filter(fx => fx?.returnToGrip).length
   if (returns) {

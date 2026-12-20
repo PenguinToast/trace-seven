@@ -123,3 +123,13 @@ test('The choice after a rez can change with the bank it leaves', () => {
   assert.equal(pick().action.server, 'hq')
   assert.equal(pick().action.kind, 'run')
 })
+
+test('Revealing an unaffordable follow-up guard leaves the credit denial value unchanged', () => {
+  const { pick, hq } = contest()
+  const blind = pick()
+  hq.marks.runnerSeen = 1
+  const known = pick()
+  assert.equal(blind.pressure?.probability, 1)
+  assert.deepEqual(known.pressure, blind.pressure)
+  assert.ok(Math.abs(known.score - blind.score) < 1e-9)
+})

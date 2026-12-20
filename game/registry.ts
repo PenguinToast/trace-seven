@@ -7,6 +7,8 @@ import { historicalHints } from './engine/publicHistoricalHints.ts'
 import { encounterData } from './engine/encounterData.ts'
 import { hostingData } from './engine/hostingData.ts'
 import { ice, breakers } from './engine/cards/historical/ice.ts'
+import { click } from './engine/cards/shared/ice.ts'
+import { fixedStop } from './engine/cards/historical/traced.ts'
 import { agendas } from './engine/cards/historical/agendas.ts'
 import { corp } from './engine/cards/historical/corp.ts'
 import { runner } from './engine/cards/historical/runner.ts'
@@ -78,6 +80,8 @@ export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
 type PublicHints = CardHints & Pick<Definition, 'front' | 'stealthCost' | 'firstRunEventRefund' | 'extraPlayClicks' | 'stealDamageCost'> & {
+  hostRezzedIce?: true
+  clickLossOnly?: boolean[]
   conditionalPlay?: boolean
   agendaAbility?: boolean
   replacesForfeit?: true
@@ -94,14 +98,18 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
     // allow exact-print corrections (some callbacks branch on the ID).
     const base = inherited.get(id)
     const traces = Object.values(d.traces ?? {})
+    const traceStop = traces.length && fixedStop(d)
     const beforeTag = cards[id]?.side === 'runner' && !!d.on?.beforeTag
     const beforeDamage = cards[id]?.side === 'runner' && !!d.on?.beforeDamage
     const hints: PublicHints = {
       ...historicalHints[base ?? id], ...d.ai, ...(base && historicalHints[id]),
       ...(d.front && { front: d.front }),
+      ...(d.hostRezzedIce && { hostRezzedIce: true }),
       ...(cards[id].type === 'agenda' && d.abilities && { agendaAbility: true }),
       ...(d.replacesForfeit && { replacesForfeit: true }),
       ...(d.psiIncome && { psiIncome: d.psiIncome }),
+      ...(traceStop && { traceStop }),
+      ...(Array.isArray(d.subs) && d.subs.includes(click) && { clickLossOnly: d.subs.map(fx => fx === click) }),
       ...(traces.length === 1 && traces[0]?.repeatAt && { traceRepeatAt: traces[0].repeatAt }),
       ...(d.stealthCost && { stealthCost: d.stealthCost }),
       ...(d.stealDamageCost && { stealDamageCost: d.stealDamageCost }),

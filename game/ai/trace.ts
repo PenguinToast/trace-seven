@@ -1,6 +1,6 @@
 import { cardHints } from '../registry.ts'
 import { baseDesign } from '../reboot.ts'
-import type { Action, TraceBid, View } from '../types.ts'
+import type { Action, Face, Server, TraceBid, View } from '../types.ts'
 import type { Context } from './context.ts'
 import { contestAccess } from './psi.ts'
 import { scoringBlocked, scoringPoints } from './corp/scoring.ts'
@@ -33,6 +33,31 @@ function funds(v: View, before = false) {
 }
 
 export const estimatedLink = (v: View) => funds(v).link
+
+// A tie evades an end-the-run trace. Reserve the entire post-rez
+// bank and assume the earlier row fires. Don't reuse hosted credits
+// here: the route already allocates its general run funding.
+export function tracePassage(v: View, s: Server, ice: Face, rows: number, clicks: number, bank: number, budget: number) {
+  const stop = cardHints[ice.id!]?.traceStop
+  if (!stop || rows !== (stop.prior ? 2 : 1)) return
+  const { link, corp } = funds(v)
+  const income = stop.prior && 'income' in stop.prior ? stop.prior.income : 0
+  const available = Math.max(0, corp + bank) + income
+  let boost = available
+  for (const f of s.root)
+    if (f.rezzed && !f.suppressed) boost += cardHints[f.id!]?.rootTrace ?? 0
+  for (const f of v.corp.scored) if (!f.suppressed) {
+    if (f.id === 'net_quarantine') return
+    boost += cardHints[f.id!]?.subTrace ?? 0
+  }
+  const cost = Math.max(0, boost + stop.base - link)
+  const lost = Number(clicks > 0 && !!stop.prior && 'loseClick' in stop.prior)
+  if (lost && cost && s.root.some(f => f.rezzed && !f.suppressed && cardHints[f.id!]?.emptyPoolOnRunClick)) return
+  // Share the reserved boost across layers. Earlier income can also
+  // carry forward when link covered some or all of this trace.
+  const traceReserve = Math.min(cost, available) - income
+  if (cost <= budget) return { cost, traceReserve, clicks: lost, damage: 0, risk: lost * 1.2 }
+}
 
 // Regular credits to reserve when planning a trace operation. A tie evades.
 export function traceBoostNeeded(v: View, base: number) {
@@ -112,7 +137,13 @@ export function traceBid(x: Context) {
     const evade = bids.find(a => t.link + a.mode >= t.base + boost + refunds * Math.floor(a.mode / 2))
     if (evade) {
       const pool = Math.max(0, evade.mode - f.runner)
-      if (pool <= stakes(x, t, v.runner.credits - pool)) bid = evade.mode
+      const cash = v.runner.credits - pool
+      if (pool <= stakes(x, t, cash)) bid = evade.mode
+      else if (x.opponent?.list && v.run && cardHints[t.id]?.traceStop &&
+          x.face(t.uid)?.subs?.findLast(row => row.fired)?.subEffect?.end) {
+        const prize = contestAccess(x, x.server(v.run.server)!, cash)
+        if (prize === 'win' || pool <= prize) bid = evade.mode
+      }
     } else if (cardHints[t.id]?.traceMarginTags !== undefined && !t.runnerFirst) {
       // Partial resistance still reduces the number of tags.
       bid = max
