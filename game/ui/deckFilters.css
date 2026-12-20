@@ -1,0 +1,63 @@
+.orgFilters, .orgSheet { display: grid; gap: 7px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.orgToolbar, .orgScopes, .orgLabels, .orgActions {
+  display: flex; align-items: stretch; gap: 6px; min-width: 0;
+}
+.orgScopes { gap: 0; }
+.orgScopes button {
+  flex: 1; padding: 4px; min-height: 38px; overflow-wrap: anywhere;
+  font: 1.12rem/1.16 cond; border: 0; border-bottom: 2px solid var(--line);
+  background: #142735; color: var(--dim);
+}
+.orgScopes button[aria-pressed=true] { color: var(--c); border-color: var(--c); background: #203845; }
+.orgToolbar > :first-child { flex: 1; min-width: 0; }
+.orgTrigger { padding: 4px 10px; gap: 6px; max-width: 45%; min-height: 40px; }
+.orgTrigger[data-active] { color: var(--c); border-color: currentColor; }
+.orgTrigger span, .orgMark bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.orgCompact { display: none; }
+.orgStar.bare { color: var(--dim); min-height: 40px; min-width: 40px; flex: none; font-size: 1.2rem; }
+.orgStar[aria-pressed=true], .orgStar:hover:not(:disabled) { color: #ffdf84; }
+.orgStar[aria-pressed=true] svg { fill: currentColor; }
+.orgLabels button, button.orgChip {
+  padding: 5px 10px; gap: 5px; min-height: 36px; font: .94rem/1.15 bar;
+}
+.orgLabels .orgMore { flex: none; color: var(--dim); margin-left: auto; }
+.orgLabels button.bare { flex: none; min-width: 36px; }
+.orgMarks {
+  display: flex; align-items: center; gap: 3px 12px; margin-top: 5px;
+  color: #cee2eb; font: .87rem/1.15 bar; min-width: 0;
+}
+.orgMarks[data-expanded] { flex-wrap: wrap; }
+.orgMark {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+  font-family: bar; text-transform: none; letter-spacing: normal;
+}
+.orgMark i { width: .5em; height: .5em; flex: none; border-radius: 50%; }
+.orgMarks[data-expanded] bdi, .orgLabelList bdi { white-space: normal; overflow-wrap: anywhere; }
+dialog[open]:has(> div > .orgSheet) { width: min(96%, 520px); }
+.orgSheet { gap: 14px; }
+.orgSheet :is(h2,p) { margin: 0; }
+.orgSheet h2 { padding-right: 40px; }
+.orgSheet p, .orgFacets label { color: var(--dim); }
+.orgSheet input { min-height: 42px; font: max(16px, 1rem) bar; padding-inline: 10px; }
+.orgLabelList {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: -5px; padding: 5px;
+  max-height: 42dvh; overflow: auto;
+}
+.orgFacets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; }
+.orgFacets select { display: flex; width: 100%; margin-top: 4px; color: #e8f6fb; }
+.orgActions { justify-content: space-between; flex-wrap: wrap; }
+@media (max-width: 500px) {
+  .orgLabels { gap: 4px; }
+  .orgLabels button.orgChip, .orgLabels .orgMore { padding-inline: 6px; font-size: .86rem; }
+  .orgLabels .orgMore > svg { display: none; }
+  .orgTrigger { max-width: 37%; padding-inline: 6px; font: 1.05rem cond; }
+  .orgScopes button { padding-inline: 2px; font-size: 1rem; }
+}
+@media (max-height: 520px) {
+  .orgLabels { display: none; }
+  .orgCompact { display: inline; color: var(--c); white-space: nowrap; }
+  .orgScopes button { min-height: 33px; font-size: 1rem; }
+  .deckBrowse .orgScopes button { flex-basis: 50%; }
+  .orgSheet { gap: 6px; }
+  .orgLabelList { max-height: 30dvh; }
+}

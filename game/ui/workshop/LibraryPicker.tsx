@@ -5,10 +5,10 @@ import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IdentityArt } from '../cards/IdentityRules.tsx'
 import { canonicalSpelling, cardLabel, secondaryIdentity } from '../cards/names.ts'
-import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, validate } from '../../catalog.ts'
-import type { Side } from '../../types.ts'
+import { DeckFilters, DeckMarks, DeckStar, useDeckFilters } from '../deckFilters.tsx'
+import { visibleLimit } from '../disabled.ts'
 import { deckGroup, deckGroupOrder, deckGroups, factions, type Library } from '../deckPicker.tsx'
 import { FormatLabel } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
@@ -16,7 +16,9 @@ import { Pagination } from '../Pagination.tsx'
 import { sideName } from '../playerName.ts'
 import { Details, Modal } from '../shared.tsx'
 import { useDeckPages } from '../useDeckPages.ts'
+import { useDeckOrganization } from '../useDeckOrganization.ts'
 import { DeckActions, type ManageDeck } from './DeckActions.tsx'
+import { DeckLabels } from './DeckLabels.tsx'
 import { deckContains, normalize } from './search.ts'
 import './library.css'
 
@@ -58,13 +60,31 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
   const [detail, inspect] = useState('')
   const { card } = useLanguage(all[detail]?.format)
   const [query, setQuery] = useState('')
-  const [side, setSide] = useState<Side | ''>('')
+  const [org, update] = useDeckOrganization()
+  const [selecting, select] = useState<string[]>()
+  const [editing, edit] = useState<string[]>()
+  const [archived, announce] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const decks = useMemo(() => indexDecks(all, language), [all, language])
   const terms = normalize(query).split(' ')
-  const hits = decks.filter(({ deck, words }) =>
-    (!side || deck.side === side) && terms.every(term => words.includes(term) || deckContains(deck, term, language)))
-  const { results, visible, pagination } = useDeckPages(hits, selected, query, side)
+  const filters = useDeckFilters(decks, { library: true, copies })
+  const hits = filters.items.filter(({ id, deck, words }) =>
+    terms.every(term => words.includes(term) || org[id]?.labels?.some(label => normalize(label).includes(term))
+      || deckContains(deck, term, language)))
+  const { results, visible, pagination } = useDeckPages(hits, selected, query, filters.key)
+  // Selection survives paging and searches, but never includes a deleted deck.
+  const chosen = selecting?.filter(id => all[id])
+  const targets = editing?.filter(id => all[id])
+  function choose(id: string) {
+    if (!chosen) return load(id)
+    select(chosen.includes(id) ? chosen.filter(k => k !== id) : [...chosen, id])
+  }
+  function archive(id: string, archived: boolean) {
+    update(prev => ({ ...prev, [id]: { ...prev[id], archived } }))
+    announce(archived ? id : '')
+  }
+  const undo = org[archived]?.archived && decks.find(deck => deck.id === archived)
+  useEffect(() => announce(''), [feedback, filters.key, query])
   useEffect(() => {
     if (focusField) input.current?.focus()
   }, [focusField])
@@ -72,10 +92,22 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
   return <Modal label={t('Deck library')} close={close}>
     <div className="ws-library">
       <div className="ws-library-title">
-        <h2>{t(copies ? 'Edit a copy' : 'Deck library')} <span role="status">{quantity(hits.length, 'deck')}</span></h2>
-        <button className="primary" aria-haspopup="dialog" onClick={create}><Glyph name="plus" /> {t('New deck')}</button>
+        <h2>{t(chosen ? 'Select decks' : copies ? 'Edit a copy' : 'Deck library')}
+          <span role="status">{quantity(chosen?.length ?? hits.length, 'deck')}</span>
+        </h2>
+        <div>
+          {!copies && <button onClick={() => { select(chosen ? undefined : []); announce('') }}>
+            {t(chosen ? 'Cancel' : 'Select decks')}
+          </button>}
+          {chosen ? <button className="primary" aria-haspopup="dialog"
+            disabled={visibleLimit(!chosen.length, 'input')} onClick={() => edit(chosen)}>
+            <Glyph name="label" />{t('Edit labels')}
+          </button> : <button className="primary" aria-haspopup="dialog" onClick={create}>
+            <Glyph name="plus" />{t('New deck')}
+          </button>}
+        </div>
       </div>
-      <div className="ws-library-filters">
+      <DeckFilters filters={filters}>
         <div className="ws-search">
           <Glyph name="search" />
           <input ref={input} type="search" aria-label={t('Search decks')} placeholder={t('Name, faction, format…')}
@@ -85,7 +117,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
               if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') }
               if (e.key !== 'Enter') return
               e.preventDefault()
-              if (hits.length === 1) load(hits[0].id)
+              if (hits.length === 1) choose(hits[0].id)
               else results.current?.querySelector<HTMLButtonElement>('.ws-load, .ws-empty button')?.focus()
             }} />
           {query && <button className="bare" aria-label={t('Clear deck search')} onClick={() => {
@@ -93,30 +125,28 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
             input.current?.focus()
           }}><Glyph name="close" /></button>}
         </div>
-        {!copies && <ChoiceGroup value={side} className="segments" role="group" aria-label={t('Deck side')}>
-          {(['', 'corp', 'runner'] as const).map(s =>
-            <button key={s} className={s} aria-pressed={s === side} onClick={() => setSide(s)}>
-              {t(s ? sideName(s) : 'Both')}
-            </button>)}
-        </ChoiceGroup>}
-      </div>
+      </DeckFilters>
       <div className="ws-library-results" ref={results}>
         {!hits.length && <div className="ws-empty">
           <h3>{t('No matching decks')}</h3>
-          <button onClick={() => { setSide(''); setQuery('') }}>{t('Show all decks')}</button>
+          {!query && filters.hint && <p>{filters.hint}</p>}
+          <button onClick={() => { filters.clear(); setQuery('') }}>{t('Show all decks')}</button>
         </div>}
-        {deckGroupOrder.map(group => {
-          const entries = visible.filter(hit => hit.group === group)
-          return !!entries.length && <section key={group}>
-            <h3>{t(headings[group])}</h3>
+        {(filters.ordered ? [null] : deckGroupOrder).map(group => {
+          const entries = group ? visible.filter(hit => hit.group === group) : visible
+          return !!entries.length && <section key={group ?? 'ordered'}>
+            {group && <h3>{t(headings[group])}</h3>}
             {entries.map(({ id, deck, name, identity, subtitle, needsEdits }) =>
               <div key={id} data-art-deck={deck.format} className={'ws-library-row ' + deck.side}>
                 {identity && <DeckArtwork format={deck.format}><IdentityArt card={identity} inspect={() => inspect(id)} /></DeckArtwork>}
-                <button className="ws-load" onClick={() => load(id)} aria-current={selected === id || undefined}
+                <button className="ws-load" onClick={() => choose(id)} aria-pressed={chosen?.includes(id)}
+                  aria-current={!chosen && selected === id || undefined}
+                  aria-description={org[id]?.labels?.join(', ')}
                   aria-label={[name, t(sideName(deck.side)), subtitle, formatLabel(deck.format, t), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
                   <span>
-                    <strong>{name} {selected === id && <Glyph name="check" />}</strong>
+                    <strong>{name} {!chosen && selected === id && <Glyph name="check" />}</strong>
                     {subtitle}
+                    <DeckMarks id={id} active={filters.labels} />
                     {needsEdits && <b>{t('Needs edits')}</b>}
                   </span>
                 </button>
@@ -124,17 +154,32 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
                   <b><Glyph name={deck.side} /> {t(sideName(deck.side))}</b>
                   <FormatLabel format={deck.format} />
                 </div>
-                {!copies && <DeckActions id={id} name={name} manage={manage} />}
+                {chosen ? <span aria-hidden="true" className="ws-selected">
+                  {chosen.includes(id) && <Glyph name="check" />}
+                </span> : <div className="ws-row-tools">
+                  {filters.scope === 'archived' ? <button className="bare ws-deck-action"
+                    title={t('Restore deck')} aria-label={t('Restore deck') + ' ' + name}
+                    onClick={() => archive(id, false)}><Glyph name="undo" /></button>
+                    : <DeckStar id={id} name={name} />}
+                  {!copies && <DeckActions id={id} name={name} manage={manage} labels={() => edit([id])}
+                    archive={filters.scope === 'archived' ? undefined : () => archive(id, true)} />}
+                </div>}
               </div>)}
           </section>
         })}
       </div>
       <Pagination label={t('Deck library pages')} {...pagination} />
-      {feedback && <div className="ws-library-status" role="status">
+      {undo ? <div className="ws-library-status" role="status">
+        <Glyph name="archives" /><span>{t('Archived')} · {undo.name}</span>
+        <button className="bare" onClick={() => archive(undo.id, false)}>{t('Undo')}</button>
+      </div> : !chosen && feedback && <div className="ws-library-status" role="status">
         <Glyph name="check" /><span>{feedback.message}</span>
         {feedback.id && all[feedback.id] && feedback.id !== selected &&
           <button className="bare" onClick={() => load(feedback.id!)}>{t('Open')} <Glyph name="arrow" /></button>}
       </div>}
+      {!!targets?.length && <DeckLabels ids={targets} labels={filters.availableLabels}
+        title={targets.length === 1 ? decks.find(d => d.id === targets[0])!.name : quantity(targets.length, 'deck')}
+        close={() => edit(undefined)} saved={() => { edit(undefined); select(undefined) }} />}
       {all[detail] && <DeckArtwork format={all[detail].format}><Modal close={() => inspect('')} label={cardLabel(card(cards[all[detail].identity]).title)} wide>
         <Details card={cards[all[detail].identity]} />
       </Modal></DeckArtwork>}

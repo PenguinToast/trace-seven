@@ -1,11 +1,11 @@
 import { memo, useId, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { banLists, cardLegality, cardRestrictions, cards, fixedList, formatId, formatRestrictions, formatSpec, setNames, type Card } from '../catalog.ts'
+import { banLists, cardLegality, cardRestrictions, cards, fixedList, formatId, formatRestrictions, formatSpec, setNames, usesLists, type Card } from '../catalog.ts'
 import { historyList, historyPool, historyPools, type HistoryFamily } from '../formatHistory.ts'
 import { chosenFormat, latest, tournamentFamilies, type RuleChoice } from '../ruleChoice.ts'
 import { english, type Message } from '../engine/messages.ts'
 import { sides } from '../protocol.ts'
-import { familyLabel, formatLabel, listLabel, poolLabel } from './formatLabel.ts'
+import { editionLabel, familyLabel, formatLabel, listLabel, poolLabel } from './formatLabel.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { display } from './i18n/slots.ts'
 import { useLanguage } from './i18n/language.tsx'
@@ -106,7 +106,7 @@ function OtherRules({ format, original, includeFixed, allowOwn, onChange }: Edit
           change={id => onChange(formatId(pool, id))}>
           {lists.map(v => <option key={v.id} value={v.id}>{listLabel(v, t)}</option>)}
           <option value="">{free}</option>
-        </Field> : <div className="formatField" data-field="list">
+        </Field> : usesLists(pool) && <div className="formatField" data-field="list">
           <span>{t('Restrictions')}</span><span className="formatNone">{t('No list')}</span>
         </div>}
       </>}
@@ -140,7 +140,7 @@ export function FormatPicker(props: Picker) {
       <button type="button" className="formatTrigger" data-mode={mode} {...dropdown.trigger}
         aria-labelledby={label + ' ' + label + '-value'}>
         <span id={label + '-value'}><strong>{name}</strong>{status && <span className="formatStatus"><span aria-hidden="true"> · </span>{status}</span>}
-          {spec && <span className="formatVersion">{poolLabel(spec.pool, t)} · {listLabel(spec.list, t)}</span>}
+          {spec && <span className="formatVersion">{editionLabel(spec, t)}</span>}
         </span><Glyph name="chevron" />
       </button>
       {format && <FormatInfo format={format} />}
@@ -190,8 +190,9 @@ function CurrentFormats({ selected, choose }: { selected?: HistoryFamily; choose
         role="menuitemradio" tabIndex={-1} aria-checked={selected === f} onClick={() => choose(f)}>
         <span className="formatCheck">{selected === f && <Glyph name="check" />}</span>
         <strong>{familyLabel(f, t)}</strong>
-        <span className="formatVersion">{!samePool && poolLabel(pool, t) + ' · '}
-          {list && t(listKinds[list.kind]) + ' '}{listLabel(list, t)}</span>
+        <span className="formatVersion">{!samePool && poolLabel(pool, t)}
+          {usesLists(pool) && <>{!samePool && ' · '}{list && t(listKinds[list.kind]) + ' '}{listLabel(list, t)}</>}
+        </span>
       </button>)}
     </div>
   </>
@@ -292,7 +293,7 @@ function FormatDetails({ format }: { format: string }) {
       {formatRestrictions(format).map(rule => <p key={rule.key}><DeckRule rule={rule} /></p>)}
       {group(other, t('Restrictions'), true)}
       {group(banned, t('{n} banned', { n: banned.length }), false)}
-    </> : <p>{t('No extra restrictions')}</p>}
+    </> : (!spec || usesLists(spec.pool)) && <p>{t('No extra restrictions')}</p>}
     {detail && <Modal close={() => pick(undefined)} label={title(detail)} wide>
       <Details card={detail}><LegalityBadge card={detail} format={format} /></Details>
     </Modal>}

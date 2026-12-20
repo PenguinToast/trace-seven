@@ -95,6 +95,9 @@ for (const pool of historyPools) {
   }
 }
 export const formatSpec = (id: string) => editions.get(id)
+// An empty list is a rules choice in NSG formats. In Reboot the pool
+// alone identifies the edition.
+export const usesLists = (pool: HistoryPool) => pool.family !== 'reboot'
 export const knownFormat = (id: string) => Object.hasOwn(formats, id) || editions.has(id)
 export const historicalFormat = (id: string) => editions.has(id) && !Object.hasOwn(formats, id)
 
@@ -111,6 +114,7 @@ export function formatName(id: string) {
   if (!spec) return msg('Choose a known format.')
   const { pool, list } = spec
   const family = msg(familyName(pool.family))
+  if (!usesLists(pool)) return msg('{0} · {1}', family, msg(catalogKey(pool.name)))
   return msg('{0} · {1} · {2}', family, msg(catalogKey(pool.name)), listName(list))
 }
 

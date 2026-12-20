@@ -1647,5 +1647,13 @@
       "As the Runner in Hard Skirmish, Architect uses your Corp decklist to find icebreakers and save up for them before you rez ice. Your facedown cards stay hidden.",
       "In Hard Skirmish, the Runner bot can probe one server, then run on another if you no longer have enough credits to defend both."
     ]
+  },
+  {
+    "id": "organize-deck-library",
+    "title": "Organize your decks",
+    "changes": [
+      "In the deck library, label your own decks and built-in decks. Filter by labels, favorites or recent choices when picking a deck for a match.",
+      "Archive saved decks in the library to hide them from match pickers. Restore them at any time."
+    ]
   }
 ]

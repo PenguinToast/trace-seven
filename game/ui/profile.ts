@@ -15,6 +15,8 @@ import { seenTips, type GameTipId } from '../gameTips.ts'
 import { cards, type Deck } from '../catalog.ts'
 import { emptyCardStyles, grantStyles, mergeStyles, validCardStyles, type CardStyles } from '../cardStyles.ts'
 import { editPrintings, mergePrintings, validPrintings, type PrintingEdits, type Printings } from '../poolPrintings.ts'
+import { compactOrganization, mergeOrganization, validOrganization, type Organization } from '../deckOrganization.ts'
+import type { OrganizationEdit } from './useDeckOrganization.ts'
 import { getChapter } from '../story/index.ts'
 import { contactIds, network } from '../heist/contacts.ts'
 import { emptyCollection, upgradeCollection, validCollection, type Collection } from '../heist/model.ts'
@@ -24,6 +26,7 @@ import type { Library } from './deckPicker.tsx'
 export const campaignKey = 'campaign.' + campaignId
 type Data = Partial<Appearance> & SetupPreferences & {
   seenTips?: GameTipId[]; heist?: Collection; custom?: Library; campaign?: Save
+  deckOrganization?: Organization
   cardStyles?: CardStyles; printings?: Printings; autoShareReplay?: boolean
 }
 type Profile = { user: string; version: number; data: Data }
@@ -71,6 +74,11 @@ export function guestPrintings() {
   return validPrintings(choices) ? choices : undefined
 }
 
+export function guestDeckOrganization(custom?: Library) {
+  const saved = stored<unknown>('deckOrganization', null)
+  return validOrganization(saved) ? compactOrganization(saved, custom ?? stored('custom', {})) : undefined
+}
+
 // Guests may have either the original ID list or a history with a retired
 // per-match limit. Only the IDs carry over, including at signup.
 export function guestTips() {
@@ -100,6 +108,7 @@ function pendingData(data: Data) {
   data = { ...data, ...setupPreferences(data) }
   if (data.cardAnimations) data = { ...data, cardAnimations: sanitizeCardAnimations(data.cardAnimations) }
   if (!validPrintings(data.printings)) delete data.printings
+  if (!validOrganization(data.deckOrganization)) delete data.deckOrganization
   return data.cardStyles === undefined || validCardStyles(data.cardStyles) ? data : { ...data, cardStyles: undefined }
 }
 
@@ -223,7 +232,9 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const savedChoice = <K extends keyof SetupPreferences>(k: K) =>
     data[k] !== undefined && !same(data[k], base.data[k]) ? data[k] : remote.data[k]
   const deckChoice = savedChoice('deckChoice'), skirmishChoice = savedChoice('skirmishChoice')
+  const deckOrganization = mergeOrganization(custom, base.data.deckOrganization, data.deckOrganization, remote.data.deckOrganization)
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
+    ...(deckOrganization && { deckOrganization }),
     ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
     ...(cardAnimations && { cardAnimations }),
     ...(printings && { printings }),
@@ -240,6 +251,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
       return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial),
+        deckOrganization: guestDeckOrganization(),
         cardStyles: guestCardStyles(), printings: guestPrintings(), seenTips: guestTips(), ...guestChoices() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
@@ -301,6 +313,20 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     report('')
     set((s) => ({ ...s, data: { ...s.data, ...patch } }))
   }
+  const updateOrganization = useCallback((edit: OrganizationEdit) => {
+    const custom = user ? undefined : stored<Library>('custom', {})
+    const guest = custom && compactOrganization(edit(guestDeckOrganization(custom) ?? {}), custom)
+    if (guest && !local.set('deckOrganization', JSON.stringify(guest)))
+      conn.report('Browser storage unavailable. Guest decks may be lost when you leave.')
+    report('')
+    set(s => {
+      const current = s.data.deckOrganization ?? {}
+      const next = guest ?? compactOrganization(edit(current), s.data.custom)
+      return same(current, next) ? s : { ...s, data: { ...s.data, deckOrganization: next } }
+    })
+  }, [user, conn.report])
+  const deckOrganization = useMemo(() => [data.deckOrganization ?? {}, updateOrganization] as const,
+    [data.deckOrganization, updateOrganization])
   function put(id: string, deck?: Deck) {
     // A storage event may still be queued in a background guest tab.
     // Apply just this deck's change to the latest library at write time.
@@ -310,6 +336,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     if (!user && !local.set('custom', JSON.stringify(custom)))
       conn.report('Browser storage unavailable. Guest decks may be lost when you leave.')
     change({ custom })
+    if (!deck || (data.custom?.[id] && data.custom[id].side !== deck.side)) updateOrganization(org => org)
   }
   // A guest tab can receive a storage event after its next click. Read the
   // latest ownership before writing. Account changes compose in React's queue
@@ -365,6 +392,8 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
       if (e.key === 'deckChoice' || e.key === 'skirmishChoice' || e.key === null) change(guestChoices())
       if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
+      if (e.key === 'custom' || e.key === 'deckOrganization' || e.key === null)
+        change({ deckOrganization: guestDeckOrganization() })
       if (e.key === 'cardStyles' || e.key === null) change({ cardStyles: guestCardStyles() })
       if (e.key === 'printings' || e.key === null) change({ printings: guestPrintings() })
       if (e.key === 'tipHistory' || e.key === 'seenTips' || e.key === null) change({ seenTips: guestTips() })
@@ -455,6 +484,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   }, [conn.online, conn.version, dirty, sending])
   return {
     custom: data.custom || {},
+    deckOrganization,
     ruleChoices,
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,

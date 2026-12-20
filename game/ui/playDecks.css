@@ -6,7 +6,7 @@
 .deckSeat { border-top: 2px solid var(--c); }
 .deckSeat > .deckPreview .identityArt img[data-ready] { animation: artArrives .26s ease-out; }
 .deckSeat > .deckPreview :is(.deckTitle h3, .deckAbility, .deckPlan) { animation: pageIn .18s ease-out; }
-.seatHeading, .deckTitle, .deckExtras, .deckMeta, .deckBrowseGroups, .deckBrowseHead {
+.seatHeading, .deckTitle, .deckExtras, .deckMeta, .deckBrowseHead {
   display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;
 }
 .seatHeading, .deckExtras { justify-content: space-between; }
@@ -53,11 +53,9 @@ dialog[open]:has(> div > .deckBrowse) {
 .deckBrowseHead > div { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
 .deckBrowseHead h2 { color: white; margin: 0; }
 .deckBrowseHead button { margin-left: auto; flex: none; max-width: 50%; font-size: .92rem; min-height: 34px; padding: 3px 8px; gap: 6px; }
-.deckBrowse .ws-search { flex: none; }
+.deckBrowse .orgFilters { flex: none; }
 .deckBrowse > .pagination { flex: none; margin-top: auto; }
-.deckBrowseGroups { gap: 0; }
-.deckBrowseGroups button { min-height: 34px; padding: 4px 12px; font-size: .94rem; }
-.deckBrowseGroups span { font-size: .92rem; margin-left: auto; color: var(--dim); }
+.deckBrowseHead [role=status] { color: var(--dim); }
 .deckResults { overflow: auto; min-height: 120px; scrollbar-gutter: stable; margin-inline: -3px; padding: 0 3px; }
 .deckIssuesToggle.bare { width: 100%; justify-content: start; text-align: left; color: var(--c); padding-inline: 4px; }
 .deckIssuesToggle[aria-expanded=true] .glyph { rotate: 90deg; }
@@ -78,6 +76,7 @@ dialog[open]:has(> div > .deckBrowse) {
   flex: 1; min-width: 0; justify-content: flex-start; text-align: left;
   padding: 3px 0; font-size: .9rem; color: var(--dim);
 }
+.deckChoice > span { min-width: 0; }
 .deckChoice strong { display: flex; gap: 4px; align-items: center; color: white; font: 1.24rem/1.15 cond; margin-bottom: 2px; }
 .deckChoice .glyph { flex: none; font-size: .7em; color: var(--c); }
 .deckChoice:hover strong { color: var(--c); }
@@ -92,7 +91,6 @@ dialog[open]:has(> div > .deckBrowse) {
   .deckChoices article { padding-inline: 6px 2px; }
   .deckChoices .deckTitle { gap: 6px; }
   .deckTitle .useDeck { min-width: 48px; }
-  .deckBrowseGroups button { padding-inline: 7px; }
   .deckTitle h3 { font-size: 1.26rem; }
   .deckBrowse { gap: 7px; }
   .deckBrowseHead h2 { font-size: 1.5rem; }
@@ -103,6 +101,16 @@ dialog[open]:has(> div > .deckBrowse) {
 @media (max-width: 360px) {
   .deckBrowseHead button .glyph { display: none; }
 }
+@media (max-width: 495px) {
+  .deckBrowseHead {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto 30px;
+    gap: 4px 8px; padding-right: 0;
+  }
+  .deckBrowseHead > div { display: contents; }
+  .deckBrowseHead h2 { grid-area: 1 / 1; min-height: 34px; align-content: center; }
+  .deckBrowseHead button { grid-area: 1 / 2; max-width: 40vw; overflow-wrap: anywhere; }
+  .deckBrowseHead > div > span { grid-area: 2 / 1 / 3 / -1; }
+}
 @media (max-height: 495px) and (min-width: 500px) {
   .deckBrowse {
     display: grid; gap: 6px 12px;
@@ -111,16 +119,18 @@ dialog[open]:has(> div > .deckBrowse) {
   .deckBrowseHead { display: contents; }
   .deckBrowseHead > div { grid-area: head; }
   .deckBrowseHead button { grid-area: workshop; margin-left: 0; max-width: 100%; align-self: center; }
-  .deckBrowse .ws-search { grid-area: search; margin-right: 34px; align-self: end; }
-  .deckBrowseGroups { grid-area: groups; align-content: start; overflow: auto; }
-  .deckBrowseGroups span { width: 100%; }
+  .deckBrowse .orgFilters { display: contents; }
+  .deckBrowse .orgToolbar { grid-area: search; margin-right: 34px; align-self: end; }
+  .deckBrowse .orgScopes {
+    grid-area: groups; align-content: start; min-height: 0; max-height: 100%; overflow: auto; flex-wrap: wrap;
+  }
   .deckResults { grid-area: results; min-height: 0; }
   .deckBrowse > .pagination { grid-area: page; }
   .deckBrowse[data-compact] .deckBrowseHead { display: flex; }
   .deckBrowse[data-empty]:not([data-compact]) {
     grid-template: "head search" auto "help groups" auto "help results" minmax(80px,1fr) "help page" auto / min(35%, 240px) minmax(0,1fr);
   }
-  .deckBrowse[data-empty] .deckBrowseGroups { max-height: min(20dvh, 68px); }
+  .deckBrowse[data-empty] .orgScopes { max-height: min(24dvh, 84px); }
   .deckNoPlayable { grid-area: help; overflow: auto; overflow-wrap: anywhere; }
   .deckNoPlayable > * { flex: none; }
   .deckBrowse:not([data-compact]) .deckNoPlayable .primary { font-size: 1rem; padding-inline: 6px; }

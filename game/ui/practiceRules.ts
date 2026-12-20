@@ -1,4 +1,5 @@
 import { cards, deckIssues, fixedList, formatSpec, type Deck } from '../catalog.ts'
+import type { Organization } from '../deckOrganization.ts'
 import { editionDecks, historicalMatchups, library, rebootRatings, skirmishOpponents, sparring, sparringSet, sparringSets, type SparringSet } from '../lists.ts'
 import { rival, sides } from '../protocol.ts'
 import { chosenFormat, defaultChoice, validChoice, type RuleChoice } from '../ruleChoice.ts'
@@ -8,6 +9,13 @@ type Lists = Record<string, Deck>
 
 function playable(deck?: Deck) {
   return deck && !deckIssues(deck).length
+}
+
+// Archiving hides a saved list from automatic selection. It never clears
+// an explicit workshop test or a legal selection on either seat.
+function candidates(all: Lists, org: Organization | undefined, ...selected: string[]) {
+  if (!org) return all
+  return Object.fromEntries(Object.entries(all).filter(([id]) => !org[id]?.archived || selected.includes(id)))
 }
 
 // Reboot has its own editions of patched cards. Offer native presets on
@@ -26,7 +34,8 @@ function practiceLists(all: Lists, side: Side, format?: string) {
 
 const byComplexity = Object.keys(rebootRatings).sort((a, b) => rebootRatings[a] - rebootRatings[b])
 
-export function practiceRules(all: Lists, initial: string, saved?: RuleChoice | null): RuleChoice | null {
+export function practiceRules(all: Lists, initial: string, saved?: RuleChoice | null, org?: Organization): RuleChoice | null {
+  all = candidates(all, org, initial)
   if (initial) {
     // Testing a saved list must never switch the player's deck or its rules.
     const deck = all[initial]
@@ -44,10 +53,11 @@ export type PracticeWorkshop = Pair & { choice: RuleChoice; remember: boolean; s
 
 // Reconsider selected decks only when the player changes rules. Profile updates
 // must make a deleted or edited deck visible, never silently choose another.
-export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null): Pair {
+export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null, org?: Organization): Pair {
   const format = choice ? chosenFormat(choice) : undefined
   // Fixed rules temporarily use both presets. Keep the constructed selections.
   if (format && fixedList(format)) return pair
+  all = candidates(all, org, pair.key, pair.enemy)
   const pool = format ? formatSpec(format)?.pool : undefined
   const matchup = format && pool && historicalMatchups.find(m => m.pools.includes(pool.id) &&
     sides.every(side => all[m[side]] && playable({ ...all[m[side]], format })))
@@ -101,7 +111,8 @@ export function sparringDeck(side: Side, set: SparringSet = 'faction', identity?
   return (options.find(([, d]) => cards[d.identity].faction === faction) ?? options[0])[0]
 }
 
-export function initialPracticePair(all: Lists, choice: RuleChoice | null, initial = '') {
+export function initialPracticePair(all: Lists, choice: RuleChoice | null, initial = '', org?: Organization) {
+  all = candidates(all, org, initial)
   const key = initial || sparringDeck('runner')
   const deck = all[key]
   const side = deck?.side ?? 'runner'

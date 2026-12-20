@@ -33,6 +33,22 @@ test('Simultaneous setup choices in different modes merge without changing or bl
   assert.deepEqual(result.data.custom, { runner })
 })
 
+test('Deck labels merge by membership while favorite, archive and recent choices sync independently', () => {
+  const id = 'c'.repeat(64), custom = { [id]: runner }
+  const base = { user: 'player', version: 1, data: { custom,
+    deckOrganization: { [id]: { favorite: true, recent: 100, labels: ['Test', 'League'] } } } }
+  const data = { custom, deckOrganization: { [id]: { recent: 300, labels: ['League', 'Paris'] } } }
+  const remote = { ...base, version: 2, data: { custom,
+    deckOrganization: { [id]: { favorite: true, archived: true, recent: 200, labels: ['Test', 'Friends'] } } } }
+  const merged = reconcile({ base, data }, remote)
+  assert.deepEqual(merged.conflicts, [])
+  assert.deepEqual(merged.data.deckOrganization, { [id]: { recent: 300, archived: true, labels: ['Friends', 'Paris'] } })
+  assert.deepEqual(reconcile({ base, data: { custom } }, remote).data.deckOrganization, remote.data.deckOrganization)
+  const deleted = reconcile({ base, data: { custom: {} } }, remote)
+  assert.deepEqual(deleted.conflicts, [])
+  assert.deepEqual(deleted.data.deckOrganization, {})
+})
+
 test('Profile sync combines deck deletions, new decks and campaign progress across devices', () => {
   const campaign = fresh()
   const base = { user: 'player', version: 1, data: { custom: { corp, runner, old: corp }, campaign } }

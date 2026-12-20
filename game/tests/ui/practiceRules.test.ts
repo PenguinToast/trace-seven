@@ -44,6 +44,16 @@ test('A workshop test preserves its own rules even without a legal same-format o
   assert.deepEqual(practiceRules(library, 'boosted-corp', exact), { exact: 'boosted' })
 })
 
+test('Skirmish skips archived decks when filling either seat but keeps an explicit or existing choice', () => {
+  const all = { oldRunner: runner, oldCorp: corp, runner, corp }
+  const archived = { oldRunner: { archived: true }, oldCorp: { archived: true } }
+  assert.deepEqual(initialPracticePair(all, exact, '', archived), { side: 'runner', key: 'runner', enemy: 'corp' })
+  assert.deepEqual(initialPracticePair(all, exact, 'oldCorp', archived), { side: 'corp', key: 'oldCorp', enemy: 'runner' })
+  const current = { side: 'runner', key: 'oldRunner', enemy: 'oldCorp' } as const
+  assert.deepEqual(practicePair(all, current, exact, archived), current)
+  assert.equal(practiceRules({ runner, oldCorp: corp }, 'runner', undefined, archived), null)
+})
+
 test('historical Standard offers a matched pair across rotations, MWLs, bans and No list', () => {
   let pair = initialPracticePair(library, defaultChoice)
   for (const pool of historyPools) {

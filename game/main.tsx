@@ -16,6 +16,7 @@ import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
 import { RuleChoices } from './ui/useRuleChoices.ts'
+import { DeckOrganization, useRecentDeck } from './ui/useDeckOrganization.ts'
 import { Practice } from './ui/skirmish.tsx'
 import type { PracticeWorkshop } from './ui/practiceRules.ts'
 import { chosenFormat } from './ruleChoice.ts'
@@ -61,7 +62,9 @@ function App({ account }: { account: SessionControl }) {
     <ChatEvents.Provider value={conn.chatEvents}>
       <BrowserUpdates info={conn.release} online={conn.online} route={nav.route}>
         <RuleChoices.Provider value={profile.ruleChoices}>
-          <Screen account={account} conn={conn} profile={profile} nav={nav} />
+          <DeckOrganization.Provider value={profile.deckOrganization}>
+            <Screen account={account} conn={conn} profile={profile} nav={nav} />
+          </DeckOrganization.Provider>
         </RuleChoices.Provider>
       </BrowserUpdates>
     </ChatEvents.Provider>
@@ -84,6 +87,8 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   // still opens on the player's favorite or most recent activity.
   const [spotlight, selectMode] = useState<HomeMode>()
   const [deck, pick] = useState('')
+  const all = useMemo(() => ({ ...library, ...profile.custom }), [profile.custom])
+  const rememberDeck = useRecentDeck()
   const [practice, resume] = useState<PracticeWorkshop>()
   // Each return is consumed once. Neither a workshop test nor a Skirmish
   // seat belongs to later visits to the standalone workshop.
@@ -158,11 +163,10 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   }
 
   if (route.page === 'puzzles') return pages && <pages.PuzzlePages frame={frame} page={route.puzzlePage} official={catalog.puzzles} />
-  const { custom, put, save, update } = profile
+  const { put, save, update } = profile
   const { voiceLevel } = audio
   const { page, room } = route
-  const all = { ...library, ...custom }
-  const play = (k: string) => { pick(k); go('practice') }
+  const play = (k: string) => { rememberDeck(k); pick(k); go('practice') }
   const returnPractice = () => go('practice', true)
   const heist = pendingHeist(games, profile.heist)
   const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : destinations[page]
@@ -182,7 +186,11 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
         ? <pages.RoomWorkshop key={room} id={room} conn={conn} back={() => nav.room(room)} {...{ all, put, play }} />
         : <pages.Editor {...{ all, put, play }} room={practice && {
           id: 'skirmish', skirmish: true, format: chosenFormat(practice.choice), side: practice.seat,
-          choose: async (_, key) => resume({ ...practice, [practice.seat === practice.side ? 'key' : 'enemy']: key }),
+          choose: async (_, key) => {
+            const player = practice.seat === practice.side
+            if (player) rememberDeck(key)
+            resume({ ...practice, [player ? 'key' : 'enemy']: key })
+          },
           back: returnPractice,
         }} />)}
       {pages && page === 'archive' && <pages.MatchHistory guest={!conn.user} nav={nav} online={conn.online} onImport={nav.historyFile} />}

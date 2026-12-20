@@ -5,7 +5,6 @@ import { type NativeDisabled } from './disabled.ts'
 import { DisabledButton } from './DisabledButton.tsx'
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
-import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cards, deckIssues, fixedList, type Deck } from '../catalog.ts'
@@ -16,6 +15,8 @@ import type { Side } from '../types.ts'
 import { IdentityArt, IdentityRules } from './cards/IdentityRules.tsx'
 import { cardMentions, messageMentions } from './cards/cardMentions.tsx'
 import { deckGroup, deckGroupOrder, deckGroups, deckPlan, faction, InspectDeck, type DeckGroup, type Library } from './deckPicker.tsx'
+import { DeckFilters, DeckMarks, DeckStar, useDeckFilters } from './deckFilters.tsx'
+import { useRecentDeck } from './useDeckOrganization.ts'
 import { deckSummary } from './deckSummary.ts'
 import { DeckRule, FormatLabel } from './formatRules.tsx'
 import { formatLabel } from './formatLabel.ts'
@@ -56,7 +57,7 @@ function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
   </>
 }
 
-type BrowseRow = { expanded: boolean; toggle: () => void; action: ReactNode; query: string }
+type BrowseRow = { expanded: boolean; toggle: () => void; action: ReactNode; query: string; labels: string[] }
 
 export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat }: Preview & {
   seat?: { caption: string; change?: Choices; factions: ReactNode }
@@ -91,8 +92,10 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
           <span>
             <strong>{name} <Glyph name="chevron" /></strong>
             {subtitle}{!sharedRules && ' · ' + formatLabel(deck.format, t)}
+            <DeckMarks id={id} active={row.labels} expanded={expanded} />
           </span>
         </button>
+        <DeckStar id={id} name={name} />
         {row.action}
       </> : seat ? <div className="seatHeading">
         <small>{seat.caption}</small>
@@ -164,36 +167,39 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
   const { t, quantity } = language
   const [query, search] = useState('')
   const [expanded, expand] = useState('')
-  const [group, filter] = useState<DeckGroup | ''>(initialGroup ?? '')
   const input = useRef<HTMLInputElement>(null)
   const index = useMemo(() => indexDecks(lists, language), [lists, language])
+  const filters = useDeckFilters(index, { initialGroup, selected })
+  const rememberDeck = useRecentDeck()
   const [showIssues, reveal] = useState(false)
   const blockedId = useId()
-  const types = deckGroupOrder.filter(k => index.some(d => d.group === k))
-  const eligible = index.filter(d => !d.issues.length)
-  const playableTypes = new Set(eligible.map(d => d.group))
+  const eligible = filters.available.filter(d => !d.issues.length)
   const none = !eligible.length
   const browsing = !none || showIssues
   const terms = normalize(query).split(' ').filter(Boolean)
-  const hits = index.filter(d => (!group || d.group === group) && terms.every(term =>
-    d.words.includes(term) || deckContains(d.deck, term, language) || searchCards(term, [cards[d.deck.identity]], language).length))
+  const hits = filters.items.filter(d => {
+    const labels = normalize(filters.org[d.id]?.labels?.join(' ') ?? '')
+    return terms.every(term => d.words.includes(term) || labels.includes(term) ||
+      deckContains(d.deck, term, language) || searchCards(term, [cards[d.deck.identity]], language).length)
+  })
   const playable = hits.filter(d => !d.issues.length)
   const blocked = hits.filter(d => d.issues.length)
   // Opening the ineligible group must never change the playable page.
-  const { results, visible, pagination } = useDeckPages(playable, selected, query, group)
-  const extra = useDeckPages(showIssues ? blocked : [], undefined, query, group)
+  const { results, visible, pagination } = useDeckPages(playable, selected, query, filters.key)
+  const extra = useDeckPages(showIssues ? blocked : [], undefined, query, filters.key)
   useLayoutEffect(() => {
     if (showIssues && !none) extra.results.current?.firstElementChild?.scrollIntoView({ block: 'nearest' })
   }, [showIssues, none, extra.results])
   const title = t(opponent ? 'Choose AI deck' : 'Choose deck')
   function clear() {
-    filter('')
+    filters.clear()
     search('')
     input.current?.focus()
   }
   function use({ id, issues }: typeof index[number]) {
     if (disabled || issues.length) return
     if (selected !== id) choose(id)
+    if (!opponent) rememberDeck(id)
     close()
   }
   function row(item: typeof index[number]) {
@@ -201,7 +207,7 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
     const name = library[id] ? t(catalogKey(deck.name)) : deck.name
     return <article key={id} data-current={id === selected || undefined}>
       <DeckPreview deck={deck} id={id} issues={issues} sharedRules={!!format} opponent={opponent} row={{
-        query, expanded: expanded === id, toggle: () => expand(expanded === id ? '' : id),
+        query, labels: filters.labels, expanded: expanded === id, toggle: () => expand(expanded === id ? '' : id),
         action: issues.length ? <DisabledButton className="useDeck" label={name + ' · ' + t('Ineligible')}
           reason={language.translate(issues[0])}>{t('Ineligible')}</DisabledButton> :
           <button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
@@ -211,11 +217,11 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
       }} />
     </article>
   }
-  const count = none ? index.length : blocked.length
+  const count = none ? filters.available.length : blocked.length
   const toggle = !!count && <button className="bare deckIssuesToggle" aria-expanded={showIssues}
     aria-controls={blockedId} onClick={() => {
       if (showIssues) {
-        if (none) { search(''); filter('') }
+        if (none) { search(''); filters.clear() }
         if (blocked.some(d => d.id === expanded)) expand('')
       }
       reveal(!showIssues)
@@ -231,7 +237,9 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
       <div className="deckBrowseHead">
         <div>
           <h2>{title}</h2>
-          <span>{t(sideName(side))}{format && ' · ' + formatLabel(format, t)}</span>
+          <span>{t(sideName(side))}{format && ' · ' + formatLabel(format, t)}
+            {browsing && <> · <span role="status">{quantity(showIssues ? hits.length : playable.length, 'deck')}</span></>}
+          </span>
         </div>
         {workshop && !none && <button className="workshopLink" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
       </div>
@@ -240,35 +248,31 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
         {workshop && <button className="primary" onClick={workshop}>{t('Build or import a deck')} <Glyph name="arrow" /></button>}
         {toggle}
       </div>}
-      {browsing && <div className="ws-search">
-        <Glyph name="search" />
-        <input type="search" aria-label={t('Search decks')} placeholder={t('Name, faction, ability or card')}
-          ref={input} value={query} onChange={e => search(e.target.value)} onKeyDown={e => {
-            if (e.nativeEvent.isComposing) return
-            if (e.key === 'Escape' && query) { e.preventDefault(); search('') }
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              if (hits.length === 1 && playable.length) use(playable[0])
-              else if (!playable.length && blocked.length === 1) {
-                reveal(true)
-                expand(blocked[0].id)
-              } else results.current?.querySelector<HTMLButtonElement>('.useDeck, .deckIssuesToggle')?.focus()
-            }
-          }} />
-        {query && <button aria-label={t('Clear deck search')} onClick={() => { search(''); input.current?.focus() }}>
-          <Glyph name="close" />
-        </button>}
-      </div>}
-      {browsing && types.length > 1 && (showIssues || group || playableTypes.size > 1) &&
-        <ChoiceGroup value={group} className="deckBrowseGroups deck-modes" role="group" aria-label={t('Deck collection')}>
-          <button aria-pressed={!group} onClick={() => filter('')}>{t('All')}</button>
-          {types.map(k => <button key={k} aria-pressed={group === k}
-            onClick={() => filter(group === k ? '' : k)}>{t(deckGroups[k])}</button>)}
-          <span role="status">{quantity(showIssues ? hits.length : playable.length, 'deck')}</span>
-        </ChoiceGroup>}
+      {browsing && <DeckFilters filters={filters}>
+        <div className="ws-search">
+          <Glyph name="search" />
+          <input type="search" aria-label={t('Search decks')} placeholder={t('Name, faction, ability or card')}
+            ref={input} value={query} onChange={e => search(e.target.value)} onKeyDown={e => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Escape' && query) { e.preventDefault(); search('') }
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                if (hits.length === 1 && playable.length) use(playable[0])
+                else if (!playable.length && blocked.length === 1) {
+                  reveal(true)
+                  expand(blocked[0].id)
+                } else results.current?.querySelector<HTMLButtonElement>('.useDeck, .deckIssuesToggle')?.focus()
+              }
+            }} />
+          {query && <button aria-label={t('Clear deck search')} onClick={() => { search(''); input.current?.focus() }}>
+            <Glyph name="close" />
+          </button>}
+        </div>
+      </DeckFilters>}
       <div className="deckResults" hidden={!browsing} ref={results}>
         {browsing && (!hits.length || (!none && !playable.length)) && <div className="deckNoMatches">
-          <span role="status">{t(hits.length ? 'No playable decks match your filters' : 'No matching decks')}</span>
+          <span role="status">{!query && filters.hint ? filters.hint :
+            t(hits.length ? 'No playable decks match your filters' : 'No matching decks')}</span>
           <button onClick={clear}>{t('Clear filters')}</button>
         </div>}
         <div className="deckChoices">{visible.map(row)}</div>

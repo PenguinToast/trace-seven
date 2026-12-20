@@ -19,12 +19,17 @@ const menu = Object.keys(actions) as Action[]
 export type ManageDeck = (action: Action, id: string) => void
 export type DeckChange = { action: Action; id: string; saved: Deck; draft?: Deck }
 
-export function DeckActions({ id, name, manage }: { id: string; name: string; manage: ManageDeck }) {
+export function DeckActions({ id, name, manage, labels, archive }: {
+  id: string; name: string; manage: ManageDeck; labels?: () => void; archive?: () => void
+}) {
   const { t } = useLanguage()
   const target = useId()
   const trigger = useRef<HTMLButtonElement>(null)
-  if (library[id]) return <button className="bare ws-deck-action" aria-label={t('Duplicate') + ' ' + name}
-    title={t('Duplicate deck')} onClick={() => manage('duplicate', id)}><Glyph name="copy" /></button>
+  function run(action: () => void) {
+    document.getElementById(target)?.hidePopover()
+    trigger.current?.focus({ preventScroll: true })
+    action()
+  }
 
   return <>
     <button ref={trigger} className="bare ws-deck-action" popoverTarget={target}
@@ -32,12 +37,17 @@ export function DeckActions({ id, name, manage }: { id: string; name: string; ma
       <Glyph name="more" />
     </button>
     <div id={target} className="ws-deck-menu" role="group" aria-label={t('Deck actions')} popover="auto">
-      {menu.map(action =>
-        <button key={action} className="bare" onClick={e => {
-          e.currentTarget.parentElement!.hidePopover()
-          trigger.current?.focus({ preventScroll: true })
-          manage(action, id)
-        }}><Glyph name={actions[action].icon} />{t(actions[action].label)}</button>
+      {labels && <button className="bare" aria-haspopup="dialog" onClick={() => run(labels)}>
+        <Glyph name="label" />{t('Edit labels')}
+      </button>}
+      {archive && !library[id] && <button className="bare" onClick={() => run(archive)}>
+        <Glyph name="archives" />{t('Archive deck')}
+      </button>}
+      {menu.filter(action => !library[id] || action === 'duplicate').map(action =>
+        <button key={action} className="bare" data-action={action}
+          onClick={() => run(() => manage(action, id))}>
+          <Glyph name={actions[action].icon} />{t(actions[action].label)}
+        </button>
       )}
     </div>
   </>

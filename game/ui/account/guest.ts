@@ -1,4 +1,4 @@
-import { campaignKey, guestHeist, guestCardBack, guestCardAnimations, guestCardStyles, guestPlaymat, guestPrintings, guestTips, type Session } from '../profile.ts'
+import { campaignKey, guestDeckOrganization, guestHeist, guestCardBack, guestCardAnimations, guestCardStyles, guestPlaymat, guestPrintings, guestTips, type Session } from '../profile.ts'
 import { accountStorageKey, guestToken, local, sameJson, stored, tab, uid } from '../storage.ts'
 import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
@@ -8,10 +8,12 @@ export function guestSignup(save?: Save) {
   const heist = guestHeist(), cardStyles = guestCardStyles(), seenTips = guestTips()
   const playmat = guestPlaymat(), cardAnimations = guestCardAnimations(), printings = guestPrintings()
   const { deckChoice, skirmishChoice } = guestChoices()
+  const custom = stored<Library>('custom', {}), deckOrganization = guestDeckOrganization(custom)
   return {
     token: guestToken(),
     data: { ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
-      ...(heist && { heist }), custom: stored<Library>('custom', {}), campaign: stored(campaignKey, save),
+      ...(heist && { heist }), custom, campaign: stored(campaignKey, save),
+      ...(deckOrganization && { deckOrganization }),
       ...(printings && { printings }),
       ...(cardAnimations && { cardAnimations }), cardBack: guestCardBack(), ...(playmat && { playmat }), ...(cardStyles && { cardStyles }), ...(seenTips.length && { seenTips }) },
     draft: local.get('draft'),
@@ -32,7 +34,17 @@ export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof g
   function clear(key: string) {
     if (!local.set(key, null)) retainedGuestData = true
   }
-  if (sameJson(stored('custom', {}), data.custom)) clear('custom')
+  // A label added in another tab still needs its saved deck. Move the
+  // two together, and leave both available if an older server ignored it.
+  const custom = stored<Library>('custom', {})
+  if (sameJson(custom, data.custom) && sameJson(guestDeckOrganization(custom), data.deckOrganization)) {
+    if (data.deckOrganization && !sameJson(account.data.deckOrganization, data.deckOrganization))
+      retainedGuestData = true
+    else {
+      clear('custom')
+      if (data.deckOrganization) clear('deckOrganization')
+    }
+  }
   if (sameJson(stored(campaignKey, undefined), data.campaign)) clear(campaignKey)
   const preferences = guestChoices()
   for (const key of ['deckChoice', 'skirmishChoice'] as const) {

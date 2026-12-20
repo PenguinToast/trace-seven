@@ -5,7 +5,8 @@ dialog[open]:has(> div > .ws-library) {
 .ws-library {
   container-type: inline-size;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(86px, 1fr);
   height: min(680px, calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px));
   gap: 10px;
 }
@@ -14,14 +15,12 @@ dialog[open]:has(> div > .ws-library) {
   justify-content: space-between; padding-right: 38px;
 }
 .ws-library h2 { margin: 0; }
-.ws-library-title .primary { min-height: 36px; font-size: 1.05rem; gap: 5px; padding: 4px 12px; }
-.ws-library h2 span { color: var(--dim); font: .93rem bar; margin-left: .5em; }
-.ws-library-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+.ws-library-title > div { display: flex; min-width: 0; gap: 6px; }
+.ws-library-title button {
+  min-height: 38px; min-width: 0; font: 1.05rem/1.1 cond;
+  gap: 5px; padding: 4px 10px; white-space: normal; overflow-wrap: anywhere;
 }
-.ws-library-filters .segments button { padding-inline: 12px; }
+.ws-library h2 span { color: var(--dim); font: .93rem bar; margin-left: .5em; }
 .ws-library-results {
   overflow: auto;
   padding: 5px;
@@ -58,21 +57,30 @@ dialog[open]:has(> div > .ws-library) {
   border: 1px solid var(--line);
   background: #91c5da0b;
 }
-.ws-library-row > .ws-load:is([aria-current], :hover, :focus-visible)::after {
+.ws-library-row > .ws-load:is([aria-current], [aria-pressed=true], :hover, :focus-visible)::after {
   border-color: var(--c);
   background: color-mix(in srgb, var(--c) 6%, transparent);
 }
 .ws-library-row > .ws-load:active:not(:disabled) { scale: none; }
-.ws-library-row > .ws-load > *, .ws-library-row .formatLabel { position: relative; z-index: 1; }
+.ws-library-row > .ws-load > *, .ws-library-row .formatLabel, .ws-row-tools { position: relative; z-index: 1; min-width: 0; }
+.ws-row-tools { display: flex; gap: 4px; align-items: center; }
+.ws-selected {
+  display: grid; place-items: center; width: 24px; height: 24px; margin: 7px;
+  border: 1px solid var(--dim); border-radius: 3px;
+}
+.ws-selected:has(svg) { background: var(--c); border-color: var(--c); color: #0a1923; }
 .ws-library-row strong { display: block; color: #f0f6f3; font-size: 1.21rem; }
 .ws-library-row strong svg { color: var(--c); }
 .ws-library-row button b { display: block; color: #ffdf84; }
 .ws-library-meta { display: grid; justify-items: end; max-width: min(235px, 35cqw); }
 @container (max-width: 480px) {
-  .ws-library-filters { grid-template-columns: minmax(0, 1fr); }
-  .ws-library-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; padding-right: 7px; }
-  .ws-library-meta { grid-column: 1 / -1; max-width: 100%; }
-  .ws-library-row > .ws-deck-action { grid-area: 1 / 2; align-self: start; }
+  .ws-library-title { padding-right: 0; }
+  .ws-library-title h2 { padding-right: 38px; }
+  .ws-library-title > div { flex: 1 0 100%; }
+  .ws-library-title button { flex: 1; }
+  .ws-library-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; padding-right: 7px; }
+  .ws-library-meta { grid-column: 1; max-width: 100%; }
+  .ws-row-tools, .ws-selected { grid-area: 1 / 2 / 3; flex-direction: column; align-self: start; }
   .ws-library-row > .ws-load { min-height: 42px; }
   .ws-library-meta {
     display: flex;
@@ -95,12 +103,13 @@ dialog[open]:has(> div > .ws-library) {
   color: var(--c); border-color: var(--line); font-size: 1.14rem;
 }
 .ws-deck-menu:popover-open {
-  display: grid; padding: 4px; width: 165px; border: 1px solid var(--line);
+  display: grid; padding: 4px; width: max-content; min-width: 165px; border: 1px solid var(--line);
+  max-width: calc(100vw - var(--modal-right) - var(--safe-left) - 16px); max-height: var(--dialog-height);
   background: #112a3a; color: #f0f6f3; box-shadow: 0 10px 30px #010a14bd;
   inset: var(--safe-top) var(--modal-right) var(--modal-bottom) var(--safe-left);
 }
 @supports (position-area: bottom span-left) {
-  @media (vertical-viewport-segments: 1) {
+  @media (vertical-viewport-segments: 1) and (min-height: 560px) {
     .ws-deck-menu:popover-open {
       inset: auto; margin: 3px 0; position-area: bottom span-left;
       position-try-fallbacks: flip-block;
@@ -108,7 +117,40 @@ dialog[open]:has(> div > .ws-library) {
   }
 }
 .ws-deck-menu button.bare { justify-content: start; padding-inline: 12px; }
-.ws-deck-menu button:last-child { border-top-color: var(--line); color: #ffaaa6; }
+.ws-deck-menu button[data-action=delete] { border-top-color: var(--line); color: #ffaaa6; }
+dialog[open]:has(> div > .ws-label-edit) {
+  --pad: clamp(12px, 3vmin, 24px); padding: var(--pad); width: min(94vw, 460px);
+}
+.ws-label-edit {
+  display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(48px, 1fr);
+  height: min(410px, calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px));
+}
+.ws-label-edit header { padding-right: 38px; }
+.ws-label-edit strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-label-edit :is(h2, p) { margin: 0; }
+.ws-label-edit p { color: var(--dim); }
+.ws-label-edit [role=alert] { color: var(--warn); }
+.ws-label-edit input[type=search] { min-height: 42px; font: max(16px, 1rem) bar; padding-inline: 10px; }
+.ws-label-list { overflow: auto; padding: 3px; margin: -3px; }
+.ws-label-list label, .ws-label-list .bare {
+  display: flex; align-items: center; gap: 9px; cursor: pointer; width: 100%; min-height: 44px;
+  padding: 5px 8px; margin: 0; background: #91c5da0b; border: 1px solid var(--line);
+  text-align: start; white-space: normal; overflow-wrap: anywhere; text-transform: none;
+}
+.ws-label-list label:has(:checked), .ws-label-list label:hover { background: #72e8c514; }
+.ws-label-list small { margin-left: auto; color: var(--dim); }
+.ws-label-list .orgMark bdi { white-space: normal; }
+.ws-label-list input { width: 19px; height: 19px; flex: none; accent-color: var(--mint); cursor: pointer; }
+.ws-label-list > * + * { margin-top: 4px; }
+.ws-label-buttons { display: flex; gap: 6px; }
+.ws-label-buttons button { flex: 1; padding-inline: 6px; min-width: 0; white-space: normal; }
+@media (max-height: 520px), (vertical-viewport-segments: 2) {
+  .ws-library, .ws-label-edit { gap: 5px; }
+  .ws-library-title h2, .ws-label-edit h2 { font-size: 1.27rem; }
+  .ws-library-title button { padding-inline: 7px; min-height: 34px; }
+  .ws-label-edit p { font-size: .9rem; }
+}
 dialog:has(> div > .ws-change) { width: min(92%, 420px); }
 .ws-change h2 { margin-right: 32px; }
 .ws-change p { color: var(--dim); overflow-wrap: anywhere; }

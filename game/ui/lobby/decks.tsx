@@ -10,6 +10,7 @@ import { DeckBrowser, DeckPreview } from '../playDecks.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { sameJson } from '../storage.ts'
 import { sideName } from '../playerName.ts'
+import { useRecentDeck } from '../useDeckOrganization.ts'
 
 export function RoomDeck({ all, deck, issues, side, format, disabled, choose, workshop }: {
   all: Library
@@ -22,11 +23,17 @@ export function RoomDeck({ all, deck, issues, side, format, disabled, choose, wo
   workshop: () => void
 }) {
   const { t } = useLanguage()
+  const rememberDeck = useRecentDeck()
   const [show, open] = useState(false)
   const lists = useMemo(() => editionDecks(all, side, format), [all, side, format])
   const key = deck && Object.keys(lists).find(k => lists[k].identity === deck.identity &&
     lists[k].name === deck.name && sameJson(lists[k].cards, deck.cards))
   const picked = key ? lists[key] : deck && { ...deck, format }
+  function usePreset() {
+    const id = format + '-' + side
+    choose(decks[id])
+    rememberDeck(id)
+  }
   return <>
     {picked ? (
       <section className={'deckSeat ' + side} aria-label={t('Your deck')}>
@@ -37,11 +44,11 @@ export function RoomDeck({ all, deck, issues, side, format, disabled, choose, wo
         </div>
         <DeckPreview key={key ?? picked.identity} id={key ?? ''} deck={picked} issues={issues} sharedRules />
         {fixedList(format) && !!issues.length && <button disabled={disabled}
-          onClick={() => choose(decks[format + '-' + side])}>{t('Use preset deck')}</button>}
+          onClick={usePreset}>{t('Use preset deck')}</button>}
       </section>
     ) : (
       <button className={'primary mpChoose ' + side} disabled={disabled}
-        onClick={() => fixedList(format) ? choose(decks[format + '-' + side]) : open(true)}>
+        onClick={() => fixedList(format) ? usePreset() : open(true)}>
         <Icon name="deck" />{t(fixedList(format) ? 'Use preset deck' : 'Choose deck')}
       </button>
     )}

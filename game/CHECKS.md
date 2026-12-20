@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Organizing the deck library · December 20, 2026
+
+- Checked the library, Skirmish picker, [deck pagination](tests/audit/deckPages.mjs) and Reboot format controls across all 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit. This includes every Duo size, short landscape phones, hinges, safe areas and mixed input. Three Chromium timeouts passed on isolated reruns. Sampled the translated editor and picker in all 12 languages. Checked the revised phone heading in all 12 at 320 × 568.
+- Selected across pages and searches, cycled mixed memberships, created labels, saved and canceled, rotated during editing, and filtered by several labels, source, faction, side and format. Checked sorting, stars, guides, ineligible decks, unchanged selections after filtering and archiving, undo and restore. Tried 12 long labels in portrait and landscape. Current and pinned Reboot rules identify the pool without an empty list field. Open Standard retains that field.
+- Checked signed-in room selection and workshop import, and guest Skirmish selection for both seats and match start, at 390 × 844 and 1440 × 900 in WebKit on a disposable database. Only player choices updated Recent. Focused tests cover private storage, validation, signup, sync, deletion, bulk editing, filtering, archive behavior and edition names.
+- The layout checks used local source bundles and browser emulation. Some picker runs blocked image requests. Screenshots used the actual thumbnails. The no-playable-decks case used a fixture. Physical devices, screen readers and production account sync were outside this check.
+
 ## Sharing Reboot decks · December 20, 2026
 
 - Compared all 971 English titles to the [RetekiDB catalog](https://nrdb.reteki.fun/api/2.0/public/cards) and imported each in all 13 interface languages. All 25 published links returned the expected identity and quantities. In Chromium, imported [HB Fast Advance](https://nrdb.reteki.fun/en/decklist/15/-preconstructed-hb-fast-advance) from the live public API without credentials or a referrer.

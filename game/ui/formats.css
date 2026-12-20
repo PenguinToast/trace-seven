@@ -68,6 +68,7 @@ button.formatTrigger { flex: 1; justify-content: space-between; padding: 6px 10p
 }
 .formatGrid > .formatField:only-child { grid-column: 1 / -1; }
 .formatGrid[data-pool] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+.formatGrid[data-pool]:not(:has([data-field=list])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; }
 .formatFields .formatField {
   display: grid; min-width: 0; gap: 4px; margin: 0;
   align-self: stretch; grid-template-rows: auto 1fr;
@@ -108,6 +109,7 @@ button.formatTrigger { flex: 1; justify-content: space-between; padding: 6px 10p
   }
   .formatField[data-field=family] { grid-column: 1 / -2; }
   .formatField[data-field=list] { grid-column: 2 / -1; }
+  .formatGrid:not(:has([data-field=list])) [data-field=pool] { grid-column: 1 / -1; }
   .formatInfo { grid-column: -2; grid-row: 1; }
 }
 @media (forced-colors: active) {

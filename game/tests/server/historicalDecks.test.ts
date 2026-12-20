@@ -7,6 +7,7 @@ import { serializeProfile } from '../../server/accounts/profile.ts'
 import { cleanDeck } from '../../server/validation.ts'
 import { playbackVersion } from '../../protocol.ts'
 import { chosenFormat, defaultChoice, latest, roomChoice } from '../../ruleChoice.ts'
+import { maxDeckLabels, maxRecentDecks } from '../../deckOrganization.ts'
 
 test('A regular room choice follows list updates while exact and legacy choices preserve the reviewed edition', () => {
   const format = 'history:standard-elevation:standard_ban_list_25_10'
@@ -49,6 +50,41 @@ test('Drafts retain exact editions and playable decks must match the room. Unkno
     assert.throws(() => save(id))
     assert.throws(() => cleanDeck({ ...deck, format: id }, 'runner'))
   }
+})
+
+test('Deck organization stays private, survives older saves and follows deletions even from an older tab', () => {
+  const id = 'e'.repeat(64), preset = 'reboot-precon-4', deck = library[preset]
+  const custom = { [id]: deck }
+  const deckOrganization = {
+    [id]: { favorite: true, labels: ['友だち 👨‍👩‍👧', 'Tournoi'], archived: true },
+    [preset]: { recent: 1234 },
+  }
+  const saved = serializeProfile({ custom, deckOrganization })
+  assert.deepEqual(JSON.parse(serializeProfile({ custom }, saved)), { custom, deckOrganization })
+  const older = { ...deckOrganization, 'retired-preset': { favorite: true } }
+  assert.deepEqual(JSON.parse(serializeProfile({ custom, deckOrganization: older })).deckOrganization, deckOrganization)
+  assert.deepEqual(JSON.parse(serializeProfile({ custom: {} }, saved)).deckOrganization, { [preset]: { recent: 1234 } })
+  assert.deepEqual(JSON.parse(serializeProfile({ custom, deckOrganization: {} }, saved)).deckOrganization, {})
+  assert.throws(() => serializeProfile({ custom: { [id]: { ...deck, deckOrganization } } }))
+  assert.deepEqual(cleanDeck({ ...deck, deckOrganization }, deck.side), cleanDeck(deck, deck.side))
+  for (const meta of [
+    { labels: ['bad\u0000'] }, { labels: ['bad\udfff'] }, { labels: ['bad\u202e'] }, { labels: ['\u200b'] },
+    { labels: [' untrimmed'] }, { labels: ['A', 'ａ'] }, { labels: ['x'.repeat(33)] },
+    { labels: Array.from({ length: maxDeckLabels + 1 }, (_, n) => String(n)) },
+    { favorite: 'yes' }, { recent: -1 }, { recent: 1.5 }, { notes: 'private' },
+  ]) assert.throws(() => serializeProfile({ custom, deckOrganization: { [id]: meta } }))
+  for (const key of ['__proto__', 'constructor', preset])
+    assert.throws(() => serializeProfile({ deckOrganization: { [key]: { archived: true } } }))
+})
+
+test('Recent deck limits apply separately to each side and leave older favorites intact', () => {
+  const ids = Array.from({ length: maxRecentDecks + 1 }, (_, i) => String(i).padStart(64, '0'))
+  const custom = Object.fromEntries(ids.map(id => [id, library['spar-anarch']]))
+  const deckOrganization = Object.fromEntries([...ids, 'spar-hb'].map((id, i) => [id, {
+    favorite: true, recent: id === 'spar-hb' ? 1 : i + 2,
+  }]))
+  const saved = JSON.parse(serializeProfile({ custom, deckOrganization })).deckOrganization
+  assert.deepEqual(saved, { ...deckOrganization, [ids[0]]: { favorite: true } })
 })
 
 test('An MWL room starts with the announced edition even if both decks were built under other rules', async t => {

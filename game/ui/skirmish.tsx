@@ -18,24 +18,27 @@ import { ChangeDeck, DeckPreview } from './playDecks.tsx'
 import { sideName } from './playerName.ts'
 import { LessonText } from './table/LessonText.tsx'
 import { useStored } from './storage.ts'
+import { useDeckOrganization, useRecentDeck } from './useDeckOrganization.ts'
 
 export function Practice({ all, solo, initial, online, workshop, resume }: {
   all: Library; solo: Navigation['solo']; initial: string; online: boolean
   workshop: (setup?: PracticeWorkshop) => void; resume?: PracticeWorkshop
 }) {
   const [dealing, deal] = useState(false)
+  const [org] = useDeckOrganization()
+  const rememberDeck = useRecentDeck()
   const { skirmishChoice, setSkirmishChoice } = useRuleChoices()
-  const [choice, selectRules] = useState(() => resume?.choice ?? practiceRules(all, initial, skirmishChoice))
+  const [choice, selectRules] = useState(() => resume?.choice ?? practiceRules(all, initial, skirmishChoice, org))
   const [remember, setRemember] = useState(resume?.remember ?? !initial)
   const format = choice ? chosenFormat(choice) : undefined
   const { t, translate } = useLanguage(format)
   const [selection, choose] = useState(() => {
     if (resume) return { key: resume.key, enemy: resume.enemy, side: resume.side }
-    return initialPracticePair(all, choice, initial)
+    return initialPracticePair(all, choice, initial, org)
   })
   function changeRules(next: RuleChoice | null) {
     selectRules(next)
-    choose(practicePair(all, selection, next))
+    choose(practicePair(all, selection, next, org))
     setRemember(true)
   }
   const { side } = selection
@@ -132,6 +135,7 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
           deal(true)
           try {
             await solo({ ...request, level })
+            rememberDeck(key)
             if (remember) setSkirmishChoice(choice)
           } finally {
             deal(false)
