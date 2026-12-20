@@ -24,6 +24,22 @@ def deck(registration):
     return registration['identity'], tuple(sorted(registration['cards'].items()))
 
 
+def rebalance(pairs, seen):
+    """Keep all lists, allocating extra Runner slots by remaining opponents."""
+    corp = [deck(c) for c, _ in pairs]
+    available = {deck(r): r for _, r in pairs}
+    ranked = sorted(available, key=lambda r: sum((c, r) in seen for c in corp))
+    extra = len(corp) - len(ranked)
+    require(0 <= extra <= len(ranked), 'Cannot allocate distinct extra Runner slots')
+    extras = iter(ranked[:extra])
+    used, result = set(), []
+    for c, r in pairs:
+        runner = deck(r)
+        result.append([c, available[next(extras)] if runner in used else r])
+        used.add(runner)
+    return result
+
+
 def match(pairs, seen, anchor):
     """Match Corp to Runner *slots*, retaining repeated copies of a list."""
     corp, runner = zip(*[(deck(c), deck(r)) for c, r in pairs], strict=True)

@@ -40,10 +40,10 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def command(root, name, dest, *, seeds=SEED, iterations=3, zero_entropy=False):
+def command(root, name, dest, *, seeds=SEED, iterations=3, zero_entropy=False, kl=.2):
     arm = name[0]
     argv = [root/(arm+'.json'), dest, '--runtime', 'bun', '--exe', EXE, *FLAGS, '--lr', '3e-6',
-            '--kl-penalty', '.2', '--entropy', '0' if zero_entropy else '.003', '--length', '16', '--batch', '1024',
+            '--kl-penalty', '.2' if kl == .2 else str(kl), '--entropy', '0' if zero_entropy else '.003', '--length', '16', '--batch', '1024',
             '--epochs', '2', '--device', 'cuda', '--checkpoint', BASE/(arm+'.pt'),
             '--seed', seeds[arm], '--audit-workers', '9', '--iterations', str(iterations), '--parallel', '384']
     if name.endswith('graph'):
@@ -104,7 +104,8 @@ def verify_passes(epochs, timer, steps, choices, shared):
                 'Invalid graph coverage')
 
 
-def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=None, zero_entropy=False):
+def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=None, zero_entropy=False, kl=.2,
+           gpu_csv=None):
     arm, mode = folder.name.split('-')
     shared = mode == 'graph'
     parent = PARENTS['span-'+arm]['checkpoint']
@@ -120,7 +121,7 @@ def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=
             and args['device'] == 'cuda' and args['audit_workers'] == 9 and args['runtime'] == 'bun'
             and all(args[k[2:].replace('-', '_')] is True for k in FLAGS)
             and args['batch'] == 1024 and args['length'] == 16 and args['lr'] == 3e-6
-            and args['kl_penalty'] == .2 and args['entropy'] == (0. if zero_entropy else .003) and args['epochs'] == 2,
+            and args['kl_penalty'] == kl and args['entropy'] == (0. if zero_entropy else .003) and args['epochs'] == 2,
             'Wrong matched training protocol')
     log = records(folder)
     if concurrent:
@@ -152,7 +153,7 @@ def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=
                 and saved['teacher_free'] is True and saved['workload_sha256'] == workload[arm]
                 and saved['next_iteration'] == i+1 and state['step'] == 2*(i+1) and meta['games'] == 432*(i+1)
                 and meta.get('shared_encoder', False) is shared and saved['config'].get('shared_encoder', False) is shared
-                and saved['config']['entropy'] == args['entropy']
+                and saved['config']['entropy'] == args['entropy'] and saved['config']['kl_penalty'] == kl
                 and all(len(m) == r['steps']-r['passes'] for m, r in zip(actions, audit['checked'], strict=True)),
                 'Checkpoint does not match verified games')
         if i == 0:
@@ -161,7 +162,7 @@ def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=
         verify_passes(passes[2*i:2*i+2], timer, n, update['decisions'], shared)
         steps.append(n)
         checks.append(digest(path))
-    sample_file = folder.parent/'gpu.csv' if concurrent else folder.with_suffix('.csv')
+    sample_file = gpu_csv or (folder.parent/'gpu.csv' if concurrent else folder.with_suffix('.csv'))
     samples = [float(line.split(',')[1]) for line in sample_file.read_text().splitlines() if line]
     data.update(checkpoints=checks, observations=sum(steps), sample_count=len(samples),
                 activity=statistics.mean(samples), peak_mib=max(t['peak_MiB'] for t in timers),

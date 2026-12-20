@@ -105,8 +105,6 @@ def release_timing(timeline, windows, tail=False):
 def child(base, root, slot):
     import torch
     import native
-    import native_audit
-    import resident
     from encoder_matched import command
 
     info = json.loads((root/'clock.json').read_bytes())
@@ -129,6 +127,15 @@ def child(base, root, slot):
     require(cuda.device_count() == 1 and '4090' in cuda.get_device_name(), 'Expose just one RTX 4090')
     cuda.set_per_process_memory_fraction(ACTOR)
     gate = _Gate(root, slot, (0, 0), False, info['start']+900, cuda)
+    train_child(root, slot, info, args, target, gate)
+
+
+def train_child(root, slot, info, args, target, gate, *, stride=2):
+    """Run one isolated policy chain under the supplied rollout and learner gates."""
+    import native
+    import native_audit
+    import resident
+    mode = info.get('fresh', 'graph')
     audit, stage, publish = native_audit.StreamAudit, resident.Resident, native.save
     tail = info.get('tail_release', False)
     release = _EarlyRelease(gate, native.play, tail) if info.get('early_release') else None
@@ -163,7 +170,7 @@ def child(base, root, slot):
         return stage(*a, **kw)
 
     def save(path, *a, **kw):
-        require(path == target/f'{gate.index//2:04d}.pt' and kw.get('resume')
+        require(path == target/f'{gate.index//stride:04d}.pt' and kw.get('resume')
                 and kw.get('shared_encoder', False) is (mode == 'graph'), 'Unexpected training boundary')
         if actor is not None:
             actor.finish(kw['resume'])
@@ -175,7 +182,7 @@ def child(base, root, slot):
     with patch.object(native_audit, 'StreamAudit', rollout), patch.object(resident, 'Resident', learning), \
             patch.object(native, 'save', save), play, frames:
         native.run(args)
-    require(gate.step == 0 and gate.index == 2*args.iterations+slot, 'Missing save')
+    require(gate.step == 0 and gate.index == stride*args.iterations+slot, 'Missing save')
     if actor is not None:
         with (target/'delivery.json').open('x') as out:
             json.dump(actor.proofs, out, allow_nan=False)

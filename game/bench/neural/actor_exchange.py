@@ -4,6 +4,7 @@ Stage with actor_exchange.py NEW --stage. Use --run on one local 4090.
 Omit both flags to audit the completed job from CPU.
 """
 import argparse
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import os
@@ -23,14 +24,17 @@ PINS = dict(a='c0b039e9630d8caef1caf8910b4609fea325cd0826d92d380ab1b90383ba37e8'
 SEEDS = dict(a=983, b=991)
 
 
-def schedule():
+def schedule(*, triple=False):
     """New opponents for every ordinary registration, even across the two runs."""
     seen = set()
     work = {}
     for arm in 'ab':
         old = rotation.earlier(arm)
         require(len(old) == 40, 'Wrong parent window')
-        for folder, pins in [('stretch-e657', study.PINS), ('rotation-e659', rotation.PINS)]:
+        previous = [('stretch-e657', study.PINS), ('rotation-e659', rotation.PINS)]
+        if triple:
+            previous.append(('exchange-e667', PINS))
+        for folder, pins in previous:
             data = (Path('.neural')/folder/(arm+'.json')).read_bytes()
             require(sha256(data).hexdigest() == pins[arm], 'Changed prior schedule')
             prior = json.loads(data)
@@ -39,14 +43,21 @@ def schedule():
                 work[arm] = prior
         seen.update((rotation.deck(c), rotation.deck(r)) for row in old for c, r in row['pairs'])
     start = len(seen)
+    rounds = 8 if triple else 12
     for arm, workload in work.items():
+        if triple:
+            workload['rounds'] = workload['rounds'][:rounds]
         for i, row in enumerate(workload['rounds']):
             require(row['seed'] == f'fresh-657-{arm}/{i}/0', 'Unexpected deal')
-            row['seed'] = f'fresh-667-{arm}/{i}/0'
+            row['seed'] = f'fresh-{676 if triple else 667}-{arm}/{i}/0'
             for _, lo, hi in rotation.POOLS:
                 pairs = row['pairs']
+                if triple and lo == 0:
+                    require(hi == 161 and len({rotation.deck(r) for c, r in pairs[:hi]}) == 133,
+                            'Changed Standard field')
+                    pairs[:hi] = rotation.rebalance(pairs[:hi], seen)
                 pairs[lo:hi] = rotation.match(pairs[lo:hi], seen, int(arm == 'b'))
-    require(len(seen)-start == 2*12*430, 'Repeated matchup')
+    require(len(seen)-start == 2*rounds*430, 'Repeated matchup')
     return {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')).encode() for k, v in work.items()}
 
 
@@ -167,7 +178,8 @@ def aggregate(rows):
     return results
 
 
-def train(root, *, pair_gradients=False, zero_entropy=False):
+@contextmanager
+def device_lock():
     """Own the local device for the entire clock, including child shutdown."""
     with Path('.neural/actor-exchange.lock').open('a+b') as lock:
         if os.name == 'nt':
@@ -182,6 +194,11 @@ def train(root, *, pair_gradients=False, zero_entropy=False):
         else:
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def train(root, *, pair_gradients=False, zero_entropy=False):
+    with device_lock():
         study.launch(root, root/'graph', tail_release=True, fresh='graph', delivery=True,
                      exchange=True, pair_gradients=pair_gradients, zero_entropy=zero_entropy)
 

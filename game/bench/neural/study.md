@@ -25496,3 +25496,187 @@ TS matched on 1,821 continued steps and all 1,201 steps of the
 accepted replacement. The E659 B deal 201 checks agreed through
 1,449 steps. These are diagnostic replays. Keep the original audit
 receipts, count no new games and avoid another card-specific fix.
+
+### E674 · Reuse capture streams while keeping separate CUDA graphs
+
+E672 finished 10,368 games and 4,089,989 voluntary decisions in
+426.28 seconds, 87,560 games/hour and 9,595 decisions/s. Each worker
+required one replacement. The A and B optimizer clocks reached 4,734
+and 4,790. Activity averaged 59.92% with a sampled peak of 22,316 MiB.
+Both opening checks against E670 matched including referee, behavior
+and training data. Within E672 the ten warm ordered updates took
+38.55 inference seconds per million rows against 45.65 for stock.
+Whole rollout rates were much closer, 9,196 and 9,078 decisions/s.
+Both replacements fell in the ordered windows. Compare E667 separately.
+
+A third worker would have little memory headroom under the old
+two-process budget. A learner consumes additional memory on each
+of its first few updates even after emptying the CUDA allocator cache.
+To isolate capture streams, use `capture_trial.py a` then `b` in
+the local CUDA benchmark environment with the E627 library. The
+trial holds all graph outputs live for the original 17 actor shapes
+while rebuilding the three learner graphs per update. Change only
+the stream allocator for these two capture sites in their own
+process. Use one stream per role, retaining separate CUDA graphs,
+buffers, pools, dependencies and optimizer state. Reverse process
+order on B. Rebuild from the same parent between repetitions.
+
+| After PPO update | Ordinary reserved MiB | Reused reserved MiB | Saved MiB |
+| ---: | ---: | ---: | ---: |
+| 1 | 3,314 | 2,638 | 676 |
+| 2 | 3,512 | 2,638 | 874 |
+| 3 | 3,710 | 2,638 | 1,072 |
+| 4 | 3,908 | 2,638 | 1,270 |
+
+Both parents gave the same memory table. Immediately after actor
+replay allocated memory fell by 528 MiB each. The combined 396,040
+rows of 864 existing E542 games matched bytewise by digest on logits,
+values and pre-action memory. Behavior, archived rollout, shuffle,
+batch shapes and all 16 model plus optimizer digests agreed within
+parent (`ea96c47c03`, `4107b2c470`). Single updates took 7.34–7.97
+seconds ordinary and 7.35–8.09 with reuse. Treat this as memory
+headroom only. These repetitions add zero games to learning progress.
+
+### E675 · Estimate the value of a third independent policy
+
+Run `stream_capacity.py E663_DIR E670_DIR E672_DIR`. Use all 72
+updates in six complete 12-update chains. Reconstruct each original
+two-worker wall clock from the raw handoffs, keeping launch and exit
+costs. All three errors were under .17 seconds. Enumerate all 720
+orders of the six intact streams. Wait for the previous collector
+to release, for the collector two turns back to verify any repairs
+and for the policy's own last save. Order all learner updates and
+require verification and credit before they begin. No stale policies.
+
+With phase durations held fixed, the median projection for 31,104
+processed games is 1,320.39 seconds in three groups of two and
+1,064.76 seconds in two groups of three. That is 84,804 against
+105,164 games/hour. Median collector idle time falls from 307.16 to
+51.53 seconds, learner idle from 424.36 to 168.72. These idle spans
+overlap. Adding .25 seconds per release projects 103,484 games/hour.
+Stretching all phases 5% instead gives 100,223 (99,429–100,934).
+None of those is an observed three-worker throughput.
+
+### E676 · Run three independent Scratch learners with different KL penalties
+
+The sibling test in E662 showed positive raw gain and negative
+net gain on other deals. Compare PPO penalties .1, .2 and .4,
+with the usual .003 entropy, 3e−6 rate and two passes. Each parent
+gets eight updates of 432 games per treatment. Use the ordered
+actor with the independent TS verifier in all arms. Give each
+worker its own weights, recurrent state, shuffles and optimizer.
+Admit one full collector, one tail or verification and one learner
+at once. Use E674's two capture streams per worker. Limit each
+collector to .16 of allocator memory, the one learner to .47.
+Preserve all three clocks and audit the actual gate dependencies.
+
+Run `triple_training.py NEW --stage` once. The E657 multiplicities
+could no longer supply complete fresh matches after excluding both
+E475 windows and E657, E659 and E667. Retain all 161 distinct
+Standard Corp and 133 distinct Standard Runner registrations.
+Allocate the 28 extra Runner slots each round to the lists with
+most unseen opponents. Preserve all Open list multiplicities and
+the lesson slots. Require 6,880 unused ordinary matchups across
+A and B. Both schedules passed the native reader (`b06a157ff694`
+and `cf43a48d734e`). The original E667 hashes were unchanged.
+
+Use `triple_training.py DIR --arm a --run` then repeat with b in
+its own window, omitting --run for readback. Use seeds 997 and
+1009. Rotate the penalty order. Check identical opening decisions,
+referee and PPO inputs per parent. Count processed games separately
+from unique deals. Report full cold wall rates including startup,
+verification, recovery, both passes and saves, with evaluation on
+a separate clock. Do not select a penalty by training objective
+alone. Require both seats against Hard and independent opponents.
+
+Use `triple_panels.py control --evaluate`, then `low --evaluate`
+and `high --evaluate` on CPU after both arms verify. The control
+compares to the starting parent. Each treatment compares to that
+same control. Omit the flag to reread completed panels, or substitute
+`--check` to validate both parent endpoints, the frozen source and
+all control references without playing. Use the joint clock of the
+three learners once per parent for throughput.
+
+### E677 · Distinguish shared openings from duplicate play
+
+Run `selfplay_overlap.py FOLDER ...` on closed local Scratch learners
+in attribution order. Verify the pinned workload, complete updates,
+saved checkpoint presence, seat features, winners and streamed
+audit coverage. Identify a deal by seed, index and both registered
+lists, ignoring names. Track the final referee digest separately.
+A repeated deal can lead to new play and distinct deals can produce
+the same transcript. Count every accepted training instance that
+consumed compute, but count the same transcript only once toward
+this measure of diversity. Additional parity replays, benchmarks,
+controls and rejected attempts do not enter this comparison.
+
+| Experiment and order | Processed | Previously seen deals | Previously seen transcripts | Of those, in first updates |
+| --- | ---: | ---: | ---: | ---: |
+| E657 dense | 10,368 | 0 | 0 | 0 |
+| E657 shared encoder | 10,368 | 10,368 | 1,337 | 864 |
+| E659 rematch | 10,368 | 48 | 2 | 2 |
+| E670 paired gradients | 10,368 | 0 | 0 | 0 |
+| E672 zero entropy bonus | 10,368 | 10,368 | 1,140 | 864 |
+| Total | 51,840 | 20,784 | 2,479 | 1,730 |
+
+That is 31,056 distinct seeded deals and 49,361 distinct transcripts.
+Both comparisons deliberately reproduced the 864 first-update
+transcripts across the two starting policies. E659 repeated two
+lesson transcripts incidentally. E670 and E672 matched all first
+actions, PPO inputs and verification receipts, then produced only
+276 additional exact repeats in 9,504 later games. Similar choices
+on different boards can still carry redundant learning signal.
+These totals cover only the listed five arms.
+
+E670's parent-relative CPU panel used all 2,016 frozen controls.
+It won 113 vs 116 and 102 vs 105 against Hard for Corp and Runner
+respectively, 641 vs 638 and 504 vs 502 on transfer. The transfer
+changes by parent were +11 and −8 for Corp, +7 and −5 for Runner.
+All paired intervals covered zero. This comparison with the starting
+weights cannot isolate pairing. Use the E667 control for that.
+
+### E678 · Measure E676 A and check the current Rust release separately
+
+On one local RTX 4090, E676 A finished all 24 updates in 375.716
+seconds. The 10,368 accepted games represent 3,456 matched openings
+and 9,183 distinct transcripts new to the E677 comparison. All 432
+first game records matched in all three learners. The full clock
+gives **99,343 games/hour** and 10,881 voluntary decisions/s over
+4,088,195 decisions. That is 2.468 seconds over the 373.248 second
+budget. The 107,372 games/hour between the first and last saves
+excludes startup and first collection. Keep the full result primary.
+The rate measures processing for three independent policies on one
+device. It does not describe how fast any single policy improved.
+
+Mean device activity was 63.14%, peak 22,241 MiB. The full collectors
+occupied 349.59 seconds. Their overlaps with learner phases totaled
+301.53 of the 319.92 learner seconds. Between releases and the next
+collector starting, gaps totaled 1.02 seconds. The last release to
+the final save took 18.29 seconds. Startup and shutdown added 6.82.
+Shortening the handoff alone cannot hit the target on this trace.
+Averaging by voluntary decisions over the eight second PPO passes,
+behavior KL was .000421, .000308 and .000207 with penalties .1,
+.2 and .4. Clipping fractions were .00267, .00149 and .00066.
+This establishes the expected ordering of policy movement only.
+
+The original delivery report expected zero discarded rows. Two
+control recoveries at updates 4 and 7 triggered that check after
+all saves. Keep the original checks for the parity experiments.
+For E676 require primary plus recovery frame counts and game counts
+to match every actor call. Require all consumed rows equal accepted
+non-pass rows plus discarded rows. Also require final per-route
+observation and voluntary decision totals and saved independent
+referee receipts as before. Recheck from disk without retraining.
+The superseded paths contained 487 and 448 actor rows and the
+accepted replacements 794 and 564. Both cases already pass with
+the E669 listener. Their original and replacement traces cover
+4,805 TS-matched steps and 4,809 state and listener checks.
+
+For the next simulator pin, build the default release at `eb535c24`
+with `cargo build --locked --offline --release` in bench/rust in a
+separate target directory. Keep the locked simulator unchanged.
+Use `native_replay.py --exe NEW_BINARY` with both graph folders of
+each of E670, E672 and all three E676 treatments. Require all
+41,472 accepted games against the stored independent TS transcripts,
+including replacements. This is a compact-protocol parity check.
+No new learning evidence comes from it.

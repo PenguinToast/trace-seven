@@ -7,6 +7,7 @@ without playing and omit --evaluate to read completed evidence.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import subprocess
@@ -39,8 +40,22 @@ def parent(arm):
     return FIELD/'panels'/(arm+'-parent')
 
 
-def panel(name, arm):
-    return RUNS[name]/'graph/panels'/(arm+'-graph')
+@dataclass(frozen=True)
+class Endpoint:
+    directory: Path
+    iteration: int
+    learners: dict
+
+    def panel(self, arm):
+        return self.directory/'panels'/(arm+'-graph')
+
+    def checkpoint(self, arm):
+        return self.directory/(arm+'-graph')/f'{self.iteration:04d}.pt'
+
+    def fingerprint(self, arm):
+        checks = self.learners[arm]['checkpoints']
+        require(len(checks) == self.iteration+1 > 0, 'Wrong endpoint iteration')
+        return checks[-1]
 
 
 def settings(arm, *, check_cache=False):
@@ -67,10 +82,9 @@ def settings(arm, *, check_cache=False):
     return spec
 
 
-def command(name, arm):
-    policy = RUNS[name]/'graph'/(arm+'-graph')/'0011.pt'
-    cmd = [sys.executable, '-IB', 'bench/neural/panel.py', panel(name, arm).resolve(),
-           '--checkpoint', policy.resolve(), '--past', PAST.resolve(),
+def command(endpoint, arm):
+    cmd = [sys.executable, '-IB', 'bench/neural/panel.py', endpoint.panel(arm).resolve(),
+           '--checkpoint', endpoint.checkpoint(arm).resolve(), '--past', PAST.resolve(),
            '--games', '144', '--workers', '6', '--parallel', '144', '--runtime', 'bun',
            '--manual', '--sample', '--deterministic', '--binary', '--headless', '--profile', '--compact',
            '--deals', 'stretch-e657-'+arm+'-dev', '--temperature', '0.6',
@@ -78,46 +92,63 @@ def command(name, arm):
     return list(map(str, cmd))
 
 
-def evaluate(name):
+def evaluate(endpoint):
     def play(arm):
-        dest = panel(name, arm)
+        dest = endpoint.panel(arm)
         if (dest/'report.json').is_file():
             return  # A completed sibling is still fully checked by report().
         require(not dest.exists(), 'Partial panel at '+str(dest))
         dest.parent.mkdir(exist_ok=True)
         with dest.with_suffix('.log').open('xb') as out:
-            status = subprocess.run(command(name, arm), cwd=FROZEN, stdout=out, stderr=subprocess.STDOUT)
+            status = subprocess.run(command(endpoint, arm), cwd=FROZEN, stdout=out, stderr=subprocess.STDOUT)
         require(status.returncode in (0, 1) and (dest/'report.json').is_file(), 'Incomplete panel '+str(dest))
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(play, 'ab'))
 
 
-def report(name, runs, field):
+def report(name, endpoints, field):
     def panel_seconds(folder, spec):
         receipt = json.loads((folder/'report.json').read_bytes())
         require(receipt['settings'] == spec, 'Wrong panel receipt')
         return training.timings(folder, True, spec['controls'])
 
-    baseline = 'control' if 'control' in runs and name != 'control' else 'parent'
-    output = dict(candidate=name, baseline=baseline, games_h={k: r['total']['games_h'] for k, r in runs.items()})
+    baseline = 'control' if 'control' in endpoints and name != 'control' else 'parent'
+    output = dict(candidate=name, baseline=baseline)
     old, new = [], []
     for arm in 'ab':
-        earlier = parent(arm) if baseline == 'parent' else panel(baseline, arm)
-        change, test, ref, current, prior = training.matched_panels(panel(name, arm), earlier)
+        earlier = parent(arm) if baseline == 'parent' else endpoints[baseline].panel(arm)
+        later = endpoints[name].panel(arm)
+        change, test, ref, current, prior = training.matched_panels(later, earlier)
         expected = field[arm]
         if baseline != 'parent':
-            expected = dict(expected, checkpoint=runs[baseline]['total']['learners'][arm]['checkpoints'][-1])
+            expected = dict(expected, checkpoint=endpoints[baseline].fingerprint(arm))
             panel_seconds(earlier, ref)
-        endpoint = runs[name]['total']['learners'][arm]['checkpoints'][-1]
+        endpoint = endpoints[name].fingerprint(arm)
         require(change == 'checkpoint' and ref == expected and test['checkpoint'] == endpoint,
                 'Wrong checkpoint, protocol or controls')
-        output[arm] = dict(panel_s=panel_seconds(panel(name, arm), test),
+        output[arm] = dict(panel_s=panel_seconds(later, test),
                            before=ref['checkpoint'], after=endpoint, performance=training.summary(prior, current))
         old.extend(prior)
         new.extend(current)
     output['combined'] = training.summary(old, new)
     return output
+
+
+def suite(name, endpoints, *, check=False, play=False):
+    field = {arm: settings(arm, check_cache=check or play) for arm in 'ab'}
+    if check or play:
+        probe = "import sys;sys.path.insert(0,'bench/neural');import controls;print(controls.reference_hash())"
+        actual = subprocess.check_output([sys.executable, '-IB', '-c', probe], cwd=FROZEN, text=True).strip()
+        require(not torch.cuda.is_available() and actual == REFERENCE and training.digest(PAST) == PAST_SHA,
+                'Expected the frozen CPU evaluator and reserved Past')
+        for entry in endpoints.values():
+            for arm in 'ab':
+                require(training.digest(entry.checkpoint(arm)) == entry.fingerprint(arm), 'Wrong endpoint file')
+        if check:
+            return dict(reference=actual, commands=[command(endpoints[name], arm) for arm in 'ab'])
+        evaluate(endpoints[name])
+    return report(name, endpoints, field)
 
 
 def main(name, *, check=False, play=False, compare=False):
@@ -128,16 +159,11 @@ def main(name, *, check=False, play=False, compare=False):
         runs[name] = result['zero_entropy' if name == 'zero' else 'paired']
     else:
         runs = {name: paired_training.report(RUNS[name], name == 'paired', zero_entropy=name == 'zero')}
-    field = {arm: settings(arm, check_cache=check or play) for arm in 'ab'}
-    if check or play:
-        probe = "import sys;sys.path.insert(0,'bench/neural');import controls;print(controls.reference_hash())"
-        actual = subprocess.check_output([sys.executable, '-IB', '-c', probe], cwd=FROZEN, text=True).strip()
-        require(not torch.cuda.is_available() and actual == REFERENCE and training.digest(PAST) == PAST_SHA,
-                'Expected the frozen CPU evaluator and reserved Past')
-        if check:
-            return dict(reference=actual, commands=[command(name, arm) for arm in 'ab'])
-        evaluate(name)
-    return report(name, runs, field)
+    endpoints = {k: Endpoint(RUNS[k]/'graph', 11, r['total']['learners']) for k, r in runs.items()}
+    output = suite(name, endpoints, check=check, play=play)
+    if not check:
+        output['games_h'] = {k: r['total']['games_h'] for k, r in runs.items()}
+    return output
 
 
 if __name__ == '__main__':

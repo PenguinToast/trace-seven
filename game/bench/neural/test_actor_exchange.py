@@ -7,9 +7,24 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from actor_exchange import Exchange, aggregate, ordered
+from delivery_training import account_frames
 
 
 class TestExchange(unittest.TestCase):
+    def test_replacement_must_account_for_every_row_and_call(self):
+        proof = dict(frames=[6, 1, 1], discarded=[3, 2])
+        audit = dict(checked=[dict(steps=5, passes=2), dict(steps=7, passes=2)], replayed=[1])
+        primary = dict(games=2, neural_steps=6, batches=3)
+        retry = dict(games=1, neural_steps=5, batches=5)
+        account_frames(proof, audit, [primary, retry])
+        for bad in (dict(games=0), dict(batches=4), dict(neural_steps=4)):
+            with self.assertRaises(ValueError):
+                account_frames(proof, audit, [primary, dict(retry, **bad)])
+        with self.assertRaises(ValueError):
+            account_frames(proof, dict(audit, replayed=[]), [dict(primary, batches=8, neural_steps=11)])
+        with self.assertRaises(ValueError):
+            account_frames(dict(proof, discarded=[3, 4]), audit, [primary, retry])
+
     def test_exposure_and_warm_comparison(self):
         rows = []
         for slot, arm in enumerate('ab'):

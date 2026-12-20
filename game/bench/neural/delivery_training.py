@@ -53,24 +53,45 @@ class Actor:
         self.primary = None
 
 
-def coverage(folder):
+def account_frames(proof, audit, calls):
+    """Every primary or recovery actor row was accepted once or discarded once."""
+    accepted = sum(r['steps']-r['passes'] for r in audit['checked'])
+    discarded, choices = proof['discarded']
+    require(calls and calls[0]['games'] == len(audit['checked'])
+            and sum(r['games'] for r in calls[1:]) == len(audit['replayed'])
+            and sum(r['batches'] for r in calls) == sum(proof['frames'])
+            and sum(r['neural_steps'] for r in calls) == accepted + discarded
+            and 0 <= choices <= discarded and (audit['replayed'] or discarded == 0),
+            'Actor row accounting failed')
+
+
+def coverage(folder, rounds=study.ROUNDS, *, repairs=False):
     proofs = json.loads((folder/'delivery.json').read_bytes())
     log = study.training.records(folder)
     graphs = [r for r in log if 'replays' in r]
     batches = [r for r in log if 'iteration' in r]
-    require(len(proofs) == study.ROUNDS == len(graphs) == len(batches), 'Missing delivery records')
+    require(len(proofs) == rounds == len(graphs) == len(batches), 'Missing delivery records')
     before, counts = [0]*3, [0, 0, 0]
+    arenas = [r['arena'] for r in log if 'arena' in r]
+    cursor = 0
     for i, (p, g, batch) in enumerate(zip(proofs, graphs, batches, strict=True)):
         require(p['before'] == before and p['guard_s'] > 0 and not g['oom']
-                and p['discarded'] == [0, 0] and p['ordered'][1] > 0, 'Unverified delivery or changed tape')
+                and (repairs or p['discarded'] == [0, 0]) and p['ordered'][1] > 0, 'Unverified delivery or changed tape')
         before = [a+b for a, b in zip(before, p['frames'], strict=True)]
         require(before[0]+before[1] == g['replays'] and before[2] == g['dynamic'],
                 'Wrong graph replay count')
-        checked = json.loads((folder/f'{i:04d}.audit.json').read_bytes())['checked']
+        audit = json.loads((folder/f'{i:04d}.audit.json').read_bytes())
+        checked = audit['checked']
+        if repairs:
+            start = cursor
+            while cursor < len(arenas) and sum(r['batches'] for r in arenas[start:cursor]) < sum(p['frames']):
+                cursor += 1
+            account_frames(p, audit, arenas[start:cursor])
         require(sum(p[k][0] for k in ordered_actor.ROUTES) == sum(r['steps']-r['passes'] for r in checked)
                 and sum(p[k][1] for k in ordered_actor.ROUTES) == batch['decisions'], 'Wrong actor coverage')
         for j, key in enumerate(ordered_actor.ROUTES):
             counts[j] += p[key][1]
+    require(not repairs or cursor == len(arenas), 'Unassigned recovery calls')
     return dict(frames=before, decisions=counts, guard_s=sum(p['guard_s'] for p in proofs))
 
 

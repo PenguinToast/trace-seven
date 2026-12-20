@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from matchup_rotation import deck, match
+from matchup_rotation import deck, match, rebalance
 
 
 def registration(identity, name, copies=2):
@@ -13,6 +13,18 @@ def registration(identity, name, copies=2):
 
 
 class RotationTests(unittest.TestCase):
+    def test_keep_every_list_when_a_duplicate_runner_has_only_one_opponent(self):
+        corp = [registration(f'c{i}', str(i)) for i in range(4)]
+        first, second, third = [registration(f'r{i}', str(i)) for i in range(3)]
+        pairs = list(zip(corp, [first, first, second, third], strict=True))
+        seen = {(deck(c), deck(first)) for c in corp[1:]} | {(deck(corp[0]), deck(second))}
+        with self.assertRaises(ValueError):
+            match(pairs, seen, 0)
+        balanced = rebalance(pairs, seen)
+        self.assertEqual([r for _, r in balanced], [first, third, second, third])
+        self.assertEqual([c for c, _ in match(balanced, seen, 0)], corp)
+        self.assertEqual(pairs[1][1], first)
+
     def test_augment_preserves_runner_multiplicity_and_anchors(self):
         # C0 can take either runner but C1 and C3 can only take R1.
         corp = [registration(f'c{i}', str(i)) for i in range(4)]
