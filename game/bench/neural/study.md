@@ -25462,3 +25462,37 @@ and 689 and 610 on transfer, Corp then Runner. The two starting
 parent readouts were 116 and 105 against Hard, 638 and 502 on
 transfer. Keep seeking diversity without claiming a playing gain.
 Keep the new E667 deal set separate from both campaigns.
+
+The E664 adapter landed locally as `b97e7491` after the E659 panels
+closed. The 54 tests in all 13 neural TS suites passed together with
+the TypeScript check. Preserve the preceding evaluator at
+`.neural/reference-e673` for E667, E670 and E672. Recreate it from
+the tracked game sources at `93db28534c93271ec7ee75b333ee1709501e697d`
+with game as the root. Use the same Bun and Torch installations.
+Its normalized evaluator digest begins `755fcfea5d6a`. Ordinary new
+campaigns must use controls for their own code version.
+
+From game with CUDA hidden, run `exchange_panels.py paired --check`.
+It checks the training receipts and final optimizer steps, both
+E657 evaluation grids, all eight runtime and suite keys, 2,016
+control outcomes, the reserved Past hash and the frozen source.
+Use `--evaluate` in place of `--check` for paired, zero and control,
+one at a time. Only the 2,304 challenger games per arm are new. A
+successful sibling is reused after an interruption. Partial output
+requires inspection. Run `exchange_panels.py paired --compare` and
+`exchange_panels.py zero --compare` after all finish. These compare
+against the one shared E667 control. Without either flag, read the
+arm against its own starting parents. Preserve the separate grid
+results. Use both seats and independent transfer for decisions.
+
+A locked simulator reported nested Mycoweb payment during E672.
+The current Rust source already contains the rez continuation fix.
+An isolated build agreed with TS for all 1,326 continued and 901
+accepted steps. B's update 8 deal 42 also recovered under the old
+binary in both forks. The E670 original and replacement agreed for
+874 and 1,191 steps. E672's disputed trace became illegal in TS at
+step 1,004. Starting from the 563-choice prefix, current Rust and
+TS matched on 1,821 continued steps and all 1,201 steps of the
+accepted replacement. The E659 B deal 201 checks agreed through
+1,449 steps. These are diagnostic replays. Keep the original audit
+receipts, count no new games and avoid another card-specific fix.
