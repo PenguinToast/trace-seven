@@ -51,6 +51,23 @@ function printedTitle(symbol: ts.Symbol | undefined) {
     ts.isTypeAliasDeclaration(d.parent.parent) && d.parent.parent.name.text === 'Face')
 }
 
+// Follow the returned value, ignoring conditions and unused nested helpers.
+function returnedName(fn: ts.Node | undefined, inspect: (n: ts.Expression) => string | undefined) {
+  if (!fn || !(ts.isFunctionDeclaration(fn) || ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) ||
+    ts.isMethodDeclaration(fn)) || !fn.body) return
+  function visit(node: ts.Node): string | undefined {
+    // English-only receipts can use the original engine spelling.
+    if (ts.isIfStatement(node) && ts.isBinaryExpression(node.expression)) {
+      const { left, right, operatorToken } = node.expression
+      if (operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && left.getText() === 'language.locale' &&
+          ts.isStringLiteral(right) && right.text === 'en') return node.elseStatement && visit(node.elseStatement)
+    }
+    if (ts.isReturnStatement(node) && node.expression) return inspect(node.expression)
+    if (!ts.isFunctionLike(node)) return ts.forEachChild(node, visit)
+  }
+  return ts.isBlock(fn.body) ? visit(fn.body) : inspect(fn.body)
+}
+
 // Detect a printed name even when someone first assigns it to an untyped
 // string or destructures a Card. This never inspects actual player data.
 export function rawCardName(n: ts.Expression, checker: ts.TypeChecker, seen = new Set<ts.Node>()): string | undefined {
@@ -105,14 +122,33 @@ export function rawCardName(n: ts.Expression, checker: ts.TypeChecker, seen = ne
   if (ts.isArrowFunction(n) && !ts.isBlock(n.body)) return raw(n.body)
   if (ts.isCallExpression(n)) {
     if (isInterfaceCall(n, checker)) return
+    if (['map', 'flatMap'].includes(callee(n) ?? '') && n.arguments[0]) {
+      for (const fn of checker.getTypeAtLocation(n.arguments[0]).getCallSignatures()) {
+        const hit = returnedName(fn.declaration, raw)
+        if (hit) return hit
+      }
+    }
     const d = checker.getResolvedSignature(n)?.declaration
     if (d && path(d).endsWith('ui/cards/names.ts')) {
       const source = ts.isArrowFunction(d) ? d.parent : d
       if ((ts.isVariableDeclaration(source) || ts.isFunctionDeclaration(source)) &&
           ['title', 'titleOverride'].includes(source.name?.getText() ?? '')) return n.getText()
+      // The second argument identifies the parent corporation. Only the
+      // first supplies text for the compact label.
+      if (ts.isFunctionDeclaration(source) && source.name?.text === 'identityName' && n.arguments[0])
+        return raw(n.arguments[0])
     }
     for (const argument of n.arguments) {
       const hit = raw(argument)
+      if (hit) return hit
+    }
+    // A UI helper can accept an entire card and erase the provenance of
+    // its title by returning string. Follow these calls across modules.
+    if (d && /(^|\/)ui\//.test(path(d)) &&
+        // The resolver must read the original spelling to resolve it.
+        !(d.getSourceFile() === n.getSourceFile() && path(d).endsWith('ui/i18n/cards.ts')) &&
+        checker.isTypeAssignableTo(checker.getNonNullableType(type), checker.getStringType())) {
+      const hit = returnedName(d, raw)
       if (hit) return hit
     }
     if (ts.isPropertyAccessExpression(n.expression)) return raw(n.expression.expression)
@@ -136,12 +172,8 @@ function renderedCardName(n: ts.Expression, checker: ts.TypeChecker): string | u
   // Inspect what a list renders, not the spellings used to filter or sort it.
   if (ts.isCallExpression(n) && ['map', 'flatMap'].includes(callee(n) ?? '')) {
     const fn = n.arguments[0]
-    if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) return
-    function returned(node: ts.Node): string | undefined {
-      if (ts.isReturnStatement(node) && node.expression) return shown(node.expression)
-      if (!ts.isFunctionLike(node)) return ts.forEachChild(node, returned)
-    }
-    return ts.isBlock(fn.body) ? returned(fn.body) : shown(fn.body)
+    if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) return returnedName(fn, shown)
+    return rawCardName(n, checker)
   }
   const type = checker.getNonNullableType(checker.getTypeAtLocation(n))
   if (checker.isTypeAssignableTo(type, checker.getStringType()) || ts.isArrayLiteralExpression(n) ||

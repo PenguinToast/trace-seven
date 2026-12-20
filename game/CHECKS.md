@@ -7,6 +7,7 @@
 - All 178 qualified front names matched the intended design in workshop search and import. Checked raw names with printing codes, displayed names, English exports and conflicting suffixes. When a translation is another card’s English name, the bare title retains its English meaning. A matching code or qualified name selects the translation.
 - In a disposable match, the Corp named Pipeline from the two Spanish “Conducto” results. Both the desktop Corp and the mobile Runner saw the same reminder and could find and inspect Pipeline in the log by either name or the combined label.
 - All 24,780 card face labels in the 12 translated browser packs matched the full language catalogs before historical rules text loaded.
+- [Regression cases](tests/ui/interfaceSlots.test.ts) cover helpers that return raw card titles as ordinary strings, including nested calls, named list callbacks and accessible labels. The source check follows return expressions. It cannot establish where arbitrary text came from after runtime mutation.
 - The broad browser checks used engine projections, sample log entries, placeholder art and programmatic activation. Separate touch, mouse and keyboard checks used localized art. The resolver changes preserved all 53,987 hashes in the media manifest. Physical devices, native software keyboards and screen readers were outside this check.
 
 ## Naming cards · December 19, 2026

@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import ts from 'typescript'
-import { checkInterface } from '../checkInterface.ts'
+import { checkInterface, checkRenderedTitles } from '../checkInterface.ts'
 import { checkDisabled } from '../checkDisabled.ts'
 import { checkGameplay } from '../checkGameplay.ts'
 import { opaque } from '../../engine/messageFormat.ts'
@@ -75,6 +75,9 @@ test('translation slots reject unresolved text through shortcuts, aliases and fo
     display(face.title + ' #1') // reject
     t('{0}', { 0: spelling }) // reject
     display(spelling) // reject
+    function label(card: Face): string { return card.title }
+    const wrapped = (card: Face) => label(card)
+    display(wrapped(face)) // reject
   `
   const { file, checker } = fixture(path, text)
   const lines = text.split('\n')
@@ -88,6 +91,32 @@ test('translation slots reject unresolved text through shortcuts, aliases and fo
     const line = lines[file.getLineAndCharacterOfPosition(statement.getStart()).line]
     assert.equal(!!errors.length, line.includes('// reject'), line + ' ' + errors.join(', '))
   }
+})
+
+test('visible and accessible card labels retain their source through UI helpers', () => {
+  const path = 'ui/probe.tsx'
+  const text = `
+    import type { LocalizedTitle } from './i18n/slots'
+    type Face = { title: string }
+    declare const face: Face, resolved: (card: Face) => LocalizedTitle
+    declare const list: { map(label: (c: Face) => string): string[] }
+    function source(c: Face): string { const { title } = c; return title }
+    const label = (c: Face) => source(c)
+    const safe = (c: Face): string => resolved(c)
+    const a = <span>{label(face)}</span> // reject
+    const b = <button aria-label={label(face)} /> // reject
+    const c = <span>{list.map(source)}</span> // reject
+    const d = <span>{list.map(safe)}</span>
+    const e = <button aria-label={safe(face)} />
+  `
+  const { file, checker } = fixture(path, text)
+  const errors: string[] = []
+  function inspect(node: ts.Node) {
+    checkRenderedTitles(node, checker, errors)
+    ts.forEachChild(node, inspect)
+  }
+  inspect(file)
+  expectRejections(path, text, errors)
 })
 
 test('live message producers cannot emit unclassified strings or forge disclosed card references', () => {
