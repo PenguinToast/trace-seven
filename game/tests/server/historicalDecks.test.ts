@@ -7,7 +7,7 @@ import { serializeProfile } from '../../server/accounts/profile.ts'
 import { cleanDeck } from '../../server/validation.ts'
 import { playbackVersion } from '../../protocol.ts'
 import { chosenFormat, defaultChoice, latest, roomChoice } from '../../ruleChoice.ts'
-import { deckLabelKey, maxDeckLabelLength, maxDeckLabels, maxRecentDecks, newLabelId, type DeckPrefs } from '../../deckOrganization.ts'
+import { maxDeckLabelLength, maxDeckLabels, maxRecentDecks, type DeckPrefs } from '../../deckOrganization.ts'
 
 test('A regular room choice follows list updates while exact and legacy choices preserve the reviewed edition', () => {
   const format = 'history:standard-elevation:standard_ban_list_25_10'
@@ -52,75 +52,44 @@ test('Drafts retain exact editions and playable decks must match the room. Unkno
   }
 })
 
-test('Deck organization stays private, survives older saves and follows deletions even from an older tab', () => {
-  const id = 'e'.repeat(64), preset = 'reboot-precon-4', deck = library[preset]
+const labelId = (n: number) => 'n' + String(n).padStart(25, '0')
+
+test('Deck preferences stay private and follow deck deletions even when the client omits them', () => {
+  const id = 'e'.repeat(64), preset = 'reboot-precon-4', deck = library[preset], label = labelId(1)
   const custom = { [id]: deck }
-  const deckOrganization = {
-    [id]: { favorite: true, labels: ['友だち 👨‍👩‍👧', 'Tournoi'], archived: true },
-    [preset]: { recent: 1234 },
+  const deckPrefs: DeckPrefs = {
+    decks: { [id]: { favorite: true, labels: [label], archived: true }, [preset]: { recent: 1234 } },
+    labels: { [label]: { name: '友だち 👨‍👩‍👧', color: 'pink' } },
   }
-  // Guest signup and the first save of a legacy account both migrate names.
-  const legacy = { custom, deckOrganization }
-  const saved = serializeProfile(legacy, undefined, [], true)
-  const { deckPrefs }: { deckPrefs: DeckPrefs } = JSON.parse(saved)
-  assert.deepEqual(JSON.parse(saved), { custom, deckPrefs })
-  assert.deepEqual(JSON.parse(serializeProfile({ custom }, JSON.stringify(legacy))), { custom, deckPrefs })
-  assert.deepEqual(deckPrefs.decks[id].labels!.map(key => deckPrefs.labels[key].name), deckOrganization[id].labels)
-  const older = { ...deckOrganization, 'retired-preset': { favorite: true } }
-  assert.deepEqual(JSON.parse(serializeProfile({ custom, deckOrganization: older })).deckPrefs, deckPrefs)
-  const deleted = JSON.parse(serializeProfile({ custom: {}, deckOrganization }, saved))
+  const saved = serializeProfile({ custom, deckPrefs }, undefined, [], true)
+  assert.deepEqual(JSON.parse(serializeProfile({ custom }, saved)), { custom, deckPrefs })
+  const older = { ...deckPrefs, decks: { ...deckPrefs.decks, 'retired-preset': { favorite: true } } }
+  assert.deepEqual(JSON.parse(serializeProfile({ custom, deckPrefs: older })).deckPrefs, deckPrefs)
+  const deleted = JSON.parse(serializeProfile({ custom: {} }, saved))
   assert.deepEqual(deleted.deckPrefs.decks, { [preset]: { recent: 1234 } })
   assert.deepEqual(deleted.deckPrefs.labels, {})
   assert.throws(() => serializeProfile({ custom: { [id]: { ...deck, deckPrefs } } }))
   assert.deepEqual(cleanDeck({ ...deck, deckPrefs }, deck.side), cleanDeck(deck, deck.side))
-  for (const meta of [
-    { labels: ['bad\u0000'] }, { labels: ['bad\udfff'] }, { labels: ['bad\u202e'] }, { labels: ['\u200b'] },
-    { labels: [' untrimmed'] }, { labels: ['A', 'ａ'] }, { labels: ['x'.repeat(33)] },
-    { labels: Array.from({ length: maxDeckLabels + 1 }, (_, n) => String(n)) },
-    { favorite: 'yes' }, { recent: -1 }, { recent: 1.5 }, { notes: 'private' },
-  ]) assert.throws(() => serializeProfile({ custom, deckOrganization: { [id]: meta } }))
-  for (const key of ['__proto__', 'constructor', preset])
-    assert.throws(() => serializeProfile({ deckOrganization: { [key]: { archived: true } } }))
 })
 
 test('Recent deck limits apply separately to each side and leave older favorites intact', () => {
   const ids = Array.from({ length: maxRecentDecks + 1 }, (_, i) => String(i).padStart(64, '0'))
   const custom = Object.fromEntries(ids.map(id => [id, library['spar-anarch']]))
-  const deckOrganization = Object.fromEntries([...ids, 'spar-hb'].map((id, i) => [id, {
+  const decks = Object.fromEntries([...ids, 'spar-hb'].map((id, i) => [id, {
     favorite: true, recent: id === 'spar-hb' ? 1 : i + 2,
   }]))
-  const saved = JSON.parse(serializeProfile({ custom, deckOrganization })).deckPrefs.decks
-  assert.deepEqual(saved, { ...deckOrganization, [ids[0]]: { favorite: true } })
+  const saved = JSON.parse(serializeProfile({ custom, deckPrefs: { decks, labels: {} } })).deckPrefs.decks
+  assert.deepEqual(saved, { ...decks, [ids[0]]: { favorite: true } })
 })
 
-test('Private palette settings use only live label keys and safe named colors', () => {
-  // Normalization expands this character to 18, exceeding the display name limit.
-  const expanded = 'ﷺ'.repeat(maxDeckLabelLength)
-  const deckOrganization = { 'spar-hb': { labels: [expanded, '__proto__', 'Test'] } }
-  const deckLabelColors = { [':' + deckLabelKey(expanded)]: 'orange', ':__proto__': 'pink' }
-  const saved = serializeProfile({ deckOrganization, deckLabelColors: { ...deckLabelColors, ':gone': 'mint', ':test': 'blue' } })
-  const { deckPrefs }: { deckPrefs: DeckPrefs } = JSON.parse(saved)
-  assert.equal(Object.keys(deckPrefs.labels).length, 3)
-  assert.deepEqual(deckPrefs.decks['spar-hb'].labels!.map(id => deckPrefs.labels[id]), [
-    { name: expanded, color: 'orange' }, { name: '__proto__', color: 'pink' }, { name: 'Test', color: 'blue' },
-  ])
-  assert.deepEqual(JSON.parse(serializeProfile({ deckOrganization: {}, deckLabelColors: {} }, saved)), { deckPrefs })
-  for (const invalid of [
-    { ':test': '#ff92ae' }, { ':test': 'url(https://evil.example)' }, { ':test': 'constructor' },
-    { ['__proto__']: 'orange' }, { ':': 'orange' }, { ':bad\u202e': 'orange' },
-    { [':' + 'a'.repeat(1000)]: 'purple' },
-  ]) assert.throws(() => serializeProfile({ deckOrganization, deckLabelColors: invalid }))
-})
-
-test('Older tabs cannot roll back a rename or revive a deleted ID, even if the name is reused', () => {
-  const a = newLabelId(), b = newLabelId(), c = newLabelId()
+test('Stale writes cannot revive a deleted label ID, even if the name is reused', () => {
+  const a = labelId(1), b = labelId(2), c = labelId(3)
   const deckPrefs: DeckPrefs = {
     decks: { 'spar-hb': { favorite: true, labels: [a] } }, labels: { [a]: { name: 'Renamed', color: 'orange' } },
     deleted: [b],
   }
   const saved = serializeProfile({ deckPrefs })
-  const stale = { deckOrganization: { 'spar-hb': { labels: ['Old', 'Deleted'] } }, deckLabelColors: { ':old': 'yellow' } }
-  assert.deepEqual(JSON.parse(serializeProfile(stale, saved)), { deckPrefs })
+  assert.deepEqual(JSON.parse(serializeProfile({}, saved)), { deckPrefs })
   const update: DeckPrefs = {
     decks: { 'spar-hb': { favorite: true, labels: [b, c] } },
     labels: { [b]: { name: 'Deleted', color: 'blue' }, [c]: { name: 'Renamed', color: 'pink' } }, deleted: [a],
@@ -131,18 +100,21 @@ test('Older tabs cannot roll back a rename or revive a deleted ID, even if the n
   assert.deepEqual(new Set(merged.deleted), new Set([a, b]))
 })
 
-test('Invalid ID catalogs and memberships cannot fall back to the legacy profile', () => {
-  const id = newLabelId(), label = { name: 'Private', color: 'mint' }
+test('Server rejects unsafe labels, invalid memberships and malformed preferences', () => {
+  const id = labelId(1), label = { name: 'Private', color: 'mint' }
   const decks = { 'spar-hb': { labels: [id] } }, labels = { [id]: label }
+  const tooMany = Array.from({ length: maxDeckLabels + 1 }, (_, i) => labelId(i))
   for (const deckPrefs of [
     null, { decks }, { labels }, { decks, labels, extra: true },
-    { decks, labels: { [id]: { ...label, name: 'bad\u202e' } } },
+    ...['bad\u0000', 'bad\udfff', 'bad\u202e', '\u200b', ' untrimmed', 'x'.repeat(maxDeckLabelLength + 1)]
+      .map(name => ({ decks, labels: { [id]: { ...label, name } } })),
     { decks, labels: { [id]: { ...label, color: 'url(https://evil.example)' } } },
-    { decks, labels: {} }, { decks, labels: { ...labels, [newLabelId()]: { ...label, name: 'ＰＲＩＶＡＴＥ' } } },
+    { decks, labels: {} }, { decks, labels: { ...labels, [labelId(2)]: { ...label, name: 'ＰＲＩＶＡＴＥ' } } },
     { decks, labels: { ['__proto__']: label } }, { decks, labels, deleted: ['constructor'] }, { decks, labels, deleted: [id] },
-    { decks: { 'spar-hb': { labels: [id, id] } }, labels },
-    { decks: { 'spar-hb': { archived: true } }, labels },
-  ]) assert.throws(() => serializeProfile({ deckPrefs, deckOrganization: {} }), /Invalid deck library/)
+    { decks: { 'spar-hb': { labels: tooMany } }, labels: Object.fromEntries(tooMany.map(key => [key, { ...label, name: key }])) },
+    ...[{ labels: [id, id] }, { favorite: 'yes' }, { recent: -1 }, { recent: 1.5 }, { notes: 'private' }, { archived: true }]
+      .map(meta => ({ decks: { 'spar-hb': meta }, labels })),
+  ]) assert.throws(() => serializeProfile({ deckPrefs }), /Invalid deck library/)
 })
 
 test('An MWL room starts with the announced edition even if both decks were built under other rules', async t => {

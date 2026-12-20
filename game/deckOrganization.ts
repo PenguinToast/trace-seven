@@ -11,11 +11,8 @@ export const deckLabelPalette = {
   mint: '#74edcc', orange: '#ffb478', purple: '#bca4ff', yellow: '#ffdf84', blue: '#84c9ff', pink: '#ff92ae',
 } as const
 export type DeckLabelColor = keyof typeof deckLabelPalette
-export type LabelColors = Record<string, DeckLabelColor>
 export type LabelCatalog = Record<string, { name: string; color: DeckLabelColor }>
 export type DeckPrefs = { decks: Organization; labels: LabelCatalog; deleted?: string[] }
-// Only the legacy deckOrganization field stores names in membership lists.
-export type DeckPreferences = { deckPrefs?: DeckPrefs; deckOrganization?: Organization; deckLabelColors?: LabelColors }
 const paletteNames = Object.keys(deckLabelPalette) as DeckLabelColor[]
 type Saved = Record<string, Deck>
 export const maxDeckLabels = 12
@@ -32,11 +29,8 @@ export function validDeckLabel(value: unknown): value is string {
     /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value)
 }
 
-// Prefix keys so even a literal "__proto__" label is ordinary data.
-export function labelColor(name: string, overrides?: LabelColors): DeckLabelColor {
+export function labelColor(name: string): DeckLabelColor {
   const key = deckLabelKey(name)
-  const override = overrides?.[':' + key]
-  if (override) return override
   let hash = 0
   for (const ch of key) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0
   return paletteNames[hash % paletteNames.length]
@@ -49,49 +43,21 @@ const fields = new Set(['favorite', 'recent', 'labels', 'archived'])
 // A client can refer to a recently retired preset. Validate key syntax
 // here, then store only current library IDs in compactDeckPrefs.
 const maxEntries = 1024
-export function validLabelColors(v: unknown): v is LabelColors {
-  // NFKC may expand a single character to 18. The final stored keys
-  // are looked up only by validated legacy label names.
-  return record(v) && Object.keys(v).length <= maxEntries * maxDeckLabels &&
-    Object.entries(v).every(([key, color]) =>
-      key.startsWith(':') && key.length > 1 && key.length <= 1 + maxDeckLabelLength * 18 &&
-      !invalidLabelChars.test(key) && typeof color === 'string' && Object.hasOwn(deckLabelPalette, color))
-}
+const labelId = /^n[a-z0-9]{25}$/
 
-const labelId = /^[ln][a-z0-9]{25}$/
-const token = (n: bigint) => n.toString(36).padStart(25, '0')
-export function newLabelId() {
-  const [hi, lo] = crypto.getRandomValues(new BigUint64Array(2))
-  return 'n' + token((hi << 64n) | lo)
-}
-
-// Independent upgrades of the same legacy account or offline backup must
-// agree on the initial IDs. FNV-1a/128 is only used for this one-time mapping.
-function legacyLabelId(key: string) {
+// Devices creating the same name offline must agree on its initial ID.
+// Seed with FNV-1a/128 once. Renaming never recomputes the ID. Skip
+// every retired ID and any still in use under a different display name.
+export function newLabelId(name: string, labels: LabelCatalog, deleted?: string[]) {
   let hash = 0x6c62272e07bb014262b821756295c58dn
-  for (const b of new TextEncoder().encode(key))
+  for (const b of new TextEncoder().encode(deckLabelKey(name)))
     hash = BigInt.asUintN(128, (hash ^ BigInt(b)) * 0x1000000000000000000013bn)
-  return 'l' + token(hash)
-}
-
-export function readDeckPrefs({ deckPrefs, deckOrganization, deckLabelColors }: DeckPreferences): DeckPrefs | undefined {
-  if (deckPrefs || !deckOrganization) return deckPrefs
-  const labels: LabelCatalog = {}
-  const decks: Organization = {}
-  const ids = new Map<string, string>()
-  for (const [deck, meta] of Object.entries(deckOrganization)) {
-    decks[deck] = { ...meta }
-    if (meta.labels) decks[deck].labels = meta.labels.map(name => {
-      const key = deckLabelKey(name)
-      const existing = ids.get(key)
-      if (existing) return existing
-      const id = legacyLabelId(key)
-      ids.set(key, id)
-      labels[id] = { name, color: labelColor(name, deckLabelColors) }
-      return id
-    })
+  const retired = new Set(deleted)
+  for (;;) {
+    const id = 'n' + hash.toString(36).padStart(25, '0')
+    if (!retired.has(id) && !Object.hasOwn(labels, id)) return id
+    hash++
   }
-  return { decks, labels }
 }
 
 export function editDeckLabel(prefs: DeckPrefs, id: string, to: string | null, color: DeckLabelColor): DeckPrefs {
@@ -135,11 +101,7 @@ export function validDeckPrefs(v: unknown): v is DeckPrefs {
   return validEntries(v.decks, labels)
 }
 
-export function validOrganization(v: unknown): v is Organization {
-  return validEntries(v)
-}
-
-function validEntries(v: unknown, catalog?: Record<string, unknown>) {
+function validEntries(v: unknown, catalog: Record<string, unknown>) {
   if (!record(v) || Object.keys(v).length > maxEntries) return false
   return Object.entries(v).every(([id, meta]) => {
     if (!/^[\w-]{1,80}$/.test(id) || Object.hasOwn(Object.prototype, id) ||
@@ -149,8 +111,7 @@ function validEntries(v: unknown, catalog?: Record<string, unknown>) {
       (archived === undefined || typeof archived === 'boolean' && (!archived || savedId.test(id))) &&
       (recent === undefined || typeof recent === 'number' && Number.isSafeInteger(recent) && recent > 0) &&
       (labels === undefined || Array.isArray(labels) && labels.length <= maxDeckLabels &&
-        (catalog ? labels.every(id => typeof id === 'string' && Object.hasOwn(catalog, id)) && new Set(labels).size === labels.length
-          : labels.every(validDeckLabel) && new Set(labels.map(deckLabelKey)).size === labels.length))
+        labels.every(id => typeof id === 'string' && Object.hasOwn(catalog, id)) && new Set(labels).size === labels.length)
   })
 }
 
@@ -184,22 +145,29 @@ export function compactDeckPrefs(prefs: DeckPrefs, saved: Saved = {}): DeckPrefs
   return { decks, labels, ...(deleted.size > 0 && { deleted: [...deleted] }) }
 }
 
-// Concurrent creations or renames can collide even though each device
-// checked uniqueness. Never transfer memberships between distinct IDs.
-function uniqueNames(labels: LabelCatalog, synced: LabelCatalog) {
-  const taken = new Set(Object.values(labels).map(l => deckLabelKey(l.name)))
+// Equal creations already share an ID. If two *different* labels were
+// renamed into a collision, prefer their actual names to inventing one.
+function resolveRenames(labels: LabelCatalog, previous: LabelCatalog, here: LabelCatalog, there: LabelCatalog) {
+  const ids = Object.keys(labels)
+  const taken = new Set(ids.map(id => deckLabelKey(labels[id].name)))
+  if (taken.size === ids.length) return
+  const alternative = (id: string) => [there[id], here[id], previous[id]]
+    .find(label => label && !taken.has(deckLabelKey(label.name)))?.name
   const used = new Set<string>()
-  // Prefer the spelling already accepted by the server.
-  const priority = (id: string) => synced[id]?.name === labels[id].name ? 0 : 1
-  for (const id of Object.keys(labels).sort((a, b) => priority(a) - priority(b))) {
+  // A creation has no old name to restore. Between competing renames,
+  // protect the first accepted rename and restore the other if possible.
+  const priority = (id: string) => (alternative(id) ? 2 : 0) + (there[id]?.name === labels[id].name ? 0 : 1)
+  for (const id of ids.sort((a, b) => priority(a) - priority(b))) {
     const label = labels[id]
     const key = deckLabelKey(label.name)
     if (used.has(key)) {
-      let i = 2, name: string
-      do {
+      // A chain of renames may have consumed *all* previous names.
+      // Keep these separate identities and memberships intact.
+      let name = alternative(id), i = 2
+      while (!name || taken.has(deckLabelKey(name))) {
         const suffix = ' (' + i++ + ')'
         name = label.name.slice(0, maxDeckLabelLength - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + suffix
-      } while (taken.has(deckLabelKey(name)))
+      }
       labels[id] = { ...label, name }
       taken.add(deckLabelKey(name))
     } else used.add(key)
@@ -208,9 +176,7 @@ function uniqueNames(labels: LabelCatalog, synced: LabelCatalog) {
 
 // Three-way merge by ID. Unassigning a label from its last deck prunes
 // unused metadata, but only an explicit global delete retires the ID.
-export function mergeDeckPrefs(saved: Saved, base: DeckPreferences, local: DeckPreferences, remote: DeckPreferences) {
-  const previous = readDeckPrefs(base)
-  const here = readDeckPrefs(local) ?? previous, there = readDeckPrefs(remote) ?? previous
+export function mergeDeckPrefs(saved: Saved, previous?: DeckPrefs, here = previous, there = previous) {
   if (!here || !there) {
     const only = here ?? there
     return only && compactDeckPrefs(only, saved)
@@ -223,12 +189,8 @@ export function mergeDeckPrefs(saved: Saved, base: DeckPreferences, local: DeckP
       labels[id] = synced ?? edit
       continue
     }
-    // A legacy backup may put a different spelling first after moving
-    // a label. A spelling change must not undo an independent rename.
-    const renamed = edit.name !== before.name &&
-      (synced.name === before.name || deckLabelKey(edit.name) !== deckLabelKey(before.name))
     labels[id] = {
-      name: renamed ? edit.name : synced.name,
+      name: edit.name !== before.name ? edit.name : synced.name,
       color: edit.color !== before.color ? edit.color : synced.color,
     }
   }
@@ -247,6 +209,6 @@ export function mergeDeckPrefs(saved: Saved, base: DeckPreferences, local: DeckP
     }
   }
   const result = compactDeckPrefs({ decks, labels, deleted }, saved)
-  uniqueNames(result.labels, there.labels)
+  resolveRenames(result.labels, previous?.labels ?? {}, here.labels, there.labels)
   return result
 }

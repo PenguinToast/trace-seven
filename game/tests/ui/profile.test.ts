@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { language } from '../../ui/i18n/translator.ts'
 import zhPack from '../../data/languages/zh-Hant.json' with { type: 'json' }
 import { library } from '../../lists.ts'
-import { editDeckLabel, labelColor, newLabelId, readDeckPrefs, validDeckPrefs, type DeckPreferences, type DeckPrefs } from '../../deckOrganization.ts'
+import { editDeckLabel, labelColor, newLabelId, validDeckPrefs, type DeckLabelColor, type DeckPrefs } from '../../deckOrganization.ts'
+import { applyLabels } from '../../ui/workshop/labelChanges.ts'
 import { fresh } from '../../ui/campaign/save.ts'
 import type { Library } from '../../ui/deckPicker.tsx'
 import { reconcile } from '../../ui/profile.ts'
@@ -34,133 +35,151 @@ test('Simultaneous setup choices in different modes merge without changing or bl
   assert.deepEqual(result.data.custom, { runner })
 })
 
-test('Old backups migrate consistently and merge by membership, independently of flags and recent choices', () => {
-  const id = 'c'.repeat(64), custom = { [id]: runner }
-  const base = { user: 'player', version: 1, data: { custom,
-    deckOrganization: { [id]: { favorite: true, recent: 100, labels: ['Test', 'League'] } } } }
-  const data = { custom, deckOrganization: { [id]: { recent: 300, labels: ['League', 'Paris'] } } }
-  const remote = { ...base, version: 2, data: { custom,
-    deckOrganization: { [id]: { favorite: true, archived: true, recent: 200, labels: ['Test', 'Friends'] } } } }
-  const merged = reconcile({ base, data }, remote)
-  assert.deepEqual(merged.conflicts, [])
-  assert.deepEqual(merged.data.deckPrefs, readDeckPrefs({
-    deckOrganization: { [id]: { recent: 300, archived: true, labels: ['Friends', 'Paris'] } },
-  }))
-  assert.deepEqual(reconcile({ base, data: { custom } }, remote).data.deckPrefs, readDeckPrefs(remote.data))
-  assert.deepEqual(reconcile({ base, data: { custom: {} } }, remote).data.deckPrefs, { decks: {}, labels: {} })
-})
-
 const primary = 'spar-anarch', other = 'spar-hb'
-const legacy: DeckPreferences = {
-  deckOrganization: { [primary]: { labels: ['League'] } },
-  deckLabelColors: { ':league': 'purple' },
+const empty: DeckPrefs = { decks: {}, labels: {} }
+
+function create(prefs: DeckPrefs, deck: string, name: string, color: DeckLabelColor = 'purple') {
+  const id = newLabelId(name, prefs.labels, prefs.deleted)
+  const assignment = { checked: true, create: { name, color } }
+  const next = applyLabels(prefs, [deck], new Map([[id, assignment]]))!
+  assert.ok(validDeckPrefs(next))
+  return { id, prefs: next }
 }
-const migrated = readDeckPrefs(legacy)!
-const [league] = migrated.decks[primary].labels!
 
-test('Legacy spellings share a stable ID and color across upgrades, devices and renamed archived decks', () => {
-  const archived = 'f'.repeat(64)
-  const flags = { archived: true, favorite: true, recent: 700 }
-  const prefs = readDeckPrefs({ ...legacy, deckOrganization: {
-    [archived]: { ...flags, labels: ['ＬＥＡＧＵＥ'] },
-    [primary]: { labels: ['League'] },
-    [other]: { labels: ['Test', 'league'] },
-  } })!
-  assert.equal(labelColor('League'), 'yellow')
-  assert.equal(labelColor('東京 👩‍🚀'), 'pink')
-  assert.deepEqual(prefs.decks[archived], { ...flags, labels: [league] })
-  assert.equal(prefs.labels[league].color, 'purple')
-  assert.equal(editDeckLabel(prefs, league, 'ＴＥＳＴ', 'pink'), prefs)
-  assert.equal(editDeckLabel(prefs, 'missing', 'New', 'pink'), prefs)
-  const upper = editDeckLabel(prefs, league, 'LEAGUE', 'blue')
-  const renamed = editDeckLabel(upper, league, 'Friends', 'pink')
-  assert.equal(renamed.decks, prefs.decks)
-  assert.deepEqual(renamed.labels[league], { name: 'Friends', color: 'pink' })
-  const removed = editDeckLabel(renamed, league, null, 'pink')
-  assert.deepEqual(removed.decks[archived], flags)
-  assert.deepEqual(removed.deleted, [league])
-  assert.equal(removed.labels[league], undefined)
-})
+const { id: league, prefs: original } = create(empty, primary, 'League')
 
-// Either device may sync first. Both paths must work after serializing a
-// disconnected tab's pending edits and its last acknowledged revision.
-function reconnect(before: DeckPreferences, a: DeckPreferences, b: DeckPreferences) {
-  return [[a, b], [b, a]].map(([data, remote]) => {
-    const base = { user: 'player', version: 1, data: before }
-    const result = reconcile(JSON.parse(JSON.stringify({ base, data })), { ...base, version: 2, data: remote })
+// Restore a disconnected tab from its backup. Exercise either write order
+// with the same reconciliation path used after a profile revision conflict.
+function reconnect(before: DeckPrefs, a: DeckPrefs, b: DeckPrefs) {
+  return [[a, b], [b, a]].map(([local, synced]) => {
+    const base = { user: 'player', version: 1, data: { deckPrefs: before } }
+    const backup = JSON.parse(JSON.stringify({ base, data: { deckPrefs: local } }))
+    const result = reconcile(backup, { ...base, version: 2, data: { deckPrefs: synced } })
     assert.deepEqual(result.conflicts, [])
     assert.ok(validDeckPrefs(result.data.deckPrefs))
     return result.data.deckPrefs
   })
 }
 
+test('Equivalent offline creations merge assignments in either order with the first accepted spelling and color', () => {
+  const { prefs: second, id } = create(empty, other, 'ＬＥＡＧＵＥ', 'blue')
+  assert.equal(id, league)
+  const results = reconnect(empty, original, second)
+  assert.deepEqual(results.map(p => p.labels), [second.labels, original.labels])
+  for (const result of results) {
+    assert.deepEqual(result.decks, { [primary]: { labels: [league] }, [other]: { labels: [league] } })
+    // A third device can still assign the same ID after a rename.
+    const renamed = editDeckLabel(result, league, 'Fridays', 'mint')
+    const delayed = { ...second, decks: { ...second.decks, [primary]: { favorite: true, labels: [league] } } }
+    for (const merged of reconnect(second, delayed, renamed)) {
+      assert.deepEqual(merged.labels, renamed.labels)
+      assert.deepEqual(merged.decks[primary], { favorite: true, labels: [league] })
+    }
+  }
+})
+
+test('Independent creations on the same deck consume one slot and keep unrelated choices', () => {
+  const a = create(original, primary, 'Paris').prefs
+  const b = create(original, primary, 'PARIS').prefs
+  b.decks[primary].recent = 200
+  a.decks[primary].favorite = true
+  for (const result of reconnect(original, a, b)) {
+    assert.deepEqual(result.decks[primary], { ...a.decks[primary], recent: 200 })
+    assert.equal(Object.keys(result.labels).length, 2)
+  }
+})
+
+test('A global rename preserves archived memberships, and reusing the former name cannot change them', () => {
+  const archived = 'f'.repeat(64)
+  const flags = { archived: true, favorite: true, recent: 700 }
+  const prefs = { ...original, decks: { ...original.decks, [archived]: { ...flags, labels: [league] } } }
+  assert.equal(labelColor('League'), 'yellow')
+  assert.equal(labelColor('東京 👩‍🚀'), 'pink')
+  const upper = editDeckLabel(prefs, league, 'LEAGUE', 'blue')
+  const renamed = editDeckLabel(upper, league, 'Friends', 'pink')
+  assert.equal(renamed.decks, prefs.decks)
+  const fresh = create(renamed, other, 'league')
+  assert.notEqual(fresh.id, league)
+  assert.equal(editDeckLabel(fresh.prefs, league, 'ＬＥＡＧＵＥ', 'pink'), fresh.prefs)
+  assert.equal(editDeckLabel(fresh.prefs, 'missing', 'New', 'pink'), fresh.prefs)
+  const removed = editDeckLabel(fresh.prefs, league, null, 'pink')
+  assert.deepEqual(removed.decks[archived], flags)
+  assert.deepEqual(removed.decks[other].labels, [fresh.id])
+  assert.deepEqual(removed.deleted, [league])
+})
+
 test('Offline assignment, unassignment and recoloring follow a rename in either sync order', () => {
-  const renamed = editDeckLabel(migrated, league, 'Friday', 'purple')
+  const renamed = editDeckLabel(original, league, 'Friday', 'purple')
   const moved: DeckPrefs = {
     labels: { [league]: { name: 'League', color: 'blue' } },
     decks: { [other]: { favorite: true, labels: [league] } },
   }
-  for (const result of reconnect({ deckPrefs: migrated }, { deckPrefs: renamed }, { deckPrefs: moved })) {
+  for (const result of reconnect(original, renamed, moved)) {
     assert.deepEqual(result.labels, { [league]: { name: 'Friday', color: 'blue' } })
     assert.deepEqual(result.decks, moved.decks)
   }
 })
 
-test('A pending name-based backup follows a modern rename and cannot undo a modern deletion', () => {
-  const pending = { ...legacy, deckOrganization: {
-    [other]: { favorite: true, labels: ['ＬＥＡＧＵＥ'] }, ...legacy.deckOrganization,
-  } }
-  for (const to of ['Friday', null]) {
-    const updated = editDeckLabel(migrated, league, to, 'mint')
-    for (const result of reconnect(legacy, pending, { deckPrefs: updated })) {
-      assert.deepEqual(result.labels, updated.labels)
-      assert.deepEqual(result.decks[other], to ? { favorite: true, labels: [league] } : { favorite: true })
-    }
-  }
-})
-
-test('Global deletion wins over stale assignment and edits, even if a new label has the same name', () => {
-  const retired = editDeckLabel(migrated, league, null, 'purple')
-  const freshId = newLabelId()
-  const recreated: DeckPrefs = {
-    ...retired, labels: { [freshId]: migrated.labels[league] }, decks: { [primary]: { labels: [freshId] } },
-  }
-  const pending = editDeckLabel(migrated, league, 'Offline rename', 'orange')
+test('Deletion wins over stale edits, including an independent creation that never observed the deletion', () => {
+  const retired = editDeckLabel(original, league, null, 'purple')
+  const fresh = create(retired, primary, 'League')
+  assert.notEqual(league, fresh.id)
+  const pending = editDeckLabel(original, league, 'Offline rename', 'orange')
   const offline = { ...pending, decks: { ...pending.decks, [other]: { favorite: true, labels: [league] } } }
-  for (const updated of [retired, recreated]) {
-    // Also cover a lost acknowledgment: the old ID is absent from the
-    // disconnected device's baseline but the other device has deleted it.
-    for (const base of [{ deckPrefs: migrated }, {}]) {
-      for (const result of reconnect(base, { deckPrefs: updated }, { deckPrefs: offline })) {
+  for (const updated of [retired, fresh.prefs]) {
+    for (const base of [original, empty]) {
+      for (const result of reconnect(base, updated, offline)) {
         assert.deepEqual(result, { ...updated, decks: { ...updated.decks, [other]: { favorite: true } } })
       }
     }
+    const blind = create(empty, other, 'ＬＥＡＧＵＥ')
+    for (const result of reconnect(empty, updated, blind.prefs)) assert.deepEqual(result, updated)
+  }
+})
+
+test('After repeated deletions even simultaneous recreations share a fresh ID', () => {
+  let retired = editDeckLabel(original, league, null, 'purple')
+  for (let i = 0; i < 3; i++) {
+    const a = create(retired, primary, 'League'), b = create(retired, other, 'league')
+    assert.equal(a.id, b.id)
+    assert(!retired.deleted!.includes(a.id))
+    for (const result of reconnect(retired, a.prefs, b.prefs)) {
+      assert.deepEqual(Object.keys(result.labels), [a.id])
+      assert.deepEqual(result.decks, { ...a.prefs.decks, ...b.prefs.decks })
+      assert.deepEqual(result.deleted, retired.deleted)
+    }
+    retired = editDeckLabel(a.prefs, a.id, null, 'purple')
   }
 })
 
 test('Unassigning the last deck does not cancel a concurrent assignment to another deck', () => {
-  const unassigned = { decks: {}, labels: {} }
-  const assigned = { ...migrated, decks: { ...migrated.decks, [other]: { labels: [league] } } }
-  for (const result of reconnect({ deckPrefs: migrated }, { deckPrefs: unassigned }, { deckPrefs: assigned })) {
+  const assigned = { ...original, decks: { ...original.decks, [other]: { labels: [league] } } }
+  for (const result of reconnect(original, empty, assigned)) {
     assert.deepEqual(result.decks, { [other]: { labels: [league] } })
-    assert.deepEqual(result.labels, migrated.labels)
+    assert.deepEqual(result.labels, original.labels)
   }
 })
 
-test('When disconnected devices choose the same name, distinct IDs retain their own memberships', () => {
-  const id = newLabelId()
-  const name = 'a'.repeat(27) + '👩abc'
-  const renamed = editDeckLabel(migrated, league, name, 'pink')
-  const created: DeckPrefs = {
-    decks: { ...migrated.decks, [other]: { labels: [id] } },
-    labels: { ...migrated.labels, [id]: { name, color: 'mint' } },
+test('A conflicting rename of an established label keeps the old name and assignments apart from a creation', () => {
+  const renamed = editDeckLabel(original, league, 'Cup', 'pink')
+  const created = create(original, other, 'Cup', 'mint')
+  for (const result of reconnect(original, renamed, created.prefs)) {
+    assert.deepEqual(result.decks, created.prefs.decks)
+    assert.deepEqual(result.labels[league], { name: 'League', color: 'pink' })
+    assert.deepEqual(result.labels[created.id], { name: 'Cup', color: 'mint' })
   }
-  for (const result of reconnect({ deckPrefs: migrated }, { deckPrefs: renamed }, { deckPrefs: created })) {
-    assert.deepEqual(result.decks, created.decks)
-    assert.equal(result.labels[league].color, 'pink')
-    assert.equal(result.labels[id].color, 'mint')
-    assert.deepEqual(new Set(Object.values(result.labels).map(l => l.name)), new Set([name, 'a'.repeat(27) + ' (2)']))
-  }
+})
+
+test('If two existing labels are renamed alike, the later rename keeps its original name', () => {
+  const { id, prefs } = create(original, other, 'Testing')
+  const a = editDeckLabel(prefs, league, 'Finals', 'blue')
+  const b = editDeckLabel(prefs, id, 'FINALS', 'mint')
+  const [firstB, firstA] = reconnect(prefs, a, b)
+  assert.deepEqual(firstB.labels[league], { name: 'League', color: 'blue' })
+  assert.deepEqual(firstA.labels[id], { name: 'Testing', color: 'mint' })
+  assert.equal(firstB.labels[id].name, 'FINALS')
+  assert.equal(firstA.labels[league].name, 'Finals')
+  for (const result of [firstA, firstB]) assert.deepEqual(result.decks, prefs.decks)
 })
 
 test('Profile sync combines deck deletions, new decks and campaign progress across devices', () => {

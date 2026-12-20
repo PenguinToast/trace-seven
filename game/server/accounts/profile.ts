@@ -1,8 +1,6 @@
 import { validCollection } from '../../heist/model.ts'
 import { cards, knownFormat, type Deck } from '../../catalog.ts'
-import {
-  compactDeckPrefs, readDeckPrefs, validDeckPrefs, validLabelColors, validOrganization, type DeckPreferences,
-} from '../../deckOrganization.ts'
+import { compactDeckPrefs, validDeckPrefs, type DeckPrefs } from '../../deckOrganization.ts'
 import { validChoice } from '../../ruleChoice.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
 import { validPrintings } from '../../poolPrintings.ts'
@@ -91,31 +89,22 @@ export function claimProfileTip(id: unknown, saved: string) {
   return encode({ ...profile, seenTips: [...tips, id].sort() })
 }
 
-// After migration an old tab may still send label names. Keep the ID
-// catalog and prune deleted decks against the submitted library instead.
-function privateDeckPrefs(data: Fields, old: DeckPreferences, saved?: Record<string, Deck>) {
-  const { deckPrefs = old.deckPrefs } = data
-  if (deckPrefs !== undefined) {
-    if (!validDeckPrefs(deckPrefs)) throw new AccountError(400, 'Invalid deck library.')
-    // An explicit deletion must survive stale writes, even if a client
-    // still has memberships for the deleted label in its local snapshot.
-    if (data.deckPrefs !== undefined && old.deckPrefs?.deleted?.length) {
-      const deleted = new Set(deckPrefs.deleted)
-      for (const id of old.deckPrefs.deleted) deleted.add(id)
-      if (deleted.size > (deckPrefs.deleted?.length ?? 0)) {
-        const merged = compactDeckPrefs({ ...deckPrefs, deleted: [...deleted] }, saved)
-        if (!validDeckPrefs(merged)) throw new AccountError(400, 'Invalid deck library.')
-        return merged
-      }
+function privateDeckPrefs(submitted: unknown, previous?: DeckPrefs, saved?: Record<string, Deck>) {
+  // A tab that omits preferences can still delete a saved deck.
+  if (submitted === undefined) return previous && compactDeckPrefs(previous, saved)
+  if (!validDeckPrefs(submitted)) throw new AccountError(400, 'Invalid deck library.')
+  // An explicit deletion must survive stale writes, even if a client
+  // still has memberships for the deleted label in its local snapshot.
+  if (previous?.deleted?.length) {
+    const deleted = new Set(submitted.deleted)
+    for (const id of previous.deleted) deleted.add(id)
+    if (deleted.size > (submitted.deleted?.length ?? 0)) {
+      const merged = compactDeckPrefs({ ...submitted, deleted: [...deleted] }, saved)
+      if (!validDeckPrefs(merged)) throw new AccountError(400, 'Invalid deck library.')
+      return merged
     }
-    return compactDeckPrefs(deckPrefs, saved)
   }
-  const { deckOrganization = old.deckOrganization, deckLabelColors = old.deckLabelColors } = data
-  if ((deckOrganization !== undefined && !validOrganization(deckOrganization)) ||
-      (deckLabelColors !== undefined && !validLabelColors(deckLabelColors)))
-    throw new AccountError(400, 'Invalid deck library.')
-  const migrated = readDeckPrefs({ deckOrganization, deckLabelColors })
-  return migrated && compactDeckPrefs(migrated, saved)
+  return compactDeckPrefs(submitted, saved)
 }
 
 // Serialize only client-owned fields safe to render on a second device.
@@ -165,7 +154,7 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
         throw new AccountError(400, 'A saved deck has invalid cards or format.')
     }
   }
-  const deckPrefs = privateDeckPrefs(data, old, custom as Record<string, Deck> | undefined)
+  const deckPrefs = privateDeckPrefs(data.deckPrefs, old.deckPrefs, custom as Record<string, Deck> | undefined)
   if (campaign !== undefined && !validCampaign(campaign))
     throw new AccountError(400, 'Invalid campaign progress.')
   // A player can restore the original printing without losing the right to

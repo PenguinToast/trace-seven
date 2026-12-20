@@ -15,10 +15,7 @@ import { seenTips, type GameTipId } from '../gameTips.ts'
 import { cards, type Deck } from '../catalog.ts'
 import { emptyCardStyles, grantStyles, mergeStyles, validCardStyles, type CardStyles } from '../cardStyles.ts'
 import { editPrintings, mergePrintings, validPrintings, type PrintingEdits, type Printings } from '../poolPrintings.ts'
-import {
-  compactDeckPrefs, editDeckLabel, mergeDeckPrefs, readDeckPrefs, validDeckPrefs, validLabelColors,
-  validOrganization, type DeckPreferences, type DeckPrefs,
-} from '../deckOrganization.ts'
+import { compactDeckPrefs, editDeckLabel, mergeDeckPrefs, validDeckPrefs, type DeckPrefs } from '../deckOrganization.ts'
 import type { LabelEdit, OrganizationEdit, PreferenceEdit } from './useDeckOrganization.ts'
 import { getChapter } from '../story/index.ts'
 import { contactIds, network } from '../heist/contacts.ts'
@@ -27,8 +24,9 @@ import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = Partial<Appearance> & SetupPreferences & DeckPreferences & {
+type Data = Partial<Appearance> & SetupPreferences & {
   seenTips?: GameTipId[]; heist?: Collection; custom?: Library; campaign?: Save
+  deckPrefs?: DeckPrefs
   cardStyles?: CardStyles; printings?: Printings; autoShareReplay?: boolean
 }
 type Profile = { user: string; version: number; data: Data }
@@ -79,42 +77,13 @@ export function guestPrintings() {
 const emptyDeckPrefs: DeckPrefs = { decks: {}, labels: {} }
 export function guestDeckPreferences(custom: Library = stored('custom', {})) {
   const saved = stored<unknown>('deckPrefs', null)
-  if (validDeckPrefs(saved)) return compactDeckPrefs(saved, custom)
-  const org = stored<unknown>('deckOrganization', null)
-  const colors = stored<unknown>('deckLabelColors', null)
-  const legacy = readDeckPrefs({
-    deckOrganization: validOrganization(org) ? org : undefined,
-    deckLabelColors: validLabelColors(colors) ? colors : undefined,
-  })
-  return legacy && compactDeckPrefs(legacy, custom)
+  return validDeckPrefs(saved) ? compactDeckPrefs(saved, custom) : undefined
 }
 
 export function editGuestDeckPrefs(edit: PreferenceEdit) {
   const custom = stored<Library>('custom', {})
-  const org = local.get('deckOrganization'), colors = local.get('deckLabelColors')
-  const migrating = (org || colors) && local.get('deckPrefs') === null
   const deckPrefs = compactDeckPrefs(edit(guestDeckPreferences(custom) ?? emptyDeckPrefs), custom)
-  const saved = local.set('deckPrefs', JSON.stringify(deckPrefs))
-  // Don't retain old names after migration. Leave the original keys in
-  // place on write failure or if an older tab has just edited either.
-  if (saved && migrating && local.get('deckOrganization') === org && local.get('deckLabelColors') === colors) {
-    if (org) local.set('deckOrganization', null)
-    if (colors) local.set('deckLabelColors', null)
-  }
-  return { deckPrefs, saved }
-}
-
-// Import older account saves once. Only the ID-based field goes back to
-// the server, even when a player changes an unrelated profile setting.
-function importDeckPreferences(data: Data): Data {
-  const { deckOrganization, deckLabelColors, ...rest } = data
-  if (!deckOrganization && !deckLabelColors) return data
-  const prefs = readDeckPrefs(data)
-  return { ...rest, deckPrefs: prefs && compactDeckPrefs(prefs, data.custom) }
-}
-function syncedState(profile: Profile) {
-  const data = importDeckPreferences(profile.data)
-  return { base: { ...profile, data }, data }
+  return { deckPrefs, saved: local.set('deckPrefs', JSON.stringify(deckPrefs)) }
 }
 
 // Guests may have either the original ID list or a history with a retired
@@ -147,10 +116,8 @@ function pendingData(data: Data) {
   if (data.cardAnimations) data = { ...data, cardAnimations: sanitizeCardAnimations(data.cardAnimations) }
   if (!validPrintings(data.printings)) delete data.printings
   if (!validDeckPrefs(data.deckPrefs)) delete data.deckPrefs
-  if (!validOrganization(data.deckOrganization)) delete data.deckOrganization
-  if (!validLabelColors(data.deckLabelColors)) delete data.deckLabelColors
   if (!validCardStyles(data.cardStyles)) delete data.cardStyles
-  return importDeckPreferences(data)
+  return data
 }
 
 // Display names can be reclaimed by a different account. Both conflict
@@ -273,7 +240,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const savedChoice = <K extends keyof SetupPreferences>(k: K) =>
     data[k] !== undefined && !same(data[k], base.data[k]) ? data[k] : remote.data[k]
   const deckChoice = savedChoice('deckChoice'), skirmishChoice = savedChoice('skirmishChoice')
-  const deckPrefs = mergeDeckPrefs(custom, base.data, data, remote.data)
+  const deckPrefs = mergeDeckPrefs(custom, base.data.deckPrefs, data.deckPrefs, remote.data.deckPrefs)
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
     ...(deckPrefs && { deckPrefs }),
     ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
@@ -298,7 +265,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     if (local && (session.accountId || local.base.user === session.user))
       return { data: pendingData(local.data), remote: session,
         base: { ...local.base, user: session.user, data: pendingData(local.base.data) } }
-    return syncedState(session)
+    return { base: session, data: session.data }
   })
   const { data, base, remote } = dataState
   const ruleChoices = useMemo(() => {
@@ -373,7 +340,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   }), [editPreferences])
   const deckOrganization = useMemo(() => {
     const prefs = data.deckPrefs ?? emptyDeckPrefs
-    return [prefs.decks, updateOrganization, prefs.labels, editLabel, editPreferences] as const
+    return [prefs.decks, updateOrganization, prefs.labels, editLabel, editPreferences, prefs.deleted] as const
   }, [data.deckPrefs, updateOrganization, editLabel, editPreferences])
   function put(id: string, deck?: Deck) {
     // A storage event may still be queued in a background guest tab.
@@ -440,7 +407,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
       if (e.key === 'deckChoice' || e.key === 'skirmishChoice' || e.key === null) change(guestChoices())
       if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
-      if (e.key === 'custom' || e.key === 'deckPrefs' || e.key === 'deckOrganization' || e.key === 'deckLabelColors' || e.key === null)
+      if (e.key === 'custom' || e.key === 'deckPrefs' || e.key === null)
         change({ deckPrefs: guestDeckPreferences() })
       if (e.key === 'cardStyles' || e.key === null) change({ cardStyles: guestCardStyles() })
       if (e.key === 'printings' || e.key === null) change({ printings: guestPrintings() })
@@ -524,7 +491,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
         recheck.current = false
         set((s) =>
           s.base && next.version > s.base.version && s.data === s.base.data
-            ? syncedState(next)
+            ? { base: next, data: next.data }
             : s,
         )
       })

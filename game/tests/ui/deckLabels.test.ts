@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { maxDeckLabels, type DeckPrefs } from '../../deckOrganization.ts'
-import { applyLabels, nextMembership, type LabelChange } from '../../ui/workshop/labelChanges.ts'
+import { maxDeckLabels, newLabelId, type DeckPrefs } from '../../deckOrganization.ts'
+import { applyLabels, liveChanges, nextMembership, type LabelChange } from '../../ui/workshop/labelChanges.ts'
 
 const label = (name: string) => ({ name, color: 'mint' as const })
 
@@ -55,15 +55,27 @@ test('a pending assignment follows a renamed label and never revives a deleted I
   assert.deepEqual(applyLabels(prefs, ['b'], changes)!.decks.b.labels, ['original'])
   delete prefs.labels.original
   assert.equal(applyLabels(prefs, ['b'], changes), prefs)
-  prefs.deleted = ['original']
-  changes.set('original', { checked: true, create: label('Old name') })
-  assert.equal(applyLabels(prefs, ['b'], changes), prefs)
 })
 
-test('an intentional creation reuses a concurrent equivalent without changing its spelling or color', () => {
-  const prefs: DeckPrefs = { decks: {}, labels: { first: { name: 'Ｃｕｐ', color: 'blue' } } }
-  const changes = new Map([['second', { checked: true, create: label('cup') }]])
+test('concurrent creations share an ID and keep the existing spelling and color', () => {
+  const id = newLabelId('Ｃｕｐ', {})
+  const prefs: DeckPrefs = { decks: {}, labels: { [id]: { name: 'Ｃｕｐ', color: 'blue' } } }
+  const changes = new Map([[newLabelId('cup', {}), { checked: true, create: label('cup') }]])
   const next = applyLabels(prefs, ['b'], changes)!
   assert.deepEqual(next.labels, prefs.labels)
-  assert.deepEqual(next.decks.b.labels, ['first'])
+  assert.deepEqual(next.decks.b.labels, [id])
+})
+
+test('a stale staged creation cannot revive a deleted ID or select its same-name replacement', () => {
+  const id = newLabelId('Cup', {})
+  const pending = new Map([[id, { checked: true, create: label('Cup') }]])
+  const deleted = [id]
+  assert.equal(liveChanges({}, pending, deleted).size, 0)
+  const replacement = newLabelId('Ｃｕｐ', {}, deleted)
+  assert.notEqual(replacement, id)
+  const prefs: DeckPrefs = { decks: {}, labels: { [replacement]: label('Ｃｕｐ') }, deleted }
+  // The dialog might see the replacement before learning of the deletion.
+  assert.equal(liveChanges(prefs.labels, pending).size, 0)
+  assert.equal(liveChanges(prefs.labels, pending, deleted).size, 0)
+  assert.equal(applyLabels(prefs, ['b'], pending), prefs)
 })

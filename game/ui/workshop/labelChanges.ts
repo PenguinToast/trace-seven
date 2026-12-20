@@ -11,21 +11,19 @@ export function nextMembership(initial: boolean | undefined, pending: boolean | 
   return next === initial ? undefined : next
 }
 
-// A pending assignment follows renames by ID. Only an explicit creation
-// may reuse a name that another client added while the editor was open.
+// Concurrent creation of the same ID becomes an assignment. If another
+// ID takes the name, leave it unselected until the player chooses it.
 export function liveChanges(labels: LabelCatalog, changes: Changes, deleted?: string[]) {
   let next: Changes | undefined
+  let names: Set<string> | undefined
   for (const [id, change] of changes) {
     if (deleted?.includes(id) || !labels[id] && !change.create) {
       (next ??= new Map(changes)).delete(id)
+    } else if (change.create && labels[id]) {
+      (next ??= new Map(changes)).set(id, { checked: change.checked })
     } else if (change.create) {
-      const key = deckLabelKey(change.create.name)
-      const found = labels[id] ? id : Object.keys(labels).find(k => deckLabelKey(labels[k].name) === key)
-      if (found) {
-        next ??= new Map(changes)
-        next.delete(id)
-        next.set(found, { checked: change.checked })
-      }
+      names ??= new Set(Object.values(labels).map(label => deckLabelKey(label.name)))
+      if (names.has(deckLabelKey(change.create.name))) (next ??= new Map(changes)).delete(id)
     }
   }
   return next ?? changes

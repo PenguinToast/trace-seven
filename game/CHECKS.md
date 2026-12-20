@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Creating the same label offline · December 20, 2026
+
+- **Responsive controls** · Ran the guest workshop, label manager and match picker in all 80 [profiles](#responsive-ui-checks), including short landscape and every Duo layout. All 45 Chromium and 35 WebKit cases passed, including samples of all 12 translations. Also checked mixed assignment at 390 × 844 and 568 × 320, and two-tab updates and reload at 390 × 844. Storage tracing found no access to the old preference keys. The full sweep used an unminified bundle and browser emulation. Physical devices and screen readers were untested.
+- **Account sync** · Disconnected two signed-in WebKit sessions using a disposable PostgreSQL database. Created equivalent names on different decks with different colors and tried both reconnection orders. Both sessions and the database showed one ID with both memberships and the first accepted spelling and color. Checked global deletion and recreation in both orders, a creation that had never seen the other device’s edits, reuse of a name after renaming and a dialog left open during deletion. All eight cases passed on the source and minified builds. The server acknowledged all 23 saves on the minified build.
+- **Regression coverage** · [Profile tests](tests/ui/profile.test.ts) cover concurrent creation on the same or different decks, repeated deletion and recreation, delayed assignments, competing renames and retiring an ID absent from the other device’s baseline. [Assignment tests](tests/ui/deckLabels.test.ts) check that a staged edit never changes targets when another label takes its name. Preferences use only the ID-based format. The older migration checks below describe an undeployed version.
+
 ## Offline label edits · December 20, 2026
 
 - **Responsive controls** · The guest walkthrough passed all 80 [responsive profiles](#responsive-ui-checks), including every Duo layout, in Chromium and WebKit. Checked the workshop, label manager and Skirmish filters through migration, rename, color changes, deletion and name reuse. Sampled all 12 translations and checked mixed assignments in portrait and short landscape. The full sweep used a source bundle and emulated browsers. Physical devices and screen readers were untested.

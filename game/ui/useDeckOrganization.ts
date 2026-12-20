@@ -6,7 +6,8 @@ export type LabelEdit = (id: string, name: string | null | undefined, color?: De
 export type PreferenceEdit = (prev: DeckPrefs) => DeckPrefs
 export const DeckOrganization = createContext<readonly [
   Organization, (edit: OrganizationEdit) => void, LabelCatalog, LabelEdit, (edit: PreferenceEdit) => void,
-]>([{}, () => {}, {}, () => {}, () => {}])
+  string[] | undefined,
+]>([{}, () => {}, {}, () => {}, () => {}, undefined])
 
 export const useDeckOrganization = () => useContext(DeckOrganization)
 

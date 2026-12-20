@@ -48,12 +48,12 @@ export function DeckLabels({ ids, draft, title, close, saved }: {
   ids: string[]; draft?: DraftSave; title: string; close: () => void; saved: () => void
 }) {
   const { t } = useLanguage()
-  const [org, , catalog, , update] = useDeckOrganization()
+  const [org, , catalog, , update, deleted] = useDeckOrganization()
   const labels = useLabelIds()
   const [query, search] = useState('')
   const [favorite, star] = useState<boolean>()
   const [pending, stage] = useState(new Map<string, LabelChange>())
-  const changes = liveChanges(catalog, pending)
+  const changes = liveChanges(catalog, pending, deleted)
   if (changes !== pending) stage(changes)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -78,7 +78,7 @@ export function DeckLabels({ ids, draft, title, close, saved }: {
   }
   function add() {
     const create = { name, color: labelColor(name) }
-    stage(new Map(changes).set(newLabelId(), { checked: true, create }))
+    stage(new Map(changes).set(newLabelId(name, catalog, deleted), { checked: true, create }))
     find('')
     input.current?.focus()
   }
@@ -88,7 +88,7 @@ export function DeckLabels({ ids, draft, title, close, saved }: {
     counts.set(label, (counts.get(label) ?? 0) + 1)
   const total = draft ? 1 : ids.length
   const overLimit = draft ? changes.size > maxDeckLabels
-    : changes.size > 0 && !applyLabels({ decks: org, labels: catalog }, ids, changes, favorite)
+    : changes.size > 0 && !applyLabels({ decks: org, labels: catalog, deleted }, ids, changes, favorite)
   function apply() {
     // A new deck or copy has no memberships until explicitly saved. Commit
     // first so the profile's queued preference edit sees the new saved ID.

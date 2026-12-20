@@ -4,12 +4,11 @@ import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
 import { guestChoices } from '../useRuleChoices.ts'
 
-const deckKeys = ['deckOrganization', 'deckLabelColors', 'deckPrefs'] as const
 export function guestSignup(save?: Save) {
   const heist = guestHeist(), cardStyles = guestCardStyles(), seenTips = guestTips()
   const playmat = guestPlaymat(), cardAnimations = guestCardAnimations(), printings = guestPrintings()
   const { deckChoice, skirmishChoice } = guestChoices()
-  const deckSnapshot = deckKeys.map(k => local.get(k))
+  const deckSnapshot = local.get('deckPrefs')
   const custom = stored<Library>('custom', {})
   const deckPrefs = guestDeckPreferences(custom)
   return {
@@ -40,12 +39,12 @@ export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof g
   // A label added in another tab still needs its saved deck. Move the
   // two together, and leave both available if an older server ignored it.
   const custom = stored<Library>('custom', {})
-  if (sameJson(custom, data.custom) && deckKeys.every((k, i) => local.get(k) === submitted.deckSnapshot[i])) {
+  if (sameJson(custom, data.custom) && local.get('deckPrefs') === submitted.deckSnapshot) {
     if (data.deckPrefs && (!sameJson(account.data.deckPrefs, data.deckPrefs) || !sameJson(account.data.custom ?? {}, custom)))
       retainedGuestData = true
     else {
       clear('custom')
-      if (data.deckPrefs) for (const k of deckKeys) if (local.get(k) !== null) clear(k)
+      if (data.deckPrefs) clear('deckPrefs')
     }
   }
   if (sameJson(stored(campaignKey, undefined), data.campaign)) clear(campaignKey)
