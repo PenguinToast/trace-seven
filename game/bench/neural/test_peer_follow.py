@@ -88,6 +88,22 @@ class PeerAdmission(unittest.TestCase):
         self._grouped_terminals('streams', baseline_plan, 'baseline')
         self._grouped_terminals('union', tiling_plan, 'tiling')
 
+    def test_encoder_waits_for_verified_union_timing(self):
+        import union_plan
+        import union_report
+        root, launch, proof = peer_follow.predecessor('encoder')
+        self.assertEqual((root, launch, proof), (union_plan.TARGET, union_plan.LAUNCH, 'union.verified.json'))
+        with TemporaryDirectory() as tmp, patch.object(union_report, 'report') as verify:
+            prior = Path(tmp).resolve()
+            self.assertFalse(peer_follow.signed_off('encoder', prior, proof))
+            verify.assert_not_called()
+            verify.return_value = dict(archives={'a': 'first', 'b': 'second'})
+            (prior/proof).write_text(json.dumps(verify.return_value))
+            self.assertTrue(peer_follow.signed_off('encoder', prior, proof))
+            del verify.return_value['archives']['b']
+            with self.assertRaisesRegex(RuntimeError, 'Changed union'):
+                peer_follow.signed_off('encoder', prior, proof)
+
     def test_tiling_requires_both_verified_readout_records(self):
         import readout_plan
         import readout_report

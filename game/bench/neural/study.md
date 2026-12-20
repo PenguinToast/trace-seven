@@ -23634,3 +23634,213 @@ strategic diversity. Earlier Exchange-a changed whole playsets and
 showed no reliable transfer gain. A future training test should change
 only the recurring Standard pairs and compare both seats on fresh
 deals under equal game budgets, with Open and lessons held fixed.
+
+### E627 · Share the input encoder within a seat history
+
+E604 shares the projections for the two attention reads. Here move
+the first shared operation back to the input embeddings, numeric
+features and directed messages. Build addresses once for both
+passes, then recompute all learned features with the current weights
+on every minibatch. Use only one seat's observed rows in each
+16-step group.
+
+`trace7_encoder_pack_v1` in `bench/rust/union_pack.rs` keeps the
+E604 interface available separately. Compare each piece's input
+features excluding pointers, plus the ordered list of incoming
+channels and sender features before messages. One hop suffices for
+this network. Resolve the previous piece and each move's two
+endpoints within its own step. Match moves by these representatives
+and the remaining move features. Preserve the multiplicity of
+identical pieces and options in attention. Reconstruct the complete
+legal menu in its original order for scoring. Reject invalid links.
+Check FP32 logits, values, memory, effects and parameter gradients
+against dense execution. A card revealed at step nine has zero
+gradient from the first eight outputs.
+
+Use the E610 opening trajectories, E556 local simulator, E542
+parents and the Windows library built in the E631 procedure in
+[CLOUD.md](CLOUD.md). Run each trial in a fresh process from
+`game/` with deterministic cuBLAS and one BLAS thread.
+
+```sh
+python -IB bench/neural/encoder_trial.py a --library .neural/encoder-e627/union_pack.dll
+python -IB bench/neural/encoder_trial.py b --library .neural/encoder-e627/union_pack.dll --preload
+```
+
+Replay all 432 games of lane 1 per parent including lessons. Check
+the original TypeScript evidence, actions, rollout digest, choice
+counts, padding and shuffle state. Regenerate behavior probabilities,
+values and memories with the local BF16 actor. Their hashes differ
+from the cloud captures. Treat these as fixed-action diagnostics.
+The Windows RTX 4090 runs PyTorch 2.9.1+cu130 with dense padding
+indexing. The cloud learner uses ordered reductions.
+
+Reset to identical starting weights and fresh AdamW at 3e-6 for
+each timing. Use both 1,024-row PPO passes, entropy .003, KL
+penalty .2, queued updates and finiteness checks. Charge layout
+construction and transfer once per trial. Exclude rollout, audit,
+credit, initial resident tables, final hashing and saves. Reverse
+order between sweeps and between parents. Report the mean of two
+warm times after a cold sweep.
+
+| Tape | Dense s | Shared s | Layout included s | Projected slots before → after | Peak allocation MiB before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A1 | 15.03 | 15.84 | 1.05 | 53,114,576 → 5,286,954 | 4,098 → 2,855 |
+| B1 | 14.22 | 11.32 | .86 | 53,992,848 → 5,380,902 | 4,594 → 3,153 |
+
+The A run overlapped CPU capture reconstruction. This comparison
+cannot isolate the effect of contention. On B the already staged
+shuffle IDs gave 10.94 seconds with an identical update. Do not
+switch training based on this mixed result. The local reports in
+`.neural/encoder-e627/full-{a,b}.jsonl` start with SHA-256 prefixes
+`6dde91d1e504` and `7015105d0317`.
+
+### E628 · Can the chosen move itself reduce gradient noise?
+
+E612 examined later draws. Here use the current legal distribution.
+Regenerate E610's four captures only if missing. Run
+`python -IB bench/neural/step_capture.py P L DIR/PL.npz` for
+P in a,b and L in 0,1 using a fresh directory. Check the four
+hashes against E610. Run
+`python -IB bench/neural/action_control.py DIR DIR/report.json`.
+Keep the tables for E630, then retain just the two reports and
+the original source tapes.
+
+For the last policy weight row, center the learned features x on
+the legal mean. At the parent weights, sum x of each chosen move
+times its .8 GAE advantage to get a game gradient G. Sum chosen
+xxᵀ minus the legal expectation of xxᵀ to get D. Under exact
+on-policy sampling, Dw has expectation zero for a fixed w fitted
+on other registrations. Test G − αDw before clipping. The FP32
+replica approximates the BF16 behavior distribution.
+
+Fit a ridge regression to predict the advantage from sampled x,
+or to predict G directly from D. Fit on three folds, calibrate α
+on a fourth and score on a fifth, rotating all five. Keep both
+lanes of each of the 429 registration groups together. Use 1,720
+ordinary games and 676,280 choices. Entries are ratios of summed
+squared game gradients to the uncorrected result, with 95% paired
+intervals from 4,000 registration bootstraps conditional on the fits.
+
+| Parent and seat | Choices | Action fit | Whole-game fit |
+| --- | ---: | ---: | ---: |
+| A Corp | 85,310 | .99473 [.98823, 1.00148] | .99957 [.98583, 1.01346] |
+| A Runner | 246,376 | .99398 [.98847, .99935] | .99234 [.98681, .99777] |
+| B Corp | 81,436 | 1.00874 [1.00402, 1.01322] | 1.01051 [1.00549, 1.01508] |
+| B Runner | 263,158 | .99470 [.98891, 1.00018] | .99735 [.99245, 1.00239] |
+
+Skip this training fork. Runner savings were under one percent,
+and both fits increased the second moment for B Corp. Report
+digest starts `e5c877f95b92`.
+
+### E629 · Capture both the gather and backward pass
+
+Repeat E627 on a and b with `--graph --probe` in place of any
+other mode flag. Use three capacities chosen on A1 and unchanged
+on B1. In order of pieces, moves, directed links and legal menu
+width, these are (144,48,160,16), (192,64,320,16) and
+(208,96,320,24). Each graph starts from 64 resident history IDs.
+Capture the gather, encoder, recurrent forward, losses and backward
+pass. Keep optimizer, clipping, checks and order outside the graph.
+Every trial rebuilds the layout and pays for all graph captures.
+Partial or oversized batches use their full lengths in eager mode.
+
+| Tape | Observations | Voluntary | Captured batches | Dense s | Shared eager s | Shared graph s | Of which layout s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A1 | 197,076 | 171,451 | 362/398 | 13.9743 | 11.3524 | 6.5700 | .8390 |
+| B1 | 198,964 | 173,040 | 370/402 | 14.2832 | 11.3104 | 6.6882 | .8464 |
+
+All four warm runs improved. Pooled means were 14.13, 11.33 and
+6.63 seconds. The graph saved 53.1% against local dense and 41.5%
+against identical padding in eager mode. Padding raised the shared
+projection counts to 6,241,386 and 6,424,934. The two shared paths
+matched printed metrics, parameter and optimizer digests across all
+three sweeps on each tape. Against dense BF16 the update cosines
+were .999410 and .998705. Relative differences in the weight step
+were 3.43% and 5.09%.
+
+Compare the resulting policies in FP32 on every sixteenth ordinary
+history of the opposite lane, 27 per parent. Replay each network's
+own recurrent state. Count different highest-scoring moves relative
+to the dense update.
+
+| Parent and seat | Choices | Graph vs dense | Original parent vs dense | Mean KL to graph |
+| --- | ---: | ---: | ---: | ---: |
+| A Corp | 2,353 | 4 | 29 | .00000425 |
+| A Runner | 7,640 | 3 | 27 | .00000209 |
+| B Corp | 2,518 | 3 | 22 | .00000868 |
+| B Runner | 8,055 | 10 | 60 | .00000099 |
+
+These 20 changed favorites out of 20,566 measure one update.
+They cannot establish long-run strength or games per hour. The
+local dense baseline also differs from production. Test the ordered
+cloud baseline next. The two `graph-{a,b}.jsonl` digests start
+`5238fe3f7b86` and `9d1b4bf3fe1f`.
+
+### E630 · Does Corp have too few decisions for a stable gradient?
+
+Run `python -IB bench/neural/seat_reproducibility.py DIR DIR/seat.json`
+before removing the E628 activations. Replay and join the typed
+action, response or other phase, checking game, seat, menu width,
+picked move and total coverage on every voluntary row. Compute .8
+GAE on the complete seat sequence before partitioning contributions.
+
+For each of five registration folds compare the two independent
+streams' last policy layer gradients by cosine. Each full fold
+averages 86 games per stream. Also subsample entire registration
+groups in both streams using the choice ratio in the other four
+folds. Average 256 subsamples per fold, seeded by 630 plus fold
+index. These draws reuse games. Treat each parent as one experiment.
+
+| Parent | Corp decisions | Corp cosine | Full Runner decisions | Full Runner cosine | Reduced Runner games | Reduced decisions | Reduced cosine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 8,531 | .086 | 24,638 | .574 | 30.1 | 8,611 | .312 |
+| B | 8,144 | .051 | 26,316 | .607 | 26.5 | 8,091 | .295 |
+
+Reduced Runner exceeded full Corp in all ten raw comparisons.
+To check dependence on the parameterization, estimate the categorical
+Fisher F from the other folds and divide by its mean eigenvalue.
+In the F metric, Corp versus reduced Runner gave .089 versus .357
+and .042 versus .359 (seven of ten). In the inverse of I + F the
+pairs were .073 versus .142 and .029 versus .123 (eight of ten).
+
+For phase p let dₚ be the difference of the two streams' gradient
+contributions, each divided by its own full gradient norm. Attribute
+half the inner product of dₚ with the sum of differences to phase p.
+This splits cross terms equally and adds to 1 minus cosine. Individual
+terms can be negative.
+
+Main actions accounted for 45.9% and 49.5% of Corp decisions and
+78.4% and 72.3% of the disagreement. Response windows accounted
+for 2.6% and 4.4% of disagreement. Omitting their contributions only
+raised the cosines to .091 and .062. For main actions alone Corp
+gave .065 and .017 against Runner .382 and .571. Counts were
+39,128 versus 47,768 and 40,300 versus 49,351.
+
+Keep all timing windows. Focus the next credit study on ordinary
+actions across turns. E556 already tests phase weighting. The gap
+is descriptive and cannot identify the best update or predict win
+rate. The report digest starts `bae341888e05`. Verified both reports
+against all four regenerated captures before reclaiming 2,943,455,680
+bytes. Original tapes and reports remain available.
+
+### E631 · Queue an ordered comparison of shared encodings
+
+The local E629 result needs an ordered baseline under dual load.
+Follow the E631 procedure in [CLOUD.md](CLOUD.md) on the retained
+worker after E606. Preserve the E606 launch and old library. Two
+independent Linux builds of the extended library matched. The new
+package overlays the encoder and worker on E606. The launch digest
+starts `34866a15fe86`, selection `ae60a7873429`.
+
+Use the E428 A0 and B0 tapes. The CPU rehearsal verified 170,384
+and 169,197 observations. For six games per device with synthetic
+behavior data it compared 2,544 and 2,023 rows. Maximum parameter
+errors were 7.19e-7 and 4.73e-7. These are packaging checks.
+
+Queued once. Require authentic ordered dense replay, padded eager
+and captured updates on both devices. Check full minibatch coverage,
+matching padded digests, original shuffles, graph setup charges,
+warm wall time and simultaneous activity. Count no additional games
+from these replays. Keep the current training recipe until live
+throughput and independent playing strength are measured.

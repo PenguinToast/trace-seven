@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'encoder':
+        import union_plan
+        return union_plan.TARGET, union_plan.LAUNCH, 'union.verified.json'
     if group == 'union':
         import tiling_plan
         return tiling_plan.TARGET, tiling_plan.LAUNCH, 'tiling.verified.json'
@@ -75,16 +78,18 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group in ('readout', 'tiling'):
+    if group in ('readout', 'tiling', 'encoder'):
         # Both benchmarks store only timing and verification records.
         # Rebuild the summary from both terminal archives and the monitor.
-        if group == 'tiling':
+        if group == 'encoder':
+            import union_report as benchmark
+        elif group == 'tiling':
             import readout_report as benchmark
         else:
             import streams_report as benchmark
         expected = benchmark.report(earlier)
         check(json.dumps(data, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True, allow_nan=False),
-              'Changed '+('readout' if group == 'tiling' else 'stream')+' benchmark receipt')
+              'Changed '+{'tiling': 'readout', 'readout': 'stream', 'encoder': 'union'}[group]+' benchmark receipt')
         return True
     if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union'):
         import heads_replicates
@@ -173,7 +178,11 @@ def waiting_files(folder, identity):
 def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
     check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
-    if group == 'union':
+    if group == 'encoder':
+        import encoder_graph_plan as plan
+        import encoder_report as reader
+        protocol, build = None, plan.build
+    elif group == 'union':
         import union_plan as plan
         import union_report as reader
         protocol, build = None, plan.build
@@ -273,7 +282,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
                    retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams', 'union') else None)
 
     result = reader.report(folder)
-    if group in ('streams', 'readout', 'union'):
+    if group in ('streams', 'readout', 'union', 'encoder'):
         save(folder/(group+'.verified.json'), result)
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
@@ -292,7 +301,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams', 'readout', 'tiling', 'union'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams', 'readout', 'tiling', 'union', 'encoder'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

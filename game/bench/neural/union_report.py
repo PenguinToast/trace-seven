@@ -42,9 +42,14 @@ def _number(value):
 
 
 def _work(row, size, ref):
-    require(type(row) is dict and row.keys() == TIMING | EVIDENCE
+    return _update(row, size, ref, EVIDENCE, size)
+
+
+def _update(row, size, ref, fields, steps):
+    """Check one dense or grouped update against the same E428 population."""
+    require(type(row) is dict and row.keys() == TIMING | fields
             and type(row['size']) is int and row['size'] == size, 'Incomplete or misordered result')
-    require(all(_same(row[key], ref[key]) for key in ('checks', 'shuffle', 'coverage')),
+    require(all(_same(row[key], ref[key]) for key in ('checks', 'shuffle', 'coverage') if key in fields),
             'Changed gather, optimizer, shuffle or coverage evidence')
     dense, projected, error = row['dense'], row['projected'], row['max_parameter_error']
     allocation = sum(p['board']+p['actions'] for p in ref['coverage']['passes'])
@@ -56,7 +61,7 @@ def _work(row, size, ref):
     else:
         # A representative can serve at most one occurrence in each step.
         live = sum(p['padding'][k]['live'] for p in ref['ppo'] for k in ('board', 'actions'))
-        require(0 < projected < dense and projected*size >= live, 'Impossible projection count')
+        require(0 < projected < dense and projected*steps >= live, 'Impossible projection count')
         require(type(row['ppo']) is list and len(row['ppo']) == 2, 'Expected both PPO passes')
         for actual, saved in zip(row['ppo'], ref['ppo'], strict=True):
             shape = ('steps', 'choices', 'padding')
@@ -65,10 +70,10 @@ def _work(row, size, ref):
                     and all(_number(actual[k]) for k in saved if k not in shape)
                     and 0 <= actual['clip_fraction'] <= 1 and actual['value_mse'] >= 0,
                     'Changed PPO work or invalid metric')
-    return {key: row[key] for key in sorted(EVIDENCE)}
+    return {key: row[key] for key in sorted(fields)}
 
 
-def _device(row, slot, header, ticks):
+def _device(row, slot, header, ticks, sizes, library, verify):
     tag = 'ab'[slot]+'0'
     inputs, actor, ref = _reference(tag)
     require(type(row) is dict and row.keys() == {'slot', 'start', 'end', 'unix_start', 'unix_end', 'trial'}
@@ -83,7 +88,7 @@ def _device(row, slot, header, ticks):
     require(type(trial) is dict and trial.keys() == {'tag', 'gpu', 'simulator', 'library', 'device',
             'torch', 'cuda', 'peak_bytes', 'input', 'results'} and trial['tag'] == tag
             and trial['gpu'] is True and (trial['device'], trial['torch'], trial['cuda']) == RUNTIME
-            and trial['simulator'] == queue_streams.SIM and trial['library'] == queue_union.LIB_SHA
+            and trial['simulator'] == queue_streams.SIM and trial['library'] == library
             and type(trial['peak_bytes']) is int and 0 < trial['peak_bytes'] < 24 << 30
             and type(trial['input']) is dict and _same({k: trial['input'].get(k) for k in inputs}, inputs),
             'Wrong learner, tape, runtime or library')
@@ -93,7 +98,7 @@ def _device(row, slot, header, ticks):
     _actor(source, (actor, ref))
     require(start <= source['start'] and source['end']+source['verification_s'] <= end,
             'Warmup outside the worker clock')
-    order = SIZES if slot == 0 else SIZES[::-1]
+    order = sizes if slot == 0 else sizes[::-1]
     order = order + order[::-1] + order
     require(type(trial['results']) is list and len(trial['results']) == len(order),
             'Expected one cold and two warm sweeps')
@@ -101,7 +106,7 @@ def _device(row, slot, header, ticks):
     proof, cold, warm = {}, {}, []
     uid = header['devices'][slot]
     for i, (run, size) in enumerate(zip(trial['results'], order, strict=True)):
-        work = _work(run, size, ref)
+        work = verify(run, size, ref)
         require(_same(proof.setdefault(size, work), work), 'Changed metrics, stores or layout within arm')
         left, right, layout, passes = (run[k] for k in ('unix_start', 'unix_end', 'layout_s', 'ppo_s'))
         require(all(map(index.positive, (left, right))) and previous <= left < right <= stop
@@ -111,7 +116,7 @@ def _device(row, slot, header, ticks):
         require(abs(right-left-wall) < .25, 'Inconsistent layout and two-pass time')
         require(left-unix >= source['end']+source['verification_s']-start-.25, 'Warmup overlaps update')
         previous = right
-        if i < len(SIZES):
+        if i < len(sizes):
             cold[str(size)] = wall
             continue
         # Exclude both edges of the measured layout + PPO interval. Never
@@ -128,11 +133,11 @@ def _device(row, slot, header, ticks):
     return device, warm
 
 
-def _summary(devices, warm):
+def _summary(devices, warm, sizes):
     """Each tape counts once. Pool times before dividing across GPU slots."""
     totals = {k: sum(d['input'][k] for d in devices) for k in ('games', 'rows', 'decisions')}
     arms = {}
-    for size in SIZES:
+    for size in sizes:
         runs = [r for r in warm if r[0] == size]
         require(len(runs) == 2*len(devices), 'Wrong warm count')
         samples = [reading for _, _, _, group in runs for reading in group]
@@ -154,18 +159,18 @@ def _summary(devices, warm):
     return dict(**totals, arms=arms)
 
 
-def analyze(records, header, ticks):
+def analyze(records, header, ticks, *, sizes=SIZES, library=queue_union.LIB_SHA, verify=_work):
     require(set(records) == {0, 1} and all(type(k) is int and type(v) is list and len(v) == 1
                                            for k, v in records.items()), 'Expected one report on each device')
     require(ticks and len(set(header['devices'])) == len(header['devices']) == 2, 'Wrong monitors')
     devices, pooled = [], []
     for slot, (row,) in sorted(records.items()):
-        info, warm = _device(row, slot, header, ticks)
-        devices.append(dict(**info, combined=_summary([info], warm)))
+        info, warm = _device(row, slot, header, ticks, sizes, library, verify)
+        devices.append(dict(**info, combined=_summary([info], warm, sizes)))
         pooled.extend(warm)
     overlap = min(r[0]['unix_end'] for r in records.values())-max(r[0]['unix_start'] for r in records.values())
     require(overlap > 0, 'Missing concurrent campaigns')
-    return dict(devices=devices, combined=_summary(devices, pooled), concurrent_span_s=overlap,
+    return dict(devices=devices, combined=_summary(devices, pooled, sizes), concurrent_span_s=overlap,
                 note='Two warm repeats per arm and device, including layout and both PPO passes. '
                      'Ratios above one favor grouped reads. Counts cover each E428 tape once. '
                      'Activity samples use warm interiors. Fixed learner replay adds no training games.')

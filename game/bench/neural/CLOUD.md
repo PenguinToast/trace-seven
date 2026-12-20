@@ -1229,8 +1229,9 @@ partitions in every update. Use `python -IB bench/neural/tiling_results.py
 ATTEMPT` on the terminal pair. Check the opening trajectory, initial
 layout digests and first PPO pass before comparing playing strength.
 
-E606 follows E599 and uses the E578 package as its base. Build
-the layout library on Linux with Rust 1.97.1 in the existing
+E606 follows E599 and uses the E578 package as its base. Use
+`bench/rust/union_pack.rs` from `40c26a23` to reproduce the pinned
+library. Build on Linux with Rust 1.97.1 in the existing
 `.neural/union-e604/linux-a` directory. Its pinned digest is
 `13faa0a64e442bc3dd7424a818c0a5cd6e4ddd9b4753aedd07196a0e858aa92b`.
 Use the matching E604 Windows library for rehearsal. From `game/`
@@ -1252,6 +1253,32 @@ After both devices finish, run
 compares repeated two-pass updates using the original GPU tapes.
 Include the layout time when comparing the three variants.
 These replays produce no training checkpoints.
+
+E631 follows E606. Keep the old binary for its original study.
+Build the extended library from `game/` in separate output
+directories. Use Rust 1.97.1 on Linux for the first command. Check
+that the SHA-256 is
+`7da3a1e44de3eb871e3d0b6355de22e240ca8d672a5db71c2ebfce64bb117a56`.
+Run the remaining commands on Windows.
+
+```sh
+rustc --edition 2024 --crate-type cdylib -O -C codegen-units=1 -C strip=symbols --out-dir .neural/encoder-e627/linux-a bench/rust/union_pack.rs
+rustc --edition 2024 --crate-type cdylib -O -C codegen-units=1 --out-dir .neural/encoder-e627 bench/rust/union_pack.rs
+python -IB bench/neural/encoder_graph_plan.py --check
+python -IB bench/neural/encoder_graph_plan.py --cpu-smoke .neural/phase-e556/trace7-sim.exe .neural/encoder-e627/union_pack.dll
+python -B bench/neural/peer_follow.py encoder ATTEMPT --after E606_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+```
+
+Omit `--check` only for initial assembly. For a fresh launch, verify
+the rehearsal and preflight, check for an existing waiter and add
+`--run` once. The existing E631 selection already has a waiter.
+Leave the lease and predecessor intact. After both reports are
+published, run `python -IB bench/neural/encoder_report.py ATTEMPT`.
+Compare ordered dense, padded eager and padded CUDA graph timings
+including layout and capture. The report requires matching eager
+and graph updates, shuffles and coverage on both archived tapes.
+These measurements isolate PPO. Only subsequent live training can
+establish accepted games per hour and transfer.
 
 To investigate recovered games before an experiment finishes, read a
 published archive locally. The listener is a separate diagnostic
