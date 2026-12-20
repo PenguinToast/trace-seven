@@ -56,10 +56,14 @@ class Gate(descriptor_gate.Crossover):
 
     def blocks(self, job, files, clock):
         """Use after verifying the uninterrupted duplex clock and both optimizer histories."""
+        return self.score_blocks(job, files, clock, self.verify_archive(job, files))
+
+    def score_blocks(self, job, files, clock, evidence):
+        """Score previously authenticated markers after tape and clock verification."""
         import circuit_activity
         require(len(clock['runs']) == 2 and all(run['start_iteration'] == 0
                 and run['end_iteration'] == ROUNDS for run in clock['runs']), 'Restarted packing trial')
-        evidence = self.verify_archive(job, files)
+        require(set(evidence) == set(range(2*ROUNDS)), 'Incomplete packing evidence')
         choices = []
         for j in range(2*ROUNDS):
             log = json.loads(files[f'lane{j%2}/{j//2:04d}.ready.json'])['log']

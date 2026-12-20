@@ -30,6 +30,11 @@ class Gains(unittest.TestCase):
         self.assertEqual(score['base']['gain']['net_by_grid'], [0, -1])
         self.assertEqual(score['fast']['gain_pp_per_mean_gpu_hour'], 18.75)
         self.assertEqual(score['difference_in_gains'], estimate([[0, 1, 0, 0], [0, 1, 1, 1]], 1))
+        import relay_rule
+        later = dict(zip(relay_rule.SEEDS, rows.values(), strict=True))
+        report = compare(later, 'corp', ('hard',), 240, 2., rule=relay_rule)
+        self.assertEqual(report['difference_in_gains'], score['difference_in_gains'])
+        self.assertEqual([r['seed'] for r in report['fast']['per_learner']], [1429, 1433])
         rows[b]['lane0', 240]['games'].pop()
         with self.assertRaises(ValueError):
             compare(rows, 'corp', ('hard',), 240)

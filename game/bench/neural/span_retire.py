@@ -16,7 +16,9 @@ def retire(job, count, terminal, pin):
     import os
     from pathlib import Path
     import tempfile
-    if job['name'] in ('circuit-a', 'circuit-b'):
+    if job['name'] in ('relay-a', 'relay-b'):
+        import relay_window as span
+    elif job['name'] in ('circuit-a', 'circuit-b'):
         import circuit_window as span
     else:
         import span_window as span

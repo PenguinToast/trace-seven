@@ -4,6 +4,7 @@
  * --offsets reserves both schedules before generating E825.
  * --frontier reserves all three before emitting E849's indexed deck table.
  * --circuit reserves E849 too, then emits rounds 832 through 1071 for E851.
+ * --relay N emits the Nth subsequent 240 rounds, starting with N=1 at round 1072.
  * The paired forks share the same manifest. Only the shuffle seeds differ between a and b.
  */
 import { createHash } from 'node:crypto'
@@ -18,7 +19,8 @@ type Pair = [Deck, Deck]
 const first = 720, count = 24
 const stock = (round: number) => [...matchups('standard', round), ...matchups('varied', round)]
 
-export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false, frontier = false, circuit = false) {
+export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false, frontier = false, circuit = false, relay = 0) {
+  if (!Number.isSafeInteger(relay) || relay < 0 || (relay && !circuit)) throw Error('Reserve E851 before continuing')
   if (circuit && !frontier) throw Error('Reserve E849 for E851')
   if (frontier && !offsets) throw Error('Reserve E825 for E849')
   if (offsets && !scatter) throw Error('Reserve E769 for E825')
@@ -141,14 +143,15 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false,
     if (runner.digest('hex') !== '5536edb9372064e6115047960eb1731e646da8badbc0c9bf35b42693fddb8d89')
       throw Error('Changed E726 registrations')
   }
-  function reserve(n: number, seed: string, expected: string) {
+  function reserve(n: number, seed: string, expected?: string) {
     const reserved = createHash('sha256')
     for (let i = 0; i < n; i++) {
       const { work } = schedule(start + i, seed)
       reserved.update(JSON.stringify(work.pairs))
       record(work.pairs, seen)
     }
-    if (reserved.digest('hex') !== expected) throw Error('Changed registrations for ' + seed)
+    const actual = reserved.digest('hex')
+    if (expected !== undefined && actual !== expected) throw Error('Changed registrations for ' + seed)
     for (const pair of seen) prior.add(pair)
     seen.clear()
     start += n
@@ -157,7 +160,15 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false,
   if (frontier) reserve(count, 'offsets-e825-', 'c3e863ef67a273c4a2b9d33c4ada97ce4fbdbdd022c5bd3a4d6ef1be4dc740b5')
   if (circuit) reserve(40, 'frontier-e849-', 'f8c3ade746c76592469f3895ca70c3d56c0e305baef071befe4ffc0d201e9b1a')
   const length = circuit ? 240 : frontier ? 40 : count
-  const seed = circuit ? 'circuit-e851-' : frontier ? 'frontier-e849-' : offsets ? 'offsets-e825-' : scatter ? 'scatter-e769-' : 'runner-e726-'
+  const continuationSeed = (n: number) => n ? 'relay-' + n + '-' : 'circuit-e851-'
+  // Pin published continuations by the ordered JSON pairs. Any later
+  // rotation still replays all intermediate rounds to reserve opponents.
+  const history = [
+    '326a53405d5afbcce773e6120638e07ca4260e90ea58cc5d07b5cf4553c08cb2', // E851
+    '9176f6ea1469666df4cfd46e339ddda4e81acaf393ffe8fde08335642eb073c8', // E859
+  ]
+  for (let n = 0; n < relay; n++) reserve(length, continuationSeed(n), history[n])
+  const seed = circuit ? continuationSeed(relay) : frontier ? 'frontier-e849-' : offsets ? 'offsets-e825-' : scatter ? 'scatter-e769-' : 'runner-e726-'
   const stats = () => ({ games: 0, inE542: 0, inE686: 0, inE689: 0, inE699: 0, inE712: 0,
     inPrior: 0, repeated: 0, newPairs: 0 })
   const byFormat = { standard: stats(), open: stats(), starter: stats(), boosted: stats() }
@@ -213,13 +224,16 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false,
 }
 
 if (import.meta.main) {
-  const { values: { arm, scatter, offsets, frontier, circuit } } = parseArgs({ options: {
+  const { values: { arm, scatter, offsets, frontier, circuit: initial, relay } } = parseArgs({ options: {
     arm: { type: 'string' }, scatter: { type: 'boolean' }, offsets: { type: 'boolean' }, frontier: { type: 'boolean' },
-    circuit: { type: 'boolean' },
+    circuit: { type: 'boolean' }, relay: { type: 'string' },
   } })
   if (arm !== 'a' && arm !== 'b') throw Error('Use --arm a or --arm b')
-  if ([scatter, offsets, frontier, circuit].filter(Boolean).length > 1) throw Error('Choose one schedule')
-  const { rounds, counts } = runnerRotation(arm, scatter || offsets || frontier || circuit, offsets || frontier || circuit, frontier || circuit, circuit)
+  if (relay !== undefined && !/^[1-9]\d*$/.test(relay)) throw Error('Use --relay with a positive integer')
+  if ([scatter, offsets, frontier, initial, relay].filter(Boolean).length > 1) throw Error('Choose one schedule')
+  const circuit = initial || relay !== undefined
+  const { rounds, counts } = runnerRotation(arm, scatter || offsets || frontier || circuit, offsets || frontier || circuit,
+    frontier || circuit, circuit, Number(relay ?? 0))
   console.error(JSON.stringify(counts))
   if (frontier || circuit) {
     const ids = new Map<string, number>()

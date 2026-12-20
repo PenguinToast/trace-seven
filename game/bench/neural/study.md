@@ -32463,3 +32463,66 @@ These scores measure final-layer directions on historical actions.
 They do not include AdamW, policy adaptation or actual changes in win
 rate. Keep both formats and spend no additional training games on a
 format split from this evidence.
+
+### E859 · Continue four Scratch policies without resetting the learner
+
+E851 generation 7 covers 108,000 accepted games (122 and 128 alternating
+updates) and 43,383,491 voluntary decisions. Through the last saved update
+on each device the observed rates were 70,039 and 73,254 games per GPU
+hour. The four learners have completed 61, 61, 64 and 64 updates each.
+These are progress readings. The midpoint requires 120 for **each**.
+Keep the original 144 development openings per device for that comparison.
+
+The E857 Linux actor reproduced all 73,440 accepted generation 5 games in
+62,716,842 steps, including all three repairs. Keep the 170 verified
+update receipts in `.neural/replay-e857/verified` for this binary. At
+generation 7 there is one further TS recovery on B, lane 1, update 54,
+deal 67. The accepted game passes. The original action prefix exposes
+a memory review after Game Over that E857 cannot continue.
+
+#### Next paired course
+
+`relay_registration.py --generate` builds the schedule for rounds
+1072–1311. The two GPUs get the same 103,200 new ordinary pairings per
+learner, plus two fixed lessons in each of 240 rounds. None of the
+ordinary pairs appeared in the earlier 440,547 unique pairs. The 14,552
+decklists are familiar. Each round covers all 50 identities and 613
+prints. All four indexed expansions match registration hash
+`b94df4113c52` and have distinct chance streams. Run both seats in each
+game with both lists. There is no Hard teacher or training rival.
+
+Continue the four 3e-6 and 6e-6 streams with their own weights, moments
+and cumulative AdamW steps. With 432 games per update this adds 414,720
+games. Preserve both PPO passes, compact-9-pass and independent verification.
+Use E849 descriptor carry throughout. After 16 warmup updates on each
+stream, compare E856 completed-game packing against ordinary carry in
+complementary groups of eight per learner. Include repairs, saves and
+both learners in the comparison. Suppress the timing comparison if any
+device restarts. Strength changes on the continuing runs measure learning
+over this period and cannot establish causality for the packing change.
+
+The new package selectively refreshes the typed menu and seat evidence
+readers. Preserve the indexed schedule loader. Use the existing compact-9
+Runner memory contract. A change to compact-10 would affect observations.
+For the two TypeScript readers all 445 sampled games agreed on ordered
+inputs, steps, passes and result (379,172 steps, 201,745 choices).
+The repair workers also matched byte for byte on 13 games. The development
+scorers agreed on 45 seeded games. The new controls include the title
+table and have separate keys on Linux and Windows. No previous panel
+controls or results carry across the change.
+
+From `game/` with the pinned Bun on PATH and CUDA hidden, use
+`python -IB bench/neural/relay_rehearsal.py --fixture --count 5 --deals --exe .neural/listener-e857/debug/trace7-sim.exe`.
+Both device assignments reproduced the last three of eight CPU commits
+after restoring five. This used local fixture weights and synthetic ages.
+It did not exercise CUDA or authenticate future live weights.
+
+Use `circuit_panels.py --relay --stage` once and `--relay ATTEMPT --follow`
+to score verified checkpoints on the desktop. Both new grids are development
+only. A partial E851 generation is ineligible. On both terminal receipts,
+run `relay_plan.py E851_ATTEMPT --preview --deals` and review the two
+digests before setting PLAN and LAUNCH. Only then build without
+`--preview`, check again with `--check` and use the retained operator's
+`peer_follow.py relay` route with the E851 predecessor. Recheck the lease,
+traffic headroom, recovery receipts and disk inventory at that time.
+No lease changes or automatic successor launch are part of staging.

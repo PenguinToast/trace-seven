@@ -6,6 +6,7 @@ and both terminal archives. No directory scans or partial deletion retries.
 from functools import partial
 import os
 from pathlib import Path
+import re
 
 import expired_inputs as owner
 import late_plan
@@ -29,6 +30,9 @@ SIGNED = '81482a6ff87218f8048ddadaef415416c17fcad26b8879fb795ce7de73676cb5'
 LIVE_BYTES = 7_000_000_000
 UPLOAD_BYTES = 4_000_000_000
 MINIMUM = LIVE_BYTES + UPLOAD_BYTES
+RELAY = 'cloud-relay-e859'
+CIRCUIT_ATTEMPT = 'attempt-af35537aee004c1ba46511940f59648e'
+CIRCUIT_SELECTION = '924eb00366a6e4a70816346f367d3372c31f8f38ac2a95578b818f5de41c0636'
 
 
 def upload_limit(root):
@@ -36,14 +40,27 @@ def upload_limit(root):
     # sooner while old terminal backups and their delta bases stay intact.
     # E851 publishes and retires during training. Preserve the same space
     # for both trainers and bound concurrent frozen copies separately.
-    if root == 'cloud-circuit-e851':
+    if root in ('cloud-circuit-e851', RELAY):
         return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name == 'cloud-circuit-e851':
+    if folder.parent.name == RELAY:
+        import circuit_plan
+        import circuit_results as reader
+        import relay_plan
+        source, target = circuit_plan, relay_plan
+        prior = source.TARGET/CIRCUIT_ATTEMPT
+        selection = CIRCUIT_SELECTION
+        report = 'circuit.verified.json'
+        signed = None
+        check(all(re.fullmatch('[0-9a-f]{64}', pin or '') for pin in (target.PLAN, target.LAUNCH))
+              and target.TARGET.name == RELAY
+              and not any(os.path.lexists(after/f'retire-window.{stage}.json') for stage in ('intent', 'done')),
+              'Expected sealed relay and online E851 retirement')
+    elif folder.parent.name == 'cloud-circuit-e851':
         import circuit_plan
         import frontier_plan
         import frontier_results as reader
@@ -84,6 +101,32 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
 
 def inventory(previews, source=late_plan):
     t, i = previews['tapes'], previews['inputs']
+    if source.TARGET.name == 'cloud-circuit-e851':
+        import circuit_plan
+        # The sealed E851 package has 658 eligible inputs per lane and a
+        # private copy of inputs.tar.gz. Keep the shared delta base intact.
+        lane = dict(files=659, bytes=479_308_298, missing=0)
+        check(source is circuit_plan and i['launch'] == source.LAUNCH and i['committed'] is False
+              and i['seed'] is False and i['slots'] == {'0': lane, '1': lane}
+              and i['total_bytes'] == 2*lane['bytes'], 'Unexpected E851 input copies')
+        # Each round includes three tapes per lane and may have
+        # additional repair evidence. retire_tapes authenticates their exact
+        # paths, sizes and hashes against the verified terminal archives.
+        check(t['launch'] == source.LAUNCH and t['committed'] is False
+              and len(t['batches'])*retire_tapes.BATCH == source.ROUNDS, 'Incomplete E851 tapes')
+        count = size = 0
+        low = 2*retire_tapes.BATCH*len(retire_tapes.SUFFIXES)
+        high = low + 2*retire_tapes.BATCH*len(retire_tapes.CIRCUIT_REPAIRS)
+        for batch in t['batches']:
+            check(batch['launch'] == source.LAUNCH and batch['seed'] is False and batch['committed'] is False
+                  and set(batch['slots']) == {'0', '1'}, 'Wrong E851 tape batch')
+            rows = batch['slots'].values()
+            check(all(low <= row['files'] <= high and row['missing'] == 0 and row['bytes'] > 0 for row in rows)
+                  and batch['total_bytes'] == sum(row['bytes'] for row in rows), 'Changed E851 tape batch')
+            count += sum(row['files'] for row in rows)
+            size += batch['total_bytes']
+        check(t['files'] == count and t['total_bytes'] == size, 'Changed E851 tape totals')
+        return
     import frontier_plan
     inputs = {late_plan: (634, 269_455_208), stream_plan: (649, 348_957_707),
               frontier_plan: (653, 356_049_595)}
@@ -109,10 +152,12 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     evidence = [folder/'selection.json', folder/'claimed.json', after/'selection.json',
                 after/'deployed.json', after/report, after/'outbox/uploads.json',
                 *(after/(job+'.tar.gz') for job in source.SEEDS)]
-    receipts = [(after/'retire-window.intent.json', after/'retire-window.done.json')]
-    for label in ('tapes', 'inputs'):
-        receipts.append(tuple(folder/f'{source.TARGET.name}.{label}.{stage}.json'
-                              for stage in ('preview', 'done')))
+    # E851's publisher already retired unmeasured checkpoints after each
+    # verified generation. Never schedule another pass over those weights.
+    online = folder.parent.name == RELAY
+    copies = [tuple(folder/f'{source.TARGET.name}.{label}.{stage}.json' for stage in ('preview', 'done'))
+              for label in ('tapes', 'inputs')]
+    receipts = copies if online else [(after/'retire-window.intent.json', after/'retire-window.done.json'), *copies]
 
     def proof():
         paths = list(evidence)
@@ -141,7 +186,8 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
         guard()
 
     verify()
-    spec = follow.retirement_plan(after, (), source.LAUNCH)
+    if not online:
+        spec = follow.retirement_plan(after, (), source.LAUNCH)
     budget.reserve(8_388_608)
     secret, = d.credentials(tools, ['r2-checkpoints'])
     archive = d.archives(source.TARGET.name, secret)['scratch']
@@ -152,15 +198,17 @@ def prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budg
     inventory(previews, source)
     before = int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1'))
     required = LIVE_BYTES + upload_limit(folder.parent.name)
-    check(before+sum(row['total_bytes'] for row in previews.values())+148*29_000_000 >= required,
+    remaining_weights = 0 if online else 148*29_000_000
+    check(before+sum(row['total_bytes'] for row in previews.values())+remaining_weights >= required,
           'Insufficient eligible duplicates')
     print('Verified terminal pair and eligible duplicates, free bytes', before, flush=True)
-    for name, (first, _) in zip(calls, receipts[1:], strict=True):
+    for name, (first, _) in zip(calls, copies, strict=True):
         _save(first, previews[name])
         stamps[first] = retire_tapes._stamp(first)
-    size = retire_rounds.handoff(ssh, after, spec, archive, devices, verify)
-    print('Retired unscored intermediate states', size, flush=True)
-    for (name, call), (_, last) in zip(calls.items(), receipts[1:], strict=True):
+    if not online:
+        size = retire_rounds.handoff(ssh, after, spec, archive, devices, verify)
+        print('Retired unscored intermediate states', size, flush=True)
+    for (name, call), (_, last) in zip(calls.items(), copies, strict=True):
         verify()
         budget.reserve(0)
         result = call(preview=previews[name])

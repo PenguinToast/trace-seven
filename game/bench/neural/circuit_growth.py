@@ -1,4 +1,4 @@
-"""E851. Compare learning from each policy's own E849 starting point.
+"""Compare each continuing policy to its own starting point on paired deals.
 
 The experimental unit for the optimizer is a learner, with only two
 replicates per rate. The intervals here condition on those learners.
@@ -8,7 +8,8 @@ opponent evaluated on it contribute one paired observation.
 import math
 from statistics import mean, variance
 
-from circuit_rule import LANES, ROUNDS, SEEDS, TREATMENT, rate, require
+import circuit_rule
+from circuit_rule import LANES, ROUNDS, require
 from scorecard import FINAL, SIDES, TRANSFER, Z
 
 
@@ -25,13 +26,13 @@ def estimate(series, rivals):
                 paired95_pp=[delta-half, delta+half] if all(variances) else None)
 
 
-def series(rows, seat, rivals, through):
+def series(rows, seat, rivals, through, rule=circuit_rule):
     def score(games, actor):
         keys = [(actor, o) if seat == 'corp' else (o, actor) for o in rivals]
         return [sum(g.winners[k] == seat for k in keys) for g in games]
 
     cells = {kind: [] for kind in ('base', 'fast')}
-    for job in SEEDS:
+    for job in rule.SEEDS:
         for i, lane in enumerate(LANES):
             fields = {n: games['games'] for (k, n), games in rows[job].items() if k == lane}
             require(0 in fields and through in fields, 'Missing baseline or requested checkpoint')
@@ -39,14 +40,14 @@ def series(rows, seat, rivals, through):
             parent = score(fields[0], 'net')
             hard = score(fields[0], 'hard')
             gains = [b-a for a, b in zip(parent, now, strict=True)]
-            cells['fast' if i == TREATMENT[job] else 'base'].append(
-                dict(job=job, seed=SEEDS[job][i], lane=lane, rate=rate(job, i),
+            cells['fast' if i == rule.TREATMENT[job] else 'base'].append(
+                dict(job=job, seed=rule.SEEDS[job][i], lane=lane, rate=rule.rate(job, i),
                      start=sum(parent), end=sum(now), hard=sum(hard), gains=gains))
     return cells
 
 
-def compare(rows, seat, rivals, through, hours=None):
-    arms = series(rows, seat, rivals, through)
+def compare(rows, seat, rivals, through, hours=None, *, rule=circuit_rule):
+    arms = series(rows, seat, rivals, through, rule)
     out = {}
     for label, devices in arms.items():
         change = estimate([d['gains'] for d in devices], len(rivals))
@@ -75,9 +76,9 @@ def compare(rows, seat, rivals, through, hours=None):
     return out
 
 
-def report(rows, ages, hours=None):
+def report(rows, ages, hours=None, *, rule=circuit_rule):
     fields = {r: (r,) for r in FINAL} | {'transfer': TRANSFER}
-    require(tuple(rows) == tuple(SEEDS) and (hours is None or math.isfinite(hours) and hours > 0),
+    require(tuple(rows) == tuple(rule.SEEDS) and (hours is None or math.isfinite(hours) and hours > 0),
             'Changed learners or training clock')
-    return {age: {seat: {r: compare(rows, seat, rivals, age, hours) for r, rivals in fields.items()}
+    return {age: {seat: {r: compare(rows, seat, rivals, age, hours, rule=rule) for r, rivals in fields.items()}
                   for seat in SIDES} for age in ages}

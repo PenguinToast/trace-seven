@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'relay':
+        import circuit_plan
+        return circuit_plan.TARGET, circuit_plan.LAUNCH, 'circuit.verified.json'
     if group == 'circuit':
         import frontier_plan
         return frontier_plan.TARGET, frontier_plan.LAUNCH, 'frontier.verified.json'
@@ -175,6 +178,14 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
+    if group == 'relay':
+        import circuit_results
+        root, launch, proof = predecessor(group)
+        check(filename == proof and earlier.parent == root.resolve(strict=True)
+              and earlier.resolve(strict=True) == earlier and circuit_results.protocol().launch == launch
+              and data == json.loads(json.dumps(circuit_results.report(earlier), allow_nan=False)),
+              'Changed E851 handoff')
+        return True
     if group in ('interaction', 'late') and recovered is not None:
         check(json.dumps(data, sort_keys=True, allow_nan=False) ==
               json.dumps(recovered, sort_keys=True, allow_nan=False), 'Changed paired result')
@@ -279,9 +290,9 @@ def admit(group, receipt, lease):
     now = time.time()
     if vast.project_deadline(receipt, lease) <= now + 3900:
         return False
-    if group not in ('span', 'range', 'circuit'):
+    if group not in ('span', 'range', 'circuit', 'relay'):
         return room(receipt) >= 1_750_000_000
-    if room(receipt) < (10_000_000_000 if group in ('range', 'circuit') else 8_500_000_000):
+    if room(receipt) < (10_000_000_000 if group in ('range', 'circuit', 'relay') else 8_500_000_000):
         return False
     # Check five hours of headroom before the first update. This estimate
     # grants no extension. The original watchdog alone can renew the lease.
@@ -316,9 +327,14 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared', 'interaction',
-                                       'late', 'stream', 'frontier', 'circuit'),
+                                       'late', 'stream', 'frontier', 'circuit', 'relay'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'circuit':
+    if group == 'relay':
+        from functools import partial
+        import relay_plan as plan
+        import relay_results as reader
+        protocol, build = reader.protocol, partial(plan.build, after)
+    elif group == 'circuit':
         from functools import partial
         import circuit_plan as plan
         import circuit_results as reader
@@ -484,8 +500,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
                    retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams', 'union') else None)
 
     result = reader.report(folder)
-    if group == 'circuit':
-        save(folder/'circuit.verified.json', result)
+    if group in ('circuit', 'relay'):
+        save(folder/(group+'.verified.json'), result)
         print('Verified four 240-update continuations. Score the retained checkpoints offline.', flush=True)
         return
     if group == 'late':
@@ -514,7 +530,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
                                      'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry',
-                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier', 'circuit'))
+                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier', 'circuit', 'relay'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)
