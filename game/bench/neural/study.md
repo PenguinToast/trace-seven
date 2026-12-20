@@ -25826,3 +25826,55 @@ seat ordering under the same graph. Use `triple_panels.py NAME
 Compare both seats against all four development rivals. Keep
 the same paired deals through the four cells. Do not infer a
 seat-specific effect from the two reduced settings alone.
+
+### E683 · Dispatch sampled moves before trajectory bookkeeping
+
+On the primary single-worker packed shadow path, opt in with
+`--dispatch-before-record`. Keep the pinned readback and copy,
+seat RNG draws and sampling unchanged. After the Rust driver
+validates and sends the complete decision batch, store the original
+observations and policy outputs for PPO before the next receive
+can retire a seat. Charge the delayed work to sample and record.
+Do not defer the TypeScript replacement games. Abort the rollout
+if either sending or recording fails. Default behavior is unchanged.
+
+The CPU driver test compared trajectories, hashes, actions, menu
+counts, seat order, rewards and retirement and exercised both
+failure paths. For GPU parity use `dispatch_trial.py NEW --run`
+under the E676 setup. Omit the flag for readback. Reuse the first
+432 games of the archived A control. Only the number of updates,
+workload hash for that shorter schedule and dispatch option may
+change in the saved checkpoint. Compare the full policy, optimizer
+and RNG state as well as the ordered rollout, behavior, decisions,
+repairs, referee and both PPO passes. This pilot adds no learning
+evidence. A speed claim still requires controlled timing.
+
+### E684 · Close the E667 crossover and E680 fork
+
+Both two-learner runs cleared 100,000 accepted games per GPU-hour
+locally over their own six-minute windows. The clocks include start,
+rollout, independent verification, any replacements, credit, staging,
+both passes, saves and exit. They exclude development panels. Each
+number combines two separately updated policies on the same 4090.
+
+| Run | Games | Seconds | Games/h | Decisions/s | Activity | Peak MiB | Recovered |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| E680 inherited optimizer | 10,368 | 359.991 | 103,682 | 11,311 | 70.30% | 21,613 | 0 |
+| E667 fresh optimizer | 10,368 | 359.288 | 103,885 | 11,402 | 70.82% | 22,085 | 1 |
+
+Together they processed 8,168,728 voluntary decisions. E667 finished
+at AdamW steps 4,720 and 4,822. The corresponding E680 increments
+were 4,704 and 4,778 for absolute ages 35,328 and 36,282. CPU
+readback matched E667's opening against E670, E672 and E680 on
+both grids. Ten warm updates per actor route used 48.75 stock and
+33.27 ordered inference seconds per million rows on E667 and 51.07
+and 32.67 on E680. Different trajectories and CPU contention limit
+the comparisons. These results do not establish sustained speed for
+a single policy, the cloud machine or gains in playing strength.
+
+Extending E679 in completion order, E680 added 9,009 trajectories
+and E667 added 8,821. Of the 2,906 repeats, 1,728 were deliberate
+first updates. Across 93,312 accepted games there were 37,968 unique
+deals and **85,621** distinct accepted trajectories. Reuse E667 for
+the three comparisons. Wait for its panel before attributing any
+change in win rate to the optimizer, entropy or accumulation.

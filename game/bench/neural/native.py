@@ -679,6 +679,10 @@ def _train(args, audit_session):
     split = getattr(args, 'split_cohorts', False)
     pipeline = getattr(args, 'pipeline', False)
     early = getattr(args, 'early_frame', None)
+    dispatch = getattr(args, 'dispatch_before_record', False)
+    if dispatch and (not packed_rollout or not pinned_readback or not args.audit_workers
+                     or not args.stream_audit or split or pipeline or args.reference or early is not None):
+        raise ValueError('Dispatch before recording needs one packed, pinned and audited shadow rollout')
     if early is not None and (split or not packed_rollout or args.reference or not args.audit_workers
                               or not args.stream_audit or not args.forced_passes or not captions
                               or os.environ.get('TRACE7_WIRE_LISTS') == '1'):
@@ -911,6 +915,7 @@ def _train(args, audit_session):
                                          record_menu=uncertainty or focus,
                                          record_order=paired_actor is not None,
                                          pinned_readback=pinned_readback, pipeline=pipeline,
+                                         **({'dispatch_before_record': True} if dispatch else {}),
                                          **({'early_frame': early} if early is not None else {}))
             choices = file.with_suffix('.choices.json')
             choices.write_text(json.dumps(sim.trace), encoding='utf8')
@@ -1171,6 +1176,8 @@ def arguments(argv=None):
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     p.add_argument('--cuda-graphs', action='store_true')
     p.add_argument('--split-cohorts', action='store_true', help='split the same update over two Rust processes')
+    p.add_argument('--dispatch-before-record', action='store_true', default=argparse.SUPPRESS,
+                   help='Send sampled Rust moves before recording this frame for PPO')
     p.add_argument('--pipeline', action='store_true', help='submit the other cohort before collecting a pinned reply')
     p.add_argument('--pinned-readback', action='store_true',
                    help='Queue scores to pinned memory during CPU work in packed inference')

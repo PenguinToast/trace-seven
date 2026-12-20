@@ -129,7 +129,8 @@ def _record(pending, seats, rows, moves, output, width, record_menu):
         pending[seat].append(sample)
 
 
-def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback):
+def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback,
+            *, defer_record=False):
     """Submit a packed self-play frame. Resolve exactly once before reusing its cohort."""
     start = perf_counter()
     logits, values, hidden, ready = memory.step(batch, bf16=bf16)
@@ -164,6 +165,11 @@ def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_
         inferred = perf_counter()
         stats['inference_s'] += inferred - before_wait
         moves = _sample(output[:, :width], seats, generators, draws)
+        if defer_record:
+            # Both rows and output own their storage. The caller sends a
+            # slice of moves, then records from these same pre-action inputs.
+            stats['sample_record_s'] += perf_counter() - inferred
+            return moves, (pending, seats, rows, moves, output, width, record_menu)
         _record(pending, seats, rows, moves, output, width, record_menu)
         stats['sample_record_s'] += perf_counter() - inferred
         return moves
@@ -172,18 +178,21 @@ def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
             refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False,
-            drain_hashes=None, readback=None, past_corp_temperature=1., defer_answer=False):
+            drain_hashes=None, readback=None, past_corp_temperature=1., defer_answer=False, defer_record=False):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if readback is not None and (not packed_rollout or generators is None):
         raise ValueError('Pinned readback requires sampled packed training')
+    if defer_record and (readback is None or defer_answer):
+        raise ValueError('Delayed recording requires an immediate pinned answer')
     if packed_rollout and (not record or refinement or any(
             item['pilot'] != 'net' or 'search' in item or 'row' not in item for item in batch)):
         raise ValueError('Expected one complete manual training batch without search')
     if readback is not None:
         if temperature != 1.:
             raise ValueError('Pinned readback requires unit training temperature')
-        finish = _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback)
+        finish = _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback,
+                         defer_record=defer_record)
         return finish if defer_answer else finish()
     if defer_answer:
         raise ValueError('Delayed answers require pinned readback')
@@ -315,13 +324,17 @@ def pilot_profiles(config, jobs, networks):
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
          schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False,
-         pinned_readback=False, pipeline=False, record_order=False, early_frame=None) -> tuple[list[dict], list[Trajectory]]:
+         pinned_readback=False, pipeline=False, record_order=False, early_frame=None,
+         dispatch_before_record=False) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if early_frame is not None and (not packed_rollout or config.get('workers', 1) != 1
                                     or not getattr(simulator, 'shadow', False) or pipeline):
         raise ValueError('Early inference requires a single packed shadow simulator')
     if pinned_readback and not packed_rollout:
         raise ValueError('Pinned readback requires packed rollouts')
+    if dispatch_before_record and (not pinned_readback or config.get('workers', 1) != 1
+                                   or not getattr(simulator, 'shadow', False) or pipeline):
+        raise ValueError('Dispatch before recording requires a single pinned shadow simulator')
     if record_menu and not (record and sample):
         raise ValueError('Menu probabilities require sampled training trajectories')
     if record_order and (not record or not sample or set(networks) != {'net'}
@@ -392,6 +405,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         raise ValueError('Ready schedules require multi-worker sampled training without alternating groups')
     stats = dict(workers=workers, parallel=parallel, batches=0, neural_steps=0, max_batch=0,
                  read_s=0., pack_s=0., inference_s=0., sample_record_s=0.)
+    if dispatch_before_record:
+        stats.update(post_dispatch_record_s=0., post_dispatch_batches=0)
     generators = {} if sample else None
     policy_seed = torch.initial_seed()
     results = {}
@@ -521,9 +536,22 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
                                   record_menu, ice_style, packed_rollout=packed_rollout, drain_hashes=drain,
-                                  readback=readback, past_corp_temperature=past_corp_temperature)
+                                  readback=readback, past_corp_temperature=past_corp_temperature,
+                                  defer_record=dispatch_before_record)
+                if dispatch_before_record:
+                    answers, retained = answers
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
+                if dispatch_before_record:
+                    # Driver.send has validated, hashed and flushed this move.
+                    # Finish recording before receive can retire either seat.
+                    before = perf_counter()
+                    _record(*retained)
+                    del retained
+                    elapsed = perf_counter() - before
+                    stats['sample_record_s'] += elapsed
+                    stats['post_dispatch_record_s'] += elapsed
+                    stats['post_dispatch_batches'] += 1
             turn = (turn + 1) % groups
         if early_frame is not None:
             if memory.pending is not None or memory.frames != stats['batches'] or not memory.frames:
