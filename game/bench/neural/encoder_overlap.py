@@ -111,7 +111,10 @@ def child(base, root, slot):
     mode = info.get('fresh', 'graph')
     name = 'ab'[slot]+'-'+mode
     target = root/name
-    if info.get('exchange'):
+    if 'continuation' in info:
+        import continued_training
+        args = native.arguments(continued_training.command(base, slot, target, info['continuation']))
+    elif info.get('exchange'):
         from actor_exchange import SEEDS
         argv = command(base, name, target, seeds=SEEDS, iterations=info['rounds'],
                        zero_entropy=info.get('zero_entropy', False))
@@ -128,8 +131,15 @@ def child(base, root, slot):
     cuda = torch.cuda
     require(cuda.device_count() == 1 and '4090' in cuda.get_device_name(), 'Expose just one RTX 4090')
     cuda.set_per_process_memory_fraction(ACTOR)
-    gate = _Gate(root, slot, (0, 0), False, info['start']+900, cuda)
-    train_child(root, slot, info, args, target, gate)
+    gate = _Gate(root, slot, (0, 0), False, info['start']+info.get('timeout', 900), cuda)
+    if 'continuation' in info:
+        from capture_streams import streams
+        with streams() as ids:
+            train_child(root, slot, info, args, target, gate)
+        with (root/f'{slot}.streams.json').open('x') as out:
+            json.dump({role: [len(calls), len(set(calls))] for role, calls in ids.items()}, out)
+    else:
+        train_child(root, slot, info, args, target, gate)
 
 
 def train_child(root, slot, info, args, target, gate, *, stride=2):
@@ -145,7 +155,10 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
     if info.get('delivery'):
         from delivery_training import Actor
         require(mode == 'graph' and tail, 'Expected E657 shared handoff')
-        if info.get('exchange'):
+        if 'continuation' in info:
+            from continued_training import Dispatch
+            actor = Dispatch(args, release.play, slot, info['continuation'])
+        elif info.get('exchange'):
             from actor_exchange import Exchange
             actor = Exchange(args, release.play, slot)
         else:
@@ -194,19 +207,23 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
 
 
 def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False,
-           exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False):
+           exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False, continuation=None):
     require(not carry_adam or (exchange and not pair_gradients and not zero_entropy), 'Change one factor at a time')
     require(not zero_entropy or (exchange and not pair_gradients), 'Change one factor at a time')
     require(not pair_gradients or exchange, 'Paired gradients require the exchange schedule')
     require(not exchange or delivery, 'Exchange requires guarded actor')
     require(not delivery or (fresh == 'graph' and tail_release), 'Ordered delivery requires E657 shared')
+    require(continuation is None or (fresh == 'graph' and not exchange and delivery), 'Unexpected continuation')
     if fresh is None:
         from encoder_matched import report
         report(base)
     else:
         from encoder_stretch import ROUNDS, check_workloads
         require(fresh in ('graph', 'dense', 'rotate') and tail_release, 'Unknown fresh protocol')
-        if exchange:
+        if continuation is not None:
+            import continued_training
+            ROUNDS = continued_training.check(base, continuation).rounds
+        elif exchange:
             from actor_exchange import PINS
             check_workloads(base, pins=PINS)
         elif fresh == 'rotate':
@@ -223,6 +240,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
             info = dict(start=time.monotonic(), unix_start=time.time(), serial=False, starts=[0, 0], rounds=3)
             if fresh:
                 info.update(fresh=fresh, rounds=ROUNDS)
+            if continuation is not None:
+                info.update(continuation=continuation, timeout=75*ROUNDS)
             if delivery:
                 info['delivery'] = True
             if exchange:
@@ -249,7 +268,7 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                     require(code in (0, None), 'Paired child failed')
                     if code == 0:
                         r.setdefault('finished', time.monotonic())
-                require(time.monotonic()-info['start'] < 900, 'Local benchmark expired')
+                require(time.monotonic()-info['start'] < info.get('timeout', 900), 'Local benchmark expired')
                 time.sleep(.02)
             end, unix_end = time.monotonic(), time.time()
         finally:

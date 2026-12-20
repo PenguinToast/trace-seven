@@ -439,8 +439,11 @@ def _runner_targets(sequences, games, options):
 
 
 def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False, gru_width=None,
-                    focus=False, paired_actor=None, traces=None, digests=None, runner_critic=None):
+                    focus=False, paired_actor=None, traces=None, digests=None, runner_critic=None, two_step=False):
     """Pure CPU work. Do not modify rollout data, stage tensors or publish evidence here."""
+    if two_step and (robust or uncertainty or focus or paired_actor is not None or runner_critic is not None
+                     or gru_width is not None or pump_spec is not None):
+        raise ValueError('Two-step actor requires ordinary actor and critic credit')
     if runner_critic is not None and (robust or uncertainty or focus or paired_actor is not None
                                       or gru_width is not None or pump_spec is not None):
         raise ValueError('Runner horizon requires ordinary actor and critic credit')
@@ -475,6 +478,9 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
     prior_returns = None
     if runner_critic is not None:
         prior_returns, clock_info['runner_critic'] = _runner_targets(sequences, games, runner_critic)
+    elif two_step:
+        from two_step_credit import adjust
+        standard, clock_info['two_step_credit'] = adjust(sequences, games, results=results)
     elif robust:
         from robust_actor import bound_actor
         standard = [seq.advantages.copy() for seq in sequences]
@@ -723,7 +729,8 @@ def _train(args, audit_session):
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
-                    'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'seat_projection', 'align_temperature'):
+                    'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit',
+                    'seat_projection', 'align_temperature'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -804,6 +811,12 @@ def _train(args, audit_session):
         import encoder_live
         encoder_library = encoder_live.check(args, model, teacher_free)
         treatment['shared_encoder'] = True
+    two_step = getattr(args, 'two_step_credit', False)
+    if two_step:
+        if not (teacher_free and encoder_library and boundary and getattr(args, 'carry_adam', False)
+                and not hasattr(args, 'seat_critic') and not getattr(args, 'pair_gradients', False)):
+            raise ValueError('Two-step credit requires audited shared-encoder Scratch with inherited AdamW')
+        treatment['two_step_credit'] = True
     if hasattr(args, 'seat_critic'):
         if not (encoder_library and teacher_free and boundary and len(args.seat_critic) == 2
                 and all(0 <= value <= 1 for value in args.seat_critic)
@@ -988,6 +1001,7 @@ def _train(args, audit_session):
                     # Locally invalid trajectories may still be replaced.
                     try:
                         prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
+                                                   two_step=two_step,
                                                    robust=robust, gru_width=gru_width, focus=focus,
                                                    runner_critic=runner_critic)
                     except (IndexError, ValueError, RuntimeError):
@@ -1024,6 +1038,7 @@ def _train(args, audit_session):
             verified = (dict(paired_actor=paired_actor, traces=sim.trace, digests=sim.digests)
                         if paired_actor is not None else {})
             prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
+                                       two_step=two_step,
                                        robust=robust, gru_width=gru_width, focus=focus,
                                        runner_critic=runner_critic, **verified)
         sequences, masks, digest, behavior, decisions, clock_info = prepared
@@ -1130,6 +1145,8 @@ def arguments(argv=None):
                    help='Replay retired and disputed deals together after streaming audit, then check all replacements')
     p.add_argument('--uncertainty-gae', action='store_true', default=argparse.SUPPRESS,
                    help='Apply fractional actor credit decay using frozen policy probabilities')
+    p.add_argument('--two-step-credit', action='store_true', default=argparse.SUPPRESS,
+                   help='Delay actor bootstrapping for one voluntary choice while keeping ordinary critic targets')
     p.add_argument('--robust-actor', action='store_true', default=argparse.SUPPRESS,
                    help='Clip voluntary actor advantages at +/-0.25, then restore L1 per seat')
     p.add_argument('--paired-actor', choices=('control', 'joint'), default=argparse.SUPPRESS,
@@ -1210,7 +1227,7 @@ def arguments(argv=None):
     p.add_argument('--seat-critic', type=float, nargs=2, metavar=('CORP', 'RUNNER'), default=argparse.SUPPRESS,
                    help='Scale only the value gradient into each seat’s shared features')
     p.add_argument('--carry-adam', action='store_true', default=argparse.SUPPRESS,
-                   help='Keep the pinned E475 AdamW history when starting a fresh audited fork')
+                   help='Keep the pinned Scratch parent’s AdamW history when starting a fresh audited fork')
     p.add_argument('--pair-gradients', action='store_true', default=argparse.SUPPRESS,
                    help='Average gradients of neighboring full shared-encoder batches before clipping')
     p.add_argument('--seat-projection', action='store_true', default=argparse.SUPPRESS,

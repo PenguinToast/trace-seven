@@ -105,10 +105,10 @@ def verify_passes(epochs, timer, steps, choices, shared):
 
 
 def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=None, zero_entropy=False, kl=.2,
-           gpu_csv=None, seat_critic=None):
+           gpu_csv=None, seat_critic=None, parent_sha=None):
     arm, mode = folder.name.split('-')
     shared = mode == 'graph'
-    parent = PARENTS['span-'+arm]['checkpoint']
+    parent = PARENTS['span-'+arm]['checkpoint'] if parent_sha is None else parent_sha
     concurrent = concurrent_s is not None
     base = folder.parent.parent if concurrent else folder.parent
     raw = (base/(arm+'.json')).read_bytes()

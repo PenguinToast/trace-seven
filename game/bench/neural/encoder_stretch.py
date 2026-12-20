@@ -50,12 +50,12 @@ def fresh_command(base, name, target):
     return training.command(base, name, target, seeds=SEEDS, iterations=ROUNDS)
 
 
-def session(root, mode, *, pins=PINS, seeds=SEEDS, zero_entropy=False):
+def session(root, mode, *, pins=PINS, seeds=SEEDS, zero_entropy=False, rounds=ROUNDS, parents=None):
     """One wall clock across both processes, including startup and exit."""
     base = root/mode
     info = json.loads((base/'clock.json').read_bytes())
     finish = json.loads((base/'finish.json').read_bytes())
-    require(info['starts'] == [0, 0] and info['rounds'] == ROUNDS and info['serial'] is False
+    require(info['starts'] == [0, 0] and info['rounds'] == rounds and info['serial'] is False
             and info['early_release'] is True and info['tail_release'] is True
             and info['fresh'] == mode and len(finish['runs']) == 2, 'Wrong schedule')
     windows, results = [], {}
@@ -64,9 +64,10 @@ def session(root, mode, *, pins=PINS, seeds=SEEDS, zero_entropy=False):
         folder = base/(arm+'-'+mode)
         elapsed = run['finished'] - run['spawn']
         stats, shuffle, opts = training.result(folder, seeds=seeds, workload=pins,
-                                                iterations=ROUNDS, concurrent_s=elapsed, zero_entropy=zero_entropy)
+                                                iterations=rounds, concurrent_s=elapsed, zero_entropy=zero_entropy,
+                                                parent_sha=training.digest(parents[arm]) if parents else None)
         require(Path(opts['workload']).resolve() == (root/(arm+'.json')).resolve()
-                and Path(opts['checkpoint']).resolve() == (training.BASE/(arm+'.pt')).resolve()
+                and Path(opts['checkpoint']).resolve() == (parents[arm] if parents else training.BASE/(arm+'.pt')).resolve()
                 and not {'seat_projection', 'align_temperature', 'block_sample', 'critic_loss',
                          'runner_critic', 'paired_actor', 'conversion_rounds'} & opts.keys(),
                 'Unexpected learner')
@@ -78,7 +79,7 @@ def session(root, mode, *, pins=PINS, seeds=SEEDS, zero_entropy=False):
     starts = [r['events'][0]['clock'] for r in timeline['runs']]
     saves = sorted(e['clock'] for r in timeline['runs'] for e in r['events'] if e['event'] == 'saved')
     seconds = timeline['seconds']
-    require(len(saves) == 2*ROUNDS and 0 < saves[-1]-min(starts) < seconds
+    require(len(saves) == 2*rounds and 0 < saves[-1]-min(starts) < seconds
             and timeline['overlap_s'] > 0, 'Incomplete overlap')
     games, choices = (sum(r[0][k] for r in results.values()) for k in ('games', 'decisions'))
     samples = [line.split(',') for line in (base/'gpu.csv').read_text().splitlines() if line]

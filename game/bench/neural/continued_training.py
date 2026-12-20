@@ -1,0 +1,230 @@
+"""E686. Continue two E542 policies, with a matched delayed-bootstrap fork.
+
+From game/ use continued_training.py ROOT --stage, then --run [--dispatch].
+Use a second ROOT with --two-step, then --compare CONTROL_ROOT for readback.
+"""
+import argparse
+from dataclasses import dataclass
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from actor_exchange import device_lock
+from delivery_training import Actor, coverage
+import encoder_matched as training
+import encoder_overlap
+import encoder_stretch
+import engine_release
+from native_trial import records, check_prefix
+from span_cross import ENDPOINTS, ADAM_STEPS
+from stream_fixture import require
+
+ROUNDS = 24
+SEEDS = dict(a=1013, b=1019)
+PINS = dict(a='aae9ce980708c0fb418dc82925d65f4ce8f1dd5c398aee584185885ce4e83d55',
+            b='ea50ac93f8712b2aa71abb5375ffc609098b647bb3018bac78e39e55adf8e10d')
+SOURCES = dict(a='a0', b='b1')
+PARENTS = {a: Path('.neural/cross-e651')/(name+'.pt') for a, name in SOURCES.items()}
+
+
+@dataclass(frozen=True)
+class Schedule:
+    rounds: int
+    seeds: dict
+    pins: dict
+    parents: dict
+    fingerprints: dict
+    ages: dict
+
+
+def schedule(config):
+    require(all(type(v) is bool for v in config.values()), 'Unknown continuation')
+    if config.get('extend'):
+        require(config == dict(extend=True, dispatch=False, two_step=False),
+                'Continue ordinary PPO without toggling dispatch')
+        from continued_source import SEEDS as seeds, PINS as pins, PARENTS as parents, ROUNDS as rounds
+        return Schedule(rounds, seeds, pins, {a: p['path'] for a, p in parents.items()},
+                        {a: p['checkpoint'] for a, p in parents.items()},
+                        {a: p['adam_steps'] for a, p in parents.items()})
+    require(set(config) == {'dispatch', 'two_step'}, 'Unknown continuation')
+    return Schedule(ROUNDS, SEEDS, PINS, PARENTS, {a: ENDPOINTS[k] for a, k in SOURCES.items()},
+                    {a: ADAM_STEPS[k] for a, k in SOURCES.items()})
+
+
+def stage(root, config):
+    plan = schedule(config)
+    options = ['--extend'] if config.get('extend') else []
+    raw = {}
+    for arm in 'ab':
+        raw[arm] = subprocess.check_output(['bun', 'bench/neural/offline/continued_rotation.ts', '--arm', arm, *options])
+        require(sha256(raw[arm]).hexdigest() == plan.pins[arm], 'Changed registration schedule')
+    root.mkdir()
+    for arm in 'ab':
+        (root/(arm+'.json')).write_bytes(raw[arm])
+
+
+def check(root, config):
+    plan = schedule(config)
+    require(training.digest(engine_release.EXE) == engine_release.EXE_SHA256, 'Changed E678 build')
+    for arm in 'ab':
+        require(training.digest(plan.parents[arm]) == plan.fingerprints[arm]
+                and training.digest(root/(arm+'.json')) == plan.pins[arm], 'Changed starting policy or deals')
+    return plan
+
+
+def command(root, slot, target, config):
+    plan = check(root, config)
+    arm = 'ab'[slot]
+    require(target == root/'graph'/(arm+'-graph'), 'Wrong learner path')
+    args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
+    args[args.index('--checkpoint')+1] = str(plan.parents[arm])
+    args[args.index('--exe')+1] = str(engine_release.EXE)
+    return args + ['--carry-adam'] + (['--two-step-credit'] if config['two_step'] else [])
+
+
+def delayed(config, slot, index):
+    # ABBA, reversed on the other GPU-sharing learner. Exclude warmup
+    # separately, with both slow and fast paths present on each slot.
+    return config['dispatch'] and ((index % 4 in (0, 3)) == (slot == 0))
+
+
+class Dispatch(Actor):
+    def __init__(self, args, play, slot, config):
+        super().__init__(args, play)
+        self.slot, self.config = slot, config
+
+    def __call__(self, *args, simulator, **kw):
+        if simulator.shadow and delayed(self.config, self.slot, len(self.proofs)):
+            kw['dispatch_before_record'] = True
+        return super().__call__(*args, simulator=simulator, **kw)
+
+
+def train(root, config):
+    with device_lock():
+        check(root, config)
+        if config['dispatch']:
+            from dispatch_trial import report as parity
+            require(parity(Path('.neural/dispatch-e683'))['verified'] == 432, 'Dispatch parity missing')
+        encoder_overlap.launch(root, root/'graph', tail_release=True, fresh='graph',
+                               delivery=True, continuation=config)
+
+
+def measurements(folder, slot, config):
+    logs = records(folder)
+    actors = [r['arena'] for r in logs if 'arena' in r]
+    proofs = json.loads((folder/'delivery.json').read_bytes())
+    batches = [r['ppo']['batches'] for r in logs if 'ppo' in r]
+    updates = [r for r in logs if 'iteration' in r]
+    plan = schedule(config)
+    age = plan.ages['ab'[slot]]
+    rows = []
+    j = 0
+    for i, (proof, update) in enumerate(zip(proofs, updates, strict=True)):
+        primary = actors[j]
+        steps = sum(proof['frames'])
+        require(steps >= primary['batches'] > 0 and primary['games'] == 432, 'Wrong primary')
+        enabled = delayed(config, slot, i)
+        if enabled:
+            require(primary['post_dispatch_batches'] == primary['batches']
+                    and 0 < primary['post_dispatch_record_s'] <= primary['sample_record_s'], 'Missing send')
+        while steps > 0:
+            if not enabled or actors[j] is not primary:
+                require('post_dispatch_batches' not in actors[j] and 'post_dispatch_record_s' not in actors[j],
+                        'Wrong dispatch mode or modified recovery')
+            steps -= actors[j]['batches']
+            j += 1
+        require(steps == 0, 'Mismatched recovery boundaries')
+        state = torch.load(folder/f'{i:04d}.pt', map_location='cpu', weights_only=True)
+        meta = state['metadata']
+        age += sum(batches[2*i:2*i+2])
+        moments = state['optimizer']['state']
+        require(len(moments) == 100 and {float(s['step']) for s in moments.values()} == {age}
+                and all(d.get('carry_adam') is True and d.get('two_step_credit', False) is config['two_step']
+                        for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
+        if config['two_step']:
+            import two_step_credit
+            two_step_credit.check(update)
+        else:
+            require('two_step_credit' not in update, 'Changed ordinary credit')
+        rows.append(dict(index=i, delayed=enabled, **{k: primary[k] for k in
+                     ('seconds', 'batches', 'read_s', 'inference_s', 'sample_record_s', 'neural_steps')}))
+    require(len(rows) == plan.rounds and j == len(actors), 'Missing update')
+    result = dict(final_step=age, primary=rows)
+    if config['two_step']:
+        result['credit'] = {}
+        for seat in ('corp', 'runner'):
+            receipts = [u['two_step_credit'][seat] for u in updates]
+            totals = {k: sum(r[k] for r in receipts) for k in
+                      ('voluntary', 'changed', 'flips', 'base_squared', 'shifted_squared', 'delta_squared')}
+            n = totals['voluntary']
+            require(n > 0 and 0 < totals['changed'] <= n, 'Treatment never reached this seat')
+            result['credit'][seat] = dict(choices=n, changed=totals['changed'], flips=totals['flips'],
+                                          **{k+'_rms': (totals[k+'_squared']/n)**.5
+                                             for k in ('base', 'shifted', 'delta')})
+    return result
+
+
+def report(root, config):
+    plan = check(root, config)
+    graph = root/'graph'
+    info = json.loads((graph/'clock.json').read_bytes())
+    require(info['continuation'] == config and info['delivery'] is True and not info.get('exchange'),
+            'Wrong continuation clock')
+    total, detail = encoder_stretch.session(root, 'graph', pins=plan.pins, seeds=plan.seeds,
+                                            rounds=plan.rounds, parents=plan.parents)
+    for slot, arm in enumerate('ab'):
+        dest = graph/(arm+'-graph')
+        streams = json.loads((graph/f'{slot}.streams.json').read_bytes())
+        opts = detail[arm][2]
+        require(set(streams) == {'actor', 'ppo'} and all(n > 1 and m == 1 for n, m in streams.values())
+                and Path(opts['exe']).resolve() == engine_release.EXE.resolve() and opts['carry_adam']
+                and opts.get('two_step_credit', False) is config['two_step'], 'Wrong setup')
+        total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
+                                      **measurements(dest, slot, config))
+    return total, detail
+
+
+def compare(control, root, config):
+    require(config['two_step'], 'Choose the delayed-bootstrap root')
+    baseline, first = report(control, dict(config, two_step=False))
+    change, second = report(root, config)
+    for arm in 'ab':
+        old, new = [p/'graph'/(arm+'-graph') for p in (control, root)]
+        # The treatment records both actual and ordinary advantages.
+        check_prefix(new, old, 1, identical_updates=False, standard_credit=True)
+        def recipe(entry):
+            return {k: v for k, v in entry[2].items() if k not in ('workload', 'two_step_credit')}
+        require(first[arm][1] == second[arm][1] and recipe(first[arm]) == recipe(second[arm]),
+                'Changed shuffle or other learner settings')
+        require(first[arm][0]['checkpoints'][0] != second[arm][0]['checkpoints'][0],
+                'Missing treatment checkpoint')
+    return dict(control=baseline, two_step=change)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('root', type=Path)
+    p.add_argument('--dispatch', action='store_true')
+    p.add_argument('--two-step', action='store_true')
+    p.add_argument('--extend', action='store_true', help='Continue from the ordinary E686 endpoints')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--stage', action='store_true')
+    mode.add_argument('--run', action='store_true')
+    mode.add_argument('--compare', type=Path)
+    args = p.parse_args()
+    config = dict(dispatch=args.dispatch, two_step=args.two_step)
+    if args.extend:
+        config['extend'] = True
+    if args.stage:
+        stage(args.root, config)
+        check(args.root, config)
+    else:
+        if args.run:
+            train(args.root, config)
+        result = compare(args.compare, args.root, config) if args.compare else report(args.root, config)[0]
+        print(json.dumps(result, allow_nan=False))

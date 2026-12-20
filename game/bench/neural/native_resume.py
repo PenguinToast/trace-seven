@@ -87,8 +87,15 @@ def start_with_moments(model, opt, path, initial):
     """
     from span_parents import PARENTS
     parent = next((p for p in PARENTS.values() if p['checkpoint'] == initial), None)
+    if parent is None:
+        from span_cross import ENDPOINTS, ADAM_STEPS, ROUNDS
+        parent = next((dict(adam_steps=ADAM_STEPS[name], update=ROUNDS)
+                       for name, digest in ENDPOINTS.items() if digest == initial), None)
+    if parent is None:
+        from continued_source import PARENTS as continuations
+        parent = next((p for p in continuations.values() if p['checkpoint'] == initial), None)
     if parent is None or opt.state:
-        raise ValueError('Expected a fresh optimizer and a pinned E475 parent')
+        raise ValueError('Expected a fresh optimizer and a pinned Scratch parent')
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != initial:
         raise ValueError('Parent changed before AdamW load')
