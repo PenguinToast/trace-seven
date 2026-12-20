@@ -25183,3 +25183,37 @@ scores. Preserve the CPU reference and tolerance. E665 compares the
 raw, clipped and KL-adjusted gains across the same 430 registration
 clusters as E662, with 4,000 paired draws. It cannot establish a win
 rate, a compute advantage or the effect of continued training.
+
+### E666 · Resume split installs and release hosted cards through the existing rules
+
+The E549 observer stopped on two new cases in backup 4. The paid
+training jobs kept the locked build and TypeScript verification.
+
+* Group B, lane0/0018 deal 390, archive `688874978db2`. Tucana installed
+  Biawak during a steal. Price the installed copy using its actual server.
+  Use the approach window's forfeit discount and funding procedure,
+  keeping the split continuation through payment. Resume the suspended
+  steal or Reanimation Protocol as appropriate. Separate additional costs
+  on Piranhas, Valentão and Bloop still have explicit guards.
+* Group A, lane1/0023 deal 243, archive `3ef68af1d9b7`. Paladin Poemu
+  could select a Heliamphora holding cards. Use the rig's shared removal
+  path to return hosted cards to their owners, maintain visibility, rebase
+  pending effects and resume upkeep. Tests include duplicate hosted
+  copies and a program hosted on Read Write Share.
+
+Build and test with `cargo build --locked --offline --features listener-audit
+--manifest-path bench/rust/Cargo.toml --release` and the equivalent
+`cargo test` without `--release`. All 1,216 tests passed. Use E650's
+`recoveries.ts --listeners --retired` invocation with the new release
+listener `dcff0de6379b013f510b606b6f535c1b8c650013f63e80abf6d6ee8c461ad797`.
+
+| Case | Diagnostic steps | Accepted steps | Listener and state boundaries |
+| --- | ---: | ---: | ---: |
+| Biawak | 1,658 | 1,187 | 2,847 |
+| Poemu | 1,408 | 837 | 2,247 |
+| Prior E650 regression | 1,409 | 1,057 | 2,468 |
+
+All six replays agreed with TypeScript. Start the new listener at
+the beginning of both published archives. The E641 frozen oracle
+(`6a6799a22487`) checked 69 markers on each job through backup 5 with
+zero failures. The diagnostic branches never enter learning.

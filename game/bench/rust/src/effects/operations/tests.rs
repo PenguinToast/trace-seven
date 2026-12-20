@@ -846,6 +846,32 @@ fn oppo_research_checks_threat_and_affordability_after_reality_plus() {
 }
 
 #[test]
+fn reanimation_returns_to_publicity_after_biawak_forfeits_or_declines() {
+    let mut g = test_game(Side::Corp, &["reanimation_protocol"], 3, 6);
+    g.archive(id("biawak").unwrap(), true);
+    g.scored[0].push(id("offworld_office").unwrap());
+    g.points[0] = 2;
+    first(&mut g);
+    choose(&mut g, |a| a.archives == Some(0));
+    choose(&mut g, |a| a.server == Some("hq"));
+    choose(&mut g, |a| a.contribution == Some(0));
+    for decline in [false, true] {
+        let mut b = g.clone();
+        choose(&mut b, |a| {
+            if decline {
+                a.mode == Some("decline")
+            } else {
+                a.corp_score == Some(0)
+            }
+        });
+        assert_eq!((b.bad_pub, b.phase), (1, Phase::Response));
+        assert_eq!(b.credits[0], if decline { 0 } else { 4 });
+        assert_eq!(b.points[0], if decline { 2 } else { 0 });
+        assert!(b.servers.get(("hq", true, 0)).unwrap().rezzed);
+    }
+}
+
+#[test]
 fn reanimation_offers_replacements_first_and_reveals_only_the_unaffordable_new_copy() {
     let mut g = test_game(Side::Corp, &["pharos", "reanimation_protocol"], 3, 3);
     let ice = id("pharos").unwrap();

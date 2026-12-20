@@ -747,6 +747,9 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
     }
     if c.id == "biawak"
         && !matches!(g.phase, Phase::Agenda | Phase::ApproachIce)
+        && !(g.phase == Phase::Effect
+            && g.resolving
+                .is_some_and(|op| card(op).id == "reanimation_protocol"))
         && crate::corp::can_forfeit(g)
     {
         return Err("Unsupported nested Biawak forfeit choice");
@@ -833,9 +836,10 @@ fn ice_price(
     };
     let available = g.credits[0] + discount;
     (available >= fee
-        || g.run
-            .as_ref()
-            .is_some_and(|r| roots::grid_funds(g, r.server) >= fee - available))
+        || installed
+            .map(|(site, _)| site.0)
+            .or_else(|| g.run.as_ref().map(|r| r.server))
+            .is_some_and(|server| roots::grid_funds(g, server) >= fee - available))
     .then_some(fee)
 }
 

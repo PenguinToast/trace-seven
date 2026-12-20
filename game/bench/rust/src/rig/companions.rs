@@ -123,23 +123,9 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
     g.rig.upkeep = None;
     match card(g.rig.pieces[slot].id).id.as_str() {
         "paladin_poemu" => {
-            let target = a.rig.unwrap();
-            let p = &g.rig.pieces[target];
-            // Shared removal moves the host first, then its uninstalled
-            // children by game rule. Bling's events go to the heap without
-            // a grip-trash receipt. Cupellation's Corp card returns faceup.
-            let hosted = match card(p.id).id.as_str() {
-                "bling" => g.rig.bling.as_slice(),
-                "cupellation" => p.cupellation.as_slice(),
-                _ => &[],
-            };
-            if !g.rig.nested.held(target).is_empty()
-                || !p.extra_hosts.is_empty()
-                || g.rig.faceup_hosted(p) != hosted
-            {
-                return Err("Unsupported Companion trash with hosted cards");
-            }
-            trash_source(g, target);
+            // Only the selected card is trashed by Poemu. Shared removal
+            // releases its hosted cards by game rule to their owners.
+            trash_source(g, a.rig.unwrap());
             // Resolve the game-mandated program trash before the next
             // turn-end trigger. Removing a host may already have freed MU.
             if g.rig.memory() > g.rig.max_memory() {
@@ -363,6 +349,51 @@ mod tests {
             [1, 0, 1]
         );
         assert!(!g.rig.limit_used(&g.rig.pieces[1], g.serial));
+    }
+
+    #[test]
+    fn poemu_releases_only_the_selected_heliamphoras_cards_then_resumes_upkeep() {
+        let mut g = installed(&["heliamphora", "paladin_poemu"]);
+        for name in ["heliamphora", "trickster_taka"] {
+            crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        let [hedge, ping] = ["hedge_fund", "ping"].map(|s| id(s).unwrap());
+        g.archive(hedge, false);
+        g.rig.pieces[0].extra_hosts = vec![hedge, ping, hedge];
+        g.rig.pieces[2].extra_hosts = vec![ping];
+        g.rig.pieces[1].credit = 3;
+        g.rig.pieces[3].credit = 3;
+        crate::rig::test_turn_end(&mut g).unwrap();
+        pick(&mut g, |a| a.trigger == Some("turnEnd") && a.rig == Some(1));
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(0));
+        assert_eq!(g.discard[0], [hedge, hedge, ping, hedge]);
+        assert_eq!(g.archives_public, [false, true, true, true]);
+        assert_eq!(g.discard[RUNNER], [id("heliamphora").unwrap()]);
+        assert_eq!(g.rig.pieces[1].extra_hosts, [ping]);
+        assert_eq!(crate::rig::focus_id(&g), id("trickster_taka").ok());
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
+    }
+
+    #[test]
+    fn poemu_trashing_read_write_share_does_not_uninstall_the_private_program() {
+        let mut g = installed(&["paladin_poemu"]);
+        let [share, program] = ["read_write_share", "nanuq"].map(|s| id(s).unwrap());
+        g.deal.runner.hand = vec![share, program];
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap()];
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pick(&mut g, |a| a.hand == Some(0));
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        assert_eq!(g.rig.nested.held(1), [program]);
+        g.rig.pieces[0].credit = 3;
+        crate::rig::test_turn_end(&mut g).unwrap();
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(1));
+        assert_eq!(g.discard[RUNNER], [share, program]);
+        assert!(!g.servers.removed.contains(&program));
+        assert!(g.rig.nested.held(1).is_empty());
+        assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
     }
 
     #[test]

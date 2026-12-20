@@ -500,7 +500,8 @@ pub(crate) fn mahkota(
     });
     let (source, p) = grids.next().ok_or("Missing grid credits")?;
     let id = p.id;
-    if grids.next().is_some() || g.phase.window().is_none() {
+    if grids.next().is_some() || (g.phase.window().is_none() && !matches!(extra, RezCost::Split(_)))
+    {
         return Err("Unsupported simultaneous Mahkota funding");
     }
     drop(grids);

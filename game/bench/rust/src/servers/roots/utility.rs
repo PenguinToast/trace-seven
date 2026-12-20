@@ -7,6 +7,7 @@ pub(super) enum Choice {
     Repair,
     ObCost,
     ObLiability,
+    Biawak(i16, crate::servers::SplitRez),
     ObBloop,
     PlutusPayment,
     PlutusForfeit,
@@ -24,6 +25,10 @@ pub(super) fn ask(g: &mut Game, site: Site, q: Choice, resume: Phase) {
         first: None,
     }
     .open(g);
+}
+
+pub(crate) fn biawak(g: &mut Game, site: Site, cost: i16, parent: crate::servers::SplitRez) {
+    ask(g, site, Choice::Biawak(cost, parent), g.phase);
 }
 
 pub(super) fn borehole(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -336,6 +341,7 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Choice, out: &mut Vec<Action>) {
                 }
             }
         }
+        Choice::Biawak(cost, _) => crate::approach::biawak_choices(g, p.site.unwrap(), cost, out),
         Choice::Install => out.extend(installable(g)),
         Choice::Destination(i) => destinations(g, i, out),
     }
@@ -345,6 +351,9 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
     let site = p.site.unwrap();
     p.restore(g);
     match q {
+        Choice::Biawak(cost, parent) => {
+            return crate::approach::pay_biawak(g, site, cost, a, super::RezCost::Split(parent));
+        }
         Choice::ObCost => return pay_ob(g, site, a.answer == Some(true)),
         Choice::ObBloop => {
             let target = a.site.ok_or("Missing Ob harmonic payment")?;

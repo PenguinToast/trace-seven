@@ -15,6 +15,15 @@ pub(crate) enum SplitRez {
     Tucana(i16),
 }
 
+impl SplitRez {
+    pub(crate) fn finish(self, g: &mut Game, site: Site, fee: Option<i16>) -> Result {
+        match self {
+            Self::Reanimation(_) => crate::effects::operations::reanimated(g, site, fee),
+            Self::Tucana(_) => crate::corp::agendas::research::tucana_installed(g, site, fee),
+        }
+    }
+}
+
 /// CR 7.4.6a suspends the installation before the reactions are matched.
 /// This can be a child (e.g. A Teia's bonus), not the steal's own install.
 #[derive(Clone, Copy, Debug)]
@@ -102,15 +111,19 @@ impl AfterInstall {
                 let id = g.servers.get(site).unwrap().id;
                 let (SplitRez::Reanimation(remaining) | SplitRez::Tucana(remaining)) = parent;
                 let vovo = roots::vovo_discount(g, site.0, true);
-                let fee = ice_fee(g, id, -remaining - vovo);
-                match parent {
-                    SplitRez::Reanimation(_) => {
-                        crate::effects::operations::reanimated(g, site, fee)
-                    }
-                    SplitRez::Tucana(_) => {
-                        crate::corp::agendas::research::tucana_installed(g, site, fee)
-                    }
+                let Some(cost) = installed_ice_fee(g, site, -remaining - vovo) else {
+                    return parent.finish(g, site, None);
+                };
+                // Biawak discounts this quote before funding. Unlike an
+                // additional rez cost it has no separate yes/no prompt.
+                if card(id).id == "biawak"
+                    && crate::corp::can_forfeit(g)
+                    && !crate::rig::hosts::suppressed(g, site)
+                {
+                    roots::utility::biawak(g, site, cost, parent);
+                    return Ok(());
                 }
+                crate::approach::fund_rez(g, site, cost, crate::approach::RezCost::Split(parent))
             }
             Self::Mercia(source, target) => {
                 // A Teia can replace Mercia itself in the other remote.

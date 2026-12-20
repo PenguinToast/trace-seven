@@ -2,6 +2,11 @@
 
 This is an offline workbench. Use the [TypeScript arena](../neural/README.md) for full-pool learning and for all strength measurements. Native policy, vector and benchmark commands require exact registered decklists, including quantities. They accept matching starter or boosted pairs and System Gateway Built or Mirror against Conduit or Docklands. The [audited mixed-deck experiment](#audited-mixed-deck-rollouts) and reference trace command also support arbitrary valid paired lists, including the varied research pool. The native catalog loads all printed designs from `data/cards.json` without consulting a ban list. A catalog entry or a legal play quote alone says nothing about whether its effect has been implemented.
 
+[E666](../neural/study.md#e666--resume-split-installs-and-release-hosted-cards-through-the-existing-rules)
+covers Biawak's optional forfeit during split installs and shared
+host removal during Companion upkeep. Keep the independent verifier
+enabled. Separate additional rez costs can still require recovery.
+
 ## How to add a reaction
 
 When migrating an event family, bind the entire printed listener list with

@@ -169,16 +169,14 @@ pub(crate) fn forfeit_choices(g: &Game, out: &mut Vec<Action>) {
 /// offer a draw before either card is rezzed or any credits are spent.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum AfterForfeit {
-    Biawak(Site, i16),
+    Biawak(Site, i16, crate::approach::RezCost),
     Plutus(Site),
 }
 
 impl AfterForfeit {
     pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
         match self {
-            Self::Biawak(site, cost) => {
-                crate::approach::fund_rez(g, site, cost, crate::approach::RezCost::Normal)
-            }
+            Self::Biawak(site, cost, next) => crate::approach::fund_rez(g, site, cost, next),
             Self::Plutus(site) => roots::utility::paid_plutus(g, site),
         }
     }

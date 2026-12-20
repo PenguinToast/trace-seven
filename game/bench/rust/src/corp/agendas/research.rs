@@ -280,10 +280,7 @@ impl Search {
             }
             Step::Discount(id, dest) => {
                 let answer = a.contribution.unwrap();
-                if matches!(
-                    card(id).id.as_str(),
-                    "piranhas" | "valentao" | "biawak" | "bloop"
-                ) {
+                if matches!(card(id).id.as_str(), "piranhas" | "valentao" | "bloop") {
                     return Err("Unsupported additional Tucana rez cost");
                 }
                 let depth = split_fee(g, dest);
@@ -416,6 +413,40 @@ mod tests {
         let stolen = tucana_destination(g, dest);
         choose(g, |a| a.contribution == Some(0));
         stolen
+    }
+
+    #[test]
+    fn tucana_quotes_biawak_before_forfeit_and_resumes_the_steal_after_funding() {
+        for credits in [0, 1, 11] {
+            let mut g = board(&["tucana"], "biawak");
+            let agenda = id("offworld_office").unwrap();
+            g.scored[0].push(agenda);
+            g.points[0] = 2;
+            g.credits[0] = credits;
+            let stolen = tucana_search(&mut g, "hq");
+            let ice = ("hq", true, 0);
+            if credits == 0 {
+                let p = g.servers.get(ice).unwrap();
+                assert!(p.seen && !p.rezzed);
+                assert_eq!(g.scored[0], [agenda]);
+                assert_eq!(g.run.as_ref().unwrap().stolen_focus, Some(stolen));
+                continue;
+            }
+            assert!(!g.servers.get(ice).unwrap().rezzed);
+            let mut choices = Vec::new();
+            g.actions(&mut choices);
+            assert_eq!(choices.len(), if credits == 11 { 2 } else { 1 });
+            assert_eq!(choices[0].corp_score, Some(0));
+            for a in choices {
+                let mut b = g.clone();
+                b.apply(a).unwrap();
+                let declined = a.mode == Some("decline");
+                assert_eq!(b.credits[0], credits - if declined { 11 } else { 1 });
+                assert_eq!(b.points[0], if declined { 2 } else { 0 });
+                assert!(b.servers.get(ice).unwrap().rezzed);
+                assert_eq!(b.run.as_ref().unwrap().stolen_focus, Some(stolen));
+            }
+        }
     }
 
     #[test]

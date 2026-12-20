@@ -427,17 +427,7 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
     }
     let site = g.servers.rez_offer.unwrap();
     if card(g.servers.get(site).unwrap().id).id == "biawak" {
-        let price = approach_price(g, site).unwrap();
-        crate::corp::forfeit_choices(g, out);
-        if g.credits[0] + crate::servers::roots::grid_funds(g, site.0) >= price {
-            out.push(Action {
-                kind: "choice",
-                mode: Some("decline"),
-                purpose: Some("forfeit"),
-                ..Default::default()
-            });
-        }
-        return;
+        return biawak_choices(g, site, approach_price(g, site).unwrap(), out);
     }
     if card(g.servers.get(site).unwrap().id).id == "ablative_barrier" {
         return barrier::options(g, site, out);
@@ -569,14 +559,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let cost = approach_price(g, site).ok_or("Missing Biawak quote")?;
         g.servers.rez_offer = None;
         g.phase = Phase::ApproachIce;
-        if let Some(i) = a.corp_score {
-            return crate::corp::forfeit_for_rez(
-                g,
-                i,
-                crate::corp::AfterForfeit::Biawak(site, (cost - 10).max(0)),
-            );
-        }
-        return fund_rez(g, site, cost, RezCost::Normal);
+        return pay_biawak(g, site, cost, a, RezCost::Normal);
     }
     if card(g.servers.get(site).unwrap().id).id == "ablative_barrier" {
         return barrier::choose(g, site, a);
@@ -799,6 +782,35 @@ fn liability(g: &Game, site: Site) -> bool {
     ) && !crate::rig::hosts::attached(g, site, "hush")
 }
 
+pub(crate) fn biawak_choices(g: &Game, site: Site, price: i16, out: &mut Vec<Action>) {
+    crate::corp::forfeit_choices(g, out);
+    if g.credits[0] + crate::servers::roots::grid_funds(g, site.0) >= price {
+        out.push(Action {
+            kind: "choice",
+            mode: Some("decline"),
+            purpose: Some("forfeit"),
+            ..Default::default()
+        });
+    }
+}
+
+pub(crate) fn pay_biawak(
+    g: &mut Game,
+    site: Site,
+    cost: i16,
+    a: Action,
+    next: RezCost,
+) -> Result<(), &'static str> {
+    if let Some(i) = a.corp_score {
+        return crate::corp::forfeit_for_rez(
+            g,
+            i,
+            crate::corp::AfterForfeit::Biawak(site, (cost - 10).max(0), next),
+        );
+    }
+    fund_rez(g, site, cost, next)
+}
+
 // An exchange that changes the quote (Biawak) is already paid by this
 // point. An additional cost is chosen but paid only after funding, while
 // the ice is still unrezzed. Liability defaults to taking bad publicity.
@@ -807,6 +819,7 @@ pub(crate) enum RezCost {
     Normal,
     RemoveTag,
     Derez(Site),
+    Split(crate::servers::SplitRez),
 }
 
 pub(crate) fn fund_rez(
@@ -826,6 +839,9 @@ pub(crate) fn fund_rez(
 }
 
 pub(crate) fn finish_rez(g: &mut Game, site: Site, extra: RezCost) -> Result<(), &'static str> {
+    if let RezCost::Split(parent) = extra {
+        return parent.finish(g, site, Some(0));
+    }
     if let RezCost::Derez(target) = extra {
         return harmonic::pay_bloop(g, site, target, |g, site| {
             paid_rez(
