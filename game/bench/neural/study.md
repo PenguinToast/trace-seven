@@ -28510,3 +28510,42 @@ two development grids. Check each against ordinary, Corp and
 Runner separately, with Hard separate from Medium, Guarded and
 Past. E755 selected the horizon using other decisions. Keep the
 five-method E749 screen fixed and leave confirmation sealed.
+
+### E757 · How much of each matched game is actually repeated?
+
+Run `selfplay_overlap.py` separately for a and b. In order pass
+the five completed learner folders under `.neural` for
+`runner-e726/control`, `runner-e726/runner`, `offer-e734/offer`,
+`offer-e734/common` and `history-e737/own`, each ending in
+`graph/a-graph` or `graph/b-graph`. Append
+`--shared-updates 0 1 0 0 2`. The closed local readout
+`overlap-e757.json` has digest prefix `0a04e9e66b0bf597`.
+It includes the cross-learner union of final referee digests.
+No new games, model loads or strength tests.
+
+Each arm used the same 20,736 deals, split evenly between two
+starting policies. From each game's final recorded action indices
+take the **longest** identical prefix on the same deal across
+earlier arms. Stop at the first different index, even if later
+choices agree. Count each prefix once. Require identical paths
+to agree with complete referee digests and check lengths against
+steps minus automatic passes. The prefix count includes singleton
+menus. This measures recorded choices, without reauditing each
+observation or assuming equal neural state after updates.
+
+| Treatment | Required identical games | Other exact repeats | Matching prefix rows outside required games | Share of remaining rows |
+| --- | ---: | ---: | ---: | ---: |
+| Runner credit | 864 | 468 | 772,315 | 8.45% |
+| Offer | 0 | 178 | 561,641 | 5.91% |
+| Common | 0 | 163 | 543,013 | 5.65% |
+| Own history | 1,728 | 585 | 1,066,183 | 12.30% |
+
+Across all 103,680 games including ordinary there were 99,694
+distinct transcripts (96.16%). Of 80,352 challenger games outside
+the shared openings, 1,394 (1.73%) matched completely. Including
+the required opening checks, 4,128,153 of 47,705,586 encoded rows
+(8.65%) were on earlier prefixes. Both the orders and the explicit
+opening counts matter. These figures overlap the individual study
+reports. They do not measure diversity of strategies. A matching
+action prefix does not allow reusing behavior probabilities, memory
+or training credit under different weights.

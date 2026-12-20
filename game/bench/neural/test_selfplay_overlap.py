@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from selfplay_overlap import count, records
+from selfplay_overlap import count, matched, records
 
 
 class TestOverlap(unittest.TestCase):
@@ -40,11 +40,37 @@ class TestOverlap(unittest.TestCase):
             log.write_bytes(b''.join(json.dumps(r).encode()+b'\n' for r in rows)+b'{"ppo":')
             [(key, digest, i)] = records(home, live=True)
             self.assertEqual((key[:2], digest, i), (('1', 0), b'\x01'*32, 1))
+            actions = home/'0001.choices.json'
+            actions.write_text('[[0, 2]]')
+            self.assertEqual(list(records(home, live=True, paths=True)), [(key, digest, 1, [0, 2])])
+            actions.write_text('[[0]]')
+            with self.assertRaisesRegex(ValueError, 'path length'):
+                list(records(home, live=True, paths=True))
             with self.assertRaises(ValueError):
                 list(records(home))
             parent.write_bytes(b'other')
             with self.assertRaisesRegex(ValueError, 'prefix'):
                 list(records(home, live=True))
+
+    def test_matched_counts_the_longest_prefix_once_and_separates_planned_openings(self):
+        first = ('a', b'1', 0, [0, 1])
+        last = ('b', b'2', 1, [0, 0, 2, 1])
+        change = ('b', b'3', 1, [0, 1, 2, 1])
+        third = ('b', b'4', 1, [0, 1, 2, 3])
+        result = matched([('control', [first, last]), ('fork', [first, change]),
+                          ('other', [first, third]), ('copy', [first, change])], [0, 1, 0, 1])
+        self.assertEqual((result['distinct_deals'], result['distinct_transcripts']), (2, 4))
+        self.assertEqual(result['runs']['fork'], dict(games=2, rows=6, planned=1, planned_rows=2,
+                                                     repeated=0, prefix_rows=1))
+        self.assertEqual(result['runs']['other'], dict(games=2, rows=6, planned=0, planned_rows=0,
+                                                      repeated=1, prefix_rows=5))
+        self.assertEqual(result['runs']['copy']['prefix_rows'], 4)
+        for bad in [('c', *last[1:]), ('b', b'2', 1, change[3]), ('b', b'3', 1, last[3]),
+                    ('b', b'3', 1, [0, 0])]:
+            with self.assertRaises(ValueError):
+                matched([('control', [first, last]), ('other', [first, bad])], [0, 1])
+        with self.assertRaisesRegex(ValueError, 'Opening'):
+            matched([('control', [first, last]), ('other', [('a', b'2', 0, [1]), change])], [0, 1])
 
     def test_same_deal_and_same_transcript_are_separate_counts(self):
         runs = [('a', [('one', b'a', 0), ('two', b'b', 1)]),

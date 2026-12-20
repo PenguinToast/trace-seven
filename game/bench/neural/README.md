@@ -29,6 +29,17 @@ observation storage inside those same two jobs. Read the three
 paired reports when complete, then run `panel_screen.py e726`.
 Each report is evidence about the same control. Count it once.
 
+E756 uses these same deals and controls for a separate comparison
+of Runner mechanics supervision at the next and second subsequent
+voluntary decisions. Read `effect_trial.py --verify first` or
+`--verify second` after each finishes. Read `offer_panels.py --effects`
+after both CPU panels. Leave these arms out of the E749 selection set.
+
+E757 counted 99,694 distinct transcripts in 103,680 accepted games
+through the first history treatment. See `selfplay_overlap.py
+--shared-updates` to distinguish required opening checks, exact repeats
+and shared action prefixes. Count this set once across comparisons.
+
 For a running E712 job, use `ppo_capacity.py ATTEMPT --range --updates N`
 with an even number of published updates shared by both GPUs. Read the
 overlapping clock once per GPU. The terminal strength and training
