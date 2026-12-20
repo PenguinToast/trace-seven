@@ -178,7 +178,10 @@ test('A first-success draw can cover an ambush after paying Semak-samun’s dama
     assert.equal(run(x, x.server(site)!) !== skip, dreamnet)
     play(g.makeRun(site), hardPilot(g, 'runner', list))
     assert.equal(g.runner.hand.length, dreamnet ? 0 : 5)
-    assert.equal(trap.zone, dreamnet ? 'discard' : 'installed')
+    const accessed = g.project('runner').events?.some(e => e.kind === 'run' && e.access?.id === trap.id)
+    assert.equal(accessed, dreamnet)
+    // Once its identity is known, paying to clear this ambush buys nothing.
+    assert.equal(trap.zone, 'installed')
   }
 })
 

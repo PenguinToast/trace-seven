@@ -11,7 +11,7 @@ import { isAgenda, runServer } from './shared.ts'
 import { runTarget } from './runner/targets.ts'
 import { observeAttempt, rememberAttempt, type RunAttempt, type RunBudget } from './runner/retries.ts'
 import { esa } from './runner/core.ts'
-import { actionType, mirrormorph } from './corp/mirrormorph.ts'
+import { actionType } from './corp/mirrormorph.ts'
 import { wageKey } from './corp/rezAssets.ts'
 import { observeCards, rememberCards, type RevealedCards } from './revealed.ts'
 
@@ -68,6 +68,7 @@ export interface Memory {
   orderedDraw?: { source: string; cards: string[] }
   relocated?: boolean
   mirrorActions?: string[]
+  distinctMode?: 'action' | 'gain'
   wageActions?: Record<string, number>
   corpStyle?: CorpStyle
   // Variable prices are chosen before play. The amount menu has no focus.
@@ -93,7 +94,8 @@ function beginTurn(view: View, m: Memory) {
     m.installedHQ = false
     delete m.orderedDraw
     delete m.relocated
-    if (view.corp.identity.id === mirrormorph) m.mirrorActions = []
+    delete m.distinctMode
+    if (cardHints[view.corp.identity.id!]?.distinctReward) m.mirrorActions = []
     if (Object.keys(view.decklist ?? {}).some(id => cardHints[id]?.repeatClick) ||
         view.servers.some(s => s.root.some(t => cardHints[t.id!]?.repeatClick)))
       m.wageActions = {}
@@ -287,7 +289,8 @@ function rememberCorp(x: Context, a: Action, m: Memory) {
     const type = wageKey(a)
     if (type) m.wageActions[type] = (m.wageActions[type] ?? 0) + 1
   }
-  if (m.mirrorActions && m.mirrorActions.length < 3 && view.phase === 'action') {
+  if (m.mirrorActions && view.phase === 'action' &&
+      m.mirrorActions.length < (cardHints[view.corp.identity.id!]?.distinctReward?.actions ?? 0)) {
     const type = actionType(a)
     if (type) m.mirrorActions.push(type)
   }

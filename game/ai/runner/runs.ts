@@ -37,7 +37,7 @@ import { missionRun } from './mission.ts'
 import { pinholeTarget } from './pinhole.ts'
 import { canRecharge, coreCost } from './core.ts'
 import {
-  ambushBuffer, trashCredits, bypassCount, canPayDamageToll, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost, stealFee,
+  accessDamage, ambushBuffer, trashCredits, bypassCount, canPayDamageToll, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost, stealFee,
   type StealBudget, payToll, possibleStealThreat, responseRisk, runBonus, runClicks, runFunding, runShield, scoreExposure, successDraw, suitable, tagDamage, fundedSteals, valuable, winningArchives,
 } from './targets.ts'
 import { bank, counters, has, iceBlank, isAgenda, plan, type Pick, type Plan, remote, skip, spec, threat } from '../shared.ts'
@@ -211,7 +211,8 @@ function targetValue(x: Context, s: Server, via: string, drain = false) {
     s.root.find(f => f.id === prize.id && spec(f).type === 'upgrade')
   // A lone, identified remote is worth revisiting only if we can pay
   // its trash cost. Express and Clean Getaway can still fund that access.
-  const knownTrash = usesAccessHistory(x) && lone && !isAgenda(lone) && !has(v.rig, 'gourmand') &&
+  const avoidTrash = lone?.id && cardHints[lone.id]?.accessOnly && !remoteDenial(x, s, lone)
+  const knownTrash = !avoidTrash && usesAccessHistory(x) && lone && !isAgenda(lone) && !has(v.rig, 'gourmand') &&
     !has(v.rig, 'carnivore') && !v.rig.some(t => !t.suppressed && !t.facedown &&
       counters(t, 'virus') >= (cardHints[t.id!]?.trashOnAccessVirus ?? Infinity)) ? spec(lone)?.trash : undefined
   const fee = contract && !has(v.rig, 'gourmand') ? spec(contract).trash! : knownTrash ?? evidenceCost
@@ -312,8 +313,8 @@ function targetValue(x: Context, s: Server, via: string, drain = false) {
     ) {
       reward = hard && (r.credits >= 3 || trashCost === 0) ? 4.8 : 1.5
     } else {
-      const value = Math.max(0, ...s.root.map((f) => valuable(f.id || '')))
-      if (!value && !mission) return
+      const value = Math.max(0, ...s.root.map((f) => valuable(f.id || '', true)))
+      if (!value && !mission && !s.root.some(f => f.id && cardHints[f.id]?.accessOnly)) return
       reward = value * (x.runnerStyle().trash ? 0.95 : 0.75)
       if (r.credits < 3 && trashCost !== 0 && !has(v.rig, 'gourmand')) reward -= 2
     }
@@ -1005,6 +1006,13 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
     if (x.opponent?.list && exposed && clicksToClear(exposed, budget.credits + budget.afterRun) > clicks &&
         Math.min(r.handSize, left + Math.min(clicks, r.deck)) < tagDamage(x, exposed)) risk += 11
   }
+  // The run can still pay income, complete an objective or reach
+  // another root. Price a known, survivable hit in lost cards.
+  if (remote(s) && !pinhole && !cardHints[via]?.skipsCentralAccess) {
+    const hit = s.root.reduce((n, f) =>
+      n + (f.id && spec(f).type !== 'agenda' ? accessDamage(x, f.id, f) : 0), 0)
+    risk += Math.max(0, Math.min(hit, buffer) - Math.max(0, target.shield - damage))
+  }
   if (!pinhole && (hard || bangun) && buffer < ambushBuffer(x, s, budget)) {
     const win = hard && window?.wins ? decisiveContest(x, s, budget) : 0
     if (win <= 0.5) return skip
@@ -1029,7 +1037,7 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
   if (x.opponent?.list && trash && remote(s) && !steal && !pinhole && s.root.length === 1) {
     const f = s.root[0]
     if (f.id && cards[f.id].type === 'asset' && !remoteDenial(x, s, f)) {
-      const value = valuable(f.id)
+      const value = valuable(f.id, true)
       if (paidTrash(x, value + damageEngine(s, f), trash, budget.credits) < leaveValue)
         reward -= value * (x.runnerStyle().trash ? 0.95 : 0.75)
     }

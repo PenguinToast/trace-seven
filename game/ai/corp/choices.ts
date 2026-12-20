@@ -463,6 +463,8 @@ function effectMode(x: Context, a: Action) {
   if (v.run && a.subEffect?.end)
     return plan(a.subEffect.end === 'run' ? 15 : 14, 'Stop the Runner before access.')
   if (a.pickPurpose !== 'mode') return
+  if (x.m.distinctMode && source === c.identity.id && cardHints[source!]?.distinctReward && mode === x.m.distinctMode)
+    return plan(30, 'Finish scoring before the Runner gets a turn.')
   if (source === mirrormorph && mode === 'action') {
     if (x.hard) return bonusAction(x)
     if (x.roots.some(isAgenda)) return plan(10, 'Take another action to advance or protect your installed agenda.')

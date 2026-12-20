@@ -4,6 +4,7 @@ import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceFee, planBreak } from '../encounters.ts'
 import { counters, has, remote, spec } from '../shared.ts'
+import { counterDenial } from './scoreWindow.ts'
 import { runFunding } from './targets.ts'
 
 // Emptying an iced remote denies a repeat of Fully Operational and
@@ -12,14 +13,15 @@ import { runFunding } from './targets.ts'
 // occupied if we access just one card (including via Pinhole).
 export function remoteDenial(x: Context, s: Server, f: Face) {
   const o = x.opponent
-  if (!o?.list || !remote(s) || !s.ice.length || s.root.length !== 1 ||
-      f.uid !== s.root[0].uid || spec(f)?.type === 'agenda') return 0
+  if (!o?.list || !remote(s) || spec(f)?.type === 'agenda' || !s.root.some(t => t.uid === f.uid)) return 0
+  const delay = counterDenial(x, f)
+  if (!s.ice.length || s.root.length !== 1) return delay
   const income = o.possible('fully_operational') > 0
   const scoring = o.possible('flood_the_market') > 0
-  if (!income && !scoring) return 0
+  if (!income && !scoring) return delay
   // An unchecked card can also be a staged agenda. Prefer checking it
   // to paying another toll for an expensive known asset.
-  return (income && scoring ? 3 : 1.5) * (!f.id || f.id === 'humanoid_resources' ? 1 : 0.5)
+  return delay + (income && scoring ? 3 : 1.5) * (!f.id || f.id === 'humanoid_resources' ? 1 : 0.5)
 }
 
 // Drafter can recoup the entire loss before the breach. Check the

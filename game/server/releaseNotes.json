@@ -1758,5 +1758,13 @@
       "In Hard Skirmish, the Runner bot can plan which ice to weaken or what strength to give a newly installed breaker. That can leave it enough credits to get through several layers of ice and steal your agenda.",
       "If you leave a card in a remote while you’re short on credits, the Runner bot in Hard Skirmish may come after it once you have enough to score."
     ]
+  },
+  {
+    "id": "hard-skirmish-agendas-and-ambushes",
+    "title": "Agenda or ambush?",
+    "changes": [
+      "In Hard Skirmish, the Corp bot weighs disguising an ambush as an agenda against drawing for a quick score or waiting a turn to install an agenda behind more ice.",
+      "The Runner bot in Hard Skirmish can avoid damage and trash costs by leaving a known ambush alone if it only triggers on access. It may still trash the ambush if its advancement counters could help you score."
+    ]
   }
 ]

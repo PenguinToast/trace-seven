@@ -29,6 +29,8 @@ export function installAnswer(x: Context, a: Action) {
 }
 
 export function rememberIntent(x: Context, pick: Pick, m: Memory) {
+  if (pick.distinctMode) m.distinctMode = pick.distinctMode
+  else if (m.distinctMode && x.v.phase === 'action') delete m.distinctMode
   const source = pick.action.card
   const install = pick.installChoice
   const server = install?.server ?? pick.breachServer ?? pick.coverage?.server

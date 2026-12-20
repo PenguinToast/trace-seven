@@ -26,6 +26,8 @@ export type Plan = {
 }
 export type Pick = Plan & {
   action: Action
+  /** Reward selected by the scoring search for this action's immediate trigger. */
+  distinctMode?: 'action' | 'gain'
   sequence?: string[]
   objective?: 'reset'
   /** Internal continuation evidence. Source UIDs distinguish physical copies. */

@@ -105,7 +105,10 @@ export function scoreSteps<State extends Budget & Progress>(x: Context, target: 
   }
   const advance = actions.find(a => a.kind === 'advance' && a.card === target.uid)
   const fee = advance?.creditCost ?? 1, refund = counters(target) ? 0 : incomeOnAdvance(x)
-  if ((advance || installing || !c.credits) && basicAdvanceAllowed(x, target))
+  // A restricted fourth action may hide Advance only for this menu.
+  // Without an offer the move can extend a line but cannot start it.
+  const deferred = x.m.distinctMode === 'action' && x.m.mirrorActions?.includes('advance')
+  if ((advance || installing || !c.credits || deferred) && basicAdvanceAllowed(x, target))
     moves.push({ label: 'advance', action: advance, step(s) {
       if (!s.installed || s.need <= 0 || s.locked || s.credits < fee) return
       return { ...s, added: (s.added ?? 0) + 1, clicks: s.clicks - 1, need: s.need - 1,

@@ -80,6 +80,7 @@ export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
 type PublicHints = CardHints & Pick<Definition, 'front' | 'stealthCost' | 'firstRunEventRefund' | 'extraPlayClicks' | 'stealDamageCost'> & {
+  accessOnly?: true
   hostRezzedIce?: true
   clickLossOnly?: boolean[]
   conditionalPlay?: boolean
@@ -101,8 +102,13 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
     const traceStop = traces.length && fixedStop(d)
     const beforeTag = cards[id]?.side === 'runner' && !!d.on?.beforeTag
     const beforeDamage = cards[id]?.side === 'runner' && !!d.on?.beforeDamage
+    // A known, installed ambush with only an access effect can be left
+    // alone. Any other rule (including a paid ability) keeps its value.
+    const accessOnly = d.access && cards[id].subtypes.includes('ambush') &&
+      Object.keys(d).every(k => ['access', 'when', 'ambush', 'revealFromRD', 'advanceable', 'ai'].includes(k))
     const hints: PublicHints = {
       ...historicalHints[base ?? id], ...d.ai, ...(base && historicalHints[id]),
+      ...(accessOnly && { accessOnly: true }),
       ...(d.front && { front: d.front }),
       ...(d.hostRezzedIce && { hostRezzedIce: true }),
       ...(cards[id].type === 'agenda' && d.abilities && { agendaAbility: true }),

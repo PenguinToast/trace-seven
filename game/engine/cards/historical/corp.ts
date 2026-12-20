@@ -303,9 +303,10 @@ const atlas = ask({ card: 'project_atlas', choose: 'search' },
     searchToHQ(g, t ? [t] : [], true)
   })
 
+const transferAdvancements = 2
 const moveCount = ask({ card: 'trick_of_light', choose: 'counters' },
   ({ g, p, from }: Target & { from: Piece }) => g.choose(C,
-    msg('Move advancement counters'), amounts(Math.min(2, adv(from))), p),
+    msg('Move advancement counters'), amounts(Math.min(transferAdvancements, adv(from))), p),
   function* ({ g, t, from }, n): Flow { if (n) g.moveAdvancement(from, t, n) })
 const moveFrom = ask({ card: 'trick_of_light', choose: 'source' },
   ({ g, p, t }: Target) => g.pick(C,
@@ -416,7 +417,7 @@ const genesis: Record<string, Definition> = {
     revealFromRD: true, when: { access: (_g, p) => p.zone !== 'discard' }, access: damage(2),
     stealFee: () => 2, ai: { stealCost: { credits: 2 }, accessDamage: { cost: 0, base: 2 } },
   },
-  trick_of_light: { play: (g, p) => moveTo({ g, p }) },
+  trick_of_light: { ai: { transferAdvancements }, play: (g, p) => moveTo({ g, p }) },
   big_brother: { ai: { giveTags: { base: 2, requiresTag: true } }, playRestriction: needTag, play: tag(2) },
   chilo_city_grid: {
     ...encounterRez('root', () => true, threatened),

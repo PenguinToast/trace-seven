@@ -7,6 +7,7 @@ import { introductoryInstall } from './intro.ts'
 import { advancedInstallPlay, coverDeferredScore } from './advancedInstall.ts'
 import { historicalAdvance, historicalAbility, historicalResource, historicalRez } from './historical.ts'
 import { corpInstall, hostedInstall } from './install.ts'
+import { assetCover, plausibleDecoy } from './decoy.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
@@ -301,7 +302,13 @@ function advance(x: Context, f: Face): Plan {
     return plan(8, 'Build up two counters to tag the Runner for End of the Line.')
   if ((id === 'idiosyncresis' || id === 'charlotte_cacador') && !counters(f)) return plan(6.7, economy)
   if (id === 'ubiquitous_vig' && counters(f) < 3) return plan(6.7, economy)
-  if (id === 'cerebral_overwriter' && counters(f) < 2 && money >= 4) return plan(6.8, damage)
+  const hit = cardHints[id!]?.accessDamage
+  const baseHit = hit?.perAdvancement && hit.base && spec(f).type === 'asset'
+  if (baseHit || hit?.core && hit.perAdvancement) {
+    const location = v.servers.find(s => s.root.includes(f))
+    if (location && !plausibleDecoy(x, location, f) && !assetCover(x, f, true)) return skip
+  }
+  if (hit?.core && hit.perAdvancement && counters(f) < 2 && money > hit.cost) return plan(6.8, damage)
   if (id === 'sacrifice_zone_expansion' && !counters(f))
     return plan(16, 'Advance the faceup agenda for income and a counter to threaten another server.')
   if (isAgenda(f)) {
@@ -334,7 +341,7 @@ function advance(x: Context, f: Face): Plan {
       'Each basic advance costs one click and one credit. Meet the requirement, then score.',
     )
   }
-  if (id === 'urtica_cipher' && counters(f) < 2)
+  if (baseHit && counters(f) < 2)
     return plan(
       counters(f) ? 3.1 : 6.1,
       'Advancing this facedown ambush makes it look like an agenda and increases its damage.',

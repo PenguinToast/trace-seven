@@ -22,7 +22,10 @@ type Pool = ReturnType<typeof inventory>
 type Estimates = { pool: Pool; sites: Map<Server, Map<number, ScoreWindow>> }
 const cache = new WeakMap<Context['agendaProbability'], { observed: Context; states: Map<string, Estimates> }>()
 
-type Tool = { clicks: number; cost: number; amount: number; income?: number; extra?: number; variable?: boolean; older?: boolean; copies?: number }
+type Tool = {
+  clicks: number; cost: number; amount: number; income?: number; extra?: number; variable?: boolean; older?: boolean
+  transfer?: number | 'all'; sale?: number; copies?: number
+}
 const basic: Tool = { clicks: 0, cost: 0, amount: 0 }
 
 // Sample unobserved operations across HQ, R&D and facedown Archives.
@@ -50,7 +53,7 @@ function inventory(x: Context) {
       others += count
       if (advanceable.has(id)) advanced += count
     }
-    if (card.type !== 'operation' || !(h?.placeCounters || h?.gainClicks || h?.refill?.credits ||
+    if (card.type !== 'operation' || !(h?.sellRootPerCounter || h?.transferAdvancements || h?.placeCounters || h?.gainClicks || h?.refill?.credits ||
         h?.incomeFromGrip || h?.incomePerScoredTitle) || card.subtypes.includes('terminal')) continue
     if (h.conditionalPlay && !(h.tagTarget === 'advanceAgenda' && v.runner.tags)) continue
     const available = held.includes(id) || top[0] === id
@@ -61,8 +64,9 @@ function inventory(x: Context) {
     const extra = h.gainClicks === 'stolenAgendas' ? v.runner.scored.length : h.gainClicks
     let amount = rule?.amount === 'payUpToTags' ? v.runner.tags ?? 0 : rule?.amount ?? 0
     if (rule?.trashRezzed) amount = Math.min(amount, expendableIce(x, rule.trashRezzed))
-    if (amount || extra || income - cost > clicks)
-      tools.push({ clicks, cost, amount, income, extra, older: rule?.olderTarget, variable: rule?.amount === 'payUpToTags', copies: available ? undefined : count })
+    if (h.sellRootPerCounter || h.transferAdvancements || amount || extra || income - cost > clicks)
+      tools.push({ clicks, cost, amount, income, extra, transfer: h.transferAdvancements, sale: h.sellRootPerCounter,
+        older: rule?.olderTarget, variable: rule?.amount === 'payUpToTags', copies: available ? undefined : count })
   }
   const repeats: number[] = []
   for (const f of [...x.roots, ...v.corp.scored]) {
@@ -74,27 +78,29 @@ function inventory(x: Context) {
     if (income > earn.clicks) tools.push({ ...basic, clicks: earn.clicks, income })
   }
   const income = startIncome({ ...x, v: { ...v, active: 'corp' } })
-  return { agendas, central, others, advanced, canProtect, tools, draws, unseen, income, repeats }
+  const sources = tools.some(t => t.transfer || t.sale)
+    ? v.rig.concat(x.roots, v.servers.flatMap(t => t.ice)).filter(t => counters(t) > 0) : []
+  return { sources, agendas, central, others, advanced, canProtect, tools, draws, unseen, income, repeats }
 }
 
-function forecast(x: Context, s: Server, credits: number, pool: Pool): ScoreWindow {
+function forecast(x: Context, s: Server, credits: number, pool: Pool, heldAgenda?: string): ScoreWindow {
   const { corp: c, runner: r } = x.v
   const install = !remote(s)
   const shown = s.root.find(isAgenda)
   const blind = s.root.filter(f => !f.id && !x.m.checked?.includes(f.uid))
   if (!install && !shown && (!blind.length || !x.opponent?.list || s.root.some(f => spec(f)?.type === 'asset'))) return empty
-  const options: [string, number][] = install ? pool.central : shown ? [[shown.id!, 1]] : pool.agendas
+  const options: [string, number][] = heldAgenda ? [[heldAgenda, 1]] : install ? pool.central : shown ? [[shown.id!, 1]] : pool.agendas
   const total = options.reduce((n, [, count]) => n + count, 0)
   if (!total) return empty
   const placed = install ? 0 : shown ? counters(shown) : Math.max(...blind.map(f => counters(f)))
   let agenda = 1
-  if (install) {
+  if (install && !heldAgenda) {
     // A random still-hidden central card. Reserve one possible agenda
     // slot in each unidentified remote. No bonus for a known miss.
     const remotes = x.v.servers.filter(t => remote(t) && t.root.some(f => !f.id)).length
     if (total > pool.unseen + remotes) return empty
     agenda = total / (pool.unseen + remotes)
-  } else if (!shown && pool.others && !blind.some(f => x.m.agendas?.includes(f.uid))) {
+  } else if (!install && !shown && pool.others && !blind.some(f => x.m.agendas?.includes(f.uid))) {
     agenda = x.agendaProbability(s)
     // Leaving a new install open is evidence against an agenda only
     // when the Corp has an iced remote or could still draw/install ice.
@@ -143,7 +149,16 @@ function forecast(x: Context, s: Server, credits: number, pool: Pool): ScoreWind
       if (h?.scoreAtTurnStart || need === 0) { chance = 1; break }
       if (!c.deck) break
       if (install && tool.older) continue
-      const advanced = Math.min(need, tool.amount)
+      let amount = tool.amount, income = tool.income ?? 0
+      if (tool.transfer || tool.sale) {
+        const destination = !install && (shown ?? blind.find(f => counters(f) === placed))
+        for (const f of pool.sources) if (!destination || f.uid !== destination.uid) {
+          const n = counters(f)
+          if (tool.sale && x.roots.includes(f)) income = Math.max(income, n * tool.sale)
+          if (tool.transfer) amount = tool.transfer === 'all' ? amount + n : Math.max(amount, Math.min(n, tool.transfer))
+        }
+      }
+      const advanced = Math.min(need, amount)
       const left = need - advanced
       if (left && !basicAdvanceAllowed(x, target)) continue
       const actions = clicks + (tool.extra ?? 0) - tool.clicks
@@ -153,10 +168,10 @@ function forecast(x: Context, s: Server, credits: number, pool: Pool): ScoreWind
       // Reach the repeated action before spending its click refund.
       let earn = actions - left
       for (const at of pool.repeats)
-        if (at <= left && at <= actions && Math.min(cash, at) + fee <= bank + actions - at + (tool.income ?? 0))
+        if (at <= left && at <= actions && Math.min(cash, at) + fee <= bank + actions - at + income)
           earn++
       if (earn < 0 || fee > bank + Math.min(clicks - tool.clicks, earn)) continue
-      if (cash > bank + earn + (tool.income ?? 0) - fee) continue
+      if (cash > bank + earn + income - fee) continue
       if (!tool.copies) { chance = 1; break }
       hits += tool.copies
     }
@@ -164,7 +179,7 @@ function forecast(x: Context, s: Server, credits: number, pool: Pool): ScoreWind
     if (!chance && hits) {
       let miss = 1
       // A fast score already uses one of these cards as the agenda.
-      const reserved = Number(install)
+      const reserved = Number(install && !heldAgenda)
       for (let i = reserved; i < Math.min(pool.unseen, pool.draws); i++)
         miss *= Math.max(0, 1 - hits / (pool.unseen - i))
       chance = 1 - miss
@@ -193,6 +208,28 @@ export function fastWindow(x: Context) {
   const hq = x.server('hq')
   if (!hq || x.v.side !== 'runner' || !x.opponent?.list) return empty
   return estimate(x, hq, x.v.corp.credits)
+}
+
+// A spent ambush may still fund a score from another room or from HQ.
+// Value removing its counters only to the extent the Corp lacks a substitute.
+export function counterDenial(x: Context, source: Face) {
+  if (x.v.side !== 'runner' || !x.opponent?.list || !counters(source)) return 0
+  const before = inventory(x)
+  if (!before.sources.length) return 0
+  const known = [...(x.opponent.held ?? []), x.rd?.[0]]
+    .filter((id): id is string => !!id && cards[id].type === 'agenda')
+  function threat(pool: Pool) {
+    const grade = (w: ScoreWindow) => w.points + 8 * w.wins
+    let high = 0
+    for (const s of x.v.servers) if (remote(s) || s.id === 'hq') {
+      const bank = x.v.corp.credits
+      high = Math.max(high, grade(forecast(x, s, bank, pool)))
+      if (s.id === 'hq')
+        for (const id of known) high = Math.max(high, grade(forecast(x, s, bank, pool, id)))
+    }
+    return high
+  }
+  return threat(before) - threat({ ...before, sources: before.sources.filter(t => t.uid !== source.uid) })
 }
 
 function estimate(x: Context, site: Server, credits: number) {

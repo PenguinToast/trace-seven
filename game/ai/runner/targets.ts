@@ -217,7 +217,8 @@ export function runBonus(x: Context, s: Server, id: string) {
   }
 }
 
-export function valuable(id: string) {
+export function valuable(id: string, installed = false) {
+  if (installed && cardHints[id]?.accessOnly) return 0
   const q = cards[id]
   if (!q) return 0
   // A three-advance agenda can leave HQ and score in one turn on

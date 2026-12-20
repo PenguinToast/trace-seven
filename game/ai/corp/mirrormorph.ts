@@ -1,4 +1,6 @@
 import { catalogKey, cardAlias, msg } from '../../engine/messages.ts'
+import { abilityKind } from '../../engine/abilityIdentity.ts'
+import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { isAgenda, left, plan, spec, type Plan } from '../shared.ts'
@@ -9,9 +11,12 @@ export const mirrormorph = 'mirrormorph_endless_iteration'
 // Playing two operations or installing two different card types still
 // repeats one basic action. Rezzing and scoring don't spend actions.
 export function actionType(a: Action) {
-  if (a.kind === 'play') return a.server ? 'install' : 'operation'
   if (a.kind === 'ability' && a.id === 'bass_ch1r180g4') return 'bass'
-  if (['credit', 'draw', 'advance', 'purge', 'trash-resource'].includes(a.kind)) return a.kind
+  if (a.dynamic === 'discard-action' || a.kind === 'ability' && (a.singleClick ||
+      (a.clickCost ?? cardHints[a.id!]?.economyAction?.clicks ?? 0) > 0))
+    return abilityKind(a.card!, a.abilityMode)
+  if (a.kind === 'play') return a.server ? 'install' : 'operation'
+  if (['credit', 'draw', 'advance', 'purge', 'trash-resource', 'expend'].includes(a.kind)) return a.kind
 }
 
 export function distinctPlay(x: Context, a: Action, ordinary: Plan) {
@@ -28,7 +33,7 @@ export function distinctPlay(x: Context, a: Action, ordinary: Plan) {
 // three was Advance. Extra clicks from the tool remain unrestricted.
 export function extraAdvance(x: Context, tool: Face, install: boolean, second?: Face) {
   const taken = x.m.mirrorActions
-  if (!x.hard || !taken || x.v.corp.identity.id !== mirrormorph) return false
+  if (!x.hard || !taken || x.v.corp.identity.suppressed || x.v.corp.identity.id !== mirrormorph) return false
   const type = tool.id === 'nanomanagement' ? 'operation' : tool.id === 'bass_ch1r180g4' ? 'bass' : undefined
   if (!type) return false
   const three = install ? [...taken, 'install', type] : [...taken, type]

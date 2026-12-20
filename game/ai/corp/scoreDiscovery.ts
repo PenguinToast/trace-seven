@@ -7,8 +7,47 @@ import { counters, isAgenda, left, plan, spec, type Pick } from '../shared.ts'
 import { overadvancePoints, scoringPoints, scoreReward } from './scoring.ts'
 import { type Progress, scoreSteps } from './scoreSteps.ts'
 import { tagSteps } from './tagSteps.ts'
+import { actionType } from './mirrormorph.ts'
 
-type State = Budget & Progress
+type State = Budget & Progress & { distinct?: string[]; reward?: 'action' | 'gain' }
+
+function distinctReward(x: Context) {
+  const id = x.v.corp.identity
+  const rule = !id.suppressed && cardHints[id.id!]?.distinctReward
+  const taken = x.m.mirrorActions
+  if (rule && taken && taken.length < rule.actions && new Set(taken).size === taken.length)
+    return { ...rule, taken }
+}
+
+// Distinguish action *types*, not copies of operations or clicks spent.
+// Both outcomes are available only after paying the third action. The
+// click branch must take a new action immediately, even with spare clicks.
+function withReward(x: Context, start: State, moves: Move<State>[]) {
+  const rule = distinctReward(x)
+  if (!rule) return moves
+  start.distinct = rule.taken
+  return moves.map(move => {
+    const kind = move.action ? actionType(move.action) :
+      move.label === 'advance' ? 'advance' :
+      spec(x.face(move.source))?.type === 'operation' ? 'operation' : undefined
+    return { ...move, resolve(before: State, paid: State) {
+      const previous = before.distinct
+      if (!previous) return [paid]
+      if (before.reward === 'action') {
+        if (paid.next || !kind || previous.includes(kind)) return []
+        return [{ ...paid, distinct: undefined }]
+      }
+      if (paid.next || kind && previous.includes(kind)) return [{ ...paid, distinct: undefined }]
+      if (!kind) return [paid]
+      const distinct = [...previous, kind].sort()
+      if (distinct.length < rule.actions) return [{ ...paid, distinct }]
+      return [
+        { ...paid, distinct, reward: 'action' as const, clicks: paid.clicks + rule.clicks },
+        { ...paid, distinct: undefined, reward: 'gain' as const, credits: paid.credits + rule.credits },
+      ]
+    } }
+  })
+}
 
 // Construct a problem per agenda. There is no list of compatible pairs:
 // a click can pay for an operation, a counter can replace a click, and
@@ -51,8 +90,8 @@ function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], 
   }
   const creditLimit = !c.identity.suppressed && cardHints[c.identity.id!]?.handSizeFromCredits
   const benefit = scoreReward(x, target)
-  const line = search(start, moves, s => {
-    if (!s.installed || s.need > 0) return
+  const line = search(start, withReward(x, start, moves), s => {
+    if (!s.installed || s.need > 0 || s.reward === 'action' && s.distinct) return
     const bonus = s.tags && !start.tags ? hint?.taggedScoreBonus ?? 0 : 0
     const points = base + bonus + overadvancePoints(target, counters(target) + (s.added ?? 0)) -
       overadvancePoints(target, counters(target))
@@ -64,7 +103,7 @@ function scoreLine(x: Context, target: Face, best: Pick, income: Move<State>[], 
     const reward = Number(!!hint?.agendaAction?.advance) + (drain ? 4 : 0) + benefit
     return (s.next ? 14 : win ? 59 : 27 + points + reward) - Math.max(-16, Math.min(24, cost)) / 32
   }, probe ? 64 : undefined)
-  if (!line || !probe && !steps.discount && !line.path.some(label => {
+  if (!line || !probe && !steps.discount && !line.state.reward && !line.path.some(label => {
     const hint = cardHints[label]
     return hint?.placeCounters || hint?.agendaAction || hint?.gainClicks || hint?.localScoreDiscount
   })) return
@@ -75,7 +114,8 @@ export function scoreDiscovery(x: Context, best: Pick, probe = false): Pick {
   const c = x.v.corp
   if (best.action.kind === 'score' || best.score >= 45 || x.m.cannotScore) return best
   const accelerates = (f: Face) => cardHints[f.id!]?.placeCounters || cardHints[f.id!]?.gainClicks
-  if (!probe && !c.hand.some(accelerates) && !x.roots.some(f => cardHints[f.id!]?.localScoreDiscount) &&
+  const rule = distinctReward(x)
+  if (!probe && !rule && !c.hand.some(accelerates) && !x.roots.some(f => cardHints[f.id!]?.localScoreDiscount) &&
       !c.scored.some(f => cardHints[f.id!]?.agendaAction && counters(f, 'agenda'))) return best
   const installed = x.roots.filter(isAgenda)
   // Until target selection is unambiguous, leave multi-agenda board
@@ -92,8 +132,9 @@ export function scoreDiscovery(x: Context, best: Pick, probe = false): Pick {
     const line = scoreLine(x, f, best, income, probe)
     if (!line || line.value <= pick.score) continue
     pick = { action: line.action, ...(probe && { sources: line.sources, nextTurn: line.state.next }), sequence: [...line.path, 'score ' + f.id],
+      ...(actionType(line.action) && rule && rule.taken.length === rule.actions - 1 && { distinctMode: line.state.reward }),
       ...plan(line.value, line.state.next ? 'Keep the agenda in HQ for a score with a fresh set of clicks.'
         : 'Finish scoring before the Runner gets a turn.') }
   }
-  return pick.action === best.action ? best : pick
+  return pick.action === best.action && !pick.distinctMode ? best : pick
 }

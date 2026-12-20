@@ -1,3 +1,4 @@
+import { actionType } from './corp/mirrormorph.ts'
 import { currentIntent } from './intent.ts'
 import { projectedPayout } from './runner/payout.ts'
 import { cards } from '../catalog.ts'
@@ -130,8 +131,13 @@ export function drawnContext(x: Context, offer: Draw, drawn: Face[]): Context {
           actions.push({ ...play, server: site.id })
     }
   }
-  return { ...x, v: { ...v, [side]: us, actions },
-    m: a.kind === 'draw' ? { ...x.m, collectedDraw: true } : x.m,
+  let m = a.kind === 'draw' ? { ...x.m, collectedDraw: true } : x.m
+  if (side === 'corp' && m.mirrorActions) {
+    const types = [actionType(a), offer.second && actionType(offer.second), offer.followDraw && 'draw']
+    const history = [...m.mirrorActions, ...types.filter((t): t is string => !!t)]
+    m = { ...m, mirrorActions: history.slice(0, cardHints[p.identity.id!]?.distinctReward?.actions) }
+  }
+  return { ...x, v: { ...v, [side]: us, actions }, m,
     projectedDraws: (x.projectedDraws ?? 0) + (offer.tutor ? 0 : offer.count),
     rd: side !== 'corp' ? x.rd : offer.tutor ? undefined : x.rd?.slice(offer.count),
     face: uid => drawn.find(t => t.uid === uid) ?? x.face(uid) }

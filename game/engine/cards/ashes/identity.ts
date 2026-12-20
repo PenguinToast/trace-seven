@@ -22,6 +22,7 @@ import {
 } from '../shared/characters.ts'
 
 const az = (t?: Piece) => type(t, 'job') || type(t, 'connection') || type(t, 'hardware')
+const distinctReward = { actions: 3, clicks: 1, credits: 1 }
 
 const latDraw = publicQuestion({ card: 'lat_ethical_freelancer', choose: 'draw-cards' }, {
   optionalWhen: g => g.runner.hand.length === g.corp.hand.length,
@@ -46,17 +47,16 @@ export const identityCards: Record<string, Definition> = {
     ),
   },
   lat_ethical_freelancer: { runnerPayoff: { draw: true }, ...trigger('turnEnd', latDraw) },
-  mirrormorph_endless_iteration: trigger(
-    'action',
-    function* (g, p) {
+  mirrormorph_endless_iteration: {
+    ai: { distinctReward },
+    ...trigger('action', function* (g, p) {
       if (g.flags.terminal && g.cardPoolVersion < 6) {
-        g.gain(C, 1)
+        g.gain(C, distinctReward.credits)
         return
       }
       return yield* mirrormorphGrantBonusChoice({ g, p })
-    },
-    (g) => g.active === C && g.flags.actions === 3 && g.flags.distinct === 3,
-  ),
+    }, g => g.active === C && g.flags.actions === distinctReward.actions && g.flags.distinct === distinctReward.actions),
+  },
   hyoubu_institute_absolute_clarity: {
     turnLimits: [turnLimit('Reveal bonus', g => g.flags.revealed)],
     mod: { revealCredit: () => 1 },
@@ -121,12 +121,12 @@ export const identityCards: Record<string, Definition> = {
   ),
 }
 
-const mirrormorphIncome = income(C, 1)
-const mirrormorphDiscount = 1
+const mirrormorphIncome = income(C, distinctReward.credits)
+const mirrormorphDiscount = distinctReward.clicks
 const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration', choose: 'credit-or-distinct-action' },
   ({ g, p }: CardContext) => g.choose(
     C,
-    msg('After {0} different actions', 3),
+    msg('After {0} different actions', distinctReward.actions),
     [
       { value: 'gain', ...termsOffer(mirrormorphIncome.terms) },
       ...(!g.flags.terminal ? [{ value: 'action', ...termsOffer({

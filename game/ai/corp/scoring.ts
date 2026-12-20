@@ -640,10 +640,9 @@ function lastScoringWindow(x: Context, f: Face) {
 }
 
 export function agendaRoom(x: Context, s: Server, f: Face) {
-  const { corp: c, runner: r } = x.v
+  const c = x.v.corp
   const needed = left(f)
   const line = findScoringLine(x, s, f, true)
-  if (!line && unsafeArcology(x, f, 1)) return skip
   if (line) {
     const points = scoringPoints(x, f)
     const budget = c.credits - line.cost - Math.max(0, needed - line.amount)
@@ -658,6 +657,15 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     const priority = points + c.points >= c.goal ? 12 : recycle ? 0 : refund + saferScore(x, f, points, budget)
     return plan(27 + points + priority + scoreReward(x, f), 'Install, advance and score in one turn.')
   }
+  return stageAgenda(x, s, f)
+}
+
+// The same staging test is used when considering a facedown decoy.
+// A fast score creates no intervening window for the Runner to check.
+export function stageAgenda(x: Context, s: Server, f: Face) {
+  const { corp: c, runner: r } = x.v
+  const needed = left(f)
+  if (unsafeArcology(x, f, 1)) return skip
   const compare = x.opponent?.list && x.v.phase === 'action' && c.hand.includes(f)
   // A faceup agenda which needs several protected turns cannot bluff.
   // One that scores for free at turn start needs no credit reserve.

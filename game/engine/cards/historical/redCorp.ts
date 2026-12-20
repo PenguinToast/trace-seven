@@ -539,7 +539,7 @@ export const redCorp: Record<string, Definition> = {
       g.corp.hand.filter(q => q !== p).length >= 2 ? undefined : msg('Requires 2 cards in HQ.'),
     play: (g, p) => audacious.resolve({ g, p, n: 2 }, g.trashMany([...g.corp.hand], C)),
   },
-  red_planet_couriers: { play: (g, p) => couriers({ g, p }) },
+  red_planet_couriers: { ai: { transferAdvancements: 'all' }, play: (g, p) => couriers({ g, p }) },
   warroid_tracker: {
     oncePerTrash: true,
     when: {

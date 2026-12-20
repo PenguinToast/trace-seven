@@ -297,3 +297,34 @@ test('Only a remote can fuel operations that reward spreading ice across assets'
   assert.notEqual(installIce(x, x.server(site)!, x.face(ice.uid)!, true), skip)
   assert.equal(installIce(x, x.server('rd')!, x.face(ice.uid)!, false), skip)
 })
+
+test('An advanced ambush mimics a winning score even when variation favors a fresh server', () => {
+  for (const id of ['cerebral_overwriter', 'reboot_cerebral_overwriter', 'urtica_cipher']) {
+    const g = fixture()
+    g.active = 'corp'
+    g.corp.clicks = 3
+    g.corp.credits = id === 'urtica_cipher' ? 4 : 7
+    g.runner.credits = 20
+    g.runner.extraPoints = g.corp.extraPoints = g.goal - 2
+    put(g, 'cleaver')
+    add(g, 'sure_gamble')
+    const room = rez(g, 'palisade', 'new').server!
+    put(g, 'palisade', 'new') // Can't pay 3 to rez after two advances and the access fee.
+    rez(g, 'anemone', 'hq')
+    for (let i = 0; i < 3; i++) add(g, 'seamless_launch')
+    add(g, 'melies_city_luxury_line')
+    const ambush = add(g, id)
+    add(g, 'project_ingatan')
+    g.check()
+    const choose = () => {
+      const v = decisionView(g, { side: 'corp', phase: 'action', options: [...g['basics']('corp')] })
+      return decide(v, 'hard', {}, { cleaver: 1, sure_gamble: 1 }, true, 0.999).action
+    }
+    const first = choose()
+    assert.equal(first.card, ambush.uid, id)
+    assert.equal(first.server, room)
+    play(g.install(ambush, room, Infinity))
+    g.corp.clicks--
+    assert.equal(choose().kind, 'advance', id)
+  }
+})

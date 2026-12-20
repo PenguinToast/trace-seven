@@ -25,8 +25,9 @@ function firstTurn(credits: number, hand: string[], draws: string[]) {
 
 test('Architect finds the full Mirrormorph fast score from HQ at six credits', () => {
   const { g, decisions } = firstTurn(6, ['project_ingatan'], ['nanomanagement'])
-  assert.equal(decisions[0].kind, 'credit')
-  assert.equal(decisions[3].mode, 'action')
+  // Take the missing credit as a basic action or as the identity reward.
+  // Either route must pay for all three advances before the Runner acts.
+  assert.ok(decisions.some(a => a.kind === 'credit' || a.mode === 'gain'))
   assert.equal(g.corp.scored[0].id, 'project_ingatan')
   assert.equal(g.corp.credits, 0)
   assert.equal(g.corp.points, 2)

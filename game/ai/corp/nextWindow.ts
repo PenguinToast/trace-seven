@@ -1,4 +1,5 @@
 import { cardHints } from '../../registry.ts'
+import { baseDesign } from '../../reboot.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceFee } from '../encounters.ts'
@@ -9,7 +10,8 @@ import { withIce } from './hqCover.ts'
 import { drawSlot, pileValues, reply, windowExposure, type Reply } from './replyWindow.ts'
 import { revealRisk } from './revealRisk.ts'
 import { regularAgenda, scoreIncome } from './scoreSchedule.ts'
-import { incomeOnAdvance, lethalScore } from './scoring.ts'
+import { basicAdvanceAllowed, defaultServer, incomeOnAdvance, lethalScore } from './scoring.ts'
+import { winningContest } from './contest.ts'
 import { bankAction, startIncome } from './turnAssets.ts'
 
 type Start = { pick: Pick; state: Context; room: Server; install: boolean }
@@ -105,12 +107,16 @@ function forecast(start: Start, target: Face, values: Map<string, number>, later
   const replies: Reply[] = []
   const discarded = new Set<Face>()
   let risk = 0
-  for (let t = 0; t < 3; t++) {
+  const finish = c.points + spec(target).points! >= c.goal
+  if (finish && (score > c.deck || score - install !== 1 ||
+      !install && advances && c.credits + c.clicks - advances <= 1)) return
+  for (let t = 0; t < (finish ? score : 3); t++) {
     const cover = rebuild !== undefined && t >= rebuild ? later : undefined
     const credits = cash[t] - (cover ? cover.cost + 1 : 0)
     const ready = preparedRunner(x, t)
     if (t >= install && t < score) {
       const guard = scoringDefense(ready, room, credits + rez)
+      if (finish && winningContest(ready, room, target, guard, credits + rez)) return
       const contest = revealRisk(ready, room, target, guard, credits + rez, advances)
       // A second night gives the Runner another chance to draw an
       // answer. These are overlapping threats, not independent trials.
@@ -139,6 +145,7 @@ function forecast(start: Start, target: Face, values: Map<string, number>, later
     const state = { ...ready, v: { ...ready.v, corp, servers }, rd: x.rd?.slice(t),
       server: (id?: string) => servers.find(s => s.id === id), roots: servers.flatMap(s => s.root) }
     replies.push(reply(state, t))
+    if (finish && (replies[t].win || t < install && replies[t].attacks.some(a => a.hq))) return
   }
   const exposure = windowExposure(replies, values)
   const win = Math.max(...replies.map(r => r.win))
@@ -156,7 +163,56 @@ function forecast(start: Start, target: Face, values: Map<string, number>, later
 
 export type NextWindow = NonNullable<ReturnType<typeof forecast>>
 
+// The winning agenda can wait in HQ while we buy or build a room.
+// Compare legal first clicks on the same budget and charge the full
+// rez before scoring. Intervening replies must leave both the target
+// and the game safe. A forfeited point can invalidate the entire line.
+function secureFinish(x: Context, best: Pick, options: Pick[], trace?: NextWindow[]) {
+  const { corp: c } = x.v
+  if (!x.opponent?.list || !c.deck || best.score >= 15 || x.m.cannotScore || x.roots.some(isAgenda)) return
+  const targets = c.hand.filter(f => isAgenda(f) && c.points + spec(f).points! >= c.goal &&
+    regularAgenda(f) && basicAdvanceAllowed(x, f))
+  if (!targets.length) return
+  if (x.v.rig.some(t => !t.suppressed && !t.facedown && baseDesign(t.id!) === 'the_black_file') ||
+      x.v.runner.other.some(t => t.otherZone !== 'removed' && cardHints[t.id!]?.drainOnAdvance)) return
+  const values = pileValues(x)
+  if (!values) return
+  const rooms = x.v.servers.filter(s => remote(s) && s.root.every(f => spec(f).type === 'upgrade'))
+  const starts: Start[] = []
+  for (const room of rooms) if (room.ice.length) starts.push(...preparations(x, room, options))
+  for (const pick of options) {
+    const a = pick.action, f = x.face(a.card)
+    const room = a.server === 'new' ? defaultServer : rooms.find(s => s.id === a.server)
+    if (a.kind !== 'play' || !room || !f) continue
+    if (room.ice.length && targets.includes(f)) starts.push({ pick, room, state: x, install: true })
+    if (spec(f).type === 'ice') {
+      const { next, covered } = withIce(x, room, f)
+      starts.push({ pick, room: covered, state: next, install: false })
+    }
+  }
+  starts.sort((a, b) => Number(b.install) - Number(a.install) || b.pick.score - a.pick.score)
+  let staged: Pick | undefined
+  for (const start of starts.slice(0, 12)) {
+    if (cardHints[start.pick.action.id!]?.forfeitToRez ||
+        start.state.v.servers.some(s => s.ice.some(t => !t.rezzed && cardHints[t.id!]?.forfeitToRez))) continue
+    for (const target of targets) {
+      if (start.install && start.pick.action.card !== target.uid) continue
+      const line = forecast(start, target, values)
+      if (!line || line.risk) continue
+      trace?.push(line)
+      const pick = { action: start.pick.action, score: Math.max(14, best.score),
+        reason: line.score === 1 ? 'Keep the remote funded and finish this agenda on your next turn.'
+          : 'Protect a remote before installing an agenda. Keep credits available to rez this ice.' }
+      if (line.score === 1) return pick
+      staged ??= pick
+    }
+  }
+  return staged
+}
+
 export function nextWindow(x: Context, best: Pick, options: Pick[], trace?: NextWindow[]): Pick {
+  const win = secureFinish(x, best, options, trace)
+  if (win) return win
   const c = x.v.corp, a = best.action
   if (!x.opponent?.list || !c.scored.some(isAgenda) || c.deck <= 3 || x.m.cannotScore ||
       x.roots.some(isAgenda) || a.kind !== 'play' || best.install || best.score >= 15) return best

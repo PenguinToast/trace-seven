@@ -26,7 +26,7 @@ function removal(x: Context, site: Server, f: Face, b: Budget) {
   const cost = host ? 1 : free ? 0 : Math.max(0, printed - bank(v, 'azimat'))
   const fee = Math.max(0, cost - b.runCredits - bank(v, 'fencer_fueno'))
   if (grip < 0 || fee > b.credits || !canRecover(x, grip, b.credits - fee, b.clicks)) return
-  let value = valuable(f.id!) * 0.75 + remoteDenial(x, site, f)
+  let value = valuable(f.id!, true) * 0.75 + remoteDenial(x, site, f)
   // Remove damage on every scoring turn or an extra fee on every steal.
   if (cardHints[f.id!]?.firstAgendaDamage || f.id === 'magistrate_revontulet') value += 5
   if (f.id === 'cohort_guidance_program' && x.opponent?.possible('regenesis')) value += 2

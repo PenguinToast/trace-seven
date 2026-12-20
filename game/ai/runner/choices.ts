@@ -175,7 +175,7 @@ function accessChoice(x: Context, a: Action, source: string) {
     const damage = x.skirmish && site && focus ? damageEngine(site, focus) : 0
     // An installed defense can tax every future steal at this site.
     const protection = x.opponent?.list && site && corpTraits.protectsAccess.has(source) ? 6 : 0
-    const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + damage
+    const benefit = (upgrade ?? (urgent ? 10 : valuable(source, !!site))) + damage
     return plan(
       paidTrash(x, benefit, fee, r.credits, denial + protection) + (backup ? backupCards : 0),
       protection ? 'Trash this defense so it cannot protect the next agenda.' :

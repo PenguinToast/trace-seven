@@ -1,13 +1,14 @@
 import { historicalUpgrade } from './historical.ts'
 import { baseDesign } from '../../reboot.ts'
 import { corpTraits } from '../traits.ts'
-import { cardHints } from '../../registry.ts'
+import { advanceable, cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { scoringDefense, trap } from './defense.ts'
 import { winningContest } from './contest.ts'
+import { assetCover, plausibleDecoy } from './decoy.ts'
 import { nextScore } from './scoreAgain.ts'
 import { installIce } from './icePlacement.ts'
 import { cashOutAfterInstall } from './strategy.ts'
@@ -131,6 +132,21 @@ export function exposedIncome(x: Context, s: Server, f: Face) {
     (has(rig, 'demolisher') || (has(rig, 'carnivore') && r.hand.length >= 2)))
 }
 
+// Price only defenses we can afford while arming and firing this trap.
+function ambushRoom(x: Context, s: Server, f: Face) {
+  if (x.easy || !advanceable.has(f.id!) || (!s.ice.length && !s.root.length)) return 0
+  const c = x.v.corp
+  const hit = cardHints[f.id!]?.accessDamage
+  if (!hit || c.credits < hit.cost) return 0
+  const fee = hit.cost
+  const advances = hit.perAdvancement ? Math.min(2, c.clicks - 1, c.credits - fee) : 0
+  if (hit.base + advances <= 0) return 0
+  const guard = scoringDefense(x, s, Math.max(0, c.credits - advances - fee))
+  // A costly but passable room can collect both the toll and the hit.
+  if (guard.stop) return 0.5
+  return guard.tax >= 1 ? Math.min(1, 0.4 + guard.tax / 10) : 0
+}
+
 function installAsset(x: Context, s: Server, f: Face): Plan {
   const { v, hard, easy } = x
   const { corp: c, runner: r } = v
@@ -145,10 +161,20 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
     return skip
   if (canConcealAgenda(x) && !s.ice.length && !s.root.length && (!spec(f).unique || !has(x.roots, id)))
     return plan(9.75, 'Build several plausible remote servers to conceal your scoring attempt.')
-  if (id === 'urtica_cipher') {
+  const hit = cardHints[id]?.accessDamage
+  if (hit?.perAdvancement && hit.base && trap(f)) {
     if (has(x.roots, id) || x.roots.some(isAgenda)) return skip
+    if (!plausibleDecoy(x, s, f)) {
+      if (!assetCover(x, f, false) || hit.cost > c.credits) return skip
+      // Leave the strongest room open for the actual score. A cheap
+      // secondary remote invites a check and the base hit costs no advance.
+      const guard = scoringDefense(x, s, c.credits - hit.cost)
+      const cheap = !guard.stop && guard.tax <= 2
+      return plan((cheap && c.clicks >= 2 && hit.base >= r.hand.length ? 6.9 : 3.3) +
+        (cheap && s.ice.length ? 0.5 : 0), damage)
+    }
     return plan(
-      easy ? 1.6 : hard && r.hand.length < 4 && c.clicks >= 2 ? 6.9 : 3.3,
+      (easy ? 1.6 : hard && r.hand.length < 4 && c.clicks >= 2 ? 6.9 : 3.3) + ambushRoom(x, s, f),
       'Install the ambush as if it were an agenda. Keep it facedown.',
     )
   }
@@ -165,8 +191,17 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   if (s.ice.length && x.strategy.expandRemotes)
     return plan((!s.root.length && cashOutAfterInstall(x) ? 9.7 : 9.1) - (spare ? 0.1 : 0),
       'Complete a defended remote to strengthen your operations.')
-  if (trap(f) || id === 'toshiyuki_sakai')
-    return plan(id === 'cerebral_overwriter' ? 6.8 : 3.4, 'Set an ambush on a plausible scoring server.')
+  if (trap(f) || id === 'toshiyuki_sakai') {
+    if (hit && !plausibleDecoy(x, s, f)) {
+      if (hit.perAdvancement && c.clicks >= 2 && c.credits > hit.cost && assetCover(x, f, true))
+        return plan(4.6, 'Advance a card that can use the counters.')
+      // A generic advanceable asset may also cash out its counters
+      // without an access. Keep its ordinary utility, not a room bonus.
+      return hit?.core ? skip : plan(2.7, 'Advance a card that can use the counters.')
+    }
+    const armed = hit?.core && hit.perAdvancement && c.clicks >= 2 && c.credits > hit.cost
+    return plan((armed ? 6.8 : 3.4) + ambushRoom(x, s, f), 'Set an ambush on a plausible scoring server.')
+  }
   // A larger hand limit makes the draw safer, but does not make a
   // four-card hand short on options. Leave room for income installs.
   if (cardHints[id]?.recycleArchives) return plan(c.hand.length < 4 || agendasInArchives(x) ? 8 : 4, economy)

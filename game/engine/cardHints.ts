@@ -211,6 +211,8 @@ export type CardHints = {
   drawRemainingClicks?: true
   /** Clicks gained on resolution, before subtracting the cost to play. */
   gainClicks?: number | 'stolenAgendas'
+  /** First actions must all differ. Choose credits or a discounted new action immediately. */
+  distinctReward?: { actions: number; credits: number; clicks: number }
   /** Single-target potential of an operation that places counters. */
   placeCounters?: { amount: number | 'payUpToTags'; olderTarget?: true; trashRezzed?: string }
   /** Basic advancement is restricted. Placement effects still work. */
@@ -269,6 +271,8 @@ export type CardHints = {
   sharedPayout?: { corp: number; runner: number }
   scoreTransferPerAdvance?: number
   sellRootPerCounter?: number
+  /** Move this many advancements from one other card, or collect all of them. */
+  transferAdvancements?: number | 'all'
   abilityTraceTag?: number
   /** The Corp loses its bank on score below this threshold. */
   scoreBankThreshold?: number
