@@ -28747,3 +28747,50 @@ All 1,555 continued steps and 866 accepted steps matched menus and
 tensors. All 2,423 boundaries matched state and listener checks.
 The continuation is diagnostic only. Formatting and 1,227 Rust tests
 passed.
+
+### E762 · Did wider registration coverage improve transfer?
+
+The E712 supervisor validated both terminal archives, the original
+update commitments and both evaluation grids. Use
+`span_growth.py ATTEMPT --range` to read these results with the
+paired estimator from E542. The report excluding growth matched
+`range.verified.json` exactly. The derived curves are in the ignored
+`growth-e762.json`. There were four training seeds and two independent
+144-opening development grids. Average the two sibling results and
+any grouped opponents within one opening before estimating variance
+by parent. Each parent and Hard control actually played once on each
+opening. Both are shown at their original denominator. The midpoint
+and endpoint each have two games per opening per opponent.
+
+| Seat and rival | Parent / 288 | 120 / 576 | 240 / 576 | Hard control / 288 | Final vs parent in points [paired 95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard | 146 | 264 | 276 | 166 | −2.78 [−8.58, 3.02] |
+| Runner Hard | 95 | 178 | 185 | 122 | −.87 [−6.12, 4.38] |
+| Corp Medium | 199 | 383 | 394 | 229 | −.69 [−5.78, 4.39] |
+| Corp Guarded | 242 | 473 | 489 | 258 | +.87 [−2.92, 4.65] |
+| Corp Past | 210 | 417 | 442 | 221 | +3.82 [−1.63, 9.26] |
+| Runner Medium | 155 | 306 | 298 | 167 | −2.08 [−7.72, 3.55] |
+| Runner Guarded | 161 | 340 | 374 | 206 | +9.03 [3.75, 14.30] |
+| Runner Past | 214 | 418 | 422 | 221 | −1.04 [−5.95, 3.86] |
+
+The apparent rebound from 120 to 240 did not exceed the starting
+Hard results. At 240, Corp won 47.92% and Runner 32.12%.
+Against Medium, Guarded and Past combined, Corp gained 1.33
+points [−1.44, 4.10] and Runner 1.97 [−1.00, 4.94]. Corp gained
+only one net win in 1,152 outside Past. Runner gained 52 Guarded
+wins but lost 18 across the other two. Guarded changed by +6.94,
++10.42, +7.64 and +11.11 points for the four Runner seeds in order.
+Leaving out any own or opposing family gave +7.39 to +10.61 points.
+These are conditional development intervals across several comparisons.
+No caps and no independent confirmation.
+
+The uninterrupted final clocks include shutdown. They supersede
+E759's last-save rates for this same training. A reached 62,838
+games/h and B 63,421. Combined 165,514,172 voluntary choices across
+23,650.30 GPU-seconds yield 6,998 choices/s and 63,128 accepted
+games/h per GPU. Including panels reduces that to 58,994/h. Each
+child used 103,680 games, an average 1.64 GPU-hours. These results
+do not isolate registration diversity from other schedule changes.
+Do not extend ordinary training on the basis of the midpoint rebound.
+Keep E721's matched computation experiment and the E737 and E756
+learning comparisons separate.

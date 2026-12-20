@@ -1,6 +1,6 @@
-"""Paired learning curves for E542's two development grids and four Scratch continuations.
+"""Paired learning curves for E542 or E712 on two development grids and four Scratch continuations.
 
-From game/ run python -IB bench/neural/span_growth.py ATTEMPT [--controller LOG].
+From game/ run python -IB bench/neural/span_growth.py ATTEMPT [--controller LOG] [--range].
 The result includes span_results' verified report. No weights or games are loaded for play.
 """
 import argparse
@@ -77,10 +77,12 @@ def sensitivity(grids, keys, rivals):
     return result
 
 
-def growth(result, panels, midpoints, *, study=span):
+def growth(result, panels, midpoints, *, study=span, seeds_by_job=None):
     """Evaluate development panels after all archive, grid and within-grid checks."""
-    require(set(panels) == set(study.SEEDS), 'Missing parent')
-    a, b = [panels[k]['direct'][1] for k in study.SEEDS]
+    if seeds_by_job is None:
+        seeds_by_job = study.SEEDS
+    require(set(panels) == set(seeds_by_job), 'Missing parent')
+    a, b = [panels[k]['direct'][1] for k in seeds_by_job]
     require(len(a) == len(b) == 144 and all((x.labels, x.lists, x.identities) ==
             (y.labels, y.lists, y.identities) for x, y in zip(a, b)), 'Changed registered lineup')
     games = dict(early=432*study.MID, late=432*(study.ROUNDS-study.MID), full=432*study.ROUNDS)
@@ -88,7 +90,7 @@ def growth(result, panels, midpoints, *, study=span):
     if result['pooled'] is not None:
         # Both learners share a GPU. Use the later save for the midpoint
         # boundary. Include process startup and shutdown in the full duration.
-        early = sum(midpoints[k] for k in study.SEEDS)/(4*3600)
+        early = sum(midpoints[k] for k in seeds_by_job)/(4*3600)
         full = result['pooled']['gpu_seconds']/(4*3600)
         require(0 < early < full, 'Invalid midpoint clock')
         hours = dict(early=early, late=full-early, full=full)
@@ -98,7 +100,7 @@ def growth(result, panels, midpoints, *, study=span):
         rivals = study.GROUPS[group]
         m = len(rivals)
         grids, parents, seeds = [], {}, {}
-        for job, pair in study.SEEDS.items():
+        for job, pair in seeds_by_job.items():
             grid = counts(panels[job], side, rivals, study.base.LANES, study=study)
             grids.append(grid)
             parents[job] = paired([grid], m, study=study)
@@ -134,31 +136,38 @@ def growth(result, panels, midpoints, *, study=span):
                         'normalized rates for learning speed.' if study.MID*2 != study.ROUNDS else ''))
 
 
-def report(attempt, controller=None):
-    import span_plan as plan
+def report(attempt, controller=None, *, wider=False):
+    if wider:
+        import range_plan as plan
+        import range_results as reader
+        study = reader.RANGE
+    else:
+        import span_plan as plan
+        reader, study = span, span.SPAN
     panels_by_job, midpoints = {}, {}
 
     def capture(files, panels, *, name):
-        details = span.detail(files, panels, name=name)
+        details = span.detail(files, panels, name=name, study=study)
         panels_by_job[name] = panels
         midpoints[name] = max(json.loads(files[f'{lane}/{span.MID-1:04d}.ready.json'])['wall_s']
                               for lane in span.base.LANES)
         return details
 
-    spec = span.protocol()
+    spec = reader.protocol()
     jobs, pins = span.heads.plan(attempt.parent, study=spec)
     require(all(pins[j['args'][7]] == span.PAST_SHA for j in jobs), 'Wrong frozen Past reference')
     receipts = span.heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
     result = span.summarize([
         span.base.device(attempt, j, receipts[j['name']], i, pins, plan, spec, scripts=plan.SCRIPTS,
-                         coverage=partial(span.coverage, rounds=span.ROUNDS), window_check=span.terminal,
-                         detail=partial(capture, name=j['name'])) for i, j in enumerate(jobs)])
-    return dict(result, growth=growth(result, panels_by_job, midpoints))
+                         coverage=partial(span.coverage, rounds=span.ROUNDS), window_check=reader.terminal,
+                         detail=partial(capture, name=j['name'])) for i, j in enumerate(jobs)], study=study)
+    return dict(result, growth=growth(result, panels_by_job, midpoints, seeds_by_job=study.seeds))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--controller', type=Path)
+    parser.add_argument('--range', action='store_true', help='Verify E712 parents, registries and reporting grids')
     args = parser.parse_args()
-    print(json.dumps(report(args.attempt, args.controller), allow_nan=False))
+    print(json.dumps(report(args.attempt, args.controller, wider=args.range), allow_nan=False))

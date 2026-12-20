@@ -43,11 +43,12 @@ through the first history treatment. See `selfplay_overlap.py
 --shared-updates` to distinguish required opening checks, exact repeats
 and shared action prefixes. Count this set once across comparisons.
 
-E759 covers all 480 E712 training updates per GPU. The two concurrent
-4090s reached 62,846 and 63,427 accepted games/hour. Read the saved
-`capacity-e759.json` before scheduling another performance check. All
-829,440 combined E542 and E712 transcripts were distinct. Use
-`range_results.py ATTEMPT` on the terminal archives for strength.
+E762 closes E712. The final concurrent 4090 clocks reached 62,838 and
+63,421 games/hour, including shutdown. The four policies ended at
+47.92% Corp and 32.12% Runner against Hard. Runner gained against
+Guarded alone. Read `growth-e762.json` for paired changes and
+`capacity-e759.json` for the saved timing breakdown before scheduling
+new work. All 829,440 combined E542 and E712 transcripts were distinct.
 
 ## Before scheduling another experiment
 
