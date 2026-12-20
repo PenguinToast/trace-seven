@@ -4,12 +4,12 @@ import { publicCard } from '../../projection.ts'
 
 // Pre-versioned matches offered "Shuffle only" even on unrestricted
 // searches. The pool survives menu upgrades between paying and searching.
-export const legacyRDSearch = (g: Game) => (g.cardPoolVersion ?? 4) < 5
+export const legacyRDSearch = (g: Game) => g.cardPoolVersion < 5
 
 // CR 8.7.2–3. Set the found cards aside, shuffle the rest of R&D, then
 // resume the instruction. A search with no result still shuffles.
 export function searchToHQ(g: Game, found: Piece[], reveal: boolean, firstPool = 5) {
-  const legacy = (g.cardPoolVersion ?? 4) < firstPool
+  const legacy = g.cardPoolVersion < firstPool
   if (!legacy) {
     for (const t of found) g.move(t, 'other')
     g.shuffle('corp')

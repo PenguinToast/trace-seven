@@ -121,7 +121,7 @@ test('Grappling Hook breaks only one of two subs and trashes Q-Coherence Chip wh
   exercise(g.makeRun('hq'), d => {
     if (!rows.length && d.phase === 'encounter-ice' && d.options.some(o => o.card === hook.uid)) {
       rows = [...g.run!.subs]
-      return g.cardPoolVersion < 6 ? pick(d, hook) : d.options.findIndex(o => o.card === hook.uid && o.label.includes('#2'))
+      return d.options.findIndex(o => o.card === hook.uid && o.label.includes('#2'))
     }
     return pass(d)
   })

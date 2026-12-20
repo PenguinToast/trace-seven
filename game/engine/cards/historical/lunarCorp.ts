@@ -1,4 +1,4 @@
-import { nameCard, earlyMarketingPool } from '../../cardPool.ts'
+import { nameCard } from '../../cardPool.ts'
 import { needPayment, tagCount } from '../../requirements.ts'
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -85,10 +85,8 @@ const foundryPick = ask({ card: 'the_foundry_refining_the_process', choose: 'cop
 const foundry = ask({ card: 'the_foundry_refining_the_process', choose: 'search' },
   ({ g, p }: Target) => g.yes(C, msg('Search R&D?'), p, 'optional'),
   function* (data, yes): Flow { if (yes) return yield* foundryPick(data) })
-// An unmarked legacy prompt predates the final Unlimited expansion.
-type Naming = CardContext & { constructed?: true }
 const name = domainQuestion({ card: 'targeted_marketing', choose: 'runner-card' },
-  ({ g, p }: Naming) => nameCard(g, p, 'runner', { historical: true }),
+  ({ g, p }: CardContext) => nameCard(g, p, 'runner', { historical: true }),
   reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
     p.marks['named:' + id] = 1
@@ -166,13 +164,11 @@ export const lunarCorp: Record<string, Definition> = {
   heinlein_grid: { smartRez: threatened, onRunClickLoss: (g, p) => g.gain(R, -g.runner.credits, p) },
   cerebral_static: { blanksOpponent: true },
   targeted_marketing: {
-    legacySelectionPool: selection => selection?.constructed ? undefined : earlyMarketingPool,
-    choice: (g, p) => {
-      if ((g.cardPoolVersion ?? 4) < 6) return
+    choice: (_g, p) => {
       const id = Object.keys(p.marks).find(key => key.startsWith('named:'))?.slice(6)
       if (id) return { value: cardName(cards[id]), effect: msg('Gain {0}₡', 10) }
     },
-    play: (g, p) => name({ g, p, constructed: true }),
+    play: (g, p) => name({ g, p }),
     when: { played: named, install: (g, p, t) => !!t?.faceup && named(g, p, t) }, on: { played: marketingIncome, install: marketingIncome } },
   paywall_implementation: { on: { success: function* (g, p) { g.gain(C, 1, p) } } },
   sealed_vault: { abilities: historicalModes(

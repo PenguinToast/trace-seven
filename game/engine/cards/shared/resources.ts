@@ -164,7 +164,7 @@ function gridChoices({ g, p, required }: GridMove) {
 }
 
 export const chooseGridMove = publicQuestion({ choose: 'move-grid' }, {
-  data: (g, p, paid): GridMove => paid === p && (g.cardPoolVersion ?? 4) >= 6 ? { g, p, required: true } : { g, p },
+  data: (g, p, paid): GridMove => paid === p && g.cardPoolVersion >= 6 ? { g, p, required: true } : { g, p },
   canAsk: inRoot,
   order: g => g.observes('moveGrid') ? undefined : 'moveGrid',
   offer: gridChoices,

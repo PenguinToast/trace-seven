@@ -690,8 +690,8 @@ export const mumbadRunner: Record<string, Definition> = {
     },
     on: { rez: function* (g, p, t) {
       // Spark can take a credit after the trigger queues but before
-      // Councilman resolves. Older pools retain their recorded prompt.
-      if ((g.cardPoolVersion ?? 4) >= 7 && t && money(g, p) < costRez(g, t)) return
+      // Councilman resolves.
+      if (t && money(g, p) < costRez(g, t)) return
       return yield* bribe({ g, p, t: t! })
     } },
   },

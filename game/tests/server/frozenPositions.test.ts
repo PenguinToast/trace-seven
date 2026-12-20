@@ -12,7 +12,14 @@ import { decision, inventory, observe, position, rejectInvalidChildren } from '.
 // Only successor deltas use today's writer. Each starting position comes
 // from reviewed release bytes, independently of any earlier answer here.
 const bytes = readFileSync(new URL('../recovery/positions.br', import.meta.url))
-const samples: unknown[] = JSON.parse(brotliDecompressSync(bytes).toString())
+const samples: { match?: { cardPoolVersion?: number } }[] = JSON.parse(brotliDecompressSync(bytes).toString())
+// Three pre-release fixture batches (454b6bca3, 8cf0cfd5f, 6993964d4)
+// predate position pins. Supply their original pool via match metadata.
+// Keep deployed samples unpinned and every encoded frame unchanged.
+for (let i = 580; i < 1718; i++) {
+  const { match } = samples[i]
+  if (match) match.cardPoolVersion ??= i < 769 ? 2 : i < 1117 ? 3 : 4
+}
 type Case = { ids: string[]; source: string; expected: { line?: string; covered?: string[]; settled?: unknown } }
 const cases: Case[] = JSON.parse(readFileSync(new URL('../recovery/cases.json', import.meta.url), 'utf8'))
 const baseline = JSON.parse(readFileSync(new URL('../recovery/coverage.json', import.meta.url), 'utf8'))

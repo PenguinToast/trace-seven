@@ -40,8 +40,14 @@ function checkBanks(previous: View, view: View, parent: (at: number) => Structur
   }
   for (const board of [previous, view]) {
     const sign = board === previous ? -1 : 1
+    // A scored agenda keeps its UID, owner and counters when it changes sides.
+    for (const player of [board.corp, board.runner]) {
+      visit(player.identity, sign)
+      for (const face of player.scored) visit(face, sign)
+      for (const face of player.other) visit(face, sign)
+    }
     for (const site of board.servers) for (const face of [...site.ice, ...site.root]) visit(face, sign)
-    for (const face of [...board.rig, ...board.runner.other, ...board.corp.other]) visit(face, sign)
+    for (const face of board.rig) visit(face, sign)
   }
   const banks = (view.resources ?? []).filter(d => d.kind === 'storedCredits')
   const actions = new Map<number, { id?: string; uid?: string; run?: boolean }>()

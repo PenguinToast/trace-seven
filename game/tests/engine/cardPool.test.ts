@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { cards, decks, rebootIds } from '../../catalog.ts'
-import { cardPool, publicPrints, soloCardFormat, currentCardPool, earlyMarketingPool } from '../../engine/cardPool.ts'
+import { cardPool, publicPrints, soloCardFormat, currentCardPool } from '../../engine/cardPool.ts'
 import manifest from '../../engine/cardPool2026.json' with { type: 'json' }
 import { packBoard } from '../../engine/playback.ts'
 import { captureEngine, restoreEngine } from '../../engine/restore/engineState.ts'
@@ -19,12 +19,11 @@ function position(game: ReturnType<typeof fixture>) {
   const image = captureEngine(game, boards)
   return {
     image,
-    restore: (legacyPool?: number, legacyBuild?: string) =>
+    restore: (cardPoolVersion?: number) =>
       restoreEngine(image, boards, {
         seed: 'rules',
         lists: { corp: decks['starter-corp'].cards, runner: decks['starter-runner'].cards },
-        legacyPool,
-        legacyBuild,
+        cardPoolVersion,
       }),
   }
 }
@@ -71,46 +70,27 @@ test('Catalog growth cannot add options or hidden defense windows to an existing
   assert.throws(() => saved.restore(), /Unknown saved card pool/)
 })
 
-test('Early Targeted Marketing decisions pin the smaller pool across branch upgrades and rewinds', () => {
-  const g = fixture(),
-    naming = add(g, 'targeted_marketing')
+test('An unversioned Complete Image choice keeps its original Runner menu on restore', () => {
+  const g = fixture()
+  const image = add(g, 'complete_image')
+  g.move(add(g, 'send_a_message'), 'scored', 'runner')
   start(g)
-  const prior = position(g)
-  step(g, 'play', naming)
+  g.flags.lastSuccess = 1
+  step(g, 'credit')
+  step(g, 'play', image)
   const saved = position(g)
   delete saved.image.root.cardPoolVersion
   delete saved.image.root.wire
-  delete saved.image.resolution.selection!.constructed
   assert.equal(saved.restore(currentCardPool).cardPoolVersion, currentCardPool)
-  const early = saved.restore()
-  early.upgradeMenu('old', 2)
-  const branch = reopen(early)
-  assert.equal(branch.cardPoolVersion, earlyMarketingPool)
+  const old = saved.restore()
+  old.upgradeMenu('old', 2)
+  const branch = reopen(old)
+  assert.equal(branch.cardPoolVersion, 1)
+  assert.equal(cardPool(branch).all.length, 613)
   const options = branch.project('corp').actions
-  assert.ok(options.some(o => o.id === 'corroder'))
-  assert.ok(!options.some(o => o.id === 'emp_device'))
-  branch.apply('corp', options.find(o => o.id === 'corroder')!.key)
-  assert.equal(reopen(branch).cardPoolVersion, earlyMarketingPool)
-
-  delete prior.image.root.cardPoolVersion
-  // Before the decision, only match metadata can identify the earlier
-  // public pool. Check resumed matches and both production and local builds.
-  for (const ancestor of [
-    prior.restore(early.cardPoolVersion),
-    prior.restore(undefined, 'last-address/4-8cf0cfd5fe226d40f97f5ef63ac7bbab2df4c7a7'),
-    prior.restore(undefined, 'last-address/4-42ec14d8dfa3d1da9c6913c5df14bdca'),
-  ]) {
-    step(ancestor, 'play', ancestor.corp.hand.find(t => t.id === 'targeted_marketing')!)
-    assert.deepEqual(
-      ancestor.project('corp').actions.map(o => o.id),
-      options.map(o => o.id),
-    )
-  }
-  assert.ok(
-    !publicPrints({ cardPoolVersion: early.cardPoolVersion, publicFormat: 'unlimited' }).some(
-      c => c.id === 'emp_device',
-    ),
-  )
+  assert.ok(options.every(o => cards[o.id!].side === 'runner' && cards[o.id!].type !== 'identity'))
+  branch.apply('corp', options.find(o => o.id === 'sure_gamble')!.key)
+  assert.equal(reopen(branch).cardPoolVersion, 1)
 })
 
 test('Reboot names, defenses and mixed tables are pinned without widening legacy pools', () => {

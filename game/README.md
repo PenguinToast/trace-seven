@@ -946,7 +946,7 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 
 The [card pool](engine/cardPool.ts) is fixed when a match starts. Each playable position stores one version number. Naming a card, swapping identities, choosing a subtype and checking possible hidden defenses use that version, even after a restart or rewind. The [first registry](engine/cardPool2026.json) lists designs in order, their public formats and when each design and subtype became available. To add cards or rotate formats, register a new manifest and advance the current version. Leave released registries and the legacy fallback unchanged. The [pool tests](tests/engine/cardPool.test.ts) check compatibility and the current catalog.
 
-For older positions, recovery checks the opening build and Targeted Marketing choices on the recorded branch, then the latest match build. Without those clues, it uses the last unversioned pool and the public format stored in the position. Continuing or rewinding a match saves the recovered version. This keeps the same options [even when the first rewind removes the only identifying choice](tests/server/cardPoolRewind.test.ts). Reading a replay leaves the original recording unchanged.
+Recovery uses the position’s pool, then the match’s saved pin. A game that predates both uses the original 613 designs and its recorded public format. Continuing or [rewinding the match](tests/server/cardPoolRewind.test.ts) saves the recovered version. Reading a replay leaves the original recording unchanged.
 
 Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The Node test clients use the development dependency `ws` and start Bun servers in disposable PostgreSQL schemas. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.
 
@@ -1228,7 +1228,7 @@ If a live session loses its locks or subscriptions, the game asks browsers to re
 
 The init container runs `bun --no-env-file --no-install server/initDatabase.ts` with the schema owner's `DATABASE_URL` and the existing login name in `GAME_RUNTIME_ROLE`. The game uses the runtime login's own `DATABASE_URL`. A current schema can be checked while the incumbent serves. The first migration from an unversioned installation needs a maintenance cutover with the old writer stopped. Schema changes that break compatibility also require a planned migration.
 
-Use a [v3-only rollback build](REPLAY.md#rollback) from release 184 or later. Run its save preflight to check the active games and eligible rewinds before switching traffic.
+Choose a [rollback build](REPLAY.md#rollback) that supports the installed schema, saved card pools and recorded rules. Before switching traffic, run its [save preflight](REPLAY.md#checking-an-update) and verify that every active game and eligible rewind passes.
 
 The [database initializer](server/initialize.ts) applies online migration 9 for the replay sharing preference and migration 10 for [admin access and reported positions](SECURITY.md#admin-access). Existing accounts with no preference share automatically at the end of their next multiplayer game.
 

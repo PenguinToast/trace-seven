@@ -491,7 +491,7 @@ const less = (g: Game) =>
   1 + (g.flags.blackHat || 0) + g.run!.extra + (g.run!.flags['access:hq'] || 0) + g.mod('access', undefined, R)
 const debtor = (g: Game, p: Piece) => dadiana.resolve({ g, p }, g.trash(p))
 const mayReactOutsideArchives = (g: Game, _p: Piece, t?: Piece) =>
-  (g.cardPoolVersion ?? 4) < 7 || !t || !g.accessedInArchives(t)
+  !t || !g.accessedInArchives(t)
 export const redRunner: Record<string, Definition> = {
   pushing_the_envelope: boost('pushing_the_envelope', g => g.runner.hand.length <= 2),
   lean_and_mean: boost('lean_and_mean', g => programs(g).length <= 3),
@@ -544,9 +544,9 @@ export const redRunner: Record<string, Definition> = {
       undefined,
       // Only the click is a cost. With fewer than two cards, resolve the
       // trash instruction as far as possible, then run (CR 1.2.4, 1.15.2e).
-      (g, p) => (g.cardPoolVersion ?? 4) >= 7 && g.runner.hand.length < 2
+      (g, p) => g.cardPoolVersion >= 7 && g.runner.hand.length < 2
         ? sever({ g, p, n: 2 }) : stim({ g, p }),
-      g => ((g.cardPoolVersion ?? 4) < 7 && g.runner.hand.length < 2 ? msg('Requires 2 cards in grip') : undefined),
+      g => (g.cardPoolVersion < 7 && g.runner.hand.length < 2 ? msg('Requires 2 cards in grip') : undefined),
     ),
   },
   clan_vengeance: {

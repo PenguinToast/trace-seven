@@ -29,7 +29,7 @@ export const adv = (p: Piece) => p.counters.advancement || 0
 export function advancementTransfer(offer: Abilities, targets: (g: Game, p: Piece) => Piece[]): Abilities {
   const menu: OfferAbility = (g, p, side, window) => {
     const options = offer(g, p, side, window)
-    if (options.length && (g.cardPoolVersion ?? 4) >= 7) {
+    if (options.length && g.cardPoolVersion >= 7) {
       if (!adv(p)) warn(options[0], msg('No advancement counters'))
       else if (!targets(g, p).length) warn(options[0], msg('No target'))
     }

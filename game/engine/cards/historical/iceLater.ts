@@ -45,7 +45,7 @@ function usePower(effect: Message, resolve: Effect) {
 const zed = when(g => !!g.run?.flags.clickBreak, core())
 const singleAccess: Effect = function* (g) { if (duringRun(g)) g.run!.flags.singleAccess = 1 }
 const minelayer = ask({ card: 'minelayer', choose: 'install-ice' },
-  ({ g, p }: CardContext) => g.pick('corp', (g.cardPoolVersion ?? 4) >= 6 ? msg('Install ice') : msg('Install ice from HQ for free'),
+  ({ g, p }: CardContext) => g.pick('corp', msg('Install ice'),
     g.corp.hand.filter(q => q.card.type === 'ice' && affordableSite(g, q, p.server!, waiveInstallCost(g))),
     true, p, { server: p.server, installDiscount: waiveInstallCost(g) }),
   function* ({ g, p }, q): Flow { if (q) yield* g.install(q, p.server, waiveInstallCost(g)) })
@@ -96,7 +96,7 @@ const top = ask({ card: 'yagura', choose: 'top-or-bottom' },
   function* ({ g }, move): Flow { if (move) placeOnDeck(g, g.corp.deck[0], 'bottom') })
 const wotanProgram = ask({ card: 'wotan', choose: 'trash-to-continue' },
   ({ g, p }: CardContext) => g.pick('runner', joinMessages([msg('Trash a program'), msg('End the run')], ' / '),
-    eligible(g, 'program'), true, p, { purpose: 'trash', ...((g.cardPoolVersion ?? 4) >= 6 && { declineLabel: 'End the run' }) }),
+    eligible(g, 'program'), true, p, { purpose: 'trash', declineLabel: 'End the run' }),
   function* ({ g }, q): Flow { if (!q) g.endRun(); else yield* g.trashAsCost(q) })
 const wotanCore = ask({ card: 'wotan', choose: 'core-to-continue' },
   ({ g, p }: CardContext) => g.choose('runner', cardName(p), [

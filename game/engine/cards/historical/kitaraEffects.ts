@@ -103,9 +103,9 @@ const transferCounters = ability(
   { effect: msg('Place advancement counters'), cost: trash },
   msg('Advance'),
   0,
-  (g, p) => (g.cardPoolVersion ?? 4) < 7 ? contract({ g, p })
+  (g, p) => g.cardPoolVersion < 7 ? contract({ g, p })
     : redistribute.resolve({ g, p, n: adv(p) }, g.trashCosts([p])),
-  (g, p) => (g.cardPoolVersion ?? 4) < 7 ? needCounter(p, 'advancement') : undefined,
+  (g, p) => g.cardPoolVersion < 7 ? needCounter(p, 'advancement') : undefined,
 )
 const sso = ask(
   { card: 'sso_industries_fueling_innovation', choose: 'advance' },
@@ -147,7 +147,7 @@ const needCentral = (g: Game) =>
     ? undefined
     : msg('Requires a successful run on a central server this turn.')
 const kite = defineInstall('credit_kiting', R, ({ g, p }: CardContext) => ({
-  optional: (g.cardPoolVersion ?? 4) < 6,
+  optional: g.cardPoolVersion < 6,
   source: p,
   cards: g.runner.hand,
   discount: 8,
@@ -188,7 +188,7 @@ const cryptSearch = searchAndInstall('crypt', ({ g, p }: CardContext) => ({
 }))
 const crypt = cardRule('crypt', cryptSearch, child => child.trash)
 const fromHeap = defineInstall('reclaim', R, ({ g, p }: CardContext) => ({
-  optional: (g.cardPoolVersion ?? 4) < 6, // CR 1.15.2e and 1.16.4b. This is not a deck search.
+  optional: g.cardPoolVersion < 6, // CR 1.15.2e and 1.16.4b. This is not a deck search.
   source: p,
   cards: g.runner.discard.filter(t => equipment(t) || (t.card.type === 'resource' && g.subtype(t, 'virtual'))),
 }))
@@ -267,7 +267,7 @@ const nameOptions = (from: number, to: number) =>
   typeLabels.slice(from, to).map((label, i) => ({ value: types[i + from], ...labeled(label) }))
 const azmariOptions = (g: Game) => [
   ...nameOptions(5, 9),
-  ...((g.cardPoolVersion ?? 4) >= 6 ? [...nameOptions(0, 5), ...nameOptions(9, 10)] : []),
+  ...(g.cardPoolVersion >= 6 ? [...nameOptions(0, 5), ...nameOptions(9, 10)] : []),
 ]
 const azmari = ask(
   { card: 'azmari_edtech_shaping_the_future', choose: 'type' },
@@ -313,7 +313,7 @@ const credentials = ask(
 )
 const forge = ask(
   { card: 'falsified_credentials', choose: 'type' },
-  ({ g, p }: CardContext) => g.choose(R, chooseCardType, nameOptions(0, (g.cardPoolVersion ?? 4) >= 6 ? types.length : 5), p),
+  ({ g, p }: CardContext) => g.choose(R, chooseCardType, nameOptions(0, g.cardPoolVersion >= 6 ? types.length : 5), p),
   function* ({ g, p }, n) {
     g.log(runner(typeLabels[n]))
     return yield* credentials({ g, p, n })
@@ -526,9 +526,9 @@ export const kitaraEffects: Record<string, Definition> = {
     },
   },
   azmari_edtech_shaping_the_future: {
-    choice: (g, p) => {
+    choice: (_g, p) => {
       const value = typeLabels[p.marks.namedType]
-      if ((g.cardPoolVersion ?? 4) >= 6 && value) return { value, effect: msg('Gain {0}₡', 2) }
+      if (value) return { value, effect: msg('Gain {0}₡', 2) }
     },
     when: { turnEnd: g => g.active === C, install: named, played: named },
     on: { turnEnd: (g, p) => azmari({ g, p }), install: paidName, played: paidName },

@@ -314,7 +314,7 @@ const reporting = selectCards(
     gain: 1,
   }),
   ({ g, p, n }, qs) => {
-    if ((g.cardPoolVersion ?? 4) >= 5) p.marks.directTrashes = 0
+    if (g.cardPoolVersion >= 5) p.marks.directTrashes = 0
     return biased.resolve({ g, p, n: qs.length, category: kinds[n] }, g.trashMany(qs, R))
   },
 )

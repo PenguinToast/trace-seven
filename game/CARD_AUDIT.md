@@ -26,6 +26,8 @@ The scope is the 2012 Android: Netrunner core set and all later constructed sets
 
 ### How to verify a result
 
+The rule and answer tables cover the original FFG and NSG designs through Vantage Point. A Reboot scenario can test an answer when the patch uses the same registered decision as the original. Reboot-specific decisions have separate [gameplay and recovery checks](REBOOT.md#card-faces-and-play-checks) and are outside the mutation counts.
+
 Run `npm run check:cards` from `game/` with Node 25. The [runner](tests/audit/constructed.mjs) first requires the engine and rulings suites to pass. For each row it changes or suppresses just that rule in the test process, runs the named scenario, restores the rule and repeats the scenario. The changed rule must be reached and cause an assertion failure. An unexpected exception, a stalled prompt or a failure after restoration **does not count**. The result must match the saved table. Every paragraph must reference tested rules and each tested rule must appear in the independently maintained printed map. Production play and normal tests do not load this instrumentation.
 
 To investigate one card, use `node --experimental-strip-types tests/audit/constructed.mjs all /tmp/outcomes.json '^bookmark/'`. To choose new witnesses, run `node --experimental-strip-types tests/audit/constructed.mjs --write` and review the diff. Both commands choose from named gameplay tests. The write requires the full catalog and refuses to publish incomplete evidence.
@@ -45,8 +47,8 @@ The [required answers](bench/required-answers.tsv) record which categories the s
 | Change in the test process | Answer categories |
 | --- | ---: |
 | Select another legal category in the same decision | 2,250 |
-| Select a different legal target within the same category | 340 |
-| Omit the effect when every observed offer has only one option | 156 |
+| Select a different legal target within the same category | 344 |
+| Omit the effect when every observed offer has only one option | 152 |
 | Erroneously start a run when no destination is legal | 1 |
 
 For a picker with one category, the audit tries up to eight other legal options per occurrence. It requires an alternate-target assertion if any observed position offers another target. Examples include picking either of two agendas from Archives, leaving different cards in the grip after paying a cost, and moving the selected ice. An offer with just one option in the tested positions might have alternatives on another board.
@@ -57,7 +59,7 @@ Compare `node --experimental-strip-types tests/audit/choiceOutcomes.mjs --invent
 
 ### Repeated prompts and menu failures
 
-The final pass of `check:cards` runs the [board routing check](tests/audit/interactionRoutes.mjs) on both chosen and unchosen actions in gameplay scenarios. It also inspects a fresh action menu for every constructed design, including reasons when a card cannot be played. Missing controls, ambiguous choice identities, public targets labeled as hidden and invalid grouping fail the check. These checks use the acting player's view. Browser walks separately exercise layout, hit targets, focus and scrolling.
+The final pass of `check:cards` runs the [board routing check](tests/audit/interactionRoutes.mjs) on both chosen and unchosen actions in gameplay scenarios. It also inspects a fresh action menu for each of the 2,014 Unlimited designs and 621 additional deck-eligible Reboot designs, including reasons when a card cannot be played. Missing controls, ambiguous choice identities, public targets labeled as hidden and invalid grouping fail the check. These checks use the acting player's view. Browser walks separately exercise layout, hit targets, focus and scrolling.
 
 - The engine rejects duplicate rule identities. Two paid modes on one copy, or two grants with identical costs, could previously look like the same action. Resolving either by button position would make reordering a menu change a save. Distinct modes and private grant sources disambiguate them. A delayed effect can even come from the **same** copy played twice. Test Run now retains each play's identity and shows the play number and affected program.
 - Simultaneous abilities can have different outcomes in either order. Deposit and interest resolve separately. Players can choose the order and eligibility is checked again. Different targets, costs or timings must stay distinct.
@@ -116,13 +118,13 @@ These were emulated layouts and inputs. Physical screens, on-screen keyboards an
 
 ### Starting amounts
 
-The [inventory](bench/amount-pickers.tsv) lists all 48 decisions on 47 constructed cards that can use the adaptive amount picker. Sealed Vault has a deposit and a withdrawal. The review covered numeric modes, variable play and install prices, split discounts and repeated counter gains. Short lists of direct actions have no selected default. Traces, psi bids, damage prevention, funding, subroutine numbers and deck positions use their own controls.
+The [inventory](bench/amount-pickers.tsv) covers 48 decisions on 47 Unlimited designs, plus Rate Hike and the Reboot version of Angel Arena. Sealed Vault has a deposit and a withdrawal. The review covered numeric modes, variable play and install prices, split discounts and repeated counter gains. Short lists of direct actions have no selected default. Traces, psi bids, damage prevention, funding, subroutine numbers and deck positions use their own controls.
 
 | Policy | Decisions | When the picker opens |
 | --- | ---: | --- |
-| Preferred | 39 | The ability or shared mechanic marks one legal quantity. |
+| Preferred | 40 | The ability or shared mechanic marks one legal quantity. |
 | Context | 6 | The game suggests a useful amount when the current position supports it. Otherwise it uses the shared default. |
-| Generic | 1 | Angel Arena prefers the largest free X, or the smallest positive X. Further paid uses depend on future draws. |
+| Generic | 2 | Both versions of Angel Arena prefer the largest free X, or the smallest positive X. Further paid uses depend on future draws. |
 | Blank | 2 | Push Your Luck and RNG Key require an explicit wager or guess. |
 
 The conditional suggestions are Bug Out Bag, Fawkes, Focus Group, New Angeles City Hall, Paperclip and Psychographics. The inventory explains what each uses. The shared default also handles an offer with only zero. A price threshold based on a credit pool, current strength or grip size is an estimate. It cannot predict other payment sources, later boosts or prevention.

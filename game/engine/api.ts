@@ -291,7 +291,7 @@ export type OfferAbility = (g: Game, p: Piece, side: Side, phase: string) => Opt
 export function grantAbility(g: Game, grantor: Piece, o: Option, kind: 'ability' | 'pump' | 'interface' = 'ability'): Option {
   const mode = o[choiceValue]
   const value = JSON.stringify(['grant', grantor.uid, kind, mode])
-  return { ...o, [grantedAbility]: { value, mode }, [choiceValue]: (g.cardPoolVersion ?? 4) < 5 ? mode : value }
+  return { ...o, [grantedAbility]: { value, mode }, [choiceValue]: g.cardPoolVersion < 5 ? mode : value }
 }
 export type CardWindow = { phase: string; rez?: boolean; score?: boolean }
 export type ModeRestriction = (mode?: string | number, kind?: UnavailableAction['kind']) => Message | undefined
@@ -318,7 +318,7 @@ export function historicalModes(...offers: Abilities[]): Abilities {
   const combined = combineAbilities(...offers)
   const compatible: OfferAbility = (g, p, side, phase) => {
     const options = combined(g, p, side, phase)
-    if ((g.cardPoolVersion ?? 4) < 5 && options.length === 1) {
+    if (g.cardPoolVersion < 5 && options.length === 1) {
       const [option] = options
       if (option.abilityMode && option[choiceValue] === option.abilityMode) delete option[choiceValue]
     }
@@ -509,7 +509,6 @@ export type StackSearch = { g: Game; p?: Piece; t?: Piece; old?: Piece; type?: s
 export type Definition = {
   requiresFreeAccessTrash?: (g: Game, p: Piece, target: Piece) => boolean
   tracksCentralTrash?: true
-  legacySelectionPool?: (selection?: Readonly<Record<string, unknown>>) => number | undefined
   resumeStackSearch?: (data: StackSearch) => Flow
   tracksGripPrograms?: true
   replacesFromGrip?: true
@@ -891,8 +890,8 @@ export type Definition = {
 }
 export interface Game {
   readonly legacyChoices: boolean
-  /** The agreed room format, if public. Used only for Smart bluff coverage. */
-  readonly cardPoolVersion?: number
+  readonly cardPoolVersion: number
+  /** Public format for card choices and Smart bluff coverage. */
   readonly publicFormat?: string
   readonly goal: number
   readonly heistEffects?: { extraAccess(g: Game, server: string): number }

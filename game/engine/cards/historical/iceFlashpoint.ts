@@ -48,7 +48,7 @@ const damageOrEnd = (corp: boolean) => arrow(risk({ damage: 1, end: 'conditional
 }), child => child.choice === 'core-or-end' || child.damage)
 const trashEnd = ask({ card: 'fairchild', choose: 'trash-to-continue' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash an installed Runner card'), g.installed('runner'), true, p,
-    { purpose: 'trash', ...((g.cardPoolVersion ?? 4) >= 6 && { declineLabel: 'End the run' }) }),
+    { purpose: 'trash', declineLabel: 'End the run' }),
   function*({ g }, q): Flow { if (q) yield* g.trashAsCost(q); else g.endRun() })
 const sherlock = ask({ card: 'sherlock_2_0', choose: 'bottom-program' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Move to bottom'), eligible(g, 'program'), false, p),
@@ -64,13 +64,12 @@ const bulwark = ask({ card: 'bulwark', choose: 'trash-program' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash a program'), eligible(g, 'program'), false, p, { purpose: 'trash' }),
   function*({ g }, q): Flow { if (q) yield* g.trashMany([q], 'runner') })
 const heraldPlace = cardRule('herald', function*({ g, p, q, n }: CardContext & { q: Piece; n: number }): Flow { g.placeAdvancement(q, n, p) }, (child, { n }) => child.pays('corp', undefined, n))
-const heraldPrompt = (g: Game) => (g.cardPoolVersion ?? 4) < 6
-  ? msg('Place 1 advancement counter') : msg('Place {0} advancement counters', '0–2')
+const heraldPrompt = msg('Place {0} advancement counters', '0–2')
 const heraldAmount = ask({ card: 'herald', choose: 'advancement-amount' },
-  ({ g, q }: CardContext & { q: Piece }) => g.choose('corp', heraldPrompt(g), amounts(Math.min(g.money('corp'), 2), '₡'), q),
+  ({ g, q }: CardContext & { q: Piece }) => g.choose('corp', heraldPrompt, amounts(Math.min(g.money('corp'), 2), '₡'), q),
   function*(data, n): Flow { if (n) yield* heraldPlace.resolve({ ...data, n }, data.g.fund('corp', n)) })
 const herald = ask({ card: 'herald', choose: 'advance-card' },
-  ({ g, p }: CardContext) => g.pick('corp', heraldPrompt(g), g.installed('corp').filter(advanceable), true, p, { purpose: 'advance' }),
+  ({ g, p }: CardContext) => g.pick('corp', heraldPrompt, g.installed('corp').filter(advanceable), true, p, { purpose: 'advance' }),
   function*(data, q): Flow { if (q) yield* heraldAmount({ ...data, q }) })
 const virus = ask({ card: 'macrophage', choose: 'virus' },
   ({ g, p, remove }: CardContext & { remove: boolean }) => g.pick('corp', remove ? msg('Remove a card in the heap from the game') : msg('Trash a program'),

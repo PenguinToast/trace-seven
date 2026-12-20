@@ -1,7 +1,7 @@
 import { eventByNumber, eventNumber } from '../../engine/eventWindow.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
 test('Hush owns the lost intrinsic strength or variable subroutines on its host', () => {
@@ -27,6 +27,30 @@ test('Hush owns the lost intrinsic strength or variable subroutines on its host'
         assert.equal(change.to, 2)
       }
     }
+  }
+})
+
+test('Kit changes the approached ice on rez without disclosing its private pre-rez types', () => {
+  const g = fixture(true)
+  const kit = identity(g, 'rielle_kit_peddler_transhuman')
+  const ice = install(g, 'winchester', 'hq')
+  g.active = 'runner'
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const before = g.frame()
+  step(g, 'rez', ice)
+  for (const viewer of ['corp', 'omni', 'runner', 'spectator'] as const) {
+    const view = g.project(viewer)
+    const knew = viewer === 'corp' || viewer === 'omni'
+    const prior = before[viewer]!.servers.flatMap(s => s.ice).find(f => f.uid === ice.uid)!
+    const current = view.servers.flatMap(s => s.ice).find(f => f.uid === ice.uid)!
+    assert.deepEqual(prior.iceTypes, knew ? ['sentry'] : undefined)
+    assert.deepEqual(current.iceTypes, ['code gate', 'sentry'])
+    const changes = view.statChanges!.filter(s => s.stat === 'iceTypes')
+    assert.deepEqual(changes, knew ? [{
+      stat: 'iceTypes', side: 'corp', uid: ice.uid, from: prior.iceTypes, to: current.iceTypes,
+      cause: { kind: 'card', id: kit.id, uid: kit.uid },
+    }] : [])
   }
 })
 

@@ -1,6 +1,6 @@
 // One target per game effect, modifier or rule-bearing property. Timing
-// predicates, presentation, smart stops and restore metadata are part of
-// their associated effect and are not counted as separate abilities.
+// predicates, presentation, AI hints, smart stops and restore metadata
+// describe existing effects and are not counted as separate abilities.
 import { registry } from '../../registry.ts'
 import { board, add, install } from '../rulings/legacyBoardHelpers.ts'
 import { cards, identityDeckRules } from '../../catalog.ts'
@@ -15,7 +15,7 @@ const effects = new Set(
 const menus = new Set('abilities handAbilities discardAbilities accessAbilities grantHost'.split(' '))
 const auxiliary = new Set(
   (
-    'ai when legacyStolenActive legacySelectionPool resumeStackSearch interrupted turnLimits runLimits firstTrigger choice ' +
+    'ai runnerPayoff when legacyStolenActive resumeStackSearch interrupted turnLimits runLimits firstTrigger choice ' +
     'orderText strengthReminder strengthLabel smartStop smartRez smartBluff rezBluff purgeBefore fundsRez onSmartPass ' +
     'carryFromDiscard carryFromStart responseInstall installCostResets demandsRunnerClicks approachTargets breachPreview ' +
     'extraOnMultiAccess boostsAdvancedIce chargeBefore threatensTurnStartDamage usesAdvancementsAtTurnStart ' +

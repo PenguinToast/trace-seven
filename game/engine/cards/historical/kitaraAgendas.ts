@@ -148,7 +148,7 @@ const remote = cardRule(
 const location = ask(
   { card: 'remote_enforcement', choose: 'remote' },
   ({ g, t }: Target): Offer<number | string> =>
-    (g.cardPoolVersion ?? 4) >= 6
+    g.cardPoolVersion >= 6
       ? g.installDestination(t, msg('Where should {0} be installed?', cardName(t)), sites(g, t))
       : g.choose(
           C,
@@ -165,8 +165,8 @@ const enforce = ask(
   { card: 'remote_enforcement', choose: 'find-ice' },
   ({ g, p }: CardContext): Offer<Piece | 'shuffle' | undefined> => {
     const ice = g.corp.deck.filter(t => t.card.type === 'ice' &&
-      ((g.cardPoolVersion ?? 4) < 6 || g.canInstall(t)) && !!sites(g, t).length)
-    if ((g.cardPoolVersion ?? 4) < 6) return g.pick(C, msg('Install ice'), ice, true, p)
+      (g.cardPoolVersion < 6 || g.canInstall(t)) && !!sites(g, t).length)
+    if (g.cardPoolVersion < 6) return g.pick(C, msg('Install ice'), ice, true, p)
     // Skipping the optional search leaves R&D untouched. Starting the
     // search and finding nothing shuffles it, even with eligible ice.
     const pick = g.pick(C, msg('Install ice'), ice, true, p,

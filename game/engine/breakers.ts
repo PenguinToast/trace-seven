@@ -199,7 +199,7 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
       }
       if (!batch || available(g, p, ice, batch)) {
         // CR 1.15.2e. A paid X selects X distinct subroutines if possible.
-        const exact = !!state.fixedBatch || ((g.cardPoolVersion ?? 4) >= 6 && !!cost)
+        const exact = !!state.fixedBatch || (g.cardPoolVersion >= 6 && !!cost)
         return yield* g.breakSubs(p, per, batch ?? (exact ? 'exact' : undefined), price)
       }
       return
@@ -336,7 +336,7 @@ type PlannedBreak = {
 function alternateInterface(g: Game, p: Piece, ice: Piece, { breaker, alternateBreak }: Definition) {
   // Against ice with both subtypes Savant can still break a single sentry
   // row manually. Its automatic plan should use the equally priced pair.
-  if ((g.cardPoolVersion ?? 4) >= 6 && breaker?.fixedBatch && g.subtype(ice, breaker.type)) return
+  if (g.cardPoolVersion >= 6 && breaker?.fixedBatch && g.subtype(ice, breaker.type)) return
   if (breaker && alternateBreak && g.subtype(ice, alternateBreak.type) && alternateBreak.enabled(g, p))
     return { ...breaker, type: alternateBreak.type, breaks: 1, breakCost: alternateBreak.cost }
 }

@@ -38,7 +38,8 @@ registerHooks({
   },
 })
 const { answerCategory } = await import('./answerCategories.mjs')
-const { cards } = await import('../../catalog.ts')
+const { cards, cardLegality, rebootIds } = await import('../../catalog.ts')
+const { chosenFormat } = await import('../../ruleChoice.ts')
 const { selectionKey } = await import('../../engine/decisionIdentity.ts')
 const { catalog } = await import('../../engine/effects.ts')
 for (const dir of ['engine', 'rulings']) {
@@ -73,6 +74,8 @@ const constructed = new Set(
     .filter(c => c.formats.includes('unlimited'))
     .map(c => c.id),
 )
+const reboot = chosenFormat({ current: 'reboot' })
+const routed = new Set([...constructed, ...[...rebootIds].filter(id => cardLegality(cards[id], reboot) === 'legal')])
 function checkRoutes(c, data, d) {
   const g = data.g ?? data.reactions?.g ?? data.breach?.g ?? data.trigger?.g
   if (!g?.project || g.cardPoolVersion < 6) return
@@ -94,7 +97,7 @@ function checkRoutes(c, data, d) {
     const v = privateBoard(g.project(d.side, false), d.side)
     const id = c.card ?? data.p?.id ?? d.focus?.id
     const amounts = amountOffers(v, v.actions)
-    if (amounts && constructed.has(id)) {
+    if (amounts && routed.has(id)) {
       // The install discount focuses the installed card, not the operation.
       const source = c.choose === 'divide-install-discount' ? g.effectSource?.id : id
       const key = source + '/' + (c.mechanic === 'ice' ? '@ice/' : '') + c.choose
@@ -107,11 +110,11 @@ function checkRoutes(c, data, d) {
       if (policy !== 'context' || actual === 'preferred') amountMenus.add(key)
     }
     for (const [a] of routes(v)) {
-      if (constructed.has(a.id)) designs.add(a.id)
+      if (routed.has(a.id)) designs.add(a.id)
       buttons++
     }
     decisions++
-    if (constructed.has(id)) designs.add(id)
+    if (routed.has(id)) designs.add(id)
     if (
       data.handCard &&
       !v.actions.some(a => a.card === data.handCard.uid) &&
@@ -137,10 +140,13 @@ globalThis.choiceTrial = (c, data, d, i) => {
   if (trial?.hit && ++trial.steps > 2000) throw Error('Unexpected continuation')
   const shared = c.mechanic === 'ice' || c.choose === 'optional-reward' || c.choose === 'card-mode'
   if (!c.card && !shared) return i
-  const source = data.p?.id ?? data.g?.effectSource?.id ?? d.focus?.id
-  if (!c.card && !constructed.has(source)) return i
+  // Card-specific and shared answers use the same Unlimited inventory.
+  // Reboot has separate rules and recovery suites. The route audit
+  // above still inspects decisions from both pools.
+  const source = c.card ?? data.p?.id ?? data.g?.effectSource?.id ?? d.focus?.id
+  if (!constructed.has(source)) return i
   const rule = c.card ? selectionKey(c) : source + '/' + selectionKey(c).replace(/^\//, '')
-  if (data.g && (data.g.cardPoolVersion ?? 4) < 6) return i
+  if (data.g && data.g.cardPoolVersion < 6) return i
   const n = occurrence++
   const option = o => answerCategory(rule, o, data, d, c)
   if (trial) {
@@ -199,9 +205,10 @@ for (const t of catalogOnly ? [] : cases) {
 if (routeAudit || catalogOnly) {
   const { fixture, add, identity } = await import('../rulings/corpRulingsHelpers.ts')
   let inspected = 0
-  for (const card of Object.values(cards).filter(c => c.formats.includes('unlimited'))) {
-    const { side, id, type } = card
+  for (const id of routed) {
+    const { side, type } = cards[id]
     const g = fixture()
+    if (rebootIds.has(id)) Object.defineProperty(g, 'publicFormat', { value: reboot })
     const actor = g[side]
     g.active = side
     g.turn = 1
@@ -214,7 +221,7 @@ if (routeAudit || catalogOnly) {
     checkRoutes({ card: id, choose: 'action' }, { g, handCard }, g.actionMenu(side, true, true))
     inspected++
   }
-  console.log(inspected, 'constructed designs checked in action menus')
+  console.log(inspected, 'Unlimited and Reboot designs checked in action menus')
   if (routeAudit) {
     for (const key of amountPolicies.keys())
       if (!amountMenus.has(key)) routeErrors.add('No gameplay example of the starting amount for ' + key)
@@ -225,7 +232,7 @@ if (routeAudit || catalogOnly) {
   process.exit(Number(failed > 0 || routeErrors.size > 0))
 }
 const registered = catalog()
-  .choices.filter(c => c.card)
+  .choices.filter(c => constructed.has(c.card))
   .map(selectionKey)
 const unseen = registered.filter(k => !reached.has(k))
 // Independent of the generated witness table. In particular, a disappearing

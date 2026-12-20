@@ -199,7 +199,7 @@ const build = ask(
     g.pick(C, msg('Move 1 advancement counter'), destinations(g, p), false, p),
   function* ({ g, p }, t): Flow {
     if (!t) return
-    if ((g.cardPoolVersion ?? 4) < 7) return yield* moveToken.resolve({ g, p, t }, g.fund(C, 2))
+    if (g.cardPoolVersion < 7) return yield* moveToken.resolve({ g, p, t }, g.fund(C, 2))
     g.moveAdvancement(p, t, 1)
   },
 )
@@ -207,9 +207,9 @@ const construction = ability(
   { cost: msg('Pay {0}₡', 2), effect: msg('Move 1 advancement counter') },
   msg('Advance'),
   0,
-  (g, p) => (g.cardPoolVersion ?? 4) < 7 ? build({ g, p })
+  (g, p) => g.cardPoolVersion < 7 ? build({ g, p })
     : moveToken.resolve({ g, p }, g.fund(C, 2, { purpose: 'ability', target: p })),
-  (g, p) => (g.cardPoolVersion ?? 4) >= 7 ? needPayment(g, C, 2, 'ability', p)
+  (g, p) => g.cardPoolVersion >= 7 ? needPayment(g, C, 2, 'ability', p)
     : adv(p) ? needPayment(g, C, 2) : msg('No advancement counters'),
 )
 const unprotected = (fx: Effect) =>
@@ -492,7 +492,7 @@ const salemTarget = ask(
       g.runner.hand.filter(q => q.card.type === type),
       false,
       p,
-      { inspect: true, purpose: (g.cardPoolVersion ?? 4) >= 6 ? 'trash' : undefined },
+      { inspect: true, purpose: g.cardPoolVersion >= 6 ? 'trash' : undefined },
     ),
   function* ({ g }, t): Flow {
     if (t) return yield* g.trashMany([t], C)
@@ -505,12 +505,12 @@ const salem = ask(
       C,
       chooseCardType,
       // Preserve the four original choices for older matches.
-      (g.cardPoolVersion ?? 4) >= 6 ? cardTypeOptions : cardTypeOptions.slice(0, 4),
+      g.cardPoolVersion >= 6 ? cardTypeOptions : cardTypeOptions.slice(0, 4),
       p,
     ),
   function* ({ g, p }, i): Flow {
     const named = cardTypeOptions[i]
-    if ((g.cardPoolVersion ?? 4) >= 6) g.log(L.source(p, named.labelMessage))
+    g.log(L.source(p, named.labelMessage))
     g.disclose()
     g.log(L.source(p, ...g.runner.hand.map(t => L.card(t))), C)
     return yield* salemTarget({ g, p, type: named.value })

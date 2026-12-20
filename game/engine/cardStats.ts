@@ -5,7 +5,7 @@ import { describeSub, displayedSubs, EncounterRow, iceSubs, replacementSub } fro
 import { msg } from './messages.ts'
 import { activeDeclarations } from './persistentChoices.ts'
 import { def, sub } from './pieces.ts'
-import { displayedIceTypes, identityBlanker, suppressionBy } from './projection.ts'
+import { displayedIceTypes, identityBlanker, showsIceTypes, suppressionBy } from './projection.ts'
 import { ruleIndex } from './ruleIndex.ts'
 
 type Parts = Contribution[]
@@ -134,11 +134,12 @@ export function sampleCardStats(g: Match, record: SampleStat) {
       }
       record('strength', p, cardStrength(g, p, observe, parts), parts)
     }
-    if (p.card.type !== 'ice' || !p.rezzed) return
-    if (g.run?.ice === p) {
+    if (p.card.type !== 'ice') return
+    if (showsIceTypes(g, p)) {
       const types: Parts = []
       record('iceTypes', p, displayedIceTypes.filter(type => cardSubtype(g, p, type, types)), types)
     }
+    if (!p.rezzed) return
     const subs: Parts = []
     record('subroutines', p, subroutines(g, p, subs, attached), subs)
   }

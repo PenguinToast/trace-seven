@@ -106,7 +106,7 @@ Migration 25 [installs and backfills](server/upgradeMatchSummaries.ts) a nullabl
 
 Each backfill transaction fills up to 64 missing summaries. Only those rows need write locks. Both installation and batch statements use a 100 ms lock timeout and a 1 s statement timeout. A lock conflict gets up to eight attempts with 100 ms between them. A statement timeout stops the initializer. These limits leave room for commit within the 3 s blocking target but cannot bound a database or storage stall.
 
-The initializer holds a separate advisory lock across commits to serialize upgrades. New replicas require the migration ledger entry, which commits only after the backfill finishes. If interrupted, rerun the initializer. Committed batches and live writes survive, and the remaining batches require no exclusive table lock. Installations with the original v25 generated column keep that column and its original checksum.
+The initializer holds a separate advisory lock across commits to serialize upgrades. New replicas require the migration ledger entry, which commits only after the backfill finishes. If interrupted, rerun the initializer. Committed batches and live writes survive, and the remaining batches require no exclusive table lock.
 
 The [admin directory](server/adminDirectory.ts) filters and sorts summaries before loading the selected page. Game admission, the open-game picker and puzzle resumption share [expiry checks](server/matchSummary.ts). Lobby rooms use the activity time. Account updates and replay cleanup use the summary to find the rows they need. Deadlines take effect at read time. Account history can still include results after recording expiry. Cleanup rechecks the match under lock before deleting anything.
 

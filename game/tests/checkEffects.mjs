@@ -45,7 +45,7 @@ const reviewed = {
   'recovery/coverage.json': '16b86c5f08d0c789ee89dd11c3b9a9cdf8c0c731d2a752803c2f779a4cbf092d',
   'recovery/positions.br': '622ac95d77432b630cb4008d5f3dd8779621a15b009f5eb3469ad5ff64e183ff',
   'recovery/menuOrder.json': '43318e9a5be2fb39ae0ece021152a0dee4e9d2c2dd85af6d7c6992c641e46158',
-  'recovery/cases.json': '517778efd85915681d6a4a739c39e05a7a2201fcf9ed053ec04769871330a6bb',
+  'recovery/cases.json': '66a7a81ecb96bfaa1b4e3ba4571631ed64d0bbacd5754deae9e0fbd80f5f4543',
   'server/printIds.json': '0f05c60ae1f44c58848bb393adb9a41040b1dfe198c4f2f6c22d282ea9ef2edc',
 }
 for (const [path, digest] of Object.entries(reviewed)) {

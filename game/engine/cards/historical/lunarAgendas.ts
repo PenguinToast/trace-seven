@@ -56,7 +56,7 @@ const heliumAmount = ask({ card: 'helium_3_deposit', choose: 'power-counters' },
 const helium = ask({ card: 'helium_3_deposit', choose: 'powered-card' },
   ({ g, p }: CardContext) => {
     // CR 1.15.2c. With no zone specified the card must be installed.
-    const targets = (g.cardPoolVersion ?? 4) < 6
+    const targets = g.cardPoolVersion < 6
       ? [...new Set([...g.activeCards(), ...g.installed(C)])]
       : [...g.installed('runner'), ...g.installed(C)]
     return g.pick(C, msg('Power counters'), targets.filter(t => t.counters.power > 0), true, p)

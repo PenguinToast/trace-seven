@@ -59,7 +59,7 @@ const runnerTypes = [
   { value: 'resource', ...labeled(msg('Resource')) },
 ] satisfies { value: 'event' | 'program' | 'hardware' | 'resource'; label: string }[]
 
-const typeOptions = (g: Game) => (g.cardPoolVersion ?? 4) < 6 ? runnerTypes : cardTypeOptions
+const typeOptions = (g: Game) => g.cardPoolVersion < 6 ? runnerTypes : cardTypeOptions
 const typeKey = (p: Piece, type: string) => 'cardType:' + p.uid + ':' + type
 const chosen = (g: Game, p: Piece) =>
   typeOptions(g).find(({ value }) => g.run?.boosts[typeKey(p, value)])?.value ?? 'none'
@@ -67,7 +67,7 @@ const chosen = (g: Game, p: Piece) =>
 function chooseType(card: 'saisentan' | 'engram_flush'): Effect {
   const select = ask({ card, choose: 'runner-card-type' },
     ({ g, p }: CardContext) => g.choose('corp',
-      (g.cardPoolVersion ?? 4) < 6 ? msg('Choose a Runner card type') : chooseCardType, typeOptions(g), p),
+      g.cardPoolVersion < 6 ? msg('Choose a Runner card type') : chooseCardType, typeOptions(g), p),
     function* ({ g, p }, i): Flow {
       const options = typeOptions(g), type = options[i]
       const boosts = g.run!.boosts

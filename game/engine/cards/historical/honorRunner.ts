@@ -6,7 +6,7 @@ import { ask, cardRule } from '../../effects.ts'
 import { gainCredits, termsOffer } from '../../actionTerms.ts'
 import { breakTargetReason } from '../../breakRequirements.ts'
 import { describeSub, displayedSubs, replacementSub } from '../../encounterSubs.ts'
-import { activated, needEncounter, needUnused } from '../../activated.ts'
+import { activated, needUnused } from '../../activated.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { gripForInstall, def } from '../../pieces.ts'
@@ -14,7 +14,7 @@ import { firstRunEvent, isRunEvent } from '../../turnLimits.ts'
 import { needFirstAction, R, C } from '../shared/events.ts'
 import { expose } from '../shared/expose.ts'
 import { central, click, gain, ownerTurn, source } from '../shared/gateway.ts'
-import { firstHQ, money, paid, pay } from '../shared/rig.ts'
+import { firstHQ, money, pay } from '../shared/rig.ts'
 import { bypass, replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { abilityDisplay } from '../shared/abilityDisplay.ts'
 import type { Match } from '../../match.ts'
@@ -66,8 +66,6 @@ const grapple = cardRule('grappling_hook', ({ g, p, keep }: CardContext & { keep
   return g.breakSubs(p, rest.length, rest)
 }, child => child.trash)
 const hookTerms = { effect: msg('Break all but 1 subroutine'), cost: msg('Trash this card') }
-const legacyHook = (g: Game) => (g.cardPoolVersion ?? 4) < 6
-const originalHook = paid(hookTerms, (g, p) => grapple.resolve({ g, p }, g.trashAsCost(p)))
 function exceptions(g: Game, p: Piece) {
   const { ice, subs } = g.run!
   const live = subs.filter(s => !s.broken && !s.fired)
@@ -80,12 +78,9 @@ function exceptions(g: Game, p: Piece) {
   })
 }
 const hook = activated({ terms: hookTerms, need: (g, p, _s, phase) => {
-  const blocked = msg('Cannot break with this ability')
-  if (legacyHook(g)) return needEncounter(g) ??
-    (unbroken(g) > 1 && g.breakLimit(g.run!.ice!, p) >= unbroken(g) - 1 ? undefined : blocked)
-  return breakTargetReason(g, p, { type: 'all' }, phase) ?? (exceptions(g, p).length ? undefined : blocked)
-} }, (g, p, side, phase) => {
-  if (legacyHook(g)) return originalHook(g, p, side, phase)
+  return breakTargetReason(g, p, { type: 'all' }, phase) ??
+    (exceptions(g, p).length ? undefined : msg('Cannot break with this ability'))
+} }, (g, p) => {
   const r = g.run!
   const descriptions = displayedSubs(g, r.ice!, replacementSub(g), describeSub)
   return exceptions(g, p).map(keep => {
@@ -140,11 +135,11 @@ const mass = cardRule('mass_install', function* (data: CardContext & { n: number
 const predict = cardRule('oracle_may', function* ({ g, p }: CardContext) { g.gain(R, 2, p) }, child => child.draw)
 const legacyPredictions = [msg('Event'), msg('Program'), msg('Resource'), msg('Hardware')]
 const oracle = ask({ card: 'oracle_may', choose: 'type' },
-  ({ g, p }: CardContext) => (g.cardPoolVersion ?? 4) < 6
+  ({ g, p }: CardContext) => g.cardPoolVersion < 6
     ? g.choose(R, cardName(p), legacyPredictions.map(m => ({ value: m.key, ...labeled(m) })), p)
     : g.choose(R, chooseCardType, cardTypeOptions, p),
   function* ({ g, p }, i): Flow {
-    const prediction = (g.cardPoolVersion ?? 4) < 6 ? legacyPredictions[i] : Object.values(cardTypeLabels)[i]
+    const prediction = g.cardPoolVersion < 6 ? legacyPredictions[i] : Object.values(cardTypeLabels)[i]
     g.log(L.source(p, prediction))
     const t = g.runner.deck[0]
     if (!t) return

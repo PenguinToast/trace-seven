@@ -21,7 +21,7 @@ export function creditFund(deposit: (ctx: CardContext) => Flow): Definition {
   return {
     when: { turnStart: (g, p) => g.active === p.owner },
     // Below 3 hosted credits, the order cannot change the outcome.
-    splitTurnStart: (g, p) => (g.cardPoolVersion ?? 4) >= 5 && p.counters.credit >= 3
+    splitTurnStart: (g, p) => g.cardPoolVersion >= 5 && p.counters.credit >= 3
       ? ['fundDeposit', 'fundInterest'] : undefined,
     on: {
       turnStart: (g, p) => deposit({ g, p }),

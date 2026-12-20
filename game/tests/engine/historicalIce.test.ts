@@ -572,13 +572,19 @@ test('Archangel springs from R&D and resumes its trace inside the interrupted ac
     const side = g.actingSeat, view = g.project(side)
     g.apply(side, (view.actions.find(a => a.label === 'Yes') ?? view.actions.find(a => a.kind === 'continue') ?? view.actions[0]).key)
   }
-  assert.ok(g.project('corp').traceBid)
+  assert.equal(g.project('corp').traceBid?.uid, 'access')
   g = reopen(g)
+  assert.equal(g.project('corp').traceBid?.uid, 'access')
   for (let i = 0; i < 15 && g.run; i++) {
     const side = g.actingSeat, view = g.project(side)
     g.apply(side, (view.actions.find(a => a.label === 'Yes') ?? view.actions.find(a => a.kind === 'continue') ?? view.actions[0]).key)
   }
   assert.equal(g.corp.deck[0].id, ice.id)
+  for (const side of ['corp', 'runner'] as const) {
+    const result = g.project(side).events?.find(e => e.kind === 'trace')
+    assert.equal(result?.id, ice.id)
+    assert.equal(result?.uid, 'access')
+  }
   assert.ok(g.runner.hand.some(p => p.id === 'corroder'))
   assert.ok(!g.run)
 })

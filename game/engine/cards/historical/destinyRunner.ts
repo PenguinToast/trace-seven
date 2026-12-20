@@ -230,7 +230,7 @@ const pickBreaker = ask(
   { card: 'security_chip', choose: 'boost-breaker' },
   // "Any number of Cloud icebreakers" includes zero (CR 1.1.3).
   ({ g, p }: CardContext) => g.pick(R, msg('Choose an icebreaker'), breakers(g),
-    (g.cardPoolVersion ?? 4) >= 6, p, { declineLabel: msg('None') }),
+    g.cardPoolVersion >= 6, p, { declineLabel: msg('None') }),
   function* ({ g, p }, t) {
     if (t) {
       strengthen(g, p, t)

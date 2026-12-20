@@ -75,7 +75,7 @@ const snitchExpose = ask({ card: 'snitch', choose: 'expose' },
   })
 // A heap replay can keep the same card UID. Each play returns its own
 // installation, even when the Runner reverses the turn-end trigger order.
-const testKey = (g: Game, p: Piece) => 'return:' + ((g.cardPoolVersion ?? 4) >= 6 && p.playAction ? p.playAction.key : p.uid)
+const testKey = (g: Game, p: Piece) => 'return:' + (g.cardPoolVersion >= 6 && p.playAction ? p.playAction.key : p.uid)
 const testTarget = (g: Game, p: Piece) => g.rig.find(q => q.marks[testKey(g, p)] === g.serial)
 const testProgram = stackSearch('test_run', ask({ card: 'test_run', choose: 'program' },
   ({ g, p, stack }: CardContext & { stack: boolean }) => g.pick(R, msg('Choose a card to install'),
@@ -146,7 +146,7 @@ export const genesisChoices: Record<string, Definition> = {
     conditionalBreak: true,
     when: { break: canBreak }, on: { break: function* (g, p) {
       if (canBreak(g, p)) return yield* feedbackOffer({
-        g, p, ...((g.cardPoolVersion ?? 4) >= 6 && g.groupBreakDeclines(R) && { declineForBreak: true }),
+        g, p, ...(g.groupBreakDeclines(R) && { declineForBreak: true }),
       })
     } },
   },

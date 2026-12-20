@@ -208,7 +208,7 @@ function defaultDiscount({ g, p, site, discount: total }: AtSite) {
   const hosted = g.money('corp', 'install', p) - g.corp.credits
   // Don't sacrifice part of the rez discount for an additional cost
   // that the install discount cannot reduce.
-  const remaining = (g.cardPoolVersion ?? 4) >= 6 ? installFee(g, p, total, site.id) : 0
+  const remaining = g.cardPoolVersion >= 6 ? installFee(g, p, total, site.id) : 0
   return Math.min(
     total,
     p.marks.fullCost - remaining,

@@ -485,7 +485,9 @@ export class Resources {
     const source = snapshot(typeof from === 'object' ? this.cause(from) : from ?? this.current ?? 'Card ability')
     const visible = typeof source === 'object' && !source.audience ? source : undefined
     const origin = this.logOrigin(source)
-    const entry: Entry = { origin, side, kind: 'credits', amount, source, sourceUid: amount > 0 ? visible?.slot : undefined, owner: 'unannounced' }
+    // A scored agenda can pay from its own reserve after leaving the server.
+    const slot = visible?.slot ?? (visible?.card.zone === 'scored' ? visible.card.uid : undefined)
+    const entry: Entry = { origin, side, kind: 'credits', amount, source, sourceUid: amount > 0 ? slot : undefined, owner: 'unannounced' }
     this.entries.push(entry)
     return {
       origin, name: visible && (visible.print ?? activePrint(visible.card)),

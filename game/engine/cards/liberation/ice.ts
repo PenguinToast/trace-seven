@@ -346,7 +346,7 @@ const lycianMultiMunitionRezChoice = ask({ card: 'lycian_multi_munition', choose
     for (const name of primaryIceKinds) p.marks['gained:' + name] = Number(types.includes(name))
   })
 
-const canPayIceTag = (g: Game) => (g.cardPoolVersion ?? 4) < 6 || !g.mod('preventTagCost')
+const canPayIceTag = (g: Game) => g.cardPoolVersion < 6 || !g.mod('preventTagCost')
 const cloudEaterOptions = (g: Game): RuleChoice[] => [
   { value: 'trash', ...describe(choiceLabels.cloud_eater.trash, {
     cue: 'trash', effect: msg('Trash an installed Runner card'),

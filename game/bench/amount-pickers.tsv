@@ -37,6 +37,8 @@ power_shutdown/trash-count	preferred	Reach the cheapest eligible faceup target, 
 psychographics/variable-cost	context	Reach a winning score, otherwise the smallest reachable scoring requirement.
 push_your_luck/secret-wager	blank	Choose the secret wager explicitly.
 reanimation_protocol/divide-install-discount	preferred	Use the same split as automatic payment, accounting for install-only funds.
+reboot_angel_arena/variable-install-cost	generic	Largest free X or the smallest positive X. Each point of X provides two uses.
+reboot_rate_hike/amount	preferred	One credit, or the lowest price the Corp cannot pay if the Runner has no credits.
 reconstruction_contract/amount	preferred	All set-aside advancement counters.
 recruiting_trip/variable-cost	preferred	One search or the largest equally priced quantity, capped by the size of R&D.
 reduced_service/power-counters-to-buy	preferred	Aim just above the Runner's visible pool after current run fees.

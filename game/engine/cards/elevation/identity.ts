@@ -195,7 +195,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* synapseGlobalFasterThanThoughtRule.resolve({ g }, g.removeTags(1, p))
       },
-      g => (g.cardPoolVersion ?? 4) >= 6 ? needRemovableTag(g) : needTag(g),
+      g => g.cardPoolVersion >= 6 ? needRemovableTag(g) : needTag(g),
     ),
   },
   bangun_when_disaster_strikes: {

@@ -87,7 +87,7 @@ test('Agreed editions scope public choices after restore. Mixed matches reveal n
   assert.deepEqual(publicPrints(restored), publicPrints(game))
   const mixed = new Match('history', decks.built, runner)
   assert.equal(mixed.publicFormat, 'unlimited')
-  assert.deepEqual(publicPrints(mixed), publicPrints({ publicFormat: 'unlimited' }))
+  assert.deepEqual(publicPrints(mixed), publicPrints({ cardPoolVersion: game.cardPoolVersion, publicFormat: 'unlimited' }))
 })
 
 test('Adam starts with the original three directives before the fourth was released', () => {

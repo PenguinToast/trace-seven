@@ -31,7 +31,7 @@ export const attacked = publicCondition((g: Game, p: Piece) => duringRun(g) && p
 // prevention effect or insufficient cards in the grip rules out that cost.
 // Earlier pools keep their original offers when restoring a decision.
 export const canPayIceDamage = (g: Game, n: number, type: 'net' | 'core') =>
-  (g.cardPoolVersion ?? 4) < 6 || g.runner.hand.length >= n && !preventsDamageCost(g, type)
+  g.cardPoolVersion < 6 || g.runner.hand.length >= n && !preventsDamageCost(g, type)
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 
@@ -494,7 +494,7 @@ const sharedInstallFromResolveTarget = ask({ choose: 'install-corp-card' },
     'corp',
     msg('Install a card'),
     (archives ? [...g.corp.hand, ...g.corp.discard] : g.corp.hand).filter(c =>
-      g.canInstall(c, !free ? 0 : (g.cardPoolVersion ?? 4) >= 6 ? Infinity : 999)),
+      g.canInstall(c, !free ? 0 : g.cardPoolVersion >= 6 ? Infinity : 999)),
     true,
     p,
     { installDiscount: free ? 999 : 0 },

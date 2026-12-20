@@ -9,7 +9,7 @@ import { cardName, labeled } from './messages.ts'
 // restart. Adding a shortcut to an older title is a pool change.
 export function declineTiming(g: Match, p: Piece) {
   const rule = def(p).declineRest
-  if (rule && (g.cardPoolVersion ?? 4) >= (rule.since ?? 1)) return rule.timing
+  if (rule && g.cardPoolVersion >= (rule.since ?? 1)) return rule.timing
 }
 
 const declineKey = (tool: string, p: Piece) => 'decline:' + tool + ':' + p.uid

@@ -41,7 +41,7 @@ function installModifiers(g: Game, p: Piece, observe?: ModifierObserver) {
 
 // CR 1.16.5. Infinity waives all costs. A waiver of only the main
 // install cost leaves additional costs in force.
-export const waiveInstallCost = (g: Game) => (g.cardPoolVersion ?? 4) >= 6 ? Number.MAX_SAFE_INTEGER : Infinity
+export const waiveInstallCost = (g: Game) => g.cardPoolVersion >= 6 ? Number.MAX_SAFE_INTEGER : Infinity
 
 function installTax(g: Game, p: Piece, server?: string, observe?: ModifierObserver) {
   if (p.owner === 'runner') return g.mod('additionalInstallCost', p, undefined, observe) + g.mod('totalInstallCost', p, undefined, observe)
@@ -53,11 +53,11 @@ function installTax(g: Game, p: Piece, server?: string, observe?: ModifierObserv
 }
 
 const additionalInstall = (g: Game, p: Piece, server?: string) =>
-  (g.cardPoolVersion ?? 4) >= 6 ? Math.max(0, installTax(g, p, server)) : 0
+  g.cardPoolVersion >= 6 ? Math.max(0, installTax(g, p, server)) : 0
 
 function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver, server?: string) {
   const outerTax = p.card.type === 'ice' && server && !p.marks.innermostInstall && g.servers.find(s => s.id === server)?.ice.length &&
-    ((g.cardPoolVersion ?? 4) < 6 || !g.mod('freeIceInstall', p))
+    (g.cardPoolVersion < 6 || !g.mod('freeIceInstall', p))
     ? g.mod('outerIceTax', p, undefined, observe) : 0
   const tax = outerTax + installTax(g, p, server, observe)
   const perProgram = def(p).discountPerProgram
@@ -122,7 +122,7 @@ export function destinations(g: Game, p: Piece) {
 // Installing ice may include trashing existing ice first. Only the
 // untrashable defenders impose an unavoidable positional surcharge.
 export function affordableSite(g: Game, p: Piece, id: string, discount = 0, fee?: number) {
-  if ((g.cardPoolVersion ?? 4) < 6 || discount === Infinity) return true
+  if (g.cardPoolVersion < 6 || discount === Infinity) return true
   const price = fee ?? installFee(g, p, discount, id)
   if (price <= g.corp.credits) return true
   const row = p.card.type === 'ice' && g.servers.find(s => s.id === id)?.ice
@@ -330,7 +330,7 @@ function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: n
   if (!row?.length || row.some(immuneToTrash)) return
   // With an outer-ice tax, removing the last defender also eliminates
   // that tax. Preserve the ordinary linear quote for the other cases.
-  const tax = (g.cardPoolVersion ?? 4) >= 6 && zone === 'ice' && fee > row.length &&
+  const tax = g.cardPoolVersion >= 6 && zone === 'ice' && fee > row.length &&
     !p.marks.innermostInstall ? g.mod('outerIceTax', p) : 0
   let minimum =
     zone === 'ice' && fee > g.corp.credits ? Math.max(0, fee -

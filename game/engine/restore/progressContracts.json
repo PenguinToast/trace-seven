@@ -1955,7 +1955,7 @@
     "tao_salonga_telepresence_magician/first-ice-to-swap": {"g":"Game","p":"Piece"},
     "tao_salonga_telepresence_magician/second-ice-to-swap": {"firstIce":"Piece","g":"Game","p":"Piece"},
     "tapestry/hq-card": {"g":"Game","p":"Piece"},
-    "targeted_marketing/runner-card": {"constructed?":"true","g":"Game","p":"Piece"},
+    "targeted_marketing/runner-card": {"g":"Game","p":"Piece"},
     "tatu_bola/swap-with-ice-from-hq": {"g":"Game","p":"Piece"},
     "tech_startup/asset": {"g":"Game","p":"Piece"},
     "tech_startup/search": {"g":"Game","p":"Piece"},

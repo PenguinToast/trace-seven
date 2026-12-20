@@ -202,6 +202,12 @@ function psiSource({ g, p }: Psi) {
   return card
 }
 
+// Bids, results and their payment receipts are public. A central
+// access reveals the design, never a handle that tracks the hidden copy.
+function contestSource(p: Piece) {
+  return { id: p.id, uid: p.zone === 'deck' || p.zone === 'hand' ? 'access' : p.uid }
+}
+
 function bidder({ corp }: Psi) { return corp === undefined ? C : R }
 
 const onPsiBid = reply(commitPsi)
@@ -211,7 +217,7 @@ const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => 
   // The first bid is sealed. Neither player has paid yet. Use the
   // same public credit sources and restrictions as the legal menu.
   const available = { corp: g.money(C), runner: g.money(R) }
-  const psiBid = { id: p.id, uid: p.uid, match: english(stakes.match), differ: english(stakes.differ),
+  const psiBid = { ...contestSource(p), match: english(stakes.match), differ: english(stakes.differ),
     available, ...(copiedFrom && { copiedFrom }),
     matchMessage: stakes.match, differMessage: stakes.differ }
   const prompt = msg('Psi game · Matching bids · {0} · Different bids · {1}', stakes.match, stakes.differ)
@@ -250,7 +256,7 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
   const rule = psiRule(copiedFrom ?? p.id)
   const effectMessage = corp === runner ? rule.match : rule.differ
   g.report(
-    { kind: 'psi', id: p.id, uid: p.uid, corp, runner, effect: english(effectMessage), effectMessage },
+    { kind: 'psi', ...contestSource(p), corp, runner, effect: english(effectMessage), effectMessage },
     L.source(p, L.msg(corp === runner ? 'Psi bids match' : 'Psi bids differ'),
       L.text('Corp {credits} / Runner {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
@@ -706,7 +712,7 @@ export function resolveTrace(origin: TraceOrigin, printed: number | ((g: Game, p
 
 function traceInfo({ p, origin, base }: Trace) {
   const { consequenceMessage } = traceRule(origin)
-  return { id: p.id, uid: p.uid, base, consequence: english(consequenceMessage), consequenceMessage }
+  return { ...contestSource(p), base, consequence: english(consequenceMessage), consequenceMessage }
 }
 
 const onTraceBid = reply(commitTrace)

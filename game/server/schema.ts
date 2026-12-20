@@ -396,7 +396,7 @@ export const playerRewardsSchema = `
 `
 
 // Keep common filters and expiry deadlines in one unindexed column.
-const matchSummaryFunction = `
+export const matchSummaryFunctions = `
   DO $migration$ BEGIN
     IF to_regtype('match_summary') IS NULL THEN
       CREATE TYPE match_summary AS (
@@ -430,16 +430,7 @@ const matchSummaryFunction = `
     RETURN summary;
   END
   $$;
-`
 
-// Retain the exact checksum of the original v25 for databases that already
-// have a stored generated column. Never run this rewrite on an upgrade.
-export const generatedMatchSummarySchema = matchSummaryFunction + `
-  ALTER TABLE matches ADD COLUMN IF NOT EXISTS summary match_summary
-    GENERATED ALWAYS AS (match_summary_for(id,c,r,data)) STORED;
-`
-
-export const matchSummaryFunctions = matchSummaryFunction + `
   CREATE OR REPLACE FUNCTION record_match_summary() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN
     NEW.summary := match_summary_for(NEW.id, NEW.c, NEW.r, NEW.data);

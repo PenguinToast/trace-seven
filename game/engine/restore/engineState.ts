@@ -1,5 +1,4 @@
-import { registry } from '../api.ts'
-import { cardPool, legacyCardPool } from '../cardPool.ts'
+import { cardPool, lastUnversionedPool } from '../cardPool.ts'
 import { Match as Game } from '../../engine.ts'
 import { installsFaceup } from '../pieces.ts'
 import { puzzleInstallSerial } from '../puzzle.ts'
@@ -43,7 +42,7 @@ export function restoreBoard(
   loadPosition(game, image.root, boards, links, context)
   Object.assign(game, {
     seed: context.seed,
-    cardPoolVersion: image.root.cardPoolVersion ?? legacyCardPool(context.legacyPool, context.legacyBuild),
+    cardPoolVersion: image.root.cardPoolVersion ?? context.cardPoolVersion ?? lastUnversionedPool,
     lists: {
       corp: Object.freeze({ ...context.lists.corp }),
       runner: Object.freeze({ ...context.lists.runner }),
@@ -57,16 +56,10 @@ export function restoreBoard(
   return game
 }
 
-export function legacySelectionPool(resolution?: ResolutionState) {
-  const card = resolution?.choice?.card
-  return card ? registry[card]?.legacySelectionPool?.(resolution?.selection) : undefined
-}
-
 export function restoreEngine(image: EngineImage, boards: Boards, context: RestoreContext): Game {
   const links = new PositionLinks()
   links.index(image.resolution)
-  const legacyPool = context.legacyPool ?? legacySelectionPool(image.resolution)
-  const game = restoreBoard(image, boards, { ...context, legacyPool }, links)
+  const game = restoreBoard(image, boards, context, links)
   // Older setups also marked rezzed cards faceup. Repair only live setup
   // pieces before rebuilding choices. Leave recorded boards untouched.
   const puzzle = image.root.objective

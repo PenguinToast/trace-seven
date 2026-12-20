@@ -286,12 +286,12 @@ const ipEnforcementRule = cardRule('ip_enforcement', function* (state: IpEnforce
   false)
 
 const touchUpsRevealGripChoice = ask({ card: 'touch_ups', choose: 'runner-card-type' },
-  ({ g }: { g: Game }) => (g.cardPoolVersion ?? 4) >= 6
+  ({ g }: { g: Game }) => g.cardPoolVersion >= 6
     ? g.choose(C, chooseCardType, cardTypeOptions)
     : g.choose(C, msg('Choose a Runner card type'), types.map(value => ({ value, ...labeled(msg(value)) }))),
   function* ({ g }, answer): Flow {
     const { value: type, labelMessage } = cardTypeOptions[answer]
-    if ((g.cardPoolVersion ?? 4) >= 6) g.log(L.corp(labelMessage))
+    if (g.cardPoolVersion >= 6) g.log(L.corp(labelMessage))
     reveal(g, g.runner.hand)
     // Revealed cards are known for this choice, without making the grip public afterwards.
     if (g.runner.hand.some(c => c.card.type === type)) return yield* touchUpsShuffleCard({ g, type, chosen: [] })

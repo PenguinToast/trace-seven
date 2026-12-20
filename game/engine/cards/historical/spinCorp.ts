@@ -147,7 +147,7 @@ const reclaim = selectCards('reclamation_order', ({ g, p, t }: Target) => ({
 })
 const name = ask({ card: 'reclamation_order', choose: 'name' },
   ({ g, p }: CardContext): Offer<Piece | string | undefined> => {
-    if ((g.cardPoolVersion ?? 4) < 6)
+    if (g.cardPoolVersion < 6)
       return g.pick(C, msg('Add a card to HQ'), g.corp.discard.filter(t => t.id !== p.id), true, p)
     return offer(() => nameCard(g, p, 'archives', { historical: true, exclude: p.id }), (i, decision) => decision.options[i].id!)
   },

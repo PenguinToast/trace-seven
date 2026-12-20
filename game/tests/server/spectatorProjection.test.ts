@@ -2,7 +2,7 @@ import * as L from '../../engine/logMessages.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
-import { type Match } from '../../server/model.ts'
+import { seatView, type Match } from '../../server/model.ts'
 import { deal, restoreGame, type Step } from '../../server/recording.ts'
 import { archiveProjection, archiveStep, encodePosition, expandArchive, logProjection, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
 import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
@@ -156,6 +156,44 @@ function recording(m: Match) {
   const restore = () => restoreGame(m, path).game
   return { g, record, restore }
 }
+
+test('central psi bids and their results reveal the title without tracking a hidden copy across accesses', () => {
+  for (const server of ['hq', 'rd']) {
+    const m = table()
+    m.seats.corp.deck = { ...decks['starter-corp'], cards: { the_future_perfect: 20 } }
+    const { g, record, restore } = recording(m)
+    function act(kind: string) {
+      const a = g.project(g.actingSeat).actions.find(a => a.kind === kind && (kind !== 'run' || a.server === server))
+      assert.ok(a, kind)
+      record(a.key)
+    }
+    for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn']) act(kind)
+    if (g.actingSeat === 'corp') act('select')
+    act('run')
+    act('continue')
+    const hidden = (server === 'hq' ? g.corp.hand : g.corp.deck).map(p => p.uid)
+    const source = g.project('corp').psiBid!
+    assert.equal(source.id, 'the_future_perfect')
+    function check(game: typeof g) {
+      const frame = game.frame()
+      const views = [frame.spectator!, seatView(frame, 'runner')]
+      if (server === 'rd') views.push(seatView(frame, 'corp'))
+      for (const view of views) {
+        const wire = JSON.stringify(view)
+        assert.ok(hidden.every(uid => !wire.includes(uid)))
+        const contest = view.psiBid ?? view.events!.find(e => e.kind === 'psi')!
+        assert.equal(contest.uid, source.uid)
+        assert.equal(contest.id, source.id)
+      }
+    }
+    check(g)
+    record(g.project('corp').actions.find(a => a.mode === 1)!.key)
+    const restored = restore()
+    check(restored)
+    restored.apply('runner', g.project('runner').actions.find(a => a.mode === 0)!.key)
+    check(restored)
+  }
+})
 
 test('a save between trace bids restores the public strengths and the Runner’s pending keys', () => {
   const m = table()

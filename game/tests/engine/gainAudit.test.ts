@@ -8,7 +8,7 @@ import { firstHeist } from '../../heist/model.ts'
 import type { Frame, ResourceChange } from '../../types.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { checkCauses, checkOwners } from '../audit/receiptChecks.ts'
-import { add, exercise, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 // Rebuild the summary from each damaged ledger. Agreement between the
 // summary and the ledger alone would accept all of these corruptions.
@@ -101,6 +101,25 @@ test('Campaign payouts require one matching reserve debit even if the card leave
   })
 })
 
+test('A scored agenda pays from its own reserve and keeps the balance when exchanged', () => {
+  const g = fixture(true)
+  const sales = agenda(g, 'corporate_sales_team')
+  exercise(g.score(sales))
+  assert.equal(sales.counters.credit, 10)
+  step(g, 'keep')
+  const before = g.frame()
+  step(g, 'keep')
+  verify(before, g, ([debit, gain], check) => {
+    assert.deepEqual([debit.bankUid, gain.sourceUid, gain.amount], [sales.uid, sales.uid, 1])
+    assert.throws(() => check([gain]), /Incorrect held balance/)
+  })
+  const paid = g.frame()
+  g.resources.reset()
+  g.move(sales, 'scored', 'runner')
+  assert.equal(sales.counters.credit, 9)
+  verify(paid, g, changes => assert.ok(!changes?.length))
+})
+
 test('Surveillance credits belong to the system even when the Runner ends the turn', () => {
   const heist = { ...firstHeist('docklands_pass', 2, 'surveillance', 'warehouse', 2), job: 'hq' } as const
   const g = new Match('rules', decks['starter-corp'], decks['starter-runner'], { heist, setup: {} }, undefined, true)
@@ -170,19 +189,24 @@ test('A newly installed bank needs its entire load on the install even without a
 test('Recurring credits refill the exact copies and animate their separate amounts', () => {
   const g = fixture(true)
   g.active = 'runner'
+  const whizzard = identity(g, 'reboot_whizzard_master_gamer')
   const first = install(g, 'cezve'), second = install(g, 'cezve')
   first.counters.credit = 0
   second.counters.credit = 1
   step(g, 'keep')
   const before = g.frame()
   step(g, 'keep')
-  verify(before, g, ([full, partial], check) => {
+  verify(before, g, ([refill, full, partial], check) => {
+    assert.equal(refill.bankUid, whizzard.uid)
+    assert.equal(refill.amount, 3)
+    assert.throws(() => check([full, partial]), /Incorrect held balance/)
     assert.equal(full.bankUid, first.uid)
     assert.equal(partial.bankUid, second.uid)
-    assert.throws(() => check([{ ...full, bankUid: second.uid }, partial]), /Incorrect held balance/)
+    assert.throws(() => check([refill, { ...full, bankUid: second.uid }, partial]), /Incorrect held balance/)
   })
   for (const seat of ['corp', 'runner'] as const) {
     const { targets } = summarizeChanges(before[seat], g.project(seat))
+    assert.deepEqual(targets.find(t => t.uid === whizzard.uid)?.counters, [{ kind: 'credit', amount: 3 }])
     assert.deepEqual(targets.find(t => t.uid === first.uid)?.counters, [{ kind: 'credit', amount: 2 }])
     assert.deepEqual(targets.find(t => t.uid === second.uid)?.counters, [{ kind: 'credit', amount: 1 }])
   }

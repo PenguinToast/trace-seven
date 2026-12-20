@@ -70,6 +70,13 @@ export function hqVisible(g: Game, p: Piece): boolean {
 
 export const displayedIceTypes = ['barrier', 'code gate', 'sentry']
 
+// Anyone who can see the approached ice sees its types even before rez.
+// Public, turn-long changes also matter outside the run.
+export function showsIceTypes(g: Game, p: Piece) {
+  return (g.run && displayedIce(g.run) === p) ||
+    (p.rezzed && displayedIceTypes.some(type => p.marks['subtypeTurn:' + type] === g.serial))
+}
+
 export function identityBlanker(g: Game, active?: readonly Piece[]) {
   // Identities are already blank during server selection and stay blank
   // while the event resolves its last choice, even after the run is gone.
@@ -152,8 +159,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       }
       if (p.card.type === 'agenda') f.advancement = g.advancement(p)
       if (p.card.type === 'ice' && p.zone === 'installed') {
-        // Public, turn-long changes matter before a run is declared too.
-        if (r && displayedIce(r) === p || p.rezzed && displayedIceTypes.some(type => p.marks['subtypeTurn:' + type] === g.serial))
+        if (showsIceTypes(g, p))
           f.iceTypes = displayedIceTypes.filter(type => g.subtype(p, type))
         f.subs = displayedSubs(g, p, replacement, (s, noEnd, row) => ({
           ...describeSub(s, noEnd), broken: !!row?.broken, fired: !!row?.fired,
@@ -305,6 +311,11 @@ export function decisionView(
   const splitEffects = viewer === side ? d.splitEffects : undefined
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
   const key = index === undefined ? undefined : wireKey(index)
+  const focus = d.focus && face(d.focus, side === 'runner' && d.focus === revealed)
+  // The Corp can inspect a publicly revealed R&D contest too. Use the
+  // same access slot as the bid, even in the owning seat's view.
+  const contest = d.psiBid ?? d.traceBid
+  if (focus && contest && d.focus?.zone === 'deck') focus.uid = contest.uid
   return {
     ...(d.naming && { naming: d.naming }),
     ...(d.pause && { pause: { reason: d.pause.reason, key } }),
@@ -320,7 +331,7 @@ export function decisionView(
     ...(d.pickHint ? { pickHint: d.pickHint, pickHintMessage: d.pickHintMessage } : {}),
     ...(d.priorAccess && { priorAccess: d.priorAccess }),
     ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
-    focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,
+    focus,
     actions: d.options.map((o, i) => {
       const action = publicAction(g, o, wireKey(i))
       if (d.inspect && o.card) {

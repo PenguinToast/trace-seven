@@ -289,7 +289,7 @@ biometric_spoofing/prevent	no	tests/engine/auditRigChoices.test.ts	biometric_spo
 biometric_spoofing/prevent	yes	tests/engine/auditResources.test.ts	biometric_spoofing protects against core damage up to its limit and pays its own cost	no
 bioroid_efficiency_research/host	#target	tests/engine/creationCorp.test.ts	Tyr’s Hand protects one selected arrow, delaying Efficiency Research until a full break	omit effect
 bioroid_work_crew/install	#target	tests/engine/redCorp.test.ts	Work Crew installs in the window after an operation and Transparency rewards advancing its host	other target
-bishop/host	#target	tests/engine/spinRunner.test.ts	NRDB 1122 1126 · Rook and Bishop obey lines of movement, stacking with Reina. Deep Red gives a free initial move	omit effect
+bishop/host	#target	tests/engine/rebootRunnerPatches.test.ts	Bishop retains its movement restriction and reduces host strength by three in Reboot	other target
 black_level_clearance/jack-out	core	tests/rulings/legacyUpgrades.test.ts	NRDB 218 · Core damage leaves the other clearance pending. Jacking out after success gives no Masanori tag	jack
 black_level_clearance/jack-out	jack	tests/engine/redCorp.test.ts	Lynn gives a tag that triggers Stone and Black Clearance buys a jack out	core
 black_orchestra/@ice/install-breaker-from-heap	no	tests/engine/auditProgramChoices.test.ts	A heap breaker can stay in the heap until the next eligible encounter	yes
@@ -1164,7 +1164,7 @@ joshua_b/gain-click	no	tests/engine/auditRigChoices.test.ts	Declining joshua_b a
 joshua_b/gain-click	yes	tests/engine/historicalRunner.test.ts	Delayed tag remains after Joshua leaves; networking and city hall handle tags, theft enables Kraken	no
 jua/return-card	#target	tests/engine/historicalIce.test.ts	Jua lets the Runner choose which selected card returns to the stack and locks installation this turn	other target
 jua/select-cards	#target	tests/engine/historicalIce.test.ts	Jua lets the Runner choose which selected card returns to the stack and locks installation this turn	other target
-jumon/remote-root	#target	tests/engine/historicalLateAgendas.test.ts	Better Citizen tags once across two installs. Jumon advances remote roots regardless of advanceability	other target
+jumon/remote-root	#target	tests/engine/destinyCorp.test.ts	Media Blitz resolves stolen Jumon text with its own source through a saved order and target prompt	other target
 k_p_lynn/tag	end	tests/engine/auditUpgradeChoices.test.ts	Voluntarily ending at Cayambe, K.P. Lynn or Giordano saves the toll and denies the breach	tag
 k_p_lynn/tag	tag	tests/engine/redCorp.test.ts	Lynn gives a tag that triggers Stone and Black Clearance buys a jack out	end
 kabonesa_wu_netspace_thrillseeker/install	#target	tests/engine/historicalKitara.test.ts	Wu and Compile return only the copies still installed at expiry	decline
@@ -1251,7 +1251,7 @@ lawyer_up/remove-tags	#positive	tests/engine/auditEventBranches.test.ts	lawyer_u
 lawyer_up/remove-tags	#zero	tests/engine/auditEventBranches.test.ts	lawyer_up can remove zero, one or two tags without losing the other effects	#positive
 lean_and_mean/run-server	#server	tests/engine/auditEventBranches.test.ts	lean_and_mean checks its count threshold as the run begins	other target
 leave_no_trace/run-server	#server	tests/engine/auditEventEffects.test.ts	Leave No Trace derezzes ice even if it ended the run, leaving earlier rezzes intact	other target
-leela_patel_trained_pragmatist/return-to-hq	#target	tests/engine/lunarRunner.test.ts	Supplier hosts dormant hardware. Installing Astrolabe enables one draw per new remote. Leela bounces an unrezzed card	omit effect
+leela_patel_trained_pragmatist/return-to-hq	#target	tests/engine/rebootRunnerPatches.test.ts	Reboot Leela gives the Corp the choice after either score or steal	other target
 lemuria_codecracker/expose	#target	tests/engine/historicalRunner.test.ts	Exposure, forced rez and emergency shutdown keep an ice visible without permanently rezzing it	omit effect
 leo_construction_labor_solutions/bioroid-to-trash	#target	tests/rulings/corpRulingsIdentities.test.ts	NRDB 1157 · blanking the attacked root leaves its bioroid subtype available to LEO	omit effect
 let_them_dream/agenda-destination	bottom	tests/engine/auditAgendaChoices.test.ts	Let Them Dream searches each central, with either destination, shuffling only R&D	hq
@@ -1386,7 +1386,7 @@ manegarm_skunkworks/spend-clicks-pay-or-end-run	pay	tests/engine/auditUpgradeCho
 marathon/run-server	#server	tests/engine/historicalKitara.test.ts	Run events choose among distinct legal servers and Marathon bars a repeat this turn	other target
 marcus_batty/ice	#target	tests/engine/sansanCorp.test.ts	Batty resolves a chosen subroutine following unequal bids	other target
 marilyn_campaign/shuffle	no	tests/engine/auditAssetOptional.test.ts	marilyn_campaign can be trashed on access without taking the optional Corp benefit	yes
-marilyn_campaign/shuffle	yes	tests/engine/redCorp.test.ts	NRDB 214 · Estelle accumulates remote root installs and Marilyn can recycle after its final payout	no
+marilyn_campaign/shuffle	yes	tests/engine/rebootRunner.test.ts	Neutralizing Agent counts a trash even if the Corp shuffles the card into R&D after reopening	no
 mark_yale/spend	#target	tests/engine/auditAssetActions.test.ts	Mark Yale spends a counter for 2 plus his 1-credit trigger, or trashes himself for 2	omit effect
 markus_1_0/@ice/runner-trashes-installed-card	#target	tests/engine/historicalIce.test.ts	Wendigo blocks the selected program. Markus allows the Runner to trash a different card	other target
 mass_install/program	#target	tests/engine/honorRunner.test.ts	Grappling Hook breaks only one of two subs and trashes Q-Coherence Chip when used	decline
@@ -2176,7 +2176,7 @@ saraswati_mnemonics_endless_exploration/server	existing-remote	tests/engine/audi
 saraswati_mnemonics_endless_exploration/server	new-remote	tests/engine/auditOperationTargets.test.ts	saraswati_mnemonics_endless_exploration can use a new remote or the existing protected server	existing-remote
 satellite_uplink/select-cards	#target	tests/engine/historicalRunner.test.ts	Exposure of multiple ice, Snitch jack out, and stacking additional rez cost	decline
 satellite_uplink/select-cards	decline	tests/engine/auditEventBranches.test.ts	Exposing or derezzing up to a limit permits leaving every target unchanged	#target
-savoir_faire/install-card	#target	tests/engine/spinRunner.test.ts	Savoir-faire installs on Scheherazade once. LLDS expires and stealth sources respect breaker type	omit effect
+savoir_faire/install-card	#target	tests/engine/rebootRunnerPatches.test.ts	Reboot Savoir-faire charges one, Exile draws two, and Capstone draws three for a matching program	omit effect
 scapegoat/remove-bad-publicity-or-shuffle-card	publicity	tests/rulings/actionRulingsVantage.test.ts	NRDB 1363 · Scapegoat can remove less than two bad publicity	shuffle
 scapegoat/remove-bad-publicity-or-shuffle-card	shuffle	tests/engine/auditOperationModes.test.ts	Scapegoat lets the Runner preserve bad publicity but the Corp selects the card for the stack	publicity
 scapegoat/runner-card-to-shuffle	#target	tests/engine/auditOperationModes.test.ts	Scapegoat lets the Runner preserve bad publicity but the Corp selects the card for the stack	other target

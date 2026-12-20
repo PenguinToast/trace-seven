@@ -7,7 +7,7 @@ import { initializeDatabase, verifyRuntimeSchema } from '../../server/initialize
 import { adminDirectory } from '../../server/adminDirectory.ts'
 import { isAdmin } from '../../server/adminRole.ts'
 import { getPuzzleStats } from '../../server/puzzleStats.ts'
-import { accountSchema, bugReportSchema, emailSchema, generatedMatchSummarySchema, originalGameSchema } from '../../server/schema.ts'
+import { accountSchema, bugReportSchema, emailSchema, originalGameSchema } from '../../server/schema.ts'
 import { openStorage } from '../../server/storage.ts'
 import { testDB } from './testServer.ts'
 import { puzzles } from '../../puzzles/index.ts'
@@ -82,24 +82,6 @@ test('a slow match backfill leaves other games writable and resumes from committ
   assert.ok(complete.slice(0, -1).every(row => row.activity === 1))
   await initializeDatabase(init, role)
   assert.deepEqual(await snapshot(), complete)
-})
-
-test('an installed generated match summary keeps its original migration and still follows saves', async t => {
-  const { db } = await testDB(t)
-  const role = (await db.query('SELECT current_user AS role')).rows[0].role
-  await initializeDatabase(db, role)
-  const checksum = '1c575a769bedfc09cd2d5a3c1bd51c6a4131c15dbb1800dd2258946fcd5d390d'
-  await db.query('DROP FUNCTION record_match_summary() CASCADE; ALTER TABLE matches DROP COLUMN summary')
-  await db.query(generatedMatchSummarySchema)
-  await db.query('UPDATE netrunner_migrations SET checksum=$1 WHERE version=25', [checksum])
-  await initializeDatabase(db, role)
-  await verifyRuntimeSchema(db)
-  assert.equal((await db.query('SELECT checksum FROM netrunner_migrations WHERE version=25')).rows[0].checksum, checksum)
-  assert.equal((await db.query(`SELECT attgenerated FROM pg_attribute
-    WHERE attrelid='matches'::regclass AND attname='summary'`)).rows[0].attgenerated, 's')
-  await db.query(`INSERT INTO matches (id,c,r,data) VALUES ('old','AI','guest','{"at":1}')`)
-  await db.query(`UPDATE matches SET data='{"at":1,"lastActiveAt":2}' WHERE id='old'`)
-  assert.equal((await db.query("SELECT (summary).activity::int FROM matches WHERE id='old'")).rows[0].activity, 2)
 })
 
 test('the admin directory follows pre-upgrade games through finish and expiry under an older writer', async t => {

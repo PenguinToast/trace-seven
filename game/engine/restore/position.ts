@@ -28,8 +28,7 @@ import {
 export type Boards = Partial<Record<Viewer, Board>>
 // The deal and current spectator permission are stored outside the reversible position.
 export type RestoreContext = {
-  legacyPool?: number
-  legacyBuild?: string
+  cardPoolVersion?: number
   seed: string
   lists: Record<Side, Deck['cards']>
   spectators?: boolean

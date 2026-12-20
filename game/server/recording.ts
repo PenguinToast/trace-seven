@@ -36,8 +36,7 @@ export function restorePosition(base: ArchiveBase, m: Match): Game {
   if (!base.state.engine) throw Error('Missing playable state')
   return restoreEngine(base.state.engine, base.boards, {
     seed: m.seed,
-    legacyPool: m.cardPoolVersion ?? base.legacyPool,
-    legacyBuild: m.version,
+    cardPoolVersion: m.cardPoolVersion,
     lists: { corp: m.seats.corp.deck!.cards, runner: m.seats.runner.deck!.cards },
     spectators: !!m.room && m.spectators,
     job: m.heist?.job,

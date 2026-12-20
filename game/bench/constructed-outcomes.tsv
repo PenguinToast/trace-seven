@@ -3975,7 +3975,7 @@ tapwrm	on.turnStart	tests/engine/flashpointRunner.test.ts	Peace forbids running,
 tapwrm	playRestriction	tests/engine/auditProgramEffects.test.ts	Tapwrm and Egret enforce central success and a rezzed ice host, respectively	-
 targeted_marketing	on.install	tests/engine/auditOperationChoices.test.ts	Targeted Marketing pays for every faceup install of the named title until replaced	f14f1c461067aea37c421ea7dc6fcc0a1c9ec311d39370e6e887ed6ef975b61a
 targeted_marketing	on.played	tests/engine/lunarCorp.test.ts	Targeted Marketing rewards every copy and replacement by Manhunt changes the success effect	-
-targeted_marketing	play	tests/engine/cardPool.test.ts	Early Targeted Marketing decisions pin the smaller pool across branch upgrades and rewinds	-
+targeted_marketing	play	tests/engine/auditOperationOptional.test.ts	targeted_marketing can publicly name a Corp identity absent from both decks	-
 targeted_marketing	shared.current	tests/engine/auditOperationModes.test.ts	targeted_marketing expires on agenda theft and current replacement	-
 tatu_bola	on.passIce	tests/rulings/corpRulingsIdentities.test.ts	NRDB 944 · Tatu-Bola swapping from HQ qualifies for A Teia	b634a8bf15dbd6f29d452f46a08e9f41657ddf8e7a1666d1c09b767857c996ee
 tatu_bola	sub.1	tests/engine/auditIceRows.test.ts	Tatu-Bola #1 · End the run.	-

@@ -32,6 +32,7 @@ export async function upgradeMatchSummaries(db: pg.Client, role?: string) {
       EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=attrelid AND tgname='record_match_summary'
               AND tgenabled IN ('O','A')) AS maintained
     FROM pg_attribute WHERE attrelid='matches'::regclass AND attname='summary' AND NOT attisdropped`)
+  // Local standalone databases can already compute the summary on write.
   if (column?.attgenerated === 's') return
   if (!column) {
     // Older replicas must be able to write as soon as the trigger is live.

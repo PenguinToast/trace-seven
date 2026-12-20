@@ -227,7 +227,7 @@ const lightningLaboratoryOnRunStartConfirm = ask({ card: 'lightning_laboratory',
     p.marks.used = g.serial
     spentAgenda(g)
     p.marks['ice:' + server] = g.serial
-    if ((g.cardPoolVersion ?? 4) >= 7) {
+    if (g.cardPoolVersion >= 7) {
       // Each run creates a separate delayed effect. Keep only its server
       // on the snapshot. The live agenda still shows pending derezzes.
       p.marks.scheduled = 1

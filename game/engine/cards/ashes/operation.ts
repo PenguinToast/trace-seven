@@ -200,12 +200,12 @@ export const operationCards: Record<string, Definition> = {
 }
 
 const focusGroupChooseAmountChoice = ask({ card: 'focus_group', choose: 'runner-card-type' },
-  ({ g }: CardContext) => (g.cardPoolVersion ?? 4) >= 6
+  ({ g }: CardContext) => g.cardPoolVersion >= 6
     ? g.choose(C, chooseCardType, cardTypeOptions)
     : g.choose(C, msg('Choose a Runner card type'), types.map(value => ({ value, ...labeled(msg(value)) }))),
   function* ({ g, p }, answer): Flow {
     const { value: type, labelMessage } = cardTypeOptions[answer]
-    if ((g.cardPoolVersion ?? 4) >= 6) g.log(L.corp(labelMessage))
+    if (g.cardPoolVersion >= 6) g.log(L.corp(labelMessage))
     reveal(g, g.runner.hand)
     const max = Math.min(g.corp.credits, g.runner.hand.filter(q => q.card.type === type).length)
     if (max) return yield* focusGroupAmount({ g, p, max })
@@ -217,7 +217,7 @@ const gameOverTypes = [...types, 'identity'] as const
 const gameOverTargets = (g: Game, type: string) => g.rig.filter(q => printed(q)?.type === type && !g.subtype(q, 'icebreaker'))
 const gameOverChooseTargetsChoice = ask({ card: 'game_over', choose: 'card-type-to-trash' },
   ({ g }: CardContext) => {
-    const options = (g.cardPoolVersion ?? 4) >= 6 ? gameOverTypes : types
+    const options = g.cardPoolVersion >= 6 ? gameOverTypes : types
     return g.choose(C,
       msg('{0} · Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.', cardAlias('Game Over')),
       options.map(type => {

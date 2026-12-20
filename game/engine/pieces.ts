@@ -64,7 +64,7 @@ export function immuneToTrash(p: Piece) {
 // Matches from before pool 5 gave the Runner a few Corp-only agenda
 // bonuses. Preserve their totals and paid abilities across cold loads.
 export function runnerScoreActive(g: Game, d: RegisteredDefinition) {
-  return !!d.stolenActive || ((g.cardPoolVersion ?? 4) < 5 && !!d.legacyStolenActive)
+  return !!d.stolenActive || (g.cardPoolVersion < 5 && !!d.legacyStolenActive)
 }
 
 export function canAdvance(p: Piece) {

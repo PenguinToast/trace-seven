@@ -399,11 +399,11 @@ const standardTypes = ['event', 'resource', 'program', 'hardware', 'asset', 'ice
 const standard = ask(
   { card: 'standard_procedure', choose: 'card-type' },
   ({ g, p }: CardContext) =>
-    g.choose(C, (g.cardPoolVersion ?? 4) >= 6 ? chooseCardType : cardName(p),
+    g.choose(C, chooseCardType,
       standardTypes.slice(0, g.legacyChoices ? 4 : standardTypes.length)
         .map(value => ({ value, ...labeled(cardTypeLabels[value]) })), p),
   function* ({ g, p }, type) {
-    if ((g.cardPoolVersion ?? 4) >= 6) g.log(corp(cardTypeLabels[standardTypes[type]]))
+    g.log(corp(cardTypeLabels[standardTypes[type]]))
     g.revealCards(R, g.runner.hand, { by: p })
     g.gain(
       C,

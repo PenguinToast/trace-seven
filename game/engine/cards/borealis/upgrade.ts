@@ -229,7 +229,7 @@ const zatoCityGridRule = cardRule('zato_city_grid', function* (state: ZatoCityGr
       const { g, p, t } = state
       const { index, sub } = g.run!.encounterInstruction!
       delete g.run!.encounterInstruction
-      if (g.run!.flags.preventEncounter || ((g.cardPoolVersion ?? 4) >= 6 && immuneToTrash(t))) return
+      if (g.run!.flags.preventEncounter || (g.cardPoolVersion >= 6 && immuneToTrash(t))) return
       return yield* zatoTrashIceConfirm({ g, p, t, subroutineNumber: index + 1, sub })
     }
     case 'trash': {

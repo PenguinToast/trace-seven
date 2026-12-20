@@ -554,7 +554,7 @@ export const sansanRunner: Record<string, Definition> = {
       previewTerms(peddlerOffer, (g, p) => peddlerReady(g, p)
         ? peddlerOffer : { effect: trash, detail: msg('No card can be installed now') }),
       function* (g, p) {
-        if ((g.cardPoolVersion ?? 4) < 7) return yield* peddler({ g, p })
+        if (g.cardPoolVersion < 7) return yield* peddler({ g, p })
         // CR 9.5.5. Keep all hosted cards private through the cost checkpoint.
         // Recheck eligibility after paying, then trash leftovers after installation.
         const held = g.hosted(p)
@@ -564,7 +564,7 @@ export const sansanRunner: Record<string, Definition> = {
         }
         return yield* peddlerInstall.resolve({ g, p, held }, g.trashAsCost(p))
       },
-      (g, p) => (g.cardPoolVersion ?? 4) < 7 && !peddlerReady(g, p) ? msg('No card can be installed now') : undefined,
+      (g, p) => g.cardPoolVersion < 7 && !peddlerReady(g, p) ? msg('No card can be installed now') : undefined,
     ),
   },
   armand_geist_walker_tech_lord: {

@@ -502,19 +502,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // Refuse an incompatible or playback-only target before changing even
     // the in-memory pointer, pending vote, or result on the current match.
     const target = { ...m, head: to, revision: m.revision + 1, branch: m.branch + 1 }
-    // The only evidence of an old pool may be a decision on the line
-    // we're about to abandon. An unreadable head must not prevent a
-    // rewind to a valid ancestor. Never try to resume the abandoned head.
-    if (target.cardPoolVersion === undefined) {
-      const cached = cachedEngine(m)
-      try {
-        const base = cached?.base.rev === m.head ? cached.base : await readArchiveBase(db, m.id, m.head)
-        target.cardPoolVersion = base.legacyPool
-      } catch (error) {
-        if (!(error instanceof Invalid || error instanceof SyntaxError ||
-          (error as NodeJS.ErrnoException).code?.startsWith('Z_'))) throw error
-      }
-    }
     // The new branch forces engine recovery even when we have counters
     // for this ancestor. Leave them available until the target verifies.
     const game = await restore(target)

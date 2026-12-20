@@ -31,9 +31,9 @@ const digest = value => createHash('sha256').update(JSON.stringify(value, (key, 
   item && typeof item === 'object' && !Array.isArray(item)
     ? Object.fromEntries(Object.keys(item).sort().map(k => [k, item[k]])) : item)).digest('base64url').slice(0, 22)
 
-function match({ seed, lists, job, intel, spectators }) {
+function match({ seed, lists, job, intel, spectators, cardPoolVersion }) {
   const seat = cards => ({ deck: { cards } })
-  return { id: 'offline-check', branch: 0, seed, seats: { corp: seat(lists.corp), runner: seat(lists.runner) },
+  return { id: 'offline-check', branch: 0, seed, cardPoolVersion, seats: { corp: seat(lists.corp), runner: seat(lists.runner) },
     heist: job && { job }, setup: { heistIntel: intel }, room: spectators, spectators }
 }
 

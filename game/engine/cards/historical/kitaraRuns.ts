@@ -623,14 +623,14 @@ export const kitaraRuns: Record<string, Definition> = {
     when: {
       trash: (g, p, t) =>
         !!t?.marks.runnerTrash &&
-        ((g.cardPoolVersion ?? 4) >= 6 || g.money(C) > 0) &&
+        (g.cardPoolVersion >= 6 || g.money(C) > 0) &&
         !!(
           g.flags['trashedRoot:' + p.server + ':' + t.uid] === t.marks.trashBatch ||
           (p.server === 'hq' && t.marks.fromHand) ||
           (p.server === 'rd' && t.marks.fromDeck)
         ),
     },
-    on: { trash: optionalWhen(g => (g.cardPoolVersion ?? 4) < 6 || g.money(C) > 0, (g, p) => matrix({ g, p })) },
+    on: { trash: optionalWhen(g => g.cardPoolVersion < 6 || g.money(C) > 0, (g, p) => matrix({ g, p })) },
   },
   pad_tap: {
     runnerPayoff: { credits: true },

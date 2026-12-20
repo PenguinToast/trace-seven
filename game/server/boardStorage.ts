@@ -18,8 +18,7 @@ import { winLabels } from '../outcomes.ts'
 import { validRecordedAt } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
-import { knownBuildPool } from '../engine/cardPool.ts'
-import { captureEngine, legacySelectionPool, type EngineImage } from '../engine/restore/engineState.ts'
+import { captureEngine, type EngineImage } from '../engine/restore/engineState.ts'
 import { check, isRecord } from './validation.ts'
 import { annotateStep, traceStep, traceSync, tracingActive, verificationTotals } from './tracing.ts'
 
@@ -32,7 +31,7 @@ type Boards = { corp: PackedBoard; runner: PackedBoard; omni?: PackedBoard; spec
 // Only nonterminal legacy boards without saved decisions may omit playable
 // state on a rewindable branch. They remain viewable after conversion.
 type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true; recordedAt?: number }
-export type ArchiveBase = { rev: number; boards: Boards; state: Position; legacyPool?: number }
+export type ArchiveBase = { rev: number; boards: Boards; state: Position }
 export type Archived = {
   formatVersion: typeof storageVersion
   build?: string
@@ -186,20 +185,7 @@ export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBa
   // requested ones and never retain earlier bases in the lazy getter.
   check(state.playbackOnly === undefined || (state.playbackOnly === true && !state.engine), broken)
   const { hash, delta, ...header } = saved
-  const base = materialize(rev, state, hash, header)
-  // A later writer may have changed the build stamp on the match. Carry
-  // the first reliable clue along the actual branch, outside the hashed
-  // position. Never write it back into an old delta.
-  if (previous?.legacyPool !== undefined) base.legacyPool = previous.legacyPool
-  else if (state.engine && state.engine.root?.cardPoolVersion === undefined) {
-    const pool = (rev === 0 ? knownBuildPool(saved.build) : undefined)
-      ?? legacySelectionPool(state.engine.resolution)
-    if (pool !== undefined) {
-      verifyPosition(base, saved)
-      base.legacyPool = pool
-    }
-  }
-  return base
+  return materialize(rev, state, hash, header)
 }
 
 function checkedBoard(input: Board, validate = checkStoredBoard, cleanLine?: (entry: StructuredLog) => StructuredLog) {

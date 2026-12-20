@@ -136,7 +136,7 @@ export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
   const price = ice || typeof b.breakCost === 'number' ? Math.max(0, breakerValue(g, p, ice, b.breakCost)) + (hasPrintedType(p, 'icebreaker') ? (g.run?.flags.breakTax ?? 0) : 0) + g.mod('breakFee', p) : undefined
   const targetReason = breakTargetReason(g, p, b, phase)
   const reason = targetReason ?? needStrength(g, p) ?? needPayment(g, 'runner', price!, 'ability', p)
-  const fixedBatch = (g.cardPoolVersion ?? 4) >= 6 && !!b.fixedBatch && count > 1
+  const fixedBatch = g.cardPoolVersion >= 6 && !!b.fixedBatch && count > 1
   const terms = interfaceTerms(p, b.type, fixedBatch ? msg('Break {0}', count) : breakLabel(count), price === undefined ? undefined : msg('{0}₡', price))
   return { count, price, terms, reason, targetReason, fixedBatch }
 }

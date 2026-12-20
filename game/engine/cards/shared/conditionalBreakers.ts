@@ -77,7 +77,7 @@ const combinedPaid = mechanic('boost-and-break', function*({ g, p, boost, type, 
   g.boost(p, boost)
   if (!breakTargetReason(g, p, { type }, phase) && !needStrength(g, p)) {
     // The boost already changed the game state, so "up to" includes zero.
-    const selection = (g.cardPoolVersion ?? 4) >= 6 ? 'optional' : undefined
+    const selection = g.cardPoolVersion >= 6 ? 'optional' : undefined
     yield* g.breakSubs(p, boost, selection)
   }
 }, (child, { p, fee }) => child.pays('runner', p, fee, 'ability'))
@@ -97,7 +97,7 @@ export function combinedBreaker(type: string, fee: number): Definition {
     // CR 9.5.6a,c applies to the entire combined ability, even if a
     // separate effect would let this program retain the strength increase.
     abilities: activated({ kind: 'pump', publicTerms: terms, need: (g, p, _s, phase) =>
-      ((g.cardPoolVersion ?? 4) >= 6 ? needIce(g, phase) ?? needIceType(g, type) : undefined) ??
+      (g.cardPoolVersion >= 6 ? needIce(g, phase) ?? needIceType(g, type) : undefined) ??
       needPayment(g, 'runner', fee || 1, 'ability', p) },
       (g, p, _s, phase) => phase === 'encounter-ice' || phase === 'outside-pump' ? [{
         kind: 'ability', ...termsOffer(terms(g, p, phase)), creditCost: fee || 1,

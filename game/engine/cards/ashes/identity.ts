@@ -49,7 +49,7 @@ export const identityCards: Record<string, Definition> = {
   mirrormorph_endless_iteration: trigger(
     'action',
     function* (g, p) {
-      if (g.flags.terminal && (g.cardPoolVersion ?? 4) < 6) {
+      if (g.flags.terminal && g.cardPoolVersion < 6) {
         g.gain(C, 1)
         return
       }
@@ -133,7 +133,7 @@ const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration',
         effect: choiceLabels.mirrormorph_endless_iteration.action,
         detail: msg('Costs {0} less', clickAmount(mirrormorphDiscount)),
       }) }] : []),
-      ...((g.cardPoolVersion ?? 4) >= 6 ? [{ value: 'decline', ...labeled(msg('Decline')) }] : []),
+      ...(g.cardPoolVersion >= 6 ? [{ value: 'decline', ...labeled(msg('Decline')) }] : []),
     ],
     p,
     'mode',

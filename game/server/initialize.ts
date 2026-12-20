@@ -3,7 +3,7 @@ import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
 import { upgradeMatchSummaries } from './upgradeMatchSummaries.ts'
 import {
-  accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, choiceSigningSchema, emailSchema, generatedMatchSummarySchema, joinPushSchema, legacyBundleSchema, lobbyChatSchema, matchSummarySchema, originalGameSchema,
+  accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, choiceSigningSchema, emailSchema, joinPushSchema, legacyBundleSchema, lobbyChatSchema, matchSummarySchema, originalGameSchema,
   playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, roomDefaultsSchema, sessionSignInSchema, startGuardSchema, storageUpgradeSchema, timingDefaultsSchema,
 } from './schema.ts'
 import { seedHeistRewards } from './rewards.ts'
@@ -52,7 +52,6 @@ const migrations: Migration[] = [
   { sql: matchSummarySchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
-const generatedSummaryChecksum = createHash('sha256').update(generatedMatchSummarySchema).digest('hex')
 const tables = ['puzzle_drafts', 'rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications', 'join_push_devices', 'join_push_deliveries']
 const permissions = ['SELECT', 'INSERT', 'UPDATE', 'DELETE']
 type Revision = { version: number; minimum_runtime: number; checksum: string }
@@ -67,9 +66,7 @@ async function history(db: pg.Client): Promise<Revision[]> {
     const migration = migrations[i]
     if (row.version !== i + 1 || row.minimum_runtime < (rows[i - 1]?.minimum_runtime ?? 1))
       throw Error('Invalid Netrunner schema migration history.')
-    // The original v25 also keeps this projection current on every write.
-    const originalSummary = row.version === 25 && row.checksum === generatedSummaryChecksum
-    if (migration && ((!originalSummary && row.checksum !== checksums[i]) || row.minimum_runtime !== migration.minimumRuntime))
+    if (migration && (row.checksum !== checksums[i] || row.minimum_runtime !== migration.minimumRuntime))
       throw Error('Installed Netrunner migration differs from this release. Append a new migration instead.')
   }
   if ((rows.at(-1)?.minimum_runtime ?? 1) > migrations.length)

@@ -187,7 +187,7 @@ export const sansanCorp: Record<string, Definition> = {
     noSteal: (g, p, t) => +(!!t && accessOrigin(t) === p.server && !g.runner.scored.some(q => q.id === t.id)) } },
   back_channels: { play: (g, p) => channels({ g, p }) },
   cybernetics_court: { mod: { handSize: () => 4 } },
-  team_sponsorship: { on: { score: (g, p) => install(g, p, (g.cardPoolVersion ?? 4) >= 6 ? waiveInstallCost(g) : 999, true) } },
+  team_sponsorship: { on: { score: (g, p) => install(g, p, waiveInstallCost(g), true) } },
   chronos_protocol_selective_mind_mapping: { mod: { chooseFirstNet: () => 1 } },
   genetics_pavilion: { ai: { runnerDrawCap: 2 }, mod: { limitTwoDraws: () => 1 } },
   franchise_city: { mod: { revealAccess: (_g, _p, t) => +(t?.card.type === 'agenda') },

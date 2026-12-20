@@ -33,14 +33,14 @@ const construction = ask(
       C,
       msg('New remote'),
       g.corp.hand.filter(t => ['asset', 'upgrade', 'agenda'].includes(t.card.type) &&
-        ((g.cardPoolVersion ?? 4) < 7 || g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))),
+        (g.cardPoolVersion < 7 || g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))),
       true,
       p,
     ),
   function* ({ g, p }, t) {
     if (!t) return
     // CR 8.5.13d: a card that cannot be rezzed must be revealed.
-    if (p.counters.advancement >= 5 && ((g.cardPoolVersion ?? 4) >= 7 || t.card.type !== 'agenda'))
+    if (p.counters.advancement >= 5 && (g.cardPoolVersion >= 7 || t.card.type !== 'agenda'))
       return yield* g.installAndRez(t, Infinity, 'agenda', 'new')
     return yield* g.install(t, 'new')
   },
@@ -51,7 +51,7 @@ const vote = ask(
   function* ({ g, p }, ok) {
     if (ok) {
       addCounters(g, p, 'agenda', -1)
-      if ((g.cardPoolVersion ?? 4) >= 6) spentAgenda(g)
+      if (g.cardPoolVersion >= 6) spentAgenda(g)
       if (g.runner.clicks) g.changeClicks(R, -1, p)
     }
   },
@@ -88,7 +88,7 @@ const activate = ask(
   ({ g, p }: CardContext) => g.pick(C, msg('Rez'), bioroids(g), false, p),
   function* ({ g, p }, t) {
     if (t) {
-      if ((g.cardPoolVersion ?? 4) >= 7) g.delayForTurn(p.snapshot({ marks: { ['bioroid:' + t.uid]: 1 } }))
+      if (g.cardPoolVersion >= 7) g.delayForTurn(p.snapshot({ marks: { ['bioroid:' + t.uid]: 1 } }))
       else t.marks['sensor:' + p.uid] = g.serial
       return yield* g.rezFreeGroup([t])
     }
@@ -188,7 +188,7 @@ export const mumbadAgendas: Record<string, Definition> = {
       (g, p) => activate({ g, p }),
       agendaTarget(g => bioroids(g).length > 0, msg('No eligible cards')),
     ),
-    when: { turnEnd: (g, p) => (g.cardPoolVersion ?? 4) < 7 || !!p.marks.untilEndOfTurn },
+    when: { turnEnd: (g, p) => g.cardPoolVersion < 7 || !!p.marks.untilEndOfTurn },
     orderText: {
       delayedTurnEnd: (g, p) => {
         const t = sensorTarget(g, p)
