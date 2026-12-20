@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { deckLabelKey, maxDeckLabels } from '../../deckOrganization.ts'
-import { applyLabels, nextMembership } from '../../ui/workshop/labelChanges.ts'
+import { maxDeckLabels, type DeckPrefs } from '../../deckOrganization.ts'
+import { applyLabels, nextMembership, type LabelChange } from '../../ui/workshop/labelChanges.ts'
+
+const label = (name: string) => ({ name, color: 'mint' as const })
 
 test('an untouched or reverted mixed label preserves individual memberships and stars', () => {
   const all = nextMembership(undefined, undefined)
@@ -11,30 +13,57 @@ test('an untouched or reverted mixed label preserves individual memberships and 
   const unchanged = nextMembership(undefined, none)
   assert.equal(unchanged, undefined)
 
-  const org = {
-    a: { labels: ['League', 'Ｃｕｐ', 'LOCAL'], recent: 7 },
-    b: { labels: ['Local'], favorite: true, archived: true },
-    c: { labels: ['Local'] },
+  const prefs: DeckPrefs = {
+    labels: { l: label('League'), c: label('Cup'), h: label('Local') },
+    decks: {
+      a: { labels: ['l', 'c', 'h'], recent: 7 },
+      b: { labels: ['h'], favorite: true, archived: true },
+      c: { labels: ['h'] },
+    },
   }
-  const changes = new Map([
-    [deckLabelKey('Cup'), { name: 'Cup', checked: all }],
-    [deckLabelKey('Local'), { name: 'Local', checked: none }],
-  ])
-  const next = applyLabels(org, ['a', 'b'], changes, unchanged)!
-  assert.deepEqual(next.a, { labels: ['League', 'Ｃｕｐ'], recent: 7 })
-  assert.deepEqual(next.b, { labels: ['Cup'], favorite: true, archived: true })
-  assert.equal(next.c, org.c)
+  const changes = new Map<string, LabelChange>([['c', { checked: all }], ['h', { checked: none }]])
+  const next = applyLabels(prefs, ['a', 'b'], changes, unchanged)!
+  assert.deepEqual(next.decks.a, { labels: ['l', 'c'], recent: 7 })
+  assert.deepEqual(next.decks.b, { labels: ['c'], favorite: true, archived: true })
+  assert.equal(next.decks.c, prefs.decks.c)
 })
 
 test('only the final label count matters, and one over-limit deck blocks the whole batch', () => {
   const labels = Array.from({ length: maxDeckLabels }, (_, i) => String(i))
-  const org = { full: { labels }, empty: { recent: 9 } }
+  const prefs: DeckPrefs = {
+    decks: { full: { labels }, empty: { recent: 9 } },
+    labels: Object.fromEntries(labels.map(id => [id, label(id)])),
+  }
   const ids = ['empty', 'full']
-  const changes = new Map([['new', { name: 'New', checked: true }]])
-  assert.equal(applyLabels(org, ids, changes, true), undefined)
-  assert.deepEqual(org.empty, { recent: 9 })
-  changes.set('0', { name: '0', checked: false })
-  const next = applyLabels(org, ids, changes, true)!
-  assert.deepEqual(next.full, { labels: [...labels.slice(1), 'New'], favorite: true })
-  assert.deepEqual(next.empty, { labels: ['New'], recent: 9, favorite: true })
+  const changes = new Map<string, LabelChange>([['new', { checked: true, create: label('New') }]])
+  assert.equal(applyLabels(prefs, ids, changes, true), undefined)
+  assert.deepEqual(prefs.decks.empty, { recent: 9 })
+  assert(!prefs.labels.new)
+  changes.set('0', { checked: false })
+  const next = applyLabels(prefs, ids, changes, true)!
+  assert.deepEqual(next.decks.full, { labels: [...labels.slice(1), 'new'], favorite: true })
+  assert.deepEqual(next.decks.empty, { labels: ['new'], recent: 9, favorite: true })
+  assert.deepEqual(next.labels.new, label('New'))
+})
+
+test('a pending assignment follows a renamed label and never revives a deleted ID', () => {
+  const changes = new Map<string, LabelChange>([['original', { checked: true }]])
+  const prefs: DeckPrefs = {
+    decks: { a: { labels: ['replacement'] } },
+    labels: { original: label('Renamed'), replacement: label('Old name') },
+  }
+  assert.deepEqual(applyLabels(prefs, ['b'], changes)!.decks.b.labels, ['original'])
+  delete prefs.labels.original
+  assert.equal(applyLabels(prefs, ['b'], changes), prefs)
+  prefs.deleted = ['original']
+  changes.set('original', { checked: true, create: label('Old name') })
+  assert.equal(applyLabels(prefs, ['b'], changes), prefs)
+})
+
+test('an intentional creation reuses a concurrent equivalent without changing its spelling or color', () => {
+  const prefs: DeckPrefs = { decks: {}, labels: { first: { name: 'Ｃｕｐ', color: 'blue' } } }
+  const changes = new Map([['second', { checked: true, create: label('cup') }]])
+  const next = applyLabels(prefs, ['b'], changes)!
+  assert.deepEqual(next.labels, prefs.labels)
+  assert.deepEqual(next.decks.b.labels, ['first'])
 })

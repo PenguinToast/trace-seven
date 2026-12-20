@@ -70,7 +70,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
   const terms = normalize(query).split(' ')
   const filters = useDeckFilters(decks, { library: true, copies })
   const hits = filters.items.filter(({ id, deck, words }) =>
-    terms.every(term => words.includes(term) || org[id]?.labels?.some(label => normalize(label).includes(term))
+    terms.every(term => words.includes(term) || filters.labelNames(id).some(label => normalize(label).includes(term))
       || deckContains(deck, term, language)))
   const { results, visible, pagination } = useDeckPages(hits, selected, query, filters.key)
   // Selection survives paging and searches, but never includes a deleted deck.
@@ -142,7 +142,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
                 {identity && <DeckArtwork format={deck.format}><IdentityArt card={identity} inspect={() => inspect(id)} /></DeckArtwork>}
                 <button className="ws-load" onClick={() => choose(id)} aria-pressed={chosen?.includes(id)}
                   aria-current={!chosen && selected === id || undefined}
-                  aria-description={org[id]?.labels?.join(', ')}
+                  aria-description={filters.labelNames(id).join(', ') || undefined}
                   aria-label={[name, t(sideName(deck.side)), subtitle, formatLabel(deck.format, t), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
                   <span>
                     <strong>{name} {!chosen && selected === id && <Glyph name="check" />}</strong>

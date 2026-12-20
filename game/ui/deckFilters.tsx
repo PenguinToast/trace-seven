@@ -1,34 +1,38 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
-import { deckLabelKey, deckLabelPalette, labelColor } from '../deckOrganization.ts'
+import { deckLabelKey, deckLabelPalette, type LabelCatalog } from '../deckOrganization.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
 import { rebootFormat } from './cards/artwork.ts'
 import { factionName } from './cards/labels.ts'
-import { defaultFilters, factionOf, familyOf, filterDecks, labelNames, scopes, sorts, type Entry, type Filters } from './deckFilterModel.ts'
+import { defaultFilters, factionOf, familyOf, filterDecks, labelNames, liveFilters, scopes, sorts, type Entry, type Filters } from './deckFilterModel.ts'
 import { deckGroupOrder, deckGroups, type DeckGroup } from './deckPicker.tsx'
 import { familyLabel } from './formatLabel.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { catalogKey } from './i18n/messages.ts'
 import { Glyph } from './icons.tsx'
 import { dismissMenu, Modal } from './shared.tsx'
-import { useDeckOrganization, useLabelSettings } from './useDeckOrganization.ts'
+import { useDeckOrganization } from './useDeckOrganization.ts'
 import './deckFilters.css'
 
-export function useLabelNames() {
-  const [org] = useDeckOrganization()
+export function useLabelIds() {
+  const [, , catalog] = useDeckOrganization()
   const { locale } = useLanguage()
-  return useMemo(() => labelNames(Object.values(org).flatMap(m => m.labels ?? []))
-    .sort(new Intl.Collator(locale, { numeric: true }).compare), [org, locale])
+  return useMemo(() => {
+    const compare = new Intl.Collator(locale, { numeric: true }).compare
+    return Object.keys(catalog).sort((a, b) => compare(catalog[a].name, catalog[b].name))
+  }, [catalog, locale])
 }
 
 export function useDeckFilters<T extends Entry>(entries: T[], { library, copies, initialGroup, selected }: {
   library?: boolean; copies?: boolean; initialGroup?: DeckGroup; selected?: string
 }) {
-  const [org] = useDeckOrganization()
+  const [org, , catalog] = useDeckOrganization()
   const language = useLanguage('')
   const { t, locale } = language
-  const [filters, set] = useState<Filters>(() => ({ ...defaultFilters, source: initialGroup ?? '' }))
+  const [state, set] = useState<Filters>(() => ({ ...defaultFilters, source: initialGroup ?? '' }))
+  const filters = liveFilters(state, catalog)
+  if (filters !== state) set(filters)
   const compare = useMemo(() => new Intl.Collator(locale, { numeric: true }).compare, [locale])
   const options = useMemo(() => ({
     groups: deckGroupOrder.filter(g => entries.some(entry => entry.group === g)),
@@ -45,40 +49,39 @@ export function useDeckFilters<T extends Entry>(entries: T[], { library, copies,
     }
     return filterDecks(entries, org, filters, selected, (a, b) => compare(title(a), title(b)))
   }, [entries, org, filters, selected, language, t, compare])
-  // Keep active chips removable even after the last assignment is deleted.
-  const choices = useMemo(() => labelNames([
+  // Keep active labels removable when only another seat uses them.
+  const choices = useMemo(() => [...new Set([
     ...entries.flatMap(({ id }) => org[id]?.labels ?? []), ...filters.labels,
-  ]).sort(compare), [entries, org, filters.labels, compare])
+  ])].filter(id => catalog[id]).sort((a, b) => compare(catalog[a].name, catalog[b].name)),
+  [entries, org, filters.labels, catalog, compare])
   const hint = !results.emptyScope ? '' : filters.scope === 'favorites' ? t('Star a deck to add it to Favorites.')
     : filters.scope === 'recent' ? t('Choose a deck for a match to see it here.') : ''
   const change = (update: Partial<Filters>) => set(prev => ({ ...prev, ...update }))
   return {
-    ...filters, ...results, ...options, hint, choices, org, library, copies,
+    ...filters, ...results, ...options, hint, choices, catalog, library, copies,
+    labelNames: (id: string) => labelNames(catalog, org[id]?.labels),
     key: JSON.stringify(filters), change, clear: () => set(defaultFilters),
   }
 }
 
 type FilterView = ReturnType<typeof useDeckFilters>
-export function LabelMark({ name, toggle }: { name: string; toggle?: boolean }) {
-  const [colors] = useLabelSettings()
+export function LabelMark({ label: { name, color }, toggle }: { label: LabelCatalog[string]; toggle?: boolean }) {
   return <span className="orgMark" title={name}>
-    <i aria-hidden="true" style={{ background: deckLabelPalette[labelColor(name, colors)] }}>
+    <i aria-hidden="true" style={{ background: deckLabelPalette[color] }}>
       {toggle && <Glyph name="check" />}
     </i><bdi>{name}</bdi>
   </span>
 }
 
 export function DeckMarks({ id, active, expanded }: { id: string; active: string[]; expanded?: boolean }) {
-  const [org] = useDeckOrganization()
-  const assigned = org[id]?.labels
+  const [org, , catalog] = useDeckOrganization()
+  const assigned = org[id]?.labels?.filter(id => catalog[id])
   if (!assigned?.length) return null
-  const keys = active.map(deckLabelKey)
-  const isActive = (name: string) => keys.includes(deckLabelKey(name))
-  const names = [...assigned.filter(isActive), ...assigned.filter(name => !isActive(name))]
-  const visible = expanded ? names : names.slice(0, 2)
-  const more = names.slice(visible.length)
+  const ids = [...assigned.filter(id => active.includes(id)), ...assigned.filter(id => !active.includes(id))]
+  const visible = expanded ? ids : ids.slice(0, 2)
+  const more = labelNames(catalog, ids.slice(visible.length))
   return <span className="orgMarks" data-expanded={expanded || undefined}>
-    {visible.map(name => <LabelMark key={name} name={name} />)}
+    {visible.map(id => <LabelMark key={id} label={catalog[id]} />)}
     {!!more.length && <span title={more.join(', ')} aria-label={more.join(', ')}>+{more.length}</span>}
   </span>
 }
@@ -94,36 +97,27 @@ export function DeckStar({ id, name }: { id: string; name: string }) {
   </button>
 }
 
-function ToggleLabel({ name, filters: f }: { name: string; filters: FilterView }) {
-  const key = deckLabelKey(name)
-  const others = f.labels.filter(n => deckLabelKey(n) !== key)
-  const active = others.length < f.labels.length
-  return <button className="orgChip" aria-pressed={active} onClick={() => f.change({ labels: active ? others : [...others, name] })}>
-    <LabelMark name={name} toggle />
+function ToggleLabel({ id, filters: f }: { id: string; filters: FilterView }) {
+  const active = f.labels.includes(id)
+  return <button className="orgChip" aria-pressed={active}
+    onClick={() => f.change({ labels: active ? f.labels.filter(k => k !== id) : [...f.labels, id] })}>
+    <LabelMark label={f.catalog[id]} toggle />
   </button>
 }
 
 // Only the full workshop supplies the editor. The match picker and the
 // room's "Edit a copy" share the filters without loading workshop actions.
-export type LabelManagerProps = { names: string[]; changed: (from: string, to: string | null) => void }
+export type LabelManagerProps = { ids: string[]; renamed: (to: string) => void }
 type LabelTools = { filters: FilterView; manager?: ComponentType<LabelManagerProps> }
 
 function LabelDialog({ filters: f, manager: Manager, close }: LabelTools & { close: () => void }) {
   const { t } = useLanguage()
   const [query, find] = useState('')
   const [managing, manage] = useState(false)
-  const availableLabels = useLabelNames()
+  const availableLabels = useLabelIds()
   const term = deckLabelKey(query)
   const choices = managing ? availableLabels : f.choices
-  const names = term ? choices.filter(n => deckLabelKey(n).includes(term)) : choices
-  function changed(from: string, to: string | null) {
-    if (from === to) return
-    if (to && !deckLabelKey(to).includes(term)) find('')
-    const key = deckLabelKey(from)
-    // Follow a renamed active filter, or remove just the deleted one.
-    if (f.labels.some(n => deckLabelKey(n) === key))
-      f.change({ labels: labelNames(f.labels.flatMap(n => deckLabelKey(n) === key ? to ?? [] : n)) })
-  }
+  const ids = term ? choices.filter(id => deckLabelKey(f.catalog[id].name).includes(term)) : choices
   return <Modal menu label={t('Labels')} close={close}>
     <div className="orgSheet orgLabelSheet">
       <h2>{t('Labels')}</h2>
@@ -137,10 +131,12 @@ function LabelDialog({ filters: f, manager: Manager, close }: LabelTools & { clo
       <div className="orgLabelBody" key={String(managing)}
         style={Manager ? { height: Math.max(2, Math.min(availableLabels.length, 6)) * 50 + 4 } : undefined}>
         {!managing && <p>{t('Match all selected labels')}</p>}
-        {managing && Manager ? <Manager names={names} changed={changed} /> : <div className="orgLabelList">
-          {names.map(name => <ToggleLabel key={name} name={name} filters={f} />)}
+        {managing && Manager ? <Manager ids={ids} renamed={name => {
+          if (!deckLabelKey(name).includes(term)) find('')
+        }} /> : <div className="orgLabelList">
+          {ids.map(id => <ToggleLabel key={id} id={id} filters={f} />)}
         </div>}
-        {!names.length && <p role="status">{t(choices.length ? 'No matching labels' : 'No labels yet')}</p>}
+        {!ids.length && <p role="status">{t(choices.length ? 'No matching labels' : 'No labels yet')}</p>}
       </div>
       <div className="orgActions">
         {!managing && <button onClick={() => f.change({ labels: [] })}>{t('Clear labels')}</button>}
@@ -176,8 +172,8 @@ export function DeckFilters({ filters: f, manager, children }: LabelTools & { ch
   </button>
   // Promote additional selected labels but don't swap button positions on each tap.
   const quick = useMemo(() => {
-    const keys = labelNames([...f.labels.slice(0, 2), ...f.choices.slice(0, 2)]).slice(0, 2).map(deckLabelKey)
-    return f.choices.filter(n => keys.includes(deckLabelKey(n)))
+    const ids = [...new Set([...f.labels.slice(0, 2), ...f.choices.slice(0, 2)])].slice(0, 2)
+    return f.choices.filter(id => ids.includes(id))
   }, [f.choices, f.labels])
   function scope(next: Filters['scope']) {
     f.change({ scope: next, source: '', sort: next === 'recent' ? 'default' : f.sort })
@@ -194,7 +190,7 @@ export function DeckFilters({ filters: f, manager, children }: LabelTools & { ch
       {children}
       <button className="orgTrigger" aria-haspopup="dialog" aria-label={t('Filters')}
         aria-description={fields.join(' · ') || undefined}
-        title={[...fields, ...f.labels].join(' · ') || t('Filters')}
+        title={[...fields, ...labelNames(f.catalog, f.labels)].join(' · ') || t('Filters')}
         data-active={!!fields.length || undefined} onClick={() => show(true)}>
         <Glyph name="settings" /><span>{fields[0] || t('Filters')}</span>
         {fields.length > 1 && '+' + (fields.length - 1)}
@@ -202,7 +198,7 @@ export function DeckFilters({ filters: f, manager, children }: LabelTools & { ch
       </button>
     </div>
     {!!f.choices.length && <div className="orgLabels" role="group" aria-label={t('Match all selected labels')}>
-      {quick.map(name => <ToggleLabel name={name} key={name} filters={f} />)}
+      {quick.map(id => <ToggleLabel id={id} key={id} filters={f} />)}
       {labelButton}
       {!!f.labels.length && <button className="bare" title={t('Clear labels')} aria-label={t('Clear labels')}
         onClick={() => f.change({ labels: [] })}><Glyph name="close" /></button>}

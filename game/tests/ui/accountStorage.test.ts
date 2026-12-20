@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { accountStorageKey, local, migrateAccountStorage, tab } from '../../ui/storage.ts'
 import { bootstrapAccount, guestSignup, moveGuestSaves } from '../../ui/account/guest.ts'
-import { campaignKey, sameAccount } from '../../ui/profile.ts'
+import { campaignKey, editGuestDeckPrefs, sameAccount } from '../../ui/profile.ts'
+import { editDeckLabel } from '../../deckOrganization.ts'
 
 function browserStorage() {
   const data = new Map<string, string>()
@@ -47,6 +48,29 @@ test('Guest per-deck rules persist through signup without capturing later deck p
   assert.deepEqual(guestSignup().data.deckChoice, { current: 'startup' })
 })
 
+test('Guest label deletion removes the legacy name only after a successful save', t => {
+  const disk = browserStorage()
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: disk } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'))
+  const original = JSON.stringify({ 'spar-hb': { labels: ['Private'], favorite: true } })
+  local.set('deckOrganization', original)
+  local.set('deckLabelColors', '{":private":"mint"}')
+  const remove = () => editGuestDeckPrefs(p => editDeckLabel(p, p.decks['spar-hb'].labels![0], null, 'mint'))
+  const write = disk.setItem
+  disk.setItem = () => { throw Error('Storage full') }
+  assert.equal(remove().saved, false)
+  assert.equal(disk.getItem('deckOrganization'), original)
+  disk.setItem = write
+  local.set('deckPrefs', null) // Drop the temporary in-memory save, as on reload.
+  const { saved, deckPrefs } = remove()
+  assert.equal(saved, true)
+  assert.deepEqual(deckPrefs.decks, { 'spar-hb': { favorite: true } })
+  assert.deepEqual(guestSignup().data.deckPrefs, deckPrefs)
+  assert(!/private/i.test(disk.getItem('deckPrefs')!))
+  assert.equal(disk.getItem('deckOrganization'), null)
+  assert.equal(disk.getItem('deckLabelColors'), null)
+})
+
 test('Signup keeps saved decks and labels together during concurrent guest edits or an unconfirmed transfer', t => {
   Object.defineProperty(globalThis, 'window', { configurable: true, value: {
     localStorage: browserStorage(), sessionStorage: browserStorage(),
@@ -57,23 +81,38 @@ test('Signup keeps saved decks and labels together during concurrent guest edits
   local.set('deckOrganization', JSON.stringify({ [id]: { favorite: true } }))
   const submitted = guestSignup()
   const account = { user: 'Player', accountId: 'new', version: 1, data: submitted.data }
+  assert.deepEqual(submitted.data.deckPrefs?.decks, { [id]: { favorite: true } })
   assert.deepEqual(moveGuestSaves({ ...account, data: {} }, submitted), { retainedGuestData: true })
+  assert.deepEqual(moveGuestSaves({ ...account, data: { deckPrefs: submitted.data.deckPrefs } }, submitted),
+    { retainedGuestData: true })
   assert.deepEqual(guestSignup().data, submitted.data)
   local.set('deckOrganization', JSON.stringify({ [id]: { labels: ['League'] } }))
   moveGuestSaves(account, submitted)
   const edited = guestSignup()
   assert.deepEqual(edited.data.custom, submitted.data.custom)
-  assert.deepEqual(edited.data.deckOrganization, { [id]: { labels: ['League'] } })
+  const label = edited.data.deckPrefs!.decks[id].labels![0]
+  assert.equal(edited.data.deckPrefs!.labels[label].name, 'League')
   local.set('deckLabelColors', JSON.stringify({ ':league': 'mint' }))
   moveGuestSaves({ ...account, data: edited.data }, edited)
   const colored = guestSignup()
   assert.deepEqual(colored.data.custom, edited.data.custom)
-  assert.deepEqual(colored.data.deckLabelColors, { ':league': 'mint' })
+  assert.deepEqual(colored.data.deckPrefs!.labels[label], { name: 'League', color: 'mint' })
   assert.deepEqual(moveGuestSaves({ ...account, data: edited.data }, colored), { retainedGuestData: true })
+
+  // The new snapshot takes precedence even if old name-based data remains.
+  // An edit while creating the account must keep the saved deck available.
+  const renamed = { ...colored.data.deckPrefs!, labels: { [label]: { name: 'Friends', color: 'pink' } } }
+  local.set('deckPrefs', JSON.stringify(renamed))
   moveGuestSaves({ ...account, data: colored.data }, colored)
+  const latest = guestSignup()
+  assert.deepEqual(latest.data.custom, edited.data.custom)
+  assert.deepEqual(latest.data.deckPrefs, renamed)
+  assert(!('deckOrganization' in latest.data || 'deckLabelColors' in latest.data))
+  moveGuestSaves({ ...account, data: latest.data }, latest)
   assert.equal(local.get('custom'), null)
   assert.equal(local.get('deckOrganization'), null)
   assert.equal(local.get('deckLabelColors'), null)
+  assert.equal(local.get('deckPrefs'), null)
 })
 
 test('signup moves the submitted guest profile and leaves concurrent guest edits intact', t => {

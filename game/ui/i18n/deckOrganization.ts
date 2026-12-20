@@ -1,6 +1,20 @@
 import { messages } from './messages.ts'
 
 export const deckOrganization = messages({
+  'The server could not save your deck preferences.': [
+    'El servidor no ha pogut desar les teves preferències de baralles.',
+    'Der Server konnte deine Deck-Einstellungen nicht speichern.',
+    'El servidor no pudo guardar tus preferencias de mazos.',
+    'Le serveur n’a pas pu enregistrer vos préférences de decks.',
+    'Il server non è riuscito a salvare le tue preferenze per i mazzi.',
+    'サーバーにデッキの設定を保存できませんでした。',
+    '서버에 덱 설정을 저장하지 못했습니다.',
+    'Serwer nie mógł zapisać twoich ustawień talii.',
+    'O servidor não conseguiu salvar suas preferências de baralhos.',
+    'Не удалось сохранить настройки колод на сервере.',
+    '服务器未能保存你的牌组偏好设置。',
+    '伺服器未能儲存你的牌組偏好設定。',
+  ],
   'Select decks': [
     'Selecciona baralles', 'Decks auswählen', 'Seleccionar mazos', 'Sélectionner des decks',
     'Seleziona mazzi', 'デッキを選択', '덱 선택', 'Zaznacz talie',

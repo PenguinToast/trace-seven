@@ -1,18 +1,14 @@
 import { createContext, useCallback, useContext } from 'react'
-import type { DeckLabelColor, LabelColors, Organization } from '../deckOrganization.ts'
+import type { DeckLabelColor, DeckPrefs, LabelCatalog, Organization } from '../deckOrganization.ts'
 
 export type OrganizationEdit = (prev: Organization) => Organization
-export type LabelEdit = (from: string, to: string | null, color: DeckLabelColor) => void
+export type LabelEdit = (id: string, name: string | null | undefined, color?: DeckLabelColor) => void
+export type PreferenceEdit = (prev: DeckPrefs) => DeckPrefs
 export const DeckOrganization = createContext<readonly [
-  Organization, (edit: OrganizationEdit) => void, LabelColors, LabelEdit,
-]>([{}, () => {}, {}, () => {}])
+  Organization, (edit: OrganizationEdit) => void, LabelCatalog, LabelEdit, (edit: PreferenceEdit) => void,
+]>([{}, () => {}, {}, () => {}, () => {}])
 
 export const useDeckOrganization = () => useContext(DeckOrganization)
-
-export function useLabelSettings() {
-  const [, , colors, edit] = useDeckOrganization()
-  return [colors, edit] as const
-}
 
 export function useRecentDeck() {
   const [, update] = useDeckOrganization()

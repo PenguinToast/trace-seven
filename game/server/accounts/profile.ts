@@ -1,6 +1,8 @@
 import { validCollection } from '../../heist/model.ts'
 import { cards, knownFormat, type Deck } from '../../catalog.ts'
-import { compactLabelColors, compactOrganization, validLabelColors, validOrganization } from '../../deckOrganization.ts'
+import {
+  compactDeckPrefs, readDeckPrefs, validDeckPrefs, validLabelColors, validOrganization, type DeckPreferences,
+} from '../../deckOrganization.ts'
 import { validChoice } from '../../ruleChoice.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
 import { validPrintings } from '../../poolPrintings.ts'
@@ -89,6 +91,33 @@ export function claimProfileTip(id: unknown, saved: string) {
   return encode({ ...profile, seenTips: [...tips, id].sort() })
 }
 
+// After migration an old tab may still send label names. Keep the ID
+// catalog and prune deleted decks against the submitted library instead.
+function privateDeckPrefs(data: Fields, old: DeckPreferences, saved?: Record<string, Deck>) {
+  const { deckPrefs = old.deckPrefs } = data
+  if (deckPrefs !== undefined) {
+    if (!validDeckPrefs(deckPrefs)) throw new AccountError(400, 'Invalid deck library.')
+    // An explicit deletion must survive stale writes, even if a client
+    // still has memberships for the deleted label in its local snapshot.
+    if (data.deckPrefs !== undefined && old.deckPrefs?.deleted?.length) {
+      const deleted = new Set(deckPrefs.deleted)
+      for (const id of old.deckPrefs.deleted) deleted.add(id)
+      if (deleted.size > (deckPrefs.deleted?.length ?? 0)) {
+        const merged = compactDeckPrefs({ ...deckPrefs, deleted: [...deleted] }, saved)
+        if (!validDeckPrefs(merged)) throw new AccountError(400, 'Invalid deck library.')
+        return merged
+      }
+    }
+    return compactDeckPrefs(deckPrefs, saved)
+  }
+  const { deckOrganization = old.deckOrganization, deckLabelColors = old.deckLabelColors } = data
+  if ((deckOrganization !== undefined && !validOrganization(deckOrganization)) ||
+      (deckLabelColors !== undefined && !validLabelColors(deckLabelColors)))
+    throw new AccountError(400, 'Invalid deck library.')
+  const migrated = readDeckPrefs({ deckOrganization, deckLabelColors })
+  return migrated && compactDeckPrefs(migrated, saved)
+}
+
 // Serialize only client-owned fields safe to render on a second device.
 export function serializeProfile(data: unknown, previous?: string, rewards: string[] = [], claimingGuest = false) {
   if (!isRecord(data)) throw new AccountError(400, 'Missing save data.')
@@ -136,13 +165,7 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
         throw new AccountError(400, 'A saved deck has invalid cards or format.')
     }
   }
-  // A missing field from an older tab means no preference changes.
-  // Prune references even if that tab deletes a deck without knowing
-  // anything about its labels, favorite, archive or recent selection.
-  const { deckOrganization: org = old.deckOrganization, deckLabelColors = old.deckLabelColors } = data
-  if ((org !== undefined && !validOrganization(org)) || (deckLabelColors !== undefined && !validLabelColors(deckLabelColors)))
-    throw new AccountError(400, 'Invalid deck library.')
-  const deckOrganization = org && compactOrganization(org, custom as Record<string, Deck> | undefined)
+  const deckPrefs = privateDeckPrefs(data, old, custom as Record<string, Deck> | undefined)
   if (campaign !== undefined && !validCampaign(campaign))
     throw new AccountError(400, 'Invalid campaign progress.')
   // A player can restore the original printing without losing the right to
@@ -156,7 +179,6 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
   // Keep IDs saved by a newer server even if this release doesn't know them.
   const tips = [...new Set([...(old.seenTips ?? []), ...seenTips(data.seenTips)])].sort()
   return encode({ custom, campaign, cardBack, cardAnimations, portrait, banner, playmat, heist, cardStyles: owned,
-    printings, deckChoice, skirmishChoice,
-    deckOrganization, deckLabelColors: compactLabelColors(deckOrganization, deckLabelColors),
+    printings, deckChoice, skirmishChoice, deckPrefs,
     ...(tips.length && { seenTips: tips }) })
 }

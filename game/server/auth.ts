@@ -482,6 +482,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           }
           const autoShareReplay = claim ? signed.auto_share_replay : replayPreference(p.data, signed.auto_share_replay)
           const preferences = { autoShareReplay, ...(p.confirmArtwork === true && { artworkSaved: true }),
+            ...(isRecord(p.data) && p.data.deckPrefs !== undefined && { deckPrefsSaved: true }),
             ...(isRecord(p.data) && p.data.printings !== undefined && { printingsSaved: true }),
             ...(isRecord(p.data) && p.data.cardAnimations !== undefined && { cardAnimationsSaved: true }) }
           if (data === signed.profile && autoShareReplay === signed.auto_share_replay)

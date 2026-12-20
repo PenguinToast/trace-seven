@@ -180,7 +180,7 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
   const browsing = !none || showIssues
   const terms = normalize(query).split(' ').filter(Boolean)
   const hits = filters.items.filter(d => {
-    const labels = normalize(filters.org[d.id]?.labels?.join(' ') ?? '')
+    const labels = normalize(filters.labelNames(d.id).join(' '))
     return terms.every(term => d.words.includes(term) || labels.includes(term) ||
       deckContains(d.deck, term, language) || searchCards(term, [cards[d.deck.identity]], language).length)
   })

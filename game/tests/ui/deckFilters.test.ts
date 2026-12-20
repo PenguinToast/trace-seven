@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { formatName, formatSpec } from '../../catalog.ts'
-import type { Organization } from '../../deckOrganization.ts'
+import type { LabelCatalog, Organization } from '../../deckOrganization.ts'
 import { english } from '../../engine/messages.ts'
 import { library } from '../../lists.ts'
-import { defaultFilters, familyOf, filterDecks, labelNames, type Entry, type Filters } from '../../ui/deckFilterModel.ts'
+import { defaultFilters, familyOf, filterDecks, labelNames, liveFilters, type Entry, type Filters } from '../../ui/deckFilterModel.ts'
 import { formatLabel } from '../../ui/formatLabel.ts'
 
 const preset = library['reboot-precon-20']
@@ -15,9 +15,9 @@ const entries: Entry[] = [
   { id: 'original', group: 'preconstructed', deck: preset },
 ]
 const org: Organization = {
-  old: { archived: true, recent: 12, labels: ['Café'], favorite: true },
-  original: { labels: ['Café', 'Rush'], favorite: true, recent: 11 },
-  copy: { labels: ['CAFÉ'], recent: 10 },
+  old: { archived: true, recent: 12, labels: ['first'], favorite: true },
+  original: { labels: ['first', 'second'], favorite: true, recent: 11 },
+  copy: { labels: ['first'], recent: 10 },
 }
 function ids(options: Partial<Filters>, selected?: string) {
   return filterDecks(entries, org, { ...defaultFilters, ...options }, selected,
@@ -25,13 +25,27 @@ function ids(options: Partial<Filters>, selected?: string) {
 }
 
 test('shared labels intersect across saved and built-in decks without conflating names or editions', () => {
-  const labels = ['Cafe\u0301', 'ＲＵＳＨ']
-  assert.deepEqual(labelNames(['Café', 'CAFÉ', ...labels]), ['Café', 'ＲＵＳＨ'])
+  const labels = ['first', 'second']
   assert.deepEqual(ids({ labels }), ['original'])
   assert.deepEqual(ids({ labels, scope: 'saved' }), [])
   assert.deepEqual(ids({ labels, scope: 'favorites', source: 'preconstructed' }), ['original'])
-  assert.deepEqual(ids({ family: 'standard', labels: ['café'] }), ['copy'])
+  assert.deepEqual(ids({ family: 'standard', labels: ['first'] }), ['copy'])
   assert.equal(familyOf(entries[2]), 'reboot')
+})
+
+test('an active filter follows a rename and is cleared on deletion, even if its name is reused', () => {
+  const catalog: LabelCatalog = {
+    first: { name: 'Café', color: 'blue' }, second: { name: 'Rush', color: 'orange' },
+  }
+  const filters = { ...defaultFilters, labels: ['first', 'second'] }
+  catalog.second.name = 'League'
+  assert.equal(liveFilters(filters, catalog), filters)
+  assert.deepEqual(labelNames(catalog, filters.labels), ['Café', 'League'])
+  catalog.third = catalog.second
+  delete catalog.second
+  const after = liveFilters(filters, catalog)
+  assert.deepEqual(after.labels, ['first'])
+  assert.deepEqual(ids(after), ['copy', 'original'])
 })
 
 test('Recent orders across sources and archiving cannot remove an active match choice', () => {

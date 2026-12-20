@@ -4,20 +4,22 @@ import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
 import { guestChoices } from '../useRuleChoices.ts'
 
+const deckKeys = ['deckOrganization', 'deckLabelColors', 'deckPrefs'] as const
 export function guestSignup(save?: Save) {
   const heist = guestHeist(), cardStyles = guestCardStyles(), seenTips = guestTips()
   const playmat = guestPlaymat(), cardAnimations = guestCardAnimations(), printings = guestPrintings()
   const { deckChoice, skirmishChoice } = guestChoices()
+  const deckSnapshot = deckKeys.map(k => local.get(k))
   const custom = stored<Library>('custom', {})
-  const { deckOrganization, deckLabelColors } = guestDeckPreferences(custom)
+  const deckPrefs = guestDeckPreferences(custom)
   return {
     token: guestToken(),
     data: { ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
       ...(heist && { heist }), custom, campaign: stored(campaignKey, save),
-      ...(deckOrganization && { deckOrganization }), ...(deckLabelColors && { deckLabelColors }),
+      ...(deckPrefs && { deckPrefs }),
       ...(printings && { printings }),
       ...(cardAnimations && { cardAnimations }), cardBack: guestCardBack(), ...(playmat && { playmat }), ...(cardStyles && { cardStyles }), ...(seenTips.length && { seenTips }) },
-    draft: local.get('draft'),
+    deckSnapshot, draft: local.get('draft'),
     'chapter-loadout': local.get('chapter-loadout'),
     nickname: local.get('nickname'),
   }
@@ -38,14 +40,12 @@ export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof g
   // A label added in another tab still needs its saved deck. Move the
   // two together, and leave both available if an older server ignored it.
   const custom = stored<Library>('custom', {})
-  const prefs = guestDeckPreferences(custom)
-  const keys = ['deckOrganization', 'deckLabelColors'] as const
-  if (sameJson(custom, data.custom) && keys.every(k => sameJson(prefs[k], data[k]))) {
-    if (keys.some(k => data[k] && !sameJson(account.data[k], data[k])))
+  if (sameJson(custom, data.custom) && deckKeys.every((k, i) => local.get(k) === submitted.deckSnapshot[i])) {
+    if (data.deckPrefs && (!sameJson(account.data.deckPrefs, data.deckPrefs) || !sameJson(account.data.custom ?? {}, custom)))
       retainedGuestData = true
     else {
       clear('custom')
-      for (const k of keys) if (data[k]) clear(k)
+      if (data.deckPrefs) for (const k of deckKeys) if (local.get(k) !== null) clear(k)
     }
   }
   if (sameJson(stored(campaignKey, undefined), data.campaign)) clear(campaignKey)
