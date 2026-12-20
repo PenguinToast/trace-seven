@@ -26318,3 +26318,37 @@ activity averaged 58.93% and 57.75% in training, 14.42% and
 freed 4,631,660,000 bytes of intermediate weights before E578
 started on the same worker. E578 reuses fixed work to measure
 GPU scheduling under dual load. Exclude it from learning progress.
+
+### E697 · Shared CUDA context won all four overlapping comparisons
+
+E578 passed the E573 transcript, actor, optimizer, RNG and timing
+checks on both 4090s. Terminal archive hashes start `7f4e5e736fc4`
+and `4c8f82d9926a`. These are fixed-tape replays. Count zero new
+training games. The two GPUs ran the same protocol in opposite
+orders with one forward and one reverse assignment each.
+
+| GPU and order | Split overlap (s) | Shared overlap (s) | Split serial (s) | Shared serial (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 0 forward | 11.092 | 9.935 | 11.866 | 11.793 |
+| 0 reverse | 10.970 | 9.906 | 11.885 | 11.683 |
+| 1 forward | 10.368 | 9.573 | 11.258 | 11.241 |
+| 1 reverse | 10.306 | 9.502 | 11.216 | 11.147 |
+
+The sums of paired median windows yield split/shared ratios
+42.736/38.915 = 1.0982 for overlap and 46.226/45.863 = 1.0079
+for serial. The ratio of these ratios is 1.0896. Most of the
+learner difference was in pass one, 26.23 vs 22.49 s, compared
+with 16.51 vs 16.43 s on pass two. Shared overlap sampled 91.3%
+and 98.2% device activity (15 interior samples each). Split overlap
+sampled 93.8% and 98.4% (19 and 17 samples). The slightly busier
+configuration took longer.
+
+Advance the shared-context option to a full actor and learner
+comparison. Use separate model and optimizer ownership per policy,
+independent random streams and thread-local dispatch. The current
+duplex scripts patch module globals and set process-wide memory
+limits. Simply switching them to threads would mix state. Check
+complete trajectory and update parity first. Measure accepted
+games/h through exit with actual simulation, verification,
+recovery, credit, staging and saves. None of those costs is in the
+1.0896 ratio. Keep the E695 preparation test separate.
