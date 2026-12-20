@@ -1503,6 +1503,49 @@ requires a matching preview and a zero-byte readback. Keep the
 completed receipts locally. For shared outboxes use the sequence
 procedure above.
 
+E541, E542, E546, E549, E556, E565 and E599 also have copies of the
+training parents in each deployment. Only the original plan, ordered
+jobs, GPU assignments and matching parent hashes authorize those input
+paths. E541 has four additional frozen peers. The verified package and
+the worker's output checkpoints remain intact. Timing plans E578, E593,
+E606 and E631 require their original launches and job definitions.
+
+### Reclaim archived replay files
+
+Use `retire_tapes.retire(ssh, folder, launch, store, devices=devices,
+guard=check, report=report)` only for a closed, separately claimed
+two-device Scratch study with a supported sparse archive. Pass the
+absolute attempt folder, pinned launch, Scratch archive store, original
+device IDs and absolute path to its independent verified report. In
+`check()`, confirm the active successor claim, chain, lease, budget,
+watchdog, SSH host and both devices. Exclude reattachment of the closed
+deployment. Never pass the active attempt as the cleanup target.
+
+Both terminal archives must be present locally and match their verified
+R2 records, including unchanged payload metadata. Keep the original
+deployment and journal locks during validation. Save the returned preview
+and check its scope. A 40-round pair has 480 replay files. E542 has
+2,880. Repeat the call with `preview=preview`. Before the first removal,
+every batch must still match. Each batch covers at most 24 updates per
+learner and checks the worker's exit files, update receipts, identities
+and content hashes. Read back zero remaining targets after each batch.
+Record the result. Inspect an interrupted operation before any further
+cleanup. A missing target prevents a fresh full preview.
+
+Only numbered workloads, choices and audits in the two original lane
+directories are eligible. Keep the schedules, ready markers, checkpoints,
+outcomes, control caches, reports, local archives and R2 recovery points.
+Read the archive for future replay. Never resume a retired workspace.
+
+If a successor with an existing claim failed the 12 GB preflight,
+check that no controller is running and no staging or deployment marker
+exists. Verify the stream, predecessor report, exact plan, budget and
+available bytes again. Reattach with `stream_follow.run` under the
+original attempt lock and owner, retaining the quoted bandwidth policy.
+Do not claim a second worker or rerun predecessor retirement. Perform
+the same report publication as `peer_follow.launch` after the run,
+including its verified result, activity and traffic when available.
+
 ### Return a retained worker to the queue
 
 The operator drains uploads and checks local terminal bytes before

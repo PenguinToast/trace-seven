@@ -33,6 +33,14 @@ def _pinned_pair(root, launch, plan, lanes, files):
         import join_retry_plan as study
     elif root.name == 'cloud-lean-e532':
         import lean_plan as study
+    elif root.name == 'cloud-streams-e578':
+        import streams_plan as study
+    elif root.name == 'cloud-readout-e593':
+        import readout_plan as study
+    elif root.name == 'cloud-union-e606':
+        import union_plan as study
+    elif root.name == 'cloud-encoder-e631':
+        import encoder_graph_plan as study
     else:
         # Earlier plans have no jobs() builder. Bind the entire manifest
         # to the independent reader, including cache and output paths.
@@ -50,6 +58,38 @@ def _pinned_pair(root, launch, plan, lanes, files):
     if launch != study.LAUNCH or (plan['jobs'], lanes) != study.jobs():
         raise ValueError('Changed replay launch, jobs or lanes')
     return True
+
+
+def _training_inputs(root, launch, jobs, lanes, files):
+    """Only the original staged parents and peer inputs, never a trained output."""
+    peers = {}
+    if root.name in ('cloud-peer-ab-e541', 'cloud-peer-cd-e541'):
+        import peer_plan
+        study = peer_plan.study(root.name.split('-')[2])
+        expected = peer_plan.jobs(study)
+        peers = {f'.neural/peers-e538/peer-{i}.pt': pin for i, pin in enumerate(peer_plan.PEERS)}
+    else:
+        if root.name == 'cloud-span-e542':
+            import span_plan as study
+        elif root.name == 'cloud-switch-e546':
+            import switch_plan as study
+        elif root.name == 'cloud-group-e549':
+            import group_plan as study
+        elif root.name == 'cloud-phase-e556':
+            import phase_weight_plan as study
+        elif root.name == 'cloud-baseline-e565':
+            import baseline_plan as study
+        elif root.name == 'cloud-tiling-e599':
+            import tiling_plan as study
+        else:
+            return {}
+        expected = study.jobs()
+    from warm_plan import parent_file
+    pins = {parent_file(name): study.PARENTS[name] for name in study.SEEDS} | peers
+    if (study.TARGET.name != root.name or launch != study.LAUNCH or jobs != expected
+            or lanes != [[name] for name in study.SEEDS] or not pins.items() <= files.items()):
+        raise ValueError('Changed training input assignment or content')
+    return pins
 
 
 def _inputs(root, launch):
@@ -100,7 +140,7 @@ def _inputs(root, launch):
         if '--control-cache' in args:
             outputs.add(args[args.index('--control-cache') + 1])
     # members() has already checked canonical paths, type, suffix and every hash.
-    allow = {}
+    allow = _training_inputs(root, launch, plan['jobs'], lanes, files)
     for path, sha in files.items():
         directory = '/'.join(path.split('/')[:2])
         if directory in outputs:

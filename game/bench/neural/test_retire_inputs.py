@@ -41,6 +41,27 @@ class Package(unittest.TestCase):
 
 
 class MakerTests(Package):
+    def test_staged_training_copies_are_bound_to_the_original_parents_and_arm_order(self):
+        import peer_plan
+        import span_plan
+        from warm_plan import parent_file
+        peer = peer_plan.study('cd')
+        for plan, jobs in [(peer, peer_plan.jobs(peer)), (span_plan, span_plan.jobs())]:
+            pins = {parent_file(k): plan.PARENTS[k] for k in plan.SEEDS}
+            if plan is peer:
+                pins.update({f'.neural/peers-e538/peer-{i}.pt': v for i, v in enumerate(peer_plan.PEERS)})
+            files = {**pins, '.neural/study/other/parent.pt': '0'*64,
+                     '.neural/peers-e538/peer-4.pt': '1'*64, jobs[0]['outputs'][0]+'/scratch.pt': '2'*64}
+            lanes = [[k] for k in plan.SEEDS]
+            read = r._training_inputs
+            self.assertEqual(read(plan.TARGET, plan.LAUNCH, jobs, lanes, files), pins)
+            self.assertEqual(read(self.root, plan.LAUNCH, jobs, lanes, files), {})
+            for changed in (('0'*64, jobs, lanes, files), (plan.LAUNCH, jobs[::-1], lanes, files),
+                            (plan.LAUNCH, jobs, lanes[::-1], files),
+                            (plan.LAUNCH, jobs, lanes, {**files, next(iter(pins)): '3'*64})):
+                with self.assertRaisesRegex(ValueError, 'Changed training'):
+                    read(plan.TARGET, *changed)
+
     def test_numbered_copies_need_matching_receipts_and_keep_midpoint_and_end(self):
         job = dict(name='job-a', outputs=['.neural/job-a'], args=[SCRIPT, '.neural/job-a'])
         spec = SimpleNamespace(arms={'lane0': {}}, rounds=4)
@@ -109,7 +130,12 @@ class MakerTests(Package):
         import join_retry_plan
         import lean_plan
         import mps_plan
-        for study in (integrated_plan, eval_plan, guard_plan, gather_plan, mps_plan, join_retry_plan, lean_plan):
+        import streams_plan
+        import readout_plan
+        import union_plan
+        import encoder_graph_plan
+        for study in (integrated_plan, eval_plan, guard_plan, gather_plan, mps_plan, join_retry_plan, lean_plan,
+                      streams_plan, readout_plan, union_plan, encoder_graph_plan):
             root = self.root/study.TARGET.name
             jobs, lanes = study.jobs()
             self.assertTrue(r._pinned_pair(root, study.LAUNCH, dict(jobs=jobs), lanes, {}))

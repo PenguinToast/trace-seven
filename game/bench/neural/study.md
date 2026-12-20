@@ -24431,3 +24431,73 @@ the four checkpoints. Prioritize the fresh E546 accelerated training
 comparison and the independent tests of entropy, phase weighting,
 the Runner baseline and recurrent training boundaries. Require gains
 outside Hard. Confirmation remains sealed.
+
+### E646 · Resume the E546 handoff on the retained worker
+
+Both E542 terminals passed. The first E546 controller claimed the
+project but stopped at the unchanged 12,000,000,000-byte check before
+staging. The worker had 11,707,547,648 bytes free. Neither device had
+a running learner. The last E542 retirement had already removed the
+unscored checkpoints. Repeating it would not recover more space.
+
+Lock the original successor. Check the active token, pins, deployed
+predecessors, both devices and host. Reverify the local terminal archives,
+their closed journals and the matching R2 records and payload metadata.
+Keep all four staging bases. Reclaim the duplicate E542 lane inputs and
+the expired E521, E520 and E525 staging packages. These four operations
+removed 845,654,068 bytes. A fresh disk reading gave 12,556,054,528
+bytes free. The measured change includes filesystem allocation.
+
+Recheck the E546 package, predecessor signoff, claim, lease and transfer
+allowance. Reattach the original stream without another retirement or
+rental and retain the usual E546 result publisher. Staging needed
+65,259 bytes of changes for a 134,525,266-byte package. Both 4090s
+started their original schedules with zero restored markers. The
+unsuccessful preflight had played zero games. The first snapshots of
+both devices passed the local recovery observer. No clock or evaluation
+results are available yet for the full eight periods.
+
+### E647 · Make more room without losing the training evidence
+
+The duplicate input selector now verifies the exact job list, launch
+pin and parent hashes of the staged Scratch forks. Only E541's own
+plans can also remove copies of the four frozen E538 inputs. The timed
+E578, E593, E606 and E631 packages have dedicated job definitions.
+Rebuild the candidate command locally from each signed plan. The 12
+checked packages produced commands between 6,890 and 47,570 characters.
+
+The new [archived replay procedure](CLOUD.md#reclaim-archived-replay-files)
+checks each local archive against the independent terminal report,
+drained upload record, verified R2 object metadata and update receipts.
+Build worker paths from numeric indices. A stale inventory, changed
+marker or missing terminal exit prevents removal. The verifier checks
+all batches before applying a preview. Confirm zero copies remaining
+for each batch. No model outputs, controls, primary archives, training
+receipts or remote recovery generations were removed.
+
+| Retired worker copies | Files | Bytes |
+| --- | ---: | ---: |
+| E646 preflight inputs and older bases | 1,271 | 845,654,068 |
+| Three expired E494, E498 and E505 staging bases | 3 | 274,328,444 |
+| E541 and E542 staged parents and peer copies | 28 | 876,240,800 |
+| E494, E513, E521, both E541 pairs and E542 numbered workloads, choices and audits | 5,280 | 1,965,115,854 |
+| Total across 16 verified operations | 6,582 | 3,961,339,166 |
+
+The E542 parent pass encountered the replay verifier's exclusive lock.
+After the replay pass closed, the remaining input pass ran alone. All
+16 final receipts matched their own previews. Free space was 13.87 GB
+at the last replay readback while new checkpoints were being written.
+
+### E648 · Keep cleanup outside the training queue
+
+A bounded operator follows the eight deployments after E546. Check
+the same lease, device pair, host, watchdog, budget, exact live owner
+and entire linear sequence. Require successful deployment before
+examining the predecessor. Reclaim only its archived input copies
+and the shared package that just fell outside the four staging bases.
+For a supported training pair two positions back, also check the
+archived tapes. Keep at least the immediate predecessor's replay set.
+Require both local and R2 evidence before every cleanup. Abort cleanup
+on an ownership or proof change. No cleanup command can start, stop
+or renew a rental. These are pending operations until separate receipts
+exist. Do not include their projected savings in E647.

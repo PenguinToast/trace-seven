@@ -1,0 +1,167 @@
+"""Retire worker copies of audited training tapes after a sparse dual study closes.
+
+The trusted caller supplies the absolute original attempt and verified report,
+excludes reattachment, authenticates the SSH host and checks live ownership,
+devices, watchdog, lease and budget in guard(). Preview first. Save the returned
+mapping and pass it back as preview=... to apply. Never resume the old workspace.
+"""
+from contextlib import ExitStack
+import json
+import os
+from pathlib import Path
+import re
+
+import async_snapshot
+from dual_report import digest, require
+import heads_replicates as heads
+import retire_inputs
+import retire_rounds
+from retire_sequence import _file, drained, jobs_for
+import window_archive
+
+
+SUFFIXES = ('.json', '.choices.json', '.audit.json')
+BATCH = 24
+
+
+def _stamp(path):
+    require(path.resolve(strict=True) == path and path.is_file(), 'Unsafe terminal archive')
+    st = path.stat()
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def _archive(path, job, sha, device, rounds):
+    """Derive paths from fixed indices, never from an archive member or marker key."""
+    if rounds == 240:
+        import span_window as window
+    else:
+        window = window_archive
+    root = window._scope(job, rounds)
+    require(rounds in (40, 240) and job['args'][3] == str(rounds) and device['job'] == job['name']
+            and device['archive'] == sha and path.resolve(strict=True) == path.absolute(),
+            'Wrong sparse archive or verified result')
+    cache = {}
+    files, hashes = heads.read_archive(path, job, sha, cache_hashes=cache, extended=True, curve=True)
+    markers = {k.removesuffix('.ready.json'): v for k, v in files.items() if window_archive._receipt(k)}
+    # Use the sparse validator on the same bounded read. It checks every marker
+    # against physical file digests, optimizer commitments and the job identity.
+    physical = {k: v for k, v in hashes.items() if k != 'window.json' and not window_archive._receipt(k)}
+    physical.update({root+'-controls/'+k: v for k, v in cache.items()})
+    manifest = window._record(job, True, rounds, 120 if rounds == 240 else 16, physical, markers)
+    require(files['window.json'] == window.encode(manifest)
+            and device['window']['manifest'] == hashes['window.json']
+            and device['window']['omitted_commitments'] == manifest['omitted']
+            and device['window']['measured'] == {k: v for k, v in hashes.items() if k.endswith('.pt')},
+            'Changed terminal commitments')
+    rows = []
+    for i in range(rounds):
+        targets, protected, size = {}, {}, 0
+        for lane in ('lane0', 'lane1'):
+            stem = f'{lane}/{i:04d}'
+            protected[root+'/'+stem+'.ready.json'] = manifest['markers'][stem]
+            for suffix in SUFFIXES:
+                key = stem+suffix
+                require(files[key], 'Empty archived tape')
+                targets[root+'/'+key] = hashes[key]
+                size += len(files[key])
+        rows.append((targets, protected, size))
+    return rows
+
+
+def _batches(evidence, rounds):
+    for start in range(0, rounds, BATCH):
+        targets, protected, sizes = {}, {}, {}
+        for slot in ('0', '1'):
+            rows = evidence[slot][start:start+BATCH]
+            targets[slot] = {k: v for t, _, _ in rows for k, v in t.items()}
+            protected[slot] = {k: v for _, p, _ in rows for k, v in p.items()}
+            sizes[slot] = sum(n for _, _, n in rows)
+        yield targets, protected, sizes
+
+
+def _retire(ssh, launch, names, batches, proof, guard, preview):
+    def dispatch(targets, protected, pin=None):
+        payload = [launch, names, targets, None, False, pin]
+        if protected:
+            payload.append(protected)
+        command = retire_inputs._command(payload)
+        guard()
+        result = retire_inputs._execute(ssh, command, launch, False, pin)
+        slots = result['slots']
+        require(set(slots) == set(targets) and result['total_bytes'] == sum(s['bytes'] for s in slots.values())
+                and all(s['files'] + s['missing'] == len(targets[k]) for k, s in slots.items()),
+                'Unexpected inventory')
+        return result
+
+    # Only strict mode can authorize removal. It binds every live marker and
+    # the terminal exit files to the token and rechecks them during unlink.
+    rows, count, size = [], 0, 0
+    for targets, protected, sizes in batches:
+        result = dispatch(targets, protected)
+        require(all(result['slots'][k] == dict(files=len(targets[k]), missing=0, bytes=n)
+                    for k, n in sizes.items()), 'Missing or inconsistent worker tapes')
+        rows.append(result)
+        count += sum(len(v) for v in targets.values())
+        size += result['total_bytes']
+    current = dict(launch=launch, proof=proof, batches=rows, files=count, total_bytes=size, committed=False)
+    if preview is None:
+        return current
+    require(current == preview and size > 0, 'Stale tape preview')
+    for (targets, protected, _), row in zip(batches, rows, strict=True):
+        result = dispatch(targets, protected, row['token'])
+        require(result == dict(row, committed=True), 'Changed tape retirement')
+        after = dispatch(targets, None)
+        require(after['total_bytes'] == 0 and all(v['files'] == 0 for v in after['slots'].values()),
+                'Retirement readback failed')
+    return dict(current, committed=True)
+
+
+def retire(ssh, folder, launch, store, *, devices, guard, report, preview=None):
+    """Preview or verify and apply a whole closed two-device study."""
+    guard()
+    root, outbox = folder.parent, folder/'outbox'
+    require(folder.resolve(strict=True) == folder and root.parent == Path('.neural').resolve()
+            and store.run == root.name and store.lane == 'scratch'
+            and re.fullmatch('attempt-[0-9a-f]{32}', folder.name) and not os.path.lexists(folder/'sequence.json')
+            and report.parent == folder and re.fullmatch('[a-z0-9-]+[.]verified[.]json', report.name)
+            and len(devices) == len(set(devices)) == 2, 'Expected a standalone Scratch study')
+    if root.name == 'cloud-span-e542':
+        import span_results as reader
+    else:
+        reader = retire_rounds.window_reader(root.name)
+    spec = reader.protocol()
+    require(spec.root == root.name and spec.launch == launch and spec.rounds in (40, 240),
+            'Unknown launch or sparse study')
+    with ExitStack() as locks:
+        for directory in (folder, outbox):
+            _file(directory/'uploads.lock')
+            locks.enter_context(async_snapshot._claim(directory))
+        paths = (report, folder/'deployed.json', folder/'selection.json', outbox/'uploads.json')
+        proof = {p.name: digest(_file(p)) for p in paths}
+        deploy, selection = (json.loads(_file(p)) for p in paths[1:3])
+        require(deploy == dict(attempt=folder.name, key=launch, devices=devices)
+                and selection['attempt'] == folder.name and selection['project'] == root.name
+                and selection['plan'] == launch and _file(folder/'load.jsonl'), 'Unexpected deployment')
+        terminal = heads.receipts(folder/'campaign.log', folder, study=spec)
+        groups = jobs_for(root, launch, folder, store)
+        require([len(g) for g in groups] == [1, 1], 'Expected a dedicated job on each device')
+        jobs = {(launch, j.name): j for j, in groups}
+        drained(_file(outbox/'uploads.json'), jobs, {(launch, k): v for k, v in terminal.items()})
+        evidence, names, stamps = {}, [], {}
+        verified = json.loads(_file(report))['devices']
+        for slot, ((job,), device) in enumerate(zip(groups, verified, strict=True)):
+            require(device['slot'] == job.slot == slot and job.name == list(spec.seeds)[slot],
+                    'Wrong job placement')
+            path = folder/(job.name+'.tar.gz')
+            stamps[path] = _stamp(path)
+            sha = terminal[job.name]
+            retire_rounds._verified(job.archive, path, sha)
+            evidence[str(slot)] = _archive(path, job.spec, sha, device, spec.rounds)
+            names.append([job.name])
+
+        def check():
+            guard()
+            require(all(digest(_file(p)) == proof[p.name] for p in paths)
+                    and all(_stamp(p) == stamp for p, stamp in stamps.items()), 'Changed retirement evidence')
+
+        return _retire(ssh, launch, names, list(_batches(evidence, spec.rounds)), proof, check, preview)
