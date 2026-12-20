@@ -101,6 +101,13 @@ export function observeCards(v: View, m: Memory) {
           ? v.events?.[v.events.indexOf(e) - 1] : eventByNumber(v, e.revealEvent)
         if (reveal?.kind === 'reveal' && reveal.ids?.length === 1) hold(reveal.ids[0])
       }
+    } else if (e.kind === 'install' && e.zone === 'hand' && e.side === 'corp' &&
+        !e.id && !e.source && !e.host && hand?.length && e.uid &&
+        v.servers.some(s => s.ice.some(t => t.uid === e.uid))) {
+      // The ice slot is public even when its title is not. Expire
+      // every possible match without forgetting an agenda still in HQ.
+      hand = hand.filter(id => cards[id]?.type !== 'ice')
+      if (handSize !== undefined) handSize--
     } else if ('zone' in e && e.zone === 'hand' && (e.kind === 'trash' ||
         e.kind === 'play' || e.kind === 'install' || e.kind === 'remove')) lose(e.id)
     else if ((e.kind === 'transfer' && e.from === 'hand') || (e.kind === 'install' && !e.zone) ||
@@ -109,6 +116,13 @@ export function observeCards(v: View, m: Memory) {
   }
   function event(e: BoardEvent, index: number) {
     observeHand(e)
+    // A retained R&D access stops being a repeat after a visible
+    // draw, mill or shuffle. Trust the order only on a continuous
+    // transcript, never on an initial or clipped history.
+    if (current && v.side === 'runner' && m.freshRD === false &&
+        (e.kind === 'draw' && e.side === 'corp' && e.count > 0 ||
+          e.kind === 'shuffle' && e.side === 'corp' || e.kind === 'sabotage' && e.rd > 0))
+      m.freshRD = true
     // A filtered install menu may omit cards from this seat's private look.
     if (e.kind === 'look' && e.side === v.side && e.deck === 'corp') return look(e.ids.slice(0, limit))
     if (e.kind === 'order' && e.side === 'corp') return reset()

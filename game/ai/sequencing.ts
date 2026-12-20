@@ -161,7 +161,7 @@ export function drawFirst(x: Context, best: Pick, picks: Pick[]): Pick {
     }
     if (hint?.allCentrals || hint?.findBreaker || hint?.refill?.loseClick || hint?.possibleDraw ||
         (hint?.firstSuccessDraw && !x.m.success) ||
-        hint?.powerIncome || hint?.extraClicks || hint?.clickDraw) return best
+        hint?.powerIncome || hint?.extraClicks || hint?.clickDraw || hint?.economyAction?.draw) return best
     if (!room && (successDraw(x) || p.deck < p.handSize || (coreCost(id) &&
         cardHints[p.identity.id!]?.firstCore && !p.identity.turnLimits?.[0]?.used))) return best
     if (classes[id] && v.servers.some(s => s.ice.some(f => f.rezzed && supports(id, f) &&

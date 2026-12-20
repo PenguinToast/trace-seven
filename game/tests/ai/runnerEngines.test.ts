@@ -200,3 +200,19 @@ test('One Overmind counter and e3 can pay for two subroutines, then Scavenge rec
   play(g.play(recycle), pick)
   assert.equal(mind.counters.power, 4)
 })
+
+test('A tutor can find repeatable program income without a Scavenge package', () => {
+  const g = fixture()
+  put(g, 'self_modifying_code')
+  const opus = add(g, 'magnum_opus', 'deck')
+  add(g, 'corroder', 'deck')
+  g.runner.credits = 7
+  g.runner.clicks = 1
+  play(g['actionPhase']('runner', g.runner), d => {
+    const v = decisionView(g, d)
+    v.decklist = { self_modifying_code: 1, magnum_opus: 1, corroder: 1, sure_gamble: 8 }
+    return v.actions.indexOf(decide(v, 'hard', {}, {}).action)
+  })
+  assert.ok(g.rig.includes(opus))
+  assert.equal(g.runner.credits, 2)
+})

@@ -1,3 +1,4 @@
+import { incomePrograms, leaveValue, paidTrash } from './payout.ts'
 import { payoffChoice } from './rigPayoffs.ts'
 import { baseDesign } from '../../reboot.ts'
 import { damageEngine, exposedAfterSteal, grinderTrash, resetPriority, resetStack } from './grinder.ts'
@@ -88,7 +89,7 @@ function accessChoice(x: Context, a: Action, source: string) {
       ? 'Only the Corp can earn that bonus. Steal Offworld Office for 2 points.'
       : 'Steal this agenda to put it in your score area. You get its points even if the Corp never advanced it.')
   }
-  if (a.access === 'leave') return plan(0.7, v.actions.some(t => t.access === 'trash' && (t.creditCost ?? 0) > 0)
+  if (a.access === 'leave') return plan(leaveValue, v.actions.some(t => t.access === 'trash' && (t.creditCost ?? 0) > 0)
     ? 'Save the credits for another run.'
     : 'Access lets you see the card. Leave it where it is to finish this access.')
   if (a.access === 'ability') {
@@ -158,7 +159,6 @@ function accessChoice(x: Context, a: Action, source: string) {
     if (!r.clicks && r.credits >= 8 && responseRisk(x, r.hand.length, r.credits - fee))
       return plan(-5, 'Keep enough cards or credits to survive the Corp’s response to a successful run.')
     const backup = systemReady(v, 'backup') && r.deck > 0 && r.hand.length < r.handSize
-    const { trash } = x.runnerStyle()
     const urgent = (v.heist?.job === 'hq' && v.heist.systems && dangerousAssets.has(source)) ||
       (x.opponent?.list && source === 'magistrate_revontulet' && v.focus?.rezzed && !v.focus.suppressed)
     const upgrade = upgradeValue(v, source)
@@ -172,9 +172,9 @@ function accessChoice(x: Context, a: Action, source: string) {
     const site = focus && v.servers.find(s => s.root[0]?.uid === focus.uid)
     const denial = site && focus ? remoteDenial(x, site, focus) : 0
     const damage = x.skirmish && site && focus ? damageEngine(site, focus) : 0
-    const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + denial + damage + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
+    const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + damage
     return plan(
-      benefit - fee * (trash ? 0.75 : 1.05) + (backup ? backupCards : 0),
+      paidTrash(x, benefit, fee, r.credits, denial) + (backup ? backupCards : 0),
       denial ? 'Empty this iced remote to weaken the Corp’s operations.' :
         upgrade ? 'Trash this upgrade to switch off its effect for the rest of the finale.' :
         backup ? 'Deny this card and draw with Backup.' : 'Deny the Corp a useful card and make progress with trash abilities.',
@@ -303,6 +303,9 @@ export function installedValue(x: Context, a: Pick<Action, 'card'>, id: string) 
     if (cardHints[id]?.virus?.cashPerCounter && counters(f, 'virus') >= 2) return 7
   }
   if (x.v.rig.some((t) => t.uid !== a.card && t.id === id)) return 1
+  // Free the tutor's memory before selling a working engine to buy
+  // the very same engine back. Duplicates are already discounted.
+  if (incomePrograms.includes(id)) return 7
   if (classes[id]) {
     const useful = x.v.servers.some((s) => s.ice.some((ice) => ice.id && supports(id, ice)))
     return useful ? 10 : 6

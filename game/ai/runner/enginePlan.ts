@@ -3,7 +3,8 @@ import { baseDesign } from '../../reboot.ts'
 import { cards } from '../../catalog.ts'
 import { classes } from '../encounters.ts'
 import { breakerValue } from './cards.ts'
-import { programFits } from './programs.ts'
+import { incomePrograms, persistent } from './payout.ts'
+import { programFits, programPrice } from './programs.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, designCount, has, hasDesign, plan, type Plan, skip, spec, visitRig } from '../shared.ts'
@@ -178,18 +179,11 @@ function decoderPlan(x: Context, a: Action, f?: Face) {
     const keep = r.hand.some(t => ['magnum_opus', 'professional_contacts', 'self_modifying_code'].includes(t.id!))
     return plan(keep === (a.kind === 'keep') ? 8 : 0, setup)
   }
-  const fundingPlay = a.kind === 'credit' || a.kind === 'draw' || id === opus || id === contacts || id === smc
-  if (fundingPlay && !has(rig, opus) && !has(rig, contacts) && r.deck >= 8) {
-    const cost = has(r.hand, opus) || has(r.hand, contacts) ? 5 :
-      (has(rig, smc) || has(r.hand, smc)) && remainingDeck(v)?.[opus] ? 7 : 0
-    if (a.kind === 'credit' && r.credits < cost) return plan(8, income)
-    if (a.kind === 'play' && (id === opus || id === contacts || id === smc && cost === 7))
-      return plan(11, income)
-    if (a.kind === 'ability' && id === smc && cost === 7 && r.credits >= cost)
-      return plan(14, income)
-    if (v.focus?.id === smc && a.kind === 'select' && id === opus && r.credits >= 5)
-      return plan(22, income)
-    if (a.kind === 'draw' && !cost && r.hand.length < r.handSize) return plan(7.5, setup)
+  if (!has(rig, opus) && !has(rig, contacts) && r.deck >= 8) {
+    if (a.kind === 'credit' && has(r.hand, contacts) && r.credits < 5) return plan(8, income)
+    if (a.kind === 'play' && id === contacts) return plan(11, income)
+    if (a.kind === 'draw' && !has(r.hand, contacts) && !has(r.hand, opus) &&
+        r.hand.length < r.handSize) return plan(7.5, setup)
   }
   if (a.kind === 'play') {
     if (id === 'refractor' && !has(rig, id)) return plan(10, setup)
@@ -198,7 +192,6 @@ function decoderPlan(x: Context, a: Action, f?: Face) {
     if (id === 'magnum_opus' && !has(rig, id) && !has(rig, 'professional_contacts')) return plan(9.2, income)
     if (id === 'r_d_interface') return plan(9.1, 'Several accesses in one breach improve your chance of finding an agenda.')
   }
-  if (a.kind === 'ability' && id === 'magnum_opus' && r.credits < 7) return plan(9.2, income)
   if (a.kind === 'ability' && id === 'professional_contacts' && r.deck &&
       (r.hand.length < r.handSize || r.hand.length === r.handSize && r.clicks >= 2))
     return plan(r.credits < 5 ? 9.4 : 7.5, income)
@@ -288,15 +281,9 @@ function tutorPlan(x: Context, a: Action, f?: Face): Plan | undefined {
     if (a.kind === 'play' && id === 'modded' && has(r.hand, opus)) return plan(13, income)
     if (a.kind === 'credit' && r.credits < 5 && (has(r.hand, contacts) || has(r.hand, opus)))
       return plan(9, income)
-    if (v.decklist?.[opus] && (has(rig, smc) || has(r.hand, smc)) &&
-        (id === smc || a.kind === 'credit') && remainingDeck(v)?.[opus]) {
-      if (a.kind === 'credit' && r.credits < 7) return plan(8, income)
-      if (a.kind === 'play' || a.kind === 'ability' && r.credits >= 7) return plan(10, income)
-    }
     if (a.kind === 'draw' && r.deck && r.hand.length < r.handSize &&
         (v.decklist?.[opus] || v.decklist?.[contacts])) return plan(7.3, setup)
   }
-  if (id === opus && a.kind === 'ability' && r.credits < 8) return plan(9.3, income)
   if (a.kind === 'play' && id && has(rig, id) && ['same_old_thing', 'clone_chip', smc].includes(id))
     return plan(-1, setup)
   if (id === contacts && a.kind === 'ability' && r.deck > 0 && r.hand.length <= r.handSize)
@@ -345,6 +332,43 @@ function counterRig(x: Context, a: Action, f?: Face): Plan | undefined {
     return plan(12, setup)
 }
 
+// Programs that earn multiple credits indefinitely can pay for a
+// whole breaker suite. A self-trashing tutor also frees its memory.
+function persistentIncome(x: Context, a: Action, f?: Face) {
+  const { v } = x, r = v.runner, id = f?.id ?? a.id
+  if (v.run || v.active !== 'runner' || a.replaces?.length || !incomePrograms.some(t => v.decklist?.[t])) return
+  const engine = !!id && incomePrograms.includes(id)
+  if (engine && a.kind === 'ability' && r.credits < 8 &&
+      (!cardHints[id]?.economyAction?.mode || cardHints[id]?.economyAction?.mode === a.abilityMode))
+    return plan(9.3, income)
+  const rig = inventory(x)
+  if (v.corp.points + 2 >= v.corp.goal || persistent.some(t => has(rig, t))) return
+  const search = cardHints[v.focus?.id!]?.stackSearchCost !== undefined
+  if (engine && (a.kind === 'play' || search && a.kind === 'select' && a.pickPurpose === 'install'))
+    return plan(a.kind === 'play' ? 12 : 18, income)
+  if (a.kind !== 'credit' && cardHints[id!]?.stackSearchCost === undefined) return
+  for (const target of incomePrograms) {
+    if (!v.decklist?.[target]) continue
+    const cost = programPrice(v, target)
+    if (has(r.hand, target)) {
+      if (a.kind === 'credit' && r.credits < cost && programFits(v, target)) return plan(8, income)
+      continue
+    }
+    if (!remainingDeck(v)?.[target]) continue
+    for (const tutor of [...rig, ...r.hand]) {
+      const fee = cardHints[tutor.id!]?.stackSearchCost
+      if (fee === undefined) continue
+      const installed = rig.includes(tutor)
+      const free = (r.maxMemory ?? 4) - (r.memory ?? 0) + (installed ? spec(tutor).memory ?? 0 : 0)
+      if (free < (cards[target].memory ?? 0) || !installed && !programFits(v, tutor.id!)) continue
+      const price = cost + fee
+      if (a.kind === 'credit' && r.credits < price) return plan(8, income)
+      if (a.card === tutor.uid && (a.kind === 'play' && !installed ||
+          a.kind === 'ability' && installed && r.credits >= price)) return plan(10, income)
+    }
+  }
+}
+
 export function enginePlan(x: Context, a: Action, f?: Face): Plan | undefined {
   const list = x.v.decklist
   const tutor = !!list?.scavenge && designCount(list, test)
@@ -354,11 +378,12 @@ export function enginePlan(x: Context, a: Action, f?: Face): Plan | undefined {
     tutor ? tutorPlan : undefined
   const rigPlan = cardHints[x.v.runner.identity.id!]?.replacePoolOnRez && f?.id === workshop ? nasir :
     designCount(list, overmind) && (designCount(list, scavenge) || designCount(list, feedback)) ? counterRig : undefined
-  if (!strategy && !rigPlan) return
+  const money = persistentIncome(x, a, f)
+  if (!strategy && !rigPlan && !money) return
   if (strategy && x.v.run && a.access === 'trash' && (a.creditCost ?? 0) >= 3 &&
       x.v.runner.credits - (a.creditCost ?? 0) < 6 &&
       !x.roots.some(t => t.uid === x.v.focus?.uid)) return plan(-1, 'Keep cash for the next steal or Sure Gamble.')
-  const tactic = rigPlan?.(x, a, f) ?? strategy?.(x, a, f) ??
+  const tactic = money ?? rigPlan?.(x, a, f) ?? strategy?.(x, a, f) ??
     (tutor && strategy === decoderPlan ? tutorPlan(x, a, f) : undefined)
   if (tactic && (a.kind === 'draw' || a.kind === 'play')) {
     const survive = grinderAction(x, a, f?.id ?? '')

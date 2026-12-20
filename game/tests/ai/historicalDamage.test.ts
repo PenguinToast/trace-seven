@@ -1,3 +1,4 @@
+import { cards } from '../../catalog.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cardAbilities } from '../../engine/actions.ts'
@@ -119,4 +120,70 @@ test('Hard breaks up a repeatable fast-advance server the turn it can afford the
   assert.equal(action.server, grid.server)
   play(action.exec!(), answer)
   assert.equal(grid.zone, 'discard')
+})
+
+test('Fund a scoring remote when the alternatives are a steal or a removable discount', () => {
+  for (const [id, revealed] of [['reboot_sansan_city_grid', false], ['sansan_city_grid', true]] as const) {
+    const g = fixture('nbn_controlling_the_message')
+    const grid = (revealed ? rez : put)(g, id, 'new')
+    for (let i = 0; i < 4; i++) add(g, 'diesel')
+    g.runner.credits = cards[id].trash! - 1
+    g.runner.clicks = 2
+    const list = { [id]: 3, project_beale: 3 }
+    const answer = hardPilot(g, 'runner', list)
+    const next = () => {
+      const options = [...g['basics']('runner')]
+      return options[answer({ side: 'runner', phase: 'action', options })]
+    }
+    const credit = next()
+    assert.equal(credit.kind, 'credit')
+    play(credit.exec!(), answer)
+    const attack = next()
+    assert.equal(attack.server, grid.server)
+    play(attack.exec!(), answer)
+    assert.equal(grid.zone, 'discard')
+  }
+})
+
+test('Leave enough credits for a plausible advanced steal after paying for ice', () => {
+  for (const [id, fee, clicks] of [['napd_contract', 4, 0], ['reboot_napd_contract', 3, 0], ['ikawah_project', 2, 1]] as const) {
+    const g = fixture('nbn_controlling_the_message')
+    const prize = put(g, id, 'new')
+    prize.counters.advancement = cards[id].advancement! - 3
+    rez(g, 'ice_wall', prize.server!)
+    put(g, 'corroder')
+    for (let i = 0; i < 4; i++) add(g, 'diesel')
+    g.runner.credits = fee
+    g.runner.clicks = 2 + clicks
+    const answer = hardPilot(g, 'runner', { [id]: 3, project_beale: 3, ice_wall: 3 })
+    const next = () => {
+      const options = [...g['basics']('runner')]
+      return options[answer({ side: 'runner', phase: 'action', options })]
+    }
+    const credit = next()
+    assert.equal(credit.kind, 'credit')
+    play(credit.exec!(), answer)
+    const attack = next()
+    assert.equal(attack.server, prize.server)
+    play(attack.exec!(), answer)
+    assert.ok(g.runner.scored.includes(prize))
+  }
+})
+
+test('Click through the last bioroid to keep the credits for a priced steal', () => {
+  const g = fixture('nbn_controlling_the_message')
+  const prize = put(g, 'reboot_napd_contract', 'new')
+  prize.counters.advancement = 1
+  rez(g, 'eli_1_0', prize.server!)
+  put(g, 'corroder')
+  for (let i = 0; i < 4; i++) add(g, 'diesel')
+  g.runner.credits = 4
+  g.runner.clicks = 3
+  const answer = hardPilot(g, 'runner', { reboot_napd_contract: 3, project_beale: 3, eli_1_0: 3 })
+  const options = [...g['basics']('runner')]
+  const attack = options[answer({ side: 'runner', phase: 'action', options })]
+  assert.equal(attack.server, prize.server)
+  play(attack.exec!(), answer)
+  assert.ok(g.runner.scored.includes(prize))
+  assert.equal(g.runner.clicks, 0)
 })

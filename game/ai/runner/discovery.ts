@@ -16,16 +16,13 @@ import { availableDraws } from './grinder.ts'
 import { pointsInReach } from './prizes.ts'
 import { recoverStack } from './recycle.ts'
 import { run } from './runs.ts'
-import { bypassCount, suitable, tagDamage } from './targets.ts'
+import { bypassCount, offeredRoutes, suitable, tagDamage } from './targets.ts'
 
 type Route = { site: Server; via: string; known: boolean }
 type Goal = Route & { score: number; prize?: number }
 
 function routesTo(x: Context, site: Server, known: boolean): Route[] {
-  const events = x.v.actions.flatMap(a => a.kind === 'play' && !a.secondary && a.id &&
-    cards[a.id].subtypes.includes('run') && !a.playWarningMessage && !coreCost(a.id) &&
-    (!a.runTargets || a.runTargets.includes(site.id)) && suitable(x, a.id, site) ? [a.id] : [])
-  return Array.from(new Set(['', ...events]), via => ({ site, via, known }))
+  return offeredRoutes(x, site).map(via => ({ site, via, known }))
 }
 
 // Reuse the same priced attacks in both the deterministic search and

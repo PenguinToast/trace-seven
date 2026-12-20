@@ -11,7 +11,7 @@ import type { Match } from '../../server/model.ts'
 import { deal, restoreGame, restoreOffer, restorePosition } from '../../server/recording.ts'
 import type { Side } from '../../types.ts'
 import { recommend } from '../../ai.ts'
-import { install } from '../rulings/corpRulingsHelpers.ts'
+import { install, live } from '../rulings/corpRulingsHelpers.ts'
 
 const table: Match = {
   id: 'funding', title: 'Two Mantles', seed: 'review', version: 'test', at: 0,
@@ -350,4 +350,29 @@ test('GameNET cannot collect for the Runner’s own split payment during an HQ r
     assert.equal(search.runner.discard.filter(p => p.id === 'self_modifying_code').length, 1)
     assert.equal(search.decisionState().choice.choose, 'install-card')
   }
+})
+
+test('Heinlein waits for the split Thule payment across recovery', () => {
+  const corp = table.seats.corp
+  const match: Match = { ...table, seats: {
+    ...table.seats, corp: { ...corp, deck: { ...corp.deck!, identity: 'thule_subsea_safety_below', cards: { greenmail: 20 } } },
+  } }
+  const game = runnerTurn(match, true)
+  live(game, 'heinlein_grid', 'hq')
+  game.corp.badPub = 1
+  act(game, 'run')
+  act(game, 'continue')
+  // Access the root, leave the grid, steal from HQ and pay Thule.
+  for (let i = 0; i < 4; i++) act(game, 'choice')
+  assert.equal(game.project('runner').funding?.cost, 2)
+  const { base, bytes } = save(game)
+  const restored = restoreOffer(base, match, readStored(bytes))
+  for (const g of [game, restored]) {
+    assert.equal(g.runner.clicks, 3)
+    pay(g, 1)
+    assert.equal(g.runner.clicks, 2)
+    assert.equal(g.runner.credits, 0)
+    assert.equal(g.runner.core, 0)
+  }
+  assert.deepEqual(game.project('runner').events, restored.project('runner').events)
 })

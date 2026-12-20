@@ -312,6 +312,20 @@ test('NRDB 783 · preventing Thule damage costs neither credits nor clicks (fixt
   assert.equal(g.runner.credits, 5)
   assert.equal(g.runner.core, 0)
 })
+test('Thule collects the entire cost before Heinlein empties the remaining pool', () => {
+  for (const server of ['rd', 'hq']) {
+    const g = fixture()
+    identity(g, 'thule_subsea_safety_below')
+    live(g, 'heinlein_grid', server)
+    run(g).phase = 'access'
+    g.runner.clicks = 1
+    g.runner.credits = 5
+    exercise(g.access(add(g, 'greenmail', 'deck')), d => pick(d, 'Yes'))
+    assert.equal(g.runner.core, 0)
+    assert.equal(g.runner.clicks, 0)
+    assert.equal(g.runner.credits, server === 'rd' ? 0 : 3)
+  }
+})
 test('NRDB 784 · sabotage during Archives adds facedown candidates to the ongoing breach', () => {
   const g = fixture()
   identity(g, 'thule_subsea_safety_below')

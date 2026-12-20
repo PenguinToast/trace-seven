@@ -60,6 +60,7 @@ test('A toll unknown to the planner cannot lure the Runner back with the same ba
   assert.ok(g.project('runner').centralRuns?.includes('hq'))
   // A more expensive success doesn't validate the old, cheaper plan.
   g.turn++
+  g.flags = {}
   g.runner.credits = 8
   assert.equal(act(saved).kind, 'credit')
   put(g, 'buzzsaw')
@@ -100,4 +101,34 @@ test('Losing a psi game does not teach the Runner to avoid a viable server', () 
   assert.equal(bid, 2)
   observeDecision(menu(g), 'hard', memory)
   assert.equal(memory.stoppedRuns, undefined)
+})
+
+test('Automatic Archives success spends Security Testing but can leave hidden points or another payout', () => {
+  const g = fixture()
+  put(g, 'security_testing').marks['test:archives'] = g.serial
+  put(g, 'desperado')
+  add(g, 'project_atlas', 'discard')
+  const memory: Memory = {}
+  const quote = (via = '') => {
+    const x = observeDecision(menu(g), 'hard', memory)
+    return run(x, x.server('archives')!, via)
+  }
+
+  const x = observeDecision(menu(g), 'hard', memory)
+  rememberAction(x, x.v.actions.find(a => a.kind === 'run' && a.server === 'archives')!, memory)
+  // No intervening pilot decision. Security Testing replaced the breach.
+  play(g.makeRun('archives'))
+  assert.ok(menu(g).corp.discard.some(f => !f.id))
+  assert.notEqual(quote(), skip)
+  assert.equal(memory.reached?.archives, true)
+  assert.equal(memory.runs?.archives, 1)
+
+  play(g.makeRun('archives'))
+  assert.equal(g.runner.points, 2)
+  assert.equal(quote(), skip)
+  add(g, 'dirty_laundry')
+  assert.notEqual(quote('dirty_laundry'), skip)
+  const contract = put(g, 'temujin_contract', undefined, d => d.options.findIndex(o => o.label === 'Archives'))
+  memory.marks = { [contract.uid]: 'archives' }
+  assert.notEqual(quote(), skip)
 })

@@ -1,3 +1,4 @@
+import { coreCost } from './core.ts'
 import { flatlineBlocked, canPayHistoricalSteal, historicalMeat, meatBonus, meatShield, operationHit, stealGrip, stolenLastTurn } from '../historicalDamage.ts'
 import { traceBoostNeeded } from '../trace.ts'
 import { breakerFunds, publicRunCredits } from '../runEconomy.ts'
@@ -49,6 +50,15 @@ export function suitable(x: Context, id: string, s: Server) {
   if (cardHints[id]?.access?.when === 'source' || id === 'take_a_dive') return s.id === 'hq' || s.id === 'rd'
   if (id === 'bravado' || id === 'kompromat') return s.ice.length > 0
   return true
+}
+
+// Use the live offer's server restrictions for both the short setup
+// comparisons and the search for longer sequences.
+export function offeredRoutes(x: Context, site: Server) {
+  const events = x.v.actions.flatMap(a => a.kind === 'play' && !a.secondary && a.id &&
+    cards[a.id].subtypes.includes('run') && !a.playWarningMessage && !coreCost(a.id) &&
+    (!a.runTargets || a.runTargets.includes(site.id)) && suitable(x, a.id, site) ? [a.id] : [])
+  return [...new Set(['', ...events])]
 }
 
 function eventRefund(v: View, via: string) {
@@ -209,7 +219,7 @@ export function valuable(id: string) {
   if (!q) return 0
   // A three-advance agenda can leave HQ and score in one turn on
   // SanSan. Trashing it costs less than contesting every new remote.
-  if (baseDesign(id) === 'sansan_city_grid') return 19
+  if (cardHints[id]?.localScoreDiscount) return 19
   if (['jeeves_model_bioroids', 'ronin', 'dedicated_response_team',
     'bio_ethics_association', 'estelle_moon', 'mumbad_city_hall'].includes(baseDesign(id))) return 12
   if (q.type === 'asset') {
@@ -725,6 +735,29 @@ export function paySteal(x: Context, budget: StealBudget, id: string, fee: numbe
   const clicks = budget.clicks - (cost?.clicks ?? 0) - boxes
   const cash = budget.credits - Math.max(0, fee + (cost?.credits ?? 0) - budget.runCredits)
   if (clicks >= 0 && cash >= 0) return { clicks, cash }
+}
+
+// An advanced card needing three more counters is a natural next-turn
+// score. Weight those agendas more, without ruling out shorter ones,
+// overadvancement, or an acceleration card. A check still reveals ice
+// even if one possible steal is too expensive.
+export function fundedSteals(x: Context, site: Server, budget: StealBudget) {
+  const o = x.opponent
+  if (!o?.list) return 0
+  const placed = Math.max(0, ...site.root.map(f => f.id || x.m.checked?.includes(f.uid) ? 0 : counters(f)))
+  if (!placed) return 0
+  const fee = stealFee(x, placed, site)
+  let total = 0, funded = 0
+  for (const id in o.list) {
+    const agenda = cards[id]
+    if (agenda.type !== 'agenda') continue
+    const copies = o.possible(id)
+    if (!copies) continue
+    const weight = copies * (agenda.advancement === placed + 3 ? 3 : 1)
+    total += weight
+    if ((fee || cardHints[id]?.stealCost) && paySteal(x, budget, id, fee, site)) funded += weight
+  }
+  return funded ? x.agendaProbability(site) * funded / total : 0
 }
 
 // Check each visible prize separately. A program, click or credit cost

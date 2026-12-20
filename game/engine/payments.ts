@@ -453,6 +453,16 @@ export function bidPaymentEvent(contest: 'psi' | 'trace', side: Side) {
 }
 
 export class Payments {
+  // A combined cost must finish before a run click can empty the
+  // pool. Balances cannot change during allocation. In older saved
+  // payments where the grid already fired the pool will be empty.
+  static deferredClicks(g: Match, payment: Payment) {
+    if (!('clicks' in payment) || !payment.clicks || !payment.amount ||
+        payment.side !== 'runner' || !g.runner.credits || !g.run) return 0
+    return g.activeCards('corp').some(p => p.server === g.run!.server && def(p).onRunClickLoss)
+      ? payment.clicks : 0
+  }
+
   // Bound to a single question. Never carry the player's split into
   // another payment, even if a reaction immediately asks for the same cost.
   private static splits = new WeakMap<Allocation, Account[]>()
@@ -673,7 +683,9 @@ export class Payments {
     // allocation runs under the same controller as its enclosing effect.
     const corpEffect = payment.side === 'runner' && g.effectController === 'corp'
     if (corpEffect) corpDemand(g)
+    const clicks = Payments.deferredClicks(g, payment)
     g.payments.spend(g, payment, accounts)
+    if (clicks) g.changeClicks('runner', -clicks, undefined, 'included')
     const demand = payment.purpose === 'steal' && !corpEffect
     if (g.payments.pending) {
       if (payment.purpose === 'play' && def(payment.target).payExtra) g.payments.playCost = g.payments.outcomes()

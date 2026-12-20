@@ -12,7 +12,7 @@ import { missionRun } from './mission.ts'
 import { pointsInReach } from './prizes.ts'
 import { programFits, programPrice } from './programs.ts'
 import { run, unlockRemote } from './runs.ts'
-import { installedProgram, suitable } from './targets.ts'
+import { installedProgram, offeredRoutes, suitable } from './targets.ts'
 import { counters, has, isAgenda, plan, type Pick, remote, spec } from '../shared.ts'
 
 // On the last Corp click, compare damage prevention with funding the
@@ -190,7 +190,7 @@ export function prepareRemote(x: Context, best: Pick) {
     (s) =>
       (s.id === 'hq' && hqDensity(x) >= 1 / 3) ||
       (remote(s) && s.root.some((c) => isAgenda(c) || (!c.id && !x.m.checked?.includes(c.uid)) ||
-        (x.hard && (c.id === 'clearinghouse' || c.id === 'magistrate_revontulet')))) ||
+        (x.hard && (cardHints[c.id!]?.localScoreDiscount || c.id === 'clearinghouse' || c.id === 'magistrate_revontulet')))) ||
       ((v.mission || v.heist) && missionRun(x, s)),
   )
   if (x.skirmish) {
@@ -206,7 +206,11 @@ export function prepareRemote(x: Context, best: Pick) {
   if (!targets.length) return best
   // Compare running now with a run after installing a breaker, funding the
   // run, or drawing against an ambush. Second steps model only basic actions.
-  const events = ['', ...['overclock', 'tread_lightly', 'bravado'].filter((id) => has(v.runner.hand, id))]
+  const routes = targets.map(site => ({
+    site,
+    events: x.opponent?.list ? offeredRoutes(x, site) : ['', ...['overclock', 'tread_lightly', 'bravado']
+      .filter(id => has(v.runner.hand, id) && suitable(x, id, site))],
+  }))
   const more = x.hard && v.runner.clicks > 2 ? ['', 'credit', 'draw'] : ['']
   const needsProgram = (s: Server) => s.root.some(f => cardHints[f.id!]?.stealCost?.trashProgram)
   const needProgram = targets.some(needsProgram) && !installedProgram(v)
@@ -228,9 +232,11 @@ export function prepareRemote(x: Context, best: Pick) {
         clicks: v.runner.clicks - 1 - Number(!!extra),
       }
       const next = { ...x, breakers, v: { ...v, rig, runner } }
-      for (const s of targets) {
+      for (const { site: s, events } of routes) {
         for (const event of events) {
-          if (event && (damage || (cards[event].cost ?? 0) > runner.credits || (event === 'bravado' && !s.ice.length)))
+          if (event && (damage || (cards[event].cost ?? 0) > runner.credits || !has(runner.hand, event) ||
+              cardHints[event]?.firstAction || cards[event].subtypes.includes('priority') ||
+              cards[event].subtypes.includes('double') && runner.clicks < 2))
             continue
           const line = run(next, s, event)
           const score = line.score - (step.income > 1 ? 0.55 : 0.95) - (extra ? 1 : 0)

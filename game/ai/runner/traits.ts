@@ -6,6 +6,7 @@ import { disposableBypass } from '../specialBreakers.ts'
 // Small installation and tutoring bonuses. Never execute a positional
 // rule to guess a payoff from an unseen hand or assume an action is legal.
 export const runnerTraits = {
+  basicDrawReward: new Set<string>(),
   historicalMemory: new Set<string>(),
   historicalRecurring: new Set<string>(),
   draw: new Set<string>(),
@@ -17,6 +18,7 @@ export const runnerTraits = {
 for (const { id, side } of Object.values(cards)) {
   if (side !== 'runner') continue
   const rule = registry[id]
+  if (rule.mod?.basicDrawReward) runnerTraits.basicDrawReward.add(id)
   const hint = cardHints[id]
   const effects = [rule.play, rule.install, ...Object.values(rule.on ?? {})]
   if (historicalIds.has(baseDesign(id))) {

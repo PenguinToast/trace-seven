@@ -115,6 +115,13 @@ function beginTurn(view: View, m: Memory) {
     for (const uid of Object.keys(m.marks)) if (!view.rig.some((f) => f.uid === uid)) delete m.marks[uid]
 }
 
+function reached(m: Memory, server: string) {
+  m.success = true
+  m.reached ??= {}
+  m.reached[server] = true
+  if (m.runs && !m.runs[server]) m.runs[server] = 1
+}
+
 function observeRun(x: Context, m: Memory) {
   const view = x.v
   const runner = view.runner.identity
@@ -124,16 +131,14 @@ function observeRun(x: Context, m: Memory) {
   if (x.skirmish && m.attempt) observeAttempt(view, m)
   // A successful run can finish between decisions, even on a remote.
   // The next action still needs to account for the Corp's response.
-  if (x.opponent?.list && view.successfulRun) m.success = true
+  if (x.skirmish) {
+    if (view.successfulRun) m.success = true
+    for (const server of view.centralRuns ?? []) reached(m, server)
+  }
   // Bankhar replaces subs on the first ice encountered at the chosen
   // server this turn, even if we ended up breaking all of them.
   if (view.run?.phase === 'encounter-ice' && view.run.server === m.bankhar) m.bankhar = undefined
-  if (view.run && ['success', 'access', 'breach'].includes(view.run.phase)) {
-    m.success = true
-    m.reached ??= {}
-    m.reached[view.run.server] = true
-    if (m.runs && !m.runs[view.run.server]) m.runs[view.run.server] = 1
-  }
+  if (view.run && ['success', 'access', 'breach'].includes(view.run.phase)) reached(m, view.run.server)
   // Access can be replaced, redirected, or limited to a single card.
   // Remember only the root card that appeared in this seat's access menu.
   const accessed = view.phase === 'access' && view.focus

@@ -68,7 +68,7 @@ export function hqDensity(x: Context, budget?: StealBudget) {
 
 // Conditional on finding an agenda. A steal can win immediately, while
 // the Corp would still need a scoring window. No guess at HQ or R&D order.
-export function closingPressure(x: Context, s: Server, via: string, budget: StealBudget) {
+export function closingPressure(x: Context, s: Server, via: string, budget: StealBudget, freshness = 1) {
   const { opponent, v: { corp, runner } } = x
   const hint = cardHints[via]
   if (!opponent?.list || hint?.skipsCentralAccess) return 0
@@ -100,5 +100,5 @@ export function closingPressure(x: Context, s: Server, via: string, budget: Stea
     if (single && runner.credits >= 3 && budget.credits + budget.afterRun <= 0)
       return pile === 'hq' ? hqDensity(x, budget) : Math.min(1, steals / corp.deck)
   }
-  return Math.max(steals, scores * 0.6) / total
+  return freshness * Math.max(steals, scores * 0.6) / total
 }

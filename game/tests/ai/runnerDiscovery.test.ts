@@ -143,3 +143,22 @@ test('An installed R&D Interface rewards finding a missing breaker without claim
   assert.equal(first.prize, undefined)
   win()
 })
+
+test('Combine a held bypass with an install before contesting a partly hidden remote', () => {
+  const g = fixture(), prize = put(g, 'project_beale', 'new')
+  prize.counters.advancement = 1
+  rez(g, 'ice_wall', prize.server!)
+  put(g, 'enigma', prize.server!)
+  add(g, 'corroder')
+  add(g, 'inside_job')
+  g.runner.credits = 6
+  g.runner.clicks = 2
+  const answer = hardPilot(g, 'runner', { project_beale: 3, ice_wall: 1, enigma: 3 })
+  for (const id of ['corroder', 'inside_job']) {
+    const options = g['clickActions']('runner')
+    const choice = options[answer({ side: 'runner', phase: 'action', options })]
+    assert.equal(choice.id, id)
+    play(choice.exec!(), answer)
+  }
+  assert.ok(g.runner.scored.includes(prize))
+})

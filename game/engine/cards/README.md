@@ -269,7 +269,7 @@ Use [priced](../pieces.ts) when offering a credit price, including `null` for X.
 
 Use `pick` details to identify a selection such as removing an advancement counter or choosing where to place it. A quoted install already has the install purpose. For `choose`, supplying the optional public purpose exposes each rule value as a mode to the deciding seat. Only opt in when all values are safe to show. For private identities, leave the purpose unset and supply a safe `mode` or `subEffect` separately if needed. [Zato City Grid](borealis/upgrade.ts) keeps the subroutine identity private.
 
-The [shared ice effects](shared/ice.ts) carry their public consequences into bot and hint estimates. For a custom subroutine, use [risk](../encounterData.ts) to describe a possible consequence if it matters to a break decision. For a variable list, reuse its effects in `previewSubs` for planning before rez. Never evaluate hidden conditions to improve a preview. See the [AI guide](../../AI.md#where-decisions-are-made) for the boundary between rules and strategic estimates.
+The [shared ice effects](shared/ice.ts) carry their public consequences into bot and hint estimates. For a custom subroutine, use [risk](../encounterData.ts) to describe a possible consequence if it matters to a break decision. Use `noSpend` for a credit lock through the breach. Free steals remain possible and the bank survives the run. Use `creditLoss` for a drain. For a variable list, reuse its effects in `previewSubs` for planning before rez. Never evaluate hidden conditions to improve a preview. See the [AI guide](../../AI.md#where-decisions-are-made) for the boundary between rules and strategic estimates.
 
 ## Public estimates for bots and hints
 

@@ -19,6 +19,7 @@ import { prepareUpgrade } from './corp/rezUpgrades.ts'
 import { heistRedraw, runnerRedraw } from './decks.ts'
 import { runner } from './runner/actions.ts'
 import { prepareRemote, prepareWin, taoSwap } from './runner/plans.ts'
+import { efficientClick, priceSetup } from './runner/payout.ts'
 import { has, isAgenda, plan, type Pick, type Plan, skip, spec } from './shared.ts'
 import { choice } from './choices.ts'
 import { repeatableSwap } from './iceSwap.ts'
@@ -152,7 +153,8 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number, re
   const options: Pick[] | undefined = (roll !== undefined || x.opponent?.list) && x.skirmish &&
     x.v.phase === 'action' && x.v.active === x.v.side && !x.v.run ? [] : undefined
   for (const action of x.v.actions) {
-    const result = evaluate(x, action, scorePlay)
+    const value = evaluate(x, action, scorePlay)
+    const result = x.v.side === 'runner' ? priceSetup(x, action, value) : value
     scores?.set(action.key, result.score)
     review?.menu.push({ action, ...result })
     if (options && (x.opponent?.list || action.kind === 'run' || action.kind === 'play') &&
@@ -201,6 +203,8 @@ function corpDecision(x: Context, best: Pick, options: Pick[] | undefined, evalu
 function runnerDecision(x: Context, best: Pick, options: Pick[] | undefined, review?: Judgment) {
   let pick = record(review, 'winning run', prepareWin(x, best))
   pick = record(review, 'remote preparation', prepareRemote(x, pick))
+  if (options && pick.action.kind === 'credit') pick = record(review, 'funding', efficientClick(x, pick, options, pick === best))
   if (options && pick === best) pick = record(review, 'draw first', drawFirst(x, best, options))
+  if (options && pick.action.kind === 'draw') pick = record(review, 'funding', efficientClick(x, pick, options))
   return pick
 }

@@ -156,7 +156,7 @@ export const iceLater: Record<string, Definition> = {
     if (!g.money('corp')) g.endRun()
     else yield* tsurugi({ g, p })
   }), net(1), net(1), net(1)] },
-  rsvp: { subs: [function* (g) { if (duringRun(g)) g.run!.flags.noSpend = 1 }] },
+  rsvp: { subs: [risk({ noSpend: true }, function* (g) { if (duringRun(g)) g.run!.flags.noSpend = 1 })] },
   yagura: { subs: [function* (g, p) { if (g.corp.deck.length) yield* top({ g, p }) }, net(1)] },
   wraparound: { strength: g => eligible(g, 'program').some(q => g.subtype(q, 'fracter')) ? 0 : 7, subs: [end] },
   gyri_labyrinth: { subs: [function* (g) { g.flags.handSizePenalty = (g.flags.handSizePenalty || 0) + 2 }] },

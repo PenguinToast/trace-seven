@@ -1624,5 +1624,13 @@
     "changes": [
       "In Reboot, the 25 community decks replace Trace Seven’s four examples. Your saved decks and games are unchanged."
     ]
+  },
+  {
+    "id": "runner-spending",
+    "title": "Runner spending",
+    "changes": [
+      "In Hard Skirmish, the Runner bot saves credits for stealing agendas and makes fewer repeat runs on cards it has already seen.",
+      "During a run, paying a click and credits together no longer stalls the game if spending the click empties your credit pool."
+    ]
   }
 ]

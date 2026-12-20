@@ -152,6 +152,11 @@ function installBonus(x: Context, id: string) {
 // other cards and can differ even for two copies of the same ice.
 function rowEffect(ice: Face, i: number) {
   const sub = ice.subs![i], fx = sub.subEffect
+  // A saved view can predate the run-long payment lock hint.
+  if (!fx && !sub.granted) {
+    const printed = icePreview[ice.id!]?.subs
+    if (printed?.length === ice.subs!.length && printed[i].noSpend) return printed[i]
+  }
   // Older views marked both Corp gains and Runner losses as credit
   // effects. Recover the amount only for a matching printed layout.
   if (fx?.credit && fx.creditLoss === undefined && !fx.replacement && !sub.granted) {
@@ -569,7 +574,7 @@ export function planBreak(
 export function subDanger(fx?: SubEffect): number {
   if (fx?.end || fx?.noSteal) return 14
   if (fx?.core || fx?.trash) return 12
-  if (fx?.returnToGrip) return 11
+  if (fx?.returnToGrip || fx?.noSpend) return 11
   if (fx?.damage || fx?.damagePerTag || fx?.tag) return 9
   if (fx?.selfTrash) return -2
   if (fx?.credit) return 4
@@ -697,7 +702,7 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
 
 type Passage = {
   cost: number; clicks: number; risk: number; damage: number; used?: Spend
-  tags?: number; install?: boolean; drain?: number; damageToll?: number
+  tags?: number; install?: boolean; drain?: number; damageToll?: number; noSpend?: boolean
 }
 
 export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x)): Passage | undefined {
@@ -797,6 +802,7 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   if (paidClicks && directive) (pool.usedCrew ??= []).push(directive.uid)
   return {
     cost, drain: creditLoss(effects), used,
+    noSpend: effects.some(fx => fx?.noSpend),
     clicks: paidClicks,
     risk: 1.2 * paidClicks + 0.5 * effects.length + 1.1 * damage + (tags && !x.runnerStyle().tags ? 1.8 : 0),
     damage, tags,

@@ -36,6 +36,7 @@ export type SubEffect = Readonly<{
   end?: 'run' | 'unless' | 'conditional'
   endOnOddCost?: true
   noSteal?: true
+  noSpend?: true
   damage?: number
   damagePerTag?: true
   core?: true

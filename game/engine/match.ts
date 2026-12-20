@@ -720,8 +720,10 @@ export class Match implements Game {
     return gainFrom(this, source, n)
   }
   fund(side: Side, amount: number, options: FundingOptions = {}): Flow {
-    if ('clicks' in options && options.clicks) this.changeClicks(side, -options.clicks, undefined, 'included')
-    return this.payments.fund(this, { side, amount, ...options })
+    const payment = { side, amount, ...options }
+    if ('clicks' in options && options.clicks && !Payments.deferredClicks(this, payment))
+      this.changeClicks(side, -options.clicks, undefined, 'included')
+    return this.payments.fund(this, payment)
   }
   payFee(amount: number, fees: Piece[], kind: 'steal' | 'run'): Flow {
     return this.payments.fund(this, { side: 'runner', amount, purpose: kind, fees })

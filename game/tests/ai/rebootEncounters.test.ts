@@ -39,6 +39,27 @@ test('Quetzal cannot reuse the free break and D4v1d cannot replace it on weak ba
   assert.equal(planBreak(x, x.face(strong.uid)!, s, '', pool).used[d.uid], 1)
 })
 
+test('An unbroken RSVP allows a free steal but locks payment on inner ice and taxed agendas', () => {
+  const { g, prize, see, attack } = contest('reboot_rsvp')
+  g.runner.credits = 12
+  const forecast = () => {
+    const { x, s } = see()
+    return run(x, s).prize
+  }
+  assert.equal(forecast(), 3)
+  play(g.play(add(g, 'reboot_predictive_algorithm')))
+  assert.equal(forecast(), undefined)
+  put(g, 'gordian_blade')
+  assert.equal(forecast(), 3)
+  attack()
+  assert.ok(g.runner.scored.includes(prize))
+
+  const layered = contest('ice_wall', 'reboot_rsvp')
+  put(layered.g, 'corroder')
+  const { x, s } = layered.see()
+  assert.equal(run(x, s).prize, undefined)
+})
+
 test('Corp forecasts bioroid strength before rez and budgets Reina only on the first rez', () => {
   const g = fixture('reboot_haas_bioroid_stronger_together', 'reina_roja_freedom_fighter')
   put(g, 'eli_1_0', 'rd')

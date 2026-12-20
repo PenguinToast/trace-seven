@@ -1,8 +1,9 @@
+import { cardHints } from '../../registry.ts'
 import { cards } from '../../catalog.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceFee, planBreak } from '../encounters.ts'
-import { has, remote, spec } from '../shared.ts'
+import { counters, has, remote, spec } from '../shared.ts'
 import { runFunding } from './targets.ts'
 
 // Emptying an iced remote denies a repeat of Fully Operational and
@@ -34,4 +35,39 @@ export function risksDrafter(x: Context, s: Server, via: string) {
     return (f.rezzed || iceFee(x, ice, s) <= corp.credits - (via === 'tread_lightly' ? 3 : 0)) &&
       planBreak(x, ice, s, via).cost > cash
   })
+}
+
+const discounts = Object.keys(cardHints).filter(id => cardHints[id]?.localScoreDiscount)
+
+// A low agenda estimate leaves room for a scoring upgrade. Value the
+// check only if we can remove that engine after paying for passage.
+export function scoreDenial(x: Context, site: Server, available: number) {
+  const o = x.opponent
+  if (!o?.list) return 0
+  const priced = (id: string) => (cards[id].trash ?? Infinity) <= available
+  if (site.root.some(f => f.id && cardHints[f.id]?.localScoreDiscount && priced(f.id))) return 12
+  if (!discounts.some(id => o.possible(id) && priced(id)) ||
+      site.root.some(f => !f.id && counters(f))) return 0
+  // A discounted agenda can skip the Runner's next turn entirely.
+  // Count just the points for which an install and two advances now
+  // suffice. Already fast agendas and larger ones don't gain a window.
+  let roots = 0, points = 0
+  const reachable = new Map<number, number>()
+  for (const id in o.list) {
+    const q = cards[id], copies = o.possible(id)
+    if (q.type === 'asset' || q.type === 'upgrade') roots += copies
+    if (q.type !== 'agenda') continue
+    const value = copies * (q.points ?? 0)
+    points += value
+    const short = (q.advancement ?? Infinity) - 2
+    if (short > 0) reachable.set(short, (reachable.get(short) ?? 0) + value)
+  }
+  if (!points || !roots) return 0
+  let denied = 0
+  for (const id of discounts) {
+    if (!priced(id)) continue
+    for (const [short, value] of reachable)
+      if (short <= cardHints[id]!.localScoreDiscount!) denied += o.possible(id) * value
+  }
+  return 12 * denied / (roots * points)
 }

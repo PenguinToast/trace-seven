@@ -6,6 +6,8 @@ Architect combines short tactical searches, estimates based on public card effec
 
 ## Reboot through New Normal
 
+For the latest matched Runner results and replay analysis, see [Can the Runner keep up with Reboot scoring?](bench/runner-reevaluation.md). The earlier two-seat benchmark below uses the Runner at `8fce942e2`.
+
 Skirmish and hints use the active [Reboot](REBOOT.md) print for the cost, strength, abilities, agenda value and deck counts. A patch with the same rule can reuse its public estimates. An explicit replacement doesn't inherit an outdated estimate. Added facts about shared cards are also available to the other formats. The opponent model counts each seen reverse as its registered front and doesn't subtract pieces created outside the deck. No search gets the order of an unseen pile.
 
 Examples of decisions that now depend on the effects in play include spending a discount only once across a pair of drawn breakers, using a bonus install before its window closes, paying for a run before counting access income, and banking enough to advance or rez while spending restricted credits only on eligible costs. A score trigger can supply lethal damage with the revised multiplier. A grouped search can choose its second target based on what the first pick enables. Tactics handle many individual prompts. Expensive or disruptive effects can still be misvalued, particularly after several runs, optional triggers or changes in board state.
