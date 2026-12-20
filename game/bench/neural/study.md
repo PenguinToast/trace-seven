@@ -30003,3 +30003,73 @@ closed studies. Preview and revalidate each group and stop on actual
 free space. Keep every scored checkpoint, failure log, active delta
 base and local or R2 archive. The read-only E593 and E712 previews
 matched 429,729,473 and 136,592,762 bytes.
+
+### E804 · Send only the board rows used by grouped PPO
+
+The loss gather needs the first row of each observation. The encoder
+needs its own representatives, including the padding row. Build both
+regions on the host and remap the two sets of addresses separately.
+Keep the other inputs, recurrent ordering and outputs intact. Reject
+a dense gather on this cache. The default training path stays unchanged.
+
+Run `compact_resident.py a` and `b` on CPU and `compact_upload.py`
+on the local 4090. Use E790's fixed 432-game openings with synthetic
+behavior. For both PPO shuffles every input matched exactly on CPU
+and CUDA. The CPU gradient fixture also matched per parameter, initial
+memory, final recurrent state and every output under two block orders.
+Across 392,181 observations, 25,324 blocks and 794 batches, the board
+payload fell from 2,356,000,832 to 217,496,000 bytes (90.77% smaller).
+
+| Warm median over four calls per method | A | B |
+| --- | ---: | ---: |
+| Dense planner and CUDA staging | 1.249 s | 1.285 s |
+| Compact planner and CUDA staging | 1.134 s | 1.164 s |
+| Dense peak extra CUDA allocation | 1,285 MB | 1,360 MB |
+| Compact peak extra CUDA allocation | 245 MB | 259 MB |
+
+Alternate ABBA and BAAB orders across openings and synchronize at
+both ends. These clocks include CPU planning and packing after the
+dense host cache already exists. They exclude PPO, simulator and
+audit time. Concurrent CPU evaluation adds timing noise. A gigabyte
+less allocation is useful. The 115–121 ms saved here cannot close
+the entire training gap. Next test whether constructing the dense
+host cache itself can be avoided.
+
+### E805 · Close the E786 balance test
+
+The retained worker completed all 69,120 accepted games, 27,637,653
+voluntary decisions and 160 two-pass saves. R2 terminal receipts
+start with f7c45d06 and 2a11b1c6. Use `balance_results.py ATTEMPT`,
+then `group_intervals.py` on the verified report. The mean multiplier
+on actor credit was .833/.826 as Corp and 1.339/1.374 as Runner.
+
+| 40 updates, both seeds | Ordinary | Balanced | Change in points [paired 95%] | Net A / B |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Hard | 128/288 | 128/288 | 0 [−6.52, 6.52] | −8 / +8 |
+| Runner vs Hard | 91/288 | 94/288 | +1.04 [−5.68, 7.76] | +4 / −1 |
+| Corp vs Medium, Guarded and Past | 639/864 | 644/864 | +.58 [−2.77, 3.93] | +2 / +3 |
+| Runner vs Medium, Guarded and Past | 532/864 | 544/864 | +1.39 [−2.22, 4.99] | −1 / +13 |
+
+At 16 updates, Corp lost 20 wins vs Hard (−6.94 points [−13.44,
+−.45]). The early disadvantage disappeared at 40. The final Hard
+controls won 173/288 and 115/288 in the same seats. Across the 12
+own-deck families balanced Corp won 5–19 of 24 and Runner 4–14 of
+24. Family 8 fell by eight Corp and five Runner wins on separate
+seat-specific lists. Small exploratory cells, multiple comparisons
+and two seeds limit inference. Keep ordinary credit. Do not tailor
+the algorithm to a particular list or opponent.
+
+| Per GPU | A | B |
+| --- | ---: | ---: |
+| Accepted training games/hour | 69,049 | 69,240 |
+| GPU active during training | 52.7% | 48.5% |
+| Collector alone | 29.6% | 26.1% |
+| Learner alone | 83.2% | 75.2% |
+| Training and development panels | 42.0% | 39.0% |
+
+Across 3,599 GPU-seconds the rate was 69,144 accepted games/hour
+and 7,680 voluntary decisions/s per GPU. Including the five
+development panels per GPU gives 49,118 games/hour and 5,456
+decisions/s. Active samples measure busy time. They cannot determine
+achieved FLOPs. The ongoing E803 crossover measures the score copy while
+keeping both independent learners and the audit.
