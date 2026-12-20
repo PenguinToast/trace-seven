@@ -33287,3 +33287,155 @@ receipts. Actual free space increased by 8.35 GiB during packing because
 many source files were already compressed on disk. Retiring the E860
 debug compiler cache also freed 5.12 GiB. Its executable and replay
 evidence remain available.
+
+### E880 · Do we need to render English action labels in the verifier?
+
+E495 guarded display reads at the policy boundary. E878 found that
+the TS engine still incurred a cost before reaching that boundary.
+Intervene earlier in a private copy of the E859 reference.
+Keep constructing the structured label message, including the
+same template, arguments and causal information. In one arm skip
+the English conversion by returning an empty display label from
+`labeled`. Count calls in both arms. Never toggle the production
+engine, interactive matches, opponent logic or an active training job.
+
+Use `python -IB bench/neural/audit_inputs.py E851_ATTEMPT --labels`
+to stage fresh accepted tapes. Each has one TS repair. Add `--check`
+after staging. Run `bun bench/rust/audit_compact_bench.ts .neural/audit-e880`
+with Bun 1.4.4. Alternate the lead within matched pairs and reverse
+on B. Both sides use direct construction from E878 and the same
+private module. Toggle only between complete synchronous games.
+Require equal positive label counts per game and the original TS
+verdict on both arms. Warm up eight games per tape outside the clock.
+
+| E851 tape | Steps | Inputs | Label calls per arm | Render s | Blank s | Blank faster |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 update 120 | 359,410 | 189,219 | 3,209,701 | 42.464 | 40.216 | 342/432 |
+| B1 update 54 | 373,986 | 197,950 | 3,345,089 | 42.285 | 39.996 | 362/432 |
+
+All 864 verdicts matched. Blank labels saved 5.35% combined, 6.16%
+when rendering went first and 4.56% with the opposite order. Both
+arms were timed in Windows. These results apply to accepted self-play
+tapes and this specific presentation function. Other message data and
+the compact-9 history contract are unchanged.
+
+### E881 · Can a player predict which options the move will open?
+
+Use the CPU training Python with CUDA hidden and one BLAS thread.
+Run `-IB bench/neural/future_options.py` on the four E588 tables only.
+Reuse E874's registration folds and frozen centered action features.
+The outcome of interest is the change in the set of typed action
+kinds offered to the acting player at later voluntary decisions.
+Reconstruct kind presence from positive FP64 mass. Log menu width
+measures changes within kinds separately. Neither distinguishes every
+legal target. No feature uses a prompt string or an event log.
+
+Require four more voluntary choices by the same seat in this game
+for all three forecast tests. This retains 42,663 of 44,391 Corp rows
+and 101,847 of 103,575 Runner rows. Compare the next menu, a weighted
+average of menus 1–4 and the later-only average of menus 2–4. Use
+normalized geometric weights with ratio .8. Each target subtracts
+the corresponding current observation.
+
+Fit changes from standardized current kinds, log width, phase and
+recurrent context using ridge with a .01 penalty on mean square
+loss. Fit the remaining residual from centered played features
+with E877's ridge penalty. Report percent reduction in held-out
+squared error relative to the current-menu model. Use the same
+denominator for the comparison against a spare policy draw.
+
+| Seat | Next kinds | Kinds 1–4 | Kinds 2–4 | Width 1–4 | Kinds 1–4 vs spare |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 6.75 | 4.07 [3.72, 4.41] | 1.99 [1.76, 2.20] | 4.57 | 7.23 |
+| Runner | 4.32 | 3.26 [3.08, 3.44] | 1.74 [1.49, 2.00] | 4.37 | 6.05 |
+
+Project the ordinary last-layer GAE direction onto the top 16
+left singular vectors of the map from played features to kind
+changes. Compare with the unprojected direction and the same rank
+from the centered-action Gram matrix. Scale each to unit RMS on
+training spare draws. Score on all held-out rows including endings,
+using E874's units per 1,000 menus. Use 4,000 paired resamples within
+test lane, grouped by registration index, seed 881. These pointwise
+intervals condition on the fits.
+
+| Kinds 1–4 projection | GAE vs ordinary | GAE vs Gram | Terminal vs ordinary | Terminal vs Gram |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | +.11 [−.90, 1.10] | +.22 [−.81, 1.24] | +.66 [−4.93, 5.94] | +.62 [−5.07, 6.02] |
+| Runner | −.25 [−.65, .15] | −.20 [−.61, .21] | −.90 [−3.90, 2.33] | −.82 [−3.85, 2.36] |
+
+The played move predicts part of the later menu even after excluding
+the next prompt. Constraining the update to those axes has no clear
+advantage. Do not allocate a GPU comparison to this projection. The
+effect of jointly training an auxiliary predictor remains unmeasured.
+
+### E882 · Measure the combined change in the training runtime
+
+Use the E880 staged inputs with the same Linux x64 Bun 1.4.4 executable
+as E851, SHA-256 `10702245766b225e70bbf6235fd6b47214fd94b4760d00ffaed8ab0df57ac235`.
+From `game/` under WSL Ubuntu 24.04 the command is
+`.neural/cloud-a/bun bench/rust/audit_compact_bench.ts .neural/audit-e880 432 --combined`.
+Read the saved `.neural/audit-e880/combined-linux.jsonl` first, SHA-256
+`4c5979bd6538fe3153a20f9545256259245c6f9404a7a3818c7110ac3b3a697a`.
+The input and marker checks are the same as E880.
+
+Compare the original TS verifier with labels enabled against E868
+buffer reuse, E878 direct construction and E880 label suppression
+together. Keep the label counters in both arms. Measure process user
+and system CPU time around each complete replay and time elapsed
+inside that interval. Exclude eight warmups per tape. Run one Bun
+process on the desktop with both controls and candidates from the
+same private source tree. The production game and both frozen
+cloud packages are unchanged.
+
+| E851 tape | Original s | Combined s | Original CPU s | Combined CPU s | Combined faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A0 update 120 | 55.531 | 45.309 | 60.927 | 49.428 | 428/432 |
+| B1 update 54 | 55.851 | 45.377 | 58.724 | 47.246 | 426/432 |
+
+Both paths matched 864 original TS verdicts including 733,396 steps,
+387,169 packed observations and two accepted repairs. They each
+built 6,554,790 structured label messages through the measured
+function. Elapsed time fell 18.58%, 19.09% with the original first
+and 18.08% with the candidate first. That is 22.82% more verified
+games per second. Process CPU fell 19.20%, a saving of 26.6 ms/game.
+
+For scale, E876 requires at least 74.0 ms less total CPU time per
+game on the current worker at E849's cost. A different host and
+concurrency can change both numbers. Do not extrapolate this single
+process rate to an accepted PPO clock. The next test for these
+changes is concurrent verification at training load with a
+separate authenticated package after E859. Check RAM, accepted
+games/h and CPU/game on all workers. Keep the original full
+verifier for disagreement diagnosis. Do not enable blank labels
+in interactive matches, opponent code or evaluation.
+
+#### E851 progress through generation 20
+
+Use `python -IB bench/neural/paired_transcripts.py --published E851_ATTEMPT`
+to compare accepted TS verdict digests across all four independent
+streams. The A and B archives begin `67b51180eabe` and `de8c08e21545`.
+The games total 333,072 and **all 333,072 complete histories are
+distinct within this course**. The four optimizers have each advanced
+from their own E849 parent. Common registrations, similar openings
+and transpositions can still occur. The new rate trajectories
+are not additional games along a single model's ancestry.
+
+| GPU | Updates by learner | Games by learner | Voluntary choices | Accepted games/h | Choices/s |
+| --- | --- | --- | ---: | ---: | ---: |
+| A | 187 + 187 | 80,784 + 80,784 | 65,888,585 | 69,333 | 7,854 |
+| B | 199 + 198 | 85,968 + 85,536 | 68,975,542 | 73,421 | 8,202 |
+
+The clocks include independent verification, repairs, training and
+saves. The desktop scores development opponents separately. No
+additional panel is due until 240 updates per learner. Confirmation
+remains sealed. The first 120 updates' scores are in E873.
+
+The E869 actor reproduced these same games in 285,850,400 steps,
+152,574,228 packed rows and 133,276,172 forced passes, including all
+six accepted repairs. The verified registrations include all 613
+prints on each device. This establishes replay parity for these
+trajectories only. The last invocation used 651 existing receipts and
+added 57 from A and 63 from B. Retain all 771 receipts for the same
+binary and verifier. At the endpoint require both terminal archives
+and the remaining 189 updates, including any intervening receipts.
+Neither the Rust checks nor a replay for timing teaches a new game.

@@ -51,9 +51,9 @@ along its own ancestry.
 - E859 is the prepared continuation for the four E851 endpoints.
   It uses new pairings, the typed choice and history readers, and
   the E869 actor. Require both verified terminal archives before
-  sealing the launch. Keep the 427 replay receipts from E869.
-  Use `actor_promotion.py` with that same binary and `--workers 4`
-  for new updates only. See E869 in the study for the full command.
+  sealing the launch. Reuse `.neural/replay-e869/verified` with
+  `actor_promotion.py`, that same binary and `--workers 4` to replay
+  new updates only. See E869 in the study for the full command.
 - E861 cut simulator traffic by 81% but lost time with delayed
   replies on the larger pipe. Keep ordinary observations.
 - E862 and E863 ruled out the tested shortcuts for replaying a
@@ -101,6 +101,18 @@ along its own ancestry.
 - E879 packed 429 additional early simulator traces. Restore one with
   `python -IB bench/neural/archive_tensors.py --retired --restore NAME.jsonl`.
   Use `--retired --check` to verify the whole group.
+- E880 kept structured messages while skipping English action labels.
+  E882 combined this with the two earlier optimizations under Linux.
+  All 864 archived E851 verdicts matched at 22.82% higher verifier
+  throughput. Test under full training load after E859.
+- E881 showed that moves predict later legal options even beyond the
+  next decision. Restricting policy updates to those features did
+  not improve both seats. Keep the ordinary update.
+- E851 generation 20 has 333,072 accepted games with no duplicate
+  complete histories. The slowest learner reached 187 of 240 updates.
+  Use `pooled_growth.py --through 240` only after all four endpoint
+  panels are scored. Read the E859 handoff instructions in the
+  study before preparing another schedule.
 
 ### Earlier controls
 
