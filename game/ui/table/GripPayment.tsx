@@ -5,7 +5,7 @@ import { opaque, labeled, msg } from '../../engine/messages.ts'
 import type { Action, View } from '../../types.ts'
 import { CardChooser } from '../cards/CardChooser.tsx'
 import { StatGlyph } from '../cards/CardTokens.tsx'
-import { titleMessage } from '../cards/names.ts'
+import { cardLabel, titleMessage } from '../cards/names.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cardChoices } from './board.ts'
@@ -49,6 +49,6 @@ export function GripPayment({ board, source, subs, close, keyboard }: {
       <span>{translate(msg('Strength {0}', strength))} → {strength + count * source.gripPump!}
         {v.window !== 'encounter-ice' && ' · ' + t('expires immediately')}</span>
       {cost && <b><StatGlyph kind={cost.type} /> {translate(counter(cost.count, cost.type))}</b>}
-      {ice && <span>{title(ice)} · {translate(msg('Break {0}', opaque(subs.map(i => '#' + (i + 1)).join(', '))))}</span>}
+      {ice && <span>{cardLabel(title(ice))} · {translate(msg('Break {0}', opaque(subs.map(i => '#' + (i + 1)).join(', '))))}</span>}
     </div>} />
 }

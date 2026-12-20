@@ -3,7 +3,7 @@ import { formatLabel } from '../formatLabel.ts'
 import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IdentityArt } from '../cards/IdentityRules.tsx'
-import { secondaryIdentity } from '../cards/names.ts'
+import { canonicalSpelling, cardLabel, secondaryIdentity } from '../cards/names.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, validate } from '../../catalog.ts'
@@ -30,9 +30,9 @@ function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
     const needsEdits = group === 'saved' && validate(deck).length > 0
     const name = (group === 'saved' ? deck.name : t(catalogKey(deck.name))).trim() || t('Untitled deck')
     const subtitle = identity
-      ? [factions[identity.faction] && t(factions[identity.faction]), secondaryIdentity(name, localize(identity).title, identity.title)].filter(Boolean).join(' · ')
+      ? [factions[identity.faction] && t(factions[identity.faction]), secondaryIdentity(name, localize(identity).title, identity)].filter(Boolean).join(' · ')
       : t('Choose an identity')
-    const words = normalize([name, deck.name, subtitle, formatLabel(deck.format, t), deck.side, t(sideName(deck.side)), headings[group], t(headings[group]), identity?.title, identity?.faction,
+    const words = normalize([name, deck.name, subtitle, formatLabel(deck.format, t), deck.side, t(sideName(deck.side)), headings[group], t(headings[group]), canonicalSpelling(identity), identity?.faction,
       identity?.faction === 'haas_bioroid' ? 'hb' : '', deck.format].join(' '))
     return { id, deck, name, group, identity, needsEdits, subtitle, words }
   }).sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
@@ -130,7 +130,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
         {feedback.id && all[feedback.id] && feedback.id !== selected &&
           <button className="bare" onClick={() => load(feedback.id!)}>{t('Open')} <Glyph name="arrow" /></button>}
       </div>}
-      {all[detail] && <DeckArtwork format={all[detail].format}><Modal close={() => inspect('')} label={card(cards[all[detail].identity]).title} wide>
+      {all[detail] && <DeckArtwork format={all[detail].format}><Modal close={() => inspect('')} label={cardLabel(card(cards[all[detail].identity]).title)} wide>
         <Details card={cards[all[detail].identity]} />
       </Modal></DeckArtwork>}
     </div>

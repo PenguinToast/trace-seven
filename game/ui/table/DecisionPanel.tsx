@@ -49,7 +49,7 @@ import { sourceChoices } from './duplicateGroups.ts'
 import { IdentitySignature } from './IdentitySignature.tsx'
 import { ChoiceOffer } from './ChoiceOffer.tsx'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
-import { compactName, identityName, titleMessage } from '../cards/names.ts'
+import { cardLabel, compactName, identityName, originalIdentityName, titleMessage } from '../cards/names.ts'
 import { movementDestination } from './runWindows.ts'
 import { cardLocations, sourceDetails, zoneLabel } from './choiceLabels.ts'
 import { quickAbility } from './cardIntent.ts'
@@ -162,7 +162,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const dockChat = chat.layout === 'chat' && !review && (snap.spectator ? snap.allowSpectatorChat : command && b.room)
   const keepLog = (chat.layout === 'log' || chat.layout === 'chat') && !review && !snap.spectator
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
-  const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
+  const prose = (s: string) => <LessonText references={references}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
   const discardOnly = !planning && !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
   const livePlayer = !!command && !review && !snap.spectator && !v.winner
@@ -244,7 +244,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const focusSide = !chosen ? undefined : chosen.uid === v.corp.identity.uid ? 'corp'
     : chosen.uid === v.runner.identity.uid ? 'runner' : undefined
   const inspectingSeat = focusSide && playerSeat(match, focusSide, t)
-  const repeatTitle = (signature && v.prompt === identityName(printedTitle(signature))) ||
+  const repeatTitle = (signature && v.prompt === originalIdentityName(printedTitle(signature))) ||
     (focus && (access || (!v.prompt && focus.uid === encountered?.uid)))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = !skipBreak && (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
@@ -378,8 +378,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
     const repeatedLabel = skipBreak ?? repeated?.label(a)
     const custom = amountLabel ?? (override ? t(override) : repeatedLabel && translate(repeatedLabel))
-    const { label, spoken, option } = custom
-      ? { label: custom, spoken: custom, option: answers && { verb: custom, creditGain: false } }
+    const { label, spoken, option, trigger } = custom
+      ? { label: custom, spoken: custom, trigger: undefined, option: answers && { verb: custom, creditGain: false } }
       : answers?.get(a) ?? labels(a)
     const caption = option && !plainAnswers ? <CardOption option={option} /> : richText(label)
     const tool = a.accessSource && cards[a.accessSource]
@@ -387,7 +387,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     // The generic choice label would repeat both after the payment.
     const accessVerb = copy && a.pickVerb ? translate(a.pickVerbMessage ?? msg(catalogKey(a.pickVerb))) : label
     const route = accessCommand(a, reveal, accessVerb, v.actions.length === 1, language)
-    if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
+    if (route && counts?.has(a)) route.title = display(route.title + ' ×' + counts.get(a))
     const row = effects?.rows.find(r => r.mode === a.mode)
     const left = incoming && a.pickPurpose === 'preventDamage' && typeof a.mode === 'number'
       ? incoming.amount - a.mode : undefined
@@ -411,7 +411,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       const count = counts?.get(a)
       const number = count ? undefined : copy?.number ?? spot?.copy
       const sourceName = compactName(face, title(face))
-      const name = description && !number ? label : sourceName + (count ? ' ×' + count : '')
+      const context = description && !number ? trigger : undefined
+      const name = context ? label : sourceName + (count ? ' ×' + count : '')
       const spokenName = name + (number ? ' #' + number : '')
       const terms = a.terms && buttonTerms(a.terms)
       const effect = description || (tool && route ? route.detail : payment ? t('Break all') :
@@ -424,8 +425,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       // Keep this button mounted between successive paid breaks. WebKit
       // clamps the rows' scroll offset if the footer briefly disappears.
       const key = skipBreak ? 'skip:' + face.uid : a.key
-      const use = <AbilityButton key={key} controls={controls.board} face={face} name={name}
-        copy={number} shared={!!shared && shared.uid === face.uid}
+      const use = <AbilityButton key={key} controls={controls.board} face={face} name={sourceName}
+        {...context} count={context ? undefined : count} copy={number} shared={!!shared && shared.uid === face.uid}
         verb={first ? richText(language.label(first)) : row ? <EffectLabel row={row}>{richText(effect)}</EffectLabel> : richText(effect)}
         price={payment ? <InlinePrice payment={payment} /> : cost && <strong>{richText(cost)}</strong>}
         detail={details && richText(details)}
@@ -524,7 +525,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           {inspectingSeat.name !== inspectingSeat.role && inspectingSeat.role + ' · '}
           <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + t(catalogKey(inspectingSeat.presence))}
         </span>}
-        <h3>{title(print)}{headingCopy && <span className="srOnly"> #{headingCopy}</span>}</h3>
+        <h3>{cardLabel(title(print))}{headingCopy && <span className="srOnly"> #{headingCopy}</span>}</h3>
         <small>{t('View full card')} <Glyph name="launch" /></small>
       </div>
     </button>
@@ -591,7 +592,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
                   {instruction.number} / {instruction.total}
                 </>
                 : chosen
-                ? reviewAtIce ? t(v.run?.phase === 'encounter-ice' ? 'Encounter' : 'Approach') + ' · ' + title(encountered)
+                ? reviewAtIce ? t(v.run?.phase === 'encounter-ice' ? 'Encounter' : 'Approach') + ' · ' + cardLabel(title(encountered))
                   : choosingSite && !menu.primary.length ? t('Install') : t('Card')
                 : psi && onMove
                 ? t('Bid in secret')
@@ -666,7 +667,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           <small><IceStats ice={waitingIce} /></small>
         </div>}
         {incoming && !(prevention && damageIce) && <IncomingDamage threat={incoming} grip={v.runner.hand.length}
-          source={!waitingIce && incoming.source && prose(cards[incoming.source].title, true)} />}
+          references={references} hideSource={!!waitingIce} />}
         {!opponentMove && !chosen && !instruction && !incoming && !psi && !trace &&
           <ReactionPath view={v} named={signature?.id ?? focus?.id} counted={!!repeated} />}
         {onMove && !chosen && !review && !instruction && <QueuedOrder board={controls.board} />}
@@ -706,7 +707,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
                 : v.prompt
                 ? <LessonContent references={references} source={v.prompt}>{language.parts(v.promptMessage ?? msg('@legacy', v.prompt))}</LessonContent>
                 : encountered?.id
-                ? prose(printedTitle(encountered), true)
+                ? <LessonContent references={references} namesOnly>{language.parts(titleMessage(encountered))}</LessonContent>
                 : destination
                 ? <LessonContent references={references}>{language.parts(destination.heading)}</LessonContent>
                 : v.run || priority
@@ -741,7 +742,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           )}
           {pickHint && !duplicateHint && <div className="pickHint"><LessonContent references={references} source={english(pickHint)}>{language.parts(pickHint)}</LessonContent></div>}
           {!chosen && !inlineHeader && !waitingIce && !preventing && encountered?.id && (
-            <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{title(encountered)} · </b>}<IceStats ice={encountered} /></small>
+            <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{cardLabel(title(encountered))} · </b>}<IceStats ice={encountered} /></small>
           )}
           {!picker && !protect && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
@@ -756,7 +757,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)} {...preview.link(undefined, source.uid)}
             data-card-name={printedTitle(source)} onClick={() => select(source)}
             aria-label={t('Review') + ' ' + title(source) + ' · ' + text(language.label(windowAction))}>
-            <span>{title(source)} <Glyph name="launch" /></span>
+            <span>{cardLabel(title(source))} <Glyph name="launch" /></span>
             <span>{richText(language.label(windowAction))}</span>
           </button>
         )}
@@ -765,7 +766,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
             {windowTools.map(tool => (
               <button key={tool.uid} disabled={disabled} data-preview={faceArt(tool)} {...preview.link(undefined, tool.uid)}
                 data-card-name={printedTitle(tool)} onClick={() => select(tool)}>
-                {title(tool)} <Glyph name="launch" />
+                {cardLabel(title(tool))} <Glyph name="launch" />
               </button>
             ))}
           </div>
@@ -844,8 +845,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               <div className="candidate" key={a.key}>
                 {btn(a)}
                 <button
-                  title={t('Inspect') + ' ' + title(a)}
-                  aria-label={t('Inspect') + ' ' + title(a)}
+                  title={t('Inspect') + ' ' + title(actionFace(a))}
+                  aria-label={t('Inspect') + ' ' + title(actionFace(a))}
                   onClick={() => select(actionFace(a))}
                 >
                   <Glyph name="info" />

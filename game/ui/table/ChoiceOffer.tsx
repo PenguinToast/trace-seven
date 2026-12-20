@@ -16,7 +16,7 @@ export function ChoiceOffer({ board, picks, show }: {
   picks: NonNullable<TableControls['picker']['picks']>
   show: () => void
 }) {
-  const { t, label, translate } = useLanguage()
+  const { t, translate } = useLanguage()
   const art = useFaceArt()
   const { items, hand } = picks
   const { v } = board
@@ -35,7 +35,7 @@ export function ChoiceOffer({ board, picks, show }: {
   const hint = install && translate(install.hintMessage)
   const copy = rigCopies(hand ? v[v.side].hand : v.rig).get(face.uid)
   return <ChoiceTile compact face={face} art={art(face)} copy={copy} destructive={isTrashPick(v, a)}
-    title={richText(label(a))} inspect={() => board.open('offerCard')}
+    action={a} inspect={() => board.open('offerCard')}
     button={{ ...board.control(a), ...board.preview.link(undefined, face.uid),
       'data-review-pick': board.canReviewPrograms(a) || undefined,
       'aria-haspopup': dialog ? 'dialog' : undefined,

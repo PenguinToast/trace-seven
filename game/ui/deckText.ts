@@ -1,3 +1,4 @@
+import { canonicalSpelling } from './cards/names.ts'
 import { opaque, cardName, msg } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
 import { cards, setNames, type Card, type Deck } from '../catalog.ts'
@@ -5,7 +6,7 @@ import { normalize } from '../searchText.ts'
 import { importedName, resolvePrinting } from './deckPrintings.ts'
 import type { LocalizeCard } from './workshop/search.ts'
 
-const titles = new Map(Object.values(cards).map(card => [normalize(card.title), [card]]))
+const titles = new Map(Object.values(cards).map(card => [normalize(canonicalSpelling(card)), [card]]))
 const packs = new Set(Object.values(setNames).map(normalize))
 type Titles = ReadonlyMap<string, Card[]>
 const languages = new WeakMap<LocalizeCard, Titles>()
@@ -34,9 +35,9 @@ function cardTitles(localize?: LocalizeCard): Titles {
 
 export function exportList(d: Deck) {
   return [
-    cards[d.identity].title,
+    canonicalSpelling(cards[d.identity]),
     '',
-    ...Object.entries(d.cards).map(([id, n]) => n + 'x ' + cards[id].title),
+    ...Object.entries(d.cards).map(([id, n]) => n + 'x ' + canonicalSpelling(cards[id])),
   ].join('\n')
 }
 

@@ -8,7 +8,7 @@ import { catalogOnly, printedInfluence, outOfFaction, cardRestrictions, cardLega
 import { supported } from '../../registry.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
-import { identityName } from '../cards/names.ts'
+import { cardLabel, identityName } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 
 export function useTitleOrder() {
@@ -59,7 +59,7 @@ type CardRowProps = CardActions & { card: Card; count: number; compact?: boolean
 
 export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProps) {
   const { title: name, t } = useLanguage()
-  const title = name(card)
+  const title = cardLabel(name(card))
   const blocked = display(restriction(deck, card, t))
   if (card.type === 'identity' && !n) {
     if (card.id === deck.identity) return <span className="ws-current">{t('Your identity')}</span>
@@ -73,7 +73,7 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
   const add = t('Add') + ' ' + title
   const limit = t('Limit {n} per deck', { n: max })
   const reason = blocked || (card.type === 'identity' ? t('Choose an identity')
-    : n < max ? undefined : copyLimit(id, card) < card.copies ? display(identityName(name(id), id.title) + ' · ' + limit) : limit)
+    : n < max ? undefined : copyLimit(id, card) < card.copies ? display(identityName(name(id), id) + ' · ' + limit) : limit)
   return <div className="ws-qty" data-active={!!n}>
     <button disabled={visibleLimit(!n, 'count')} aria-label={t('Remove') + ' ' + title} onClick={() => setCount(card.id, n - 1)}>
       <Glyph name="minus" />
@@ -92,7 +92,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const cardArt = useCardArt()
   const { card, compact, count, deck, inspect } = props
   const { title: name, t, translate } = useLanguage()
-  const title = name(card)
+  const title = cardLabel(name(card))
   const id = cards[deck.identity]
   const max = copyLimit(id, card, deck.format)
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')

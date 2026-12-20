@@ -73,12 +73,12 @@ function Career({ c }: { c: Collection }) {
 }
 
 function CurrentRoute({ match, next }: { match: Brief; next: Heist }) {
-  const { t, names } = useLanguage()
+  const { t, runnerName } = useHeistText()
   const done = ended(match)
   const site = raid(next)
   return <section className="nextLead">
     <small>{t('Heist')} {two(next.attempt)} {t('· Security')} {levels[next.security - 1]}</small>
-    <h3>{done ? t(debrief(match)) : names(runnerFor(next).title)}</h3>
+    <h3>{done ? t(debrief(match)) : runnerName(runnerFor(next))}</h3>
     <HeistPath h={next} winner={done ? match.winner : undefined} />
     {!done && site && <p>{t(catalogKey(missionGoal(site)))}</p>}
     {next.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
@@ -89,13 +89,13 @@ function CurrentRoute({ match, next }: { match: Brief; next: Heist }) {
 export function RecordBook({ c, last, match, next, review, close }: {
   c: Collection; last?: Brief; match?: Brief; next?: Heist; review?: (id: string) => void; close: () => void
 }) {
-  const { t, names } = useLanguage()
+  const { t, runnerName } = useHeistText()
   const overview = <div className="heistOverview">
     <Career c={c} />
     {match && next && <CurrentRoute match={match} next={next} />}
     {last?.heist && <div className="lastHeist">
       <div>
-        <small>{t('Last heist ·')} {names(runnerFor(last.heist).title)} {t('· Security')} {levels[last.heist.security - 1]}</small>
+        <small>{t('Last heist ·')} {runnerName(runnerFor(last.heist))} {t('· Security')} {levels[last.heist.security - 1]}</small>
         <strong>{t(debrief(last))}{last.score && last.heist.job === 'hq' && ' · ' + last.score.runner + '–' + last.score.corp}</strong>
       </div>
       {review && !replayExpired(last) && <button onClick={() => review(last.id)}>{t('View result')} <Glyph name="arrow" /></button>}

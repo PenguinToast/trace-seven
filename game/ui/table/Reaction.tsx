@@ -1,3 +1,4 @@
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -5,7 +6,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import type { Action, Face, View } from '../../types.ts'
 import { cards, historicalIds } from '../../catalog.ts'
 import { requestHistoricalRules } from '../cards/historicalRules.ts'
-import { identityName } from '../cards/names.ts'
+import { cardLabel, identityName } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
 import { cardLocations, rigCopies } from './choiceLabels.ts'
@@ -62,7 +63,7 @@ export function orderDescription(action: Action, face: Face, language: Language)
   return hits.length === 1 && !hits[0].endsWith(':') ? hits[0] : rules
 }
 
-export function ReactionOption({ label, description, identity }: { label: string; description: string; identity?: string }) {
+export function ReactionOption({ label, description, identity }: { label: string; description: string; identity?: LocalizedTitle }) {
   return <span className="reactionOption">
     <strong>{identity && label.startsWith(identity) ? identityName(identity) + label.slice(identity.length) : label}</strong>
     <span>{richText(description)}</span>
@@ -144,7 +145,7 @@ export function QueuedOrder({ board }: { board: BoardControls }) {
     <b key={i} data-preview={cards[id].art} {...board.preview.link(undefined, uid)}>
       {identityName(title(locations.get(uid)?.face ?? { id }))}
       {places.has(uid) && ' · ' + translate(places.get(uid)!)}
-      {subject && ' · ' + title({ id: subject })}
+      {subject && ' · ' + cardLabel(title({ id: subject }))}
     </b>)
   return <div className="reactionPath orderRemaining">
     {list.length === 1 ? <span>{t('Next ·')} {list[0]}</span> :

@@ -1,3 +1,4 @@
+import { cardLabel } from './names.ts'
 import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect } from 'react'
@@ -194,7 +195,7 @@ function translatedPreview(art: string, language: Language) {
   const copy = document.createElement('div')
   copy.className = 'previewTranslation'
   const heading = document.createElement('strong')
-  heading.textContent = face.title
+  heading.textContent = cardLabel(face.title)
   copy.append(heading, language.text(face.text))
   notes.append(copy)
   return notes

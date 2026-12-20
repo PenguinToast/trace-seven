@@ -1,3 +1,5 @@
+import type { LocalizedTitle } from '../i18n/slots.ts'
+import { cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { visibleLimit } from '../disabled.ts'
 import { useState, useRef } from 'react'
@@ -53,7 +55,7 @@ function CardName({ card, detail }: { card: Card; detail?: string }) {
   const language = useLanguage()
   return (
     <span className="ze-name">
-      {language.card(card).title}
+      {cardLabel(language.card(card).title)}
       <span>
         {detail ?? [card.type, card.subtypes[0]]
           .filter(Boolean)
@@ -82,7 +84,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
   const catalog = useCatalog()
   const [query, search] = useState('')
   const [first, setFirst] = useState(false)
-  const [added, setAdded] = useState('')
+  const [added, setAdded] = useState<LocalizedTitle | ''>('')
   const [browse, setBrowse] = useState(false)
   const [within, find] = useState('')
   const [moving, setMoving] = useState(false)
@@ -226,7 +228,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
         )}
         {identity && !active && (
           <button className="ze-compact" onClick={() => select(0)}>
-            {language.card(cards[idOf(entries[0])]).title}
+            {cardLabel(language.card(cards[idOf(entries[0])]).title)}
           </button>
         )}
         {!!entries.length && (
@@ -271,7 +273,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
         ) : trojan ? (
           <div className="ze-palette ze-host-picker">
             <div className="ze-options">
-              <span>{t('Host {0} on which ice?', { 0: language.card(trojan).title })}</span>
+              <span>{t('Host {0} on which ice?', { 0: cardLabel(language.card(trojan).title) })}</span>
               <button onClick={() => setTrojan(undefined)}>{t('Cancel')}</button>
             </div>
             <div className="ze-order">{hosts.length ? t('Innermost first')

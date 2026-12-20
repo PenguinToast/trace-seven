@@ -4,7 +4,7 @@ import type { MessagePart } from '../i18n/log.ts'
 import { display, type DisplayText } from '../i18n/slots.ts'
 import { memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
-import { identityName, title as printedTitle } from '../cards/names.ts'
+import { identityName, originalIdentityName, title as printedTitle } from '../cards/names.ts'
 import { Glyph, type IconName } from '../icons.tsx'
 import { linkedText, linkLabel, type ProsePart } from '../linkedText.tsx'
 import type { References } from './boardReferences.ts'
@@ -47,7 +47,7 @@ export const LessonContent = memo(function LessonContent({ children: text, refer
     }
     const local = ref.face && title(ref.face)
     const label = typeof text === 'string' && ref.face && local && local !== printedTitle(ref.face)
-      ? (part === identityName(printedTitle(ref.face)) ? identityName(local, printedTitle(ref.face)) : local) : part
+      ? (part === originalIdentityName(printedTitle(ref.face)) ? identityName(local, ref.face) : local) : part
     const where = [...new Set(ref.copies.map(c => language.translate(c.location)))].join(' · ')
     return (before, after) => <button key={i} className="boardRef" type="button" data-card-ref={ref.key}
       aria-label={t('Locate {name}', { name: display(label) })} aria-description={where}>{linkLabel(label, before, after)}</button>

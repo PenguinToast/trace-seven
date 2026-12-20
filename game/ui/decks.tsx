@@ -18,7 +18,7 @@ import { FormatLabel, FormatPicker, SeatEdition } from './formatRules.tsx'
 import { chosenFormat, type RuleChoice } from '../ruleChoice.ts'
 import { useRuleChoices } from './useRuleChoices.ts'
 import { Glyph } from './icons.tsx'
-import { secondaryIdentity } from './cards/names.ts'
+import { cardLabel, secondaryIdentity } from './cards/names.ts'
 import { DisabledButton } from './DisabledButton.tsx'
 import { Modal } from './shared.tsx'
 import { Budget } from './workshop/budget.tsx'
@@ -88,7 +88,7 @@ export function Editor({ all, put, play, room }: {
     return () => document.removeEventListener('keydown', shortcut)
   }, [catalog])
   const identity = cards[deck.identity]
-  const title = localize(identity).title
+  const title = cardLabel(localize(identity).title)
   const portrait = cardArt(identity.art)
   const errors = useMemo(() => deckIssues(deck), [deck])
   const groups = useMemo(() => {
@@ -228,7 +228,7 @@ export function Editor({ all, put, play, room }: {
             data-invalid={!!restriction(deck, identity) || undefined} onClick={() => open('edit')}>
             <Glyph name="swap" />
             {restriction(deck, identity) ? t('Change ineligible identity')
-              : secondaryIdentity(name, title, identity.title) ?? t('Change identity')}
+              : secondaryIdentity(name, title, identity) ?? t('Change identity')}
           </button>
           {sparring[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
         </div>

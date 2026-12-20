@@ -27,7 +27,7 @@ test('Heist system names are distinct from printed cards, Runner kits and each o
       const local = lang.card(card)
       const titles: string[] = [local.title, ...local.faces.map(face => face.title)]
       if (local.alias) titles.push(local.alias)
-      if (card.type === 'identity') titles.push(identityName(local.title, card.title))
+      if (card.type === 'identity') titles.push(identityName(local.title, card))
       for (const title of titles) names.set(key(title), card.title)
     }
     for (const { name } of Object.values(systems)) {

@@ -1,6 +1,6 @@
 import type { Message } from '../../engine/messages.ts'
 import { display, type DisplayText } from './slots.ts'
-import { catalogKey, formatMessage, translated, type Locale, type Translate } from './messages.ts'
+import { catalogKey, formatMessage, translated, type CardSlot, type Locale, type Translate } from './messages.ts'
 import { cardLanguage, type cardTranslations } from './cards.ts'
 import { messageParts, placeSlots } from './log.ts'
 import { text as expandSymbols } from '../symbols.ts'
@@ -50,7 +50,7 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
   }
   const t = (key: string, values?: Parameters<Translate>[1]) => display(formatMessage(exact(key, values), values))
   // Rich UI slots (icons, emphasis, links) follow the same word order.
-  function inline<T>(key: string, values: Record<string, T>) {
+  function inline<T>(key: string, values: Record<string, T> & CardSlot) {
     const result: (string | T)[] = []
     placeSlots(exact(key, values), text => result.push(text), slot =>
       result.push(Object.hasOwn(values, slot) ? values[slot] : '{' + slot + '}'))
@@ -64,7 +64,7 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
   // takes precedence, and only this source uses line-by-line lookup.
   const rules = (key: string) => !hasKey(key) && key.includes('\n')
     ? key.split('\n').map(line => t(catalogKey(line))).join('\n') : t(catalogKey(key))
-  const { title, card, cardAlias, printedTitle, name, names, rulingNames } = cardLanguage(locale, rules, cards)
+  const { title, hiddenTitle, card, cardAlias, printedTitle, name, names, rulingNames } = cardLanguage(locale, rules, cards)
   const parts = (message: Message, systems?: ReadonlyMap<string, string>) =>
     messageParts(message, exact, title, name, systems)
   const translate = (message: Message) => display(parts(message).map(part => part.text).join(''))
@@ -75,7 +75,7 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
   const list = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
     (type === 'disjunction' ? or : and).format(items)
-  return { locale, t, inline, hasKey, phrase, text, rules, card, cardAlias, printedTitle, title, name, names, rulingNames, parts, translate, diagnostic, label, list,
+  return { locale, t, inline, hasKey, phrase, text, rules, card, cardAlias, printedTitle, title, hiddenTitle, name, names, rulingNames, parts, translate, diagnostic, label, list,
     quantity: quantity as (...args: Parameters<typeof quantity>) => DisplayText, symbol }
 }
 export type Language = ReturnType<typeof language>

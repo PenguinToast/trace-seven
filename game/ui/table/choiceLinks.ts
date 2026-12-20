@@ -4,14 +4,17 @@ import { cardReference, requiresCardId } from '../../catalog.ts'
 import type { Language } from '../i18n/translator.ts'
 import { rigCopies } from '../../decisionLabels.ts'
 import type { Face, View } from '../../types.ts'
-import { titleMessage, identityName } from '../cards/names.ts'
+import { display, type DisplayText, type LocalizedTitle } from '../i18n/slots.ts'
+import { titleMessage, plateName } from '../cards/names.ts'
 
-export type ChoiceEnd = { key?: string; name: string; label: string; face?: Face; location?: string }
+type ChoiceLabel = LocalizedTitle | DisplayText
+export type ChoiceEnd = { key?: string; label: ChoiceLabel; location?: string } & (
+  | { face: Face; name: LocalizedTitle }
+  | { face?: undefined; name: DisplayText }
+)
 export type ChoiceLink = { key: string; from: ChoiceEnd; to: ChoiceEnd; effect: string }
-export type LinkGroup = { key: string; label: string; portrait?: Face; links: ChoiceLink[]; note: string; named?: true }
+export type LinkGroup = { key: string; label: ChoiceLabel; portrait?: Face; links: ChoiceLink[]; note: string; named?: true }
 const describe = (end: ChoiceEnd) => [end.name, end.location].filter(Boolean).join(' · ')
-// Use a quoted alias on a short plate, keeping the printed name in the inspector.
-const compact = (name: string) => name.match(/["“]([^"”]+)["”]/)?.[1] ?? identityName(name)
 
 function declaration(m?: Message) {
   if (m?.key !== '@card' || typeof m.args?.[0] !== 'string') return
@@ -31,9 +34,9 @@ export function choiceLinks(v: View, language: Language, docked?: Face) {
   const faces = new Map<string, ChoiceEnd>()
   const servers = new Map<string, ChoiceEnd>()
   const hosted = new Set<string>()
-  function add(face: Face, location?: string, label?: string, hidden: 'Facedown card' | 'Facedown ice' = 'Facedown card') {
-    const name = face.id ? title(face) : t(hidden)
-    faces.set(face.uid, { key: face.uid, face, name, location, label: label ?? compact(name) })
+  function add(face: Face, location?: string, label?: DisplayText, hidden: 'Facedown card' | 'Facedown ice' = 'Facedown card') {
+    const name = face.id ? title(face) : language.hiddenTitle(hidden)
+    faces.set(face.uid, { key: face.uid, face, name, location, label: label ?? plateName(name) })
     for (const child of face.hosted ?? []) {
       hosted.add(child.uid)
       add(child, translate(msg('Hosted on {0}', face.id ? titleMessage(face) : msg(hidden))))
@@ -48,7 +51,7 @@ export function choiceLinks(v: View, language: Language, docked?: Face) {
   for (const s of v.servers) {
     const site = serverName(s.label)
     const name = translate(site)
-    const label = language.locale === 'en' && site.args?.n ? 'S' + site.args.n : name
+    const label = language.locale === 'en' && site.args?.n ? display('S' + site.args.n) : name
     servers.set(s.id, { key: 'server:' + s.id, name, label })
     for (const f of s.root) add(f, name)
     s.ice.forEach((f, i) => {
@@ -56,7 +59,7 @@ export function choiceLinks(v: View, language: Language, docked?: Face) {
       const position = !i ? 'Innermost' : i === count - 1 ? 'Outermost' : undefined
       const depth = count === 1 ? '' : position ? language.phrase(!i ? 'inner' : 'outer', position) : '#' + (count - i)
       const where = count === 1 ? '' : position ? t(position) : translate(msg('ice {0} from outside', count - i))
-      add(f, [name, where].filter(Boolean).join(' · '), [label, depth].filter(Boolean).join(' · '), 'Facedown ice')
+      add(f, [name, where].filter(Boolean).join(' · '), display([label, depth].filter(Boolean).join(' · ')), 'Facedown ice')
     })
   }
   const register = (key: string | undefined, there: ChoiceEnd, link: ChoiceLink) => {
@@ -72,15 +75,20 @@ export function choiceLinks(v: View, language: Language, docked?: Face) {
     const name = title({ id })
     const effect = translate(choice.effectMessage ?? msg('@legacy', choice.effect))
     const from: ChoiceEnd = faces.get(source) ?? {
-      key: source, name, label: compact(name), face: { uid: source, id },
+      key: source, name, label: plateName(name), face: { uid: source, id },
     }
     const target = card ? faces.get(card) : server ? servers.get(server) : undefined
     // A declared name is a public design, never a link to a physical copy.
     const named = card || server ? undefined : declaration(choice.valueMessage)
-    const fallback = named?.id ? title(named)
-      : value ? translate(choice.valueMessage ?? msg('@legacy', value)) : t('Chosen card')
-    const to: ChoiceEnd = target ?? { name: fallback, label: fallback }
-    if (named) to.face = { uid: '', id: named.id, face: named.face }
+    let to: ChoiceEnd
+    if (target) to = target
+    else if (named?.id) {
+      const name = title(named)
+      to = { name, label: name, face: { uid: '', id: named.id, face: named.face } }
+    } else {
+      const name = value ? translate(choice.valueMessage ?? msg('@legacy', value)) : t('Chosen card')
+      to = { name, label: name }
+    }
     const link = { key: JSON.stringify([source, card, server, value]), from, to, effect }
     links.push(link)
     register(from.key, to, link)

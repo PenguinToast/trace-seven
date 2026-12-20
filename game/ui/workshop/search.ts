@@ -3,15 +3,16 @@ import { cards, cardSets, historicalIds, setNames, type Card, type Deck } from '
 import { requestHistoricalRules } from '../cards/historicalRules.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import type { Language } from '../i18n/translator.ts'
-import type { LocalizedCard } from '../i18n/cards.ts'
+import { cardLanguage } from '../i18n/cards.ts'
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import { normalize } from '../../searchText.ts'
 import { text } from '../symbols.ts'
 
 export { normalize }
 
-export type LocalizeCard = (card: Card) => LocalizedCard
+export type LocalizeCard = Language['card']
 type SearchLanguage = LocalizeCard | Pick<Language, 'card' | 't' | 'text' | 'locale'>
-const original: LocalizeCard = card => card
+const original = cardLanguage('en').card
 
 const compact = (value: string) => value.replaceAll(' ', '')
 function plural(word: string) {
@@ -209,11 +210,11 @@ function distance(a: string, b: string) {
   return previous[b.length]
 }
 
-export function suggestTitle(query: string, candidates: readonly Card[], localize: SearchLanguage = original): string | undefined {
+export function suggestTitle(query: string, candidates: readonly Card[], localize: SearchLanguage = original): LocalizedTitle | undefined {
   const name = compact(normalize(query))
   if (name.length < 4 || parse(query, localize).tests.length) return
   let best = name.length < 7 ? 1 : 2
-  let suggestion: string | undefined
+  let suggestion: LocalizedTitle | undefined
   for (const card of candidates) {
     for (const title of lookup(card, localize).joined) {
       if (Math.abs(title.length - name.length) > best) continue

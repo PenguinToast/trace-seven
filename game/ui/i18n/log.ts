@@ -7,7 +7,7 @@ import { amountSymbol } from './quantities.ts'
 import type { GameSymbol } from '../symbols.ts'
 
 type ProseKind = Exclude<LogPart['kind'], 'card'>
-export type MessagePart = LogPart & ({ kind: 'card'; text: LocalizedTitle } | { kind: ProseKind }) & {
+export type MessagePart = LogPart & ({ kind: 'card'; id: string; text: LocalizedTitle } | { kind: ProseKind }) & {
   server?: string
   symbol?: Pick<GameSymbol, 'icon' | 'amount' | 'unit'>
 }
@@ -29,7 +29,7 @@ export function placeSlots(template: string, text: (part: string) => void, slot:
 // Keep disclosed references attached to their text. A literal argument never
 // goes through name lookup, even if it matches a card in the chosen language.
 export function messageParts(message: Message, lookup: (key: string, args?: Message['args']) => string,
-  title: (part: LogPart) => LocalizedTitle, name: (canonical: string) => LocalizedTitle | undefined,
+  title: (ref: { id: string; face?: number }) => LocalizedTitle, name: (canonical: string) => LocalizedTitle | undefined,
   systems?: ReadonlyMap<string, string>): MessagePart[] {
   const parts: MessagePart[] = []
   function prose(text: string, kind: ProseKind) {

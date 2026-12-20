@@ -1,3 +1,4 @@
+import { cardLabel } from './cards/names.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { visibleLimit } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
@@ -32,7 +33,7 @@ function Art({ id }: { id: string }) {
 export function RunnerPicker({ h, runner, collection }: {
   h: Heist; runner: (id: RunnerKey) => void; collection: Collection
 }) {
-  const { t, names } = useLanguage()
+  const { t, names, runnerName } = useHeistText()
   const [open, show] = useState(false)
   const current = runnerFor(h)
   const fixed = !collection.attempts
@@ -40,7 +41,7 @@ export function RunnerPicker({ h, runner, collection }: {
     <button className="heistSide" data-heist-slot="runner" aria-label={fixed ? names(t('Your Runner · Zahya')) : t('Choose Runner')} aria-description={t(catalogKey(current.summary))}
       aria-haspopup="dialog" onClick={() => show(true)}>
       <Art id={current.identity} />
-      <span><small>{t(factions[cards[current.identity].faction])} {t('· Runner')}</small><strong key={current.identity}>{names(current.title)}</strong></span>
+      <span><small>{t(factions[cards[current.identity].faction])} {t('· Runner')}</small><strong key={current.identity}>{runnerName(current)}</strong></span>
       <Glyph name={fixed ? 'info' : 'swap'} />
     </button>
     {open && <RunnerRoster c={collection} current={h.runner ?? 'criminal'} close={() => show(false)}
@@ -307,7 +308,7 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
           {recipes.length > 1 && <><small>{t('Presets')} · {t('Replace all six')}</small><div className="boardPresets" role="group" aria-label={t("Presets")}>
             {recipes.map(([key, ids]) => <button key={key}
               aria-pressed={matches(ids)}
-              onClick={() => update(ids)}>{key === 'faction' && (h.edition ?? 0) >= 6 ? names(runner.title) : t(catalogKey(presetName[key]))}</button>)}
+              onClick={() => update(ids)}>{key === 'faction' && (h.edition ?? 0) >= 6 ? runnerName(runner) : t(catalogKey(presetName[key]))}</button>)}
           </div></>}
         </>}
         {!incoming && (outgoing || browse) && groups.filter(group => group.ids.some(id => groups.find(g => g.ids.includes(id)) === group)).map(group => <section key={group.label}>
@@ -325,14 +326,15 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
             const blocked = count >= sideboardLimit(id, h) ? limitReason(id)
               : spares.includes(id) && rig.includes(id) ? t('Already installed')
               : spares.includes(id) && guaranteed.includes(id) ? t('Already in hand') : undefined
-            const addLabel = replaces ? t('Replace {old} with {new}', { old: kitName(replaces), new: card.title }) : t('Add') + ' ' + card.title
+            const title = cardLabel(card.title)
+            const addLabel = replaces ? t('Replace {old} with {new}', { old: kitName(replaces), new: title }) : t('Add') + ' ' + title
             if (outgoing && (blocked || outgoing === id || (replaces && replaces !== outgoing) ||
                 (guestFull(id) && !owners.has(outgoing)))) return null
             return <div className="boardRow" key={id} data-used={!!count || undefined}
-              role="group" aria-label={card.title + ' · ' + count + '/' + sideboardLimit(id, h)}>
-              <button aria-label={t('Inspect') + ' ' + card.title} data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(id)}>
+              role="group" aria-label={title + ' · ' + count + '/' + sideboardLimit(id, h)}>
+              <button aria-label={t('Inspect') + ' ' + title} data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(id)}>
                 <Art id={id} />
-                <span><strong>{card.title}{additions.includes(id) && <em className="boardAdded"> {t('· New')}</em>}</strong>
+                <span><strong>{title}{additions.includes(id) && <em className="boardAdded"> {t('· New')}</em>}</strong>
                   {owners.has(id) && owners.get(id) + ' · '}{card.subtypes.includes('console') && (h.signature === 'swift' || h.loot.includes('swift')) ? names(t('Uses Swift’s console slot'))
                     : card.subtypes.includes('console') && list.some(k => k !== id && cards[k].subtypes.includes('console'))
                       ? t('Only one console at a time')
@@ -340,10 +342,10 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
                         [t(catalogKey(breakerLabel(h, id))) + ' · ' + card.cost + '₡', replaces ? t('Replaces {card}', { card: kitName(replaces) }) : breakerTips[id] && t(catalogKey(breakerTips[id]))].filter(Boolean).join(' · ')) : hints[id] && keywordText(hints[id], undefined, true)}</span>
               </button>
               {outgoing ? <button className="boardSwap" onClick={() => remove(outgoing, id)}
-                aria-label={t('Replace {old} with {new}', { old: kitName(outgoing), new: card.title })}>
+                aria-label={t('Replace {old} with {new}', { old: kitName(outgoing), new: title })}>
                 <Glyph name="swap" />
               </button> : <>
-                <button aria-label={t('Remove') + ' ' + card.title} disabled={visibleLimit(!count, 'count')}
+                <button aria-label={t('Remove') + ' ' + title} disabled={visibleLimit(!count, 'count')}
                   onClick={() => remove(id)}><Glyph name="minus" /></button>
                 <span aria-label={count + ' ' + t('copies')}>{count}</span>
                 {blocked ? <DisabledButton label={addLabel} reason={blocked}><Glyph name="plus" /></DisabledButton>
@@ -451,7 +453,7 @@ export function Sideboard({ h, gains, reset, save, sparesFirst, closeSpares }: {
   h: Heist; gains: ChoiceGain[]; reset: boolean; save: (list: string[]) => void
   sparesFirst: boolean; closeSpares: () => void
 }) {
-  const { t, kitName, names } = useHeistText()
+  const { t, kitName, runnerName } = useHeistText()
   const additions = gains.flatMap(g => g.cards)
   const list = sideboardFor(h)
   const pick = list[0]
@@ -468,12 +470,13 @@ export function Sideboard({ h, gains, reset, save, sparesFirst, closeSpares }: {
     return <OpeningPicker h={h} selected={pick} groups={groups} fresh={additions} installed={installed} sparesFirst={sparesFirst} closeSpares={closeSpares}
       choose={id => save(openerFor(h, id))} />
   }
-  const { engine, title: name } = runnerFor(h)
+  const runner = runnerFor(h)
+  const { engine } = runner
   const personal = engine && !list.includes(engine) && poolFor(h).includes(engine) ? engine : undefined
   const outgoing = list.find(id => spares.includes(id)) ?? pick
   const groups = [
     { label: t('Editable cards'), ids: [...new Set(list)] },
-    { label: names(name) + ' · ' + t('Replace one {card}', { card: kitName(pick) }), ids: personal ? [personal] : [] },
+    { label: runnerName(runner) + ' · ' + t('Replace one {card}', { card: kitName(pick) }), ids: personal ? [personal] : [] },
     { spares: true, label: t('Icebreakers') + ' · ' + t('Replace one {card}', { card: kitName(outgoing) }), ids: available.filter(id => !list.includes(id)) },
   ]
   return <OpeningPicker h={h} selected={pick} groups={groups} fresh={additions} installed={installed} reset={reset}

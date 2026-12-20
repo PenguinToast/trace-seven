@@ -4,7 +4,7 @@ import { decisionMessage } from '../../decisionLabels.ts'
 import { clickAmount, termsOffer } from '../../engine/actionTerms.ts'
 import { catalogKey, recordedSlot, cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
-import { identityName, title, titleMessage } from '../cards/names.ts'
+import { identityName, originalIdentityName, title, titleMessage } from '../cards/names.ts'
 import { cardMenu, identityOffers, isCardPick, runWarning } from './board.ts'
 import { choiceLabels, pickCompletion, pickVerbMessage, priorityCardOption } from './choiceLabels.ts'
 import { actionCaption, type ActionCaption } from './actionCaptions.ts'
@@ -85,7 +85,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       return abbreviated(full(a), msg(verb))
     }
   }
-  return (a: Action): { label: string; spoken: string; option?: OptionText } => {
+  return (a: Action): { label: string; spoken: string; option?: OptionText; trigger?: { context: Message; place?: string } } => {
     if (priorityTarget) {
       const { verb, gain, detail } = priorityCardOption(v, a)
       const label = render(line(verb, gain, detail))
@@ -96,7 +96,8 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     }
     if (!useRows && singleIdentity && a.kind === 'ability' && a.card === owner.identity.uid) {
       const effect = identityMove(singleIdentity, a, render)
-      const label = chosen ? effect : identityName(language?.title(owner.identity) ?? title(owner.identity)) + ' · ' + effect
+      const name = language ? identityName(language.title(owner.identity)) : originalIdentityName(title(owner.identity))
+      const label = chosen ? effect : name + ' · ' + effect
       return { label, spoken: label }
     }
     const short = shortLabel(a)
@@ -135,6 +136,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       ? render(line(msg('Trash {0}', titleMessage(chosen)), clicks(1), msg('{0}', priceLabel(a))))
       : short && !detail && a.mode !== 'decline' ? render(line(isCardPick(a) && short, full(a), cost,
         !!a.programInstall && !!installIntent(v, a, editInstall) && msg('Choose programs to trash'))) : label
+    if (a.trigger) return { label, spoken, trigger: { context: move, place: detail } }
     return { label, spoken }
   }
 }

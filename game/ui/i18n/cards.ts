@@ -4,22 +4,25 @@ import translations from '../../data/translations.json' with { type: 'json' }
 import previousRules from '../../data/earlierRules.json' with { type: 'json' }
 import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
-import { identityName, nameKey, titleOverride } from '../cards/names.ts'
+import { originalIdentityName, nameKey, titleOverride } from '../cards/names.ts'
 import type { Face } from '../../types.ts'
 import { catalogKey, formatMessage, type Locale, type Translate } from './messages.ts'
 import { display, type LocalizedTitle, type PrintedTitle } from './slots.ts'
 
 type Spelling = { printedTitle?: PrintedTitle }
-export type LocalizedCard = Omit<Card, 'faces'> & Spelling & {
+// Only a seat projection can supply an override. An ID lookup takes
+// no text, so it cannot turn arbitrary strings into resolved names.
+export type CardReference = Face | Card | { id: string; face?: number; title?: never }
+type TranslatedCard = Omit<Card, 'faces'> & Spelling & {
   alias?: string; gameTranslation?: boolean
   faces: (Card['faces'][number] & Spelling)[]
 }
-type ResolvedCard = Omit<LocalizedCard, 'title' | 'faces' | 'alias'> & {
+export type LocalizedCard = Omit<TranslatedCard, 'title' | 'faces' | 'alias'> & {
   alias?: PrintedTitle
   title: LocalizedTitle
-  faces: (LocalizedCard['faces'][number] & { title: LocalizedTitle })[]
+  faces: (TranslatedCard['faces'][number] & { title: LocalizedTitle })[]
 }
-type Fields = Partial<Pick<LocalizedCard, 'title' | 'text' | 'alias'>>
+type Fields = Partial<Pick<TranslatedCard, 'title' | 'text' | 'alias'>>
 const printings: Partial<Record<Locale, Record<string, Fields>>> = translations
 
 // Every translated image has a transcription, including unchanged names.
@@ -39,7 +42,7 @@ for (const card of [...Object.values(cards), ...heistCards]) {
   if (card.type === 'identity') {
     const prefix = shortTitle(card.title)
     mentions.set(titleKey(prefix), { card, short: true })
-    const identity = identityName(card.title)
+    const identity = originalIdentityName(card.title)
     if (identity !== prefix) mentions.set(titleKey(identity), { card, subtitle: true })
   }
   card.faces.forEach(({ title }, i) => mentions.set(titleKey(title), { card, face: i + 1 }))
@@ -91,7 +94,7 @@ export function cardTranslations(locale: Locale) {
 }
 export function cardLanguage(locale: Locale, t: Translate = formatMessage, translations = cardTranslations(locale)) {
   const { fields, sheet, extra } = translations
-  const cache = new WeakMap<Card, LocalizedCard>()
+  const cache = new WeakMap<Card, TranslatedCard>()
   function archived(c: Card, field: string) {
     if (locale === 'en' || !historicalIds.has(c.id)) return
     for (const prefix of ['local/', 'print/']) {
@@ -136,7 +139,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
     // A nickname refers to the identity as a whole. Don't split an English
     // face qualifier at its own colon when translating that short mention.
     const label = (match.short ? printed : resolve)(match.card, match.face)
-    if (label && match.subtitle) return identityName(label, match.card.title)
+    if (label && match.subtitle) return originalIdentityName(label, match.card.title)
     return label && match.short ? shortTitle(label) : label
   }
   const name = (english: string) => mention(english, resolved)
@@ -159,7 +162,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
   }
   // Title searches don't need to translate the rules and every reverse face.
   const cardAlias = (c: Card) => (fields?.[c.code]?.alias ?? archived(c, 'alias')) as PrintedTitle | undefined
-  function card(c: Card): LocalizedCard {
+  function card(c: Card): TranslatedCard {
     if (locale === 'en') return c
     const cached = cache.get(c)
     if (cached) return cached
@@ -188,8 +191,9 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
   }
   return {
     cardAlias, printedTitle, printedText,
-    card: card as (c: Card) => ResolvedCard,
-    title: title as (f: Parameters<typeof title>[0]) => LocalizedTitle,
+    card: card as (c: Card) => LocalizedCard,
+    title: title as (f: CardReference) => LocalizedTitle,
+    hiddenTitle: (kind: 'Facedown card' | 'Facedown ice') => t(kind) as LocalizedTitle,
     name: name as (english: string) => LocalizedTitle | undefined,
     names,
     // The reviewed ruling translations deliberately retain English card

@@ -1,3 +1,4 @@
+import { canonicalSpelling, cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { display } from '../i18n/slots.ts'
 import { useCardArt } from '../cards/artwork.ts'
@@ -31,7 +32,7 @@ function BreakerExamples() {
     <td>
       <Term>{capitalize(type)}</Term><br />
       <button className="card-mention" data-preview={art(cards[id].art)} aria-label={t('Inspect') + ' ' + card(cards[id]).title}
-        aria-haspopup="dialog" onClick={() => inspect(id)}>{card(cards[id]).title}</button>
+        aria-haspopup="dialog" onClick={() => inspect(id)}>{cardLabel(card(cards[id]).title)}</button>
     </td>
   )
   return <>
@@ -43,7 +44,7 @@ function BreakerExamples() {
         ))}
       </tbody>
     </table>
-    {detail && <Modal label={card(cards[detail]).title} wide close={() => inspect(undefined)}><Details card={cards[detail]} /></Modal>}
+    {detail && <Modal label={cardLabel(card(cards[detail]).title)} wide close={() => inspect(undefined)}><Details card={cards[detail]} /></Modal>}
   </>
 }
 
@@ -60,14 +61,14 @@ const topics = {
   win: topic('How to win', 'how do I win winning victory goal agenda points scoring stealing'),
   panel: topic('How do I read the player panel?', 'example score badge points clicks credits memory tags bad publicity hand deck discard tap drag'),
   reading: topic('How do I read a card?', 'identity type event program cost ability paid abilities',
-    ...examples.map(e => cards[e.card].title)),
+    ...examples.map(e => canonicalSpelling(cards[e.card]))),
   rez: topic('What do facedown and rez mean?', 'ice rezzed unrezzed facedown faceup traps assets upgrades Whitespace'),
   piles: topic('Where are my cards?', 'hq grip deck stack hand archives discard heap R&D rig install identity servers score area opponent fan hidden reveal sabotage'),
   turn: topic('What can I do on my turn?', 'draw click credits mulligan redraw priority pass hand limit install drag swipe discard'),
   corp: topic('How does the Corp score and defend?', 'agenda points advance advancement install ice remote root rez Offworld Office'),
   runner: topic('How does the Runner steal an agenda?', 'run access breach hq R&D archives trash servers hand flip pulse'),
   ice: topic('How do I get past ice?', 'run subroutine jack out break icebreakers breakers strength barrier code gate sentry decoder fracter killer grip payment',
-    ...iceExamples.map(id => cards[id].title)),
+    ...iceExamples.map(id => canonicalSpelling(cards[id]))),
   damage: topic('Damage, tags and other ways to win', 'flatline core damage empty deck tags remove tag bad publicity'),
   symbols: topic('What do the symbols on my cards mean?', 'tokens counters power virus strength credits advancement suppression hosted once per turn once per run first time checkmark arrows chevrons'),
   replace: topic('Replacing cards and playing from Archives', 'trash installed replacement discard heap ice root'),

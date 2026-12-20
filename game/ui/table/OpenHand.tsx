@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { memo, type CSSProperties, type RefObject } from 'react'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { useLanguage } from '../i18n/language.tsx'
@@ -81,7 +82,7 @@ export function OpenHand({ controls, compact, slots, access, fan, style }: Props
       const art = <><img src={faceArt(f)} alt="" /><AgendaValue face={f} /></>
       return <button key={access ? i + '/' + f.id : f.uid} className="bare" data-uid={slots ? undefined : f.uid}
         data-opponent-uid={slots ? f.uid : undefined} data-preview={faceArt(f)} style={pose(i)}
-        aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(f) + (isAgenda(f) ? ', ' + t('agenda') : '')}
+        aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + cardLabel(title(f)) + (isAgenda(f) ? ', ' + t('agenda') : '')}
         onClick={() => peek(f)}>
         {access ? <span className="hqFace">{art}</span> : art}
       </button>

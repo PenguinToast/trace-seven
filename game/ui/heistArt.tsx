@@ -1,3 +1,4 @@
+import { cardLabel } from './cards/names.ts'
 import { visibleLimit } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useMotionPreferences } from './motionPreferences.tsx'
@@ -25,7 +26,7 @@ function Print({ system, form, alternate }: { system: System; form: Form; altern
   const card = cards[systemId(system, form)]
   const { animateArt } = useMotionPreferences()
   const art = alternate ? variant(system, form, animateArt) : card.art
-  const name = t(alternate ? 'Overdrive' : 'Classic') + ' · ' + localize(card).title + ' · ' + t(forms[form])
+  const name = t(alternate ? 'Overdrive' : 'Classic') + ' · ' + cardLabel(localize(card).title) + ' · ' + t(forms[form])
   return <>
     <button className="bare printCard" data-printing="" data-preview={art} aria-label={t('Inspect') + ' ' + name}
       aria-haspopup="dialog" onClick={() => inspect(true)}>

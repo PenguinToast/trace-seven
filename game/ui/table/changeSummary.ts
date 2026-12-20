@@ -6,7 +6,7 @@ import { gain } from '../../engine/logMessages.ts'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
-import { identityName } from '../cards/names.ts'
+import { canonicalSpelling, originalIdentityName } from '../cards/names.ts'
 import type { Award } from './agendaFeedback.ts'
 import { boardChanges, recordedStats, type BoardChange } from './boardChanges.ts'
 import { discardName, extraPiles } from './piles.ts'
@@ -145,7 +145,7 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
       } else if (typeof r.owner === 'number') row.logAt = r.owner
       else row.standalone = r.owner ?? 'legacy'
       if (r.identity) {
-        row.compactLabel = identityName(r.source)
+        row.compactLabel = originalIdentityName(r.source)
         row.compactMessage = cardAlias(row.compactLabel)
       }
       rows.push(row)
@@ -407,7 +407,7 @@ export function paymentTally(rows: ChangeRow[]) {
 }
 
 export function describeChange(row: ChangeRow) {
-  const names = row.revealed?.map(id => cards[id].title) ?? row.faces?.map(f => f.title ?? cards[f.id!].title) ?? []
+  const names = row.revealed?.map(id => canonicalSpelling(cards[id])) ?? row.faces?.map(f => canonicalSpelling(f) ?? canonicalSpelling(cards[f.id!])) ?? []
   const parts = [text(row.label), ...names, ...row.deltas.map(d => signedResource(d))]
   if (row.destination) parts.push(destinationName(row))
   return parts.join(' · ')

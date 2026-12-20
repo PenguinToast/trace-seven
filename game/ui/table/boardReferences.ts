@@ -3,9 +3,9 @@ import { msg, serverName, type Message } from '../../engine/messages.ts'
 import type { MessagePart } from '../i18n/log.ts'
 import type { Language } from '../i18n/translator.ts'
 import { glossaryForms } from '../i18n/glossaryForms.ts'
-import { identityName, nameKey, nameMatcher, title } from '../cards/names.ts'
+import { originalIdentityName, nameKey, nameMatcher, title } from '../cards/names.ts'
 
-type Names = { locale: Language['locale']; translate(message: Message): string; title(face: Face): string }
+type Names = Pick<Language, 'locale' | 'translate' | 'title'>
 type Copy = { uid: string; location: Message; score?: Side }
 type Reference = { key: string; face?: Face; copies: Copy[]; server?: string; serverLabel?: string }
 
@@ -36,7 +36,7 @@ export function boardReferences(view: View, selected?: string, openHands?: boole
     const { identity, scored } = view[side]
     const who = msg('{0} identity', msg(side === 'runner' ? 'Runner' : 'Corp'))
     add(identity, who)
-    add(identity, who, undefined, identityName(title(identity)))
+    add(identity, who, undefined, originalIdentityName(title(identity)))
     for (const f of scored) add(f, msg(side === 'runner' ? 'Runner score area' : 'Corp score area'), side)
   }
   for (const server of view.servers) {

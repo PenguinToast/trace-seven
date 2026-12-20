@@ -1,8 +1,11 @@
+import { cardLabel } from '../cards/names.ts'
 import { eventNumber } from '../../engine/eventWindow.ts'
 import { damage } from '../../engine/logMessages.ts'
-import { msg, named } from '../../engine/messages.ts'
+import type { References } from './boardReferences.ts'
+import { LessonContent } from './LessonText.tsx'
+import { cardName, msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import type { BoardEvent, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cards } from '../../catalog.ts'
@@ -46,15 +49,16 @@ export function useDamageCue() {
 }
 
 // Keep the actual hit separate from damage that is still being modified.
-export function IncomingDamage({ threat, grip, source }: {
+export function IncomingDamage({ threat, grip, references, hideSource }: {
   threat: NonNullable<View['incomingDamage']>
   grip: number
-  source?: ReactNode
+  references?: References
+  hideSource?: boolean
 }) {
-  const { t, translate } = useLanguage()
-  const { amount, type, prevented } = threat
+  const { t, translate, parts } = useLanguage()
+  const { amount, type, prevented, source } = threat
   return <div className="incomingDamage" role="status" data-damage={type}>
-    {source && <div>{source}</div>}
+    {source && !hideSource && <div><LessonContent references={references} namesOnly>{parts(cardName(cards[source]))}</LessonContent></div>}
     <b key={amount}>{translate(named(type === 'net' ? '{n} net damage incoming'
       : type === 'meat' ? '{n} meat damage incoming' : '{n} core damage incoming', { n: amount }))}</b>
     <div>{prevented > 0 && <span>{prevented} {t('prevented ·')} </span>}
@@ -78,11 +82,11 @@ function Hit({ hits, losses, ordinal }: Impact) {
     hits[start - 1].sourceUid === last.sourceUid) start--
   const burst = hits.slice(start)
   const amount = burst.reduce((n, hit) => n + hit.amount, 0)
-  const lost = losses ? [] : burst.flatMap(h => h.lost.map(loss => card(cards[loss.id]).title))
+  const lost = losses ? [] : burst.flatMap(h => h.lost.map(loss => cardLabel(card(cards[loss.id]).title)))
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
     <div className="hitLabel" data-hit-ordinal={ordinal}>
-      <span>{last.source ? card(cards[last.source]).title : t('Runner hit')}</span>
+      <span>{last.source ? cardLabel(card(cards[last.source]).title) : t('Runner hit')}</span>
       <strong>{translate(damage(amount, last.type))}{burst.length > 1 && ' · ' + translate(msg('{0} hits', burst.length))}</strong>
     </div>
     {burst.length === 1 && last.formula && <div className="hitFormula">{translate(damageCalculationMessage(last)!)}</div>}
@@ -93,10 +97,10 @@ function Hit({ hits, losses, ordinal }: Impact) {
     </div>}
     {start > 0 && <div className="hitEarlier">
       {t('Earlier ·')} {hits.slice(0, start).map(h =>
-        translate(damage(h.amount, h.type)) + (h.source ? ' (' + card(cards[h.source]).title + ')' : '')).join(', ')}
+        translate(damage(h.amount, h.type)) + (h.source ? ' (' + cardLabel(card(cards[h.source]).title) + ')' : '')).join(', ')}
     </div>}
     {losses && <div className="hitLosses"><div className="hitFoot">
-      {t('Trashed')} {losses.map(({ id }) => card(cards[id]).title).join(', ')}
+      {t('Trashed')} {losses.map(({ id }) => cardLabel(card(cards[id]).title)).join(', ')}
       <span className="changeAnnouncement"> · {t('From Grip to Heap')} · {translate(lossVisibility(false))}</span>
     </div></div>}
   </div>

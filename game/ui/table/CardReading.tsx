@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { catalogKey, type Locale } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useId, useState, type ReactNode } from 'react'
@@ -120,7 +121,7 @@ export function CardReading({ lesson }: { lesson: Reading }) {
         <Excerpt note={note} art={art} cardId={lesson.card} />
       </MarkedArt>
       <div className="readingCopy">
-        <h2>{localize(card).title}</h2>
+        <h2>{cardLabel(localize(card).title)}</h2>
         <div className="readingParts" role="group" aria-label={t('Parts of the card')}>
           {parts.map(([key, part]) =>
             <button key={key} aria-pressed={key === current} onClick={() => select(key)}>{t(catalogKey(part.label))}</button>

@@ -1,3 +1,4 @@
+import { canonicalSpelling, cardLabel } from './names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { ArchivesPicks, useArchivesPicks } from './ArchivesPicks.tsx'
@@ -189,7 +190,7 @@ export function CardChooser({
   if (held) options.splice(held.slot, 0, held.item)
   const rows = !needle ? options : options.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
-    return normalize([text(actionLabel(a)), text(a.label), title(face), card?.title, card && !face.face ? localize(card).alias : undefined,
+    return normalize([text(actionLabel(a)), text(a.label), title(face), canonicalSpelling(card), card && !face.face ? localize(card).alias : undefined,
       zone, zoneLabel(places.get(face.uid), language), card?.type, card && t(catalogKey(card.type)), ...(card?.subtypes.flatMap(s => [s, t(catalogKey(s))]) || [])].join(' ')).includes(needle)
   })
   const results = held ? rows.filter(item => item !== held.item) : rows
@@ -242,7 +243,7 @@ export function CardChooser({
             <PoolTitle batch={wholePool} named={[signature?.id, source?.id]} />}
           {ice && !foldIce && <div className="pickIce">
             {ice.uid !== source?.uid && <button className="bare" data-preview={faceArt(ice)} onClick={() => inspect(ice)}>
-              {title(ice)} <Glyph name="info" />
+              {cardLabel(title(ice))} <Glyph name="info" />
             </button>}
             <IceStats ice={ice} />
           </div>}
@@ -268,7 +269,7 @@ export function CardChooser({
             const art = faceArt(face)
             return <button key={i} className="bare" aria-label={t('Inspect') + ' ' + title(face)}
               data-preview={art} onClick={() => inspect(face)}>
-              {art ? revealedFace(id, art) : title(face)}
+              {art ? revealedFace(id, art) : cardLabel(title(face))}
             </button>
           })}</div>
         </div>}
@@ -308,9 +309,7 @@ export function CardChooser({
               <ChoiceTile key={chosen ? 'held/' + a.key : a.key} face={face} art={art} row={!table}
                 matches={!!matches} destructive={destructive || trash} marked={rank || number || (table && picked)}
                 reveal={art && flipChoices ? revealedFace(face.id!, art) : undefined}
-                title={<>{richText(actionLabel(a))}{copies.length > 1 && (
-                  <span className="pickCopies" role="img" aria-label={copies.length + ' ' + t('copies')}>×{copies.length}</span>
-                )}</>} copy={copy} inspect={() => inspect(face, chosen || draft || scope ? undefined : a)}
+                action={a} copies={copies.length} copy={copy} inspect={() => inspect(face, chosen || draft || scope ? undefined : a)}
                 button={{
                   'data-action': chosen ? undefined : a.key, disabled: disabled || visibleLimit(chosen, 'selection'),
                   'data-review-pick': (!chosen && !draft && board?.canReviewPrograms(a)) || undefined,
@@ -371,7 +370,7 @@ export function CardChooser({
         </div>
       </div>}
       {detail && (
-        <Modal wide close={closeDetail} label={title(detail.face)}>
+        <Modal wide close={closeDetail} label={cardLabel(title(detail.face))}>
           <Details card={cards[detail.face.id || '']} face={detail.face}
             actions={board && inspectedPick && <InstallPickActions board={board} action={inspectedPick.a} close={closeDetail} />} />
         </Modal>

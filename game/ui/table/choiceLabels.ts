@@ -1,9 +1,10 @@
+import type { DisplayText, LocalizedTitle } from '../i18n/slots.ts'
 import type { Language } from '../i18n/translator.ts'
 import { catalogKey, english, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import { rigCopies } from '../../decisionLabels.ts'
 import type { Action, Face, View } from '../../types.ts'
-import { titleMessage } from '../cards/names.ts'
+import { canonicalSpelling, titleMessage } from '../cards/names.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { actionCaption } from './actionCaptions.ts'
 import { extraPile, extraPiles } from './piles.ts'
@@ -104,7 +105,7 @@ export function cardLocations(v: View) {
   const add = (face: Face, zoneMessage: Message, onBoard = false, copy?: number, zone = english(zoneMessage)) => {
     locations.set(face.uid, { face, zone, zoneMessage, onBoard, copy })
     if (face.hosted?.length) {
-      const host = face.id && (face.title || cards[face.id]?.title)
+      const host = face.id && (canonicalSpelling(face) || canonicalSpelling(cards[face.id]))
       const detail = host ? msg('Hosted on {0}', titleMessage(face)) : msg('Hosted')
       for (const child of face.hosted)
         add(child, joinMessages([zoneMessage, detail]), false, undefined, zone + (host ? ' · on ' + host : ' · hosted'))
@@ -136,7 +137,7 @@ export function cardLocations(v: View) {
 export function fundingMessage(v: View, uid: string, places = cardLocations(v)) {
   const spot = places.get(uid)
   if (!spot?.face.id) return
-  const title = spot.face.title || cards[spot.face.id]?.title
+  const title = canonicalSpelling(spot.face) || canonicalSpelling(cards[spot.face.id])
   if (!title) return
   const name = titleMessage(spot.face)
   if (!spot.onBoard) return name
@@ -206,15 +207,18 @@ export function choiceLabels(v: View, actions: Action[], language?: Language) {
   return labels
 }
 
-export function pickedCards(v: View, language?: Language): { name: string; id?: string }[] {
+type PickedCard = { name: LocalizedTitle; id: string } | { name: DisplayText; id?: undefined }
+
+export function pickedCards(v: View, language: Language): PickedCard[] {
   const progress = v.pickProgress
   const prints = progress?.orderedPrints
-  if (prints) return prints.map(id => ({ id, name: language?.title({ id }) ?? cards[id]?.title ?? id }))
+  if (prints) return prints.map(id => ({ id, name: language.title({ id }) }))
   if (!progress?.picked.length) return []
   const places = cardLocations(v)
   return progress.picked.map(uid => {
     const spot = places.get(uid)
     const id = spot?.face.id
-    return { id, name: (id && spot && (language?.title(spot.face) ?? cards[id]?.title)) || zoneLabel(spot, language) || (language?.t('Facedown') ?? 'Facedown') }
+    return id && spot ? { id, name: language.title(spot.face) }
+      : { name: spot ? language.translate(spot.zoneMessage) : language.t('Facedown') }
   })
 }

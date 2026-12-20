@@ -1,3 +1,4 @@
+import { canonicalSpelling } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { glossaryForms } from '../i18n/glossaryForms.ts'
@@ -224,8 +225,8 @@ function phraseMatcher(words: string[]) {
     return consumed > 0
   }
 }
-const allTitles = Object.values(cards).flatMap(card => [card.title, ...card.faces.map(face => face.title)])
-const titleSet = new Set(allTitles)
+const allTitles = Object.values(cards).flatMap(card => [canonicalSpelling(card), ...card.faces.map(face => canonicalSpelling(face))])
+const titleSet = new Set<string>(allTitles)
 const dictionaries = new WeakMap<Language['t'], Dictionary>()
 let english: Dictionary | undefined
 

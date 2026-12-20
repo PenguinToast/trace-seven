@@ -1,6 +1,6 @@
 import { msg, serverName } from '../../engine/messages.ts'
 import type { View } from '../../types.ts'
-import { identityName } from '../cards/names.ts'
+import { cardLabel, identityName } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
@@ -20,7 +20,7 @@ export function ChoiceNotice({ view, deciding }: { view: View; deciding: boolean
   let retry = deciding
   if ('answer' in choice) {
     const hasHeading = deciding && view.focus?.id === choice.id
-    const answer = (hasHeading ? '' : title({ id: choice.id }) + ' · ') + translate(choice.answer)
+    const answer = (hasHeading ? '' : cardLabel(title({ id: choice.id })) + ' · ') + translate(choice.answer)
     if (queued) {
       heading = t(runner ? 'Waiting for the Corp to pass' : 'Waiting for the Runner to pass')
       detail = answer

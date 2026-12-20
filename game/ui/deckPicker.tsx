@@ -6,6 +6,7 @@ import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { difficulty, legacyAdaptiveLevel, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { factionName } from './cards/labels.ts'
+import { cardLabel } from './cards/names.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { useId, useState } from 'react'
 import { cards, deckStats, fixedList, type Deck } from '../catalog.ts'
@@ -74,7 +75,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
         {[d.identity, ...Object.keys(d.cards)].map((k) => (
           <button key={k} data-preview={cards[k].art} onClick={() => set(k)}>
             <b>{d.cards[k] ?? <span role="img" aria-label={t('Identity')}><Glyph name="diamond" /></span>}</b>
-            {card(cards[k]).title}
+            {cardLabel(card(cards[k]).title)}
           </button>
         ))}
       </div>

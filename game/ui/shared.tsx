@@ -12,6 +12,8 @@ import { TokenSummary } from './cards/CardTokens.tsx'
 import { AbilityLimitDetails } from './cards/AbilityLimits.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { CardPrint } from './cards/CardPrint.tsx'
+import { cardLabel } from './cards/names.ts'
+import { cardLanguage } from './i18n/cards.ts'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
 import { playSpeeds } from '../playSpeed.ts'
@@ -197,6 +199,8 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
   )
 }
 
+const english = cardLanguage('en')
+
 function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
   const cardArt = useCardArt()
   const { t, locale, card: localize } = useLanguage()
@@ -209,22 +213,23 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
     <div className="identityFaces">
       {order.map(i => {
         const side = faces[i]
-        const original = i ? card.faces[i - 1] : card
+        const original = i ? english.card(card).faces[i - 1] : english.card(card)
+        const name = cardLabel(side.title)
         const translated = side.text !== original.text
         return <section key={i} data-active-face={i === current || undefined}>
           <button className="bare" data-preview={cardArt(side.art)} onClick={() => show(i)}
-            aria-label={t('View full card') + ' · ' + side.title} aria-haspopup="dialog">
-            <CardPrint art={cardArt(side.art)} alt={side.title} />
+            aria-label={t('View full card') + ' · ' + name} aria-haspopup="dialog">
+            <CardPrint art={cardArt(side.art)} alt={name} />
           </button>
           <div>
             <small>{t(i === current ? face ? 'Active face' : 'Starting face' : 'Other face')}</small>
-            <h3>{side.title}</h3>
+            <h3>{name}</h3>
             <div className="rulesText printedRules">
               {translated && (i > 0 || front.gameTranslation) && <small>{t('Trace Seven translation')}</small>}
               <PrintedRules id={card.id} rules={original.text} face={i} />
               {(translated || original.title !== side.title) && <details lang="en">
                 <summary lang={locale}>{t('English')}</summary>
-                <strong className="englishTitle">{original.title}</strong>
+                <strong className="englishTitle">{cardLabel(original.title)}</strong>
                 <PrintedRules id={card.id} rules={original.text} face={i} english />
               </details>}
             </div>
@@ -232,7 +237,7 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
         </section>
       })}
     </div>
-    {zoom != null && faces[zoom] && <Modal close={() => show(undefined)} label={faces[zoom].title}>
+    {zoom != null && faces[zoom] && <Modal close={() => show(undefined)} label={cardLabel(faces[zoom].title)}>
       <CardPrint className="identityZoom" art={cardArt(faces[zoom].art)} alt={faces[zoom].title} />
     </Modal>}
   </>
@@ -245,6 +250,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
   if (!c && face?.seenId) c = cards[face.seenId]
   const [zoom, enlarge] = useState(false)
   const localized = c && localize(c)
+  const name = localized && cardLabel(localized.title)
   const art = c && cardArt(c.art)
   const original = c && cards[c.id]
   const multiple = !!c?.faces.length
@@ -253,15 +259,15 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
     <div className={system ? 'details systemDetails' : 'details'}>
       {c && !multiple && art && (!system && (hasPrintChoices(c) || art !== c.art && (locale !== 'en' || historicalIds.has(c.id))) ? <>
         <button type="button" className="bare translatedPrint" aria-haspopup="dialog"
-          aria-label={t('View full card') + ' · ' + localized?.title} onClick={() => enlarge(true)}>
-          <CardPrint art={art} alt={localized?.title} reveal={hasPrintChoices(c)} />
+          aria-label={t('View full card') + ' · ' + name} onClick={() => enlarge(true)}>
+          <CardPrint art={art} alt={name} reveal={hasPrintChoices(c)} />
           <Glyph name="launch" />
         </button>
         {zoom && <PrintZoom card={c} art={art} close={() => enlarge(false)} />}
-      </> : <CardPrint art={art} alt={localized?.title} />)}
+      </> : <CardPrint art={art} alt={name} />)}
       <div>
         <small>{c ? <>{statText(t(catalogKey(c.type)), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
-        {multiple && c ? <IdentityFaces key={'faces-' + c.id} card={c} face={face} /> : <h2>{localized?.title || t('Facedown')}</h2>}
+        {multiple && c ? <IdentityFaces key={'faces-' + c.id} card={c} face={face} /> : <h2>{name || t('Facedown')}</h2>}
         {c && <PrintedStats card={c} face={face} />}
         {actions}
         {face && <TokenSummary face={face} stats={cardStats(face, { strength: true, hosted: true, language })} />}
@@ -273,7 +279,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
             <PrintedRules id={c.id} rules={c.text} />
             {!system && original && (localized?.text !== original.text || localized?.title !== original.title) && <details lang="en">
               <summary lang={locale}>{t('English')}</summary>
-              <strong className="englishTitle">{original.title}</strong>
+              <strong className="englishTitle">{cardLabel(english.card(original).title)}</strong>
               <PrintedRules id={c.id} rules={original.text} english />
             </details>}
           </div>

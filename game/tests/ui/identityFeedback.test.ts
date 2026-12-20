@@ -13,7 +13,7 @@ const precision = 'haas_bioroid_precision_design'
 const vic = 'virtual_intelligence_p_i_you_can_call_me_vic'
 
 function cues(before: View, after: View) {
-  return identityCues(before, after, boardEvents(before, after), summarizeChanges(before, after).rows)
+  return identityCues(before, after, boardEvents(before, after), summarizeChanges(before, after).rows, language('en'))
 }
 
 test('Only an actual Built to Last payout links the identity to the pool, even on a facedown advance', () => {

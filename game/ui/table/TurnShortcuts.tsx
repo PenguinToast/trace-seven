@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { cardMention } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -57,7 +58,7 @@ export function PendingAction({ board, keyboard }: Props) {
   const design = a.id && cards[a.id]
   const identity = board.v[board.v.side].identity
   const label = design && !cardMention(a.labelMessage, design)
-    ? (a.card === identity.uid ? title(identity) : card(design).title) + ' · ' + actionLabel(a) : actionLabel(a)
+    ? (a.card === identity.uid ? cardLabel(title(identity)) : cardLabel(card(design).title)) + ' · ' + actionLabel(a) : actionLabel(a)
   return <div className="preparedChoice" role="status">
     <Glyph name="lock" />
     <div><small>{t('If they pass')}</small><strong>{richText(label)}</strong></div>

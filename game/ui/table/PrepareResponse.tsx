@@ -6,7 +6,7 @@ import { useId, useLayoutEffect, useRef } from 'react'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
-import { cardLocations, fundingName, zoneLabel } from './choiceLabels.ts'
+import { cardLocations, fundingMessage, fundingName, zoneLabel } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import { AbilityButton, readSource } from './AbilityButton.tsx'
@@ -43,7 +43,8 @@ export function PrepareResponse({ controls, view, offer, disabled, choose, keybo
   const source = (a: Action) => a.card && (a.kind === 'rez' ? zoneLabel(places.get(a.card), language) : fundingName(view, a.card, places, language))
   const abilities = actions.filter(printedAbility).map(a => {
     const spot = places.get(a.card!)
-    return { a, face: spot?.face ?? { id: a.id, uid: a.card! }, copy: spot?.copy }
+    const funding = spot?.copy ? undefined : fundingMessage(view, a.card!, places)
+    return { a, funding, face: spot?.face ?? { id: a.id, uid: a.card! }, copy: spot?.copy }
   })
   const shared = sharedAbilitySource(abilities.map(e => e.face))
   function label(a: Action) {
@@ -94,9 +95,9 @@ export function PrepareResponse({ controls, view, offer, disabled, choose, keybo
       </div>
       {shared && <ChoiceSource face={shared} copy={abilities[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
       {!!abilities.length && <AbilityGrid>
-        {abilities.map(({ a, face, copy }) => <AbilityButton key={a.key}
+        {abilities.map(({ a, face, copy, funding }) => <AbilityButton key={a.key}
           controls={controls} face={face} shared={!!shared} copy={copy}
-          name={copy ? undefined : source(a)} terms={a.terms} verb={!a.terms ? richText(actionLabel(a)) : undefined}
+          context={funding} terms={a.terms} verb={!a.terms ? richText(actionLabel(a)) : undefined}
           data-prepare={a.kind} aria-label={text(label(a))} aria-pressed={a.key === selected?.key}
           disabled={disabled} onClick={() => commit(a.key)} />)}
       </AbilityGrid>}

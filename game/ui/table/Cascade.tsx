@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { damage } from '../../engine/logMessages.ts'
 import { signedValue, english, joinMessages, msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -49,7 +50,7 @@ function CascadeRows({ cascade: c, named: showName, runContinues, id, read, fold
         <i aria-hidden="true" />
         <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />
         {!folded && <span className="subText">
-          {showName && <b data-preview={art(card.art)}>{card.title} · </b>}
+          {showName && <b data-preview={art(card.art)}>{cardLabel(card.title)} · </b>}
           {displayKeywords(instruction, undefined, language, label, false, stop ? glossaryEntry('End the run') : undefined)}
         </span>}
         {(!folded || !!results) && <strong>{result}</strong>}
@@ -63,10 +64,10 @@ function CascadeRows({ cascade: c, named: showName, runContinues, id, read, fold
           if (read) return <button key={j} className="bare cascadePrevention" aria-haspopup="dialog"
             data-preview={art(source.art)} onClick={() => read({ uid: '', id: p.source })}>
             <span className="reportArt"><img alt="" src={art(source.art)} /></span>
-            <span>{detail}<b>{localize(source).title}</b></span>
+            <span>{detail}<b>{cardLabel(localize(source).title)}</b></span>
           </button>
           return <span className="preventionSource" key={j}>
-            <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{localize(source).title}</b>
+            <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{cardLabel(localize(source).title)}</b>
             {detail && <span>{detail}</span>}
           </span>
         })}
@@ -107,7 +108,7 @@ export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideH
     {collapsible ? <header className="cascadeReport">
       <button className="bare cascadeIce" data-preview={preview} aria-label={t('Inspect') + ' ' + card.title}
         aria-haspopup="dialog" onClick={inspect ?? (() => read(c.ice))}>
-        <span className="reportArt"><img alt="" src={preview} /></span>{card.title}
+        <span className="reportArt"><img alt="" src={preview} /></span>{cardLabel(card.title)}
       </button>
       <button className="bare cascadeToggle" aria-expanded={expanded} aria-controls={id}
         onClick={() => expand(!expanded)}>
@@ -115,8 +116,8 @@ export function IceCascade({ cascade: c, inspect, alsoFired, runContinues, hideH
       </button>
     </header> : !hideHeading && <header>
       {inspect
-        ? <button className="bare" data-preview={preview} onClick={inspect}>{card.title} <Glyph name="launch" /></button>
-        : <span data-preview={preview}>{card.title}</span>}
+        ? <button className="bare" data-preview={preview} onClick={inspect}>{cardLabel(card.title)} <Glyph name="launch" /></button>
+        : <span data-preview={preview}>{cardLabel(card.title)}</span>}
       <small>{recap || t(c.complete ? 'Resolved' : 'Resolving')}</small>
     </header>}
     {alsoFired?.map(other => <CascadeRows key={other.seq} cascade={other} named />)}

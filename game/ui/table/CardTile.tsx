@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { CopyBadge } from '../cards/CopyBadge.tsx'
 import { catalogKey } from '../i18n/messages.ts'
 import { display as displayText } from '../i18n/slots.ts'
@@ -40,7 +41,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
     : runHint ?? (intent && spoken(translate(intent.noteMessage)))
   const seen = stats.find(s => s.kind === 'seen')?.description
   const print = readingFace(f)
-  const name = title(print)
+  const name = cardLabel(title(print))
   const copy = copyNumber ? translate(msg('Copy #{0}', copyNumber)) : undefined
   const limitNote = abilityLimitNote(f, t)
   const replaceHint = replace && t('Drag onto a program to review replacing it')

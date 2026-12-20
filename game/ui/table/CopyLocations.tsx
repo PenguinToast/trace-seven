@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { serverName } from '../../engine/messages.ts'
 import type { Card } from '../../catalog.ts'
@@ -42,7 +43,7 @@ export function CopyLocations({ side, card, count, copies }: {
   side: Side; card: Card; count: number; copies: Location[]
 }) {
   const { t, title, translate, card: localize } = useLanguage()
-  const name = localize(card).title
+  const name = cardLabel(localize(card).title)
   const art = useCardArt()
   const marks = symbols(side)
   function describe(place: Location) {

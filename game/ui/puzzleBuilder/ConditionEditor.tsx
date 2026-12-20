@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -89,7 +90,7 @@ function ruleSummary(c: Rule, language: Language) {
   const range = !c.start && !c.count ? '' : ' #' + start +
     (c.count === 1 ? '' : c.count ? '–' + (start + c.count - 1) : '+')
   const parts = [zoneLabel(zoneKey(c), c.hosts ?? [], language) + (c.hosts?.length && range ? ' ›' : '') + range]
-  if (c.card) parts.push(language.card(cards[c.card]).title)
+  if (c.card) parts.push(cardLabel(language.card(cards[c.card]).title))
   const shortcut = presence(c)
   parts.push(shortcut ? t(shortcut) : t(catalogKey(c.counter ? counterNames[c.counter] : 'Count')) + ' ' + test)
   return parts.join(' · ')
@@ -150,7 +151,7 @@ function CardFilter({ puzzle, id, host, set }: {
   const [picking, pick] = useState(false)
   const card = id && cards[id]
   const any = t(host ? 'Any host' : 'Any card')
-  const title = card ? language.card(card).title : any
+  const title = card ? cardLabel(language.card(card).title) : any
   return <>
     <button type="button" className="ps-choose" aria-haspopup="dialog" aria-label={title} onClick={() => pick(true)}>
       {card && <img src={art(card.art)} alt="" />}

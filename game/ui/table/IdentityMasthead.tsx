@@ -1,3 +1,4 @@
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
@@ -10,7 +11,7 @@ import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { Icon } from '../icons.tsx'
-import { identityName, title as printedTitle } from '../cards/names.ts'
+import { identityName, originalIdentityName, title as printedTitle } from '../cards/names.ts'
 import { useFaceArt } from './presentation.ts'
 import { identityReminder } from './identityReminders.ts'
 import { playerSeat, type SeatMatch } from './playerSeat.ts'
@@ -54,7 +55,7 @@ const FittedLabel = memo(function FittedLabel({ wide, short }: { wide: string; s
 })
 
 const SeatPortrait = memo(function SeatPortrait({ portrait, name, role, identity }: {
-  portrait: string; name: string; role: string; identity: string
+  portrait: string; name: string; role: string; identity: LocalizedTitle
 }) {
   const { t } = useLanguage()
   const portraitLabel = usePortraitLabel()
@@ -101,7 +102,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const { chapter } = match
   const printed = title(identity)
   const display = identityName(printed)
-  const original = identityName(printedTitle(identity))
+  const original = originalIdentityName(printedTitle(identity))
   const alias = aliases[original]
   const translated = alias && t(catalogKey(alias))
   // A translated nickname may appear inside the printed name itself.

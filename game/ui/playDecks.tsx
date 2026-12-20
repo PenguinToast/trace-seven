@@ -21,7 +21,7 @@ import { formatLabel } from './formatLabel.ts'
 import { Glyph } from './icons.tsx'
 import { Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
-import { secondaryIdentity } from './cards/names.ts'
+import { cardLabel, secondaryIdentity } from './cards/names.ts'
 import { Details, Modal } from './shared.tsx'
 import { useDeckPages } from './useDeckPages.ts'
 import { deckContains, normalize, searchCards } from './workshop/search.ts'
@@ -35,7 +35,7 @@ function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
   const language = useLanguage()
   const { t, names } = language
   const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, language), [deck.cards, inspect, language])
-  const summary = deckSummary(deck, t)
+  const summary = deckSummary(deck, language)
   return <>
     <div className="deckAbility">
       <small>{t('Identity ability')}</small>
@@ -73,7 +73,7 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
   const preview = useRef<HTMLDivElement>(null)
   const card = cards[deck.identity]
   const name = library[id] ? t(catalogKey(deck.name)) : deck.name
-  const identity = secondaryIdentity(name, localize(card).title, card.title)
+  const identity = secondaryIdentity(name, localize(card).title, card)
   const subtitle = <><span className="ws-faction">{t(faction(deck))}</span>{identity && ' · ' + identity}</>
   const expanded = row ? row.expanded : open
   useLayoutEffect(() => {
@@ -121,7 +121,7 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
         {row && <InspectDeck id={id} deck={deck} />}
       </div>
     </>}
-    {detail && <Modal close={() => inspect('')} label={localize(cards[detail]).title} wide>
+    {detail && <Modal close={() => inspect('')} label={cardLabel(localize(cards[detail]).title)} wide>
       <Details card={cards[detail]} />
     </Modal>}
   </div></DeckArtwork>

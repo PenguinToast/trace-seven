@@ -1,7 +1,9 @@
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import type { NativeDisabled } from '../disabled.ts'
 import { useCallback, type ComponentProps, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
-import type { Face } from '../../types.ts'
+import { richText } from '../richText.tsx'
+import type { Action, Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { CopyBadge } from './CopyBadge.tsx'
@@ -54,11 +56,11 @@ export function useFullArt(count: number) {
   }, [count, locale])
 }
 
-type Props = {
+type Props = ({ title: LocalizedTitle; action?: never } | { title?: never; action: Action }) & {
   face: Face
   art?: string
   reveal?: ReactNode
-  title: ReactNode
+  copies?: number
   copy?: number
   marked?: ReactNode
   destructive?: boolean
@@ -77,7 +79,7 @@ type Props = {
 
 // The owner decides what a tap does. Inspection must never pay a cost or
 // change a selection, even on a disabled or already committed card.
-export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive, discard, row, compact,
+export function ChoiceTile({ face, art, reveal, title, action, copies, copy, marked, destructive, discard, row, compact,
   matches, button, inspect, children }: Props) {
   const language = useLanguage()
   const number = copy ? ' #' + copy : ''
@@ -105,7 +107,10 @@ export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive
           {marked === true ? <Glyph name="check" /> : marked}
         </span>}
         <span className="choiceCaption">
-          <strong>{title}{copy && <span className="srOnly">{number}</span>}</strong>
+          <strong>{action ? richText(language.label(action)) : title}
+            {copies != null && copies > 1 && <span className="pickCopies" role="img" aria-label={copies + ' ' + language.t('copies')}>×{copies}</span>}
+            {copy && <span className="srOnly">{number}</span>}
+          </strong>
           {children}
         </span>
       </button>

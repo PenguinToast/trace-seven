@@ -1,4 +1,4 @@
-import { titleMessage } from '../cards/names.ts'
+import { cardLabel, titleMessage } from '../cards/names.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Face } from '../../types.ts'
@@ -43,10 +43,10 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
   const faceup = face.id === 'matryoshka' && rows.every(r => r.face.hostedState === 'held')
     ? rows.filter(r => r.face.id && !r.face.facedown).length : undefined
   const note = faceup !== undefined ? translate(msg('{0} of {1} faceup · Refresh at Runner turn start', faceup, rows.length))
-    : rows.length === 1 ? [title(front), hostedStatus(front, tr), ...counters.map(s => s.description)].filter(Boolean).join(' · ')
+    : rows.length === 1 ? [cardLabel(title(front)), hostedStatus(front, tr), ...counters.map(s => s.description)].filter(Boolean).join(' · ')
     : [front, ...rows.map(r => r.face).filter(child => child !== front)].slice(0, 3).map(child => {
       const counter = cardStats(child, { hosted: true, language }).find(s => s.count !== undefined)
-      return title(child) + (counter ? ' (' + counter.description + ')' : '')
+      return cardLabel(title(child)) + (counter ? ' (' + counter.description + ')' : '')
     }).join(' · ') + (rows.length > 3 ? ' …' : '')
   return <button className={inline ? 'hostLink' : 'hostTab'} aria-haspopup="dialog"
     data-kind={inline ? undefined : rig ? 'tuck' : 'socket'}
@@ -70,7 +70,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
           : <Sleeve side="runner" back={controls.cardBacks?.runner} />}
       </span>
       {limitNote && <AbilityNotches key={front.uid} face={front} />}
-      {!rig && rows.length === 1 && <span className="hostName">{title(front)}</span>}
+      {!rig && rows.length === 1 && <span className="hostName">{cardLabel(title(front))}</span>}
       {faceup !== undefined || rows.length > 1 ?
         <span className="hostBadge" data-stat="hosted"><StatGlyph kind="hosted" />
           {faceup === undefined ? rows.length : faceup + '/' + rows.length}

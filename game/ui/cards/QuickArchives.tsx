@@ -1,3 +1,4 @@
+import { cardLabel } from './names.ts'
 import { memo, useCallback, useMemo, useState } from 'react'
 import type { Action, ArchivesOffer, Face, View } from '../../types.ts'
 import { type NativeDisabled, visibleLimit } from '../disabled.ts'
@@ -54,7 +55,7 @@ function selection(picks: Pick[], credits: number) {
 function useArchivesLabels({ source, copies }: ReturnType<typeof sources>) {
   const { title, t } = useLanguage()
   const art = useFaceArt()
-  const toolName = (s: Tool) => title(source(s)) + (copies.has(s.uid) ? ' #' + copies.get(s.uid) : '')
+  const toolName = (s: Tool) => cardLabel(title(source(s))) + (copies.has(s.uid) ? ' #' + copies.get(s.uid) : '')
   const action = (s: Tool) => t(s.action === 'remove' ? 'Remove' : 'Host')
   function portrait(f: Face, copy?: number) {
     return <span className="quickPortrait">
@@ -82,7 +83,7 @@ const ArchiveRow = memo(function ArchiveRow({
   const key = item.a.key
   const many = item.copies.length > 1
   const f = a.card && places.get(a.card)?.face || item.face
-  const name = f.id ? title(f) : label(a)
+  const name = f.id ? cardLabel(title(f)) : label(a)
   const copy = !many || open ? discards.get(f.uid) : undefined
   const spoken = name + (copy ? ' #' + copy : '')
   const offer = a.archives
@@ -94,7 +95,7 @@ const ArchiveRow = memo(function ArchiveRow({
         <span>{name}
           {pick?.tool && <small data-verb={pick.tool.action}>
             {copies.has(pick.tool.uid) && portrait(source(pick.tool), copies.get(pick.tool.uid))}
-            {title(source(pick.tool))}
+            {cardLabel(title(source(pick.tool)))}
           </small>}
         </span>
       </button> : name}
@@ -174,7 +175,7 @@ export function QuickArchives({ board, items, inspect, manual, disabled }: Contr
   function toolDetails(s: Tool, showPause?: boolean) {
     return <>
       {portrait(source(s), copies.get(s.uid))}
-      <span><b>{title(source(s))}</b><small>{action(s)}{s.price > 0 && richText(' · ' + s.price + '₡')}
+      <span><b>{cardLabel(title(source(s)))}</b><small>{action(s)}{s.price > 0 && richText(' · ' + s.price + '₡')}
         {' · '}{timing(s)}{showPause && !s.safe && ' · ' + t('Pause')}</small></span>
     </>
   }

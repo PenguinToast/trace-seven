@@ -1,3 +1,4 @@
+import { cardLabel } from './names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from './artwork.ts'
 import type { Card } from '../../catalog.ts'
@@ -16,7 +17,7 @@ export function IdentityArt({ card, inspect }: { card: Card; inspect: () => void
   const cardArt = useCardArt()
   const { card: localize, t } = useLanguage()
   const src = cardArt(card.art)
-  return <button className="identityArt" data-preview={src} aria-label={t('Inspect') + ' ' + localize(card).title}
+  return <button className="identityArt" data-preview={src} aria-label={t('Inspect') + ' ' + cardLabel(localize(card).title)}
     aria-haspopup="dialog" onClick={inspect}>
     <IdentityImage src={src} lazy />
     <Glyph name="info" />
@@ -30,8 +31,8 @@ export function IdentityRules({ card, query = '' }: { card: Card; query?: string
     <div className="rulesText printedRules"><PrintedRules id={card.id} rules={card.text} /></div>
     {card.faces.length > 0 && <details open={!!query && !searchCards(query, [{ ...card, faces: [] }], language).length}>
       <summary>{card.faces.length === 1 ? t('Other side') : t('Other face') + ' ×' + card.faces.length}</summary>
-      {card.faces.map((face, i) => <div key={face.title}>
-        <strong data-preview={face.art}>{localize(card).faces[i].title}</strong>
+      {card.faces.map((face, i) => <div key={face.art}>
+        <strong data-preview={face.art}>{cardLabel(localize(card).faces[i].title)}</strong>
         <div className="rulesText printedRules"><PrintedRules id={card.id} face={i + 1} rules={face.text} /></div>
       </div>)}
     </details>}

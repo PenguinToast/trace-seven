@@ -1,3 +1,4 @@
+import { canonicalSpelling } from './cards/names.ts'
 import { joinMessages, msg } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
 import { cards, type Deck } from '../catalog.ts'
@@ -52,7 +53,8 @@ const cardPrefix = 'bc0f047c-01b1-427f-a439-d451eda'
 
 export function exportOctgn(deck: Deck) {
   function row(id: string, qty: number) {
-    const { title, code } = cards[id]
+    const { code } = cards[id]
+    const title = canonicalSpelling(cards[id])
     const escaped = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     return '    <card qty="' + qty + '" id="' + cardPrefix + code + '">' + escaped + '</card>'
   }

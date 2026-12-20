@@ -1,3 +1,4 @@
+import { cardLabel } from './names.ts'
 import { visibleLimit } from '../disabled.ts'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { animationGoals, winReminder } from '../../achievements.ts'
@@ -135,7 +136,7 @@ export function AnimationPicker({ current, select, rewards, side = 'runner', act
     <section className={'animationPicker ' + cards[id].side} aria-label={t('Card animations')}>
       <AnimationCards id={id} current={current} rewards={rewards}
         pick={k => { pick(k); inspectLocked(undefined) }} />
-      <fieldset key={id} className="animationOptions" aria-label={card(cards[id]).title}>
+      <fieldset key={id} className="animationOptions" aria-label={cardLabel(card(cards[id]).title)}>
         {[undefined, ...cardAnimations[id]].map(option => {
           const title = t(option ?? 'Standard reveal')
           const goal = option && animationGoals[option]

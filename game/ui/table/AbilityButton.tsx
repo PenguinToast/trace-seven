@@ -1,3 +1,5 @@
+import type { Message } from '../../engine/messages.ts'
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import type { NativeControl } from '../disabled.ts'
 import type { ComponentProps, ReactNode } from 'react'
 import type { Face, UnavailableAction } from '../../types.ts'
@@ -20,10 +22,11 @@ export function readSource(board: BoardControls, face: Face) {
 
 export { CopyBadge }
 
-export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, terms, blocked, className, ...button }:
-  Omit<NativeControl<ComponentProps<'button'>>, 'className' | 'style'> & {
+export function AbilityButton({ controls, face, copy, shared, name, context, count, place, verb, price, detail, terms, blocked, className, ...button }:
+  Omit<NativeControl<ComponentProps<'button'>>, 'className' | 'style' | 'name'> & {
     className?: 'breakConfirm' | 'runAbility' | 'resolveTrigger'
-    controls: BoardControls; face: Face; name?: string; price?: ReactNode; detail?: ReactNode
+    controls: BoardControls; face: Face; name?: LocalizedTitle; price?: ReactNode; detail?: ReactNode
+    context?: Message; count?: number; place?: string
     blocked?: UnavailableAction; copy?: number; shared?: boolean
   } & ({ terms: ActionTerms; verb?: ReactNode } | { terms?: ActionTerms; verb: ReactNode })) {
   const { title, t, translate } = useLanguage()
@@ -35,8 +38,10 @@ export function AbilityButton({ controls, face, copy, shared, name, verb, price,
     if (short.detail) detail ??= richText(translate(short.detail))
   }
   const full = title(face)
-  const label = !name || name === full ? compactName(face, full) : name
-  const source = (name ?? full) + (copy ? ' #' + copy : '')
+  const suffix = (count ? ' ×' + count : '') + (place ? ' · ' + place : '')
+  const primary = context ? translate(context) : name ?? full
+  const label = (primary === full && !suffix ? compactName(face, full) : primary) + suffix
+  const source = primary + suffix + (copy ? ' #' + copy : '')
   const art = useFaceArt()(face)
   const body = <>
     <span className="abilityLabel">

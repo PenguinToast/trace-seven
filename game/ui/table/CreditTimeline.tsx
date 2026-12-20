@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { creditMessage } from '../../engine/messages.ts'
 import { sides, type Tape } from '../../protocol.ts'
@@ -74,7 +75,7 @@ export function CreditTimeline({ tape, agendas, position, choose, replay, puzzle
   const moveName = (n: number) => t('Move {n}', { n })
   const stamp = [translate(move.groupMessage), move.actor && t(sideName(move.actor)), moveName(step)].filter(Boolean).join(' · ')
   const flagLabel = (a: AgendaMoment) => [!puzzle && t('Turn') + ' ' + a.turn, moveName(a.step),
-    t(sideName(a.side)), t(pointAction[a.kind]), a.id ? title({ id: a.id }) : a.sources && translate(a.sources),
+    t(sideName(a.side)), t(pointAction[a.kind]), a.id ? cardLabel(title({ id: a.id })) : a.sources && translate(a.sources),
     a.points !== undefined && pointsLabel(a.points)].filter(Boolean).join(' · ')
   const pools = sides.map(s => t(sideName(s)) + ' ' + translate(creditMessage(view[s].credits)))
   const hint = t('Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the point change.') +

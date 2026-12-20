@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -26,7 +27,7 @@ export function PoolTitle({ batch, page, named }: Named & { batch: PublicPileBat
   return <div className="poolTitle" data-destination={batch.destination}>
     {src && <img className="poolSource" src={src} alt="" />}
     <div className="poolHeading">
-      {source && <div className="poolName">{title(source)}</div>}
+      {source && <div className="poolName">{cardLabel(title(source))}</div>}
       <div className="poolMeta">
         <span>{t(labels[batch.destination])} · {batch.ids.length}</span>
         {batch.destination !== 'reveal' && <span className="poolRoute">
@@ -45,7 +46,7 @@ function PoolItems({ ids, inspect }: { ids: readonly string[]; inspect?: (face: 
   return <div className="poolItems">{ids.map((id, index) => {
     // Anonymous printings. No hand handles, activation targets or draft state.
     const face = { id, uid: 'public-' + index }
-    const src = art(face), name = title(face)
+    const src = art(face), name = cardLabel(title(face))
     const contents = <>{src && <img src={src} alt="" />}<span>{name}</span></>
     const style = { '--index': Math.min(index, 5) } as CSSProperties
     return inspect ? <button key={index} className="poolItem bare" style={style} data-preview={src}

@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { LegalityBadge } from '../formatRules.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -31,12 +32,13 @@ export function CardBrowser({ selection, actions, counts, close }: {
     return () => dialog.removeEventListener('keydown', key)
   }, [list, step])
 
-  return <Modal close={close} wide label={localize(card).title}>
+  const title = cardLabel(localize(card).title)
+  return <Modal close={close} wide label={title}>
     <div className="ws-browser" ref={browser}>
       <header>
         {list.length > 1 && <div className="ws-browse">
           <button aria-label={t('Previous card')} title={t('Previous card') + ' (←)'} onClick={() => step(-1)}><Glyph name="previous" /></button>
-          <span role="status" aria-atomic="true"><span>{localize(card).title} · </span>{index + 1} / {list.length}</span>
+          <span role="status" aria-atomic="true"><span>{title} · </span>{index + 1} / {list.length}</span>
           <button aria-label={t('Next card')} title={t('Next card') + ' (→)'} onClick={() => step(1)}><Glyph name="chevron" /></button>
         </div>}
         <div className="ws-detail">

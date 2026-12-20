@@ -4,7 +4,7 @@ import { signedValue, msg } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { displayLog } from '../i18n/log.ts'
 import { identityName } from '../cards/names.ts'
-import { cards } from '../../catalog.ts'
+import { cards, cardReference } from '../../catalog.ts'
 import { describeChange, destinationName, paymentReceipt, signedResource, type ChangeRow } from './changeSummary.ts'
 
 // Receipts are built from the public projection. Keep them in their original
@@ -32,7 +32,7 @@ export function resourceLabel(delta: ChangeRow['deltas'][number], compact: boole
 export function changeLabel(row: ChangeRow, language: Language, compact = false) {
   const identity = row.deltas[0]?.identity
   if (compact && identity && row.labelMessage)
-    return identityName(language.translate(row.labelMessage), cards[identity].title)
+    return identityName(language.title(cardReference(row.labelMessage) ?? { id: identity }), cards[identity])
   if (compact && row.compactMessage) return language.translate(row.compactMessage)
   if (row.logMessage) return displayLog(row.logMessage, language).map(part => part.text).join('')
   return row.labelMessage ? language.translate(row.labelMessage) : row.label

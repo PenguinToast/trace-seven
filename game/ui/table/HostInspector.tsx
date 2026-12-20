@@ -1,4 +1,4 @@
-import { titleMessage } from '../cards/names.ts'
+import { cardLabel, titleMessage } from '../cards/names.ts'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
@@ -29,7 +29,7 @@ export function HostInspector({ host, zone, controls }: { host: Face; zone: Tabl
   const footer = installs?.length === 1 ? { face: host, ability: installs[0] } : active.length === 1 ? active[0] : undefined
   function actionButton(face: Face, ability: Action) {
     const copy = copies.get(face.uid)
-    const name = title(face) + (copy ? ' #' + copy : '')
+    const name = cardLabel(title(face)) + (copy ? ' #' + copy : '')
     return <button className="primary hostAction" {...control(ability)} disabled={disabled}
       aria-label={name + ' · ' + text(actionLabel(ability))}
       onClick={e => { if (e.detail < 2) pressed(ability.key) }}>

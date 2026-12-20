@@ -1,3 +1,4 @@
+import type { LocalizedTitle } from './i18n/slots.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { LessonContent } from './table/LessonText.tsx'
 import { useRef, useState, type ReactNode } from 'react'
@@ -61,7 +62,7 @@ function ContactBook({ c, initial, preview, close }: {
 }
 
 export function KitTile({ id, caption, label, mark, team, locked, selected, onClick }: {
-  id: string; caption: string; label: string; mark?: ReactNode; team?: Faction; locked: boolean; selected: boolean; onClick: () => void
+  id: string; caption: LocalizedTitle; label: string; mark?: ReactNode; team?: Faction; locked: boolean; selected: boolean; onClick: () => void
 }) {
   const art = useCardArt()(cards[id].art)
   return <button aria-pressed={selected} data-locked={locked || undefined} data-team={team} aria-label={label} onClick={onClick}>

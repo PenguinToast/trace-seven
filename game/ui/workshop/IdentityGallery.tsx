@@ -8,14 +8,15 @@ import type { Side } from '../../types.ts'
 import { IdentityArt, IdentityRules } from '../cards/IdentityRules.tsx'
 import { LegalityBadge } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
-import { Details, identityName, Modal } from '../shared.tsx'
+import { canonicalSpelling, cardLabel, identityName, originalIdentityName } from '../cards/names.ts'
+import { Details, Modal } from '../shared.tsx'
 import { factionName } from '../cards/labels.ts'
 import { searchCards, searchTitles } from './search.ts'
 
 const beginner = new Set(Object.values(sparringSets.faction).map(deck => deck.identity))
 const identities = Object.values(cards).filter(c => c.type === 'identity' && supported.has(c.id))
   .sort((a, b) => Number(beginner.has(b.id)) - Number(beginner.has(a.id)) ||
-    identityName(a.title).localeCompare(identityName(b.title)))
+    originalIdentityName(canonicalSpelling(a)).localeCompare(originalIdentityName(canonicalSpelling(b))))
 
 export function legalIdentities(side: Side, format: string) {
   return fixedList(format)
@@ -29,7 +30,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
   selected: boolean; legal: boolean; inspect: (card: Card) => void; query: string
 }) {
   const { card: localize, t, phrase } = useLanguage()
-  const title = localize(card).title
+  const title = cardLabel(localize(card).title)
   const fixed = fixedList(format)
   return <article className="identityTile" data-faction={card.faction}
     data-selected={selected || undefined} data-locked={!legal || (fixed && selected) || undefined}>
@@ -38,7 +39,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
       <div>
         <button className="bare pickIdentity" aria-pressed={selected} aria-label={t('Select') + ' ' + title}
           disabled={visibleLimit(!legal || (fixed && selected), 'status')} onClick={() => pick(card)}>
-          <strong>{identityName(title, card.title)}</strong>
+          <strong>{identityName(title, card)}</strong>
           {selected && <Glyph name="check" />}
         </button>
         <div className="identityStats">
@@ -108,7 +109,7 @@ export function IdentityGallery({ card, format, pick, legal }: Choice & { legal:
           pick={pick} selected={card === c} legal={legal.includes(c)} inspect={inspect} query={query} />)}
       </div>
     </div>
-    {detail && <Modal close={() => inspect(undefined)} label={localize(detail).title} wide>
+    {detail && <Modal close={() => inspect(undefined)} label={cardLabel(localize(detail).title)} wide>
       <Details card={detail}>
         <LegalityBadge card={detail} format={format} />
         {detail !== card && legal.includes(detail) && <button className="primary"

@@ -8,10 +8,12 @@ const callee = (n: ts.CallExpression) =>
 
 export function isInterfaceCall(n: ts.CallExpression, checker: ts.TypeChecker) {
   if (['t', 'tr', 'inline'].includes(callee(n) ?? '')) return true
-  // Catch destructuring and renamed local translators. Translate's signature
-  // is shared with formatMessage; the formatter itself does no lookup.
+  // Catch renamed UI translators and engine callbacks. The engine
+  // formatter itself does no lookup.
   const signature = checker.getResolvedSignature(n)?.declaration
   if (!signature) return false
+  if (path(signature).endsWith('ui/i18n/messages.ts') && ts.isTypeAliasDeclaration(signature.parent) &&
+      signature.parent.name.text === 'Translate') return true
   if (path(signature).endsWith('ui/i18n/translator.ts')) {
     const declaration = ts.isArrowFunction(signature) ? signature.parent : signature
     return (ts.isVariableDeclaration(declaration) || ts.isFunctionDeclaration(declaration)) &&
@@ -49,23 +51,6 @@ function printedTitle(symbol: ts.Symbol | undefined) {
   return symbol?.name === 'title' && symbol.declarations?.some(d =>
     /(^|\/)catalog\.ts$/.test(path(d)) ||
     ts.isTypeAliasDeclaration(d.parent.parent) && d.parent.parent.name.text === 'Face')
-}
-
-// Follow the returned value, ignoring conditions and unused nested helpers.
-function returnedName(fn: ts.Node | undefined, inspect: (n: ts.Expression) => string | undefined) {
-  if (!fn || !(ts.isFunctionDeclaration(fn) || ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) ||
-    ts.isMethodDeclaration(fn)) || !fn.body) return
-  function visit(node: ts.Node): string | undefined {
-    // English-only receipts can use the original engine spelling.
-    if (ts.isIfStatement(node) && ts.isBinaryExpression(node.expression)) {
-      const { left, right, operatorToken } = node.expression
-      if (operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && left.getText() === 'language.locale' &&
-          ts.isStringLiteral(right) && right.text === 'en') return node.elseStatement && visit(node.elseStatement)
-    }
-    if (ts.isReturnStatement(node) && node.expression) return inspect(node.expression)
-    if (!ts.isFunctionLike(node)) return ts.forEachChild(node, visit)
-  }
-  return ts.isBlock(fn.body) ? visit(fn.body) : inspect(fn.body)
 }
 
 // Detect a printed name even when someone first assigns it to an untyped
@@ -122,33 +107,14 @@ export function rawCardName(n: ts.Expression, checker: ts.TypeChecker, seen = ne
   if (ts.isArrowFunction(n) && !ts.isBlock(n.body)) return raw(n.body)
   if (ts.isCallExpression(n)) {
     if (isInterfaceCall(n, checker)) return
-    if (['map', 'flatMap'].includes(callee(n) ?? '') && n.arguments[0]) {
-      for (const fn of checker.getTypeAtLocation(n.arguments[0]).getCallSignatures()) {
-        const hit = returnedName(fn.declaration, raw)
-        if (hit) return hit
-      }
-    }
     const d = checker.getResolvedSignature(n)?.declaration
     if (d && path(d).endsWith('ui/cards/names.ts')) {
       const source = ts.isArrowFunction(d) ? d.parent : d
       if ((ts.isVariableDeclaration(source) || ts.isFunctionDeclaration(source)) &&
           ['title', 'titleOverride'].includes(source.name?.getText() ?? '')) return n.getText()
-      // The second argument identifies the parent corporation. Only the
-      // first supplies text for the compact label.
-      if (ts.isFunctionDeclaration(source) && source.name?.text === 'identityName' && n.arguments[0])
-        return raw(n.arguments[0])
     }
     for (const argument of n.arguments) {
       const hit = raw(argument)
-      if (hit) return hit
-    }
-    // A UI helper can accept an entire card and erase the provenance of
-    // its title by returning string. Follow these calls across modules.
-    if (d && /(^|\/)ui\//.test(path(d)) &&
-        // The resolver must read the original spelling to resolve it.
-        !(d.getSourceFile() === n.getSourceFile() && path(d).endsWith('ui/i18n/cards.ts')) &&
-        checker.isTypeAssignableTo(checker.getNonNullableType(type), checker.getStringType())) {
-      const hit = returnedName(d, raw)
       if (hit) return hit
     }
     if (ts.isPropertyAccessExpression(n.expression)) return raw(n.expression.expression)
@@ -168,12 +134,6 @@ function renderedCardName(n: ts.Expression, checker: ts.TypeChecker): string | u
     if ([ts.SyntaxKind.PlusToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(op))
       return shown(n.left) ?? shown(n.right)
     return
-  }
-  // Inspect what a list renders, not the spellings used to filter or sort it.
-  if (ts.isCallExpression(n) && ['map', 'flatMap'].includes(callee(n) ?? '')) {
-    const fn = n.arguments[0]
-    if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) return returnedName(fn, shown)
-    return rawCardName(n, checker)
   }
   const type = checker.getNonNullableType(checker.getTypeAtLocation(n))
   if (checker.isTypeAssignableTo(type, checker.getStringType()) || ts.isArrayLiteralExpression(n) ||
@@ -210,17 +170,24 @@ export function checkRenderedTitles(node: ts.Node, checker: ts.TypeChecker, prob
   if (key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) && key.text === 'printedTitle' &&
       /(^|\/)ui\//.test(path(node)) && !spellingIndex(node)) issue(node, node.getText())
 
+  // Native elements accept arbitrary strings. Stop a raw catalog or seat
+  // title at the read, before a helper can widen it. Non-display data must
+  // request a canonical spelling explicitly. No function bodies are traced.
+  if (key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) && key.text === 'title' &&
+      /(^|\/)ui\//.test(path(node)) && !path(node).endsWith('ui/cards/names.ts') && !spellingIndex(node)) {
+    const symbol = ts.isBindingElement(node) ? checker.getTypeAtLocation(node.parent).getProperty('title') :
+      ts.isElementAccessExpression(node) ? checker.getNonNullableType(checker.getTypeAtLocation(node.expression)).getProperty('title') :
+        checker.getSymbolAtLocation(node)
+    const comparing = ts.isBinaryExpression(node.parent) &&
+      [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(node.parent.operatorToken.kind)
+    if (!comparing && printedTitle(symbol) &&
+        slotKind(checker.getNonNullableType(checker.getTypeAtLocation(ts.isBindingElement(node) ? node.name : node))) !== 'card')
+      issue(node, node.getText())
+  }
   if (ts.isJsxExpression(node) && node.expression) {
-    if (ts.isJsxAttribute(node.parent)) {
-      if (!labels.has(node.parent.name.getText())) return
-    } else {
-      const owner = ts.isJsxElement(node.parent) && node.parent.openingElement.tagName.getText()
-      if (owner === 'LessonText' || owner === 'Term') return
-      // The inspector shows the original English printing as secondary text.
-      if (ts.findAncestor(node, a => ts.isJsxElement(a) && a.openingElement.tagName.getText() === 'details' &&
-          a.openingElement.attributes.properties.some(p => ts.isJsxAttribute(p) && p.name.getText() === 'lang' &&
-            p.initializer && ts.isStringLiteral(p.initializer) && p.initializer.text === 'en'))) return
-    }
+    if (ts.isJsxAttribute(node.parent) && !labels.has(node.parent.name.getText())) return
+    // LessonText resolves card mentions in authored English translations.
+    if (ts.isJsxElement(node.parent) && node.parent.openingElement.tagName.getText() === 'LessonText') return
     issue(node, renderedCardName(node.expression, checker))
   }
   if (ts.isJsxSpreadAttribute(node)) {

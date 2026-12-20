@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
@@ -37,11 +38,11 @@ export function LockdownPlate({ lockdown, warning, covered }: {
       </span> : <>
         <img className="lockdownArt" src={art} alt="" draggable={false} />
         <Glyph name="lock" />
-        <span className="lockdownName">{card.title}</span>
+        <span className="lockdownName">{cardLabel(card.title)}</span>
         <span className="lockdownUntil">{until}</span>
       </>}
     </button>
-    {reading && createPortal(<Modal label={card.title} wide close={() => read(false)}>
+    {reading && createPortal(<Modal label={cardLabel(card.title)} wide close={() => read(false)}>
       <Details card={card} face={face} />
     </Modal>, document.body)}
   </>

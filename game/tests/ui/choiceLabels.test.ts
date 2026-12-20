@@ -80,7 +80,7 @@ test('Cultivate shows the viewed order, then builds a private new order after th
   const labels = choiceLabels(g.project('corp'), order)
   assert.notEqual(labels.get(order[0]), labels.get(order[2]))
   g.apply('corp', order[2].key)
-  assert.deepEqual(pickedCards(g.project('corp')).map(c => c.id), ['tithe'])
+  assert.deepEqual(pickedCards(g.project('corp'), zh).map(c => c.id), ['tithe'])
   assert.equal(g.project('runner').pickProgress, undefined)
   assert.equal(g.project('spectator').pickProgress, undefined)
   step(g, 'select', top[3])
@@ -123,7 +123,7 @@ test('Stopping Madani after one pick keeps the stored program inactive until a p
   step(g, 'ability', console)
   step(g, 'select', unity)
   const v = g.project('runner')
-  assert.deepEqual(pickedCards(v).map(c => c.id), ['unity'])
+  assert.deepEqual(pickedCards(v, zh).map(c => c.id), ['unity'])
   assert.equal(pickVerb(v, v.actions.find(a => a.card === cleaver.uid)!), 'Host')
   const done = v.actions.find(a => a.mode === 'decline')!
   assert.deepEqual(pickCompletion(v, { ...done, label: 'Renamed' }), msg('Done'))

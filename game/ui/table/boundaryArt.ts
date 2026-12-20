@@ -6,7 +6,7 @@ import { missionName } from '../heistContracts.tsx'
 import type { Chapter } from '../../story/index.ts'
 import type { Face } from '../../types.ts'
 import { fullArt } from '../cards/cardArt.ts'
-import { title, identityName } from '../cards/names.ts'
+import { title, originalIdentityName } from '../cards/names.ts'
 import { faceArt } from './presentation.ts'
 
 // Use a shot already seen in the briefing. A chapter's closing art can
@@ -20,7 +20,7 @@ export function identityArt(face: Face, cardArt: Artwork) {
   return art && fullArt(cardArt(art))
 }
 
-export const identityLabel = (face: Face) => identityName(title(face))
+export const identityLabel = (face: Face) => originalIdentityName(title(face))
 
 export const heistStage = (h: Heist) =>
   h.job === 'hq' ? msg('Finale') : msg('Raid {0} / {1}', h.stage, raidCount(h))

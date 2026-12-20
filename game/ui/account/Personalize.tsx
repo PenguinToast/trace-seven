@@ -101,7 +101,7 @@ const portraitGroups = { art: 'Illustrations', runner: 'Runner', corp: 'Corp' } 
 export function usePortraitLabel() {
   const { t, card } = useLanguage()
   return (name: string) => isCharacterPortrait(name) ? name : isIllustration(name) ? t(name)
-    : identityName(card(cards[name]).title, cards[name].title)
+    : identityName(card(cards[name]).title, cards[name])
 }
 
 function PortraitPicker({ current, select }: { current: string; select: (name: string) => void }) {

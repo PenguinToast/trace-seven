@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -27,7 +28,7 @@ export const examples: Reading[] = [
 export function ReadingButton({ lesson, named, preview }: { lesson: Reading; named?: boolean; preview?: boolean }) {
   const { card, t } = useLanguage()
   const [show, setShow] = useState(false)
-  const title = card(cards[lesson.card]).title
+  const title = cardLabel(card(cards[lesson.card]).title)
   const label = t('Explain {name}', { name: title })
   return <>
     <button className={preview ? 'readingPreview bare' : 'explainCard'} aria-label={label}

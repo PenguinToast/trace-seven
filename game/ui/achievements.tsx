@@ -1,10 +1,12 @@
+import type { LocalizedTitle } from './i18n/slots.ts'
 import { visibleLimit } from './disabled.ts'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { animationAchievements, winReminder, type AnimationAchievement } from '../achievements.ts'
 import { cards } from '../catalog.ts'
 import { overdriveId } from '../heist/overdrive.ts'
-import { systemIds, systems, type System } from '../heist/systems.ts'
+import { systemId } from '../heist/physical.ts'
+import { systemIds, type System } from '../heist/systems.ts'
 import type { PlayerProfile } from './account/player.tsx'
 import type { SessionFrame } from './Frame.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
@@ -141,7 +143,7 @@ function placeReward(tip: HTMLElement, anchor: HTMLElement) {
 }
 
 function Tile({ title, design, side, state, card, art, challenge, condition, open, children }: {
-  title: string; design?: string; side?: string; state: Status; card: string; art: string
+  title: string; design?: string; side?: string; state: Status; card: LocalizedTitle; art: string
   challenge: string; condition?: string; open: () => void; children: ReactNode
 }) {
   const { t } = useLanguage()
@@ -164,8 +166,8 @@ function Tile({ title, design, side, state, card, art, challenge, condition, ope
 function PrintReward({ profile, system, state, open, select }: {
   profile: PlayerProfile; system: System; state: Status; open: boolean; select: (key?: string) => void
 }) {
-  const { t } = useLanguage()
-  const title = t(systems[system].name)
+  const { t, card } = useLanguage()
+  const title = card(cards[systemId(system, 'agenda')]).title
   const art = variant(system, 'agenda')
   return <>
     <Tile title={title} card={title} art={art} state={state} open={() => select(overdriveId(system))}

@@ -1,3 +1,4 @@
+import { identityName } from './cards/names.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
@@ -68,7 +69,7 @@ function NextStep({ match, c }: { match: Brief; c: Collection }) {
 }
 
 export function SafehouseBrief({ match, next, c }: { match?: Brief; next?: Heist; c: Collection }) {
-  const { t, kitName, names } = useHeistText()
+  const { t, kitName, cardName, runnerName } = useHeistText()
   const kit = runnerFor(match?.heist ?? { edition: heistEdition, runner: 'criminal' })
   const art = useCardArt()
   return <section className="safeBrief" aria-label={t("Heist overview")}>
@@ -77,7 +78,7 @@ export function SafehouseBrief({ match, next, c }: { match?: Brief; next?: Heist
       <div className="safeIdentity">
         <span style={{ backgroundImage: 'url(' + art(cards[kit.identity].art) + ')' }} />
         <div><small>{t(match?.heist ? 'Your Runner' : 'Your first Runner')}</small>
-          <h2>{match?.heist ? names(kit.title) + ' · ' + kitName(match.heist.signature) : names('Zahya Sadeghi')}</h2>
+          <h2>{match?.heist ? runnerName(kit) + ' · ' + kitName(match.heist.signature) : identityName(cardName(kit.identity))}</h2>
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { display } from '../i18n/slots.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
@@ -115,7 +116,7 @@ export function Goal({ puzzle: p, change }: Props) {
     open(name)
   }
   function cardField(name: CardField, card?: Card) {
-    const value = card ? language.card(card).title : anyLabel
+    const value = card ? cardLabel(language.card(card).title) : anyLabel
     return (
       <label>
         {t(name)}
@@ -371,7 +372,7 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
           <Select aria-label={t('Card')} className="ps-cardSlot" value={start}
             onChange={e => set({ ...entry, start: +e.target.value })}>
             {start > size && <option disabled={visibleLimit(true, 'selection')} value={start}>#{start}</option>}
-            {pile?.map((s, i) => <option key={i} value={i + 1}>#{i + 1} · {language.card(cards[idOf(s)]).title}</option>)}
+            {pile?.map((s, i) => <option key={i} value={i + 1}>#{i + 1} · {cardLabel(language.card(cards[idOf(s)]).title)}</option>)}
           </Select>
         </>
       ) : (
@@ -425,7 +426,7 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
           <input type="checkbox" checked={!!hosts[i].id}
             onChange={e => set({ ...entry, hosts: hosts.map((h, j) =>
               j !== i ? h : e.target.checked ? { position, id } : { position }) })} />
-          <span>{t('Reveal host name')} · #{position} {language.card(cards[id]).title}</span>
+          <span>{t('Reveal host name')} · #{position} {cardLabel(language.card(cards[id]).title)}</span>
         </label>
       ))}
     </div>

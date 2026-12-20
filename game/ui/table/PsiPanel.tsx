@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cardMention } from '../../engine/messages.ts'
@@ -44,7 +45,7 @@ export function PsiResult({ event, nextChoice }: {
       <span className="runner">{t('Runner')} <b>{richText(event.runner + '₡')}</b></span>
     </div>
     {!nextChoice && <div className="psiEffect" data-preview={card.art}>
-      {!cardMention(event.effectMessage, card) && localize(card).title + ' · '}{effect}
+      {!cardMention(event.effectMessage, card) && cardLabel(localize(card).title) + ' · '}{effect}
     </div>}
   </section>
 }

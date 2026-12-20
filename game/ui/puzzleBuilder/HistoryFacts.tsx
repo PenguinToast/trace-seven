@@ -1,3 +1,5 @@
+import { canonicalSpelling } from '../cards/names.ts'
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import { visibleLimit } from '../disabled.ts'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -12,7 +14,7 @@ import { Modal } from '../shared.tsx'
 import { SetupHelp } from './SetupHelp.tsx'
 import './history.css'
 
-type Source = { copy: string; id: string; title: string; location: string }
+type Source = { copy: string; id: string; title: LocalizedTitle; location: string }
 export type HistoryItem = {
   key: string
   source?: Source
@@ -43,7 +45,7 @@ function HistoryList({ items, choose, query }: {
   const basic: HistoryItem[] = []
   for (const i of items) {
     if (words.length) {
-      const match = normalize([name(i), i.source && cards[i.source.id].title, ...(i.help?.map(text) ?? [])].join(' '))
+      const match = normalize([name(i), i.source && canonicalSpelling(cards[i.source.id]), ...(i.help?.map(text) ?? [])].join(' '))
       if (!words.every(word => match.includes(word))) continue
     }
     if (!i.source) basic.push(i)

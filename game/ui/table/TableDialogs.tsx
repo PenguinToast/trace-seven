@@ -1,3 +1,4 @@
+import { cardLabel, title as originalTitle } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { pending } from '../disabled.ts'
 import { useContext, useLayoutEffect, useState } from 'react'
@@ -15,7 +16,7 @@ import { CardChooser } from '../cards/CardChooser.tsx'
 import { readingFace } from '../cards/cardStats.ts'
 import { GripPayment } from './GripPayment.tsx'
 import type { Face } from '../../types.ts'
-import { cards } from '../../catalog.ts'
+import { cardAlias, cards } from '../../catalog.ts'
 import { Modal, Details, richText, two } from '../shared.tsx'
 import { exercise } from '../../story/course.ts'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
@@ -321,7 +322,10 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <Modal close={() => setReplace(undefined)}>
           <h2>{t('Replace installed card?')}</h2>
           <p>
-            {t('Installing')} {(replace.id && title({ id: replace.id })) || (focus && title(focus)) || t('this card')} {t('will trash')} {replace.replaces!.join(', ')}.
+            {t('Installing')} {(replace.id && cardLabel(title({ id: replace.id }))) || (focus && cardLabel(title(focus))) || t('this card')} {t('will trash')} {replace.replaces.map(name => {
+              const old = v.rig.find(f => f.id && originalTitle(f) === name)
+              return old ? cardLabel(title(old)) : translate(cardAlias(name))
+            }).join(', ')}.
           </p>
           <div className="row">
             <button onClick={() => setReplace(undefined)}>{t('Cancel')}</button>
@@ -337,7 +341,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {(popup === 'detail' || popup === 'readCard' || popup === 'offerCard') && focus && (
-        <Modal label={title(readingFace(focus))} close={() => open('')} wide>
+        <Modal label={cardLabel(title(readingFace(focus)))} close={() => open('')} wide>
           <Details card={cards[focus.id || '']} face={focus}
             actions={popup === 'offerCard' && picks?.offer === 'card' &&
               <InstallPickActions board={controls.board} action={picks.items[0].a} close={() => open('')} />}>

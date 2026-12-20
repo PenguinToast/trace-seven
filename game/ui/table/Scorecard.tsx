@@ -10,7 +10,7 @@ import { sides } from '../../protocol.ts'
 import type { View } from '../../types.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { LessonContent } from './LessonText.tsx'
-import { identityName } from '../cards/names.ts'
+import { cardLabel, identityName } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
@@ -143,7 +143,7 @@ function ResultMove({ view, review, lesson, puzzle, explain, available, canPlay,
     {card ? <button className="decisive" data-card={card.id} data-preview={cardArt(card.art)}
       aria-haspopup="dialog" onClick={() => setInspect(card.id)}>
       <img alt="" src={cardArt(card.art)} />
-      <span>{moment && <b>{stamp}</b>}<strong>{title({ id: card.id })}</strong></span>
+      <span>{moment && <b>{stamp}</b>}<strong>{cardLabel(title({ id: card.id }))}</strong></span>
       {moment?.points !== undefined && <b>{pointsLabel(moment.points)}</b>}
     </button> : explanation ? <p>{explanation}</p> :
       <span title={caption || undefined}><b>{stamp}</b><strong>{caption}</strong></span>}

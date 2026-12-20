@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { UnavailableDetails } from '../cards/Unavailable.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import { cards } from '../../catalog.ts'
@@ -35,7 +36,7 @@ export function ChoiceReader({ face, board, close }: { face: Face; board: BoardC
       <button ref={button} className="bare readerTitle" aria-haspopup="dialog"
         aria-label={t('View full card') + ' · ' + title(print)} onClick={() => board.open('readCard')}>
         {art && <span className="readerArt"><img src={art} alt="" /></span>}
-        <span>{title(print)}</span> <Glyph name="launch" />
+        <span>{cardLabel(title(print))}</span> <Glyph name="launch" />
       </button>
       <div className="readerStats">
         {badges.map(({ kind, count, description }) => {

@@ -1,5 +1,4 @@
-import { display as displayText } from '../i18n/slots.ts'
-import { msg } from '../../engine/messages.ts'
+import { titleMessage } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
@@ -101,7 +100,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
   const choiceNote = repeated ? undefined : group?.note
   const showOptions = () => {
-    if (pay || readIce) return inspect({ title: language.title(readingFace(f)), faces: [f], detail: f, standalone: readIce })
+    if (pay || readIce) return inspect({ title: titleMessage(readingFace(f)), faces: [f], detail: f, standalone: readIce })
     if (picked) return open(controls.reading ? 'readCard' : 'detail')
     if (zone && !plays.length) return inspect({ ...zone, detail: f })
     select(f)
@@ -217,7 +216,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const badge = group && !inZone && !scoreRow && <ChoiceBadge group={group} controls={controls} />
   const hosted = !!f.hosted?.length && !fromHost && <HostButton face={f} controls={controls} />
   const quickMenuPanel = visible && <CardQuickMenu point={point} controls={controls} close={() => setPoint(undefined)}
-    name={displayText(language.title(readingFace(f)) + (copyNumber ? ' · ' + language.translate(msg('Copy #{0}', copyNumber)) : ''))}
+    name={language.title(readingFace(f))} copy={copyNumber}
     inspect={showOptions} />
   return { display, events, peekMouse, badge, hosted, quickMenuPanel }
 }

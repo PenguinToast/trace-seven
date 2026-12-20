@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IdentityImage } from '../cards/IdentityRules.tsx'
 import { useCardArt } from '../cards/artwork.ts'
-import { identityName } from '../cards/names.ts'
+import { cardLabel, identityName } from '../cards/names.ts'
 import { sideName } from '../playerName.ts'
 import { Glyph, type IconName } from '../icons.tsx'
 import type { RoomInfo } from '../../protocol.ts'
@@ -22,7 +22,7 @@ export function RoomIdentity({ id, listing }: { id: string; listing?: boolean })
   const art = useCardArt()
   const card = cards[id] && localize(cards[id])
   if (!card) return null
-  return <span className={'mpIdentity ' + card.side} title={card.title}>
+  return <span className={'mpIdentity ' + card.side} title={cardLabel(card.title)}>
     <span className={listing ? 'mpSide' : 'mpPortrait'} role="img" aria-label={t(sideName(card.side))}>
       {listing ? <Glyph name={card.side} /> : <IdentityImage src={art(card.art)} lazy />}
     </span>

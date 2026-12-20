@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { cards as designs } from '../../catalog.ts'
 import { memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
@@ -17,7 +18,7 @@ export function DiscardShortcuts({ sides, controls }: { sides: Side[]; controls:
     {sides.map(side => {
       const eligible = controls.menu.piles[side]
       const detail = eligible.size === 1
-        ? '· ' + title(eligible.values().next().value!)
+        ? '· ' + cardLabel(title(eligible.values().next().value!))
         : t('· {0} available', { 0: eligible.size })
       return <button key={side} className="pileCue" data-pile-cue={side} aria-haspopup="dialog"
         onClick={() => controls.inspect(discardPile(controls.v, side))}>
@@ -40,7 +41,7 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: ResourceC
     {current && <Readout className="bare" icon="resolving" data-pile="current"
       label={t('Active current') + ' · ' + printed(current)} localizedLabel help="Inspect this card"
       open={() => controls.inspect({ title: 'Active current', faces: [current], side })}>
-      <Icon name="resolving" /><b className="currentTitle">{printed(current)}</b>
+      <Icon name="resolving" /><b className="currentTitle">{cardLabel(printed(current))}</b>
     </Readout>}
     {Object.entries(extraPiles).map(([key, { title, short, icon, help }]) => {
       const faces = cards.filter(f => f !== current && extraPile(f) === key)

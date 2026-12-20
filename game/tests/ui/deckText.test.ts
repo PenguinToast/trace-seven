@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { AmbiguousCard, parseList, exportList } from '../../ui/deckText.ts'
 import { library, skirmishOpponents } from '../../lists.ts'
-import { cards, validate, type Card } from '../../catalog.ts'
+import { cards, validate } from '../../catalog.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { language } from '../../ui/i18n/translator.ts'
 import { importProblem } from '../../ui/workshop/messages.ts'
@@ -21,7 +21,9 @@ test('Localized decklists merge English and translated copies, reject ambiguous 
   const italian = cardLanguage('it').card
   const reprints = [identity.title, '1x Scommessa Sicura', '1x Azzardo sicuro', '1x Sure Gamble']
   assert.deepEqual(parseList(reprints.join('\n'), 'open', '', italian).cards, { sure_gamble: 3 })
-  const ambiguous = (card: Card) => card.id === 'conduit' || card.id === 'cleaver' ? { ...card, title: 'Écho perdu' } : card
+  const ambiguous = cardLanguage('fr', undefined, {
+    fields: {}, extra: {}, sheet: { [cards.conduit.code]: 'Écho perdu', [cards.cleaver.code]: 'Écho perdu' },
+  }).card
   assert.throws(() => parseList(identity.title + '\n1x Echo perdu', 'standard', '', ambiguous), AmbiguousCard)
 })
 

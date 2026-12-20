@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { cards } from '../../catalog.ts'
@@ -24,7 +25,7 @@ export function IceExample({ rezzed }: { rezzed: boolean }) {
             <div>
               <div className="face">
                 {seat === 'Corp' || rezzed ? <>
-                  <img className="cardart" src={art(card.art)} alt={card.title} data-facedown={!rezzed || undefined} />
+                  <img className="cardart" src={art(card.art)} alt={cardLabel(card.title)} data-facedown={!rezzed || undefined} />
                   <CardTokens stats={stats} />
                 </> : <><Sleeve /><span className="srOnly">{t('Card back')}</span></>}
               </div>

@@ -1,3 +1,4 @@
+import { cardLabel } from './names.ts'
 import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from './artwork.ts'
@@ -23,7 +24,7 @@ export function PickSteps({ steps }: { steps: NonNullable<View['pickSteps']> }) 
       return <div key={i} data-zone={zone} aria-current={i === current ? 'step' : undefined}
         data-preview={c ? cardArt(c.art) : undefined}>
         {c && <img data-step={i} src={cardArt(c.art)} alt="" />}
-        <span>{zoneMessage ? translate(zoneMessage) : zone}<small>{c ? card(c).title : taskMessage ? translate(taskMessage) : task}</small></span>
+        <span>{zoneMessage ? translate(zoneMessage) : zone}<small>{c ? cardLabel(card(c).title) : taskMessage ? translate(taskMessage) : task}</small></span>
       </div>
     })}
   </div>
@@ -32,12 +33,11 @@ export function PickSteps({ steps }: { steps: NonNullable<View['pickSteps']> }) 
 function usePicks(view: View, draft?: PickDraft) {
   const language = useLanguage()
   const faceArt = useFaceArt()
-  const picks = pickedCards(view, language)
-  if (draft) picks.push(...draft.selected.map(({ a }) => ({ id: a.id, name: language.label(a) })))
-  return picks.map(({ id, name }, i) => {
-    const item = draft?.selected[i - draft.fixed]
-    return { name, item, art: item ? faceArt(item.face) : id && faceArt({ uid: '', id }) }
-  })
+  const fixed = pickedCards(view, language).map(({ id, name }) => ({
+    name, item: undefined, art: id && faceArt({ uid: '', id }),
+  }))
+  const selected = draft?.selected.map(item => ({ name: language.label(item.a), item, art: faceArt(item.face) })) ?? []
+  return [...fixed, ...selected]
 }
 
 export function PickProgress({ view, draft, disabled }: { view: View; draft?: PickDraft; disabled?: NativeDisabled }) {

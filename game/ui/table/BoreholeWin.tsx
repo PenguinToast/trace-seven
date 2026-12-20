@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { cards } from '../../catalog.ts'
 import { StatGlyph } from '../cards/CardTokens.tsx'
 import { useCardArt } from '../cards/artwork.ts'
@@ -8,7 +9,7 @@ import './boreholeWin.css'
 export function BoreholeWin() {
   const source = cards.superdeep_borehole
   const art = useCardArt()(source.art)
-  const title = useLanguage().card(source).title
+  const title = cardLabel(useLanguage().card(source).title)
   return <>
     <div className="boreBank"><BoreStrata right={false} /></div>
     <div className="boreBank east"><BoreStrata right /></div>

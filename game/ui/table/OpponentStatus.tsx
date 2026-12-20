@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import type { View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { identityName } from '../cards/names.ts'
+import { cardLabel, identityName } from '../cards/names.ts'
 import { waitingOnRun } from './runWindows.ts'
 import { capitalize } from './presentation.ts'
 
@@ -45,7 +45,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
     : v.reaction?.ordering ? t('Choosing which ability resolves next')
     : resolving ? t('Resolving') + ' ' + identityName(title({ id: resolving }))
     : card
-    ? (v.phase === 'access' ? accessLabel : t('Access effect') + ' · ') + title(card)
+    ? (v.phase === 'access' ? accessLabel : t('Access effect') + ' · ') + cardLabel(title(card))
     : waiting ? t(waiting) : turn && clicks ? locale !== 'en' ? t('Clicks left') + ' · ' + clicks : clicks + (clicks === 1 ? ' click left' : ' clicks left')
     : turn ? t('After the last click')
     : v.phase === 'mulligan' ? t('Keep or redraw')

@@ -1,3 +1,4 @@
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import { msg } from '../../engine/messages.ts'
 import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -11,7 +12,7 @@ import { TriggerAbility, TriggerOrder } from './TriggerOrder.tsx'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
 
-export type TriggerEntry = { a: Action; face: Face; name: string; copy?: number; detail: string; place: string }
+export type TriggerEntry = { a: Action; face: Face; name: LocalizedTitle; count?: number; copy?: number; detail: string; place: string }
 
 // A remembered list identifies cards. A batch may offer the same card
 // once per target, in menu order. Draft and submit the distinct wire keys.
@@ -37,7 +38,7 @@ function orderedKeys(entries: TriggerEntry[], cards: string[]) {
 function groups(items: TriggerEntry[]) {
   const groups = new Map<string, TriggerEntry[]>()
   for (const e of items) {
-    const key = JSON.stringify([e.a.id, e.name, e.a.triggerIncome ? '' : e.detail])
+    const key = JSON.stringify([e.a.id, e.name, e.count, e.a.triggerIncome ? '' : e.detail])
     const group = groups.get(key)
     if (group) group.push(e)
     else groups.set(key, [e])
@@ -88,13 +89,13 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
     const detail = amount
       ? '+' + amount + '₡' + (held ? ' · ' + t('{0}₡ left', { 0: held - amount }) : '')
       : orderDescription(a, f, language)
-    return { a, face: f, name: compactName(f, name) + (count ? ' ×' + count : ''), copy, detail, place }
+    return { a, face: f, name: compactName(f, name), count, copy, detail, place }
   })
   function renderGroup(group: TriggerEntry[]) {
-    const { name, a } = group[0]
+    const { name, count, a } = group[0]
     const detail = a.triggerIncome ? '' : group[0].detail
     const many = group.length > 1
-    return <div className="triggerGroup" key={JSON.stringify([a.id, name, detail])}>
+    return <div className="triggerGroup" key={JSON.stringify([a.id, name, count, detail])}>
       {many && detail && <div className="triggerCaption">{richText(detail)}</div>}
       <div className={many ? 'triggerCopies' : ''}>
         {group.map(entry => <TriggerAbility key={entry.a.key} board={board} entry={entry}
@@ -112,10 +113,10 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
   // Numbers on the art identify copies, regardless of the drafted order.
   // Keep Corp locations in the payout summary when only one copy pays.
   const sources = income.map(group => {
-    const { name, a } = group[0]
+    const { name, count, a } = group[0]
     const partial = entries.some(e => e.a.id === a.id && !e.a.triggerIncome)
     const labels = group.map(e => partial && e.place ? e.place : e.copy ? '#' + e.copy : '')
-    return name + (labels.every(Boolean) ? ' ' + labels.join(' + ') : group.length > 1 ? ' ×' + group.length : '')
+    return name + (count ? ' ×' + count : '') + (labels.every(Boolean) ? ' ' + labels.join(' + ') : group.length > 1 ? ' ×' + group.length : '')
   }).join(' · ')
   const bulk = combine && <section aria-label={t('Credit payouts')} className="triggerPayouts">
     <div>

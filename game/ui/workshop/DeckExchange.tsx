@@ -27,7 +27,7 @@ function Summary({ deck, showFormat, issues = validate(deck).length }: { deck: D
   const cardArt = usePoolArtwork(deck.format, deck.format)
   const { t, card, quantity } = useLanguage()
   const identity = card(cards[deck.identity])
-  const subtitle = secondaryIdentity(deck.name, identity.title, cards[deck.identity].title)
+  const subtitle = secondaryIdentity(deck.name, identity.title, cards[deck.identity])
   return <div className={'exchangeSummary ' + deck.side}>
     <img src={cardArt(identity.art)} alt="" />
     <div>

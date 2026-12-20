@@ -1,9 +1,15 @@
-import type { LocalizedTitle } from '../i18n/slots.ts'
+import type { LocalizedTitle, PrintedTitle } from '../i18n/slots.ts'
 import { cardAlias, cardName, msg } from '../../engine/messages.ts'
 import { cards, printedFace } from '../../catalog.ts'
 import { formerSystemTitles } from '../../heist/physical.ts'
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import type { Face } from '../../types.ts'
+
+// Search keys, wire messages and deck exports use the original spelling.
+// This value is deliberately incompatible with every card display slot.
+export function canonicalSpelling(card: { title: string }): PrintedTitle
+export function canonicalSpelling(card?: { title?: string }): PrintedTitle | undefined
+export function canonicalSpelling(card?: { title?: string }) { return card?.title }
 
 // A replay may supply the former title alongside the public design ID.
 // In that case use the current printing. Keep other projected labels intact.
@@ -35,9 +41,9 @@ for (const card of Object.values(cards)) {
     if (sheet[card.code]) parentPrintings.add(sheet[card.code])
   }
 }
-export function identityName(printed: LocalizedTitle, original?: string): LocalizedTitle
-export function identityName(printed: string, original?: string): string
-export function identityName(printed: string, original = printed) {
+// Canonical names are also used in imports, saved messages and comparisons.
+// This version deliberately cannot produce a display title.
+export function originalIdentityName(printed: string, original = printed) {
   // The distinguishing subtitle can be inside an English qualifier.
   // Splitting there would make the two identity faces identical again.
   if (/ \([^()]*:\s[^()]*\)$/u.test(printed)) return printed
@@ -45,11 +51,26 @@ export function identityName(printed: string, original = printed) {
   return subtitle && (parentPrintings.has(printed) || parentCorporations.has(original.split(separator, 1)[0])) ? subtitle : name
 }
 
+// Native element children and accessible labels accept arbitrary strings.
+// Keep the card-name slot typed even when the host element is generic.
+export const cardLabel = (title: LocalizedTitle) => title
+
+type IdentitySource = Face | { title: string }
+export function identityName(label: LocalizedTitle, original?: IdentitySource): LocalizedTitle
+export function identityName(label: LocalizedTitle, original?: IdentitySource) {
+  return originalIdentityName(label, original && ('uid' in original ? title(original) : original.title))
+}
+
+// Short board plates may show a quoted alias. Keep a disambiguating
+// qualifier intact even if it contains the nickname in quotation marks.
+export function plateName(title: LocalizedTitle): LocalizedTitle
+export function plateName(title: LocalizedTitle) {
+  return title.endsWith(')') ? title : title.match(/["“]([^"”]+)["”]/)?.[1] ?? identityName(title)
+}
+
 // User deck names stay literal, even after switching languages. Only the
 // secondary label can be omitted when the localized name already appears.
-export function secondaryIdentity(deckName: string, printed: LocalizedTitle, original: string): LocalizedTitle | undefined
-export function secondaryIdentity(deckName: string, printed: string, original: string): string | undefined
-export function secondaryIdentity(deckName: string, printed: string, original: string) {
+export function secondaryIdentity(deckName: string, printed: LocalizedTitle, original: { title: string }) {
   const identity = identityName(printed, original)
   // A release or collection prefix can accompany the full identity title.
   // Match whole labels only. A word inside a custom name can be incidental.
@@ -58,9 +79,9 @@ export function secondaryIdentity(deckName: string, printed: string, original: s
 }
 
 // Drop only identity subtitles. Other titles can also contain a colon.
-export function compactName(face: Face, printed: string) {
+export function compactName(face: Face, printed: LocalizedTitle) {
   const card = face.id && cards[face.id]
-  return card && card.type === 'identity' ? identityName(printed, card.title) : printed
+  return card && card.type === 'identity' ? identityName(printed, card) : printed
 }
 
 export const nameKey = (name: string) => name.replace(/[’ʼ]/g, "'")

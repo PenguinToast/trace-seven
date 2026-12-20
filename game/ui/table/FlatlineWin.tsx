@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { cards } from '../../catalog.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -29,7 +30,7 @@ export function FlatlineWin({ view, choices }: VictoryView) {
         {accent
           ? <FinalePrint ms={finaleMs('flatline')} art={art(source.art)} accent={accent} span={blast ? .78 : strike ? kineticTiming.fatalSpan : .54} />
           : <img src={art(source.art)} alt="" />}
-        <b>{title(source)}</b>
+        <b>{cardLabel(title(source))}</b>
       </div>}
       <div className="fatalTrace">
         <svg viewBox="0 0 900 184" preserveAspectRatio="none" fill="none" strokeLinejoin="round">

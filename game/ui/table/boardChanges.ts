@@ -14,7 +14,7 @@ import { hostChanges } from './hosted.ts'
 import { sides } from '../../protocol.ts'
 import type { ActionLink, Advancement, BoardEvent, ClickChange, Face, RunOutcome, Server, Side, StatChange, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { counterOn } from '../../cardCounters.ts'
-import { identityName, titleMessage } from '../cards/names.ts'
+import { canonicalSpelling, originalIdentityName, titleMessage } from '../cards/names.ts'
 import { extraPile, type extraPiles, pileName } from './piles.ts'
 import { subroutineChange, type SubroutineChange } from './subroutineChanges.ts'
 
@@ -83,7 +83,7 @@ function receipt(logMessage?: L.StructuredLog, fallback?: Message) {
 }
 
 const print = (id: string) => cardName(cards[id])
-const compactName = (id: string) => cards[id].type === 'identity' ? cardAlias(identityName(cards[id].title)) : print(id)
+const compactName = (id: string) => cards[id].type === 'identity' ? cardAlias(originalIdentityName(canonicalSpelling(cards[id]))) : print(id)
 const withSource = (message: Message, id?: string) => id ? join([message, print(id)]) : message
 const countCards = (n: number) => msg(n === 1 ? '{0} card' : '{0} cards', n)
 const clickAmount = (n: number) => named(Math.abs(n) === 1 ? '{n} click' : '{n} clicks', { n: signed(n) })
@@ -106,7 +106,7 @@ type Spot = {
   host?: Face
   surface: string // UID of the outermost host visible on the mat
 }
-const title = (face: Face) => face.id && (face.title || cards[face.id]?.title)
+const title = (face: Face) => face.id && (canonicalSpelling(face) || canonicalSpelling(cards[face.id]))
 const differs = <T>(a: T[] = [], b: T[] = []) => a.length !== b.length || a.some((x, i) => x !== b[i])
 
 function locations(v: View) {

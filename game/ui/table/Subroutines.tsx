@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import type { DisplayText } from '../i18n/slots.ts'
 import type { NativeDisabled } from '../disabled.ts'
@@ -246,7 +247,7 @@ function useBreakPrices(controls: BoardControls, actions: Action[], live?: numbe
     return (a: Action) => {
       const face = locations.get(a.card!)?.face ?? { id: a.id, uid: a.card! }
       const copy = copies.get(a.card!)
-      return { face, copy, name: title(face) + (copy ? ' #' + copy : '') }
+      return { face, copy, name: cardLabel(title(face)) + (copy ? ' #' + copy : '') }
     }
   }, [controls.v, title])
   function quote(a: Action, n: number) {

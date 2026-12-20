@@ -690,7 +690,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           <HeistPath h={h} winner={done ? match?.winner : undefined} />}
         {draft ? <LootDraft key={match!.id} before={previous!} options={options} picked={picked!} choose={chooseLoot}
           chosen={reward === picked} owned={c.unlocked.includes(options[0])} /> :
-          previous && h.sites && <span className="raidByline">{language.names(runnerFor(h).title)} · {kitName(h.signature)}</span>}
+          previous && h.sites && <span className="raidByline">{language.runnerName(runnerFor(h))} · {kitName(h.signature)}</span>}
         {match && !done && <button className="bare heistAbandon" aria-haspopup="dialog"
           disabled={pendingRequest(!conn.online)} onClick={() => askAbandon(true)}>{t('Abandon heist')}</button>}
       </div>
@@ -803,7 +803,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       <section className="starterPreview">
         <h2>{t('Deck changes')}</h2>
         {start?.lostLender && <strong>{t('Lender')} · {network[start.lostLender].person} → {lender ? network[lender].person : t('No loan')}</strong>}
-        {!sideboard && <strong>{language.names(runnerFor(h).title)} · {kitName(h.signature)}</strong>}
+        {!sideboard && <strong>{language.runnerName(runnerFor(h))} · {kitName(h.signature)}</strong>}
         {sideboardFor(h).map((id, i) => review[i] !== id && <p key={i}>
           {i === 0 && t('In hand') + ' · '}<del>{kitName(review[i])}</del> → {kitName(id)}
         </p>)}
@@ -817,7 +817,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       <section className="starterPreview">
         <h2>{t('Deck changes')}</h2>
         <HeistCard id={proposed.signature} h={proposed} unlock={proposed.signature}
-          note={language.names(runnerFor(proposed).title) + ' · ' + t('Starting signature')} />
+          note={language.runnerName(runnerFor(proposed)) + ' · ' + t('Starting signature')} />
         <small>{t('Replace all six')} · {t('Editable cards')}</small>
         <del>{slots(h)}</del>
         <strong>{slots(proposed)}</strong>

@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { cards } from '../../catalog.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -32,7 +33,7 @@ function Cuts() {
 
 export function JeitinhoWin() {
   const art = useCardArt()(cards.jeitinho.art)
-  const title = useLanguage().title(cards.jeitinho)
+  const title = cardLabel(useLanguage().title(cards.jeitinho))
   return <>
     <div className="jeitinhoUpper"><JeitinhoCity /></div>
     <div className="jeitinhoLower"><JeitinhoCity /></div>

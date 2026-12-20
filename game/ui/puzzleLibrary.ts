@@ -1,3 +1,4 @@
+import { canonicalSpelling } from './cards/names.ts'
 import { catalogKey, type Translate } from './i18n/messages.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { cards } from '../catalog.ts'
@@ -50,7 +51,7 @@ function searchable(p: PuzzleListing, language: PuzzleLanguage) {
   if (!titles.has(p)) {
     const names = p.cards.flatMap(id => {
       const local = language.card(cards[id])
-      return [cards[id].title, local.title, local.alias]
+      return [canonicalSpelling(cards[id]), local.title, local.alias]
     })
     const goal = puzzleGoalMessage(p)
     titles.set(p, normalize([p.title, english(goal), puzzleTitle(p, language.t), 'author' in p ? p.author : '', language.translate(goal), ...names].join(' ')))

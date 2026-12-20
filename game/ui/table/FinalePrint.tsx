@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { useLayoutEffect, useRef } from 'react'
 import { cards } from '../../catalog.ts'
 import { useCardArt } from '../cards/artwork.ts'
@@ -27,6 +28,6 @@ export function DiveWin({ view }: VictoryView) {
   const stolen = view.agendaWin && cards[view.agendaWin.source]
   return <div className="victoryHero diveWin">
     <FinalePrint art={art(cards.deep_dive.art)} accent={winningDive()} ms={finaleMs('deep_dive')} span={diveTiming.winSpan} />
-    {stolen && <strong className="victoryCaption">{t('Stolen')} · {title(stolen)}</strong>}
+    {stolen && <strong className="victoryCaption">{t('Stolen')} · {cardLabel(title(stolen))}</strong>}
   </div>
 }

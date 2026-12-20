@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { pending } from '../disabled.ts'
 import { useEffect, useId, useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -15,7 +16,7 @@ export function ConfirmRun({ prompt }: { prompt: NonNullable<TableControls['runP
   const { action, reason, close, confirm } = prompt
   const face = { uid: action.card ?? '', id: action.id }
   const site = action.pickPurpose === 'run'
-  const name = site ? label(action) : face.id ? title(face) : t('Run warning')
+  const name = site ? label(action) : face.id ? cardLabel(title(face)) : t('Run warning')
   const warning = t('No run will start')
   const reasonId = useId()
   // The dialog can put Confirm directly under the original button on

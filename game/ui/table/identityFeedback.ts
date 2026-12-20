@@ -1,9 +1,10 @@
-import { english, joinMessages, msg, named } from '../../engine/messages.ts'
+import type { LocalizedTitle } from '../i18n/slots.ts'
+import { joinMessages, msg, named } from '../../engine/messages.ts'
 import type { BoardEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
-import { identityName, title, titleMessage } from '../cards/names.ts'
+import { identityName } from '../cards/names.ts'
 import { damage } from '../../engine/logMessages.ts'
-import { signedResource, type ChangeRow } from './changeSummary.ts'
+import type { ChangeRow } from './changeSummary.ts'
 import { resourceLabel } from './feedbackText.ts'
 import type { Language } from '../i18n/translator.ts'
 import { pileName } from './piles.ts'
@@ -15,14 +16,14 @@ export type Landing = {
 export type IdentityCue = {
   side: Side
   id: string
-  name: string
+  name: LocalizedTitle
   landings: Landing[]
 }
 
 // Only resolved effects get a trail. Neither a focus change nor the presence
 // of an ability in the action list tells us that an identity actually fired.
-export function identityCues(previous: View, view: View, events: readonly BoardEvent[], rows: ChangeRow[], language?: Language) {
-  const render = language?.translate ?? english
+export function identityCues(previous: View, view: View, events: readonly BoardEvent[], rows: ChangeRow[], language: Language) {
+  const render = language.translate
   const cues: IdentityCue[] = []
   for (const side of sides) {
     const face = view[side].identity
@@ -34,7 +35,7 @@ export function identityCues(previous: View, view: View, events: readonly BoardE
       for (const delta of row.deltas) {
         if (delta.identity !== face.id || delta.kind === 'storedCredits' || delta.reason === 'expired') continue
         const list = delta.reason === 'paid' ? payments : outcomes
-        const label = language ? resourceLabel(delta, true, language) : signedResource(delta, true)
+        const label = resourceLabel(delta, true, language)
         list.push({ side: delta.side, zone: delta.kind, label })
       }
     }
@@ -66,8 +67,7 @@ export function identityCues(previous: View, view: View, events: readonly BoardE
     const prior = previous[side].identity
     const flipped = prior.id === face.id && (prior.face ?? 0) !== (face.face ?? 0)
     if (landings.length || flipped || runEffect) {
-      const original = title(face)
-      cues.push({ side, id: face.id, name: identityName(render(titleMessage(face)), original), landings })
+      cues.push({ side, id: face.id, name: identityName(language.title(face), face), landings })
     }
   }
   return cues

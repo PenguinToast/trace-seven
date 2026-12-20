@@ -12,7 +12,8 @@ import { chosenFormat, type RuleChoice } from '../../ruleChoice.ts'
 import { useRuleChoices } from '../useRuleChoices.ts'
 import { Glyph, Icon } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
-import { Details, identityName, Modal } from '../shared.tsx'
+import { cardLabel, identityName } from '../cards/names.ts'
+import { Details, Modal } from '../shared.tsx'
 import { IdentityGallery, legalIdentities } from './IdentityGallery.tsx'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import './setup.css'
@@ -40,11 +41,11 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
   const [chosen, markChosen] = useState(!!deck)
   const [detail, inspect] = useState(false)
   const title = t(deck ? 'Edit deck' : 'New deck')
-  const printed = localize(card).title
+  const identityTitle = cardLabel(localize(card).title)
   const fixed = fixedList(format)
   const legal = legalIdentities(side, format)
   const invalid = !legal.includes(card)
-  const deckName = deck && name === initialName ? deck.name : name.trim() || identityName(printed, card.title)
+  const deckName = deck && name === initialName ? deck.name : name.trim() || identityName(identityTitle, card)
   const unchanged = deck?.name === deckName && deck.identity === card.id && deck.format === format
 
   function changeFormat(choice: RuleChoice) {
@@ -77,9 +78,9 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
         <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={id => { markChosen(true); pick(id) }} />
         <footer>
           <div className="identityChosen" aria-live="polite">
-            <button className="bare" data-preview={card.art} aria-label={t('Inspect selected identity') + ' · ' + printed}
+            <button className="bare" data-preview={card.art} aria-label={t('Inspect selected identity') + ' · ' + identityTitle}
               aria-haspopup="dialog" onClick={() => inspect(true)}>
-              <Glyph name={invalid ? 'info' : 'check'} /><strong>{identityName(printed, card.title)}</strong>
+              <Glyph name={invalid ? 'info' : 'check'} /><strong>{identityName(identityTitle, card)}</strong>
             </button>
             {invalid && <span className="identityIssue"><LegalityBadge card={card} format={format} /> {t('Replace to play.')}</span>}
           </div>
@@ -95,7 +96,7 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
           </button>
         </footer>
       </div>
-      {detail && <Modal close={() => inspect(false)} label={printed} wide>
+      {detail && <Modal close={() => inspect(false)} label={identityTitle} wide>
         <Details card={card}><LegalityBadge card={card} format={format} /></Details>
       </Modal>}
     </Modal></DeckArtwork>

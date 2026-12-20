@@ -1,5 +1,5 @@
 import { catalogKey } from '../i18n/messages.ts'
-import { titleMessage } from '../cards/names.ts'
+import { cardLabel, titleMessage } from '../cards/names.ts'
 import { type NativeDisabled, visibleLimit } from '../disabled.ts'
 import { joinMessages, msg, serverName } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -71,7 +71,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
           {art && <img src={art} alt="" />}
           <span>
             <small>{t('New')} {t(catalogKey(type))}{spot && ' · ' + t('from') + ' ' + zoneLabel(spot, language)}</small>
-            <strong>{title(incoming)}</strong>
+            <strong>{cardLabel(title(incoming))}</strong>
           </span>
           <b><Glyph name="info" /></b>
         </button>
@@ -110,7 +110,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                   {art && <img src={art} alt="" />}
                   <span className="installName">
                     <span>{ice ? position : t(catalogKey(kind ?? 'card'))} · {t(state)}</span>
-                    {title(f)}
+                    {cardLabel(title(f))}
                     <CardTokens stats={stats} />
                     {hosted && <span className="installHosted">{t(hosted)}</span>}
                   </span>
@@ -138,7 +138,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
         </div>
       </div>
       {detail && (
-        <Modal close={() => inspect(undefined)} label={title(detail)} wide>
+        <Modal close={() => inspect(undefined)} label={cardLabel(title(detail))} wide>
           <Details card={cards[detail.id || '']} face={detail} />
         </Modal>
       )}

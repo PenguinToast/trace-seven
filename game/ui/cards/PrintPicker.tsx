@@ -1,3 +1,4 @@
+import { cardLabel } from './names.ts'
 import type { Printings, PrintingEdits } from '../../poolPrintings.ts'
 import { createContext, memo, useContext, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -79,7 +80,7 @@ function PrintPicker({ card, code, format, choose, close }: Selection) {
   const select = (value: string | null) => { choose(value); close() }
   return createPortal(<Modal label={label} close={close}>
     <section className="printPicker" data-count={Math.min(options.length, 4)} data-type={card.type}>
-      <header><h2>{title(card)}</h2><SettingsHelp id={help} label={t('Card art')} help={t(printHelp)} /></header>
+      <header><h2>{cardLabel(title(card))}</h2><SettingsHelp id={help} label={t('Card art')} help={t(printHelp)} /></header>
       <button className="printAuto" type="button" aria-pressed={!code} aria-describedby={help + '-note'}
         onClick={() => select(null)}>
         <span>{t('Follow card pool')}</span>
@@ -145,7 +146,7 @@ const PrintRow = memo(function PrintRow({ card, code, show }: {
     <span className="pcPrintThumb" data-type={card.type}>
       <IdentityImage lazy src={printArt(print?.code ?? card.code, locale)} />
     </span>
-    <span>{title(card)}{(print || variants.has(card.code)) && <small>{printName(print ?? card, t)}</small>}</span>
+    <span>{cardLabel(title(card))}{(print || variants.has(card.code)) && <small>{printName(print ?? card, t)}</small>}</span>
     <Glyph name={print ? 'check' : 'chevron'} />
   </button>
 })

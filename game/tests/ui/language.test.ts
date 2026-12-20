@@ -87,9 +87,9 @@ test('Seats resolve the same card independently without exposing a hidden or dif
   const local = fr.card(original)
   assert.equal(local.title, "Fonds d'Investissement")
   assert.equal(local.text, 'Gagnez 9[credit].')
-  assert.equal(fr.title({ id: original.id, title: original.title }), local.title)
-  assert.equal(fr.title({ id: original.id, title: 'Unknown card' }), 'Unknown card')
-  assert.equal(fr.title({}), 'Facedown')
+  assert.equal(fr.title({ uid: 'copy', id: original.id, title: original.title }), local.title)
+  assert.equal(fr.title({ uid: 'copy', id: original.id, title: 'Unknown card' }), 'Unknown card')
+  assert.equal(fr.title({ uid: 'hidden' }), 'Facedown')
   const earth = cards.earth_station_sea_headquarters
   assert.notEqual(fr.title(earth), earth.title)
   assert.equal(fr.title(earth), 'Station Terrestre (Earth Station: SEA Headquarters)')
@@ -169,7 +169,7 @@ test('Compact labels keep corporate identity subtitles across the workshop and m
     const { card } = cardLanguage(locale)
     for (const c of Object.values(cards).filter(c => c.type === 'identity')) {
       const printed = card(c).title
-      assert.equal(identityName(printed), identityName(printed, c.title), locale + ' ' + c.id)
+      assert.equal(identityName(printed), identityName(printed, c), locale + ' ' + c.id)
     }
   }
   const zh = cardLanguage('zh-Hant')
@@ -214,7 +214,7 @@ test('Old Heist captions round-trip unchanged while links and labels distinguish
       assert.deepEqual(ja.parts(old), [expected])
       assert.deepEqual(ja.parts(cardName(print)), [expected])
       assert.deepEqual(titleMessage({ uid: 'copy', id, title }), cardName(print))
-      assert.equal(ja.title({ id, title }), expected.text)
+      assert.equal(ja.title({ uid: 'copy', id, title }), expected.text)
       const systems = new Map([[title, id], [print.title, id]])
       assert.deepEqual(ja.parts(cardAlias(title), systems), [expected])
       if (!cards[key]) {
@@ -266,7 +266,7 @@ test('Localized stock covers System Gateway in each language and resolves altern
 
 test('Only known action slots are translated and localized words cannot become legacy credit symbols', () => {
   const { translate, t, title } = pack('fr')
-  assert.equal(title({}), 'Face cachée')
+  assert.equal(title({ uid: 'hidden' }), 'Face cachée')
   assert.equal(translate(msg('Access {0}', cardAlias('End of the Line'))), 'Accès Terminus')
   assert.equal(translate(msg('Play {0}', cardAlias('Hedge Fund'))), "Jouer Fonds d'Investissement")
   assert.equal(t('Play Hedge Fund 5₡'), 'Play Hedge Fund 5₡')

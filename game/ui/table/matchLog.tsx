@@ -1,3 +1,4 @@
+import { canonicalSpelling, cardLabel } from '../cards/names.ts'
 import { duration } from '../animationSpeed.ts'
 import { feedMotion, followPanel } from './panelMotion.ts'
 import { puzzleTurn } from '../../puzzles/types.ts'
@@ -58,7 +59,7 @@ function systemNames(heist?: Heist) {
   const ids = [...runner.map(id => systemId(id, 'hardware')), ...corp.map(id => systemId(id, 'upgrade'))]
   const target = raid(heist)
   if (target && !target.audit) ids.push(prizeId(target))
-  const names = new Map(ids.map(id => [cards[id].title, id]))
+  const names = new Map<string, string>(ids.map(id => [canonicalSpelling(cards[id]), id]))
   for (const id of ids) {
     const former = formerSystemTitles.get(id)
     if (former) names.set(former, id)
@@ -281,6 +282,7 @@ const Entries = memo(function Entries({
   const art = useLogArt(useCardArt())
   const cardLink = useCallback(function cardLink(p: LogPart, className: string, key?: string) {
     if (!p.id || !cards[p.id]) return <span key={key}>{p.text}</span>
+    const name = cardLabel(title({ id: p.id, face: p.face }))
     const image = art(p)
     const withNotes = systemPrintingForId(p.id) || previewTranslation(image, language)
     return (
@@ -290,7 +292,7 @@ const Entries = memo(function Entries({
         data-preview={image}
         data-custom-hover={withNotes ? undefined : true}
         aria-haspopup="dialog"
-        aria-label={t('Inspect') + ' ' + title(p)}
+        aria-label={t('Inspect') + ' ' + name}
         onPointerEnter={(e) => {
           if (e.pointerType === 'mouse') preview(compact && withNotes ? undefined : p)
         }}
@@ -301,7 +303,7 @@ const Entries = memo(function Entries({
         onBlur={compact ? () => preview() : undefined}
         onClick={() => inspect(p)}
       >
-        {title(p)}
+        {name}
       </button>
     )
   }, [art, language, compact, preview, inspect])
@@ -611,6 +613,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
     }
   }, [filtered, title])
   const showing = hover || latest
+  const previewName = showing?.id ? title({ id: showing.id, face: showing.face }) : undefined
   const print = showing?.id && systemPrintingForId(showing.id)
   const translated = showing && previewTranslation(art(showing), language)
   const showTurn = useCallback((n: number) => {
@@ -730,20 +733,20 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
               </button>
             )}
           </div>
-          {showing && (
+          {showing && previewName && (
             <aside className="eventPreview">
               <button
                 className="bare"
                 onClick={() => inspect(showing)}
-                aria-label={t('Inspect') + ' ' + title(showing)}
+                aria-label={t('Inspect') + ' ' + previewName}
                 aria-haspopup="dialog"
               >
-                <CardPrint art={art(showing)} alt={title(showing)} />
+                <CardPrint art={art(showing)} alt={previewName} />
                 <span>{t(hover ? 'Card preview' : 'Latest card')} · {t('Inspect')} <Glyph name="launch" /></span>
               </button>
               {print && <SystemRules print={print} />}
               {translated && <div className="previewTranslation">
-                <strong>{translated.title}</strong>{richText(translated.text)}
+                <strong>{cardLabel(translated.title)}</strong>{richText(translated.text)}
               </div>}
             </aside>
           )}

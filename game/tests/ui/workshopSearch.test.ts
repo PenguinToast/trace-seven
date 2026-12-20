@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cards, type Card } from '../../catalog.ts'
+import { cards } from '../../catalog.ts'
 import { deckContains, searchCards, searchTitles, suggestTitle } from '../../ui/workshop/search.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { language } from '../../ui/i18n/translator.ts'
@@ -65,10 +65,10 @@ test('Workshop combines localized and English terms without replacing the card o
   assert(!deckContains(deck, 'truque', cardLanguage('de').card))
 
   const id = cards.hoshiko_shiro_untold_protagonist
-  const localize = (card: Card) => card.id === id.id ? {
-    ...card, title: '星子', text: 'このターンにカードを引く。',
-    faces: [{ ...id.faces[0], title: '魔法少女', text: '追加の能力' }],
-  } : card
+  const localize = cardLanguage('ja', undefined, {
+    fields: { [id.code]: { text: 'このターンにカードを引く。' } },
+    sheet: { [id.code]: '星子', [id.code + '/1']: '魔法少女' }, extra: {},
+  }).card
   assert.equal(searchCards('星子 Hoshiko', pool, localize)[0], id)
   assert.equal(searchCards('カードを引く', pool, localize)[0], id)
   assert.deepEqual(searchTitles('少女', pool, localize), [id])

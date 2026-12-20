@@ -30,7 +30,7 @@ export type StructuredLog = Omit<LogEvent, 'parts'> & {
 
 // Unambiguous constructed titles and older records resolve by printed name.
 // Never use a private handle, current board position or another seat's view.
-const names = new Map<string, LogPart>()
+const names = new Map<string, LogPart & { kind: 'card'; id: string }>()
 for (const card of Object.values(cards)) {
   names.set(card.title, { kind: 'card', text: card.title, id: card.id })
   card.faces.forEach(({ title }, i) =>

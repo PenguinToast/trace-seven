@@ -1,7 +1,6 @@
 import { cardAlias } from '../../engine/messages.ts'
-import { motionText } from './motionText.ts'
+import { motionIdentity, motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
-import { identityName } from '../cards/names.ts'
 import type { statusChange } from './changeSummary.ts'
 import { boardFlash, midX, midY } from './motionElements.ts'
 import './statusMotion.css'
@@ -84,8 +83,8 @@ export function animateStatus({ layer, moves }: { layer: HTMLElement; moves: Ani
     if (change.source) {
       const name = document.createElement('span')
       const { source, sourceMessage, identity } = change.source
-      const title = motionText(sourceMessage ?? cardAlias(source))
-      name.textContent = identity ? identityName(title, source) : title
+      const label = sourceMessage ?? cardAlias(source)
+      name.textContent = identity ? motionIdentity(identity, label) : motionText(label)
       badge.append(name)
     }
     const label = document.createElement('b')

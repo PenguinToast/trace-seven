@@ -1,3 +1,4 @@
+import { cardLabel } from './cards/names.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { pending, type NativeDisabled, visibleLimit } from './disabled.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref, type ReactNode } from 'react'
@@ -398,7 +399,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
         </div>
       )}
       {info && (
-        <Modal close={() => inspect('')} wide label={card(cards[info]).title}>
+        <Modal close={() => inspect('')} wide label={cardLabel(card(cards[info]).title)}>
           <Details card={cards[info]} />
         </Modal>
       )}

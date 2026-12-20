@@ -1,5 +1,6 @@
 import { catalogKey } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
+import { cardLabel } from '../cards/names.ts'
 import { useState } from 'react'
 import type { Side } from '../../types.ts'
 import type { Brief } from '../../protocol.ts'
@@ -27,7 +28,7 @@ function AgendaExample() {
     </div>
     <div className="agendaRace">
       <p>{inline('Only one side gets {card}’s {points}.', {
-        card: title({ id: 'offworld_office' }),
+        card: cardLabel(title({ id: 'offworld_office' })),
         points: <b key="points"><Glyph name="points" /> {t('2 points')}</b>,
       })}</p>
       <p role="status">{t(winner === 'corp' ? '5 + 2 = 7. The Corp wins.' :

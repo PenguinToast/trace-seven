@@ -1,4 +1,10 @@
-export { catalogKey, formatMessage, type Translate, type MessageValues } from '../../engine/messageFormat.ts'
+import type { MessageValues } from '../../engine/messageFormat.ts'
+import type { LocalizedTitle } from './slots.ts'
+export { catalogKey, formatMessage, type MessageValues } from '../../engine/messageFormat.ts'
+
+// A helper receiving only the translator must preserve its card slot.
+export type CardSlot = { card?: LocalizedTitle }
+export type Translate = (key: string, values?: MessageValues & CardSlot) => string
 
 // Order of the translations in each message row. English is the source key.
 export const translated = ['ca', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pl', 'pt', 'ru', 'zh-Hans', 'zh-Hant'] as const

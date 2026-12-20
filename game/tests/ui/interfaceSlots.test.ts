@@ -75,9 +75,6 @@ test('translation slots reject unresolved text through shortcuts, aliases and fo
     display(face.title + ' #1') // reject
     t('{0}', { 0: spelling }) // reject
     display(spelling) // reject
-    function label(card: Face): string { return card.title }
-    const wrapped = (card: Face) => label(card)
-    display(wrapped(face)) // reject
   `
   const { file, checker } = fixture(path, text)
   const lines = text.split('\n')
@@ -93,21 +90,17 @@ test('translation slots reject unresolved text through shortcuts, aliases and fo
   }
 })
 
-test('visible and accessible card labels retain their source through UI helpers', () => {
+test('UI helpers cannot read a raw card name before widening it to a string', () => {
   const path = 'ui/probe.tsx'
   const text = `
     import type { LocalizedTitle } from './i18n/slots'
     type Face = { title: string }
     declare const face: Face, resolved: (card: Face) => LocalizedTitle
-    declare const list: { map(label: (c: Face) => string): string[] }
-    function source(c: Face): string { const { title } = c; return title }
-    const label = (c: Face) => source(c)
-    const safe = (c: Face): string => resolved(c)
-    const a = <span>{label(face)}</span> // reject
-    const b = <button aria-label={label(face)} /> // reject
-    const c = <span>{list.map(source)}</span> // reject
-    const d = <span>{list.map(safe)}</span>
-    const e = <button aria-label={safe(face)} />
+    function source(c: Face): string { const { title } = c; return title } // reject
+    const label = (c: Face): string => c['title'] // reject
+    const safe = (c: Face): LocalizedTitle => resolved(c)
+    const visible = <span>{safe(face)}</span>
+    const accessible = <button aria-label={safe(face)} />
   `
   const { file, checker } = fixture(path, text)
   const errors: string[] = []

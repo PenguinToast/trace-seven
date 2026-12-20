@@ -1,4 +1,5 @@
-import type { DisplayText } from '../i18n/slots.ts'
+import { msg } from '../../engine/messages.ts'
+import { display, type LocalizedTitle } from '../i18n/slots.ts'
 import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { Action, Face, View } from '../../types.ts'
@@ -54,12 +55,13 @@ function place(menu: HTMLElement, point: MenuPoint) {
   menu.style.top = Math.max(top, Math.min(t, bottom - height)) + 'px'
 }
 
-export function CardQuickMenu({ controls, point, name, inspect, close }: {
-  controls: BoardControls; point: MenuPoint; name: DisplayText; inspect(): void; close(): void
+export function CardQuickMenu({ controls, point, name: title, copy, inspect, close }: {
+  controls: BoardControls; point: MenuPoint; name: LocalizedTitle; copy?: number; inspect(): void; close(): void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const language = useLanguage()
   const { t, text } = language
+  const name = copy ? display(title + ' · ' + language.translate(msg('Copy #{0}', copy))) : title
   const { face, view, anchor } = point
   const plays = controls.actions.filter(a => a.card === face.uid)
   const unavailable = useUnavailable(face)

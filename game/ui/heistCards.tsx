@@ -1,7 +1,9 @@
+import type { Language } from './i18n/translator.ts'
 import { catalogKey } from './i18n/messages.ts'
-import { display, type LocalizedTitle, type DisplayText } from './i18n/slots.ts'
+import { display, type LocalizedTitle } from './i18n/slots.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useCardArt } from './cards/artwork.ts'
+import { cardLabel } from './cards/names.ts'
 import { useState } from 'react'
 import { cards, type Card } from '../catalog.ts'
 import { factions, factionOf } from '../heist/roster.ts'
@@ -69,18 +71,23 @@ const tips: Record<string, string> = {
 }
 // English abbreviations keep narrow kit captions readable. A translated
 // title always takes precedence, and inspection uses the full card name.
-function kitTitle({ id, title }: Card & { title: LocalizedTitle }, names: (key: string) => DisplayText) {
+function kitTitle({ id, title }: Card & { title: LocalizedTitle }, name: Language['name']): LocalizedTitle {
   if (title !== cards[id].title) return title
-  return id === 'tsakhia_bankhar_gantulga' ? names('Bankhar') : id === 'wake_implant_v2a_jrj' ? names('WAKE Implant') : title
+  if (id === 'tsakhia_bankhar_gantulga') return name('Bankhar') ?? title
+  if (id === 'wake_implant_v2a_jrj') return name('WAKE Implant') ?? title
+  return title
 }
 
 export type HeistText = ReturnType<typeof useHeistText>
 
 export function useHeistText() {
-  const { t, title, phrase, list, card, names } = useLanguage()
-  const cardName = (id: string) => card(cards[id]).title
-  const kitName = (id: string) => kitTitle(card(cards[id]), names)
-  const runnerName = (id: RunnerKey) => names(runnerKitFor(id).title)
+  const { t, title, phrase, list, card, name, names } = useLanguage()
+  const cardName = (id: string): LocalizedTitle => card(cards[id]).title
+  const kitName = (id: string): LocalizedTitle => kitTitle(card(cards[id]), name)
+  const runnerName = (runner: RunnerKey | Pick<ReturnType<typeof runnerKitFor>, 'title' | 'identity'>): LocalizedTitle => {
+    const kit = typeof runner === 'string' ? runnerKitFor(runner) : runner
+    return name(kit.title) ?? identityName(cardName(kit.identity))
+  }
   return { t, title, phrase, list, card, cardName, kitName, runnerName, names }
 }
 
@@ -132,15 +139,15 @@ function GearBadge({ state }: { state: GearState }) {
 }
 
 export function CardLink({ id, note, state, thumbnail }: { id: string; note?: string; state?: GearState; thumbnail?: boolean }) {
-  const { card: localize, t, names } = useLanguage()
+  const { card: localize, t, name } = useLanguage()
   const [detail, show] = useState(false)
   const card = localize(cards[id])
   const art = useCardArt()(card.art)
   return <>
-    <button className={thumbnail ? 'heistLink cityReward' : 'heistLink'} data-preview={art} aria-label={t('Inspect') + ' ' + card.title}
+    <button className={thumbnail ? 'heistLink cityReward' : 'heistLink'} data-preview={art} aria-label={t('Inspect') + ' ' + cardLabel(card.title)}
       aria-description={state ? t(gearStates[state].label) : note} aria-haspopup="dialog" onClick={() => show(true)}>
       {thumbnail && <i aria-hidden="true" style={{ backgroundImage: 'url(' + art + ')' }} />}
-      {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : kitTitle(card, names)}
+      {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : kitTitle(card, name)}
       {state && <GearBadge state={state} />}
     </button>
     {detail && <HeistDetails id={id} close={() => show(false)} />}
@@ -169,12 +176,13 @@ export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, selec
   unlock?: string; preview?: boolean; pending?: boolean; h?: Heist
   slot?: HeistSlot; states?: GearState[]
 }) {
-  const { card, t, names } = useLanguage()
+  const { card, t, name, names } = useLanguage()
   const [inspect, show] = useState(false)
   const c = card(cards[id])
   const art = useCardArt()(c.art)
   const tip = tipKey && names(t(catalogKey(tipKey)))
-  const inspectLabel = t('Inspect') + ' ' + c.title
+  const title = cardLabel(c.title)
+  const inspectLabel = t('Inspect') + ' ' + title
   const read = () => show(true)
   return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>
     <button className="heistPick" data-preview={select ? undefined : art} onClick={e => {
@@ -182,13 +190,13 @@ export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, selec
       if (select) select()
       else read()
     }}
-      aria-label={select ? c.title : inspectLabel}
+      aria-label={select ? title : inspectLabel}
       aria-description={[...(states ?? []).map(state => t(gearStates[state].label)), note, tip].filter(Boolean).join('. ')}
       aria-pressed={select && selected} aria-haspopup={select ? undefined : 'dialog'}>
       <span className="heistArt" style={{ backgroundImage: 'url(' + art + ')' }} />
       <span className="heistCaption">
         {note && <small>{note}</small>}
-        <strong>{kitTitle(c, names)}{states?.map(state => <GearBadge key={state} state={state} />)}</strong>
+        <strong>{kitTitle(c, name)}{states?.map(state => <GearBadge key={state} state={state} />)}</strong>
         {!preview && tip && <span>{tip}</span>}
       </span>
       {selected && !states && <span className="heistChosen"><Glyph name="check" /></span>}

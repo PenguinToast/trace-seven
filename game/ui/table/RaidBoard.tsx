@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { display } from '../i18n/slots.ts'
 import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -181,7 +182,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
   const required = raidGoal(h.job)
   const guard = route && warehouseHint(view, t)
   const target = view.heist!.systemTarget
-  const prize = target && site && systems[site.system].name
+  const prize = target && language.title(target)
   const optional = target && (target.status === 'installed' || target.status === 'archives')
   const status = target && (target.status === 'stolen' ? 'Taken · Keep on a win'
     : target.status === 'scored' ? 'Corp scored' : target.status === 'removed' ? 'Upgrade gone' : 'Location unknown')
@@ -207,12 +208,12 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
       <Glyph name="info" />
     </span>
     <GridReport h={h} compact />
-    {target && !view.winner && <span className="raidTargetLine" aria-live="polite"
+    {target && prize && !view.winner && <span className="raidTargetLine" aria-live="polite"
       data-preview={site && !site.audit ? art(cards[prizeId(site)].art) : undefined}
       data-claimed={target.status === 'stolen' || undefined} data-scored={target.status === 'scored' || undefined}>
-      {optional ? <>{t('Optional ·')} {t(target.lane === 'remote1' ? 'Steal {card} in {server}' : 'Trash {card} in {server}', { card: t(prize ?? ''), server: raidServer(target.status === 'archives' ? 'archives' : target.lane, t) })}
+      {optional ? <>{t('Optional ·')} {t(target.lane === 'remote1' ? 'Steal {card} in {server}' : 'Trash {card} in {server}', { card: prize, server: raidServer(target.status === 'archives' ? 'archives' : target.lane, t) })}
         {progress === required - 1 && h.job !== 'vault' && h.job !== 'evidence' && ' ' + t(h.job === 'warehouse' ? 'before HQ' : 'before finishing')}</> :
-        <>{prize && t(prize)} · {status && t(status)}</>}
+        <>{cardLabel(prize)} · {status && t(status)}</>}
     </span>}
     {(grip || guard || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
       <span className="raidSignals" aria-live="polite">

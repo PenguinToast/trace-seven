@@ -1,3 +1,5 @@
+import { display, type DisplayText, type LocalizedTitle } from '../i18n/slots.ts'
+import { cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { AbilityGrid, abilityGroups } from './AbilityGrid.tsx'
 import { joinMessages, msg, serverName } from '../../engine/messages.ts'
@@ -188,24 +190,26 @@ export function AccessReceipt({ result }: { result: NonNullable<View['priorAcces
   const card = cards[result.id]
   return <div className="accessReceipt" role="status" data-preview={cardArt(card.art)}>
     <img alt="" src={cardArt(card.art)} />
-    <div><b>{result.index} · {localize(card).title}</b><span>{richText(result.summaryMessage ? translate(result.summaryMessage) : result.summary)}</span></div>
+    <div><b>{result.index} · {cardLabel(localize(card).title)}</b><span>{richText(result.summaryMessage ? translate(result.summaryMessage) : result.summary)}</span></div>
   </div>
 }
 
-export function accessCommand(a: Action, access: Access, label: string, only: boolean, language: import('../i18n/translator.ts').Language) {
+type AccessCaption = { title: DisplayText | LocalizedTitle; detail: string }
+
+export function accessCommand(a: Action, access: Access, label: string, only: boolean, language: import('../i18n/translator.ts').Language): AccessCaption | undefined {
   if (!a.access) return
   const { translate, card } = language
   const after = a.poolAfter === undefined ? undefined : translate(msg('{0}₡ left', a.poolAfter))
   const tool = a.accessSource && cards[a.accessSource]
   if (tool && a.pickVerb)
-    return { title: card(tool).title, detail: [label, after].filter(Boolean).join(' · ') }
+    return { title: cardLabel(card(tool).title), detail: [label, after].filter(Boolean).join(' · ') }
   if (a.access === 'leave') {
     const next = translate(msg(!access?.total ? 'Continue' : access.index < access.total ? 'Next access' : 'Finish access'))
     const leave = translate(access?.location ? msg('Leave in {0}', access.location) : msg('Leave card'))
     return only ? { title: next, detail: leave } : { title: leave, detail: next }
   }
   const to = a.access === 'steal' ? translate(msg('Score area')) : a.access === 'trash' ? translate(msg('Archives')) : undefined
-  return { title: label, detail: [to, after].filter(Boolean).join(' · ') }
+  return { title: display(label), detail: [to, after].filter(Boolean).join(' · ') }
 }
 
 export type AccessCopy = { number: number; detail: string; hint?: string }
@@ -223,7 +227,7 @@ export function AccessCommands({ v, actions, blocked, button }: {
   const commands = groups.map(group => {
     const first = group[0]
     if (group.length === 1) return button(first)
-    const name = title({ id: first.accessSource })
+    const name = title({ id: first.accessSource! })
     const verb = translate(first.pickVerbMessage ?? msg(catalogKey(first.pickVerb!)))
     // On a hosting choice, emphasize how long that host stays in play.
     // Keep counters and the source names when those distinguish other copies.
@@ -258,7 +262,7 @@ export function AccessCard({ face, access, inspect }: { face: Face; access: Acce
   const faceArt = useFaceArt()
   const card = cards[face.id!]
   const { text } = spec(face)!
-  const title = name(face)
+  const title = cardLabel(name(face))
   const art = faceArt(face)!
   const info = card.points != null
     ? card.points + ' ' + t(card.points === 1 ? 'printed point' : 'printed points')

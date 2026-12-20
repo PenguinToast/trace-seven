@@ -1,6 +1,8 @@
+import { cardLabel } from './cards/names.ts'
+import type { Language } from './i18n/translator.ts'
 import { printedInfluence, outOfFaction, freeProgramCopy, cards, type Card, type Deck } from '../catalog.ts'
 
-export function deckSummary(deck: Deck, t: (key: string) => string = key => key): string {
+export function deckSummary(deck: Deck, { t, title }: Pick<Language, 't' | 'title'>): string {
   const plan = deck.plan?.trim()
   if (plan) return plan
 
@@ -31,6 +33,6 @@ export function deckSummary(deck: Deck, t: (key: string) => string = key => key)
   // Highlight the largest influence commitments, then frequently included faction cards.
   const examples = entries.sort((a, b) =>
     b.spent - a.spent || b.n - a.n || b.influence - a.influence || a.card.id.localeCompare(b.card.id, 'en'),
-  ).slice(0, 2).map(({ card, n }) => `${card.title} (×${n})`)
+  ).slice(0, 2).map(({ card, n }) => `${cardLabel(title(card))} (×${n})`)
   return [composition, ...examples].join(' · ')
 }

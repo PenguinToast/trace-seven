@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { visibleLimit } from '../disabled.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import { useRef, useState } from 'react'
@@ -29,7 +30,7 @@ function replyName(rec: Recorder, line: number, index: number, lang: Language) {
 export function context(at: PuzzleMoment, lang: Language, includeTurn = true) {
   const { t } = lang
   const name = at.ice || at.focus
-  const card = name && cards[name] && lang.card(cards[name]).title
+  const card = name && cards[name] && cardLabel(lang.card(cards[name]).title)
   return [includeTurn && lang.translate(puzzleTurnMessage(at.turn)),
     at.clicks !== undefined ? t('Clicks') + ' ' + at.clicks : at.window && t(stops[at.window]),
     at.server && siteTitle(at.server, t).replace(/ (\d+)$/, '\u00a0$1'),

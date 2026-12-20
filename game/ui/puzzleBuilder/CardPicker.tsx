@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cards, type Card } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -37,7 +38,7 @@ export function CardTile({
 }) {
   const language = useLanguage()
   const art = useCardArt()(card.art)
-  const name = language.card(card).title
+  const name = cardLabel(language.card(card).title)
   return (
     <button
       type="button"

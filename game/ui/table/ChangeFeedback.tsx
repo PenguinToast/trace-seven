@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { lossVisibility } from './cardLoss.ts'
 import { publicPileBatches, type PublicPileBatch } from './publicPileBatches.ts'
 import { useLiveLog, type LogStart } from './useLiveLog.ts'
@@ -238,7 +239,7 @@ export function ChangeAnnouncement({ changes }: { changes: Feedback }) {
     (row.archiveFacedown === undefined ? '' : ' · ' + language.t('From R&D to Archives') + ' · ' +
       language.translate(lossVisibility(row.archiveFacedown)))) ?? []
   if (latest?.discards.length) {
-    const titles = language.list(latest.discards.map(id => language.card(cards[id]).title))
+    const titles = language.list(latest.discards.map(id => cardLabel(language.card(cards[id]).title)))
     descriptions.unshift(language.t('From Grip to Heap') + ' · ' + titles)
   }
   return <span className="changeAnnouncement" role="status">
@@ -294,7 +295,7 @@ export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedb
   return <div className={'choiceAward ' + award.side} data-agenda={award.uid ?? award.id}
     data-preview={cardArt(card.art)} role="status">
     <img alt="" src={cardArt(card.art)} />
-    <span>{language.translate(awardMessage(award))}</span> {localize(card).title}
+    <span>{language.translate(awardMessage(award))}</span> {cardLabel(localize(card).title)}
   </div>
 }
 
@@ -311,7 +312,7 @@ export function CurrentResources({ view, ice, inspect }: { view: View; ice?: Fac
       const next = i < 0 ? undefined : c.rows.slice(i + 1).find(row => row.status === 'live')
       const current = ice?.uid === c.ice.uid ? ice : undefined
       return <details key={c.seq} className="pickCascade">
-        <summary>{view.focus?.uid === c.ice.uid ? t('Subroutine') : card(cards[c.ice.id]).title}
+        <summary>{view.focus?.uid === c.ice.uid ? t('Subroutine') : cardLabel(card(cards[c.ice.id]).title)}
           {i >= 0 && !c.standalone && ' #' + (i + 1)}
           {receipt && <> · {t(receipt.side === 'corp' ? 'Corp' : 'Runner')} <Deltas row={receipt} concise /></>}
           {next && <> {t('· Next')} {richText(label(next))}</>}

@@ -1,3 +1,4 @@
+import { cardLabel } from './names.ts'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { cardName, msg } from '../../engine/messages.ts'
@@ -57,7 +58,7 @@ export function ArchivesPicks({ skips, plan, disabled, choose, commit }: {
       return scope
         ? <button key={a.key} disabled={disabled} aria-pressed={active}
             onClick={() => plan.toggle('sources', [a])}>
-            {active && <Glyph name="check" />} {title({ id: a.accessSource })}
+            {active && <Glyph name="check" />} {cardLabel(title({ id: a.accessSource! }))}
           </button>
         : <button key={a.key} disabled={disabled} aria-label={label(a)}
             data-action={a.key} data-skip onClick={() => choose(a)}>

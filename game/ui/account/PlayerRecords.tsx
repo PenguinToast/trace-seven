@@ -26,7 +26,7 @@ type Group = typeof groups[number]
 
 function useLabels() {
   const { t, locale, card, translate } = useLanguage()
-  const name = (id: string) => cards[id] ? identityName(card(cards[id]).title, cards[id].title) : t('Identity')
+  const name = (id: string) => cards[id] ? identityName(card(cards[id]).title, cards[id]) : t('Identity')
   const num = (v?: number) => v === undefined ? '—' : v.toLocaleString(locale)
   const percent = (n: number, total: number) => total ? (n / total).toLocaleString(locale, { style: 'percent' }) : '—'
   const wl = ({ wins, games, draws = 0 }: { wins: number; games: number; draws?: number }) => {

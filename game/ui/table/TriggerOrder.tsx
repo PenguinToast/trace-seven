@@ -13,7 +13,7 @@ import type { BoardControls } from './useTableControls.ts'
 import './triggerOrder.css'
 
 type Order = NonNullable<NonNullable<View['reaction']>['order']>
-const label = (e: TriggerEntry) => [e.name + (e.copy ? ' #' + e.copy : ''), e.place].filter(Boolean).join(' · ')
+const label = (e: TriggerEntry) => [e.name + (e.count ? ' ×' + e.count : '') + (e.copy ? ' #' + e.copy : ''), e.place].filter(Boolean).join(' · ')
 
 export function TriggerAbility({ board, entry, badge, shared }: {
   board: BoardControls; entry: TriggerEntry; badge?: string; shared?: boolean
@@ -30,7 +30,7 @@ export function TriggerAbility({ board, entry, badge, shared }: {
         <span data-self-trash={p.key === 'Trash this card' || undefined}>{richText(translate(p))}</span>
       </span>)
     : richText(detail)
-  return <AbilityButton controls={board} face={face} name={[entry.name, entry.place].filter(Boolean).join(' · ')} copy={entry.copy}
+  return <AbilityButton controls={board} face={face} name={entry.name} count={entry.count} place={entry.place} copy={entry.copy}
     {...board.control(a)} data-kind={a.kind} className="resolveTrigger"
     data-income={a.triggerIncome || undefined}
     data-printed-rule={!shared && !a.triggerIncome && !a.triggerMessage && !a.triggerText || undefined}

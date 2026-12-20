@@ -7,7 +7,7 @@ import type { Side } from '../../types.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { Details, Modal } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { identityName } from '../cards/names.ts'
+import { cardLabel, identityName } from '../cards/names.ts'
 import { useFaceArt } from './presentation.ts'
 import { CopyLocations, LocationKey } from './CopyLocations.tsx'
 import { knownLocations, remainingCards } from './deckInventory.ts'
@@ -39,7 +39,7 @@ function Inventory({ counts, opponent }: {
         return <section key={type}>
           <h3>{locale === 'en' ? headings[type] : t(catalogKey(type))} <span>{group.reduce((sum, id) => sum + counts[id], 0)}</span></h3>
           {group.map(id => {
-            const name = card(cards[id]).title
+            const name = cardLabel(card(cards[id]).title)
             const button = <button key={id} className="bare copyTitle" data-preview={cards[id].art}
               aria-haspopup="dialog" onClick={() => setDetail(id)}>
               <b>{counts[id]}×</b>{name}
@@ -52,7 +52,7 @@ function Inventory({ counts, opponent }: {
         </section>
       })}
     </div>
-    {detail && <Modal label={card(cards[detail]).title} wide close={() => setDetail(undefined)}>
+    {detail && <Modal label={cardLabel(card(cards[detail]).title)} wide close={() => setDetail(undefined)}>
       <Details card={cards[detail]} />
     </Modal>}
   </>

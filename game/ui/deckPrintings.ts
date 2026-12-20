@@ -2,7 +2,7 @@ import { opaque, cardName, msg, named } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
 import { catalogOnly, cards, type Card, type Deck } from '../catalog.ts'
 import olderPrintings from '../data/olderPrintings.json' with { type: 'json' }
-import { identityName } from './cards/names.ts'
+import { canonicalSpelling, identityName, originalIdentityName } from './cards/names.ts'
 import type { LocalizeCard } from './workshop/search.ts'
 
 const printings = new Map(Object.values(cards).map(card => [card.code, card]))
@@ -18,7 +18,7 @@ export function importedName(name: string, identity: Card, localize?: LocalizeCa
   const cleaned = name.replace(/[\s\p{Cc}\p{Cs}\p{Bidi_Control}]+/gu, ' ').trim()
     .slice(0, 120).replace(/\p{Cs}$/u, '').trimEnd()
   if (cleaned) return cleaned
-  return localize ? identityName(localize(identity).title, identity.title) : identityName(identity.title) + ' · imported'
+  return localize ? identityName(localize(identity).title, identity) : originalIdentityName(canonicalSpelling(identity)) + ' · imported'
 }
 
 function record(value: unknown): value is Record<string, unknown> {

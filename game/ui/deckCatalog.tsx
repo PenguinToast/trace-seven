@@ -8,6 +8,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'reac
 import { cards, workshopCards, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
+import { cardLabel } from './cards/names.ts'
 import { typeLabel, prettify } from './cards/labels.ts'
 import { useTitleOrder, CardRow, restriction, useInspectCards, type CardActions, type CardSelection } from './workshop/cards.tsx'
 import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp, type Filters } from './workshop/filters.tsx'
@@ -171,7 +172,7 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
       </div>}
       {!matches.length && !incomplete && <div className="ws-empty">
         <h3>{t('No matching cards')}</h3>
-        {suggestion && <button onClick={() => find(suggestion)}>{t('Try')} {suggestion}</button>}
+        {suggestion && <button onClick={() => find(suggestion)}>{t('Try')} {cardLabel(suggestion)}</button>}
         {!filters.all && <button onClick={() => change({ ...emptyFilters, all: true })}>{t('Search entire catalog')}</button>}
         <button onClick={() => reset()}>{t('Clear search and filters')}</button>
       </div>}

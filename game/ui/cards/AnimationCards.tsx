@@ -1,3 +1,5 @@
+import { canonicalSpelling } from './names.ts'
+import type { LocalizedTitle } from '../i18n/slots.ts'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { animationGoals } from '../../achievements.ts'
 import { animatedCards, cardAnimations, type AnimatedCard, type CardAnimations } from '../../cardAnimations.ts'
@@ -28,7 +30,7 @@ export function AnimationCards({ id, pick, current, rewards }: {
     const options = animatedCards.map(k => {
       const title = card(cards[k]).title
       return {
-        k, title, side: cards[k].side, text: normalize(title + ' ' + cards[k].title),
+        k, title, side: cards[k].side, text: normalize(title + ' ' + canonicalSpelling(cards[k])),
         earned: cardAnimations[k].filter(name => owned.has(animationGoals[name].id)).length,
       }
     })
@@ -47,7 +49,7 @@ export function AnimationCards({ id, pick, current, rewards }: {
     pick(k)
     dismissMenu(control, () => show(false))
   }
-  function summary(k: AnimatedCard, title: string) {
+  function summary(k: AnimatedCard, title: LocalizedTitle) {
     return <>
       <span className="animationThumb"><img loading="lazy" src={art(cards[k].art)} alt="" /></span>
       <span className="animationTitle">{title}<small>{caption(k)}</small></span>

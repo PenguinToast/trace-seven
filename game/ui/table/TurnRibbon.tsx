@@ -1,3 +1,4 @@
+import { cardLabel } from '../cards/names.ts'
 import { display } from '../i18n/slots.ts'
 import { english, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -43,7 +44,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
           <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }}>
             {face?.runLimits && <AbilityNotches face={face} />}
           </span>
-          {card.title}
+          {cardLabel(card.title)}
         </button>
         <Glyph name="arrow" />
         {v.run ? <span>{displayKeywords(translate(stage), undefined, language, english(stage))}</span> :
@@ -55,7 +56,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
       {reminder && <span className="relayEffect">{displayKeywords(translate(reminder), undefined, language, english(reminder))}</span>}
     </small>
     {!!targets.length && <svg className="relayAim" aria-hidden><path /></svg>}
-    {detail && createPortal(<Modal label={card.title} wide close={() => inspect(false)}>
+    {detail && createPortal(<Modal label={cardLabel(card.title)} wide close={() => inspect(false)}>
       <Details card={card} face={face} />
     </Modal>, document.body)}
   </>

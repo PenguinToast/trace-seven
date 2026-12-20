@@ -1,4 +1,5 @@
 import { Fragment, memo, type ReactNode } from 'react'
+import { cardLabel } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { MessagePart } from '../i18n/log.ts'
 import { InlineSymbol } from '../richText.tsx'
@@ -34,7 +35,7 @@ export const LogText = memo(function LogText({ parts, source, link }: Props) {
   const language = useLanguage()
   const seen = new Set<Term>()
   function content(part: MessagePart) {
-    if (part.id) return link ? link(part) : part.text
+    if (part.id) return link ? link(part) : cardLabel(language.title({ id: part.id, face: part.face }))
     if (part.server) return statText(part.text, glossaryEntry(part.server)?.label ?? 'Remote server')
     if (part.symbol) return <LogAmount {...part.symbol} words={part.text} />
     // Signed payments and older prices can contain printed symbols.
