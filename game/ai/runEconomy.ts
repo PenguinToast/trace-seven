@@ -18,6 +18,14 @@ export function historicalAccess(v: View, s: Server, via: string, repeat: boolea
   return Math.max(0, Math.min(n, s.id === 'rd' ? v.corp.deck : v.corp.hand.length) - 1)
 }
 
+// Income paid on a successful run's end can fund the next action.
+// Keep it out of the budget for breaking ice and paying steal fees.
+export function clickIncome(v: View, spent: number) {
+  if (spent <= 0) return 0
+  return spent * v.rig.reduce((n, f) =>
+    n + (f.facedown || f.suppressed ? 0 : cardHints[f.id!]?.runClickIncome ?? 0), 0)
+}
+
 export function afterRunIncome(id: string, s: Server, accesses = 1) {
   const income = cardHints[id]?.runIncome
   return (income?.after ?? 0) + (income?.perIce ?? 0) * s.ice.length + (income?.perAccess ?? 0) * accesses

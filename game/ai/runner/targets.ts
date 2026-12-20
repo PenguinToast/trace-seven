@@ -1,6 +1,7 @@
 import { coreCost } from './core.ts'
 import { flatlineBlocked, canPayHistoricalSteal, historicalMeat, meatBonus, meatShield, operationHit, stealGrip, stolenLastTurn } from '../historicalDamage.ts'
 import { traceBoostNeeded } from '../trace.ts'
+import { scoreWindow } from './scoreWindow.ts'
 import { breakerFunds, publicRunCredits } from '../runEconomy.ts'
 import { baseDesign } from '../../reboot.ts'
 import { corpTraits } from '../traits.ts'
@@ -789,8 +790,9 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: Steal
     hand -= stealDamage(x, agenda.id!)
   hand -= backupDamage(v) + scoreDamage(x) + damage + upgradeDamage(x, s, clicks)
   if (hand < 0) return
-  const deniesWin = remote(s) && c.points + (spec(agenda).points ?? 0) >= c.goal && left(agenda) <= 3
-  let bonus = points + (deniesWin ? 24 : 0)
+  const forecast = x.hard && x.opponent?.list && remote(s) ? scoreWindow(x, s) : undefined
+  const deniesWin = forecast ? forecast.wins >= 0.5 : remote(s) && c.points + (spec(agenda).points ?? 0) >= c.goal && left(agenda) <= 3
+  let bonus = points + (forecast ? 24 * forecast.wins : deniesWin ? 24 : 0)
   const tags = (r.tags || 0) + Number(facingBangun(v) && remote(s) && !agenda.facedown) +
     Number(agenda.id === 'tomorrows_headline' || agenda.id === 'oracle_thinktank')
   const reserve = cash + budget.afterRun

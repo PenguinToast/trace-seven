@@ -336,7 +336,7 @@ export const rebootRunner: Record<string, Definition> = {
     on: { purge: (g, p) => g.trash(p) },
   },
   reboot_synaptic_remodulator: {
-    ai: { selfMeat: 1 },
+    ai: { selfMeat: 1, runClickIncome: 1 },
     install: meat,
     tracksRunClickLoss: true,
     when: { runEnd: g => g.run!.successful && !!g.run!.flags.clickLost },

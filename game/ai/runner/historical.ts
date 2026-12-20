@@ -1,6 +1,7 @@
 import { centralStep } from './rigPayoffs.ts'
 import { baseDesign } from '../../reboot.ts'
 import { extraVirusAccess, resetPriority, resetStack } from './grinder.ts'
+import { delayScore } from './contest.ts'
 import { cards, historicalIds } from '../../catalog.ts'
 import { msg } from '../../engine/messages.ts'
 import { cardHints } from '../../registry.ts'
@@ -23,7 +24,7 @@ const search = 'Prefer useful tools and breakers for the ice already on the tabl
 const pressure = 'Several accesses in one breach improve your chance of finding an agenda.'
 
 export const stacks = new Set(['r_d_interface', 'hq_interface', 'prepaid_voicepad', 'underworld_contact',
-  'data_folding', 'cache', 'technical_writer', 'fall_guy', 'wireless_net_pavilion', 'parasite', 'tech_trader'])
+  'cache', 'technical_writer', 'fall_guy', 'wireless_net_pavilion', 'parasite', 'tech_trader'])
 
 export function lethalInstall(x: Context, design: string, fromGrip: boolean) {
   const damage = cardHints[design]?.selfMeat ?? 0
@@ -59,7 +60,6 @@ export function historicalRig(x: Context, id: string) {
       !has(f.hosted ?? [], id))) ? 7.5 : -1
     case 'plascrete_carapace': return facing('boom', 'scorched_earth', 'punitive_counterstrike', 'end_of_the_line') ? 8.4 : x.opponent?.list ? 0 : 4
     case 'prepaid_voicepad': return r.deck >= 8 ? 8.1 : 2
-    case 'data_folding': return (r.maxMemory ?? 4) - (r.memory ?? 0) >= 2 ? 7 : 2
     case 'wyldside': case 'earthrise_hotel': return r.deck > 4 ? 7.2 : -1
     case 'the_black_file': return v.corp.points >= v.corp.goal - 2 ? 9 : -1
     case 'data_leak_reversal': return has(v.rig, 'paparazzi') || r.tags ? 9 : v.decklist?.paparazzi ? 7.5 : 3
@@ -260,7 +260,8 @@ export function drainPayoff(x: Context, via: string, bank: number, hand: number,
   // income, additional credits have diminishing value.
   const income = fx.gain * amount
   const value = amount * 1.1 + 0.7 * Math.min(3, income) + income * 0.65 - tags * (clicks >= tags ? 2.5 : 3.5)
-  return value > 0 ? plan(value, economy) : skip
+  const delay = delayScore(x, bank, bank - amount)
+  return value + delay.score > 0 ? { ...plan(value + delay.score, economy), window: delay.window } : skip
 }
 
 // Vamp spends our own bank. Empty theirs only with enough left to

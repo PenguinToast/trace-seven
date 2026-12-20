@@ -1,3 +1,4 @@
+import { scoreWindow } from './scoreWindow.ts'
 import { icePool } from './ice.ts'
 import { breakerRates, cardHints } from '../../registry.ts'
 import type { Face } from '../../types.ts'
@@ -14,7 +15,7 @@ import { availableDraws } from './grinder.ts'
 import { installPrice, programFits } from './programs.ts'
 import { opening, setup } from './setup.ts'
 
-type Gap = { weight: number; cost: number; turn: number }
+type Gap = { weight: number; expiry: number; cost: number; turn: number }
 type Answer = { id: string; held?: Face; cost: number; gaps: Gap[] }
 
 // Expected number of consequential layers a tool opens. Count marginal
@@ -39,6 +40,7 @@ function answers(x: Context, stack: Record<string, number>) {
   const total = [...pool.values()].reduce((a, b) => a + b, 0)
   for (const site of v.servers) {
     if (!site.ice.length || site.id === 'archives') continue
+    const expiry = scoreWindow(x, site).ready
     const feeToSteal = stealFee(x, 0, site)
     const priority = (remote(site) ? 1.2 : 1) / Math.sqrt(site.ice.length)
     for (const layer of site.ice) {
@@ -64,7 +66,7 @@ function answers(x: Context, stack: Record<string, number>) {
             tool.cost + breakCost(next, b, ice, site))
           if (!Number.isFinite(cost) || !tool.held && held <= cost) continue
           if (tool.held) held = Math.min(held, cost)
-          tool.gaps.push({ weight, cost, turn })
+          tool.gaps.push({ weight, expiry, cost, turn })
         }
       }
     }
@@ -79,7 +81,7 @@ function answers(x: Context, stack: Record<string, number>) {
 export function rigHorizon(x: Context, best: Pick, options: Pick[]) {
   const { v } = x, r = v.runner
   if (!x.hard || !x.opponent?.list || !r.clicks || best.score >= 9 || best.prize || best.sequence || r.tags ||
-      !v.servers.some(s => s.ice.some(f => !f.rezzed))) return best
+      !v.servers.some(s => s.ice.length && (remote(s) || s.ice.some(f => !f.rezzed)))) return best
   const pool = remainingDeck(v)
   if (!pool) return best
   const tools = answers(x, pool)
@@ -119,8 +121,13 @@ export function rigHorizon(x: Context, best: Pick, options: Pick[]) {
         const hits = []
         for (const t of candidates) {
           let mass = 0
-          for (const gap of t.gaps)
-            if (gap.turn <= turn && gap.cost <= bank) mass += gap.weight / (1 + 0.08 * gap.cost)
+          for (const gap of t.gaps) {
+            if (gap.turn > turn || gap.cost > bank) continue
+            // The guard can protect later installs, but the current
+            // prize can disappear before we get another action.
+            const urgency = turn ? 1 - 0.5 * gap.expiry : 1 + gap.expiry
+            mass += urgency * gap.weight / (1 + 0.08 * gap.cost)
+          }
           if (mass > 0) hits.push({ needs: [t.id], value: Math.min(1, mass) })
         }
         if (!hits.length) continue

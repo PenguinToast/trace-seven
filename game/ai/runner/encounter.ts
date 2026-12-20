@@ -1,4 +1,6 @@
+import { clickIncome } from '../runEconomy.ts'
 import { clickSteal } from './clickSteal.ts'
+import { run } from './runs.ts'
 import { advanceable, cardHints, icePreview } from '../../registry.ts'
 import { baseDesign } from '../../reboot.ts'
 import { breakPool } from '../breakDiscounts.ts'
@@ -289,6 +291,27 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
       : id === 'self_modifying_code' ? encounterInstallCost(x, id, ice, s, 0)
       : arissanaCost(x, ice, s)
     if (cost <= budget) return plan(6 + 4 / (1 + cost), 'Install a program you can afford to use during this encounter.')
+  }
+  const clicks = cardHints[id]?.oncePerTurnBreakClicks
+  if (clicks && a.kind === 'ability') {
+    if (!unbroken.some(t => subDanger(t.subEffect) >= 9)) return skip
+    // A printed click break may clear the same stop more cheaply.
+    if (v.actions.some(t => t.kind === 'runner-ability' && t.breakCount &&
+        (t.clickCost ?? Infinity) <= clicks && !t.creditCost)) return skip
+    const index = s?.ice.indexOf(ice) ?? -1
+    if (x.opponent?.list && s && index >= 0 && unbroken.every(t => t.subEffect?.end === 'run' && Object.keys(t.subEffect).length === 1)) {
+      if (unbroken.length > (a.breakCount ?? 1) && price(x, ice, s) > encounterBudget(v)) return skip
+      // Losing a clean run is safe. Quote the remaining layers, with
+      // the click payment spent and the tool unavailable, before buying
+      // the breach. A known prize, a run payout or several new cards
+      // can justify clicks we'd otherwise use on setup.
+      const runner = { ...v.runner, clicks: v.runner.clicks - clicks }
+      const next = { ...x, v: { ...v, runner }, m: { ...x.m, usedTools: [...x.m.usedTools ?? [], b.uid] } }
+      const payoff = run(next, { ...s, ice: s.ice.slice(0, index) }, v.runSource?.id ?? x.m.runCard)
+      const rebate = clickIncome(v, clicks) * (v.runner.credits < 8 ? 1 : 0.5)
+      if (payoff.score + rebate < 2.5 * clicks) return skip
+    }
+    return plan(4.9, protection)
   }
   if (a.breakCount !== undefined) {
     if (a.kind === 'runner-ability') {

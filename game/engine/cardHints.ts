@@ -356,6 +356,7 @@ export type CardHints = {
   blankOwnCard?: true
   utilityMemory?: number
   virusHost?: { maxMemory?: number }
+  firstSuccessLookRD?: true
   /** Number of R&D successes needed for a start-of-turn peek. */
   peekAfterRD?: number
   clickExpose?: true
@@ -499,9 +500,13 @@ export type CardHints = {
   trashWithGrip?: number
   /** Search for a breaker, with an immediate install after a successful run. */
   findBreaker?: true
-  /** Immediate core damage and a permanent hand-size increase on install. */
+  /** Core damage on install and signed change to maximum hand size. */
   selfCore?: number
   handLimit?: number
+  endDrawBelowLimit?: true
+  capacityPerPoint?: number
+  runClickIncome?: number
+  passiveCredits?: { amount: number; unusedMU?: number; successOrTrash?: true }
   handSizeFromCredits?: true
   coreStrength?: true
   /** Ambush before a steal, or a trigger after a nonwinning steal. */

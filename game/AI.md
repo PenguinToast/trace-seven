@@ -6,7 +6,7 @@ Architect combines short tactical searches, estimates based on public card effec
 
 ## Reboot through New Normal
 
-For the latest paired Reboot and historical NetrunnerDB results, see [Planning against unrezzed ice](bench/ice-horizon.md). The [previous Runner comparison](bench/runner-reevaluation.md) explains the spending and access changes at `53a0856f4`. The earlier two-seat benchmark below uses the Runner at `8fce942e2`.
+For the latest paired Reboot and historical NetrunnerDB results, see [Scoring windows and Adam](bench/score-windows.md). [Planning against unrezzed ice](bench/ice-horizon.md) covers breaker preparation and probing for a paid rez at `426e370d3`. The [previous Runner comparison](bench/runner-reevaluation.md) explains the spending and access changes at `53a0856f4`. The earlier two-seat benchmark below uses the Runner at `8fce942e2`.
 
 Skirmish and hints use the active [Reboot](REBOOT.md) print for the cost, strength, abilities, agenda value and deck counts. A patch with the same rule can reuse its public estimates. An explicit replacement doesn't inherit an outdated estimate. Added facts about shared cards are also available to the other formats. The opponent model counts each seen reverse as its registered front and doesn't subtract pieces created outside the deck. No search gets the order of an unseen pile.
 

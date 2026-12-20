@@ -1655,5 +1655,12 @@
       "In the deck library, label your own decks and built-in decks. Filter by labels, favorites or recent choices when picking a deck for a match.",
       "Archive saved decks in the library to hide them from match pickers. Restore them at any time."
     ]
+  },
+  {
+    "id": "architect-remote-score-timing",
+    "title": "Timing a run on a remote",
+    "changes": [
+      "In Hard Skirmish, the Runner bot estimates how soon you could score an agenda in a remote server and prepares to reach it in time. It can also save clicks when breaking a subroutine would still leave the run blocked."
+    ]
   }
 ]

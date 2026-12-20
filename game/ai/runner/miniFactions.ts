@@ -4,7 +4,6 @@ import type { Context } from '../context.ts'
 import type { Face, Action } from '../../types.ts'
 import { counters, has, hasDesign, plan, type Plan, runServer, skip, spec, strength } from '../shared.ts'
 import { hungerFood } from '../specialBreakers.ts'
-import { remaining, subDanger } from '../encounters.ts'
 import { run, worthApocalypse } from './runs.ts'
 
 const setup = 'Prefer useful tools and breakers for the ice already on the table.'
@@ -53,24 +52,18 @@ function apex(x: Context, a: Action, f?: Face): Plan | undefined {
 // selecting which one to omit before the opening hand.
 function adam(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x, r = v.runner, source = baseDesign(v.focus?.id ?? ''), id = baseDesign(f?.id ?? '')
-  if (source === 'adam_compulsive_hacker' && a.cardPick)
-    return plan(id === 'safety_first' ? 16 : 0, 'Keep enough cards to survive damage from ice and agendas.')
+  const shrinksGrip = (t?: Face) => (cardHints[t?.id ?? '']?.handLimit ?? 0) < 0
+  if (cardHints[v.focus?.id ?? '']?.startingRig && a.cardPick)
+    return plan(shrinksGrip(f) ? 16 : 0, 'Keep enough cards to survive damage from ice and agendas.')
   if (cardHints[v.focus?.id ?? '']?.blankOwnCard && a.kind === 'select')
-    return plan(id === 'safety_first' ? 9 : f?.uid === v.focus?.uid ? 5 : 0, setup)
-  if (source === 'find_the_truth' && a.answer) return plan(9, setup)
-  const shed = (t: Face) => t.id === 'safety_first' || cardHints[t.id!]?.blankOwnCard ||
+    return plan(shrinksGrip(f) && r.handSize < 5 ? 9 : f?.uid === v.focus?.uid ? 5 : 0, setup)
+  const shed = (t: Face) => shrinksGrip(t) || cardHints[t.id!]?.blankOwnCard ||
     cardHints[t.id!]?.oncePerTurnBreakClicks && x.breakers.some(b => !spent(b)) || spent(t)
   if (source === 'scavenge' && id === 'overmind' && f && a.kind === 'select')
     return !v.rig.includes(f) || spent(f) ? plan(28, setup) : skip
   if (source === 'independent_thinking' && f && a.kind === 'select')
     return shed(f) ? plan(12, setup) : skip
-  if (a.kind === 'ability' && cardHints[f?.id ?? '']?.oncePerTurnBreakClicks) {
-    const ice = x.face(v.run?.ice)
-    const dangerous = ice && remaining(ice)?.some(t => subDanger(t.subEffect) >= 9)
-    return dangerous ? plan(5, defend) : skip
-  }
   if (a.kind !== 'play' || a.replaces?.length) return
-  if (id === 'brain_chip' && r.points > 0) return plan(10, setup)
   if (id === 'independent_thinking') return r.deck && v.rig.filter(shed).length >= 2 && r.hand.length <= r.handSize ?
     plan(10, setup) : skip
   if (id === 'overmind' && !x.breakers.some(t => baseDesign(t.id!) === id && !spent(t))) return plan(9, setup)

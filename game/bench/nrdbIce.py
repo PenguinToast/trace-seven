@@ -2,6 +2,8 @@
 Run in game/ with Python 3.10+ passing tour, sequence, attrition and
 pressure directories. Redirect stdout to a file for nrdbTour.ts play.
 Pass this first panel as a fifth argument to select the confirmation panel.
+Pass both panels to select a broader set of historical deck strategies.
+Pass all three panels to prepare additional Adam matches.
 """
 
 import hashlib
@@ -10,12 +12,18 @@ from pathlib import Path
 import subprocess
 import sys
 
-if len(sys.argv) not in (5, 6):
-    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [FIRST_PANEL.jsonl]")
+if len(sys.argv) not in (5, 6, 7, 8):
+    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [ICE [CONFIRM [WINDOW]]] (panel files)")
 tour, seq, attrition, pressure = map(Path, sys.argv[1:5])
-first_panel = Path(sys.argv[5]) if len(sys.argv) == 6 else None
-prefix = "ice-confirm-v1-" if first_panel else "ice-panel-v1-"
-per_cell = 10 if first_panel else 15
+panels = list(map(Path, sys.argv[5:]))
+broad = len(panels) >= 2
+adam = len(panels) == 3
+prefix, per_cell = (
+    ('ice-panel-v1-', 15),
+    ('ice-confirm-v1-', 10),
+    ('window-v1-', 3),
+    ('window-adam-v1-', 5),
+)[len(panels)]
 sides = ("corp", "runner")
 kit = 'rielle_kit_peddler_transhuman'
 
@@ -66,8 +74,8 @@ for directory, names in (
     for name in names.split():
         for g in rows(directory / (name + '.jsonl')):
             prior.update(g[s]['id'] for s in sides)
-if first_panel:
-    for g in rows(first_panel):
+for panel in panels:
+    for g in rows(panel):
         prior.update(g[s]['id'] for s in sides)
 decks = {}
 pairs = set()
@@ -84,7 +92,8 @@ assert decks.keys() == meta.keys()
 print('reserved', len(prior), 'plus', len(local), 'fixtures', file=sys.stderr)
 
 # One bit for each copy, independent of the identity. Reject a shared
-# count of at least 80% of the mean of the two deck sizes.
+# count of at least 80% of the mean of the two deck sizes. The additional
+# Adam set allows up to (but excluding) 90% for Runners only.
 slots = {s: {} for s in sides}
 
 
@@ -126,6 +135,19 @@ runners = (
     'fixed-strength',
     'shaper-toolbox',
 )
+if broad:
+    corps += (
+        'forfeit', 'punitive', 'tag-advancement', 'mushin-traps',
+        'next-ice', 'agenda-exchange', 'measured-response', 'current-denial',
+        'net-damage-grinder', 'bioroid-efficiency', 'core-damage', 'archives-traps',
+    )
+    runners += (
+        'prepaid-events', 'medium-dig', 'twinning', 'test-run-scavenge',
+        'trojans', 'sneakdoor-hq', 'security-testing', 'pawnshop-cache',
+        'rd-lock', 'deep-dive', 'sabotage', 'apocalypse',
+    )
+if adam:
+    runners = ('adam',)
 available = {tag: [] for tag in corps + runners}
 
 
@@ -149,6 +171,7 @@ for k in sorted(meta.keys() - prior, key=lambda k: digest(prefix + meta[k]['key'
         available[tag].append(k)
 print('eligible per tag', {k: len(v) for k, v in available.items()}, file=sys.stderr)
 removed = set()
+compared = {}
 
 
 def candidates(tag, c=None):
@@ -158,7 +181,13 @@ def candidates(tag, c=None):
         d = decks[k]
         mask = encode(d)
         size = mask.bit_count()
-        if any((mask & ref).bit_count() * 5 >= 2 * (n + size) for ref, n in saved[d['side']]):
+        # A deck can be considered for several cells. We only need
+        # to compare decks on the same side added since the last pass.
+        records = saved[d['side']]
+        todo = records[compared[k]:] if k in compared else records
+        compared[k] = len(records)
+        limit = 9 if adam and d['side'] == 'runner' else 8
+        if any((mask & ref).bit_count() * 20 >= limit * (n + size) for ref, n in todo):
             removed.add(k)
         else:
             yield k
@@ -174,9 +203,13 @@ def game(ct, rt):
         save(decks[r])
         seed = prefix + digest(c + r)[:20]
         return dict(seed=seed, corp=decks[c], runner=decks[r], corpTag=ct, runnerTag=rt)
-    raise ValueError('Could not fill ' + ct + ', ' + rt)
+    # The wider panels include rare packages. Keep their smaller cells
+    # and do not reuse lists to make up the difference.
+    if not broad:
+        raise ValueError('Could not fill ' + ct + ', ' + rt)
+    return None
 
 
 games = [game(c, r) for n in range(per_cell) for c in corps for r in runners]
-for g in sorted(games, key=lambda g: g['seed']):
+for g in sorted(filter(None, games), key=lambda g: g['seed']):
     sys.stdout.buffer.write(json.dumps(g, separators=(',', ':')).encode() + b'\n')

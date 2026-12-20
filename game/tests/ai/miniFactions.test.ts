@@ -113,3 +113,135 @@ test('A facedown card is not a program for a Simulchip sacrifice on either seat'
     assert.equal(bioroidClicks(x, rd, rd.ice[0], 12)?.single, 2)
   }
 })
+
+test('A compulsory run can spend two clicks for a fresh double access through known ice', () => {
+  // The event presents its server menu only after leaving the grip.
+  for (const event of [false, true]) {
+    const g = fixture(undefined, 'reboot_adam_compulsive_hacker')
+    put(g, 'always_be_running')
+    put(g, 'neutralize_all_threats')
+    rez(g, 'ice_wall', 'hq')
+    rez(g, 'enigma', 'rd')
+    put(g, 'gordian_blade')
+    add(g, 'hedge_fund')
+    const agenda = add(g, 'project_atlas')
+    for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
+    add(g, event ? 'dirty_laundry' : 'sure_gamble')
+    const options = g['clickActions']('runner')
+    const pilot = hardPilot(g, 'runner', { ice_wall: 3, enigma: 1, project_atlas: 3, hedge_fund: 3 })
+    const choice = options[pilot({ side: 'runner', phase: 'action', options })]
+    if (event) assert.equal(choice.id, 'dirty_laundry')
+    else assert.equal(choice.server, 'hq')
+    play(choice.exec!(), pilot)
+    assert.equal(g.runner.clicks, 1)
+    assert.ok(g.runner.scored.includes(agenda))
+  }
+})
+
+test('A once-a-turn click break saves the clicks when a second plain stop blocks access', () => {
+  const g = fixture(undefined, 'reboot_adam_compulsive_hacker')
+  put(g, 'always_be_running')
+  put(g, 'neutralize_all_threats')
+  rez(g, 'ice_wall', 'hq')
+  rez(g, 'ice_wall', 'hq')
+  add(g, 'hedge_fund')
+  add(g, 'project_atlas')
+  play(g.makeRun('hq'), hardPilot(g, 'runner', { ice_wall: 3, project_atlas: 3 }))
+  assert.equal(g.runner.clicks, 4)
+})
+
+test('A cheaper printed click break keeps the once-a-turn tool available', () => {
+  const g = fixture(undefined, 'reboot_adam_compulsive_hacker')
+  put(g, 'always_be_running')
+  rez(g, 'eli_1_0', 'hq')
+  const agenda = add(g, 'project_atlas')
+  play(g.makeRun('hq'), hardPilot(g, 'runner', { eli_1_0: 3, project_atlas: 3 }))
+  assert.equal(g.runner.clicks, 2)
+  assert.ok(g.runner.scored.includes(agenda))
+})
+
+function lastClick(g: ReturnType<typeof fixture>, kinds: string[]) {
+  g.flags.actions = 1
+  g.runner.clicks = 1
+  g.runner.credits = 12
+  const options = [...g['basics']('runner')].filter(t => kinds.includes(t.kind))
+  const v = decisionView(g, { phase: 'action', side: 'runner', options })
+  return rank(context(v, 'hard', {}, { hedge_fund: 8 }))!.action
+}
+
+test('Adam leaves a slot for Safety First but draws when the directive is blanked', () => {
+  const g = fixture(undefined, 'adam_compulsive_hacker')
+  const draw = put(g, 'safety_first')
+  add(g, 'corroder')
+  add(g, 'mimic')
+  assert.equal(lastClick(g, ['credit', 'draw']).kind, 'credit')
+  draw.marks.muted = g.serial
+  assert.equal(lastClick(g, ['credit', 'draw']).kind, 'draw')
+})
+
+test('Adam installs Grifter after a successful run and saves it when it would trash itself', () => {
+  const g = fixture(undefined, 'adam_compulsive_hacker')
+  put(g, 'always_be_running')
+  add(g, 'reboot_grifter')
+  assert.equal(lastClick(g, ['credit', 'play']).kind, 'credit')
+  g.flags.success = 1
+  assert.equal(lastClick(g, ['credit', 'play']).id, 'reboot_grifter')
+})
+
+test('An installed click break makes income from spent clicks valuable', () => {
+  const g = fixture(undefined, 'reboot_adam_compulsive_hacker')
+  const breaker = put(g, 'always_be_running')
+  for (const id of ['datasucker', 'reboot_synaptic_remodulator', 'corroder', 'mimic']) add(g, id)
+  assert.equal(lastClick(g, ['play']).id, 'reboot_synaptic_remodulator')
+  play(g.trash(breaker))
+  assert.equal(lastClick(g, ['play']).id, 'datasucker')
+})
+
+test('A successful run can inspect R&D and buy another run only for a winning top card', () => {
+  for (const top of ['project_atlas', 'hedge_fund']) {
+    const g = fixture(undefined, 'adam_compulsive_hacker')
+    put(g, 'always_be_running')
+    put(g, 'find_the_truth')
+    put(g, 'neutralize_all_threats')
+    add(g, 'hedge_fund')
+    g.corp.deck.length = 0
+    add(g, top === 'hedge_fund' ? 'project_atlas' : 'hedge_fund', 'deck')
+    for (let i = 0; i < 4; i++) {
+      add(g, 'hedge_fund', 'deck')
+      add(g, 'disrupter')
+    }
+    add(g, top, 'deck')
+    g.goal = 2
+    g.runner.clicks = 2
+    const pilot = hardPilot(g, 'runner', { project_atlas: 1, hedge_fund: 6 })
+    const next = () => {
+      const options = g['clickActions']('runner')
+      return options[pilot({ side: 'runner', phase: 'action', options })]
+    }
+    const check = next()
+    assert.equal(check.server, 'hq')
+    play(check.exec!(), pilot)
+    const follow = next()
+    if (top === 'project_atlas') {
+      assert.equal(follow.server, 'rd')
+      assert.throws(() => play(follow.exec!(), pilot), () => g.winner === 'runner')
+    } else assert.notEqual(follow.server, 'rd')
+  }
+})
+
+test('A post-run payout makes a two-click break worthwhile but arrives too late to buy the agenda', () => {
+  function attack(rebate: boolean) {
+    const g = fixture(undefined, 'reboot_adam_compulsive_hacker')
+    put(g, 'always_be_running')
+    if (rebate) { add(g, 'surfer'); put(g, 'reboot_synaptic_remodulator') }
+    rez(g, 'ice_wall', 'hq')
+    const agenda = add(g, 'napd_contract')
+    g.runner.credits = 2
+    for (let i = 0; i < 2; i++) add(g, 'surfer')
+    const list = { ice_wall: 2, project_atlas: 3, napd_contract: 3 }
+    play(g.makeRun('hq'), hardPilot(g, 'runner', list))
+    return { credits: g.runner.credits, clicks: g.runner.clicks, stolen: g.runner.scored.includes(agenda) }
+  }
+  assert.deepEqual(attack(false), { credits: 2, clicks: 4, stolen: false })
+  assert.deepEqual(attack(true), { credits: 4, clicks: 2, stolen: false })
+})

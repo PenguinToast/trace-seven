@@ -1,3 +1,4 @@
+import { scoreWindow } from './scoreWindow.ts'
 import { installPair } from './programs.ts'
 import { cards } from '../../catalog.ts'
 import { msg, serverName } from '../../engine/messages.ts'
@@ -19,7 +20,7 @@ import { run } from './runs.ts'
 import { bypassCount, offeredRoutes, suitable, tagDamage } from './targets.ts'
 
 type Route = { site: Server; via: string; known: boolean }
-type Goal = Route & { score: number; prize?: number }
+type Goal = Route & { score: number; prize?: number; window?: Pick['window'] }
 
 function routesTo(x: Context, site: Server, known: boolean): Route[] {
   return offeredRoutes(x, site).map(via => ({ site, via, known }))
@@ -54,7 +55,7 @@ function pursue(x: Context, best: Pick, routes: Route[], estimates: { left: numb
       const future = known ? 0 : remote(site) ? -2 :
         Math.max(0, ...s.installed.map(uid => futureValue.get(uid) ?? 0))
       const score = attack.score - setupCost + future
-      if (score > (goal?.score ?? best.score)) goal = { ...route, score, prize: attack.prize }
+      if (score > (goal?.score ?? best.score)) goal = { ...route, score, prize: attack.prize, window: attack.window }
     }
     return goal
   }
@@ -153,7 +154,7 @@ export function runnerDiscovery(x: Context, best: Pick): Pick {
     if (!points) {
       const hidden = remote(site) && site.root.find(f => !f.id && !x.m.checked?.includes(f.uid))
       if (!hidden || initial.kind === 'run' && initial.server === site.id ||
-          x.agendaProbability(site) < (counters(hidden) ? 0.75 : 0.9)) continue
+          (x.agendaProbability(site) < (counters(hidden) ? 0.75 : 0.9) && scoreWindow(x, site).points < 0.6)) continue
     }
     if (!v.actions.some(a => a.kind === 'run' && a.server === site.id)) continue
     routes.push(...routesTo(x, site, points > 0))
@@ -187,6 +188,6 @@ export function runnerDiscovery(x: Context, best: Pick): Pick {
   const why = (goal.prize ?? 0) >= need
     ? msg('Prepare to steal enough agenda points from {0} to win this turn.', serverName(goal.site.label))
     : msg('Prepare to breach {0} for this objective.', serverName(goal.site.label))
-  return { action: line.action, ...plan(goal.score, why), prize: goal.prize,
+  return { action: line.action, ...plan(goal.score, why), prize: goal.prize, window: goal.window,
     sequence: line.action === initial ? undefined : line.path }
 }

@@ -6,7 +6,7 @@ import { alternateAccesses } from './corp/agendaRisk.ts'
 import { defaultServer } from './corp/scoring.ts'
 import { classes, iceFee, supports } from './encounters.ts'
 import { coreCost } from './runner/core.ts'
-import { basicCards } from './runner/draw.ts'
+import { basicCards, freeRefill } from './runner/draw.ts'
 import { canRecover, clicksToClear, scoreExposure, successDraw } from './runner/targets.ts'
 import { isAgenda, type Pick, remote, stealValue } from './shared.ts'
 
@@ -153,6 +153,7 @@ export function drawFirst(x: Context, best: Pick, picks: Pick[]): Pick {
       !['credit', 'run', 'play', 'remove-tag'].includes(a.kind)) return best
   if ((a.clickCost ?? 1) >= p.clicks || hint?.firstAction || hint?.extraBasicDraw) return best
   if (runner) {
+    if (freeRefill(x)) return best
     if (a.kind === 'run' || cards[id]?.subtypes.includes('run')) {
       if (successDraw(x) || hint?.skipsCentralAccess || best.score >= 7 ||
           (a.server && remote(x.server(a.server)!) && p.clicks < 3)) return best

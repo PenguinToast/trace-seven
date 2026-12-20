@@ -11,7 +11,7 @@ import { duringRun } from './encounter.ts'
 import { canRecharge, coreCost } from './core.ts'
 import { run } from './runs.ts'
 import { openTagDefense } from './tags.ts'
-import { drawForPressure } from './draw.ts'
+import { drawForPressure, freeRefill } from './draw.ts'
 import { ambushBuffer, canRecover, clicksToClear, extraResponse, facingBangun, lethalTagOperation, responseRisk, runShield, scoreDamage, scoreExposure, stingDamage, successDraw, successHitRisk, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
@@ -254,6 +254,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
         return s.root.some(t => !t.id && !m.checked?.includes(t.uid) && hand < 2 + counters(t) && hand <= r.handSize)
       })
       const urgent = hand < 2 || danger || (!!r.tags && hand < (x.opponent?.list ? tagDamage(x, r.tags) : 4))
+      if (!urgent && hand < r.handSize && freeRefill(x)) return plan(0.5, moneyReason)
       // Save up when ice is on the table. Damage cover and draws with
       // a priced continuation still compete separately.
       const saving = x.opponent?.list && money < 7 && hand >= 3 && v.servers.some(s => s.ice.length) &&

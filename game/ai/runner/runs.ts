@@ -1,3 +1,4 @@
+import { runnerTraits } from '../traits.ts'
 import { clickSteal } from './clickSteal.ts'
 import { centralStep } from './rigPayoffs.ts'
 import { leaveValue, paidTrash } from './payout.ts'
@@ -10,14 +11,14 @@ import type { Message } from '../../engine/messageFormat.ts'
 import { drainPayoff, historicalIncome, historicalRun } from './historical.ts'
 import { baseDesign } from '../../reboot.ts'
 import { advancedDamage, passTag, runStartIce, stopsOnRez } from '../iceConditions.ts'
-import { afterRunIncome, breakerFunds, historicalAccess } from '../runEconomy.ts'
+import { afterRunIncome, clickIncome, breakerFunds, historicalAccess } from '../runEconomy.ts'
 import { repeatsStop } from './retries.ts'
 import { breakPool, spend } from '../breakDiscounts.ts'
 import { fundBreak } from '../breakerPayments.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
-import type { Server, View } from '../../types.ts'
+import type { Face, Server, View } from '../../types.ts'
 import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
@@ -25,6 +26,9 @@ import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encou
 import { eventStopRisk, decoderPassTag, fundedDecoder, opensRoute, risksHandLimit, risksPrograms, uncoveredIceShare } from './ice.ts'
 import { accessWidth, canTakePoints, closingPressure, hqDensity } from './closing.ts'
 import { remoteDenial, risksDrafter, scoreDenial } from './denial.ts'
+import { contest } from './contest.ts'
+import { remoteStopRisk } from './remoteOdds.ts'
+import { scoreWindow } from './scoreWindow.ts'
 import { centralPrizes, pointsInReach } from './prizes.ts'
 import { missionRun } from './mission.ts'
 import { pinholeTarget } from './pinhole.ts'
@@ -438,6 +442,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
     drained += fee.credits
     clicks -= fee.clicks
   }
+  const beforeIce = clicks
   const bypass = Math.min(s.ice.length, bypassCount(v, via))
   const pool = breakPool(x, target.grip)
   let breakerBank = breakerFunds(v), successLoss = 0
@@ -448,6 +453,11 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   const rezLimit = cardHints[via]?.maxIceRezzes ?? Infinity
   let bankAtSuccess = c.credits
   let unknownRezzes = 0, lostClick = false, noSpend = false
+  const sample = hard && remote(s) && target.unknown && x.opponent?.list &&
+    !cardHints[via]?.alternateAccess && !cardHints[via]?.skipsCentralAccess && via !== 'pinhole_threading' &&
+    !s.root.some(isAgenda) && s.ice.some(t => !t.rezzed && !t.seenId) &&
+    scoreWindow(x, s).points >= 0.35 ? [] as Face[] : undefined
+  let anonymousRisk = 0
   for (let i = s.ice.length - 1; i >= 0; i--) {
     const layer = v.run ? s.ice[i] : runStartIce(s.ice[i], via)
     const seen = layer.seenId && !layer.rezzed ? { ...layer, id: layer.seenId } : layer
@@ -506,8 +516,12 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
           }
           const missing = share !== undefined ? 3 * share
             : covered || has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
-          risk += 0.25 + missing * (remote(s) ? 0.9 : 0.36)
-          if (budget - cost < 4) risk += remote(s) ? 2 : 0.7
+          sample?.push(layer)
+          const reserve = missing * (remote(s) ? 0.9 : 0.36)
+          const poor = budget - cost < 4 ? remote(s) ? 2 : 0.7 : 0
+          risk += 0.25 + reserve
+          risk += poor
+          if (sample) anonymousRisk += reserve + poor
         } else risk += x.breakers.length >= 2 ? 0.4 : 0.9
         if (available >= 4 && grip < 2) risk += 3
       }
@@ -670,7 +684,10 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       damage && spec(c.identity)?.faction === 'jinteki' && r.deck && grip - damage + clicks < 2)
     return
   const spent = entry + drained + Math.max(0, cost - funding)
-  return { spent, successLoss, bankAtSuccess, cost, clicks, damage, tags, grip: grip - target.shield, reward, risk, noSpend,
+  const stop = sample && remoteStopRisk(x, s, sample, via, budget - cost, clicks, pool, breakerBank)
+  if (stop !== undefined) risk -= anonymousRisk
+  const rebate = clickIncome(v, beforeIce - clicks)
+  return { spent, successLoss, bankAtSuccess, cost, clicks, damage, rebate, tags, grip: grip - target.shield, reward, risk, noSpend, stop,
     runCredits: noSpend ? 0 : Math.max(0, funding - cost) }
 }
 
@@ -714,6 +731,7 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
   let { reward, risk } = route
   if ((r.tags || route.tags) && x.breakers.length &&
       s.root.some(f => f.rezzed && !f.suppressed && cardHints[f.id!]?.spendTagToTrashProgram)) risk += 6
+  reward += route.rebate * (r.credits < 8 ? 1 : 0.5)
   let reason = target.reason
   // Account for income and draw on success. With clicks left there is
   // usually time to rebuild the grip or take credits after the run.
@@ -760,13 +778,13 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
   if (drain) {
     const payoff = drainPayoff(x, via, route.bankAtSuccess, buffer - target.shield, clicks)
     if (payoff === skip) return skip
-    return plan(net(reward + payoff.score - risk, spent * (hard ? 0.58 : 0.36)), payoff.reason)
+    return { ...payoff, score: net(reward + payoff.score - risk, spent * (hard ? 0.58 : 0.36)) }
   }
   if (accessFee && accessFee > cash + route.runCredits) return skip
   const budget = {
     hand: buffer, clicks, credits: cash - Math.max(0, accessFee - route.runCredits),
     runCredits: Math.max(0, route.runCredits - accessFee),
-    afterRun: locked + afterRunIncome(via, s, 1 + extra) - lost,
+    afterRun: locked + afterRunIncome(via, s, 1 + extra) + route.rebate - lost,
   }
   const pinhole = via === 'pinhole_threading' && !!x.opponent?.list
   if (pinhole) {
@@ -785,10 +803,17 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
   const blindAccess = x.opponent?.list && (remote(s) ? unknown > 0 :
     !cardHints[via]?.skipsCentralAccess &&
     (s.id !== 'archives' || !!cardHints[via]?.alternateAccess || c.discard.some(f => !f.id)))
+  let window: Plan['window']
   if (x.opponent?.list) {
     const available = budget.credits + budget.runCredits
     if (remote(s) && unknown && !pinhole && !cardHints[via]?.skipsCentralAccess) {
       reward += 6 * fundedSteals(x, s, budget)
+      if (hard && !installed && !cardHints[via]?.alternateAccess) {
+        const bid = contest(x, s, budget)
+        reward += bid.value
+        if (route.stop) risk += 0.66 * route.stop * Math.max(7, target.reward + bid.value)
+        window = bid.window
+      }
       const denial = scoreDenial(x, s, available + trashCredits(v))
       if (denial) reward += denial * (1 - x.agendaProbability(s))
     }
@@ -941,6 +966,30 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
         reward += freshness * (1 - stop * stop) * Math.max(0, urgency - investment / width)
       }
     }
+    // Fast advancement can take an agenda straight from HQ or from
+    // the mandatory draw. Only the top card of R&D is due, even on
+    // a deeper breach. Known prizes have already been valued.
+    if (hard && blindAccess && !hint?.matchCostLimit && !hint?.bottomAccess &&
+        via !== 'maintenance_access' && !responseRisk(x, budget.hand, budget.credits + budget.afterRun)) {
+      const cards = pile === 'hq' && c.hand.length
+        ? Math.min(accessWidth(x, s, via, budget), c.hand.length) *
+          (1 - (x.opponent?.held?.length ?? 0) / c.hand.length)
+        : Number(pile === 'rd' && c.deck > 0 && !x.rd?.[0])
+      if (cards > 0) {
+        const bid = contest(x, x.server(pile)!, budget, cards)
+        reward += bid.value
+        window = bid.window
+      }
+    }
+    // If setup isn't an option, a wider breach can buy several fresh
+    // attempts at a steal for the same trip. Give fresh extra accesses
+    // close to the value of the first, provided a steal is payable.
+    // Retain this incentive at the event's server choice, after the
+    // card and its cost leave the hand but before the run starts.
+    if (blindAccess && extra && !Object.values(x.m.runs ?? {}).some(Boolean) &&
+        v.rig.some(f => !f.facedown && !f.suppressed && runnerTraits.runFirst.has(f.id!)) &&
+        canTakePoints(x, x.server(pile)!, budget))
+      reward += 2 * Math.min(3, extra) * freshness
     const pressure = closingPressure(x, s, via, budget, freshness)
     if (pressure) {
       reward += pressure * (2.5 + Math.min(0.6 * tax, 3))
@@ -963,7 +1012,22 @@ function runOutcome(x: Context, s: Server, via: string, drain: boolean): Plan {
     if (buffer - target.shield < endDamage || r.handSize <= endDamage) return skip
     risk += endDamage * (r.handSize <= 3 ? 7 : 3)
   }
+  // A successful run elsewhere can reveal the R&D top. A fresh
+  // observation is worth more while we can act before the next draw.
+  // Do not give the second breach credit for an unseen agenda.
+  if (x.opponent?.list && clicks > 0 && c.deck && !v.successfulRun && !x.m.success && !x.rd?.[0] &&
+      (cardHints[via]?.alternateAccess?.breach ?? s.id) !== 'rd' &&
+      v.rig.some(t => !t.suppressed && !t.facedown && cardHints[t.id!]?.firstSuccessLookRD)) {
+    const rd = x.server('rd')!
+    const after: Context = { ...x, m: { ...x.m, success: true },
+      v: { ...v, phase: 'action' as const, run: undefined, runSource: undefined, successfulRun: true,
+        runner: { ...r, clicks, credits: budget.credits + budget.afterRun, hand: r.hand.slice(0, Math.max(0, buffer)) } } }
+    const bank = { credits: after.v.runner.credits, clicks: clicks - 1, hand: after.v.runner.hand.length,
+      runCredits: 0, afterRun: 0 }
+    if (canTakePoints(after, rd, bank) && run(after, rd).score > 0) reward += 2
+  }
   const result = plan(net(reward - risk, tax), reason)
+  if (window) result.window = window
   if (steal?.prize) result.prize = steal.prize
   return result
 }
@@ -1009,7 +1073,7 @@ export function unlockRemote(x: Context, blocked: Server[], best: Pick): Pick {
       const next = { ...x, v: { ...v, runner }, m: { ...x.m, success: x.m.success || !!passage } }
       const second = run(next, dest)
       const score = second.score - 1.3 - Math.max(0, first.risk) - 0.6 * first.spent - first.damage
-      if (score > best.score) best = { action, ...plan(score, msg('Prepare to breach {0} for this objective.', serverName(site.label))) }
+      if (score > best.score) best = { action, window: second.window, ...plan(score, msg('Prepare to breach {0} for this objective.', serverName(site.label))) }
     }
   }
   return best

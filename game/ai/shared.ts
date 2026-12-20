@@ -11,6 +11,8 @@ export type Plan = {
   reasonMessage?: Message
   /** Points reachable from known cards with the priced runs and clicks. */
   prize?: number
+  /** Expected next-turn Corp points and winning scores prevented on reaching the objective. */
+  window?: { server: string; points: number; wins: number }
   /** The last-resort affirmative score, after any card-specific vetoes. */
   genericYes?: true
   // An operation can commit cards other than the one named by the action.

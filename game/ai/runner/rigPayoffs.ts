@@ -3,6 +3,7 @@ import { cardHints } from '../../registry.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
+import { runnerTraits } from '../traits.ts'
 import { estimatedLink } from '../trace.ts'
 import { breakCost, remaining, supports } from '../encounters.ts'
 import { counters, has, plan, remote, skip, spec, strength } from '../shared.ts'
@@ -16,6 +17,21 @@ export function rigPayoff(x: Context, id: string) {
   const h = cardHints[id]
   if (!h) return
   const { v } = x, r = v.runner
+  if (h.capacityPerPoint && r.points) return 10
+  if (h.passiveCredits || h.runClickIncome || h.firstRunTrashDiscount) {
+    const active = v.rig.filter(t => !t.suppressed && !t.facedown)
+    const openingRun = active.some(t => runnerTraits.runFirst.has(t.id!))
+    // With a mandatory opening run even a discounted trash cost or
+    // an encounter paid in clicks can fund the rest of the turn.
+    if (h.firstRunTrashDiscount && openingRun) return 8 + h.firstRunTrashDiscount
+    if (h.runClickIncome && active.some(t => cardHints[t.id!]?.oncePerTurnBreakClicks)) return 8 + h.runClickIncome
+    const flow = h.passiveCredits
+    if (flow) {
+      if (flow.successOrTrash && !x.m.success && !v.successfulRun) return -1
+      if (flow.unusedMU && (r.maxMemory ?? 4) - (r.memory ?? 0) < flow.unusedMU) return 2
+      return (openingRun ? 8 : 6) + flow.amount
+    }
+  }
   if (h.handPerCopy) return r.handSize < 5 ? 7 :
     Math.min(6, 2.5 + h.handPerCopy * (1 + 2 * v.rig.filter(t => t.id === id).length))
   if (h.freeProgramSlots) return r.hand.some(t => (spec(t)?.memory ?? 0) >= 2) &&
@@ -157,6 +173,7 @@ function boostHelps(x: Context, t: Face, perLink: number) {
 
 export function payoffChoice(x: Context, a: Action, f?: Face) {
   const { v } = x, r = v.runner, h = cardHints[v.focus?.id ?? '']
+  if (h?.firstSuccessLookRD && a.answer) return plan(9, tools)
   if (h?.swapEncounter && f && v.run) {
     const row = x.server(v.run.server)?.ice
     return row?.[row.findIndex(t => t.uid === v.run!.ice) - 1]?.uid === f.uid ? plan(18, tools) : skip

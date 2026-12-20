@@ -213,7 +213,7 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     return plan(hand <= 2 ? 7.5 : 5, 'Spend two clicks to refill your grip.')
   }
   if (
-    rig.some(t => t.id === id && !t.facedown) && !stacks.has(baseDesign(id)) &&
+    rig.some(t => t.id === id && !t.facedown) && !stacks.has(baseDesign(id)) && !cardHints[id]?.passiveCredits &&
     !['daily_casts', 'fermenter', 'rezeki', 'gourmand', 'friend_of_a_friend', 'cezve'].includes(id)
   )
     return skip

@@ -3,7 +3,7 @@ import { cardHints } from '../../registry.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
 import { plan, type Plan } from '../shared.ts'
-import { cashEvents } from '../traits.ts'
+import { cashEvents, runnerTraits } from '../traits.ts'
 import { coreCost } from './core.ts'
 import { centralRisk, clicksToClear } from './targets.ts'
 
@@ -16,6 +16,14 @@ export function basicCards(x: Context, clicks: number) {
   if (x.opponent?.list) for (const f of x.v.rig)
     if (!f.suppressed && !f.facedown && !f.turnLimits?.[0]?.used) n += cardHints[f.id!]?.extraBasicDraw ?? 0
   return Math.min(x.v.runner.deck, n)
+}
+
+// Spending a click to fill the last slot can forfeit a free draw.
+export function freeRefill(x: Context) {
+  const { runner: r, rig } = x.v
+  if (r.hand.length < r.handSize - 1 || !r.deck) return false
+  return rig.some(t => !t.facedown && !t.suppressed && cardHints[t.id!]?.endDrawBelowLimit) &&
+    !rig.some(t => !t.facedown && !t.suppressed && runnerTraits.basicDrawReward.has(t.id!))
 }
 
 export function drawForPressure(x: Context): Plan | undefined {

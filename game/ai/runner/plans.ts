@@ -243,7 +243,7 @@ export function prepareRemote(x: Context, best: Pick) {
           if (score > best.score) {
             const drawFirst = x.opponent?.list && extra === 'draw' && v.actions.find(a => a.kind === 'draw')
             best = {
-              action: drawFirst || step.a,
+              action: drawFirst || step.a, window: line.window,
               prize: line.prize,
               ...plan(score,
                 (v.mission && !remote(s)) || v.heist?.targets.includes(s.id)
