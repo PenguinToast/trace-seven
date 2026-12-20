@@ -28312,3 +28312,41 @@ Each job resumed with exactly 17 new updates. Through E712 counts
 408 and 412 the listener passed all 59 recovery cases (140,511
 steps including accepted replacements). Training, backup and the
 mandatory independent audit continued throughout.
+
+### E751 · Runner-only delayed credit gained few Hard games
+
+Read the verified E726 `paired.json` from `runner_panels.py`.
+Keep the two new development grids apart from E713. Each grid
+uses 144 openings and a different parent. Ordinary and Runner
+credit each trained on 20,736 games. E748 gives times and overlap.
+The delayed estimate changed 6,159,111 of 6,180,432 voluntary
+Runner advantages and flipped 236,376 signs (3.82%). All
+2,219,561 Corp advantages stayed unchanged under the per-rollout
+credit transformation. The joint policies train on different games.
+
+| Seat and field | Parent | Ordinary | Runner credit | Hard control | Net vs ordinary A / B | Paired change in points [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard / 288 | 126 | 135 | 139 | 172 | +4 / 0 | +1.39 [−4.55, +7.33] |
+| Runner Hard / 288 | 95 | 94 | 96 | 116 | +3 / −1 | +.69 [−5.25, +6.64] |
+| Corp transfer / 864 | 644 | 625 | 644 | 714 | +20 / −1 | +2.20 [−1.12, +5.52] |
+| Runner transfer / 864 | 515 | 511 | 526 | 616 | +5 / +10 | +1.74 [−1.73, +5.20] |
+
+No capped games. Against Medium, Guarded and Past respectively,
+Corp changed by 0, +12 and +7 wins. Runner changed by +8, +7
+and 0. Primary Runner transfer improved in eight own families
+and declined in four. Removing any one own or opposing family
+leaves +.88 to +3.28 points. Against the parent, Runner transfer
+changed by −10 on A and +21 on B. Corp transfer only recovered
+ordinary's loss. Runner Hard gained one win over the parent.
+
+These are small, uncertain changes. Preserve this result for the
+E749 comparison without allocating a longer run to this treatment.
+The two parent panels used cold controls in 859.52 and 875.72
+seconds. Ordinary took 591.05 and 602.09 seconds, Runner credit
+589.01 and 602.92 seconds with warm controls. The panels ran
+concurrently within each pair. E734 and E737 can now reuse
+all parent, ordinary and control outcomes. Confirmation is unopened.
+
+Separately, E740's resumed watcher passed all 65 recovery cases
+through 425 and 429 published updates (153,882 checked steps).
+This incremental read includes the prior 59 cases.

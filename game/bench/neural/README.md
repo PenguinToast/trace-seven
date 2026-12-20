@@ -21,8 +21,8 @@ winners on the two grids. No method improved both seats on both
 Hard and transfer consistently. Keep ordinary two-pass PPO.
 
 The next five interventions share E726's two parents, ordinary
-checkpoints, panels and fixed controls. E726 tests Runner-only
-credit. E734 compares rare-card exploration with a common adjustment.
+checkpoints, panels and fixed controls. E751 closes E726's Runner-only
+credit trial. E734 compares rare-card exploration with a common adjustment.
 E737 compares a history critic using the acting seat's information
 with one using both histories for training only. E748 measures
 observation storage inside those same two jobs. Read the three
@@ -47,7 +47,7 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 | Are we replaying the same training games? | E649 checked all 414,720 accepted E542 games. Every transcript was distinct. E625 found that 17,227 of 19,320 second-half Standard pairings recur with fresh deals. Open introduces 32,050 new pairs. | E716 counted 265,622 distinct final transcripts and 120,912 distinct deals across 279,072 processed local games. Use `selfplay_overlap.py --live` with the folders in attribution order. Resumed learners contribute only their executed suffix. |
 | Can changes to displayed choices affect training? | E495, E515, E523, E526 and E540 check seat history and inputs under changed projections. E584 covers selective breaks. E615 removed two lazy display reads and verified 21,154 choices. E664 keeps pick hints, disabled choices and run prohibition text out of the full-policy and search evidence. The adapter reads the seat transcript and retains the original legal actions. New source fingerprints require fresh control caches. | Use the typed state and history. Test any new input with enumerable throwing display getters and permuted menus. Physical copy ties still need care. |
 | Are we covering new opponents and lists? | E712 schedules 102,998 unseen list pairings in 103,680 slots relative to the preceding 480 rounds. Each stream uses independent shuffles. | Run `range_plan.py --check --deals` for the manifests and `range_results.py ATTEMPT` for verified results. Count two evaluation grids across four streams. |
-| Does changing the credit horizon help? | E713 compares delayed actor credit and shifting second-pass history boundaries. Both gained against Hard and lost Corp transfer. | Keep ordinary PPO. The follow-up is E726 on A1/B0, with the ordinary comparison reused in E734 and E737. |
+| Does changing the credit horizon help? | E713 compares delayed actor credit and shifting second-pass history boundaries. Both gained against Hard and lost Corp transfer. | Keep ordinary PPO. E751 measured E726 on A1/B0. Runner-only delayed credit gained 15/864 Runner transfer wins and 2/288 against Hard. Both intervals include zero. Reuse the ordinary comparison in E734 and E737. |
 | Does extra weight on successful choices help? | E735 compared positive-advantage self-imitation with uniform copying and ordinary PPO. E749 found no convincing improvement over the parents. | Retire both copying variants. Read `continued_panels.py selectivity` for the direct comparison. |
 | Which changes helped learning? | E506, E535, E544 and E551 found no consistent two-seat gain. In E570 a colder sampler improved Runner transfer by 5.09 points but lost six games against Hard. | Keep temperature .6 for comparisons. E572 and E574 did not justify GPU forks. E581 found no reliable advantage for ranking moves by the raw critic gap. |
 | What did we learn from the frozen policies? | E588 predicted replies better than the menu alone, with no reliable improvement in win forecasts. E590 halved the latent tokens. One parent supplied 20 of 21 extra Runner transfer wins, and Corp lost four. | Retain eight tokens. Keep reply prediction separate from the policy until a learning test warrants a change. |
