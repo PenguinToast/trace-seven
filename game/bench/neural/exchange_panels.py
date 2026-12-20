@@ -59,11 +59,14 @@ class Endpoint:
         return checks[-1]
 
 
-def settings(arm, *, check_cache=False):
-    folder = parent(arm)
+def settings(arm, *, check_cache=False, grid=None):
+    folder = parent(arm) if grid is None else grid.panel(arm)
     rows = {o: list(read_rows([folder/(o+'.jsonl')])) for o in FINAL}
     spec, _, _ = load((r for group in rows.values() for r in group), 0, 144, False)
-    require(digest(json.dumps(spec, sort_keys=True).encode()) == PINS[arm], 'Changed E657 reference')
+    if grid is None:
+        require(digest(json.dumps(spec, sort_keys=True).encode()) == PINS[arm], 'Changed E657 reference')
+    else:
+        grid.validate(arm, spec)
     if check_cache:
         # Recreate the keys before launching either panel. In particular a
         # different Bun executable or Torch build would silently play controls.
@@ -75,7 +78,8 @@ def settings(arm, *, check_cache=False):
             args = arguments(['eval', *common, '--opponent', rival])
             args.version = spec['version']
             jobs = [{k: r[k] for k in ('index', 'corp', 'runner')} for r in games]
-            cache = ControlCache(FIELD/(arm+'-controls'), arena_config(args), jobs, REFERENCE,
+            cache = ControlCache(FIELD/(arm+'-controls') if grid is None else grid.cache(arm),
+                                 arena_config(args), jobs, REFERENCE,
                                  args.seed, args.sample, games[0]['past'], inference)
             require(cache.key == games[0]['control_key'], 'Changed control key for '+arm+' '+rival)
             expected = dict(checksum=spec['controls'][rival], controls=[games[i]['outcome'] for i in cache.controls])
@@ -83,17 +87,17 @@ def settings(arm, *, check_cache=False):
     return spec
 
 
-def command(endpoint, arm):
+def command(endpoint, arm, *, grid=None):
     cmd = [sys.executable, '-IB', 'bench/neural/panel.py', endpoint.panel(arm).resolve(),
            '--checkpoint', endpoint.checkpoint(arm).resolve(), '--past', PAST.resolve(),
            '--games', '144', '--workers', '6', '--parallel', '144', '--runtime', 'bun',
            '--manual', '--sample', '--deterministic', '--binary', '--headless', '--profile', '--compact',
-           '--deals', 'stretch-e657-'+arm+'-dev', '--temperature', '0.6',
-           '--control-cache', (FIELD/(arm+'-controls')).resolve()]
+           '--deals', 'stretch-e657-'+arm+'-dev' if grid is None else grid.deals(arm), '--temperature', '0.6',
+           '--control-cache', (FIELD/(arm+'-controls') if grid is None else grid.cache(arm)).resolve()]
     return list(map(str, cmd))
 
 
-def evaluate(endpoint):
+def evaluate(endpoint, *, grid=None):
     def play(arm):
         dest = endpoint.panel(arm)
         if (dest/'report.json').is_file():
@@ -101,7 +105,7 @@ def evaluate(endpoint):
         require(not dest.exists(), 'Partial panel at '+str(dest))
         dest.parent.mkdir(exist_ok=True)
         with dest.with_suffix('.log').open('xb') as out:
-            status = subprocess.run(command(endpoint, arm), cwd=FROZEN, stdout=out, stderr=subprocess.STDOUT)
+            status = subprocess.run(command(endpoint, arm, grid=grid), cwd=FROZEN, stdout=out, stderr=subprocess.STDOUT)
         require(status.returncode in (0, 1) and (dest/'report.json').is_file(), 'Incomplete panel '+str(dest))
 
     with ThreadPoolExecutor(max_workers=2) as pool:

@@ -27366,3 +27366,117 @@ games in the sample. Readback again ran zero games and matched
 both traces of B 124/14 (2,364 steps), the next Eru retirement on
 the pinned E678 actor. Keep E725 available for the next independent
 comparison. None of this verification counts as new self-play.
+
+### E726 · Test delayed Runner credit on new pairings
+
+E687 gained 23 Runner transfer wins across A and B and lost 15
+Corp transfer wins. The paired intervals in E713 both contain
+zero. Check whether the Runner direction survives on different
+parents and openings when Corp keeps its ordinary actor targets.
+A shared network means unchanged Corp targets do not guarantee
+unchanged Corp play.
+
+Use the other E542 siblings A1 and B0 with their own AdamW states
+at 126,412 and 128,636 steps. They share earlier ancestry with the
+E686 parents. Use training seeds 1151 and 1153. In each pair
+compare ordinary PPO against `--runner-two-step-credit`. The latter
+waits one extra voluntary Runner choice before bootstrapping the
+actor, retaining the .8 tail and both ordinary .95 critic targets.
+Check the seat tag on each observation and both Corp advantage
+digests including signed zeros. Keep the original shared encoder,
+learning rate, entropy, two passes, 16-row histories, 384 slots,
+full manual timing, independent TS verification and ordinary
+preparation. Use the same E725 Rust release in both forks.
+
+From game/ run `runner_trial.py --stage` once with the training
+Python and Bun on PATH. The two 24-round workloads cover schedule
+indices 720–743. Reuse the bytes for both treatments. The two
+learners share registrations but have different chance seeds.
+Compare identity and sorted card counts in each seat against
+289,187 distinct earlier pairings from E542, E686, E689, E699
+and E712. Each schedule has 3,864 new Standard and 6,456 new
+Open pairings with no internal repeats. Keep 24 each of the two
+fixed lesson pairings. This required 27 exchanges of Runner
+opponents within formats. All 613 designs occur every round,
+including cards outside the current tournament pool.
+
+`runner_trial.py --check` verifies both starting states, build,
+schedules and paired commands. Use `--train control` then
+`--train runner` on the local 4090 after E718. `--report runner`
+only reads completed evidence. Each mode processes 20,736 games.
+Both modes need the same first 864 games to compute different
+first updates. Check identical rollout, audit, ordered choices,
+ordinary PPO input and shuffle, followed by distinct checkpoints.
+Report actual duplicate transcripts separately.
+
+Use `runner_panels.py --check` with CUDA hidden and then
+`--evaluate` after both histories pass. Omit both for readback.
+Use the E673 evaluator on fresh runner-e726-a-dev and
+runner-e726-b-dev grids. Play each parent first, pin the 1,008
+controls per grid including Past and reuse them for both
+descendants. Each policy still plays 1,152 games per grid.
+The primary comparison is paired Runner transfer from ordinary
+to treatment across Medium, Guarded and Past. Check both seats,
+each field, Hard separately, parent changes, seed agreement and
+elapsed time. No promotion on a single exploratory gain. No
+confirmation games.
+
+The E711 launcher previously rejected `--run --compare CONTROL`
+before either learner began. Permit the combined operation on
+separate paths, while retaining readback-only comparisons. The
+queued E711 and E718 controllers resumed without rerunning E699.
+Compare the first eight saved updates per E711 positive learner
+against the ordinary histories below with `selfplay_overlap.py`.
+All 6,912 deals match by design. Of 1,145 exact repeats, 864
+occurred in the first updates. The other 5,767 transcripts are
+new within this set. These are prefix figures only.
+
+### E727 · Measure the complete ordinary training window
+
+The E699 report starts at learner launch and ends after both
+learners exit. It includes rollout, independent verification,
+nine recovered games, credit, staging, both PPO passes and
+saves. No disputed games. Separate CPU panels and subsequent
+operator readback are outside this clock.
+
+| Shared local 4090 | E699 |
+| --- | ---: |
+| Accepted games | 124,416 |
+| Audited steps | 105,812,478 |
+| Voluntary choices | 50,112,771 |
+| Wall seconds | 4,478.943 |
+| Games/hour | 100,000.735 |
+| Voluntary choices/s | 11,188.53 |
+| Mean device activity over 8,737 samples | 61.25% |
+| Peak device memory | 23,468 MiB |
+
+The margin over 100k was 0.033 seconds. Across all three ordinary
+stages the two learners accepted 207,360 games in 7,631.776 s
+(97,814/h). Use `selfplay_overlap.py` on graph/a-graph and
+graph/b-graph under continued-e686, extended-e689 and after-e699,
+in that order. All 207,360 deal keys and all 207,360 accepted
+transcript digests were distinct. This says nothing about how
+different the strategies are. These counts include earlier
+prefixes and exclude matched trials.
+
+Keep ordinary staging. E705 allocated 55,296 timed games to each
+path inside this run. Ordinary reached 101,810 games/h versus
+99,108 for early staging (−2.65%). Removing the final gap from
+each window gives −2.82%. The four groups moved −1.18%, −3.01%,
+−6.51% and +0.90%. All 122 eligible early tables were reused.
+The time after admission for staging fell from 2.668 to .383 s
+per update, while time after collection handoff before admission
+rose from 5.337 to 8.062 s. Concurrent CPU work and game lengths
+vary. One run barely at target does not establish spare capacity.
+
+Run `python -IB bench/neural/credit_lifetime.py` for the bound
+logs and block breakdown. For updates reusing credit, subtract
+early credit preparation from total credit time. The remaining
+152.59 s over 143 E689 updates and 328.67 s over 279 E699
+updates include replacing histories, releasing trajectories and
+reporting. They are summed learner seconds and can overlap.
+Exclude repairs from that diagnostic only. The first update per
+learner took .018–.030 s in this interval. E726 records wall
+and thread CPU time around unpacking and deletion separately
+in both arms. Keep ownership, synchronization and training
+unchanged until measurements isolate the cost.

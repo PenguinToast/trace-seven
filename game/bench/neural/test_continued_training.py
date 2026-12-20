@@ -32,6 +32,36 @@ class MatchedOpening(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'E686'):
                     trial.schedule(dict(config, **changed))
 
+    def test_queued_fork_trains_once_then_compares_and_readback_only_compares(self):
+        from contextlib import redirect_stdout, redirect_stderr
+        from io import StringIO
+        options = ['fork', '--dispatch', '--self-clone', 'positive', '--compare', 'prior']
+        config = dict(dispatch=True, two_step=False, self_clone='positive')
+        with patch.object(trial, 'train') as run, patch.object(trial, 'compare', return_value={}) as check, \
+                redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            trial.main(options + ['--run'])
+            run.assert_called_once_with(Path('fork'), config)
+            check.assert_called_once_with(Path('prior'), Path('fork'), config)
+            trial.main(options)
+            self.assertEqual(check.call_count, 2)
+            for invalid in (options + ['--stage'], options[:-1] + ['fork', '--run']):
+                with self.assertRaises(SystemExit):
+                    trial.main(invalid)
+            self.assertEqual(run.call_count, 1)
+
+    def test_runner_credit_cannot_be_confused_with_ordinary_or_both_seats(self):
+        from runner_trial import config, plan
+        ordinary, runner = config('control'), config('runner')
+        both = dict(dispatch=True, two_step=True)
+        self.assertEqual(trial.schedule(ordinary), trial.schedule(runner))
+        self.assertTrue(set(plan().fingerprints.values()).isdisjoint(trial.schedule(both).fingerprints.values()))
+        for choice, expected in ((False, ordinary), (True, both), ('runner', runner), (1, None), (0, None)):
+            for mode in (ordinary, runner, both):
+                self.assertEqual(trial.matches_credit(dict(two_step_credit=choice), mode), mode == expected)
+        for changed in (dict(dispatch=True), dict(extend=False), dict(two_step=1), dict(self_clone='positive')):
+            with self.assertRaises(ValueError):
+                trial.schedule(dict(runner, **changed))
+
     def test_match_both_ordinary_inputs_and_reject_changed_audit_or_recipe(self):
         with TemporaryDirectory() as location:
             first, second = [Path(location)/key for key in ('ordinary', 'two_step')]

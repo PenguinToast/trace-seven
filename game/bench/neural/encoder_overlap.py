@@ -235,6 +235,8 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
             native.run(args, league=actor, stop_after=2 if info.get('cross_pilot') else None)
         elif staging is not None:
             native.run(args, staging=staging)
+        elif info.get('continuation', {}).get('runner_trial'):
+            native.run(args, profile_release=True)
         else:
             native.run(args)
     stop = 2 if info.get('cross_pilot') else args.iterations

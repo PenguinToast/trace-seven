@@ -13,7 +13,7 @@ from pathlib import Path
 from struct import Struct
 import subprocess
 import sys
-from time import perf_counter, process_time
+from time import perf_counter, process_time, thread_time
 
 import numpy as np
 import torch
@@ -480,7 +480,10 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
         prior_returns, clock_info['runner_critic'] = _runner_targets(sequences, games, runner_critic)
     elif two_step:
         from two_step_credit import adjust
-        standard, clock_info['two_step_credit'] = adjust(sequences, games, results=results)
+        if two_step is not True and two_step != 'runner':
+            raise ValueError('Unknown two-step actor scope')
+        standard, clock_info['two_step_credit'] = adjust(sequences, games, results=results,
+                                                         runner_only=two_step == 'runner')
     elif robust:
         from robust_actor import bound_actor
         standard = [seq.advantages.copy() for seq in sequences]
@@ -619,7 +622,7 @@ def _check_structured(args):
             raise ValueError(f'Compact 9 treatments cannot use {flag}')
 
 
-def run(args, *, league=None, staging=None, stop_after=None, pool=None):
+def run(args, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False):
     if pool is not None and (league is not None or staging is not None or stop_after is not None
                              or not getattr(args, 'resume', None) or not getattr(args, 'persistent_audit', False)):
         raise ValueError('Pooled updates require a separate, resumed experiment')
@@ -655,10 +658,11 @@ def run(args, *, league=None, staging=None, stop_after=None, pool=None):
             raise ValueError('Persistent workers require a streaming audit')
         from native_audit import AuditWorkers
         with AuditWorkers() as workers:
-            return _train(args, workers, league=league, staging=staging, stop_after=stop_after, pool=pool)
+            return _train(args, workers, league=league, staging=staging, stop_after=stop_after, pool=pool,
+                          profile_release=profile_release)
     if league is not None:
         raise ValueError('Reciprocal learners require persistent audit')
-    return _train(args, None)
+    return _train(args, None, profile_release=profile_release)
 
 
 def _align_temperature(net):
@@ -674,7 +678,7 @@ def _align_temperature(net):
     return net.register_forward_hook(scale)
 
 
-def _train(args, audit_session, *, league=None, staging=None, stop_after=None, pool=None):
+def _train(args, audit_session, *, league=None, staging=None, stop_after=None, pool=None, profile_release=False):
     schedule = _schedule(args)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -829,7 +833,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         if not (teacher_free and encoder_library and boundary and getattr(args, 'carry_adam', False)
                 and not hasattr(args, 'seat_critic') and not getattr(args, 'pair_gradients', False)):
             raise ValueError('Two-step credit requires audited shared-encoder Scratch with inherited AdamW')
-        treatment['two_step_credit'] = True
+        treatment['two_step_credit'] = two_step
     if hasattr(args, 'self_clone'):
         if not (teacher_free and encoder_library and boundary and getattr(args, 'carry_adam', False)
                 and not two_step and not hasattr(args, 'seat_critic') and not getattr(args, 'pair_gradients', False)):
@@ -1087,8 +1091,18 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                 raise ValueError('Reciprocal update without independent verification')
             prepared = league.accepted(i, prepared, results, trajectories, sim, checked)
             treatment['reciprocal'] = prepared[-1]['reciprocal']
+        # Unpacking replaces the previous update's histories. Measure at
+        # the original ownership boundaries, without retaining references.
+        if profile_release:
+            unpack_start, unpack_cpu = perf_counter(), thread_time()
         sequences, masks, digest, behavior, decisions, clock_info = prepared
+        if profile_release:
+            drop_start, drop_cpu = perf_counter(), thread_time()
         del prepared, trajectories
+        if profile_release:
+            drop_end, end_cpu = perf_counter(), thread_time()
+            overlap_info['release'] = dict(unpack_s=drop_start-unpack_start, unpack_cpu_s=drop_cpu-unpack_cpu,
+                                           drop_s=drop_end-drop_start, drop_cpu_s=end_cpu-drop_cpu)
         if masks:
             print(json.dumps(dict(pump_advantage=pump_advantage(masks))), flush=True)
         print(json.dumps(dict(iteration=i, teacher_free=teacher_free, rollout_sha256=digest.hexdigest(),
@@ -1198,8 +1212,11 @@ def arguments(argv=None):
                    help='Apply fractional actor credit decay using frozen policy probabilities')
     p.add_argument('--self-clone', choices=('positive', 'uniform'), default=argparse.SUPPRESS,
                    help='Add positive-advantage self-imitation or its matched block-uniform control')
-    p.add_argument('--two-step-credit', action='store_true', default=argparse.SUPPRESS,
-                   help='Delay actor bootstrapping for one voluntary choice while keeping ordinary critic targets')
+    delayed = p.add_mutually_exclusive_group()
+    delayed.add_argument('--two-step-credit', action='store_true', default=argparse.SUPPRESS,
+                         help='Delay actor bootstrapping for one voluntary choice while keeping ordinary critic targets')
+    delayed.add_argument('--runner-two-step-credit', dest='two_step_credit', action='store_const', const='runner',
+                         default=argparse.SUPPRESS, help='Delay bootstrapping only in Runner actor advantages')
     p.add_argument('--robust-actor', action='store_true', default=argparse.SUPPRESS,
                    help='Clip voluntary actor advantages at +/-0.25, then restore L1 per seat')
     p.add_argument('--paired-actor', choices=('control', 'joint'), default=argparse.SUPPRESS,

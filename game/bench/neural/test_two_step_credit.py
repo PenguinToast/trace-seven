@@ -56,6 +56,28 @@ class TwoStepTests(unittest.TestCase):
         self.assertEqual(evidence['runner']['flips'], 1)
         self.assertAlmostEqual(evidence['runner']['delta_squared'], (.2*1.9)**2)
 
+    def test_runner_only_preserves_every_corp_byte_in_both_seat_orders(self):
+        normal, _, raw, old, n, _ = native._prepare_credit(*games())
+        both = native._prepare_credit(*games(), two_step=True)[0]
+        runner, _, rollout, actual, choices, info = native._prepare_credit(*games(), two_step='runner')
+        self.assertEqual((rollout.digest(), choices), (raw.digest(), n))
+        update = receipt(actual, choices, info)
+        self.assertEqual(check(update, runner_only=True), old.hexdigest())
+        self.assertNotEqual(actual.digest(), old.digest())
+        for s, before, after in zip(runner, normal, both, strict=True):
+            expected = after if s.rows[0][4] == 1 else before
+            self.assertEqual(s.advantages.tobytes(), expected.advantages.tobytes())
+            self.assertEqual(s.returns.tobytes(), before.returns.tobytes())
+        with self.assertRaises(ValueError):
+            check(update)
+        # A both-seat run relabeled as Runner-only must still fail.
+        _, _, _, logits, count, data = native._prepare_credit(*games(), two_step=True)
+        data['two_step_credit']['scope'] = 'runner'
+        with self.assertRaisesRegex(ValueError, 'Corp actor'):
+            check(receipt(logits, count, data), runner_only=True)
+        with self.assertRaisesRegex(ValueError, 'scope'):
+            native._prepare_credit(*games(), two_step='typo')
+
     def test_replacing_speculative_trajectories_always_recomputes_complete_credit(self):
         inputs = games()
         discarded = native._prepare_credit(*inputs, two_step=True)

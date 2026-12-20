@@ -42,6 +42,8 @@ class Schedule:
     parents: dict
     fingerprints: dict
     ages: dict
+    exe: Path = engine_release.EXE
+    exe_sha256: str = engine_release.EXE_SHA256
 
 
 def schedule(config, root=None):
@@ -52,6 +54,11 @@ def schedule(config, root=None):
                 'Self-cloning must match the E686 ordinary recipe')
         return schedule(dict(dispatch=True, two_step=False))
     require(all(type(v) is bool for v in config.values()), 'Unknown continuation')
+    if config.get('runner_trial'):
+        from runner_trial import plan
+        require(config == dict(runner_trial=True, dispatch=False, two_step=config.get('two_step')),
+                'E726 requires the new pair and standard dispatch')
+        return plan()
     if config.get('after'):
         import after_training as after
         require(config == after.CONFIG, 'E699 requires ordinary PPO')
@@ -78,7 +85,8 @@ def stage(root, config):
         require(config == after.CONFIG and all(type(v) is bool for v in config.values()), 'E699 requires ordinary PPO')
         script, pins = 'after_rotation.ts', after.PINS
     else:
-        script, pins = 'continued_rotation.ts', schedule(config).pins
+        script = 'runner_rotation.ts' if config.get('runner_trial') else 'continued_rotation.ts'
+        pins = schedule(config).pins
     options = ['--extend'] if config.get('extend') else []
     raw = {}
     for arm in 'ab':
@@ -91,7 +99,7 @@ def stage(root, config):
 
 def check(root, config):
     plan = schedule(config, root)
-    require(training.digest(engine_release.EXE) == engine_release.EXE_SHA256, 'Changed E678 build')
+    require(training.digest(plan.exe) == plan.exe_sha256, 'Changed pinned simulator')
     for arm in 'ab':
         require(training.digest(plan.parents[arm]) == plan.fingerprints[arm]
                 and training.digest(root/(arm+'.json')) == plan.pins[arm], 'Changed starting policy or deals')
@@ -104,10 +112,11 @@ def command(root, slot, target, config):
     require(target == root/'graph'/(arm+'-graph'), 'Wrong learner path')
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
-    args[args.index('--exe')+1] = str(engine_release.EXE)
+    args[args.index('--exe')+1] = str(plan.exe)
     if config.get('self_clone'):
         return args + ['--carry-adam', '--self-clone', config['self_clone']]
-    return args + ['--carry-adam'] + (['--two-step-credit'] if config['two_step'] else [])
+    flag = '--runner-two-step-credit' if config.get('runner_trial') else '--two-step-credit'
+    return args + ['--carry-adam'] + ([flag] if config['two_step'] else [])
 
 
 def delayed(config, slot, index):
@@ -142,6 +151,13 @@ def train(root, config):
                                delivery=True, continuation=config, audit_staging=staging)
 
 
+def matches_credit(data, config):
+    scope = data.get('two_step_credit', False)
+    if config.get('runner_trial') and config['two_step']:
+        return scope == 'runner'
+    return scope is config['two_step']
+
+
 def measurements(folder, slot, config, *, plan=None):
     logs = records(folder)
     actors = [r['arena'] for r in logs if 'arena' in r]
@@ -150,6 +166,7 @@ def measurements(folder, slot, config, *, plan=None):
     updates = [r for r in logs if 'iteration' in r]
     plan = plan or schedule(config)
     age = plan.ages['ab'[slot]]
+    runner_only = config.get('runner_trial', False) and config['two_step']
     rows = []
     j = 0
     for i, (proof, update) in enumerate(zip(proofs, updates, strict=True)):
@@ -172,18 +189,21 @@ def measurements(folder, slot, config, *, plan=None):
         age += sum(batches[2*i:2*i+2])
         moments = state['optimizer']['state']
         require(len(moments) == 100 and {float(s['step']) for s in moments.values()} == {age}
-                and all(d.get('carry_adam') is True and d.get('two_step_credit', False) is config['two_step']
+                and all(d.get('carry_adam') is True and matches_credit(d, config)
                         and d.get('self_clone') == config.get('self_clone')
                         for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
         if config['two_step']:
             import two_step_credit
-            two_step_credit.check(update)
+            two_step_credit.check(update, runner_only=runner_only)
         else:
             require('two_step_credit' not in update, 'Changed ordinary credit')
         rows.append(dict(index=i, delayed=enabled, **{k: primary[k] for k in
                      ('seconds', 'batches', 'read_s', 'inference_s', 'sample_record_s', 'neural_steps')}))
     require(len(rows) == plan.rounds and j == len(actors), 'Missing update')
     result = dict(final_step=age, primary=rows)
+    if config.get('runner_trial'):
+        from credit_lifetime import release_times
+        result['release'] = release_times([row for row in logs if 'total_s' in row])
     if config['two_step']:
         result['credit'] = {}
         for seat in ('corp', 'runner'):
@@ -191,7 +211,9 @@ def measurements(folder, slot, config, *, plan=None):
             totals = {k: sum(r[k] for r in receipts) for k in
                       ('voluntary', 'changed', 'flips', 'base_squared', 'shifted_squared', 'delta_squared')}
             n = totals['voluntary']
-            require(n > 0 and 0 < totals['changed'] <= n, 'Treatment never reached this seat')
+            expected = not runner_only or seat == 'runner'
+            require(n > 0 and 0 <= totals['changed'] <= n and bool(totals['changed']) == expected,
+                    'Actor treatment on wrong seat or missing')
             result['credit'][seat] = dict(choices=n, changed=totals['changed'], flips=totals['flips'],
                                           **{k+'_rms': (totals[k+'_squared']/n)**.5
                                              for k in ('base', 'shifted', 'delta')})
@@ -211,8 +233,8 @@ def report(root, config):
         streams = json.loads((graph/f'{slot}.streams.json').read_bytes())
         opts = detail[arm][2]
         require(set(streams) == {'actor', 'ppo'} and all(n > 1 and m == 1 for n, m in streams.values())
-                and Path(opts['exe']).resolve() == engine_release.EXE.resolve() and opts['carry_adam']
-                and opts.get('two_step_credit', False) is config['two_step']
+                and Path(opts['exe']).resolve() == plan.exe.resolve() and opts['carry_adam']
+                and matches_credit(opts, config)
                 and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
                                       **measurements(dest, slot, config, plan=plan))
@@ -225,11 +247,11 @@ def report(root, config):
 def compare(control, root, config):
     mode = config.get('self_clone')
     require(mode or config['two_step'], 'Choose the treatment root')
-    baseline, first = report(control, dict(dispatch=config['dispatch'], two_step=False))
+    baseline, first = report(control, {k: v for k, v in dict(config, two_step=False).items() if k != 'self_clone'})
     change, second = report(root, config)
     for arm in 'ab':
         old, new = [p/'graph'/(arm+'-graph') for p in (control, root)]
-        # Only E687 changes actor advantages. E711 must match all PPO input bytes.
+        # Credit forks change actor advantages. E711 must match all PPO input bytes.
         check_prefix(new, old, 1, identical_updates=False, standard_credit=config['two_step'])
         def recipe(entry):
             option = 'self_clone' if mode else 'two_step_credit'
@@ -238,10 +260,11 @@ def compare(control, root, config):
                 'Changed shuffle or other learner settings')
         require(first[arm][0]['checkpoints'][0] != second[arm][0]['checkpoints'][0],
                 'Missing treatment checkpoint')
-    return {'control': baseline, mode or 'two_step': change}
+    name = 'runner' if config.get('runner_trial') else mode or 'two_step'
+    return {'control': baseline, name: change}
 
 
-if __name__ == '__main__':
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('root', type=Path)
     p.add_argument('--dispatch', action='store_true')
@@ -252,8 +275,11 @@ if __name__ == '__main__':
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--stage', action='store_true')
     mode.add_argument('--run', action='store_true')
-    mode.add_argument('--compare', type=Path)
-    args = p.parse_args()
+    p.add_argument('--compare', type=Path, help='Check the completed fork against its ordinary run')
+    args = p.parse_args(argv)
+    if args.compare and (args.stage or not (args.self_clone or args.two_step)
+                         or args.root.resolve() == args.compare.resolve()):
+        p.error('--compare requires a separate control and a treatment to run or read')
     config = dict(dispatch=args.dispatch, two_step=args.two_step)
     if args.self_clone:
         if args.extend or args.after or not args.dispatch or args.two_step:
@@ -274,3 +300,7 @@ if __name__ == '__main__':
             train(args.root, config)
         result = compare(args.compare, args.root, config) if args.compare else report(args.root, config)[0]
         print(json.dumps(result, allow_nan=False))
+
+
+if __name__ == '__main__':
+    main()

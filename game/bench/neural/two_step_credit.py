@@ -58,7 +58,7 @@ def _seat(seq):
     return int(header[0, 4]), use, shifted
 
 
-def adjust(sequences, games, *, results):
+def adjust(sequences, games, *, results, runner_only=False):
     """Replace only the prepared actor arrays after all complete seat pairs pass."""
     require(type(games) is int and games > 0 and len(results) == games and len(sequences) == 2*games
             and len({id(s) for s in sequences}) == 2*games, 'Missing or repeated seat history')
@@ -68,6 +68,10 @@ def adjust(sequences, games, *, results):
     hashes = {side: (sha256(), sha256()) for side in SIDES}
     for i, seq in enumerate(sequences):
         side, use, alternative = _seat(seq)
+        if runner_only and side == 0:
+            # Side comes from the observation, independent of seat order.
+            # Retain even the sign of zero in the original actor input.
+            alternative = seq.advantages
         game = i // 2
         if i % 2:
             require(sequences[i-1].rows[0][4] != side and sequences[i-1].result == -seq.result,
@@ -97,16 +101,22 @@ def adjust(sequences, games, *, results):
         totals[side].update(base_sha256=base.hexdigest(), shifted_sha256=new.hexdigest())
     for seq, replacement in zip(sequences, replacements, strict=True):
         seq.advantages = replacement
-    return original, dict(games=games, tail_lambda=TAIL, **totals)
+    info = dict(games=games, tail_lambda=TAIL, **totals)
+    if runner_only:
+        info['scope'] = 'runner'
+    return original, info
 
 
-def check(update):
+def check(update, *, runner_only=False):
     """Validate a completed update and return the ordinary PPO input digest."""
     def digest(x):
         return isinstance(x, str) and bool(re.fullmatch('[0-9a-f]{64}', x))
 
     info = update.get('two_step_credit')
-    require(type(info) is dict and info.keys() == {'games', 'tail_lambda', *SIDES}
+    expected = {'games', 'tail_lambda', *SIDES}
+    if runner_only:
+        expected.add('scope')
+    require(type(info) is dict and info.keys() == expected and (not runner_only or info['scope'] == 'runner')
             and info['tail_lambda'] == TAIL and update.get('teacher_free') is True
             and type(update.get('games')) is type(info['games']) is int and update['games'] == info['games'] > 0
             and type(update.get('decisions')) is int
@@ -131,6 +141,10 @@ def check(update):
                 and digest(row['base_sha256']) and digest(row['shifted_sha256'])
                 and (row['base_sha256'] != row['shifted_sha256']) == (changed > 0) == (row['delta_squared'] > 0),
                 'Inconsistent two-step receipt for '+side)
+    if runner_only:
+        corp = info['corp']
+        require(corp['changed'] == 0 and corp['base_sha256'] == corp['shifted_sha256']
+                and corp['base_squared'] == corp['shifted_squared'], 'Changed Corp actor credit')
     require(sum(info[s]['voluntary'] for s in SIDES) == update['decisions'], 'Incomplete decision coverage')
     raw, actual = update.get('baseline_behavior_sha256'), update.get('behavior_sha256')
     require(digest(raw) and digest(actual) and (raw != actual) == any(info[s]['changed'] for s in SIDES),
