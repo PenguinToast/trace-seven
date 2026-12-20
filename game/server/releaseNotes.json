@@ -1602,5 +1602,12 @@
     "changes": [
       "In Skirmish, you can now choose a preconstructed deck from the Reboot community for either side. Copy these decks in the deck workshop to make your own versions."
     ]
+  },
+  {
+    "id": "reboot-deck-guides",
+    "title": "Reboot deck guides",
+    "changes": [
+      "In Skirmish and the deck workshop, you can read the community’s game plan and tips for each Reboot preconstructed deck. Select a card name in a guide to inspect it."
+    ]
   }
 ]

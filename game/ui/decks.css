@@ -118,6 +118,9 @@
   display: block;
   padding-right: 28px;
 }
+.deck-list > small:first-child {
+  text-wrap: balance;
+}
 .ban-sides {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -1,5 +1,10 @@
 # Trace Seven · Beta test results
 
+## Reboot deck guides · December 19, 2026
+
+- Opened the [25 published guides](REBOOT.md#preconstructed-decks) on desktop. Checked each byline and source URL on RetekiDB. All 70 card references across the game plans and tips matched their Reboot designs, including cards in the opposing deck and Adam’s starting directive. The [guide check](tests/ui/deckSummary.test.ts) also covers a translation that reverses two links.
+- Both Skirmish seats, the deck browser and the workshop passed across all 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit, including every iPhone Duo layout and short landscape phones. We checked the collection filters, game plan, full guide, source link, card inspection and return, rotation, editing a copy and existing sparring advice. Sampled the translated labels, plans and tips in all 12 additional languages. Two Chromium profiles timed out in parallel and passed individually (594 × 368 in French and 1114 × 720 with a vertical hinge). Physical devices, screen readers and native-language review remain untested.
+
 ## Reboot preconstructed decks · December 19, 2026
 
 - All 12 Runner and 13 Corp lists matched the [community exports](REBOOT.md#preconstructed-decks), including identities and individual copy counts. All passed Reboot legality. The [Skirmish checks](tests/ui/practiceRules.test.ts) cover both seats, switching formats by faction, and keeping saved decks and explicit workshop choices.

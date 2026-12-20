@@ -55,6 +55,14 @@ To reproduce the lists, read the **Decklists** tab in order. Column A supplies t
 
 Resolve the five-digit RetekiDB numbers through `codes` in the [pool manifest](data/rebootPools.json), including leading zeroes. This selects the Reboot design even when the source number also labels an FFG original. The single identity determines the side. Keep all other quantities unchanged. To verify a list, add one copy of the identity back, convert every ID to its source number and compare the full quantity map with the export. All 25 matched and passed `validate` in [catalog.ts](catalog.ts), with 1,168 cards across the decks excluding identities.
 
+The [deck guides](data/rebootGuides.json) adapt the game plans and tips by presheaf and TheBigBoy from each linked decklist's `description`. Each guide links to its author’s original. We expand shorthand, clarify card timing and omit a claim that Indexing is Hayley’s only source of extra accesses. The published list also runs The Maker’s Eye and R&D Interface. The sources have no separate mulligan or opponent guides.
+
+The workshop and Skirmish use the same **Guide & decklist** as sparring. The English templates use card design IDs as slots so translated links open the correct printing, including for opposing cards. The [language check](tests/checkLanguages.ts) requires every template in all 12 additional languages. Guides and ratings stay with the preset when you edit a copy.
+
+## Trace Seven examples
+
+These four [local decks](data/rebootDecks.json) predate the community collection in Trace Seven. In Skirmish, find them under **All decks → Trace Seven examples**. **News cycle** (Sizzler) and **Crowd control** (The Horde) feature Reboot booster cards absent from all 25 preconstructed lists. **Assembly line** and **Tool kit** use different builds of Engineering the Future and Kate. Their preset IDs remain available to workshop drafts and Skirmish selections.
+
 ## Card faces and play checks
 
 The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. Patched designs use the original local FFG frames and illustrations. All 120 new designs use the published booster prints.

@@ -8,7 +8,8 @@ import { IdentityImage } from './cards/IdentityRules.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cards, historicalFormat, fixedList, deckStats, deckIssues, type Deck } from '../catalog.ts'
-import { library, sparring } from '../lists.ts'
+import { library } from '../lists.ts'
+import { deckGuides } from './deckGuides.ts'
 import { errorMessage } from '../engine/messageError.ts'
 import { DeckCatalog } from './deckCatalog.tsx'
 import { copyName, useDeckDraft, type WorkshopRoom } from './deckDraft.ts'
@@ -230,7 +231,7 @@ export function Editor({ all, put, play, room }: {
             {restriction(deck, identity) ? t('Change ineligible identity')
               : secondaryIdentity(name, title, identity) ?? t('Change identity')}
           </button>
-          {sparring[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
+          {deckGuides[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
         </div>
       </div>
       <div className="ws-format">

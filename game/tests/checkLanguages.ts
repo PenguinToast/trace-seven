@@ -8,6 +8,7 @@ import { checkInterface, isInterfaceCall, checkRenderedTitles } from './checkInt
 import { lessons } from '../story/lessons.ts'
 import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
+import rebootGuides from '../data/rebootGuides.json' with { type: 'json' }
 import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
 import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
@@ -156,6 +157,8 @@ for (const [name, lesson] of Object.entries(lessons))
       if (key) keys.set(key, 'lesson · ' + name)
 for (const { id, title, changes } of releaseNotes)
   for (const key of [title, ...changes]) keys.set(key, 'server/releaseNotes.json · ' + id)
+for (const [id, { plan, watch }] of Object.entries(rebootGuides))
+  for (const key of [plan, watch]) keys.set(key, 'data/rebootGuides.json · ' + id)
 for (const [full, short] of shortClauses) {
   if (placeholders(full) !== placeholders(short)) problems.push('Ability button changes a slot · ' + full)
   keys.set(short, 'ui/i18n/abilityShort.ts · ' + full)

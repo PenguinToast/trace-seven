@@ -1,5 +1,6 @@
 import { DeckArtwork } from './cards/artwork.ts'
 import { catalogKey } from './i18n/messages.ts'
+import { opaque } from '../engine/messageFormat.ts'
 import { useLanguage } from './i18n/language.tsx'
 import type { Language } from './i18n/translator.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
@@ -7,11 +8,12 @@ import { difficulty, legacyAdaptiveLevel, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { factionName } from './cards/labels.ts'
 import { cardLabel } from './cards/names.ts'
-import { cardMentions } from './cards/cardMentions.tsx'
+import { cardMentions, messageMentions } from './cards/cardMentions.tsx'
+import { deckGuides } from './deckGuides.ts'
 import { useId, useState } from 'react'
 import { cards, deckStats, fixedList, formatSpec, type Deck } from '../catalog.ts'
 import worlds from '../data/worlds.json' with { type: 'json' }
-import { historicalDecks, library, rebootRatings, sparring, sparringSet } from '../lists.ts'
+import { historicalDecks, library, rebootRatings, sparringSet } from '../lists.ts'
 import { Glyph } from './icons.tsx'
 import { FormatLabel } from './formatRules.tsx'
 import { Details, Modal } from './shared.tsx'
@@ -23,7 +25,7 @@ export const sparringLabels = {
 
 export const deckGroups = {
   saved: 'Saved', faction: sparringLabels.faction, advanced: sparringLabels.advanced, worlds: 'Worlds', historical: 'Historical Standard',
-  preconstructed: 'Reboot preconstructed', reboot: 'Reboot examples', teaching: 'Teaching', other: 'Other',
+  preconstructed: 'Reboot preconstructed', reboot: 'Trace Seven examples', teaching: 'Teaching', other: 'Other',
 } as const
 export type DeckGroup = keyof typeof deckGroups
 export const deckGroupOrder = Object.keys(deckGroups) as DeckGroup[]
@@ -54,7 +56,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
   const { t, card, quantity, names } = language
   const [info, set] = useState('')
   const tier = guideKey && sparringSet(guideKey)
-  const guide = guideKey && sparring[guideKey]
+  const guide = guideKey ? deckGuides[guideKey] : undefined
   const mention = cardMentions(Object.keys(d.cards), set, language)
   const preset = guideKey && library[guideKey]
   return (
@@ -67,10 +69,20 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
       {d.plan && <p>{mention(deckPlan(d.plan, language))}</p>}
       {guide && (
         <div className="deck-guide">
-          <small>{t('Opening hand')}</small>
-          <p>{mention(names(t(catalogKey(guide.opening))))}</p>
+          {guide.strategy && <>
+            <small>{t('Game plan')}</small>
+            <p>{messageMentions(guide.strategy, set, language)}</p>
+          </>}
+          {guide.opening && <>
+            <small>{t('Opening hand')}</small>
+            <p>{mention(names(t(catalogKey(guide.opening))))}</p>
+          </>}
           <small>{t('Keep in mind')}</small>
-          <p>{mention(names(t(catalogKey(guide.watch))))}</p>
+          <p>{typeof guide.watch === 'string' ? mention(names(t(catalogKey(guide.watch)))) :
+            messageMentions(guide.watch, set, language)}</p>
+          {guide.source && <p><a href={guide.source.url} target="_blank" rel="noopener noreferrer">
+            {t('Guide by {author} on RetekiDB', { author: opaque(guide.source.author) })} <Glyph name="launch" />
+          </a></p>}
         </div>
       )}
       <small>
@@ -97,7 +109,7 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
   const { t, quantity } = useLanguage()
   const [open, set] = useState(false)
   const name = library[id] ? t(catalogKey(deck.name)) : deck.name
-  const action = sparring[id] ? t('Guide & decklist') : t('Inspect') + ' ' + quantity(deckStats(deck).size, 'card')
+  const action = deckGuides[id] ? t('Guide & decklist') : t('Inspect') + ' ' + quantity(deckStats(deck).size, 'card')
   return (
     <>
       <button className="bare deck-inspect" onClick={() => set(true)} aria-haspopup="dialog"

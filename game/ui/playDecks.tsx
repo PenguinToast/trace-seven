@@ -10,10 +10,11 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom'
 import { cards, deckIssues, fixedList, type Deck } from '../catalog.ts'
 import type { Message } from '../engine/messages.ts'
-import { library, rebootRatings, sparring } from '../lists.ts'
+import { library, rebootRatings } from '../lists.ts'
+import { deckGuides } from './deckGuides.ts'
 import type { Side } from '../types.ts'
 import { IdentityArt, IdentityRules } from './cards/IdentityRules.tsx'
-import { cardMentions } from './cards/cardMentions.tsx'
+import { cardMentions, messageMentions } from './cards/cardMentions.tsx'
 import { deckGroup, deckGroupOrder, deckGroups, deckPlan, faction, InspectDeck, type DeckGroup, type Library } from './deckPicker.tsx'
 import { deckSummary } from './deckSummary.ts'
 import { DeckRule, FormatLabel } from './formatRules.tsx'
@@ -35,7 +36,8 @@ function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
   const language = useLanguage()
   const { t, names } = language
   const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, language), [deck.cards, inspect, language])
-  const summary = deckSummary(deck, language)
+  const guide = deckGuides[id]
+  const plan = deck.plan?.trim()
   return <>
     <div className="deckAbility">
       <small>{t('Identity ability')}</small>
@@ -43,11 +45,12 @@ function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
         <IdentityRules card={cards[deck.identity]} query={query} />}
     </div>
     <div className="deckPlan">
-      <small>{t(deck.plan?.trim() ? 'Game plan' : 'In this deck')}</small>
-      {mention(deck.plan?.trim() ? deckPlan(summary, language) : summary)}
-      {opponent && sparring[id] && <details>
+      <small>{t(guide?.strategy || plan ? 'Game plan' : 'In this deck')}</small>
+      {guide?.strategy ? messageMentions(guide.strategy, inspect, language) :
+        mention(plan ? deckPlan(plan, language) : deckSummary(deck, language))}
+      {opponent && guide?.counter && <details>
         <summary>{t('How to face this deck')}</summary>
-        {mention(names(t(catalogKey(sparring[id].counter))))}
+        {mention(names(t(catalogKey(guide.counter))))}
       </details>}
     </div>
   </>
