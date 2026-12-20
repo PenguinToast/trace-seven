@@ -126,20 +126,19 @@ EXPOSE 4310
 CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
 # Inherit the real launch command for the public-mode smoke test.
-FROM release AS integration
+FROM release AS server-tests
 ENV TRACE7_MEDIA_MODE=packed
-COPY --link --from=media /export/index.json ./index.json
-COPY --link --from=media /export/objects/ ./media-objects/
 # Server tests share fixtures and helpers with the rules and engine tests.
 COPY --link game/tests/ ./tests/
 # Exercise recovery and trace export with the serving runtime and packaged
 # dependencies. These tests need no database.
 # A complete Heist history cold-loads and plays 167 prefixes in one test.
-RUN bun test --no-env-file --no-install --isolate --timeout 30000 ./tests/server/position.test.ts \
+RUN --network=none --mount=from=media,source=/export/objects,target=/srv/netrunner/game/media-objects \
+    bun test --no-env-file --no-install --isolate --timeout 30000 ./tests/server/position.test.ts \
     ./tests/server/priorOutcomes.test.ts ./tests/server/printedRules.test.ts \
     ./tests/server/fundingRecovery.test.ts ./tests/server/decisionOrder.test.ts \
     ./tests/server/obligations.test.ts ./tests/server/continuations.test.ts ./tests/server/frozenPositions.test.ts \
-    ./tests/server/tracing.test.ts
+    ./tests/server/tracing.test.ts ./tests/server/files.test.ts
 # Integration clients decode recordings and compute the browser's scorecard.
 COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts game/ui/table/matchStats.ts ./ui/table/
 # Start Skirmish with the same preset selection as the browser.
@@ -147,5 +146,32 @@ COPY --link game/ui/practiceRules.ts ./ui/
 # Keep Node and npm ws private to the integration clients.
 COPY --link --from=base /usr/local/bin/node ./tests/server/node
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
+
+# Retain a fully playable offline image for explicit local builds.
+FROM server-tests AS integration
+COPY --link --from=media /export/index.json ./index.json
+COPY --link --from=media /export/objects/ ./media-objects/
+
+# Run against the complete immutable export. Collect the actual files exercised
+# for the unchanged Node/Bun suites on the disposable PostgreSQL network.
+FROM server-tests AS fixtures
+RUN --network=none --mount=from=media,source=/export/objects,target=/srv/netrunner/game/media-objects \
+    TRACE7_COLLECT_MEDIA=/tmp/test-objects ./tests/server/node --experimental-strip-types --test tests/server/files.test.ts
+
+FROM server-tests AS integration-ci
+COPY --link --from=fixtures /tmp/test-objects/ ./media-objects/
+
+# Buildx supplies this context only for deployments. Inventory changes must
+# not invalidate the media stage, the offline tests or the production image.
+FROM scratch AS media-inventory
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS handoff
+WORKDIR /srv/netrunner/game
+COPY --link game/deploy/media_handoff.py game/deploy/media_limits.py game/deploy/bundle_image.py game/deploy/check_public_assets.py ./deploy/
+RUN --network=none --mount=from=media,source=/export,target=/export \
+    --mount=from=media-inventory,target=/inventory \
+    python3 -B deploy/media_handoff.py /export /handoff /inventory
+
+FROM integration-ci AS integration-deploy
+COPY --link --from=handoff /handoff/ /handoff/
 
 FROM release AS runtime

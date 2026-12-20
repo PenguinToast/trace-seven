@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tarfile
@@ -58,9 +59,10 @@ class MediaTest(unittest.TestCase):
         path.parent.mkdir()
         path.write_bytes(b"voice")
         self.media_raw = encode([self.face, self.voice])
-        self.handoff.mkdir()
-        (self.handoff/"media-manifest.json").write_bytes(self.media_raw)
-        (self.handoff/"index.json").write_text(json.dumps({
+        self.export = base/"export"
+        self.export.mkdir()
+        (self.export/"media-manifest.json").write_bytes(self.media_raw)
+        (self.export/"index.json").write_text(json.dumps({
             key(self.voice): {"git": True, "etag": fingerprint(b"voice")},
             key(self.face): {"git": False, "etag": fingerprint(b"<svg/>")}}))
         self.archive = self.handoff/"generated.tar.xz"
@@ -72,16 +74,18 @@ class MediaTest(unittest.TestCase):
         self.controls = Fake()
 
     def pack(self, present, expected):
-        with patch("media_handoff.subprocess.Popen") as docker:
-            def extract(cmd, stdin, stdout):
-                self.assertEqual(stdin.read().decode().splitlines(), list(expected))
-                proc = docker.return_value.__enter__.return_value
-                proc.stdout = io.BytesIO(b"".join(expected.values()))
-                proc.wait.return_value = 0
-                return docker.return_value
-            docker.side_effect = extract
-            pack(self.handoff, present, {git_path(self.voice)}, "tested-image")
-            self.assertEqual(docker.call_count, int(bool(expected)))
+        # Make only the requested bytes readable. A warm handoff cannot
+        # inspect or copy the complete object tree, even by accident.
+        objects = self.export/"objects"
+        if objects.exists():
+            shutil.rmtree(objects)
+        if self.handoff.exists():
+            shutil.rmtree(self.handoff)
+        if expected:
+            objects.mkdir()
+            for name, body in expected.items():
+                (objects/name).write_bytes(body)
+        pack(self.export, self.handoff, present, {git_path(self.voice)})
 
     def update(self, public, missing, run=112, attempt=2):
         update(public, self.controls, self.raw, self.assets, self.index, missing, self.handoff, self.repo,
@@ -96,7 +100,6 @@ class MediaTest(unittest.TestCase):
             manifest(encode([self.voice, self.voice]))
 
     def test_code_only_handoff_skips_bodies_but_absent_object_blocks_registration(self):
-        self.archive.unlink()
         self.pack({key(self.face)}, {})
         self.assertFalse(self.archive.exists())
         store = Fake()
@@ -113,8 +116,8 @@ class MediaTest(unittest.TestCase):
         old = entry(self.face["path"], b"old")
         _, _, index = read_handoff(self.handoff)
         index[key(other)] = {"git": False, "etag": fingerprint(b"other")}
-        (self.handoff/"index.json").write_text(json.dumps(index))
-        (self.handoff/"media-manifest.json").write_bytes(encode([other, self.face, self.voice]))
+        (self.export/"index.json").write_text(json.dumps(index))
+        (self.export/"media-manifest.json").write_bytes(encode([other, self.face, self.voice]))
         present = {key(other), key(old)}
         with self.assertRaisesRegex(BundleError, "differ"):
             self.pack(present, {key(self.face): b"wrong!"})

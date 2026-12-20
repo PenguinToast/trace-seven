@@ -17,8 +17,9 @@ import time
 from xml.etree.ElementTree import ParseError
 
 from bundle_image import BundleError, DIGEST, read_static_files
-from media_handoff import (MAX_MANIFEST, STATIC_MIME, bounded_file, fingerprint, generated_bodies,
+from media_handoff import (STATIC_MIME, bounded_file, fingerprint, generated_bodies,
                            git_path, manifest, read_handoff, verify, verify_source)
+from media_limits import MAX_ASSETS, MAX_MANIFEST, MAX_PUBLIC_OBJECTS
 from media_store import PRIVATE, PUBLIC, Store
 from release_sources import release_digests
 from push_release import release_client, run_number
@@ -44,6 +45,12 @@ def register(store, run, attempt, digest, raw):
                 (json.dumps(marker, separators=(",", ":")) + "\n").encode())
 
 
+def warn_capacity(label, used, limit):
+    if used * 5 >= limit * 4:
+        print(f"::warning::Static {label} uses {used:,} of {limit:,}. "
+              "Review publisher and retention limits before expanding the catalog.", flush=True)
+
+
 def release_assets(handoff, candidate, read=read_static_files):
     media_raw, _, index = read_handoff(handoff)
     embedded, bundles = read(candidate, MAX_MANIFEST)
@@ -57,6 +64,8 @@ def release_assets(handoff, candidate, read=read_static_files):
         bodies[bundle.key] = bundle.body
     raw = (json.dumps({"version": 1, "assets": sorted(entries, key=lambda i: i["path"])},
                       separators=(",", ":")) + "\n").encode()
+    warn_capacity("release routes", len(entries), MAX_ASSETS)
+    warn_capacity("manifest bytes", len(raw), MAX_MANIFEST)
     return raw, manifest(raw, bundles=True), index, bodies
 
 
@@ -101,6 +110,11 @@ def inspect(store, assets, index, prior_manifests):
             missing.append(key)
         elif catalog[key] != (item["size"], index[key]["etag"]) or key not in previously_published:
             readbacks.append(key)
+    projected = len(catalog) + len(missing)
+    warn_capacity("public objects after upload", projected, MAX_PUBLIC_OBJECTS)
+    if projected > MAX_PUBLIC_OBJECTS:
+        raise BundleError(f"This release would exceed the {MAX_PUBLIC_OBJECTS} public object limit. "
+                          "Check media retention before retrying.")
 
     def check(key):
         raw = store.get("static/" + key, assets[key]["size"])

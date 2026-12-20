@@ -114,6 +114,20 @@ jobs:
           buildkitd-config: /etc/trace7-buildkit/buildkitd.toml
           keep-state: true
 
+      - name: Read public fingerprints
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.media-inventory.outputs.artifact }}
+          path: ${{ runner.temp }}/media-inventory
+          merge-multiple: true
+      - name: Supply the handoff stage with public keys and tracked source paths
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        id: media-context
+        run: |
+          git ls-files -z -- game/public library/art/objects > "$RUNNER_TEMP/media-inventory/tracked-paths"
+          echo "context=media-inventory=$RUNNER_TEMP/media-inventory" >> "$GITHUB_OUTPUT"
+
       - name: Monitor the integration build
         id: watch-build
         background: true
@@ -126,7 +140,8 @@ jobs:
         with:
           context: .
           file: game/deploy/Dockerfile
-          target: integration
+          target: ${{ steps.media-context.outputs.context && 'integration-deploy' || 'integration-ci' }}
+          build-contexts: ${{ steps.media-context.outputs.context }}
           build-args: |
             GAME_RELEASE_NUMBER=${{ github.run_number }}
             GAME_COMMIT_SHA=${{ github.sha }}
@@ -210,30 +225,22 @@ jobs:
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
 
-      - name: Read public fingerprints
+      - name: Copy the verified handoff from the tested CI image
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          artifact-ids: ${{ needs.media-inventory.outputs.artifact }}
-          path: ${{ runner.temp }}/media-inventory
-          merge-multiple: true
-      - name: Prepare missing generated media from the tested integration image
-        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
-        timeout-minutes: 10
+        timeout-minutes: 5
         shell: bash
         run: |
           set -euo pipefail
-          image=$(docker image inspect -f '{{.Id}}' netrunner-integration:ci)
-          container=$(docker create --pull=never --network=none "$image")
+          container=$(docker create --pull=never --network=none netrunner-integration:ci)
           trap 'docker rm -v "$container" >/dev/null' EXIT
-          handoff="$RUNNER_TEMP/media-handoff"
-          mkdir "$handoff"
-          for file in media-manifest.json index.json; do
-            src="$container:/srv/netrunner/game/$file"
-            timeout -k 5s 15s docker cp "$src" "$handoff/$file" ||
-              timeout -k 5s 15s docker cp "$src" "$handoff/$file"
+          for attempt in 1 2; do
+            tmp=$(mktemp -d "$RUNNER_TEMP/media-copy.XXXXXX")
+            if timeout -k 5s 120s docker cp "$container:/handoff/." "$tmp"; then
+              mv "$tmp" "$RUNNER_TEMP/media-handoff"
+              exit 0
+            fi
           done
-          python3 -B game/deploy/media_handoff.py "$handoff" "$RUNNER_TEMP/media-inventory" "$image"
+          exit 1
 
       - name: Pass media checksums and generated files to the deployment runner
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only

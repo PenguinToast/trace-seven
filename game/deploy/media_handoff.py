@@ -5,22 +5,17 @@ import io
 import json
 from pathlib import Path
 import re
-import subprocess
 import sys
 import tarfile
-import tempfile
 
 from bundle_image import BundleError
 from check_public_assets import BUNDLE_LIMITS, MAX_OBJECT
+from media_limits import MAX_ASSETS, MAX_MANIFEST, inventory_bytes
 
 MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml",
         "ico": "image/vnd.microsoft.icon", "mp3": "audio/mpeg", "ttf": "font/ttf", "txt": "text/plain"}
 STATIC_MIME = {**MIME, "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 MAX_FILE = MAX_OBJECT
-# Includes localized Reboot fronts, reverses and zooms. Individual objects
-# retain their size limits. The full inventory is under 10 MiB.
-MAX_MANIFEST = 10 * 1024**2
-MAX_ASSETS = 80_000
 HEX = re.compile("[0-9a-f]{64}")
 ROUTE = re.compile(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 
@@ -94,36 +89,29 @@ def read_handoff(handoff):
     return raw, assets, index
 
 
-def pack(handoff, present, tracked, image):
-    _, assets, index = read_handoff(handoff)
+def pack(export, handoff, present, tracked):
+    # Read the same immutable BuildKit export as the offline tests. Only the
+    # small metadata and optional compressed delta leave the builder.
+    raw, assets, index = read_handoff(export)
     if any(item["git"] and git_path(assets[k]) not in tracked for k, item in index.items()):
         raise BundleError("Media source is missing from the release commit.")
+    handoff.mkdir()
+    (handoff / "media-manifest.json").write_bytes(raw)
+    (handoff / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="ascii")
     # Stage order keeps translations of the same scan inside the XZ dictionary.
     keys = [k for k, item in index.items() if not item["git"] and k not in present]
     size = sum(assets[k]["size"] for k in keys)
     print(f"Handoff: {len(index)} identities, {len(keys)} missing generated files ({size} bytes).", flush=True)
     if not keys:
         return
-
-    # One offline container, no host mounts and no per-file docker cp calls.
-    # Every name comes from the validated manifest. xargs batches below ARG_MAX
-    # and cat preserves order. Verify each exact-length slice before packing it.
     archive = handoff / "generated.tar.xz"
-    with tempfile.TemporaryFile() as names:
-        names.write(("\n".join(keys) + "\n").encode("ascii"))
-        names.seek(0)
-        cmd = ["docker", "run", "--rm", "--pull=never", "--network=none", "--read-only", "--cap-drop=ALL",
-               "-i", "-w", "/srv/netrunner/game/media-objects", "--entrypoint", "xargs", image, "cat", "--"]
-        with subprocess.Popen(cmd, stdin=names, stdout=subprocess.PIPE) as proc:
-            with tarfile.open(archive, "w:xz", format=tarfile.USTAR_FORMAT, preset=1) as tar:
-                for key in keys:
-                    body = proc.stdout.read(assets[key]["size"])
-                    verify_source(body, assets[key], index[key])
-                    info = tarfile.TarInfo(key)
-                    info.size = len(body)
-                    tar.addfile(info, io.BytesIO(body))
-            if proc.stdout.read(1) or proc.wait():
-                raise BundleError("Could not extract exactly the requested media from the tested image.")
+    with tarfile.open(archive, "w:xz", format=tarfile.USTAR_FORMAT, preset=1) as tar:
+        for key in keys:
+            body = bounded_file(export, "objects/" + key, assets[key]["size"])
+            verify_source(body, assets[key], index[key])
+            info = tarfile.TarInfo(key)
+            info.size = len(body)
+            tar.addfile(info, io.BytesIO(body))
     print(f"Packed {archive.stat().st_size} compressed bytes.")
 
 
@@ -156,10 +144,7 @@ def generated_bodies(handoff, assets, index, needed):
 
 
 if __name__ == "__main__":
-    repo = Path(__file__).resolve().parents[2]
-    tracked = set(subprocess.check_output(
-        ["git", "-C", str(repo), "ls-files", "-z", "--", "game/public", "library/art/objects"]
-    ).decode().split("\0"))
-    # Store.catalog allows at most 201 pages of 1,000 fingerprinted keys.
-    present = set(bounded_file(Path(sys.argv[2]), "public-keys.txt", 16 * 1024**2).decode("ascii").splitlines())
-    pack(Path(sys.argv[1]), present, tracked, sys.argv[3])
+    export, handoff, inventory = map(Path, sys.argv[1:])
+    tracked = set((inventory / "tracked-paths").read_bytes().decode().split("\0"))
+    present = set(bounded_file(inventory, "public-keys.txt", inventory_bytes(STATIC_MIME)).decode("ascii").splitlines())
+    pack(export, handoff, present, tracked)

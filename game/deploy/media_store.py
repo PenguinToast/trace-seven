@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 
 from bundle_image import BundleError
 from media_handoff import STATIC_MIME
+from media_limits import MAX_PAGES, MAX_PUBLIC_OBJECTS, PAGE_SIZE
 from ready_record import ReadyWriteUncertain
 
 ENDPOINT = "https://62c94a88648e4a83ea016e951c10df5a.r2.cloudflarestorage.com"
@@ -134,14 +135,17 @@ class Store:
 
     def catalog(self):
         result, tokens = {}, set()
-        query = {"list-type": "2", "prefix": "static/", "max-keys": "1000"}
-        while True:
+        query = {"list-type": "2", "prefix": "static/", "max-keys": str(PAGE_SIZE)}
+        for _ in range(MAX_PAGES):
             _, raw = self.request("GET", "", query=query, limit=2*1024**2)
             root = ET.fromstring(raw)
             if (root.tag.rsplit("}", 1)[-1] != "ListBucketResult" or root.findtext("{*}Prefix") != "static/"
                     or root.findtext("{*}IsTruncated") not in ("true", "false")):
                 raise BundleError("Invalid R2 media listing.")
-            for entry in root.findall("{*}Contents"):
+            entries = root.findall("{*}Contents")
+            if len(entries) > PAGE_SIZE or len(result) + len(entries) > MAX_PUBLIC_OBJECTS:
+                raise BundleError("R2 media listing exceeds its object limit.")
+            for entry in entries:
                 path = entry.findtext("{*}Key")
                 if (not path or not path.startswith("static/") or path[7:] in result or not FINGERPRINT.fullmatch(path[7:])):
                     raise BundleError("Unexpected or duplicate R2 media key.")
@@ -149,7 +153,8 @@ class Store:
             if root.findtext("{*}IsTruncated") == "false":
                 return result
             token = root.findtext("{*}NextContinuationToken")
-            if not token or token in tokens or len(token) > 4096 or len(tokens) >= 200:
+            if not token or token in tokens or len(token) > 4096:
                 raise BundleError("Invalid R2 pagination token.")
             tokens.add(token)
             query["continuation-token"] = token
+        raise BundleError("R2 media listing exceeds its pagination limit.")

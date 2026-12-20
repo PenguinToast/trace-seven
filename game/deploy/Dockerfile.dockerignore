@@ -80,3 +80,7 @@
 !library/raw/netrunnerdb-cards.json
 !library/raw/netrunnerdb-rulings.json
 !reference/rulings-index.json
+!game/deploy/media_handoff.py
+!game/deploy/media_limits.py
+!game/deploy/bundle_image.py
+!game/deploy/check_public_assets.py

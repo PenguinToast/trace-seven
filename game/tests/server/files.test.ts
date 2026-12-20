@@ -1,19 +1,47 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { test, type TestContext } from 'node:test'
+import { join } from 'node:path'
+import { after, test, type TestContext } from 'node:test'
 import { cards } from '../../catalog.ts'
 import { pagePath, parsePath, type PagePath } from '../../routes.ts'
 import { securityHeaders, serveAsset } from '../../server/files.ts'
+import { mediaEntries, mediaPath, objectName } from '../../server/mediaManifest.ts'
 import { script } from '../../story/recordedLines.ts'
 import { fullArt } from '../../ui/cards/cardArt.ts'
+
+const media = mediaEntries(await readFile(new URL('../../media-manifest.json', import.meta.url), 'utf8'))
+const collect = process.env.TRACE7_COLLECT_MEDIA
+const requested = new Set<string>()
+
+// BuildKit mounts the whole export. Keep the real bodies this suite exercises
+// so Node and Bun can repeat the same requests in the loaded image, offline.
+if (collect) after(async () => {
+  assert.equal(process.env.TRACE7_MEDIA_MODE, 'packed')
+  const written = new Set<string>()
+  await mkdir(collect, { recursive: true })
+  for (const entry of media) {
+    if (!requested.has(entry.path) && !requested.has(mediaPath(entry))) continue
+    const key = objectName(entry)
+    if (written.has(key)) continue
+    const bytes = await readFile(new URL('../../media-objects/' + key, import.meta.url))
+    assert.equal(bytes.length, entry.size, entry.path)
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), entry.sha256, entry.path)
+    await writeFile(join(collect, key), bytes, { flag: 'wx' })
+    written.add(key)
+  }
+  assert.ok(written.size, 'No packed media exercised')
+  console.log('Packed', written.size, 'offline test objects from', media.length, 'media routes')
+})
 
 async function host(t: TestContext, externalMedia?: boolean) {
   const server = createServer((req, res) => {
     securityHeaders(res, true)
-    void serveAsset(req, res, req.url!.split('?')[0], 'https://table.example', externalMedia)
+    const path = req.url!.split('?')[0]
+    if (collect && !externalMedia) requested.add(path)
+    void serveAsset(req, res, path, 'https://table.example', externalMedia)
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
   t.after(() => server.close())
@@ -248,19 +276,30 @@ test('Campaign audio supports byte probes, suffix ranges and full playback', asy
 test('Only published media names redirect at the production origin, and storage misses do not loop', async t => {
   const local = await host(t)
   const origin = await host(t, true)
+  const thumb = media.find(x => x.path.startsWith('/historical/') && !x.path.startsWith('/historical/hd/'))
+  assert.ok(thumb, 'Missing historical thumbnail')
+  const full = thumb.path.replace('/historical/', '/historical/hd/')
   for (const path of [
     '/back-koi.webp', '/home-art/welcome.webp', '/home-art/campaign-tile.webp',
     '/heist-art/river-dusk-empty.webp', '/heist-art/heist_agenda_workbench.svg', Object.values(cards)[0].art,
+    thumb.path, full,
   ]) {
+    const entry = media.find(x => x.path === path)
+    assert.ok(entry, path)
     const response = await local(path)
     assert.equal(response.status, 200)
     const body = Buffer.from(await response.arrayBuffer())
     const hash = createHash('sha256').update(body).digest('hex')
+    assert.equal(body.length, entry.size, path)
+    assert.equal(hash, entry.sha256, path)
     const object = '/static/' + hash + path.slice(path.lastIndexOf('.'))
     const canonical = await local(object)
     assert.deepEqual(Buffer.from(await canonical.arrayBuffer()), body)
     assert.match(canonical.headers.get('cache-control')!, /immutable/)
-    if (path.endsWith('.svg')) assert.match(canonical.headers.get('content-security-policy')!, /img-src data:/)
+    if (path.endsWith('.svg')) {
+      assert.match(canonical.headers.get('content-security-policy')!, /img-src data:/)
+      assert.equal(response.headers.get('content-security-policy'), canonical.headers.get('content-security-policy'))
+    }
     const alias = await origin(path, { method: 'HEAD', redirect: 'manual' })
     assert.equal(alias.status, 307)
     assert.equal(alias.headers.get('location'), object)
