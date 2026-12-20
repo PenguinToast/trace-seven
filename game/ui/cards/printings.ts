@@ -51,7 +51,9 @@ function archive(locale: Locale) {
     archives.set(locale, {})
     loadPack<PrintImages>('historical-' + locale).then(
       prints => archives.set(locale, prints),
-      () => archives.delete(locale),
+      // Redirects still work. Let a later lookup retry without starting
+      // another failed download for every card rendered in the meantime.
+      () => { setTimeout(() => archives.delete(locale), 60_000) },
     )
   }
   return archives.get(locale)

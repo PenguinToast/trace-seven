@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Historical card image downloads · December 19, 2026
+
+Forced the optional historical image list to return HTTP 503. Workshop and replay checks passed on all 80 [responsive layouts](#responsive-ui-checks) in Chromium and WebKit, including every iPhone Duo and short landscape layout. Each workshop used English and one of the 12 translations. We checked one failed download per language, selecting a printing, thumbnails, full-size previews, and rotation or unfolding on the 60 ordinary touch layouts. Both pinned identities kept their artwork when opening and advancing an English replay.
+
+On a 568 × 320 Chromium touch screen, a failed initial French language download left English usable. Settings retry restored French. A stalled and then failed French historical image list still allowed inspection. German loaded independently. After advancing the clock 61 seconds, another French lookup retried successfully and used fingerprinted URLs directly. Separate cold Standard matches in English and French each decoded all five opening cards in the selected language and accepted Keep without downloading historical packs.
+
+The checks used the [SQLite redirect handler](SERVING.md) and a local stand-in for the CDN. Chromium followed redirects. The WebKit test client followed the returned Location on its behalf. Physical devices, screen readers and the live CDN were outside these checks.
+
 ## Splitting effects on the board · December 19, 2026
 
 - Used Psychomagnetic Pulse in both seats across the 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit, including short landscape phones and all iPhone Duo layouts. Repeated the walkthrough in each of the 12 translations. Both columns stayed side by side. Effect buttons were at least 44 CSS pixels high. Inspecting the source and rotating the 60 ordinary touch layouts preserved the draft.

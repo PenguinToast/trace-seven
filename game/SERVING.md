@@ -32,6 +32,27 @@ Only local and packed servers load the full media JSON and build lookup maps in 
 
 See the [HTML build](build.mjs), [pack loader](browserData.ts), [print selection](ui/cards/printings.ts) and [HTTP file handler](server/files.ts).
 
+### What a translated game downloads
+
+The shared script includes English UI strings, stock card text and image fingerprints. This saves English players a separate request. The script contains no card images. A French game waits for `locale-fr` and `art-fr` before showing the first hand. If that download fails, [Settings](ui/i18n/language.tsx) offers a retry. The previous language stays active, or English on a first visit.
+
+- **Historical images.** The first historical printing asks for `historical-fr` in the background. No English historical URL list or English copy of the image is needed. A named request costs an extra round trip to the game origin. If the list fails, redirects still work and a later lookup can retry the list after one minute. Other languages and the Settings retry are independent.
+- **Historical text.** A historical match, inspection or rules search loads `rules-fr` and `rules-en`. The English source supports [bilingual search](ui/workshop/search.ts), original wording and [glossary links](ui/cards/PrintedRules.tsx). A Standard opening hand needs neither text pack. Looking up rulings separately loads the English ruling records and their translations.
+
+With the December 19 catalog, the SQLite file takes 6.06 MB on disk. A local prototype embedded English historical URLs in the main script and merged translated URLs into each stock art pack. Compared with `56a0e78bd`, it added 103,200 bytes to every cold load and another 177,998 bytes for French before any historical card appeared. The lazy French image list is 177,867 bytes and the shared historical English text is 73,497 bytes. These are gzip level 9 body sizes. See the [Standard board measurements](COLD_LOAD.md) for browser timings.
+
+The shared script is 1,282,899 bytes gzipped. Replacing matching hashes or string literals with a single character and recompressing gives these estimates. The older catalog keeps one base image reference per face even when the selected printing's two URLs come from a separate pack.
+
+| Embedded metadata | Estimated gzip bytes |
+| --- | ---: |
+| 620 stock English thumbnail and zoom pairs | 48,711 |
+| Older catalog base image fingerprints | 80,123 |
+| Card titles and stock rules text | 43,772 |
+| **All three masked together** | **171,235** |
+| **Including English UI and gameplay strings** | **324,859** |
+
+The last line also masks literals matching authored UI keys or translation keys in `locale-fr`, excluding the `local/` and `print/` identifiers. Some matching strings double as program identifiers. Compression shares repeated text across categories, so the estimates do not add up exactly. Moving strings to a pack would still require references in the script.
+
 ### Playing a turn
 
 Account operations such as `/api/profile` use HTTP. The [game client](ui/client.ts) opens a same-origin WebSocket at `/` and sends `hello`. A player sends a `move` message on that connection. Bun checks the session, seat, branch, board revision and legal action, then commits the decision and retry receipt in PostgreSQL. Each replica sends authorized views to its own connected players. PostgreSQL notifications tell other replicas which state to reload without sending private boards through the notification channel. Replay reads have a separate queue.
