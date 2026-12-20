@@ -50,6 +50,7 @@
     margin-block: 8px 12px;
   }
 }
+.printZoom, .identityZoom { border-radius: var(--print-radius); }
 .printZoom { display: block; margin: 24px auto 0; width: min(100%, 450px); }
 /* Leave room for Close and its focus ring above the card when the button
    won't fit beside it. Measure the dialog so this also works on one pane. */

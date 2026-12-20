@@ -18,6 +18,8 @@ import { corpFrame } from './corpPrintFrame.ts'
 import { runnerFrame } from './runnerPrintFrame.ts'
 import { frameScan } from './frameColor.ts'
 import { reprintEmblem } from './reprintEmblem.ts'
+import { printDetails, frameLines } from './printDetails/index.ts'
+import { scanFits } from './printDetails/scanFit.ts'
 import { reprintFrame } from './reprintFrame.ts'
 import { overprint, xml } from './printFrame.ts'
 
@@ -147,15 +149,15 @@ export function historicalArt(path: string) {
   if (changes.size) throw Error('Missing overprint region: ' + code + ' ' + [...changes].join(', '))
   const paper = papers.get(code)
   if (!paper) throw Error('Missing historical paper plate: ' + code)
-  // Never crop, substitute a stock layout, or guess an unknown frame. Even
-  // cards with corrected text keep their original art, badges and attribution.
+  // The same measured correction aligns the scan and its paper samples.
+  // Avoid rotating the new lettering, tracks and frame strokes with the scan.
   const dimensions = large ? 'width="750" height="1050"' : 'width="300" height="419"'
-  const image = scan(reprint?.art ?? c.art, code, large)
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 419" preserveAspectRatio="none" ' +
+  const image = frameScan(c, code, scan(reprint?.art ?? c.art, code, large))
+  const fit = scanFits.get(code)
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + (fit?.viewBox ?? '0 0 300 419') + '" preserveAspectRatio="none" ' +
     dimensions + ' xml:lang="' +
     locale + '" lang="' + locale + '"><title>' + xml(title) + '</title>' +
-    frameScan(c, code, image) +
-    (large && code.startsWith('31') && c.side === 'runner' && c.faction !== 'neutral_runner'
-      ? reprintEmblem(code) : '') +
-    (paint.length ? overprint(paint, paper) : '') + '</svg>'
+    (fit ? '<g transform="' + fit.transform + '">' + image + '</g>' : image) + frameLines(c, code) +
+    (large && (code.startsWith('31') || code.startsWith('28')) ? reprintEmblem(c, code) : '') +
+    (paint.length ? overprint(paint, paper) : '') + printDetails(c, code) + '</svg>'
 }

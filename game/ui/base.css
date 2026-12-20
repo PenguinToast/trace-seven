@@ -45,6 +45,8 @@
 }
 :root {
   color-scheme: dark;
+  /* Circular corners on a 5:7 print keep the lowest faction emblems visible. */
+  --print-radius: 5% / 3.57%;
   --mint: #73f5d7;
   --ember: #ffa46e;
   --c: var(--mint);

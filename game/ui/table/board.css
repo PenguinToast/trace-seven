@@ -441,7 +441,7 @@ button[data-aimed] {
   aspect-ratio: 0.715;
   position: relative;
   padding: 0;
-  border-radius: 6%;
+  border-radius: var(--print-radius);
   --shade-inset: 0px;
   --card-shade: 0 7px 11px var(--shade-inset) #0008;
   box-shadow: var(--card-shade);

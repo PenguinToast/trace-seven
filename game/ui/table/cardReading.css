@@ -15,7 +15,7 @@ dialog.wide[open]:has(> div > .cardReading) {
   display: block;
   position: relative;
   aspect-ratio: 5 / 7;
-  border-radius: 5%;
+  border-radius: var(--print-radius);
   box-shadow: 0 10px 27px #02091499;
 }
 .readingArt > * {
@@ -140,7 +140,7 @@ button.bare.readingPreview {
   width: 100%;
   border: none;
   clip-path: none;
-  border-radius: 5%;
+  border-radius: var(--print-radius);
   cursor: zoom-in;
 }
 .readingPreview .readingRing { stroke: var(--ink); }

@@ -11,6 +11,7 @@ import { runnerFrame } from '../server/runnerPrintFrame.ts'
 import { corpFrame } from '../server/corpPrintFrame.ts'
 import { reprintFrame } from '../server/reprintFrame.ts'
 import { frameGrade } from '../server/frameColor.ts'
+import { scanFits } from '../server/printDetails/scanFit.ts'
 import sources from './reprintSources.json' with { type: 'json' }
 import { checkoutMediaPath } from '../server/mediaManifest.ts'
 
@@ -91,7 +92,18 @@ function scan({ code, art, grade }) {
     throw Error('Unrecognized scan ' + art)
   const h = Number(header[1])
   const rgb = new Uint8ClampedArray(width * height * 3)
-  for (let y = 0; y < height; y++) {
+  const sample = scanFits.get(code)?.sample
+  if (sample) {
+    const [a, b, c, d, tx, ty] = sample
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const u = Math.floor(a * (x + .5) + c * (y + .5) + tx)
+      const v = Math.floor((b * (x + .5) + d * (y + .5) + ty) * h / height)
+      // Pixels outside the source remain black so the ink mask rejects them.
+      if (u < 0 || u >= width || v < 0 || v >= h) continue
+      const i = header[0].length + 3 * (v * width + u)
+      rgb.set(ppm.subarray(i, i + 3), 3 * (y * width + x))
+    }
+  } else for (let y = 0; y < height; y++) {
     const start = header[0].length + 900 * Math.floor((y + .5) * h / height)
     rgb.set(ppm.subarray(start, start + 900), 900 * y)
   }
@@ -194,6 +206,19 @@ for (const group of groups.values()) {
     if (fields[0].reversed) {
       const [x, top, right, bottom] = box
       for (let y = top; y < bottom; y++) paper.fill(39, 3 * (width * y + x), 3 * (width * y + right))
+    } else if ((name === 'title' || name === 'subtitle') && ['31040', '31050', '31060', '31070'].includes(group[0].code)) {
+      // These narrow ribbons have a horizontal gradient. A
+      // clean row beside the ink preserves the tint of each identity.
+      const [x, top, right, bottom] = box
+      const offset = 3 * (width * (name === 'title' ? 13 : 47) + x)
+      const row = scans[0].rgb
+      const strip = new Uint8ClampedArray(3 * (right - x))
+      for (let i = 0; i < strip.length; i++) {
+        let total = 0
+        for (let dx = -2; dx <= 2; dx++) total += row[offset + i + 3 * dx]
+        strip[i] = total / 5
+      }
+      for (let y = top; y < bottom; y++) paper.set(strip, 3 * (width * y + x))
     } else panel(paper, scans, box)
   }
   const ppm = Buffer.concat([Buffer.from('P6\n300 419\n255\n'), Buffer.from(paper)])

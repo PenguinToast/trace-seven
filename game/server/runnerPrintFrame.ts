@@ -28,7 +28,7 @@ function inset(field: PrintField, pad: number): PrintField {
 
 export function runnerFrame(c: Card, code: string): PrintFrame {
   const campaign = code.startsWith('14')
-  const early = code < '06061' || campaign || code.startsWith('23') || earlyReprints.has(code)
+  const early = code < '06061' || code === '07044' || campaign || code.startsWith('23') || earlyReprints.has(code)
   const title = (x: number, y: number, end: number, h: number): PrintField =>
     inset({ box: [x, y, (beforeSymbol[code] ?? end) - x, h], size: 14, smallCaps: true }, 3)
   const type = (x: number, y: number, w: number, h: number): PrintField =>
@@ -61,7 +61,7 @@ export function runnerFrame(c: Card, code: string): PrintFrame {
       }
     }
     case 'hardware': {
-      const low = ['01038', '02028', '25048'].includes(code)
+      const low = code === '25048'
       const bottom = code === '07044' || code === '02044' ? 383 : code === '09032' || code === '09047' ? 387 : 386
       return {
         title: title(54, campaign || low ? 213 : early ? 212 : 211, 282, 16),
@@ -77,9 +77,8 @@ export function runnerFrame(c: Card, code: string): PrintFrame {
         rules: body(34, 250, 234, 371, 'M30 249H265L271 259V387H65Q52 372 30 371Z'),
       }
     case 'resource': {
-      const low = campaign || ['01029', '01030', '02025'].includes(code)
       return {
-        title: title(early ? 69 : 67, low ? 15 : early ? 12 : 8, 296, 16),
+        title: title(early ? 69 : 67, campaign ? 15 : early ? 12 : 8, 296, 16),
         type: { ...type(16, 205, 206, 15), mask: 'M15 204H200L233 208V221H15Z' },
         rules: campaign ? body(5, 229, 238, 379) : body(19, 229, 222, aboveCredit[code] ?? 379),
       }

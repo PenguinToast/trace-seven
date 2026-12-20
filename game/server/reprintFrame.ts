@@ -63,7 +63,9 @@ export function reprintFrame(c: Card, code: string): PrintFrame {
     type: type([53, 280, 192, 17]),
     rules: rules([55, 303, 191, 95], code === '31025' ? 'M55 303H246V400H55Z' : undefined),
   } : {
-    title: title([49, 13, 197, 18]), subtitle: title([21, 36, 155, 12], 10),
+    // Stay inside the sloped ends of both title ribbons.
+    title: title([49, 13, 165, 18]),
+    subtitle: { ...title([23, 37, 141, 11], 10), mask: 'M23 38H165V47H23Z' },
     type: type([63, 289, 171, 16]), rules: rules([11, 313, 278, 86]),
   }
   if (c.type === 'ice') return {
@@ -77,11 +79,15 @@ export function reprintFrame(c: Card, code: string): PrintFrame {
     resource: [86, 14, 208, 17], upgrade: [87, 20, 208, 18],
   }
   const event = c.type === 'event', runner = c.side === 'runner'
-  const typeY = code.startsWith('28') && !runner ? 225 : event ? 253 : 230
-  const top = code.startsWith('28') && !runner ? 252 : event ? 279 : 256
+  // Stop the overprint on each side of the original faction divider.
+  const [typeY, typeHeight, top] = code === '28001' ? [253, 20, 282]
+    : code === '28002' ? [232, 20, 260]
+    : code === '28003' ? [225, 17, 252]
+    : code === '28006' ? [227, 19, 254]
+    : event ? [253, 17, 279] : [230, 17, 256]
   return {
     title: title(headings[c.type]),
-    type: type([runner ? 25 : 29, typeY, c.type === 'program' ? 225 : 237, code.startsWith('28') ? 24 : 17]),
+    type: type([runner ? 25 : 29, typeY, c.type === 'program' ? 225 : 237, typeHeight]),
     rules: c.type === 'program'
       ? rules([26, top + 4, 235, 109], 'M24 258H259L272 270V389H62L39 371H24Z')
       : rules([runner ? 24 : 32, top, runner ? 248 : c.trash !== null ? 225 : 236, (designer[code] ?? 389) - top],
