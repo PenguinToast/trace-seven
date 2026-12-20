@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
@@ -10,6 +11,76 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import retire_tapes as tapes
 import test_retire_rounds
 import window_results
+
+
+class RangeTapeTests(unittest.TestCase):
+    def test_long_studies_cannot_borrow_each_others_launch_or_jobs(self):
+        import range_plan
+        import span_plan
+        for plan, other in ((range_plan, span_plan), (span_plan, range_plan)):
+            spec = tapes._protocol(plan.TARGET.name, plan.LAUNCH)
+            self.assertEqual((spec.rounds, spec.seeds), (240, plan.SEEDS))
+            with self.assertRaisesRegex(ValueError, 'Unknown launch'):
+                tapes._protocol(plan.TARGET.name, other.LAUNCH)
+        job = range_plan.jobs()[0]
+        with patch.object(tapes.heads, 'read_archive') as read:
+            with self.assertRaisesRegex(ValueError, 'E712'):
+                tapes._archive(None, dict(job, args=span_plan.jobs()[0]['args']), None, {}, 240)
+            with self.assertRaisesRegex(ValueError, 'Unknown sustained job'):
+                tapes._archive(None, dict(job, name='unknown'), None, {}, 240)
+            read.assert_not_called()
+
+    def test_both_range_archives_cover_only_committed_tapes(self):
+        import range_plan
+        import range_results
+        from test_dual_pair_report import write_tar
+        from test_span_results import evidence
+        directory = Path(self.enterContext(TemporaryDirectory())).resolve()
+        archive, digest = tapes.window_archive, tapes.digest
+        inputs = {}
+        for slot in (0, 1):
+            job, files, _, manifest = evidence(slot, range_plan, range_results.RANGE)
+            root, controls = job['outputs']
+            name = job['name']
+            for k in archive._required(True, 240, 120):
+                files.setdefault(k, k.encode())
+            manifest['initial'] = digest(files['scratch.pt'])
+            for stem in manifest['markers']:
+                lane, i = stem.split('/')
+                files[lane+'/args.json'] = b'{}'
+                identity = dict(initial=manifest['initial'], experiment=digest(files['experiment.json']),
+                                workload=digest(files[lane+'-workload.json']))
+                receipt = json.loads(files[stem+'.ready.json'])
+                receipt['identity'] = identity
+                receipt['files']['args.json'] = digest(b'{}')
+                if int(i) in (119, 239):
+                    files[stem+'.pt'] = (name+stem).encode()
+                for suffix in tapes.SUFFIXES:
+                    files[stem+suffix] = (stem+suffix).encode()
+                    receipt['files'][suffix] = digest(files[stem+suffix])
+                raw = archive.encode(receipt)
+                files[stem+'.ready.json'] = raw
+                manifest['markers'][stem] = digest(raw)
+            files['window.json'] = archive.encode(manifest)
+            members = {root+'/'+key: value for key, value in files.items()}
+            members.update({f'{controls}/dev/{i:064d}.json': b'{}' for i in range(4)})
+            members[f'reports/{name}.log'] = b'closed'
+            path = directory/(name+'.tar.gz')
+            sha = write_tar(path, members)
+            window = dict(manifest=digest(files['window.json']), omitted_commitments=manifest['omitted'],
+                          measured={k: digest(v) for k, v in files.items() if k.endswith('.pt')})
+            device = dict(job=name, archive=sha, window=window)
+            rows = tapes._archive(path, job, sha, device, 240)
+            self.assertEqual(len(rows), 240)
+            for i, (targets, protected, size) in enumerate(rows):
+                stems = [f'{root}/lane{n}/{i:04d}' for n in (0, 1)]
+                self.assertEqual(set(targets), {s+ext for s in stems for ext in tapes.SUFFIXES})
+                self.assertEqual(set(protected), {s+'.ready.json' for s in stems})
+                self.assertEqual(size, sum(len(members[k]) for k in targets))
+            inputs[str(slot)] = rows
+        batches = list(tapes._batches(inputs, 240))
+        self.assertEqual(len(batches), 10)
+        self.assertEqual(sum(len(group) for t, _, _ in batches for group in t.values()), 2880)
 
 
 class TapeTests(unittest.TestCase):

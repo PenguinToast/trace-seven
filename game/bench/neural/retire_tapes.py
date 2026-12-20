@@ -30,10 +30,27 @@ def _stamp(path):
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
+def _protocol(root, launch):
+    # The two long studies retain different weights from the 40-round
+    # retirement path. Only the post-close tape inventory is common.
+    if root == 'cloud-range-e712':
+        import range_results as reader
+    elif root == 'cloud-span-e542':
+        import span_results as reader
+    else:
+        reader = retire_rounds.window_reader(root)
+    spec = reader.protocol()
+    require(spec.root == root and spec.launch == launch and spec.rounds in (40, 240),
+            'Unknown launch or sparse study')
+    return spec
+
+
 def _archive(path, job, sha, device, rounds):
     """Derive paths from fixed indices, never from an archive member or marker key."""
     if rounds == 240:
-        import span_window as window
+        from cloud_queue import window_validator
+        require(job['name'] in heads.SUSTAINED_JOBS, 'Unknown sustained job')
+        window = window_validator(job)
     else:
         window = window_archive
     root = window._scope(job, rounds)
@@ -125,13 +142,7 @@ def retire(ssh, folder, launch, store, *, devices, guard, report, preview=None):
             and re.fullmatch('attempt-[0-9a-f]{32}', folder.name) and not os.path.lexists(folder/'sequence.json')
             and report.parent == folder and re.fullmatch('[a-z0-9-]+[.]verified[.]json', report.name)
             and len(devices) == len(set(devices)) == 2, 'Expected a standalone Scratch study')
-    if root.name == 'cloud-span-e542':
-        import span_results as reader
-    else:
-        reader = retire_rounds.window_reader(root.name)
-    spec = reader.protocol()
-    require(spec.root == root.name and spec.launch == launch and spec.rounds in (40, 240),
-            'Unknown launch or sparse study')
+    spec = _protocol(root.name, launch)
     with ExitStack() as locks:
         for directory in (folder, outbox):
             _file(directory/'uploads.lock')

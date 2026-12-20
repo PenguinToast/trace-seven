@@ -12,6 +12,21 @@ wins per seat. Keep the confirmation deals sealed during development.
 The [evaluation protocol](study.md) also requires a convincing paired
 improvement and checks for regressions against other opponents.
 
+## Current Scratch comparisons
+
+E719 found no clear strength benefit from facing the other current
+learner in one third of rounds. Use ordinary E686 as the full-step
+reference. E717 compares independent updates at the same estimated
+policy distance. E718 tests repeated averaging and a serial half-step
+control using the same two opening saves and separate AdamW histories
+for each learner in the averaging experiment. See the
+[training and evaluation commands](study.md#e718--average-independent-updates-repeatedly-at-equal-game-budgets).
+
+For a running E712 job, use `ppo_capacity.py ATTEMPT --range --updates N`
+with an even number of published updates shared by both GPUs. Read the
+overlapping clock once per GPU. The terminal strength and training
+report still requires `range_results.py ATTEMPT`.
+
 ## Before scheduling another experiment
 
 Search the [study log](study.md) for the experiment number, its result
@@ -22,7 +37,7 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 
 | Question | Existing evidence | Decision or next readout |
 | --- | --- | --- |
-| Are we replaying the same training games? | E649 checked all 414,720 accepted E542 games. Every transcript was distinct. E625 found that 17,227 of 19,320 second-half Standard pairings recur with fresh deals. Open introduces 32,050 new pairs. | E703 counted 204,474 distinct final transcripts and 120,912 distinct deals across 217,728 processed local games. Use `selfplay_overlap.py --live` with the folders in attribution order. Resumed learners contribute only their executed suffix. |
+| Are we replaying the same training games? | E649 checked all 414,720 accepted E542 games. Every transcript was distinct. E625 found that 17,227 of 19,320 second-half Standard pairings recur with fresh deals. Open introduces 32,050 new pairs. | E716 counted 265,622 distinct final transcripts and 120,912 distinct deals across 279,072 processed local games. Use `selfplay_overlap.py --live` with the folders in attribution order. Resumed learners contribute only their executed suffix. |
 | Can changes to displayed choices affect training? | E495, E515, E523, E526 and E540 check seat history and inputs under changed projections. E584 covers selective breaks. E615 removed two lazy display reads and verified 21,154 choices. E664 keeps pick hints, disabled choices and run prohibition text out of the full-policy and search evidence. The adapter reads the seat transcript and retains the original legal actions. New source fingerprints require fresh control caches. | Use the typed state and history. Test any new input with enumerable throwing display getters and permuted menus. Physical copy ties still need care. |
 | Are we covering new opponents and lists? | E712 schedules 102,998 unseen list pairings in 103,680 slots relative to the preceding 480 rounds. Each stream uses independent shuffles. | Run `range_plan.py --check --deals` for the manifests and `range_results.py ATTEMPT` for verified results. Count two evaluation grids across four streams. |
 | Does changing the credit horizon help? | E713 compares delayed actor credit and shifting second-pass history boundaries. Both gained against Hard and lost Corp transfer. | Keep ordinary PPO. Study Runner credit separately on an independent parent before adopting it. |

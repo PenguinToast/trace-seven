@@ -111,7 +111,10 @@ def child(base, root, slot):
     mode = info.get('fresh', 'graph')
     name = 'ab'[slot]+'-'+mode
     target = root/name
-    if 'reciprocal' in info:
+    if 'pool' in info:
+        import pool_training
+        args = native.arguments(pool_training.command(base, slot, target, info['pool']))
+    elif 'reciprocal' in info:
         import reciprocal
         args = native.arguments(reciprocal.command(base, slot, target, info['reciprocal']))
     elif 'continuation' in info:
@@ -141,7 +144,7 @@ def child(base, root, slot):
                 'Expected only the first reciprocal pair')
         gate_type = CrossGate
     gate = gate_type(root, slot, info['starts'], False, info['start']+info.get('timeout', 900), cuda)
-    if 'continuation' in info or 'reciprocal' in info:
+    if 'continuation' in info or 'reciprocal' in info or 'pool' in info:
         from capture_streams import streams
         with streams() as ids:
             train_child(root, slot, info, args, target, gate)
@@ -176,7 +179,10 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
     if info.get('delivery'):
         from delivery_training import Actor
         require(mode == 'graph' and tail, 'Expected E657 shared handoff')
-        if 'reciprocal' in info:
+        if 'pool' in info:
+            from pool_training import Dispatch
+            actor = Dispatch(args, release.play, slot)
+        elif 'reciprocal' in info:
             from reciprocal import League
             actor = League(args, release.play, slot, info['reciprocal'], gate)
         elif 'continuation' in info:
@@ -222,7 +228,10 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
     frames = patch.object(native.Driver, 'receive', observe) if tail else nullcontext()
     with patch.object(native_audit, 'StreamAudit', rollout), patch.object(resident, 'Resident', learning), \
             patch.object(native, 'save', save), play, frames:
-        if 'reciprocal' in info:
+        if 'pool' in info:
+            from pool_training import trial
+            native.run(args, pool=trial(slot, info['pool']))
+        elif 'reciprocal' in info:
             native.run(args, league=actor, stop_after=2 if info.get('cross_pilot') else None)
         elif staging is not None:
             native.run(args, staging=staging)
@@ -240,7 +249,10 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
 
 def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False,
            exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False, continuation=None, league=None,
-           audit_staging=False, cross_pilot=False):
+           audit_staging=False, cross_pilot=False, pool=None):
+    if pool is not None:
+        require(fresh == 'graph' and delivery and not exchange and continuation is None
+                and not audit_staging and league is None, 'Isolate pooled learner')
     require(not cross_pilot or league is not None, 'Crossed timing requires the league')
     require(not carry_adam or (exchange and not pair_gradients and not zero_entropy), 'Change one factor at a time')
     require(not zero_entropy or (exchange and not pair_gradients), 'Change one factor at a time')
@@ -259,7 +271,10 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
     else:
         from encoder_stretch import ROUNDS, check_workloads
         require(fresh in ('graph', 'dense', 'rotate') and tail_release, 'Unknown fresh protocol')
-        if league is not None:
+        if pool is not None:
+            import pool_training
+            ROUNDS = pool_training.check(base, pool)
+        elif league is not None:
             import reciprocal
             ROUNDS = reciprocal.check(base, league)
         elif continuation is not None:
@@ -288,6 +303,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info.update(reciprocal=league, starts=[1, 1], timeout=100*ROUNDS)
                 if cross_pilot:
                     info.update(cross_pilot=True, rounds=2, timeout=480)
+            if pool is not None:
+                info.update(pool=pool, starts=[1, 1], timeout=75*ROUNDS)
             if continuation is not None:
                 info.update(continuation=continuation, timeout=75*ROUNDS)
             if delivery:

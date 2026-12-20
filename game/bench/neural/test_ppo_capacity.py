@@ -38,6 +38,20 @@ class CapacityTests(unittest.TestCase):
         self.assertEqual(stats['live']['actions'], 4*6038)
         self.assertLess(stats['unused_tail'], stats['padding_share']['actions'])
 
+    def test_phase_times_count_visible_wait_only_and_do_not_change_shared_wall(self):
+        markers = pair()
+        for m, wait in zip(markers, (.2, .4)):
+            m['log'] = [dict(verified=432, streamed=True, native_s=2., recovery_s=0., audit_s=wait),
+                        dict(rollout_s=2.+wait, credit_s=1., staging_s=.4, epochs_s=[1., 1.5],
+                             save_s=.1, total_s=6.+wait)]
+        stats = cap.phases(markers)
+        self.assertAlmostEqual(stats['audit_wait'], .3)
+        self.assertAlmostEqual(stats['ppo'], 2.5)
+        self.assertAlmostEqual(stats['other'], 0.)
+        markers[1]['log'][0]['verified'] = 431
+        with self.assertRaisesRegex(ValueError, 'training clock'):
+            cap.phases(markers)
+
     def test_disallow_restarts_and_overlapping_learning_timers(self):
         for change in (dict(segment=124.), dict(wall_s=9.)):
             markers = pair()

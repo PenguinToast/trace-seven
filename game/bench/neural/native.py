@@ -619,7 +619,10 @@ def _check_structured(args):
             raise ValueError(f'Compact 9 treatments cannot use {flag}')
 
 
-def run(args, *, league=None, staging=None, stop_after=None):
+def run(args, *, league=None, staging=None, stop_after=None, pool=None):
+    if pool is not None and (league is not None or staging is not None or stop_after is not None
+                             or not getattr(args, 'resume', None) or not getattr(args, 'persistent_audit', False)):
+        raise ValueError('Pooled updates require a separate, resumed experiment')
     if stop_after is not None and (league is None or type(stop_after) is not int or stop_after != 2):
         raise ValueError('Only the first crossed update may run as a timing pilot')
     if staging is not None and (league is not None or not all(getattr(args, k, False) for k in
@@ -652,7 +655,7 @@ def run(args, *, league=None, staging=None, stop_after=None):
             raise ValueError('Persistent workers require a streaming audit')
         from native_audit import AuditWorkers
         with AuditWorkers() as workers:
-            return _train(args, workers, league=league, staging=staging, stop_after=stop_after)
+            return _train(args, workers, league=league, staging=staging, stop_after=stop_after, pool=pool)
     if league is not None:
         raise ValueError('Reciprocal learners require persistent audit')
     return _train(args, None)
@@ -671,7 +674,7 @@ def _align_temperature(net):
     return net.register_forward_hook(scale)
 
 
-def _train(args, audit_session, *, league=None, staging=None, stop_after=None):
+def _train(args, audit_session, *, league=None, staging=None, stop_after=None, pool=None):
     schedule = _schedule(args)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -861,6 +864,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None):
     if resume:
         boundary.restore(model, state, opt, rng)
         del state
+        if pool is not None:
+            pool.begin(model, opt, boundary, args)
     graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
     source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
     if boundary and not resume and boundary.initial != source_hash:
@@ -915,6 +920,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None):
             torch.cuda.reset_peak_memory_stats(device)
         cpu_start = process_time()
         start = perf_counter()
+        if pool is not None:
+            treatment['pool'] = pool.prepare(model, opt, i)
         if args.stream_audit:
             from native_audit import ChunkAudit, StreamAudit
             if hasattr(args, 'audit_chunk'):
@@ -1149,6 +1156,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None):
             save(args.output / f'{i:04d}.pt', model, opt, (i+1)*args.epochs, teacher_free=teacher_free,
                  games=(i+1)*len(results), profile=spec['profile'],
                  source=boundary.source if boundary else str(args.checkpoint), **treatment, **extra)
+            if pool is not None:
+                pool.saved(args.output / f'{i:04d}.pt')
         end = phase_end()
         total = end - start
         print(json.dumps(dict(total_s=total, decisions_s=decisions/total, games_s=len(results)/total,

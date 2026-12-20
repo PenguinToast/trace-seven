@@ -26940,3 +26940,146 @@ The first save on each of four streams passed both PPO epochs after
 decisions, no disputes and no replays. Both workers published their
 first verified backups. Treat 414,720 as the full schedule until the
 closed reports and terminal receipts are available.
+
+### E717 · Does averaging still help at matched policy distance?
+
+Run `pool_radius.py .neural/pool-e665 NEW.json` on CPU with one BLAS
+thread. E665 used eight independent one-update children of the same
+Scratch parent. Reuse the held-out lane scores, with disjoint donor and
+test lanes. Count no new games. Match a mixture of parent and single
+sibling action probabilities to the mean parent-to-pool KL separately
+in each lane and seat. The mean weights themselves stay fixed.
+
+For a sampled action with d = q/p − 1, let φ(d) = d − log(1+d).
+For mixture fraction f, use exact binary KL. For larger menus use
+φ(fd) + f² [KL(parent, sibling) − φ(d)]. This fixes both endpoints and
+preserves the expectation under the original parent distribution.
+Check the estimate without the correction. Interpolate between points
+on a .01 grid. Refit in 4,000 draws over whole registration indices
+(seed 717), clustering all eight lanes and both seats together.
+
+The table gives change per thousand voluntary decisions versus the
+matched single sibling. Use .8 GAE with the frozen parent forecasts.
+The clipped comparison is the primary diagnostic. Both models have
+the same estimated penalty by construction. No entropy bonus.
+
+| Seat | Choices | Two donors, raw | Two donors, clipped [95%] | Four donors, clipped [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | 343,538 | +.02720 | +.03143 [.01691, .04581] | +.05000 [.03434, .06629] |
+| Runner | 843,031 | +.01331 | +.01207 [.00810, .01609] | +.01691 [.01215, .02156] |
+
+Both cohorts favored two donors in each seat. Dropping the correction
+gave +.03158 and +.01202. Absolute clipped gain less .2 KL for the
+pair was +.01698 Corp and −.02758 Runner. The diagnostic uses FP32
+reconstruction of BF16 actions. The intervals condition on these
+directions and their original registration grid. This gives a reason
+to test repeated averaging. It cannot tell us the effect on wins or
+compute efficiency. Local report starts `a90664485005a988`.
+
+### E718 · Average independent updates repeatedly at equal game budgets
+
+Start from E542 A0 and B1 separately. Match E686 across 24 rounds of
+432 games per lineage. Each fork restores E686's exact first updates
+including the shuffle and policy RNG. Each therefore executes 19,872
+more games and reuses 864. Keep the same E678 Rust actor, independent
+TypeScript verification, two PPO passes, voluntary decisions, dispatch
+order, 16-step histories, GPU sharing and optimizer settings.
+
+* In `merge`, play consecutive rounds from common weights. Each round
+  has its own deals, both seats and both passes. Even and odd rounds
+  have separate AdamW histories, initialized at the parent. Average
+  **all** model tensors after the pair in FP64, rounding once to FP32.
+  Each optimizer keeps its own moments and step count. The workers
+  continue to serve different lineages. Zero cross-lineage averages.
+* In `half`, play serially with one optimizer. Keep the midpoint of the
+  incoming and learned weights after each round. This approximates the
+  total step of a pair when directions agree. It does not enforce a KL
+  match or control for keeping independent AdamW histories.
+* Reuse the ordinary full-step control and its development results.
+  Compare both new endpoints with ordinary and directly with each
+  other. Require gains in actual play across the two seats and the
+  independent opponents before extending the training budget.
+
+From game/ with the E686 environment, run `pool_training.py MODE --stage`
+then `--run` for merge and half. Each raw save records the input tensor
+and optimizer fingerprints, predecessor and private optimizer source.
+Reconstruct all 23 new steps in each lineage before publishing an
+inference-only endpoint. Use `--finalize` to finish publication after a
+complete raw run. An interrupted pair cannot resume as ordinary PPO.
+Keep the raw steps and E686 controls. On the CPU use `--check`, then
+`--evaluate`. Read back with `--panels` and `merge --direct`. Reuse
+E657's independent control caches. Keep confirmation closed.
+
+Both openings restored in both modes on CPU. Four synthetic roll-forward
+checks passed through weight and optimizer installation, independent
+reconstruction, repeated publication and inference reload. These probes
+do not count toward training or measure GPU behavior.
+
+### E719 · Close the current-opponent comparison on both grids
+
+E690 (`893f70254b453681`) compared with ordinary E689 on the same
+E657 openings, with zero caps. Read the paired scores from
+`reciprocal-e690/reciprocal.json`. Each grid used a different parent
+and opening schedule. Differences are paired percentage points.
+
+| Seat and opponent | Ordinary → current peer | Hard control | A / B net wins | Change [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp Hard | 127 → 128 of 288 | 170 | +4 / −3 | +.35 [−6.08, +6.78] |
+| Runner Hard | 106 → 106 of 288 | 118 | +5 / −5 | .00 [−6.32, +6.32] |
+| Corp transfer | 668 → 661 of 864 | 689 | +4 / −11 | −.81 [−3.80, +2.18] |
+| Runner transfer | 536 → 528 of 864 | 610 | −4 / −4 | −.93 [−4.49, +2.64] |
+
+Against Medium, Guarded and Past respectively the net wins were −1,
+−12 and +6 for Corp, −2, −1 and −5 for Runner. The Runner Hard tie
+includes 43 gains and 43 losses. No interval here rules out zero.
+The observed 75,835 games/h was 19.4% below ordinary. The E709 replay
+removes some of that cost but offers no evidence of a strength gain.
+Keep ordinary training as the control.
+
+### E720 · Which phases must get faster on the current cloud pair?
+
+Use `ppo_capacity.py ATTEMPT --range --updates 34` on the third
+published E712 snapshots (`4cbf1a28885def0a`, `c86f00e93ceb4a2a`).
+The option selects the signed E712 schedules and parents. Read the
+same 17 complete rounds per learner on each GPU. Check all recovered
+episodes and both learning passes. Count 14,688 games per GPU once.
+Each wall clock ends at the last included save. The temporary speed
+estimates exclude future evaluation. Neither includes a second copy
+of a game merely because the archive was read again.
+
+| GPU | Wall seconds | Games/h | Choices/s | Native | Recovery | Audit wait | Credit | Staging | PPO | Save |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 892.20 | 59,266 | 6,587 | 19.78 | .37 | 1.65 | 2.37 | 5.20 | 22.01 | .05 |
+| B | 867.77 | 60,934 | 6,687 | 17.25 | .38 | 2.50 | 2.76 | 5.32 | 21.74 | .05 |
+
+Phase columns are mean seconds per 432-game update. The two learner
+processes overlap. Native includes policy inference. Audit wait
+excludes checks hidden by collection and credit. Staging can include
+waiting to start learning. Never sum process times for throughput.
+Earlier through 16 saves per device, rates were 54,083 and 54,582.
+
+At 100,000 games/h the target interval is 15.552 seconds per save.
+Serialized PPO alone requires about 1.4× its current throughput.
+Even applying the full E631 speed ratio to PPO would leave over
+17 seconds per update. Collection also exceeds the target interval
+on both devices. Test the shared encoder under concurrent learning
+and measure inference and simulation separately before scaling.
+The post-close cleanup now selects the E712 job validator for both
+240-round archives. Keep the existing full verification and backup
+checks before retiring any tape.
+
+The E699 local 4090 reached the second learner's 36th save in
+1,099.666 seconds from the shared start. Both learners completed
+36 × 432, or 31,104 accepted games together. All final digests
+were distinct within that prefix. No disputes or repairs. That is
+101,826 games/h and 11,287 voluntary choices/s across 12,411,703
+choices. Count the startup, simulation, audits, learning and saves
+once. Exclude strength panels. This is an in-progress local rate,
+with a different host, game stream and schedule from the cloud.
+
+In the first ABBA group of E705, keep the eight interior gaps per
+block as planned. Ordinary preparation measured 104,431 games/h
+and early preparation 103,203 across 13,824 games each. All 32
+early tables in the timed windows were reused. This single group
+includes concurrent panel work. Keep the remaining three groups
+and the final sensitivity analysis as scheduled.

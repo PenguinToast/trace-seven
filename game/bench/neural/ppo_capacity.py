@@ -1,4 +1,4 @@
-"""Measure padding on an equal prefix of both E542 devices without replay or model loads."""
+"""Measure padding on an equal prefix of both E542 or E712 devices without replay or model loads."""
 import argparse
 from collections import Counter
 import json
@@ -14,7 +14,6 @@ import matched_play
 import ordered_learner
 import published_window
 import span_plan
-import span_rate
 import span_results
 
 
@@ -70,15 +69,36 @@ def measure(markers):
                 live_kv=(live['board'] + live['actions'])*KV/dense)
 
 
-def device(attempt, job, spec, updates):
+def phases(markers):
+    """Mean process time per update. Collection and learning can overlap across lanes."""
+    result = Counter()
+    for marker in markers:
+        log = marker['log']
+        audit, = (r for r in log if 'verified' in r)
+        timer = log[-1]
+        pieces = dict(native=audit['native_s'], recovery=audit['recovery_s'], audit_wait=audit['audit_s'],
+                      credit=timer['credit_s'], staging=timer['staging_s'], ppo=sum(timer['epochs_s']),
+                      save=timer['save_s'])
+        require(audit['verified'] == 432 and audit['streamed'] is True
+                and all(math.isfinite(x) and x >= 0 for x in pieces.values())
+                and abs(timer['rollout_s']+sum(pieces[k] for k in ('credit','staging','ppo','save'))
+                        -timer['total_s']) < .01, 'Invalid training clock')
+        pieces['other'] = timer['total_s'] - sum(pieces.values())
+        require(abs(pieces['other']) < 1, 'Unexplained rollout time')
+        result.update(pieces)
+    return {k: v/len(markers) for k, v in result.items()}
+
+
+def device(attempt, job, spec, updates, *, study=span_results.SPAN, plan=span_plan):
     name = job['name']
+    require(spec.root == plan.TARGET.name == study.root and name in study.seeds, 'Wrong training study')
     files, manifest, sha = published_window.read(attempt, job)
     require(0 < updates <= manifest['count'] and updates % 2 == 0, 'Need a published even prefix')
     markers = [None]*updates
-    for slot, seed in enumerate(span_results.SEEDS[name]):
+    for slot, seed in enumerate(study.seeds[name]):
         lane, label = f'lane{slot}', f'{name}-{slot}'
-        schedule = curve_results.schedule(files[lane+'-workload.json'], label, span_plan, spec)
-        expected = span_rate.assignment(seed, lane, span_plan.WORKLOADS[label])
+        schedule = curve_results.schedule(files[lane+'-workload.json'], label, plan, spec)
+        expected = study.rate.assignment(seed, lane, plan.WORKLOADS[label])
         for step in range(updates//2):
             stem = f'{lane}/{step:04d}'
             matched_play.recovered(files, stem, schedule[step])
@@ -86,14 +106,24 @@ def device(attempt, job, spec, updates):
             require(marker['log'][-1]['warm_rate'] == expected, 'Changed parent, rate or deals')
             markers[2*step + slot] = marker
         del schedule
-    return dict(archive=sha, updates=updates, **measure(markers))
+    result = dict(archive=sha, updates=updates, **measure(markers))
+    if study is not span_results.SPAN:
+        result['mean_phase_s'] = phases(markers)
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--updates', type=int, required=True, help='saved updates per device')
+    parser.add_argument('--range', action='store_true', help='Read E712 with its own signed parent and schedules')
     args = parser.parse_args()
-    protocol = span_results.protocol()
+    if args.range:
+        import range_plan as plan
+        import range_results
+        protocol, study = range_results.protocol(), range_results.RANGE
+    else:
+        plan, protocol, study = span_plan, span_results.protocol(), span_results.SPAN
     jobs, _ = heads_replicates.plan(args.attempt.parent, study=protocol)
-    print(json.dumps({j['name']: device(args.attempt, j, protocol, args.updates) for j in jobs}, indent=2))
+    print(json.dumps({j['name']: device(args.attempt, j, protocol, args.updates, study=study, plan=plan)
+                      for j in jobs}, indent=2))
