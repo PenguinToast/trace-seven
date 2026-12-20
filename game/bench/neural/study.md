@@ -31515,3 +31515,69 @@ from primary actor rows. Count the overlapping worker clock once.
 Rates exclude pending updates and evaluation, and are suppressed
 for restarted training. Rerun without flags for terminal evidence,
 which also verifies the complete trajectories and both gate clocks.
+
+### E845 · Pool two Scratch policies after different training trajectories
+
+Freeze both E712 endpoints extracted for E769. Average logits before
+sampling at .6, with both policies seeing exactly the same acting
+seat observations, legal menu and registrations. Maintain separate
+recurrent histories, including singleton decisions. Unlike Ensemble A
+there is no imitation member. Neither member is the reserved Past.
+
+In the E638 CPU environment use `consensus_panels.py --check`, then
+`--evaluate`. Run without flags to validate the original solo results
+and all challenger games without replaying either. Reuse the eight
+E638 control sets. Compare to A alone on grid A and B alone on grid
+B. There is no estimate against the better of two policies on every
+opening. Keep the confirmation games untouched.
+
+All 2,304 candidate games finished without caps and 2,016 reference
+games came from the cache. The composite disagreed internally on
+15.64% of 53,910 Corp and 22.61% of 59,000 Runner voluntary main
+decisions. The other menus gave 5.93% and 1.41%. Panel durations
+summed over opponents were 721 and 719 seconds concurrently, with
+other CPU work running. Do not infer an inference cost ratio.
+
+| Seat and rival | Solo → joint | Hard control | Net A / B | Paired change in points [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp Hard | 146 → 140 | 164 | −3 / −3 | −2.08 [−8.83, 4.66] |
+| Corp Medium | 194 → 204 | 229 | +8 / +2 | +3.47 [−2.61, 9.56] |
+| Corp Guarded | 244 → 246 | 255 | +2 / 0 | +.69 [−3.72, 5.11] |
+| Corp Past | 212 → 221 | 230 | 0 / +9 | +3.12 [−2.77, 9.02] |
+| Corp transfer | 650 → 671 | 714 | +10 / +11 | +2.43 [−.63, 5.49] |
+| Runner Hard | 95 → 86 | 124 | +2 / −11 | −3.12 [−8.94, 2.69] |
+| Runner Medium | 143 → 155 | 165 | +7 / +5 | +4.17 [−2.43, 10.76] |
+| Runner Guarded | 185 → 184 | 202 | 0 / −1 | −.35 [−5.84, 5.15] |
+| Runner Past | 198 → 207 | 221 | +10 / −1 | +3.12 [−2.36, 8.61] |
+| Runner transfer | 526 → 546 | 588 | +17 / +3 | +2.31 [−1.05, 5.67] |
+
+Each seat has 288 games per rival. Transfer covers the three other
+rivals, clustered by opening, for 864 games. Adding a second forward
+pass at every decision is hard to justify here. All intervals include
+zero. Keep the single policy.
+
+### E847 · Can replaying detached features improve the critic alone?
+
+Before allocating another GPU run, use `critic_refresh.py` in the
+E638 CPU environment. Verify all 3,456 accepted games in E769
+updates 20–23 across the two learners. Reconstruct both
+seat histories on 54 predetermined games per update, 192,305 rows.
+Fit a copy of the pre-update value head on detached features from
+the preceding update only. Give both seats the same number of rows
+(6,030–7,078 per seat) in a single AdamW pass with a fresh optimizer
+at 3e−5 and batches of 1,024. Keep the original .95 returns.
+The untouched network receives no update.
+
+Score win probability on voluntary decisions in the next rotation.
+Each held-out game appears once. Use 4,000 paired game bootstrap
+draws conditional on these fits. Negative differences favor replay.
+
+| Seat | Choices in 324 games | Original Brier | Refreshed | Change [95%] | Change A / B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 34,871 | .150057 | .149571 | −.000486 [−.001563, .000561] | −.000945 / +.000002 |
+| Runner | 96,137 | .154614 | .154570 | −.000044 [−.000785, .000647] | −.000233 / +.000145 |
+
+Both signs reversed across learners. Error on the original value
+targets increased by .000258 and .000248 respectively. The largest
+detached forecast discrepancy before fitting was 2.4e−7. Do not spend
+a full playing-strength trial on this version. No new games.
