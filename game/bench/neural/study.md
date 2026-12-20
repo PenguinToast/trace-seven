@@ -25158,3 +25158,28 @@ The verified change is committed separately at `9930bac1` on
 `codex/seat-projection-e664`. Keep E657 and E659 on their original
 reference until the locked comparisons finish. Changing any adapter
 source changes the evaluation fingerprint, even for identical results.
+
+### E665 · Compare independent first-update parameter averages
+
+E662's ratio gains would be linear in an arithmetic average of
+probabilities, and KL would fall by convexity. Instead test an
+average of actor **weights** rounded once from FP64 to FP32, keeping
+unused heads at the parent. This differs from E444's late endpoints.
+On each of the eight held-out lanes, the single actor is the cached
+sibling. The pair pools the opposite lane of both jobs from the same
+cohort. The four-child model pools the opposite lane from all four
+jobs. No child contributes to its own test trajectory. All children
+have equal exposure at each width. Pooling four mixes E398 and E428
+implementations, so keep the two evaluation cohorts visible.
+
+Run `sibling_pool.py NEW --run` with E510's CPU environment, five
+PyTorch threads and the original E509 binary. The same invocation
+resumes complete lanes. For readback omit the flag. Require identical
+rows through game, seat, menu count, phase and outcome, then compare
+the parent value and selected probability to the pinned archive. A
+CUDA pilot on curve-a lane 0 matched the 432 transcripts but its
+maximum absolute discrepancy .000186 exceeded .00002. Discard its
+scores. Preserve the CPU reference and tolerance. E665 compares the
+raw, clipped and KL-adjusted gains across the same 430 registration
+clusters as E662, with 4,000 paired draws. It cannot establish a win
+rate, a compute advantage or the effect of continued training.
