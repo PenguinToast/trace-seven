@@ -179,7 +179,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
-    check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
+    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union'),
+          'Only reviewed, unclaimed waiters can reload their plans')
     if group == 'encoder':
         import encoder_graph_plan as plan
         import encoder_report as reader
@@ -319,7 +320,7 @@ if __name__ == '__main__':
     p.add_argument('--ssm-tools', type=Path, required=True)
     p.add_argument('--retry-preflight', action='store_true',
                    help='Retry an inspected original claim before any retirement intent, staging or job launch')
-    p.add_argument('--resume-wait', action='store_true', help='Reuse an unclaimed E549 waiter on the original lease')
+    p.add_argument('--resume-wait', action='store_true', help='Reuse an unclaimed waiter on its original lease and sequence')
     p.add_argument('--run', action='store_true')
     a = p.parse_args()
     launch(a.group, a.folder, a.after, a.receipt, a.instance, a.ssm_tools, run=a.run, resume_wait=a.resume_wait,

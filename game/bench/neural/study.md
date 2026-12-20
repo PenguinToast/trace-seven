@@ -26088,3 +26088,136 @@ ordinary PPO inputs, including 182,352 and 172,513 voluntary choices.
 Two-step credit changed the sign on 1,399 and 1,328 Corp choices
 and 5,357 and 4,787 Runner choices. This confirms an intervention,
 with strength still to be measured.
+
+### E690 · Train both sides of a changing matchup
+
+E687 completed 20,736 accepted games in 803.086 s, 17,540,896
+rules steps and 8,229,989 voluntary choices, with no retries.
+That is 92,953 games/h and 10,248 choices/s. Sampled activity
+averaged 57.26% and memory peaked at 18,992 MiB. The E686/E687
+joint report starts `ad3294013a1cc8f6`. Both clocks include
+verification, PPO and saves, excluding evaluation. They pool to
+94,749 games/h on one 4090. Early dispatch moved from −1.57% on
+E686 to +5.73% on E687 (11,907 to 12,590 primary rows/s, 15 of
+20 paired wins). Keep ordinary dispatch.
+
+Two-step actor credit reversed sign on 63,473 of 2,096,933 Corp
+choices and 233,844 of 6,133,056 Runner choices. RMS went from
+.14452 to .16803 for Corp and .08448 to .09803 for Runner.
+Across both experiments there were 40,157 distinct accepted
+digests in 41,472 games. Of 1,315 repeats, 864 are the matched
+opening rollouts. Two-step credit changes learning on those very
+games. In the next experiment the first update is fully identical,
+so reuse it. Keep the credit comparison separate pending strength.
+
+Compare E689 with a reciprocal league between its two Scratch
+learners. Retain both initial checkpoints after the first update,
+AdamW moments, RNG state and schedule. Restored ages were 137,240
+and 137,884. Train 71 more updates per policy, 61,344 new games
+in total. Of the 72 updates including the opening, visit the
+other learner on indices 1, 4, …, 70. These 24 updates per learner
+schedule 20,736 physical cross-play games. Both directions use
+the same public registrations with different chance streams.
+The schedule assigns 216 visitors per seat, reversing each
+assignment on the next visit within each pair of visits.
+
+For each visit load the verified current peer without gradients.
+Keep the same two policies through any TS replacement. First
+verify physical games and calculate ordinary returns in place.
+Exchange only the visiting seat sequences, including observation,
+choice, hidden state, behavior, value and targets. Bind both
+receipts to policy hashes, registration order, seat and independent
+audits before either optimizer runs. Each decision belongs to
+exactly one learner. Adjacent sequences after exchange can come
+from different games. Never recompute joint credit on those pairs.
+Drop the transfer buffers after mutual acknowledgement. Retire
+unused CUDA captures on role changes. Standalone restoration of
+a coupled checkpoint is refused. Coordinated mid-run resume and
+CUDA memory headroom during the switches remain unverified.
+
+From game/ use `bench/neural/reciprocal_training.py
+.neural/reciprocal-e690 --stage`, then --run after E689 verification,
+then --evaluate on CPU after its ordinary panels. Omit the flag
+for verification alone. Reuse E689 endpoint results and frozen
+E657 controls. Report new physical games only. Interpret the
+difference as the joint effect of visits, different per-seat chance
+streams and split inference batches. The two learners now interact.
+A positive result merits a split-batch self-play control and fresh
+independent pairs before attribution.
+
+The CPU integration smoke `bench/neural/reciprocal_smoke.py` used
+two deals per stream from index 1 and pinned E686 policies. All
+four Rust games matched TS (2,696 steps, 1,240 observations,
+1,091 voluntary decisions). All eight sequences arrived once,
+with both ephemeral files removed. It stops before PPO.
+
+### E691 · Count remembered facts at real decision points
+
+Run `bun bench/neural/offline/recall_coverage.ts .neural/continued-e686`.
+Sample every nineteenth game of both final E686 updates. Replay
+both seats and verify the complete ordered compact inputs, choices,
+step counts and outcomes against the independent receipts. Use
+only Runner-visible structured evidence for recall, including loss
+of knowledge after movement. A remembered HQ title guarantees a
+copy without locating it. Age starts when a fact is observed and
+resets when lost. Do not inspect future events or private targets.
+
+In 46 games covering 37,106 steps and 15,942 forced passes, the
+Runner saw 15,810 observations, 14,311 voluntary choices and 2,563
+main-action menus. A known R&D top appeared on 390 menus and a
+remembered, currently invisible HQ title on 304, with 57 overlaps.
+That is 637 menus (24.85%, A 258/1,064 and B 379/1,499).
+Excluding the immediately preceding action's compact print leaves
+352, 289 and 588 respectively. On 36 and 75 menus a fact in
+that zone had persisted for at least 16 Runner observations.
+Unknown ice appeared on 2,301 menus, older unknown ice on 2,037
+and mixed ages on 1,508. Repeated observations are correlated.
+This measures available information. Test how much survives in
+the frozen recurrent state before changing the policy inputs.
+
+### E692 · Close the policy penalty comparison and refresh queued workers
+
+E676 applied eight updates of 432 games per setting and seed.
+Compare at the same two 144-deal E657 development grids. Hard
+has 288 games per seat. Transfer pools Medium, Guarded and Past
+on the same openings (864 games per seat). Brackets give paired
+95% intervals on the change from .2 in percentage points.
+
+| Seat and field | .2 | .1 | .4 |
+| --- | ---: | ---: | ---: |
+| Corp Hard | 111 | 120 [−2.77, +9.02] | 113 [−4.93, +6.32] |
+| Runner Hard | 100 | 104 [−4.47, +7.25] | 96 [−7.48, +4.71] |
+| Corp transfer | 621 | 628 [−2.36, +3.98] | 607 [−4.54, +1.30] |
+| Runner transfer | 508 | 522 [−1.59, +4.83] | 512 [−3.06, +3.98] |
+
+Lowering the KL penalty changed wins versus Medium, Guarded and
+Past by 0, 0, +7 Corp and +11, +8, −5 Runner. Raising it gave
+−5, −7, −2 Corp and +2, +10, −8 Runner. The lower penalty's four
+extra Runner wins against Hard split +14 and −10 by grid.
+Keep .2. Confirmation remains sealed.
+
+Before handing off the existing cloud claim, reload the unstarted
+E578, E599 and E606 supervisors with E685's retirement checks.
+`peer_follow.py --resume-wait` now accepts those three groups
+under the existing unclaimed-wait guard. Match the lease, prior
+claim, selection bytes, worker package, sequence and lock identity
+before handoff. Reject any started job or changed files. All
+three original sequences passed this check. The active E565 pair
+kept its claim and both sixth backup receipts.
+
+### E693 · Resume the parent effect when the last remote ice leaves
+
+E689 B, update 2, deal 176 required TS recovery when rezzing a
+unique copy elsewhere removed the last installation from the
+attacked remote during breach. Use the shared breach predicate
+and zero remaining route in Rust. Keep the encounter and pending
+route guards. Finish the rez and its parent effects, then let the
+access queue end the run. Cover immediate and interrupted rez.
+
+An isolated build matched the archived and fresh TS digest
+`eec1ca7583a5a1e9` on all 206 steps (61 choices and 145 passes),
+206 ordered menus and tensors, 207 states and 127 chance samples.
+The earlier surviving-remote case matched through 675 steps
+(`f413aab24590`). The Rust library passed all 1,193 tests.
+Keep the pinned E678 binary for both current comparison arms.
+The original repaired game counts once.

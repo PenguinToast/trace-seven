@@ -1360,6 +1360,47 @@ mod tests {
     }
 
     #[test]
+    fn message_rez_after_tao_swap_can_empty_the_breached_remote() {
+        for name in ["seraph", "lycian_multi_munition"] {
+            let mut g = surviving_root("send_a_message");
+            g.run = Some(Run {
+                server: "remote1",
+                roots: vec![0],
+                successful: true,
+                ..Run::default()
+            });
+            g.identities[1] = id("tao_salonga_telepresence_magician").unwrap();
+            let mut old = unrezzed_ice(name);
+            old.rezzed = true;
+            old.instance = 81;
+            g.servers.sites[1].ice.push(old);
+            g.servers.sites[3].ice.push(unrezzed_ice(name));
+            begin_access(&mut g).unwrap();
+            pick(&mut g, |a| a.access == Some("steal"));
+            for server in ["remote1", "rd"] {
+                assert_eq!(g.phase, Phase::Identity);
+                pick(&mut g, |a| a.site == Some((server, true, 0)));
+            }
+            assert_eq!(g.servers.sites[3].ice[0].instance, 81);
+            pick(&mut g, |a| a.site == Some(("rd", true, 0)));
+            assert_eq!(g.servers.sites.len(), 3);
+            assert_eq!(g.discard[0], [id(name).unwrap()]);
+            assert_eq!(g.archives_public, [true]);
+            assert_eq!(g.servers.sites[1].ice[0].instance, 4);
+            assert!(g.servers.sites[1].ice[0].rezzed);
+            if name == "lycian_multi_munition" {
+                // Even without the original server the rez owns its prompt.
+                crate::servers::roots::rez::assert_message_prompt(&g);
+                choose(&mut g, 5);
+                assert_eq!(g.servers.sites[1].ice[0].extra.lycian_types, 6);
+            }
+            assert!(g.run.is_none() && g.servers.agenda.is_none());
+            assert!(!crate::reactions::resolving(&g, "steal"));
+            assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
+        }
+    }
+
+    #[test]
     fn stolen_message_grants_thunderbolt_before_continuing_to_the_next_access() {
         for name in ["tyr", "bumi_1_0"] {
             let mut g = rd(&["send_a_message", "hedge_fund"]);

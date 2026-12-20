@@ -123,7 +123,7 @@ def adaptation(lane, arm, panels, hashes, deals, past):
 
 
 def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, access_links=False,
-            current_links=False, structured_runs=False, linked_choices=False):
+            current_links=False, structured_runs=False, linked_choices=False, start=0):
     """Count each accepted game once. Include every retry and audit in elapsed time."""
     records = [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
     updates = [r for r in records if 'iteration' in r]
@@ -132,7 +132,7 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, a
         raise ValueError('Incomplete native output')
     totals = dict(games=0, steps=0, decisions=0, replayed=0, disputed=0,
                   native_s=0., recovery_s=0., audit_s=0.)
-    for i, (spec, record) in enumerate(zip(rounds, updates, strict=True)):
+    for i, (spec, record) in enumerate(zip(rounds, updates, strict=True), start):
         file = folder / f'{i:04d}.json'
         snapshot = json.loads(file.read_bytes())
         audit = json.loads(file.with_suffix('.audit.json').read_bytes())

@@ -610,18 +610,15 @@ pub(crate) fn retire_ice(g: &mut Game, mut site: Site) -> Result<Site, &'static 
             })
         });
         if let Some(old) = previous {
-            // During a breach every ice has been passed. A stolen Send a
-            // Message can retire a unique copy here by rezzing it elsewhere.
-            // Keep interruptions that would erase the attacked remote guarded.
-            let breach = matches!(g.servers.agenda, Some((agenda, Phase::Access))
-                if card(agenda).id == "send_a_message")
-                && g.servers.iter().any(|s| {
-                    s.id == old.0
-                        && (!s.id.starts_with("remote") || !s.root.is_empty() || s.ice.len() > 1)
-                });
+            // Once the Runner has reached the breach there is no remaining
+            // ice position to resume. Even if uninstall removes the entire
+            // remote, finish the rez and its parent effects before the
+            // access queue checks for another card or ends the run.
             if g.run.as_ref().is_some_and(|r| {
                 r.encounter.is_some()
-                    || r.server == old.0 && r.server != site.0 && !(breach && r.position == 0)
+                    || r.server == old.0
+                        && r.server != site.0
+                        && !(r.in_breach() && r.position == 0)
             }) {
                 return Err("Unsupported nested removal of unique ice");
             }

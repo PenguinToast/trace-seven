@@ -111,7 +111,10 @@ def child(base, root, slot):
     mode = info.get('fresh', 'graph')
     name = 'ab'[slot]+'-'+mode
     target = root/name
-    if 'continuation' in info:
+    if 'reciprocal' in info:
+        import reciprocal
+        args = native.arguments(reciprocal.command(base, slot, target, info['reciprocal']))
+    elif 'continuation' in info:
         import continued_training
         args = native.arguments(continued_training.command(base, slot, target, info['continuation']))
     elif info.get('exchange'):
@@ -131,8 +134,8 @@ def child(base, root, slot):
     cuda = torch.cuda
     require(cuda.device_count() == 1 and '4090' in cuda.get_device_name(), 'Expose just one RTX 4090')
     cuda.set_per_process_memory_fraction(ACTOR)
-    gate = _Gate(root, slot, (0, 0), False, info['start']+info.get('timeout', 900), cuda)
-    if 'continuation' in info:
+    gate = _Gate(root, slot, info['starts'], False, info['start']+info.get('timeout', 900), cuda)
+    if 'continuation' in info or 'reciprocal' in info:
         from capture_streams import streams
         with streams() as ids:
             train_child(root, slot, info, args, target, gate)
@@ -155,7 +158,10 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
     if info.get('delivery'):
         from delivery_training import Actor
         require(mode == 'graph' and tail, 'Expected E657 shared handoff')
-        if 'continuation' in info:
+        if 'reciprocal' in info:
+            from reciprocal import League
+            actor = League(args, release.play, slot, info['reciprocal'], gate)
+        elif 'continuation' in info:
             from continued_training import Dispatch
             actor = Dispatch(args, release.play, slot, info['continuation'])
         elif info.get('exchange'):
@@ -190,13 +196,18 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
         if actor is not None:
             actor.finish(kw['resume'])
         publish(path, *a, **kw)
+        if 'reciprocal' in info:
+            actor.published(path)
         gate.event('saved')
 
     play = patch.object(native, 'play', release) if release else nullcontext()
     frames = patch.object(native.Driver, 'receive', observe) if tail else nullcontext()
     with patch.object(native_audit, 'StreamAudit', rollout), patch.object(resident, 'Resident', learning), \
             patch.object(native, 'save', save), play, frames:
-        native.run(args)
+        if 'reciprocal' in info:
+            native.run(args, league=actor)
+        else:
+            native.run(args)
     require(gate.step == 0 and gate.index == stride*args.iterations+slot, 'Missing save')
     if actor is not None:
         with (target/'delivery.json').open('x') as out:
@@ -207,20 +218,25 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
 
 
 def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False,
-           exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False, continuation=None):
+           exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False, continuation=None, league=None):
     require(not carry_adam or (exchange and not pair_gradients and not zero_entropy), 'Change one factor at a time')
     require(not zero_entropy or (exchange and not pair_gradients), 'Change one factor at a time')
     require(not pair_gradients or exchange, 'Paired gradients require the exchange schedule')
     require(not exchange or delivery, 'Exchange requires guarded actor')
     require(not delivery or (fresh == 'graph' and tail_release), 'Ordered delivery requires E657 shared')
     require(continuation is None or (fresh == 'graph' and not exchange and delivery), 'Unexpected continuation')
+    if league is not None:
+        require(fresh == 'graph' and delivery and not exchange and continuation is None, 'Unexpected league')
     if fresh is None:
         from encoder_matched import report
         report(base)
     else:
         from encoder_stretch import ROUNDS, check_workloads
         require(fresh in ('graph', 'dense', 'rotate') and tail_release, 'Unknown fresh protocol')
-        if continuation is not None:
+        if league is not None:
+            import reciprocal
+            ROUNDS = reciprocal.check(base, league)
+        elif continuation is not None:
             import continued_training
             ROUNDS = continued_training.check(base, continuation).rounds
         elif exchange:
@@ -240,6 +256,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
             info = dict(start=time.monotonic(), unix_start=time.time(), serial=False, starts=[0, 0], rounds=3)
             if fresh:
                 info.update(fresh=fresh, rounds=ROUNDS)
+            if league is not None:
+                info.update(reciprocal=league, starts=[1, 1], timeout=100*ROUNDS)
             if continuation is not None:
                 info.update(continuation=continuation, timeout=75*ROUNDS)
             if delivery:

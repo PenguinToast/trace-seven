@@ -619,7 +619,7 @@ def _check_structured(args):
             raise ValueError(f'Compact 9 treatments cannot use {flag}')
 
 
-def run(args):
+def run(args, *, league=None):
     _check_structured(args)
     if getattr(args, 'freeze_board', False) and (
             not (args.checkpoint or getattr(args, 'resume', None)) or args.transfer
@@ -646,7 +646,9 @@ def run(args):
             raise ValueError('Persistent workers require a streaming audit')
         from native_audit import AuditWorkers
         with AuditWorkers() as workers:
-            return _train(args, workers)
+            return _train(args, workers, league=league)
+    if league is not None:
+        raise ValueError('Reciprocal learners require persistent audit')
     return _train(args, None)
 
 
@@ -663,7 +665,7 @@ def _align_temperature(net):
     return net.register_forward_hook(scale)
 
 
-def _train(args, audit_session):
+def _train(args, audit_session, *, league=None):
     schedule = _schedule(args)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -726,6 +728,8 @@ def _train(args, audit_session):
         boundary = Boundary(args, raw)
     if resume:
         model, state = boundary.read(args, spec, rounds)
+        if 'reciprocal' in state['metadata']:
+            raise ValueError('A coupled checkpoint requires both policies and their transfer receipts')
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
@@ -1041,6 +1045,13 @@ def _train(args, audit_session):
                                        two_step=two_step,
                                        robust=robust, gru_width=gru_width, focus=focus,
                                        runner_critic=runner_critic, **verified)
+        # A reciprocal update must never exchange speculative or disputed
+        # histories. The ordinary path and repair logic above stay identical.
+        if league is not None:
+            if not (boundary and teacher_free and args.stream_audit and args.repair_mismatches):
+                raise ValueError('Reciprocal update without independent verification')
+            prepared = league.accepted(i, prepared, results, trajectories, sim, checked)
+            treatment['reciprocal'] = prepared[-1]['reciprocal']
         sequences, masks, digest, behavior, decisions, clock_info = prepared
         del prepared, trajectories
         if masks:
