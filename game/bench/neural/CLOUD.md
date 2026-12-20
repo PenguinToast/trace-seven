@@ -1229,6 +1229,30 @@ partitions in every update. Use `python -IB bench/neural/tiling_results.py
 ATTEMPT` on the terminal pair. Check the opening trajectory, initial
 layout digests and first PPO pass before comparing playing strength.
 
+E606 follows E599 and uses the E578 package as its base. Build
+the layout library on Linux with Rust 1.97.1 in the existing
+`.neural/union-e604/linux-a` directory. Its pinned digest is
+`13faa0a64e442bc3dd7424a818c0a5cd6e4ddd9b4753aedd07196a0e858aa92b`.
+Use the matching E604 Windows library for rehearsal. From `game/`
+run the first command on Linux and the rest on the operator.
+
+```sh
+rustc --edition 2024 --crate-type cdylib -O -C codegen-units=1 -C strip=symbols --out-dir .neural/union-e604/linux-a bench/rust/union_pack.rs
+python -IB bench/neural/union_plan.py --check
+python -IB bench/neural/union_plan.py --cpu-smoke .neural/phase-e556/trace7-sim.exe .neural/union-e604/union_pack.dll
+python -B bench/neural/peer_follow.py union ATTEMPT --after E599_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+```
+
+Omit `--check` only for initial assembly. Confirm the rehearsal
+and preflight pass and there is no existing launch before adding
+`--run` once to the last command. The controller waits for E599,
+checks the predecessor and retains the existing lease limits.
+After both devices finish, run
+`python -IB bench/neural/union_report.py ATTEMPT`. The report
+compares repeated two-pass updates using the original GPU tapes.
+Include the layout time when comparing the three variants.
+These replays produce no training checkpoints.
+
 To investigate recovered games before an experiment finishes, read a
 published archive locally. The listener is a separate diagnostic
 build. This command never updates a learner or a recovery point.

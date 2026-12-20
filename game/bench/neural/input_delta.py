@@ -105,7 +105,8 @@ def _member(name, size, previous):
     elif (previous != 'bun' and name <= previous
           or not re.fullmatch(r'\.neural/(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*/)*[a-zA-Z0-9_][a-zA-Z0-9_.-]*', name)
           or any(p.endswith('.') for p in name.split('/'))
-          or not (exe or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so')
+          or not (exe or name in ('.neural/libframe_pack.so', '.neural/libboard_pack.so', '.neural/libactor_guard.so',
+                                  '.neural/libunion_pack.so')
                   or re.fullmatch(r'\.neural/[\w-]+-source/[\w./-]+\.(ts|py|json)', name)
                   or re.fullmatch(r'\.neural/peers-e538/peer-[0-3]\.pt', name)
                   or re.fullmatch(r'\.neural/(long-[def]|study|native-b|native-c2)/[\w./-]+\.(pt|json|jsonl)', name))):

@@ -86,7 +86,8 @@ class InputDeltaTest(unittest.TestCase):
 
     def test_worker_is_standalone_and_accepts_only_exact_compressed_target(self):
         base = build('old', {})
-        target = build('new', {'.neural/new-source/config.json': b'fresh settings'})
+        target = build('new', {'.neural/new-source/config.json': b'fresh settings',
+                               '.neural/libunion_pack.so': b'\x7fELFtest'})
         info = delta.prepare(target, [base], self.wire)
         worker = Path('input_delta.py')
         worker.write_bytes(Path(delta.__file__).read_bytes())
@@ -101,6 +102,15 @@ class InputDeltaTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'compressed SHA-256'):
             delta.apply(Path('other.delta'), [base], Path('failed'))
         self.assertFalse(Path('failed').exists())
+
+    def test_union_library_has_one_path_and_requires_elf(self):
+        with self.assertRaisesRegex(ValueError, 'Expected Linux executable'):
+            build('wrong', {'.neural/libunion_pack.so': b'not ELF'})
+        for i, name in enumerate(('.neural/study/libunion_pack.so', '.neural/libunion_pack2.so')):
+            with self.assertRaisesRegex(ValueError, 'Disallowed file'):
+                build('bad'+str(i), {name: b'\x7fELFtest'})
+            with self.assertRaisesRegex(ValueError, 'Unexpected or unordered'):
+                delta._member(name, 8, 'bun')
 
     def test_missing_or_changed_base_corrupt_literals_and_malformed_wire(self):
         base = build('old', {})

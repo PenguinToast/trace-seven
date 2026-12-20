@@ -22591,3 +22591,243 @@ matched all four recoveries through both seventh archives across
 122 physical orders matched 75,480 and 12,196 steps respectively.
 The running and queued jobs retain their pinned builds. No diagnostic
 choices enter PPO.
+
+### E601 · Narrow each board attention head using its own inputs and outputs
+
+E597 optimized variance of the keys and values alone. Instead preserve
+the dot products that form each head's logits, and the contribution of
+its pooled value to the outgoing projection. Fit just the two board
+reads. Keep eight heads and all eight latent queries. Scale the query
+for the new attention divisor. This reduces the width of the actual
+attention calculation and needs no extra projection at inference.
+
+For each dot product use uncentered query second moments and key
+moments after subtracting the per-observation mean of valid keys.
+Whiten the queries and rotate both factors to keep the leading axes
+of the transformed key moment. This minimizes an independent-moments
+approximation. It ignores dependence between queries and their own
+keys. On the value side use the covariance **after** masked attention
+and weight each head by its own output matrix. Return the discarded
+mean through the output bias. The first read's compressed residual
+can affect the next read, which was calibrated on the original inputs.
+
+Run `python -IB bench/neural/narrow_reads.py --exe SIM --out NEW.json`
+with the E556 Windows simulator, CPU FP32, one thread and CUDA hidden.
+Report `9981d73e5220` uses the E597 training histories, parent and
+independent scoring rotation. The first row measures one reference
+update. Each compressed copy starts at the original parent. Carry
+both seats' full memory through 27 scoring games after checking the
+two complete 432-game tapes. The times include packing.
+
+| Channels per head | Corp KL | Favorite changes / 2,765 | Runner KL | Favorite changes / 7,229 | CPU s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One update | .001078 | 46 | .000695 | 67 | 12.97 |
+| 16 | .000439 | 28 | .000296 | 32 | 11.66 |
+| 12 | .001158 | 42 | .000730 | 55 | 10.96 |
+| 8 | .004961 | 88 | .001808 | 91 | 10.46 |
+
+The 24-channel parent took 13.10 s. At 16 channels both seats had
+less policy drift and lower value RMS change than one training
+update. Select 16 for a development strength check before considering
+GPU deployment. Timing is a single CPU comparison. Keep the existing
+architecture and optimizer for training.
+
+### E602 · Can consecutive decisions share attention sources?
+
+E124 expanded the projected keys and values back to their original
+positions before attention. Instead group consecutive observations
+of one seat inside a 16-step PPO block. Give each distinct piece or
+legal move a slot. Preserve duplicate occurrences within a step.
+Project once per slot and use one visibility mask per step across
+its eight latent queries. Keep separate mask rows for the two copies
+of a repeated piece if only one survives. No history crosses a block.
+
+Use the E428 input fields. A piece includes its own features without
+the two address fields, plus the ordered incoming lists of one-hop
+messages on each channel. A move includes all of its non-pointer
+fields plus the resolved source and destination features. No inference,
+belief labels or additional card information enters the calculation.
+
+Run `python -IB bench/neural/union_cost.py --exe SIM --out NEW.json`.
+Report `04a44c5842f5` checked E428 A's two opening updates. The
+864 accepted games yielded 339,559 observations and 22,030 blocks.
+Reconstruct the original bucket shuffles for seeds 601 and 607.
+The counts for all three padded dimensions and both final RNG states
+match. The archives have no separate permutation digest.
+
+| Group | Allocated source rows per read over both passes | Projection reduction | Attention products relative to dense | Estimated total forward MAC reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 92,205,952 | 0% | 1.000 | 0% |
+| 2 | 47,437,872 | 48.55% | 1.029 | 21.70% |
+| 4 | 25,717,776 | 72.11% | 1.116 | 32.09% |
+| 8 | 14,581,992 | 84.19% | 1.265 | 37.22% |
+| 16 | 8,725,866 | 90.54% | 1.514 | 39.60% |
+
+Charge the widest group in each minibatch and all masked dot products
+under E595's counting convention. The estimate omits indexing, softmax,
+backward and staging. Test both 8 and 16 because the last doubling
+raises the number of attention products considerably.
+
+### E603 · Accumulated policy drift by seat
+
+Run `python -IB bench/neural/seat_shift.py .neural/update-e510` with
+one BLAS thread. Use E510 and E516's 3,440 ordinary games, holding
+the other seat at the parent. Reconstruct the sibling's chosen move
+log ratio as its centered direction minus the full menu KL. Multiply
+the ratios along one seat, keeping all short games. As a smaller
+intervention mix the two distributions equally at each decision.
+Resample the 430 matched registration indices together across all
+eight lanes, 4,000 draws with seed 603.
+
+| Seat | Mean choices | KL per move | Summed KL per game | Effective sample fraction after 32 / 128 / all choices |
+| --- | ---: | ---: | ---: | --- |
+| Corp | 99.87 | .001004 | .10025 | 93.7% / 82.8% / 81.6% |
+| Runner | 245.07 | .000836 | .20486 | 94.8% / 81.1% / 58.2% |
+
+The Runner changes more over a whole game despite a smaller change
+per move. The effective sample fraction describes the concentration
+of replay weights. The half mixture brings that fraction to 95.1%
+and 89.2%. For each change in cumulative weight, multiply by the win
+indicator minus the parent pre-action win forecast, then sum per game.
+With exact probabilities this subtraction has zero expectation.
+Full minus half estimated +.59 pp for Corp [+.24, +.92] and +.73
+for Runner [−.16, +1.83]. Actual behavior used BF16 and discrete
+draws. Only FP32 replay probabilities remain. The full Corp weight
+on E510 averaged 1.0286 [1.0057, 1.0518] against an expectation of
+one. Treat these as sensitivity estimates. Keep the learning rate
+unchanged. Track whole-game movement alongside per-choice KL in
+future learner comparisons.
+
+### E604 · PPO updates using per-step masks on shared projections
+
+The Rust builder interns the E602 signatures per group. It returns
+the first visible copy, its position and a bit for each legal use.
+Select the normalized representations once and share them across
+both reads with separate learned weights. Attention uses the mask
+for each step. Leave all original piece lookups, action positions,
+latent self-attention, recurrent history and credit in order.
+
+From game/ create a fresh output directory. Use the same Windows
+simulator as E601 and keep CUDA hidden.
+
+```text
+rustc --edition 2024 --crate-type cdylib -O -C codegen-units=1 --out-dir DIR bench/rust/union_pack.rs
+python -IB bench/neural/union_bench.py --exe SIM --library DIR/union_pack.dll --out NEW.json
+```
+
+Report `a2928527a550` checked all 432 E428 A lane 0 histories and
+used eight complete games at stride 54. Recompute log probabilities,
+values and memories in CPU FP32 on the archived choices. This probes
+learner numerics with 3,160 observations and 2,792 voluntary choices.
+Start each trial at the common parent with fresh AdamW and the same
+two bucket shuffles. Each pass has four minibatches. After one cold
+sweep run the reverse and forward orders. Include staging, layout
+and both passes. The two development panels ran concurrently during
+the warm comparisons.
+
+| Group | Rows projected per read | Warm seconds | Max weight difference | Final clipped gradient relative L2 |
+| --- | ---: | --- | ---: | ---: |
+| Original | 960,688 | 29.06 / 30.36 | 0 | 0 |
+| 8 | 145,382 | 19.59 / 19.85 | 3.32e−7 | 2.46e−6 |
+| 16 | 84,251 | 18.97 / 18.71 | 4.40e−7 | 1.31e−6 |
+
+Each arm reproduced its own state digest three times. The grouped
+updates differ from dense in floating point. The two warm CPU means
+fell by 33.6% and 36.6%. The FP64 test compares both reads, their
+parameter gradients, repeated input gradients and zero contribution
+from a piece that only appears later. The Rust layout matched the
+reference on every slot and visibility bit of 158 randomized linked
+observations in both group sizes. These checks leave GPU throughput
+and playing strength open.
+
+### E605 · Do smaller attention heads change actual game outcomes?
+
+Keep each E475 Scratch parent frozen. Fit the E601 projection on 14
+E428 A lane 0 training games per parent (5,240 observations, 529,205
+live entries). Pad the 16 retained channels with zeros in the original
+24-channel slots and multiply queries by sqrt(24/16) to preserve the
+attention scale. This lets the E570 evaluator load each policy without
+changing the controls. It measures strength only. On another 14 games
+from lane 1, compare each serialized copy against the actual smaller
+model with seat memory. Across 1,261 Corp and 3,397 Runner choices
+per parent no favorite changed. Worst seat mean KL was 6.81e−14
+and worst value RMS difference was 6.67e−8.
+
+Use E590's BASE and FROZEN, a fresh OUT and the E556 simulator. Run
+E590's middle command once per parent between these two commands.
+
+```text
+python -IB bench/neural/head_panel.py BASE OUT --stage --exe SIM
+python -IB bench/neural/head_panel.py BASE OUT --stage-sha256 STAGE_HASH
+```
+
+Stage `f7bb0dc48907b8e8e833fa38b85439c43cf3d834375937a2b26feeaa8c0c60a9`
+binds both challengers (`c87ddc4e03e1`, `3d4c6b1cdd3e`). Report
+`968d5ff4f179` covers 2,304 new games and 2,016 cached controls across
+the same two 12 by 12 development grids. No caps. Counts are wins.
+Hard control takes the candidate seat. Transfer pools Medium, Guarded
+and Past. Changes are 16 minus 24 in percentage points with nominal
+paired 95% intervals by opening, conditional on these two parents.
+
+| Seat | Opponent | Games | 24 | 16 | Hard control | Change |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Corp | Medium | 288 | 187 | 185 | 217 | −0.69 [−5.32, +3.93] |
+| Corp | Guarded | 288 | 241 | 233 | 254 | −2.78 [−6.74, +1.18] |
+| Corp | Past | 288 | 205 | 202 | 224 | −1.04 [−6.10, +4.01] |
+| Corp | Transfer | 864 | 633 | 620 | 695 | −1.50 [−4.16, +1.15] |
+| Corp | Hard | 288 | 115 | 132 | 174 | +5.90 [+1.38, +10.42] |
+| Runner | Medium | 288 | 141 | 150 | 174 | +3.13 [−2.44, +8.69] |
+| Runner | Guarded | 288 | 157 | 161 | 207 | +1.39 [−3.13, +5.91] |
+| Runner | Past | 288 | 207 | 202 | 221 | −1.74 [−6.70, +3.22] |
+| Runner | Transfer | 864 | 505 | 513 | 602 | +0.93 [−1.95, +3.80] |
+| Runner | Hard | 288 | 90 | 94 | 114 | +1.39 [−3.62, +6.40] |
+
+Corp gained 10 and 7 Hard wins by parent. Nine of twelve Corp
+families improved. Removing any one own or opposing family left
+a gain of 4.55 to 7.20 points. Against the other opponents the
+same parents changed by +1 and −14 wins. Omitting any one family
+still left a loss. Runner gained 1 and 3 Hard wins and changed by
++9 and −1 transfer wins. Keep the training architecture unchanged.
+The grids have supported multiple exploratory comparisons. The
+Hard result needs fresh replication and stronger transfer before
+promotion. No confirmation games were opened.
+
+### E606 · Measure repeated board reads on the two GPUs
+
+E604 timed a small CPU update. The [operator procedure](CLOUD.md)
+now queues the GPU comparison after E599 on the existing lease.
+The input package `0de09e9ff32f` reuses E578's actor and the verified
+E428 A0 and B0 opening tapes. Together these contain 864 games,
+339,581 observations and 298,459 voluntary choices. Count no new
+training games. The two devices start with opposite orders of dense,
+eight and sixteen, reverse the order, then repeat the initial order.
+Exclude the first sweep from the warm means. Restore the parent,
+optimizer and shuffle before each update. Count layout construction
+from the original host tables, masks, gathers, transfers and both
+ordered BF16 PPO passes. Exclude immutable staging, the actor,
+verification and saving. Compare this learner time separately from
+end-to-end accepted games per hour.
+
+Verify the full dense update against E428. Within each size require
+identical repeated model and optimizer digests, work and metrics.
+Keep each grouped update's maximum absolute weight difference from
+dense. Any change in numerics still needs a learning comparison.
+The first CPU rehearsal lacked B0's opening receipt in the older
+fixture index. Supply the original pinned opening from the GPU
+fixture only during CPU setup. Both packages of 432 games then
+passed input checks. On six synthetic-behavior deals per device
+the largest FP32 weight difference was 2.75e−6. GPU results pending.
+
+| Tape | Rehearsal rows | Dense projections | Group 8 | Group 16 |
+| --- | ---: | ---: | ---: | ---: |
+| A0 | 2,544 | 776,640 | 119,728 | 72,174 |
+| B0 | 2,023 | 607,744 | 91,120 | 54,764 |
+
+For the current training baseline, repeat E595 on the tenth E542
+archives (`3a763659257a`, `26b3ab9d23ff`) with `--updates 156`.
+The first 67,392 accepted games per device reached 60,819 and
+61,174 games/h, with 6,713 and 6,857 voluntary decisions/s. Both
+PPO passes took 22.79 seconds per update on average on each device.
+Reaching the 15.552 second budget for 432 games still needs at
+least a 31.8% reduction in PPO time even at perfect overlap. This
+is a longer prefix of the E595 run and includes its earlier games.

@@ -49,12 +49,13 @@ def check_base(base):
                 'Unexpected E570 panel')
 
 
-def report(base, folder):
+def report(base, folder, *, candidate_factory=candidate,
+           note='Four minus eight latent queries. E570 CPU controls reused. Paired by opening.'):
     groups, previous, merged = {}, [], []
     for arm in 'ab':
         new_dir, ref_dir = folder/arm, base/(arm+'-0.6')
         change, test, ref, new, old = matched_panels(new_dir, ref_dir)
-        blob = candidate(base, arm)
+        blob = candidate_factory(base, arm)
         candidate_hash = sha256(blob).hexdigest()
         require(change == 'checkpoint' and test['checkpoint'] == candidate_hash
                 and (folder/(arm+'.pt')).read_bytes() == blob
@@ -73,8 +74,7 @@ def report(base, folder):
         groups[arm] = dict(**summary(old, new), checkpoint=candidate_hash, seconds=seconds)
         previous.extend(old)
         merged.extend(new)
-    return dict(parents=groups, combined=summary(previous, merged),
-                note='Four minus eight latent queries. E570 CPU controls reused. Paired by opening.')
+    return dict(parents=groups, combined=summary(previous, merged), note=note)
 
 
 if __name__ == '__main__':

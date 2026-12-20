@@ -86,6 +86,7 @@ class PeerAdmission(unittest.TestCase):
         self._grouped_terminals('phase', group_plan, 'group')
         self._grouped_terminals('baseline', phase_weight_plan, 'phase')
         self._grouped_terminals('streams', baseline_plan, 'baseline')
+        self._grouped_terminals('union', tiling_plan, 'tiling')
 
     def test_tiling_requires_both_verified_readout_records(self):
         import readout_plan

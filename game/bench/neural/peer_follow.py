@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'union':
+        import tiling_plan
+        return tiling_plan.TARGET, tiling_plan.LAUNCH, 'tiling.verified.json'
     if group == 'tiling':
         import readout_plan
         return readout_plan.TARGET, readout_plan.LAUNCH, 'readout.verified.json'
@@ -83,7 +86,7 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         check(json.dumps(data, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True, allow_nan=False),
               'Changed '+('readout' if group == 'tiling' else 'stream')+' benchmark receipt')
         return True
-    if group in ('switch', 'group', 'phase', 'baseline', 'streams'):
+    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union'):
         import heads_replicates
         if group == 'switch':
             import span_results as reader
@@ -97,12 +100,15 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         elif group == 'baseline':
             import phase_weight_results as reader
             ages = (16, 40)
+        elif group == 'union':
+            import tiling_results as reader
+            ages = (16, 40)
         else:
             import baseline_results as reader
             ages = (16, 40)
         spec = reader.protocol()
         terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
-        counts = 'games_per_arm' if group in ('phase', 'baseline', 'streams') else 'games_per_seed'
+        counts = 'games_per_arm' if group in ('phase', 'baseline', 'streams', 'union') else 'games_per_seed'
         check(data[counts] == {str(n): n*432 for n in ages}
               and [item['job'] for item in data['devices']] == list(spec.seeds)
               and all(item['archive'] == terminal[item['job']]
@@ -167,7 +173,11 @@ def waiting_files(folder, identity):
 def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
     check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
-    if group == 'tiling':
+    if group == 'union':
+        import union_plan as plan
+        import union_report as reader
+        protocol, build = None, plan.build
+    elif group == 'tiling':
         import tiling_plan as plan
         import tiling_results as reader
         protocol, build = reader.protocol, plan.build
@@ -260,10 +270,10 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         follow.pin_sequence(sequence, receipt, instance, write=False)
         # E532 has no training weights. E542 retires superseded weights online.
         follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
-                   retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams') else None)
+                   retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams', 'union') else None)
 
     result = reader.report(folder)
-    if group in ('streams', 'readout'):
+    if group in ('streams', 'readout', 'union'):
         save(folder/(group+'.verified.json'), result)
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
@@ -282,7 +292,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams', 'readout', 'tiling'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams', 'readout', 'tiling', 'union'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)
