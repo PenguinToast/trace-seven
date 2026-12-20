@@ -31158,3 +31158,35 @@ Linux probes produced identical counts and all twelve tables for
 histories of 513, 15 and 1 rows. The long history crosses the
 32-block boundary. An invalid final row returned an empty view.
 Four Rust tests passed. This checks the library boundary only.
+
+### E841 · Verify streaming with the archived cloud learner
+
+Use CPU Torch with CUDA hidden, Bun on PATH, TRACE7_ENCODER_LIBRARY and
+TRACE7_UNION_LIBRARY pointing to the E627 library and
+TRACE7_COMPACT_STREAM_LIBRARY pointing to the E807 DLL. In game/ run
+`bench/neural/stream_overlay.py` with and without `--timing`. This
+makes a disposable copy of the sealed E763 package, applies E831 and
+changes how the shared learner builds the final credited tables.
+The E840 Linux library is pinned in the copy. No live worker changed.
+
+On four TS-replayed E769 games per origin, fixed synthetic behavior
+records and identical E712 starts, the two builders gave identical
+two-pass metrics, shuffles, coverage, weights and AdamW tensors. The
+tiny runs covered 1,239 and 1,402 observations. On the first complete
+432-game update of each origin all 776 shuffled minibatches matched
+for both passes, including logical row selection and loss inputs.
+The larger comparison exercised staging and gather only.
+
+| Origin | Rows | History blocks | Peak links | Dense seconds | Streaming seconds |
+| --- | ---: | ---: | --- | --- | --- |
+| A | 188,235 | 12,172 | 20 / 25 | 2.045, 2.077 | 1.885, 1.897 |
+| B | 194,862 | 12,594 | 23 / 29 | 2.175, 2.107 | 1.918, 1.840 |
+
+Order ABBA on A and BAAB on B, concurrent with E839. The mean
+host staging difference was 0.22 s per update. No end-to-end or
+Vast speed estimate follows from this CPU probe. The rehearsal
+enters the learner directly. E763's original assignment includes
+dense lanes. A new campaign must assign streamed lanes explicitly,
+bind both worker and operator verification to `stream_epoch.verify`
+and check the actual primary uploads, resume and CUDA path. The
+archived E763 queue cannot launch this overlay directly.
