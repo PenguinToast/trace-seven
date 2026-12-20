@@ -76,7 +76,6 @@ def contrast(report, before, after):
 def main(*, check=False, play=False):
     require(not (check and play), 'Choose preflight or evaluation')
     fields, ordinary, parent, control, start, prior = archived(preflight=check or play)
-    points = dict(parent=parent, control=control)
     if check:
         preview = panels.Endpoint(BASE/'graph', training.ROUNDS-1, {})
         return dict(fields=fields, reference=panels.REFERENCE, past=panels.PAST_SHA,
@@ -84,7 +83,13 @@ def main(*, check=False, play=False):
                     ordinary={a: control.fingerprint(a) for a in 'ab'},
                     commands=[panels.command(preview, a) for a in 'ab'])
     run, point = candidate(control)
-    points['common'] = point
+    return compare('common', fields, ordinary, parent, control, start, prior, run, point, play=play)
+
+
+def compare(name, fields, ordinary, parent, control, start, prior, run, point, *, play):
+    require(name in ('common', 'hedge'), 'Unexpected E686 comparison')
+    points = dict(parent=parent, control=control)
+    points[name] = point
     checks = {k: {a: p.fingerprint(a) for a in 'ab'} for k, p in points.items()}
     require(len({sha for pair in checks.values() for sha in pair.values()} | {panels.PAST_SHA}) == 7,
             'Repeated endpoint or reserved opponent')
@@ -92,15 +97,15 @@ def main(*, check=False, play=False):
         panels.evaluate(point)
     # Pair raw outcomes with each baseline separately. The comparisons share
     # all candidate games, so their confidence intervals are correlated.
-    change = panels.report('common', dict(control=control, common=point), fields)
-    direct = panels.report('common', dict(control=parent, common=point), fields)
+    change = panels.report(name, {'control': control, name: point}, fields)
+    direct = panels.report(name, {'control': parent, name: point}, fields)
     times = {k: {a: report[a]['panel_s'] for a in 'ab'}
-             for k, report in [('parent', start), ('control', prior), ('common', change)]}
+             for k, report in [('parent', start), ('control', prior), (name, change)]}
     return dict(fields=fields, checkpoints=checks, panel_s=times,
-                games_h=dict(control=ordinary['games_h'], common=run['games_h']),
-                control_to_common=contrast(change, 'control', 'common'),
-                parent_to_common=contrast(direct, 'parent', 'common'),
-                parent_to_control=contrast(prior, 'parent', 'control'))
+                games_h={'control': ordinary['games_h'], name: run['games_h']},
+                parent_to_control=contrast(prior, 'parent', 'control'),
+                **{'control_to_'+name: contrast(change, 'control', name),
+                   'parent_to_'+name: contrast(direct, 'parent', name)})
 
 
 if __name__ == '__main__':

@@ -29557,3 +29557,188 @@ saves, 2,451 steps and five panels reproduced the uninterrupted run.
 The verified package has 644 files, plan prefix 2e5f6ee2cf6d and
 launch f537042ab98d. Only this revised package entered the queue.
 The rehearsal contributes zero training or strength games.
+
+### E787 · Price the development matches separately
+
+Use `panel_capacity.py E763_ATTEMPT E770_ATTEMPT`. Verify the
+published marker and archive counts, independent acceptance,
+both PPO passes and the actual cache identities. For each panel
+pair use its later exit. Keep original launch offsets and gaps.
+The first standalone panel must create all controls and the
+other four must reuse them.
+
+E763 reached 62,894 games per GPU-hour through the final saves
+and 46,202 through evaluation. Across 40 opponent logs the arenas
+accounted for 2,284.37 process seconds including 1,368.77 waiting
+for workers and parsing results, and 741.91 on inference. Multiple
+arenas run together. These times cannot be added to elapsed wall time.
+
+Generation five of E770 reached 80 saves per GPU (archive prefixes
+3be59962 and f37edde9). The two clocks were 1,787.03 and 1,788.52
+seconds for 34,560 accepted games apiece, or 69,622 and 69,564/h.
+Both learners now use the shared path. Collector release also moved
+earlier. E763 cannot isolate which change helped. With E763 panel
+durations, the E770 projection was 49,717/h through evaluation.
+Doubling read speed alone projects 54,209. Doubling inference alone
+gives 52,072. Free control generation projects only 51,040 because
+all four subsequent panels already reuse those controls. Overlapping
+Past with Guarded and Medium on the first panel projects 51,462,
+or 55,183 if every panel achieves the ideal overlap. These are
+separate estimates at fixed contention. Do not add the gains.
+
+### E788 · Defer the selected action when packing evaluation rows
+
+Run `eval_pipeline.py` on CPU with two logical CPUs available.
+Use the E769 A parent, E570 Past, Bun with fast continues and
+two development deals in both seats per rival. In the candidate
+reuse the verifier's registration bytes and common board packing.
+Resolve history after the policy responds. Only the benchmark
+process changes. Alternate the two implementations across four
+warm pairs per rival, using the same answers. Include IPC and row
+hashes. Exclude startup and inference.
+
+All 5,925 neural input rows (3,483 candidate and 2,442 Past),
+ordered choices and outcomes matched over 17,460 steps in 16
+games. The four pairs took 36.31 seconds total across opponents
+with ordinary packing and 38.24 with deferred selection. The new
+path won only six of sixteen pairs. It won all four Past pairs,
+15.39 → 11.86 seconds, but Medium rose from 7.25 to 11.65 under
+concurrent work. Retain the original evaluator. No new strength
+sample follows from repeating fixed answers.
+
+### E789 · Does a full action-context interaction justify its size?
+
+Run `bilinear_gradient.py` with one BLAS thread. Use the E752
+pinned split, .8 GAE, independent menu draws, resampling weights
+and normalization. Compare the 192 diagonal products with all
+36,864 products. Project the independent score draws onto the
+training registration gradients before constructing the small
+per-game Gram matrices. Check these against explicit tiny matrices.
+All 72 linear and diagonal control statistics agreed within 8e−15.
+
+| Outcome alignment per 1,000 choices | Linear | Diagonal | Full | Full − linear [95%] | Full − diagonal [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp (44,391) | 10.10 | 12.23 | 10.15 | +.05 [−1.30, +1.34] | −2.08 [−6.05, +1.82] |
+| Runner (103,575) | 1.19 | 2.25 | 2.28 | +1.09 [−.34, +2.47] | +.03 [−2.13, +2.55] |
+
+Runner full beat linear on both folds and all four jobs, but
+split against diagonal. Corp full trailed diagonal on both folds.
+Skip the large head. A local derivative on frozen features gives
+no win-rate estimate. The 432 games were already counted in E588.
+
+### E790 · Build dense training tables directly from row buffers
+
+Build the standalone library from game/ with `rustc --edition 2024
+--crate-type cdylib -O --out-dir .neural/row-e790 bench/rust/row_scatter.rs`.
+Use `scatter_stage.py a` and `scatter_stage.py b` with CUDA hidden and
+one CPU thread. Reconstruct the two E726 openings against the accepted
+tape. Use E747 synthetic behavior and ordinary credit. Compare the
+current Resident, earlier seat-wise assembler and Rust scatter from
+the same credited arrays. Rotate order across three groups and reverse
+on B. Check every tensor, stride, block index and shared encoder plan
+by digest. Include the Rust planner. Exclude inference, recording,
+credit, fingerprinting, table release, transfer and PPO.
+
+| Rotation | Observations | Resident seconds | Seat-wise | Rust | Rust before planner |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 191,782 | 1.590 | 1.369 | 1.343 | .550 |
+| B | 200,399 | 1.687 | 1.458 | 1.422 | .569 |
+
+All 18 table and plan fingerprints matched within rotation. The
+medians save about .25 s over ordinary preparation and only .03 s
+over seat-wise assembly. The planner alone takes about .8 s. Keep
+this isolated from the live training path. These 864 archived games
+do not count toward throughput or playing strength.
+
+### E791 · Score the bounded-logit change against independent rivals
+
+E784 finished 20,736 new Scratch games, 17,642,246 steps and
+8,456,871 voluntary choices in 720.75 s on one local 4090. That
+is 103,572 games/h and 11,733 choices/s including both passes,
+verification and saves. No repairs or disputes. Mean GPU activity
+was 63.61% across 1,406 samples, peak memory 20,298 MiB. The
+development panels ran separately for 410.51 and 410.44 s in
+parallel. They played 2,304 fresh candidate games. Both comparisons
+reuse those games and previously verified baselines.
+
+| Field | Ordinary → bounded | Frozen Hard control | A / B net wins | Paired change pp [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Runner transfer | 511 → 520 of 864 | 616 | +10 / −1 | +1.04 [−2.15, +4.23] |
+| Corp transfer | 625 → 664 of 864 | 714 | +29 / +10 | +4.51 [+1.19, +7.84] |
+| Runner Hard | 94 → 109 of 288 | 116 | +7 / +8 | +5.21 [−.50, +10.92] |
+| Corp Hard | 135 → 148 of 288 | 172 | +7 / +6 | +4.51 [−1.82, +10.85] |
+
+Against Medium, Guarded and Past the net changes were +2, +9 and
+−2 Runner, +11, +7 and +21 Corp. Relative to the starting policies,
+transfer gained 5 Runner wins and 20 Corp wins. Hard gained 14
+and 22 respectively. The primary Runner transfer interval includes
+zero. These development deals have informed earlier experiments,
+and the intervals omit multiple selection and training-seed variation.
+The consistent direction on Hard and broader Corp result warrant
+replication. Keep the default and confirmation suite unchanged.
+
+### E792 · Replicate on the other two parents
+
+Run `hedge_replica.py --stage`, then `--train`. Save the JSON training
+receipt as `.neural/hedge-e792/trained.json`. Hide CUDA and use
+`--evaluate` to play only the new endpoints. Use `--check`, `--report`
+or `--panels` for readback. E686 supplies the other parents and
+optimizer histories (a0 and b1), seeds 1013 and 1019, original
+dispatch order, control outcomes and archived starting policies.
+These development grids differ from E784 and were previously used
+for other work. Match both original opening digests before collecting
+the second update. Use 24 × 432 games per learner, check Runner
+transfer first and report Corp transfer and both Hard results
+separately. Keep this replication separate from E784 selection.
+
+### E793 · Did the mechanics loss still help?
+
+E770 generation six passed both terminal archive checks, prefixes
+6369479547 and 0b78bd17fc. The four learners trained on 69,120
+games and 27,426,406 voluntary choices. Each GPU had one disputed
+trajectory. Only the verified replacement entered PPO. Each first
+panel generated 1,008 controls. All eight later panels reused
+their own grid's complete set. No evaluation games hit the cap.
+
+Use `mechanics_results.py ATTEMPT` and `group_intervals.py` on the
+verified report. Compare removing the .2 loss after the checkpoint
+with continuing it. Both arms already had this supervision before
+the fork. The starting policies and Hard controls use the same deals.
+
+| At update 40 | Start | On → off | Hard control | A / B net wins | Off − on pp [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Runner transfer, 864 | 520 | 541 → 540 | 609 | −3 / +2 | −.12 [−3.57, +3.34] |
+| Corp transfer, 864 | 610 | 608 → 608 | 691 | −9 / +9 | .00 [−3.56, +3.56] |
+| Runner Hard, 288 | 100 | 88 → 105 | 117 | +13 / +4 | +5.90 [−.49, +12.30] |
+| Corp Hard, 288 | 124 | 112 → 123 | 171 | +6 / +5 | +3.82 [−2.68, +10.32] |
+
+Runner changed +4, −12 and +7 wins against Medium, Guarded and
+Past. Corp changed +9, +3 and −12. At update 16 the transfer
+totals gained 13 Runner and 25 Corp wins. These differences
+disappeared by update 40. Most of the final gain against Hard
+preserved starting strength. Retain the default. The benefit of
+supervision from random initialization remains a separate question.
+
+Training through coordinator exit took 1,788.21 and 1,789.77 s
+including both lanes on each GPU. The pooled rate was 69,545 games
+per GPU-hour or 7,665 voluntary choices/s. Evaluation added 728.71
+and 723.28 s, bringing throughput to 49,470. Mean sampled activity
+was 51.48% and 50.00% during training and 15.69% and 13.85% while
+playing the panels. E787's first estimate was 49,717. Ideal
+Past overlap on all the final logs projects 55,148 at unchanged
+process times. These clocks exclude the operator handoff.
+
+The primary actor used 22.31 and 22.39 s per update. Receiving took
+7.52 and 7.71 s, packing 3.60 and 3.72 s, inference 7.96 and
+7.72 s, recording 1.57 and 1.56 s. Median batch sizes were 58 and
+57. The earlier release overlapped 80.86 and 80.49 s of the last
+32 games with the next primary collector. The local E784 actor
+averaged 14.38 s on different deals and hardware. Focus on host
+and simulation work. Even instantaneous evaluation would leave
+both cloud GPUs below 100,000 games/h.
+
+The E770 controller wrote its verified result before a mixed-version
+import interrupted the optional activity report. A fresh process
+reproduced the primary report exactly. Use `curve_activity.report`
+and `curve_traffic.report` on that verified output. Both reports
+were recovered without repeating games.

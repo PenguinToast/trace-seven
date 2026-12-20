@@ -48,6 +48,11 @@ class Schedule:
 
 def schedule(config, root=None):
     if 'bounded_hedge' in config:
+        if 'runner_trial' not in config:
+            require(set(config) == {'dispatch', 'two_step', 'bounded_hedge'} and config['dispatch'] is True
+                    and config['two_step'] is False and config['bounded_hedge'] is True,
+                    'E792 requires ordinary E686')
+            return schedule(dict(dispatch=True, two_step=False))
         base = dict(runner_trial=True, dispatch=False, two_step=False)
         require(config.keys() == base.keys() | {'bounded_hedge'} and config['bounded_hedge'] is True
                 and all(config[k] is v for k, v in base.items()), 'E784 requires ordinary E726')
@@ -172,8 +177,12 @@ class Dispatch(Actor):
             from scatter_crossover import attach
             self.session = attach(kw['graphs'], self.args, self.teacher_free)
         if self.config.get('bounded_hedge') and simulator.shadow and len(self.proofs) == 1:
-            from terminal_trial import compare_opening
-            compare_opening(self.args.output, hedge=True)
+            if self.config.get('runner_trial'):
+                from terminal_trial import compare_opening
+                compare_opening(self.args.output, hedge=True)
+            else:
+                from hedge_replica import compare_opening
+                compare_opening(self.args.output)
         if self.config.get('terminal_mix') and simulator.shadow and len(self.proofs) == 1:
             from terminal_trial import compare_opening
             compare_opening(self.args.output)
