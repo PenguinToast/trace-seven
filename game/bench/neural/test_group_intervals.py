@@ -30,7 +30,7 @@ def study(key):
     devices = []
     for slot, change in enumerate((72, -36)):
         epoch = dict(choices=10+20*slot, entropy=.2+.4*slot, clip_fraction=.01, behavior_kl=.001)
-        training = {arm: dict(epoch2={'16': epoch, '40': epoch}) for arm in ('control', key)}
+        training = {arm: dict(epoch2={'16': epoch.copy(), '40': epoch.copy()}) for arm in ('control', key)}
         base = [row(change, rival, key) for rival in (*FINAL, 'medium+guarded', 'transfer')]
         rows = [dict(r, seat=seat, update=i) for i in (16, 40) for seat in ('corp', 'runner') for r in base]
         devices.append(dict(initial=slot, archive=slot, controls={r: f'{r}-{slot}' for r in FINAL},
@@ -41,6 +41,21 @@ def study(key):
 
 
 class GroupIntervals(unittest.TestCase):
+    def test_mechanics_diagnostics_follow_actual_choices_and_arm_assignment(self):
+        data = study('without')
+        for slot, device in enumerate(data['devices']):
+            for name, arm in device['detail']['training'].items():
+                arm['mechanics'] = .2 if name == 'control' else 0.
+                for stats in arm['epoch2'].values():
+                    stats.update(change_loss=slot + arm['mechanics'], value_mse=1 - slot)
+        scores = report(data)['epoch2']
+        self.assertAlmostEqual(scores['without']['40']['change_loss'], .75)
+        self.assertAlmostEqual(scores['control']['16']['change_loss'], .95)
+        self.assertAlmostEqual(scores['control']['40']['value_mse'], .25)
+        data['devices'][1]['detail']['training']['without']['mechanics'] = .2
+        with self.assertRaisesRegex(ValueError, 'mechanics contrast'):
+            report(data)
+
     def test_repeated_rivals_do_not_add_independent_openings(self):
         for key in ('high', 'weighted', 'shifted', 'shared'):
             result = report(study(key))

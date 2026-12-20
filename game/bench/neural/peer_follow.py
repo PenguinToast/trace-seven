@@ -259,6 +259,11 @@ def waiting_files(folder, identity):
 
 def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False, retry_preflight=False,
            retry_after_retirement=False):
+    # Load the phase readers alongside their timing API, before a long wait or run.
+    # Source updates during E763 otherwise mixed two timing versions at exit.
+    import curve_activity
+    import curve_traffic
+
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
     check(not retry_after_retirement or (group == 'union' and not resume_wait and not retry_preflight),
           'Only the inspected E606 successor may retry after retirement')
@@ -417,8 +422,6 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         save(folder/'peer.combined.json', peer_results.summarize(devices, ('ab', 'cd')))
     print('Verified', group, result['pooled'], flush=True)
     if result['pooled']:
-        import curve_activity
-        import curve_traffic
         save(folder/(prefix+'.activity.json'), curve_activity.report(folder, result))
         save(folder/(prefix+'.traffic.json'), curve_traffic.report(folder, result))
 

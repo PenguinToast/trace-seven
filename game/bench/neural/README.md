@@ -14,6 +14,15 @@ improvement and checks for regressions against other opponents.
 
 ## Current Scratch comparisons
 
+E777 closes the E763 comparison. Shared encoder calculations made
+the two PPO passes 2.52× faster per choice. At 40 updates Runner
+gained 22 transfer wins and Corp lost 15 against Hard. Both paired
+intervals include zero. Retain ordinary PPO as the strength reference.
+Use `group_intervals.py ATTEMPT/shared.verified.json` for the paired
+results. E770 holds the shared implementation fixed and varies
+mechanics supervision. Its corresponding input is
+`ATTEMPT/mechanics.verified.json`.
+
 The E686 comparison is closed. Read `panel_screen.py e686` on CPU
 to compare the five completed forks with ordinary training and
 with the original parents on the same deals. E749 found different

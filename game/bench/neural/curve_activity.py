@@ -110,8 +110,7 @@ def report(attempt, verified):
         study = json.loads(files['study.json'])
         runs = {lane: dict(stats, wall_s=study['performance'][lane]['wall_s'])
                 for lane, stats in device['training'].items()}
-        # Long-lived controllers import this reporter only after the panels.
-        # A 40-update controller may still have the original timing API loaded.
+        # Use the verified study's collector handoff and evaluation schedule.
         if grouped:
             require(spec.rounds == 40, 'Wrong grouped evaluation schedule')
             totals = curve_results.timing(study, files, runs, grouped=True, early=spec.root == group_clock.MECHANICS)

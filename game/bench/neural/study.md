@@ -29232,3 +29232,49 @@ valid or identify similar methods under different configurations.
 A paired comparison can reuse deals after a change in the learning
 rule. The cloud uses its independent plan and claim checks. E767
 measures repeated trajectories separately.
+
+### E777 · Close the shared PPO comparison and verify the next training clock
+
+E763 finished on both retained 4090s. Generation seven contains
+80 markers per device. The two terminal digests begin `218dca3e`
+and `bccfc78d`. Use `group_intervals.py ATTEMPT/shared.verified.json`.
+Pair the same 144 development openings within each of two parent
+and seed pairs, cluster the three transfer games per opening and
+report nominal paired 95% intervals conditional on those fitted
+policies. No candidate or control game reached the cap. After the
+parent panel, all four later panels per grid reused 1,008 controls.
+
+| Update 40 | Ordinary | Shared | Change in points [95%] | Extra wins on A / B |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Hard | 130/288 | 115/288 | −5.21 [−11.53, +1.11] | −14 / −1 |
+| Runner vs Hard | 106/288 | 105/288 | −.35 [−6.86, +6.17] | +1 / −2 |
+| Corp transfer | 640/864 | 635/864 | −.58 [−3.74, +2.58] | +10 / −15 |
+| Runner transfer | 532/864 | 554/864 | +2.55 [−1.01, +6.10] | +13 / +9 |
+
+The transfer differences against Medium, Guarded and Past were
+−8, +11 and −8 as Corp and +6, +7 and +9 as Runner. At update 16
+the two transfer differences were +21 and +18, Hard 0 and −1.
+Shared PPO was faster in both pairs, including 1.96× and 1.94×
+as many choices per second between learner admission and save.
+The Corp loss on A makes equal strength an open question. Keep
+ordinary PPO for reference. E770 uses shared PPO on both sides
+of its separate mechanics comparison. Its readback accepts
+`mechanics.verified.json` and weights diagnostic losses by choices.
+
+Count the E775 games once. Including shutdown, 69,120 accepted
+games took 3,956.36 GPU seconds (62,894 games/h per GPU). Through
+panels this was 46,202/h. Average training activity was 53.8% and
+51.4%, falling to 15.3% and 15.0% during evaluation. The original
+supervisor saved verified outcomes before importing a new activity
+reader with an older clock module. Recovered both secondary reports
+from immutable local evidence. Load both readers before waiting in
+future. No simulations or backups needed repetition.
+
+E772 completed 20,736 local games in 693.998 s including startup,
+verification, credit, both PPO passes and saves (107,565/h on one
+4090). All 17,765,055 steps passed without recovery or dispute.
+The 8,455,168 voluntary decisions averaged 12,183/s. Activity was
+65.0% over 1,354 samples and peak memory was 19,361 MiB. This is
+a separate clock from the E726 control (92,429/h) and the E763
+cloud devices. No inference about the effect of the credit change
+on throughput. Evaluation and readback are outside this clock.

@@ -1,7 +1,7 @@
-"""E671. Combine paired opening intervals on independent E549, E556, E599 or E721 grids.
+"""Combine paired opening intervals on independent two-parent grids.
 
 Read only the verified operator JSON, never a worker checkpoint.
-Pass group.verified.json, phase.verified.json, tiling.verified.json or shared.verified.json.
+Pass the group, phase, tiling, shared or mechanics *.verified.json report.
 """
 import argparse
 import json
@@ -55,7 +55,7 @@ def report(data):
             'Repeated parent, archive or control')
     details = [d['detail'] for d in (a, b)]
     key, = set(details[0]['training']) - {'control'}
-    require(key in ('high', 'weighted', 'shifted', 'shared')
+    require(key in ('high', 'weighted', 'shifted', 'shared', 'without')
             and all(set(d['training']) == {'control', key} for d in details),
             'Wrong treatment')
     rows = [paired(pair, key) for pair in zip(*(d['rows'] for d in details), strict=True)]
@@ -74,6 +74,11 @@ def report(data):
         require(all(r[k] == ref[k] for k in ('update', 'seat', 'opponent'))
                 and ref['by_grid_pp'] == [x['pp'], y['pp']]
                 and isclose(r['pp'], ref['mean_pp'], abs_tol=1e-9), 'Wrong paired comparison')
+    fields = ('entropy', 'behavior_kl', 'clip_fraction')
+    if key == 'without':
+        require(all(d['training'][arm]['mechanics'] == weight for d in details
+                    for arm, weight in (('control', .2), ('without', 0.))), 'Wrong mechanics contrast')
+        fields += ('change_loss', 'value_mse')
     metrics = {}
     for arm in ('control', key):
         metrics[arm] = {}
@@ -82,7 +87,7 @@ def report(data):
             require(all(type(r['choices']) is int and r['choices'] > 0 for r in epochs), 'Invalid epoch counts')
             n = sum(r['choices'] for r in epochs)
             metrics[arm][period] = dict(choices=n, **{k: sum(r[k]*r['choices'] for r in epochs)/n
-                                       for k in ('entropy', 'behavior_kl', 'clip_fraction')})
+                                       for k in fields})
     return dict(treatment=key, paired=rows, epoch2=metrics,
                 note='Paired intervals cluster rivals by opening. Conditional on the two fitted pairs. '
                      'No correction for multiple comparisons or claim about unseen training seeds.')
