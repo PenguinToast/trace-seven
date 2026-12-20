@@ -92,6 +92,10 @@ button.formatTrigger { flex: 1; justify-content: space-between; padding: 6px 10p
   padding: 0; width: 36px; min-height: 36px; color: var(--c);
 }
 .formatDetails { overflow-wrap: anywhere; }
+.formatIntro { max-width: 65ch; line-height: 1.45; }
+.formatIntro p { margin: 0 0 .6em; }
+.formatIntro a { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; }
+.formatIntro a svg { flex: none; }
 .formatDetails summary { color: var(--mint); cursor: pointer; padding: 8px 0; }
 .formatDetails h3 { margin: 14px 0 8px; }
 .formatDetails .ban-sides > div { min-width: 0; }

@@ -189,6 +189,13 @@ const formatHelp = {
   reboot: 'Early Fantasy Flight sets with rebalanced cards and new community releases. There is no ban list.',
 } as const satisfies Record<HistoryFamily, string>
 
+const formatIntro = {
+  standard: 'Standard is the main tournament format. When a set rotates out, you can still use a card from it if another set in the pool includes that card.',
+  startup: 'Startup has a smaller card pool than Standard. System Gateway and Elevation stay in the pool as newer releases rotate in and out.',
+  eternal: 'Eternal combines Fantasy Flight and Null Signal Games cards. Sets never rotate out, so you can build with cards that have left Standard.',
+  reboot: 'Reboot covers the original Core Set through Data and Destiny and adds new community sets. When a card has been rebalanced, only its Reboot version is legal.',
+} as const satisfies Record<HistoryFamily, string>
+
 function CurrentFormats({ selected, choose }: { selected?: HistoryFamily; choose: (family: HistoryFamily) => void }) {
   const { t } = useLanguage()
   const heading = useId()
@@ -288,9 +295,18 @@ function FormatDetails({ format }: { format: string }) {
   const date = (iso: string) => display(new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' }))
   const source = banLists[format]?.source
   if (format === 'starter' || format === 'boosted') return <><h2>{heading}</h2><p>{t(guides[format])}</p></>
+  const family = spec?.pool.family
   return <div className="ban-list formatDetails">
     <h2>{heading}</h2>
-    {spec?.pool.family === 'reboot' && <p>{t('Reboot uses rebalanced and new cards. When rulings differ, Null Signal Games rules apply.')}</p>}
+    {family && <div className="formatIntro">
+      <p>{t(family === 'startup' && !sets.includes('elevation') ? formatHelp.startup : formatIntro[family])}</p>
+      {family === 'reboot' && <>
+        <p>{t('There is no ban list. When rulings differ, Trace Seven follows Null Signal Games rules.')}</p>
+        <a href="https://sites.google.com/view/netrunner-reboot-project/" target="_blank" rel="noreferrer">
+          {t('Visit the Netrunner Reboot Project')} <Glyph name="launch" />
+        </a>
+      </>}
+    </div>}
     <details>
       <summary>{t('Sets')} · {sets.length} · {quantity(count, 'card')}</summary>
       {spec && <p>{t(spec.pool.family === 'eternal' ? 'No rotation' : 'Card pool')} · {date(spec.pool.date)}</p>}

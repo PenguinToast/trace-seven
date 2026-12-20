@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Format details · December 20, 2026
+
+- **Skirmish** · Checked the four format explanations, set lists, card inspectors, closing and focus restoration on all 80 emulated Chromium and WebKit [profiles](#responsive-ui-checks), including short landscape phones and every Duo layout. Three Chromium profiles passed on a serial retry. These checks used a source build.
+- **Deck and room setup** · All 28 walkthroughs on the minified build passed across both browsers and all 13 languages. Historical Startup omitted Elevation when it was outside the pool. Historical Eternal showed a points limit only for the selected points list.
+- **Reboot link** · The project link opened in a new tab without an opener or referrer and kept the selected edition. The browser checks intercepted the destination locally. Physical devices and screen readers were untested.
+
 ## Format picker tooltips · December 20, 2026
 
 - **Responsive checks** · All 80 Skirmish [profiles](#responsive-ui-checks) passed in Chromium and WebKit on a source bundle. All 39 walkthroughs on the final minified build passed, including switching from keyboard to touch, all 12 translations at 568 × 320 and every Duo layout.
