@@ -14,6 +14,37 @@ improvement and checks for regressions against other opponents.
 
 ## Current Scratch comparisons
 
+E821 closes E803. Keep ordinary credit. The .0003 menu cost added
+7 Corp and 5 Runner wins in 288 Hard games per seat on development
+deals. Both paired intervals include zero. Runner lost 27 of 864
+transfer wins. Pinned score readback changed speed in opposite
+directions on the two GPUs. E815 tests the action and context
+interaction on fresh deals, with an independent comparison of
+collector release timing. Score those separately.
+
+Use the saved evidence before spending GPU time on a repeat.
+From `game/` these commands only need the completed local archives.
+
+```sh
+python -IB bench/neural/group_intervals.py COST_ATTEMPT/cost.verified.json
+python -IB bench/neural/paired_transcripts.py MECHANICS_ATTEMPT BALANCE_ATTEMPT COST_ATTEMPT
+python -IB bench/neural/panel_overlap_budget.py MECHANICS_ATTEMPT BALANCE_ATTEMPT
+```
+
+Each placeholder is an attempt directory from E770, E786 or E803.
+The three trials contain 203,201 distinct histories in 207,360
+accepted games. No complete history recurred across streams.
+Within each pair, the first update deliberately matches.
+
+E819, E822 and E823 test the same compact decoder at three levels
+of integration. The 14.3% local actor time saving held with sampled
+actions. The full two-pass save matched on one opening. That opening
+adds zero new training games. Measure sustained audited throughput
+against a matched captured actor before switching the cloud package.
+The E803 reference is 68,636 games/h per GPU through saves and
+48,264 including evaluation. See [the study](study.md) for the
+separate decision, transfer and wall-time results.
+
 E777 closes the E763 comparison. Shared encoder calculations made
 the two PPO passes 2.52× faster per choice. At 40 updates Runner
 gained 22 transfer wins and Corp lost 15 against Hard. Both paired
