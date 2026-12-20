@@ -47,6 +47,11 @@ class Schedule:
 
 
 def schedule(config, root=None):
+    if 'bounded_hedge' in config:
+        base = dict(runner_trial=True, dispatch=False, two_step=False)
+        require(config.keys() == base.keys() | {'bounded_hedge'} and config['bounded_hedge'] is True
+                and all(config[k] is v for k, v in base.items()), 'E784 requires ordinary E726')
+        return schedule(base)
     if 'terminal_mix' in config:
         base = dict(runner_trial=True, dispatch=False, two_step=False)
         require(config.keys() == base.keys() | {'terminal_mix'} and config['terminal_mix'] is True
@@ -138,6 +143,8 @@ def command(root, slot, target, config):
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
     args[args.index('--exe')+1] = str(plan.exe)
+    if config.get('bounded_hedge'):
+        return args + ['--carry-adam', '--bounded-hedge']
     if config.get('terminal_mix'):
         return args + ['--carry-adam', '--terminal-mix']
     for key in ('play_prior', 'history_critic', 'runner_effects'):
@@ -164,6 +171,9 @@ class Dispatch(Actor):
         if self.config.get('scatter_crossover') and self.session is None:
             from scatter_crossover import attach
             self.session = attach(kw['graphs'], self.args, self.teacher_free)
+        if self.config.get('bounded_hedge') and simulator.shadow and len(self.proofs) == 1:
+            from terminal_trial import compare_opening
+            compare_opening(self.args.output, hedge=True)
         if self.config.get('terminal_mix') and simulator.shadow and len(self.proofs) == 1:
             from terminal_trial import compare_opening
             compare_opening(self.args.output)
@@ -218,6 +228,8 @@ def measurements(folder, slot, config, *, plan=None):
     actors = [r['arena'] for r in logs if 'arena' in r]
     proofs = json.loads((folder/'delivery.json').read_bytes())
     batches = [r['ppo']['batches'] for r in logs if 'ppo' in r]
+    require(all(r['ppo'].get('bounded_hedge') is config.get('bounded_hedge')
+                for r in logs if 'ppo' in r), 'Changed actor gradient in a PPO pass')
     updates = [r for r in logs if 'iteration' in r]
     plan = plan or schedule(config)
     age = plan.ages['ab'[slot]]
@@ -248,6 +260,7 @@ def measurements(folder, slot, config, *, plan=None):
         require(len(moments) == 100 and {float(s['step']) for s in moments.values()} == {age}
                 and all(d.get('carry_adam') is True and matches_credit(d, config)
                         and d.get('self_clone') == config.get('self_clone')
+                        and d.get('bounded_hedge') is config.get('bounded_hedge')
                         and d.get('play_prior') == config.get('play_prior')
                         and d.get('history_critic') == config.get('history_critic')
                         and d.get('runner_effects') == config.get('runner_effects')
@@ -331,6 +344,7 @@ def report(root, config):
                 and opts.get('history_critic') == config.get('history_critic')
                 and opts.get('runner_effects') == config.get('runner_effects')
                 and opts.get('terminal_mix') is config.get('terminal_mix')
+                and opts.get('bounded_hedge') is config.get('bounded_hedge')
                 and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
                                       **measurements(dest, slot, config, plan=plan))

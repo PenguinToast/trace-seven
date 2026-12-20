@@ -29455,3 +29455,55 @@ recalculating credit and any extra contention. Do not launch
 a full lagged trial on this evidence. First reduce or hide the
 recurrent refresh cost, or improve on-policy overlap. Neither
 projection counts additional games or measures playing strength.
+
+### E784 · Can a bounded logit update recover neglected actions?
+
+Run `terminal_trial.py --hedge` with each of `--stage`, `--check`,
+`--train`, `--report`, `--evaluate` and `--panels` in that order.
+Use the E726 training environment and hide CUDA for evaluation. Keep
+the E726 parents, AdamW, two passes, registered lists, rollout seeds,
+TS checks and 24 × 432 games per learner. Match both opening hashes.
+Reuse E726 ordinary outcomes, parents and fixed controls. Only the
+two new policies play. Compare Runner transfer first, then Corp
+transfer, the individual opponents and Hard separately on both grids.
+Keep confirmation sealed.
+
+[Neural Replicator Dynamics](https://arxiv.org/abs/1906.00190)
+motivated the logit experiment. This sampled, capped variant keeps
+the ordinary PPO forward ratio, clipping, entropy and all nonactor
+losses. For m legal choices with current probabilities p, freeze
+w = min(4, 1/(m p)) and q = p w / sum(p w). Substitute the derivative
+of w[a] (z[a] − sum(q z)) for the derivative of log p[a] in the
+actor term. Before clipping, importance weighting then cancels a
+constant advantage in expectation. Clipping and finite samples can
+still bias the update. Padding receives zero gradient.
+
+Why cap the multiplier? In the E510 and E516 FP32 reconstructions
+the largest chosen multipliers exceeded 16,000 for Corp and ranged
+from 4,806 to 24,447 for Runner. Across 343,538 Corp and 843,031
+Runner choices, about 2.5% and 1.8% respectively reach the cap.
+The capped root mean square is about .97 for Corp and .82 for
+Runner. This is a new actor update, independent of E772's outcome
+mix. No teacher, search or scripted action enters the learner.
+
+### E785 · Would routing context gradients remove meaningful interference?
+
+Run `context_route_probe.py` with CUDA hidden. Replay the E726 A
+opening, matching the 432 accepted histories and their TS audit
+(360,160 steps and 191,782 rows). Select 24 ordinary complete games
+by seed 785 before measuring losses. On 9,753 FP32 observations,
+remove the component of the value gradient opposing the combined
+policy and mechanics gradient at the shared context. Head gradients
+remain unchanged before clipping.
+
+| Voluntary observations | Corp | Runner |
+| --- | ---: | ---: |
+| Conflicting directions | 1,118/2,250 | 2,933/6,385 |
+| Value squared norm removed | 0.203% | 0.174% |
+| Relative change to combined gradient | 0.949% | 1.487% |
+| Reversals against policy alone, before → after | 314 → 270 | 1,320 → 1,272 |
+
+Most negative inner products are too small for this projection
+to have much effect. Skip a full training allocation. This one
+opening measures local derivatives under FP32 reconstruction,
+with no estimate of win rate or AdamW parameter changes.

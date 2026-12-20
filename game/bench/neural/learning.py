@@ -469,10 +469,34 @@ def clone_weights(advantage, active, length, mode):
     return (valid * (mass / valid.sum(1, keepdim=True).clamp_min(1))).flatten()
 
 
+def hedge_ratio(logits, logp, answer, ratio):
+    """Keep PPO's ratio and clip decisions but change the actor's logit gradient.
+
+    For current menu probabilities p and m legal actions, q=min(4p,1/m).
+    Replace the gradient of log p(a) by (q_a/p_a) times the chosen logit
+    minus the q-weighted mean logit, with all weights stopped. Unclipped,
+    summing over sampled actions cancels a constant advantage baseline.
+    """
+    with torch.no_grad():
+        legal = logp.isfinite()
+        size = legal.sum(1, keepdim=True).clamp_min(1)
+        p = logp.exp()
+        weight = (size * p).clamp_min(.25).reciprocal()
+        q = weight * p
+        q = q / q.sum(1, keepdim=True).clamp_min(1e-12)
+        chosen_weight = weight.gather(1, answer[:, None]).squeeze(1)
+    safe = logits.masked_fill(~legal, 0.)
+    centered = safe.gather(1, answer[:, None]).squeeze(1) - (q * safe).sum(1)
+    # Subtract before adding, so the scalar ratio is bit-for-bit unchanged.
+    return ratio.detach() * (1. + chosen_weight * (centered - centered.detach()))
+
+
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
            slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
            *, backward_only=False, change_indices=CHANGES, mechanics_weight=DEFAULT_MECHANICS_WEIGHT,
-           critic_share=1., memory_credit=None, draw=None, critic_loss=None, self_clone=None):
+           critic_share=1., memory_credit=None, draw=None, critic_loss=None, self_clone=None, bounded_hedge=False):
+    if bounded_hedge and (not rl or not backward_only or draw is not None or self_clone or length != 16):
+        raise ValueError('Bounded Hedge requires ordinary queued PPO on 16-step histories')
     if self_clone is not None and (not rl or not backward_only or draw is not None or length != 16):
         raise ValueError('Self-cloning requires queued PPO on 16-step histories')
     if critic_loss is not None and (critic_loss != 'soft' or not rl or optimizer is None or draw is not None):
@@ -550,6 +574,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             divergences = (ratio - 1. - log_ratio) * active
             drift = divergences.sum()
             clipped = (((ratio - 1.).abs() > .2) * active).sum()
+            if bounded_hedge:
+                ratio = hedge_ratio(logits, logp, answer, ratio)
             surrogate = torch.minimum(ratio * advantage, ratio.clamp(.8, 1.2) * advantage)
             policy = -((surrogate + bonus * entropy) * active).sum() / choices
             # Leave value_mse unweighted and on the original signed scale.
@@ -663,6 +689,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         raise ValueError('Pairing requires ordinary shared-encoder PPO')
     if getattr(args, 'self_clone', None) is not None and encoder is None:
         raise ValueError('Self-cloning requires the shared encoder')
+    if getattr(args, 'bounded_hedge', False) and encoder is None:
+        raise ValueError('Bounded Hedge requires the shared encoder')
     batch_update = update if encoder is None else encoder.update
     indices = CHANGES
     if queued:
@@ -734,6 +762,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         result['runner_exploration'] = dict(menus=int(menus), cross_entropy=round(cost/max(1, menus), 6),
                                             ability_menus=int(ability_n), ability_mass=round(ability/max(1, ability_n), 6),
                                             play_mass=round(play/max(1, play_n), 6))
+    if getattr(args, 'bounded_hedge', False):
+        result['bounded_hedge'] = True
     if net.effects is not None:
         result['change_loss'] = round(effect_loss/steps, 5)
         if mechanics_weight != DEFAULT_MECHANICS_WEIGHT:

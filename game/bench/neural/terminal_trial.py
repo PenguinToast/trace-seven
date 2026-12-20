@@ -2,7 +2,8 @@
 
 From game/ use --stage once, --check to revalidate the pair, then --train.
 Use --report to read both training histories. With CUDA hidden, --evaluate
-plays only missing mix panels. --panels verifies saved results without play.
+plays only missing candidate panels. --panels verifies saved results without play.
+Use --hedge on every command for E784, an independent actor gradient trial.
 """
 import argparse
 from hashlib import sha256
@@ -22,6 +23,7 @@ ROOT = BASE/'mix'
 CONTROL = runner_trial.BASE/'control'
 ORDINARY = runner_trial.config('control')
 CONFIG = dict(ORDINARY, terminal_mix=True)
+HEDGE = Path('.neural/hedge-e784/hedge')
 TRAINED = 'fe6b9d95d9304d005972275e8dedb5b720110773e3f2265baca266b9ba684b89'
 # E726's sampled rollout and exact ordinary PPO input bytes, including returns.
 OPENINGS = {
@@ -32,50 +34,57 @@ OPENINGS = {
 }
 
 
+def candidate(hedge):
+    return (HEDGE, dict(ORDINARY, bounded_hedge=True)) if hedge else (ROOT, CONFIG)
+
+
 def control():
     raw = (CONTROL/'trained.json').read_bytes()
     require(sha256(raw).hexdigest() == TRAINED, 'Changed E726 training receipt')
     return json.loads(raw)
 
 
-def stage():
+def stage(*, hedge=False):
+    root, _ = candidate(hedge)
     control()
     plan = training.check(CONTROL, ORDINARY)
     require(plan == runner_trial.plan(), 'Unexpected E726 schedule')
-    BASE.mkdir(exist_ok=True)
-    ROOT.mkdir()
+    root.parent.mkdir(exist_ok=True)
+    root.mkdir()
     for arm in 'ab':
         name = arm+'.json'
         raw = (CONTROL/name).read_bytes()
         require(sha256(raw).hexdigest() == plan.pins[arm], 'Changed E726 schedule')
-        with (ROOT/name).open('xb') as out:
+        with (root/name).open('xb') as out:
             out.write(raw)
 
 
 def recipe(opts):
-    return {k: v for k, v in opts.items() if k not in ('output', 'workload', 'terminal_mix')}
+    return {k: v for k, v in opts.items() if k not in ('output', 'workload', 'terminal_mix', 'bounded_hedge')}
 
 
 def opening(folder):
     return next(r for r in training.records(folder) if 'iteration' in r)
 
 
-def check():
+def check(*, hedge=False):
+    target = candidate(hedge)
     control()
     spec = runner_trial.plan()
-    require(training.check(ROOT, CONFIG) == training.check(CONTROL, ORDINARY) == spec,
+    require(training.check(*target) == training.check(CONTROL, ORDINARY) == spec,
             'Changed continuation protocol')
     for slot, arm in enumerate('ab'):
         recipes = []
-        for root, config in ((CONTROL, ORDINARY), (ROOT, CONFIG)):
+        for root, config in ((CONTROL, ORDINARY), target):
             dest = root/'graph'/(arm+'-graph')
             opts = vars(native.arguments(training.command(root, slot, dest, config)))
-            require(opts.get('terminal_mix') is config.get('terminal_mix') and opts['carry_adam']
+            require(opts.get('bounded_hedge') is config.get('bounded_hedge')
+                    and opts.get('terminal_mix') is config.get('terminal_mix') and opts['carry_adam']
                     and opts['shared_encoder'] and opts['epochs'] == 2 and opts['mechanics_weight'] == .2
                     and opts['checkpoint'] == spec.parents[arm] and opts['exe'] == spec.exe
                     and opts['iterations'] == spec.rounds and opts['seed'] == spec.seeds[arm]
                     and opts['workload'] == root/(arm+'.json') and opts['output'] == dest
-                    and training.matches_credit(opts, config), 'Changed E772 assignment')
+                    and training.matches_credit(opts, config), 'Changed E726 fork assignment')
             recipes.append(recipe(opts))
         require(recipes[0] == recipes[1], 'Unmatched learner settings')
         original = opening(CONTROL/'graph'/(arm+'-graph'))
@@ -83,14 +92,23 @@ def check():
                 and original['teacher_free'] is True and original['iteration'] == 0
                 and original['games'] == 432, 'Changed E726 opening')
     return dict(rounds=spec.rounds, parents=spec.fingerprints, ages=spec.ages,
-                simulator=spec.exe_sha256, deals=spec.pins, seeds=spec.seeds, terminal_mix=.1)
+                simulator=spec.exe_sha256, deals=spec.pins, seeds=spec.seeds,
+                **(dict(bounded_hedge=True) if hedge else dict(terminal_mix=.1)))
 
 
-def compare_opening(folder):
+def compare_opening(folder, *, hedge=False):
     """Check the accepted first round before collecting from the updated policy."""
     arm = folder.name[0]
-    require(arm in OPENINGS and folder.resolve() == (ROOT/'graph'/(arm+'-graph')).resolve(),
-            'Unexpected E772 learner')
+    root, _ = candidate(hedge)
+    require(arm in OPENINGS and folder.resolve() == (root/'graph'/(arm+'-graph')).resolve(),
+            'Unexpected E726 fork learner')
+    if hedge:
+        training.check_prefix(folder, CONTROL/'graph'/folder.name, 1, identical_updates=False)
+        row = opening(folder)
+        require((row['rollout_sha256'], row['behavior_sha256']) == OPENINGS[arm]
+                and row['teacher_free'] is True and row['iteration'] == 0 and row['games'] == 432
+                and not row.get('terminal_mix'), 'Changed E784 opening')
+        return
     # Only the actor advantages are restored in this counterfactual hash.
     # A change to any return, log probability, value or recurrent input fails.
     training.check_prefix(folder, CONTROL/'graph'/folder.name, 1, identical_updates=False,
@@ -106,29 +124,32 @@ def compare_opening(folder):
             'Missing opening actor credit change on one seat')
 
 
-def report():
+def report(*, hedge=False):
+    root, config = candidate(hedge)
     previous = control()
     ordinary, before = training.report(CONTROL, ORDINARY)
-    mix, after = training.report(ROOT, CONFIG)
+    run, after = training.report(root, config)
     for arm in 'ab':
         old = ordinary['learners'][arm]['checkpoints']
-        new = mix['learners'][arm]['checkpoints']
+        new = run['learners'][arm]['checkpoints']
         require(old == previous['learners'][arm]['checkpoints'] and old[0] != new[0] and old[-1] != new[-1],
                 'Changed control or repeated treatment checkpoint')
         require(before[arm][1] == after[arm][1] and recipe(before[arm][2]) == recipe(after[arm][2]),
                 'Changed opening shuffle or training settings')
-        compare_opening(ROOT/'graph'/(arm+'-graph'))
-    return dict(control=ordinary, mix=mix)
+        compare_opening(root/'graph'/(arm+'-graph'), hedge=hedge)
+    return {'control': ordinary, root.name: run}
 
 
-def panels(*, play):
+def panels(*, play, hedge=False):
     import exchange_panels as evaluation
     from runner_panels import Parents, compare, parent_field, preflight, seconds
 
     grid = Parents(runner_trial.plan())
-    runs = report()
+    target, _ = candidate(hedge)
+    treatment = target.name
+    runs = report(hedge=hedge)
     points = {name: evaluation.Endpoint(root/'graph', grid.schedule.rounds-1, runs[name]['learners'])
-              for name, root in (('control', CONTROL), ('mix', ROOT))}
+              for name, root in (('control', CONTROL), (treatment, target))}
     checks = {name: {a: point.fingerprint(a) for a in 'ab'} for name, point in points.items()}
     require(len({v for pair in checks.values() for v in pair.values()}) == 4, 'Repeated endpoint')
     if play:
@@ -146,7 +167,7 @@ def panels(*, play):
     times = dict(parent=reference['panel_s'])
     rows = dict(parent={})
     for name, point in points.items():
-        if play and name == 'mix':
+        if play and name == treatment:
             evaluation.evaluate(point, grid=grid)
         rows[name], times[name] = {}, {}
         for arm in 'ab':
@@ -158,25 +179,29 @@ def panels(*, play):
             rows[name][arm] = new
             times[name][arm] = seconds(folder, current, True)
     return dict(fields=fields, panel_s=times, games_h={k: r['games_h'] for k, r in runs.items()},
-                checkpoints=checks, control_to_mix=compare(rows, 'control', 'mix'),
-                parent_to_mix=compare(rows, 'parent', 'mix'))
+                checkpoints=checks, **{old+'_to_'+treatment: compare(rows, old, treatment)
+                                     for old in ('control', 'parent')})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--hedge', action='store_true', help='E784 bounded logit update on the same deals')
     task = parser.add_mutually_exclusive_group(required=True)
     for name in ('stage', 'check', 'train', 'report', 'evaluate', 'panels'):
         task.add_argument('--'+name, action='store_true')
     args = parser.parse_args()
     if args.stage:
-        stage()
-    protocol = check()
+        stage(hedge=args.hedge)
+    protocol = check(hedge=args.hedge)
     if args.stage or args.check:
         return protocol
     if args.train:
-        require(not (ROOT/'graph').exists(), 'Existing E772 training output')
-        training.train(ROOT, CONFIG)
-    return panels(play=args.evaluate) if args.evaluate or args.panels else report()
+        root, config = candidate(args.hedge)
+        require(not (root/'graph').exists(), 'Existing E726 fork output')
+        training.train(root, config)
+    if args.evaluate or args.panels:
+        return panels(play=args.evaluate, hedge=args.hedge)
+    return report(hedge=args.hedge)
 
 
 if __name__ == '__main__':

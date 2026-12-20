@@ -785,7 +785,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix'):
+                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'bounded_hedge'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -872,6 +872,13 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                 and not hasattr(args, 'seat_critic') and not getattr(args, 'pair_gradients', False)):
             raise ValueError('Two-step credit requires audited shared-encoder Scratch with inherited AdamW')
         treatment['two_step_credit'] = two_step
+    if hasattr(args, 'bounded_hedge'):
+        if not (teacher_free and encoder_library and boundary and getattr(args, 'carry_adam', False)
+                and not two_step and not any(hasattr(args, k) for k in
+                    ('self_clone', 'seat_critic', 'play_prior', 'runner_effects', 'history_critic'))
+                and not getattr(args, 'pair_gradients', False)):
+            raise ValueError('Bounded Hedge requires audited shared-encoder Scratch with inherited AdamW')
+        treatment['bounded_hedge'] = True
     if hasattr(args, 'self_clone'):
         if not (teacher_free and encoder_library and boundary and getattr(args, 'carry_adam', False)
                 and not two_step and not hasattr(args, 'seat_critic') and not getattr(args, 'pair_gradients', False)):
@@ -1304,6 +1311,8 @@ def arguments(argv=None):
     p.add_argument('--self-clone', choices=('positive', 'uniform'), default=argparse.SUPPRESS,
                    help='Add positive-advantage self-imitation or its matched block-uniform control')
     delayed = p.add_mutually_exclusive_group()
+    delayed.add_argument('--bounded-hedge', action='store_true', default=argparse.SUPPRESS,
+                         help='Use a bounded, centered logit gradient for the clipped actor objective')
     delayed.add_argument('--terminal-mix', action='store_true', default=argparse.SUPPRESS,
                          help='Blend ten percent game-result residual into voluntary actor credit after audit')
     delayed.add_argument('--two-step-credit', action='store_true', default=argparse.SUPPRESS,

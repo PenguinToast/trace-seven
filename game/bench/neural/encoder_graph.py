@@ -58,6 +58,7 @@ class Plan:
                 and all(type(x) in (float, int) and 0 <= x <= 1 for x in pair),
                 'Expected Corp and Runner critic shares between zero and one')
         self.seat_critic = tuple(pair)
+        self.bounded_hedge = getattr(args, 'bounded_hedge', False)
         self.self_clone = getattr(args, 'self_clone', None)
         require(self.self_clone in (None, 'positive', 'uniform'), 'Unknown self-cloning objective')
         self.graphs = {}
@@ -73,6 +74,8 @@ class Plan:
     def update(self, net, opt, blocks, length, rl, amp, bonus, kl, **kwargs):
         require(tuple(getattr(self.args, 'seat_critic', (1., 1.))) == self.seat_critic,
                 'Changed seat critic shares within a PPO plan')
+        require(getattr(self.args, 'bounded_hedge', False) is self.bounded_hedge,
+                'Changed actor gradient within a PPO plan')
         require(getattr(self.args, 'self_clone', None) == self.self_clone,
                 'Changed self-cloning within a PPO plan')
         schedule = kwargs['resident']
