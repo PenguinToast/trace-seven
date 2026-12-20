@@ -120,15 +120,17 @@ class Dispatch(Actor):
 
 def train(root, config):
     with device_lock():
+        staging = False
         if config.get('after'):
-            import after_training
+            import after_training, staging_crossover
             after_training.bind(root)
+            staging = staging_crossover.activate(root)
         check(root, config)
         if config['dispatch']:
             from dispatch_trial import report as parity
             require(parity(Path('.neural/dispatch-e683'))['verified'] == 432, 'Dispatch parity missing')
         encoder_overlap.launch(root, root/'graph', tail_release=True, fresh='graph',
-                               delivery=True, continuation=config)
+                               delivery=True, continuation=config, audit_staging=staging)
 
 
 def measurements(folder, slot, config, *, plan=None):
@@ -203,6 +205,9 @@ def report(root, config):
                 and opts.get('two_step_credit', False) is config['two_step'], 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
                                       **measurements(dest, slot, config, plan=plan))
+    if config.get('after') and info.get('audit_staging'):
+        import staging_crossover
+        total['staging'] = staging_crossover.readback(root, total)
     return total, detail
 
 

@@ -10,8 +10,9 @@ from stream_fixture import require
 
 
 class Stager:
-    def __init__(self, factory):
+    def __init__(self, factory, *, enabled=None):
         self.factory = factory
+        self.enabled = enabled if enabled is not None else lambda index: True
 
     def prepare(self, sequences, spec, library):
         """Use neither the learner gate nor the accelerator during replay."""

@@ -26475,3 +26475,122 @@ those 864 games a second time. Count the physical games behind
 the exchanged seats once. These figures describe the listed
 local runs only. Different transcripts can still teach the same
 behavior.
+
+### E703 · Finish the 72-update continuation and locate low activity
+
+Both E689 policies completed on the same local 4090. Independent
+TS checks covered 51,979,260 steps. One recovered game and no
+disputes. The two endpoints start `4a0c29a24666` and `88a208136c0f`
+at optimizer steps 164,948 and 165,558. E699 parent preflight
+matched both endpoints, the final audits and both staged schedules.
+Full report SHA-256 starts `5200c27218f4`.
+
+The combined 62,208 games took 2,380.180 s through shutdown.
+That is **94,089 accepted games/hour** and 10,278 voluntary
+decisions/s (24,462,757 total). Interior rate 94,956. Peak
+22,299 MiB. Excludes separate strength panels. The 100,000 goal
+requires 2,239.488 s for this work, a further 140.69 s reduction.
+The full closed E702 union is 217,728 processed games on 120,912
+distinct deals, 204,474 distinct transcripts and 13,254 repeats.
+All 62,208 E689 transcripts were new in that union.
+
+Use `duplex_activity.py .neural/extended-e689/graph` in the same
+time zone as the local recorder. Join the half-second samples to
+both host clocks. Compare offsets of 0, 250 and 500 ms before the
+sample timestamp. Estimate the learner pass interval by counting
+back from the save gate using measured save and epoch durations.
+The tail starts at the early handoff and includes the remaining
+rollout, audit, credit and any wait for the learner. Stage ends
+at the estimated first pass. Approximation and other GPU users
+limit interpretation.
+
+| When one lane collects, its peer is in | E686 activity | E687 | E689 | E689 samples | E689 share of gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PPO | 86.11% | 85.88% | 83.55% | 1,910 | 15.79% |
+| Tail | 30.34% | 29.79% | 30.52% | 1,233 | 43.07% |
+| Staging | 32.43% | 32.14% | 31.81% | 831 | 28.49% |
+
+Use the 250 ms offset above. Gap share divides a group's sum of
+100 minus activity by that sum across the entire run. Mean activity
+over 4,637 E689 samples was 57.11%. Tail and staging alongside
+collection contributed 71.56–72.54% of the gap across offsets.
+These are host coincidences, not kernel traces or achievable savings.
+Combined residual audit wait was 91.07 s across both lanes, much
+shorter than the tail. Keep prioritizing work before the learner
+can start. The first concrete staging check is E695.
+
+### E704 · Shared context passed parity but missed the speed test
+
+E698 matched all six E689 updates, including B's single repaired
+game. CPU readback on the final source checked the full delivery
+routes excluding guard time, actions, observation digests, policy
+and PPO metrics, optimizer, tensor values and RNG state. Each lane
+used one stream for 17 actor captures and another for nine PPO
+captures. The complete pilot took 126.863 s with 46.647 s of
+collector / learner overlap and 16,818 MiB peak device usage.
+The 2,592 games and 1,029,885 voluntary decisions are all repeats.
+
+Compare start through the sixth save as the original job continued
+for another 138 updates. Shared took 124.658 s versus 118.698 s
+split. From the first rollout gate those times were 119.375 and
+114.124 s. In summed child timers PPO fell from 51.47 to 47.96 s,
+but the primary actor inference timers rose from 42.80 to 57.45 s
+and credit from 12.78 to 18.83 s. Do not sum these into wall time.
+Later updates after the sixth save can overlap the original sixth
+learner, and host load and prefill differ. Treat these as diagnostic
+comparisons. There is no end-to-end gain here to justify migrating
+longer runs. Keep split processes and move to the preparation test.
+
+### E705 · Compare preparation timing during E699 itself
+
+Avoid a separate training rerun. Use `staging_crossover.py
+.neural/after-e699 --request` before E699 starts. At launch, require
+the full E695 acceptance check and matching pilot receipt before
+enabling early preparation. With no receipt the existing ordinary
+schedule continues. Neither schedule changes learner settings,
+optimizer state, actor dispatch or audit requirements. Both lanes
+follow the same mode each round. Failed preparation and discarded
+tables count against the assigned mode. A repair always requires
+fresh credit and host tables for the corrected games.
+
+Preassign sixteen blocks of nine rounds. A uses ordinary preparation,
+B prepares host tables while verification completes. Use ABBA BAAB
+twice. Keep all 124,416 planned games in the final overall throughput
+estimate. For the timing comparison take the elapsed time from the
+second lane's first to its ninth save in each block. This leaves 55,296
+games per mode across eight blocks each, avoiding transition pairs.
+Record games and voluntary choices per second, audit time, repairs,
+tables prepared and reused. Run the same script without the flag
+after completion. Compare the four groups of four blocks and repeat
+the timing contrast with the final gap omitted. The adjacent updates
+overlap and are dependent.
+
+Applying these labels to E689, where neither learner prepared early,
+gives apparent B/A speed changes of −5.60 and +2.82% in the two
+quartets, −1.48% pooled. Omitting the last gap gives −1.54% pooled.
+Treat small effects on E699 as uncertain. Only the timing changes
+within E699. The strength comparison remains against E689.
+
+### E706 · Complete the seat-specific critic comparison
+
+E682 and the E676 full-share control used the same two independent
+development grids. Each alternative changes which seat sends a
+quarter of the value gradient into the shared network. The value
+head itself keeps its full update. Entries show wins with paired
+95% intervals for change versus control in percentage points.
+
+| Field | Full | Corp only | Runner only | Both |
+| --- | ---: | ---: | ---: | ---: |
+| Corp Hard / 288 | 111 | 123 [−1.60, +9.93] | 118 [−3.31, +8.17] | 103 [−8.94, +3.39] |
+| Runner Hard / 288 | 100 | 117 [−0.64, +12.44] | 103 [−4.86, +6.94] | 107 [−3.31, +8.17] |
+| Corp transfer / 864 | 621 | 622 [−3.11, +3.34] | 612 [−3.99, +1.91] | 634 [−1.41, +4.42] |
+| Runner transfer / 864 | 508 | 503 [−3.94, +2.78] | 527 [−0.80, +5.19] | 526 [−1.04, +5.21] |
+
+Corp-only gained against Hard on both grids. Its Runner change
+against Medium, Guarded and Past was +16, +2 and −23 wins on
+the same 288 openings. For both seats reduced, transfer gains
+were +10, +1, +2 for Corp and +4, +12, +2 for Runner. The two
+grids contributed +12/+1 and +10/+8 to those respective transfer
+totals. These results do not justify changing the full-share rule.
+Keep the reduced versions available as comparisons. Confirmation
+remains sealed.

@@ -917,6 +917,7 @@ def _train(args, audit_session, *, league=None, staging=None):
         gru_width = model.width if hasattr(args, 'recent_seed') else None
         provisional = None
         early_stage_s = early_credit_s = 0.
+        stage_requested = staging is not None and staging.enabled(i)
         overlap = getattr(args, 'overlap_credit', False)
         pump_spec = spec if args.pump_gae else None
         with verifier as audit:
@@ -1018,7 +1019,7 @@ def _train(args, audit_session, *, league=None, staging=None):
                         # fails the normal path before any optimizer step.
                         prepared = None
                     early_credit_s = perf_counter() - before_check
-                    if staging is not None and prepared is not None:
+                    if stage_requested and prepared is not None:
                         # Host tables only. The learner gate and all accelerator
                         # work stay after finish(), even if no repair is needed.
                         begin_stage = perf_counter()
@@ -1046,7 +1047,8 @@ def _train(args, audit_session, *, league=None, staging=None):
         overlap_info = (dict(early_credit_s=early_credit_s, reused_credit=prepared is not None)
                         if overlap else {})
         if staging is not None:
-            overlap_info.update(early_stage_s=early_stage_s, reused_stage=provisional is not None)
+            overlap_info.update(early_stage_s=early_stage_s, reused_stage=provisional is not None,
+                                stage_requested=stage_requested)
         if graphs:
             graph = graphs['net']
             print(json.dumps(dict(graphs=len(graph.entries), oom=len(graph.oom), replays=graph.replays,

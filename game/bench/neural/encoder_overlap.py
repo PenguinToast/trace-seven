@@ -157,7 +157,13 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
         from audit_staging import Stager
         require(mode == 'graph' and info.get('delivery') and 'reciprocal' not in info,
                 'Early CPU preparation requires ordinary guarded training')
-        stage = staging = Stager(stage)
+        enabled = None
+        if info['audit_staging'] is not True:
+            import staging_crossover as timing
+            require(info['audit_staging'] == timing.PROTOCOL and info['rounds'] == timing.ROUNDS
+                    and info['continuation'].get('after') is True, 'Unknown staging plan')
+            enabled = timing.enabled
+        stage = staging = Stager(stage, enabled=enabled)
     tail = info.get('tail_release', False)
     release = _EarlyRelease(gate, native.play, tail) if info.get('early_release') else None
     actor = None
@@ -269,7 +275,7 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
             if fresh:
                 info.update(fresh=fresh, rounds=ROUNDS)
             if audit_staging:
-                info['audit_staging'] = True
+                info['audit_staging'] = audit_staging
             if league is not None:
                 info.update(reciprocal=league, starts=[1, 1], timeout=100*ROUNDS)
             if continuation is not None:
