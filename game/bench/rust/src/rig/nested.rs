@@ -8,7 +8,7 @@ enum AfterMemory {
     Tree(breach_tools::TreeSearch),
     Install,
     CorpAction,
-    Operation,
+    Effect(fn(&mut Game) -> Result<(), &'static str>),
     Encounter,
     Upkeep,
 }
@@ -461,8 +461,14 @@ fn minimal_completion(
     possible[usize::from(need)..].iter().any(|&p| p)
 }
 
-pub(crate) fn operation_memory(g: &mut Game) -> Result<(), &'static str> {
-    free_memory(g, AfterMemory::Operation)
+pub(crate) fn effect_memory(
+    g: &mut Game,
+    resume: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    if g.rig.memory() > g.rig.max_memory() {
+        return free_memory(g, AfterMemory::Effect(resume));
+    }
+    resume(g)
 }
 
 pub(super) fn install_memory(g: &mut Game) -> Result<(), &'static str> {
@@ -813,34 +819,28 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let own = g.rig.trashed_own;
             trash_programs(g, &mut selected);
             g.rig.trashed_own = own;
-            if let AfterMemory::Tree(search) = after {
-                return search.resume(g);
-            }
-            if matches!(after, AfterMemory::Encounter) {
-                g.rig.nested.resume = None;
-                return crate::encounter::finish_printed(g);
-            }
-            if matches!(after, AfterMemory::Install) {
-                return crate::reactions::removals_done(g);
-            }
-            if matches!(after, AfterMemory::Upkeep) {
-                return super::companions::resume(g);
-            }
-            if matches!(after, AfterMemory::CorpAction) {
-                // Rotary is a Corp action on an installed Runner card. No
-                // operation needs to leave play after the Runner makes room.
-                g.side = Side::Corp;
-                g.phase = Phase::Response;
-                return Ok(());
-            }
-            let AfterMemory::Knickknack(printed) = after else {
-                crate::effects::finish(g);
-                return Ok(());
+            return match after {
+                AfterMemory::Tree(search) => search.resume(g),
+                AfterMemory::Encounter => {
+                    g.rig.nested.resume = None;
+                    crate::encounter::finish_printed(g)
+                }
+                AfterMemory::Install => crate::reactions::removals_done(g),
+                AfterMemory::Upkeep => super::companions::resume(g),
+                AfterMemory::Effect(resume) => resume(g),
+                AfterMemory::CorpAction => {
+                    // Rotary is a Corp action, with no operation to discard.
+                    g.side = Side::Corp;
+                    g.phase = Phase::Response;
+                    Ok(())
+                }
+                AfterMemory::Knickknack(printed) => {
+                    g.credits[RUNNER] += printed;
+                    g.deal.draw(false, 1)?;
+                    g.phase = Phase::Initiation;
+                    Ok(())
+                }
             };
-            g.credits[RUNNER] += printed;
-            g.deal.draw(false, 1)?;
-            g.phase = Phase::Initiation;
-            return Ok(());
         }
         Choice::Knickknack(_) => {
             if let Some(i) = a.rig {
@@ -1133,6 +1133,78 @@ mod tests {
     }
 
     #[test]
+    fn uninstall_waits_for_memory_before_shuffling_or_offering_a_reinstall() {
+        let mut runner = test_game(
+            Side::Runner,
+            &["dzmz_optimizer", "stargate", "leech", "stargate", "rejig"],
+            6,
+            50,
+        );
+        for _ in 0..4 {
+            install_first(&mut runner);
+            if runner.phase == Phase::Program {
+                pick(&mut runner, |a| a.mode == Some("decline"));
+            }
+            pass(&mut runner);
+            pass(&mut runner);
+        }
+        assert_eq!((runner.rig.memory(), runner.rig.max_memory()), (5, 5));
+        let optimizer = id("dzmz_optimizer").unwrap();
+        let mut corp = test_game(Side::Corp, &["scapegoat"], 3, 5);
+        corp.rig = runner.rig.clone();
+        let grip = corp.deal.runner.hand.clone();
+        let deck_len = corp.deal.runner.deck.len();
+        install_first(&mut corp);
+        pick(&mut corp, |a| a.first_option == Some(false));
+        corp.samples = Some(vec![]);
+        pick(&mut corp, |a| a.rig == Some(0));
+        assert_eq!(corp.deal.runner.hand, grip);
+        assert_eq!(corp.deal.runner.deck[0], optimizer);
+        assert!(corp.samples.as_ref().unwrap().is_empty());
+        assert_eq!(corp.resolving, id("scapegoat").ok());
+        install_first(&mut runner);
+        pick(&mut runner, |a| a.rig == Some(0));
+        assert_eq!(runner.deal.runner.hand, [optimizer]);
+        for g in [&mut runner, &mut corp] {
+            assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+            assert_eq!(menu(g).len(), 3);
+            pick(g, |a| {
+                a.purpose == Some("trash") && a.id == id("leech").ok()
+            });
+            assert_eq!(g.discard[1], [id("leech").unwrap()]);
+            assert_eq!(g.rig.trashed_own, None);
+        }
+        assert_eq!(corp.samples.unwrap().len(), deck_len);
+        assert_eq!(corp.discard[0], [id("scapegoat").unwrap()]);
+        assert_eq!((corp.side, corp.phase), (Side::Corp, Phase::Response));
+        assert_eq!(runner.phase, Phase::Effect);
+        pick(&mut runner, |a| {
+            a.id == Some(optimizer) && a.credit_cost == Some(0)
+        });
+        assert_eq!(runner.discard[1][1], id("rejig").unwrap());
+        assert_eq!(runner.rig.max_memory(), 5);
+    }
+
+    #[test]
+    fn scapegoat_still_shuffles_if_the_target_is_removed_instead() {
+        let mut runner = test_game(Side::Runner, &["nanuq"], 4, 10);
+        install_first(&mut runner);
+        let mut g = test_game(Side::Corp, &["scapegoat"], 3, 5);
+        g.rig = runner.rig;
+        let grip = g.deal.runner.hand.clone();
+        let deck_len = g.deal.runner.deck.len();
+        install_first(&mut g);
+        pick(&mut g, |a| a.first_option == Some(false));
+        g.samples = Some(vec![]);
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.servers.removed, [id("nanuq").unwrap()]);
+        assert_eq!(g.deal.runner.hand, grip);
+        assert_eq!(g.deal.runner.deck.len(), deck_len);
+        assert_eq!(g.samples.unwrap().len(), deck_len - 1);
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
+    }
+
+    #[test]
     fn retribution_waits_for_a_minimal_set_then_trashes_the_programs_together() {
         let mut runner = test_game(
             Side::Runner,
@@ -1207,7 +1279,7 @@ mod tests {
             "gamedragon_pro"
         );
         let mut bounce = g.clone();
-        super::hosts::return_from_ice(&mut bounce, 1).unwrap();
+        super::hosts::return_to_grip(&mut bounce, 1).unwrap();
         assert_eq!(bounce.deal.runner.hand, [id("unity").unwrap()]);
         assert_eq!(bounce.discard[RUNNER], [id("gamedragon_pro").unwrap()]);
         assert_eq!(bounce.rig.pieces[0].id, id("mayfly").unwrap());

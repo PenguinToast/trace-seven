@@ -27,7 +27,7 @@ pub(crate) mod run_end;
 mod run_success;
 #[cfg(test)]
 pub(crate) use nested::after_install as resume_paid_install;
-pub(crate) use nested::{encounter_memory, operation_memory};
+pub(crate) use nested::{effect_memory, encounter_memory};
 pub(crate) use run_success::success;
 #[cfg(test)]
 pub(crate) use run_success::test_success;
@@ -4778,7 +4778,7 @@ mod tests {
         let second = id("predictive_planogram").unwrap();
         g.archive(first, false);
         g.rig.pieces[0].extra_hosts = vec![first, second];
-        hosts::return_from_ice(&mut g, 0).unwrap();
+        hosts::return_to_grip(&mut g, 0).unwrap();
         assert!(g.rig.pieces.is_empty());
         assert_eq!(g.deal.runner.hand, [host]);
         assert_eq!(g.discard[0], [first, first, second]);
@@ -4894,7 +4894,7 @@ mod tests {
         // A return only moves the console to grip. The same host-loss
         // rule trashes the children without counting installed programs.
         let mut returned = g.clone();
-        hosts::return_from_ice(&mut returned, 0).unwrap();
+        hosts::return_to_grip(&mut returned, 0).unwrap();
         assert_eq!(
             returned.discard[RUNNER],
             ["muse", "cleaver"].map(|n| id(n).unwrap())

@@ -1027,9 +1027,10 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "retribution" => {
             let index = a.rig.ok_or("Missing trash target")?;
             crate::servers::roots::corp_trash(g, index)?;
-            if g.rig.memory() > g.rig.max_memory() {
-                return crate::rig::operation_memory(g);
-            }
+            return crate::rig::effect_memory(g, |g| {
+                finish(g);
+                Ok(())
+            });
         }
         "public_trail" => {
             if a.mode == Some("pay") {

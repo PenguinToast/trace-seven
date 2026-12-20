@@ -102,9 +102,11 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     }
     if let Some(i) = a.rig {
         g.effect.credits = card(g.rig.pieces[i].id).cost.unwrap_or(0);
-        rig::hosts::return_to_grip(g, i)?;
-        g.effect.mode = Some("reinstall");
-        return begin(g, name);
+        return rig::hosts::return_from_effect(g, i, rig::hosts::Destination::Grip, |g| {
+            g.phase = Phase::Effect;
+            g.effect.mode = Some("reinstall");
+            begin(g, "rejig")
+        });
     }
     let chosen = if let Some(i) = a.stack_slot {
         Some(g.deal.runner.deck.remove(i))

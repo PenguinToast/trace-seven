@@ -1231,7 +1231,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let id = g.discard[0].remove(i);
             g.deal.corp.deck.insert(pos, id);
         }
-        Pending::Bounce => crate::rig::hosts::return_from_ice(g, a.rig.unwrap())?,
+        Pending::Bounce => crate::rig::hosts::return_to_grip(g, a.rig.unwrap())?,
         Pending::InspectTop => {
             if a.answer == Some(true) {
                 g.deal.corp.deck.rotate_left(1);

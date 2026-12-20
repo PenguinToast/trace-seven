@@ -22390,3 +22390,29 @@ post-attention move layers account for 10.70% and 10.77%. E593
 tests those layers **in the actor**. E126 already tested packing in
 PPO and changed the update. Avoid repeating that trial. The next
 learner experiment should address computation on live entries too.
+
+### E596 · Resume the effect after freeing Runner memory
+
+In E542 B lane 0 update 22, deal 126, Scapegoat returned DZMZ
+Optimizer to the stack. The Runner had to trash programs to fit the
+new memory limit before the shuffle. Rust stopped at step 1,201.
+Move the card to its destination directly, including Nanuq's removal
+replacement. Let the existing memory choice resume the interrupted
+effect after the complete minimal set has been trashed. Retribution
+finishes, Scapegoat shuffles and Rejig offers a discounted install.
+Keep the encounter continuation separate. A hand limit below zero
+on return still requires the TypeScript fallback.
+
+With the E542 B archive from E595, extract the `lane0/0022` files.
+Run `node --import ./bench/rust/listener_preload.ts bench/rust/recoveries.ts --exe SIM --listeners --retired DIR/0022.json`.
+The 766-choice prefix with diagnostic continuation matched 1,630
+steps. The accepted replacement matched 646. Only the latter entered
+learning. The two Rust test configurations, formatting and Clippy
+passed. All 1,053 reaction scenarios and 122 physical orders matched.
+
+Local listener
+`024046a857c5ee8fb218e54be2408dd945997c449713e5cb2e0db8a4e02e660a`
+checked both fourth archives with new cursors. The 54 and 53 saved
+updates include three recovery cases. All passed across 10,283 steps
+including diagnostics. Recheck old failures once per changed verifier,
+then check only new receipts. None of that work adds training games.

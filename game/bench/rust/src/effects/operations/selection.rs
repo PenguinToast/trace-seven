@@ -608,15 +608,12 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if a.first_option == Some(true) {
                 g.bad_pub = g.bad_pub.saturating_sub(2);
             } else if let Some(i) = a.rig {
-                if card(g.rig.pieces[i].id).id == "nanuq" {
-                    return Err("Unsupported Nanuq Scapegoat");
-                }
-                crate::rig::hosts::return_to_grip(g, i)?;
-                g.deal
-                    .runner
-                    .deck
-                    .insert(0, g.deal.runner.hand.pop().unwrap());
-                shuffle_stack(g);
+                use crate::rig::hosts::{Destination, return_from_effect};
+                return return_from_effect(g, i, Destination::Stack, |g| {
+                    shuffle_stack(g);
+                    finish(g);
+                    Ok(())
+                });
             } else if !g.rig.pieces.is_empty() {
                 g.side = Side::Corp;
                 g.effect.mode = Some("shuffle");

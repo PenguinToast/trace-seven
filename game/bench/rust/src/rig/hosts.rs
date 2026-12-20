@@ -256,19 +256,35 @@ pub(crate) fn purge_then(
     w.start(g)
 }
 
-pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
-    return_from_ice(g, i)?;
-    if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit(g.serial) {
-        return Err("Unsupported Runner limit change on return");
+pub(crate) enum Destination {
+    Grip,
+    Stack,
+}
+
+/// Uninstall before asking the Runner to free memory. The effect's next
+/// instruction (including a shuffle) waits for the entire memory trash.
+pub(crate) fn return_from_effect(
+    g: &mut Game,
+    i: usize,
+    zone: Destination,
+    resume: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    return_card(g, i, zone)?;
+    if usize::from(g.core) > g.rig.hand_limit(g.serial) {
+        return Err("Unsupported Runner hand limit change on return");
     }
-    Ok(())
+    super::nested::effect_memory(g, resume)
 }
 
 /// The encounter caller enforces memory before firing another subroutine.
+pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    return_card(g, i, Destination::Grip)
+}
+
 /// Returning a program to grip does not satisfy Simulchip's trash condition.
 /// remove_source releases faceup, uninstalled Corp cards to Archives
-/// in hosting order. The host itself returns to grip.
-pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str> {
+/// in hosting order.
+fn return_card(g: &mut Game, i: usize, zone: Destination) -> Result<(), &'static str> {
     let p = &g.rig.pieces[i];
     if (p.host.is_some() && !required(p.id))
         || p.extra_hosts.iter().any(|&id| !card(id).side.is_corp())
@@ -278,10 +294,13 @@ pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str
         || g.rig.nested.parent(i).is_some_and(|h| card(g.rig.pieces[h].id).id != "muse")
         || g.rig.nested.children(i).any(|c| g.rig.pieces[c].host.is_some())
     {
-        return Err("Unsupported hosted cards on return to grip");
+        return Err("Unsupported hosted cards on return");
     }
     if let Some(id) = uninstall(g, i) {
-        g.deal.runner.hand.push(id);
+        match zone {
+            Destination::Grip => g.deal.runner.hand.push(id),
+            Destination::Stack => g.deal.runner.deck.insert(0, id),
+        }
     }
     Ok(())
 }
