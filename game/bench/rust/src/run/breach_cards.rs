@@ -2002,6 +2002,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn poetri_install_holds_breach_through_shelter_and_steelskin() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+        g.deal.corp.hand = vec![id("nightmare_archive").unwrap()];
+        crate::rig::place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        let steel = id("steelskin_scarring").unwrap();
+        let gamble = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![steel, gamble, gamble, gamble];
+        begin(&mut g, &["salvo_testing", "palisade"]);
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("new"));
+        let timing = |g: &Game| crate::tensor::run_phase(g, g.run.as_ref().unwrap());
+        assert_eq!(timing(&g), "breach");
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.discard[1], [steel]);
+        assert_eq!(timing(&g), "breach");
+        for take in [false, true] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.answer == Some(take));
+            assert_eq!(b.deal.runner.hand, vec![gamble; if take { 3 } else { 1 }]);
+            assert_eq!((b.phase, b.side), (Phase::Access, Side::Runner));
+            assert_eq!(
+                b.run.as_ref().unwrap().visible_access(&b),
+                Some(id("palisade").unwrap())
+            );
+        }
+    }
+
     fn poetri_grid(mut g: Game) -> Game {
         let mut corp = test_game(Side::Corp, &["tranquility_home_grid"], 3, 10);
         let new = menu(&corp)

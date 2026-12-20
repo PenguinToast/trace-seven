@@ -42,7 +42,7 @@ pub(crate) enum Resume {
     Stolen(CardId),
     Upkeep,
     Audrey(Phase),
-    Shelter(Phase),
+    Shelter(&'static str),
     Methuselah(usize),
     Carnivore(usize),
     Eye,
@@ -111,8 +111,8 @@ impl Reaction {
             | Resume::Phat(_)
             | Resume::Carnivore(_)
             | Resume::Eye => "breach",
-            Resume::Audrey(phase) | Resume::Shelter(phase) => phase.name(),
-            Resume::InstallQueue(phase) | Resume::Reaction(phase) => phase,
+            Resume::Audrey(phase) => phase.name(),
+            Resume::InstallQueue(phase) | Resume::Reaction(phase) | Resume::Shelter(phase) => phase,
             _ => unreachable!(),
         }
     }

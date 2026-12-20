@@ -23286,3 +23286,30 @@ table work, routing, extra copies, kernel launches and synchronization.
 A CUDA trial must time staging and output restoration too, measure BF16
 drift and recheck the sampled moves. Only audited end-to-end games
 and paired strength can establish a training improvement.
+
+### E618 · Keep the run window through nested install and trash effects
+
+The local listener check stopped on E542 A publication 16
+`afd87c01783c895d86b77ddb907579b1cd0bb680120cc0ca32f3ff79a9054938`,
+`lane1/0122` deal 110. At step 1,170 of the original game, Poetri
+installed after a steal from R&D. Lago Paranoá Shelter trashed
+Steelskin Scarring. The installation resumes internally at Response.
+Rust also reported Response to the players during the interrupt,
+while the referee kept the active breach. Capture the existing run
+window before moving the card. The regression checks both Steelskin
+choices and the next R&D access.
+
+Build the release simulator with `--features listener-audit`. Run
+`python -IB bench/neural/watch_recoveries.py ATTEMPT --exe EXE --sha256 HASH`
+from game/ against the published E542 archives. Start with a new
+cursor when changing listeners. Binary
+`42e38d0555f8ca5f11d440e82072da255ffd0b6ea9e5a2716948c01788338b0f`
+matched all 1,197 original and 1,653 accepted steps and all 2,852
+states and listener sets. The original Runner win is diagnostic.
+Only the accepted Corp win counts in the running experiment.
+
+Through publication 17 on both streams (276 and 275 updates) the
+pinned checker matched all 14 recoveries, including 17,227 accepted
+steps among 39,394 replayed steps. Formatting, Clippy and the default
+and listener Rust suites passed. The running experiments retain their
+original builds and independent verification.

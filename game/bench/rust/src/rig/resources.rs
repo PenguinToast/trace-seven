@@ -185,13 +185,19 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
         }
         _ if is_shelter(g.rig.pieces[slot].id) => {
             if accepted {
+                // A trash interrupt inherits the current run window. The
+                // installation can resume at Response even during a breach.
+                let timing = g
+                    .run
+                    .as_ref()
+                    .map_or("response", |run| crate::run::run_phase(g, run));
                 let id = g.deal.runner.deck.remove(0);
                 let heap = g.discard[RUNNER].len();
                 g.discard[RUNNER].push(id);
                 if crate::encounter::reactions::grip_trash(
                     g,
                     heap,
-                    crate::encounter::Resume::Shelter(install_phase(g)),
+                    crate::encounter::Resume::Shelter(timing),
                 )? {
                     return Ok(());
                 }
