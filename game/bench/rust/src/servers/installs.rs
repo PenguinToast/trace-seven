@@ -16,11 +16,32 @@ pub(crate) enum SplitRez {
 }
 
 impl SplitRez {
-    pub(crate) fn finish(self, g: &mut Game, site: Site, fee: Option<i16>) -> Result {
-        match self {
-            Self::Reanimation(_) => crate::effects::operations::reanimated(g, site, fee),
-            Self::Tucana(_) => crate::corp::agendas::research::tucana_installed(g, site, fee),
+    fn offer(self, g: &mut Game, site: Site) -> Result {
+        use crate::approach::payment::Caller;
+        let (caller, remaining) = match self {
+            Self::Reanimation(n) => (Caller::Reanimation, n),
+            Self::Tucana(n) => (Caller::Tucana, n),
+        };
+        let id = g.servers.get(site).ok_or("Lost split installation")?.id;
+        // The install-and-rez question precedes canRez, even if no
+        // harmonic is active or the Corp cannot afford the quoted fee.
+        let printed = !crate::rig::hosts::suppressed(g, site);
+        let additional =
+            printed && matches!(card(id).id.as_str(), "piranhas" | "valentao" | "bloop");
+        let vovo = roots::vovo_discount(g, site.0, true);
+        let cost = installed_ice_fee(g, site, -remaining - vovo);
+        if additional {
+            roots::utility::confirm_ice(g, site, caller, cost);
+            return Ok(());
         }
+        let Some(cost) = cost else {
+            return caller.reveal(g, site, false);
+        };
+        if printed && card(id).id == "biawak" && crate::corp::can_forfeit(g) {
+            roots::utility::biawak(g, site, cost, caller);
+            return Ok(());
+        }
+        crate::approach::fund_rez(g, site, cost, crate::approach::RezCost::Automatic(caller))
     }
 }
 
@@ -108,22 +129,7 @@ impl AfterInstall {
             Self::Bonus | Self::Vaporframe => reactions::resume(g),
             Self::Split(parent, target) => {
                 let site = reactions::installed_site(g, target).ok_or("Lost split installation")?;
-                let id = g.servers.get(site).unwrap().id;
-                let (SplitRez::Reanimation(remaining) | SplitRez::Tucana(remaining)) = parent;
-                let vovo = roots::vovo_discount(g, site.0, true);
-                let Some(cost) = installed_ice_fee(g, site, -remaining - vovo) else {
-                    return parent.finish(g, site, None);
-                };
-                // Biawak discounts this quote before funding. Unlike an
-                // additional rez cost it has no separate yes/no prompt.
-                if card(id).id == "biawak"
-                    && crate::corp::can_forfeit(g)
-                    && !crate::rig::hosts::suppressed(g, site)
-                {
-                    roots::utility::biawak(g, site, cost, parent);
-                    return Ok(());
-                }
-                crate::approach::fund_rez(g, site, cost, crate::approach::RezCost::Split(parent))
+                parent.offer(g, site)
             }
             Self::Mercia(source, target) => {
                 // A Teia can replace Mercia itself in the other remote.

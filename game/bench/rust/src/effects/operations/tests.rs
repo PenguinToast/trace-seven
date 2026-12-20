@@ -846,6 +846,72 @@ fn oppo_research_checks_threat_and_affordability_after_reality_plus() {
 }
 
 #[test]
+fn reanimation_confirms_additional_cost_even_with_no_legal_bloop_target() {
+    for name in ["bloop", "valentao", "piranhas"] {
+        let mut g = test_game(Side::Corp, &["reanimation_protocol"], 3, 2);
+        g.archive(id(name).unwrap(), true);
+        first(&mut g);
+        choose(&mut g, |a| a.archives == Some(0));
+        choose(&mut g, |a| a.server == Some("hq"));
+        choose(&mut g, |a| a.contribution == Some(0));
+        let site = ("hq", true, 0);
+        assert_eq!(
+            menu(&g).iter().map(|a| a.answer).collect::<Vec<_>>(),
+            [Some(true), Some(false)]
+        );
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        for accept in [false, true] {
+            let mut b = g.clone();
+            choose(&mut b, |a| a.answer == Some(accept));
+            let p = b.servers.get(site).unwrap();
+            let paid = accept && name != "bloop";
+            assert!(p.seen);
+            assert_eq!(p.rezzed, paid);
+            assert_eq!(b.credits[0], 0);
+            assert_eq!(b.bad_pub, u8::from(paid));
+            assert_eq!(b.phase, Phase::Response);
+            assert!(b.resolving.is_none());
+        }
+    }
+}
+
+#[test]
+fn reanimation_resumes_after_saci_order_then_takes_publicity_for_bloop() {
+    let mut g = test_game(Side::Corp, &["echo", "reanimation_protocol"], 3, 5);
+    choose(&mut g, |a| a.hand == Some(0) && a.server == Some("rd"));
+    let host = ("rd", true, 0);
+    for _ in 0..2 {
+        crate::rig::place(&mut g, id("saci").unwrap(), 0, Some(host)).unwrap();
+    }
+    g.servers.get_mut(host).unwrap().rezzed = true;
+    g.archive(id("bloop").unwrap(), true);
+    choose(&mut g, |a| a.kind == "continue");
+    choose(&mut g, |a| a.kind == "continue");
+    first(&mut g);
+    choose(&mut g, |a| a.archives == Some(0));
+    choose(&mut g, |a| a.server == Some("hq"));
+    choose(&mut g, |a| a.contribution == Some(0));
+    choose(&mut g, |a| a.answer == Some(true));
+    let before = g.credits;
+    choose(&mut g, |a| a.site == Some(host));
+    let site = ("hq", true, 0);
+    assert!(!g.servers.get(host).unwrap().rezzed);
+    assert!(!g.servers.get(site).unwrap().rezzed);
+    assert_eq!(g.bad_pub, 0);
+    let order = menu(&g);
+    assert_eq!(order.len(), 2);
+    for action in order {
+        assert_eq!(action.trigger, Some("derez"));
+        let mut b = g.clone();
+        b.apply(action).unwrap();
+        assert_eq!(b.credits, [before[0], before[1] + 6]);
+        assert!(b.servers.get(site).unwrap().rezzed);
+        assert_eq!((b.bad_pub, b.phase), (1, Phase::Response));
+        assert!(b.resolving.is_none());
+    }
+}
+
+#[test]
 fn reanimation_returns_to_publicity_after_biawak_forfeits_or_declines() {
     let mut g = test_game(Side::Corp, &["reanimation_protocol"], 3, 6);
     g.archive(id("biawak").unwrap(), true);

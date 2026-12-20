@@ -208,13 +208,14 @@ fn ice(g: &mut Game, targets: &[Target], after: AfterRez) -> Result {
         };
         let suppressed = site.is_some_and(|s| crate::rig::hosts::suppressed(g, s));
         // A priority payment outside approach can still owe liability.
-        // Ob explicitly paid it before publication. Grouped free rezzes
-        // and install-and-rez agendas waive these additional costs.
+        // Ob and split installs pay before publication. Grouped free
+        // rezzes and free agenda installs waive these additional costs.
         if !suppressed
             && matches!(
                 after,
                 AfterRez::Priority | AfterRez::Subroutine | AfterRez::Effect(_)
             )
+            && !matches!(after, AfterRez::Effect(effect) if effect.paid_additional())
             && !matches!(
                 g.phase,
                 Phase::ApproachIce | Phase::Agenda | Phase::Initiation

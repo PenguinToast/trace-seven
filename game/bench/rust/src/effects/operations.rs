@@ -1207,8 +1207,6 @@ fn kpi(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 fn reanimate(g: &mut Game, answer: i16) -> Result<(), &'static str> {
-    let i = g.effect.archive.ok_or("Missing reanimation target")?;
-    let id = g.discard[0][i];
     let server = g.effect.server.ok_or("Missing reanimation server")?;
     let s = g
         .servers
@@ -1217,9 +1215,6 @@ fn reanimate(g: &mut Game, answer: i16) -> Result<(), &'static str> {
         .position(|s| s.id == server)
         .ok_or("Unknown server")?;
     let depth = g.servers.sites[s].ice.len();
-    if matches!(card(id).id.as_str(), "piranhas" | "valentao" | "bloop") {
-        return Err("Unsupported additional reanimation cost");
-    }
     let Some(discount) = servers::funding::split(g, depth as i16, 10, answer)? else {
         return Ok(());
     };
@@ -1231,13 +1226,13 @@ fn reanimate(g: &mut Game, answer: i16) -> Result<(), &'static str> {
 pub(crate) fn reanimated(
     g: &mut Game,
     site: servers::Site,
-    fee: Option<i16>,
+    paid: bool,
 ) -> Result<(), &'static str> {
     // The install always stands. If the remaining discount cannot cover
     // the rez, the printed ability reveals only the new copy instead.
-    let Some(cost) = fee else {
+    if !paid {
         rez::reveal(g, site);
         return Ok(());
-    };
-    rez::start(g, site, cost, rez::Then::Publicity)
+    }
+    rez::start(g, site, 0, rez::Then::Publicity)
 }

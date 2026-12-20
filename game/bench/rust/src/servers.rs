@@ -76,6 +76,19 @@ impl Installed {
         self.rezzed || reactions::triggers(self.id).printed_faceup
     }
 
+    /// Match.move restores hosted counters only when the source was active.
+    /// This is a counter transfer, so it opens no badPub reaction window.
+    pub(crate) fn returned_bad_pub(&self, g: &Game, server: &str) -> u8 {
+        if self.extra.hosted_bad_pub > 0
+            && self.active_text()
+            && !crate::rig::fire::blank(g, server)
+        {
+            self.extra.hosted_bad_pub
+        } else {
+            0
+        }
+    }
+
     fn requirement(&self, g: &Game, server: &str) -> Option<u8> {
         let c = card(self.id);
         // Light the Fire! suppresses the intrinsic adjustment on this root.
@@ -747,9 +760,6 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
     }
     if c.id == "biawak"
         && !matches!(g.phase, Phase::Agenda | Phase::ApproachIce)
-        && !(g.phase == Phase::Effect
-            && g.resolving
-                .is_some_and(|op| card(op).id == "reanimation_protocol"))
         && crate::corp::can_forfeit(g)
     {
         return Err("Unsupported nested Biawak forfeit choice");
@@ -1273,7 +1283,7 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         // address just as archive_installed does for an ordinary trash.
         g.reactions
             .selected_to_archives(old.instance, g.discard[0].len());
-        g.bad_pub += old.extra.hosted_bad_pub;
+        g.bad_pub += old.returned_bad_pub(g, g.servers.sites[pending.site].id);
         g.archive_from_play(old.instance, old.id, old.rezzed || old.faceup());
     }
     pending.trash.sort_unstable();

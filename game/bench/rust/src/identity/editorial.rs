@@ -11,7 +11,7 @@ pub(crate) enum Resume {
     Borehole(Site),
     Score(Phase),
     Steal(CardId),
-    Liability(Site),
+    Liability(crate::approach::payment::Liability),
     Rez,
     Operation,
     Success,
@@ -60,6 +60,9 @@ fn eligible(id: CardId) -> bool {
 
 impl Pending {
     pub(super) fn run_phase(self) -> &'static str {
+        if let Resume::Liability(cost) = self.resume {
+            return cost.run_phase();
+        }
         if matches!(self.resume, Resume::Steal(_)) {
             "breach"
         } else if matches!(self.resume, Resume::Success) {
@@ -128,12 +131,7 @@ impl Pending {
                 super::after_score(g)
             }
             Resume::Steal(_) | Resume::Success => crate::reactions::resume(g),
-            Resume::Liability(site) => {
-                // Piranhas pays the extra cost while it is still unrezzed.
-                g.phase = Phase::ApproachIce;
-                g.servers.get_mut(site).unwrap().rezzed = true;
-                servers::after_ice_rez(g, site)
-            }
+            Resume::Liability(cost) => cost.finish(g),
             Resume::Rez => crate::reactions::restore_interrupt(g, "rez"),
             Resume::Operation => crate::effects::operations::after_publicity(g),
             Resume::Kompromat => {

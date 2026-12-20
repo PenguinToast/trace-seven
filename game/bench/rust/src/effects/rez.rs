@@ -28,7 +28,13 @@ pub(super) fn start(g: &mut Game, site: Site, fee: i16, then: Then) -> Result<()
     if !site.1 {
         return servers::roots::rez_with(g, site, fee, after);
     }
-    servers::check_ice_rez(g, id)?;
+    // Reanimation Protocol reaches this publication only after both
+    // credits and any in-kind cost (including all reactions) have settled.
+    if matches!(then, Then::Publicity) {
+        servers::supported_ice(id)?;
+    } else {
+        servers::check_ice_rez(g, id)?;
+    }
     g.credits[0] -= fee;
     g.servers.get_mut(site).unwrap().rezzed = true;
     servers::roots::rez::single(g, site, after)
@@ -41,6 +47,10 @@ pub(super) fn reveal(g: &mut Game, site: Site) {
 }
 
 impl Pending {
+    pub(crate) fn paid_additional(self) -> bool {
+        matches!(self.then, Then::Publicity)
+    }
+
     pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::Effect;
         g.side = Side::Corp;

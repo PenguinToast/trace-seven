@@ -4,8 +4,11 @@ This is an offline workbench. Use the [TypeScript arena](../neural/README.md) fo
 
 [E666](../neural/study.md#e666--resume-split-installs-and-release-hosted-cards-through-the-existing-rules)
 covers Biawak's optional forfeit during split installs and shared
-host removal during Companion upkeep. Keep the independent verifier
-enabled. Separate additional rez costs can still require recovery.
+host removal during Companion upkeep. [E669](../neural/study.md#e669--share-the-additional-rez-payment-and-finish-hosted-publicity)
+checks the additional costs for Bloop, Valentão and Piranhas through
+the same continuation used by normal approach and Ob. Keep the
+independent verifier enabled. Run `node --import ./bench/rust/listener_preload.ts bench/rust/split_rez.mjs EXE`
+from game/ with a listener-audit build for the 19 payment prefixes.
 
 ## How to add a reaction
 

@@ -1,14 +1,16 @@
 //! Corp card effects with their own selection, cost and continuation.
 use super::{Action, AfterRez, Game, Phase, Prompt, Site, Step, active, card, sources};
+use crate::approach::{RezCost, fund_rez, payment::Caller};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Choice {
     Buy,
     Repair,
-    ObCost,
-    ObLiability,
-    Biawak(i16, crate::servers::SplitRez),
-    ObBloop,
+    ObPlutus,
+    IceCost(Caller, Option<i16>),
+    Liability(Caller, i16),
+    Biawak(i16, Caller),
+    Bloop(Caller, i16),
     PlutusPayment,
     PlutusForfeit,
     Plutus(Option<usize>),
@@ -27,8 +29,12 @@ pub(super) fn ask(g: &mut Game, site: Site, q: Choice, resume: Phase) {
     .open(g);
 }
 
-pub(crate) fn biawak(g: &mut Game, site: Site, cost: i16, parent: crate::servers::SplitRez) {
+pub(crate) fn biawak(g: &mut Game, site: Site, cost: i16, parent: Caller) {
     ask(g, site, Choice::Biawak(cost, parent), g.phase);
+}
+
+pub(crate) fn confirm_ice(g: &mut Game, site: Site, caller: Caller, cost: Option<i16>) {
+    ask(g, site, Choice::IceCost(caller, cost), g.phase);
 }
 
 pub(super) fn borehole(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -143,15 +149,34 @@ pub(crate) fn ob_cost(
         return Err("Unsupported nested Ob rez");
     }
     g.identity.ob_rez = Some(offer);
-    ask(g, site, Choice::ObCost, offer.timing.resume);
+    if site.1 {
+        let id = g.servers.get(site).ok_or("Missing Ob ice")?.id;
+        let fee = super::super::ice_rez_condition(g, id).then_some(0);
+        confirm_ice(g, site, Caller::Ob, fee);
+    } else {
+        ask(g, site, Choice::ObPlutus, offer.timing.resume);
+    }
     Ok(())
 }
 
-// Transfer the unpaid offer exactly once. From publication onward the
-// reaction window owns the original trash benefit, including Barry.
-fn paid_ice(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static str> {
-    let offer = g.identity.ob_rez.take().ok_or("Missing Ob payment")?;
-    crate::approach::paid_rez(g, site, publicity, AfterRez::Ob(offer))
+fn accept_ice(
+    g: &mut Game,
+    site: Site,
+    caller: Caller,
+    fee: Option<i16>,
+) -> Result<(), &'static str> {
+    let Some(fee) = fee else {
+        return caller.reveal(g, site, false);
+    };
+    match card(g.servers.get(site).unwrap().id).id.as_str() {
+        "bloop" => ask(g, site, Choice::Bloop(caller, fee), g.phase),
+        "valentao" | "piranhas" if g.tags > 0 => {
+            ask(g, site, Choice::Liability(caller, fee), g.phase)
+        }
+        "valentao" | "piranhas" => return fund_rez(g, site, fee, RezCost::Automatic(caller)),
+        _ => return Err("Invalid additional ice cost"),
+    }
+    Ok(())
 }
 
 pub(crate) fn paid_plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -173,18 +198,7 @@ fn pay_ob(g: &mut Game, site: Site, accept: bool) -> Result<(), &'static str> {
             "plutus" if crate::corp::can_forfeit(g) || g.deal.corp.hand.len() >= 3 => {
                 return plutus(g, site);
             }
-            "bloop" if super::super::ice_rez_condition(g, id) => {
-                ask(g, site, Choice::ObBloop, g.phase);
-                return Ok(());
-            }
-            "valentao" | "piranhas" => {
-                if g.tags > 0 {
-                    ask(g, site, Choice::ObLiability, g.phase);
-                    return Ok(());
-                }
-                return paid_ice(g, site, true);
-            }
-            "plutus" | "bloop" => {}
+            "plutus" => {}
             _ => return Err("Invalid Ob additional cost"),
         }
     }
@@ -307,17 +321,19 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Choice, out: &mut Vec<Action>) {
         ..Default::default()
     };
     match q {
-        Choice::ObBloop => {
+        Choice::Bloop(..) => {
             crate::approach::harmonic::options(g, "bloop", out);
         }
-        Choice::ObLiability => out.extend([true, false].map(|publicity| Action {
+        Choice::Liability(..) => out.extend([true, false].map(|publicity| Action {
             first_option: Some(publicity),
             ..option
         })),
-        Choice::ObCost | Choice::Repair => out.extend([true, false].map(|yes| Action {
-            answer: Some(yes),
-            ..option
-        })),
+        Choice::IceCost(..) | Choice::ObPlutus | Choice::Repair => {
+            out.extend([true, false].map(|yes| Action {
+                answer: Some(yes),
+                ..option
+            }))
+        }
         Choice::Buy => out.extend((0..=g.credits[0].min(4)).map(|n| Action {
             contribution: Some(n),
             ..option
@@ -352,17 +368,18 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
     p.restore(g);
     match q {
         Choice::Biawak(cost, parent) => {
-            return crate::approach::pay_biawak(g, site, cost, a, super::RezCost::Split(parent));
+            return crate::approach::pay_biawak(g, site, cost, a, RezCost::Automatic(parent));
         }
-        Choice::ObCost => return pay_ob(g, site, a.answer == Some(true)),
-        Choice::ObBloop => {
-            let target = a.site.ok_or("Missing Ob harmonic payment")?;
-            return crate::approach::harmonic::pay_bloop(g, site, target, |g, site| {
-                paid_ice(g, site, true)
-            });
+        Choice::ObPlutus => return pay_ob(g, site, a.answer == Some(true)),
+        Choice::IceCost(caller, fee) => {
+            return accept_ice(g, site, caller, fee.filter(|_| a.answer == Some(true)));
         }
-        Choice::ObLiability => {
-            return paid_ice(g, site, a.first_option.unwrap());
+        Choice::Bloop(caller, fee) => {
+            let target = a.site.ok_or("Missing harmonic payment")?;
+            return fund_rez(g, site, fee, RezCost::Derez(caller, target));
+        }
+        Choice::Liability(caller, fee) => {
+            return fund_rez(g, site, fee, RezCost::liability(caller, a)?);
         }
         Choice::Repair => {
             if a.answer == Some(true) {

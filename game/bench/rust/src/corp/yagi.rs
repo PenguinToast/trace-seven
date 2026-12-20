@@ -206,7 +206,7 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<(), &'static str> {
     r.leave_hq(&[hand]);
     g.deal.corp.hand.remove(hand);
     g.deal.corp.hand.push(old.id);
-    g.bad_pub += old.extra.hosted_bad_pub;
+    g.bad_pub += old.returned_bad_pub(g, site.0);
     Ok(())
 }
 

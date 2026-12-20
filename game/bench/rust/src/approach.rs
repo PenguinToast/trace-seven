@@ -7,6 +7,9 @@ pub(crate) mod barrier;
 pub(crate) mod brasilia;
 pub(crate) mod harmonic;
 pub(crate) mod mitra;
+pub(crate) mod payment;
+use payment::Caller;
+pub(crate) use payment::{RezCost, finish_rez};
 pub(crate) mod sacrifice;
 pub(crate) use sacrifice::AfterTrash;
 
@@ -559,7 +562,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let cost = approach_price(g, site).ok_or("Missing Biawak quote")?;
         g.servers.rez_offer = None;
         g.phase = Phase::ApproachIce;
-        return pay_biawak(g, site, cost, a, RezCost::Normal);
+        return pay_biawak(g, site, cost, a, RezCost::Automatic(Caller::Approach));
     }
     if card(g.servers.get(site).unwrap().id).id == "ablative_barrier" {
         return barrier::choose(g, site, a);
@@ -576,11 +579,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let fee = quote(g, site, g.servers.get(site).unwrap())
             .and_then(|a| a.credit_cost)
             .ok_or("Missing liability rez cost")?;
-        let extra = if a.first_option.ok_or("Missing liability option")? {
-            RezCost::Normal
-        } else {
-            RezCost::RemoveTag
-        };
+        let extra = RezCost::liability(Caller::Approach, a)?;
         return fund_rez(g, site, fee, extra);
     }
     if matches!(
@@ -811,17 +810,6 @@ pub(crate) fn pay_biawak(
     fund_rez(g, site, cost, next)
 }
 
-// An exchange that changes the quote (Biawak) is already paid by this
-// point. An additional cost is chosen but paid only after funding, while
-// the ice is still unrezzed. Liability defaults to taking bad publicity.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum RezCost {
-    Normal,
-    RemoveTag,
-    Derez(Site),
-    Split(crate::servers::SplitRez),
-}
-
 pub(crate) fn fund_rez(
     g: &mut Game,
     site: Site,
@@ -836,56 +824,6 @@ pub(crate) fn fund_rez(
     }
     g.credits[0] -= fee;
     finish_rez(g, site, extra)
-}
-
-pub(crate) fn finish_rez(g: &mut Game, site: Site, extra: RezCost) -> Result<(), &'static str> {
-    if let RezCost::Split(parent) = extra {
-        return parent.finish(g, site, Some(0));
-    }
-    if let RezCost::Derez(target) = extra {
-        return harmonic::pay_bloop(g, site, target, |g, site| {
-            paid_rez(
-                g,
-                site,
-                true,
-                crate::servers::roots::rez::AfterRez::Priority,
-            )
-        });
-    }
-    paid_rez(
-        g,
-        site,
-        !matches!(extra, RezCost::RemoveTag),
-        crate::servers::roots::rez::AfterRez::Priority,
-    )
-}
-
-pub(crate) fn paid_rez(
-    g: &mut Game,
-    site: Site,
-    publicity: bool,
-    after: crate::servers::roots::rez::AfterRez,
-) -> Result<(), &'static str> {
-    if liability(g, site) {
-        if publicity {
-            if crate::identity::editorial::gain(
-                g,
-                crate::identity::editorial::Resume::Liability(site),
-            ) {
-                return Ok(());
-            }
-        } else {
-            use crate::identity::synapse;
-            g.tags -= 1;
-            // The Corp paid a rez cost. Runner tag-removal listeners do not fire.
-            let instance = g.servers.get(site).unwrap().instance;
-            if synapse::removed(g, synapse::Resume::Liability(instance))? {
-                return Ok(());
-            }
-        }
-    }
-    g.servers.get_mut(site).unwrap().rezzed = true;
-    crate::servers::roots::rez::single(g, site, after)
 }
 
 pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
@@ -906,7 +844,12 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             g.servers.rez_offer = Some(site);
             return Ok(());
         }
-        return fund_rez(g, site, action.credit_cost.unwrap(), RezCost::Normal);
+        return fund_rez(
+            g,
+            site,
+            action.credit_cost.unwrap(),
+            RezCost::Automatic(Caller::Approach),
+        );
     }
     if !matches!(g.phase, Phase::ApproachIce | Phase::Inward) || g.run.is_none() {
         return Err("Expected a run approach window");

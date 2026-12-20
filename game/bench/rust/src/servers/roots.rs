@@ -479,7 +479,12 @@ fn reveal(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
     if c.kind == Kind::Asset && fee > 0 && grid_funds(g, site.0) > 0 {
-        return mahkota(g, site, fee, RezCost::Normal);
+        return mahkota(
+            g,
+            site,
+            fee,
+            RezCost::Automatic(crate::approach::payment::Caller::Approach),
+        );
     }
     reveal_paid(g, site, fee, AfterRez::Priority)
 }
@@ -500,8 +505,7 @@ pub(crate) fn mahkota(
     });
     let (source, p) = grids.next().ok_or("Missing grid credits")?;
     let id = p.id;
-    if grids.next().is_some() || (g.phase.window().is_none() && !matches!(extra, RezCost::Split(_)))
-    {
+    if grids.next().is_some() || (g.phase.window().is_none() && !extra.split()) {
         return Err("Unsupported simultaneous Mahkota funding");
     }
     drop(grids);
@@ -2037,7 +2041,7 @@ pub(crate) fn uninstall(g: &mut Game, site: Site) -> Installed {
         }
         g.servers.remove_root(site, true)
     };
-    g.bad_pub += old.extra.hosted_bad_pub;
+    g.bad_pub += old.returned_bad_pub(g, site.0);
     old
 }
 

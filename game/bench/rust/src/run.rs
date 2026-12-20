@@ -1580,8 +1580,8 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
     if r.root {
         let server = r.root_server();
         let old = g.servers.remove_root((server, false, i), !terminal);
-        g.bad_pub += old.extra.hosted_bad_pub;
         r.leave_root(server, i);
+        g.bad_pub += old.returned_bad_pub(g, server);
         return Ok(old.id);
     }
     match r.access_server() {
@@ -1700,13 +1700,6 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
         // Hosting is not a trash. Pay with the same manual sources as
         // other program abilities and track the physical copy through
         // depletion of a credit source earlier in the rig.
-        if r.root
-            && g.servers
-                .get((r.root_server(), false, r.slot.unwrap()))
-                .is_some_and(|q| q.extra.hosted_bad_pub > 0)
-        {
-            return Err("Unsupported Cupellation hosted publicity");
-        }
         g.rig.hosting_access = Some(k);
         if !payment(g, 1, action)? {
             return Ok(());
@@ -2054,6 +2047,40 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn cupellation_moves_luana_after_payment_and_returns_only_active_publicity_once() {
+        for (rezzed, blank, returned) in [(true, false, 2), (false, false, 0), (true, true, 0)] {
+            let mut g = test_game(Side::Corp, &["luana_campos"], 3, 10);
+            g.identities[0] = id("editorial_division_ad_nihilum").unwrap();
+            pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+            let source = &mut g.servers.sites[3].root[0];
+            source.rezzed = rezzed;
+            source.extra.hosted_bad_pub = 2;
+            let luana = source.id;
+            g.bad_pub = 1;
+            g.side = Side::Runner;
+            g.active = Side::Runner;
+            crate::rig::place(&mut g, id("cupellation").unwrap(), 0, None).unwrap();
+            g.credits[1] = 1;
+            g.run = Some(Run {
+                server: "remote1",
+                roots: vec![0],
+                fire: blank.then(|| (id("light_the_fire").unwrap(), None)),
+                ..Default::default()
+            });
+            begin_access(&mut g).unwrap();
+            pick(&mut g, |a| a.purpose == Some("host"));
+            assert_eq!((g.credits[1], g.bad_pub), (0, 1 + returned));
+            assert!(g.run.is_none() && g.discard[0].is_empty());
+            assert_eq!(g.rig.pieces[0].cupellation, Some(luana));
+            crate::rig::trash_source(&mut g, 0);
+            assert_eq!(g.discard[0], [luana]);
+            assert_eq!(g.bad_pub, 1 + returned);
+            // Returning counters never consumes Editorial's first gain.
+            assert!(crate::identity::editorial::bad_pub(&mut g));
+        }
     }
 
     #[test]

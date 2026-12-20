@@ -25277,3 +25277,39 @@ These descriptive ranges are exploratory. All pooled shared-versus-
 dense intervals include zero. Faster shared encoding remains worth
 testing, but the comparison does not establish equal playing strength.
 The 70% per-seat Hard target remains distant. Keep confirmation sealed.
+
+### E669 · Share the additional rez payment and finish hosted publicity
+
+E549 group A backup 6 (`590077fc476b`), lane1/0037 deal 95. The
+diagnostic continuation reached Cupellation at step 371. The accepted
+replacement had passed. Restoring hosted bad publicity is a move
+from an active unblanked installation. It returns existing counters
+once, without a new gain listener. Share that test across hosting,
+trash, score and swap paths. Tests cover active, unrezzed and blanked
+Luana and a second removal.
+
+After E666, make the additional cost continuation explicit for normal
+approach, Ob, Tucana and Reanimation Protocol. Handle confirmation,
+credit funding, derezzing another harmonic, bad publicity and tag
+removal in their rule order. Keep the physical ice identity and caller
+until Editorial and Synapse return, including when the installation
+has been replaced. Skip the old automatic bad publicity on return
+from a funded liability cost. This is separate from Biawak's optional
+forfeit discount.
+
+All 1,221 Rust tests passed with the listener build. Use E666's build
+commands and run the following from game/, where EXE is the new
+listener (`eb7765be27923a830f40fde390cdf173400223d92232805ab88c27e5d9bdb8ed`).
+
+    node --import ./bench/rust/listener_preload.ts bench/rust/split_rez.mjs EXE
+    node --import ./bench/rust/listener_preload.ts bench/rust/recoveries.ts --exe EXE --listeners --retired PATH/0037.json
+
+The first check covers 19 live TypeScript prefixes for Bloop,
+Valentão and Piranhas, including inability to pay, declining, paying
+and resolving a search. E666 matched none. E669 matched all 935
+decisions and 954 state and listener boundaries. These are prefixes
+through return to play. The second check matched both complete games
+(1,392 and 1,081 steps). The six E666 traces still matched. A fresh
+observer verified all 160 E549 published markers, all three recovery
+pairs and both terminal publications. It now watches E556 with the
+same pinned oracle. Active workers retain their locked binaries.

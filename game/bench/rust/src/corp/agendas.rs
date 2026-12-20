@@ -753,7 +753,7 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         g.servers.remove_root((server, false, i), true)
     };
-    g.bad_pub += old.extra.hosted_bad_pub;
+    g.bad_pub += old.returned_bad_pub(g, server);
     let slot = g.deal.corp.hand.len();
     if let Some(r) = &mut g.run {
         r.add_hidden_hq(slot..slot + 1);

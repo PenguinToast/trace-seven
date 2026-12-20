@@ -278,11 +278,8 @@ impl Search {
                 g.identity.agendas.research = Some(self);
                 return after_install(g);
             }
-            Step::Discount(id, dest) => {
+            Step::Discount(_, dest) => {
                 let answer = a.contribution.unwrap();
-                if matches!(card(id).id.as_str(), "piranhas" | "valentao" | "bloop") {
-                    return Err("Unsupported additional Tucana rez cost");
-                }
                 let depth = split_fee(g, dest);
                 let Some(discount) = servers::funding::split(g, depth, 3, answer)? else {
                     return Ok(());
@@ -298,19 +295,14 @@ impl Search {
     }
 }
 
-pub(crate) fn tucana_installed(
-    g: &mut Game,
-    site: Site,
-    fee: Option<i16>,
-) -> Result<(), &'static str> {
+pub(crate) fn tucana_installed(g: &mut Game, site: Site, paid: bool) -> Result<(), &'static str> {
     let ice = g.servers.get_mut(site).ok_or("Missing Tucana ice")?;
     ice.seen = true;
     let id = ice.id;
-    let Some(fee) = fee else {
+    if !paid {
         crate::identity::reveal(g);
         return finish(g);
-    };
-    g.credits[0] -= fee;
+    }
     rez(g, site, id)
 }
 
@@ -413,6 +405,64 @@ mod tests {
         let stolen = tucana_destination(g, dest);
         choose(g, |a| a.contribution == Some(0));
         stolen
+    }
+
+    #[test]
+    fn tucana_confirms_before_affordability_and_waits_for_editorial() {
+        for credits in [1, 2] {
+            let mut g = board(&["tucana"], "valentao");
+            g.identities[0] = id("editorial_division_ad_nihilum").unwrap();
+            g.credits[0] = credits;
+            let stolen = tucana_search(&mut g, "hq");
+            let ice = ("hq", true, 0);
+            assert_eq!(crate::run::run_phase(&g, g.run.as_ref().unwrap()), "breach");
+            assert!(!g.servers.get(ice).unwrap().seen);
+            assert_eq!(g.credits[0], credits);
+            choose(&mut g, |a| a.answer == Some(true));
+            if credits == 2 {
+                assert_eq!((g.phase, g.bad_pub, g.credits[0]), (Phase::Identity, 1, 0));
+                assert_eq!(crate::run::run_phase(&g, g.run.as_ref().unwrap()), "breach");
+                let p = g.servers.get(ice).unwrap();
+                assert!(!p.rezzed && !p.seen);
+                choose(&mut g, |a| a.answer == Some(false));
+            } else {
+                assert_eq!((g.bad_pub, g.credits[0]), (0, credits));
+            }
+            let p = g.servers.get(ice).unwrap();
+            assert!(p.seen);
+            assert_eq!(p.rezzed, credits == 2);
+            assert_eq!(g.run.as_ref().unwrap().stolen_focus, Some(stolen));
+        }
+    }
+
+    #[test]
+    fn tucana_liability_remembers_synapse_replaced_the_paid_copy() {
+        let mut g = board(&["tucana"], "piranhas");
+        g.identities[0] = id("synapse_global_faster_than_thought").unwrap();
+        g.deal.corp.hand = vec![id("palisade").unwrap()];
+        g.tags = 1;
+        g.credits[0] = 2;
+        let stolen = tucana_search(&mut g, "hq");
+        let ice = ("hq", true, 0);
+        choose(&mut g, |a| a.answer == Some(true));
+        choose(&mut g, |a| a.first_option == Some(false));
+        assert_eq!((g.phase, g.tags, g.credits[0]), (Phase::Identity, 0, 0));
+        assert_eq!(crate::run::run_phase(&g, g.run.as_ref().unwrap()), "breach");
+        assert!(!g.servers.get(ice).unwrap().rezzed);
+        let mut decline = g.clone();
+        choose(&mut decline, |a| a.mode == Some("decline"));
+        assert!(decline.servers.get(ice).unwrap().rezzed);
+        choose(&mut g, |a| a.hand == Some(0));
+        choose(&mut g, |a| a.server == Some("hq"));
+        assert_eq!(crate::run::run_phase(&g, g.run.as_ref().unwrap()), "breach");
+        choose(&mut g, |a| a.site == Some(ice));
+        let p = g.servers.get(ice).unwrap();
+        assert_eq!(p.id, id("palisade").unwrap());
+        assert!(!p.rezzed);
+        for b in [g, decline] {
+            assert_eq!(b.run.as_ref().unwrap().stolen_focus, Some(stolen));
+            assert_eq!((b.bad_pub, b.credits[0]), (0, 0));
+        }
     }
 
     #[test]

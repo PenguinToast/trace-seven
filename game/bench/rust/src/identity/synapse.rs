@@ -13,7 +13,7 @@ pub(crate) enum Resume {
     Oracle(usize),
     Runner,
     B1001(WindowTiming),
-    Liability(u32),
+    Liability(crate::approach::payment::Liability),
     EndLine,
     Nihilo,
     WitchHunt,
@@ -162,6 +162,7 @@ impl Resume {
     pub(crate) fn run_phase(self) -> &'static str {
         match self {
             Self::B1001(timing) => timing.run_phase(),
+            Self::Liability(cost) => cost.run_phase(),
             _ => self.phase().name(),
         }
     }
@@ -169,7 +170,7 @@ impl Resume {
     pub(crate) fn phase(self) -> Phase {
         match self {
             Self::B1001(timing) => timing.resume,
-            Self::Liability(_) => Phase::ApproachIce,
+            Self::Liability(cost) => cost.phase(),
             _ => Phase::Response,
         }
     }
@@ -192,25 +193,7 @@ impl Resume {
                 g.passed = false;
                 crate::rig::Stop::Window(timing, Side::Runner).attempt(g)
             }
-            Resume::Liability(instance) => {
-                g.phase = Phase::ApproachIce;
-                g.side = Side::Corp;
-                g.passed = false;
-                // Installation can replace the ice whose cost was paid, or
-                // shift it inward. Only that physical copy can finish rezzing.
-                let run = g.run.as_ref().ok_or("Missing Synapse rez run")?;
-                let site = (run.server, true, run.position.saturating_sub(1));
-                if !run.vacated {
-                    let p = g
-                        .servers
-                        .get_mut(site)
-                        .filter(|p| p.instance == instance)
-                        .ok_or("Missing Synapse rez target")?;
-                    p.rezzed = true;
-                    crate::servers::after_ice_rez(g, site)?;
-                }
-                Ok(())
-            }
+            Resume::Liability(cost) => cost.finish(g),
             Resume::Operation(effect) => effect.resume(g),
             Resume::WitchHunt => g.after_witch_removal(),
             Resume::Nihilo => {
