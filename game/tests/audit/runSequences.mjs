@@ -22,8 +22,31 @@ async function approach(g, server, width, extra = 0) {
   return runTable(g, width)
 }
 
-// Unlocking a different paid ability must leave the original hit target
-// under the player's finger, including on a scrolled landscape phone.
+// Commands are re-signed each turn. Compare the original physical
+// targets, including partially visible rows and separate inspect buttons.
+async function useInPlace(runner, ability) {
+  const { p } = runner
+  await p.evaluate(() => document.fonts.ready.then(() => {}))
+  await ability.scrollIntoViewIfNeeded()
+  const targets = p.locator('.breakPicker :is(.subRow, .abilityUse, .abilityInspect)')
+  const read = (elements, previous) => elements.map((el, i) => {
+    const box = el.getBoundingClientRect()
+    const inspect = el.matches('.abilityInspect')
+    const name = inspect ? el.getAttribute('aria-label') : el.dataset.sub ?? el.querySelector('b').textContent
+    const glyph = inspect && el.querySelector('svg')?.getBoundingClientRect()
+    const hit = ([x, y]) => el.contains(document.elementFromPoint(x, y))
+    const points = previous?.[i]?.points ?? [0.25, 0.5, 0.75].map(y =>
+      [box.left + box.width / 2, box.top + box.height * y])
+    return { name, visible: !!(box.width && box.height && (!inspect || glyph?.width && glyph.height)),
+      points: points.filter(hit) }
+  })
+  const before = await targets.evaluateAll(read)
+  assert(before.every(t => t.visible) && before.some(t => t.points.length))
+  await runner.click(ability)
+  await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.deepEqual(await targets.evaluateAll(read, before), before)
+}
+
 async function weakenIce(width) {
   const g = fixture()
   const ice = rez(g, 'palisade', 'rd')
@@ -38,19 +61,30 @@ async function weakenIce(width) {
     const leech = p.locator('.abilityUse').filter({ hasText: 'Leech' })
     const breaker = p.locator('.abilityUse').filter({ hasText: 'Rising Tide' })
     assert.equal(await breaker.getAttribute('aria-disabled'), 'true')
-    await p.evaluate(() => document.fonts.ready.then(() => {}))
-    await leech.scrollIntoViewIfNeeded()
-    const point = await leech.evaluate(el => {
-      const box = el.getBoundingClientRect()
-      return [box.left + box.width / 2, box.top + box.height / 4]
-    })
-    await runner.click(leech)
+    await useInPlace(runner, leech)
     assert.equal(tool.counters.virus, 1)
-    assert(await leech.evaluate((el, point) => el.contains(document.elementFromPoint(...point)), point))
     assert(await breaker.getAttribute('data-action'))
-    assert(await breaker.locator('..').locator('.abilityInspect').isVisible())
     await runner.click(breaker)
     assert.equal(g.runner.credits, 0)
+  } finally { await t.close() }
+}
+
+async function fundBreaker(width) {
+  const g = fixture()
+  rez(g, 'whitespace', 'rd')
+  put(g, 'coalescence').counters.power = 1
+  put(g, 'hyperbaric')
+  g.runner.credits = 0
+  const t = await approach(g, 'rd', width)
+  const { runner } = t
+  const ready = runner.p.locator('.breakPicker .abilityUse[data-action]')
+  try {
+    assert.equal(await ready.count(), 1)
+    await useInPlace(runner, ready)
+    assert.equal(await ready.count(), 2)
+    const charge = runner.view().actions.find(a => a.dynamic === 'pump')
+    await useInPlace(runner, runner.p.locator('.abilityUse[data-action="' + charge.key + '"]'))
+    assert.equal(await ready.count(), 0)
   } finally { await t.close() }
 }
 
@@ -227,6 +261,7 @@ async function payDuringBreach(width) {
 try {
   for (const width of [390, 568, 1440]) {
     await weakenIce(width)
+    await fundBreaker(width)
     await blockedRun(width, false)
     await blockedRun(width, true)
     await installBeforeRez(width)
