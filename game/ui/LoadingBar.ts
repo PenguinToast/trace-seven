@@ -9,7 +9,7 @@ export function LoadingBar() {
 }
 
 export function OpeningRetry({ t }: { t: Translate }) {
-  return h('div', { className: 'openingRetry' },
+  return h('div', { className: 'openingRetry', 'data-nosnippet': true },
     h('button', { type: 'button' }, t('Refresh game')))
 }
 

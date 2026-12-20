@@ -173,3 +173,9 @@ Across all 80 [responsive configurations](CHECKS.md#responsive-ui-checks) in Chr
 The workshop, Eternal and puzzle sweeps used builds from before the final WebKit startup adjustment. The interactive components were unchanged. The workshop used a simulated guest and placeholder images. On the final build, a separate cold Standard run in each of the 13 languages decoded all 65 opening faces in the requested language, skipped historical packs and accepted Keep. A solo English-to-Japanese switch kept the socket and pending choice, used one AI download for hints in both languages, and fetched no historical rules. These checks used light throttling and are separate from the timing runs.
 
 We checked element bounds, status text, reduced motion and automated taps or selections. Physical devices, native picker gestures and screen reader announcements remain untested.
+
+### Public pages during a slow language download
+
+Home keeps its heading, introduction and three guide links while the first language downloads. Only the loading status and refresh prompt carry `data-nosnippet` on the opening screen. Once the lobby and language are ready, the game menu replaces the introduction as before.
+
+We held the Japanese pack and lobby response in both orders across all 80 emulated layouts with a simulated guest. We followed a guide, returned, checked the translated introduction and reached the menu. The slow refresh control was reachable across the matrix. We also checked Home and each guide without JavaScript on phone and desktop. Public titles, descriptions, headings and links matched the earlier HTML. The local server advertised the same four canonical pages and kept `noindex` on all 12 private routes tested. We did not check a live search index.

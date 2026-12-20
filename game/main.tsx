@@ -24,6 +24,7 @@ import { useHostActivity } from './ui/lobby/useHostActivity.ts'
 import { usePuzzleCatalog } from './ui/puzzleCatalog.ts'
 import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Home } from './ui/Home.tsx'
+import { Opening } from './ui/entryPages.ts'
 import type { HomeMode } from './ui/homeActivity.ts'
 import { destinations, useNavigation } from './ui/navigation.ts'
 import { Frame, SignInPrompt, type SessionFrame } from './ui/Frame.tsx'
@@ -50,7 +51,10 @@ function App({ account }: { account: SessionControl }) {
     const next = grantStyles(cardStyles, pastOverdrive(nav.games, heist.attempts))
     if (next !== cardStyles) profile.setCardStyles(next)
   }, [nav.games, heist.attempts, cardStyles])
-  if (language.loading) return <OpeningGame t={language.t} />
+  // Keep the public introduction and guides reachable until Home is ready.
+  if (language.loading) return nav.route.page === 'home'
+    ? <Opening t={language.t} loading />
+    : <OpeningGame t={language.t} />
   return <PrintChoices.Provider value={choices}><ArtworkContext.Provider value={artwork}>
     <CardPreview />
     {conn.user && <RoomJoinNotice conn={conn} nav={nav} />}
