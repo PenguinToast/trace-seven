@@ -1,5 +1,7 @@
 # How Trace Seven serves a game
 
+This guide describes the Docker `runtime` target in this checkout. The earlier build at `11c045eef` defined 9,425 media URLs, including the notification icon, and zero historical card URLs. The historical redirects were introduced with the new card catalog so the browser can show a selected printing before its art pack arrives.
+
 The browser uses one origin. Cloudflare serves fingerprinted media and the main JavaScript and CSS from its cache or R2. Bun serves pages, optional browser code and data, accounts and live games. PostgreSQL holds player and match state.
 
 ## Request paths
@@ -24,7 +26,7 @@ flowchart TD
 
 Only canonical, query-free `/static/` URLs go to R2. The production game origin returns `404` for those URLs if they reach Bun. Game pods have no R2 credentials.
 
-In production, `media-redirects.sqlite` maps each exact public path to a 32-byte SHA-256 digest. The built-in `node:sqlite` API in Bun and Node reads the file with a 256 KiB page cache. It needs no database service or startup scan. Lookups happen after protocol checks and request limits. The browser’s `/manifest.json` describes the game build, and player data stays in PostgreSQL.
+In the `runtime` image, `media-redirects.sqlite` maps each exact public path to a 32-byte SHA-256 digest. The built-in `node:sqlite` API in Bun and Node reads the file with a 256 KiB page cache. It needs no database service or startup scan. Lookups happen after protocol checks and request limits. The browser’s `/manifest.json` describes the game build, and player data stays in PostgreSQL.
 
 Only local and packed servers load the full media JSON and build lookup maps in memory. Local play reconstructs historical SVGs from the checked-in archive and reads other media from disk. In offline CI the test client stages only the requested files in memory and the packed server reads them by digest.
 
