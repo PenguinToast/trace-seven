@@ -699,7 +699,8 @@ def _train(args, audit_session):
         model, state = boundary.read(args, spec, rounds)
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
-        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic', 'freeze_board'):
+        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
+                    'freeze_board', 'shared_encoder'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -763,6 +764,11 @@ def _train(args, audit_session):
     queued = getattr(args, 'queued_ppo', False)
     if queued:
         treatment['queued_ppo'] = True
+    encoder_library = None
+    if getattr(args, 'shared_encoder', False):
+        import encoder_live
+        encoder_library = encoder_live.check(args, model, teacher_free)
+        treatment['shared_encoder'] = True
     lookup = 'dense'
     if getattr(args, 'catalogue_embedding', False):
         lookup = 'embedding'
@@ -976,11 +982,14 @@ def _train(args, audit_session):
                               decisions=decisions, decisions_per_second=decisions/elapsed)), flush=True)
         credited = perf_counter()
         # Stage only the final, credited batch after all repairs and audits.
-        resident = None
+        resident = encoder = None
+        encoder_passes = []
         if args.epochs and getattr(args, 'resident', False):
             from resident import Resident
-            resident = Resident(sequences, model.spec, args.length, model.device,
+            resident = Resident(sequences, model.spec, args.length, 'cpu' if encoder_library else model.device,
                                 beliefs=False, pack_readout=getattr(args, 'pack_readout', False))
+            if encoder_library:
+                resident, encoder = encoder_live.stage(resident, model.device, args, encoder_library)
         def phase_end():
             if device.type == 'cuda':
                 torch.cuda.synchronize(device)
@@ -1001,16 +1010,24 @@ def _train(args, audit_session):
             for pass_index in range(args.epochs):
                 options = {} if population is None else dict(
                     sampler=population.sampler(args.block_sample, args.seed, i, pass_index))
+                if encoder is not None:
+                    options['encoder'] = encoder
                 with schedule.epoch_scope(opt, **timing) if schedule else nullcontext():
                     metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident, **options)
                 if queued:
                     check_queued_state(model, opt)
+                if encoder is not None:
+                    encoder_passes.append(metrics)
                 print(json.dumps(dict(ppo=metrics)), flush=True)
                 epochs.append(phase_end())
         finally:
             if lookup != 'dense':
                 model.configure_indexing('dense')
-        del resident, population
+        if encoder is not None:
+            options.clear()
+            timing['encoder'] = encoder_live.finish(encoder, opt, sum(len(s.rows) for s in sequences),
+                                                   decisions, encoder_passes)
+        del resident, population, encoder
         if args.epochs:
             extra = {}
             if boundary:
@@ -1131,6 +1148,8 @@ def arguments(argv=None):
     p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
     p.add_argument('--queued-ppo', action='store_true', default=argparse.SUPPRESS,
                    help='Preload PPO batches and check gradient norms in groups on audited resident updates')
+    p.add_argument('--shared-encoder', action='store_true', default=argparse.SUPPRESS,
+                   help='Share visible inputs within each 16-step seat history and capture CUDA batches')
     # Missing means dense in old Boundary recipes. A true value is pinned
     # because embedding backward can accumulate gradients in another order.
     lookup = p.add_mutually_exclusive_group()

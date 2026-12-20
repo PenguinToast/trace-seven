@@ -32,10 +32,30 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 | Which actor changes saved GPU time? | E617 saved 32% of estimated arithmetic but E620 saved only 1% of elapsed time and changed 547 sampled moves. E622 captured the seat memory update with the original shapes and matched every local output on both tapes, saving 4.6% of pooled time. | Drop the split. Test the seat graph under load because upload bytes grew 51%. E593 tests a separate packed readout after E578. |
 | Do more accurate beliefs improve play? | E614 improved agenda forecasts. E619 gained one win in 768 games compared with equal weighting. In E621 learned weighting changed 2,356 hidden pairs but just 17 of 8,519 moves. | Keep search optional. Match how often search overrides the policy before comparing different search rules. |
 | How much PPO work is padding? | E595 found about 30% of dense forward math went to padding. E597 reduced live work but moved the policy more than a full update. E598 measured 57.7% and 55.7% mean GPU activity during concurrent jobs. | Retain the full attention projections. Measure accepted throughput and transfer before adopting any speedup. |
-| Can we reuse unchanged inputs across steps? | E627–629 shared seat-visible inputs and captured grouped batches. Local two-pass time fell from 14.13 to 6.63 seconds per 432 recorded games. The preferred move changed on 20 of 20,566 separate decisions. | E631 compares against ordered dense PPO under dual load. Require an audited training run and transfer checks before adoption. |
-| Why look at Corp's ordinary actions? | E628 found little benefit from the action-dependent control. E630 traced 72–78% of disagreement between Corp policy gradients to main actions. Matching the decision count still left Runner more consistent. | Keep all timing windows. Read E556 before changing phase weights. Investigate credit across successive actions. |
+| Can we reuse unchanged inputs across steps? | E633 raised local audited training from 48,507 to 64,061 games/hour. On 864 E634 transfer games per seat, shared encoding gained 16 Corp wins and lost 24 Runner wins. | Keep it optional. E631 measures cloud PPO. Require a longer paired test on new deals before a change of default. Track Medium and Past separately for Runner. |
+| Can we hide the shorter PPO phase behind collection? | E636 replayed E633 shared on one local 4090. Overlap matched every checkpoint and reached 77,279 games/hour including startup and exit. Collection alone exceeded the 100k time budget. | Reuse the serial strength results. Measure actor and verifier throughput on new work. Count each accepted game only once. |
+| Why look at Corp's ordinary actions? | E630 traced 72–78% of disagreement to main actions. E632 isolated the large final value change. E635 found no clear improvement on outcome projections from suppressing it. | Keep all timing windows and terminal credit. Read E556 before changing phase weights. Reuse E632 and E635 compact tables for new contrasts. |
 
 For new simulator recovery cases, see E580, E607–609, E611 and E618 in the [study log](study.md). Resume the local observer with the same verified listener and oracle. If either changes, open a new log and check the published prefix with the new build.
+
+### Shared input encoder for audited training
+
+Use `native.py --shared-encoder` to share identical board and menu inputs
+inside a 16-step seat history. Each step still sees its own cards and
+complete menu. The optimizer recomputes the projections with the latest
+weights. CUDA captures full batches that fit the measured capacities.
+Larger and partial batches run at full size without capture. CPU uses
+the same tables without CUDA graphs.
+
+Build the E631 library using [CLOUD.md](CLOUD.md) and set
+`TRACE7_ENCODER_LIBRARY` to its absolute path. The loader checks the
+binary digest. Use an ordinary 192-wide, three-block teacher-free
+compact 9 policy, an independent audit, `--current-links --forced-passes
+--resident --queued-ppo --catalogue-padding --length 16 --batch 1024
+--epochs 2` and the default losses. Keep the flag on resume. The option
+changes BF16 arithmetic and can change later games. Use fresh output
+directories and compare the first rollout before interpreting later play.
+See E633 for the matched local test and what its timings include.
 
 ## First run
 

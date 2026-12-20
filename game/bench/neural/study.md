@@ -23844,3 +23844,248 @@ matching padded digests, original shuffles, graph setup charges,
 warm wall time and simultaneous activity. Count no additional games
 from these replays. Keep the current training recipe until live
 throughput and independent playing strength are measured.
+
+### E632 · Which transitions contribute to main-action disagreement?
+
+Reconstruct the four E610 captures using the E628 commands in a
+fresh directory DIR. Run `python -IB bench/neural/td_attribution.py
+DIR a` and repeat for b, with the same simulator and one BLAS thread.
+Use all 1,720 ordinary games. Preserve actual seat order in every
+game and use E630's typed phases. The phase restriction applies to
+the action receiving credit. Later decisions still include every
+voluntary phase.
+
+For main decision i, decompose the .8 advantage into terms
+.8^(j−i) times the change from value j to the next value of that
+seat. At the end the next value is the signed game result. Partition
+terms by lag 0, 1–3 and 4+, and by the number of intervening opposing
+choices on transition j (0, 1, 2+ or terminal). Use these facts only
+for retrospective attribution. Compute exposure by summing the same
+discount weights without the value change.
+
+Multiply each component by the sampled centered move features.
+Check the original advantage and game gradient by summation. Within
+a fold divide each stream's components by its full main gradient
+norm. Share cross terms equally when attributing both cosine and
+1 minus cosine. Contributions can have either sign. All E630 fold
+cosines and main contributions matched to 1e−12.
+
+| Parent and seat | Main choices | Final transition exposure | Share of disagreement | Contribution to cosine | Cosine with → without final jump |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A Corp | 39,128 | 1.07% | 41.7% | −.0099 | .065 → .237 |
+| B Corp | 40,300 | 1.06% | 62.5% | −.0903 | .017 → .153 |
+| A Runner | 47,768 | .29% | 32.0% | −.0602 | .382 → .601 |
+| B Runner | 49,351 | .27% | 25.4% | −.0185 | .571 → .678 |
+
+The final transition contributed more disagreement than its share
+of discounted exposure in all 20 folds. Removing it improved cosine
+in 8 of 10 Corp folds and 9 of 10 Runner folds. For Corp, lags 1–3
+accounted for 53.7% and 77.3% of the gap on 40.1% exposure. The
+effect on cosine of having at least two opposing choices during a
+transition changed sign (−.0298 and +.0578). Keep all responses.
+A more consistent direction can still be wrong about winning.
+
+The JSON hashes begin `b426813c3b29` and `2a321fb24beb`. Retain
+`td-{a,b}.npz` with the per-game components for new contrasts. Their
+hashes begin `d2f53414129a` and `b16c07c5e364`. E635 adds the matched
+outcome scores before the large capture files are removed.
+
+### E633 · Train through simulation, audits, two PPO passes and saves
+
+The isolated E629 graph test released its rollout actor first.
+In live training, retaining actor graphs caused the first training
+capture to fail on PyTorch 2.9.1. The first CUDA capture had created
+shared state under inference mode. A standalone inference capture
+followed by training reproduced the error. Start the graph outside
+inference mode and keep the forward pass inside it. Both dense and
+shared arms use this capture fix.
+
+`native.py --shared-encoder` stages the approved trajectories once
+on the host and transfers them to the device. Build the E627 layout
+from those same tables. Use the ordinary shuffled blocks, clipping,
+AdamW steps and checks. Release captured gradient buffers before the
+save. Keep both rollout and audit unchanged. Require the training
+flag on restore. In a separate two-round, 16-game rehearsal, a fresh
+process resumed checkpoint zero and reproduced the complete second
+checkpoint, including optimizer and RNG tensors, and all second-round
+choices and audit facts. The elapsed times varied.
+
+From `game/` use the E627 Windows DLL in `TRACE7_ENCODER_LIBRARY`,
+the normal frame and board libraries, the E556 simulator, E570
+parents, one visible local 4090, deterministic cuBLAS, Bun and
+one BLAS thread. Run `python -IB bench/neural/encoder_matched.py
+DIR --run` in a fresh output directory. Omit `--run` for readback.
+Use one process per arm, serially, in A dense, A shared, B shared,
+B dense order. Both start at the same parent within each pair with
+fresh AdamW at 3e-6. Each plays three 432-game rotations from
+`policy_probe.ts`, seed labels `fresh-633-a` and `fresh-633-b`, policy
+seeds 941 and 947. Keep 384 slots, nine persistent streaming
+TypeScript workers, full recovery, compact 9, BF16, two 1,024-row
+passes and resumable saves. No experimental credit changes.
+
+| Parent | Implementation | Games | Decisions | Update seconds | Process seconds | Games/hour in updates | Games/hour by process |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Dense | 1,296 | 501,816 | 94.42 | 98.51 | 49,412 | 47,363 |
+| A | Shared | 1,296 | 500,149 | 71.62 | 75.69 | 65,140 | 61,645 |
+| B | Dense | 1,296 | 515,098 | 97.95 | 102.04 | 47,634 | 45,725 |
+| B | Shared | 1,296 | 517,979 | 74.04 | 78.00 | 63,018 | 59,816 |
+
+All 5,184 simulations passed independent checks over 4,288,286
+rule steps with zero repairs or disputes. There were 2,592 distinct
+scheduled deals. The first 432 per parent matched the original
+inputs, actions, behavior, audit and shuffle across implementations.
+In subsequent rounds 340 and 49 of 864 paired transcript digests
+remained identical. Each learner sampled from its own updated weights.
+
+| Seconds per 432 games | Dense | Shared |
+| --- | ---: | ---: |
+| Collection, verification and credit | 16.581 | 16.175 |
+| Staging and layout | 1.292 | 2.177 |
+| Both PPO passes including capture | 14.105 | 5.846 |
+| Save and release | .083 | .079 |
+
+Pooled throughput rose from 48,507 to 64,061 accepted games/hour
+(+32.1%) and from 5,286 to 6,990 voluntary decisions/s in the
+updates. Including startup and shutdown yielded 46,530 and 60,717
+games/hour (+30.5%). Last two updates only gave 50,352 and 66,550.
+Graph replay covered 2,132 of 2,368 minibatches. The other 236
+used untruncated eager execution. Peak allocated memory fell from
+4,367 to 3,556 MiB. Whole-device activity sampled every 500 ms
+fell from 52.6% (393 samples) to 39.7% (301). Completing the GPU
+phase faster exposed more of the host and simulator time.
+
+These short runs use local PyTorch indexing. E631 compares ordered
+cloud execution. Background CPU work included E632 capture and a
+test suite overlapping the first B dense update. The warm comparison
+excludes this first update. No panel time is included here. The
+per-process measurement includes Python startup, imports, schedule
+validation, worker startup and exit. Report SHA-256 starts
+`bb01eafb4800`. Reaching 100k on one GPU requires 15.552 seconds
+per update. Here even the collection, audit and credit portion alone
+exceeded that allowance.
+
+### E634 · Check all four trained endpoints on E570's CPU reference
+
+From `game/` use E590's FROZEN and BASE and E633's DIR. Repeat for
+P = a, b and M = dense, graph. Hide CUDA, set one BLAS thread
+and run the four panels concurrently after GPU timing ends.
+
+```text
+python -IB FROZEN/bench/neural/panel.py DIR/panels/P-M --checkpoint DIR/P-M/0002.pt --past BASE/past.pt --games 144 --parallel 144 --workers 6 --runtime bun --manual --sample --deterministic --binary --headless --profile --compact --deals choice-e570-P-dev --control-cache BASE/P-controls --temperature 0.6
+python -IB bench/neural/encoder_matched.py DIR --panels
+```
+
+The readback matches each checkpoint to its third training update
+and pairs by opening on two separate 12 × 12 development grids.
+All 4,608 challenger games finished with zero step caps. The panels
+reused all 4,032 isolated control slots. The times summed over
+opponents were 510.81 and 513.48 seconds on A, 504.11 and 497.74
+on B (dense, shared). These are separate CPU evaluation times.
+Report SHA-256 begins `c32454b289ab`.
+
+| Seat | Rival | Games | Dense wins | Shared wins | Hard control | Shared minus dense in points (95%) | Net wins A / B |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 288 | 132 | 126 | 174 | −2.08 [−7.45, +3.28] | −3 / −3 |
+| Corp | Medium | 288 | 186 | 195 | 217 | +3.12 [−2.01, +8.26] | +4 / +5 |
+| Corp | Guarded | 288 | 238 | 238 | 254 | 0 [−3.73, +3.73] | +4 / −4 |
+| Corp | Past | 288 | 200 | 207 | 224 | +2.43 [−2.43, +7.29] | +7 / 0 |
+| Corp | Transfer | 864 | 624 | 640 | 695 | +1.85 [−.94, +4.65] | +15 / +1 |
+| Runner | Hard | 288 | 89 | 87 | 114 | −.69 [−5.89, +4.50] | −7 / +5 |
+| Runner | Medium | 288 | 157 | 143 | 174 | −4.86 [−10.45, +.73] | −5 / −9 |
+| Runner | Guarded | 288 | 159 | 166 | 207 | +2.43 [−3.14, +8.00] | −2 / +9 |
+| Runner | Past | 288 | 214 | 197 | 221 | −5.90 [−11.09, −.71] | −12 / −5 |
+| Runner | Transfer | 864 | 530 | 506 | 602 | −2.78 [−5.89, +.34] | −19 / −5 |
+
+Transfer pools Medium, Guarded and Past. Intervals are paired by
+opening, conditional on two realized checkpoint pairs, with no
+multiple-comparison adjustment. The E570 unmodified parents won
+115 and 90 against Hard and 633 and 505 on transfer as Corp and
+Runner. In particular the shared path finished near the parent on
+Runner transfer while the dense path gained 25 wins. Results after
+three updates cannot establish a lasting effect of either implementation.
+Keep shared encoding experimental. Require a longer test on fresh
+training seeds and development deals, monitoring Runner transfer
+against Medium and Past separately. Do not tune against one opponent
+or open confirmation.
+
+### E635 · Do the more consistent gradients point toward wins?
+
+Keep the E632 captures until running the next command once per
+parent P. From `game/` with one BLAS thread run
+`python -IB bench/neural/terminal_direction.py DIR P --prepare`.
+Omit `--prepare` to score again from the compact tables. Match
+every main-action gradient against E632 before extracting the new
+scores. Keep both E632 and E635 small archives. Reproducing both
+reports from them allowed 2,943,455,680 bytes of intermediate
+activations to be reclaimed.
+
+Test three last-layer directions on the same main actions. Use the
+ordinary .8 advantage, subtract just the last discounted change
+from value to result, or take just the first value change (including
+the result if the game ends there). Fit on four registration folds.
+Normalize each training sum to unit Euclidean length. In the fifth
+fold compute each game's sum of chosen centered features times the
+signed outcome minus the pre-action forecast. Report the mean dot
+product with the training direction. Rotate through all five folds.
+Both streams and repeated registration slots stay together. Repeat
+the fits in 4,000 bootstrap draws of whole registration groups
+within folds, seed 635. Entries after the ordinary score show the
+difference from ordinary and a paired 95% interval.
+
+| Parent and seat | Ordinary | Without last jump minus ordinary | First jump only minus ordinary |
+| --- | ---: | ---: | ---: |
+| A Corp | −.130 | +.642 [−.093, +1.362] | −.450 [−1.364, +.299] |
+| B Corp | +.129 | +.016 [−.587, +.515] | −.266 [−1.017, +.485] |
+| A Runner | +.350 | +.209 [−.025, +.523] | −.580 [−1.391, +.257] |
+| B Runner | +.087 | −.014 [−.212, +.184] | −.406 [−1.269, +.397] |
+
+These are directional derivatives on fixed self-play histories.
+They use an FP32 reconstruction of BF16 behavior. Their units are
+unrelated to percentage points. The folds separate the fits from
+their scoring examples, but E632 motivated the alternatives on
+the same games. This is exploratory. In particular, retaining only
+the immediate jump gave negative outcome projections in all four
+cases. Removing the final term improved agreement in E632 but
+produced no clear gain across parents here. Preserve ordinary GAE,
+terminal rewards and all observation windows. The outcome archive
+hashes begin `8c53ceac1faa` and `56cb5451697a`. Reports begin
+`433a0b8ebae7` and `9ff30c225338`.
+
+### E636 · Overlap two independent shared learners on the local 4090
+
+Use the E633 environment and its completed DIR. From `game/` run
+`python -IB bench/neural/encoder_overlap.py DIR NEW_DIR --run` once.
+Omit `--run` to verify the existing files. Share one GPU between two
+independent teacher-free processes. Alternate their collection turns.
+Allow one to train while the other collects. Each process still waits
+for its own save before sampling another rollout. Keep the two PPO
+passes and all TypeScript checks. Compare the schedules, action tapes,
+audit counts, learning inputs, PPO metrics and full checkpoint contents
+including optimizer and RNG against both E633 shared runs.
+
+All six updates matched. The 2,592 games and 1,018,128 voluntary
+decisions reproduce E633. They contribute zero new training games and
+need no new strength panel. The readback SHA-256 begins `e213514d72a5`.
+
+| Measurement on one GPU | Shared serial | Shared overlap | Gain |
+| --- | ---: | ---: | ---: |
+| Full processes, seconds | 153.68 | 120.75 | |
+| Accepted games/hour including startup and exit | 60,717 | 77,279 | 27.3% |
+| Voluntary decisions/s including startup and exit | 6,625 | 8,432 | 27.3% |
+| Training, seconds | 145.66 | 116.90 | |
+| Accepted games/hour during updates | 64,061 | 79,824 | 24.6% |
+| Voluntary decisions/s during updates | 6,990 | 8,710 | 24.6% |
+
+Across both processes, collection through credit occupied 109.00
+seconds, learning through save occupied 72.45 and 64.55 overlapped.
+Whole-device activity averaged 60.2% in 236 half-second samples,
+up from 39.7% in E633 shared. Device memory peaked at 17,130 MiB
+in the samples. Activity measures time with kernels running. The
+serial reference included some background CPU work. The overlap
+run followed the CPU panels. This short comparison cannot separate
+host contention from scheduling or predict sustained dual-GPU rates.
+
+The 100k target allows 93.31 seconds for this workload. Even full
+overlap at the observed collection speed would miss it. Reduce and
+measure actor and verifier time next. Keep E634's quality gate on
+shared encoding and keep independent policy updates separate.

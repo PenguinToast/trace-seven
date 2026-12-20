@@ -618,7 +618,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         return torch.cat([totals.detach(), accuracy])
 
 
-def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=None, *, sampler=None):
+def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=None, *, sampler=None, encoder=None):
     mode = getattr(args, 'belief_mode', None)
     if mode is None:
         mode = 'shared' if not rl or getattr(args, 'beliefs', False) else 'none'
@@ -637,6 +637,9 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
     allocation = dict(steps=0, board=0, actions=0) if rl and getattr(args, 'profile', False) else None
     chunks = batches(sequences, args.length, args.batch, rng, bucket=getattr(args, 'bucket', False))
     queued = getattr(args, 'queued_ppo', False)
+    if encoder is not None and (not queued or encoder.layout.cache is not resident or hasattr(args, 'critic_loss')):
+        raise ValueError('Shared encodings require the same queued PPO rollout and ordinary critic')
+    batch_update = update if encoder is None else encoder.update
     indices = CHANGES
     if queued:
         from resident import Schedule
@@ -654,7 +657,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         draw = None
         if sampler is not None:
             chunk, draw = sampler.select(chunk)
-        metrics += update(net, optimizer, chunk, args.length, rl, amp,
+        metrics += batch_update(net, optimizer, chunk, args.length, rl, amp,
                           args.entropy if rl else 0., args.kl_penalty if rl else 0., beliefs=mode != 'none',
                           slots=allocation, detached=mode == 'detached', hazard=hazard, resident=resident,
                           runner_barrier=coefficient, exploration=exploration, mechanics_weight=mechanics_weight,
@@ -680,6 +683,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         raise ValueError('No multi-option decisions')
     result = dict(steps=int(steps), choices=int(count), policy_loss=round(policy/count, 5),
                   value_mse=round(critic/steps, 5), entropy=round(entropy/count, 5))
+    if encoder is not None:
+        result['batches'] = resident.next
     if sampler is not None:
         result['block_sample'] = sampler.receipt(int(steps), int(count))
     if allocation is not None:

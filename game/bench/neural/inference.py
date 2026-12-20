@@ -137,7 +137,10 @@ class RolloutGraphs:
                 self._forward(static, capture=True)
             net._catalog = None
             try:
-                with torch.cuda.graph(graph, stream=stream):
+                # CUDA allocates shared generator state at the first capture.
+                # The learner must be able to update it outside inference mode
+                # while the actor graphs are still alive.
+                with torch.inference_mode(False), torch.cuda.graph(graph, stream=stream), torch.inference_mode():
                     output = self._forward(static, capture=True)
             finally:
                 net._catalog = None
