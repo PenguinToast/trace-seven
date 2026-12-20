@@ -6,11 +6,17 @@ Architect combines short tactical searches, estimates based on public card effec
 
 ## Reboot through New Normal
 
-For the latest paired Reboot and historical NetrunnerDB results, see [Scoring windows and Adam](bench/score-windows.md). [Planning against unrezzed ice](bench/ice-horizon.md) covers breaker preparation and probing for a paid rez at `426e370d3`. The [previous Runner comparison](bench/runner-reevaluation.md) explains the spending and access changes at `53a0856f4`. The earlier two-seat benchmark below uses the Runner at `8fce942e2`.
+For the latest paired Reboot and historical NetrunnerDB results, see [Budgeting a complete run](bench/layered-runs.md). [Scoring windows and Adam](bench/score-windows.md) describes the previous Runner at `d638f2594`. [Planning against unrezzed ice](bench/ice-horizon.md) covers breaker preparation and probing for a paid rez at `426e370d3`. The [previous Runner comparison](bench/runner-reevaluation.md) explains the spending and access changes at `53a0856f4`. The earlier two-seat benchmark below uses the Runner at `8fce942e2`.
 
 Skirmish and hints use the active [Reboot](REBOOT.md) print for the cost, strength, abilities, agenda value and deck counts. A patch with the same rule can reuse its public estimates. An explicit replacement doesn't inherit an outdated estimate. Added facts about shared cards are also available to the other formats. The opponent model counts each seen reverse as its registered front and doesn't subtract pieces created outside the deck. No search gets the order of an unseen pile.
 
 Examples of decisions that now depend on the effects in play include spending a discount only once across a pair of drawn breakers, using a bonus install before its window closes, paying for a run before counting access income, and banking enough to advance or rez while spending restricted credits only on eligible costs. A score trigger can supply lethal damage with the revised multiplier. A grouped search can choose its second target based on what the first pick enables. Tactics handle many individual prompts. Expensive or disruptive effects can still be misvalued, particularly after several runs, optional triggers or changes in board state.
+
+### Planning a run across turns
+
+For a layered server, [routeHorizon](ai/runner/routeHorizon.ts) compares preparing the rig and bank now with digging for one or two complementary tools. [routeOdds](ai/runner/runs.ts) uses the same passage estimate as the live run evaluator. It shares the Corp's rez budget and the Runner's remaining clicks, grip, credits and limited breaks across the encounters and the steal. It can make sense to prepare for an empty remote, deny an imminent score, or try to win from a central. The additional forecast uses the registered Corp list in Hard Skirmish. It is a bounded estimate and can miss routes.
+
+To add an effect, describe the restriction or payoff in the rules and expose a seat-visible value on any declaration menu. A breaker can specify a target rule, allowed ice types or a marked bypass. A complete subroutine may carry `safeToFire` and an immediate `runnerGain`. Leave unclassified or harmful rows unmarked. A planned play or activation can pass a server or search title to the resolving [choice](ai/intent.ts). The physical source must match and the target must still be offered. Subsequent actions are ranked again from the current seat's observations. See the [limits and regression cases](bench/layered-runs.md#what-the-planner-can-infer).
 
 ### Coverage and checks
 
