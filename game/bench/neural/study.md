@@ -24836,3 +24836,87 @@ metrics cover both learners together. The full target would allow
 373.25 seconds, another 14.81 seconds to save here. Endpoint hashes
 start `f6da4d0c77e1` and `5f72ab5fd8e4`. This six-minute sample
 establishes neither sustained throughput nor equivalent strength.
+
+### E658 · Sustained cloud switchbacks and paired growth
+
+E546 completed on the retained dual 4090 host. Both terminal receipts
+are verified in R2 (`9d20553db521`, `01185979e079`). The two windows
+record 160 updates across four independent Scratch learners. The E650
+listener accepted both recovery pairs, 3,583 steps across the original
+and accepted trajectories. Each replacement counts just once. The
+observer reached both terminal archives. There were 14 transfers
+and 1,099,243,371 observed sent bytes including intermediate backups.
+The operator retired 4,631,650,528 bytes of intermediate files on the
+host before the E549 handoff. Keep the two parents, four midpoints
+and four endpoints with their evidence.
+
+Use `python -IB bench/neural/switch_results.py ATTEMPT --growth`.
+Omit the flag for the original report. The new reader matched that
+report exactly after removing the added growth section (section
+digest `0e81f7d5c0d3`). Use `curve_activity.py` and `curve_traffic.py`
+with the attempt and the original verified report for the other
+measurements. Neither the clock nor the outcome analysis plays games.
+
+| Training periods | Games per implementation | Ordinary games/h | Ordered actor and queued PPO games/h | Ordinary choices/s | Combined choices/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GPU A full | 17,280 | 58,461 | 68,828 | 6,475 | 7,612 |
+| GPU B full | 17,280 | 61,547 | 65,332 | 6,921 | 7,351 |
+| Pooled full | 34,560 | 59,964 | 67,035 | 6,692 | 7,478 |
+| Pooled interiors | 20,736 | 60,524 | 68,113 | 6,746 | 7,612 |
+| Pooled edges | 13,824 | 59,143 | 65,480 | 6,613 | 7,284 |
+
+Rates use GPU-seconds. Across all 69,120 games the pooled rate was
+63,303 games per GPU-hour and 7,063 voluntary choices/s. Simultaneous
+activity lasted 116.52–138.83 seconds in each of eight matched
+interiors. Full training improved 11.8% and interiors improved
+12.5%. The combined path covered 13,833,354 of 13,878,993 voluntary
+decisions with the ordered actor. The sum of PPO times fell from
+1,770.75 to 1,570.08 seconds for similar numbers of backward passes
+(32,338 and 32,308). Keep the combined implementation for further
+speed work. This test cannot separate its two changes.
+
+Average training activity was 56.9% and 56.1%, falling to 8.6% and
+8.0% during serial panels. The clocks including evaluation reached
+44,405 games per GPU-hour (5,603.73 GPU-seconds versus 3,930.83 in
+training). Five panels per GPU are relatively expensive on these
+shorter curves. E549 overlaps pairs of evaluations. Keep the
+100,000 training target separate from evaluation cost.
+
+**Strength on the development grids**
+
+Each learner used both backends. The strength comparison is of
+continued self-play against its own parent. Each parent and Hard
+control played once per opening on two 144-deal grids. Each child
+column counts both children per parent. Denominators below are 288
+for a single opponent in the parent and control columns and 576 in
+each child column. Multiply these by three for transfer. The last
+column compares update 40 to the parent in points. Average siblings
+and opponents within each opening before computing the interval, as
+in E645. Intervals condition on the particular fits and deck lists.
+
+| Seat | Opponent | Parent | Update 16 | Update 40 | Hard control | Change [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Corp | Hard | 125 | 240 | 250 | 165 | 0 [−5.33, 5.33] |
+| Corp | Medium | 172 | 383 | 372 | 220 | +4.86 [−.83, 10.55] |
+| Corp | Guarded | 228 | 465 | 472 | 258 | +2.78 [−1.82, 7.37] |
+| Corp | Past | 202 | 412 | 406 | 224 | +.35 [−4.76, 5.46] |
+| Corp | Transfer | 602 | 1,260 | 1,250 | 702 | +2.66 [−.30, 5.62] |
+| Runner | Hard | 96 | 191 | 211 | 123 | +3.30 [−2.03, 8.63] |
+| Runner | Medium | 146 | 310 | 307 | 176 | +2.60 [−2.96, 8.17] |
+| Runner | Guarded | 161 | 345 | 333 | 217 | +1.91 [−3.51, 7.33] |
+| Runner | Past | 205 | 406 | 419 | 216 | +1.56 [−3.64, 6.77] |
+| Runner | Transfer | 512 | 1,061 | 1,059 | 609 | +2.03 [−.98, 5.03] |
+
+Runner gained 2, 6, −4 and 15 wins against Hard by training seed.
+Removing any one own or opposing family left the pooled Runner gain
+positive (+1.89 to +4.92 points), although seed 823 alone contributed
+15 of 19 net wins. Corp's Medium and Guarded gain (+3.82 [+.14,
++7.50]) came from the two siblings of A. Both B siblings lost ground
+there. The interval is unadjusted for the multiple comparisons.
+
+The early 6,912 games per learner gave transfer gains of +3.24 and
++2.14 points. The next 10,368 gave −.58 and −.12. The two periods
+cost .114 and .159 GPU-hours per child. Normalize gains by the
+different budgets for learning speed. Retain both endpoints for
+comparison. No evidence here warrants a promotion or opening
+confirmation.

@@ -43,6 +43,26 @@ class SpanGrowthTests(unittest.TestCase):
             self.assertAlmostEqual(result['late_minus_early']['paired95_pp'][0], center-half)
             self.assertEqual(result['openings'], 288)
 
+    def test_unequal_windows_use_actual_budgets_and_one_control_per_opening(self):
+        import switch_results as switch
+        # Move both endpoint gains into the second window of 24 updates.
+        raw = panels()[0]
+        grid = {'direct': raw['direct']}
+        for lane in switch.base.LANES:
+            grid[lane+'-16'] = raw['direct']
+            grid[lane+'-40'] = raw['lane0-240']
+        source = dict.fromkeys(switch.SEEDS, grid)
+        result = dict(pooled=dict(gpu_seconds=14400),
+                      summary=[dict(seat='runner', opponent='transfer', games=1728,
+                                    direct=0, at16=0, at40=1152, hard_control=864)])
+        report = growth(result, source, dict.fromkeys(source, 1800), study=switch)
+        row, = report['rows']
+        self.assertEqual(row['wins'], dict(direct=0, at16=0, at40=1152, hard_control=432))
+        self.assertEqual((row['openings'], len(row['by_seed'])), (288, 4))
+        self.assertEqual(report['games_per_child'], dict(early=6912, late=10368, full=17280))
+        self.assertAlmostEqual(row['late']['pp_per_10k_games'], 200/3*10000/10368)
+        self.assertAlmostEqual(row['late']['pp_per_gpu_hour'], 200/3/.75)
+
     def test_sibling_opposition_and_repeated_identities_on_a_paired_grid(self):
         source = {name: panels()[0] for name in span.SEEDS}
         for scores in source.values():

@@ -1,6 +1,6 @@
 """E546. Verify the two backend switchbacks and four independent Scratch curves.
 
-From game/ run python -IB bench/neural/switch_results.py ATTEMPT [--controller LOG].
+From game/ run python -IB bench/neural/switch_results.py ATTEMPT [--controller LOG] [--growth].
 Only timing is compared by backend. Development outcomes belong to the
 continuation as a whole. This reader never deserializes external model state.
 """
@@ -185,7 +185,7 @@ def summarize(devices, studies):
                      'startup and shutdown. Rates use complete GPU-seconds, including time outside overlap.')
 
 
-def report(attempt, controller=None):
+def report(attempt, controller=None, *, growth=False):
     import switch_plan as plan
     spec = protocol()
     jobs, pins = heads.plan(attempt.parent, study=spec)
@@ -194,21 +194,31 @@ def report(attempt, controller=None):
             'Wrong switch jobs or frozen Past reference')
     receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
     devices, studies = [], []
+    panels_by_job, midpoints = {}, {}
     for i, job in enumerate(jobs):
         name = job['name']
 
         def capture(files, panels):
             studies.append(json.loads(files['study.json']))
+            if growth:
+                panels_by_job[name] = panels
+                midpoints[name] = max(json.loads(files[f'{lane}/{MID-1:04d}.ready.json'])['wall_s']
+                                      for lane in base.LANES)
             return detail(files, panels, name=name)
 
         devices.append(base.device(attempt, job, receipts[name], i, pins, plan, spec, scripts=plan.SCRIPTS,
                                    coverage=coverage, window_check=terminal, detail=capture))
-    return summarize(devices, studies)
+    result = summarize(devices, studies)
+    if growth:
+        import span_growth
+        result['growth'] = span_growth.growth(result, panels_by_job, midpoints, study=sys.modules[__name__])
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--controller', type=Path)
+    parser.add_argument('--growth', action='store_true', help='Pair both children and controls by opening')
     args = parser.parse_args()
-    print(json.dumps(report(args.attempt, args.controller), allow_nan=False))
+    print(json.dumps(report(args.attempt, args.controller, growth=args.growth), allow_nan=False))
