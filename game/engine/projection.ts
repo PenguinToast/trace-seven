@@ -112,8 +112,8 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     if (p.host && (p.zone === 'installed' || p.zone === 'hosted'))
       f.hostedState = p.zone === 'installed' ? 'installed' : 'held'
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
-    if (p.zone === 'installed') {
-      if (viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
+    if (p.zone === 'installed' || p.zone === 'identity') {
+      if (p.zone === 'installed' && viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
       const h = g.hosted(p)
       if (h.length) f.hosted = h.map((q) => face(q))
       if (p.marks.suppressHost && isVisible(viewer, p)) {

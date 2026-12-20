@@ -19,6 +19,19 @@ Reboot changes which designs you can play and what their abilities do. All forma
 - If an install restriction prevents Project Genesis from installing its reverse, it stays on its front with no counters and tries again at the beginning of the next Corp turn.
 - Rate Hike offers every amount up to the greater of the Runner's credit pool and one more than the Corp can pay. Higher amounts have the same outcome.
 
+### In-game choices
+
+Reboot cards use the [shared board controls](engine/cards/README.md#shared-board-controls). Each offer describes the choice and its consequences. Changing the displayed text or control leaves the underlying action keys intact.
+
+| Card | How the player answers |
+| --- | --- |
+| Psychomagnetic Pulse | The Corp selects one of seven splits in the effect menu. Each button shows group A and its complement B. The Runner then chooses A or B. If there is no eligible program, the trash effect has no target and both groups remain legal. |
+| Rate Hike | The Runner sets the search price with the amount picker or a short list of buttons. The preview shows the possible loss, capped at the Runner's credits. The picker suggests 1, or the lowest unaffordable price when the Runner has no credits. The Corp decides whether to pay if it can afford the search. |
+| Project Genesis | The Corp privately selects the reverse side for all copies using the card picker. Each of the three options can be inspected before choosing. |
+| Mako Shuusei | The Runner selects five different sabotage events in the editable card picker. Hosted events stay facedown to the Corp and spectators. A partially completed setup can resume with the remaining choices. |
+| The Horde | At six power counters the Runner selects one of five effects. The prompt explains the counter reset and specifies which card the trash effect applies to. |
+| Calling Card and Project Oskoreia | The deciding player selects a highlighted server on the board. Neither selection starts a run. |
+
 ## Sources
 
 - The [Reboot master spreadsheet](https://docs.google.com/spreadsheets/d/1J2rLDnDd800BjgxKfQffMU2Mg6Fdmzlg5vHuIfGfILs/edit) identifies the core balance changes. They include Jinteki Biotech's Greenhouse reverse. Proposed changes to unreleased sets in the spreadsheet are outside the pool.

@@ -1,11 +1,12 @@
 import { cards } from '../../../catalog.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { termsOffer } from '../../actionTerms.ts'
 import { scoreRestriction } from '../../agenda.ts'
 import { nameCard } from '../../cardPool.ts'
 import { ask, cardRule, offer } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import type { Match } from '../../match.ts'
-import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, named, opaque } from '../../messages.ts'
 import { accessOrigin, printed } from '../../pieces.ts'
 import { isTagged } from '../../requirements.ts'
 import { actionChange, C, R } from '../shared/events.ts'
@@ -55,13 +56,22 @@ const reroute = ask({ card: 'reboot_power_grid_reroute', choose: 'type' },
 
 const pulseID = 'reboot_psychomagnetic_pulse'
 type Pulse = CardContext & { remaining: number }
-const pulseEffects = [msg('Trash 1 installed program'), msg('1 core damage'), msg('2 net damage'), L.changeClicks(R, -2, true)]
-const group = (mask: number) => joinMessages(pulseEffects.filter((_m, i) => mask & (1 << i)), ' + ')
+const trashProgram = msg('Trash 1 installed program')
+const programs = (g: Game) => g.installed(R).filter(t => printed(t)?.type === 'program')
+function pulseGroups(g: Game) {
+  // A always contains the trash instruction, even if it has no eligible target.
+  const effects = [programs(g).length ? trashProgram : msg('Nothing to trash'),
+    msg('1 core damage'), msg('2 net damage'), msg('−2[click] next turn')]
+  return (mask: number) => joinMessages([
+    msg('{0}', opaque(mask & 1 ? 'A' : 'B')),
+    joinMessages(effects.filter((_m, i) => mask & (1 << i))),
+  ], ' — ')
+}
 // Exchanging the two groups changes neither choice. Offer each nonempty
 // partition once, keeping the first instruction in the first group.
 const partitions = [1, 3, 5, 7, 9, 11, 13]
 const pulseTrash = ask({ card: pulseID, choose: 'program' },
-  ({ g, p }: Pulse) => g.pick(R, pulseEffects[0], g.installed(R).filter(t => printed(t)?.type === 'program'), false, p),
+  ({ g, p }: Pulse) => g.pick(R, trashProgram, programs(g), false, p),
   function* (d, t): Flow {
     if (t) return yield* pulseNext.resolve(d, d.g.trashMany([t], R))
     return yield* resolvePulse(d)
@@ -74,14 +84,20 @@ function* resolvePulse({ g, p, remaining }: Pulse): Flow {
 }
 const pulseNext = cardRule(pulseID, resolvePulse, child => child.trash || child.damage)
 const pulseGroup = ask({ card: pulseID, choose: 'group' },
-  ({ g, p, remaining }: Pulse) => g.choose(R, cardName(p), [remaining, remaining ^ 15].map(mask =>
-    ({ value: String(mask), ...labeled(group(mask)) })), p),
+  ({ g, p, remaining }: Pulse) => {
+    const group = pulseGroups(g)
+    return g.choose(R, msg('Choose which group applies to you.'), [remaining, remaining ^ 15].map(mask =>
+      ({ value: String(mask), ...labeled(group(mask)) })), p)
+  },
   function* ({ g, p, remaining }, i) {
     return yield* resolvePulse({ g, p, remaining: i ? remaining ^ 15 : remaining })
   })
 const partition = ask({ card: pulseID, choose: 'partition' },
-  ({ g, p }: CardContext) => g.choose(C, cardName(p), partitions.map(mask =>
-    ({ value: String(mask), ...labeled(joinMessages([group(mask), group(mask ^ 15)], ' / ')) })), p),
+  ({ g, p }: CardContext) => {
+    const group = pulseGroups(g)
+    return g.choose(C, msg('Split the effects. The Runner chooses A or B.'), partitions.map(mask =>
+      ({ value: String(mask), ...termsOffer({ effect: group(mask), detail: group(mask ^ 15) }) })), p)
+  },
   function* (d, i) { return yield* pulseGroup({ ...d, remaining: partitions[i] }) })
 
 const transfer = ask({ card: 'reboot_adaptive_netbranes', choose: 'destination' },
@@ -101,7 +117,8 @@ const camb = cardRule('reboot_project_camb', function* ({ g, p }: CardContext) {
 
 const tolls = [msg('spend 1 click'), msg('Lose {0}₡', 3)]
 const oskoreia = ask({ card: 'reboot_project_oskoreia', choose: 'server' },
-  ({ g, p }: CardContext) => g.choose(C, msg('Choose a server'), g.servers.map(s => ({ value: s.id, ...labeled(L.server(s)) })), p),
+  ({ g, p }: CardContext) => g.choose(C, msg('Choose a server'),
+    g.servers.map(s => ({ value: s.id, ...labeled(L.server(s)) })), p, 'targetServer'),
   function* ({ g, p }, i) {
     for (const key of Object.keys(p.marks)) if (key.startsWith('server:')) delete p.marks[key]
     p.marks['server:' + g.servers[i].id] = 1

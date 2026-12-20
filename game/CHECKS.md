@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Reboot match decisions · December 19, 2026
+
+We restored a sample of each of the 87 registered Reboot decision types and checked how the shared board would present it. We found 50 card picks, two card-name searches, seven server choices, one amount picker and 27 button menus. The controls can change with the legal options and the space available.
+
+We drove nine [Reboot prompts](REBOOT.md#in-game-choices) from real engine positions through the table on all 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit. This included all iPhone Duo layouts, short landscape phones, safe areas and 12 additional translated cases per prompt. All 828 cases passed. We checked board targets, inspection, revising and confirming a five-card selection, both players' effect and price choices, and the keys sent by the controls. The price and the selection survived rotation on the 60 ordinary touch profiles. A separate 320 × 568 check showed the empty program target without disabling the split.
+
+The browser walkthrough captured commands locally. Gameplay and frozen recovery tests exercised resolution, reopening a partial selection and keeping private choices hidden. Live multiplayer delivery, physical devices, screen readers and native-language review were outside the walkthrough.
+
 ## Published Reboot card faces · December 19, 2026
 
 The workshop and inspector passed in Chromium and WebKit across all 80 [responsive layouts](#responsive-ui-checks), including short landscape phones, simulated safe areas and every iPhone Duo layout. We checked Account Siphon, Caterpillar and Project Genesis, including all seven faces, zoom and artist credits. Extra runs covered all 12 translations and separately numbered reverses in the catalog. Two Chromium image decodes failed and two deck imports timed out on a shared test server. All four passed individually and in a full Chromium run with isolated servers.

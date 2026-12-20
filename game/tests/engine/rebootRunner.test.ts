@@ -156,7 +156,9 @@ test('Calling Card pays out for a successful run after it trashes itself', () =>
   const g = fixture()
   start(g)
   const p = add(g, 'reboot_calling_card')
-  exercise(g.install(p, undefined, Infinity), d => pick(d, /Archives/))
+  exercise(g.install(p, undefined, Infinity), d =>
+    d.options.findIndex(o => o.pickPurpose === 'targetServer' && o.mode === 'archives'))
+  assert.equal(p.marks['server:archives'], 1)
   const n = g.runner.credits
   for (let i = 0; i < 3; i++) exercise(registry[p.id].on!.turnStart(g, p), pass)
   assert.equal(p.zone, 'discard')

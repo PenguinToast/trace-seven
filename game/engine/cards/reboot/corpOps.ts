@@ -1,9 +1,10 @@
 import { amounts, type CardContext, type Definition, type Flow, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, opaque } from '../../messages.ts'
 import { purge } from '../../purge.ts'
 import { needPayment } from '../../requirements.ts'
+import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { searchToHQ } from '../shared/deck.ts'
 import { C, R, defineModes, defineRDOrder, drawWarning, needTag } from '../shared/events.ts'
 import { all, gain } from '../shared/extras.ts'
@@ -77,7 +78,7 @@ const rateSearch = ask({ card: rate, choose: 'search' },
 const payment = cardRule(rate, rateSearch, { owns: child => child.paying })
 const payRate = ask({ card: rate, choose: 'payment' },
   ({ g, p, n }: Amount) => g.yes(C, {
-    prompt: cardName(p),
+    prompt: msg('Search R&D?'),
     yesTerms: { cost: msg('Pay {0}₡', n), effect: msg('Add a card to HQ') },
     no: L.text('Runner loses {credits}', { credits: L.credits(Math.min(n, g.runner.credits)) }),
   }, p),
@@ -86,9 +87,19 @@ const payRate = ask({ card: rate, choose: 'payment' },
     g.gain(R, -Math.min(g.runner.credits, n), p)
   })
 const hike = ask({ card: rate, choose: 'amount' },
-  // Above both pools the Corp cannot pay, and the Runner loses their whole pool.
-  ({ g, p }: CardContext) => g.choose(R, cardName(p),
-    amounts(Math.max(g.runner.credits, g.money(C, 'ability', p) + 1), '₡'), p),
+  ({ g, p }: CardContext) => {
+    const funds = g.money(C, 'ability', p)
+    // Above both pools the Corp cannot pay and the Runner loses their whole pool.
+    const choices = amounts(Math.max(g.runner.credits, funds + 1)).map(o => {
+      const n = o.mode, loss = Math.min(n, g.runner.credits)
+      return { ...o, ...labeled(n <= funds
+        ? msg('Corp pays {0}₡ to search or you lose {1}₡', n, loss)
+        : joinMessages([msg('{0}', opaque('X = ' + n)), msg('Lose {0}₡', loss)])) }
+    })
+    // With an empty pool the Runner can deny the search for free.
+    return g.choose(R, msg('Set the price for the Corp’s R&D search'),
+      suggestAmount(choices, g.runner.credits ? 1 : funds + 1), p)
+  },
   function* ({ g, p }, n): Flow {
     if (n <= g.money(C, 'ability', p)) return yield* payRate({ g, p, n })
     g.gain(R, -Math.min(g.runner.credits, n), p)

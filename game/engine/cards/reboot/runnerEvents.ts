@@ -8,7 +8,7 @@ import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { source } from '../shared/gateway.ts'
 import { runAt, runOn } from '../shared/runs.ts'
-import { selectCards } from '../shared/selection.ts'
+import { pickGroup, selectCards } from '../shared/selection.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { flip } from './flip.ts'
 
@@ -129,11 +129,19 @@ const sabotages = (g: Game, p: Piece) => {
   return cardPool(g).all.filter(c => c.type === 'event' && c.subtypes.includes('sabotage') && !used.has(c.id))
 }
 const hostSabotage = ask({ card: mako, choose: 'create' },
-  ({ g, p }: CardContext) => choosePrints(R, msg('Host'), sabotages(g, p), p, undefined,
-    { progress: { limit: 5, picked: g.hosted(p).map(t => t.id) } }),
-  function* ({ g, p }, index): Flow {
+  (ctx: CardContext) => {
+    const { g, p } = ctx
+    const remaining = sabotages(g, p)
+    const picked = g.hosted(p).map(t => t.uid)
+    return choosePrints(R, msg('Choose different sabotage events to host facedown.'), remaining, p, undefined, {
+      group: pickGroup(ctx, 'Host', true),
+      progress: { limit: Math.min(5, picked.length + remaining.length), picked },
+    })
+  },
+  function* (ctx, index): Flow {
+    const { g, p } = ctx
     g.createEvent(sabotages(g, p)[index].id, p)
-    if (g.hosted(p).length < 5 && sabotages(g, p).length) return yield* hostSabotage({ g, p })
+    if (g.hosted(p).length < 5 && sabotages(g, p).length) return yield* hostSabotage(ctx)
   })
 const playSabotage = ask({ card: mako, choose: 'play' },
   ({ g, p }: CardContext) =>

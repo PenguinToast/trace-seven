@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Match } from '../../engine.ts'
 import { hasPurgeEffect, purge } from '../../engine/purge.ts'
+import { InvalidPick } from '../../engine/groupPick.ts'
 import { programTrashChoices } from '../../engine/installPlan.ts'
 import { decks } from '../../catalog.ts'
 import { add, exercise, fixture, install, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
@@ -78,6 +79,28 @@ test('Mako creates five distinct secret events before the opening draw, then opt
   assert.equal(p.counters.virus, 0)
   assert.equal(g.corp.credits, corp - 2)
   assert.equal(first.marks.removed, 1)
+})
+
+test('Mako can finish a partial setup after reopening without duplicating or revealing hosted events', () => {
+  const format = 'history:reboot-new_normal:'
+  let g = new Match('mako-group', { ...decks['starter-corp'], format }, {
+    ...decks['starter-runner'], format, identity: 'reboot_mako_shuusei_black_sheep',
+  }, undefined, undefined, true)
+  const first = g.project('runner').actions[0]
+  g.apply('runner', first.key)
+  g = reopen(g)
+  const view = g.project('runner')
+  const hosted = view.runner.identity.hosted![0]
+  assert.equal(hosted.id, first.id)
+  assert.deepEqual(view.pickProgress?.picked, [hosted.uid])
+  assert.ok(view.actions.every(o => o.id !== first.id))
+  const remaining = view.actions.slice(0, 4)
+  const keys = remaining.map(o => o.key)
+  assert.throws(() => g.apply('runner', keys[0], { pickKeys: [keys[0], ...keys.slice(0, 3)] }), InvalidPick)
+  g.apply('runner', keys[0], { pickKeys: keys })
+  assert.deepEqual(g.project('runner').runner.identity.hosted!.map(t => t.id), [first.id, ...remaining.map(o => o.id)])
+  for (const side of ['corp', 'spectator'] as const)
+    assert.ok(g.project(side).runner.identity.hosted!.every(t => !t.id))
 })
 
 test('the current flips on the third qualifying turn and pays once when an agenda is stolen', () => {

@@ -105,6 +105,34 @@ test('Rate Hike lets the Corp pay for a tutor or forces a loss when the bid exce
   assert.equal(g.runner.credits, 1)
 })
 
+test('An empty Runner pool can still deny Rate Hike or set a price of zero for a free search', () => {
+  let g = fixture()
+  start(g)
+  const op = add(g, 'reboot_rate_hike')
+  const card = add(g, 'enigma', 'deck')
+  step(g, 'credit')
+  g.runner.credits = 0
+  const budget = g.corp.credits
+  step(g, 'play', op)
+  const offers = g.project('runner').actions
+  const deny = offers.find(a => a.amountOffer?.preferred)!
+  assert.equal(deny.mode, budget + 1)
+  assert.equal(offers[0].mode, 0)
+  const restored = reopen(g)
+  g.apply('runner', deny.key)
+  assert.equal(g.runner.credits, 0)
+  assert.equal(g.corp.credits, budget)
+  assert.equal(op.zone, 'discard')
+  assert.equal(card.zone, 'deck')
+
+  g = restored
+  g.apply('runner', offers[0].key)
+  g.apply('corp', g.project('corp').actions.find(a => a.answer)!.key)
+  g.apply('corp', g.project('corp').actions.find(a => a.card === card.uid)!.key)
+  assert.equal(g.corp.credits, budget)
+  assert.equal(g.corp.hand.at(-1)?.id, card.id)
+})
+
 test('Crunch Time can search Archives without shuffling R&D and excludes expensive ice', () => {
   const g = fixture()
   start(g)

@@ -76,11 +76,14 @@ test('Oskoreia retargets after a score and its toll counts as spending during a 
   const g = fixture()
   start(g)
   const p = agenda(g, 'reboot_project_oskoreia')
-  exercise(g.score(p), d => pick(d, 'HQ'))
+  exercise(g.score(p), d => d.options.findIndex(o => o.pickPurpose === 'targetServer' && o.mode === 'hq'))
   assert.equal(p.marks['server:hq'], 1)
-  exercise(g.score(agenda(g, 'reboot_smear_campaign')), d => pick(d, 'R&D'))
+  exercise(g.score(agenda(g, 'reboot_smear_campaign')), d =>
+    d.options[0].pickPurpose === 'order' ? 0 :
+      d.options.findIndex(o => o.pickPurpose === 'targetServer' && o.mode === 'rd'))
   assert.equal(g.corp.badPub, 1)
   assert.equal(p.marks['server:hq'], undefined)
+  assert.equal(p.marks['server:rd'], 1)
   run(g)
   g.runner.clicks = 2
   exercise(g.emit('runStart'), d => pick(d, /click/i))
@@ -127,6 +130,26 @@ test('The Runner chooses one Pulse partition after restoring and takes only thos
   assert.equal(g.flags.nextClicks, -2)
   assert.equal(g.runner.hand.length, grip - 2)
   assert.equal(g.runner.core, 0)
+})
+
+test('A Pulse group with only program trash remains legal if the rig has no eligible program', () => {
+  const g = fixture()
+  start(g)
+  const hidden = install(g, 'cleaver')
+  hidden.faceup = false
+  const p = agenda(g, 'reboot_psychomagnetic_pulse')
+  step(g, 'credit')
+  step(g, 'score', p)
+  const choices = g.project('corp').actions
+  assert.equal(choices.length, 7)
+  g.apply('corp', choices[0].key)
+  const grip = g.runner.hand.length
+  g.apply('runner', g.project('runner').actions[0].key)
+  assert.equal(hidden.zone, 'installed')
+  assert.equal(g.runner.hand.length, grip)
+  assert.equal(g.runner.core, 0)
+  assert.equal(g.flags.nextClicks ?? 0, 0)
+  assert.equal(g.actingSeat, 'corp')
 })
 
 test('Reboot score-area income, retrieval, hand-size and trash effects share the ordinary card zones', () => {

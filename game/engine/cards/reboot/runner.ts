@@ -15,7 +15,7 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { abilityDisplay, publicQuote } from '../shared/abilityDisplay.ts'
 import { central, click, own, turn, earn, oneCard, place } from '../shared/rig.ts'
 import { breachMain } from '../shared/resources.ts'
-import { runOn, grantAccess } from '../shared/runs.ts'
+import { corpLossPreview, runOn, grantAccess } from '../shared/runs.ts'
 import { flip } from './flip.ts'
 import { runnerBreakers } from './runnerBreakers.ts'
 import { runnerEvents } from './runnerEvents.ts'
@@ -134,13 +134,13 @@ const chooseHorde = ask(
   ({ g, p }: CardContext) =>
     g.choose(
       R,
-      cardName(p),
+      msg('Choose one effect, then remove all power counters.'),
       [
         cash(2),
-        draw(1),
+        msg('Draw 1 card'),
         joinMessages([msg('Suffer 1 net damage'), msg('Gain 1 click')]),
-        msg('Corp loses {0} credits', 1),
-        msg('Trash'),
+        corpLossPreview(g, 1),
+        msg('Trash the next card accessed this run'),
       ].map((label, i) => ({ value: i + 1, ...labeled(label) })),
       p,
     ),
@@ -203,6 +203,7 @@ const pickServer = ask(
       msg('Choose a server'),
       g.servers.map(s => ({ value: s.id, ...labeled(L.server(s)) })),
       p,
+      'targetServer',
     ),
   function* ({ g, p }, i) {
     p.marks['server:' + g.servers[i].id] = 1

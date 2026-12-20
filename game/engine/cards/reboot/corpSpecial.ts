@@ -15,7 +15,7 @@ const versions = ['reboot_acheron', 'reboot_cocytus', 'reboot_phlegethon']
 const version = (g: Game) => versions[g.corp.identity.marks.genesis ?? 0]
 const copies = (g: Game) => g.corp.deck.filter(p => p.id === genesis)
 const chooseVersion = ask({ card: genesis, choose: 'reverse' },
-  ({ p }: CardContext) => choosePrints('corp', cardName(p), versions.map(id => cards[id]), p),
+  ({ p }: CardContext) => choosePrints('corp', msg('Secretly choose the reverse side for all copies.'), versions.map(id => cards[id]), p),
   function* ({ g }, i) { g.corp.identity.marks.genesis = i })
 
 // These effects install a different face of the same physical card. Its
