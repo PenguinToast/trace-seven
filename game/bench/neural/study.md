@@ -31059,3 +31059,57 @@ Most recovery after conversion occurred by update 16. Against
 Hard the remaining 24 updates added 4.34 points [−.30, 8.98]
 for Corp and 2.60 [−2.16, 7.37] for Runner. Both endpoints
 remained under 38%. E835 starts from a different training age.
+
+### E837 · Why did three ordinary deals diverge?
+
+Run `natural_drift.py` with CPU Torch and Bun. Replaying only six
+TS games confirmed the original audit digests and identical private
+observations through each first mismatch. The FP32 model with the
+original seat streams reproduced all 650 earlier actions, including
+singleton draws. The first mismatch always involved adjacent options.
+
+| Deal / step | Seat | Active rows mixed / ordinary | Draw | FP32 cutoff | Rounded logits | BF16 step | Moves mixed / ordinary |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 / 291 | Corp | 189 / 84 | .204290 | .204270 | .204299 | .204267 | 1 / 2 |
+| 171 / 217 | Runner | 278 / 170 | .546280 | .546259 | .546360 | .546027 | 1 / 0 |
+| 425 / 142 | Runner | 250 / 169 | .548613 | .548560 | .548555 | .548684 | 4 / 5 |
+
+Active rows follow the saved lengths and Rust refill order. Rounding
+only the FP32 logits to BF16 changed the first two moves. Recomputing
+only the final step in BF16 from the same FP32 recurrent state changed
+the third. These perturbations suffice without changing any random
+draw. The exact CUDA path is unknown because E828 retained neither
+the original scores nor the graph keys. E830 reproduced both arms
+under their respective schedules.
+
+### E838 · Balance invitations to play from natural states
+
+The E827 selection used the same half of the ordinary slots on every
+rotation. Over E769 that would invite 25 Corp deck names every time
+and miss 15 entirely. Keep the first assignment. Redraw it for each
+pair of rounds and use complementary halves within a pair. Both arms
+cover the same registration schedule with independent shuffles. Each
+ordinary slot gets 12 invitations out of 24. Keep the two recurring
+lesson slots in each round outside selection.
+
+Run `natural_stream.py --build` on CPU with the pinned E769 sources
+and then `natural_assignment.py --observed`. Authenticate the original
+eight updates and resumed sixteen separately. Reconstruct every
+archived row and terminal digest against the TS receipts. Save only
+cut positions, aggregate counts and hashes. The first new move follows
+192 voluntary decisions across both seats plus intervening singletons.
+Short source games keep ordinary starts.
+
+| Arm | Invitations | Midgame starts | First Corp | First Runner | Historical rows |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 5,160 | 4,346 | 1,042 | 3,304 | 939,390 |
+| B | 5,160 | 4,336 | 1,073 | 3,263 | 935,287 |
+
+Across both arms 3,300 starts are Standard and 5,382 Open.
+The 1,874,677 historical rows include 207,733 singletons.
+Runner acts first at 75.6% of these starts. Every ordinary slot
+reaches 5–12 starts per arm. All 269 Corp and 212 Runner deck
+names and all represented identities appear in both groups. Names
+can include different exact registrations. Of 4,652 distinct Corp
+registrations, 2,959 occur once. Of 3,895 Runner registrations,
+2,142 occur once. Balance at the individual list level is limited.
