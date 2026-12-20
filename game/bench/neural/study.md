@@ -30433,3 +30433,34 @@ of the starting parent, which is available before the first rollout.
 Cross-host reuse would require a separately verified equivalent
 evaluation environment. Do not mix control and candidate devices
 across a matched grid based on this timing estimate.
+
+### E818 · How much independent evaluation could share the worker?
+
+Run `python -IB bench/neural/panel_overlap_budget.py ATTEMPT...` on
+E770 and E786. Read each deployment, verified terminal record and its
+two-second worker monitor once. Count cgroup CPU deltas once for the
+whole worker. Split at the second frozen 16-update save. Count spare
+core-seconds only in whole bins when both GPUs were training on the
+same side of that split. Charge any unfinished parent to the later
+window. Early idle time cannot pay for later work.
+
+| Trial | Parent CPU inside / outside | Midpoint CPU inside / outside | Missing at 6 cores | Missing at 12 |
+| --- | ---: | ---: | ---: | ---: |
+| E770 | 3,420 / 3,591 | 5,068 / 5,469 | 978 | 0 |
+| E786 | 3,112 / 3,353 | 4,963 / 5,398 | 351 | 0 |
+
+All figures are core-seconds. Inside uses the common panel interval.
+Outside charges all bins touching either evaluator, even if other work
+ran in those bins. The last two columns use that larger charge and cap
+usable slack per bin, across both GPUs combined. Endpoints still wait
+for final weights. These are CPU budgets with ideal scheduling. They
+exclude contention, additional startup and any change to training speed.
+
+Adding observed per-device training and panel memory peaks for the
+corresponding windows reaches at most 21,900 of 24,564 MiB. Host usage
+reached 53,837 of 61,648 MiB including cache. Those counters cannot
+show how much active anonymous memory would coexist. Before concurrent
+production panels, measure anonymous memory and try the parent alone
+at lower priority with unchanged seeds, batch shapes and controls.
+Use training plus evaluation wall time to decide, as in E389 and E407.
+Do not book the estimated spare core-seconds as a throughput gain.
