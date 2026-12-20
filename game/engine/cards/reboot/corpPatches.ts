@@ -143,7 +143,7 @@ export const corpPatches: Record<string, Definition> = {
   reboot_geothermal_fracking: fracking(9),
   reboot_the_cleaners: cleaners(2),
   reboot_tgtbt: { ...agendas.tgtbt, access: tag(2) },
-  reboot_veterans_program: { score: retire('reboot_veterans_program', 3) },
+  reboot_veterans_program: retire('reboot_veterans_program', 3),
   reboot_grndl_power_unleashed: { on: { setup: function* (g, p) { g.gain(C, 7, p); return yield* g.badPublicity(1, 'initial') } } },
   reboot_vulcan_coverup: coverup(3),
   reboot_napd_contract: { ...agendas.napd_contract, stealFee: () => 3, ai: { stealCost: { credits: 3 } } },

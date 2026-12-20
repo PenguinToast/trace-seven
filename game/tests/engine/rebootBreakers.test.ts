@@ -129,6 +129,8 @@ test('The Corp can trash Vipaka for a click, and the Runner can reinstall it whe
   exercise(registry[vipaka.id].abilities!(g, vipaka, 'corp', 'action')[0].exec!())
   assert.equal(g.corp.clicks, clicks - 1)
   assert.equal(g.strength(p), 0)
+  exercise(g.emit('score'), pass)
+  assert.equal(vipaka.zone, 'discard')
   exercise(g.emit('score'))
   assert.equal(vipaka.zone, 'installed')
   assert.equal(g.strength(p), 1)

@@ -2,7 +2,7 @@ import test from 'node:test'
 import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
-import { add, agenda, exercise, fixture, identity, install, live, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, identity, install, live, pass, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
 test('Reboot Haarpsichord excludes Archives from both the first and later steals', () => {
   for (const prefix of ['', 'reboot_']) {
@@ -49,6 +49,8 @@ test('Reboot agenda rewards select up to two cards and ignore additional rez cos
   const a = install(g, 'archer', 'rd'), b = install(g, 'archer', 'hq'), c = install(g, 'archer', 'archives')
   const reward = agenda(g, 'reboot_priority_requisition')
   g.corp.credits = 0
+  exercise(registry[reward.id].score!(g, reward), pass)
+  assert.ok(!a.rezzed && !b.rezzed && !c.rezzed)
   exercise(g.score(reward), d => pick(d, a, b))
   assert.ok(a.rezzed && b.rezzed && !c.rezzed && g.corp.scored.includes(reward))
   const x = add(g, 'pad_campaign'), y = add(g, 'pad_campaign', 'discard')
@@ -59,6 +61,8 @@ test('Reboot agenda rewards select up to two cards and ignore additional rez cos
 
 test('Reboot Genetic Resequencing adds counters to each scored agenda, including itself', () => {
   const g = fixture(), atlas = scored(g, 'project_atlas', 2), gene = agenda(g, 'reboot_genetic_resequencing')
+  exercise(registry[gene.id].score!(g, gene), pass)
+  assert.equal(atlas.counters.agenda, 2)
   exercise(g.score(gene))
   assert.equal(atlas.counters.agenda, 3)
   assert.equal(gene.counters.agenda, 1)
@@ -135,6 +139,12 @@ test('Reboot Constellation Protocol transfers a chosen quantity of up to three c
   const g = fixture(), p = live(g, 'reboot_constellation_protocol')
   const source = install(g, 'ice_wall', 'hq'), target = install(g, 'ice_wall', 'rd')
   source.counters.advancement = 4
+  const skipped = registry[p.id].on!.turnStart!(g, p)
+  const offer = skipped.next()
+  assert.ok(!offer.done)
+  assert.ok(skipped.next(pass(offer.value)).done)
+  exercise(registry[p.id].on!.turnStart!(g, p), d => pick(d, source, target, '0'))
+  assert.equal(source.counters.advancement, 4)
   exercise(registry[p.id].on!.turnStart!(g, p), d => pick(d, source, target, '3'))
   assert.equal(source.counters.advancement, 1)
   assert.equal(target.counters.advancement, 3)
@@ -143,13 +153,57 @@ test('Reboot Constellation Protocol transfers a chosen quantity of up to three c
 test('Reboot search rewards add both selections and Hades orders both returns', () => {
   const g = fixture(), p = agenda(g, 'reboot_the_future_is_now')
   const a = add(g, 'ice_wall', 'deck'), b = add(g, 'hedge_fund', 'deck')
+  const hq = g.corp.hand.length
+  exercise(registry[p.id].score!(g, p), pass)
+  assert.equal(g.corp.hand.length, hq)
   exercise(g.score(p), d => pick(d, a, b))
   assert.ok(g.corp.hand.includes(a) && g.corp.hand.includes(b))
   g.move(a, 'discard')
   g.move(b, 'discard')
   const hades = scored(g, 'reboot_hades_fragment')
+  exercise(registry[hades.id].on!.turnStart!(g, hades), pass)
+  assert.ok(g.corp.discard.includes(a) && g.corp.discard.includes(b))
   exercise(registry[hades.id].on!.turnStart!(g, hades), d => pick(d, a, b))
   assert.deepEqual(g.corp.deck.slice(-2), [a, b])
+})
+
+test('Reboot Aggressive Negotiation requires a score and adds both chosen copies to HQ', () => {
+  const g = fixture()
+  start(g)
+  const op = add(g, 'reboot_aggressive_negotiation')
+  const a = add(g, 'ice_wall', 'deck'), b = add(g, 'ice_wall', 'deck')
+  assert.equal(g.canPlay(op), false)
+  exercise(g.score(agenda(g, 'project_atlas')))
+  assert.ok(g.canPlay(op))
+  exercise(g.play(op), d => pick(d, a, b))
+  assert.ok(g.corp.hand.includes(a) && g.corp.hand.includes(b))
+})
+
+test('Reboot Character Assassination can leave resources alone or trash two through prevention', () => {
+  for (const n of [0, 1, 2]) {
+    const g = fixture()
+    const shield = install(g, 'fall_guy')
+    const targets = [install(g, 'daily_casts'), install(g, 'kati_jones')]
+    exercise(g.score(agenda(g, 'reboot_character_assassination')), d => {
+      const target = targets.slice(0, n).find(t => d.options.some(o => o.card === t.uid))
+      assert.equal(d.side, 'corp')
+      return target ? pick(d, target) : pass(d)
+    })
+    assert.equal(shield.zone, 'installed')
+    for (const [i, t] of targets.entries()) assert.equal(t.zone, i < n ? 'discard' : 'installed')
+  }
+})
+
+test('Reboot Veterans Program can remove zero to three bad publicity up to the current total', () => {
+  for (const [badPub, remove] of [[2, 0], [2, 1], [4, 3]]) {
+    const g = fixture()
+    g.corp.badPub = badPub
+    exercise(g.score(agenda(g, 'reboot_veterans_program')), d => {
+      assert.equal(d.options.length, Math.min(3, badPub) + 1)
+      return remove
+    })
+    assert.equal(g.corp.badPub, badPub - remove)
+  }
 })
 
 test('Restoring a Reboot trace retains its print and the original private stack-ordering procedure', () => {

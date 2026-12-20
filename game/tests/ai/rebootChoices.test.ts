@@ -8,6 +8,23 @@ import { Match } from '../../engine.ts'
 import { add, agenda, exercise, fixture, install, live, pass, run, start } from '../rulings/corpRulingsHelpers.ts'
 import { decisionView, hardPilot } from './pilot.ts'
 
+test('The Corp removes the maximum free bad publicity offered by each print', () => {
+  for (const [id, limit] of Object.entries({
+    clone_retirement: 1, veterans_program: 2, reboot_veterans_program: 3, witness_tampering: 2, restoring_face: 2,
+  })) {
+    for (const total of [1, 4]) {
+      const g = fixture()
+      start(g)
+      g.corp.badPub = total
+      if (id === 'restoring_face') install(g, 'akitaro_watanabe', 'hq')
+      const effect = id === 'witness_tampering' || id === 'restoring_face'
+        ? g.play(add(g, id)) : g.score(agenda(g, id))
+      exercise(effect, hardPilot(g, 'corp'))
+      assert.equal(g.corp.badPub, Math.max(0, total - limit), id)
+    }
+  }
+})
+
 test('opening declarations favor unavoidable server damage and playable hosted income', () => {
   const corp = decks['starter-corp']
   const g = new Match('secret', { ...corp, cards: { ...corp.cards, reboot_project_genesis: 2 } }, decks['starter-runner'])

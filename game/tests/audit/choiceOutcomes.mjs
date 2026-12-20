@@ -69,13 +69,14 @@ const amountMenus = new Set()
 let decisions = 0,
   buttons = 0
 const designs = new Set()
-const constructed = new Set(
+const unlimited = new Set(
   Object.values(cards)
     .filter(c => c.formats.includes('unlimited'))
     .map(c => c.id),
 )
 const reboot = chosenFormat({ current: 'reboot' })
-const routed = new Set([...constructed, ...[...rebootIds].filter(id => cardLegality(cards[id], reboot) === 'legal')])
+const routed = new Set([...unlimited, ...[...rebootIds].filter(id => cardLegality(cards[id], reboot) === 'legal')])
+const hasCardDecisions = id => unlimited.has(id) || rebootIds.has(id)
 function checkRoutes(c, data, d) {
   const g = data.g ?? data.reactions?.g ?? data.breach?.g ?? data.trigger?.g
   if (!g?.project || g.cardPoolVersion < 6) return
@@ -140,11 +141,10 @@ globalThis.choiceTrial = (c, data, d, i) => {
   if (trial?.hit && ++trial.steps > 2000) throw Error('Unexpected continuation')
   const shared = c.mechanic === 'ice' || c.choose === 'optional-reward' || c.choose === 'card-mode'
   if (!c.card && !shared) return i
-  // Card-specific and shared answers use the same Unlimited inventory.
-  // Reboot has separate rules and recovery suites. The route audit
-  // above still inspects decisions from both pools.
+  // Include registered card decisions from both pools. Shared mechanics
+  // keep their existing per-source Unlimited witnesses.
   const source = c.card ?? data.p?.id ?? data.g?.effectSource?.id ?? d.focus?.id
-  if (!constructed.has(source)) return i
+  if (!(c.card ? hasCardDecisions(source) : unlimited.has(source))) return i
   const rule = c.card ? selectionKey(c) : source + '/' + selectionKey(c).replace(/^\//, '')
   if (data.g && data.g.cardPoolVersion < 6) return i
   const n = occurrence++
@@ -232,7 +232,7 @@ if (routeAudit || catalogOnly) {
   process.exit(Number(failed > 0 || routeErrors.size > 0))
 }
 const registered = catalog()
-  .choices.filter(c => constructed.has(c.card))
+  .choices.filter(c => hasCardDecisions(c.card))
   .map(selectionKey)
 const unseen = registered.filter(k => !reached.has(k))
 // Independent of the generated witness table. In particular, a disappearing

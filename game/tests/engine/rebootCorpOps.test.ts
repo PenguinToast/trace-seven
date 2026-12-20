@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { add, agenda, exercise, fixture, install, live, pick, run, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, install, live, pass, pick, run, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
 test('NEXT Level Clearance counts only selected rezzed NEXT ice and can advance a non-advanceable card', () => {
@@ -10,6 +10,9 @@ test('NEXT Level Clearance counts only selected rezzed NEXT ice and can advance 
   const b = live(g, 'next_silver', 'hq')
   const hidden = install(g, 'next_silver', 'rd')
   const other = live(g, 'enigma', 'archives')
+  g.corp.credits = 6
+  exercise(g.play(add(g, 'reboot_next_level_clearance')), pass)
+  assert.ok(a.rezzed && b.rezzed && !other.counters.advancement)
   exercise(g.play(add(g, 'reboot_next_level_clearance')), d => {
     if (d.options.some(o => o.card === b.uid)) {
       assert.ok(!d.options.some(o => o.card === hidden.uid || o.card === other.uid))
@@ -33,6 +36,10 @@ test('Due Diligence checks both play restrictions and pays for Carrington Flare 
   g.runner.tags = 1
   g.flags.lastRuns = 1
   const grip = g.runner.hand.length
+  exercise(g.play(add(g, 'reboot_due_diligence')), pass)
+  assert.equal(g.corp.credits, 7)
+  assert.equal(flare.zone, 'deck')
+  g.corp.credits = 8
   exercise(g.play(op), d => pick(d, flare))
   assert.equal(g.corp.credits, 0)
   assert.equal(g.runner.hand.length, grip - 2)
@@ -51,6 +58,12 @@ test('Dark Pool can cross its strength and end-the-run thresholds by playing Nat
   assert.equal(g.strength(ice), 3)
   exercise(g.fireSub(ice, end))
   assert.ok(!r.ended)
+  const deck = g.corp.deck.slice()
+  exercise(g.fireSub(ice, tutor), pass)
+  assert.deepEqual(g.corp.deck, deck)
+  exercise(g.fireSub(ice, tutor), d => pick(d, 'Yes', 'Shuffle only'))
+  assert.equal(op.zone, 'deck')
+  assert.equal(g.corp.credits, 14)
   exercise(g.fireSub(ice, tutor), d => pick(d, op, 'Yes'))
   assert.equal(op.zone, 'discard')
   assert.equal(g.corp.credits, 20)
@@ -95,6 +108,11 @@ test('Rate Hike lets the Corp pay for a tutor or forces a loss when the bid exce
   start(g)
   const card = add(g, 'enigma', 'deck')
   g.corp.credits = 3
+  g.runner.credits = 1
+  exercise(g.play(add(g, 'reboot_rate_hike')), d => d.side === 'runner' ? 2 : pick(d, /Runner loses/))
+  assert.equal(g.runner.credits, 0)
+  assert.equal(g.corp.credits, 3)
+  assert.equal(card.zone, 'deck')
   exercise(g.play(add(g, 'reboot_rate_hike')), d =>
     d.side === 'runner' ? 2 : pick(d, card, /Add a card to HQ/))
   assert.equal(g.corp.credits, 1)
@@ -145,6 +163,11 @@ test('Crunch Time can search Archives without shuffling R&D and excludes expensi
   })
   assert.equal(ice.zone, 'hand')
   assert.deepEqual(g.corp.deck, before)
+  const wall = add(g, 'ice_wall', 'deck')
+  exercise(g.play(add(g, 'reboot_crunch_time')), pass)
+  assert.equal(g.corp.deck.length, before.length + 1)
+  exercise(g.play(add(g, 'reboot_crunch_time')), d => pick(d, 'R&D', wall))
+  assert.equal(wall.zone, 'hand')
 })
 
 test('Mise en Place resumes its second distinct mode after reordering R&D', () => {
@@ -168,8 +191,10 @@ test('Mise en Place resumes its second distinct mode after reordering R&D', () =
   assert.ok(!g.project('corp').actions.some(o => o.mode === 'arrange'))
   choose('draw')
   g = reopen(g)
-  assert.ok(g.corp.hand.some(p => p.id === t.id))
-  g.apply('corp', g.project('corp').actions[0].key)
+  const drawn = g.corp.hand.find(p => p.id === t.id)
+  assert.ok(drawn)
+  g.apply('corp', g.project('corp').actions.find(a => a.card === drawn.uid)!.key)
+  assert.ok(g.corp.deck.includes(drawn))
   assert.ok(g.corp.discard.some(p => p.id === op.id))
 })
 

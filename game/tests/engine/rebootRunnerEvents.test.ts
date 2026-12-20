@@ -123,6 +123,7 @@ test('the current flips on the third qualifying turn and pays once when an agend
 test('Epiph4ny funds a breaker, cannot fund an install that trashes it, and reverts when trashed', () => {
   const g = board(), p = add(g, 'reboot_futureproofing')
   exercise(g.play(p), d => d.prompt === 'Choose a server' ? pick(d, 'HQ') : pass(d))
+  assert.equal(g.flags['success:hq'], 1)
   assert.equal(p.id, 'reboot_epiph4ny')
   assert.equal(p.zone, 'installed')
   g.runner.credits = 0
@@ -138,6 +139,8 @@ test('Epiph4ny funds a breaker, cannot fund an install that trashes it, and reve
 
 test('Cloudburst searches only cloud breakers, and its condition expires with the host', () => {
   const g = board(), t = add(g, 'reboot_gs_sherman_m3', 'deck'), p = add(g, 'reboot_cloudburst')
+  exercise(g.play(add(g, 'reboot_cloudburst')), pass)
+  assert.equal(t.zone, 'deck')
   exercise(g.play(p), d => pick(d, t))
   assert.equal(t.zone, 'installed')
   assert.equal(p.host, t)
@@ -165,10 +168,11 @@ test('Repurpose checks and pays all three installed cards before drawing', () =>
   assert.ok(!g.canPlay(p))
   install(g, 'mimic')
   assert.ok(g.canPlay(p))
+  const keep = install(g, 'daily_casts')
   const size = g.runner.hand.length
-  exercise(g.play(p))
+  exercise(g.play(p), d => d.options.findIndex(o => o.card !== keep.uid))
   assert.equal(g.runner.hand.length, size + 6)
-  assert.equal(g.rig.length, 0)
+  assert.deepEqual(g.rig, [keep])
 })
 
 test('By Popular Demand retains the remaining runs across recovery and ends the action phase', () => {
@@ -186,6 +190,7 @@ test('By Popular Demand retains the remaining runs across recovery and ends the 
     g.apply(g.actingSeat, next.key)
   }
   assert.equal(choices, 4)
+  assert.equal(g.flags['lastSuccess:archives'], 4)
   assert.equal(g.runner.clicks, 0)
 })
 
@@ -201,6 +206,8 @@ test('R&D run events count cards from the deck, excluding roots, for income and 
   assert.equal(g.runner.credits, credits - dots.card.cost! + 2)
   assert.equal(g.runner.hand.length, size)
   const hw = add(g, 'hq_interface', 'deck')
+  exercise(g.play(add(g, 'reboot_reverse_engineering')), pass)
+  assert.equal(hw.zone, 'deck')
   const event = add(g, 'reboot_reverse_engineering')
   exercise(g.play(event), d => d.options.some(o => o.card === hw.uid) ? pick(d, hw) : pass(d))
   assert.equal(hw.zone, 'installed')
@@ -222,6 +229,8 @@ test('For the Laughs trashes only the first of multiple HQ accesses', () => {
 test('Multitasking discounts both installs but excludes programs', () => {
   const g = board(), hw = add(g, 'hq_interface'), res = add(g, 'daily_casts')
   const prog = add(g, 'corroder')
+  exercise(g.play(add(g, 'reboot_multitasking')), pass)
+  assert.ok(g.runner.hand.includes(hw) && g.runner.hand.includes(res))
   exercise(g.play(add(g, 'reboot_multitasking')), d => {
     if (d.options.some(o => o.card === hw.uid || o.card === res.uid)) {
       assert.ok(!d.options.some(o => o.card === prog.uid))
@@ -230,18 +239,21 @@ test('Multitasking discounts both installs but excludes programs', () => {
     return pass(d)
   })
   for (const card of [hw, res]) assert.equal(card.marks.installFee, card.card.cost! - 2)
+  assert.equal(g.flags['success:hq'], 2)
 })
 
 test('Stakeout takes run events for free and charges only for chosen non-run cards', () => {
-  const g = board()
-  const run = add(g, 'dirty_laundry', 'deck'), other = add(g, 'easy_mark', 'deck')
-  const missed = add(g, 'corroder', 'deck')
-  g.runner.credits = 1
-  exercise(g.play(add(g, 'reboot_stakeout')), d => pick(d, other))
-  assert.equal(run.zone, 'hand')
-  assert.equal(other.zone, 'hand')
-  assert.equal(missed.zone, 'deck')
-  assert.equal(g.runner.credits, 0)
+  for (const credits of [1, 2]) {
+    const g = board()
+    const run = add(g, 'dirty_laundry', 'deck'), other = add(g, 'easy_mark', 'deck')
+    const missed = add(g, 'corroder', 'deck')
+    g.runner.credits = credits
+    exercise(g.play(add(g, 'reboot_stakeout')), d => other.zone === 'deck' ? pick(d, other) : pass(d))
+    assert.equal(run.zone, 'hand')
+    assert.equal(other.zone, 'hand')
+    assert.equal(missed.zone, 'deck')
+    assert.equal(g.runner.credits, credits - 1)
+  }
 })
 
 test('Downsizing taxes advancement and purge; Bad Seed can seed unrezzed ice; Blue Monday recurs from an empty pool', () => {

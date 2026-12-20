@@ -1025,6 +1025,93 @@ reanimation_protocol/ice-to-install-and-rez-from-archives	liability | non-liabil
 reaper_function/trash-to-deal-net-damage	no | yes
 rebirth/identity	#name
 reboot/select-cards	#target | decline
+reboot_24_7_news_cycle/select-cards	#target
+reboot_acheron/recycle	#target
+reboot_adaptive_netbranes/destination	#target
+reboot_adaptive_netbranes/source	#target | decline
+reboot_aggressive_negotiation/select-cards	#target
+reboot_almenara/tag	no | yes
+reboot_astroscript_pilot_program/advance	#target
+reboot_bad_seed/virus	#target
+reboot_blackmail/run-server	#server
+reboot_bowstring/pay-ice-toll///1	pay | resolve
+reboot_by_popular_demand/run-server	#server
+reboot_calling_card/server	archives | hq | rd
+reboot_character_assassination/select-cards	#target | decline
+reboot_cloudburst/stack-install	#target | decline
+reboot_company_mixer/select-cards	#target | decline
+reboot_constellation_protocol/amount	#positive | #zero
+reboot_constellation_protocol/from	#target | decline
+reboot_constellation_protocol/to	#target
+reboot_crunch_time/ice	#target | decline
+reboot_crunch_time/pile	deck | discard
+reboot_dark_pool/play-operation	#target | decline
+reboot_dark_pool/search	no | yes
+reboot_due_diligence/play-operation	#target | decline
+reboot_express_delivery/select-cards	#target
+reboot_faust/select-cards	#target
+reboot_flood_the_zone/reveal	no | yes
+reboot_furnace/trash	#target | decline
+reboot_futureproofing/run-server	#server
+reboot_genetic_resequencing/agenda-counters	no | yes
+reboot_gish_gallop/score	no | yes
+reboot_hades_fragment/select-cards	#target | decline
+reboot_human_rights_riot/hq	#target
+reboot_kampala_city_grid/return	no | yes
+reboot_karim_hamdan/trash	#target | decline
+reboot_kyuudoka/forfeit-agenda	#target
+reboot_lemuria_codecracker/expose	#target
+reboot_mako_shuusei_black_sheep/create	#name
+reboot_mako_shuusei_black_sheep/play	#target | decline
+reboot_mastiff/pay-ice-toll///1	pay | resolve
+reboot_mastiff/pay-ice-toll///2	pay | resolve
+reboot_mastiff/pay-ice-toll///3	pay | resolve
+reboot_mindmap_optimization/grip-cost	#target
+reboot_mise_en_place/arrange-rd	#target
+reboot_mise_en_place/ice	#target
+reboot_mise_en_place/recycle	#target
+reboot_multitasking/install	#target | decline
+reboot_multitasking/run-server	#server
+reboot_neutralizing_agent/name	#name
+reboot_next_level_clearance/advance	#target
+reboot_next_level_clearance/select-cards	#target | decline
+reboot_nostalgiologists/recover	#target
+reboot_oddly_specific_horoscope/runner-card	#name
+reboot_p3tri/install-discount	#target | decline
+reboot_p3tri/virus	#target
+reboot_plausible_deniability/prevent-steal	no | yes
+reboot_power_grid_reroute/type	hardware | virtual
+reboot_priority_requisition/select-cards	#target | decline
+reboot_project_genesis/reverse	#name
+reboot_project_oskoreia/server	archives | hq | rd
+reboot_project_oskoreia/toll	click | lose
+reboot_psychomagnetic_pulse/group	#target
+reboot_psychomagnetic_pulse/partition	#target
+reboot_psychomagnetic_pulse/program	#target
+reboot_rasmin_bridger/pay-ice-toll///1	pay | resolve
+reboot_rate_hike/amount	#positive | #zero
+reboot_rate_hike/payment	no | yes
+reboot_rate_hike/search	#target
+reboot_recycling_plant/trash	#target | decline
+reboot_red_carpet/toll	end | pay
+reboot_refragmenter/aside	no | yes
+reboot_repurpose/select-cards	#target
+reboot_reverse_engineering/stack-install	#target | decline
+reboot_stakeout/grip	#target | decline
+reboot_stim_graft/run-server	#server
+reboot_talent_scout/tag	end | tag
+reboot_the_future_is_now/select-cards	#target | decline
+reboot_the_horde_defiant_disenfrancistos/effect	#1 | #2 | #3 | #4 | #5
+reboot_the_sisters/root	#target | decline
+reboot_thicket/grip	#target
+reboot_thistle/install	no | yes
+reboot_uncanny_compulsion/recycle	#target
+reboot_uncanny_compulsion/select-cards	#target
+reboot_uncanny_compulsion/top	#target
+reboot_uninstall/select-cards	#target | decline
+reboot_veterans_program/remove-bad-publicity	#positive | #zero
+reboot_vipaka/install	no | yes
+reboot_zero_waste_agrefineries/draw	no | yes
 reclaim/install-card	#target
 reclaim/trash-grip	#target
 reclamation_order/name	#name

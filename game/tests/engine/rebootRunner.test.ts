@@ -110,7 +110,9 @@ test('Human Rights Riot counts the first central access trash and Glee counts ev
   const n = g.runner.credits
   add(g, 'ice_wall', 'deck')
   add(g, 'ice_wall', 'deck')
-  exercise(g.makeRun('rd'), pass)
+  const chosen = g.corp.hand.at(-1)!
+  exercise(g.makeRun('rd'), d => d.options.some(o => o.card === chosen.uid) ? pick(d, chosen) : pass(d))
+  assert.equal(chosen.zone, 'discard')
   assert.equal(g.runner.credits, n + 3)
   exercise(g.makeRun('rd'), pass)
   assert.equal(g.runner.credits, n + 4)
@@ -123,6 +125,10 @@ test('Refragmenter waits until run end to bottom the card even after spending it
     t = add(g, 'ice_wall', 'deck')
   p.counters.power = 1
   const n = g.runner.hand.length
+  exercise(g.makeRun('rd'), pass)
+  assert.equal(p.counters.power, 1)
+  assert.equal(g.corp.deck[0], t)
+  assert.equal(g.runner.hand.length, n)
   exercise(g.makeRun('rd'), d => (d.focus === p ? pick(d, 'Yes') : pass(d)))
   assert.equal(g.corp.deck.at(-1), t)
   assert.equal(p.zone, 'discard')
@@ -168,20 +174,21 @@ test('Stim Graft expires its credits, deals core damage and removes one power co
   const p = install(g, 'reboot_stim_graft')
   g.runner.clicks = 4
   use(g, p, d => pick(d, /Archives/, /Pass priority|Continue/))
+  assert.equal(g.flags['success:archives'], 1)
   assert.equal(g.runner.core, 1)
   assert.equal(p.counters.power, 5)
   assert.equal(p.counters.credit, 0)
 })
 
-test('Calling Card pays out for a successful run after it trashes itself', () => {
+for (const server of ['hq', 'rd', 'archives']) test('Calling Card runs ' + server + ' after it trashes itself', () => {
   const g = fixture()
   start(g)
   const p = add(g, 'reboot_calling_card')
   exercise(g.install(p, undefined, Infinity), d =>
-    d.options.findIndex(o => o.pickPurpose === 'targetServer' && o.mode === 'archives'))
-  assert.equal(p.marks['server:archives'], 1)
+    d.options.findIndex(o => o.pickPurpose === 'targetServer' && o.mode === server))
   const n = g.runner.credits
   for (let i = 0; i < 3; i++) exercise(registry[p.id].on!.turnStart(g, p), pass)
+  assert.equal(g.flags['success:' + server], 1)
   assert.equal(p.zone, 'discard')
   assert.equal(g.runner.credits, n + 6)
 })
@@ -219,19 +226,24 @@ test('Lab Rat and Trojan Stable deplete differently, including a purge of hosted
 })
 
 test('The Horde counts HQ and R&D together and repeats a chosen effect on the sixth counter', () => {
-  const g = fixture()
-  start(g)
-  const p = identity(g, 'reboot_the_horde_defiant_disenfrancistos')
-  p.counters.power = 5
-  add(g, 'ice_wall', 'deck')
-  const hand = g.runner.hand.length,
-    clicks = g.runner.clicks
-  exercise(g.makeRun('rd'), d => (d.focus === p ? pick(d, /net damage/) : pass(d)))
-  assert.equal(p.counters.power, 0)
-  assert.equal(g.runner.hand.length, hand - 1)
-  assert.equal(g.runner.clicks, clicks + 1)
-  exercise(g.makeRun('hq'), pass)
-  assert.equal(p.counters.power, 0)
+  for (const effect of [1, 2, 3, 4, 5]) {
+    const g = fixture()
+    start(g)
+    const p = identity(g, 'reboot_the_horde_defiant_disenfrancistos')
+    p.counters.power = 5
+    const top = add(g, 'ice_wall', 'deck')
+    const { credits, clicks, hand: { length } } = g.runner
+    const corp = g.corp.credits
+    exercise(g.makeRun('rd'), d => d.focus === p ? effect - 1 : pass(d))
+    assert.equal(g.runner.credits, credits + (effect === 1 ? 2 : 0))
+    assert.equal(g.runner.hand.length, length + (effect === 2 ? 1 : effect === 3 ? -1 : 0))
+    assert.equal(g.runner.clicks, clicks + (effect === 3 ? 1 : 0))
+    assert.equal(g.corp.credits, corp - (effect === 4 ? 1 : 0))
+    assert.equal(top.zone, effect === 5 ? 'discard' : 'deck')
+    assert.equal(p.counters.power, 0)
+    exercise(g.makeRun('hq'), pass)
+    assert.equal(p.counters.power, 0)
+  }
 })
 
 test('Neutralizing Agent names a design and converts three access trashes into a point', () => {
@@ -289,6 +301,9 @@ test('Furnace spends an installed card on extra access and Hype pays on the resu
   add(g, 'ice_wall', 'deck')
   const n = g.runner.credits,
     hand = g.runner.hand.length
+  exercise(g.makeRun('rd'), pass)
+  assert.equal(q.zone, 'installed')
+  assert.equal(g.runner.scored.length, 0)
   exercise(g.makeRun('rd'), d => (d.focus === p ? pick(d, q) : pass(d)))
   assert.equal(q.zone, 'discard')
   assert.equal(hype.zone, 'discard')
@@ -323,6 +338,9 @@ test('Karim exchanges a program for a draw and a credit, and ZDNet restricts wit
   const t = add(g, 'corroder')
   const n = g.runner.credits,
     hand = g.runner.hand.length
+  exercise(g.emit('turnStart'), pass)
+  assert.equal(t.zone, 'hand')
+  assert.equal(g.runner.credits, n)
   exercise(g.emit('turnStart'), d => (d.focus === karim ? pick(d, t) : pass(d)))
   assert.equal(t.zone, 'discard')
   assert.equal(g.runner.hand.length, hand)

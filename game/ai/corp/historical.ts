@@ -1,5 +1,6 @@
 import { baseDesign } from '../../reboot.ts'
 import { historicalIds } from '../../catalog.ts'
+import { msg } from '../../engine/messageFormat.ts'
 import { accessDamage } from '../runner/targets.ts'
 import { assetTriggers, cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
@@ -596,6 +597,9 @@ export function historicalChoice(x: Context, a: Action, f?: Face) {
     return plan(a.answer === safe ? 10 : 0, protect)
   }
   if (typeof a.mode === 'number') {
+    // Any cost has already been paid. Removing less leaves the Runner
+    // with more free credits on every subsequent run.
+    if (hint?.removeBadPub && v.focus) return plan(a.mode, msg('Remove {0} bad publicity', a.mode))
     if (id === 'shi_kyu') {
       // One more than the visible grip forces an unprotected Runner
       // to concede a point. Any larger payment buys the same result.

@@ -63,6 +63,8 @@ test('Even an unrezzed Thistle punishes the Runner, then can recover on a Corp s
   const grip = g.runner.hand.length
   exercise(g.trashMany([p], 'runner'))
   assert.equal(g.runner.hand.length, grip - 1)
+  exercise(g.score(agenda(g, 'project_vitruvius')), pass)
+  assert.equal(p.zone, 'discard')
   exercise(g.score(agenda(g, 'project_vitruvius')), d => pick(d, 'Yes', 'New remote'))
   assert.equal(p.zone, 'installed')
   activate(g, p)
@@ -83,6 +85,8 @@ test('Kampala charges only its server, trashes on the run, and returns against a
   exercise(g.emit('turnStart'))
   assert.equal(p.zone, 'discard')
   g.runner.tags = 1
+  exercise(g.emit('turnStart'), pass)
+  assert.equal(p.zone, 'discard')
   exercise(g.emit('turnStart'), d => pick(d, 'Yes'))
   assert.equal(p.zone, 'hand')
 })
@@ -91,6 +95,11 @@ test('Flood the Zone needs an unbroken stay in HQ between turn boundaries', () =
   const g = board()
   const p = add(g, 'reboot_flood_the_zone')
   const credits = g.corp.credits
+  exercise(g.emit('turnEnd'), pass)
+  exercise(g.emit('turnStart'))
+  assert.equal(p.zone, 'hand')
+  assert.ok(!g.project('runner').log.some(line => line.includes(p.card.title)))
+  assert.equal(g.corp.credits, credits)
   exercise(g.emit('turnEnd'), d => pick(d, 'Reveal'))
   assert.ok(p.marks.revealedFlood)
   g.move(p, 'discard')
@@ -141,6 +150,9 @@ test('Recycling and Nootropics income disqualify Cerevue, and CDO alternates bet
   const recycle = live(g, 'reboot_recycling_plant')
   const q = add(g, 'hedge_fund')
   const credits = g.corp.credits
+  exercise(g.emit('turnStart'), pass)
+  assert.equal(q.zone, 'hand')
+  assert.equal(g.corp.credits, credits)
   exercise(g.emit('turnStart'), d => pick(d, q))
   exercise(g.emit('turnEnd'))
   assert.equal(g.corp.credits, credits + 1)
@@ -221,6 +233,56 @@ test('Bowstring substitutes for an additional forfeiture without a scored agenda
   assert.equal(bow.zone, 'discard')
   const archer = install(g, 'archer', 'rd')
   assert.equal(canRez(g, archer), false)
+  const agenda = add(g, 'hostile_takeover')
+  g.move(agenda, 'scored')
+  const another = install(g, 'reboot_kyuudoka', 'rd'), substitute = live(g, 'reboot_bowstring', 'hq')
+  g.corp.credits = 10
+  exercise(g.rez(another), d => pick(d, substitute))
+  assert.ok(another.rezzed && g.corp.scored.includes(agenda))
+  assert.equal(substitute.zone, 'discard')
+})
+
+test('Talent Scout offers a tag instead of ending the run, then Red Carpet charges for every tag', () => {
+  const g = board(), ice = live(g, 'reboot_talent_scout', 'rd')
+  let r = run(g)
+  r.ice = ice
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => pick(d, 'End the run'))
+  assert.ok(r.ended)
+  assert.equal(g.runner.tags, 0)
+
+  r = run(g)
+  r.ice = ice
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => pick(d, 'Take 1 tag'))
+  assert.ok(!r.ended)
+  assert.equal(g.runner.tags, 1)
+  g.run = undefined
+  exercise(g.emit('turnStart'))
+  assert.equal(ice.id, 'reboot_red_carpet')
+  r = run(g)
+  r.ice = ice
+  for (const row of g.subs(ice).slice(0, 2)) exercise(g.fireSub(ice, row))
+  assert.equal(g.runner.tags, 3)
+  const toll = g.subs(ice)[2]
+  g.runner.credits = 6
+  exercise(g.fireSub(ice, toll), d => pick(d, /Pay/))
+  assert.ok(!r.ended)
+  assert.equal(g.runner.credits, 3)
+  exercise(g.fireSub(ice, toll), d => pick(d, 'End the run'))
+  assert.ok(r.ended)
+  assert.equal(g.runner.credits, 3)
+})
+
+test('Bowstring lets the Runner keep their credits or pay three to continue', () => {
+  const g = board(), ice = live(g, 'reboot_bowstring', 'rd')
+  const toll = g.subs(ice)[0]
+  for (const pay of [true, false]) {
+    const r = run(g)
+    r.ice = ice
+    g.runner.credits = 3
+    exercise(g.fireSub(ice, toll), d => pick(d, pay ? /Pay/ : /End the run/i))
+    assert.equal(!!r.ended, !pay)
+    assert.equal(g.runner.credits, pay ? 0 : 3)
+  }
 })
 
 test('Bouncer and Kwolek check installed fracters, while Doublespeak checks decoders', () => {
@@ -255,7 +317,9 @@ test('Thicket takes one grip card for a break, and only on itself', () => {
   r.ice = p
   r.subs = g.subs(p).map(s => new EncounterRow(s))
   const n = g.runner.hand.length
-  exercise(offers()[0].exec!())
+  const chosen = g.runner.hand.at(-1)!
+  exercise(offers()[0].exec!(), d => pick(d, chosen))
+  assert.equal(chosen.zone, 'discard')
   assert.equal(g.runner.hand.length, n - 1)
   assert.equal(r.subs.filter(s => s.broken).length, 1)
 })
@@ -326,8 +390,14 @@ test('The Sisters saves an unrezzed root card before access, and Rasmin taxes a 
   const r = run(g)
   r.server = p.server!
   const before = g.runner.credits
+  exercise(g.emit('passIce', ice), d => pick(d, 'End the run'))
+  assert.ok(r.ended)
+  assert.equal(g.runner.credits, before)
+  run(g).server = p.server!
   exercise(g.emit('passIce', ice), d => pick(d, /Pay/))
   assert.equal(g.runner.credits, before - 1)
+  exercise(g.emit('success'), pass)
+  assert.equal(target.zone, 'installed')
   exercise(g.emit('success'), d => pick(d, target))
   assert.equal(g.corp.deck[0], target)
 })
@@ -342,8 +412,12 @@ test('Almenara spends its only signal after passing, and Billboard requires a li
   assert.equal(rezQuote(g, sign).cost, full - 2)
   const before = g.corp.credits
   run(g).ice = ice
+  exercise(g.emit('passIce', ice), pass)
+  assert.equal(g.corp.credits, before)
+  assert.equal(g.runner.tags, 0)
+  assert.equal(ice.counters.power, 1)
   exercise(g.emit('passIce', ice), d => pick(d, /Yes|Give 1 tag/))
-  exercise(g.emit('passIce', ice))
+  exercise(g.emit('passIce', ice), () => assert.fail('Almenara has no power counter left'))
   assert.equal(g.corp.credits, before - 1)
   assert.equal(g.runner.tags, 1)
   assert.equal(ice.counters.power, 0)
@@ -362,6 +436,19 @@ test('Tenuki resolves a selected AP arrow, including its pay-or-damage choice', 
   g.runner.credits = 0
   exercise(g.fireSub(source, g.subs(source)[0]), d => pick(d, ap))
   assert.equal(g.runner.hand.length, grip - 1)
+})
+
+test('The Runner can pay or suffer damage independently for each Mastiff subroutine', () => {
+  for (const payments of [[1, 0, 1], [0, 1, 0]]) {
+    const g = board(), ice = live(g, 'reboot_mastiff', 'rd')
+    run(g).ice = ice
+    for (const [i, sub] of g.subs(ice).entries()) {
+      const credits = g.runner.credits, grip = g.runner.hand.length
+      exercise(g.fireSub(ice, sub), d => pick(d, payments[i] ? /Pay/ : /Suffer/))
+      assert.equal(g.runner.credits, credits - payments[i])
+      assert.equal(g.runner.hand.length, grip - (1 - payments[i]))
+    }
+  }
 })
 
 test('Anklebiter bounces the fracter that would otherwise stop Bouncer firing during rez', () => {

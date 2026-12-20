@@ -71,9 +71,11 @@ test('Project Genesis secretly chooses one reverse before drawing. Copies share 
 test('The Genesis asset recycles Archives and pays at turn start. Its upgrade damages only on runs at its server.', () => {
   const g = fixture()
   const archived = [add(g, 'hedge_fund', 'discard'), add(g, 'ice_wall', 'discard')]
+  const left = add(g, 'hedge_fund', 'discard')
   const host = live(g, 'reboot_consolidation', 'hq')
   const p = live(g, genesis, 'host/' + host.uid)
-  for (let i = 0; i < 3; ++i) exercise(g.emit('turnStart'), d => pick(d, /Consolidation/))
+  for (let i = 0; i < 3; ++i) exercise(g.emit('turnStart'), d => pick(d, /Consolidation/, ...archived))
+  assert.equal(left.zone, 'discard')
   assert.equal(p.id, 'reboot_acheron')
   assert.equal(p.host, host)
   assert.ok(archived.every(p => g.corp.deck.includes(p)))

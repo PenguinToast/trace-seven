@@ -30,6 +30,7 @@ export function answerCategory(rule, o, data, decision, c) {
 // Numeric modes of these printed choices select different instructions,
 // not quantities. Keep them separate even when both numbers are positive.
 const enumerated = new Set([
+  'effect',
   'income-or-damage',
   'pile',
   'ice-subtype',

@@ -29,15 +29,15 @@ test('Reboot Faust needs three grip cards to pump but still spends just one to b
   const menu = () => registry[f.id].abilities!(g, f, 'runner', r.phase)
   const pump = () => menu().find(o => o.dynamic === 'pump')
   const before = g.strength(f)
-  add(g, 'corroder')
+  const keep = add(g, 'corroder')
   add(g, 'sure_gamble')
   assert.equal(pump(), undefined)
   assert.equal(usesNeeded(f.id, 1, 2), 4)
   assert.equal(usesNeeded('faust', 1, 2), 2)
   add(g, 'sure_gamble')
   add(g, 'sure_gamble')
-  exercise(pump()!.exec!())
-  assert.equal(g.runner.hand.length, 1)
+  exercise(pump()!.exec!(), d => d.options.findIndex(o => o.card !== keep.uid))
+  assert.deepEqual(g.runner.hand, [keep])
   assert.equal(g.strength(f), before + 2)
   exercise(menu().find(o => o.breakCount)!.exec!())
   assert.equal(g.runner.hand.length, 0)
@@ -55,6 +55,7 @@ test('Blackmail permits exactly one ice rez in Reboot and leaves the original pr
     exercise(g.play(event), d => {
       if (g.run && !checked) {
         checked = true
+        assert.equal(g.run.server, 'rd')
         assert.equal(canRez(g, outer), reboot)
         if (reboot) activate(g, outer)
         assert.equal(canRez(g, inner), false)
@@ -97,6 +98,8 @@ test('Reboot Progenitor checks printed MU; Uninstall returns both a chosen host 
   assert.ok(canHost(g, h, p))
   assert.ok(!canHost(g, h, larger))
   exercise(g.install(p), d => pick(d, h))
+  assert.equal(p.host, h)
+  exercise(g.play(add(g, 'reboot_uninstall')), pass)
   assert.equal(p.host, h)
   exercise(g.play(add(g, 'reboot_uninstall')), d => pick(d, h, p))
   assert.equal(h.zone, 'hand')
@@ -144,7 +147,9 @@ test('Reboot Satellite Uplink exposes three, Lemuria charges no credits, and Cor
   const p = install(g, 'reboot_lemuria_codecracker'), chip = install(g, 'reboot_cortez_chip')
   g.flags['success:hq'] = 1
   g.runner.credits = 0
-  use(g, p, d => pick(d, walls[0]))
+  const fresh = install(g, 'ice_wall', 'new')
+  use(g, p, d => pick(d, fresh))
+  assert.equal(g.flags['exposedBy:' + fresh.uid], g.serial)
   const before = rezFee(g, walls[0])
   use(g, chip, d => pick(d, walls[0]))
   assert.equal(rezFee(g, walls[0]), before + 3)

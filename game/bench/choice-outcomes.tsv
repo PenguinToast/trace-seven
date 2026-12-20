@@ -2024,6 +2024,148 @@ reaper_function/trash-to-deal-net-damage	yes	tests/engine/publicTurnQuestions.te
 rebirth/identity	#name	tests/engine/auditEventCosts.test.ts	Watch the World Burn still removes copies after the Runner plays Rebirth	other target
 reboot/select-cards	#target	tests/engine/historicalReverie.test.ts	Reboot installs from heap facedown; Labor Rights can recycle its own milled cards	decline
 reboot/select-cards	decline	tests/engine/auditEventBranches.test.ts	Reboot replaces access even when the Runner installs nothing	#target
+reboot_24_7_news_cycle/select-cards	#target	tests/engine/rebootCorpPatches.test.ts	Reboot 24/7 forfeits three agendas during resolution and replays a surviving score only on full payment	other target
+reboot_acheron/recycle	#target	tests/engine/rebootCorpSpecial.test.ts	The Genesis asset recycles Archives and pays at turn start. Its upgrade damages only on runs at its server.	other target
+reboot_adaptive_netbranes/destination	#target	tests/engine/rebootCorpAgendas.test.ts	CAMB advances itself despite the basic advance restriction, then Netbranes can move one counter	omit effect
+reboot_adaptive_netbranes/source	#target	tests/engine/rebootCorpAgendas.test.ts	CAMB advances itself despite the basic advance restriction, then Netbranes can move one counter	decline
+reboot_adaptive_netbranes/source	decline	tests/engine/rebootCorpAgendas.test.ts	CAMB advances itself despite the basic advance restriction, then Netbranes can move one counter	#target
+reboot_aggressive_negotiation/select-cards	#target	tests/engine/rebootCorpPatches.test.ts	Reboot Aggressive Negotiation requires a score and adds both chosen copies to HQ	other target
+reboot_almenara/tag	no	tests/engine/rebootCorp.test.ts	Almenara spends its only signal after passing, and Billboard requires a live advertisement	yes
+reboot_almenara/tag	yes	tests/engine/rebootCorp.test.ts	Almenara spends its only signal after passing, and Billboard requires a live advertisement	no
+reboot_astroscript_pilot_program/advance	#target	tests/engine/rebootCorpPatches.test.ts	Only the original AstroScript can advance a fresh install	omit effect
+reboot_bad_seed/virus	#target	tests/engine/rebootRunnerEvents.test.ts	Downsizing taxes advancement and purge; Bad Seed can seed unrezzed ice; Blue Monday recurs from an empty pool	omit effect
+reboot_blackmail/run-server	#server	tests/engine/rebootRunnerPatches.test.ts	Blackmail permits exactly one ice rez in Reboot and leaves the original prohibition intact	other target
+reboot_bowstring/pay-ice-toll///1	pay	tests/engine/rebootCorp.test.ts	Bowstring lets the Runner keep their credits or pay three to continue	resolve
+reboot_bowstring/pay-ice-toll///1	resolve	tests/engine/rebootCorp.test.ts	Bowstring lets the Runner keep their credits or pay three to continue	pay
+reboot_by_popular_demand/run-server	#server	tests/engine/rebootRunnerEvents.test.ts	By Popular Demand retains the remaining runs across recovery and ends the action phase	other target
+reboot_calling_card/server	archives	tests/engine/rebootRunner.test.ts	Calling Card runs archives after it trashes itself	hq
+reboot_calling_card/server	hq	tests/engine/rebootRunner.test.ts	Calling Card runs hq after it trashes itself	rd
+reboot_calling_card/server	rd	tests/engine/rebootRunner.test.ts	Calling Card runs rd after it trashes itself	hq
+reboot_character_assassination/select-cards	#target	tests/engine/rebootCorpPatches.test.ts	Reboot Character Assassination can leave resources alone or trash two through prevention	decline
+reboot_character_assassination/select-cards	decline	tests/engine/rebootCorpPatches.test.ts	Reboot Character Assassination can leave resources alone or trash two through prevention	#target
+reboot_cloudburst/stack-install	#target	tests/engine/rebootRunnerEvents.test.ts	Cloudburst searches only cloud breakers, and its condition expires with the host	decline
+reboot_cloudburst/stack-install	decline	tests/engine/rebootRunnerEvents.test.ts	Cloudburst searches only cloud breakers, and its condition expires with the host	#target
+reboot_company_mixer/select-cards	#target	tests/engine/rebootRunnerEvents.test.ts	Company Mixer draws before bottoming and returns with both recurring run events on a score	decline
+reboot_company_mixer/select-cards	decline	tests/engine/rebootRunnerEvents.test.ts	Company Mixer draws before bottoming and returns with both recurring run events on a score	#target
+reboot_constellation_protocol/amount	#positive	tests/engine/rebootCorpPatches.test.ts	Reboot Constellation Protocol transfers a chosen quantity of up to three counters	#zero
+reboot_constellation_protocol/amount	#zero	tests/engine/rebootCorpPatches.test.ts	Reboot Constellation Protocol transfers a chosen quantity of up to three counters	#positive
+reboot_constellation_protocol/from	#target	tests/engine/rebootCorpPatches.test.ts	Reboot Constellation Protocol transfers a chosen quantity of up to three counters	decline
+reboot_constellation_protocol/from	decline	tests/engine/rebootCorpPatches.test.ts	Reboot Constellation Protocol transfers a chosen quantity of up to three counters	#target
+reboot_constellation_protocol/to	#target	tests/engine/rebootCorpPatches.test.ts	Reboot Constellation Protocol transfers a chosen quantity of up to three counters	omit effect
+reboot_crunch_time/ice	#target	tests/engine/rebootCorpOps.test.ts	Crunch Time can search Archives without shuffling R&D and excludes expensive ice	decline
+reboot_crunch_time/ice	decline	tests/engine/rebootCorpOps.test.ts	Crunch Time can search Archives without shuffling R&D and excludes expensive ice	#target
+reboot_crunch_time/pile	deck	tests/engine/rebootCorpOps.test.ts	Crunch Time can search Archives without shuffling R&D and excludes expensive ice	discard
+reboot_crunch_time/pile	discard	tests/engine/rebootCorpOps.test.ts	Crunch Time can search Archives without shuffling R&D and excludes expensive ice	deck
+reboot_dark_pool/play-operation	#target	tests/engine/rebootCorpOps.test.ts	Dark Pool can cross its strength and end-the-run thresholds by playing Natural Monopoly	decline
+reboot_dark_pool/play-operation	decline	tests/engine/rebootCorpOps.test.ts	Dark Pool can cross its strength and end-the-run thresholds by playing Natural Monopoly	#target
+reboot_dark_pool/search	no	tests/engine/rebootCorpOps.test.ts	Dark Pool can cross its strength and end-the-run thresholds by playing Natural Monopoly	yes
+reboot_dark_pool/search	yes	tests/engine/rebootCorpOps.test.ts	Dark Pool can cross its strength and end-the-run thresholds by playing Natural Monopoly	no
+reboot_due_diligence/play-operation	#target	tests/engine/rebootCorpOps.test.ts	Due Diligence checks both play restrictions and pays for Carrington Flare before removing it	decline
+reboot_due_diligence/play-operation	decline	tests/engine/rebootCorpOps.test.ts	Due Diligence checks both play restrictions and pays for Carrington Flare before removing it	#target
+reboot_express_delivery/select-cards	#target	tests/engine/rebootRunnerPatches.test.ts	Reboot Express Delivery takes two of six and handles a short stack	other target
+reboot_faust/select-cards	#target	tests/engine/rebootRunnerPatches.test.ts	Reboot Faust needs three grip cards to pump but still spends just one to break	other target
+reboot_flood_the_zone/reveal	no	tests/engine/rebootCorp.test.ts	Flood the Zone needs an unbroken stay in HQ between turn boundaries	yes
+reboot_flood_the_zone/reveal	yes	tests/engine/rebootCorp.test.ts	Flood the Zone needs an unbroken stay in HQ between turn boundaries	no
+reboot_furnace/trash	#target	tests/engine/rebootRunner.test.ts	Furnace spends an installed card on extra access and Hype pays on the resulting steal	decline
+reboot_furnace/trash	decline	tests/engine/rebootRunner.test.ts	Furnace spends an installed card on extra access and Hype pays on the resulting steal	#target
+reboot_futureproofing/run-server	#server	tests/engine/rebootRunnerEvents.test.ts	Epiph4ny funds a breaker, cannot fund an install that trashes it, and reverts when trashed	other target
+reboot_genetic_resequencing/agenda-counters	no	tests/engine/rebootCorpPatches.test.ts	Reboot Genetic Resequencing adds counters to each scored agenda, including itself	yes
+reboot_genetic_resequencing/agenda-counters	yes	tests/engine/rebootCorpPatches.test.ts	Reboot Genetic Resequencing adds counters to each scored agenda, including itself	no
+reboot_gish_gallop/score	no	tests/engine/rebootCorpAgendas.test.ts	Gish Gallop can score from a hidden root at turn start without advancements	yes
+reboot_gish_gallop/score	yes	tests/engine/rebootCorpAgendas.test.ts	Gish Gallop can score from a hidden root at turn start without advancements	no
+reboot_hades_fragment/select-cards	#target	tests/engine/rebootCorpPatches.test.ts	Reboot search rewards add both selections and Hades orders both returns	decline
+reboot_hades_fragment/select-cards	decline	tests/engine/rebootCorpPatches.test.ts	Reboot search rewards add both selections and Hades orders both returns	#target
+reboot_human_rights_riot/hq	#target	tests/engine/rebootRunner.test.ts	Human Rights Riot counts the first central access trash and Glee counts every Corp trash during that run	other target
+reboot_kampala_city_grid/return	no	tests/engine/rebootCorp.test.ts	Kampala charges only its server, trashes on the run, and returns against a tagged Runner	yes
+reboot_kampala_city_grid/return	yes	tests/engine/rebootCorp.test.ts	Kampala charges only its server, trashes on the run, and returns against a tagged Runner	no
+reboot_karim_hamdan/trash	#target	tests/engine/rebootRunner.test.ts	Karim exchanges a program for a draw and a credit, and ZDNet restricts withdrawals	decline
+reboot_karim_hamdan/trash	decline	tests/engine/rebootRunner.test.ts	Karim exchanges a program for a draw and a credit, and ZDNet restricts withdrawals	#target
+reboot_kyuudoka/forfeit-agenda	#target	tests/engine/rebootCorp.test.ts	Bowstring substitutes for an additional forfeiture without a scored agenda	other target
+reboot_lemuria_codecracker/expose	#target	tests/engine/rebootRunnerPatches.test.ts	Reboot Satellite Uplink exposes three, Lemuria charges no credits, and Cortez persists after trash	other target
+reboot_mako_shuusei_black_sheep/create	#name	tests/engine/rebootRunnerEvents.test.ts	Mako creates five distinct secret events before the opening draw, then optionally spends all counters	other target
+reboot_mako_shuusei_black_sheep/play	#target	tests/engine/rebootRunnerEvents.test.ts	Mako creates five distinct secret events before the opening draw, then optionally spends all counters	decline
+reboot_mako_shuusei_black_sheep/play	decline	tests/engine/rebootRunnerEvents.test.ts	Mako creates five distinct secret events before the opening draw, then optionally spends all counters	#target
+reboot_mastiff/pay-ice-toll///1	pay	tests/engine/auditIceRows.test.ts	Mastiff #1 · Do 1 net damage unless the Runner pays 1[credit].	resolve
+reboot_mastiff/pay-ice-toll///1	resolve	tests/engine/auditIceRows.test.ts	Mastiff #1 · Do 1 net damage unless the Runner pays 1[credit].	pay
+reboot_mastiff/pay-ice-toll///2	pay	tests/engine/auditIceRows.test.ts	Mastiff #2 · Do 1 net damage unless the Runner pays 1[credit].	resolve
+reboot_mastiff/pay-ice-toll///2	resolve	tests/engine/auditIceRows.test.ts	Mastiff #2 · Do 1 net damage unless the Runner pays 1[credit].	pay
+reboot_mastiff/pay-ice-toll///3	pay	tests/engine/auditIceRows.test.ts	Mastiff #3 · Do 1 net damage unless the Runner pays 1[credit].	resolve
+reboot_mastiff/pay-ice-toll///3	resolve	tests/engine/auditIceRows.test.ts	Mastiff #3 · Do 1 net damage unless the Runner pays 1[credit].	pay
+reboot_mindmap_optimization/grip-cost	#target	tests/engine/rebootCorpAgendas.test.ts	Mindmap needs an actual grip card to pay its steal cost	other target
+reboot_mise_en_place/arrange-rd	#target	tests/engine/rebootCorpOps.test.ts	Mise en Place resumes its second distinct mode after reordering R&D	other target
+reboot_mise_en_place/ice	#target	tests/engine/rebootCorpOps.test.ts	Mise en Place can reinstall expensive ice at a different server and pay a credit to purge	omit effect
+reboot_mise_en_place/recycle	#target	tests/engine/rebootCorpOps.test.ts	Mise en Place resumes its second distinct mode after reordering R&D	other target
+reboot_multitasking/install	#target	tests/engine/rebootRunnerEvents.test.ts	Multitasking discounts both installs but excludes programs	decline
+reboot_multitasking/install	decline	tests/engine/rebootRunnerEvents.test.ts	Multitasking discounts both installs but excludes programs	#target
+reboot_multitasking/run-server	#server	tests/engine/rebootRunnerEvents.test.ts	Multitasking discounts both installs but excludes programs	other target
+reboot_neutralizing_agent/name	#name	tests/engine/rebootRunner.test.ts	Neutralizing Agent names a design and converts three access trashes into a point	other target
+reboot_next_level_clearance/advance	#target	tests/engine/rebootCorpOps.test.ts	NEXT Level Clearance counts only selected rezzed NEXT ice and can advance a non-advanceable card	other target
+reboot_next_level_clearance/select-cards	#target	tests/engine/rebootCorpOps.test.ts	NEXT Level Clearance counts only selected rezzed NEXT ice and can advance a non-advanceable card	decline
+reboot_next_level_clearance/select-cards	decline	tests/engine/rebootCorpOps.test.ts	NEXT Level Clearance counts only selected rezzed NEXT ice and can advance a non-advanceable card	#target
+reboot_nostalgiologists/recover	#target	tests/engine/rebootCorpAgendas.test.ts	Reboot score-area income, retrieval, hand-size and trash effects share the ordinary card zones	omit effect
+reboot_oddly_specific_horoscope/runner-card	#name	tests/engine/rebootCorpAgendas.test.ts	Horoscope names a design, opens the grip and adds an unavoidable cost to basic or discounted installs	other target
+reboot_p3tri/install-discount	#target	tests/engine/rebootBreakers.test.ts	The interrupted install resumes at the same counter choice without paying again	decline
+reboot_p3tri/install-discount	decline	tests/engine/rebootBreakers.test.ts	P3tri can spend a counter on either board, decline when affordable, and trash itself to mark ice	#target
+reboot_p3tri/virus	#target	tests/engine/rebootBreakers.test.ts	P3tri can spend a counter on either board, decline when affordable, and trash itself to mark ice	other target
+reboot_plausible_deniability/prevent-steal	no	tests/engine/rebootCorpAgendas.test.ts	Declining Plausible Deniability lets the Runner steal without spending the once-per-game defense	yes
+reboot_plausible_deniability/prevent-steal	yes	tests/engine/rebootCorpAgendas.test.ts	Plausible Deniability protects repeated central accesses for just one turn, once per game	no
+reboot_power_grid_reroute/type	hardware	tests/engine/rebootCorpAgendas.test.ts	Reboot score-area income, retrieval, hand-size and trash effects share the ordinary card zones	virtual
+reboot_power_grid_reroute/type	virtual	tests/engine/rebootCorpAgendas.test.ts	Reboot score-area income, retrieval, hand-size and trash effects share the ordinary card zones	hardware
+reboot_priority_requisition/select-cards	#target	tests/engine/rebootCorpPatches.test.ts	Reboot agenda rewards select up to two cards and ignore additional rez costs	decline
+reboot_priority_requisition/select-cards	decline	tests/engine/rebootCorpPatches.test.ts	Reboot agenda rewards select up to two cards and ignore additional rez costs	#target
+reboot_project_genesis/reverse	#name	tests/engine/rebootCorpSpecial.test.ts	Project Genesis secretly chooses one reverse before drawing. Copies share the choice across zone changes.	other target
+reboot_project_oskoreia/server	archives	tests/engine/rebootCorpAgendas.test.ts	Oskoreia cannot take more than the Runner has when they keep their last click	hq
+reboot_project_oskoreia/server	hq	tests/engine/rebootCorpAgendas.test.ts	Oskoreia retargets after a score and its toll counts as spending during a run	rd
+reboot_project_oskoreia/server	rd	tests/engine/rebootCorpAgendas.test.ts	Oskoreia retargets after a score and its toll counts as spending during a run	hq
+reboot_project_oskoreia/toll	click	tests/engine/rebootCorpAgendas.test.ts	Oskoreia retargets after a score and its toll counts as spending during a run	lose
+reboot_project_oskoreia/toll	lose	tests/engine/rebootCorpAgendas.test.ts	Oskoreia cannot take more than the Runner has when they keep their last click	click
+reboot_psychomagnetic_pulse/group	#target	tests/engine/rebootCorpAgendas.test.ts	All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore	other target
+reboot_psychomagnetic_pulse/partition	#target	tests/engine/rebootCorpAgendas.test.ts	All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore	other target
+reboot_psychomagnetic_pulse/program	#target	tests/engine/rebootCorpAgendas.test.ts	All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore	omit effect
+reboot_rasmin_bridger/pay-ice-toll///1	pay	tests/engine/rebootCorp.test.ts	The Sisters saves an unrezzed root card before access, and Rasmin taxes a passed ice	resolve
+reboot_rasmin_bridger/pay-ice-toll///1	resolve	tests/engine/rebootCorp.test.ts	The Sisters saves an unrezzed root card before access, and Rasmin taxes a passed ice	pay
+reboot_rate_hike/amount	#positive	tests/engine/rebootCorpOps.test.ts	Rate Hike lets the Corp pay for a tutor or forces a loss when the bid exceeds Corp funds	#zero
+reboot_rate_hike/amount	#zero	tests/engine/rebootCorpOps.test.ts	An empty Runner pool can still deny Rate Hike or set a price of zero for a free search	#positive
+reboot_rate_hike/payment	no	tests/engine/rebootCorpOps.test.ts	Rate Hike lets the Corp pay for a tutor or forces a loss when the bid exceeds Corp funds	yes
+reboot_rate_hike/payment	yes	tests/engine/rebootCorpOps.test.ts	Rate Hike lets the Corp pay for a tutor or forces a loss when the bid exceeds Corp funds	no
+reboot_rate_hike/search	#target	tests/engine/rebootCorpOps.test.ts	Rate Hike lets the Corp pay for a tutor or forces a loss when the bid exceeds Corp funds	other target
+reboot_recycling_plant/trash	#target	tests/engine/rebootCorp.test.ts	Recycling and Nootropics income disqualify Cerevue, and CDO alternates between draws and income	decline
+reboot_recycling_plant/trash	decline	tests/engine/rebootCorp.test.ts	Recycling and Nootropics income disqualify Cerevue, and CDO alternates between draws and income	#target
+reboot_red_carpet/toll	end	tests/engine/rebootCorp.test.ts	Talent Scout offers a tag instead of ending the run, then Red Carpet charges for every tag	pay
+reboot_red_carpet/toll	pay	tests/engine/rebootCorp.test.ts	Talent Scout offers a tag instead of ending the run, then Red Carpet charges for every tag	end
+reboot_refragmenter/aside	no	tests/engine/rebootRunner.test.ts	Refragmenter waits until run end to bottom the card even after spending its last counter	yes
+reboot_refragmenter/aside	yes	tests/engine/rebootRunner.test.ts	Refragmenter waits until run end to bottom the card even after spending its last counter	no
+reboot_repurpose/select-cards	#target	tests/engine/rebootRunnerEvents.test.ts	Repurpose checks and pays all three installed cards before drawing	other target
+reboot_reverse_engineering/stack-install	#target	tests/engine/rebootRunnerEvents.test.ts	R&D run events count cards from the deck, excluding roots, for income and install discounts	decline
+reboot_reverse_engineering/stack-install	decline	tests/engine/rebootRunnerEvents.test.ts	R&D run events count cards from the deck, excluding roots, for income and install discounts	#target
+reboot_stakeout/grip	#target	tests/engine/rebootRunnerEvents.test.ts	Stakeout takes run events for free and charges only for chosen non-run cards	decline
+reboot_stakeout/grip	decline	tests/engine/rebootRunnerEvents.test.ts	Stakeout takes run events for free and charges only for chosen non-run cards	#target
+reboot_stim_graft/run-server	#server	tests/engine/rebootRunner.test.ts	Stim Graft expires its credits, deals core damage and removes one power counter	other target
+reboot_talent_scout/tag	end	tests/engine/rebootCorp.test.ts	Talent Scout offers a tag instead of ending the run, then Red Carpet charges for every tag	tag
+reboot_talent_scout/tag	tag	tests/engine/rebootCorp.test.ts	Talent Scout offers a tag instead of ending the run, then Red Carpet charges for every tag	end
+reboot_the_future_is_now/select-cards	#target	tests/engine/rebootCorpPatches.test.ts	Reboot search rewards add both selections and Hades orders both returns	decline
+reboot_the_future_is_now/select-cards	decline	tests/engine/rebootCorpPatches.test.ts	Reboot search rewards add both selections and Hades orders both returns	#target
+reboot_the_horde_defiant_disenfrancistos/effect	#1	tests/engine/rebootRunner.test.ts	The Horde counts HQ and R&D together and repeats a chosen effect on the sixth counter	#2
+reboot_the_horde_defiant_disenfrancistos/effect	#2	tests/engine/rebootRunner.test.ts	The Horde counts HQ and R&D together and repeats a chosen effect on the sixth counter	#1
+reboot_the_horde_defiant_disenfrancistos/effect	#3	tests/engine/rebootRunner.test.ts	The Horde counts HQ and R&D together and repeats a chosen effect on the sixth counter	#1
+reboot_the_horde_defiant_disenfrancistos/effect	#4	tests/engine/rebootRunner.test.ts	The Horde counts HQ and R&D together and repeats a chosen effect on the sixth counter	#1
+reboot_the_horde_defiant_disenfrancistos/effect	#5	tests/engine/rebootRunner.test.ts	The Horde counts HQ and R&D together and repeats a chosen effect on the sixth counter	#1
+reboot_the_sisters/root	#target	tests/engine/rebootCorp.test.ts	The Sisters saves an unrezzed root card before access, and Rasmin taxes a passed ice	decline
+reboot_the_sisters/root	decline	tests/engine/rebootCorp.test.ts	The Sisters saves an unrezzed root card before access, and Rasmin taxes a passed ice	#target
+reboot_thicket/grip	#target	tests/engine/rebootCorp.test.ts	Thicket takes one grip card for a break, and only on itself	other target
+reboot_thistle/install	no	tests/engine/rebootCorp.test.ts	Even an unrezzed Thistle punishes the Runner, then can recover on a Corp score	yes
+reboot_thistle/install	yes	tests/engine/rebootCorp.test.ts	Even an unrezzed Thistle punishes the Runner, then can recover on a Corp score	no
+reboot_uncanny_compulsion/recycle	#target	tests/engine/rebootCorpAgendas.test.ts	Uncanny Compulsion fixes the two outer cards after shuffling the others	other target
+reboot_uncanny_compulsion/select-cards	#target	tests/engine/rebootCorpAgendas.test.ts	Uncanny Compulsion fixes the two outer cards after shuffling the others	other target
+reboot_uncanny_compulsion/top	#target	tests/engine/rebootCorpAgendas.test.ts	Uncanny Compulsion fixes the two outer cards after shuffling the others	other target
+reboot_uninstall/select-cards	#target	tests/engine/rebootRunnerPatches.test.ts	Reboot Progenitor checks printed MU; Uninstall returns both a chosen host and its program	decline
+reboot_uninstall/select-cards	decline	tests/engine/rebootRunnerPatches.test.ts	Reboot Progenitor checks printed MU; Uninstall returns both a chosen host and its program	#target
+reboot_veterans_program/remove-bad-publicity	#positive	tests/engine/rebootCorpPatches.test.ts	Reboot Veterans Program can remove zero to three bad publicity up to the current total	#zero
+reboot_veterans_program/remove-bad-publicity	#zero	tests/engine/rebootCorpPatches.test.ts	Reboot Veterans Program can remove zero to three bad publicity up to the current total	#positive
+reboot_vipaka/install	no	tests/engine/rebootBreakers.test.ts	The Corp can trash Vipaka for a click, and the Runner can reinstall it when the Corp scores	yes
+reboot_vipaka/install	yes	tests/engine/rebootBreakers.test.ts	The Corp can trash Vipaka for a click, and the Runner can reinstall it when the Corp scores	no
+reboot_zero_waste_agrefineries/draw	no	tests/engine/rebootCorpAgendas.test.ts	Reboot score-area income, retrieval, hand-size and trash effects share the ordinary card zones	yes
+reboot_zero_waste_agrefineries/draw	yes	tests/engine/rebootCorpAgendas.test.ts	Reboot score-area income, retrieval, hand-size and trash effects share the ordinary card zones	no
 reclaim/install-card	#target	tests/engine/auditRigSearch.test.ts	Reclaim must install a valid heap target after paying both trash costs	other target
 reclaim/trash-grip	#target	tests/engine/historicalKitara.test.ts	Credit Kiting resumes a discounted install then gives a tag; Reclaim can retrieve the card it trashed	other target
 reclamation_order/name	#name	tests/engine/spinCorp.test.ts	Reclamation Order only recovers copies of one card, and Isabel returns an installed card	other target

@@ -38,12 +38,15 @@ const profiteer = ask({ card: 'profiteering', choose: 'bad-publicity' },
   function* ({ g, p }, n) {
     if (n) return yield* profits.resolve({ g, p, before: g.corp.badPub }, g.badPublicity(n))
   })
-export const retire = (id: string, limit: number): Effect => {
+export const retire = (id: string, limit: number): Definition => {
   const pick = ask({ card: id, choose: 'remove-bad-publicity' },
     ({ g, p }: CardContext) => g.choose(C, msg('Remove {0} bad publicity?', Math.min(g.corp.badPub, limit)),
       amounts(Math.min(g.corp.badPub, limit)), p),
     function* ({ g }, n) { g.removeBadPublicity(n) })
-  return function* (g, p) { if (g.corp.badPub) return yield* pick({ g, p }) }
+  return {
+    ai: { removeBadPub: { count: limit } },
+    score: function* (g, p) { if (g.corp.badPub) return yield* pick({ g, p }) },
+  }
 }
 const aresAfter = cardRule('project_ares', function* ({ g, targets }: CardContext & { targets: Piece[] }) {
   if (targets.some(t => t.marks.fromInstalled && !t.marks.byGame)) return yield* g.badPublicity(1)
@@ -89,12 +92,12 @@ export const agendas: Record<string, Definition> = {
   project_ares: { score: (g, p) => ares({ g, p }) },
   character_assassination: { score: (g, p) => assassinate({ g, p }) },
   geothermal_fracking: fracking(7),
-  clone_retirement: { score: retire('clone_retirement', 1), steal: publicity },
+  clone_retirement: { ...retire('clone_retirement', 1), steal: publicity },
   the_cleaners: cleaners(1),
   profiteering: { score: (g, p) => profiteer({ g, p }) },
   unorthodox_predictions: { score: (g, p) => predict({ g, p }) },
   tgtbt: { revealFromRD: true, access: tag() },
-  veterans_program: { score: retire('veterans_program', 2) },
+  veterans_program: retire('veterans_program', 2),
   market_research: {
     legacyStolenActive: true,
     score: function* (g, p) { if (isTagged(g)) g.loadCounters(p, 'agenda', 1, 'score') },

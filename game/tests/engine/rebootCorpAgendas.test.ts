@@ -5,7 +5,7 @@ import { choiceValue } from '../../engine/api.ts'
 import { pricedChoice, wireTerms } from '../../engine/choices.ts'
 import { InvalidPick } from '../../engine/groupPick.ts'
 import { installFee, waiveInstallCost } from '../../engine/installPlan.ts'
-import { add, agenda, exercise, fixture, install, live, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, install, live, pass, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 import { save } from './restore.ts'
 
 test('Gish Gallop can score from a hidden root at turn start without advancements', () => {
@@ -32,6 +32,18 @@ test('Plausible Deniability protects repeated central accesses for just one turn
   delete g.flags['lockSteal:' + p.id]
   exercise(g.access(p))
   assert.ok(g.runner.scored.includes(p))
+})
+
+test('Declining Plausible Deniability lets the Runner steal without spending the once-per-game defense', () => {
+  const g = fixture()
+  start(g)
+  const p = add(g, 'reboot_plausible_deniability', 'hand')
+  run(g).server = 'hq'
+  const credits = g.corp.credits
+  exercise(g.access(p), pass)
+  assert.ok(g.runner.scored.includes(p))
+  assert.equal(g.corp.credits, credits)
+  assert.ok(!g.corp.identity.marks.deniability)
 })
 
 test('Mindmap needs an actual grip card to pay its steal cost', () => {
@@ -70,6 +82,8 @@ test('CAMB advances itself despite the basic advance restriction, then Netbranes
   exercise(g.score(t))
   const ice = install(g, 'ice_wall', 'rd')
   run(g)
+  exercise(g.emit('runStart'), pass)
+  assert.equal(p.counters.advancement, 4)
   exercise(g.emit('runStart'), d => pick(d, p, ice))
   assert.equal(p.counters.advancement, 3)
   assert.equal(ice.counters.advancement, 1)
@@ -94,6 +108,19 @@ test('Oskoreia retargets after a score and its toll counts as spending during a 
   assert.equal(g.flags.firstRunClickLost, 1)
 })
 
+test('Oskoreia cannot take more than the Runner has when they keep their last click', () => {
+  const g = fixture()
+  start(g)
+  exercise(g.score(agenda(g, 'reboot_project_oskoreia')), d => pick(d, 'Archives'))
+  g.runner.clicks = 1
+  g.runner.credits = 2
+  run(g).server = 'archives'
+  exercise(g.emit('runStart'), d => pick(d, /Lose/))
+  assert.equal(g.runner.credits, 0)
+  assert.equal(g.runner.clicks, 1)
+  assert.ok(!g.flags.firstRunClickLost)
+})
+
 test('Horoscope names a design, opens the grip and adds an unavoidable cost to basic or discounted installs', () => {
   const g = fixture()
   start(g)
@@ -110,7 +137,9 @@ test('Uncanny Compulsion fixes the two outer cards after shuffling the others', 
   const g = fixture()
   start(g)
   const cards = ['hedge_fund', 'ice_wall', 'enigma', 'rototurret'].map(id => add(g, id, 'discard'))
+  const left = add(g, 'ice_wall', 'discard')
   exercise(g.score(agenda(g, 'reboot_uncanny_compulsion')), d => pick(d, ...cards))
+  assert.equal(left.zone, 'discard')
   assert.ok(cards.every(t => g.corp.deck.includes(t)))
   assert.equal(g.corp.deck[0], cards[2])
   assert.equal(g.corp.deck.at(-1), cards[3])
@@ -205,6 +234,13 @@ test('Reboot score-area income, retrieval, hand-size and trash effects share the
   assert.equal(g.corp.credits, credits + 1)
   g.move(a, 'discard')
   const hardware = install(g, 'dorm_computer')
+  const virtual = install(g, 'cookbook'), other = install(g, 'daily_casts')
+  const reroute = agenda(g, 'reboot_power_grid_reroute')
+  exercise(g.score(reroute), d => pick(d, 'Virtual resources only'))
+  assert.equal(virtual.zone, 'discard')
+  assert.equal(other.zone, 'installed')
+  assert.equal(hardware.zone, 'installed')
+  g.move(reroute, 'discard')
   exercise(g.score(agenda(g, 'reboot_power_grid_reroute')), d => pick(d, 'Hardware'))
   assert.equal(hardware.zone, 'discard')
   for (const t of [...g.corp.scored]) g.move(t, 'discard')
@@ -214,7 +250,14 @@ test('Reboot score-area income, retrieval, hand-size and trash effects share the
   assert.equal(g.handSize('corp'), 8)
   scored(g, 'reboot_zero_waste_agrefineries')
   credits = g.corp.credits
+  const hq = g.corp.hand.length, grip = g.runner.hand.length
+  exercise(g.emit('turnStart'), pass)
+  assert.equal(g.corp.hand.length, hq)
+  assert.equal(g.runner.hand.length, grip)
   exercise(g.emit('turnStart'), d => pick(d, 'Yes'))
+  assert.equal(g.corp.hand.length, hq + 1)
+  assert.equal(g.runner.hand.length, grip + 1)
+  assert.equal(g.corp.credits, credits + 1)
   exercise(g.draw('runner', 2))
   assert.equal(g.corp.credits, credits + 1)
 })
