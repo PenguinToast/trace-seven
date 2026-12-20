@@ -175,7 +175,14 @@ class ControlCache:
         # The validated profiles map contains only net. Neither hard nor
         # full-v2 Past uses the challenger's encoder in the isolated batch.
         settings = {k: v for k, v in config.items() if k not in ('temperature', 'profile', 'profiles')}
-        self.key = _digest(dict(format=3, reference=reference, runtime=self.runtime,
+        # The sealed cloud worker puts an identical Bun binary in a different
+        # directory for each launch. Relocation alone must not cost a new set
+        # of baseline games. Retain its version, bytes and invocation name.
+        # commit() still checks the exact path throughout this evaluation.
+        runtime = self.runtime
+        if self.command == 'bun' and Path(runtime['executable']).name in ('bun', 'bun.exe'):
+            runtime = dict(runtime, executable=Path(runtime['executable']).name)
+        self.key = _digest(dict(format=3, reference=reference, runtime=runtime,
                                 config=settings, jobs=jobs, seed=seed, sample=sample,
                                 past=past, inference=inference if past else None))
         self.path = Path(directory) / self.pool / (self.key + '.json')

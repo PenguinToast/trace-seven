@@ -32,7 +32,7 @@ def published(attempt, previous, archived):
     devices = saved['devices']
     require(late.summarize(devices, previous) == saved, 'Changed delayed summary')
     panels = {}
-    for job, device in zip(jobs, devices, strict=True):
+    for job, device, prior in zip(jobs, devices, previous, strict=True):
         name = job['name']
         cache = {}
         require(name == device['job'] and device['archive'] == receipts[name], 'Unverified delayed archive')
@@ -45,9 +45,9 @@ def published(attempt, previous, archived):
                 'Changed delayed evaluation inputs')
         run = {k: late.base.checked_panel(files, cache, queue, k, job['args'][1]+'/'+p, hashes[p], spec)
                for k, p in late.base.PATHS.items()}
-        require(late.comparison(files, run, name=name, archived=archived) == device['detail'],
-                'Changed delayed comparison')
-        panels[late.worker.CONTROLS[name]] = run
+        detail = late.comparison(files, run, name=name, archived=archived, original_cache=prior['cache'])
+        require(detail == device['detail'], 'Changed delayed comparison')
+        panels[late.worker.CONTROLS[name]] = late.matched_controls(run, prior['controls'], detail.get('rekeyed'))
         del files
     return panels
 

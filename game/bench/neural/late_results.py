@@ -91,10 +91,64 @@ def paired_rows(before, after):
     return rows
 
 
-def comparison(files, panels, *, name, archived):
+def equivalence(files, original, active, cache):
+    """Reconstruct every historical byte from the newly played complete outcomes.
+
+    The E449 archive and the five current panels have already passed
+    independent keyed validation. Never infer reuse from equal winners.
+    """
+    from controls import control_checksum
+    import re
+
+    def record(key, rows):
+        checksum = control_checksum(key, rows)
+        entry = dict(controls=[r['outcome'] for r in rows], checksum=checksum)
+        raw = json.dumps(entry, separators=(',', ':'), allow_nan=False).encode()
+        return checksum, digest(raw)
+
+    require(len(cache) == len(FINAL) and set(original) == set(active) == set(FINAL)
+            and all(re.fullmatch(r'dev/[0-9a-f]{64}\.json', key) for key in cache), 'Wrong E449 archive keys')
+    mapping = {}
+    for rival in FINAL:
+        rows = [json.loads(line) for line in files[f'direct/{rival}.jsonl'].splitlines()]
+        controls = [r for r in rows if 'net' not in (r['corp'], r['runner'])]
+        key, = {r['control_key'] for r in rows}
+        require(re.fullmatch('[0-9a-f]{64}', key) and f'dev/{key}.json' not in cache
+                and len(controls) == heads.GAMES*(1 if rival == 'hard' else 2),
+                'Expected a complete independently keyed baseline')
+        reference, sha = record(key, controls)
+        require(reference == active[rival] and all(r['control_reference'] == reference for r in rows),
+                'Mismatched current control')
+        matches = [k for k, h in cache.items() if record(Path(k).stem, controls) == (original[rival], h)]
+        require(len(matches) == 1, 'Replayed '+rival+' controls differ from E449')
+        mapping[rival] = dict(original=matches[0], current=f'dev/{key}.json', sha256=sha,
+                              previous=original[rival], reference=reference, games=len(controls))
+    require({r['original'] for r in mapping.values()} == set(cache)
+            and len({r['current'] for r in mapping.values()}) == len(FINAL), 'Repeated control mapping')
+    return mapping
+
+
+def matched_controls(panels, original, proof):
+    """Present a common reference only to paired comparisons after raw verification."""
+    if not proof:
+        return panels
+    require(original == {k: v['previous'] for k, v in proof.items()} and
+            all(settings['controls'] == {k: v['reference'] for k, v in proof.items()}
+                for settings, _ in panels.values()), 'Different baseline after direct')
+    return {k: (dict(settings, controls=original), games) for k, (settings, games) in panels.items()}
+
+
+def comparison(files, panels, *, name, archived, original_cache=None):
     old = worker.CONTROLS[name]
     before = archived[old]
     require(before.keys() == panels.keys() == base.PATHS.keys(), 'Incomplete matched panels')
+    extra = {}
+    if original_cache is not None:
+        original, active = before['direct'][0]['controls'], panels['direct'][0]['controls']
+        if original != active:
+            proof = equivalence(files, original, active, original_cache)
+            panels = matched_controls(panels, original, proof)
+            extra['rekeyed'] = proof
     direct = paired_rows(before['direct'], panels['direct'])
     lanes = {}
     for i, lane in enumerate(base.LANES):
@@ -112,12 +166,25 @@ def comparison(files, panels, *, name, archived):
                            early_checkpoint=pin['checkpoint'], early_adam_steps=pin['adam_steps'],
                            contrasts=contrasts, families=families)
     return dict(early_job=old, early_archive=early.ARCHIVES[old], deals=worker.DEALS[name],
-                direct=direct, lanes=lanes)
+                direct=direct, lanes=lanes, **extra)
 
 
 def check_cache(new, old):
-    """Even the first panel must use all four original reference records."""
+    """Only allow cold E834 direct controls with independently proven identity."""
     per_panel = heads.GAMES * (2*len(FINAL)-1)
+    proof = new.get('detail', {}).get('rekeyed')
+    if proof:
+        require(set(proof) == set(FINAL)
+                and {k: r['previous'] for k, r in proof.items()} == old['controls']
+                and {k: r['reference'] for k, r in proof.items()} == new['controls']
+                and {r['original'] for r in proof.values()} == set(old['cache'])
+                and {r['current']: r['sha256'] for r in proof.values()} == new['cache']
+                and all(r['games'] == heads.GAMES*(1 if k == 'hard' else 2) for k, r in proof.items())
+                and new['hits'] == dict(dict.fromkeys(base.PATHS, per_panel), direct=0),
+                'Inconsistent replayed E449 controls or cache hits')
+        return dict(sha256=new['cache'], source_sha256=old['cache'], records=len(proof),
+                    panels=len(base.PATHS), games_per_panel=per_panel, replayed=per_panel,
+                    total_hits=sum(new['hits'].values()))
     require(len(old['cache']) == len(FINAL) and new['cache'] == old['cache']
             and new['controls'] == old['controls']
             and new['hits'] == dict.fromkeys(base.PATHS, per_panel), 'Incomplete or changed E449 controls')
@@ -165,7 +232,8 @@ def report(attempt, controller=None):
     previous, archived = archived_panels()
     devices = [base.device(attempt, job, receipts[job['name']], i, pins, plan, spec, scripts=worker.SCRIPTS,
                            coverage=coverage, window_check=window_results.terminal,
-                           detail=partial(comparison, name=job['name'], archived=archived))
+                           detail=partial(comparison, name=job['name'], archived=archived,
+                                          original_cache=previous[i]['cache']))
                for i, job in enumerate(jobs)]
     return summarize(devices, previous)
 
@@ -174,5 +242,20 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('attempt', type=Path)
     cli.add_argument('--controller', type=Path)
+    cli.add_argument('--recover', action='store_true',
+                     help='Publish a missing verified report from both original terminal receipts')
     args = cli.parse_args()
-    print(json.dumps(report(args.attempt, args.controller), allow_nan=False))
+    folder = args.attempt.resolve(strict=True)
+    if args.recover:
+        from peer_follow import save
+        require(args.controller is None and folder.parent == plan.TARGET.resolve(strict=True)
+                and folder.name.startswith('attempt-'), 'Expected the original E834 attempt and ledger')
+        result = report(folder)
+        output = folder/'late.verified.json'
+        if not output.exists():
+            save(output, result, exclusive=True)
+        require(json.loads(late_origins.regular(output).read_bytes()) == result, 'Different terminal report')
+        print(json.dumps(dict(clock=result['pooled'], hits={k: v['total_hits']
+                              for k, v in result['control_ledger'].items()}), allow_nan=False))
+    else:
+        print(json.dumps(report(folder, args.controller), allow_nan=False))

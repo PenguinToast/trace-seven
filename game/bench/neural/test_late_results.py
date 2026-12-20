@@ -71,6 +71,42 @@ class LateResults(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'E449 controls'):
                 late.check_cache(dict(new, **bad), old)
 
+    def test_rekeyed_controls_require_every_original_row_and_an_honest_cold_count(self):
+        from controls import control_checksum
+        source, current, files = {}, {}, {}
+        before, after = {}, {}
+
+        def encode(rows):
+            return b'\n'.join(json.dumps(r).encode() for r in rows)
+
+        for i, rival in enumerate(FINAL):
+            a, b = str(i)*64, str(i+4)*64
+            pilots = [('hard', rival)] if rival == 'hard' else [('hard', rival), (rival, 'hard')]
+            rows = [dict(index=j, corp=c, runner=r, outcome=dict(winner='corp', steps=23+j))
+                    for j in range(144) for c, r in pilots]
+            for key, controls, cache in ((a, before, source), (b, after, current)):
+                controls[rival] = control_checksum(key, rows)
+                raw = dict(controls=[r['outcome'] for r in rows], checksum=controls[rival])
+                cache[f'dev/{key}.json'] = late.digest(json.dumps(raw, separators=(',', ':')).encode())
+            files[f'direct/{rival}.jsonl'] = encode(
+                [dict(r, control_key=b, control_reference=after[rival]) for r in rows])
+
+        proof = late.equivalence(files, before, after, source)
+        old = dict(cache=source, controls=before)
+        hits = dict(dict.fromkeys(late.base.PATHS, 1008), direct=0)
+        new = dict(cache=current, controls=after, hits=hits, detail=dict(rekeyed=proof))
+        self.assertEqual(late.check_cache(new, old)['total_hits'], 4032)
+        for error in (dict(direct=1008), {'lane0-16': 0}):
+            with self.assertRaises(ValueError):
+                late.check_cache(dict(new, hits=hits | error), old)
+        key = 'direct/past.jsonl'
+        changed = list(map(json.loads, files[key].splitlines()))
+        changed[2]['outcome']['steps'] += 1
+        other = control_checksum(changed[0]['control_key'], changed)
+        files[key] = encode([dict(r, control_reference=other) for r in changed])
+        with self.assertRaisesRegex(ValueError, 'differ from E449'):
+            late.equivalence(files, before, dict(after, past=other), source)
+
     def test_only_the_original_deal_label_is_accepted_in_a_late_folder(self):
         spec = replace(late.protocol(), rounds=4)
         data = fixture()

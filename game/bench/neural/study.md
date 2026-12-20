@@ -31263,3 +31263,74 @@ from their matched controls. This comparison makes no claim
 about distinct states after divergence or across other schedules.
 The 1,121.36 seconds of summed update timers exclude startup and
 evaluation. Partial games are ineligible for the full-game rate.
+
+#### E839 development outcomes
+
+All 2,304 candidate matches finished. Reuse 2,016 cached controls and
+the existing parent and ordinary matches. Both GPU updates and
+development scores here are teacher-free. Use `natural_panels.py`
+without flags for the paired readback. The table compares mixed to
+ordinary starts and shows the same starting policy on the same
+development deals before these updates.
+
+| Seat | Rival | Parent | Ordinary | Mixed | Hard in seat | Net A / B | Change in points [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 146 | 145 | 148 | 164 | −4 / +7 | +1.04 [−5.17, 7.25] |
+| Corp | Medium | 194 | 193 | 204 | 229 | +7 / +4 | +3.82 [−2.60, 10.24] |
+| Corp | Guarded | 244 | 240 | 246 | 255 | +1 / +5 | +2.08 [−2.22, 6.39] |
+| Corp | Past | 212 | 213 | 213 | 230 | +3 / −3 | 0 [−5.78, 5.78] |
+| Corp | Three other rivals | 650 | 646 | 663 | 714 | +11 / +6 | +1.97 [−1.21, 5.15] |
+| Runner | Hard | 95 | 93 | 97 | 124 | +2 / +2 | +1.39 [−4.47, 7.25] |
+| Runner | Medium | 143 | 136 | 154 | 165 | +10 / +8 | +6.25 [−.18, 12.68] |
+| Runner | Guarded | 185 | 185 | 175 | 202 | −1 / −9 | −3.47 [−9.08, 2.14] |
+| Runner | Past | 198 | 194 | 214 | 221 | +14 / +6 | +6.94 [.98, 12.91] |
+| Runner | Three other rivals | 526 | 515 | 543 | 588 | +23 / +5 | +3.24 [−.15, 6.64] |
+
+Each rival supplies 288 games per seat, 144 from each grid. The
+three other rivals combine 864 games clustered by opening. Intervals
+condition on the fits with no adjustment for selecting among rivals.
+Both transfer totals rose on both grids but each interval includes
+zero. Runner lost to Guarded more often on both. Against Hard the
+mixed policies scored 51.39% Corp and 33.68% Runner, both just two
+wins above the starting policies. No evidence for promotion yet.
+
+The largest Corp changes against Hard were +8 wins for family 12
+and −5 for family 3. Runner family 5 gained four. Each family has
+only 24 games against Hard. The unusually large Runner improvement
+against Past looks smaller when compared with its own parent, +5.56
+points [−.35, 11.46]. Reserve any replication for fresh starts and
+new deals with the action RNG matched in both arms. Do not retune
+against Hard or count these results as confirmation.
+
+#### E834 control identity and recovery
+
+Both cloud jobs reached update 80 and backed up generation six.
+The E449 software includes the absolute path of Bun in its cache
+key. Replacing just that path with the E834 deployment directory
+reproduced all six new scripted keys. Both packages used Bun 1.4.4
+with identical binary digest. The frozen rival also binds the
+inference environment. The two direct panels replayed 2,016 control
+games. Count them in the cost even though all 2,016 outcomes matched
+exactly, including step counts. The prior estimate of 10,080 hits
+was too high by at least 2,016.
+
+After checking each original digest and each new direct panel, move
+only the unused E449 files into a sibling directory outside the
+declared outputs. Keep the four active records in each terminal
+archive. No replay, checkpoint or result was discarded.
+
+The independent E834 verifier must reconstruct both the keyed
+checksum and the full archived E449 cache file digest from every
+direct control sequence. Require a bijection for all four rivals
+on each device. Require every subsequent panel to hit all four
+current entries. Preserve the two actual references in the report.
+Only the paired comparison uses the common verified reference.
+An operator started before this change can reject the new keys.
+After both terminal archive receipts, run `late_results.py ATTEMPT
+--recover` to verify and exclusively publish the report, then
+`late_growth.py ATTEMPT`. Neither command runs a simulation.
+
+For new reference builds, preserve the Bun invocation name,
+binary digest and version across relocation. Keep the full path
+in the in-process consistency check. This changes the code digest,
+so frozen experiments keep their original executable and cache rules.

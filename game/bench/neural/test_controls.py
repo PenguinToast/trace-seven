@@ -193,6 +193,32 @@ class ControlTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.cache(pool='confirm').run(play)
 
+    def test_relocated_identical_bun_reuses_scripted_and_frozen_controls(self):
+        old = dict(executable='/first/bun', version='1.4.4', sha256='a'*64)
+        moved = dict(old, executable='/second/bun')
+        for rival in ('hard', 'guarded', 'medium', 'past'):
+            extra = dict(past=PAST, inference=INFERENCE) if rival == 'past' else {}
+            def key():
+                return self.cache(schedule(rival), runtime='bun', **extra)
+            with patch('controls.runtime_identity', return_value=old):
+                baseline = key()
+                baseline.run(play)
+                baseline.commit()
+            with patch('controls.runtime_identity', return_value=moved):
+                fresh = key()
+                calls = []
+                fresh.run(lambda jobs: calls.append(jobs) or play(jobs))
+                self.assertEqual(fresh.key, baseline.key)
+                self.assertEqual(fresh.hits, len(fresh.controls))
+                self.assertEqual(len(calls), 1)
+                self.assertTrue(all('net' in j.values() for j in calls[0]))
+            with patch('controls.runtime_identity', return_value=old):
+                with self.assertRaises((RuntimeError, ValueError)):
+                    fresh.commit()
+            for changed in (dict(moved, version='2'), dict(moved, sha256='b'*64)):
+                with patch('controls.runtime_identity', return_value=changed):
+                    self.assertNotEqual(key().key, baseline.key)
+
     def test_past_requires_frozen_checkpoint_and_inference_identity(self):
         for past, inference in ((None, INFERENCE), ('bad', INFERENCE), (PAST, None), (PAST, {})):
             with self.assertRaises(ValueError):
