@@ -106,7 +106,7 @@ class Driver:
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = bytes(read(source, size))
-        offset, batch, results = 0, [], []
+        offset, results = 0, []
         if done * (END.size + 4*self.forced_passes) > size:
             raise ValueError('Incomplete manual frame')
         for _ in range(done):
@@ -133,6 +133,15 @@ class Driver:
             if not self.shadow or self.registrations is not None:
                 raise ValueError('Early inference needs a complete primary shadow frame')
             self.on_frame(bytes(header), buf)
+        batch = self._requests(header, buf, offset, n)
+        # Optional bulk staging needs the exact wire layout only until send.
+        if self.keep_frame and batch:
+            self.frame = (bytes(header), buf)
+        return dict(batch=batch, results=results)
+
+    def _requests(self, header, buf, offset, n):
+        """Decode requests only after validating and dispatching all terminals."""
+        size, batch = len(buf), []
         seen, pending, deferred = set(), [], []
         for _ in range(n):
             if offset + ROW.size > size:
@@ -172,10 +181,7 @@ class Driver:
         if seen != self.active or offset != len(buf):
             raise ValueError('Incomplete manual frame')
         self.pending, self._unhashed = pending, deferred
-        # Optional bulk staging needs the exact wire layout only until send.
-        if self.keep_frame and batch:
-            self.frame = (bytes(header), buf)
-        return dict(batch=batch, results=results)
+        return batch
 
     def drain_hashes(self):
         """Hash at most one validated frame, optionally while inference runs."""

@@ -80,6 +80,10 @@ class Hook:
         self.tick = perf_counter()
         if self.index is None:
             return
+        self.stage(header, body)
+        raise Indexed
+
+    def stage(self, header, body):
         rows = self.index.rows(header, body)
         accept(self.driver, rows, body)
         # Prefix is one int32 live count and eight int32s per row.
@@ -98,7 +102,6 @@ class Hook:
         self.packet = self.host[:total]
         b, a, peak = rows[:, [3, 4, 6]].max(axis=0).tolist()
         self.stats = (n, b, a, peak, int(rows[:, 7].sum()))
-        raise Indexed
 
 
 def capture(arm):

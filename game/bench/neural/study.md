@@ -30592,3 +30592,30 @@ Medians compare padded versus indexed on the same local 4090. Combined
 actor time fell 14.3%. Counting the complete actor saving as training
 time saved would ignore overlap with the other learner, simulation
 and independent verification. Require an integrated audited save.
+
+### E823 · Admit the compact input through a full two-pass update
+
+Run `offset_check.py --run` once with the E809 and E822 libraries.
+Without the flag it verifies the saved result on CPU. The ordinary
+Driver now separates request decoding from terminal processing. Only
+the child replaces request decoding on primary shadow frames. Require
+a complete, uncompressed all-neural frame, correct refill order,
+single ownership of the pinned packet, seat-specific memory and the
+same deferred observation and action hashes. The arena copies each
+training row before the next send. Keep ordinary dynamic handling,
+TypeScript recovery and independent verification. The locked cloud
+package and registered evaluation controls are unchanged.
+
+On the E769 A opening 1,034 captured frames covered 184,190 actor
+rows. The 15 dynamic frames covered 4,045 more. All 432 TypeScript
+checks and 166,114 voluntary choices matched, with no disputes or
+replays. The rollout and behavior hashes matched E809. The saved
+network, optimizer, step, random state and audit evidence also matched
+the E769 reference exactly. The single cold run took 22.44 seconds.
+Do not count those games toward new experience or compare its timing
+with a different actor as evidence of a sustained speedup.
+
+Run `test_offset_check.py` with the E819 DLL present for retirement,
+forced passes, refill order and isolation of the terminal prefix.
+The ordinary native frame, scheduler and actor tests still apply.
+A live retirement remains unmeasured in this particular update.
