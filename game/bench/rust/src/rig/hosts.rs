@@ -308,7 +308,6 @@ fn return_card(g: &mut Game, i: usize, zone: Destination) -> Result<(), &'static
 /// A return to grip or stack detaches the installed copy without trashing
 /// it. Nanuq replaces either destination with removal from the game.
 pub(super) fn uninstall(g: &mut Game, i: usize) -> Option<CardId> {
-    remove_modifier(g, i);
     let id = super::remove_source(g, i);
     if card(id).id == "nanuq" {
         g.servers.removed.push(id);

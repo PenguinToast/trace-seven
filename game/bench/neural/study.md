@@ -27898,3 +27898,27 @@ Runner wins against Hard. This is evidence for preserving strength,
 with little evidence for progress against Hard. The half-step arm
 tests whether simply shrinking updates also preserves strength.
 Do not promote on this repeatedly inspected development panel.
+
+### E740 · End strength modifiers when removing a program to pay a cost
+
+E712 range-a, lane 0 update 144, deal 258 (generation 18) diverged
+at the server state after rule step 230. Gachapon installed Chisel
+mid-encounter and Cookbook gave it a virus counter. Simulchip
+trashed it to pay the cost. The next heap menu still saw reduced
+ice strength in Rust. Direct costs bypassed the normal trash wrapper.
+
+Expire the modifier in the shared single-copy removal path before
+changing hosts or indices. Keep the batch and disappearing-ice paths
+separate, as they use the old ice coordinates. The regression on
+Palisade failed with strength 1 instead of 2 before the change.
+All 1,197 Rust library tests and the formatting check pass.
+
+Replay the extracted `0144.json` with `bench/rust/recoveries.ts`,
+`--conflict` and `--invalid-choice`. Both release
+`4cf0500d656803b8` and listener build `c04cdf2a73fd59c2` now
+match the entire 948-step original and the 1,532-step accepted
+replacement (digests `77d4a66b95a8d9ee` and `2ac3568e0511d051`).
+The instrumented build matched all 2,482 boundary states and listener
+sets. Restart the targeted recovery check with the new listener pin.
+Keep the running learners on their original builds and retain the
+accepted TypeScript result. These replays add zero training games.

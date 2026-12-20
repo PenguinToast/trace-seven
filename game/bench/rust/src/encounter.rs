@@ -5350,6 +5350,28 @@ mod tests {
     }
 
     #[test]
+    fn simulchip_restores_strength_before_offering_the_trashed_program() {
+        let mut g = before_run("palisade", &["simulchip", "chisel"]);
+        select(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pass(&mut g);
+        pass(&mut g);
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        if g.phase == Phase::Program {
+            select(&mut g, |a| a.kind == "choice");
+        }
+        pass(&mut g);
+        pass(&mut g);
+        let mut g = begin(g);
+        assert_eq!(g.rig.pieces[1].virus, Some(1));
+        let reduced = strength(current(&g));
+        select(&mut g, |a| a.kind == "ability" && a.rig == Some(0));
+        select(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(1));
+        assert_eq!(strength(current(&g)), reduced + 1);
+        assert!(menu(&g).iter().any(|a| a.id == id("chisel").ok()));
+    }
+
+    #[test]
     fn ansel_regains_strength_when_it_trashes_its_own_chisel() {
         let mut g = before_run("ansel_2_0", &["chisel"]);
         select(&mut g, |a| a.kind == "play");

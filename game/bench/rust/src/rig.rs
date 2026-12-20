@@ -2872,13 +2872,11 @@ pub(crate) fn trash_for_prompt(g: &mut Game, i: usize) -> Option<usize> {
 /// Runner-selected trash during an encounter can change the current ice's
 /// strength before the next subroutine resolves.
 pub(crate) fn runner_trash(g: &mut Game, i: usize) {
-    remove_modifier(g, i);
     trash_source(g, i);
 }
 
 /// A Corp trash and a return to the stack do not discount Boi-Tatá.
 pub(crate) fn lose_to_corp(g: &mut Game, i: usize) {
-    remove_modifier(g, i);
     forced_trash(g, i);
 }
 
@@ -2987,6 +2985,10 @@ fn release_contents(g: &mut Game, i: usize) {
 }
 
 pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
+    // All single removals, including costs paid during an encounter,
+    // end this copy's strength effect before the next menu. Batch trash
+    // handles modifiers separately, in the ice's original coordinates.
+    remove_modifier(g, i);
     if g.rig.nested.child(i).is_some() {
         // A later rehost can put a grandchild before the original host.
         let target = g.rig.pieces[i].target();
