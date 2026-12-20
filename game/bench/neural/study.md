@@ -31653,3 +31653,83 @@ six subsequent checkpoint hashes, optimizer ages, legal choices,
 both passes and all referee verdicts. The two origins reproduced
 all five small panels each and all eight control files. This tests
 recovery on the stock CPU path. GPU staging starts later.
+
+#### E844 results · Separate training throughput from evaluation time
+
+The controller attempted to freeze sparse checkpoints just below
+the old 5 GiB free-space threshold. The GPU jobs continued.
+Reconnect the same deployment with `stream_follow.py` on its
+original claim. Resume pending generations from the outbox.
+The E844 and E849 plans now cap each *new* archive file at 512 MiB
+in the Linux packer and require 2 GiB free before packing, including
+room for both packs and 1 GiB of reserve. Keep the original limits
+for other plans. Both E844 terminal R2 archives verified, with
+168,350,910 and 168,761,724 bytes. No new rental or retraining.
+Only the unclaimed E849 waiter needed to reload this change.
+
+Run `stream_curve_results.py ATTEMPT --growth` and `curve_activity.py
+ATTEMPT ATTEMPT/stream.verified.json`. The 69,120 accepted games
+included 27,670,981 voluntary moves and two repaired transcripts.
+Keep both PPO passes, verification, recovery and saves in the training
+clock. Each learner played 17,280 games. Separate training and
+evaluation clocks from the later upload and handoff delay.
+
+| Metric | A | B | Combined per GPU |
+| --- | ---: | ---: | ---: |
+| Training games/h | 71,087 | 69,618 | 70,345 |
+| Indexed vs row upload rate | +5.26% | −2.76% | +1.12% |
+| Same comparison inside blocks | +4.25% | −4.20% | −.10% |
+| Training activity | 51.47% | 48.44% | |
+| Collection only | 24.80% | 24.98% | |
+| PPO only | 84.18% | 80.34% | |
+| Both phases | 55.59% | 52.39% | |
+| Evaluation activity | 15.73% | 15.68% | |
+
+Across 3,537.31 training GPU-seconds the learners made 7,823
+voluntary choices per second per device. Including evaluation,
+4,980.26 GPU-seconds give 49,964 games/h. Activity measures the
+sampled fraction of time busy. The two GPUs disagree on the effect
+of indexed uploads. Avoid a general speed claim. Evaluation consumed
+29% of combined time and is a priority for the longer schedule.
+
+For each seat, the parent and fixed Hard pilot played the same
+288 development openings. Each child age has 576 games per rival.
+Average siblings and grouped rivals within each opening and estimate
+paired intervals within the two fixed grids. Nominal 95% intervals
+condition on these fits. No adjustment for multiple comparisons.
+
+| Seat and rival | Parent | 16 | 40 | Hard pilot | Final change in points [paired 95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard | 114 | 239 | 242 | 162 | +2.43 [−3.21, 8.08] |
+| Corp Medium | 178 | 361 | 385 | 227 | +5.03 [−.49, 10.56] |
+| Corp Guarded | 230 | 462 | 463 | 249 | +.52 [−3.99, 5.04] |
+| Corp Past | 206 | 409 | 401 | 227 | −1.91 [−7.14, 3.32] |
+| Runner Hard | 97 | 209 | 210 | 126 | +2.78 [−2.46, 8.01] |
+| Runner Medium | 153 | 299 | 298 | 178 | −1.39 [−7.04, 4.26] |
+| Runner Guarded | 160 | 351 | 345 | 198 | +4.34 [−.73, 9.41] |
+| Runner Past | 216 | 403 | 408 | 226 | −4.17 [−9.11, .78] |
+
+Across Medium, Guarded and Past the changes were +1.22 points
+[−1.74, 4.17] for Corp and −.41 [−3.52, 2.71] for Runner. Those
+translate to +.70 and −.23 per 10k games, +4.95 and −1.65 per
+training GPU-hour. Hard changed +1.41 and +1.61 per 10k games,
++9.89 and +11.31 per GPU-hour. Do not extrapolate these short slopes.
+The four Hard changes in assignment order were +8.33, −4.17, −1.39,
++6.94 for Corp and +3.47, +4.17, −.69, +4.17 for Runner.
+Own deck family estimates ranged from −6.25 to +14.58 and −8.33
+to +20.83 points respectively with only 24 openings per family.
+No promotion. The development scores are 42.01% and 36.46%.
+
+#### How much play did the recent cloud comparisons actually repeat?
+
+Run `paired_transcripts.py` on the E770, E786, E803, E815 and E844
+terminal attempts in order. Use final TypeScript referee histories,
+including forced decisions, ignoring superseded tapes. Across
+345,600 games there were 339,998 distinct histories. The earlier
+four matched comparisons contributed all 5,602 repeats, including
+3,456 deliberately identical first-update games. There was no overlap
+between separate job pairs. All 69,120 E844 histories were new within
+this comparison. This measures repeated play only. The schedule,
+weights and development grids can still be familiar. Future
+long runs should carry each optimizer forward and reserve fresh
+matchups across consecutive blocks.

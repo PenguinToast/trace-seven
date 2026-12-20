@@ -65,7 +65,10 @@ class Job:
 # Only this process touches queue_pack.py's scratch snapshot in this workspace.
 _FREEZE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
-idx,job,step,name,final,count,packer,manifest=sys.argv[1:]
+idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
+bound=int(limit)
+if bound not in (512<<20,4<<30):
+    raise ValueError('Invalid staging limit')
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
     or json.loads(Path('jobs.json').read_bytes())['jobs'][int(idx)]['name']!=job):
@@ -104,8 +107,14 @@ with Path('.freeze.lock').open('a') as lock:
     else:
         if final=='complete' and Path('reports/'+job+'.exit').read_bytes().strip()!=b'0':
             raise ValueError('Incomplete job')
-        if shutil.disk_usage('.').free < (5<<30):
+        # Reserve 1 GiB after both possible concurrent sparse packs.
+        if shutil.disk_usage('.').free < (1<<30)+min(2*bound,4<<30):
             raise OSError('Insufficient staging room')
+        if bound < (4<<30):
+            import resource
+            soft,hard=resource.getrlimit(resource.RLIMIT_FSIZE)
+            if soft==resource.RLIM_INFINITY or soft>bound:
+                resource.setrlimit(resource.RLIMIT_FSIZE,(bound,hard))
         spec=json.loads(Path('jobs.json').read_bytes())['jobs'][int(idx)]
         if spec['outputs'] and spec['args'][0].endswith('/native_trial.py'):
             result=native_snapshot(spec,final=='complete',int(count),runpy.run_path('queue_pack.py'))
@@ -118,7 +127,7 @@ with Path('.freeze.lock').open('a') as lock:
             sys.exit(0)
         stage=Path('snapshot.tar.gz')
         record=info(stage)
-        if result['sha256']!=record['sha256'] or record['size']>4*1024**3:
+        if result['sha256']!=record['sha256'] or record['size']>bound:
             raise ValueError('Invalid archive')
         record.update(count=result['count'],terminal=final=='complete')
         with stage.open('rb') as f:
@@ -141,11 +150,23 @@ with Path('.freeze.lock').open('a') as lock:
 _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8') + _FREEZE
 
 
+def freeze_bound(job):
+    """Only these pinned 40-update uploads use the smaller staging reservation."""
+    sparse = {
+        '26f759e8dfd4c03122db0617179903257d858c31a190940a4eb4497fd8823a0b': ('stream-a', 'stream-b'),
+        '2e34fcf271ea9e14cef124e782a4cbaf9b1b8de2d5a30a01874689fb78356480': ('frontier-a', 'frontier-b'),
+    }
+    if job.key in sparse and job.name in sparse[job.key] and cloud_queue.window_job(job.spec):
+        return 512 << 20
+    return MAX_BYTES
+
+
 def freeze(ssh, job, step, count, terminal):
     name = filename(job.name, step)
     args = [str(job.index), job.name, str(step), name, 'complete' if terminal else 'partial',
             str(count), digest(Path(__file__).with_name('queue_pack.py')), digest(job.folder.parent / 'jobs.json')]
     pack = cloud_queue.window_loader(job.spec) + _FREEZE if cloud_queue.window_job(job.spec) else _PACK
+    args.append(str(freeze_bound(job)))
     raw = execute(ssh, 'cd ' + job.directory + ' && ' + shlex.join(['python', '-IBc', pack, *args]))
     result = json.loads(raw)
     if result == {} and not terminal:

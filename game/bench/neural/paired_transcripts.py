@@ -19,7 +19,7 @@ import retire_rounds
 from span_transcripts import accepted, evidence
 
 
-def compare(rows, *, rounds=40, games=432):
+def compare(rows, *, rounds=40, games=432, independent=False):
     paired, seen, counts = {}, set(), Counter()
     for lane, audit, update in rows:
         i = update['iteration']
@@ -38,7 +38,10 @@ def compare(rows, *, rounds=40, games=432):
         same = [k for k in a if a[k][0] == b[k][0]]
         require(all(a[k] == b[k] for k in same), 'Conflicting receipts for identical history')
         matches.append(len(same))
-    require(matches[0] == games, 'Different matched opening')
+    if independent:
+        require(matches[0] < games, 'Repeated complete opening on independent streams')
+    else:
+        require(matches[0] == games, 'Different matched opening')
     return dict(accepted=2*games*rounds, distinct=len(seen), same_deal_histories=sum(matches),
                 same_after_opening=sum(matches[1:]), matches=matches, decisions=dict(counts)), seen
 
@@ -55,11 +58,14 @@ def report(folders):
         terminal = heads_replicates.receipts(folder/'campaign.log', folder, study=spec)
         label = root.split('-')[1]
         verified = json.loads((folder/(label+'.verified.json')).read_bytes())
+        independent = root in (group_clock.STREAM, group_clock.FRONTIER)
         for job, device in zip(spec.seeds, verified['devices'], strict=True):
+            openings = device['openings']
             require(job == device['job'] and device['archive'] == terminal[job]
-                    and device['openings']['lane0']['actions'] == device['openings']['lane1']['actions']
+                    and (openings['lane0']['actions'] != openings['lane1']['actions']) is independent
                     and job not in streams, 'Wrong paired terminal report')
-            stats, found = compare(evidence(folder/(job+'.tar.gz'), device, rounds=spec.rounds))
+            stats, found = compare(evidence(folder/(job+'.tar.gz'), device, rounds=spec.rounds),
+                                   rounds=spec.rounds, independent=independent)
             require(all(device['training'][name]['decisions'] == n
                         and device['training'][name]['games']*2 == stats['accepted']
                         for name, n in stats['decisions'].items()), 'Wrong training counts')

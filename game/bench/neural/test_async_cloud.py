@@ -63,7 +63,7 @@ class CloudTests(unittest.TestCase):
                                          self.connection, self.budget, self.guard, self.note)
         self.status = 'put-' + '1' * 32 + '.status'
 
-    def freeze(self, step=1, count=0, terminal=False, rename=os.replace):
+    def freeze(self, step=1, count=0, terminal=False, rename=os.replace, *, free=32 << 30, resource=None):
         # Run the exact inline Linux script in a fresh local directory. Stub the
         # OS lock/fsync, free-space query and subprocess boundary on Windows.
         def pack(args):
@@ -76,7 +76,7 @@ class CloudTests(unittest.TestCase):
             output = StringIO()
             modules = dict(fcntl=Mock(), os=SimpleNamespace(**{
                                **vars(os), 'open': Mock(), 'fsync': Mock(), 'close': Mock(), 'replace': rename}),
-                           shutil=Mock(disk_usage=lambda _: SimpleNamespace(free=32 << 30)),
+                           shutil=Mock(disk_usage=lambda _: SimpleNamespace(free=free)), resource=resource,
                            subprocess=Mock(check_output=pack))
             with chdir(self.worker), patch.dict(sys.modules, modules), redirect_stdout(output), \
                     patch.object(sys, 'argv', ['-c', *fields[6:]]):
@@ -87,6 +87,29 @@ class CloudTests(unittest.TestCase):
             return output.getvalue()
         with patch.object(cloud, 'execute', execute):
             return cloud.freeze(self.ssh, self.job, step, count, terminal)
+
+    def test_sparse_freeze_reserves_two_packs_and_enforces_its_limit(self):
+        # One GiB of headroom, plus simultaneous half-GiB packs on both GPUs.
+        resource = Mock(RLIMIT_FSIZE=1, RLIM_INFINITY=-1)
+        resource.getrlimit.return_value = (-1, -1)
+        with self.assertRaisesRegex(OSError, 'Insufficient staging room'):
+            self.freeze(free=(5 << 30)-1)
+        with patch.object(cloud, 'freeze_bound', return_value=512 << 20):
+            with self.assertRaisesRegex(OSError, 'Insufficient staging room'):
+                self.freeze(free=(2 << 30)-1, resource=resource)
+            self.freeze(free=2 << 30, resource=resource)
+        resource.setrlimit.assert_called_once_with(1, (512 << 20, -1))
+
+    def test_small_bound_only_for_pinned_sparse_streams(self):
+        import frontier_plan
+        import stream_plan
+        for plan in (stream_plan, frontier_plan):
+            for name in plan.SEEDS:
+                job = replace(self.job, key=plan.LAUNCH, spec=dict(name=name, args=['--window-curve']))
+                self.assertEqual(cloud.freeze_bound(job), 512 << 20)
+                for other in (replace(job, key='0'*64), replace(job, spec=dict(name=name)),
+                              replace(job, spec=dict(name='different', args=['--window-curve']))):
+                    self.assertEqual(cloud.freeze_bound(other), 4 << 30)
 
     def test_new_arm_and_panel_do_not_shift_older_checkpoints_or_include_unready_weights(self):
         import tarfile

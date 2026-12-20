@@ -25,6 +25,14 @@ class PairedHistories(unittest.TestCase):
         self.assertEqual(stats['same_after_opening'], 1)
         self.assertEqual(stats['decisions'], dict(lane0=6, lane1=6))
 
+    def test_independent_seeds_cannot_claim_a_fully_repeated_opening(self):
+        rows = list(fixture())
+        with self.assertRaises(ValueError):
+            compare(rows, rounds=2, games=2, independent=True)
+        rows[2][1]['checked'][0]['digest'] = 'd'*64
+        stats, seen = compare(rows, rounds=2, games=2, independent=True)
+        self.assertEqual((stats['matches'], len(seen)), ([1, 1], 6))
+
     def test_reject_missing_or_substituted_deals_and_inconsistent_receipts(self):
         for key, value in [('digest', 'f'*64), ('deal', 0), ('passes', 2), ('winner', 'corp')]:
             rows = list(fixture())

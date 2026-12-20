@@ -312,7 +312,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     retry = retry_preflight or retry_after_retirement
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
-    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared', 'interaction', 'late'),
+    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared', 'interaction',
+                                       'late', 'stream', 'frontier'),
           'Only reviewed, unclaimed waiters can reload their plans')
     if group == 'frontier':
         import frontier_plan as plan
