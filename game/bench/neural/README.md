@@ -57,6 +57,13 @@ along its own ancestry.
   replies on the larger pipe. Keep ordinary observations.
 - E862 and E863 ruled out the tested shortcuts for replaying a
   policy reference on opening histories. Keep two ordinary PPO passes.
+- E864 found shared opening errors across origins. E865's deck
+  correction made forecasts worse for both seats on held lists.
+  Reuse the saved forecasts for any follow-up.
+- For ongoing E851 or E859 training, use
+  `paired_transcripts.py --published ATTEMPT` to count distinct
+  accepted histories across all four learners. At generation ten
+  all 158,976 E851 histories were distinct within that run.
 
 ### Earlier controls
 

@@ -32671,3 +32671,105 @@ None met the threshold. Retire these partial replay proposals. The
 screen tests one gradient on opening histories. It measures neither
 the whole network gradient nor strength. Keep ordinary two-pass PPO in
 the sustained study.
+
+### E864 · Do independent learners make the same opening forecast errors?
+
+Use E851 rounds 0–39, with four independent chance streams on 17,200
+ordinary deck pairings. Exclude the two lessons each round. These
+68,800 training games were already played. The four predictors are
+the frozen E849 starting networks. The outcomes are from their changing
+descendants. This can include drift as well as errors shared by the
+starting models. Neither development nor confirmation supplies data.
+
+From `game/` use the training Python with Bun on PATH, CUDA hidden
+and a single BLAS thread. Run `python -IB bench/neural/matchup_openings.py
+E851_ATTEMPT`. The extraction verifies published receipts, winners,
+chance, registrations and parent hashes. Run the E851 TypeScript rules
+to the first menu of each seat. Supply each policy only its own view,
+both registered lists and zero memory. Apply the recorded Corp opening
+action before the Runner view. Compute CPU FP32 opening probabilities
+and orient both forecasts toward a Corp win for offline scoring.
+
+For each seat subtract its own forecast from the result. Center errors
+within each stream, round and format. Take the sample covariance on
+the same pairings across origins, averaging the four A × B combinations.
+Weight the two formats by their 161 and 269 games per round. For a
+placebo, shuffle the right side 64 times within round and format.
+Intervals resample the 40 rounds together 4,000 times with seed 864,
+conditional on the policies and placebo draws. Units are squared
+probability. The raw row uses only results.
+
+| Signal | Matched across origins [95%] | Less shuffled | Standard | Open | Within origin |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Raw | .05753 [.05522, .05989] | .05753 | .06301 | .05425 | .05871 |
+| Corp errors | .00367 [.00242, .00492] | .00367 | .00370 | .00365 | .00468 |
+| Runner errors | .00382 [.00253, .00514] | .00384 | .00375 | .00386 | .00510 |
+
+The forecasts removed most shared variation. Both residual estimates
+are still positive in each format. This cannot identify which features
+are missing or how much a correction could improve play. Test transfer
+before considering any change to the critic.
+
+### E865 · Can deck features correct the forecast on new pairings?
+
+Use E851 rounds 40–79, disjoint from E864. Run the E864 command
+with `--transfer --save .neural/matchup-e865/forecast.npz` after
+creating the private directory. To score the saved predictions without
+the attempt or parents, run `python -IB bench/neural/matchup_openings.py
+--transfer --read .neural/matchup-e865/forecast.npz --sha256
+a9c3154ca3ae905dfff1c3c21980b81bcdc78ef43fd43ae5d89e68c5d3783c6b`.
+The saved version reproduced the original independent results exactly.
+
+Fit errors separately by seat on both streams of origin A for rounds
+40–55. Score B on rounds 56–79 and reverse the origins. Clip forecasts
+to [0, 1]. Calibration uses an intercept, format indicator and that
+seat's opening forecast. Add signed identity indicators, signed card
+copy counts, then identity pair effects. Jointly fit least squares with
+fixed penalties 20, 1000 and 100 on the three respective additions.
+Baseline calibration terms are unpenalized. Each fit has its own
+vocabulary. The E502 fixed external ratings are absent.
+
+The primary test holds out both physical lists from the correction
+fit, regardless of format. Hash deck signatures into four folds.
+In each fit, exclude either deck matching the held fold. At test,
+require both to be in that fold. This leaves 2,608 pairings, 10,432
+games out of 41,280. These lists may have appeared in the original
+policy training. The broader comparison includes all 10,320 new
+pairings after fitting on all 6,880 early pairings. Resample the
+24 test rounds together 4,000 times with seed 865, preserving pairing
+counts, conditional on fitted models.
+
+| Test | Seat | Raw Brier | Calibrated | Full | Full less calibrated [95%] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Both lists held | Corp | .190146 | .190456 | .192554 | +.002097 [.001259, .002894] |
+| Both lists held | Runner | .192882 | .193434 | .195480 | +.002047 [.001123, .002893] |
+| All | Corp | .190820 | .191254 | .192222 | +.000968 [.000621, .001319] |
+| All | Runner | .192802 | .193628 | .194536 | +.000909 [.000556, .001266] |
+
+Higher is worse. On the held lists both transfer directions worsened
+in each seat. Adding copy counts to identities increased error by
+.001195 for Corp and .001149 for Runner. A secondary check using
+`--own` retained the splits, fitting and testing within each origin.
+The full correction still increased held-list error by .001216
+[.000348, .002060] and .001205 [.000409, .001996]. Simple calibration
+alone improved Runner by .000578 there, mainly in B. Keep the original
+critic. Shared opening errors did not justify this extra deck model.
+These comparisons measure forecast accuracy and use no new games.
+
+### E866 · Count repeated histories during an ongoing course
+
+Use `python -IB bench/neural/paired_transcripts.py --published E851_ATTEMPT`
+for one study. This accepts independently published snapshots with
+different update counts. Check the alternating save order, parent
+assignments, receipt hashes and accepted referee digests. Count only
+the final game after any repair. The same digest must have the same
+winner, step count and forced passes. For a comparison across closed
+studies, omit `--published` and supply terminal attempts in order.
+Both paths support E859 once sealed.
+
+E851 generation ten used archives `9d66e5ea38ab` and `bc130070fb3a`.
+The learners contributed 38,880, 38,880, 40,608 and 40,608 accepted
+games. All 158,976 complete histories were distinct within the run.
+Reusing registrations for paired comparisons does not imply an
+identical game. This check does not compare those histories to
+previous studies or count opening similarity.
