@@ -6,6 +6,8 @@ the four pairs of retained checkpoints for separate offline evaluation.
 No weights are loaded and no games are simulated here.
 """
 import argparse
+from copy import deepcopy
+import os
 from dataclasses import replace
 import json
 from math import isfinite
@@ -216,9 +218,53 @@ def _device(attempt, job, sha, slot, course, scripts):
                 **{k: summary[k] for k in ('disputes', 'replays', 'games', 'decisions', 'uploads')})
 
 
+class VerifiedTerminals:
+    """One completed pair per operator process. Never load a proof from another process."""
+
+    def __init__(self):
+        self.last = None
+
+    @staticmethod
+    def key(attempt, study, jobs, parents, scripts, receipts, validator):
+        bindings = json.dumps([study.manifest, study.launch, study.reference, study.seeds, jobs,
+                               parents, scripts, receipts], sort_keys=True, allow_nan=False)
+        return os.getpid(), validator, attempt.absolute(), bindings
+
+    def lookup(self, key, attempt, receipts):
+        saved = self.last
+        if saved is None or key is None or saved[0] != key:
+            return None
+        # _input enforces the same physical file checks as read_archive and
+        # hashes all compressed bytes before yielding. No inflated bytes are
+        # needed when they match the pair already validated in this process.
+        import snapshot_delta
+        for name, expected in receipts.items():
+            source = {}
+            with snapshot_delta._input(attempt/(name+'.tar.gz'), source=source):
+                require(source['source_sha256'] == expected, 'Changed terminal archive')
+        return deepcopy(saved[1])
+
+    def remember(self, key, result):
+        if key is not None:
+            # Publish one complete tuple to the controller and its staging threads.
+            self.last = key, deepcopy(result)
+        return result
+
+
+_verified = VerifiedTerminals()
+
+
 def report(attempt, controller=None):
     jobs, course, scripts = _inputs(attempt)
-    receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=protocol())
+    study = protocol()
+    receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=study)
+    # Revalidate the live package, ancestry and campaign for every caller.
+    # A different controller can only use the full path.
+    key = None if controller is not None else _verified.key(
+        attempt, study, jobs, course.parents, scripts, receipts, _device)
+    prior = _verified.lookup(key, attempt, receipts)
+    if prior is not None:
+        return prior
     devices = [_device(attempt, job, receipts[job['name']], i, course, scripts) for i, job in enumerate(jobs)]
     games = sum(d['games'] for d in devices)
     require(games == 414720 and len({v for d in devices for k in ('midpoints', 'endpoints')
@@ -229,7 +275,7 @@ def report(attempt, controller=None):
         decisions = sum(d['decisions'] for d in devices)
         pooled = dict(games=games, gpu_seconds=seconds, games_per_gpu_hour=games*3600/seconds,
                       decisions=decisions, decisions_per_gpu_second=decisions/seconds)
-    return dict(games=games, devices=devices, pooled=pooled)
+    return _verified.remember(key, dict(games=games, devices=devices, pooled=pooled))
 
 
 if __name__ == '__main__':

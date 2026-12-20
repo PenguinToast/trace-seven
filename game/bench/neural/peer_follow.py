@@ -446,6 +446,10 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
           'Wrong project or plans')
     prior = follow.predecessor(folder, receipt, instance, after)
     check(prior['plan'] == previous, 'Wrong predecessor plan')
+    # Catch a mismatched ancestor (including worker line endings on Windows)
+    # before allocating the retained worker or retiring any old files.
+    if group == 'relay':
+        follow.check_bases(folder, receipt, instance, after, prior)
     if group == 'shared-retry':
         check(signed_off(group, after, proof), 'Expected failed E721 handoff')
     identity = dict(follow.selection(folder, receipt, plan.LAUNCH, instance), after=prior)

@@ -33580,3 +33580,113 @@ The verified cleanup retired 1,082,697,068 bytes of worker tapes and
 958,616,596 bytes of input duplicates. Reattachment uses the same
 claim and completed cleanup receipts. Check the entire cache chain
 before staging after future worktree changes.
+
+### E889. Reuse a fully checked terminal pair in one handoff
+
+E859 planning, admission and retirement reached the same terminal
+validator five times. The local E851 report on its original two
+archives cost 88.05 s wall and 86.70 s CPU. Of this, 54.46 s went
+to the detailed training checks and 16.30 s to two passes over the
+compressed archives. Repeating this work kept the GPUs idle during
+the handoff. It generated no training games.
+
+Keep one successful terminal report in memory. Check the package,
+course, worker identities and campaign each time. Hash both complete
+compressed files even on a hit. Bind the entry to the process, validator,
+physical attempt, plan, launch, parents, job definitions and receipts.
+Return independent copies. Never share this with custom controllers,
+intermediate publications or a different operator process. The earlier
+verification of R2 objects and all deletion safeguards remain in force.
+Check optional ancestor packages before taking the lease and again
+during staging.
+
+Replaying the actual E851 calls took 90.80 s total for one full check
+and four repeats. The repeats took 1.22, 1.23, 1.23 and 1.26 s,
+including three on the staging thread. All returned the original
+report with canonical SHA-256
+`8a174fb27df58df9f771a55fc57bc6b2ae7e5945cdc8f6920e96890c8f10884b`.
+The verifier rejected replacement bytes even with identical length
+and timestamp. No timings here include SSH, R2 or deployment.
+
+### E890. Package the independent verifier for a future rollout
+
+`verified_referee.py` overlays a private referee on E859 inputs.
+Only whole-game persistent replays select it. Keep evaluation, chunk
+audits, dispute replacement and the original worker protocol intact.
+The separate tree adds 507 files and 27,923,515 uncompressed bytes.
+The candidate identity is
+`b2b5f334beccf07b58736e138dfe268cd2e5d53982cefcd0ad0830d95f77001c`.
+
+The pinned E859 archive and two E880 tapes returned identical proof
+JSON on Windows and Ubuntu. Six sealed generations included clean
+games, both archived repairs, deliberate disagreements and replacement
+checks. A changed replacement digest failed closed. TypeScript
+compilation passed. Require broader trajectory parity and concurrent
+training timings before promotion. No active launch uses this path.
+
+### E891. Distinguish progress against relatives and peers
+
+On the E883 endpoints compare a learner against its own lineage and
+against the other lineage at the same rate. Fix both roles and ages
+to the two-by-two grid at 0 and 240. This adds 16 cells and reuses
+16, with the same 144 openings in every cell. Use `lineage_field.py
+--play` followed by `lineage_results.py` when both grids finish.
+Resample whole openings across all ages, roles and rates. A positive
+own-minus-peer change would suggest stronger gains against familiar
+opposition. Even a clear result would need an independent test of
+any proposed training change. Never select a training rival by these
+development outcomes.
+
+### E892. Do historical losses identify harder frozen opponents?
+
+Run `peer_challenge.py` on the four original E541 archives. The
+independent operator authenticated those training games at publication.
+Bind every input to its recorded archive hash. Read only training
+markers and accepted audit outcomes. The two arms share a schedule
+and frozen seat masks. Count the **other** seat for the 54 games per
+side where a rival actually acts. This gives 8,640 observations per
+arm and seat. No additional games or updates enter this analysis.
+
+Within each of four learners, use the first five complete rotations
+through four peers to estimate each seat's loss frequencies. Add 27
+wins and 27 losses per peer. Keep half of the draws uniform, with
+the other half proportional to squared loss frequency. Freeze the
+weights for the next five rotations. As a separate check, estimate
+each distribution solely from the three other learners' first halves.
+
+Measure additional losses in percentage points relative to uniform
+draws on the held rotations. Subtract the corresponding change in
+the matched fixed-peer arm to account for variation in the deals.
+The weights shifted only 1.1–4.4% of the local exposure. An exploratory
+check therefore assigned the entire nonuniform half to the hardest
+prior peer, splitting ties equally.
+
+| Evidence for weights | Seat | Raw change | Paired change | Exploratory paired |
+| --- | --- | ---: | ---: | ---: |
+| Learner | Corp | +0.071 | +0.006 | +0.382 |
+| Learner | Runner | −0.020 | −0.013 | −0.069 |
+| Other learners | Corp | −0.008 | +0.003 | −0.498 |
+| Other learners | Runner | +0.019 | +0.006 | −0.463 |
+
+There is little support for selecting these four equal-age peers
+by training loss. Concentration gave opposing signs across seeds
+even for Corp. The opponent schedule was fixed and these historical
+learners were younger. This screen cannot estimate the causal effect
+of changing training. Defer a GPU comparison for this specific draw
+rule. Keep evaluating independent peers and preserve the distinction
+between opponent choice and curriculum difficulty.
+
+#### E872 endpoint on the same 96 histories
+
+`shared_movement.py ATTEMPT --through 240` computed the four new
+checkpoints and reused the first eight. There were 11,126 Corp and
+29,220 Runner voluntary menus. The total variation distance between
+the two higher-rate learners grew by 2.46 points [1.93, 3.00] for
+Corp and 1.06 [0.75, 1.38] for Runner. For the lower rate the changes
+were +0.47 [−0.13, 1.07] and +0.51 [0.25, 0.77]. By the endpoint
+the lower and higher rates reversed 35.92% and 41.41% of the initial
+Corp probability movement and 36.29% and 36.77% of Runner movement.
+The original favorite returned after changing at the midpoint on
+2.44% and 3.88% of Corp menus and 1.21% and 1.56% of Runner menus.
+The distance and reversal statistics concern probability mass. Neither
+establishes a loss in playing strength.

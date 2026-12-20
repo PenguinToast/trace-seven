@@ -1403,6 +1403,18 @@ and keeps the existing operator's direct data paths. Clear the setting
 for ordinary single-checkout use. Never copy a live watchdog lock or
 mint a second claim to move an experiment.
 
+The relay preflight checks up to four available prior input packages,
+including the older E834 worker, before claiming the retained machine.
+Actual staging checks the chain again. Missing optional packages are
+skipped. A present package with a different identity must be repaired.
+
+E889 reuses the most recently verified terminal pair in the same operator
+process. Every caller still checks the sealed package, parents, worker
+pins, campaign, both full compressed archive hashes and the physical
+file restrictions. Starting a new operator or passing a custom controller
+forces full validation. Keep the independent R2 and local retention
+checks in place. A saved JSON report cannot populate this cache.
+
 For E844 use `peer_follow.py stream` after the verified E834 attempt.
 Run the preflight without `--run` first. The project watchdog, transfer
 ledger, lease deadline and $30 total daily ceiling still apply. Under

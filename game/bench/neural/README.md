@@ -36,7 +36,7 @@ along its own ancestry.
 - E850 replayed all 69,120 E844 games with the newer Linux actor.
   All accepted trajectories matched, including the two that required
   referee repairs on the older release. Preserve ongoing TS checks.
-- E851 continues all four E849 optimizers for 240 updates each.
+- E851 continued all four E849 optimizers for 240 updates each.
   The two learning rates each have two independent learners.
   Compare changes from each parent's own development score at 120
   and 240 updates. Use `circuit_activity.py ATTEMPT --published` to
@@ -108,11 +108,16 @@ along its own ancestry.
 - E881 showed that moves predict later legal options even beyond the
   next decision. Restricting policy updates to those features did
   not improve both seats. Keep the ordinary update.
-- E851 generation 20 has 333,072 accepted games with no duplicate
-  complete histories. The slowest learner reached 187 of 240 updates.
-  Use `pooled_growth.py --through 240` only after all four endpoint
-  panels are scored. Read the E859 handoff instructions in the
-  study before preparing another schedule.
+- E851 finished 414,720 games at 72,505 accepted games per GPU-hour.
+  E869 matched the complete accepted pair, including all six repairs.
+  `pooled_growth.py --through 240` reports 300/576 Corp and 199/576
+  Runner wins against Hard. These are development results only.
+  E859 continues the same lineages on the next 103,200 matchups.
+- E889 reuses previously authenticated terminal reports only in the
+  same operator process, with fresh checks of all compressed bytes.
+  E890 stages a private faster referee for a successor. Use
+  `test_verified_referee.py E859_ROOT` before any new package.
+  E859 itself still uses its frozen verifier.
 
 ### Earlier controls
 

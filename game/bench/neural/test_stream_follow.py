@@ -533,11 +533,20 @@ class FollowTest(unittest.TestCase):
             d.lease._save_marker(right / 'selection.json', record)
         def bases():
             return follow.staging_bases(self.folder, self.receipt, 77, middle)
-        self.assertEqual(bases(), [(middle.parent, self.key), (earlier.parent, self.key)])
+        expected = [(middle.parent, self.key), (earlier.parent, self.key)]
+        self.assertEqual(bases(), expected)
+        prior = follow.predecessor(self.folder, self.receipt, 77, middle)
+
+        def preflight():
+            return follow.check_bases(self.folder, self.receipt, 77, middle, prior)
+
+        self.assertEqual(preflight(), expected)
         with (earlier / 'selection.json').open('ab') as out:
             out.write(b' ')
         with self.assertRaisesRegex(RuntimeError, 'Earlier input plan changed'):
             bases()
+        with self.assertRaisesRegex(RuntimeError, 'Earlier input plan changed'):
+            preflight()
         earlier.parent.joinpath('inputs.tar.gz').unlink()
         self.assertEqual(bases(), [(middle.parent, self.key)])
 

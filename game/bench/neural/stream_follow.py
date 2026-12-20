@@ -149,11 +149,16 @@ def wait_turn(folder, receipt, instance, earlier):
 
 def staging_bases(folder, receipt, instance, after):
     """Use up to four pinned earlier packages, newest first. Never read training outputs."""
-    bases = []
     if not after:
-        return bases
+        return []
     prior = json.loads((folder / 'selection.json').read_bytes())['after']
     check(prior == predecessor(folder, receipt, instance, after, require_head=False), 'Prior inputs changed')
+    return check_bases(folder, receipt, instance, after, prior)
+
+
+def check_bases(folder, receipt, instance, after, prior):
+    """Walk an authenticated predecessor chain, before claim and again at staging."""
+    bases = []
     while True:
         bases.append((after.parent, prior['plan']))
         if len(bases) >= 4:
