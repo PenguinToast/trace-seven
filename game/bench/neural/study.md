@@ -30924,3 +30924,85 @@ Report the 32,768 additional full-model games per origin and the
 historical training cost. E449 and E834 use the same development
 grid. They cannot establish independent generalization or equal
 total compute. Keep confirmation sealed.
+
+### E835 · Is another short continuation worth the compute?
+
+Read the four closed E770, E786, E803 and E815 attempts with
+`paired_transcripts.py`. Of 276,480 accepted games, 270,878
+had distinct full histories (97.97%). None crossed trial or
+parent boundaries. Within the eight matched pairs, 3,456 repeats
+are the required identical opening updates and 2,146 survived
+after the policies began to diverge. This comparison counts whole
+games. The two E475 parents, their optimizer states and familiar
+situations recur often.
+
+Pass the four operator `*.verified.json` reports in that order to
+`group_intervals.py`. It follows the ordinary arm across the GPU
+swap and checks each endpoint against the treatment contrast.
+The ordinary arms used 138,240 games altogether. Each of eight
+training seeds spent 17,280 games continuing one of the same two
+Scratch policies. Each row compares those continuations to their
+own unmodified parent on the same development openings.
+
+| Seat | Rival | Games | Parent | At 16 | At 40 | Net A / B | Change at 40 in points [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 1,152 | 485 | 473 | 470 | +5 / −20 | −1.30 [−4.70, 2.10] |
+| Corp | Medium | 1,152 | 735 | 718 | 735 | 0 / 0 | 0 [−3.26, 3.26] |
+| Corp | Guarded | 1,152 | 931 | 914 | 904 | −2 / −25 | −2.34 [−4.97, .28] |
+| Corp | Past | 1,152 | 776 | 780 | 819 | +33 / +10 | +3.73 [.67, 6.79] |
+| Corp | Three other rivals | 3,456 | 2,442 | 2,412 | 2,458 | +31 / −15 | +.46 [−1.31, 2.23] |
+| Runner | Hard | 1,152 | 418 | 419 | 381 | −10 / −27 | −3.21 [−6.31, −.11] |
+| Runner | Medium | 1,152 | 598 | 611 | 611 | +5 / +8 | +1.13 [−2.21, 4.47] |
+| Runner | Guarded | 1,152 | 678 | 690 | 714 | +13 / +23 | +3.12 [.26, 5.99] |
+| Runner | Past | 1,152 | 819 | 819 | 832 | +20 / −7 | +1.13 [−1.92, 4.18] |
+| Runner | Three other rivals | 3,456 | 2,095 | 2,120 | 2,157 | +38 / +24 | +1.79 [−.05, 3.64] |
+
+The three other rivals are Medium, Guarded and Past, clustered by
+opening. Combine independent grids with equal weights, conditional
+on the fitted policies. No step caps or multiple comparison adjustment.
+In order of seeds 1217, 1223, 1249, 1259, 1277, 1279, 1283 and
+1289 the Runner changes against Hard were −5, −7, −10, −5, −1, −12,
++6 and −3 wins. Seven losses in eight runs and small gains on the
+other opponents point to a transfer problem. These development
+checks share two starting points. E728 saw different behavior over
+a longer continuation on other policies.
+
+Stop allocating new matched controls to minor changes on this
+starting pair. E834 tests a different training trajectory and reuses
+four archived comparators. Compare both seats against the starting
+policies as well as each other before committing more games.
+
+#### E815 closeout
+
+With just the E815 verified file, the same command reports the
+diagonal action interaction against ordinary shared PPO. Each
+seat faced 144 openings per parent against each rival.
+
+| Seat | Rival | Ordinary | Interaction | Net A / B | Change at 40 in points [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 114/288 | 114/288 | −6 / +6 | 0 [−6.60, 6.60] |
+| Corp | Medium | 185/288 | 191/288 | +5 / +1 | +2.08 [−5.01, 9.17] |
+| Corp | Guarded | 217/288 | 235/288 | +5 / +13 | +6.25 [.93, 11.57] |
+| Corp | Past | 207/288 | 202/288 | −8 / +3 | −1.74 [−8.09, 4.62] |
+| Runner | Hard | 108/288 | 108/288 | −5 / +5 | 0 [−6.32, 6.32] |
+| Runner | Medium | 151/288 | 147/288 | −2 / −2 | −1.39 [−8.28, 5.51] |
+| Runner | Guarded | 172/288 | 178/288 | −2 / +8 | +2.08 [−3.53, 7.70] |
+| Runner | Past | 214/288 | 211/288 | −5 / +2 | −1.04 [−6.79, 4.70] |
+
+At 16 updates the three other rivals gave +4.86 points for Corp
+and +2.89 for Runner. At 40 those became +2.20 [−1.53, 5.93]
+and −.12 [−3.98, 3.75]. Both Hard ties mask opposing effects by
+parent. Keep the ordinary readout. Confirmation remains sealed.
+
+Both GPUs completed two passes, 69,120 audited training games
+and 27,573,759 voluntary decisions. No disputes or recovery.
+They reused 8,064 evaluation controls. Through saves the rate
+per GPU was 68,470 games/h and 7,587 decisions/s. Including
+panels it was 48,757 games/h. Mean sampled activity during
+training was 50.3% on A and 48.8% on B. Collection alone gave
+26.4% and 24.6%. The local E825 speed has yet to transfer.
+
+The crossed schedule after warmup gave 71,606 games/h releasing
+at 32 versus 71,022 at 96 over 27,648 games each. Both devices
+slowed slightly. Dropping the first pair in each block gave
+71,233 versus 70,806 games/h. Keep release at 32.

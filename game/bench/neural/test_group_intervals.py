@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from curve import difference
-from group_intervals import paired, report
+from group_intervals import ordinary_progress, paired, report
 from scorecard import Deal, FINAL, TRANSFER, Z
 
 
@@ -41,6 +41,39 @@ def study(key):
 
 
 class GroupIntervals(unittest.TestCase):
+    def test_ordinary_progress_selects_mirrored_lanes_and_distinct_grids(self):
+        studies = [study('balanced'), study('diagonal')]
+        for k, data in enumerate(studies):
+            for i, d in enumerate(data['devices']):
+                seed = 2*k+i
+                d.update(slot=i, seeds=[seed, seed], controls={r: f'{r}-{seed}' for r in FINAL}, rows=[])
+                detail = d['detail']
+                detail['parent'] = dict(checkpoint=i)
+                for arm, stats in detail['training'].items():
+                    stats[('balanced', 'diagonal')[k]] = arm != 'control'
+                for r in detail['rows']:
+                    if r['update'] == 40:
+                        # Reverse the change for the second parent. Each grid
+                        # has a 1/8 flip rate and the net pooled change is zero.
+                        diff = (1 if i else -1)*r['games']//8
+                        start = r['control']-diff
+                        score = row(18 if i else -18, r['opponent'])
+                        d['rows'].append(dict(lane=f'lane{i}', seed=seed, games=r['games'], direct=start,
+                                              at16=r['control'], at40=r['control'], seat=r['seat'],
+                                              opponent=r['opponent'], from_direct_40=score))
+                        d['rows'].append(dict(d['rows'][-1], lane=f'lane{1-i}', at40=0))
+        result = ordinary_progress(studies)
+        hard = result['ordinary'][0]
+        self.assertEqual(result['seeds'], [0, 1, 2, 3])
+        self.assertEqual(hard['differences'], [-18, 18, -18, 18])
+        self.assertEqual((hard['games'], hard['direct'], hard['at40']), (576, 72, 72))
+        self.assertAlmostEqual(hard['paired95_pp'][1], Z*50*sqrt(.125*.875/143))
+        with self.assertRaisesRegex(ValueError, 'Repeated seed'):
+            ordinary_progress(studies + studies)
+        studies[1]['devices'][1]['rows'][0]['at40'] = 0
+        with self.assertRaisesRegex(ValueError, 'Ordinary lane'):
+            ordinary_progress(studies)
+
     def test_balance_contrast_requires_both_crossed_assignments(self):
         data = study('balanced')
         for device in data['devices']:
