@@ -52,18 +52,29 @@ def report(folders):
     attempts = set()
     for folder in folders:
         root = folder.parent.name
-        require(root in group_clock.EARLY_ROOTS and root not in attempts, 'Expected distinct paired trials')
+        sustained = root == 'cloud-circuit-e851'
+        require((sustained or root in group_clock.EARLY_ROOTS) and root not in attempts,
+                'Expected distinct paired trials')
         attempts.add(root)
-        spec = retire_rounds.window_reader(root).protocol()
+        if sustained:
+            import circuit_results
+            spec = circuit_results.protocol()
+        else:
+            spec = retire_rounds.window_reader(root).protocol()
         terminal = heads_replicates.receipts(folder/'campaign.log', folder, study=spec)
         label = root.split('-')[1]
         verified = json.loads((folder/(label+'.verified.json')).read_bytes())
-        independent = root in (group_clock.STREAM, group_clock.FRONTIER)
+        independent = sustained or root in (group_clock.STREAM, group_clock.FRONTIER)
         for job, device in zip(spec.seeds, verified['devices'], strict=True):
-            openings = device['openings']
             require(job == device['job'] and device['archive'] == terminal[job]
-                    and (openings['lane0']['actions'] != openings['lane1']['actions']) is independent
                     and job not in streams, 'Wrong paired terminal report')
+            if sustained:
+                require(device['training']['lane0']['parent'] != device['training']['lane1']['parent'],
+                        'Expected two different E849 starts')
+            else:
+                openings = device['openings']
+                require((openings['lane0']['actions'] != openings['lane1']['actions']) is independent,
+                        'Changed opening comparison')
             stats, found = compare(evidence(folder/(job+'.tar.gz'), device, rounds=spec.rounds),
                                    rounds=spec.rounds, independent=independent)
             require(all(device['training'][name]['decisions'] == n

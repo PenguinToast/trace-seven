@@ -47,6 +47,8 @@ def partition(jobs, lanes):
         raise ValueError('Expected the fixed E844 parent and upload order')
     if any(j['name'] in queue.FRONTIER for j in jobs) and lanes != [[name] for name in queue.FRONTIER]:
         raise ValueError('Expected the fixed E849 parent and descriptor order')
+    if any(j['name'] in queue.CIRCUIT for j in jobs) and lanes != [[name] for name in queue.CIRCUIT]:
+        raise ValueError('Expected the fixed E851 lineage and rate order')
     owner = {name: i for i, lane in enumerate(lanes) for name in lane}
     if (sum(map(len, lanes)) != len(owner) or len(owner) != len(jobs)
             or set(owner) != {j['name'] for j in jobs}):

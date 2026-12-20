@@ -1,0 +1,323 @@
+"""E851. Separate CPU development panels for the four continuing policies.
+
+Run with the pinned Bun on PATH and CUDA disabled. Recreate the evaluator
+once with --stage. Each of the two grids has one reference, six independent
+challengers, 144 opening clusters, both seats and four opponents.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from hashlib import file_digest
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from checkpoint_window import digest, regular
+import circuit_plan as plan
+from circuit_rule import LANES, MID, ROUNDS, SEEDS, require
+import frontier_plan as prior
+from index_replicates import fingerprint
+from segment_plan import control_reference, members, read_plan
+
+
+FIELD = Path('.neural/circuit-field-e851')
+SOURCE = '.neural/bounded-ab-source'
+FROZEN = FIELD/SOURCE
+AGES = (0, MID, ROUNDS)
+
+
+def reference(stage=False):
+    jobs, lanes, files = read_plan(prior.TARGET)
+    require(fingerprint([jobs, lanes, files]) == prior.PLAN and files[plan.PAST] == plan.PAST_SHA,
+            'Changed E849 panel package')
+    active = {k: v for k, v in files.items() if k.startswith(SOURCE+'/') or k == plan.PAST}
+    if stage:
+        require(not FIELD.exists(), 'Already staged')
+        with TemporaryDirectory(dir=FIELD.parent.resolve()) as tmp:
+            dest = Path(tmp)/FIELD.name
+            members(prior.TARGET, jobs, files, overlay=dest, replace=set(files)-set(active))
+            dest.rename(FIELD)
+    require(FIELD.resolve(strict=True) == FIELD.absolute()
+            and {p.relative_to(FIELD).as_posix(): digest(p) for p in FROZEN.rglob('*') if p.is_file()}
+                == {k: v for k, v in active.items() if k != plan.PAST}
+            and digest(FIELD/plan.PAST) == plan.PAST_SHA
+            and control_reference(FROZEN, 'controls.py') == prior.REFERENCE, 'Changed frozen controls')
+    # Windows pathlib glob ordering can differ from Linux. Also read back
+    # the native fingerprint used by the frozen CPU runner itself.
+    probe = ("import sys;sys.path.insert(0,'bench/neural');import controls,torch;"
+             "assert not torch.cuda.is_available();print(controls.reference_hash())")
+    return subprocess.check_output([sys.executable, '-IB', '-c', probe], cwd=FROZEN, text=True).strip()
+
+
+def pin(path, raw, expected):
+    from hashlib import sha256
+    require(sha256(raw).hexdigest() == expected, 'Changed checkpoint')
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('xb') as f:
+            f.write(raw)
+    require(digest(path) == expected, 'Changed existing checkpoint')
+    return path
+
+
+@contextmanager
+def generations(attempt, through):
+    """Keep a private copy while validating the midpoint and extracting its two weights per GPU."""
+    if through != MID:
+        # The starts are sealed inputs. The endpoints require the two terminal receipts.
+        yield attempt
+        return
+    with TemporaryDirectory(dir=FIELD.resolve(strict=True)) as tmp:
+        frozen = Path(tmp)
+        for name in SEEDS:
+            path = regular(attempt/(name+'.tar.gz'))
+            require(0 < path.stat().st_size <= 768 << 20, 'Oversized circuit generation')
+            shutil.copyfile(path, frozen/path.name)
+        # A publication may be between replacing the file and appending the receipt.
+        # Only wait for the exact digests we copied. Never accept a later file in their place.
+        import time
+        wanted = {name: digest(frozen/(name+'.tar.gz')) for name in SEEDS}
+        for delay in (0, 1, 2, 4, 8, 15):
+            if delay:
+                time.sleep(delay)
+            journal = regular(attempt/'campaign.log').read_text()
+            found = set()
+            for line in journal.splitlines():
+                fields = line.split()
+                if not fields or fields[0] not in wanted:
+                    continue
+                if fields[1:3] == ['backed', 'up']:
+                    fields.pop(2)
+                if len(fields) == 6 and fields[1] in ('backed', 'completed') and fields[4] == wanted[fields[0]]:
+                    found.add(fields[0])
+            if found == SEEDS.keys():
+                (frozen/'campaign.log').write_text(journal)
+                yield frozen
+                return
+        raise ValueError('Unpublished midpoint generation')
+
+
+def weights(attempt, through):
+    """Check physical bytes against the launch and published receipts, never unpickle here."""
+    import circuit_results as results
+    require(attempt.parent.resolve(strict=True) == plan.TARGET.resolve(strict=True)
+            and attempt.resolve(strict=True) == attempt.absolute(), 'Wrong E851 attempt')
+    jobs, course, scripts = results._inputs(attempt)
+    with generations(attempt, through) as snapshot:
+        return extract(snapshot, through, jobs, course, scripts)
+
+
+def extract(attempt, through, jobs, course, scripts):
+    import circuit_results as results
+    import published_window
+    points = {(name, lane, 0): (path, course.parents[name][lane]['checkpoint'])
+              for name, lane, path in plan.paths()}
+    published = {}
+    terminal = results.report(attempt) if through == ROUNDS else None
+    if through:
+        for i, job in enumerate(jobs):
+            name = job['name']
+            data, manifest, sha = published_window.read(attempt, job)
+            published[name] = sha
+            if terminal:
+                require(terminal['devices'][i]['archive'] == sha, 'Changed E851 terminal')
+            else:
+                results._review(data, manifest, job, course, scripts)
+            require(manifest['count'] >= through*2, 'Both learners must finish the requested updates')
+            for age in AGES[1:]:
+                if age > through:
+                    continue
+                for lane in LANES:
+                    stem = f'{lane}/{age-1:04d}'
+                    wanted = json.loads(data[stem+'.ready.json'])['files']['.pt']
+                    points[name, lane, age] = (f'.neural/{name}/{stem}.pt', wanted)
+            del data
+    require(len({p[1] for p in points.values()} | {plan.PAST_SHA}) == len(points)+1,
+            'Repeated endpoint or evaluation rival')
+    sources = {plan.TARGET/'inputs.tar.gz': read_plan(plan.TARGET)[0]['inputs']}
+    if through:
+        for job in jobs:
+            path = attempt/(job['name']+'.tar.gz')
+            sources[path] = published[job['name']]
+    output = {}
+    for path, checksum in sources.items():
+        paths = {key: point for point, (key, _) in points.items()
+                 if (point[2] == 0 if path.parent == plan.TARGET else
+                     point[2] > 0 and path.name == point[0]+'.tar.gz')}
+        with regular(path).open('rb') as src:
+            require(file_digest(src, 'sha256').hexdigest() == checksum, 'Published generation changed')
+            src.seek(0)
+            with tarfile.open(fileobj=src, mode='r|gz') as tar:
+                for m in tar:
+                    if m.name not in paths:
+                        continue
+                    point = paths[m.name]
+                    require(m.isfile() and 0 < m.size <= 64 << 20 and point not in output, 'Bad weight member')
+                    sha = points[point][1]
+                    output[point] = (pin(FIELD/'weights'/(sha+'.pt'), tar.extractfile(m).read(), sha), sha)
+    require(output.keys() == points.keys(), 'Weight missing from physical archive')
+    hours = terminal['pooled']['gpu_seconds']/14400 if terminal and terminal['pooled'] else None
+    return output, hours
+
+
+def command(folder, checkpoint, name, cache, games=144):
+    return [sys.executable, '-IB', 'bench/neural/panel.py', str(folder.resolve()),
+            '--checkpoint', str(checkpoint.resolve()), '--past', str((FIELD/plan.PAST).resolve()),
+            '--control-cache', str(cache.resolve()), '--games', str(games), '--parallel', str(games),
+            '--workers', str(min(games, 6)), '--runtime', 'bun', '--deals', name+'-dev',
+            '--temperature', '.6', '--manual', '--sample', '--deterministic', '--binary',
+            '--headless', '--profile', '--compact']
+
+
+def play(folder, name, path, cache):
+    if (folder/'report.json').is_file():
+        return
+    require(not folder.exists(), 'Partial panel at '+str(folder))
+    folder.parent.mkdir(exist_ok=True, parents=True)
+    with folder.with_suffix('.log').open('xb') as out:
+        status = subprocess.run(command(folder, path, name, cache), cwd=FROZEN,
+                                stdout=out, stderr=subprocess.STDOUT)
+    require(status.returncode in (0, 1) and (folder/'report.json').is_file(),
+            'Incomplete CPU panel at '+str(folder))
+
+
+def grid(name, points, ref, evaluate):
+    from choice_temperature import timings
+    from curve import matched_panels
+    from scorecard import FINAL, load, read_rows
+
+    parent = FIELD/name
+    baseline = parent/'lane0-0'
+    output = {}
+    controls = None
+    for age in AGES:
+        for lane in LANES:
+            if (name, lane, age) not in points:
+                continue
+            path, sha = points[name, lane, age]
+            require(digest(path) == sha, 'Checkpoint changed')
+            folder = parent/f'{lane}-{age}'
+            if evaluate:
+                play(folder, name, path, parent/'controls')
+            require(digest(path) == sha, 'Checkpoint changed during evaluation')
+            if folder == baseline:
+                rows = read_rows([folder/(r+'.jsonl') for r in FINAL])
+                spec, games, opponents = load(rows, 0, 144, False)
+                controls = spec['controls']
+                require(set(opponents) == set(controls) == set(FINAL)
+                        and len(set(controls.values()) - {None}) == 4, 'Wrong control panel')
+            else:
+                diff, spec, start, games, _ = matched_panels(folder, baseline)
+                require(diff == 'checkpoint' and spec == dict(start, checkpoint=sha),
+                        'Changed opponents, deals or controls')
+            expected = dict(checkpoint=sha, reference=ref, version=2, search=0, pool='dev',
+                            deals=name+'-dev', seed=17, sample=True, manual=True, selective=False,
+                            refinement=None, max_steps=6000, routes=False, runtime='bun', groups=1,
+                            binary=True, temperature=.6, deterministic=True, workers=6, parallel=144,
+                            split_controls=True, headless=True, profiles={'net': 'manual-compact-9-pass'},
+                            past=plan.PAST_SHA, start=0, games=144, controls=controls)
+            require(expected == spec == json.loads((folder/'report.json').read_bytes())['settings']
+                    and len(games) == len({g.families for g in games}) == 144, 'Changed development field')
+            elapsed = timings(folder, folder != baseline, controls)
+            output[lane, age] = dict(sha=sha, seconds=elapsed, games=games)
+            if evaluate:
+                print(name, lane, age, 'checked', round(elapsed, 1), file=sys.stderr, flush=True)
+    return controls, output
+
+
+def run(attempt, through, evaluate):
+    import circuit_growth
+    ref = reference()
+    points, hours = weights(attempt, through)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        groups = {name: pool.submit(grid, name, points, ref, evaluate) for name in SEEDS}
+        caches, rows = {}, {}
+        for name, future in groups.items():
+            caches[name], rows[name] = future.result()
+    require(len({v for c in caches.values() for v in c.values()}) == 8,
+            'Different grids must not share references')
+    panels = {job: {f'{lane}-{age}': dict(sha=r['sha'], seconds=r['seconds'])
+                    for (lane, age), r in group.items()} for job, group in rows.items()}
+    ages = [age for age in AGES if age <= through]
+    return dict(reference=ref, linux_reference=prior.REFERENCE, controls=caches, panels=panels,
+                mean_gpu_hours_per_learner=hours, growth=circuit_growth.report(rows, ages, hours),
+                note='Fresh development grids only. Each rate has two different parents. '
+                     'Intervals condition on those learners and cluster opponents and both rates by opening. '
+                     'The paired change in gains does not isolate the effect of the learning rate.')
+
+
+def ready(lines, through):
+    """Observe only published generations. The actual reader authenticates them before use."""
+    required = max(1, 2*through)
+    found, failed = set(), set()
+    for line in lines:
+        fields = line.split()
+        if not fields:
+            continue
+        if fields[:2] == ['worker', 'exit'] and len(fields) >= 4 and fields[2] in SEEDS and fields[3] != '0':
+            failed.add(fields[2])
+        if fields[0] not in SEEDS:
+            continue
+        if fields[1:3] == ['backed', 'up']:
+            record = fields[3:]
+        elif fields[1:2] == ['completed']:
+            record = fields[2:]
+        else:
+            continue
+        # A partial last line can be visible while the uploader appends it.
+        if len(record) >= 4:
+            failed.discard(fields[0])
+            if required <= int(record[1]) <= 2*ROUNDS or fields[1] == 'completed' and record[1] == '0':
+                found.add(fields[0])
+    if failed:
+        raise RuntimeError('Training interrupted, resume evaluation after worker recovery')
+    return found == SEEDS.keys()
+
+
+def follow(attempt):
+    """Keep the desktop CPU scorer independent of the two training GPUs and their uploader."""
+    import time
+    from async_snapshot import _claim
+    from peer_follow import save
+    require(attempt.parent.resolve(strict=True) == plan.TARGET.resolve(strict=True)
+            and attempt.resolve(strict=True) == attempt.absolute() and FIELD.is_dir(),
+            'Expected a staged field and a circuit attempt')
+    with _claim(FIELD):
+        for age in AGES:
+            journal = attempt/'campaign.log'
+            while (not journal.is_file() or not ready(regular(journal).read_text().splitlines(), age)
+                   or (age == ROUNDS and not (attempt/'circuit.verified.json').is_file())):
+                time.sleep(30)
+            print('Scoring through update', age, flush=True)
+            value = run(attempt, age, True)
+            target = FIELD/f'through-{age}.json'
+            save(target, value, exclusive=True)
+            require(json.loads(regular(target).read_bytes()) == json.loads(json.dumps(value, allow_nan=False)),
+                    'Changed panel readback')
+            print('Verified both seats through update', age, flush=True)
+
+
+if __name__ == '__main__':
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('attempt', type=Path, nargs='?')
+    cli.add_argument('--through', type=int, choices=AGES, default=ROUNDS)
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument('--stage', action='store_true')
+    mode.add_argument('--play', action='store_true')
+    mode.add_argument('--follow', action='store_true', help='Score each milestone when both GPUs publish')
+    args = cli.parse_args()
+    if args.stage:
+        print(reference(stage=True))
+    elif args.attempt is None:
+        cli.error('Supply the E851 attempt')
+    elif args.follow:
+        if args.through != ROUNDS:
+            cli.error('--follow covers the whole course')
+        follow(args.attempt)
+    else:
+        print(json.dumps(run(args.attempt, args.through, args.play), allow_nan=False))

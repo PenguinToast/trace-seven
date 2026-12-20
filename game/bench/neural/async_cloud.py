@@ -67,7 +67,7 @@ _FREEZE = """
 import fcntl, hashlib, json, os, runpy, shutil, subprocess, sys
 idx,job,step,name,final,count,packer,manifest,limit=sys.argv[1:]
 bound=int(limit)
-if bound not in (512<<20,4<<30):
+if bound not in (512<<20,768<<20,4<<30) or (bound==768<<20 and job not in ('circuit-a','circuit-b')):
     raise ValueError('Invalid staging limit')
 if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
     or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
@@ -151,7 +151,11 @@ _PACK = Path(__file__).with_name('native_snapshot.py').read_text(encoding='utf8'
 
 
 def freeze_bound(job):
-    """Only these pinned 40-update uploads use the smaller staging reservation."""
+    """Limit the two concurrent E851 writes to the reserved workspace."""
+    if job.name in cloud_queue.CIRCUIT and cloud_queue.span_job(job.spec):
+        import circuit_plan
+        if job.key == circuit_plan.LAUNCH:
+            return 768 << 20
     sparse = {
         '26f759e8dfd4c03122db0617179903257d858c31a190940a4eb4497fd8823a0b': ('stream-a', 'stream-b'),
         '2e34fcf271ea9e14cef124e782a4cbaf9b1b8de2d5a30a01874689fb78356480': ('frontier-a', 'frontier-b'),

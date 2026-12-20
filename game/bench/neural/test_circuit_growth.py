@@ -1,0 +1,48 @@
+"""Tests for four distinct baselines and the reverse assignment on GPU B."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from circuit_growth import compare, estimate
+from circuit_rule import LANES, SEEDS
+from scorecard import Deal
+
+
+def games(results):
+    return dict(games=[Deal((), (), (), {('net', 'hard'): 'corp' if r else 'runner',
+                                        ('hard', 'hard'): 'runner'}) for r in results])
+
+
+class Gains(unittest.TestCase):
+    def test_own_start_and_swapped_assignment(self):
+        a, b = SEEDS
+        origin = ((1, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0), (1, 1, 1, 0))
+        current = ((1, 1, 0, 0), (0, 1, 1, 0), (0, 1, 1, 1), (0, 1, 1, 0))
+        rows = {job: {(lane, age): games(source[2*i+j])
+                      for j, lane in enumerate(LANES) for age, source in ((0, origin), (240, current))}
+                for i, job in enumerate((a, b))}
+        score = compare(rows, 'corp', ('hard',), 240, 2.)
+        self.assertEqual(score['base']['start'], 5)
+        self.assertEqual(score['fast']['start'], 2)
+        self.assertEqual(score['base']['end'], score['fast']['end']-1)
+        self.assertEqual(score['fast']['gain']['net_by_grid'], [1, 2])
+        self.assertEqual(score['base']['gain']['net_by_grid'], [0, -1])
+        self.assertEqual(score['fast']['gain_pp_per_mean_gpu_hour'], 18.75)
+        self.assertEqual(score['difference_in_gains'], estimate([[0, 1, 0, 0], [0, 1, 1, 1]], 1))
+        rows[b]['lane0', 240]['games'].pop()
+        with self.assertRaises(ValueError):
+            compare(rows, 'corp', ('hard',), 240)
+
+    def test_cluster_rivals_and_both_rates_by_opening(self):
+        scores = estimate([[0, 3, 0, 3], [3, 0, 3, 0]], 3)
+        singles = estimate([[0, 1, 0, 1], [1, 0, 1, 0]], 1)
+        self.assertAlmostEqual(scores['pp'], 50)
+        self.assertAlmostEqual(scores['paired95_pp'][1], singles['paired95_pp'][1])
+        self.assertIsNone(estimate([[0, 0], [0, 0]], 1)['paired95_pp'])
+        with self.assertRaises(ValueError):
+            estimate([[0, 1], [0, 1, 1]], 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

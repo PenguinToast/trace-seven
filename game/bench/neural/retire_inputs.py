@@ -74,6 +74,18 @@ def _training_inputs(root, launch, jobs, lanes, files):
         # E834 uses the same two canonical parent paths. Rebuild both
         # commands through queue_late.job without needing the E449 archive.
         expected = phase_weight_plan.jobs(study)
+    elif root.name == 'cloud-circuit-e851':
+        import circuit_plan as study
+        # Unlike E712, each lane has its own parent. Only the four staged
+        # copies below study/ qualify, never scratch.pt or a trained tip.
+        if (not re.fullmatch('[a-f0-9]{64}', launch) or launch != study.LAUNCH
+                or jobs != study.jobs() or lanes != [[k] for k in study.SEEDS]):
+            raise ValueError('Changed training input assignment')
+        course = study.course(root)
+        pins = {path: course.parents[name][lane]['checkpoint'] for name, lane, path in study.paths()}
+        if len(set(pins.values())) != 4 or not pins.items() <= files.items():
+            raise ValueError('Changed training input content')
+        return pins
     else:
         if root.name == 'cloud-span-e542':
             import span_plan as study

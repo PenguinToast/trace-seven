@@ -50,7 +50,7 @@ def build(root, jobs, extra, bun):
     """Package regular local research files, with no system or provider configuration."""
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
-    stream = tuple(j['name'] for j in compact) in (STREAM, FRONTIER)
+    stream = tuple(j['name'] for j in compact) in (STREAM, FRONTIER, CIRCUIT)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -112,6 +112,7 @@ INTERACTION = ('interaction-a', 'interaction-b')
 LATE = ('late-a', 'late-b')
 STREAM = ('stream-a', 'stream-b')
 FRONTIER = ('frontier-a', 'frontier-b')
+CIRCUIT = ('circuit-a', 'circuit-b')
 
 
 def window_loader(job=None):
@@ -120,6 +121,8 @@ def window_loader(job=None):
     modules = ['checkpoint_window', 'window_archive']
     if job is not None and span_job(job):
         modules.append('span_window')
+        if job['name'] in CIRCUIT:
+            modules.append('circuit_window')
     pins = {name: digest(here/(name+'.py')) for name in modules}
     loader = f"""
 import hashlib, json, runpy, sys, types
@@ -159,8 +162,8 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 
 
 def span_job(job):
-    return (job.get('name') in ('span-a', 'span-b', *RANGE)
-            and harness_for(job) in ('queue_span.py', 'queue_range.py'))
+    return (job.get('name') in ('span-a', 'span-b', *RANGE, *CIRCUIT)
+            and harness_for(job) in ('queue_span.py', 'queue_range.py', 'queue_circuit.py'))
 
 
 @cache
@@ -178,6 +181,9 @@ def window_validator(job):
     """Do not temporarily mutate E542 state in concurrent operator threads."""
     import window_archive
     if span_job(job):
+        if job['name'] in CIRCUIT:
+            import circuit_window
+            return circuit_window
         if job['name'] in RANGE:
             return _range_window()
         import span_window
@@ -191,7 +197,7 @@ def window_manifest(path, job, terminal=None):
                                 'queue_peer.py', 'queue_span.py', 'queue_range.py', 'queue_switch.py', 'queue_group.py',
                                 'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
                                 'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py',
-                                'queue_late.py', 'queue_stream.py', 'queue_frontier.py'):
+                                'queue_late.py', 'queue_stream.py', 'queue_frontier.py', 'queue_circuit.py'):
         raise ValueError('Invalid sparse recovery job')
     window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
@@ -248,17 +254,21 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-', 'circuit-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if (name or '').startswith(prefixes) or any(
             p.startswith(paths) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER or len(args) != 10
+        length = '240' if name in CIRCUIT else '40'
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER + CIRCUIT
+                or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
-                                '--window-curve', '40', '--scratch', f'.neural/study/{name}/parent.pt',
+                                '--window-curve', length, '--scratch', f'.neural/study/{name}/parent.pt',
                                 '--past', '.neural/long-d/horizon-past.pt', '--exe']
                 or job['outputs'] != [args[1], args[1]+'-controls']):
-            raise ValueError('Mismatched E721, E770, E786, E803, E815, E844 or E849 learner job')
+            raise ValueError('Mismatched shared learner job')
+        if name in CIRCUIT:
+            return 'queue_circuit.py'
         if name in FRONTIER:
             return 'queue_frontier.py'
         if name in STREAM:
@@ -609,6 +619,16 @@ def plan_inputs(root):
             raise ValueError('Expected the E721 pair with the E599 simulator')
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_circuit.py' in harnesses or root.name == 'cloud-circuit-e851':
+        if (harnesses != {'queue_circuit.py'} or tuple(j['name'] for j in plan['jobs']) != CIRCUIT
+                or any(j['args'][-1] != '.neural/progress-e850' for j in plan['jobs'])):
+            raise ValueError('Expected the E851 pair with the E850 simulator')
+        payload.extend(here / name for name in (
+            'queue_circuit.py', 'circuit_gate.py', 'queue_span.py', 'span_window.py', 'circuit_window.py',
+            'circuit_parents.py', 'circuit_registration.py', 'circuit_rule.py', 'queue_frontier.py',
+            'descriptor_gate.py', 'queue_stream.py', 'stock_gate.py', 'early_duplex.py',
+            'queue_shared.py', 'group_panels.py'))
+        harnesses = {'queue_warm.py'}
     if 'queue_frontier.py' in harnesses or root.name == 'cloud-frontier-e849':
         if (harnesses != {'queue_frontier.py'} or tuple(j['name'] for j in plan['jobs']) != FRONTIER
                 or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):

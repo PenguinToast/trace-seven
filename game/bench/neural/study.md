@@ -31916,3 +31916,270 @@ candidate for cheaper independent testing. No promotion. The two
 local training clocks were 90,167 games/h ordinary and 70,843
 with the penalty, including the failed prefix work in the latter.
 Resource contention and the changed memory split limit attribution.
+
+### E851 implementation · Four independent starts, continuous updates and offline scoring
+
+Use the original E849 terminal attempt on the retained worker. Authenticate
+the four parent checkpoints individually against campaign receipts,
+optimizer ages and the final referee evidence. Keep each policy with its
+own first and second moments. The first checkpoint in an update window
+belongs to lane 0. Lane 1 has a different start in the sealed package.
+A resumed job checks both origins, the learning rates and the alternating
+save prefix. A 40-update reporting boundary does not launch a new job.
+
+Use `circuit_rehearsal.py --fixture --deals --exe
+.neural/engine-e769/trace7-sim.exe` with the local training Python on CPU.
+The fixture is disposable and cannot pass production package admission.
+Both pairs finished eight small updates. Restoring after the fifth
+omitted one retired weight and reproduced the next three checkpoint
+hashes, decisions, audits and both PPO passes in each pair. The exercise
+uses stock CPU input, a local Windows simulator and synthetic ancestry.
+The production jobs use the E850 Linux simulator, indexed primary
+uploads, ordinary row staging, streamed PPO and independent TS audits.
+Hold staging fixed across both rate assignments.
+
+Keep 7 GB available for training and bound the concurrent frozen
+queue at 2 GB, with a 768 MiB limit on each circuit snapshot. Keep
+updates 120 and 240 from each learner, all 960 commitments, the four
+starts and the reference rival. Only retire unscored worker weights
+covered by a verified published window. Input and tape cleanup after
+the course still requires a separate exclusive handoff. The future
+controller must account for the prior rolling retirement.
+
+Run `circuit_results.py ATTEMPT --progress` for accepted games and
+`circuit_activity.py ATTEMPT --published` for sampled receive times.
+After both terminal receipts, omit the flags to check the complete
+training and activity reports. Use `paired_transcripts.py` with
+successive closed attempts to measure exact repeated histories.
+The timing analysis partitions GPU wall time once even when two
+learners overlap. The per-child timers may sum to more than the
+wall time. Device busy samples cannot establish compute saturation.
+
+For evaluation hide CUDA and use the pinned Bun on PATH. Stage
+`circuit_panels.py --stage` once on the operator. This checks every
+file in the frozen E849 evaluator, including the reserved Past policy.
+The same rules fingerprint differently under Windows path ordering.
+Run `circuit_panels.py ATTEMPT --follow` to score each milestone
+once both workers publish. This process needs no cloud credentials.
+For a single milestone use `--through 0 --play` for the starts,
+then 120 and 240 after publication. Omit `--play` for readback.
+Use fresh development grids circuit-a-dev and circuit-b-dev. Each
+has 144 openings. Isolate the 1,008 reference games per grid once.
+Always play 1,152 challenger games per checkpoint. Recheck each
+completed panel on subsequent calls. A two-opening CPU pilot got
+zero hits cold, then reused all 14 controls and replayed all 16
+challenger games. No confirmation openings are used.
+
+Compare each child with its own baseline before contrasting rates.
+Keep both learners and all rivals together within one opening when
+computing paired intervals. Report controls, caps in the underlying
+scorecards, family effects and the two separate changes by seed.
+Charge the final gain the mean GPU time per learner across both
+devices. This is an allocation of the shared clock. The experiment
+does not identify the exact GPU cost of a particular learning rate.
+
+### E852 · Does doing Rust work before inference returns save time?
+
+Use the recorded E849 A0 update 4 and B1 update 5, zero based. An
+isolated local E850 prototype prepared forced or both binary
+successors on clones while waiting for the selected action. Preserve
+the exact original dispatch, RNG and history by committing only the
+chosen successor. All 391,013 policy rows and 735,881 steps in 864
+games matched. Singletons accounted for 46,664 rows and binary
+menus for 139,244. The prototype used four Rust threads on Windows
+and stopped speculating below 32 rows.
+
+| Simulated 5 ms reply delay | Ordinary replay | Forced only | Forced and binary | Rust CPU, ordinary to both |
+| --- | ---: | ---: | ---: | ---: |
+| No competing thread | 17.398 s | 17.291 s | 17.017 s | 2.688 to 3.891 s |
+| One competing thread | 17.651 s | 17.540 s | 17.188 s | 3.078 to 5.016 s |
+
+One pass per mode and tape with reversed order on B. The 2.2–2.6%
+wall savings cost 45–63% more Rust CPU. This excludes the real
+GPU, referee and learning. Keep speculative execution out of E851.
+The disposable prototype and results are under `.neural/lookahead-e852`.
+Instead measure every eighth primary rollout in E851. Split header
+and body reads, row decoding and completed-game callbacks, and keep
+deferred hashing separate because it can overlap inference. Header
+wait includes CPU scheduling and any remaining simulator time.
+
+### E853 · Measure the observation pipe on real training updates
+
+On WSL Ubuntu 24.04 replay the two E852 tapes with four Rust
+threads. Preserve the exact 16-byte headers and check SHA-256 of
+every body before returning each saved reply. The two tapes moved
+2,631,058,196 body bytes per pass. Compare the default 64 KiB pipe,
+the same pipe at 1 MiB and a prototype writing bodies into a 64 MiB
+anonymous memory file with headers over the pipe. Always materialize
+immutable bytes before sending the next answer. The original E850
+source and default behavior remain unchanged.
+
+| Mean for both tapes | 64 KiB | 1 MiB | Shared file |
+| --- | ---: | ---: | ---: |
+| Immediate replay, s | 4.146 | 3.085 | 2.798 |
+| With 5 ms reply budget, s | 17.317 | 16.281 | 16.065 |
+| Waiting for headers with delay, s | 1.537 | 1.654 | 1.721 |
+| Reading bodies with delay, s | 1.636 | .509 | .213 |
+| Python CPU with delay, s | 2.152 | 1.774 | 1.560 |
+| Rust CPU with delay, s | 4.020 | 3.612 | 3.466 |
+
+Each cell averages two passes per tape. Immediate replay used
+pipe, memory, large, large, memory, pipe order. Delayed replay
+used memory, large, pipe, pipe, large, memory. These are local CPU
+measurements. The delay includes checking bytes and sleeping until
+the response deadline. There was no real inference or training.
+Keep the shared file experimental. The temporary harness is
+`.neural/transport-compare-e853.py` and the Linux build, patch and
+results remain under `.neural/transport-e853` outside Git.
+
+A fresh anonymous pipe on the project worker verified 65,536 bytes
+by default and 1,048,576 bytes after F_SETPIPE_SZ. Use this option
+in E851 on primary observations only. Keep the first 16 updates
+per learner at default capacity. Next use 28 eight-update blocks,
+both learners on GPU A in default, larger, larger, default order,
+repeated seven times. GPU B takes the opposite order. Every learner
+gets 112 larger-buffer updates and 112 ordinary updates after warmup.
+Record actual capacities at each update and invalidate the contrast
+on a restart, refusal or insufficient separation. Compare total
+audited wall time between completed pairs of saves and report the
+interior six pairs separately. The two devices make progress at
+different rates, so also measure the real overlap of matching blocks.
+Use `circuit_activity.py ATTEMPT` on the completed course.
+
+### E850 follow-up · Fresh full-rotation test before E851
+
+Verify the two final E849 training windows (77545412 and b272c682)
+against the Linux E850 build. Use the unchanged E850 checker from
+`game/` under Ubuntu. Select the E849 plan in this process only.
+
+```python
+import sys
+from pathlib import Path
+sys.path.insert(0, 'bench/neural')
+import actor_promotion as replay, frontier_plan
+replay.stream_plan = frontier_plan
+attempt = frontier_plan.TARGET / 'attempt-4e970935c05f4b189088a62b0de74b54'
+print(replay.verify(attempt, Path('.neural/replay-e849-linux/verified')))
+```
+
+The first review verified 84 saves. The second reused those identical
+proofs and checked the remaining 76. All 69,120 accepted games,
+58,953,081 steps and 31,227,796 ordered observations matched the
+independent TypeScript referee. That includes nine repaired games.
+There were 27,725,285 automatic passes, 39,224 Corp wins and 29,896
+Runner wins in self-play. Both GPUs covered the full 613-design pool.
+These are action replays. Live unsupported actions and new decisions
+must still pass normal verification and repair.
+
+The one E599 digest dispute was B lane 1 update 22 deal 333.
+After a nested install and trash response, step 289 reported
+Response instead of Breach in the acting observation. Changing
+only that phase word reproduced the exact earlier digest. E850
+matched both the original and replacement trajectories. Two A
+lane 0 fallbacks involved replacing an active Eru during a tag.
+The existing fixes 356212c7 and 1b5bf770 cover these paths. No new
+card-specific exception is needed.
+
+### E849 results · New games, little improvement in playing strength
+
+Read the six closed attempts E770, E786, E803, E815, E844 and E849 in
+that order with `paired_transcripts.py`. Across 414,720 accepted games
+there were 409,118 distinct complete histories. The 5,602 repeats all
+came from the first four paired trials, including 3,456 intentionally
+identical first updates. In E849 all 69,120 histories were distinct,
+including against the preceding 345,600. This comparison covers only
+those six attempts. The short trials did repeatedly spend compute
+starting from common weights and measuring the first few updates.
+E851 continues the four endpoints for six times as many updates.
+
+Use `frontier_results.py ATTEMPT --growth` and
+`circuit_activity.py ATTEMPT` with the signed E849 attempt.
+There were 27,584,193 voluntary decisions and 3,470.06 GPU seconds
+through training, including the independent checks, repairs, two PPO
+passes and saves. That gives 71,708 games and 28.62 million voluntary
+decisions per GPU hour. Including panels, the rate fell to 50,471
+games per GPU hour. Sampled GPU activity during training averaged
+50.1% on A and 49.1% on B. Keeping decoded rows until verification
+gave 76,546 games/hour versus 74,071 for the ordinary path over
+27,648 games each (+3.34%, interior +3.08%). Hold the preselected
+ordinary path constant for the independent E853 pipe experiment.
+
+Each parent played 144 openings, with its two children measured on
+those same openings at 16 and 40 updates. For a single opponent
+the start and matched Hard control have 288 games each. Each child
+column has 576 games. Transfer pools Medium, Guarded and Past, so
+multiply those denominators by three. The intervals pair by opening
+and keep siblings and opponents together. Values are wins except
+for the final column, which is the change in percentage points.
+
+| Seat | Opponent | Start | 16 | 40 | Hard control | Start to 40 (95%) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 144 | 257 | 273 | 177 | −2.60 [−8.01, +2.80] |
+| Corp | Medium | 207 | 393 | 393 | 218 | −3.65 [−9.01, +1.72] |
+| Corp | Guarded | 243 | 481 | 489 | 252 | +0.52 [−3.17, +4.21] |
+| Corp | Past | 223 | 422 | 418 | 227 | −4.86 [−9.62, −0.11] |
+| Corp | Transfer | 673 | 1296 | 1300 | 697 | −2.66 [−5.53, +0.21] |
+| Runner | Hard | 103 | 184 | 207 | 111 | +0.17 [−5.44, +5.79] |
+| Runner | Medium | 166 | 302 | 297 | 169 | −6.08 [−11.43, −0.73] |
+| Runner | Guarded | 169 | 344 | 336 | 216 | −0.35 [−5.15, +4.46] |
+| Runner | Past | 198 | 406 | 431 | 223 | +6.08 [+1.19, +10.96] |
+| Runner | Transfer | 533 | 1052 | 1064 | 608 | −0.12 [−3.15, +2.92] |
+
+At 40 updates Scratch won 47.4% as Corp and 35.9% as Runner
+against Hard. Both paired intervals for improvement include zero.
+The Runner gain against Past cancels the loss against Medium.
+Do not pick a successor from those individual comparisons. No
+confirmation games were used.
+
+### E851 handoff · Resume each learner from its own E849 save
+
+Plan `9d7193dcf2fc14a4d45f833f7a90f449f6d3607ca413f91800373201f627318c`
+and launch `e3255095745e6a41dcd809eb59c2c12a3a0c78550c72a1f8c7367190d0a6e3b0`
+bind the 661 files in the 194,029,907-byte package. Verify them from
+the game directory with `python -IB bench/neural/circuit_plan.py --check`.
+The two seeds per rate keep separate optimizer state and chance streams.
+
+| Learner | Parent SHA-256 prefix | Starting AdamW steps | Rate |
+| --- | --- | ---: | ---: |
+| A0 | ef883b1d5d1d | 239538 | .000003 |
+| A1 | 05542d9af5a8 | 239352 | .000006 |
+| B0 | 9594ee98425a | 237364 | .000006 |
+| B1 | eb1ee5696df8 | 237350 | .000003 |
+
+The single-worker handoff recovered 5.52 GB of space by retiring
+verified intermediate states, replay copies and old input bundles.
+The operator retained the terminal evidence and the four training
+starts. Future prefixes must pass independent checks before they
+count toward the planned 414,720 games.
+
+### E851 first publication and recovery
+
+Reconstruct the same 194,029,907-byte input from retained endpoints
+and a 3,705,809-byte delta. The first checkpoint controller stopped
+before packing because the remote limit check omitted the circuit's
+768 MiB setting. Both detached trainers continued. Restrict that
+setting to the two circuit names and exercise the embedded packer
+preflight in `test_circuit_route.py`. To reconnect an existing
+claimed and deployed stream use `stream_follow.py ATTEMPT --plan LAUNCH
+--after PREDECESSOR --receipt LEASE --instance ID --ssm-tools TOOLS
+--quoted-bandwidth --run` with the same paths and exclusive ownership.
+The original attempt, GPU assignment, watchdog, journal and upload
+intents survive. Do not start another waiter for this attempt.
+
+Both first verified snapshots contained three alternating updates.
+Recheck the progress and activity reports against the published
+generations only. Across A and B there were 2,592 accepted games,
+1,024,059 voluntary decisions, zero disputes and zero repairs.
+This includes setup. Do not project a full run rate from this window.
+The first four sampled rollouts spent 47.29 s in the receiver,
+22.63 s on headers, 11.82 s on bodies and 11.68 s on decoding.
+The header figure includes waiting for the simulator. Deferred
+hashes overlap other work. There is no larger-pipe data yet.
+
+The desktop scorer uses a private copy of each rolling midpoint
+generation, reads receipts after copying, then rechecks the
+published SHA, manifest and both independent optimizer histories
+before extracting weights. This keeps an archive replacement
+during validation from affecting which checkpoints get scored.
+A restored terminal can report zero new saves only with the exact
+terminal digest and a validated complete manifest.

@@ -34,14 +34,27 @@ MINIMUM = LIVE_BYTES + UPLOAD_BYTES
 def upload_limit(root):
     # Keep the full 7 GB training reserve. E849 backpressures the uploader
     # sooner while old terminal backups and their delta bases stay intact.
+    # E851 publishes and retires during training. Preserve the same space
+    # for both trainers and bound concurrent frozen copies separately.
+    if root == 'cloud-circuit-e851':
+        return 2_000_000_000
     check(root in ('cloud-stream-e844', 'cloud-frontier-e849'), 'Unknown streamed workspace')
     return UPLOAD_BYTES if root == 'cloud-stream-e844' else 3_000_000_000
 
 
 def scope(folder, key, after, receipt, instance, *, verify_archive=True):
-    if folder.parent.name == 'cloud-frontier-e849':
+    if folder.parent.name == 'cloud-circuit-e851':
+        import circuit_plan
         import frontier_plan
-        import stream_curve_results
+        import frontier_results as reader
+        source, target = frontier_plan, circuit_plan
+        prior = source.TARGET/'attempt-4e970935c05f4b189088a62b0de74b54'
+        selection = '0923107d5f73c413dac9143cc2d06d61309252a9e0fb2889163ad23adef490af'
+        report = 'frontier.verified.json'
+        signed = None
+    elif folder.parent.name == 'cloud-frontier-e849':
+        import frontier_plan
+        import stream_curve_results as reader
         source, target = stream_plan, frontier_plan
         prior = source.TARGET/'attempt-47be3a12777a4488ad91421450c688a8'
         selection = 'fbb990cdb4d887353f41c75fd96d429d888347919010bc703c6a3de10bd47d84'
@@ -62,8 +75,7 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
         # Recompute the complete predecessor report from the two committed
         # archives. This also works for a successor staged before they close.
         import json
-        check(owner._read(after/report) == json.loads(json.dumps(stream_curve_results.report(after),
-                                                                allow_nan=False)),
+        check(owner._read(after/report) == json.loads(json.dumps(reader.report(after), allow_nan=False)),
               'Changed streaming predecessor result')
     elif signed is not None:
         check(d.digest(after/report) == signed, 'Changed predecessor report')
@@ -72,13 +84,16 @@ def scope(folder, key, after, receipt, instance, *, verify_archive=True):
 
 def inventory(previews, source=late_plan):
     t, i = previews['tapes'], previews['inputs']
-    check(source in (late_plan, stream_plan), 'Unknown streaming predecessor')
-    files, size = (634, 269_455_208) if source is late_plan else (649, 348_957_707)
+    import frontier_plan
+    inputs = {late_plan: (634, 269_455_208), stream_plan: (649, 348_957_707),
+              frontier_plan: (653, 356_049_595)}
+    check(source in inputs, 'Unknown streaming predecessor')
+    files, size = inputs[source]
     # retire_tapes authenticates each byte count against the local and
     # remote terminal evidence, including both complete sets of 80 tapes.
     check(all(row['launch'] == source.LAUNCH and row['committed'] is False for row in (t, i))
           and t['files'] == 480 and len(t['batches']) == 2 and 0 < t['total_bytes'] < 320 << 20
-          and (source is stream_plan or t['total_bytes'] == 178_140_819)
+          and (source is not late_plan or t['total_bytes'] == 178_140_819)
           and i['seed'] is False and i['total_bytes'] == 2*size
           and i['slots'] == {s: dict(files=files, bytes=size, missing=0) for s in ('0', '1')},
           'Unexpected tape or input preview')

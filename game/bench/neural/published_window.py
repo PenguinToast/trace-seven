@@ -18,8 +18,14 @@ def read(attempt, job):
     # the validated marker set, on readback through the bounded reader.
     prefix = name+(' completed ' if manifest['terminal'] else ' backed up ')
     log = (attempt/'campaign.log').read_text().splitlines()
-    require(any(line.removeprefix(prefix).split()[1:3] == [str(count), sha] for line in log
-                if line.startswith(prefix)), 'Unpublished snapshot')
+    # A recovered terminal receipt reports zero *new* markers. The full count
+    # comes from the validated terminal manifest bound to the identical SHA.
+    allowed = {str(count)}
+    if manifest['terminal']:
+        allowed.add('0')
+    records = (line.removeprefix(prefix).split() for line in log if line.startswith(prefix))
+    require(any(len(row) == 4 and row[1] in allowed and row[2] == sha for row in records),
+            'Unpublished snapshot')
     files, _ = heads.read_archive(path, job, sha, extended=True, curve=True)
     require(files['window.json'] == window_archive.encode(manifest), 'Snapshot changed while reading')
     return files, manifest, sha

@@ -16,7 +16,10 @@ def retire(job, count, terminal, pin):
     import os
     from pathlib import Path
     import tempfile
-    import span_window as span
+    if job['name'] in ('circuit-a', 'circuit-b'):
+        import circuit_window as span
+    else:
+        import span_window as span
     from checkpoint_window import digest, regular, require
 
     root = Path(span._scope(job, span.ROUNDS))
