@@ -31761,3 +31761,56 @@ automatic passes. Outcomes were 39,130 Corp and 29,990 Runner wins.
 Both streams registered all 613 designs. The check covers the recorded
 paths. Keep the independent referee for unvisited choices. Keep the
 already sealed E849 comparison on its original simulator.
+
+### E851 · Continue four distinct policies across one longer rotation
+
+Prepare the registrations, four-endpoint handoff and rate comparison
+before observing E849's scores. Each learner must start at its own
+verified E849 endpoint with optimizer state intact. Use one 240-update
+course, with boundaries every 40 for analysis only. Four times
+103,680 games gives 414,720 planned games. No restart at a boundary.
+Both seats learn from self-play. No reward or opponent uses Hard.
+
+The late E712 review used the second-pass behavior KL and clipping
+fraction on each of 960 accepted saves. Unweighted 120-update means
+across the four learners ranged from .000375 to .000386 KL in the
+first half and .000400 to .000407 in the second. Mean clipped
+fractions ranged from .247% to .287% across all eight halves.
+There is room to test a larger update. Low clipping alone says
+nothing about its playing strength. Compare these preassigned rates.
+
+| GPU | Learner | E849 parent | Seed | AdamW rate |
+| --- | --- | --- | ---: | ---: |
+| A | 0 | A0 | 1381 | .000003 |
+| A | 1 | A1 | 1399 | .000006 |
+| B | 0 | B0 | 1409 | .000006 |
+| B | 1 | B1 | 1423 | .000003 |
+
+Each rate has two trajectories. Parent weights and shuffles differ
+between arms. Compare each to its own start at 120 and 240 and
+report the difference in gains by GPU. Keep the same independent
+development opponents and cluster by opening. Report Hard separately.
+Do not treat an endpoint difference alone as a causal estimate.
+Recheck both passes, completion, activity, decisions/s and strength
+per training hour. Confirmation remains sealed.
+
+Generate the compact table with `bun bench/neural/offline/runner_rotation.ts
+--circuit --arm a`. Verify it with `python -IB bench/neural/circuit_registration.py`.
+Rounds 832 through 1071 contain 38,640 Standard and 64,560 Open
+matchups with zero overlap within this rotation or with the earlier
+reservation sets through E849. The two fixed lessons repeat.
+All 13,781 physical lists have been seen before. All 613 designs
+appear every round. The table has 14,942 serialized entries and
+8,655,189 bytes, digest c498ec90. The expanded pair order has digest
+2e0c8d60. Reproduce all four workloads using the E849 policy probe
+with the new table, seed JOB-SLOT, 240 rounds and one shard. Each
+is 99,542,560 bytes. The four digests are in `circuit_registration.py`.
+A slice of the table alone does not prescribe a new chance stream.
+
+`circuit_parents.seal` authenticates the two E849 terminal archives
+before transferring the four measured endpoints as opaque bytes.
+Bind the canonical manifest to `circuit_rule.binding`. Check each
+sibling, origin, original optimizer age, all moments, parameter order
+and new rate. Retain the exact rate on resume. This stage tests
+handoff with simulated archives and real CPU AdamW slots. The E849
+terminal inputs and full E851 launch still require independent checks.
