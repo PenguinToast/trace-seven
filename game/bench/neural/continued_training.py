@@ -47,12 +47,13 @@ class Schedule:
 
 
 def schedule(config, root=None):
-    if 'play_prior' in config:
-        base = dict(runner_trial=True, dispatch=False, two_step=False)
-        require(config['play_prior'] in ('offer', 'common') and set(config) == set(base) | {'play_prior'}
-                and all(config[k] is value for k, value in base.items()),
-                'E734 requires the E726 ordinary recipe')
-        return schedule(base)
+    for key, modes in (('play_prior', ('offer', 'common')), ('history_critic', ('own', 'joint'))):
+        if key in config:
+            base = dict(runner_trial=True, dispatch=False, two_step=False)
+            require(config[key] in modes and set(config) == set(base) | {key}
+                    and all(config[k] is value for k, value in base.items()),
+                    'Expected the E726 ordinary recipe')
+            return schedule(base)
     if 'self_clone' in config:
         mode = config['self_clone']
         require(mode in ('positive', 'uniform') and set(config) == {'self_clone', 'dispatch', 'two_step'}
@@ -119,8 +120,9 @@ def command(root, slot, target, config):
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
     args[args.index('--exe')+1] = str(plan.exe)
-    if config.get('play_prior'):
-        return args + ['--carry-adam', '--play-prior', config['play_prior']]
+    for key in ('play_prior', 'history_critic'):
+        if key in config:
+            return args + ['--carry-adam', '--'+key.replace('_', '-'), config[key]]
     if config.get('self_clone'):
         return args + ['--carry-adam', '--self-clone', config['self_clone']]
     flag = '--runner-two-step-credit' if config.get('runner_trial') else '--two-step-credit'
@@ -139,6 +141,15 @@ class Dispatch(Actor):
         self.slot, self.config = slot, config
 
     def __call__(self, *args, simulator, **kw):
+        if self.config.get('history_critic'):
+            if self.session is None:
+                from scatter_session import attach
+                self.session = attach(kw['graphs'], self.args, self.teacher_free)
+            if simulator.shadow and len(self.proofs) == 2:
+                # Check the first changed update against the ordinary tape
+                # before collecting any unpaired openings.
+                from history_trial import CONTROL, compare_opening
+                compare_opening(self.args.output, CONTROL/'graph'/self.args.output.name)
         if simulator.shadow and delayed(self.config, self.slot, len(self.proofs)):
             kw['dispatch_before_record'] = True
         return super().__call__(*args, simulator=simulator, **kw)
@@ -200,7 +211,11 @@ def measurements(folder, slot, config, *, plan=None):
                 and all(d.get('carry_adam') is True and matches_credit(d, config)
                         and d.get('self_clone') == config.get('self_clone')
                         and d.get('play_prior') == config.get('play_prior')
+                        and d.get('history_critic') == config.get('history_critic')
                         for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
+        if config.get('history_critic'):
+            from history_trial import verify_update
+            verify_update(update, primary, proof, meta, config['history_critic'], i)
         if config.get('play_prior'):
             from play_prior import PlayPrior
             prior = PlayPrior(state['schema'], config['play_prior'], 'cpu')
@@ -214,6 +229,9 @@ def measurements(folder, slot, config, *, plan=None):
                      ('seconds', 'batches', 'read_s', 'inference_s', 'sample_record_s', 'neural_steps')}))
     require(len(rows) == plan.rounds and j == len(actors), 'Missing update')
     result = dict(final_step=age, primary=rows)
+    if config.get('history_critic'):
+        from history_trial import summarize
+        result['history'] = summarize(updates, proofs)
     if config.get('runner_trial'):
         from credit_lifetime import release_times
         result['release'] = release_times([row for row in logs if 'total_s' in row])
@@ -256,6 +274,7 @@ def report(root, config):
                 and Path(opts['exe']).resolve() == plan.exe.resolve() and opts['carry_adam']
                 and matches_credit(opts, config)
                 and opts.get('play_prior') == config.get('play_prior')
+                and opts.get('history_critic') == config.get('history_critic')
                 and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
                                       **measurements(dest, slot, config, plan=plan))

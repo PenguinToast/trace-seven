@@ -144,7 +144,9 @@ class ScatterActor(speed.OrderedForward):
                 and not torch.is_deterministic_algorithms_warn_only_enabled(), 'Unexpected inference')
         host, b, a = self._pack(batch, address(batch, self.games))
         key = bucket(n, b, a, compact=True)
+        check_start = perf_counter()
         peak, _ = speed.inspect(host, n, b, a)
+        self.stats['guard_s'] += perf_counter()-check_start
         if key is None or peak >= speed.links.WIDE:
             # Return to the original guard and dynamic handling, unmodified.
             with patch.object(self, '_upload', super()._upload):

@@ -1,4 +1,4 @@
-"""E734. Score offer-specific and common offsets on E726's frozen dev grids.
+"""Score E734 play offsets or E737 history critics on E726's frozen dev grids.
 
 From game/ with CUDA hidden, use --evaluate once both training histories
 and the E726 panels are complete. Omit the flag for read-only verification.
@@ -16,14 +16,18 @@ from runner_panels import Parents, compare, preflight, seconds
 import runner_trial
 
 
-def main(*, play=False):
-    import offer_trial
+def main(*, play=False, history=False):
+    if history:
+        import history_trial as trial
+        study, names, direct = 'E737', ('control', 'own', 'joint'), ('own', 'joint')
+    else:
+        import offer_trial as trial
+        study, names, direct = 'E734', ('control', 'offer', 'common'), ('common', 'offer')
     grid = Parents(runner_trial.plan())
-    runs = offer_trial.report()
-    names = ('control', 'offer', 'common')
-    require(set(runs) == set(names), 'Expected ordinary, offer and common training histories')
-    roots = dict(control=runner_trial.BASE, offer=offer_trial.BASE, common=offer_trial.BASE)
-    points = {k: Endpoint(roots[k]/k/'graph', grid.schedule.rounds-1, runs[k]['learners']) for k in names}
+    runs = trial.report()
+    require(set(runs) == set(names), f'Expected ordinary, {names[1]} and {names[2]} training histories')
+    points = {k: Endpoint((runner_trial.BASE if k == 'control' else trial.BASE)/k/'graph',
+                          grid.schedule.rounds-1, runs[k]['learners']) for k in names}
     checks = {k: {a: p.fingerprint(a) for a in 'ab'} for k, p in points.items()}
     require(len({sha for arm in checks.values() for sha in arm.values()}) == 6, 'Repeated endpoint')
     if play:
@@ -50,17 +54,18 @@ def main(*, play=False):
             folder = point.panel(arm)
             change, current, prior, new, old = training.matched_panels(folder, earlier.panel(arm))
             require(change == 'checkpoint' and prior == dict(fields[arm], checkpoint=earlier.fingerprint(arm))
-                    and current == dict(fields[arm], checkpoint=checks[name][arm]), 'Unmatched E734 panel')
+                    and current == dict(fields[arm], checkpoint=checks[name][arm]), f'Unmatched {study} panel')
             require(rows[baseline].setdefault(arm, old) == old, 'Changed reference outcomes')
             rows[name][arm] = new
             times[name][arm] = seconds(folder, current, True)
+    pairs = (('control', names[1]), ('control', names[2]), direct)
     return dict(fields=fields, panel_s=times, games_h={k: r['games_h'] for k, r in runs.items()},
-                checkpoints=checks, control_to_offer=compare(rows, 'control', 'offer'),
-                control_to_common=compare(rows, 'control', 'common'),
-                common_to_offer=compare(rows, 'common', 'offer'))
+                checkpoints=checks, **{a+'_to_'+b: compare(rows, a, b) for a, b in pairs})
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evaluate', action='store_true')
-    print(json.dumps(main(play=parser.parse_args().evaluate), allow_nan=False))
+    parser.add_argument('--history', action='store_true', help='Compare E737 own and joint history critics')
+    args = parser.parse_args()
+    print(json.dumps(main(play=args.evaluate, history=args.history), allow_nan=False))

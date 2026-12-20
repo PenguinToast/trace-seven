@@ -27783,3 +27783,118 @@ The paired workload sum fell 13.3%. New captures cost more on both
 first passes. Only two warm passes per method, and E718 CPU panels
 started during this window. Test reuse across successive live
 updates with distinct histories before projecting a training rate.
+
+### E737 · Learn the actor's bootstrap from prior observations
+
+E280 subtracted a fixed correction from actor credit, leaving all
+later bootstraps intact. Here a separate 64-unit tanh predictor
+estimates the residual between the signed terminal result and the
+acting seat's value V. Use B = (V + clip(V + prediction, −1, 1))/2.
+At voluntary decision j replace V with B in **both** terms of
+A[j] = B[j+1] − B[j] + .8 A[j+1], with final advantage result − B.
+Keep ordinary .95 value targets, forced rows, stored behavior, both
+PPO passes and all policy inputs unchanged.
+
+Compare own and joint forecasts. Own gets 48 pre-action state words,
+192 pre-action GRU units and V. Joint adds the same fields from the
+other seat's last strictly earlier observation plus presence and age
+in observed rows. A forced observation can supply information. Missing
+history is zeroed. Neither predictor sees the current sampled action.
+The other seat's private information is privileged training data.
+Only the actor's advantage can carry its effect into the playing
+network. Use the ordinary evaluator, including both registered lists.
+
+Bind seat order to the independently accepted choices and input hashes
+after every replacement. No speculative step fits the predictor.
+Make all predictions first, then fit one shuffled pass on terminal
+outcomes with a private CPU generator, seed 737, batches of 4,096
+and AdamW at .0003. Both variants start with zero residual and the
+same parameter count. Save predictor weights, moments, ages and
+generator in the resume record, outside policy weights. A unit test
+checks identical continuation across save and restore. The paired
+experiment launcher still requires a fresh output directory. For an
+already finished arm use `--verify own` or `--verify joint` to recover
+readback without training again.
+
+Run `history_trial.py --stage` once and `--check` in the same local
+environment as E726. Use the two previously staged sets of training
+openings. Run `--train own` then `--train joint` and `--report`. Each
+arm uses 20,736 games across two parents. Reuse the E726 ordinary
+baseline and both independent evaluation grids. Require identical
+first-update model, AdamW and RNG states as well as equal actions,
+ordinary PPO inputs and audits for the first **two** updates per
+learner. These first 1,728 games per variant are also a check of the
+changed actor implementation. Exclude them from additional game counts.
+
+Use `offer_panels.py --history --evaluate` on CPU after the E726 panels.
+Judge joint minus own by transfer across Medium, Guarded and Past for
+each seat, Hard separately and consistency between parents. Also compare
+each to ordinary and report wall time, including the extra forecasts.
+Brier scores are secondary. Do not infer a stronger player from fitting
+the value targets. No confirmation games.
+
+A live CPU integration check used the A1 parent, Torch seed 737,
+four pairs each from the starts of updates zero and one, chance
+prefixes `history-confidence-737/0` and `history-confidence-737/1`.
+Rust and TS agreed on 1,622 and 1,274 encoded choices including
+forced rows. Both critics retained the same PPO hash at the first
+fit (`dbc79c20dbf13f66`). On the next four games, 317 Corp and 786
+Runner advantages changed. PPO hashes now differed (`536c86dbc756ab15`
+own and `401a11c0d79870dc` joint). No policy updates or panel games.
+
+### E738 · Reuse the input graph after a real weight change
+
+Use the E733 graph on primaries for both E737 variants. A learner
+keeps its own model, packet buffers, history storage and graph
+addresses. Zero both seats for every game before each primary.
+Keep a fresh history table for each TS repair. The ordered delivery
+ledger still counts discarded rows and verifies every replacement.
+Save primary upload, capture and row counts per update.
+
+From game/ run `history_cuda.py` under E726's CUDA environment. It
+loads both real parent policies into the same module successively.
+Compare logits, values, pre-action histories and final states with
+the ordinary ordered actor on synthetic compact rows of widths 216,
+216, 16 and 3 plus a two-game retry. Require distinct outputs after
+the model change, unchanged graph identities, fresh repair histories
+and identical coverage. Separately capture both E734 adjustments and
+require changes only in the intended Runner scores. No games are
+played. In live E737, compare the first two updates with E726 before
+starting update three and again at readback. Keep the actor route
+the same for both critic arms. The different critic cost prevents
+attributing a training speed change versus E726 to CUDA alone.
+
+The CUDA check passed on the local 4090. Each policy used the same
+three captures over 451 primary rows and 3,179,432 bytes, plus
+separate repair traffic. The E734 adjustments matched their pinned
+CPU digests and the score checks passed. E737 remains queued behind
+E734 on the same local device. Live acceptance and strength are open.
+
+### E739 · Does averaging improve over both ordinary training and the parent?
+
+The first E718 mode (merge) finished 19,872 new games, 16,693,250
+rule steps and 7,870,846 voluntary decisions. No dispute or recovery.
+The prior 864 games stayed in E686. Wall time 748.67 seconds,
+95,555 games/h, mean sampled activity 58.72%. CPU panels overlapped.
+Use the E718 panel readback, then run the same `exchange_panels.suite`
+with `continued_panels.Start()` as control and `pool_training.Evaluated`
+for merge. Verify endpoint hashes. No extra games.
+
+| Seat and field | E542 parent | Ordinary | Merge | Merge minus ordinary in points [95%] | Merge minus parent [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard / 288 | 141 | 130 | 142 | +4.17 [−2.84, +11.17] | +.35 [−5.71, +6.41] |
+| Runner Hard / 288 | 99 | 96 | 96 | .00 [−5.62, +5.62] | −1.04 [−6.70, +4.62] |
+| Corp transfer / 864 | 659 | 652 | 659 | +.81 [−2.23, +3.85] | .00 [−2.69, +2.69] |
+| Runner transfer / 864 | 540 | 510 | 556 | +5.32 [+1.90, +8.75] | +1.85 [−1.50, +5.20] |
+
+Against ordinary, Runner gained 25 wins against Medium, 15 against
+Guarded and six against Past. Grid A gained 15 and B gained 31.
+Dropping each Runner or opposing family in turn leaves +4.17 to
++6.44 points. The parent comparison narrows the interpretation.
+Ordinary lost 30 wins against the same transfer field. Of the
+46 recovered by merge, only 16 exceed the parent. Versus the parent
+the three changes are +18, +5 and −7 respectively. Both grids lost
+Runner wins against Hard. This is evidence for preserving strength,
+with little evidence for progress against Hard. The half-step arm
+tests whether simply shrinking updates also preserves strength.
+Do not promote on this repeatedly inspected development panel.

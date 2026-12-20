@@ -86,6 +86,7 @@ def main():
     task.add_argument('--stage', action='store_true')
     task.add_argument('--check', action='store_true')
     task.add_argument('--train', choices=MODES)
+    task.add_argument('--verify', choices=MODES, help='Read one completed arm without launching anything')
     task.add_argument('--report', action='store_true')
     args = p.parse_args()
     if args.stage:
@@ -93,6 +94,8 @@ def main():
     protocol = check()
     if args.stage or args.check:
         return protocol
+    if args.verify:
+        return training.report(folder(args.verify), config(args.verify))[0]
     if args.train:
         root = folder(args.train)
         require(not (root/'graph').exists(), 'Existing training output')

@@ -499,6 +499,11 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
             standard = [seq.advantages.copy() for seq in sequences]
         clock_info['paired_actor'] = adjust(sequences, trajectories, traces, digests, paired_actor)
 
+    behavior = _hash_behavior(sequences, clock_info, standard, gru_width, focus, prior_returns)
+    return sequences, masks, digest, behavior, decisions, clock_info
+
+
+def _hash_behavior(sequences, clock_info, standard=None, gru_width=None, focus=False, prior_returns=None):
     # Preserve the original PPO input digest and separately hash the actual
     # transformed inputs, after any rollout-wide treatment has run.
     behavior = hashlib.sha256()
@@ -530,7 +535,26 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
             behavior.update(np.asarray(seq.value_weights, dtype='<f4'))
     if baseline is not None:
         clock_info['baseline_behavior_sha256'] = baseline.hexdigest()
-    return sequences, masks, digest, behavior, decisions, clock_info
+    return behavior
+
+
+def _history_credit(prepared, trajectories, sim, critic, iteration):
+    """Consume only an accepted rollout. Never train on speculative rows."""
+    from history_targets import adjust
+    sequences, masks, digest, ordinary, decisions, info = prepared
+    if masks or info or critic.updates != iteration:
+        raise ValueError('Expected ordinary credit and an aligned history critic')
+    begin = perf_counter()
+    standard, metrics = adjust(sequences, trajectories, sim.trace, sim.digests, critic)
+    info['history_critic'] = metrics
+    info['baseline_behavior_sha256'] = ordinary.hexdigest()
+    actual = _hash_behavior(sequences, info)
+    if (critic.updates != iteration+1 or sum(metrics[s]['voluntary'] for s in ('corp', 'runner')) != decisions
+            or (actual.digest() == ordinary.digest()) != (iteration == 0)
+            or any(len(seq.rows) != len(prev) for seq, prev in zip(sequences, standard, strict=True))):
+        raise ValueError('Unaligned history targets or first update')
+    info['history_s'] = perf_counter()-begin
+    return sequences, masks, digest, actual, decisions, info
 
 
 def _check_robust_actor(args):
@@ -747,7 +771,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature', 'play_prior'):
+                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -865,11 +889,23 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         if not resume:
             from native_resume import start_with_moments
             start_with_moments(model, opt, args.checkpoint, boundary.initial)
-    if hasattr(args, 'play_prior'):
+    history = None
+    if hasattr(args, 'play_prior') or hasattr(args, 'history_critic'):
+        ordinary = dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
+                        carry_adam=True, ppo_no_prefill=True)
         if (teacher_free is not True or not boundary or not encoder_library or pool is not None
-                or args.epochs != 2 or treatment != dict(queued_ppo=True, shared_encoder=True,
-                    catalogue_padding=True, carry_adam=True, ppo_no_prefill=True)):
-            raise ValueError('Play exploration requires ordinary audited two-pass shared-encoder Scratch')
+                or league is not None or staging is not None or args.epochs != 2 or treatment != ordinary
+                or not args.stream_audit or not args.repair_mismatches or not args.audit_workers):
+            raise ValueError('Expected ordinary audited two-pass shared-encoder Scratch')
+    if hasattr(args, 'history_critic'):
+        from history_critic import Critic
+        history = Critic(args.history_critic)
+        treatment['history_critic'] = args.history_critic
+        if resume:
+            history.load_state_dict(state['metadata']['resume']['history_state'])
+            if history.updates != boundary.start:
+                raise ValueError('Mismatched history critic age')
+    if hasattr(args, 'play_prior'):
         from play_prior import install
         expected = state['metadata']['prior_sha256'] if resume else None
         if resume and not isinstance(expected, str):
@@ -970,7 +1006,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             results, trajectories = play(primary, jobs, {'net': model}, sample=True, record=True,
                                          simulator=sim, graphs=graphs, packed_rollout=packed_rollout,
                                          record_menu=uncertainty or focus,
-                                         record_order=paired_actor is not None,
+                                         record_order=paired_actor is not None or history is not None,
                                          pinned_readback=pinned_readback, pipeline=pipeline,
                                          **({'dispatch_before_record': True} if dispatch else {}),
                                          **({'early_frame': early} if early is not None else {}))
@@ -995,7 +1031,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                     recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
                                             {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs,
                                             packed_rollout=packed_rollout, pinned_readback=pinned_readback,
-                                            record_order=paired_actor is not None,
+                                            record_order=paired_actor is not None or history is not None,
                                             record_menu=uncertainty or focus)
                     return recovered, fresh, retry
 
@@ -1094,6 +1130,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                                        two_step=two_step,
                                        robust=robust, gru_width=gru_width, focus=focus,
                                        runner_critic=runner_critic, **verified)
+        if history is not None:
+            prepared = _history_credit(prepared, trajectories, sim, history, i)
         # A reciprocal update must never exchange speculative or disputed
         # histories. The ordinary path and repair logic above stay identical.
         if league is not None:
@@ -1181,6 +1219,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                 extra = dict(before_publish=boundary.sync,
                              resume=boundary.snapshot(model, opt, rng, i, source, teacher_free, checked,
                                                       digest.hexdigest(), behavior.hexdigest()))
+                if history is not None:
+                    extra['resume']['history_state'] = history.state_dict()
             save(args.output / f'{i:04d}.pt', model, opt, (i+1)*args.epochs, teacher_free=teacher_free,
                  games=(i+1)*len(results), profile=spec['profile'],
                  source=boundary.source if boundary else str(args.checkpoint), **treatment, **extra)
@@ -1224,8 +1264,11 @@ def arguments(argv=None):
                    help='Replay retired and disputed deals together after streaming audit, then check all replacements')
     p.add_argument('--uncertainty-gae', action='store_true', default=argparse.SUPPRESS,
                    help='Apply fractional actor credit decay using frozen policy probabilities')
-    p.add_argument('--play-prior', choices=('offer', 'common'), default=argparse.SUPPRESS,
-                   help='Apply fixed Runner play offsets during sampling and both PPO passes only')
+    trial = p.add_mutually_exclusive_group()
+    trial.add_argument('--play-prior', choices=('offer', 'common'), default=argparse.SUPPRESS,
+                       help='Apply fixed Runner play offsets during sampling and both PPO passes only')
+    trial.add_argument('--history-critic', choices=('own', 'joint'), default=argparse.SUPPRESS,
+                       help='Use a separate training-only value forecast in voluntary actor credit')
     p.add_argument('--self-clone', choices=('positive', 'uniform'), default=argparse.SUPPRESS,
                    help='Add positive-advantage self-imitation or its matched block-uniform control')
     delayed = p.add_mutually_exclusive_group()
