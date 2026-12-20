@@ -16,8 +16,8 @@ from relay_rule import SEEDS, ROUNDS, MID, WORKLOADS, LANES, rate, checkpoint, d
 from span_window import _bind
 
 
-EXE = '.neural/progress-e857'
-SIM = '50d678419408a0c6f4a2371852577070f5ea7d56937657a32165b79a9762f8bd'
+EXE = '.neural/progress-e860'
+SIM = '21e68e3621f75920ca87e158ed0831df5b8fbfe66a8ed7ac7af73d5031a8e0f5'
 CROSSOVER = completed_gate.Gate(tuple(SEEDS))
 # These three files are the only E856 replacements in the learner package.
 STAGING = {

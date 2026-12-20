@@ -634,7 +634,7 @@ def plan_inputs(root):
         payload.append(here / 'queue_native.py')
     courses = {
         'cloud-circuit-e851': ('queue_circuit.py', CIRCUIT, '.neural/progress-e850'),
-        'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e857'),
+        'cloud-relay-e859': ('queue_relay.py', RELAY, '.neural/progress-e860'),
     }
     if root.name in courses or harnesses.intersection(runner for runner, _, _ in courses.values()):
         runner, pair, actor = courses.get(root.name, (None, None, None))

@@ -32561,3 +32561,113 @@ ATTEMPT --exe .neural/linux-e860/trace7-sim --sha256 SHA256 --receipts
 receipts once and use those for incremental checks. Keep the running
 E851 build frozen. E859 still points at the previous candidate until this
 new one passes the broader replay check.
+
+#### E860 · Full replay and E859 handoff
+
+The independent Linux replay matched all 116,640 accepted games in
+99,852,707 steps with all 613 prints, including four referee repairs.
+There were 53,046,355 input rows and 46,806,352 forced passes. This
+covers A through 122 and B through 148 committed updates, from
+different publication times. Keep the 270 content-keyed receipts so
+later checks of the same binary can start with the first unseen update.
+
+E859 now requires this binary and rejects the earlier E857 path.
+Run the rehearsal above with `--exe .neural/listener-e860/debug/trace7-sim.exe`
+in place of the earlier executable. All four schedules verified again
+as part of the changed package. Both CPU fixtures recovered at commit
+five and reproduced the remaining three saves on their respective
+slots. Keep the real launch unsealed until E851 completes.
+
+The current E851 generation ten backups cover 77,760 and 81,216 games,
+64,161,040 voluntary choices and four repairs. The measured rates to
+the last saves are 69,549 and 73,032 games per GPU hour. The two origins
+show similar mean second-pass KL at each rate, .000435 and .000432
+at 3e-6, .000771 and .000783 at 6e-6. These are optimizer diagnostics.
+Score each of the four policies at 120 and 240 updates as planned.
+
+### E861 · Can the simulator send only the changes to the board?
+
+Use a separate cache for each deal and seat. Send the full state, menu
+and labels at each step, with a 32-bit change mask per group of 32
+board rows. Resend every new or changed row. Discard the suffix when
+a board shrinks and forget the deal on retirement. This experiment
+has its own binaries. Neither training worker uses the codec.
+
+Replay the two E852 tapes with the original replies, four simulator
+threads and the E860 rules. Both compressor placements preserved every
+frame digest across 864 games and 391,013 input rows in 2,750 frames.
+Traffic fell from 2,631,102,196 to 503,375,272 bytes including headers.
+These are the same games in each timing comparison. Each cell gives the
+mean seconds for both tapes over two repetitions, with order reversed
+between tapes. Simulated inference starts after decode and includes
+the time to check the frame. CPU includes Python and the Rust child.
+
+| Encoder | Pipe | Delay | Plain wall | Reuse wall | Plain CPU | Reuse CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Coordinator | 1 MiB | 0 ms | 3.268 | 4.237 | 5.113 | 6.159 |
+| Coordinator | 1 MiB | 5 ms | 16.635 | 17.497 | 6.206 | 6.870 |
+| Simulator threads | 1 MiB | 0 ms | 3.555 | 3.418 | 5.491 | 5.993 |
+| Simulator threads | 1 MiB | 5 ms | 16.518 | 16.658 | 5.976 | 6.707 |
+| Simulator threads | 64 KiB | 5 ms | 17.408 | 16.679 | 6.619 | 6.645 |
+
+At 1 MiB with delayed replies, moving encoding to the simulator threads
+cut read time from 2.391 to 1.968 s relative to plain. Decode alone took
+0.542 s. Even the 64 KiB improvement left the compressed path slower
+than plain 1 MiB. These are local Linux replays under background CPU
+load. The decoder returns a memory view and omits any copy needed by
+the current training reader. Keep plain frames. Do not extrapolate
+these short measurements to live GPU throughput.
+
+Build from `game/` with `python -IB bench/neural/board_actor.py`
+and optionally `--sharded`. Compile the reader on Linux with
+`rustc --edition 2024 -O -C codegen-units=1 -C strip=symbols --crate-type cdylib bench/rust/board_expand.rs -o .neural/board-e861/decoder.so`.
+Pass both paths and SHA-256s to `bench/neural/board_transport.py`.
+The tested prefixes are `eb95e55694ff`, `d45d55031c79` and
+`05ceccb64226` for coordinator, sharded and decoder. Use `--threads 4`,
+`--pipe-bytes 1048576` and `--delay-ms 0` with `--arm a --order pddp`
+and `--arm b --order dppd`. Swap orders for `--delay-ms 5` and use
+`--pipe-bytes 65536` for the last comparison.
+
+### E862 and E863 · How much of a frozen policy must we replay?
+
+E848 spent 506 learner seconds computing a reference distribution.
+Try a cheaper approximation on archived data before repeating that job.
+Run `python -IB bench/neural/rolling_probe.py --heads` from `game/`
+with CUDA hidden and one BLAS thread. Use the E848 receipt to verify
+the stored reference at update 16 and the policies just before and
+after training at reference ages three and seven. Both origins use the
+same 128 E744 games with the first 16 observations of each seat. Keep
+forced rows for memory. Score only the 1,756 Corp and 1,761 Runner
+voluntary decisions. No reference targets enter the policy.
+
+For fixed logits, take the gradient of KL to a cheap fixed distribution
+on every game. On a uniform subset of whole games, add the difference
+from the exact reference gradient, divided by the inclusion probability.
+This estimates the exact sum in expectation at fixed weights. It gives
+no such guarantee when later weights depend on that subset. Check the
+final policy weight vector for each seat. Compute relative RMS error
+from the finite population variance of the corrections. Estimate fifth
+percentile cosine over 4,096 subsets without replacement (seed 862),
+paired across methods. Require RMS at most 0.25 and fifth percentile
+cosine at least 0.90 in every origin × seat × age × snapshot cell to
+justify a larger test.
+
+E862 uses the rollout distribution as the cheap target. E863 replaces
+successively more of it with frozen layers on cached rollout features.
+The deepest proxy also recomputes recurrent state from each seat's own
+16-step latent history. All proxies reproduce the rollout distribution
+when loaded with its own weights. Adding these diagnostics preserved
+the E862 results exactly.
+
+| Approximation | Passing at 32/128 | Passing at 64/128 | Worst RMS at 64 | Lowest cosine p05 at 64 |
+| --- | ---: | ---: | ---: | ---: |
+| Sample only | 0/16 | 8/16 | .586 | .736 |
+| Rollout | 0/16 | 7/16 | .586 | .736 |
+| Frozen output MLP | 0/16 | 7/16 | .587 | .738 |
+| Add action attention | 1/16 | 9/16 | .588 | .725 |
+| Add GRU and context | 3/16 | 9/16 | .594 | .725 |
+
+None met the threshold. Retire these partial replay proposals. The
+screen tests one gradient on opening histories. It measures neither
+the whole network gradient nor strength. Keep ordinary two-pass PPO in
+the sustained study.

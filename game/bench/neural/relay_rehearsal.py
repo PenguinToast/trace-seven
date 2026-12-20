@@ -1,7 +1,7 @@
 """E859. Exercise a complete and a resumed CPU run in temporary directories.
 
 From game/ use the training Python with -IB bench/neural/relay_rehearsal.py
---exe .neural/listener-e857/debug/trace7-sim.exe. Only the four E849 local
+--exe .neural/listener-e860/debug/trace7-sim.exe. Only the four E849 local
 CPU fixtures are loaded. The prior launch supplies signed assignment data.
 No GPU, live package, remote checkpoint or cloud service is used.
 """

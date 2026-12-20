@@ -48,6 +48,15 @@ along its own ancestry.
 - E858 used historical gradients to check the Standard and Open
   mix. Neither equal weighting nor either format alone gave a clear
   advantage. Retain the full card pool and current mix.
+- E859 is the prepared continuation for the four E851 endpoints.
+  It uses new pairings, the typed choice and history readers, and
+  the E860 actor. Require both verified terminal archives before
+  sealing the launch. Use the E860 replay receipts to check only
+  new updates on the same binary.
+- E861 cut simulator traffic by 81% but lost time with delayed
+  replies on the larger pipe. Keep ordinary observations.
+- E862 and E863 ruled out the tested shortcuts for replaying a
+  policy reference on opening histories. Keep two ordinary PPO passes.
 
 ### Earlier controls
 
