@@ -771,7 +771,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic'):
+                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -890,13 +890,17 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             from native_resume import start_with_moments
             start_with_moments(model, opt, args.checkpoint, boundary.initial)
     history = None
-    if hasattr(args, 'play_prior') or hasattr(args, 'history_critic'):
+    if any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects')):
         ordinary = dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
                         carry_adam=True, ppo_no_prefill=True)
         if (teacher_free is not True or not boundary or not encoder_library or pool is not None
                 or league is not None or staging is not None or args.epochs != 2 or treatment != ordinary
                 or not args.stream_audit or not args.repair_mismatches or not args.audit_workers):
             raise ValueError('Expected ordinary audited two-pass shared-encoder Scratch')
+    if hasattr(args, 'runner_effects'):
+        if model.effects is None or not args.resident:
+            raise ValueError('Runner effects require the resident mechanics loss')
+        treatment['runner_effects'] = args.runner_effects
     if hasattr(args, 'history_critic'):
         from history_critic import Critic
         history = Critic(args.history_critic)
@@ -1173,6 +1177,9 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             from resident import Resident
             resident = Resident(sequences, model.spec, args.length, 'cpu' if encoder_library else model.device,
                                 beliefs=False, pack_readout=getattr(args, 'pack_readout', False))
+            if hasattr(args, 'runner_effects'):
+                from effect_clock import retarget
+                treatment['effect_receipt'] = retarget(resident, args.runner_effects)
             if encoder_library:
                 resident, encoder = encoder_live.stage(resident, model.device, args, encoder_library)
         def phase_end():
@@ -1267,6 +1274,8 @@ def arguments(argv=None):
     trial = p.add_mutually_exclusive_group()
     trial.add_argument('--play-prior', choices=('offer', 'common'), default=argparse.SUPPRESS,
                        help='Apply fixed Runner play offsets during sampling and both PPO passes only')
+    trial.add_argument('--runner-effects', choices=('first', 'second'), default=argparse.SUPPRESS,
+                       help='Time the Runner mechanics target by subsequent voluntary decisions')
     trial.add_argument('--history-critic', choices=('own', 'joint'), default=argparse.SUPPRESS,
                        help='Use a separate training-only value forecast in voluntary actor credit')
     p.add_argument('--self-clone', choices=('positive', 'uniform'), default=argparse.SUPPRESS,

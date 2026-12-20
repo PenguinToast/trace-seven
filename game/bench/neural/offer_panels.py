@@ -1,4 +1,4 @@
-"""Score E734 play offsets or E737 history critics on E726's frozen dev grids.
+"""Score E734 play offsets, E737 critics or E756 effects on E726's frozen dev grids.
 
 From game/ with CUDA hidden, use --evaluate once both training histories
 and the E726 panels are complete. Omit the flag for read-only verification.
@@ -16,8 +16,12 @@ from runner_panels import Parents, compare, preflight, seconds
 import runner_trial
 
 
-def main(*, play=False, history=False):
-    if history:
+def main(*, play=False, history=False, effects=False):
+    require(not (history and effects), 'Choose a single comparison')
+    if effects:
+        import effect_trial as trial
+        study, names, direct = 'E756', ('control', *trial.MODES), trial.MODES
+    elif history:
         import history_trial as trial
         study, names, direct = 'E737', ('control', 'own', 'joint'), ('own', 'joint')
     else:
@@ -66,6 +70,8 @@ def main(*, play=False, history=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evaluate', action='store_true')
-    parser.add_argument('--history', action='store_true', help='Compare E737 own and joint history critics')
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument('--effects', action='store_true', help='Compare E756 Runner mechanics clocks')
+    comparison.add_argument('--history', action='store_true', help='Compare E737 own and joint history critics')
     args = parser.parse_args()
-    print(json.dumps(main(play=args.evaluate, history=args.history), allow_nan=False))
+    print(json.dumps(main(play=args.evaluate, history=args.history, effects=args.effects), allow_nan=False))

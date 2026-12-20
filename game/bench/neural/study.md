@@ -28481,3 +28481,32 @@ and 96 reaching eight for depth eight. First voluntary gained 0.462
 two includes the effects of intervening play. More distinctive labels
 could also be harder to predict. Test playing strength with only the
 observed trajectory and no additional simulation during training.
+
+### E756 · Runner mechanics labels at one or two choices
+
+Use `effect_trial.py --stage` once, then `--check`, `--train first`
+and `--train second`. Read completed work with `--verify MODE` or
+`--report`. Use `offer_panels.py --effects --evaluate` on CPU for
+the four new endpoints. Reuse the ordinary E726 weights, optimizer
+starts, workloads, parent and ordinary panels, and fixed controls.
+Seeds 1151 and 1153, 24 × 432 accepted games per seed and mode.
+No new control training. The first rollout must match the ordinary
+choices, audit, trajectory and credit digests. Require an actual
+change to the mechanics weights before collecting the second.
+
+Only voluntary Runner actions with at least two later voluntary
+decisions in that same seat history use the new label. Both arms
+retain the next encoded row elsewhere. Keep game ends masked.
+After independent audit and before device staging change only the
+following-state index for the 14-coordinate mechanics loss.
+No future row becomes a policy input. Preserve the existing head,
+.2 weight, both PPO passes, returns, behavior and recurrent inputs.
+Record eligible counts, changed indices, changed labels and the
+index digest at each update. Check label changes across recurrent
+blocks and unchanged policy gradients before the optimizer step.
+
+Primary contrast is Runner transfer for second minus first on the
+two development grids. Check each against ordinary, Corp and
+Runner separately, with Hard separate from Medium, Guarded and
+Past. E755 selected the horizon using other decisions. Keep the
+five-method E749 screen fixed and leave confirmation sealed.

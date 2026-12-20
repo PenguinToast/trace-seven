@@ -47,7 +47,8 @@ class Schedule:
 
 
 def schedule(config, root=None):
-    for key, modes in (('play_prior', ('offer', 'common')), ('history_critic', ('own', 'joint'))):
+    for key, modes in (('play_prior', ('offer', 'common')), ('history_critic', ('own', 'joint')),
+                       ('runner_effects', ('first', 'second'))):
         if key in config:
             base = dict(runner_trial=True, dispatch=False, two_step=False)
             require(config[key] in modes and set(config) == set(base) | {key}
@@ -120,7 +121,7 @@ def command(root, slot, target, config):
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
     args[args.index('--exe')+1] = str(plan.exe)
-    for key in ('play_prior', 'history_critic'):
+    for key in ('play_prior', 'history_critic', 'runner_effects'):
         if key in config:
             return args + ['--carry-adam', '--'+key.replace('_', '-'), config[key]]
     if config.get('self_clone'):
@@ -141,6 +142,9 @@ class Dispatch(Actor):
         self.slot, self.config = slot, config
 
     def __call__(self, *args, simulator, **kw):
+        if self.config.get('runner_effects') and simulator.shadow and len(self.proofs) == 1:
+            from effect_trial import compare_opening
+            compare_opening(self.args.output)
         if self.config.get('history_critic'):
             from frame_records import enabled
             if simulator.shadow and enabled(len(self.proofs)):
@@ -217,6 +221,7 @@ def measurements(folder, slot, config, *, plan=None):
                         and d.get('self_clone') == config.get('self_clone')
                         and d.get('play_prior') == config.get('play_prior')
                         and d.get('history_critic') == config.get('history_critic')
+                        and d.get('runner_effects') == config.get('runner_effects')
                         for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
         if config.get('history_critic'):
             from history_trial import verify_update
@@ -232,6 +237,13 @@ def measurements(folder, slot, config, *, plan=None):
             require('two_step_credit' not in update, 'Changed ordinary credit')
         rows.append(dict(index=i, delayed=enabled, **{k: primary[k] for k in
                      ('seconds', 'batches', 'read_s', 'inference_s', 'sample_record_s', 'neural_steps')}))
+        if config.get('runner_effects'):
+            r = meta['effect_receipt']
+            require(r['mode'] == config['runner_effects'] and 0 < r['changed'] <= r['redirected']
+                    <= r['eligible'] <= update['decisions'] and len(bytes.fromhex(r['sha256'])) == 32
+                    and (r['mode'] == 'first' or r['redirected'] == r['eligible']),
+                    'Missing or inconsistent mechanics targets')
+            rows[-1]['effects'] = r
     require(len(rows) == plan.rounds and j == len(actors), 'Missing update')
     result = dict(final_step=age, primary=rows)
     if config.get('history_critic'):
@@ -280,6 +292,7 @@ def report(root, config):
                 and matches_credit(opts, config)
                 and opts.get('play_prior') == config.get('play_prior')
                 and opts.get('history_critic') == config.get('history_critic')
+                and opts.get('runner_effects') == config.get('runner_effects')
                 and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
                                       **measurements(dest, slot, config, plan=plan))
