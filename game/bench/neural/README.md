@@ -44,10 +44,14 @@ E771 closed E756's two mechanics horizons. Neither improved Runner
 transfer versus ordinary. E774 repeated the uniform exploration result
 using the two other parents. Both seats improved transfer versus
 ordinary on both grids, but the gains over the parents were small and
-neither seat gained against Hard. E772 tests a separate actor update
-with a 10% outcome residual and reuses the ordinary E726 reference.
-Read `terminal_trial.py --report` after training and `--panels` after
-evaluation. Keep these tests separate from the selection screen.
+neither seat gained against Hard. E780 closed E772. Mixing in a
+10% outcome residual added 15 Runner wins against Hard but lost
+four on transfer against the same ordinary E726 reference.
+Read `terminal_trial.py --report` and `--panels` without further
+play. Keep these tests separate from the selection screen.
+E778 measures the cost and numerical drift of batching forced
+successors. E779 and E781 examine one update of lag on archived
+games. None of these changes the training or evaluation defaults.
 
 E767 supersedes the E757 subtotal. Eight matched runs produced
 155,987 distinct transcripts in 165,888 accepted games. See

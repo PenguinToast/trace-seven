@@ -29347,3 +29347,57 @@ clipping must retain more mass, which says nothing about error
 or strength. Test a bounded correction within each seat interval
 before trying collection one update ahead. Keep both PPO passes
 and the independent verification barrier.
+
+### E780 · Did the outcome residual generalize?
+
+Read `terminal_trial.py --panels` using the E726 environment with
+CUDA hidden. The E772 endpoints took 414.21 and 417.40 seconds
+on parallel CPU panels. Only the new policies played (2,304 games).
+Reuse the old parent and ordinary scores and all fixed controls.
+Keep both 144-opening grids in development. The following intervals
+are nominal paired 95% intervals, conditional on the learned weights.
+
+| Seat / opponent | Parent | Ordinary | 10% outcome | Gain vs ordinary [points] | A / B net wins |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Runner transfer | 515/864 | 511/864 | 507/864 | −.46 [−4.14, +3.21] | +14 / −18 |
+| Corp transfer | 644/864 | 625/864 | 643/864 | +2.08 [−1.22, +5.38] | +16 / +2 |
+| Runner Hard | 95/288 | 94/288 | 109/288 | +5.21 [−.74, +11.16] | +8 / +7 |
+| Corp Hard | 126/288 | 135/288 | 138/288 | +1.04 [−5.24, +7.33] | 0 / +3 |
+
+Runner changed +1, 0 and −5 wins separately against Medium, Guarded
+and Past. Corp changed −2, +11 and +9. The Hard result on Runner
+is encouraging but secondary. The primary Runner transfer comparison
+declined and both seats finished below their own starting policies
+on transfer. Keep ordinary credit. The local throughput result in
+E777 cannot establish equal strength.
+
+### E781 · Rehearse off-policy targets between voluntary choices
+
+Run `lag_trace.py .neural/update-e510` on CPU and see E779 for
+the evidence. Use both seats in chronological order. Keep separate
+lambda clocks per seat (.8 for actor, .95 for critic). For each
+voluntary row accumulate the joint log ratio from that action
+through the last move before the same seat's next voluntary row.
+Cap the ratio at one. Multiply the difference between the next
+lambda target and the current forecast by this weight. The actor
+gets the weighted difference. The critic gets its own forecast
+plus its weighted difference. A forced row gets only the remaining
+suffix and never advances either clock. A zero ratio in log space
+reproduced both existing target arrays exactly in the two-seat test.
+
+| Seat | Cap | Actor RMS / unadjusted | Sign reversals | Critic target RMS change |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Every move | .898 | 9,745 | .1121 |
+| Corp | Seat interval | .935 | 6,526 | .0850 |
+| Runner | Every move | .969 | 9,438 | .0419 |
+| Runner | Seat interval | .975 | 8,392 | .0370 |
+
+Hold the parent forecasts fixed in this comparison. Count all
+393,366 Corp and 956,589 Runner observations for the critic,
+only voluntary decisions for the actor. The interval cap perturbs
+these targets less. Closeness to the old values cannot establish
+accuracy. Before spending a training run, measure the cost of
+refreshing the learner's full recurrent history, log probabilities
+and values. A lagged PPO trial would need the refreshed likelihood
+as its clipping reference to avoid applying the correction twice.
+Training remains on-policy.
