@@ -74,7 +74,24 @@ The Runner lost 17 fewer Potential Unleashed games on points, enough to offset s
 
 Against the other grinders, 13 of the 17 lost wins were flatlines. The Runner gained 11 elsewhere. In 12 of those 17 losses its first changed decision was a run or run event. Reverting just that decision restored five wins. In `attrition-v1-169c3608cf44ae9880ae`, Whizzard took two points from HQ on turn four and later flatlined. Spending two pool credits and three recurring credits to trash Hostile Infrastructure first restored an 8–2 win on turn ten. Early offense against cheap centrals can crowd out income or denial.
 
+### Fresh grinder matchups
+
+After the first panel, we tested a stricter reserve for early central runs and a revised price for trashing recurring threats. This trial used the separate development lists only. To advance it needed six extra wins in 200 deals and no more than two net losses in either family. It won 61 games against B to C's 62, gaining one against Potential Unleashed and losing two against other grinders. We kept C unchanged.
+
+Prepare the replication with `python3 -B bench/nrdbAttrition.py pressure /tmp/tour/pool /tmp/effects /tmp/pressure /tmp/repeat`. Repeat the BB and BC games and both reports above using `/tmp/repeat` throughout. The 480 Runner lists, 240 other grinder lists and all shuffles are fresh relative to the first panel. Of 120 Potential Unleashed Corp lists, 117 recur. The input hash is `0e60fa2f3d403b85ededcfad5e2c2aeeb257f86c7a6b7bb3c4e4fea57069bea3`. All 960 games finished.
+
+| Fresh deals | Runner wins | Change in percentage points [95%] | Flatlines | Runner losses on points | Runner losses with empty stack |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Potential Unleashed | 83 → 77 | −2.5 [−9.9, +4.9] | 88 → 75 | 69 → 88 | 123 → 123 |
+| Other net damage grinders | 68 → 65 | −1.3 [−5.5, +2.9] | 100 → 97 | 72 → 78 | 63 → 72 |
+
+The first panel's Potential Unleashed win gain reversed. Across both panels, clustering by Corp list, the Runner went from 159 to 164 wins in 480 deals against that identity (+1.0 percentage points [−4.1, +6.1]) and 147 to 138 against other grinders (−1.9 [−4.9, +1.1]). The estimates are descriptive. Preventing a flatline can cost the Runner time to contest an agenda.
+
+Exploratory splits help locate the remaining problem. Against other grinders with Bio-Ethics Association or Hostile Infrastructure in the starting list, the Runner went from 31 to 25 wins in the first panel and 29 to 27 in the second. That accounts for eight of the nine net losses. In Potential Unleashed matchups with neither a reset nor an agenda host in the Runner list, wins changed by +8 then −3. Having the cards in a list doesn't tell us whether they were used. In the second panel, the Runner forecast recovery in 13 games, actually rebuilt the stack in 12 and won four of those.
+
 ### What the extra planning achieved
+
+The following counts refer to the first six-family panel.
 
 Against B, the Runner recommended a stack reset in 22 games, executed one within the forecast window in 20, and won seven of those. Eighteen of 18 concrete forecasts and nine of 11 draw-contingent forecasts reached a reset. Successive forecasts can lead to the same shuffle. These examples show the mechanism in multiple packages. Other decisions differed too.
 
