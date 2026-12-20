@@ -3,6 +3,7 @@
 From game/ use continued_training.py ROOT --stage, then --run [--dispatch].
 Use a second ROOT with --two-step, then --compare CONTROL_ROOT for readback.
 Use --after --stage for E699 before E689 finishes, then --after --run.
+Use --dispatch --self-clone positive|uniform on separate roots for E711.
 """
 import argparse
 from dataclasses import dataclass
@@ -44,6 +45,12 @@ class Schedule:
 
 
 def schedule(config, root=None):
+    if 'self_clone' in config:
+        mode = config['self_clone']
+        require(mode in ('positive', 'uniform') and set(config) == {'self_clone', 'dispatch', 'two_step'}
+                and config['dispatch'] is True and config['two_step'] is False,
+                'Self-cloning must match the E686 ordinary recipe')
+        return schedule(dict(dispatch=True, two_step=False))
     require(all(type(v) is bool for v in config.values()), 'Unknown continuation')
     if config.get('after'):
         import after_training as after
@@ -98,6 +105,8 @@ def command(root, slot, target, config):
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
     args[args.index('--exe')+1] = str(engine_release.EXE)
+    if config.get('self_clone'):
+        return args + ['--carry-adam', '--self-clone', config['self_clone']]
     return args + ['--carry-adam'] + (['--two-step-credit'] if config['two_step'] else [])
 
 
@@ -164,6 +173,7 @@ def measurements(folder, slot, config, *, plan=None):
         moments = state['optimizer']['state']
         require(len(moments) == 100 and {float(s['step']) for s in moments.values()} == {age}
                 and all(d.get('carry_adam') is True and d.get('two_step_credit', False) is config['two_step']
+                        and d.get('self_clone') == config.get('self_clone')
                         for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
         if config['two_step']:
             import two_step_credit
@@ -202,7 +212,8 @@ def report(root, config):
         opts = detail[arm][2]
         require(set(streams) == {'actor', 'ppo'} and all(n > 1 and m == 1 for n, m in streams.values())
                 and Path(opts['exe']).resolve() == engine_release.EXE.resolve() and opts['carry_adam']
-                and opts.get('two_step_credit', False) is config['two_step'], 'Wrong setup')
+                and opts.get('two_step_credit', False) is config['two_step']
+                and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
                                       **measurements(dest, slot, config, plan=plan))
     if config.get('after') and info.get('audit_staging'):
@@ -212,20 +223,22 @@ def report(root, config):
 
 
 def compare(control, root, config):
-    require(config['two_step'], 'Choose the delayed-bootstrap root')
-    baseline, first = report(control, dict(config, two_step=False))
+    mode = config.get('self_clone')
+    require(mode or config['two_step'], 'Choose the treatment root')
+    baseline, first = report(control, dict(dispatch=config['dispatch'], two_step=False))
     change, second = report(root, config)
     for arm in 'ab':
         old, new = [p/'graph'/(arm+'-graph') for p in (control, root)]
-        # The treatment records both actual and ordinary advantages.
-        check_prefix(new, old, 1, identical_updates=False, standard_credit=True)
+        # Only E687 changes actor advantages. E711 must match all PPO input bytes.
+        check_prefix(new, old, 1, identical_updates=False, standard_credit=config['two_step'])
         def recipe(entry):
-            return {k: v for k, v in entry[2].items() if k not in ('workload', 'two_step_credit')}
+            option = 'self_clone' if mode else 'two_step_credit'
+            return {k: v for k, v in entry[2].items() if k not in ('workload', option)}
         require(first[arm][1] == second[arm][1] and recipe(first[arm]) == recipe(second[arm]),
                 'Changed shuffle or other learner settings')
         require(first[arm][0]['checkpoints'][0] != second[arm][0]['checkpoints'][0],
                 'Missing treatment checkpoint')
-    return dict(control=baseline, two_step=change)
+    return {'control': baseline, mode or 'two_step': change}
 
 
 if __name__ == '__main__':
@@ -233,6 +246,7 @@ if __name__ == '__main__':
     p.add_argument('root', type=Path)
     p.add_argument('--dispatch', action='store_true')
     p.add_argument('--two-step', action='store_true')
+    p.add_argument('--self-clone', choices=['positive', 'uniform'])
     p.add_argument('--extend', action='store_true', help='Continue from the ordinary E686 endpoints')
     p.add_argument('--after', action='store_true', help='Continue from E689 with 144 fresh rounds')
     mode = p.add_mutually_exclusive_group()
@@ -241,6 +255,10 @@ if __name__ == '__main__':
     mode.add_argument('--compare', type=Path)
     args = p.parse_args()
     config = dict(dispatch=args.dispatch, two_step=args.two_step)
+    if args.self_clone:
+        if args.extend or args.after or not args.dispatch or args.two_step:
+            p.error('E711 requires --dispatch and the E686 parent')
+        config['self_clone'] = args.self_clone
     if args.extend:
         config['extend'] = True
     if args.after:

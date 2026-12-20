@@ -16,6 +16,7 @@ CONTROL = Path('.neural/continued-e686')
 TREATMENT = Path('.neural/credit-e687')
 EXTENDED = Path('.neural/extended-e689')
 AFTER = Path('.neural/after-e699')
+CLONES = {name: Path('.neural/clone-e711')/name for name in ('positive', 'uniform')}
 
 
 class Start:
@@ -65,6 +66,20 @@ def main(name, *, check=False, play=False):
                 raise ValueError('Different continuation parent')
         points = dict(control=control, after=Endpoint(AFTER/'graph', after.ROUNDS-1, runs[name]['learners']))
         baseline = 'extended'
+    elif name in CLONES or name == 'selectivity':
+        # Evaluate each candidate once. The direct selective vs uniform
+        # contrast reads those same panels, preserving every outcome.
+        direct = name == 'selectivity'
+        if direct and (play or check):
+            raise ValueError('Selectivity is readback only')
+        candidate = 'positive' if direct else name
+        for mode in (CLONES if direct else [candidate]):
+            runs.update(training.compare(CONTROL, CLONES[mode],
+                                         dict(dispatch=True, two_step=False, self_clone=mode)))
+        baseline = 'uniform' if direct else 'ordinary'
+        reference = endpoint(CLONES['uniform'], runs['uniform']) if direct else endpoint(CONTROL, runs['control'])
+        points = {'control': reference, candidate: endpoint(CLONES[candidate], runs[candidate])}
+        name = candidate
     elif name == 'two_step':
         runs = training.compare(CONTROL, TREATMENT, dict(dispatch=True, two_step=True))
         points = dict(control=endpoint(CONTROL, runs['control']),
@@ -80,7 +95,7 @@ def main(name, *, check=False, play=False):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('name', choices=['start', 'ordinary', 'two_step', 'extended', 'after'])
+    p.add_argument('name', choices=['start', 'ordinary', 'two_step', 'extended', 'after', *CLONES, 'selectivity'])
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--check', action='store_true')
     mode.add_argument('--evaluate', action='store_true')

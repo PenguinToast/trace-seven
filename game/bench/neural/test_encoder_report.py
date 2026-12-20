@@ -1,14 +1,60 @@
 """Operator checks for paired graph fidelity, coverage and end-to-end PPO clocks."""
 from copy import deepcopy
+from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
+import tarfile
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import encoder_graph_plan as plan
 import encoder_report as report
+from input_delta import _member
+from segment_plan import windows_json
 from test_union_report import example, tape
+
+
+class ArchivedEncoder(unittest.TestCase):
+    def test_check_uses_sealed_scripts_and_rejects_replacements(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        scripts = {name: sha256(name.encode()).hexdigest() for name in plan.SCRIPTS}
+        lib = plan.worker.LIB.as_posix()
+        data = {'bun': b'bun', lib: b'library', **{plan.PREFIX+k: k.encode() for k in scripts}}
+        manifest = {k: sha256(v).hexdigest() for k, v in data.items()}
+        archive = root/'inputs.tar.gz'
+        with tarfile.open(archive, 'w:gz', format=tarfile.GNU_FORMAT) as out:
+            previous = None
+            for name in ['bun', *sorted(set(data)-{'bun'})]:
+                out.addfile(_member(name, len(data[name]), previous), BytesIO(data[name]))
+                previous = name
+        jobs, lanes = plan.jobs()
+        config = dict(jobs=jobs, inputs=sha256(archive.read_bytes()).hexdigest())
+        (root/'jobs.json').write_bytes(windows_json(config))
+        (root/'lanes.json').write_bytes(windows_json(lanes))
+        (root/'files.json').write_bytes(json.dumps(manifest, sort_keys=True).encode())
+        # Isolate E606 and the operator payload. Verify the real E631 archive
+        # with no working checkout or local copy of its compiled library.
+        pin = plan.fingerprint([config, lanes, manifest])
+        self.enterContext(patch.multiple(plan, HERE=Path.cwd()/'missing'/'sources',
+                                         TARGET=root, SCRIPTS=scripts, PLAN=pin))
+        self.enterContext(patch.object(plan.worker, 'LIB_SHA', manifest[lib]))
+        self.enterContext(patch.object(plan, '_parent', side_effect=lambda: ({}, {'bun': manifest['bun'], lib: 'old'})))
+        self.enterContext(patch.object(plan, 'members'))
+        launch = self.enterContext(patch.object(plan.dual_queue, 'plan', return_value=(None, plan.LAUNCH)))
+        self.assertEqual(plan.build(check=True)['plan'], pin)
+        with patch.dict(scripts, {'encoder_pack.py': '0'*64}), self.assertRaisesRegex(ValueError, 'inputs'):
+            plan.build(check=True)
+        launch.return_value = (None, 'wrong')
+        with self.assertRaisesRegex(ValueError, 'pins'):
+            plan.build(check=True)
+        launch.return_value = (None, plan.LAUNCH)
+        archive.write_bytes(archive.read_bytes()+b'changed')
+        with self.assertRaisesRegex(ValueError, 'compressed package'):
+            plan.build(check=True)
 
 
 class EncoderReport(unittest.TestCase):

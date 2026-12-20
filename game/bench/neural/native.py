@@ -739,7 +739,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None):
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
-                    'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit',
+                    'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
                     'seat_projection', 'align_temperature'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
@@ -827,6 +827,11 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None):
                 and not hasattr(args, 'seat_critic') and not getattr(args, 'pair_gradients', False)):
             raise ValueError('Two-step credit requires audited shared-encoder Scratch with inherited AdamW')
         treatment['two_step_credit'] = True
+    if hasattr(args, 'self_clone'):
+        if not (teacher_free and encoder_library and boundary and getattr(args, 'carry_adam', False)
+                and not two_step and not hasattr(args, 'seat_critic') and not getattr(args, 'pair_gradients', False)):
+            raise ValueError('Self-cloning requires ordinary audited shared-encoder Scratch with inherited AdamW')
+        treatment['self_clone'] = args.self_clone
     if hasattr(args, 'seat_critic'):
         if not (encoder_library and teacher_free and boundary and len(args.seat_critic) == 2
                 and all(0 <= value <= 1 for value in args.seat_critic)
@@ -1182,6 +1187,8 @@ def arguments(argv=None):
                    help='Replay retired and disputed deals together after streaming audit, then check all replacements')
     p.add_argument('--uncertainty-gae', action='store_true', default=argparse.SUPPRESS,
                    help='Apply fractional actor credit decay using frozen policy probabilities')
+    p.add_argument('--self-clone', choices=('positive', 'uniform'), default=argparse.SUPPRESS,
+                   help='Add positive-advantage self-imitation or its matched block-uniform control')
     p.add_argument('--two-step-credit', action='store_true', default=argparse.SUPPRESS,
                    help='Delay actor bootstrapping for one voluntary choice while keeping ordinary critic targets')
     p.add_argument('--robust-actor', action='store_true', default=argparse.SUPPRESS,

@@ -457,10 +457,24 @@ def runner_exploration(state, actions, logp, active, num_kinds):
     return total, stats
 
 
+def clone_weights(advantage, active, length, mode):
+    """Detached on-policy imitation mass. Each recurrent block belongs to one seat of one game."""
+    positive = advantage.detach().clamp_min(0.) * active
+    if mode == 'positive':
+        return positive
+    if mode != 'uniform':
+        raise ValueError('Unknown self-cloning objective')
+    valid = active.reshape(-1, length)
+    mass = positive.reshape(-1, length).sum(1, keepdim=True)
+    return (valid * (mass / valid.sum(1, keepdim=True).clamp_min(1))).flatten()
+
+
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
            slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
            *, backward_only=False, change_indices=CHANGES, mechanics_weight=DEFAULT_MECHANICS_WEIGHT,
-           critic_share=1., memory_credit=None, draw=None, critic_loss=None):
+           critic_share=1., memory_credit=None, draw=None, critic_loss=None, self_clone=None):
+    if self_clone is not None and (not rl or not backward_only or draw is not None or length != 16):
+        raise ValueError('Self-cloning requires queued PPO on 16-step histories')
     if critic_loss is not None and (critic_loss != 'soft' or not rl or optimizer is None or draw is not None):
         raise ValueError('Soft critic loss requires ordinary PPO training')
     if draw is not None and (not rl or runner_barrier or beliefs is not False or hazard is not None
@@ -547,6 +561,11 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                 bce = F.binary_cross_entropy_with_logits(2 * output[-1], (1 + y) * .5, reduction='none')
                 objective = 2 * .81 * (bce * valid).sum() / valid.sum()
             loss = policy + .25 * objective + kl_penalty * drift / choices
+            if self_clone is not None:
+                # Extra supervised log likelihood on this audited rollout only.
+                # Leave the PPO ratio, clipping, reported policy and critic targets untouched.
+                weight = clone_weights(advantage, active, length, self_clone)
+                loss = loss - .5 * (weight * selected).sum() / choices
             if runner_barrier:
                 barrier, stats = runner_exploration(state, actions, logp, active, net.kind.num_embeddings)
                 loss = loss + runner_barrier * barrier / choices
@@ -642,6 +661,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
     pairing = None
     if getattr(args, 'pair_gradients', False) and (encoder is None or sampler is not None):
         raise ValueError('Pairing requires ordinary shared-encoder PPO')
+    if getattr(args, 'self_clone', None) is not None and encoder is None:
+        raise ValueError('Self-cloning requires the shared encoder')
     batch_update = update if encoder is None else encoder.update
     indices = CHANGES
     if queued:

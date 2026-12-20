@@ -26698,3 +26698,49 @@ from +7.58 to +10.98 points, while Runner's change ranges from
 −4.55 to −.38. Runner transfer stays positive at +2.90 to +5.56
 points. Neither seat meets the strength target. Keep the ongoing
 new-matchup and reciprocal experiments separate from confirmation.
+
+### E711 · Select useful actions within an audited seat history
+
+The ordinary E686 readback (`4483e7f287173faa`) adds 10,368 games to each
+selected E542 policy at 96,615 accepted games/h on the local 4090. All
+cells reuse E710, including the exact E657 controls. No confirmation deals.
+
+| Seat and field | Start → ordinary | Grid A / B net wins | Paired change in points [95%] |
+| --- | ---: | ---: | ---: |
+| Corp Hard | 141 → 130 of 288 | −11 / 0 | −3.82 [−10.31, +2.67] |
+| Runner Hard | 99 → 96 of 288 | −3 / 0 | −1.04 [−6.94, +4.86] |
+| Corp transfer | 659 → 652 of 864 | −13 / +6 | −.81 [−4.06, +2.44] |
+| Runner transfer | 540 → 510 of 864 | −10 / −20 | −3.47 [−6.86, −.08] |
+
+Runner lost 7, 10 and 13 wins against Medium, Guarded and Past.
+The Runner transfer decline ranges from 2.65 to 4.17 points dropping
+each own or opposing family separately. Earlier E710 transfer gains
+included 37 net Runner switches from losing on points to winning on
+points. Against Hard there were 45 flatlines, versus 22 with Hard
+playing Runner. Ending counts alone cannot attribute losses to choices.
+
+Test self-imitation during both existing passes. For each voluntary
+choice give its sampled log probability an extra coefficient of half
+its positive frozen .8-GAE advantage. Divide by the same voluntary
+count as PPO. The uniform comparator distributes that same positive
+mass evenly over the voluntary decisions of each 16-step block on
+its own trajectory. Forced moves and padding get zero. No demonstrations,
+other-policy data, extra epochs, terminal winner filter or critic changes.
+This tests selection within histories. The two arms can gather different
+trajectories after the first update. Both could alter global clipping.
+
+Run `continued_training.py .neural/clone-e711/MODE --dispatch --self-clone MODE`
+for each of `positive` and `uniform` with `--stage`, then
+`--run --compare .neural/continued-e686`. Match both full opening
+batches, audits, shuffles and all unrelated settings against E686.
+Count the 864 repeated opening games per treatment as compute only.
+Reuse the ordinary panels. Run `continued_panels.py MODE --evaluate`
+on CPU for each, then `continued_panels.py selectivity` for the
+paired positive versus uniform contrast using saved games. Require
+both-seat transfer, Hard and seed readbacks before considering scale-up.
+Both treatments are queued behind E699. No strength claim yet.
+
+The E631 replay checker now verifies the original signed-off package
+and launch independently of edits to the trainer.
+All 170 archive members passed. The earlier E606 and E599 packages
+remain unchanged. Re-read a completed archive if reporting is interrupted.

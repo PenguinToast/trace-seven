@@ -78,6 +78,7 @@ class Static:
 def compute(model, opt, data, chunk, cfg, indices):
     return update(model, opt, chunk, cfg.length, True, cfg.bf16, cfg.entropy, cfg.kl_penalty,
                   beliefs=False, resident=data, backward_only=True, change_indices=indices,
+                  self_clone=getattr(cfg, 'self_clone', None),
                   mechanics_weight=getattr(cfg, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT))
 
 

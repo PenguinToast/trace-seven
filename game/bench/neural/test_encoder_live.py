@@ -22,10 +22,10 @@ from test_inference import inputs
 from model import Policy
 
 
-def recipe():
+def recipe(*extra):
     return arguments(['games', 'target', '--current-links', '--forced-passes', '--audit-workers', '1',
                       '--epochs', '2', '--resident', '--catalogue-padding', '--queued-ppo', '--length', '16',
-                      '--batch', '1024', '--lr', '3e-6', '--shared-encoder'])
+                      '--batch', '1024', '--lr', '3e-6', '--shared-encoder', *extra])
 
 
 class LiveEncoderTest(unittest.TestCase):
@@ -51,6 +51,40 @@ class LiveEncoderTest(unittest.TestCase):
                             ('length', 32), ('epochs', 1), ('critic_loss', 'soft'), ('block_sample', 'uniform')]:
             with self.subTest(attr=attr), patch.object(args, attr, value, create=True), self.assertRaises(ValueError):
                 encoder_live.check(args, net, True)
+
+    @unittest.skipUnless(os.getenv('TRACE7_ENCODER_LIBRARY'), 'Set TRACE7_ENCODER_LIBRARY to run the live planner')
+    def test_self_clone_changes_only_actor_credit_on_the_audited_encoder_path(self):
+        net, seqs, _ = fixture()
+        net.configure_indexing('padding')
+        host = Resident(seqs, net.spec, 16, 'cpu', beliefs=False)
+        targets = host.targets.clone()
+        gradients = {}
+        # Compare raw gradients before global clipping can rescale the critic.
+        # The fixture has one minibatch, with varied positive Corp advantages
+        # and a losing Runner whose voluntary choices all have negative credit.
+        for mode in ('dense', 'ordinary', 'positive', 'uniform'):
+            args = recipe('--self-clone', mode) if mode in ('positive', 'uniform') else recipe()
+            cache, plan = host, None
+            if mode != 'dense':
+                library = encoder_live.check(args, net, True)
+                cache, plan = encoder_live.stage(host, 'cpu', args, library)
+            opt = native_optimizer(net, args.lr)
+            actor, critic = [], []
+            with (patch.object(opt, 'step') as step,
+                  net.policy[-1].weight.register_hook(lambda g: actor.append(g.clone())),
+                  net.value[-2].weight.register_hook(lambda g: critic.append(g.clone()))):
+                epoch(net, opt, seqs, args, np.random.default_rng(633), rl=True, resident=cache, encoder=plan)
+            step.assert_called_once()
+            self.assertTrue(torch.equal(cache.targets, targets))
+            gradients[mode] = actor[0], critic[0]
+        ordinary, value = gradients['ordinary']
+        torch.testing.assert_close(ordinary, gradients['dense'][0], atol=3e-6, rtol=5e-4)
+        for mode in ('positive', 'uniform'):
+            policy, unchanged = gradients[mode]
+            self.assertTrue(torch.equal(value, unchanged))
+            self.assertTrue(torch.equal(ordinary[1], policy[1]))
+            self.assertFalse(torch.allclose(ordinary[0], policy[0]))
+        self.assertFalse(torch.allclose(gradients['positive'][0], gradients['uniform'][0]))
 
     @unittest.skipUnless(os.getenv('TRACE7_ENCODER_LIBRARY'), 'Set TRACE7_ENCODER_LIBRARY to run the live planner')
     def test_eager_training_preserves_two_pass_schedule_and_releases_grads(self):
