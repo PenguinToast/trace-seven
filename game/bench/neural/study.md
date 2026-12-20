@@ -28829,3 +28829,54 @@ workloads and primary comparisons. New archives have their own
 namespace. The compressed deployment delta was 41,798 bytes.
 Both first snapshots reached verified R2 storage on the retained
 pair. No new lease or budget change.
+
+### E764 · Which changes transferred across both development grids?
+
+The E737 panels closed. Read `history-e737/paired.json` under
+`.neural`. Use the same ordinary treatment, controls, weights
+and two development grids as E726 and E734. Per seat, Hard has
+288 games and transfer has 864 against Medium, Guarded and Past.
+The last column gives joint minus own in points, with paired 95%
+intervals conditional on these two training seeds.
+
+| Seat and field | Parent | Ordinary | Own | Joint | Joint change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard | 126 | 135 | 145 | 137 | −2.78 [−8.87, 3.31] |
+| Runner Hard | 95 | 94 | 100 | 93 | −2.43 [−8.41, 3.54] |
+| Corp transfer | 644 | 625 | 656 | 639 | −1.97 [−5.29, 1.36] |
+| Runner transfer | 515 | 511 | 511 | 524 | +1.50 [−1.82, 4.83] |
+
+By opponent, joint minus own gave −6, −2, −9 Corp and −4,
++14, +3 Runner wins in the stated order. Runner transfer changed
+by 0 and +13 on A and B. Own gained 31 Corp wins over ordinary,
+28 on A. Runner gained 14 on A and lost 14 on B.
+
+Exclude update one when scoring the residual predictors. Weight
+each seat by its number of observations. Joint Runner changed
+8.53% of advantage signs while blended Brier fell from .142744
+to .141871. Corp changed 5.32% and Brier rose from .140752 to
+.140909. Own increased Brier in both seats. Neither result warrants
+an ongoing extra critic. The measured 20,736 training games per
+treatment took 821.43 s own and 743.57 s joint, with mean sampled
+local GPU activity of 53.27% and 58.29%. The 100,394 games/h
+joint run measures a single short training window with overlapping
+learners, both learning passes, audit and saves. Concurrent CPU
+load varied. It does not establish sustained cloud throughput or
+quality at 100k/h.
+
+Once all E726, E734 and E737 receipts arrived, run the E749
+screen with `panel_screen.py e726`. No further simulations.
+Keep E756 outside this five-treatment comparison.
+
+| Selection by transfer only | Selected | Gain / 864 | Opposite Corp / 432 | Opposite Runner / 432 | Opposite Hard Corp / Runner |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | E737 own | +42 | +3 | −14 | −1 / +7 |
+| B | E734 common | +12 | +21 | +19 | +3 / +1 |
+
+All 40 simultaneous bands include zero (critical value 3.156).
+Only common improved transfer in both seats on both grids versus
+ordinary. Each seat gained 3.01 points pooled. Against the parent
+the changes shrink to +.81 and +2.55. The Hard changes against
+ordinary are −1.04 and +.69. Keep this as a direction for testing
+how often actions are explored during self-play. No change to
+evaluation behavior or the default learner. Confirmation sealed.
