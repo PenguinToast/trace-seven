@@ -28905,3 +28905,32 @@ The accepted replacement ended in a Corp win after 906 steps.
 Rust matched all 2,530 ordered menus and tensors, plus state and
 listener checks at all 2,532 boundaries. These two diagnostic
 paths add no training games. Leave the active binaries pinned.
+
+### E766 · Replicate the exploration change on the other two Scratch parents
+
+E764 selected the common offset for replication. Keep the E734
+training adjustment fixed at 1.205. Give every legal Runner main
+phase play the same adjustment during training, including recovery
+and both PPO passes. Remove it in every development match. No change
+to reward or action legality. Use E542 A0 and B1 in place of A1 and
+B0, with their saved AdamW states. Reuse the E686 registration and
+deal streams, seeds 1013 and 1019, and the original dispatch order.
+These streams are distinct from E734. The comparison is conditional
+on two already studied development grids and shares their earlier
+ancestry. Keep it separate from the selection data.
+
+Use `continued_training.py .neural/common-e766 --dispatch --common`
+from game with `--stage` once and then `--run`. Save the verified
+output as `trained.json`. Omitting both flags reads an existing run.
+The two learners add 24 × 432 games each. The offset changes the
+behavior policy immediately, so match deals, parents and training
+settings without demanding identical sampled actions.
+
+On CPU use `common_panels.py --check` then `--evaluate` and save
+the result as `paired.json`. Omit flags to verify completed results.
+Reuse both starting policies' scores, both ordinary endpoints and
+all eight cached control sets. Play only 2,304 new development games.
+The primary question is whether both seats gain against the pooled
+Medium, Guarded and Past field on both grids versus ordinary. Also
+compare each seat to its starting policy and report Hard separately.
+No tuning on either grid and no confirmation.

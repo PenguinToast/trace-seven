@@ -47,6 +47,13 @@ class Schedule:
 
 
 def schedule(config, root=None):
+    if 'play_prior' in config and 'runner_trial' not in config:
+        # Replicate the selected E734 arm on the two E686 parents, keeping
+        # E686's dispatch schedule and reusing the original control.
+        require(set(config) == {'dispatch', 'two_step', 'play_prior'}
+                and config['dispatch'] is True and config['two_step'] is False
+                and config['play_prior'] == 'common', 'E766 requires the E686 ordinary recipe')
+        return schedule(dict(dispatch=True, two_step=False))
     for key, modes in (('play_prior', ('offer', 'common')), ('history_critic', ('own', 'joint')),
                        ('runner_effects', ('first', 'second'))):
         if key in config:
@@ -328,6 +335,7 @@ def main(argv=None):
     p.add_argument('--dispatch', action='store_true')
     p.add_argument('--two-step', action='store_true')
     p.add_argument('--self-clone', choices=['positive', 'uniform'])
+    p.add_argument('--common', action='store_true', help='Replicate common play exposure on E686')
     p.add_argument('--extend', action='store_true', help='Continue from the ordinary E686 endpoints')
     p.add_argument('--after', action='store_true', help='Continue from E689 with 144 fresh rounds')
     mode = p.add_mutually_exclusive_group()
@@ -339,6 +347,10 @@ def main(argv=None):
                          or args.root.resolve() == args.compare.resolve()):
         p.error('--compare requires a separate control and a treatment to run or read')
     config = dict(dispatch=args.dispatch, two_step=args.two_step)
+    if args.common:
+        if args.extend or args.after or args.self_clone or not args.dispatch or args.two_step or args.compare:
+            p.error('E766 requires --dispatch and the ordinary E686 parents')
+        config['play_prior'] = 'common'
     if args.self_clone:
         if args.extend or args.after or not args.dispatch or args.two_step:
             p.error('E711 requires --dispatch and the E686 parent')

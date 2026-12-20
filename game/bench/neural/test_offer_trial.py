@@ -9,6 +9,20 @@ import offer_trial as trial
 
 
 class OfferTrial(unittest.TestCase):
+    def test_replication_uses_the_other_two_parents_and_their_dispatch_order(self):
+        schedule = trial.training.schedule
+        baseline = dict(dispatch=True, two_step=False)
+        replica = dict(baseline, play_prior='common')
+        self.assertEqual(schedule(replica), schedule(baseline))
+        source = schedule(trial.config('common'))
+        for field in ('seeds', 'pins', 'fingerprints'):
+            self.assertTrue(set(getattr(schedule(replica), field).values()).isdisjoint(
+                getattr(source, field).values()))
+        for extra in (dict(dispatch=False), dict(two_step=True), dict(dispatch=1),
+                      dict(play_prior='offer'), dict(self_clone='positive'), dict(runner_trial=True)):
+            with self.assertRaises(ValueError):
+                schedule(replica | extra)
+
     def test_exact_recipe_only(self):
         base = trial.config('control')
         self.assertEqual(base, trial.runner_trial.config('control'))
