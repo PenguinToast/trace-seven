@@ -18,9 +18,14 @@ E821 closes E803. Keep ordinary credit. The .0003 menu cost added
 7 Corp and 5 Runner wins in 288 Hard games per seat on development
 deals. Both paired intervals include zero. Runner lost 27 of 864
 transfer wins. Pinned score readback changed speed in opposite
-directions on the two GPUs. E815 tests the action and context
-interaction on fresh deals, with an independent comparison of
-collector release timing. Score those separately.
+directions on the two GPUs. E835 closes E815. The diagonal
+interaction tied ordinary PPO against Hard in each seat and
+did not improve both seats on transfer. Keep release at 32.
+Across eight short continuations from the same E475 starting pair,
+seven lost Runner wins against Hard. Retire that comparison for
+minor variants. E834 instead measures a later conversion to compact
+training against the authenticated E449 switches. Read the signed
+pair with `late_growth.py ATTEMPT` after it closes.
 
 Use the saved evidence before spending GPU time on a repeat.
 From `game/` these commands only need the completed local archives.
@@ -51,14 +56,33 @@ the separate decision, transfer and wall-time results.
 E829–831 prepare compact uploads for the existing cloud actor
 graphs. The local replay matched all 864 saved E828 transcripts
 and PPO inputs. Two temporary worker overlays passed CPU checks.
+E840 and E841 verify the Linux streaming library and compare all
+776 minibatches of two archived rotations on CPU. The worker and
+operator both need the streamed receipt verifier before deployment.
 Benchmark a new deployment before changing the cloud default.
 
 E827–828 establish that each seat can resume a historical Scratch
 position with its own memory and learn from the continuation.
-E832 prepares two later teacher-free checkpoints to test delaying
-the switch to compact training. Use `natural_branch.py` and
-`late_origins.py` with no flags to verify the existing results on
-CPU. Neither experiment establishes a strength improvement yet.
+E839 mixes 8,682 historical starts into 20,736 games. E842 instead
+uses ordinary openings and independent Corp and Runner networks.
+Both experiments use E712 Scratch parents, E769 deals and E802's
+archived development comparisons. Reuse the two ordinary learners,
+the parent evaluations and every fixed control. Do not add the
+two seat counts to estimate physical games.
+
+Run the following readbacks from `game/` with CPU Torch and CUDA
+hidden after both origins of the relevant experiment have finished.
+Training reports verify saved audits and count matching transcripts
+and action prefixes against E769. Panel reports require both
+completed grids. Without flags none of these commands launches
+training or plays matches.
+
+```sh
+python -IB bench/neural/natural_results.py
+python -IB bench/neural/natural_panels.py
+python -IB bench/neural/specialist_results.py
+python -IB bench/neural/specialist_panels.py
+```
 
 E777 closes the E763 comparison. Shared encoder calculations made
 the two PPO passes 2.52× faster per choice. At 40 updates Runner

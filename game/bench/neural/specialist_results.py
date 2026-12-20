@@ -94,6 +94,9 @@ def verify_save(state, seat, i, arm, pair, audit, config, age):
 
 
 def learner(root, arm, args):
+    from natural_stream import sources, read
+    from selfplay_overlap import credited_overlap
+    control = sources(arm)
     raw = args.workload.read_bytes()
     rounds = json.loads(raw)['rounds']
     boundary = Boundary(args, raw)
@@ -114,6 +117,11 @@ def learner(root, arm, args):
             witness.update(sha256(data).digest())
         pair, actions, actual = map(json.loads, blobs)
         audit = verify_pair(pair, i, parents, spec, actions, actual)
+        moves, old = read(control[i])
+        overlap = credited_overlap(actions, audit['checked'], moves, old)
+        totals.update(overlap)
+        if i == 0:
+            totals['same_at_opening_update'] = overlap['same_as_control']
         totals.update(games=GAMES, corp_wins=sum(r['winner'] == 'corp' for r in audit['checked']),
                       replayed=len(audit['replayed']), disputed=len(audit['disputed']), seconds=pair['total_s'])
         for s in SEATS:

@@ -117,6 +117,43 @@ def count(runs):
                 distinct_deals=len(deals), distinct_transcripts=len(unique), runs=output)
 
 
+def common_prefix(trace, earlier, identical):
+    """Only compare histories of the same seat-visible engine on a matched deal."""
+    n = next((i for i, (a, b) in enumerate(zip(trace, earlier)) if a != b),
+             min(len(trace), len(earlier)))
+    require((identical == (n == len(trace) == len(earlier)))
+            and (n < min(len(trace), len(earlier)) or identical),
+            'Choice path disagrees with referee or game boundary')
+    return n
+
+
+def credited_overlap(actions, audits, baseline, reference, *, cuts=None):
+    """Exclude forced historical burn-in before counting coincident live moves.
+
+    Row counts include singleton menus. No legal menu sizes are stored in an
+    action tape. Equal move indices after the first divergence do not count.
+    """
+    cuts = {} if cuts is None else cuts
+    stats = dict(same_as_control=0, same_continuations=0, same_rows=0,
+                 common_live_prefix=0, common_burn_in=0)
+    require(set(cuts) <= set(range(len(actions))), 'Invalid archived game')
+    for j, (trace, audit, old, prior) in enumerate(zip(actions, audits, baseline, reference, strict=True)):
+        identical = audit['digest'] == prior['digest']
+        require(audit['deal'] == j == prior['deal'] and (not identical or audit == prior)
+                and len(trace) == audit['steps']-audit['passes'] > 0
+                and len(old) == prior['steps']-prior['passes'] > 0, 'Different game or invalid played rows')
+        n = common_prefix(trace, old, identical)
+        skip = cuts.get(j, 0)
+        require(type(skip) is int and 0 <= skip <= n and skip < len(trace), 'Changed historical prefix')
+        stats['common_live_prefix'] += n-skip
+        stats['common_burn_in'] += skip
+        if identical:
+            stats['same_as_control'] += 1
+            stats['same_continuations'] += int(skip > 0)
+            stats['same_rows'] += n-skip
+    return stats
+
+
 def matched(runs, shared):
     """Charge a shared action prefix once even if several earlier forks followed it."""
     require(len(runs) == len(shared) >= 2 and not shared[0] and min(shared) >= 0, 'Wrong opening counts')
@@ -138,12 +175,7 @@ def matched(runs, shared):
             # Match only within this exact deal, never across a later
             # reconvergence or after an earlier changed move.
             for receipt, earlier in prior:
-                n = next((i for i, (a, b) in enumerate(zip(trace, earlier)) if a != b),
-                         min(len(trace), len(earlier)))
-                require((digest == receipt) == (n == len(trace) == len(earlier))
-                        and (n < min(len(trace), len(earlier)) or digest == receipt),
-                        'Choice path disagrees with referee or game boundary')
-                prefix = max(prefix, n)
+                prefix = max(prefix, common_prefix(trace, earlier, digest == receipt))
             if index < shared[j]:
                 require(digest == group[0][1], 'Opening differs from control')
                 result['planned'] += 1

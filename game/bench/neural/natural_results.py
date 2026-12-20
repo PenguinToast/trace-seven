@@ -17,6 +17,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dual_report import require, digest
 from native_resume import Boundary, _receipt
+from selfplay_overlap import credited_overlap
 from natural_trial import ROOT, COUNT, GAMES, source, arguments, openings, read, assignment
 
 
@@ -92,11 +93,13 @@ def learner(arm, folder, batches):
                 and all(audit[k] == evidence[k] == actual[k] for k in ('replayed', 'disputed'))
                 and all(r['steps']-r['passes'] == len(t) for r, t in zip(evidence['checked'], actions, strict=True)),
                 'Checkpoint disagrees with action log, rollout, PPO input or TS audit')
-        repeated = sum(x['digest'] == y['digest'] for x, y in zip(old, evidence['checked'], strict=True))
+        overlap = credited_overlap(actions, evidence['checked'], moves, old, cuts=dict(items[i]['cuts']))
+        require(overlap['common_burn_in'] == live['excluded'], 'Incorrect historical exclusion')
+        totals.update(overlap)
         totals.update({k: live[k] for k in ('observations', 'choices', 'excluded', 'continued_choices',
                                             'subgames', 'only_one_active_seat')})
         totals.update(live['by_seat'])
-        totals.update(games=GAMES, same_as_control=repeated, replayed=len(actual['replayed']),
+        totals.update(games=GAMES, replayed=len(actual['replayed']),
                       disputed=len(actual['disputed']), seconds=wall['total_s'])
     require(len(set(saved)) == len(saved) > 0, 'No training or duplicate save')
     return dict(totals, checkpoints=saved, adam_steps=steps)

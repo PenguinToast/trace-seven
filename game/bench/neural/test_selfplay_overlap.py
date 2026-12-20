@@ -12,6 +12,21 @@ from selfplay_overlap import count, joined, matched, records
 
 
 class TestOverlap(unittest.TestCase):
+    def test_repeats_do_not_charge_untrained_history_or_later_equal_actions(self):
+        from selfplay_overlap import credited_overlap
+        prior = [dict(deal=i, steps=7, passes=2, digest=str(i)) for i in range(3)]
+        current = [*prior[:2], dict(prior[2], digest='new')]
+        baseline = [[1, 2, 0, 0, 1]]*3
+        traces = [*baseline[:2], [1, 2, 0, 2, 1]]
+        self.assertEqual(credited_overlap(traces, current, baseline, prior, cuts={1: 4, 2: 2}),
+                         dict(same_as_control=2, same_continuations=1, same_rows=6,
+                              common_live_prefix=7, common_burn_in=6))
+        for invalid in ({2: 4}, {1: 5}, {3: 1}):
+            with self.assertRaises(ValueError):
+                credited_overlap(traces, current, baseline, prior, cuts=invalid)
+        with self.assertRaisesRegex(ValueError, 'referee'):
+            credited_overlap(baseline, current, baseline, prior)
+
     def test_join_uses_only_commits_through_the_exact_resumed_weight(self):
         with TemporaryDirectory() as path:
             old, new = Path(path)/'old', Path(path)/'new'

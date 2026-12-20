@@ -31240,3 +31240,26 @@ state stays attached to its original game and seat. Reuse E802's
 E712 and E769 scores on E638 development openings and every cached
 control. Execute 2,304 new challenger games. Compare each seat
 against Hard, Medium, Guarded and Past. Keep confirmation sealed.
+
+#### Distinguish forced history, shared openings and repeated games
+
+`selfplay_overlap.credited_overlap` compares accepted action indices on
+the same authenticated registration pair, deal and chance seed until
+the first different choice. It rejects changed game boundaries or a
+disagreement between exact action equality and the referee digests.
+The two readbacks subtract each assigned historical prefix before
+counting matches. Observation rows include menus with a single option.
+
+E839 finished all 48 updates with two passes and no disputes or
+recovery. It used 20,736 games including 8,682 continuations.
+Of 6,827,704 voluntary choices 1,774,731 were Corp, 5,052,973 Runner
+and 2,210,696 occurred after historical starts. Only one seat
+remained active in 107 continuations. Historical reconstruction
+excluded 1,874,677 rows. Of 7,759,241 credited rows, 96,378 (1.24%)
+matched the ordinary action prefix on that deal. This includes
+1,060 live rows from the 110 exact repeats (108 continuations).
+Those 110 are 0.53% of accepted games. The other 20,626 differ
+from their matched controls. This comparison makes no claim
+about distinct states after divergence or across other schedules.
+The 1,121.36 seconds of summed update timers exclude startup and
+evaluation. Partial games are ineligible for the full-game rate.
