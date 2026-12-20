@@ -26594,3 +26594,107 @@ grids contributed +12/+1 and +10/+8 to those respective transfer
 totals. These results do not justify changing the full-share rule.
 Keep the reduced versions available as comparisons. Confirmation
 remains sealed.
+
+### E707 · Check the interrupted cloud visit against current Rust
+
+The frozen E599 binary retired tiling-a lane0 update 17 deal 419 at
+step 632. Recovery generation four starts `0fd803f80ff801c3` on A
+and `5a9f6a1b9e8ebba2` on B. The interrupted tape has 422 choices
+and 210 automatic passes. Nanisivik Grid revealed Ansel 1.0, the
+second subroutine began an install and TypeScript offered Palisade.
+This was already covered by the shared install change in E650.
+Keep E599's original binary and both comparison arms intact.
+
+With generation four's matching 0017 input, audit, choices, ready,
+retry and provisional files in `.neural/trace-e707/`, use the E650
+recovery command with the current listener build and 0017.json.
+A fresh offline build matched TypeScript across 2,591 transitions,
+2,593 states and 2,593 listener snapshots. The diagnostic continuation
+won for Runner in 1,528 steps (528 passes). Only the separately
+accepted Corp game of 1,063 steps (500 passes, digest prefix
+`86b4749f84b6a2c5`) counts for training. No new rules change.
+
+### E708 · Does stronger weighting on confident menus improve credit?
+
+Run `menu_scale.py .neural/update-e510` on CPU. Use E510 for
+calibration and E516 as a separate check. For an action of probability
+p in a two-action menu the expected squared norm of the score with
+respect to the logits is 2p(1−p), identical for either sampled move.
+Multiply actor credit by 1/√(.25 + 2p(1−p)). Multiply by a constant
+per seat to preserve binary squared gradient energy on E510. Use
+.712510 for Corp and .702168 for Runner. Keep .8 GAE across every
+voluntary decision. Leave larger menus unchanged because these
+archives only retain the selected probability.
+
+Compare projected actor gradients on the independent sibling update
+with the unweighted terminal residual projection, following E548.
+Measure per-lane risk for 430-game updates before averaging across
+the four lanes. Use 4,000 paired registration draws and keep fitted
+normalizers fixed. Rare means sampled probability under .05. The
+energy shares below refer to squared gradients on the binary logits.
+
+| Seat | Voluntary | Binary | Rare | Rare energy before → after | RMS ratio | Change in risk [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 171,395 | 70,638 | 486 | 11.06% → 20.48% | .974 | +.000640 [−.001590, +.003289] |
+| Runner | 420,505 | 211,800 | 1,652 | 18.76% → 31.28% | 1.004 | −.000080 [−.000851, +.000599] |
+
+The sibling projections changed by −.000159 and −.000128 per
+thousand choices. Both intervals include zero. FP32 reconstruction
+approximates the BF16 behavior policy. Reweighting changes the state
+objective, and these statistics cannot establish a win-rate change.
+Skip the GPU fork. Local JSON digest starts `42f616cec5eff18d`.
+
+### E709 · Test simultaneous collection against current peer weights
+
+The first nine complete E690 pairs used 360.96 s from first rollout
+to last save. On the preceding second-save clock, crossed pairs
+averaged 61.37 s and ordinary pairs 29.48 s. The second collector
+started about 14 s after the first in crossed rounds, even though
+both policy snapshots were available. The first learner needs both
+offers, so the usual early handoff cannot overlap that learner with
+the second collector. The last audit to first learner interval of
+4.76 s includes offer validation and cleanup.
+
+Use `cross_trial.py .neural/cross-e709 --stage` and then `--run`.
+Read back without flags. Keep the complete signed E689 schedules,
+resuming both verified opening checkpoints. End after one crossed
+update per learner. Each collector may start immediately from the
+frozen opening. Preserve both TS audits, the bidirectional offer
+checks and serialized learning. Require overlap before either tail,
+and compare exchanged rows, actor decisions, PPO, AdamW, RNG and
+checkpoint tensors to the actual first E690 pair. Keep a separate
+clock validator for this pilot. The ordinary verifier must still
+reject overlapping full collectors.
+
+E690 took 68.210 s from launch through the second save or 63.482 s
+from the first rollout gate. Compare those same boundaries. The
+E690 job can start the next collection before the second save.
+Count zero new games for all 864 pilot games. Require a throughput
+test under sustained load before adopting this schedule.
+
+### E710 · Compare the selected continuation parents on both grids
+
+The E686 start panel (`bf9d2365edd70632`) scores E542 A0 and B1
+after 103,680 games each against the corresponding E475 weights.
+Selection used earlier development results. Use the E657 grids as
+a separate development readout for these policies and all their
+continuations. Reuse this panel. A single opponent gives 288 games
+per seat. Transfer groups the three non-Hard opponents on the same
+openings. Hard control is the result when Hard plays in the measured
+seat. Intervals are paired percentage point changes conditional on
+these trained checkpoints.
+
+| Seat and field | Earlier → selected | Hard control | Grid A / B net wins | Change [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp Hard | 116 → 141 | 170 | +14 / +11 | +8.68 [+1.57, +15.79] |
+| Runner Hard | 105 → 99 | 118 | −6 / 0 | −2.08 [−8.25, +4.09] |
+| Corp transfer | 638 → 659 | 689 | +22 / −1 | +2.43 [−.87, +5.74] |
+| Runner transfer | 502 → 540 | 610 | +19 / +19 | +4.40 [+.69, +8.11] |
+
+Corp changes against Medium, Guarded and Past were +7, +10, +4.
+Runner changes were +15, +11, +12. Omit each own and opposing
+family separately across the two grids. Corp's Hard gain ranges
+from +7.58 to +10.98 points, while Runner's change ranges from
+−4.55 to −.38. Runner transfer stays positive at +2.90 to +5.56
+points. Neither seat meets the strength target. Keep the ongoing
+new-matchup and reciprocal experiments separate from confirmation.

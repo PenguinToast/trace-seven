@@ -619,7 +619,9 @@ def _check_structured(args):
             raise ValueError(f'Compact 9 treatments cannot use {flag}')
 
 
-def run(args, *, league=None, staging=None):
+def run(args, *, league=None, staging=None, stop_after=None):
+    if stop_after is not None and (league is None or type(stop_after) is not int or stop_after != 2):
+        raise ValueError('Only the first crossed update may run as a timing pilot')
     if staging is not None and (league is not None or not all(getattr(args, k, False) for k in
             ('persistent_audit', 'stream_audit', 'overlap_credit', 'repair_mismatches',
              'shared_encoder', 'joint_recovery', 'resumable'))):
@@ -650,7 +652,7 @@ def run(args, *, league=None, staging=None):
             raise ValueError('Persistent workers require a streaming audit')
         from native_audit import AuditWorkers
         with AuditWorkers() as workers:
-            return _train(args, workers, league=league, staging=staging)
+            return _train(args, workers, league=league, staging=staging, stop_after=stop_after)
     if league is not None:
         raise ValueError('Reciprocal learners require persistent audit')
     return _train(args, None)
@@ -669,7 +671,7 @@ def _align_temperature(net):
     return net.register_forward_hook(scale)
 
 
-def _train(args, audit_session, *, league=None, staging=None):
+def _train(args, audit_session, *, league=None, staging=None, stop_after=None):
     schedule = _schedule(args)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -867,7 +869,13 @@ def _train(args, audit_session, *, league=None, staging=None):
             record.pop(k, None)
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / 'args.json').write_text(json.dumps(record, default=str), encoding='utf8')
+    # Retain the full authenticated schedule and optimizer configuration
+    # when stopping a parity pilot after the first resumed update.
+    if stop_after is not None and (not boundary or boundary.start != 1 or stop_after >= len(rounds)):
+        raise ValueError('Expected a complete schedule resumed at the first visit')
     for i, source in enumerate(rounds):
+        if i == stop_after:
+            break
         if boundary and i < boundary.start:
             continue
         info = dict(source, forced_passes=args.forced_passes, live_ice=live_ice,

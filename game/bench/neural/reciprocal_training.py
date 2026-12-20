@@ -92,10 +92,12 @@ def _steps(state):
     return steps.pop()
 
 
-def _lane(root, slot, plan, elapsed):
+def _lane(root, slot, plan, elapsed, *, pilot=False):
     arm = 'ab'[slot]
     home = folder(root/'graph', slot)
     schedules = _verify_input(root, slot, plan)
+    if pilot:
+        schedules = schedules[:1]
     stats = summary(home, schedules, 'scratch', elapsed, run_history=True, access_links=True,
                     current_links=True, start=1)
     logs = records(home)
@@ -105,7 +107,7 @@ def _lane(root, slot, plan, elapsed):
     deliveries = read_json(home/'delivery.json')
     activations = [r for r in logs if 'replays' in r]
     arenas = [r['arena'] for r in logs if 'arena' in r]
-    require(len(passes) == 2*(ROUNDS-1) and len(list(home.glob('*.pt'))) == ROUNDS-1
+    require(len(passes) == 2*len(schedules) and len(list(home.glob('*.pt'))) == len(schedules)
             and not list(home.glob('*.away.bin')) and 0 < stats['iterations_s'] <= elapsed,
             'Missing passes, leaked transfers, or invalid wall time')
     origin = torch.load(opening(slot), map_location='cpu', weights_only=True)

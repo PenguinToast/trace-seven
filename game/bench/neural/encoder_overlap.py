@@ -134,7 +134,13 @@ def child(base, root, slot):
     cuda = torch.cuda
     require(cuda.device_count() == 1 and '4090' in cuda.get_device_name(), 'Expose just one RTX 4090')
     cuda.set_per_process_memory_fraction(ACTOR)
-    gate = _Gate(root, slot, info['starts'], False, info['start']+info.get('timeout', 900), cuda)
+    gate_type = _Gate
+    if info.get('cross_pilot'):
+        from cross_gate import CrossGate
+        require('reciprocal' in info and info['rounds'] == 2 and info['starts'] == [1, 1],
+                'Expected only the first reciprocal pair')
+        gate_type = CrossGate
+    gate = gate_type(root, slot, info['starts'], False, info['start']+info.get('timeout', 900), cuda)
     if 'continuation' in info or 'reciprocal' in info:
         from capture_streams import streams
         with streams() as ids:
@@ -217,12 +223,13 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
     with patch.object(native_audit, 'StreamAudit', rollout), patch.object(resident, 'Resident', learning), \
             patch.object(native, 'save', save), play, frames:
         if 'reciprocal' in info:
-            native.run(args, league=actor)
+            native.run(args, league=actor, stop_after=2 if info.get('cross_pilot') else None)
         elif staging is not None:
             native.run(args, staging=staging)
         else:
             native.run(args)
-    require(gate.step == 0 and gate.index == stride*args.iterations+slot, 'Missing save')
+    stop = 2 if info.get('cross_pilot') else args.iterations
+    require(gate.step == 0 and gate.index == stride*stop+slot, 'Missing save')
     if actor is not None:
         with (target/'delivery.json').open('x') as out:
             json.dump(actor.proofs, out, allow_nan=False)
@@ -233,7 +240,8 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
 
 def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False,
            exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False, continuation=None, league=None,
-           audit_staging=False):
+           audit_staging=False, cross_pilot=False):
+    require(not cross_pilot or league is not None, 'Crossed timing requires the league')
     require(not carry_adam or (exchange and not pair_gradients and not zero_entropy), 'Change one factor at a time')
     require(not zero_entropy or (exchange and not pair_gradients), 'Change one factor at a time')
     require(not pair_gradients or exchange, 'Paired gradients require the exchange schedule')
@@ -278,6 +286,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info['audit_staging'] = audit_staging
             if league is not None:
                 info.update(reciprocal=league, starts=[1, 1], timeout=100*ROUNDS)
+                if cross_pilot:
+                    info.update(cross_pilot=True, rounds=2, timeout=480)
             if continuation is not None:
                 info.update(continuation=continuation, timeout=75*ROUNDS)
             if delivery:
