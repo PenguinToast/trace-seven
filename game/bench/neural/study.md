@@ -30528,3 +30528,47 @@ rebuild both players' memory from their own observations, and restart
 both policies without any historical labels, outcomes or split signal.
 Charge prefix verification and burn-in. Record these as continuations
 and score on ordinary full games. Keep the full-game baseline.
+
+### E821 · E803 results and exact repetition across three trials
+
+Both final R2 uploads and the monitor closed. The successor recovered
+`cost.verified.json` once from those archives. Recheck with
+`menu_cost_results.py ATTEMPT`, `group_intervals.py`, `curve_activity.py`
+and `paired_transcripts.py` on E770, E786 and E803 in that order.
+There were 203,201 distinct accepted histories in 207,360 games,
+zero overlap across the six streams. E803 contributed 67,689 in
+69,120. The first matched update accounts for 864 repeated games.
+After that, 567 of 33,696 pairs stayed identical (280 A, 287 B).
+These counts concern complete histories. Deck families, individual
+positions and the starting checkpoints can still recur.
+
+At update 40 each parent has trained for 17,280 games per arm.
+Ordinary versus .0003 future menu cost on 144 development openings
+per parent and seat gave the following results. Differences and
+paired 95% intervals in percentage points condition on both parents.
+
+| Seat | Rival | Ordinary wins | Cost wins | Net wins A / B | Δ points |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 116/288 | 123/288 | +4 / +3 | +2.43 [−4.22, 9.08] |
+| Corp | Medium | 181/288 | 179/288 | +8 / −10 | −.69 [−7.13, 5.74] |
+| Corp | Guarded | 230/288 | 228/288 | −3 / +1 | −.69 [−5.98, 4.59] |
+| Corp | Past | 191/288 | 207/288 | +7 / +9 | +5.56 [−.52, 11.63] |
+| Runner | Hard | 94/288 | 99/288 | +2 / +3 | +1.74 [−4.48, 7.95] |
+| Runner | Medium | 153/288 | 145/288 | −2 / −6 | −2.78 [−9.10, 3.55] |
+| Runner | Guarded | 187/288 | 168/288 | −2 / −17 | −6.60 [−12.35, −.84] |
+| Runner | Past | 207/288 | 207/288 | +6 / −6 | 0 [−5.77, 5.77] |
+
+Outside Hard, Corp gained 12/864 (+1.39 [−2.27, 5.05]), Runner
+lost 27/864 (−3.12 [−6.45, .20]). At 16 updates those effects
+were −.69 and +2.20 points. The Guarded loss is one of several
+comparisons and concentrated on B. Neither seat established a Hard
+gain. Keep ordinary credit and leave confirmation untouched.
+
+The two-pass runs accepted 27,627,869 voluntary decisions with
+zero disagreements or repairs. Per GPU the rate through saves was
+68,636 games/h and 7,621 decisions/s, or 48,264 games/h through
+panels. Sampled training activity was 49.6% and 49.3% (collector
+alone 27.5% and 28.0%). The score readback crossover after warmup
+used 27,648 games per method. Blocking versus pinned gave 71,337
+versus 70,902 games/h on A, 70,627 versus 72,511 on B. Pooled
++1.01% changes sign by device. Keep the blocking default.
