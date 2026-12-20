@@ -1,7 +1,10 @@
 import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,7 +12,7 @@ from unittest.mock import patch
 from bundle_image import Bundle, BundleError
 from media_handoff import bounded_file, fingerprint, git_path, manifest, pack, read_handoff
 from media_store import PRIVATE, PUBLIC, PUBLIC_CACHE, Store
-from publish_media import checkout_missing, inspect, manifest_key, register, release_assets, update
+from publish_media import checkout_missing, inspect, main, manifest_key, register, release_assets, update
 
 
 CANDIDATE = "sha256:" + "1" * 64
@@ -55,16 +58,30 @@ class MediaTest(unittest.TestCase):
         path.parent.mkdir()
         path.write_bytes(b"voice")
         self.media_raw = encode([self.face, self.voice])
-        (base/"export/objects").mkdir(parents=True)
-        (base/"export/media-manifest.json").write_bytes(self.media_raw)
-        (base/"export/objects"/key(self.voice)).write_bytes(b"voice")
-        (base/"export/objects"/key(self.face)).write_bytes(b"<svg/>")
-        pack(base/"export", self.handoff, self.repo, {git_path(self.voice)})
+        self.handoff.mkdir()
+        (self.handoff/"media-manifest.json").write_bytes(self.media_raw)
+        (self.handoff/"index.json").write_text(json.dumps({
+            key(self.voice): {"git": True, "etag": fingerprint(b"voice")},
+            key(self.face): {"git": False, "etag": fingerprint(b"<svg/>")}}))
+        self.archive = self.handoff/"generated.tar.xz"
+        self.pack(set(), {key(self.face): b"<svg/>"})
         self.bundles = [Bundle("game." + ext, hashlib.sha256(content).hexdigest(), content)
                         for ext, content in (("js", b"game()"), ("css", b"body{}"))]
         self.raw, self.assets, self.index, self.bundle_bytes = release_assets(
             self.handoff, CANDIDATE, lambda *_: (self.media_raw, self.bundles))
         self.controls = Fake()
+
+    def pack(self, present, expected):
+        with patch("media_handoff.subprocess.Popen") as docker:
+            def extract(cmd, stdin, stdout):
+                self.assertEqual(stdin.read().decode().splitlines(), list(expected))
+                proc = docker.return_value.__enter__.return_value
+                proc.stdout = io.BytesIO(b"".join(expected.values()))
+                proc.wait.return_value = 0
+                return docker.return_value
+            docker.side_effect = extract
+            pack(self.handoff, present, {git_path(self.voice)}, "tested-image")
+            self.assertEqual(docker.call_count, int(bool(expected)))
 
     def update(self, public, missing, run=112, attempt=2):
         update(public, self.controls, self.raw, self.assets, self.index, missing, self.handoff, self.repo,
@@ -77,7 +94,67 @@ class MediaTest(unittest.TestCase):
                 manifest(encode([dict(self.voice, path=bad)]))
         with self.assertRaises(BundleError):
             manifest(encode([self.voice, self.voice]))
-        self.assertEqual(list((self.handoff/"generated").iterdir()), [self.handoff/"generated"/key(self.face)])
+
+    def test_code_only_handoff_skips_bodies_but_absent_object_blocks_registration(self):
+        self.archive.unlink()
+        self.pack({key(self.face)}, {})
+        self.assertFalse(self.archive.exists())
+        store = Fake()
+        missing = inspect(store, self.assets, self.index, [self.raw])
+        with self.assertRaisesRegex(BundleError, "Rerun all jobs"):
+            self.update(store, missing)
+        self.assertFalse(self.controls.puts or store.puts)
+        store.files["static/" + key(self.face)] = b"<svg/>"
+        self.update(store, inspect(store, self.assets, self.index, [self.raw]))
+        self.assertNotIn("static/" + key(self.face), store.gets + store.puts)
+
+    def test_changed_face_packs_only_the_new_identity_and_verifies_both_ends(self):
+        other = entry("/historical/en/00001.svg", b"other")
+        old = entry(self.face["path"], b"old")
+        _, _, index = read_handoff(self.handoff)
+        index[key(other)] = {"git": False, "etag": fingerprint(b"other")}
+        (self.handoff/"index.json").write_text(json.dumps(index))
+        (self.handoff/"media-manifest.json").write_bytes(encode([other, self.face, self.voice]))
+        present = {key(other), key(old)}
+        with self.assertRaisesRegex(BundleError, "differ"):
+            self.pack(present, {key(self.face): b"wrong!"})
+        self.pack(present, {key(self.face): b"<svg/>"})
+        with tarfile.open(self.archive) as tar:
+            self.assertEqual(tar.getnames(), [key(self.face)])
+        with tarfile.open(self.archive, "w:xz") as tar:
+            member = tarfile.TarInfo(key(self.face))
+            member.size = 6
+            tar.addfile(member, io.BytesIO(b"wrong!"))
+        store = Fake()
+        with self.assertRaisesRegex(BundleError, "differ"):
+            self.update(store, [key(self.face)])
+        self.assertFalse(self.controls.puts or store.puts)
+
+    def test_incompatible_retention_worker_blocks_planning(self):
+        env = {"RUNNER_TEMP": str(self.repo.parent), "GITHUB_WORKSPACE": str(self.repo),
+               "GITHUB_RUN_NUMBER": "112", "GITHUB_RUN_ATTEMPT": "2", "RELEASE_DIGEST": CANDIDATE}
+        with patch.dict(os.environ, env), patch("publish_media.Store"), \
+                patch("publish_media.release_client", return_value=(None, None)), \
+                patch("publish_media.release_digests", return_value=[CANDIDATE]), \
+                patch("publish_media.release_assets", return_value=(self.raw, self.assets, self.index, self.bundle_bytes)), \
+                patch("publish_media.subprocess.run", return_value=subprocess.CompletedProcess([], 1)) as worker:
+            with self.assertRaisesRegex(BundleError, "retention worker"):
+                main("plan")
+            self.assertEqual(worker.call_args.kwargs["input"], self.raw)
+            self.assertEqual(worker.call_args.kwargs["env"], {})
+            self.assertFalse((self.repo.parent/"media-plan.json").exists())
+
+    def test_archive_rejects_unrequested_paths_and_links_before_registration(self):
+        for name, kind in (("../escape", tarfile.REGTYPE), (key(self.face), tarfile.SYMTYPE)):
+            with self.subTest(name=name):
+                with tarfile.open(self.archive, "w:xz") as tar:
+                    info = tarfile.TarInfo(name)
+                    info.type = kind
+                    tar.addfile(info)
+                store = Fake()
+                with self.assertRaisesRegex(BundleError, "Unexpected generated"):
+                    self.update(store, [key(self.face)])
+                self.assertFalse(self.controls.puts or store.puts)
 
     def test_source_may_not_escape_checkout_through_a_symlink(self):
         outside = self.repo.parent/"outside.mp3"

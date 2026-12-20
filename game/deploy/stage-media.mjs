@@ -1,6 +1,7 @@
 // The build exports only files intentionally served by the game. A walk of
 // public/ would publish drafts, unused recordings and source illustrations.
 import { createHash } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -9,12 +10,19 @@ import { historicalArt } from '../server/historicalArt.ts'
 import { systemArt } from '../server/systemArt.ts'
 import { mediaPaths } from './media-paths.mjs'
 
+// The inventory pairs thumbnails with HD faces. Visit HD faces separately
+// so each size's translations reuse the renderer's one cached scan.
+function* scanOrder(paths) {
+  for (const hd of [false, true])
+    for (const path of paths)
+      if (path.startsWith('/historical/hd/') === hd) yield path
+}
+
 export async function stageMedia(output) {
-  const paths = mediaPaths()
   if (output) await mkdir(resolve(output, 'objects'), { recursive: true })
   const assets = []
-  // Export each printing's languages together so they share a scan read.
-  for (const path of paths) {
+  const index = {}, firstPath = new Map()
+  for (const path of scanOrder(mediaPaths())) {
     const historical = path.startsWith('/historical/')
     const drawing = historical ? historicalArt(path) : systemArt.get(path)
     if (historical && !drawing) throw Error('Missing historical card face: ' + path)
@@ -27,12 +35,27 @@ export async function stageMedia(output) {
     }
     const entry = { path, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length }
     assets.push(entry)
-    if (output) await writeFile(resolve(output, 'objects', objectName(entry)), bytes)
+    if (!output) continue
+    const key = objectName(entry)
+    if (!firstPath.has(key)) {
+      // Compute the R2 cache validator while the SHA-256 input is in memory.
+      // Preserve scan order so the handoff can compress adjacent translations.
+      index[key] = { git: !drawing, etag: createHash('md5').update(bytes).digest('hex') }
+      firstPath.set(key, path)
+      writeFileSync(resolve(output, 'objects', key), bytes)
+    } else if (path < firstPath.get(key)) {
+      // The publisher uses the first alias in the sorted manifest as its source.
+      firstPath.set(key, path)
+      index[key].git = !drawing
+    }
   }
   assets.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
   const manifest = JSON.stringify({ version: 1, assets }) + '\n'
   mediaEntries(manifest) // also verifies the declared hash in each printed card URL
-  if (output) await writeFile(resolve(output, 'media-manifest.json'), manifest)
+  if (output) {
+    await writeFile(resolve(output, 'media-manifest.json'), manifest)
+    await writeFile(resolve(output, 'index.json'), JSON.stringify(index))
+  }
   return manifest
 }
 

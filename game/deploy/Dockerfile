@@ -124,6 +124,7 @@ CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 # Inherit the real launch command for the public-mode smoke test.
 FROM release AS integration
 ENV TRACE7_MEDIA_MODE=packed
+COPY --link --from=media /export/index.json ./index.json
 COPY --link --from=media /export/objects/ ./media-objects/
 # Server tests share fixtures and helpers with the rules and engine tests.
 COPY --link game/tests/ ./tests/

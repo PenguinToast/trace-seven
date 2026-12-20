@@ -1,11 +1,14 @@
-"""Validate a release's static media and pack only bytes unavailable from its Git commit."""
+"""Hand off only generated release media absent from the public inventory."""
 
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 
 from bundle_image import BundleError
 from check_public_assets import BUNDLE_LIMITS, MAX_OBJECT
@@ -77,25 +80,6 @@ def verify(body, item):
         raise BundleError("Media bytes differ from the release manifest.")
 
 
-def pack(export, handoff, repo, tracked):
-    raw = bounded_file(export, "media-manifest.json", MAX_MANIFEST)
-    assets = manifest(raw)
-    handoff.mkdir(exist_ok=False)
-    (handoff / "generated").mkdir()
-    (handoff / "media-manifest.json").write_bytes(raw)
-    index = {}
-    for key, item in assets.items():
-        body = bounded_file(export, "objects/" + key, item["size"])
-        verify(body, item)
-        path = git_path(item)
-        from_git = path in tracked and bounded_file(repo, path, MAX_FILE) == body
-        if not from_git:
-            (handoff / "generated" / key).write_bytes(body)
-        index[key] = {"git": from_git, "etag": fingerprint(body)}
-    (handoff / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
-    print(f"Packed {len(index)} verified media identities and {sum(not a['git'] for a in index.values())} generated files.")
-
-
 def read_handoff(handoff):
     raw = bounded_file(handoff, "media-manifest.json", MAX_MANIFEST)
     assets = manifest(raw)
@@ -109,9 +93,72 @@ def read_handoff(handoff):
     return raw, assets, index
 
 
+def pack(handoff, present, tracked, image):
+    _, assets, index = read_handoff(handoff)
+    if any(item["git"] and git_path(assets[k]) not in tracked for k, item in index.items()):
+        raise BundleError("Media source is missing from the release commit.")
+    # Stage order keeps translations of the same scan inside the XZ dictionary.
+    keys = [k for k, item in index.items() if not item["git"] and k not in present]
+    size = sum(assets[k]["size"] for k in keys)
+    print(f"Handoff: {len(index)} identities, {len(keys)} missing generated files ({size} bytes).", flush=True)
+    if not keys:
+        return
+
+    # One offline container, no host mounts and no per-file docker cp calls.
+    # Every name comes from the validated manifest. xargs batches below ARG_MAX
+    # and cat preserves order. Verify each exact-length slice before packing it.
+    archive = handoff / "generated.tar.xz"
+    with tempfile.TemporaryFile() as names:
+        names.write(("\n".join(keys) + "\n").encode("ascii"))
+        names.seek(0)
+        cmd = ["docker", "run", "--rm", "--pull=never", "--network=none", "--read-only", "--cap-drop=ALL",
+               "-i", "-w", "/srv/netrunner/game/media-objects", "--entrypoint", "xargs", image, "cat", "--"]
+        with subprocess.Popen(cmd, stdin=names, stdout=subprocess.PIPE) as proc:
+            with tarfile.open(archive, "w:xz", format=tarfile.USTAR_FORMAT, preset=1) as tar:
+                for key in keys:
+                    body = proc.stdout.read(assets[key]["size"])
+                    verify_source(body, assets[key], index[key])
+                    info = tarfile.TarInfo(key)
+                    info.size = len(body)
+                    tar.addfile(info, io.BytesIO(body))
+            if proc.stdout.read(1) or proc.wait():
+                raise BundleError("Could not extract exactly the requested media from the tested image.")
+    print(f"Packed {archive.stat().st_size} compressed bytes.")
+
+
+def verify_source(body, item, record):
+    verify(body, item)
+    if fingerprint(body) != record["etag"]:
+        raise BundleError("Media build cache validator differs from the source file.")
+
+
+def generated_bodies(handoff, assets, index, needed):
+    if not needed:
+        return
+    archive = handoff / "generated.tar.xz"
+    seen = set()
+    if archive.is_file() and not archive.is_symlink():
+        with tarfile.open(archive, "r:xz") as tar:
+            for member in tar:
+                key = member.name
+                if (key not in index or index[key]["git"] or key in seen or key.rsplit(".", 1)[-1] not in MIME
+                        or member.type != tarfile.REGTYPE or member.size != assets[key]["size"]):
+                    raise BundleError("Unexpected generated media in the build handoff.")
+                seen.add(key)
+                if key in needed:
+                    with tar.extractfile(member) as file:
+                        body = file.read()
+                    verify_source(body, assets[key], index[key])
+                    yield key, body
+    if not needed <= seen:
+        raise BundleError("Missing generated media in the handoff. Rerun all jobs to refresh the public inventory.")
+
+
 if __name__ == "__main__":
     repo = Path(__file__).resolve().parents[2]
     tracked = set(subprocess.check_output(
         ["git", "-C", str(repo), "ls-files", "-z", "--", "game/public", "library/art/objects"]
     ).decode().split("\0"))
-    pack(Path(sys.argv[1]), Path(sys.argv[2]), repo, tracked)
+    # Store.catalog allows at most 201 pages of 1,000 fingerprinted keys.
+    present = set(bounded_file(Path(sys.argv[2]), "public-keys.txt", 16 * 1024**2).decode("ascii").splitlines())
+    pack(Path(sys.argv[1]), present, tracked, sys.argv[3])

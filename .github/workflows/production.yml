@@ -26,8 +26,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  media-inventory:
+    if: github.ref == 'refs/heads/main' && vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+    runs-on: netrunner-k3s
+    environment: trace7-production
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.inventory.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /game/deploy/
+      - name: List public fingerprints for the build runner
+        env:
+          TRACE7_STATIC_ACCESS_KEY_ID: ${{ secrets.TRACE7_STATIC_ACCESS_KEY_ID }}
+          TRACE7_STATIC_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_STATIC_SECRET_ACCESS_KEY }}
+        run: python3 -B game/deploy/publish_media.py inventory
+      - id: inventory
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trace7-public-keys-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-keys.txt
+          if-no-files-found: error
+          retention-days: 7
+
   release:
-    if: github.ref == 'refs/heads/main'
+    needs: media-inventory
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.media-inventory.result == 'success' || vars.TRACE7_DEPLOY_ENABLED != 'true' || inputs.mirror_only) }}
     runs-on: netrunner-build-k3s
     timeout-minutes: 45
     permissions:
@@ -179,29 +210,30 @@ jobs:
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
 
-      - name: Prepare static media from the tested integration image
+      - name: Read public fingerprints
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
-        timeout-minutes: 5
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.media-inventory.outputs.artifact }}
+          path: ${{ runner.temp }}/media-inventory
+          merge-multiple: true
+      - name: Prepare missing generated media from the tested integration image
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
-          # The tested image already contains the entire media tree. Avoid a
-          # second BuildKit session and its per-file local exporter.
-          container=$(docker create --pull=never --network=none netrunner-integration:ci)
+          image=$(docker image inspect -f '{{.Id}}' netrunner-integration:ci)
+          container=$(docker create --pull=never --network=none "$image")
           trap 'docker rm -v "$container" >/dev/null' EXIT
-          game="$container:/srv/netrunner/game"
-          for attempt in 1 2; do
-            staging=$(mktemp -d "$RUNNER_TEMP/media-export.XXXXXX")
-            echo "Copying the tested media manifest and objects (attempt $attempt of 2)"
-            if timeout -k 5s 15s docker cp "$game/media-manifest.json" "$staging/media-manifest.json" &&
-               timeout -k 5s 90s docker cp "$game/media-objects" "$staging/objects"; then
-              python3 -B game/deploy/media_handoff.py "$staging" "$RUNNER_TEMP/media-handoff"
-              exit 0
-            else
-              echo "::warning::Docker media copy exited with status $? on attempt $attempt (124 means timeout)."
-            fi
+          handoff="$RUNNER_TEMP/media-handoff"
+          mkdir "$handoff"
+          for file in media-manifest.json index.json; do
+            src="$container:/srv/netrunner/game/$file"
+            timeout -k 5s 15s docker cp "$src" "$handoff/$file" ||
+              timeout -k 5s 15s docker cp "$src" "$handoff/$file"
           done
-          exit 1
+          python3 -B game/deploy/media_handoff.py "$handoff" "$RUNNER_TEMP/media-inventory" "$image"
 
       - name: Pass media checksums and generated files to the deployment runner
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
@@ -210,6 +242,7 @@ jobs:
         with:
           name: trace7-media-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/media-handoff/
+          compression-level: 1
           if-no-files-found: error
           retention-days: 7
 
@@ -247,17 +280,22 @@ jobs:
             ${{ env.IMAGE }}:main-${{ github.run_number }}-${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/PenguinToast/trace-seven
           cache-from: type=gha,scope=netrunner-linux-amd64
-          cache-to: type=gha,scope=netrunner-linux-amd64,mode=max
+          # Keep intermediate media on the SSD. Export only runtime layers
+          # to Actions so a new scan cannot trigger a second multi-GB upload.
+          cache-to: type=gha,scope=netrunner-linux-amd64,mode=min
 
       - name: Stop the publication monitor
         cancel: watch-publish
 
   deploy-trace7:
     needs: release
-    if: github.ref == 'refs/heads/main' && (vars.TRACE7_DEPLOY_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.mirror_only))
+    if: >-
+      ${{ !cancelled() && needs.release.result == 'success' && github.ref == 'refs/heads/main' &&
+      (vars.TRACE7_DEPLOY_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.mirror_only)) }}
     runs-on: netrunner-k3s
     environment: trace7-production
-    timeout-minutes: 20
+    # A full historical seed needs one conditional PUT and a SHA-256 GET per object.
+    timeout-minutes: 90
     outputs:
       outcome: ${{ steps.deploy.outputs.outcome }}
     permissions:
@@ -277,11 +315,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Mirror and verify tested image in DigitalOcean
-        env:
-          GHCR_PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TRACE7_REGISTRY_DOCKER_CONFIG: ${{ secrets.TRACE7_REGISTRY_DOCKER_CONFIG }}
-        run: python3 -B game/deploy/mirror_release.py
       - name: Read the tested media handoff
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -301,6 +334,11 @@ jobs:
           TRACE7_STATIC_ACCESS_KEY_ID: ${{ secrets.TRACE7_STATIC_ACCESS_KEY_ID }}
           TRACE7_STATIC_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_STATIC_SECRET_ACCESS_KEY }}
         run: python3 -B game/deploy/publish_media.py plan
+      - name: Mirror and verify tested image in DigitalOcean
+        env:
+          GHCR_PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRACE7_REGISTRY_DOCKER_CONFIG: ${{ secrets.TRACE7_REGISTRY_DOCKER_CONFIG }}
+        run: python3 -B game/deploy/mirror_release.py
       - name: Fetch missing media files from the release commit
         if: steps.media-plan.outputs.checkout == 'true'
         env:

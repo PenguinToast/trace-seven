@@ -1,20 +1,24 @@
 """Verify the slim image's media in R2 before promoting it to production."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import base64
 import hashlib
 import http.client
+from itertools import islice
 import json
+import lzma
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import time
 from xml.etree.ElementTree import ParseError
 
 from bundle_image import BundleError, DIGEST, read_static_files
-from media_handoff import MAX_MANIFEST, STATIC_MIME, bounded_file, fingerprint, git_path, manifest, read_handoff, verify
+from media_handoff import (MAX_MANIFEST, STATIC_MIME, bounded_file, fingerprint, generated_bodies,
+                           git_path, manifest, read_handoff, verify, verify_source)
 from media_store import PRIVATE, PUBLIC, Store
 from release_sources import release_digests
 from push_release import release_client, run_number
@@ -56,6 +60,38 @@ def release_assets(handoff, candidate, read=read_static_files):
     return raw, manifest(raw, bundles=True), index, bodies
 
 
+def check_retention(raw):
+    # Use the same immutable, runner-mounted parser as cleanup and recovery.
+    # Never invoke its reconciliation entry point or pass it credentials.
+    script = ("import sys; sys.path.insert(0, '/etc/trace7-retention'); "
+              "from native_retire import manifest; manifest(sys.stdin.buffer.read())")
+    result = subprocess.run([sys.executable, "-IB", "-c", script], input=raw, env={}, timeout=60,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if result.returncode:
+        raise BundleError("The installed retention worker cannot validate this static manifest. "
+                          "Check the runner's native_retire package and limits before retrying.")
+
+
+def transfer(operation, items, total, label):
+    # A seed can contain tens of thousands of objects. Refill idle slots as
+    # they finish and stop scheduling on error, even if an earlier PUT is slow.
+    workers = 12
+    remaining = iter(items)
+    completed = 0
+    report_at = time.monotonic() + 30
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        pending = {pool.submit(operation, item) for item in islice(remaining, workers)}
+        while pending:
+            done, pending = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                future.result()
+            completed += len(done)
+            if time.monotonic() >= report_at:
+                print(f"R2 {label}: {completed}/{total} objects checked.", flush=True)
+                report_at = time.monotonic() + 30
+            pending.update(pool.submit(operation, item) for item in islice(remaining, len(done)))
+
+
 def inspect(store, assets, index, prior_manifests):
     catalog = store.catalog()
     previously_published = set().union(*(manifest(raw, bundles=True) for raw in prior_manifests))
@@ -71,44 +107,41 @@ def inspect(store, assets, index, prior_manifests):
         verify(raw, assets[key])
         if fingerprint(raw) != index[key]["etag"]:
             raise BundleError("Unverified media cache validator in the build handoff.")
-    with ThreadPoolExecutor(max_workers=12) as pool:
-        for _ in pool.map(check, readbacks):
-            pass
-    print(f"R2 media inventory: {len(assets)-len(missing)} present, {len(readbacks)} full readbacks, {len(missing)} missing.")
+    print(f"R2 media inventory: {len(assets)-len(missing)} present, {len(readbacks)} full readbacks, "
+          f"{len(missing)} missing.", flush=True)
+    transfer(check, readbacks, len(readbacks), "readback")
     return sorted(missing)
 
 
 def update(store, controls, raw, assets, index, missing, handoff, repo, run, attempt, candidate, bundles):
-    def contents(key):
-        item = assets[key]
-        if key in bundles:
-            local = bundles[key]
-        elif index[key]["git"]:
-            local = bounded_file(repo, git_path(item), item["size"])
-        else:
-            local = bounded_file(handoff, "generated/" + key, item["size"])
-        verify(local, item)
-        if fingerprint(local) != index[key]["etag"]:
-            raise BundleError("Media build cache validator differs from the source file.")
-        return local
+    generated = {k for k in missing if k not in bundles and not index[k]["git"]}
 
-    # Check sources before registering this release. Stream the seed from disk
-    # so the first publication does not need to hold the whole catalog in RAM.
-    for key in missing:
-        contents(key)
+    def sources():
+        for key in missing:
+            if key in generated:
+                continue
+            item = assets[key]
+            body = bundles[key] if key in bundles else bounded_file(repo, git_path(item), item["size"])
+            verify_source(body, item, index[key])
+            yield key, body
+        yield from generated_bodies(handoff, assets, index, generated)
+
+    # Validate the entire delta before registration, then stream it to the
+    # upload workers. Neither pass expands the archive to disk or holds a seed in memory.
+    for _ in sources():
+        pass
 
     # Register every candidate before its first media PUT, including one that
     # might subsequently be interrupted before release intent. No deletes here.
     register(controls, run, attempt, candidate, raw)
-    def upload(key):
+    def upload(source):
+        key, body = source
         item = assets[key]
         path = "static/" + key
-        store.create(path, contents(key), STATIC_MIME[key.rsplit(".", 1)[1]])
+        store.create(path, body, STATIC_MIME[key.rsplit(".", 1)[1]])
         verify(store.get(path, item["size"]), item)
 
-    with ThreadPoolExecutor(max_workers=12) as pool:
-        for _ in pool.map(upload, missing):
-            pass
+    transfer(upload, sources(), len(missing), "upload and readback")
     catalog = store.catalog()
     if any(catalog.get(k) != (item["size"], index[k]["etag"]) for k, item in assets.items()):
         raise BundleError("R2 final inventory differs from the release. Kubernetes intent was not changed.")
@@ -147,6 +180,13 @@ def main(phase):
     tmp = Path(os.environ["RUNNER_TEMP"])
     handoff, planfile = tmp / "media-handoff", tmp / "media-plan.json"
     repo = Path(os.environ["GITHUB_WORKSPACE"])
+    if phase == "inventory":
+        # Transport hint only. Do not expose private release records or grant
+        # the build runner storage credentials. Plan rechecks R2 independently.
+        keys = Store(PUBLIC).catalog()
+        (tmp / "public-keys.txt").write_text("\n".join(keys) + "\n", encoding="ascii")
+        print(f"Listed {len(keys)} public media keys.")
+        return
     if phase == "checkout":
         checkout_missing(repo, handoff, json.loads(planfile.read_text(encoding="utf-8")),
                          os.environ["GITHUB_SHA"], os.environ.pop("GH_MEDIA_SOURCE_TOKEN"))
@@ -168,6 +208,7 @@ def main(phase):
     raw, assets, index, bundles = release_assets(handoff, candidate)
     identity = [run, attempt, candidate, hashlib.sha256(raw).hexdigest()]
     if phase == "plan":
+        check_retention(raw)
         # Only previous intents have already passed admission. In particular a
         # marker created by an interrupted preparation never certifies its bytes.
         prior = [controls.get(manifest_key(d), MAX_MANIFEST, optional=True) for d in digests if d != candidate]
@@ -187,11 +228,13 @@ def main(phase):
 if __name__ == "__main__":
     start = time.monotonic()
     try:
-        if sys.argv[1:] not in (["plan"], ["checkout"], ["publish"]):
-            raise BundleError("Use media publication phase plan, checkout or publish.")
+        if sys.argv[1:] not in (["inventory"], ["plan"], ["checkout"], ["publish"]):
+            raise BundleError("Use media publication phase inventory, plan, checkout or publish.")
         main(sys.argv[1])
         print(f"Media {sys.argv[1]} completed in {time.monotonic()-start:.2f}s.")
     except (BundleError, RuntimeError, TimeoutError) as error:
         raise SystemExit(str(error)) from None
+    except (tarfile.TarError, lzma.LZMAError, EOFError):
+        raise SystemExit("Could not read the compressed media handoff.") from None
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError, http.client.HTTPException, ParseError):
         raise SystemExit("Could not verify release media. Check the build artifact, pinned image and R2 configuration.") from None
