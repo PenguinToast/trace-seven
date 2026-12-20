@@ -24,23 +24,29 @@ async function step(db: pg.Client, sql: string) {
   }
 }
 
-// Called outside a transaction by the schema owner. On a retry the
-// column and trigger already exist together, so no DDL lock is needed.
-export async function upgradeMatchSummaries(db: pg.Client, role?: string) {
+export async function summaryColumn(db: pg.Client) {
   const { rows: [column] } = await db.query(`
     SELECT attgenerated,
       EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=attrelid AND tgname='record_match_summary'
               AND tgenabled IN ('O','A')) AS maintained
     FROM pg_attribute WHERE attrelid='matches'::regclass AND attname='summary' AND NOT attisdropped`)
+  if (!column) return
+  if (column.attgenerated === 's') return 'generated'
+  if (!column.maintained) throw Error('Match summary trigger is missing or disabled.')
+  return 'trigger'
+}
+
+// Called outside a transaction by the schema owner. On a retry the
+// column and trigger already exist together, so no DDL lock is needed.
+export async function upgradeMatchSummaries(db: pg.Client, role?: string) {
+  const column = await summaryColumn(db)
   // Local standalone databases can already compute the summary on write.
-  if (column?.attgenerated === 's') return
+  if (column === 'generated') return
   if (!column) {
     // Older replicas must be able to write as soon as the trigger is live.
     const grant = role ? `GRANT EXECUTE ON FUNCTION match_summary_for(text,text,text,text),
                            record_match_summary() TO ${pg.escapeIdentifier(role)};` : ''
     await step(db, matchSummaryFunctions + grant + installMatchSummary)
-  } else if (!column.maintained) {
-    throw Error('Match summary trigger is missing or disabled.')
   }
 
   // The trigger derives each summary from the current row. A concurrent

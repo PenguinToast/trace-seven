@@ -241,7 +241,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const savedChoice = <K extends keyof SetupPreferences>(k: K) =>
     data[k] !== undefined && !same(data[k], base.data[k]) ? data[k] : remote.data[k]
   const deckChoice = savedChoice('deckChoice'), skirmishChoice = savedChoice('skirmishChoice')
-  const deckPrefs = mergeDeckPrefs(custom, base.data.deckPrefs, data.deckPrefs, remote.data.deckPrefs)
+  const deckPrefs = mergeDeckPrefs(custom, base.data, data, remote.data)
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
     ...(deckPrefs && { deckPrefs }),
     ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),

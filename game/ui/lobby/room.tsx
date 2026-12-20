@@ -156,15 +156,17 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
   const valid = deck && !issues.length
   const back = () => nav.go('lobby')
   async function send(op: 'join' | 'switch' | 'deck' | 'ready' | 'leave', fields: object = {}) {
-    if (disabled) return
+    if (disabled) return false
     wait(true)
     report('')
     try {
       await rpc(op, { room: r.id, ...fields })
       if (op === 'leave') back()
+      return true
     } catch (e) {
       report(errorMessage(e))
       if (op === 'join') refresh()
+      return false
     } finally {
       wait(false)
     }

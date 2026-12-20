@@ -75,7 +75,7 @@ export function EffectSplit({ menu, board }: {
           if (action) return <span data-effect={i} key={i}>{richText(label)}</span>
           return <button type="button" data-effect={i} key={i}
             aria-label={t('Move {effect} to group {group}', { effect: display(text(label)), group: display(other) })}
-            onClick={() => move(i)}>
+            onClick={e => { if (e.detail < 2) move(i) }}>
             <span className="splitTile"><span>{richText(label)}</span><Glyph name="chevron" /></span>
           </button>
         })}

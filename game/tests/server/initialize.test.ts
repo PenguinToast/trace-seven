@@ -14,6 +14,26 @@ import { puzzles } from '../../puzzles/index.ts'
 
 const lock = "hashtext('netrunner'), hashtext(current_schema())"
 
+test('a restored migration ledger cannot admit a replica without live choices or maintained match summaries', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  // A partial restore can leave the ledger and all object grants intact.
+  await db.query('BEGIN; DELETE FROM choice_signing')
+  try {
+    await assert.rejects(verifyRuntimeSchema(db), /choice signing/)
+  } finally {
+    await db.query('ROLLBACK')
+  }
+  await db.query('ALTER TABLE matches DISABLE TRIGGER record_match_summary')
+  await assert.rejects(verifyRuntimeSchema(db), /match summar/i)
+  await db.query("INSERT INTO matches(id,c,r,data) VALUES ('game','AI','guest','{}')")
+  await db.query('ALTER TABLE matches ENABLE TRIGGER record_match_summary')
+  await assert.rejects(verifyRuntimeSchema(db), /match summar/i)
+  await db.query("UPDATE matches SET data=data WHERE id='game'")
+  await verifyRuntimeSchema(db)
+})
+
 test('a slow match backfill leaves other games writable and resumes from committed batches', async t => {
   const { db, url, beforeDrop } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role

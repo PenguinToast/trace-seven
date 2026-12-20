@@ -35,7 +35,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE
      public.email_verifications, public.puzzle_drafts TO netrunner;
 GRANT SELECT, INSERT, UPDATE (privacy, revision, link_key) ON public.player_cards TO netrunner;
 GRANT SELECT, INSERT ON public.player_rewards TO netrunner;
-GRANT SELECT ON public.netrunner_migrations, public.puzzle_catalog TO netrunner;
+GRANT SELECT ON public.netrunner_migrations, public.puzzle_catalog, public.choice_signing TO netrunner;
+GRANT EXECUTE ON FUNCTION public.match_summary_for(text,text,text,text) TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases, public.game_release_changes TO netrunner;
 GRANT SELECT, INSERT, DELETE ON public.lobby_messages, public.puzzle_snapshots, public.game_start_guards TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
@@ -108,6 +109,8 @@ Each backfill transaction fills up to 64 missing summaries. Only those rows need
 
 The initializer holds a separate advisory lock across commits to serialize upgrades. New replicas require the migration ledger entry, which commits only after the backfill finishes. If interrupted, rerun the initializer. Committed batches and live writes survive, and the remaining batches require no exclusive table lock.
 
+Before serving players, each replica checks that the signing key exists, that the database maintains the summary column and that no row lacks a summary. After restoring a backup, recover a missing key from the same backup. If the trigger was disabled while games were written, restore the trigger and recompute the affected summaries before admitting traffic. A nonempty but stale summary cannot be detected by a presence check alone.
+
 The [admin directory](server/adminDirectory.ts) filters and sorts summaries before loading the selected page. Game admission, the open-game picker and puzzle resumption share [expiry checks](server/matchSummary.ts). Lobby rooms use the activity time. Account updates and replay cleanup use the summary to find the rows they need. Deadlines take effect at read time. Account history can still include results after recording expiry. Cleanup rechecks the match under lock before deleting anything.
 
 Search text includes player names and private table titles. Keep the summary on the server with the same access controls and lifetime as the match. A flag indicates whether a finished branch needs a scorecard. Running counters stay in memory.
@@ -116,7 +119,7 @@ Search text includes player names and private table titles. Keep the summary on 
 
 Online migration 24 adds `choice_signing` and grants the runtime read access. The [game writer](server/matchStore.ts) derives a separate key for each live match, including games with public puzzle or lesson seeds. Replicas share the database key. Keep the table private and include it in secure database backups. Match archives and replay exports omit both keys.
 
-The [engine](engine/match.ts) authenticates each offered choice for the acting seat, branch and decision. It checks the current rule identity and payment terms before applying the move. A public naming choice includes the design ID. For other choices the token conceals the rule’s private copy and target references. A reordered menu or new translation preserves the same choice. A rewind invalidates old tokens. Offline readers can still open earlier recordings, and the server issues signed controls when those games resume.
+The [engine](engine/match.ts) authenticates each offered choice for the acting seat, branch and decision. It checks the current rule identity and payment terms before applying the move. A public naming choice includes the design ID. For other choices the token conceals the rule’s private copy and target references. A reordered menu or new translation preserves the same choice. A batch is matched against one fresh menu and applied in the submitted order. Stale, duplicate and ambiguous selections are rejected before a batch starts. A rewind invalidates old tokens. Offline readers can still open earlier recordings, and the server issues signed controls when those games resume.
 
 ### Retry ledger
 

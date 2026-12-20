@@ -225,9 +225,10 @@ export function DeckBrowser({ side, lists, selected, initialGroup, choose, oppon
   const select = useCallback(({ id, issues }: IndexedDeck) => {
     if (disabled || issues.length) return
     if (selected !== id) choose(id)
-    if (!opponent) rememberDeck(id)
+    // A changed room deck only becomes recent when the server accepts it.
+    if (!opponent && (!inRoom || selected === id)) rememberDeck(id)
     close()
-  }, [disabled, selected, choose, opponent, rememberDeck, close])
+  }, [disabled, selected, choose, opponent, inRoom, rememberDeck, close])
   function row(item: IndexedDeck) {
     const open = expanded === item.id
     return <DeckRow key={item.id} item={item} current={item.id === selected} sharedRules={!!format} opponent={opponent}

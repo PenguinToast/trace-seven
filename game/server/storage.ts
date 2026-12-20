@@ -4,7 +4,7 @@ import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, o
 import { upgradeMatchSummaries } from './upgradeMatchSummaries.ts'
 import { publicOrigin } from './network.ts'
 import { seedHeistRewards } from './rewards.ts'
-import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
+import { seedPuzzles, verifyMatchStorage, verifyRuntimeSchema } from './initialize.ts'
 
 // A standalone game takes the exclusive schema lock. Active game replicas
 // hold it in shared mode on their game connection.
@@ -106,10 +106,7 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
       }
     }
     if (!initialized) await upgradeMatchSummaries(db)
-    else if (!(await db.query(
-      "SELECT 1 FROM pg_attribute WHERE attrelid='matches'::regclass AND attname='summary' AND NOT attisdropped",
-    )).rowCount || (await db.query('SELECT 1 FROM matches WHERE summary IS NOT DISTINCT FROM NULL LIMIT 1')).rowCount)
-      throw Error('Run server/initDatabase.ts as the database owner to install match summaries.')
+    await verifyMatchStorage(db)
     return db
   } catch (error) {
     await db.end()

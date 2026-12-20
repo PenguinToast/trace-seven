@@ -19,7 +19,7 @@ export function RoomDeck({ all, deck, issues, side, format, disabled, choose, wo
   side: Side
   format: string
   disabled: NativeDisabled
-  choose: (deck: Deck) => void
+  choose: (deck: Deck) => Promise<boolean>
   workshop: () => void
 }) {
   const { t } = useLanguage()
@@ -29,10 +29,12 @@ export function RoomDeck({ all, deck, issues, side, format, disabled, choose, wo
   const key = deck && Object.keys(lists).find(k => lists[k].identity === deck.identity &&
     lists[k].name === deck.name && sameJson(lists[k].cards, deck.cards))
   const picked = key ? lists[key] : deck && { ...deck, format }
+  async function submit(id: string, deck: Deck) {
+    if (await choose(deck)) rememberDeck(id)
+  }
   function usePreset() {
     const id = format + '-' + side
-    choose(decks[id])
-    rememberDeck(id)
+    return submit(id, decks[id])
   }
   return <>
     {picked ? (
@@ -53,6 +55,6 @@ export function RoomDeck({ all, deck, issues, side, format, disabled, choose, wo
       </button>
     )}
     {show && <DeckBrowser inRoom side={side} format={format} lists={lists} selected={key} disabled={disabled}
-      choose={id => choose(lists[id])} workshop={workshop} close={() => open(false)} />}
+      choose={id => submit(id, lists[id])} workshop={workshop} close={() => open(false)} />}
   </>
 }

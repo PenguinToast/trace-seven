@@ -141,7 +141,10 @@ function TableView(match: TableProps) {
           e.stopPropagation()
           return
         }
-        if (action && (canBuffer(v, action) || action.paidSub)) lastTap.current = tap
+        // A split can put the next effect under the same finger as soon
+        // as the first changes columns, before its label finishes moving.
+        if (button.hasAttribute('data-effect') || action && (canBuffer(v, action) || action.paidSub || action.splitMask))
+          lastTap.current = tap
         else if (button.hasAttribute('data-sub')) lastTap.current = { ...tap, beforePaidRow: true }
       }}
       className={'table ' + side + (review ? ' replay' : '') + (guide ? ' guided' : '')}

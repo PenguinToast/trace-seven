@@ -1,5 +1,38 @@
 # Trace Seven · Beta test results
 
+## Second release check since build 268 · December 20, 2026
+
+### Games and card choices
+
+- Reversed every live menu in one of two otherwise identical games. After fixing order-dependent answers and repeated priority prompts, all 5,525 decisions in 22 Reboot, Eternal and Standard games produced the same board and signed options. Also reversed 4,292 menus across 1,405 frozen positions with no change to the expected results. Validating 60 Longevity Serum picks against 67 options required 67 signatures, down from 4,020. An oversized batch required none.
+- Tested 729 Corp designs on access from both HQ and R&D with two policies. Across 2,916 trials and 6,885 decisions, including 924 funding prompts, no tested view exposed an unauthorized physical copy ID. Checked all four ice with access encounters in 16 recordings from three perspectives, including installed ice guarding Archives and faceup ice in Archives. The Hard Runner also broke the ice in all eight central encounters with a suitable rig.
+- The [card audit](CARD_AUDIT.md) now requires 142 answers to 87 Reboot-specific questions. Changing each of the 2,889 required answers in turn broke a gameplay assertion. All 1,725 scenarios passed with the original answers restored. All prior requirements and witnesses were retained.
+
+### Responsive checks
+
+The following passed on all [80 Chromium and WebKit profiles](#responsive-ui-checks), including short landscape phones, each iPhone Duo layout, mixed input and safe areas.
+
+- **Access encounters** · Tested ice inspection, prices, warnings and selective breaks, including Audrey v2, Grappling Hook and Clone Chip. The waiting Corp and public spectator could inspect the ice without seeing Runner choices. Used real offers in an English table with reduced motion and applied captured commands to restored games. Imported a Herald replay and stepped through the break and back in the replay viewer. A test link highlighted the encountered ice from each perspective even when another copy guarded HQ.
+  - With motion enabled on seven landscape and Duo configurations, highlighting caused no movement. Header positions settled within one pixel across two encounters. The soundtrack selected the encounter cue for both seats and spectators with playback muted.
+  - Puzzles reopened the selected break and paid only for that row. All 188 focused puzzle, grip payment and ice tests passed with the gameplay audit enabled.
+- **Effect groups** · Rapid repeated clicks moved one Pulse effect. Keyboard input, intentional moves, empty groups, inspection and sending a split passed. Refresh and fold preserved the draft. A new branch cleared it. Separate two-player socket checks with motion enabled covered undo, stale submission, damage and consent to rewind. Chromium at 660 × 659 needed another attempt after resizing in both board checks.
+- **Room decks** · Rejection kept the seated deck and Recent unchanged. A successful retry updated both. Repairing an obsolete teaching preset also restored Ready. The four safe-area checks scrolled the button clear of the inset. At 390 × 844, 568 × 320 and 1440 × 900 in both engines, checked reconnect, a side swap from another session and external Skirmish deck edits with the picker open.
+- **Language downloads** · Tested missing language packs, missing art and mismatched bytes across the 12 translations. Retried the English rules download and completed the same pending install. Checked rotation or folding on 60 touch profiles. A separate test stalled both headers and body past the 30-second limit and confirmed a fresh request on retry. Sampled late responses, reconnecting to a new build and rolling back in both engines. Obsolete packs and modules failed closed. Refresh restored the same game or workshop.
+
+Signed-in desktop sessions also checked offline deck edit/delete conflicts in both save orders. Keeping the deck preserved its labels, star, archive state and recent use. Global label deletions remained effective. Two tabs kept six concurrent label assignments and a favorite. Switching accounts with edits pending exposed no private decks. Physical devices and screen readers remain untested.
+
+### Upgrade rehearsal
+
+- Read-only production checks showed build 268 (`11c045eef`), migration 23 and PostgreSQL 16.16. A separate PostgreSQL 14 cluster used restricted owner and runtime roles with 9,351 synthetic matches. Two concurrent initializers completed migrations 24 and 25 in 1.38 seconds. The old runtime kept its shared lock and wrote 152 times, with a maximum observed latency of 8.69 ms. All summaries matched. Local times do not bound production lock waits.
+- Preserved the old build’s 63 decks, seven format IDs, 251 ordered naming choices and 56 built-in puzzle lines. Reopened a finished replay, resumed and rewound two older games, and rejected stale submissions. Read-only preflight of 82 local histories found one unchanged, 81 with refreshed keys and zero blocked. Build 268 cannot resume games that require the new pools. Check [rollback compatibility](REPLAY.md#rollback) before switching traffic.
+- The local release rehearsal claimed 40 pending IDs and showed 14 highlights. Restart and rollback preserved the existing publication history. No production data was modified.
+
+### Local release checks
+
+- The production build, `npm run check`, append-only history check, 70 deployment tests and the media staging test passed. Bun passed 6,452 gameplay tests. Node passed all 751 server and media tests with the gameplay audit enabled. Repeated the nine serving and cache checks on the completed build.
+- `npm run check:cards` verified 4,576 rules and routed 179,157 actions across 2,635 designs without errors. `npm run audit:log` checked 230 games, 56,569 decisions, 226,276 views and all 31 event types.
+- Compared with the preceding local build, the main script grew by 456 bytes with gzip level 9 and 316 bytes with Brotli quality 6. The stylesheet size stayed the same. The restarted server on port 4310 served the matching hashed script, socket build and 12 language packs. Chrome reconnected. This pass did not measure cold-load time, run hosted CI or deploy.
+
 ## Release cleanup since build 268 · December 20, 2026
 
 ### Saved games and rollout

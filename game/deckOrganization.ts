@@ -174,9 +174,13 @@ function resolveRenames(labels: LabelCatalog, previous: LabelCatalog, here: Labe
   }
 }
 
+type DeckLibrary = { custom?: Saved; deckPrefs?: DeckPrefs }
+
 // Three-way merge by ID. Unassigning a label from its last deck prunes
 // unused metadata, but only an explicit global delete retires the ID.
-export function mergeDeckPrefs(saved: Saved, previous?: DeckPrefs, here = previous, there = previous) {
+export function mergeDeckPrefs(saved: Saved, base: DeckLibrary, local: DeckLibrary, remote: DeckLibrary) {
+  const previous = base.deckPrefs
+  const here = local.deckPrefs ?? previous, there = remote.deckPrefs ?? previous
   if (!here || !there) {
     const only = here ?? there
     return only && compactDeckPrefs(only, saved)
@@ -196,7 +200,11 @@ export function mergeDeckPrefs(saved: Saved, previous?: DeckPrefs, here = previo
   }
   const decks = { ...there.decks }
   for (const id of Object.keys({ ...previous?.decks, ...here.decks })) {
-    const before = previous?.decks[id] ?? {}, edit = here.decks[id] ?? {}, synced = there.decks[id] ?? {}
+    const before = previous?.decks[id] ?? {}
+    // Keeping an edited deck over a competing deletion also keeps its
+    // preferences. The deleting device pruned them along with the deck.
+    const edit = saved[id] && !local.custom?.[id] ? before : here.decks[id] ?? {}
+    const synced = saved[id] && !remote.custom?.[id] ? before : there.decks[id] ?? {}
     const members = new Set(synced.labels)
     for (const key of before.labels ?? []) if (!edit.labels?.includes(key)) members.delete(key)
     for (const key of edit.labels ?? []) if (!before.labels?.includes(key)) members.add(key)

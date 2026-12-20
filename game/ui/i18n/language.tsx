@@ -25,11 +25,16 @@ type ActiveLanguage = Language & {
 }
 type Settings = {
   downloading?: Locale
+  retry?: () => void
   preference?: Locale
   setLocale: (locale?: Locale) => void
   setLogClock: (format: LogClockFormat) => void
 }
 const english = { ...language('en'), historicalReady: !browserDataEnabled }
+async function download(locale: Locale, historical: boolean) {
+  const [next] = await Promise.all([loadLanguage(locale, historical), historical && loadHistoricalRules()])
+  return { ...next, historicalReady: historical || !browserDataEnabled }
+}
 const LanguageContext = createContext<ActiveLanguage>(english)
 const SettingsContext = createContext<Settings>({ setLocale: () => {}, setLogClock: () => {} })
 const ClockContext = createContext<LogClockFormat>('auto')
@@ -59,35 +64,53 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // Wait for the first language before painting card art. On subsequent
   // changes keep the old screen and translator until all data is ready.
   const [strings, show] = useState(() => locale === 'en' ? english : undefined)
-  const [failed, fail] = useState(false)
-  const [attempt, retry] = useState(0)
+  const [failed, fail] = useState<Locale>()
+  const target = locale !== strings?.locale && locale !== failed ? locale : undefined
+  useEffect(() => { fail(undefined) }, [locale])
   useEffect(() => {
+    if (!target) return
     let current = true
-    fail(false)
-    if (locale === 'en' && !historical) show(english)
-    else Promise.all([loadLanguage(locale, historical), historical && loadHistoricalRules()]).then(
-      ([next]) => { if (current) show({ ...next, historicalReady: historical || !browserDataEnabled }) },
+    if (target === 'en' && !historical) show(english)
+    else download(target, historical).then(
+      next => { if (current) show(next) },
       () => {
         if (!current) return
         show(previous => previous ?? english)
-        fail(true)
+        fail(target)
       },
     )
     return () => { current = false }
-  }, [locale, historical, attempt])
-  const downloading = !failed && (strings?.locale !== locale || historical && !strings?.historicalReady)
-    ? locale : undefined
+  }, [target, historical])
+
+  // The first historical card can appear while another language is pending
+  // or unavailable. Fetch the displayed language's text independently. A
+  // late result must never switch the player back to that language.
+  const rules = historical && !strings?.historicalReady ? strings?.locale : undefined
+  const [rulesFailed, failRules] = useState(false)
+  useEffect(() => {
+    if (!rules || rulesFailed) return
+    let current = true
+    download(rules, true).then(
+      next => { if (current) show(active => active?.locale === rules ? next : active) },
+      () => { if (current) failRules(true) },
+    )
+    return () => { current = false }
+  }, [rules, rulesFailed])
+  const ruleError = !!rules && rulesFailed
+  const downloading = target ?? (locale === rules && !ruleError ? rules : undefined)
+  const downloadFailed = failed === locale || ruleError && locale === rules
   // Keep card and board consumers on the same translator while a new
   // pack downloads. Changing the clock only updates settings and the log.
   const value = useMemo(() => ({
-    ...(strings ?? english), loading: !strings, failed, retry: () => retry(n => n + 1),
-  }), [strings, failed])
+    ...(strings ?? english), loading: !strings, failed: ruleError, retry: () => failRules(false),
+  }), [strings, ruleError])
   const settings = useMemo(() => ({
+    retry: downloadFailed ? () => { fail(undefined); failRules(false) } : undefined,
     downloading, preference, setLogClock, setLocale(next?: Locale) {
       local.set(key, next ?? null)
       set(next)
     },
-  }), [downloading, preference, setLogClock])
+  }), [downloading, downloadFailed, preference, setLogClock])
   useLayoutEffect(() => { document.documentElement.lang = value.locale }, [value.locale])
   useEffect(() => {
     const sync = (e: StorageEvent) => { if (!e.key || e.key === key) set(read()) }
@@ -119,8 +142,8 @@ export function DownloadStatus({ locale }: { locale?: Locale }) {
 }
 
 export function LocaleSettings() {
-  const { t, failed, retry } = useLanguage()
-  const { preference, setLocale, downloading, setLogClock } = useContext(SettingsContext)
+  const { t } = useLanguage()
+  const { preference, setLocale, downloading, retry, setLogClock } = useContext(SettingsContext)
   const logClock = useClockFormat()
   return <>
     <span className="settingName">
@@ -136,7 +159,7 @@ export function LocaleSettings() {
       </Select>
       <DownloadStatus locale={downloading} />
     </div>
-    {failed && <button onClick={retry}>{t('Retry language download')}</button>}
+    {retry && <button onClick={retry}>{t('Retry language download')}</button>}
     <label htmlFor="log-clock">{t('In-game clock')}</label>
     <Select id="log-clock" value={logClock} onChange={e => setLogClock(e.target.value as LogClockFormat)}>
       <option value="auto">{t('Browser default')}</option>

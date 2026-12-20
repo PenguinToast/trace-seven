@@ -193,6 +193,30 @@ test('Profile sync combines deck deletions, new decks and campaign progress acro
   assert.deepEqual(result.data, { custom: { copy: runner, new: corp }, campaign: next })
 })
 
+test('Keeping an edited deck over a deletion preserves its organization in either sync order', () => {
+  const id = 'a'.repeat(64)
+  const flags = { favorite: true, archived: true, recent: 700 }
+  const deckPrefs = { labels: original.labels, decks: { [id]: { ...flags, labels: [league] } } }
+  const base = { user: 'player', version: 1, data: { custom: { [id]: corp }, deckPrefs } }
+  const edited = { custom: { [id]: { ...corp, name: 'Offline edits' } }, deckPrefs }
+  // Removing the deck prunes all its preferences. Explicit global label
+  // deletion on the same device must still prevail if the deck is restored.
+  for (const deleted of [empty, { ...empty, deleted: [league] }]) {
+    const removed = { custom: {}, deckPrefs: deleted }
+    for (const local of [true, false]) {
+      const backup = { base, data: local ? edited : removed }
+      const remote = { ...base, version: 2, data: local ? removed : edited }
+      const kept = reconcile(backup, remote, local)
+      assert.equal(kept.conflicts.length, 1)
+      assert.deepEqual(kept.data.custom, edited.custom)
+      assert.deepEqual(kept.data.deckPrefs, deleted.deleted ? { ...deleted, decks: { [id]: flags } } : deckPrefs)
+      const dropped = reconcile(backup, remote, !local)
+      assert.deepEqual(dropped.data.custom, {})
+      assert.deepEqual(dropped.data.deckPrefs, deleted)
+    }
+  }
+})
+
 test('Changing decks in one tab preserves a replay sharing opt-out in another', () => {
   const base = { user: 'player', version: 1, data: {} }
   const decks = { custom: { runner } }

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
-import { upgradeMatchSummaries } from './upgradeMatchSummaries.ts'
+import { summaryColumn, upgradeMatchSummaries } from './upgradeMatchSummaries.ts'
 import {
   accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, choiceSigningSchema, emailSchema, joinPushSchema, legacyBundleSchema, lobbyChatSchema, matchSummarySchema, originalGameSchema,
   playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, roomDefaultsSchema, sessionSignInSchema, startGuardSchema, storageUpgradeSchema, timingDefaultsSchema,
@@ -133,6 +133,15 @@ async function runtimeGrants(db: pg.Client, role: string) {
   return rows[0].ready === true
 }
 
+// A restored ledger can outlive its signing row or summary trigger. Check
+// with the serving login before advertising readiness or recording a release.
+export async function verifyMatchStorage(db: pg.Client) {
+  if (!(await db.query('SELECT 1 FROM choice_signing WHERE id AND octet_length(secret)=32')).rowCount)
+    throw Error('Restore the live choice signing key before starting the game.')
+  if (!await summaryColumn(db) || (await db.query('SELECT 1 FROM matches WHERE summary IS NOT DISTINCT FROM NULL LIMIT 1')).rowCount)
+    throw Error('Install and backfill match summaries before starting the game.')
+}
+
 // Run under the serving replica's maintenance lock with its own credentials.
 export async function verifyRuntimeSchema(db: pg.Client) {
   if ((await history(db)).length < migrations.length)
@@ -140,6 +149,7 @@ export async function verifyRuntimeSchema(db: pg.Client) {
   const { rows } = await db.query('SELECT current_user AS role')
   if (!await runtimeGrants(db, rows[0].role))
     throw Error('Netrunner runtime database grants are incomplete.')
+  await verifyMatchStorage(db)
 }
 
 export async function initializeDatabase(db: pg.Client, runtimeRole: string, { dedicatedRole = false } = {}) {

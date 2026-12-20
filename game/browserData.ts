@@ -18,6 +18,8 @@ async function download(key: string) {
   const digest = Uint8Array.from(hash.match(/../g)!, byte => parseInt(byte, 16))
   const response = await fetch('/packs/' + key + '/' + hash + '.json', {
     integrity: 'sha256-' + btoa(String.fromCharCode(...digest)),
+    // A stalled shared request must release the opening screen and allow retry.
+    signal: AbortSignal.timeout(30_000),
   })
   if (!response.ok) throw Error('Download failed: ' + key)
   return response.json()
