@@ -22416,3 +22416,44 @@ checked both fourth archives with new cursors. The 54 and 53 saved
 updates include three recovery cases. All passed across 10,283 steps
 including diagnostics. Recheck old failures once per changed verifier,
 then check only new receipts. None of that work adds training games.
+
+### E597 · Can smaller attention projections preserve the frozen policy?
+
+The two live cross reads in E595 are a large part of the calculation.
+For each, replace its 192 to 384 linear map for keys and values with
+two factors through rank 96, 64 or 32. These retain 75%, 50% or 25%
+of the original multiply-accumulates **in those layers**. Project
+onto the leading eigenvectors of each read's output covariance,
+correcting the bias to keep the original mean. Fit on live inputs only.
+Exclude padding, training targets and future outcomes from the fit.
+
+With CPU FP32, one thread, hidden CUDA and the E587 simulator,
+run `python -B bench/neural/kv_rank.py --exe SIM --out NEW.json`.
+Report `550bb980d269` used the frozen teacher-free E428 parent
+`5bf66678dd7c`. Authenticate both archives and verify each replay
+of 432 games against the stored referee commitments. Fit on E428 A
+lane 0, every 32nd ordinary registration index. Those 14 games gave
+5,240 observations and 529,205 visible board and move entries.
+Score every 16th ordinary index on B lane 1. Carry both seats'
+recurrent histories over 11,228 observations in 27 games. Compare
+to one real two-pass update on B lane 0. These are fixed trajectories.
+
+| Change | Corp KL | Corp changed favorite / 2,765 | Runner KL | Runner changed favorite / 7,229 | CPU s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Parent | 0 | 0 | 0 | 0 | 13.12 |
+| One update | .00108 | 46 | .00070 | 67 | 12.95 |
+| Rank 96 | .00297 | 76 | .00245 | 109 | 12.21 |
+| Rank 64 | .00894 | 130 | .00695 | 185 | 11.44 |
+| Rank 32 | .03904 | 212 | .03391 | 357 | 10.66 |
+
+Even rank 96, preserving 96.9% and 97.5% of the calibration variance,
+changed the policy more than one reference update in both seats.
+Keep the full projections. Single CPU timings including packing
+cannot establish GPU speed. A future learned compression trial
+would need its own training and transfer comparison. These changes
+in action preference alone give no direction for the win rate.
+
+Meanwhile E542 A `e9882ef34ee4` and B `adf2b9812d6c` reached
+71 saved updates each. The E596 verifier advanced by 17 and 18
+updates respectively, with no new recoveries. Only E542 contributes
+to current training progress, 61,344 games across the four learners.
