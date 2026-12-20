@@ -30836,3 +30836,31 @@ wall time, also dropping one pair per block for a sensitivity check.
 The tests cover resumed assignment, corrupted counts, correction
 tapes and the independent verification gate. A full package rehearsal
 and Linux timing on a new campaign remain outstanding.
+
+### E832 · Verify two later Scratch origins for a delayed conversion
+
+E367 transferred Scratch at 245,760 full games. Can another 32,768
+games before the switch improve generalization under the compact
+learner? Those games already exist. Recompute E219's full report,
+verify both independent continuations and transfer the original
+tensors with the E356 input equivalence check. Leave the E367
+allowlist untouched. The E219 seeds were 307 and 311. The resulting
+278,528-game parents both have 613 designs and 104 model tensors
+matching the compact-9 inputs of E449 and E475. No full-policy
+evaluation resets, teacher or inherited AdamW state. The step
+counts in the new parents record full-model history.
+
+From `game/` run `late_origins.py --build` once with Torch 2.9.1,
+then omit the flag for complete CPU readback. Verified checkpoints
+and sidecar receipts live in `.neural/late-origins-e832`. For a
+package, `parent_bytes('horizon-e')` and `parent_bytes('horizon-f')`
+authenticate them without importing Torch. Use ordinary compact
+initialization with fresh AdamW. Do not use a warm-resume adapter.
+
+Use E449's existing early controls if their exact learner, schedules
+and seeds can be matched. Plan 17,280 games on each of two streams
+per late parent and compare both starts and endpoints on independent
+paired development openings. This could save 69,120 training games.
+Only two late origins are independent. The treatment includes the
+extra full training, roughly 2,490 and 2,468 GPU seconds respectively.
+Report strength per total compute separately. No learning result yet.

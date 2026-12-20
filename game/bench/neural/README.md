@@ -48,6 +48,18 @@ yet. The E803 reference is 68,636 games/h per GPU through saves
 and 48,264 including evaluation. See [the study](study.md) for
 the separate decision, transfer and wall-time results.
 
+E829–831 prepare compact uploads for the existing cloud actor
+graphs. The local replay matched all 864 saved E828 transcripts
+and PPO inputs. Two temporary worker overlays passed CPU checks.
+Benchmark a new deployment before changing the cloud default.
+
+E827–828 establish that each seat can resume a historical Scratch
+position with its own memory and learn from the continuation.
+E832 prepares two later teacher-free checkpoints to test delaying
+the switch to compact training. Use `natural_branch.py` and
+`late_origins.py` with no flags to verify the existing results on
+CPU. Neither experiment establishes a strength improvement yet.
+
 E777 closes the E763 comparison. Shared encoder calculations made
 the two PPO passes 2.52× faster per choice. At 40 updates Runner
 gained 22 transfer wins and Corp lost 15 against Hard. Both paired
