@@ -28993,3 +28993,30 @@ eliminate only 231 of 23,048 and 359 of 26,468 calls. Prioritize
 overlap of independent collectors and reducing per-call cost over
 another increase in slots alone. Keep the comparison running
 through the 40-update endpoints and paired strength panels.
+
+### E769 · Does CUDA graph input preparation improve complete training?
+
+Resume E712 A0 and B1 with their saved optimizer states. These
+are the first and last slots in archive order. Check signed
+archives, endpoint hashes, AdamW ages 223,574 and 221,640 and
+the local simulator before training. Run `e769_inputs.py --parents
+ATTEMPT` once and then `--stage`. After reserving E726, each
+stream adds 3,864 Standard and 6,456 Open pairings absent from the
+299,507 prior distinct pairs enumerated by the scheduler. Match
+those pairings across streams with seeds 1201 and 1213. Count 48
+lesson games separately per stream.
+
+Run `scatter_crossover.py --run` on one 4090. Save the report as
+`.neural/scatter-e769/trained.json`. Omit the flag for readback.
+Two independent Scratch learners each continue for 24 updates
+of 432 games. They switch input delivery together every three
+updates in order ABBA BAAB. A uses ordinary delivery, B captures
+preparation for primary batches through 384 rows. Both retain
+ordinary TypeScript recovery, independent verification, two PPO
+passes and the same control settings. The primary measurement
+uses the second learner's save clock from first to third save
+of every block. This excludes the first round of every block,
+including repeats, and yields 6,912 games per condition. Include
+all 20,736 games and startup in the full clock. Phase seconds
+sum overlapping workers. No independent strength contrast follows
+from interleaving both modes in the same learners.

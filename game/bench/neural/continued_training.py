@@ -47,6 +47,11 @@ class Schedule:
 
 
 def schedule(config, root=None):
+    if 'scatter_crossover' in config:
+        require(config == dict(dispatch=False, two_step=False, scatter_crossover=True)
+                and all(type(v) is bool for v in config.values()), 'E769 requires the ordinary recipe')
+        from e769_inputs import plan
+        return plan()
     if 'play_prior' in config and 'runner_trial' not in config:
         # Replicate the selected E734 arm on the two E686 parents, keeping
         # E686's dispatch schedule and reusing the original control.
@@ -149,6 +154,9 @@ class Dispatch(Actor):
         self.slot, self.config = slot, config
 
     def __call__(self, *args, simulator, **kw):
+        if self.config.get('scatter_crossover') and self.session is None:
+            from scatter_crossover import attach
+            self.session = attach(kw['graphs'], self.args, self.teacher_free)
         if self.config.get('runner_effects') and simulator.shadow and len(self.proofs) == 1:
             from effect_trial import compare_opening
             compare_opening(self.args.output)

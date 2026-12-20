@@ -97,6 +97,9 @@ def start_with_moments(model, opt, path, initial):
     if parent is None:
         from after_training import parent as after_parent
         parent = after_parent(path, initial)
+    if parent is None:
+        from e769_inputs import parent as range_parent
+        parent = range_parent(path, initial)
     if parent is None or opt.state:
         raise ValueError('Expected a fresh optimizer and a pinned Scratch parent')
     raw = path.read_bytes()
