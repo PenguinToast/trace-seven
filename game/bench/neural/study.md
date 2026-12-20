@@ -31031,3 +31031,31 @@ intermediates and older inputs. The disk check read 12,171,354,112
 bytes free. The deployed input delta was 21,431,944 bytes for
 96,672,173 bytes of inputs. Each device verified its 1,008 archived
 baseline games before starting. Count actual cache hits at closeout.
+
+### E836 · Separate strength at conversion from subsequent learning
+
+Run `python -IB bench/neural/late_growth.py` in game/ to measure the
+archived E449 curves. Supply the E834 attempt after the terminal
+receipts and report are available. Subtract the initial difference
+from the later difference on the same openings to measure whether
+compact training preserves any head start from delayed conversion.
+The later parents cost an additional 32,768 full-model games each.
+
+Each development grid contributes 144 unique family pairs. Give
+both grids equal weight and average optimizer seeds and rivals
+within each opening before computing uncertainty. Count the common
+direct policy and the same-seat Hard control once per opening.
+The paired intervals condition on the fitted policies. These
+historical results add no games.
+
+| Seat | Rival | Hard control | Early direct | At 16 | At 40 | 40 minus direct in points [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 177/288 | 78/288 | 193/576 | 218/576 | +10.76 [5.07, 16.46] |
+| Corp | Medium, Guarded and Past | 699/864 | 499/864 | 1,177/1,728 | 1,204/1,728 | +11.92 [8.14, 15.71] |
+| Runner | Hard | 111/288 | 74/288 | 200/576 | 215/576 | +11.63 [5.83, 17.44] |
+| Runner | Medium, Guarded and Past | 608/864 | 484/864 | 1,002/1,728 | 1,042/1,728 | +4.28 [1.25, 7.32] |
+
+Most recovery after conversion occurred by update 16. Against
+Hard the remaining 24 updates added 4.34 points [−.30, 8.98]
+for Corp and 2.60 [−2.16, 7.37] for Runner. Both endpoints
+remained under 38%. E835 starts from a different training age.
