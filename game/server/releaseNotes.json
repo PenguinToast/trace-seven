@@ -1677,5 +1677,63 @@
     "changes": [
       "In Hard Skirmish, the Runner bot plans how to get past all the ice on a remote server in one run. It can start looking for the right icebreakers and saving credits before you install an agenda there."
     ]
+  },
+  {
+    "id": "eternal-and-reboot",
+    "supersedes": [
+      "original-core-and-genesis",
+      "creation-through-chaos",
+      "complete-constructed-pool",
+      "historical-rulings",
+      "earlier-formats-and-eternal",
+      "card-ability-fixes",
+      "agenda-exchange-points",
+      "playable-deck-picker",
+      "choosing-a-format",
+      "classic-skirmish-tactics",
+      "fewer-repeated-choices",
+      "choosing-cards-amounts-and-breaks",
+      "archives-quick-picks",
+      "current-and-custom-formats",
+      "historical-skirmish-decks",
+      "fixed-solo-difficulty",
+      "original-card-frames",
+      "skirmish-plans-across-turns",
+      "card-pool-artwork",
+      "shared-card-printings",
+      "older-card-text",
+      "hard-skirmish-card-combinations",
+      "name-card-choices",
+      "hard-skirmish-combo-draws",
+      "distinct-translated-card-names",
+      "reboot-format",
+      "matching-card-zoom",
+      "reboot-preconstructed-decks",
+      "reboot-deck-guides",
+      "reboot-opponents",
+      "reboot-deck-selection",
+      "runner-spending",
+      "sharing-reboot-decks",
+      "architect-unrezzed-ice",
+      "organize-deck-library",
+      "architect-remote-score-timing",
+      "manage-deck-labels",
+      "architect-layered-remotes"
+    ],
+    "title": "Eternal and Reboot",
+    "changes": [
+      "Play Eternal with cards from the original Core Set through Vantage Point. Under Other rules, choose an earlier card pool and restriction list for Standard, Startup or Eternal.",
+      "In Skirmish, try either side of any historical format with ready-made decks, including tournament lists from 2017–2020.",
+      "Play Reboot with rebalanced cards and new designs. In Skirmish, try 25 community decks with strategy guides.",
+      "In the workshop, copy Reboot decklists to RetekiDB or import a list or public link from RetekiDB.",
+      "For Open NSG, choose Standard, Vantage Point and No list under Other rules. Boxed sets are no longer available for new decks or rooms.",
+      "New decks and rooms remember your format. Current rules follow updates, while custom rules and existing decks and games stay fixed.",
+      "In the deck library, organize decks with private labels and favorites. Archive saved decks to hide them from match pickers.",
+      "In Skirmish and Multiplayer, the deck picker shows playable decks first. Reveal the rest to see why you can’t use them.",
+      "Choose a favorite printing under Card art in the workshop. In new matches and replays, everyone who can see your card sees that artwork.",
+      "In Archives with Smart timing, choose which faceup cards to host or remove from the game, then access the rest with one confirmation.",
+      "In Hard Skirmish, the Corp saves credits to defend its next score. The Runner plans how to get through several layers of ice and still afford to steal the agenda.",
+      "Adaptive difficulty is no longer available in solo play. Unfinished games and saved settings that used it switch to Medium."
+    ]
   }
 ]

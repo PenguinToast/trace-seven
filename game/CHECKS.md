@@ -1,5 +1,10 @@
 # Trace Seven · Beta test results
 
+## What’s new after build 268 · December 20, 2026
+
+- **Publication** · The running game and release history both showed build 268 at `11c045eef`. In temporary local PostgreSQL tables seeded with the published IDs, the next build recorded all 38 pending IDs and their replacement. It showed the 12 bullets under **Eternal and Reboot** once. Restarting preserved the entry, rolling back the catalog produced no repeat highlights and the earlier notes stayed unchanged.
+- **Reading the notes** · On a clean build with the changelog changes, the local preview passed all 80 [responsive profiles](#responsive-ui-checks) in Chromium and WebKit, including short landscape phones and every iPhone Duo layout. Checked opening, scrolling to the last bullet, closing and reopening, keyboard dismissal, text wrapping and 60 rotations or fold transitions. Both browsers covered English and sampled all 12 translations. These checks used emulated guest sessions. Physical devices, screen readers and native-speaker review were outside this pass.
+
 ## Creating the same label offline · December 20, 2026
 
 - **Responsive controls** · Ran the guest workshop, label manager and match picker in all 80 [profiles](#responsive-ui-checks), including short landscape and every Duo layout. All 45 Chromium and 35 WebKit cases passed, including samples of all 12 translations. Also checked mixed assignment at 390 × 844 and 568 × 320, and two-tab updates and reload at 390 × 844. Storage tracing found no access to the old preference keys. The full sweep used an unminified bundle and browser emulation. Physical devices and screen readers were untested.

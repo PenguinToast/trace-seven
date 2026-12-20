@@ -18,12 +18,18 @@ def catalog(data):
     seen = set()
     for i, entry in enumerate(entries, 1):
         if not isinstance(entry, dict) or set(entry) - {"supersedes"} != {"id", "title", "changes"}:
-            raise ValueError(f"Entry {i} must contain id, title and changes, with an optional supersedes ID.")
+            raise ValueError(f"Entry {i} must contain id, title and changes, with an optional supersedes field.")
         key, changes = entry["id"], entry["changes"]
         if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", key) or key in seen:
             raise ValueError(f"Invalid or duplicate release note ID at entry {i}: {key!r}.")
-        if "supersedes" in entry and (not isinstance(entry["supersedes"], str) or entry["supersedes"] not in seen):
-            raise ValueError(f"Entry {key} can only supersede an earlier catalog ID.")
+        if "supersedes" in entry:
+            targets = entry["supersedes"]
+            if isinstance(targets, str):
+                targets = [targets]
+            if (not isinstance(targets, list) or not targets
+                    or any(not isinstance(target, str) or target not in seen for target in targets)
+                    or len(set(targets)) != len(targets)):
+                raise ValueError(f"Entry {key} must supersede one or more distinct earlier catalog IDs.")
         seen.add(key)
         if (not isinstance(changes, list) or not changes
                 or any(not isinstance(s, str) or not s.strip() for s in [entry["title"], *changes])):

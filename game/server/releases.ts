@@ -4,21 +4,22 @@ import type { Release, ReleaseInfo, ReleaseNotes } from '../protocol.ts'
 import { releaseNumber } from '../version.ts'
 import catalog from './releaseNotes.json' with { type: 'json' }
 
-type Change = ReleaseNotes & { id: string; supersedes?: string }
+type Change = ReleaseNotes & { id: string; supersedes?: string | string[] }
 type Build = Pick<Release, 'number' | 'commit'>
 type Row = { number: string; commit_sha: string; notes: ReleaseNotes; first_live: Date }
 
 // Only the first entry could also ship from the last single-edition build.
 // Namespace every later ID so a legacy slug cannot silently hide a new change.
 const ledgerId = (id: string) => id === catalog[0].id ? id : 'change:' + id
+const supersededIds = ({ supersedes }: Change) => typeof supersedes === 'string' ? [supersedes] : supersedes ?? []
 const releaseNotes = catalog.map((entry: Change) => ({
-  ...entry, id: ledgerId(entry.id), supersedes: entry.supersedes && ledgerId(entry.supersedes),
+  ...entry, id: ledgerId(entry.id), supersedes: supersededIds(entry).map(ledgerId),
 }))
 
 function highlights(entries: Change[]): ReleaseNotes {
   // Hide outdated text only when both entries ship together. Claim every
   // pending ID so a rollback cannot publish the older wording again.
-  const superseded = new Set(entries.map(entry => entry.supersedes))
+  const superseded = new Set(entries.flatMap(supersededIds))
   const visible = entries.filter(entry => !superseded.has(entry.id))
   return {
     title: visible.length > 1 ? 'Highlights' : visible[0]?.title ?? '',

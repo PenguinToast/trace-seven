@@ -352,10 +352,12 @@ test('skipped builds publish together once, including simultaneous binds, restar
   try {
     const build = (number: number) => ({ number, commit: number.toString(16).padStart(40, '0') })
     const controls = { id: 'controls', title: 'Controls', changes: ['New controls'] }
-    const draft = { id: 'draft', title: 'Ice', changes: ['Earlier controls'] }
-    const ice = { id: 'ice', supersedes: draft.id, title: 'Ice', changes: ['Break ice', 'Boost strength'] }
+    const preview = { id: 'preview', title: 'Ice', changes: ['Prototype'] }
+    const draft = { id: 'draft', supersedes: preview.id, title: 'Ice', changes: ['Earlier controls'] }
+    const costs = { id: 'costs', title: 'Costs', changes: ['Earlier costs'] }
+    const ice = { id: 'ice', supersedes: [draft.id, costs.id], title: 'Ice', changes: ['Break ice', 'Boost strength'] }
     const bids = { id: 'bids', title: 'Bids', changes: ['Smarter bids'] }
-    const entries = [controls, draft, ice, bids]
+    const entries = [controls, preview, draft, costs, ice, bids]
     const first = await recordRelease(db, build(192), [controls])
     assert.deepEqual(first[0].notes, { title: 'Controls', changes: ['New controls'] })
     const [a, b] = await Promise.all([recordRelease(db, build(196), entries), recordRelease(replica, build(196), entries)])
@@ -368,7 +370,7 @@ test('skipped builds publish together once, including simultaneous binds, restar
     assert.deepEqual(await recordRelease(db, build(196), [...entries, newer]), a)
     await assert.rejects(recordRelease(db, { ...build(196), commit: 'c'.repeat(40) }, entries), /different commit/)
     assert.deepEqual(await recordRelease(db, build(192), [controls]), first)
-    const maintenance = await recordRelease(db, build(197), [controls, draft])
+    const maintenance = await recordRelease(db, build(197), [controls, preview, draft, costs])
     assert.deepEqual(maintenance[0].notes, { title: '', changes: [] })
     // Reusing wording with a new ID is deliberate. A restart cannot consume it.
     const [next, ...earlier] = await recordRelease(db, build(198), [...entries, newer])
@@ -377,7 +379,9 @@ test('skipped builds publish together once, including simultaneous binds, restar
     const mappings = await db.query('SELECT change_id, number::int FROM game_release_changes ORDER BY change_id')
     assert.deepEqual(mappings.rows, [
       { change_id: 'bids', number: 196 }, { change_id: 'controls', number: 192 },
-      { change_id: 'draft', number: 196 }, { change_id: 'ice', number: 196 }, { change_id: 'more-controls', number: 198 },
+      { change_id: 'costs', number: 196 }, { change_id: 'draft', number: 196 },
+      { change_id: 'ice', number: 196 }, { change_id: 'more-controls', number: 198 },
+      { change_id: 'preview', number: 196 },
     ])
     // Multiple versions can bind during a rolling deployment.
     const same = [...entries, newer, { ...ice, id: 'other' }]

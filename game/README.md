@@ -173,7 +173,9 @@ Follow the [repository workflow](../AGENTS.md). Codex commits tested changes and
 
 Use the [editorial guidelines below](#writing-whats-new) to decide whether to append an entry to [releaseNotes.json](server/releaseNotes.json). Give each entry a unique lowercase hyphenated `id`, a short `title` naming the feature and a nonempty `changes` list. Settle the English wording before translating the title and each bullet in all 12 languages.
 
-Keep committed entries in order and unchanged. To correct an earlier entry, append a replacement and set its optional `supersedes` field to the earlier ID. If both ship together, the release records both IDs and shows only the replacement. Previously published notes stay unchanged. From the repository root, run `python3 -B game/deploy/check_release_notes.py` to check the list against Git history. In `game/`, run `npm run check` to check translations. Local builds preview the last entry without publishing it.
+Keep committed entries in order and unchanged. To correct an entry or combine several unpublished entries, append a replacement. Set `supersedes` to one earlier ID or an array of distinct earlier IDs. The release records all the IDs that ship together and shows only the replacement for the listed entries. Previously published notes stay unchanged. Check the serving build and published IDs before consolidating so the new text covers only changes players haven’t seen.
+
+From the repository root, run `python3 -B game/deploy/check_release_notes.py` to check the list against Git history. In `game/`, run `npm run check` to check translations. Local builds preview the last entry without publishing it.
 
 The [production workflow](../.github/workflows/production.yml) stamps each image with its run number and commit. When the first numbered replica binds its socket, it records the build and its unpublished entries in one transaction before passing readiness. A single entry uses its own title. Multiple entries appear under **Highlights** in file order. If builds 193–195 never start serving, build 196 includes all their pending entries. No manual carryover is needed.
 
