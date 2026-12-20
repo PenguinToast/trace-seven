@@ -1,5 +1,6 @@
 import { catalogKey } from '../i18n/messages.ts'
-import { cards, cardSets, setNames, type Card, type Deck } from '../../catalog.ts'
+import { cards, cardSets, historicalIds, setNames, type Card, type Deck } from '../../catalog.ts'
+import { requestHistoricalRules } from '../cards/historicalRules.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import type { Language } from '../i18n/translator.ts'
 import type { LocalizedCard } from '../i18n/cards.ts'
@@ -135,6 +136,7 @@ export function deckContains(deck: Deck, term: string, localize: SearchLanguage)
   return [deck.identity, ...Object.keys(deck.cards)].some(id => {
     const card = cards[id]
     if (!card) return false
+    if (historicalIds.has(id)) requestHistoricalRules()
     const { titles, rules } = lookup(card, localize)
     return titles.some(title => title.includes(term)) || wordStart(rules, { words: term, quoted: false })
   })
@@ -153,11 +155,13 @@ function abilityMatch(rules: string[], term: Term) {
 function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean, localize: SearchLanguage) {
   const { terms, tests } = parse(query, localize)
   const eligible = (card: Card) => tests.every(test => matches(card, test))
-  if (!terms.length) return titlesOnly ? [] : candidates.filter(eligible)
+  let historical = false
+  if (!terms.length) return { hits: titlesOnly ? [] : candidates.filter(eligible), historical }
   const phrase = terms.map(t => t.words).join(' ')
   const title = compact(phrase)
   const quoted = terms.some(t => t.quoted)
   function rank(card: Card) {
+    if (!titlesOnly && historicalIds.has(card.id)) historical = true
     const { titles, joined, fields, rules } = lookup(card, localize)
     // Match M.I.C., Boi-tatá and similar titles even without separators.
     if (joined.includes(title)) return terms.length * 7
@@ -176,12 +180,15 @@ function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean,
     if (!titlesOnly && terms.length > 1 && wordStart(rules, { words: phrase, quoted: true })) return score + 0.5
     return score
   }
-  return candidates.filter(eligible).map(card => ({ card, score: rank(card) }))
+  const hits = candidates.filter(eligible).map(card => ({ card, score: rank(card) }))
     .filter(hit => hit.score).sort((a, b) => b.score - a.score).map(hit => hit.card)
+  if (historical) requestHistoricalRules()
+  return { hits, historical }
 }
 
-export const searchCards = (query: string, candidates: readonly Card[], localize: SearchLanguage = original) => ranked(query, candidates, false, localize)
-export const searchTitles = (query: string, candidates: readonly Card[], localize: SearchLanguage = original) => ranked(query, candidates, true, localize)
+export const searchResults = (query: string, candidates: readonly Card[], localize: SearchLanguage) => ranked(query, candidates, false, localize)
+export const searchCards = (query: string, candidates: readonly Card[], localize: SearchLanguage = original) => searchResults(query, candidates, localize).hits
+export const searchTitles = (query: string, candidates: readonly Card[], localize: SearchLanguage = original) => ranked(query, candidates, true, localize).hits
 
 // A single misplaced adjacent pair counts as one typo, just like a
 // missing, extra or substituted letter. Used only for an empty result.

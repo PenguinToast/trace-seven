@@ -1,8 +1,8 @@
 import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, isAgenda, left, plan, type Plan, skip, spec, stealValue } from '../shared.ts'
-import { corpTraits } from '../traits.ts'
+import { counters, iceBlank, isAgenda, left, plan, type Plan, printedScoreDamage, skip, spec, stealValue } from '../shared.ts'
+import { iceEffects } from '../encounters.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { rezPrice } from './defense.ts'
 import { actionType } from './mirrormorph.ts'
@@ -19,10 +19,44 @@ const decoy = (x: Context, f: Face) =>
   canConcealAgenda(x) && x.v.servers.some(s => plausibleDecoy(s) && s.root.includes(f))
 
 const installable = (p: Face) => ['ice', 'asset', 'upgrade', 'agenda'].includes(spec(p)?.type)
-const netDamage = (p: Face) => corpTraits.netDamage.has(p.id ?? '')
 const active = (x: Context, id?: string) => x.roots.some(t => t.rezzed && t.id === id)
 const threatened = (x: Context, f: Face) =>
   x.v.window === 'approach-server' && x.server(x.v.run?.server)?.root.includes(f)
+
+function netOnApproach(x: Context, ice: Face) {
+  if (iceBlank(ice)) return false
+  // These public previews include damage without a type. The Fairchild
+  // choices deal core damage and Flare deals meat damage.
+  switch (ice.id) {
+    case 'fairchild': case 'fairchild_3_0': case 'flare': return false
+    // Variable amounts and delayed triggers have no fixed damage preview.
+    case 'thoth': case 'kakugo': case 'chum': return true
+    case 'chetana': return !!x.v.runner.hand.length
+  }
+  return iceEffects(ice, x.server(x.v.run?.server), x.v).some(fx =>
+    fx && !fx.core && (fx.damage || (fx.damagePerTag && x.v.runner.tags)))
+}
+
+function netOnAccess(x: Context, target: Face, credits: number) {
+  if (target.suppressed) return false
+  switch (target.id) {
+    case 'breached_dome': case 'city_works_project': return false // meat
+    case 'project_junebug': return credits >= 1 && counters(target) > 0
+    case 'esca': return !!x.v.runner.tags
+    case 'mavirus': return target.rezzed
+  }
+  const hint = cardHints[target.id!]
+  const access = hint?.accessDamage
+  return !!hint?.stealDamage || (access && !access.core && credits >= access.cost &&
+    (access.base > 0 || (access.perAdvancement && counters(target) > 0)))
+}
+
+function netOnScore(x: Context, id: string) {
+  if (id === 'viral_weaponization') return true // at the end of this turn
+  const hint = cardHints[id]
+  return (hint?.scoreDamage?.type ?? hint?.tagDamage?.type ?? 'net') === 'net' &&
+    printedScoreDamage(x.v, id) > 0
+}
 
 function stopWithTag(x: Context, f: Face) {
   return tags(x) && x.v.window === 'approach-server' && !threatened(x, f) &&
@@ -150,10 +184,10 @@ export function rezAsset(x: Context, position: ScoringPosition, f: Face): Plan {
       return own && counters(f) >= 2 ? plan(20, 'Spend the advancements to tag the Runner.') : skip
     case 'prana_condenser': {
       const ice = x.face(v.run?.ice)
-      if ((v.window === 'approach-ice' && ice?.rezzed && netDamage(ice)) ||
-          (breach && site?.root.some(t => t.id === 'urtica_cipher' || t.id === 'fujii_asset_retrieval' ||
-            t.id === 'sting' || (t.id === 'byte' && c.credits >= 5) || (t.id === 'esca' && r.tags) ||
-            (t.id === 'mavirus' && t.rezzed))) ||
+      const rez = v.actions.find(a => a.kind === 'rez' && a.card === f.uid)
+      const credits = c.credits - (rez ? rezPrice(rez, f) : 0)
+      if ((v.window === 'approach-ice' && ice?.rezzed && netOnApproach(x, ice)) ||
+          (breach && site?.root.some(t => netOnAccess(x, t, credits))) ||
           (own && v.window === 'start-window' &&
             (active(x, 'reaper_function') || (active(x, 'bladderwort') && c.credits <= 4))))
         return plan(4, 'Convert net damage into credits and a power counter.')
@@ -250,8 +284,9 @@ export function prepareAsset(x: Context, best: Pick): Pick {
   const operation = a.kind === 'play' && !a.server
   const repeat = v.phase === 'action' && x.m.wageActions && wageKey(a)
   const times = repeat ? (x.m.wageActions![repeat] ?? 0) + 1 : 0
-  const hit = target && (score || operation) && netDamage(target) &&
-    (target.id !== 'mindscaping' || best.score >= 79)
+  const hit = target?.id && (score ? netOnScore(x, target.id) : operation && (
+    cardHints[target.id]?.directDamage?.type === 'net' || target.id === 'complete_image' ||
+    (target.id === 'neurospike' && x.m.success) || (target.id === 'mindscaping' && best.score >= 79)))
   if (!score && !collect && !layer && !operation && !times && a.kind !== 'trash-resource') return best
   const cost = a.kind === 'rez' ? rezPrice(a, target)
     : a.kind === 'advance' ? 1 : a.kind === 'trash-resource' ? 2

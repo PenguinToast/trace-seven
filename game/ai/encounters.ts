@@ -9,22 +9,12 @@ import type { Context } from './context.ts'
 import { disposableBypass, heapBreakers, limitedUses, specialCost, stealth, unusedMemory, usesNeeded } from './specialBreakers.ts'
 import { programFits, programPrice } from './runner/programs.ts'
 import { coreCost, sufferedCore } from './runner/core.ts'
-import { counters, fracterOnly, has, iceBlank, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
+import { counters, fracterOnly, has, iceBlank, remote, spec, strength, subtypes, threat } from './shared.ts'
+import { activeBreakers, classes, coreIce, iceTypes, supports } from './breakerClasses.ts'
+export { activeBreakers, classes, iceTypes, supports } from './breakerClasses.ts'
 
 // Both hints and bots estimate prices from public rates and use the
 // rules engine's exact quotes in an encounter.
-const types: Record<string, string> = { fracter: 'barrier', killer: 'sentry', decoder: 'code gate', ai: 'ai' }
-export const classes: Record<string, string> = Object.create(null)
-for (const q of Object.values(cards)) {
-  if (!q.subtypes.includes('icebreaker')) continue
-  classes[q.id] = types[q.subtypes.find((t) => types[t]) || ''] || 'ai'
-}
-const coreIce = ['barrier', 'sentry', 'code gate']
-export function iceTypes(ice: Face) {
-  // Live encounters carry current types. Between runs a hosted
-  // Chromatophores still opens this route to all three breaker classes.
-  return ice.iceTypes ?? (ice.hosted?.some(f => f.id === 'chromatophores') ? coreIce : spec(ice)?.subtypes ?? [])
-}
 export function firstEncounter(x: Context, ice: Face) {
   const kit = x.v.runner.identity
   if (kit.id !== 'rielle_kit_peddler_transhuman' || kit.suppressed ||
@@ -60,42 +50,6 @@ export function iceFee(x: Context, f: Face, s?: Server) {
   if (f.id === 'iq') cost += x.v.corp.hand.length
   if (['asteroid_belt', 'nebula', 'wormhole', 'orion'].includes(f.id!)) cost -= 3 * counters(f)
   return Math.max(0, cost)
-}
-
-export function supports(id: string, ice: Face) {
-  if (fracterOnly(ice) && classes[id] !== 'barrier') return false
-  const sub = iceTypes(ice)
-  if (!iceBlank(ice) && (icePreview[ice.id!]?.noAI || ice.id === 'hortum' && counters(ice) >= 3) &&
-      cards[id]?.subtypes.includes('ai')) return false
-  switch (id) {
-    // Encounter faces enumerate only the three core subtypes. Other
-    // interfaces still use the public print.
-    case 'gingerbread': return !!spec(ice)?.subtypes.includes('tracer')
-    case 'deus_x': return !!spec(ice)?.subtypes.includes('ap')
-    case 'sharpshooter': return !!spec(ice)?.subtypes.includes('destroyer')
-    case 'chameleon': return coreIce.some(t => sub.includes(t))
-    case 'aghora': return (spec(ice)?.cost ?? 0) >= 5
-    case 'sadyojata': return sub.filter(t => coreIce.includes(t)).length +
-      (spec(ice)?.subtypes.filter(t => !coreIce.includes(t)).length ?? 0) >= 3
-    case 'vamadeva': return (ice.subs?.length ?? icePreview[ice.id!]?.subs.length) === 1
-    case 'savant': return sub.includes('code gate') || sub.includes('sentry')
-    case 'adept': return sub.includes('barrier') || sub.includes('sentry')
-    case 'sage': return sub.includes('barrier') || sub.includes('code gate')
-    case 'laamb':
-    case 'engolo': return true
-  }
-  return (
-    classes[id] === 'ai' ||
-    sub.includes(classes[id]) ||
-    (['lobisomem', 'penrose'].includes(id) && sub.includes('barrier'))
-  )
-}
-export function activeBreakers(v: View) {
-  const tools: Face[] = []
-  visitRig(v, f => {
-    if (!f.facedown && !f.suppressed && classes[f.id!]) tools.push(f)
-  })
-  return tools
 }
 
 const iceActivations = (ice: Face, n: number) => Math.ceil(n / (icePreview[ice.id!]?.batch ?? 1))

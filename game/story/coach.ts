@@ -1,7 +1,7 @@
 import { cardName, english, joinMessages, msg, serverName, type Message } from '../engine/messages.ts'
 import { central } from '../engine/state.ts'
 import { cards } from '../catalog.ts'
-import { activeBreakers, supports } from '../ai/encounters.ts'
+import { activeBreakers, supports } from '../ai/breakerClasses.ts'
 import type { Action, Server, View } from '../types.ts'
 
 // In a starter remote, a hidden card could be Urtica Cipher.

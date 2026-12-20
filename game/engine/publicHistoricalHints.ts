@@ -5,6 +5,12 @@ import type { CardHints } from './api.ts'
 // in the browser and both pilots on the server see the same facts.
 export const historicalHints: Partial<Record<string, CardHints>> = {
   sweeps_week: { incomeFromGrip: true },
+  blue_level_clearance: { refill: { credits: 5, draw: 2 } },
+  violet_level_clearance: { refill: { credits: 8, draw: 4 } },
+  ultraviolet_clearance: { refill: { credits: 10, draw: 4 } },
+  ipo: { refill: { credits: 13 } },
+  lateral_growth: { refill: { credits: 4 } },
+  executive_retreat: { clickDraw: 5 },
   inside_job: { bypassDuringRun: 'firstEncounter' },
   spear_phishing: { bypassDuringRun: 'innermost' },
   architect: { untrashable: true },

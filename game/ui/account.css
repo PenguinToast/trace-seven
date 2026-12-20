@@ -1,6 +1,10 @@
 .checkingAccount {
-  min-height: 100dvh;
+  min-height: env(viewport-segment-height 0 0, 100dvh);
+  width: env(viewport-segment-width 0 0, 100%);
   display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  padding: 1em;
   align-items: center;
   justify-content: center;
   gap: 1em;

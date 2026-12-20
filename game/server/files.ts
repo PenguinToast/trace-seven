@@ -66,11 +66,13 @@ for (const locale of translated)
 for (const guide of guides)
   assets.set(guidePaths[guide], resolve(root, 'public/pages/' + guide + '.html'))
 const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css)$/
-// Build-produced JSON stays at the game origin, including in R2 mode.
+// Optional browser modules and data stay at the game origin, including in R2 mode.
 // Check the exact body before allowing an immutable cache entry.
-const packPath = /^\/packs\/((?:locale|art|historical)-[a-z]{2}(?:-Han[st])?)\/([a-f0-9]{64})\.json$/
+const packPath = /^\/packs\/((?:locale|art|historical|rules|rulings)-[a-z]{2}(?:-Han[st])?)\/([a-f0-9]{64})\.json$/
+const modulePath = /^\/modules\/(pages|ai|importReplay)\/([a-f0-9]{64})\.js$/
 export function isAssetPath(path: string) {
-  return assets.has(path) || discovery.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path) || packPath.test(path) || !!parsePath(path)
+  return assets.has(path) || discovery.has(path) || media.has(path) || objects.has(path) ||
+    staticBundle.test(path) || packPath.test(path) || modulePath.test(path) || !!parsePath(path)
 }
 const locked = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
@@ -114,8 +116,10 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
   }
   // Cloud Connector handles only canonical, query-free asset paths. Keep
   // every other /static/ request a non-cacheable miss at the game origin.
-  const pack = packPath.exec(url)
-  if ((pack || url.startsWith('/static/')) && req.url !== url) return void res.writeHead(404).end()
+  const module = modulePath.exec(url)
+  const pack = module ?? packPath.exec(url)
+  const retry = module && req.url?.startsWith(url + '?') && /^\?retry=[1-9]\d{0,5}$/.test(req.url.slice(url.length))
+  if ((pack || url.startsWith('/static/')) && req.url !== url && !retry) return void res.writeHead(404).end()
   const canonical = objects.get(url)
   const entry = canonical ?? media.get(url)
   const bundle = staticBundle.exec(url)
@@ -143,7 +147,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     return
   }
   const route = !entry && !bundle ? parsePath(url) : undefined
-  const path = pack ? resolve(root, 'public/packs', pack[1] + '.json')
+  const path = pack ? resolve(root, 'public/packs', pack[1] + extname(url))
     : entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
     : checkoutMediaPath(logical)
     : assets.get(bundle ? '/game.' + bundle[2] : url) ?? (route && (route.page === 'home' ? homeShell : gameShell))

@@ -1,14 +1,13 @@
 import { cards } from '../catalog.ts'
-import { assetTriggers } from '../registry.ts'
+import { assetTriggers, cardHints, registry, turnActions } from '../registry.ts'
+export { runnerTraits } from './runner/traits.ts'
 
-// Printed rules are useful for rough estimates of cards without a specific
-// tactic. Compute these once, separately from the effects available on the
-// current board. Never use wording to infer a legal option, price or target.
-function estimate(pool: 'corp' | 'runner' | 'asset' | 'upgrade', words: RegExp) {
-  const ids = new Set<string>()
-  for (const c of Object.values(cards))
-    if ((c.side === pool || c.type === pool) && words.test(c.text)) ids.add(c.id)
-  return ids
+// Automatic income for turn forecasts. Hosted payouts and conditional
+// predictions are separate in cardHints.
+export const turnPayout: Record<string, number> = {
+  anthill_excavation_contract: 4, nico_campaign: 3,
+  public_health_portal: 2, refuge_campaign: 2, otto_campaign: 2,
+  bladderwort: 1, pad_campaign: 1, mental_health_clinic: 1, public_access_plaza: 1,
 }
 
 export const corpTraits = {
@@ -25,13 +24,51 @@ export const corpTraits = {
     'ip_enforcement', 'predictive_planogram', 'retribution', 'shipment_from_vladisibirsk',
     'trust_operation', 'unleash',
   ]),
-  damage: estimate('corp', /\bdo (?:\d+|X) (?:net|meat|core) damage/i),
-  netDamage: estimate('corp', /\bnet damage\b/i),
-  income: estimate('corp', /(?<!Runner )\bgain \d+\[credit\]/i),
-  // Favor trashing threats over cutting off incremental value.
-  priorityAssets: estimate('asset', /damage|cannot|may install|advanc|\[click\]|you win the game/i),
-  priorityUpgrades: estimate('upgrade', /end the run|additional cost|cannot|damage|advanc/i),
-  utilityAssets: estimate('asset', /credit|draw|shuffle/i),
+  // These conditional hits are inside card-specific continuations.
+  damage: new Set([
+    'argus_crackdown', 'door_to_door', 'kill_switch', 'punitive_counterstrike',
+    'esca', 'front_company', 'hostile_architecture', 'nightmare_archive', 'prana_condenser',
+    'chief_slee', 'contract_killer', 'dedicated_response_team', 'edge_of_world', 'fumiko_yamamori',
+    'kuwinda_k4h1u3', 'mr_stone', 'project_junebug', 'psychic_field', 'shi_kyu', 'urban_renewal',
+  ]),
+  income: new Set([...Object.keys(turnPayout), 'ubiquitous_vig', 'idiosyncresis', 'mindscaping', 'wall_to_wall']),
+  priorityAssets: new Set(['superdeep_borehole', 'wall_to_wall']),
+  priorityUpgrades: new Set<string>(),
+  utilityAssets: new Set<string>(),
+}
+
+// Deck style and trash priorities use public capabilities. Specific
+// tactics evaluate the actual board, costs and currently legal actions.
+for (const { id, side, type, subtypes } of Object.values(cards)) {
+  if (side !== 'corp') continue
+  const rule = registry[id]
+  const h = cardHints[id]
+  if (h?.directDamage || h?.tagDamage || h?.successDamage || h?.accessDamage || h?.firstAgendaDamage ||
+      h?.netOnCorpTrash || rule.damageThreat || rule.threatensTurnStartDamage)
+    corpTraits.damage.add(id)
+  if (h?.refill?.credits || h?.economyAction?.credits || h?.incomeFromGrip || h?.deferredIncome ||
+      h?.predictRDType || h?.startPayout || h?.protectedRemotePayoff === 'economy' ||
+      rule.fundsRez || subtypes.includes('transaction') ||
+      [rule.play, rule.rez, ...Object.values(rule.on ?? {})].some(effect =>
+        (typeof effect?.order === 'object' && effect.order.income > 0) ||
+        (effect?.subEffect?.credit && !effect.subEffect.creditLoss)))
+    corpTraits.income.add(id)
+  const mod = rule.mod
+  if (type === 'asset') {
+    if (corpTraits.damage.has(id) || rule.advanceable || rule.changesTurnStartAdvancements ||
+        rule.responseInstall || h?.recycleAdvance ||
+        h?.searchToHand || h?.giveTags || h?.runnerDrawCap || h?.repeatClick || rule.blanksOpponent ||
+        mod?.clicks || mod?.opposingClicks || mod?.preventBreak || mod?.lockHeap ||
+        turnActions[id]?.some(action => action.side === 'corp'))
+      corpTraits.priorityAssets.add(id)
+    if (corpTraits.income.has(id) || rule.abilities || rule.rez || rule.on?.turnEnd || mod?.extraCorpDraw)
+      corpTraits.utilityAssets.add(id)
+  }
+  if (type === 'upgrade' && (rule.advanceable || rule.approachCost || rule.approachToll ||
+      rule.on?.approach || rule.access || h?.psi || h?.trashToStop || h?.approachToll || h?.localScoreDiscount ||
+      mod?.advancement || mod?.virtualAdvancements || mod?.stealClicks || mod?.stealCost || mod?.stealGrip ||
+      mod?.stealNet || mod?.noSteal || mod?.noSuccess || corpTraits.fastAdvance.has(id)))
+    corpTraits.priorityUpgrades.add(id)
 }
 
 // Mulligan and installation priorities for the Runner.
@@ -48,11 +85,3 @@ export const cashEvents = new Set([
   'bravado', 'carpe_diem', 'clean_getaway', 'creative_commission', 'raindrops_cut_stone',
   'strike_fund', 'sure_gamble', 'transfer_of_wealth',
 ])
-
-// Bonuses for cards without a dedicated priority, including in the grip.
-export const runnerTraits = {
-  draw: estimate('runner', /\bdraw (?:\d+|X)/i),
-  income: estimate('runner', /\b(?:gain|take|load) (?:\d+|X)\[credit\]|take all credits/i),
-  multiaccess: estimate('runner', /additional cards?|additional access/i),
-  disruption: estimate('runner', /sabotage|bypass|trash.*\bice\b/i),
-}

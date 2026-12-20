@@ -30,14 +30,8 @@ const damage = 'Take the damage line when it can exhaust the Runner’s grip.'
 const funds = 'Preserve the credits that let you score or defend the next run.'
 const protect = 'Keep agendas out of vulnerable servers and Archives.'
 
-// The public key follows the printed arrow even when another piece
-// gains it. Positions alone lose track of granted or doubled rows.
-const copyArrows = new Set(Object.entries({ wormhole: 0, orion: 1, ravana_1_0: 0, upayoga: 1 }).map(([id, index]) => {
-  const rows = cards[id].text.split('\n').filter(t => t.startsWith('[subroutine]'))
-  return rows[index].slice('[subroutine]'.length).trim()
-}))
 type Row = NonNullable<Face['subs']>[number]
-const copies = (row: Row) => !!row.labelMessage && copyArrows.has(row.labelMessage.key)
+const copies = (row: Row) => !!row.subEffect?.copySub
 
 function copiedArrow(x: Context, a: Action, f?: Face) {
   const rows = x.v.focus?.subs

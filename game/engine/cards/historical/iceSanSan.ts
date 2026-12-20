@@ -35,7 +35,7 @@ const pickCopied = ask({ mechanic: 'ice', choose: 'copy-other-ice' },
       (q !== p || type === 'psi') && q.rezzed && g.subs(q).length && (!type || g.subtype(q, type))), false, p)
   },
   function*({ g }, q): Flow { if (q) yield* fireCopied({ g, p: q }) })
-export const copySub = arrow(function*(g, p): Flow {
+export const copySub = arrow(risk({ copySub: true }, function*(g, p): Flow {
   // A closed set of bioroids with only copy arrows has no possible
   // outcome except to finish the loop. Granted arrows can open an exit.
   if (copySubtype(g, p) === 'bioroid' && defenses(g).every(q =>
@@ -46,7 +46,7 @@ export const copySub = arrow(function*(g, p): Flow {
   if ((g.cardPoolVersion ?? 4) >= 7 && !copySubtype(g, p) && defenses(g).every(q =>
     !q.rezzed || g.subs(q).every(s => q.id === 'wormhole' && s.effect === copySub))) return
   return yield* pickCopied({ g, p })
-},
+}),
   child => child.choice === 'copy-other-ice' || child.choice === 'fire-copied-subroutine' || child.mechanic === 'subroutine')
 const spaceIce: Definition = { advanceable: true, cost: (g, p) => -3 * adv(p, g) }
 const build = ask({ card: 'builder', choose: 'advance-ice' },

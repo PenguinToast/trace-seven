@@ -140,9 +140,16 @@ console.log(
     ' missing',
 )
 await writeFile('media-manifest.json', media)
-const { js, css, namedMedia, packs } = await bundleBrowser(entries, { entryPoints: ['main.tsx'] }, true)
+const { js, css, namedMedia, packs, modules } = await bundleBrowser(entries, { entryPoints: ['main.tsx'] }, index)
 await mkdir('public/packs', { recursive: true })
 for (const [key, body] of packs) await writeFile('public/packs/' + key + '.json', body)
+let moduleTags = ''
+for (const [key, body] of modules) {
+  await writeFile('public/packs/' + key + '.js', body)
+  moduleTags += renderToStaticMarkup(createElement('meta', {
+    name: 'module-' + key, content: createHash('sha256').update(body).digest('hex'),
+  }))
+}
 await writeFile('public/game.js', js)
 await writeFile('public/game.css', css)
 let html = (await readFile('index.html', 'utf8')).replace(/href="(\/[\w./-]+\.(?:ico|svg|png))"/g,
@@ -168,7 +175,7 @@ const guideModule = script(guideScript.contents, '/guides/language.js')
 const t = key => key
 function page(content, description, module = gameModule) {
   const meta = description ? renderToStaticMarkup(createElement('meta', { name: 'description', content: description })) : ''
-  return html.replace('{{description}}', () => meta)
+  return html.replace('{{description}}', () => meta + (module === gameModule ? moduleTags : ''))
              .replace('{{script}}', module)
              .replace('{{content}}', () => content ? renderToStaticMarkup(content) : '')
 }

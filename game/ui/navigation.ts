@@ -13,7 +13,6 @@ import type { AdminRequest } from '../admin.ts'
 import type { AdminTable } from './routeUrl.ts'
 import { readRoute, routeUrl, spectatorRoute, type Route, type ReturnContext, type ArchivePosition, type ReplayStart } from './routeUrl.ts'
 import { tab } from './storage.ts'
-import { importReplay } from './table/importReplay.ts'
 export type { ArchivePosition } from './routeUrl.ts'
 
 export { matchTitle } from '../matchSearch.ts'
@@ -261,6 +260,7 @@ export function useNavigation(conn: Connection, profile: SeatAppearance) {
       navigate({ ...route, replay, fresh: false }, replace)
   }
   async function historyFile(input: File, archive: ArchivePosition) {
+    const { importReplay } = await import('./table/importReplay.ts')
     const file = await importReplay(input)
     // A local recording never leaves memory. Refresh returns to its archive.
     if (current.current === route) navigate({ page: 'file', file, archive })

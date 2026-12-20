@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { decide } from '../../ai.ts'
 import type { Match } from '../../engine.ts'
+import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
-import { hardPilot } from './pilot.ts'
+import { decisionView, hardPilot } from './pilot.ts'
 
 function turn(m: Match, clicks = 3) {
   m.active = 'corp'
@@ -286,6 +288,35 @@ test('A closed Wormhole loop finishes and a granted stop reopens the choice', ()
   const stop = g.subs(put(g, 'ice_wall', 'archives'))[0]
   r.gainedSubs = { [other.uid]: [stop] }
   play(fire(), hardPilot(g, 'corp'))
+  assert.ok(r.ended)
+})
+
+test('The Corp skips doubled copy subroutines granted to another ice even without their captions', () => {
+  const g = fixture()
+  const wall = rez(g, 'ice_wall', 'rd')
+  const source = rez(g, 'wormhole', 'hq')
+  rez(g, 'wormhole', 'archives')
+  const copy = g.subs(source)[0]
+  const r = run(g, wall)
+  r.phase = 'encounter-ice'
+  r.beforeSubs = [copy]
+  r.boosts.double = 1
+  r.subs = g.subs(wall).map(s => new EncounterRow(s))
+  let prompts = 0
+  play(g.fireSub(source, copy), d => {
+    assert.ok(++prompts <= 2)
+    const v = decisionView(g, d)
+    for (const ice of [v.focus, ...v.servers.flatMap(s => s.ice)]) for (const row of ice?.subs ?? []) {
+      row.label = ''
+      delete row.labelMessage
+    }
+    const { action } = decide(v, 'hard', {})
+    if (action.pickPurpose === 'fireSub') {
+      assert.deepEqual(v.focus?.subs?.map(row => !!row.subEffect?.copySub), [true, true, false, false])
+      assert.ok(action.mode === 2 || action.mode === 3)
+    }
+    return v.actions.indexOf(action)
+  })
   assert.ok(r.ended)
 })
 

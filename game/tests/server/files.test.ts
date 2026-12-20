@@ -173,7 +173,7 @@ test('Current bundles cache under the exact content hash and unknown versions re
 
 test('Lazy packs stay available at the game origin and cannot mix releases or languages', async t => {
   const get = await host(t, true)
-  for (const key of ['locale-zh-Hant', 'art-zh-Hant', 'historical-en']) {
+  for (const key of ['locale-zh-Hant', 'art-zh-Hant', 'historical-en', 'rules-en', 'rulings-zh-Hant']) {
     const bytes = await readFile(new URL('../../public/packs/' + key + '.json', import.meta.url))
     const hash = createHash('sha256').update(bytes).digest('hex')
     const path = '/packs/' + key + '/' + hash + '.json'
@@ -183,6 +183,30 @@ test('Lazy packs stay available at the game origin and cannot mix releases or la
     assert.match(current.headers.get('cache-control')!, /immutable/)
     assert.deepEqual(Buffer.from(await current.arrayBuffer()), bytes)
     for (const stale of [path.replace(hash, '0'.repeat(64)), path.replace(/zh-Hant|en/, 'fr'), path + '?v=old']) {
+      const miss = await get(stale, { headers: { 'If-None-Match': '*' } })
+      assert.equal(miss.status, 404)
+      assert.equal(miss.headers.get('cache-control'), 'no-store')
+    }
+  }
+})
+
+test('Optional scripts match the shell, reuse the pinned game and only retry the same verified bytes', async t => {
+  const get = await host(t, true)
+  const shell = await (await get('/match/example')).text()
+  const game = shell.match(/src="(\/static\/[a-f0-9]{64}\.js)"/)![1]
+  const refs = [...shell.matchAll(/name="module-(\w+)" content="([a-f0-9]{64})"/g)]
+  assert.deepEqual(refs.map(m => m[1]).sort(), ['ai', 'importReplay', 'pages'])
+  for (const [, name, hash] of refs) {
+    const path = '/modules/' + name + '/' + hash + '.js'
+    const current = await get(path)
+    assert.equal(current.headers.get('content-type'), 'text/javascript')
+    assert.match(current.headers.get('cache-control')!, /immutable/)
+    const bytes = Buffer.from(await current.arrayBuffer())
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), hash)
+    assert.ok(bytes.includes(game))
+    const retry = await get(path + '?retry=1')
+    assert.deepEqual(Buffer.from(await retry.arrayBuffer()), bytes)
+    for (const stale of [path.replace(hash, '0'.repeat(64)) + '?retry=1', path + '?v=old']) {
       const miss = await get(stale, { headers: { 'If-None-Match': '*' } })
       assert.equal(miss.status, 404)
       assert.equal(miss.headers.get('cache-control'), 'no-store')

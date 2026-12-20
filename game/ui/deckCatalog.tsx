@@ -10,7 +10,7 @@ import { useStored } from './storage.ts'
 import { typeLabel, prettify } from './cards/labels.ts'
 import { useTitleOrder, CardRow, restriction, useInspectCards, type CardActions, type CardSelection } from './workshop/cards.tsx'
 import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp, type Filters } from './workshop/filters.tsx'
-import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
+import { searchResults, searchTitles, suggestTitle } from './workshop/search.ts'
 
 const batch = 24
 
@@ -56,7 +56,7 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
   }
   const types = useMemo(() => [...new Set(scope.map(c => c.type))].sort(), [scope])
   const type = (value: string) => change({ ...filters, type: value })
-  const { candidates, hits } = useMemo(() => {
+  const { candidates, hits, historical } = useMemo(() => {
     const candidates = owned ? scope.filter(c => owned[c.id] || deck.identity === c.id) : scope
     const faction = cards[deck.identity].faction
     const priority = (c: Card) => c.faction === faction ? 0 : c.faction.startsWith('neutral') ? 1 : 2
@@ -66,8 +66,9 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
     // eligible hits so a banned exact match still beats incidental rules text.
     const named = query ? searchTitles(query, candidates.filter(c => !usable(c)), language) : []
     const sorted = [...eligible, ...named].sort((a, b) => priority(a) - priority(b))
-    return { candidates, hits: searchCards(query, sorted, language) }
+    return { candidates, ...searchResults(query, sorted, language) }
   }, [scope, deck, filters.all, filters.owned, owned, query, language])
+  const incomplete = historical && language.historicalReady === false
   const { matches, suggestion } = useMemo(() => {
     const matches = hits.filter(c => fits(c, filters))
     if (sort === 'name') matches.sort(byTitle)
@@ -162,7 +163,12 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
       const node = e.currentTarget
       if (limit < matches.length && node.scrollHeight - node.scrollTop < node.clientHeight + 250) more()
     }}>
-      {!matches.length && <div className="ws-empty">
+      {incomplete && <div className="ws-empty" role="status">
+        {language.failed
+          ? <button onClick={language.retry}>{t('Card text')} · {t('Try again')}</button>
+          : t('Loading…')}
+      </div>}
+      {!matches.length && !incomplete && <div className="ws-empty">
         <h3>{t('No matching cards')}</h3>
         {suggestion && <button onClick={() => find(suggestion)}>{t('Try')} {suggestion}</button>}
         {!filters.all && <button onClick={() => change({ ...emptyFilters, all: true })}>{t('Search entire catalog')}</button>}

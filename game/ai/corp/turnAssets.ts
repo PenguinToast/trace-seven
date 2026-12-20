@@ -1,5 +1,6 @@
 import { advanceable, assetTriggers, cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
+import { turnPayout } from '../traits.ts'
 import type { Context } from '../context.ts'
 import { counters, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
 
@@ -49,18 +50,9 @@ export function immediateIncome(x: Context, f: Face) {
   const prediction = cardHints[f.id!]?.predictRDType
   if (prediction && x.rd?.[0]) return prediction
   switch (f.id) {
-    case 'anthill_excavation_contract': return 4
-    case 'nico_campaign': return 3
-    case 'public_health_portal':
-    case 'refuge_campaign':
-    case 'otto_campaign': return 2
-    case 'bladderwort':
-    case 'pad_campaign':
-    case 'mental_health_clinic':
-    case 'public_access_plaza': return 1
     case 'ubiquitous_vig': return counters(f)
     case 'idiosyncresis': return 3 * counters(f)
-    default: return 0
+    default: return turnPayout[f.id!] ?? 0
   }
 }
 

@@ -4,6 +4,8 @@ import { SettingsHelp } from '../SettingsHelp.tsx'
 import { local, useStored } from '../storage.ts'
 import { languages, preferredLocale, type Locale } from './messages.ts'
 import { language, loadLanguage, type Language } from './translator.ts'
+import { browserDataEnabled } from '../../browserData.ts'
+import { loadHistoricalRules, useHistoricalDemand } from '../cards/historicalRules.ts'
 import './language.css'
 
 const key = 'language'
@@ -13,6 +15,8 @@ const read = () => {
 }
 export type LogClockFormat = 'auto' | '12' | '24'
 type Settings = Language & {
+  loading?: boolean
+  historicalReady?: boolean
   failed?: boolean
   retry?: () => void
   preference?: Locale
@@ -20,7 +24,7 @@ type Settings = Language & {
   logClock: LogClockFormat
   setLogClock: (format: LogClockFormat) => void
 }
-const english = language('en')
+const english = { ...language('en'), historicalReady: !browserDataEnabled }
 const LanguageContext = createContext<Settings>({
   ...english, setLocale: () => {}, logClock: 'auto', setLogClock: () => {},
 })
@@ -33,28 +37,34 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const [logClock, setLogClock] = useStored<LogClockFormat>('logClock', 'auto')
   const [browser, detect] = useState(() => navigator.languages)
   const locale = preferredLocale(preference, browser)
-  // Keep the old screen mounted while switching languages. Ignore a
-  // slower response if the player has since chosen another language.
-  const [strings, show] = useState(english)
+  const historical = useHistoricalDemand()
+  // Wait for the first language before painting card art. On subsequent
+  // changes keep the old screen and translator until all data is ready.
+  const [strings, show] = useState(() => locale === 'en' ? english : undefined)
   const [failed, fail] = useState(false)
   const [attempt, retry] = useState(0)
   useEffect(() => {
     let current = true
     fail(false)
-    if (locale === 'en') show(english)
-    else loadLanguage(locale).then(
-      next => { if (current) show(next) },
-      () => { if (current) fail(true) },
+    if (locale === 'en' && !historical) show(english)
+    else Promise.all([loadLanguage(locale, historical), historical && loadHistoricalRules()]).then(
+      ([next]) => { if (current) show({ ...next, historicalReady: historical || !browserDataEnabled }) },
+      () => {
+        if (!current) return
+        show(previous => previous ?? english)
+        fail(true)
+      },
     )
     return () => { current = false }
-  }, [locale, attempt])
+  }, [locale, historical, attempt])
   const value = useMemo(() => ({
-    ...strings, preference, failed, logClock, setLogClock, retry: () => retry(n => n + 1), setLocale(next?: Locale) {
+    ...(strings ?? english), loading: !strings, preference, failed, logClock, setLogClock,
+    retry: () => retry(n => n + 1), setLocale(next?: Locale) {
       local.set(key, next ?? null)
       set(next)
     },
   }), [strings, preference, failed, logClock])
-  useLayoutEffect(() => { document.documentElement.lang = strings.locale }, [strings.locale])
+  useLayoutEffect(() => { document.documentElement.lang = value.locale }, [value.locale])
   useEffect(() => {
     const sync = (e: StorageEvent) => { if (!e.key || e.key === key) set(read()) }
     const change = () => detect(navigator.languages)

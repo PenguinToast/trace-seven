@@ -2,7 +2,7 @@
 
 For the separate offline, two-sided neural player, see [Training and evaluating a neural pilot](bench/neural/README.md). Skirmish and hints still use Architect.
 
-Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
+Architect combines short tactical searches, estimates based on public card effects and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
 
 ## Finding combinations in Hard Skirmish
 
@@ -1084,7 +1084,9 @@ Asset decks with remote payoffs can turn a guarded income server into a scoring 
 
 [Choice handling](ai/choices.ts) orders side-specific and shared responses. The bot and browser hints read server IDs, choice purposes, modes, costs and public subroutine effects. Display labels can appear in explanations. Changing a menu label, prompt or log entry leaves the move and the bot’s observations unchanged.
 
-[Card estimates](ai/traits.ts) use subtypes, engine triggers and a few patterns in the catalog’s English rules to give unfamiliar cards an initial value. The text estimates run once when the module loads. They help identify income, draw, damage and priority trash targets. A wording change in the catalog can change these estimates. They never set the cost or legality of a play.
+[Corp](ai/traits.ts) and [Runner](ai/runner/traits.ts) estimates use public card hints, subtypes, modifiers and trigger metadata. Bots and browser hints share the same facts. The [browser build](ui/hintData.ts) includes only the resulting card IDs and payout amounts in the optional strategy download. Hints can work before historical text arrives and after a language switch.
+
+A conditional effect inside a callback may need a card-specific tactic. Unmodeled effects get no extra bonus for words in the printed rules. For example, the Corp evaluates an advance by comparing rez prices, and recognizes copied subroutines by the effect flag on the live row, including granted or doubled rows. The game engine supplies legal actions and prices.
 
 [Encounter data](engine/encounterData.ts) supplies fixed breaker rates and possible consequences of subroutines. A rezzed piece of ice can have a different list from another copy. The bot checks the remaining effects in the current order. Hidden ice stays unknown. The bot estimates conditional outcomes and variable costs from what its seat can see. Browser hints receive the same static data without the rules code.
 

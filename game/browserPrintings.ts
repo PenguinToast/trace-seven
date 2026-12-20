@@ -1,10 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import type { Plugin } from 'esbuild-wasm'
 import compact from './data/compactPrints.json' with { type: 'json' }
+import historicalCards from './data/historicalCards.json' with { type: 'json' }
 import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
 import { historicalPrintPairs } from './historicalPrints.ts'
 import translatedArt from './data/translatedArt.json' with { type: 'json' }
 import type { PrintImages } from './ui/cards/printings.ts'
+import type { HistoricalText } from './ui/cards/historicalRules.ts'
+
+export function englishHistoricalRules(): HistoricalText {
+  return Object.fromEntries(historicalCards.map(c => [c.id, [c.text, ...c.faces.map(f => f.text)]]))
+}
 
 // Resolve registered thumbnails before emitting either language packs or
 // the browser-only catalog. Replay versions still hash the original paths.
@@ -66,6 +72,9 @@ export function browserPrintings(media: MediaEntry[], split = false): Plugin {
           const url = paths.get(face.art)
           if (!url) throw Error('Unpublished printed card art: ' + face.art)
           face.art = url
+          // Retain the presence of text so even a cold inspector renders
+          // its loading/retry control. The language provider fills it in.
+          if (split && path.endsWith('historicalCards.json') && face.text) face.text = '…'
         }
         // Deck validation, search, replay and hints need synchronous access
         // across pools. Group like fields together for compression, and

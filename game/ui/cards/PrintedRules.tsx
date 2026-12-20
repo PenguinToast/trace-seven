@@ -1,5 +1,6 @@
 import { Fragment, memo, type ReactNode } from 'react'
-import { cards } from '../../catalog.ts'
+import { cards, historicalIds } from '../../catalog.ts'
+import { requestHistoricalRules } from './historicalRules.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Emphasis } from './printedEmphasis.ts'
 import { displayKeywords } from '../table/keywordText.tsx'
@@ -16,6 +17,12 @@ export const PrintedRules = memo(function PrintedRules({ id, face, rules, englis
 }) {
   const language = useLanguage()
   const { card } = language
+  if (language.historicalReady === false && historicalIds.has(id)) {
+    requestHistoricalRules()
+    return language.failed
+      ? <button type="button" onClick={language.retry}>{language.t('Try again')}</button>
+      : <p role="status">{language.t('Loading…')}</p>
+  }
   const print = systemPrintingForId(id)
   if (print) return <SystemRules print={print} />
   // The ranges and glossary refer to English only. Keep symbols and

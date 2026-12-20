@@ -1,8 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { build, type BuildOptions } from 'esbuild-wasm'
-import { browserPrintings, namedMediaUrls, printingData } from '../browserPrintings.ts'
+import { browserPrintings, englishHistoricalRules, namedMediaUrls, printingData } from '../browserPrintings.ts'
 import { localeData, localeRows } from './localeData.ts'
+import { linkModules } from './linkModules.ts'
+import { hintData } from './hintData.ts'
+import type { Rulings } from './i18n/translator.ts'
 import { cards } from '../catalog.ts'
 import { advanceable, assetTriggers, breakerRates, cardHints, hosting, icePreview, lockdowns, supported, turnActions, turnStamps } from '../registry.ts'
 import type { MediaEntry } from '../server/mediaManifest.ts'
@@ -10,7 +13,8 @@ import { printedEmphasis } from './cards/printedEmphasis.ts'
 
 // CSS Module names belong to one build. Each entry point must use its
 // own matching script and stylesheet, including the board walkthroughs.
-export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOptions, 'entryPoints' | 'stdin' | 'format'>, split = false) {
+export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOptions, 'entryPoints' | 'stdin' | 'format'>, rulings?: Rulings) {
+  const split = !!rulings
   const printings = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json', 'utf8')).data
   const named = namedMediaUrls(entries)
   function namedMedia(path: string) {
@@ -21,17 +25,19 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
   const packs = new Map<string, string>()
   const hashes: Record<string, string> = {}
   if (split) {
-    for (const [key, value] of Object.entries({ ...printingData(entries), ...await localeData() })) {
+    for (const [key, value] of Object.entries({
+      ...printingData(entries), ...await localeData(rulings), 'rules-en': englishHistoricalRules(), 'rulings-en': rulings,
+    })) {
       const body = JSON.stringify(value)
       packs.set(key, body)
       hashes[key] = createHash('sha256').update(body).digest('hex')
     }
   }
 
-  const { outputFiles } = await build({
+  const { outputFiles, metafile } = await build({
     bundle: true,
     external: ['*.jpg', '*.webp', '*.ttf', '*.svg'],
-    outfile: 'game.js',
+    ...(split ? { outdir: 'browser', splitting: true, metafile: true } : { outfile: 'game.js' }),
     write: false,
     jsx: 'automatic',
     format: 'esm',
@@ -49,6 +55,7 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
     },
     plugins: [
       browserPrintings(entries, split),
+      hintData(),
       ...(split ? [localeRows()] : []),
       {
         name: 'catalog',
@@ -72,10 +79,11 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
     ],
   })
   const js = outputFiles.find(file => file.path.endsWith('.js'))
-  const cssFile = outputFiles.find(file => file.path.endsWith('.css'))
+  const cssFile = outputFiles.find(file => file.path.endsWith(split ? 'main.css' : 'game.css'))
   if (!js || !cssFile) throw Error('Expected a browser script and stylesheet')
   const css = cssFile.text.replace(
     /url\(\s*(['"]?)(\/[\w./-]+)\1\s*\)/g, (_, _quote, path) => 'url(' + namedMedia(path) + ')',
   )
-  return { js: js.text, css, namedMedia, packs }
+  const scripts = split ? await linkModules(outputFiles, metafile!) : { js: js.text, modules: new Map<string, string>() }
+  return { ...scripts, css, namedMedia, packs }
 }

@@ -5,7 +5,8 @@ if [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ] || [ ! -d node_modules
   npm ci --ignore-scripts --no-audit --no-fund
 fi
 if [ ! -s public/index.html ] || [ ! -s public/pages/game.html ] || [ ! -s public/game.js ] || [ ! -s public/game.css ] ||
-   [ ! -s public/packs/historical-en.json ] || [ ! -s media-manifest.json ] || [ ! -s public/site.webmanifest ]; then
+   [ ! -s public/packs/historical-en.json ] || [ ! -s public/packs/rules-en.json ] ||
+   [ ! -s public/packs/pages.js ] || [ ! -s media-manifest.json ] || [ ! -s public/site.webmanifest ]; then
   npm run build
 fi
 exec ./with-bun ./postgres run bun --no-env-file --no-install server.ts

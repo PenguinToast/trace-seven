@@ -3,7 +3,8 @@ import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, Face, View } from '../../types.ts'
-import { cards } from '../../catalog.ts'
+import { cards, historicalIds } from '../../catalog.ts'
+import { requestHistoricalRules } from '../cards/historicalRules.ts'
 import { identityName } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
@@ -47,6 +48,7 @@ export function orderHeading(actions: Action[]) {
 export function orderDescription(action: Action, face: Face, language: Language) {
   if (action.triggerMessage) return language.translate(action.triggerMessage)
   if (action.triggerText) return action.triggerText
+  if (face.id && historicalIds.has(face.id)) requestHistoricalRules()
   // The printed excerpt is an English display convenience. Other languages
   // use the localized card face in full, without searching for English terms.
   if (language.locale !== 'en' && face.id) {

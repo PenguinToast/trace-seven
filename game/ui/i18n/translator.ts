@@ -13,6 +13,11 @@ export { rows }
 
 export type Catalog = Record<string, string>
 export type LocalePack = { catalog: Catalog; cards: ReturnType<typeof cardTranslations> }
+export type Rulings = Record<
+  string,
+  { row: number; verified: boolean; value: string; source?: string; edited?: boolean; tested: boolean }[]
+>
+export type RulingTranslations = Record<number, [value: string, full?: string]>
 export const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()
 
 export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['cards']) {
@@ -75,13 +80,17 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
 }
 export type Language = ReturnType<typeof language>
 
-// The socket, saves and replays stay in English. Fetch and compile only
-// the chosen language, sharing pending requests and evicting failures.
-const packs = new Map<Locale, Promise<Language>>()
-async function download(locale: Exclude<Locale, 'en'>) {
+// loadPack shares requests and evicts failures. Compile a new translator
+// when adding historical text so cached card descriptions refresh too.
+export async function loadLanguage(locale: Locale, historical = false) {
+  if (locale === 'en') return language('en')
   if (browserDataEnabled) {
-    const [pack] = await Promise.all([loadPack<LocalePack>('locale-' + locale), loadTranslatedArt(locale)])
-    return language(locale, pack.catalog, pack.cards)
+    const [pack, rules] = await Promise.all([
+      loadPack<LocalePack>('locale-' + locale),
+      historical ? loadPack<Catalog>('rules-' + locale) : undefined,
+      loadTranslatedArt(locale),
+    ])
+    return language(locale, rules ? { ...pack.catalog, ...rules } : pack.catalog, pack.cards)
   }
   const response = await fetch('/languages/' + locale + '.json')
   if (!response.ok) throw Error('Language download failed')
@@ -89,15 +98,4 @@ async function download(locale: Exclude<Locale, 'en'>) {
   if (!data || typeof data !== 'object' || Array.isArray(data) || Object.values(data).some(v => typeof v !== 'string'))
     throw Error('Invalid language data')
   return language(locale, data as Catalog)
-}
-
-export function loadLanguage(locale: Exclude<Locale, 'en'>) {
-  const pending = packs.get(locale)
-  if (pending) return pending
-  const request = download(locale).catch(error => {
-    packs.delete(locale)
-    throw error
-  })
-  packs.set(locale, request)
-  return request
 }

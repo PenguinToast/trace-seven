@@ -3,7 +3,16 @@
 declare const BROWSER_PACKS: Record<string, string>
 export const browserDataEnabled = typeof BROWSER_PACKS !== 'undefined'
 
-export async function loadPack<T>(key: string): Promise<T> {
+const requests = new Map<string, Promise<unknown>>()
+export function loadPack<T>(key: string): Promise<T> {
+  if (!requests.has(key)) requests.set(key, download(key).catch(error => {
+    requests.delete(key)
+    throw error
+  }))
+  return requests.get(key) as Promise<T>
+}
+
+async function download(key: string) {
   const hash = BROWSER_PACKS[key]
   if (!hash) throw Error('Unknown browser data: ' + key)
   const digest = Uint8Array.from(hash.match(/../g)!, byte => parseInt(byte, 16))

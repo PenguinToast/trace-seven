@@ -5,10 +5,24 @@ import { once } from 'node:events'
 import { createServer, request } from 'node:http'
 import { createGzip } from 'node:zlib'
 import { library } from '../lists.ts'
+import media from '../media-manifest.json' with { type: 'json' }
+import { mediaPath } from '../server/mediaManifest.ts'
 import { matchStore } from '../server/matchStore.ts'
 import { localServer, peerSeat, session } from '../tests/server/testServer.ts'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+
+// A content hash can be shared by more than one printing or language.
+const prints = new Map()
+for (const entry of media.assets) {
+  const language = /^\/(?:translations|historical)\/([^/]+)\//.exec(entry.path)?.[1]
+    ?? (entry.path.startsWith('/art/objects/') ? 'en' : undefined)
+  if (!language) continue
+  for (const path of [entry.path, mediaPath(entry)]) {
+    if (!prints.has(path)) prints.set(path, new Set())
+    prints.get(path).add(language)
+  }
+}
 
 // The checkout serves uncompressed assets. Put gzip on the wire so the
 // browser throttles encoded bytes, including lazy requests, as at the edge.
@@ -79,11 +93,17 @@ test('cold Standard board', async t => {
       await page.context().addCookies([{ url, name, value }])
       await page.addInitScript(() => { localStorage.homeScreenTipDismissed = '1' })
       const errors = []
+      const requests = [], otherPrints = []
+      const selectedPacks = ['/packs/locale-' + locale + '/', '/packs/art-' + locale + '/']
       page.on('pageerror', e => errors.push(e.message))
       page.on('request', r => {
         const path = new URL(r.url()).pathname
-        if (path.startsWith('/packs/') && !['locale-', 'art-'].some(k => path.startsWith('/packs/' + k + locale + '/')))
-          errors.push('Unexpected pack ' + path)
+        if (/\.(?:js|css|json)$/.test(path)) requests.push(path)
+        if (prints.has(path) && !prints.get(path).has(locale)) otherPrints.push(path)
+        if (path.endsWith('.json')) {
+          const selected = path === '/languages/' + locale + '.json' || selectedPacks.some(prefix => path.startsWith(prefix))
+          if (locale === 'en' || !selected) errors.push('Unexpected data ' + path)
+        }
       })
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Network.enable')
@@ -109,9 +129,10 @@ test('cold Standard board', async t => {
       const art = await page.evaluate(async () => {
         const faces = [...document.querySelectorAll('.table img.cardart')]
         await Promise.all(faces.map(img => img.decode()))
-        return { artMs: Math.round(performance.now()), faces: faces.length }
+        return { artMs: Math.round(performance.now()), paths: faces.map(img => new URL(img.currentSrc).pathname) }
       })
-      assert(art.faces >= 5)
+      assert.equal(art.paths.length, 5)
+      for (const path of art.paths) assert(prints.get(path)?.has(locale), 'Wrong print ' + path)
       await page.locator(keep).tap()
       await page.locator('.table[data-revision="1"]').waitFor()
       const sample = await page.evaluate(() => ({
@@ -120,8 +141,13 @@ test('cold Standard board', async t => {
           .map(e => [new URL(e.name).pathname, e.encodedBodySize, e.decodedBodySize]),
       }))
       assert.equal((await session(id).watch(corp)).brief.revision, 1)
+      assert.deepEqual(requests.sort(), sample.assets.map(([path]) => path).sort(), 'Incomplete download count')
+      assert.equal(requests.filter(p => p.endsWith('.js')).length, 1, 'Unexpected script')
+      if (process.env.ALLOW_ENGLISH_ART === '1') assert(otherPrints.every(p => prints.get(p).has('en')))
+      else assert.deepEqual(otherPrints, [])
       assert.deepEqual(errors, [])
-      console.log(JSON.stringify({ locale, round, chrome: browser.version(), playableMs: await playableMs.jsonValue(), ...art, ...sample }))
+      console.log(JSON.stringify({ locale, round, chrome: browser.version(), playableMs: await playableMs.jsonValue(),
+        artMs: art.artMs, faces: art.paths.length, otherPrints: otherPrints.length, ...sample }))
     } finally { await browser.close() }
   }
 })

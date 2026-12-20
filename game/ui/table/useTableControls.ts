@@ -18,7 +18,7 @@ import type { Action, Face, Side } from '../../types.ts'
 import { sides, type BoardPlan, type Snapshot, retiredChapter } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Boundary } from './matchBoundary.ts'
-import { recommend } from '../../ai.ts'
+import type { recommend } from '../../ai.ts'
 import { titleMessage } from '../cards/names.ts'
 import { coachTip, lessonHint } from '../../story/coach.ts'
 import { TablePreferences } from './TablePreferences.tsx'
@@ -98,9 +98,13 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     [pending, setPending] = useState<Pending>()
   const queued = useRef(0)
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
+  const [hintStatus, setHintStatus] = useState<'loading' | 'failed'>()
   const [drag, setDrag] = useState('')
   const { quick, groupRig, stackCopies } = useContext(TablePreferences)!
-  useLayoutEffect(() => setAdvice(undefined), [quick])
+  useLayoutEffect(() => {
+    setAdvice(undefined)
+    setHintStatus(undefined)
+  }, [decisionId, quick])
   // Only persist a player's choice. An unset mode follows the full log's
   // width each time it opens. Preserve the original toggle's true/false.
   const [timeMode, showTimes] = useState<LogTimeMode | undefined>(() => {
@@ -227,6 +231,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     if (popup === 'readCard' || popup === 'offerCard') open('')
     setMore(false)
     setAdvice(undefined)
+    setHintStatus(undefined)
   }
   const back = () => {
     if (chosen && !returnZone && menu.targets.size && v[side].hand.includes(chosen)) {
@@ -525,17 +530,30 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const { attention, choosingSite } = decision
   const requestHint = () => {
     cancel()
-    const position = { ...v, decklist: snap.decklist }
-    const suggestion = recommend(position)
-    const result = learning ? lessonHint(position, suggestion) : suggestion
-    if (!result) return
-    const routes = chosen ? board(v, actions) : menu
-    const face = routes.cards.get(result.action)
-    const direct = document.querySelector('.arena .face[data-action="' + CSS.escape(result.action.key) + '"]')
-    if (face && !direct) setSelected(face)
-    if (routes.extra.includes(result.action)) setMore(true)
-    setAdvice(result)
+    setHintStatus('loading')
   }
+  // The first hint downloads the strategy code. A late response must
+  // never select a card after the player moved on or dismissed the hint.
+  const hintBlocked = !!(busy || waiting || snap.rewind || review || drag || zone || popup || replace || runPrompt || grip)
+  useLayoutEffect(() => {
+    if (hintStatus !== 'loading') return
+    if (hintBlocked) return setHintStatus(undefined)
+    let current = true
+    void import('../../ai.ts').then(({ recommend }) => {
+      if (!current) return
+      setHintStatus(undefined)
+      const position = { ...v, decklist: snap.decklist }
+      const suggestion = recommend(position)
+      const result = learning ? lessonHint(position, suggestion) : suggestion
+      if (!result) return
+      const face = menu.cards.get(result.action)
+      const direct = document.querySelector('.arena .face[data-action="' + CSS.escape(result.action.key) + '"]')
+      if (face && !direct) setSelected(face)
+      if (menu.extra.includes(result.action)) setMore(true)
+      setAdvice(result)
+    }, () => { if (current) setHintStatus('failed') })
+    return () => { current = false }
+  }, [hintStatus, hintBlocked, v, snap.decklist, learning, menu])
   useLayoutEffect(() => {
     // Back from a server choice can leave the entire hand offscreen.
     // Reveal the source once, after the action panel has given back its space.
@@ -628,7 +646,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     }),
     decision,
     lesson: useShallowStable({ tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint, toggleHint: panel.toggleHint }),
-    options: useShallowStable({ detailedLog, setDetailedLog, timeMode, setTimeMode: panel.setTimeMode, advice, setAdvice,
+    options: useShallowStable({ detailedLog, setDetailedLog, timeMode, setTimeMode: panel.setTimeMode, advice, hintStatus,
       requestHint: panel.requestHint, more, setMore }),
     picker: {
       picks, picking, decisionId, eligible, showPicks: panel.showPicks,

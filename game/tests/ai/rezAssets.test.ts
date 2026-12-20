@@ -62,6 +62,32 @@ test('Harvester precedes the ice only when the Corp can afford both rezzes', () 
   }
 })
 
+test('Prāna Condenser waits for net damage at the current window', () => {
+  for (const [id, rezzed] of [['neural_katana', true], ['fairchild_3_0', false], ['flare', false]] as const) {
+    const m = fixture()
+    const ice = rez(m, id, 'rd')
+    const condenser = put(m, 'prana_condenser', 'new')
+    run(m, ice)
+    window(m, 'approach-ice')
+    assert.equal(condenser.rezzed, rezzed, id)
+  }
+  for (const breach of [true, false]) {
+    const m = fixture()
+    const agenda = put(m, 'fetal_ai', 'new')
+    const condenser = put(m, 'prana_condenser', 'new')
+    for (let i = 0; i < 4; i++) add(m, 'sure_gamble')
+    agenda.counters.advancement = 5
+    if (breach) {
+      run(m, undefined, agenda.server)
+      window(m, 'approach-server')
+    } else {
+      actions(m, 1)
+      assert.equal(agenda.zone, 'scored')
+    }
+    assert.equal(condenser.rezzed, breach)
+  }
+})
+
 test('A facedown B-1001 saves the tag until an agenda is at risk on another server', () => {
   const m = fixture()
   const asset = put(m, 'b_1001', 'new')

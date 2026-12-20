@@ -1,7 +1,9 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react'
 import type { Snapshot, Tape } from '../../protocol.ts'
 import type { Locale } from '../i18n/messages.ts'
-import { cards, type Card } from '../../catalog.ts'
+import { cards, formatSpec, historicalFormat, historicalIds, type Card } from '../../catalog.ts'
+import { inHistoryPool } from '../../formatHistory.ts'
+import { requestHistoricalRules } from './historicalRules.ts'
 import { styleCatalog } from '../../cardStyles.ts'
 import { cardPrintings, type Printings } from '../../poolPrintings.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
@@ -41,7 +43,18 @@ export function useMatchArtwork(corp?: string, runner?: string, printings?: Prin
 export function MatchArtwork({ snap, tape, children }: { snap: Snapshot; tape?: Tape; children: ReactNode }) {
   const formats = tape?.deckFormats ?? snap.brief.deckFormats
   const art = useMatchArtwork(formats?.corp, formats?.runner, tape ? tape.printings : snap.printings)
+  if (historicalPool(formats?.corp) || historicalPool(formats?.runner)) requestHistoricalRules()
   return createElement(ArtworkContext.Provider, { value: art }, children)
+}
+
+// An earlier list can use the same current card pool. Only prepare rules
+// at the deal if the actual pool admits designs from the older catalog.
+const historicalPools = new Map<string, boolean>()
+function historicalPool(format?: string) {
+  if (!format || !historicalFormat(format)) return format === 'unlimited'
+  const { id } = formatSpec(format)!.pool
+  if (!historicalPools.has(id)) historicalPools.set(id, [...historicalIds].some(card => inHistoryPool(id, card)))
+  return historicalPools.get(id)
 }
 
 export function usePoolArtwork(corp?: string, runner?: string) {

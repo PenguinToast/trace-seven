@@ -145,7 +145,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const { brief: b } = snap
   const { covered, busy, onMove, back } = controls
   const { instruction, scripted, tip, practiceHint, toggleHint } = controls.lesson
-  const { more, setMore, advice, requestHint } = controls.options
+  const { more, setMore, advice, hintStatus, requestHint } = controls.options
+  const hintLabel = hintStatus ? t('Hint') + ' · ' + t(hintStatus === 'loading' ? 'Loading…' : 'Retry')
+    : t(advice ? 'Hide hint' : 'Hint')
   const draft = controls.board.selection
   const { picks, showPicks } = controls
   const { priority, phase, stage, focus, attention, choosingSite, pointer, pileCues, opportunity } = controls.decision
@@ -947,9 +949,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
                   )}
                 </div>
                 {onMove && !controls.board.discard && !b.room && !puzzle && (
-                  <button className="hintTool" onClick={advice ? cancel : requestHint} aria-pressed={!!advice}
-                    aria-label={t(advice ? 'Hide hint' : 'Hint')} title={t(advice ? 'Hide hint' : 'Hint')}>
-                    <Glyph name="hint" /><span>{t('Hint')}</span>
+                  <button className="hintTool" onClick={advice || hintStatus === 'loading' ? cancel : requestHint}
+                    aria-pressed={!!advice} aria-busy={hintStatus === 'loading'} aria-label={hintLabel} title={hintLabel}>
+                    <Glyph name={hintStatus === 'loading' ? 'resolving' : hintStatus === 'failed' ? 'retry' : 'hint'} /><span>{t('Hint')}</span>
                   </button>
                 )}
               </>

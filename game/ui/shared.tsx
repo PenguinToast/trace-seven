@@ -1,4 +1,6 @@
-import { catalogKey } from './i18n/messages.ts'
+import { catalogKey, type Locale } from './i18n/messages.ts'
+import type { Rulings, RulingTranslations } from './i18n/translator.ts'
+import { browserDataEnabled, loadPack } from '../browserData.ts'
 import { visibleLimit } from './disabled.ts'
 import { UnavailableDetails } from './cards/Unavailable.tsx'
 import { LocaleSettings, useLanguage } from './i18n/language.tsx'
@@ -107,19 +109,16 @@ export function Modal({
     </dialog>
   )
 }
-type Rulings = Record<
-  string,
-  { row: number; verified: boolean; value: string; source?: string; edited?: boolean; tested: boolean }[]
->
 let rulingData: Promise<Rulings> | undefined
 function RulingList({ id }: { id: string }) {
   const language = useLanguage()
   const { t, names, locale } = language
   const [rows, setRows] = useState<Rulings[string]>([])
   const [open, setOpen] = useState(false)
+  const [answers, setAnswers] = useState<{ locale: Locale; text: RulingTranslations }>()
   useEffect(() => {
     let current = true
-    const request = rulingData ??= fetch('/rulings.json').then(r => {
+    const request = rulingData ??= browserDataEnabled ? loadPack<Rulings>('rulings-en') : fetch('/rulings.json').then(r => {
       if (!r.ok) throw new Error(r.statusText)
       return r.json()
     })
@@ -130,13 +129,24 @@ function RulingList({ id }: { id: string }) {
     })
     return () => { current = false }
   }, [id])
+  useEffect(() => {
+    if (!open || locale === 'en' || !browserDataEnabled) return
+    let current = true
+    // The original stays readable on failure. Reopening the list retries.
+    loadPack<RulingTranslations>('rulings-' + locale).then(
+      text => { if (current) setAnswers({ locale, text }) }, () => {},
+    )
+    return () => { current = false }
+  }, [locale, open])
   return rows.length ? (
     <details className="cardRulings" onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>{t('NetrunnerDB rulings')} ({rows.length})</summary>
       {open && rows.map(r => {
         const key = r.source ? 'ruling/' + r.row : r.value
-        const text = locale !== 'en' && language.hasKey(key) ? t(catalogKey(key)) : r.value
         const full = 'ruling/full/' + r.row
+        const answer = answers?.locale === locale ? answers.text[r.row] : undefined
+        const text = answer?.[0] ?? (locale !== 'en' && language.hasKey(key) ? t(catalogKey(key)) : r.value)
+        const fullText = answer?.[1] ?? (language.hasKey(full) ? t(catalogKey(full)) : undefined)
         return (
           <div key={r.row}>
             <small>
@@ -145,9 +155,9 @@ function RulingList({ id }: { id: string }) {
                 : text !== r.value && ' · ' + t('Trace Seven translation')}
             </small>
             <p className="rulesText">{displayKeywords(r.source ? language.rulingNames(text) : names(text), undefined, language, r.value)}</p>
-            {r.source && locale !== 'en' && language.hasKey(full) && <details lang={locale}>
+            {r.source && locale !== 'en' && fullText && <details lang={locale}>
               <summary>{t('Full ruling')} · {t('Trace Seven translation')}</summary>
-              <p className="rulesText">{richText(language.rulingNames(t(catalogKey(full))))}</p>
+              <p className="rulesText">{richText(language.rulingNames(fullText))}</p>
             </details>}
             {(r.source || text !== r.value) && <details lang="en">
               <summary lang={locale}>{r.edited ? t('English ruling with corrections in brackets')
@@ -247,7 +257,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
       </> : <CardPrint art={art} alt={localized?.title} />)}
       <div>
         <small>{c ? <>{statText(t(catalogKey(c.type)), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
-        {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{localized?.title || t('Facedown')}</h2>}
+        {multiple && c ? <IdentityFaces key={'faces-' + c.id} card={c} face={face} /> : <h2>{localized?.title || t('Facedown')}</h2>}
         {c && <PrintedStats card={c} face={face} />}
         {actions}
         {face && <TokenSummary face={face} stats={cardStats(face, { strength: true, hosted: true, language })} />}
@@ -265,13 +275,13 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
           </div>
         )}
         {children}
-        {c && !system && <RulingList key={c.id} id={c.id} />}
+        {c && !system && <RulingList key={'rulings-' + c.id} id={c.id} />}
         {c && !system && historicalIds.has(c.id) && !catalogOnly(c) && (
           <a href={'https://netrunnerdb.com/en/card/' + c.code} target="_blank" rel="noopener noreferrer">
             {t('NetrunnerDB rulings')} · {t('English')} ↗
           </a>
         )}
-        {c && !system && <DetailsPrint key={c.id} card={c}
+        {c && !system && <DetailsPrint key={'prints-' + c.id} card={c}
           status={supported.has(c.id) && !catalogOnly(c) ? t('Playable') : t('Catalog only')} />}
       </div>
     </div>

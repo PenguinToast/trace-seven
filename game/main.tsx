@@ -14,30 +14,22 @@ import { ChatEvents } from './ui/ChatLog.tsx'
 import { useConnection } from './ui/client.ts'
 import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
-import { PlayerCardScreen } from './ui/account/PlayerCard.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
 import { RuleChoices } from './ui/useRuleChoices.ts'
-import { Campaign } from './ui/campaign/campaign.tsx'
-import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import type { PracticeWorkshop } from './ui/practiceRules.ts'
 import { chosenFormat } from './ruleChoice.ts'
-import { Lobby } from './ui/lobby.tsx'
 import { RoomJoinNotice } from './ui/lobby/RoomJoinNotice.tsx'
-import { RoomWorkshop } from './ui/lobby/workshop.tsx'
 import { useHostActivity } from './ui/lobby/useHostActivity.ts'
 import { usePuzzleCatalog } from './ui/puzzleCatalog.ts'
-import { PuzzlePages } from './ui/puzzleBuilder/Pages.tsx'
 import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Home } from './ui/Home.tsx'
 import type { HomeMode } from './ui/homeActivity.ts'
 import { destinations, useNavigation } from './ui/navigation.ts'
 import { Frame, SignInPrompt, type SessionFrame } from './ui/Frame.tsx'
-import { ReplayFileScreen, SharedReplayScreen } from './ui/ReplayFileScreen.tsx'
-import { MatchHistory } from './ui/MatchHistory.tsx'
 import { BrowserUpdates } from './ui/ReleaseNotes.tsx'
-import { AdminScreen } from './ui/AdminScreen.tsx'
 import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
+import { Mark } from './ui/Brand.tsx'
 import './ui/style.css'
 
 function App({ account }: { account: SessionControl }) {
@@ -57,6 +49,7 @@ function App({ account }: { account: SessionControl }) {
     const next = grantStyles(cardStyles, pastOverdrive(nav.games, heist.attempts))
     if (next !== cardStyles) profile.setCardStyles(next)
   }, [nav.games, heist.attempts, cardStyles])
+  if (language.loading) return <main className="checkingAccount" role="status"><Mark />{language.t('Loading…')}</main>
   return <PrintChoices.Provider value={choices}><ArtworkContext.Provider value={artwork}>
     <CardPreview />
     {conn.user && <RoomJoinNotice conn={conn} nav={nav} />}
@@ -97,6 +90,22 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   const [reviewed, markReviewed] = useState('')
   const frame = { account, conn, profile, nav, audio }
 
+  const needsPages = !['table', 'home', 'practice', 'safehouse', 'heist'].includes(route.page)
+  const [pages, setPages] = useState<typeof import('./ui/pages.ts')>()
+  const [failed, fail] = useState(false)
+  useEffect(() => {
+    if (!needsPages || pages || failed) return
+    let current = true
+    import('./ui/pages.ts').then(p => { if (current) setPages(p) }, () => { if (current) fail(true) })
+    return () => { current = false }
+  }, [needsPages, pages, failed])
+  if (needsPages && !pages) return <main className="checkingAccount" role="status"><Mark />
+    {failed ? <>
+      <button onClick={() => fail(false)}>{t('Try again')}</button>
+      <button onClick={() => location.reload()}>{t('Refresh game')}</button>
+    </> : t('Loading…')}
+  </main>
+
   if (!conn.user) {
     const reason = route.page === 'table' && route.viewing ? 'spectator'
       : route.page === 'table' && nav.privateMatch === route.match && !snap ? 'match'
@@ -109,11 +118,11 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
 
   // A match owns its review and table controls. Changing matches or leaving
   // the table drops any pending replay, selection and playback timer together.
-  if (route.page === 'profile') return <PlayerCardScreen key={route.playerKey ?? 'my profile'} frame={frame} playerKey={route.playerKey} />
-  if (route.page === 'admin') return <AdminScreen frame={frame} filter={route.admin} table={route.adminTable} />
-  if (route.page === 'shared') return <SharedReplayScreen key={route.match + ':' + route.key + ':' + (route.legacy ? 'move' : 'step') + route.move}
+  if (route.page === 'profile') return pages && <pages.PlayerCardScreen key={route.playerKey ?? 'my profile'} frame={frame} playerKey={route.playerKey} />
+  if (route.page === 'admin') return pages && <pages.AdminScreen frame={frame} filter={route.admin} table={route.adminTable} />
+  if (route.page === 'shared') return pages && <pages.SharedReplayScreen key={route.match + ':' + route.key + ':' + (route.legacy ? 'move' : 'step') + route.move}
     frame={frame} match={route.match} accessKey={route.key} />
-  if (route.page === 'file') return <ReplayFileScreen frame={frame} file={route.file} />
+  if (route.page === 'file') return pages && <pages.ReplayFileScreen frame={frame} file={route.file} />
   if (needCatalog && (!catalog.puzzles?.length || (puzzleId && !catalog.puzzles.some(p => p.id === puzzleId)))) {
     return <Frame {...frame} title={t('Puzzles')} back={puzzleId ? () => go('puzzles') : undefined}>
       <main className="onlineGate" role="status">
@@ -145,7 +154,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
     )
   }
 
-  if (route.page === 'puzzles') return <PuzzlePages frame={frame} page={route.puzzlePage} official={catalog.puzzles} />
+  if (route.page === 'puzzles') return pages && <pages.PuzzlePages frame={frame} page={route.puzzlePage} official={catalog.puzzles} />
   const { custom, put, save, update } = profile
   const { voiceLevel } = audio
   const { page, room } = route
@@ -159,21 +168,21 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       back={page === 'heist' ? () => go('safehouse') : room ? page === 'deck' ? () => nav.room(room) : () => go('lobby')
         : personalWorkshop && practice ? returnPractice : undefined}>
       {page === 'home' && <Home frame={frame} heist={heist} selected={spotlight} selectMode={selectMode} />}
-      {page === 'camp' && <Campaign startLesson={nav.startLesson} online={conn.online}
+      {pages && page === 'camp' && <pages.Campaign startLesson={nav.startLesson} online={conn.online}
         {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} online={conn.online}
         resume={practice} workshop={setup => { resume(setup); go('deck') }} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
-      {page === 'lobby' && <Lobby {...{ conn, all, nav, profile }} target={room} autoShareReplay={profile.autoShareReplay} />}
-      {page === 'deck' && (room
-        ? <RoomWorkshop key={room} id={room} conn={conn} back={() => nav.room(room)} {...{ all, put, play }} />
-        : <Editor {...{ all, put, play }} room={practice && {
+      {pages && page === 'lobby' && <pages.Lobby {...{ conn, all, nav, profile }} target={room} autoShareReplay={profile.autoShareReplay} />}
+      {pages && page === 'deck' && (room
+        ? <pages.RoomWorkshop key={room} id={room} conn={conn} back={() => nav.room(room)} {...{ all, put, play }} />
+        : <pages.Editor {...{ all, put, play }} room={practice && {
           id: 'skirmish', skirmish: true, format: chosenFormat(practice.choice), side: practice.seat,
           choose: async (_, key) => resume({ ...practice, [practice.seat === practice.side ? 'key' : 'enemy']: key }),
           back: returnPractice,
         }} />)}
-      {page === 'archive' && <MatchHistory guest={!conn.user} nav={nav} online={conn.online} onImport={nav.historyFile} />}
+      {pages && page === 'archive' && <pages.MatchHistory guest={!conn.user} nav={nav} online={conn.online} onImport={nav.historyFile} />}
     </Frame>
   )
 }

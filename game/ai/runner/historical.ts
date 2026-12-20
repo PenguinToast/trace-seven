@@ -2,6 +2,7 @@ import { extraVirusAccess, resetPriority, resetStack } from './grinder.ts'
 import { cards, historicalIds } from '../../catalog.ts'
 import { msg } from '../../engine/messages.ts'
 import { cardHints } from '../../registry.ts'
+import { runnerTraits } from '../traits.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
@@ -68,9 +69,9 @@ export function historicalRig(x: Context, id: string) {
   // in grip. Printed bonuses are estimates, never proof of eligibility.
   if (!historicalIds.has(id)) return
   const q = cards[id]
-  if (q.type === 'hardware' && /\+\d+\[mu\]/i.test(q.text) &&
+  if (q.type === 'hardware' && runnerTraits.historicalMemory.has(id) &&
       r.hand.some(t => (spec(t)?.memory ?? 0) > (r.maxMemory ?? 4) - (r.memory ?? 0))) return 7.1
-  if (!q.subtypes.includes('console') && q.text.includes('[recurring-credit]')) return 5.6
+  if (!q.subtypes.includes('console') && runnerTraits.historicalRecurring.has(id)) return 5.6
   if (q.subtypes.includes('virus') &&
       r.identity.id === 'noise_hacker_extraordinaire') return 5.4
 }

@@ -5,6 +5,7 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { corpTraits } from '../traits.ts'
+import { iceFee } from '../encounters.ts'
 import { overadvancePoints } from './scoring.ts'
 import { spendsLastTurns } from './drawCount.ts'
 import { acceleration, damage, economy } from './tactics.ts'
@@ -38,13 +39,18 @@ function mushinTarget(f: Face) {
 export function historicalOperation(x: Context, f: Face, installed?: Face): Plan | undefined {
   if (!historicalIds.has(f.id!)) return
   const { corp: c, runner: r, servers, rig } = x.v
-  const { subtypes, text, cost } = spec(f)
+  const { subtypes, cost } = spec(f)
   if (subtypes.includes('terminal') && c.clicks > 1) return skip
   if (subtypes.includes('current'))
     return c.other.some(t => t.otherZone !== 'removed' && spec(t)?.subtypes.includes('current')) ? skip : plan(6.4, defend)
-  const draws = Number(text.match(/\bdraw (\d+) card/i)?.[1])
+  const hint = cardHints[f.id!]
+  const { credits: gain, draw: draws } = hint?.refill ?? {}
   if (draws && !safeDraw(x, draws)) return skip
   switch (f.id) {
+    // These payouts have side effects, so don't offer them as plain
+    // funding to the multi-action resource planner.
+    case 'medical_research_fundraiser': return cash(x, 8 - (cost ?? 0))
+    case 'too_big_to_fail': return cash(x, 7 - (cost ?? 0))
     case 'sweeps_week': return cash(x, r.hand.length - 1)
     case 'celebrity_gift': return cash(x, Math.min(5, c.hand.length - 1) * 2 - 3)
     case 'diversified_portfolio': return cash(x, servers.filter(s => remote(s) && s.root.length).length - 1)
@@ -55,10 +61,10 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
     case 'subliminal_messaging': return plan(10, economy)
     case 'market_forces':
     case 'economic_warfare': return r.credits >= 4 ? plan(9, economy) : skip
-    case 'attitude_adjustment':
+    case 'attitude_adjustment': return safeDraw(x, 2) && surplus(x) ? plan(10, protect) : skip
+    case 'corporate_shuffle': return safeDraw(x, 5) && surplus(x) ? plan(10, protect) : skip
     case 'special_report':
-    case 'rework':
-    case 'corporate_shuffle': return surplus(x) ? plan(10, protect) : skip
+    case 'rework': return surplus(x) ? plan(10, protect) : skip
     case 'preemptive_action':
     case 'distract_the_masses':
     case 'genotyping': return recycle(x) ? plan(12, protect) : skip
@@ -91,10 +97,16 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
     case 'financial_collapse': return rig.some(t => spec(t)?.type === 'resource') ? plan(9, defend) : skip
     case 'cyberdex_trial':
       return purgeTarget(x) ? plan(10, defend) : skip
-    case 'election_day': return c.hand.length <= 3 && !c.hand.some(isAgenda) ? plan(6, search) : skip
+    case 'election_day': return safeDraw(x, 5) && c.hand.length <= 3 && !c.hand.some(isAgenda) ? plan(6, search) : skip
+    // Both put cards back after drawing three. Hasty also mills one first.
+    case 'heritage_committee':
+    case 'hasty_relocation':
+      return safeDraw(x, f.id === 'hasty_relocation' ? 4 : 3) && c.hand.length <= c.handSize ? plan(6, search) : skip
     // Keep costly accelerators for a funded scoring line. Avoid optional
     // forfeits and uncontrolled trashing without a specific payoff.
     case 'game_changer':
+    case 'sacrifice':
+    case 'success':
     case 'red_planet_couriers': return skip
     case 'hangeki': {
       const after = { ...x, v: { ...x.v, corp: { ...c, credits: c.credits - (cost ?? 0) } } }
@@ -114,14 +126,13 @@ export function historicalOperation(x: Context, f: Face, installed?: Face): Plan
     case 'reuse': return c.hand.length >= c.handSize + 2 && c.hand.filter(t => !isAgenda(t)).length >= 4
       ? plan(7, economy) : skip
   }
-  if (corpTraits.fastAdvance.has(f.id!) || /forfeit/i.test(text)) return skip
-  const gain = Number(text.match(/\bgain (\d+)\[credit\]/i)?.[1])
+  if (corpTraits.fastAdvance.has(f.id!) || hint?.forfeitReplayScore) return skip
   if (gain) return cash(x, gain - (cost ?? 0) + Number(!!draws && c.hand.length <= c.handSize))
   if (draws) return c.hand.length <= c.handSize ? plan(6, search) : skip
   if (subtypes.includes('condition') && !ice(x).length) return skip
-  // A spare action can improve the board or pressure the rig. Expensive
-  // situational operations rank below building a reserve or a real score.
-  return plan((rig.length && /installed|trash/i.test(text) ? 4.1 : 2.8) - (cost ?? 0) * 0.25, defend)
+  // An unmodeled operation gets no bonus for the Runner having cards
+  // installed. It could just as easily trash the Corp's own cards.
+  return plan(2.8 - (cost ?? 0) * 0.25, defend)
 }
 
 const serverStops = new Set(['ash_2x3zb9cy', 'caprice_nisei', 'red_herrings', 'strongbox', 'old_hollywood_grid',
@@ -165,8 +176,11 @@ export function historicalAdvance(x: Context, f: Face) {
     return plan(n ? 4.4 : 6, 'Advance a card that can use the counters.')
   }
   if (spec(f).type === 'ice') {
-    const discount = /rez cost/i.test(spec(f).text)
-    if (n < 3 && discount && !f.rezzed) return plan(6, economy)
+    if (n < 3 && !f.rezzed) {
+      const server = x.v.servers.find(s => s.ice.includes(f))
+      const advanced = { ...f, counters: { ...f.counters, advancement: n + 1 } }
+      if (iceFee(x, f, server) - iceFee(x, advanced, server) > 1) return plan(6, economy)
+    }
     if (n < 2 && (has(x.v.corp.hand, 'trick_of_light') || x.v.corp.credits >= 10))
       return plan(3.6, 'Advance a card that can use the counters.')
   }
@@ -309,8 +323,15 @@ export function historicalAbility(x: Context, a: Action, f: Face) {
   }
   // Never activate an unpriced repeatable ability speculatively. A click
   // and a fresh target make an install, draw or search a bounded play.
-  if (own && a.clickCost && !x.roots.some(isAgenda) && c.hand.length < c.handSize &&
-      safeDraw(x, 5) && /:\s*(?:install|search|draw)\b/i.test(spec(f).text)) return plan(4, search)
+  if (!own || !a.clickCost || x.roots.some(isAgenda) || c.hand.length >= c.handSize) return
+  const hint = cardHints[f.id!]
+  // Shannon has a separate clickless trash ability.
+  const draws = f.id === 'shannon_claire' ? 1 : hint?.clickDraw
+  if (draws) return safeDraw(x, draws) ? plan(4, search) : skip
+  if (hint?.searchToHand?.ability || f.id === 'lily_lockwell')
+    return c.deck > 1 ? plan(4, search) : skip
+  if (f.id === 'saraswati_mnemonics_endless_exploration' || f.id === 'worlds_plaza')
+    return plan(4, defend)
 }
 
 // Removing a resource while tags last can recover a winning condition,

@@ -32,6 +32,7 @@ export type MissionSetup = {
 export type SubEffect = Readonly<{
   // Exact public replacement in this window, before any prevention.
   replacement?: string
+  copySub?: true
   end?: 'run' | 'unless' | 'conditional'
   endOnOddCost?: true
   noSteal?: true
