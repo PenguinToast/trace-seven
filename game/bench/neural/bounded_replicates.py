@@ -25,6 +25,7 @@ import check_handoff
 import heads_replicates as heads
 from dual_pair_report import checked_rollout, checked_round, same_time
 from dual_report import digest, require
+import group_clock
 from link_replicates import LINKS, REGISTRATIONS, points, profile
 from scorecard import FINAL, SIDES
 from selfplay_cost import check_epochs, cost
@@ -299,12 +300,14 @@ def sustained_rate(root):
 
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
-    if protocol.root in ('cloud-group-e549', 'cloud-phase-e556', 'cloud-baseline-e565', 'cloud-tiling-e599'):
-        if protocol.root == 'cloud-tiling-e599':
+    if protocol.root in group_clock.ROOTS:
+        if protocol.root == group_clock.SHARED:
+            from shared_rule import assignment
+        elif protocol.root == group_clock.TILING:
             from end_tiling import assignment
-        elif protocol.root == 'cloud-baseline-e565':
+        elif protocol.root == group_clock.BASELINE:
             from runner_baseline import assignment
-        elif protocol.root == 'cloud-phase-e556':
+        elif protocol.root == group_clock.PHASE:
             from phase_actor import assignment
         else:
             from group_entropy import assignment

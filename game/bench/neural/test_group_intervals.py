@@ -42,7 +42,7 @@ def study(key):
 
 class GroupIntervals(unittest.TestCase):
     def test_repeated_rivals_do_not_add_independent_openings(self):
-        for key in ('high', 'weighted'):
+        for key in ('high', 'weighted', 'shifted', 'shared'):
             result = report(study(key))
             hard, *_, mixed, transfer = result['paired'][:6]
             self.assertEqual((transfer['games'], transfer['control'], transfer[key]), (864, 108, 216))

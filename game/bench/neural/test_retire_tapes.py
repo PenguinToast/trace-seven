@@ -141,6 +141,24 @@ class TapeTests(unittest.TestCase):
         self.assertEqual(self.run_study(preview), dict(preview, committed=True))
         self.assertEqual(len(self.removed), 480)
 
+    def test_early_campaign_report_must_match_its_study_and_both_archives(self):
+        original = self.report
+        self.report = original.parent.parent/original.name
+        self.report.write_bytes(original.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'standalone'):
+            self.run_study()
+        original.unlink()
+        self.assertEqual(self.run_study()['files'], 480)
+        proof = json.loads(self.report.read_bytes())
+        proof['devices'][1]['archive'] = '0'*64
+        self.report.write_text(json.dumps(proof))
+        with self.assertRaisesRegex(ValueError, 'Wrong sparse'):
+            self.run_study()
+        self.report = self.report.with_name('tail.verified.json')
+        with self.assertRaisesRegex(ValueError, 'standalone'):
+            self.run_study()
+        self.assertFalse(self.removed)
+
     def test_require_report_commitments_and_physical_readback(self):
         self.fail_readback = True
         with self.assertRaisesRegex(ValueError, 'readback'):

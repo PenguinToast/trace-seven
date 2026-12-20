@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curve_results
 from dual_report import require
 import duplex_clock
+import group_clock
 import heads_replicates as heads
 
 
@@ -100,7 +101,8 @@ def verified_devices(attempt, verified):
         study = json.loads(files['study.json'])
         runs = {lane: dict(stats, wall_s=study['performance'][lane]['wall_s'])
                 for lane, stats in device['training'].items()}
-        totals = curve_results.timing(study, files, runs, ages=(120, 240) if span else (16, 40))
+        totals = curve_results.timing(study, files, runs, ages=(120, 240) if span else (16, 40),
+                                      grouped=spec.root in group_clock.ROOTS)
         require(totals and totals == device['totals'], 'Report clock mismatch')
         yield device, study['clock'], files
         del files

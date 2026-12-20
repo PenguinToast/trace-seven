@@ -133,6 +133,18 @@ def _retire(ssh, launch, names, batches, proof, guard, preview):
     return dict(current, committed=True)
 
 
+def _report_location(folder, report):
+    # The first five sparse campaigns published one verified report next
+    # to their attempt. Keep checking both archives against that original.
+    if report.parent == folder:
+        return bool(re.fullmatch('[a-z0-9-]+[.]verified[.]json', report.name))
+    legacy = {'cloud-window-e449': 'window', 'cloud-tail-e455': 'tail', 'cloud-mix-e465': 'mix',
+              'cloud-warm-e475': 'warm', 'cloud-soft-e484': 'soft'}
+    label = legacy.get(folder.parent.name)
+    return (label is not None and report == folder.parent/(label+'.verified.json')
+            and not os.path.lexists(folder/report.name))
+
+
 def retire(ssh, folder, launch, store, *, devices, guard, report, preview=None):
     """Preview or verify and apply a whole closed two-device study."""
     guard()
@@ -140,7 +152,7 @@ def retire(ssh, folder, launch, store, *, devices, guard, report, preview=None):
     require(folder.resolve(strict=True) == folder and root.parent == Path('.neural').resolve()
             and store.run == root.name and store.lane == 'scratch'
             and re.fullmatch('attempt-[0-9a-f]{32}', folder.name) and not os.path.lexists(folder/'sequence.json')
-            and report.parent == folder and re.fullmatch('[a-z0-9-]+[.]verified[.]json', report.name)
+            and _report_location(folder, report)
             and len(devices) == len(set(devices)) == 2, 'Expected a standalone Scratch study')
     spec = _protocol(root.name, launch)
     with ExitStack() as locks:

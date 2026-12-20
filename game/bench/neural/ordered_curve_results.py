@@ -23,11 +23,17 @@ PROTOCOL = replace(base.HORIZON, root=plan.TARGET.name, key='sample', exe=plan.E
                    manifest=plan.PLAN, launch=plan.LAUNCH, reference=plan.REFERENCE)
 
 
-def coverage(files, runs, *, rounds=PROTOCOL.rounds):
+def coverage(files, runs, *, rounds=PROTOCOL.rounds, shared=False):
     """Require both passes for every accepted update, including restored prefixes."""
+    if shared:
+        from shared_epoch import verify
+    else:
+        verify = ordered_learner.verify
     result = {}
     for lane in base.LANES:
         modes = {k: 0 for k in ('none', 'links', 'dense')}
+        if shared:
+            modes['shared'] = 0
         batches = {k: 0 for k in ('forward', 'backward', 'board', 'actions')}
         maxima = {k: [0, 0] for k in ('peaks', 'maxima')}
         times = {k: 0. for k in ('rollout_s', 'credit_s', 'staging_s', 'save_s')}
@@ -35,7 +41,9 @@ def coverage(files, runs, *, rounds=PROTOCOL.rounds):
         decisions = observations = 0
         for i in range(rounds):
             log = json.loads(files[f'{lane}/{i:04d}.ready.json'])['log']
-            record = ordered_learner.verify(log)
+            record = verify(log)
+            if shared and record['fallback'] == 'shared':
+                require(log[-1]['shared']['device'] == 'cuda', 'CPU rehearsal in cloud PPO evidence')
             modes[record['fallback']] += 1
             observations += record['observations']
             decisions += log[-4]['decisions']

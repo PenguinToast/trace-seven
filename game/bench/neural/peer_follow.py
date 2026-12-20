@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'shared':
+        import range_plan
+        return range_plan.TARGET, range_plan.LAUNCH, 'range.verified.json'
     if group == 'range':
         import encoder_graph_plan
         return encoder_graph_plan.TARGET, encoder_graph_plan.LAUNCH, 'encoder.verified.json'
@@ -139,9 +142,12 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
               'Changed '+{'tiling': 'readout', 'readout': 'stream', 'encoder': 'union',
                           'range': 'encoder'}[group]+' benchmark receipt')
         return True
-    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union'):
+    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union', 'shared'):
         import heads_replicates
-        if group == 'switch':
+        if group == 'shared':
+            import range_results as reader
+            ages = (120, 240)
+        elif group == 'switch':
             import span_results as reader
             ages = (120, 240)
         elif group == 'group':
@@ -243,9 +249,13 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     retry = retry_preflight or retry_after_retirement
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
-    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range'),
+    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'range':
+    if group == 'shared':
+        import shared_plan as plan
+        import shared_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'range':
         import range_plan as plan
         import range_results as reader
         protocol, build = reader.protocol, plan.build
@@ -370,7 +380,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         save(folder/(group+'.verified.json'), result)
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
-    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range') else 'peer'
+    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range', 'shared') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
@@ -386,7 +396,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
-                                     'readout', 'tiling', 'union', 'encoder', 'range'))
+                                     'readout', 'tiling', 'union', 'encoder', 'range', 'shared'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

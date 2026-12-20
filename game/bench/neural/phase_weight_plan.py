@@ -62,7 +62,7 @@ def jobs(study=None):
                  '--scratch', parent_file(name), '--past', PAST, '--exe', study.EXE]) for name in study.SEEDS]
 
 
-def overlay(folder, study=None, *, intervention=None, binary='.neural/linux-e552/trace7-sim'):
+def overlay(folder, study=None, *, intervention=None, binary='.neural/linux-e552/trace7-sim', extend=None):
     study = study or sys.modules[__name__]
     base, lanes, files = read_plan(source.TARGET)
     require(fingerprint([base, lanes, files]) == source.PLAN and dual_queue.plan(source.TARGET)[1] == source.LAUNCH
@@ -79,6 +79,8 @@ def overlay(folder, study=None, *, intervention=None, binary='.neural/linux-e552
     src = folder/PREFIX
     scripts = hooks((src/'native.py').read_bytes(), (src/'warm_rate.py').read_bytes(), study,
                     intervention=intervention)
+    if extend is not None:
+        scripts = extend(scripts)
     for name, data in scripts.items():
         (src/name).write_bytes(data)
         expected[PREFIX+name] = digest(data)

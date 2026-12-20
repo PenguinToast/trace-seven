@@ -119,6 +119,9 @@ def window_reader(root):
     if root == 'cloud-group-e549':
         import group_results
         return group_results
+    if root == 'cloud-shared-e721':
+        import shared_results
+        return shared_results
     if root == 'cloud-tiling-e599':
         import tiling_results
         return tiling_results

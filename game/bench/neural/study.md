@@ -27083,3 +27083,174 @@ and early preparation 103,203 across 13,824 games each. All 32
 early tables in the timed windows were reused. This single group
 includes concurrent panel work. Keep the remaining three groups
 and the final sensitivity analysis as scheduled.
+
+### E721 · Test shared board and action calculations during live Scratch PPO
+
+E631 timed fixed tensors. E657 used the grouped learner locally.
+The open question is how much of that saving survives concurrent
+collection, independent adjudication, two passes, checkpoint saves
+and actual development matches on the retained Linux pair.
+
+Use `shared_plan.py` from game with Bun on PATH. Check the resulting
+package with `--check`. Plan `123740193cfa4f0b`, launch
+`77f33cd455baddca`, 643 files. Start from E549 and use the E599 Rust
+simulator on both sides. Take the learner and grouped encoder from
+the authenticated E631 archive. Keep the original control reference
+`698ad555af199670`. Warm restore uses the two E475 Scratch endpoints,
+including their optimizer history. No teacher, search or belief
+labels. Each pair uses a fresh seed for both arms, 1091 on A and
+1093 on B. Assign sharing to lane 1 on A and lane 0 on B.
+
+Each arm has 40 updates of 432 games. The 69,120 scheduled training
+exposures deliberately reuse the earlier registration grid and pair
+chance streams within each device. They are not 69,120 independent
+openings. Require equal first rollout, behavior, ordered actions,
+audit, repairs and credit. Subsequent sampling may diverge. Fixed
+settings include learning rate .000003, entropy .003, policy KL
+penalty .2, histories of 16 and batches of 1,024 observations.
+Two passes on all accepted histories in both arms. Keep full
+recovery checks for both branches of every paired run.
+
+The comparison measures a package of changes. The ordinary arm uses
+the E428 ordered reductions. The shared arm groups repeated board
+and menu projections within one recurrent block, uses queued
+clipping checks and runs eligible shapes in E631 CUDA graphs.
+Do not reuse activations across optimizer steps. Record the actual
+forward and backward deliveries, optimizer steps, gathers, checked
+norm groups and per-shape counts. Include eager tails and exclude
+graph setup from the delivery counts. Charge setup to elapsed time.
+Keep logical padding, projected rows and dense readout counts separate.
+Verify the library digest and disallow CPU results in the cloud report.
+
+The first Windows recovery trial caught an exact weight mismatch in
+both shared learners. Given the same input tensors, the first shared
+attention output with two CPU threads differed between cold and warm
+execution. At the first divergent update, maximum absolute parameter
+differences were 1.49e−8 on A and 5.96e−8 on B. The next A behavior
+digest changed. Holding the input and optimizer fixed, a single CPU
+thread reproduced the same weights across three runs on A and two on
+B. Apply that setting to both rehearsal lanes. CUDA retains two host
+threads. Do not weaken the checkpoint equality check.
+
+Run `window_rehearsal.py DIR --shared --exe .neural/tiling-e599/trace7-sim.exe
+--slot 0 --counts 5` and a separate `--slot 1 --counts 6` with the CPU
+DLL from E627. The small full references each used eight updates.
+The shared arms projected 132,869 of 1,273,168 logical padded rows
+and 120,582 of 1,195,424 respectively. The totals cover both epochs.
+This is an implementation check only.
+
+Use `peer_follow.py shared` after signed E712 results on the same
+supervised worker. Verify the two terminal local and R2 archives,
+preview exact replay and input inventories, recheck before retiring
+worker copies and require empty readbacks. Preserve the deployment
+base, training checkpoints, markers, independent proof and recovery
+generations. The 12 GB free-space check still runs before deployment.
+The waiter cannot rent, renew or replace hardware.
+
+Score with `shared_results.py ATTEMPT` and `group_intervals.py
+SHARED_VERIFIED_JSON`. Measure PPO, staging excluding peer wait and
+exclusive time through save per voluntary choice. Use the paired
+device clock for overall throughput. Omit speed claims on restart.
+Compare at 16 and 40 updates separately by seat and opponent on
+two independent 144-opening development grids, keeping rivals on
+each deal clustered. Require transfer beyond Hard. No confirmation
+matches and no promotion based on projection counts.
+
+### E722 · Bound how much a larger actor batch can save
+
+Use `ppo_capacity.py ATTEMPT --range --actors --updates 88` on the
+sixth E712 publications `adcb27452e19` and `ef1ee47e4b16`. Match
+each primary arena to the committed log and its original provisional,
+disputed or final trace in that order. Reconstruct the 384-slot
+dispatch and verify the number of calls, maximum width and total
+rows. Recovery counts in the end-to-end clock. Never mix replacement
+arenas into the primary batch distribution. No new simulation.
+
+| Measure through 44 saves per learner | A | B |
+| --- | ---: | ---: |
+| Accepted games | 38,016 | 38,016 |
+| Wall seconds | 2,195.02 | 2,166.11 |
+| Games/hour | 62,349 | 63,181 |
+| Voluntary choices/s | 6,949 | 6,908 |
+| PPO seconds/update | 21.76 | 21.89 |
+| Primary arena seconds/update | 18.46 | 15.23 |
+| Receive / packing | 5.49 / 2.51 | 4.21 / 1.92 |
+| Inference / sampling and recording | 7.99 / 1.19 | 7.16 / .97 |
+| Upload / readback MB per update | 2,134 / 176 | 2,085 / 172 |
+| Primary rows | 17,278,141 | 16,966,761 |
+| Calls / median rows | 119,344 / 76 | 114,437 / 83 |
+| Calls under 64 / rows in those calls | 57,097 / 754,198 | 53,461 / 733,962 |
+| Minimum calls on those tapes with 432 slots | 116,847 | 111,429 |
+| Updates shortened out of 88 | 24 | 36 |
+
+Each deal must progress in order. At 432 slots all 432 games can
+begin together and the longest trace determines that update's call
+count. Even perfect lifetime prediction with a different refill order
+cannot beat that bound on fixed traces. More slots alone could remove
+2.09% and 2.63% of calls. The inference timer includes concurrent host
+work and synchronization. Call counts alone cannot predict runtime
+or changed play. The next performance target after E721 is the cost
+of small calls and their transfers, keeping independent policy
+versions separate. E654 already tested releasing the next actor early.
+
+On the local 4090, E699 reached the second learner's 72nd save in
+2,202.074 seconds. All 62,208 accepted transcripts were distinct.
+Three repairs, zero disputes, 24,914,688 voluntary decisions.
+That is 101,699 games/h and 11,314 choices/s from startup through the
+save. This includes the earlier E720 prefix and excludes evaluation.
+Ordinary preparation averaged 103,728 games/h versus 101,539 for
+early preparation over the first two complete E705 groups. Two
+of 64 early tables in these timed windows needed replacement.
+Concurrent CPU checks and changing game lengths can affect this
+sample. Keep the full comparison open.
+
+Check the union of these two prefixes with E542. For E542 use
+`span_transcripts.evidence` against both archives signed off in
+`span.verified.json`. For E699 stop each saved stream at index 71.
+Use the same E712 digests as the table, check the window and audit
+commitments for each alternating marker through index 87 and read
+the final checked rows with `span_transcripts.accepted`. A single
+set over the three groups grew from 414,720 to 476,928 to 552,960.
+Zero exact repeats. The sample includes the earlier partial counts.
+This does not establish novelty of strategy or include matched
+experiments such as E690. Do not add the earlier E716 counts to it.
+
+### E723 · Recover room for learning without touching active checkpoints
+
+At the first authenticated disk check the worker had 9,826,672,640
+bytes available on the project filesystem. Verify the original
+attempt chain from E449 to E712, the lease, host, devices, exact
+current stream owner and deployed plans. The first five sparse
+campaigns saved verified reports next to their attempts. Accept
+the exact original study names there and check both terminal
+archives against the report, ready markers, independent receipts,
+drained journal and R2 payload metadata. Keep the four staging
+bases for E712. Require the worker exit records, exclusive locks,
+an exact preview and a fresh identical inventory before removal.
+
+| Verified worker copies removed | Bytes |
+| --- | ---: |
+| Expired input bases for E565 and E578 | 202,945,028 |
+| E599 archived replays | 180,518,026 |
+| E449, E455, E465, E475 and E484 archived replays | 878,932,070 |
+| Total | 1,262,395,124 |
+
+The six replay sets had 480 files each. The eight final receipts
+matched their previews and rechecks found zero remaining targets.
+Free space at last readback was 11,180,154,880 bytes. New training
+and rolling backups affect the available space independently.
+Preserve all model files, original verified reports, local and R2
+archives and the entire active E712 workspace. Check free space
+again after E712 closes. The separate E721 preflight must pass the
+12 GB requirement before staging.
+
+The single-thread E721 CPU rehearsals passed. A restored five
+markers with one omitted weight and reproduced the three suffix
+checkpoints across 3,497 history rows. B restored six with two
+omitted and reproduced two across 1,284 rows. Both matched all five
+panels byte for byte, including every rival. Local proof
+`586f1df45474309b`. Removed 4,811,481,028 bytes of local rehearsal
+outputs and scratch packages after verification. Keep the launch
+package and proof. E721 is queued behind E712 on the retained
+worker. These CPU checks establish recovery on the small Windows
+fixtures only. CUDA timings, Linux recovery and strength remain open.

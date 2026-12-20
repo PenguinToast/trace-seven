@@ -52,6 +52,28 @@ class CapacityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'training clock'):
             cap.phases(markers)
 
+    def test_primary_batch_sizes_ignore_repair_and_final_replacement_lengths(self):
+        import json
+        files = {}
+        markers = pair()
+        arena = dict(games=432, workers=1, parallel=384, batches=2, neural_steps=432, max_batch=384,
+                     read_s=.3, pack_s=.2, inference_s=1., overlap_work_s=.4, sample_record_s=.1,
+                     upload_bytes=456, readback_bytes=64, seconds=1.7)
+        for i, marker in enumerate(markers):
+            log = marker['log']
+            log.insert(0, dict(native_s=2.))
+            files[f'lane{i}.log'] = b'\n'.join(json.dumps(row).encode() for row in
+                [dict(arena=arena), dict(arena=dict(games=1)), *log])
+            files[f'lane{i}/0000.choices.json'] = json.dumps([[1, 2]] + [[1]]*431).encode()
+            files[f'lane{i}/0000.provisional.json'] = json.dumps([[1]]*432).encode()
+        actor = cap.primary_costs(files, markers)
+        self.assertEqual((actor['calls'], actor['primary_rows'], actor['rows_below_64']), (4, 864, 96))
+        self.assertEqual(actor['mean_per_update']['inference_s'], 1.)
+        self.assertEqual((actor['calls_at_432_slots'], actor['rounds_shortened_at_432']), (2, 2))
+        del files['lane1/0000.provisional.json']
+        with self.assertRaisesRegex(ValueError, 'dispatch'):
+            cap.primary_costs(files, markers)
+
     def test_disallow_restarts_and_overlapping_learning_timers(self):
         for change in (dict(segment=124.), dict(wall_s=9.)):
             markers = pair()

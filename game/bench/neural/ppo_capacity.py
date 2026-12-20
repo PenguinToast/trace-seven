@@ -89,7 +89,60 @@ def phases(markers):
     return {k: v/len(markers) for k, v in result.items()}
 
 
-def device(attempt, job, spec, updates, *, study=span_results.SPAN, plan=span_plan):
+def primary_costs(files, markers):
+    """Reconstruct the primary Rust dispatch. Charge retries only in the enclosing wall clock."""
+    from native_dispatch import dispatch
+    from statistics import median
+
+    costs = Counter()
+    calls = []
+    minimum_calls = affected = 0
+    fields = ('read_s', 'pack_s', 'inference_s', 'sample_record_s')
+    require(markers and len(markers) % 2 == 0, 'Expected paired updates')
+    for slot in (0, 1):
+        lane = f'lane{slot}'
+        lines = iter(files[lane+'.log'].splitlines())
+        for i, marker in enumerate(markers[slot::2]):
+            stem = f'{lane}/{i:04d}'
+            row = json.loads(next(lines))
+            require(row.keys() == {'arena'}, 'Missing primary arena')
+            arena = row['arena']
+            line = json.loads(next(lines))
+            # Each repair has its own arena record. Never borrow its batch
+            # size or count its choices as a second accepted training game.
+            while 'arena' in line:
+                line = json.loads(next(lines))
+            log = marker['log']
+            require([line] + [json.loads(next(lines)) for _ in log[1:]] == log
+                    and log[-4]['iteration'] == i, 'Wrong update in actor log')
+            tape = next(files[stem+ext] for ext in ('.provisional.json', '.disputed.json', '.choices.json')
+                        if stem+ext in files)
+            lengths = [len(t) for t in json.loads(tape)]
+            batches = dispatch(lengths, 384)
+            require(arena['games'] == len(lengths) == log[-4]['games'] == 432
+                    and arena['workers'] == 1 and arena['parallel'] == 384
+                    and (arena['batches'], arena['neural_steps'], arena['max_batch'])
+                    == (len(batches), sum(batches), max(batches)), 'Wrong primary dispatch')
+            calls.extend(batches)
+            # Regardless of slot count and refill order, a single episode
+            # needs one serial inference per observation on its fixed tape.
+            minimum_calls += max(lengths)
+            affected += int(len(batches) > max(lengths))
+            for key in (*fields, 'overlap_work_s', 'seconds', 'upload_bytes', 'readback_bytes'):
+                value = arena[key]
+                require(type(value) in (float, int) and math.isfinite(value) and value >= 0, 'Invalid actor cost')
+                costs[key] += value
+            require(0 < arena['seconds'] <= log[0]['native_s']+.0001
+                    and sum(arena[k] for k in fields) <= arena['seconds']+.0003
+                    and arena['overlap_work_s'] <= arena['inference_s']+.0001, 'Invalid primary timing')
+    small = [b for b in calls if b < 64]
+    return dict(primary_rows=sum(calls), calls=len(calls), mean_rows=sum(calls)/len(calls), median_rows=median(calls),
+                calls_at_432_slots=minimum_calls, rounds_shortened_at_432=affected,
+                calls_below_64=len(small), rows_below_64=sum(small), mean_per_update={
+                    k: v/len(markers) for k, v in costs.items()})
+
+
+def device(attempt, job, spec, updates, *, study=span_results.SPAN, plan=span_plan, actors=False):
     name = job['name']
     require(spec.root == plan.TARGET.name == study.root and name in study.seeds, 'Wrong training study')
     files, manifest, sha = published_window.read(attempt, job)
@@ -107,6 +160,8 @@ def device(attempt, job, spec, updates, *, study=span_results.SPAN, plan=span_pl
             markers[2*step + slot] = marker
         del schedule
     result = dict(archive=sha, updates=updates, **measure(markers))
+    if actors:
+        result['actors'] = primary_costs(files, markers)
     if study is not span_results.SPAN:
         result['mean_phase_s'] = phases(markers)
     return result
@@ -117,6 +172,7 @@ if __name__ == '__main__':
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--updates', type=int, required=True, help='saved updates per device')
     parser.add_argument('--range', action='store_true', help='Read E712 with its own signed parent and schedules')
+    parser.add_argument('--actors', action='store_true', help='Measure the primary Rust dispatch against the original tapes')
     args = parser.parse_args()
     if args.range:
         import range_plan as plan
@@ -125,5 +181,6 @@ if __name__ == '__main__':
     else:
         plan, protocol, study = span_plan, span_results.protocol(), span_results.SPAN
     jobs, _ = heads_replicates.plan(args.attempt.parent, study=protocol)
-    print(json.dumps({j['name']: device(args.attempt, j, protocol, args.updates, study=study, plan=plan)
+    print(json.dumps({j['name']: device(args.attempt, j, protocol, args.updates, study=study, plan=plan,
+                                       actors=args.actors)
                       for j in jobs}, indent=2))

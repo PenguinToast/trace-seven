@@ -1524,8 +1524,12 @@ deployment. Never pass the active attempt as the cleanup target.
 Both terminal archives must be present locally and match their verified
 R2 records, including unchanged payload metadata. Keep the original
 deployment and journal locks during validation. Save the returned preview
-and check its scope. A 40-round pair has 480 replay files. E542 has
-2,880. Repeat the call with `preview=preview`. Before the first removal,
+and check its scope. A 40-round pair has 480 replay files. The 240-round
+E542 and E712 pairs each have 2,880. The original E449, E455, E465, E475
+and E484 reports may live beside the attempt directory under their exact
+study names. Check both archive hashes and all window commitments
+against the original report. Reject ambiguous copies.
+Repeat the call with `preview=preview`. Before the first removal,
 every batch must still match. Each batch covers at most 24 updates per
 learner and checks the worker's exit files, update receipts, identities
 and content hashes. Read back zero remaining targets after each batch.

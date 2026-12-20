@@ -117,9 +117,11 @@ def run(target, exe, full=None, count=5):
         subprocess.run(cmd, cwd=target, stdout=out, stderr=err, env=env, check=True)
 
 
-def compare(full, resumed, *, job=None):
+def compare(full, resumed, *, job=None, verify=None):
     """Check every new committed update, excluding wall times, and all panel rows."""
     import panel_pair_proof as proof
+    if verify is None:
+        verify = ordered_learner.verify
     root = JOB if job is None else Path(job['outputs'][0])
     full, resumed = full/root, resumed/root
     manifest = read(resumed/'window.json')
@@ -147,7 +149,7 @@ def compare(full, resumed, *, job=None):
             continue
         require(digest(full/(key+'.pt')) == digest(resumed/(key+'.pt')) == b['files']['.pt']
                 and proof._round(full/lane, j, spec, a)[0] == proof._round(resumed/lane, j, spec, b)[0]
-                and ordered_learner.verify(a['log']) == ordered_learner.verify(b['log']), 'Changed update '+key)
+                and verify(a['log']) == verify(b['log']), 'Changed update '+key)
         if i >= count:
             steps += next(v['ppo']['steps'] for v in a['log'] if 'ppo' in v)
     x, y = read(full/'study.json'), read(resumed/'study.json')

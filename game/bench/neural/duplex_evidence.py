@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bounded_replicates as bounded
 from dual_pair_report import GAMES, same_time
 from dual_report import digest, require
+import group_clock
 from native_audit import POLICY_LIMIT, _can_replace
 from queue_duplex import SEEDS
 
@@ -75,12 +76,14 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
     span = protocol.root in bounded.SUSTAINED_ROOTS
-    if protocol.root in ('cloud-group-e549', 'cloud-phase-e556', 'cloud-baseline-e565', 'cloud-tiling-e599'):
-        if protocol.root == 'cloud-tiling-e599':
+    if protocol.root in group_clock.ROOTS:
+        if protocol.root == group_clock.SHARED:
+            from queue_shared import PARENTS, SEEDS
+        elif protocol.root == group_clock.TILING:
             from queue_tiling import PARENTS, SEEDS
-        elif protocol.root == 'cloud-baseline-e565':
+        elif protocol.root == group_clock.BASELINE:
             from queue_baseline import PARENTS, SEEDS
-        elif protocol.root == 'cloud-phase-e556':
+        elif protocol.root == group_clock.PHASE:
             from queue_phase import PARENTS, SEEDS
         else:
             from queue_group import PARENTS, SEEDS
