@@ -1,6 +1,8 @@
 # Does a learned belief model help search?
 
-**Keep the frozen policy as the reference.** In the `search-a` development screen, learned weighting matched equal weighting on Corp transfer wins and lost one of 144 Runner transfer games relative to equal weighting for each checkpoint. Neither checkpoint improved against Hard with learned search. The model ranked hidden assignments well in self-play, but its probability estimates for several important zones got worse.
+**Keep the frozen policy as the reference.** On [two later Scratch checkpoints](study.md#e619--does-better-agenda-prediction-change-who-wins), learned search won 465 of 768 games and equal weighting won 464. Only three winners changed. Agenda predictions improved most on new remote servers, but the learned weights added little at this search depth. Equal weighting remains the comparison for any further belief model.
+
+The sections below describe the earlier `search-a` development screen. Learned weighting matched equal weighting on Corp transfer wins and lost one of 144 Runner transfer games relative to equal weighting for each checkpoint. Neither checkpoint improved against Hard with learned search. The model ranked hidden assignments well in self-play, but its probability estimates for several important zones got worse.
 
 [Sokota et al., *Scalable decision-making for games of imperfect information*](https://www.nature.com/articles/s41586-026-11036-y) inspired this experiment. Ataraxos learns beliefs from self-play and uses them to evaluate moves at decision time. Here we tested a much smaller intervention, comparing two actions in two sampled worlds while keeping all policy and value weights fixed.
 

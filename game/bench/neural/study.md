@@ -23313,3 +23313,65 @@ pinned checker matched all 14 recoveries, including 17,227 accepted
 steps among 39,394 replayed steps. Formatting, Clippy and the default
 and listener Rust suites passed. The running experiments retain their
 original builds and independent verification.
+
+### E619 · Does better agenda prediction change who wins?
+
+**Keep the frozen policy as the reference.** Using the E616 protocol
+on both E475 Scratch parents, legal search won 464 of 768 games and
+learned search won 465. Without search the same policies won 452.
+Changing the sampler changed just three winners. Runner gained two
+against Past and lost one against Hard. Both search variants gained
+Runner wins against Hard on each parent. Corp lost three there on
+A and gained one on B. These are development results for the starting
+policies of E542. The long runs are still in progress.
+
+| Seat | Opponent | Games per arm | Base | Legal | Learned | Hard in seat | Legal minus base, pp [95%] | Learned minus legal, pp [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Hard | 96 | 39 | 37 | 37 | 60 | −2.08 [−7.87, 3.71] | 0 |
+| | Medium | 96 | 59 | 56 | 56 | 80 | −3.12 [−9.25, 3.00] | 0 |
+| | Guarded | 96 | 73 | 72 | 72 | 80 | −1.04 [−3.08, 1.00] | 0 |
+| | Past | 96 | 65 | 72 | 72 | 70 | +7.29 [0.04, 14.54] | 0 |
+| | Transfer | 288 | 197 | 200 | 200 | 230 | +1.04 [−2.23, 4.32] | 0 |
+| Runner | Hard | 96 | 34 | 40 | 39 | 36 | +6.25 [0.58, 11.92] | −1.04 [−3.08, 1.00] |
+| | Medium | 96 | 52 | 54 | 54 | 47 | +2.08 [−2.93, 7.09] | 0 |
+| | Guarded | 96 | 59 | 61 | 61 | 71 | +2.08 [−2.00, 6.17] | 0 |
+| | Past | 96 | 71 | 72 | 74 | 75 | +1.04 [−3.54, 5.63] | +2.08 [−0.79, 4.96] |
+| | Transfer | 288 | 182 | 187 | 189 | 193 | +1.74 [−1.06, 4.54] | +0.69 [−0.26, 1.65] |
+
+Hard in seat is the fixed Hard control against the same opponent.
+Transfer pools Medium, Guarded and Past. Each parent contributes 48
+fresh openings, one per family pair. Intervals pair by opening and
+cluster transfer opponents within it. A zero without an interval
+means every winner matched. The sparse differences and multiple
+comparisons make these exploratory. No confirmation games were used.
+
+| Opponent | CPU arena seconds base / legal / learned | Corp changes per search legal / learned | Runner changes per search legal / learned |
+| --- | --- | --- | --- |
+| Hard | 66.1 / 69.7 / 70.8 | 38/544 · 38/544 | 34/552 · 31/552 |
+| Medium | 50.9 / 59.7 / 59.8 | 45/536 · 45/536 | 38/549 · 41/547 |
+| Guarded | 56.4 / 65.0 / 65.3 | 40/561 · 40/561 | 39/548 · 36/548 |
+| Past | 152.3 / 133.6 / 137.7 | 56/560 · 56/560 | 27/562 · 32/565 |
+| All | 325.7 / 327.9 / 333.6 | 179/2,201 · 179/2,201 | 138/2,211 · 140/2,212 |
+
+Arena seconds sum both seats and both concurrent parents. Fitting
+and control generation are excluded. Timings include contention.
+The checker matched 2,304 candidate games, 672 freshly isolated
+controls and 1,344 control reuses. All games finished. Legal and
+learned each rejected 36 proposed pairs. Report from E616
+`compact_search.py` saved as one JSON line without final newline,
+SHA-256 `884262298af4bbaa739491650c1bb4b09a4d56f634d786683dc2393dfe10f3f0`.
+
+Runner changed 95/1,462 originally sampled runs with legal draws
+and 96/1,460 with learned draws. With a new remote present, switches
+were 71/836 and 76/835. With an older remote, 38/481 and 37/483.
+For newly seen ice, 73/1,024 and 74/1,021. For older ice, 90/1,477
+and 90/1,479. Most searches had unknown HQ and R&D cards. These
+overlapping groups record visible evidence. They cannot identify
+which card caused a switch or whether a switch won the game.
+
+E614's forecast gains were real on separate games. This search used
+the first eligible action of up to six turns. Before increasing the
+belief model size, measure how often the candidate ranking depends
+on the sampled world on a common set of decisions. That distinguishes
+a critic insensitive to hidden assignments from assignments which
+matter mainly outside the current search windows.
