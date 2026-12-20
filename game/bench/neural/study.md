@@ -22319,3 +22319,36 @@ also checks the original transfer sizes and the measured E589 shapes.
 Use only warm interior device samples. The timing includes packing
 and readback. It excludes sampling, the simulator, verification and
 training. The comparison is queued. No GPU measurement yet.
+
+### E594 · Resolve access abilities only when the card retains its text
+
+In E542 B lane 1, update 10, deal 412, Ansel 1.0 prevented Light
+the Fire! from trashing the attacked root. The Runner still had to
+access Urtica Cipher. At step 548 TypeScript offered Leave. Rust
+incorrectly consumed three random draws for damage, shifting both
+the chance sequence and later menu indices. The first illegal
+selection on the provisional path was at step 552.
+
+Use the same rule as `Match.abilitiesOf` for the physical accessed
+root. Its own access effects and additional steal costs disappear
+while blank. Independent observers, external costs and the access
+itself still apply. The regression initially failed on the random
+counter, 85 instead of 82. Test the access lock with and without
+blanking across damage, optional abilities and tags. Also check
+printed credit, click and program costs with and without an
+external credit fee. The fee tests isolate the menu after a root
+survives. They do not require that a normal successful run leaves
+that agenda in play.
+
+Use the E592 recovery command on `0010.json`. The first 165 valid
+choices plus diagnostic continuation matched all 1,673 steps and
+the already accepted TypeScript replacement matched all 1,129.
+The replacement alone was used for PPO. Listener
+`75d5741de4d69a25a838d8e0f62954731db5380648a83581a4bdddf62d6bce9e`
+checked both E542 archives from fresh cursors. A `d2a76966f5fd`
+and B `3a5afa89537e` each contained 36 saved updates, 31,104
+accepted games combined. Both recovered cases passed, covering
+8,007 steps including diagnostic continuations. The independent
+reaction suite matched all 1,053 cases and all 122 physical
+orderings. Formatting, Clippy and both Rust test configurations
+passed. The running jobs retain the pinned binaries.

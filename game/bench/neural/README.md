@@ -31,7 +31,7 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 | Which throughput tests already ran? | E536, E539, E553, E557 and E559 tested routing, fused board lookups, CUDA MPS, shared casts and projected card caching. | E579 found no consistent second-pass penalty. E578 queues E573's comparison of separate processes with two streams in one process after E565. Read the verified timings before considering a live training change. |
 | How much actor work is padding? | E589 estimated 6.9% fewer matrix operations with fitted graph sizes. E591 kept the original sizes and packed legal moves after attention. Actor time fell 7.8% on two CPU replays. | E593 queues the GPU check after E578. Require identical draws, memory and probabilities before a training trial. |
 
-For new simulator recovery cases, see E580, E582–583 and E592 in the [study log](study.md). Resume the local observer with the same verified listener and oracle. If either changes, open a new log and check the published prefix with the new build.
+For new simulator recovery cases, see E580, E582–583, E592 and E594 in the [study log](study.md). Resume the local observer with the same verified listener and oracle. If either changes, open a new log and check the published prefix with the new build.
 
 ## First run
 

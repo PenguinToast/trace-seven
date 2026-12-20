@@ -80,7 +80,20 @@ pub(crate) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     intrinsic_access(g, id)
 }
 
+// Match.abilitiesOf applies even to inactive cards. A surviving root
+// can still be accessed, and other cards can still observe or tax it.
+pub(super) fn access_text<'a>(g: &Game, p: &'a Card) -> Option<&'a str> {
+    let r = g.run.as_ref().unwrap();
+    if r.root && crate::rig::fire::blank(g, r.root_server()) {
+        return None;
+    }
+    Some(p.id.as_str())
+}
+
 fn intrinsic_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let Some(text) = access_text(g, card(id)) else {
+        return Ok(());
+    };
     let r = g.run.as_ref().unwrap();
     let root = r.root.then(|| {
         g.servers
@@ -88,7 +101,7 @@ fn intrinsic_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             .unwrap()
     });
     let archived = !r.root && r.access_server() == "archives";
-    match card(id).id.as_str() {
+    match text {
         "angelique_garza_correa" if root.is_some_and(|p| p.rezzed) && g.credits[0] >= 2 => {
             ask_corp(g);
         }
@@ -129,7 +142,8 @@ pub(crate) fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
 }
 
 pub(super) fn steal_fee(g: &Game, p: &Card) -> i16 {
-    let fee = crate::servers::roots::magistrate(g) + if p.id == "bellona" { 5 } else { 0 };
+    let fee =
+        crate::servers::roots::magistrate(g) + 5 * i16::from(access_text(g, p) == Some("bellona"));
     if !g
         .delayed
         .lockdown
@@ -150,8 +164,8 @@ pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
     steal_fee(g, p) > 0
         || g.run.as_ref().unwrap().steal_grip(g) != 0
         || matches!(
-            p.id.as_str(),
-            "melies_city_luxury_line" | "sds_drone_deployment"
+            access_text(g, p),
+            Some("melies_city_luxury_line" | "sds_drone_deployment")
         )
 }
 
@@ -159,9 +173,9 @@ pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
     let fee = steal_fee(g, p);
     let allowed = g.deal.runner.hand.len() >= g.run.as_ref().unwrap().steal_grip(g)
         && crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= fee
-        && match p.id.as_str() {
-            "melies_city_luxury_line" => g.clicks[1] > 0,
-            "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
+        && match access_text(g, p) {
+            Some("melies_city_luxury_line") => g.clicks[1] > 0,
+            Some("sds_drone_deployment") => g.rig.has_kind(Kind::Program),
             _ => true,
         };
     if allowed {
@@ -584,6 +598,83 @@ mod tests {
     fn pick(g: &mut Game, test: impl Fn(&Action) -> bool) {
         let a = menu(g).into_iter().find(test).unwrap();
         g.apply(a).unwrap();
+    }
+
+    fn surviving_root(name: &str) -> Game {
+        let mut g = test_game(Side::Corp, &[name], 3, 12);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("new"));
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 4];
+        g.run = Some(Run {
+            server: "remote1",
+            roots: vec![0],
+            successful: true,
+            fire: Some((id("light_the_fire").unwrap(), None)),
+            access_lock: true,
+            ..Run::default()
+        });
+        g
+    }
+
+    #[test]
+    fn access_lock_keeps_the_root_but_light_the_fire_still_blanks_its_text() {
+        for name in ["urtica_cipher", "cerebral_overwriter", "chekist_scion"] {
+            let mut g = surviving_root(name);
+            g.servers.sites[3].root[0].advancement = 1;
+            let mut ordinary = g.clone();
+            ordinary.run.as_mut().unwrap().fire = None;
+            begin_access(&mut ordinary).unwrap();
+            match name {
+                "urtica_cipher" => assert_eq!(ordinary.deal.runner.hand.len(), 1),
+                "cerebral_overwriter" => assert_eq!(ordinary.phase, Phase::AccessChoice),
+                _ => assert_eq!(ordinary.tags, 2),
+            }
+
+            let before = g.deal.chance.counter();
+            begin_access(&mut g).unwrap();
+            assert_eq!(g.deal.chance.counter(), before);
+            assert_eq!((g.deal.runner.hand.len(), g.tags), (4, 0));
+            assert_eq!(g.run.as_ref().unwrap().focused(&g), id(name).ok());
+            assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+            assert_eq!(menu(&g).len(), 1);
+            pick(&mut g, |a| a.access == Some("leave"));
+            assert!(g.run.is_none());
+            assert_eq!(g.servers.sites[3].root[0].id, id(name).unwrap());
+        }
+    }
+
+    #[test]
+    fn blank_agenda_waives_its_own_cost_but_keeps_external_fees() {
+        for name in ["bellona", "melies_city_luxury_line", "sds_drone_deployment"] {
+            let mut g = surviving_root(name);
+            g.run.as_mut().unwrap().access_lock = false;
+            g.credits[1] = 4;
+            g.clicks[1] = 0;
+            let mut ordinary = g.clone();
+            ordinary.run.as_mut().unwrap().fire = None;
+            begin_access(&mut ordinary).unwrap();
+            assert_eq!(menu(&ordinary).len(), 1);
+            assert_eq!(menu(&ordinary)[0].access, Some("leave"));
+
+            let mut taxed = g.clone();
+            taxed.delayed.lockdown = Some(id("napd_cordon").unwrap());
+            begin_access(&mut taxed).unwrap();
+            assert_eq!(menu(&taxed).len(), 2);
+            pick(&mut taxed, |a| {
+                a.access == Some("steal") && a.credit_cost == Some(4)
+            });
+            assert_eq!(taxed.credits[1], 0);
+            assert_eq!(taxed.scored[1], [id(name).unwrap()]);
+
+            begin_access(&mut g).unwrap();
+            assert_eq!(menu(&g).len(), 1);
+            pick(&mut g, |a| {
+                a.access == Some("steal") && a.credit_cost == Some(0)
+            });
+            assert_eq!(g.credits[1], 4);
+            assert_eq!(g.scored[1], [id(name).unwrap()]);
+        }
     }
 
     #[test]

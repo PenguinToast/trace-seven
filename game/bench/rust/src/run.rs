@@ -1772,13 +1772,13 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             }
             // Combined steal costs count once, after payment reactions finish.
             crate::rig::credits::corp_demand(g, fee);
-            match p.id.as_str() {
-                "melies_city_luxury_line" => {
+            match breach_cards::access_text(g, p) {
+                Some("melies_city_luxury_line") => {
                     g.clicks[1] = g.clicks[1]
                         .checked_sub(1)
                         .ok_or("Cannot afford steal click")?;
                 }
-                "sds_drone_deployment" => {
+                Some("sds_drone_deployment") => {
                     if !g.rig.has_kind(Kind::Program) {
                         return Err("Missing program to steal SDS");
                     }
