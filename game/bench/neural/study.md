@@ -31006,3 +31006,28 @@ The crossed schedule after warmup gave 71,606 games/h releasing
 at 32 versus 71,022 at 96 over 27,648 games each. Both devices
 slowed slightly. Dropping the first pair in each block gave
 71,233 versus 70,806 games/h. Keep release at 32.
+
+#### Charging for the whole experiment
+
+Run `experiment_clock.py` on the E803, E815 and E834 attempts in
+order. E834 supplies only the next launch time. Each completed
+experiment trained for 34,560 games per device.
+
+| Trial | Training s | Evaluation s | Other s | Handoff s | Training games/h | Full cycle games/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| E803 | 1,812.69 | 765.11 | 40.64 | 543.07 | 68,636 | 39,353 |
+| E815 | 1,817.10 | 734.69 | 41.29 | 322.01 | 68,470 | 42,680 |
+
+Training accounted for 62.3% of the last cycle, evaluation 25.2%
+and handoff 11.0%. Even 100k/h during training would yield about
+53.1k/h across this cycle at the same overhead. Frequent short
+comparisons are expensive. For a longer trajectory, freeze the
+same development checkpoints and let a separate evaluator score
+them while the next independent updates proceed. Keep verification
+before PPO and never promote an unscored checkpoint.
+
+The E834 handoff reclaimed 5,643,986,199 bytes of verified
+intermediates and older inputs. The disk check read 12,171,354,112
+bytes free. The deployed input delta was 21,431,944 bytes for
+96,672,173 bytes of inputs. Each device verified its 1,008 archived
+baseline games before starting. Count actual cache hits at closeout.
