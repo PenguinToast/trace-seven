@@ -22,7 +22,7 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 
 | Question | Existing evidence | Decision or next readout |
 | --- | --- | --- |
-| Are we replaying the same training games? | E575 and E585 found identical play in 1,663 of 67,392 matched pairs after the opening checks. The latest 69,120 games had 67,404 distinct transcripts. | Pair opening conditions deliberately. Keep later on-policy samples even when actions agree. |
+| Are we replaying the same training games? | E575 and E585 found identical play in 1,663 of 67,392 matched pairs after the opening checks. E541 C/D had 67,404 distinct transcripts in 69,120 games. The first 16,416 E542 games were all distinct (E592). | Pair opening conditions deliberately. Keep later on-policy samples even when actions agree. |
 | Can changes to displayed choices affect training? | E495, E515, E523, E526 and E540 check seat history and inputs under changed projections. E584 covers the optional selective-break menu. | Use the typed state and history. Test any new input with the same projection checks. |
 | Which changes helped learning? | E506, E535, E544 and E551 found no consistent two-seat gain. In E570 a colder sampler improved Runner transfer by 5.09 points but lost six games against Hard. | Keep temperature .6 for comparisons. E572 and E574 did not justify GPU forks. E581 found no reliable advantage for ranking moves by the raw critic gap. |
 | What did we learn from the frozen policies? | E588 predicted replies better than the menu alone, with no reliable improvement in win forecasts. E590 halved the latent tokens. One parent supplied 20 of 21 extra Runner transfer wins, and Corp lost four. | Retain eight tokens. Keep reply prediction separate from the policy until a learning test warrants a change. |
@@ -31,7 +31,7 @@ PPO. Keep Imitation checkpoints and the frozen evaluation rival separate.
 | Which throughput tests already ran? | E536, E539, E553, E557 and E559 tested routing, fused board lookups, CUDA MPS, shared casts and projected card caching. | E579 found no consistent second-pass penalty. E578 queues E573's comparison of separate processes with two streams in one process after E565. Read the verified timings before considering a live training change. |
 | How much actor work is padding? | E589 estimated 6.9% fewer matrix operations with fitted graph sizes. E591 kept the original sizes and packed legal moves after attention. Actor time fell 7.8% on two CPU replays. | Check identical CUDA draws, memory and probabilities on full E573 workloads before considering a training trial. |
 
-For new simulator recovery cases, see E580 and E582–583 in the [study log](study.md). Resume the local observer with the same verified listener and oracle. If either changes, open a new log and check the published prefix with the new build.
+For new simulator recovery cases, see E580, E582–583 and E592 in the [study log](study.md). Resume the local observer with the same verified listener and oracle. If either changes, open a new log and check the published prefix with the new build.
 
 ## First run
 

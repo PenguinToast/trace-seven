@@ -1483,6 +1483,38 @@ mod tests {
     }
 
     #[test]
+    fn malapert_offers_search_before_looking_for_targets_and_resumes_scoring() {
+        let vault = id("malapert_data_vault").unwrap();
+        for deck in [vec![], vec![id("the_basalt_spire").unwrap()]] {
+            let mut g = roots(&["malapert_data_vault", "offworld_office"]);
+            g.identities[0] = id("weyland_consortium_built_to_last").unwrap();
+            g.deal.corp.deck = deck.clone();
+            g.servers.sites[3].root[0].rezzed = true;
+            let mut agenda = g.servers.sites[4].root.pop().unwrap();
+            agenda.advancement = 4;
+            g.servers.sites[3].root.push(agenda);
+            let credits = g.credits[0];
+            play(&mut g, "score");
+            let first = menu(&g).into_iter().find(|a| a.id == Some(vault)).unwrap();
+            g.apply(first).unwrap();
+            let options = menu(&g);
+            assert_eq!(
+                options.iter().map(|a| a.answer).collect::<Vec<_>>(),
+                [Some(true), Some(false)]
+            );
+            for answer in options {
+                let mut branch = g.clone();
+                branch.apply(answer).unwrap();
+                assert_eq!(branch.phase, Phase::Response);
+                assert_eq!(branch.credits[0], credits + 7);
+                assert_eq!(branch.deal.corp.deck, deck);
+                assert!(branch.deal.corp.hand.is_empty());
+                assert!(branch.winner.is_none());
+            }
+        }
+    }
+
+    #[test]
     fn tucana_and_basalt_resume_the_other_stolen_trigger_in_either_order() {
         let mut g = roots(&["tucana"]);
         let spire = id("the_basalt_spire").unwrap();

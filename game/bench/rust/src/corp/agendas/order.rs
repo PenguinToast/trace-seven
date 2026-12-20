@@ -118,9 +118,8 @@ pub(crate) fn tucana(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(crate) fn malapert(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let id = award(g)?;
-    if g.deal.corp.deck.is_empty() {
-        return reactions::resume(g);
-    }
+    // The score trigger offers the search even with empty R&D. Only
+    // the subsequent reveal selection depends on eligible targets.
     prompt(g, id, Question::Malapert(site(a)?, false));
     Ok(())
 }

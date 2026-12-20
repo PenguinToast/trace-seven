@@ -22239,3 +22239,48 @@ bit-identical evidence between actors, then compare four warm passes
 in balanced order. The clock includes output copies and excludes
 sampling and verification. GPU speed, full training throughput and
 learning effects remain unmeasured.
+
+### E592 · Preserve the optional search with empty R&D
+
+E542's second published snapshots A `755f9dba1450` and B
+`7fbbd0939ff6` each contained 19 saved updates. Read each verified
+archive with `published_window.read`. Check the four schedules with
+`curve_results.schedule` and the committed updates with
+`matched_play.recovered`. Count only accepted referee records by
+(digest, winner, steps, passes). All 16,416 games had distinct
+transcripts. The four seeds share a deck schedule. They have
+independent deals, unlike the paired E541 training inputs.
+
+| GPU job | Games | Voluntary decisions | Last saved clock | Games/h | Decisions/s | Recovered |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 8,208 | 3,236,324 | 539.45 s | 54,776 | 5,999 | 0 |
+| B | 8,208 | 3,289,416 | 540.07 s | 54,713 | 6,091 | 1 |
+
+Both learners on each GPU share one uninterrupted segment. Count
+each update once against the latest marker's elapsed time. These
+early rates include cold startup, verification, recovery, two PPO
+passes and saves. They exclude evaluation and the final handoff.
+Use the terminal coordinator clock for the complete experiment.
+
+B lane 1, update 2, deal 51 diverged at step 2,926. With R&D empty,
+Malapert Data Vault still offers to search when an agenda scores
+in its server. Rust skipped that decision. Six steps later the next
+recorded choice was illegal. Always ask before inspecting the targets.
+The existing answer handler already skips the reveal selection when
+nothing is eligible. The regression failed before the change. It
+checks both answers on empty and agenda-only R&D, with another
+score effect waiting to grant seven credits once.
+
+Run `bench/rust/recoveries.ts` with the listener preload, `--exe SIM
+--listeners --invalid-choice --conflict 0002.json` on the extracted
+update. The 1,548 valid original choices followed by a diagnostic
+continuation matched all 2,957 steps. The accepted replacement
+matched all 2,248. Only the replacement contributed to training.
+
+Listener `9e0ec0c3ec6d0e0490c3484840fa6bca3bbde2c2ba015df0e170f9a9fcb41763`
+and the frozen E580 observer checked the published prefixes from
+fresh cursors, with zero failures. The E569 suite matched 1,053
+cases over 75,480 steps and 122 physical orders over 12,196 steps.
+Rust formatting, Clippy and both test configurations passed.
+The active and queued training packages retain their original
+simulator and independent TypeScript checks.
