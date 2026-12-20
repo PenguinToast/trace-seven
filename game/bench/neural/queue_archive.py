@@ -12,8 +12,30 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 
 from checkpoint_archive import MAX_BYTES, _code, _copy
+
+
+def _publish_replacement(staged, path, source, previous):
+    """Windows may deny an atomic rename while a reader holds the old archive.
+
+    Never unlink the old generation. Revalidate both files after every wait.
+    A persistent failure leaves the R2 marker available for same-step retry.
+    """
+    for delay in (.05, .10, .20, .40, .80, 1., 1., 1., 1., 1., 0.):
+        for item, expected in ((path, previous), (staged, source)):
+            current = item.lstat()
+            if (not os.path.samestat(expected, current) or expected.st_size != current.st_size
+                    or expected.st_mtime_ns != current.st_mtime_ns):
+                raise ValueError('Local snapshot changed during publication')
+        try:
+            os.replace(staged, path)
+            return
+        except PermissionError as exc:
+            if not delay or getattr(exc, 'winerror', None) not in (5, 32, 33):
+                raise
+            time.sleep(delay)
 
 
 def _step(value):
@@ -266,11 +288,7 @@ class QueueArchive:
                 else:
                     os.link(staged, path)
             else:
-                current = path.lstat()
-                if (not os.path.samestat(previous, current) or previous.st_size != current.st_size
-                        or previous.st_mtime_ns != current.st_mtime_ns):
-                    raise ValueError('Local snapshot changed during publication')
-                os.replace(staged, path)
+                _publish_replacement(staged, path, after, previous)
         return result
 
     def restore(self, path):

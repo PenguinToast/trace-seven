@@ -145,6 +145,38 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.out.read_bytes(), b'previous')
         self.assertCountEqual(self.out.parent.iterdir(), [self.path, self.out])
 
+    def test_open_windows_reader_can_finish_without_interruption_or_republication(self):
+        self.out.write_bytes(b'previous')
+        args = self.uploaded(2, False)
+        rename = os.replace
+        busy = PermissionError('open for reading')
+        busy.winerror = 5
+
+        def replace(src, dst):
+            if not waits:
+                raise busy
+            self.assertEqual(self.out.read_bytes(), b'previous')
+            rename(src, dst)
+
+        waits = []
+        with patch('queue_archive.os.replace', replace), patch('queue_archive.time.sleep', waits.append):
+            self.archive.accept_external(*args, self.validate)
+        self.assertEqual(waits, [.05])
+        self.assertEqual(self.out.read_bytes(), self.path.read_bytes())
+        self.assertEqual([k for op, k in self.client.calls if op == 'put' and k == self.archive._key(2)],
+                         [self.archive._key(2)])
+
+    def test_replacement_rechecks_file_during_windows_reader_wait(self):
+        args = self.uploaded(2, True)
+        self.out.write_bytes(b'previous')
+        busy = PermissionError('sharing violation')
+        busy.winerror = 32
+        with (patch('queue_archive.os.replace', side_effect=busy),
+              patch('queue_archive.time.sleep', lambda _: self.out.write_bytes(b'another writer')),
+              self.assertRaisesRegex(ValueError, 'changed')):
+            self.archive.accept_external(*args, self.validate)
+        self.assertEqual(self.out.read_bytes(), b'another writer')
+
     def test_external_interrupted_publication_reconciles_marker_before_local_replace(self):
         args = self.uploaded(2, True)
         self.out.write_bytes(b'prior partial')

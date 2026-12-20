@@ -30277,3 +30277,28 @@ most of the gap. Across 160 handoffs, completed games already held
 preparation before the tail ends, subject to discarding repaired
 games and verifying every trajectory before learning. No change to
 the E786 rates or game counts.
+
+### E813 · Reconcile a published checkpoint without repeating training
+
+On the E803 operator Windows denied the atomic replacement of
+cost-b.tar.gz (error 5) after its second marker reached R2. A reader
+was active near this time. Its involvement is plausible but unproven.
+Keep the existing destination. For sharing, lock and access denials
+during replacement only, retry for up to 6.55 seconds, checking both
+files' identities, sizes and modification times before every attempt.
+A persistent failure still stops publication locally. Test transient
+failure, concurrent mutation and an interrupted marker readback.
+
+Reattach with `stream_follow.py` on the already deployed attempt,
+same selection, campaign, lease, devices and quoted budget. The backup
+journal reconciled the existing marker at 22 updates (1b2288bc).
+Leave detached jobs running. During active publication use the campaign
+log for progress instead of holding the changing local archive open.
+
+For the next handoff `archived_workloads.inventory` validates 14
+pinned completed studies back to E449. The 28 terminal archives
+contain 56 workload copies, 929,531,264 bytes in total. A read-only
+worker inventory matched all counts and sizes. Require fresh locked
+evidence, matching terminal R2 receipts, a drained journal and the
+normal protected-file preview before retirement. No weight or worker
+file was removed during this inventory.
