@@ -2,15 +2,6 @@
 use super::*;
 use crate::reactions::{self, ReplaceBreach::*, Source, Window, triggers};
 
-pub(crate) fn launch(g: &mut Game) -> Result<(), &'static str> {
-    if !g.rig.eru_cost || g.run.is_some() || g.rig.run_source.is_none() {
-        return Err("Unsupported interrupted Eru run source");
-    }
-    g.rig.eru_cost = false;
-    g.side = Side::Runner;
-    request_run(g, "archives")
-}
-
 /// Snapshot rig order first, followed by the resolving run event. Reaching
 /// R&D via a replacement is a breach, not another successful run there.
 pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {

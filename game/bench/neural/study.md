@@ -27254,3 +27254,51 @@ outputs and scratch packages after verification. Keep the launch
 package and proof. E721 is queued behind E712 on the retained
 worker. These CPU checks establish recovery on the small Windows
 fixtures only. CUDA timings, Linux recovery and strength remain open.
+
+### E724 · Preserve an installed run through tag payment
+
+Six E699 retirements through the 108th save on each learner came
+from one interaction. Activating Eru pays a click and takes a tag.
+Sebastião can install a second Eru during the tag window. Uniqueness
+trashes the original. The Runner still makes the paid Archives run,
+but the other installation cannot replace its breach with R&D.
+
+Keep the pending server and installation identity through payment.
+Track the original piece into the heap for a toll prompt. Test
+payment, refusal and insufficient clicks with Cold Site Server.
+Charge a basic run click only on the basic path. The live source
+alone qualifies for an installed replacement. Leave the active E678
+and E599 workers and the signed comparisons unchanged.
+
+Use the numbered workloads under `.neural/after-e699/graph`.
+A has update/deal 67/100, 70/6, 77/57 and 97/96. B has 61/21 and
+93/124. For each use both TS auditors on the provisional prefix,
+`recoveries.continuation` for a deterministic suffix and the
+separate final choices against the saved audit. Send each expanded
+`policy_probe.replay` with listener preload to `verify -`.
+The first four pairs failed on the previous binary. The new build
+matched all six pairs, 12,484 steps, 8,307 automatic passes and
+12,496 state and listener snapshots. Only accepted games entered PPO.
+
+The same listener build (`c54bbeb2017578e2`) checked E712 generation
+eight via `curve_recoveries.py --window-job`. A matched all 11 pairs
+in 125 saves. B at 126 saves matched all 11 accepted replacements
+and ten other traces (eight diagnostic continuations and two
+disputed originals). Lane 1 update 62 deal 363 diverged
+in the original at step 307, before a recorded illegal choice at
+389. Retain the failed evidence and withhold B's cursor.
+
+At the third E705 quartet, E699 had 93,312 distinct accepted digests,
+37,535,485 voluntary choices, six repairs and zero disputes. The
+3,429.138 s from launch through save 215 give 97,961 games/h and
+10,946 choices/s. Ordinary preparation reached 100,341 games/h
+and overlapped preparation 96,609 across 41,472 timed games each.
+92 of 96 early tables were reused. Local Rust compilation and
+diagnostic replays overlapped this sample. Keep the fourth group.
+
+E712 through save 124 on each device reached 62,781 and 63,439
+games/h across 53,568 games each. Use E722's command with 124
+and archives `f8c19ce1faf0` and `130f7c4203dd`. Subtract the 88-save
+prefix. The additional 15,552 games per GPU ran at 63,861 and
+64,078 games/h including repairs and saves. PPO alone averaged
+21.805 and 22.316 seconds per additional update. No panels included.

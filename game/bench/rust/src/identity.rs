@@ -479,8 +479,8 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         g.phase = resume;
         return Ok(());
     }
-    if g.rig.eru_cost {
-        return crate::rig::replacement::launch(g);
+    if g.rig.paying_run_tag() {
+        return crate::rig::run_after_tag(g);
     }
     if crate::rig::companions::ending_turn(g) {
         return crate::rig::companions::resume(g);

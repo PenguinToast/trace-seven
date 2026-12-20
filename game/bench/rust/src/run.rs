@@ -22,13 +22,23 @@ pub(crate) struct ArchivedIce {
     pub public: bool,
 }
 
-/// A useSource run keeps its listener when the initiating program leaves
-/// play. Its public address follows that installation into the heap only.
+/// Follow the initiating copy through costs and delayed listeners. Its
+/// public address follows that installation into the heap only.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ApproachSource {
+pub(crate) struct InstalledSource {
     pub id: CardId,
     pub target: crate::rig::RigTarget,
     pub heap: Option<usize>,
+}
+
+impl From<&crate::rig::Installed> for InstalledSource {
+    fn from(p: &crate::rig::Installed) -> Self {
+        Self {
+            id: p.id,
+            target: p.target(),
+            heap: None,
+        }
+    }
 }
 
 /// A physical card can leave its access zone to start an encounter, then
@@ -78,7 +88,7 @@ pub struct Run {
     // can still be ordered but cannot access or host its replacement.
     pub(crate) archive_candidate: Option<usize>,
     pub(crate) fire: Option<(CardId, Option<usize>)>,
-    pub(crate) approach_source: Option<ApproachSource>,
+    pub(crate) approach_source: Option<InstalledSource>,
     pub(crate) standalone: bool,
     // Off-run breaches and nested runs park the previous run here.
     // Its pending matches stay on the shared reaction stack.
@@ -668,6 +678,11 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.phase = Phase::Effect;
         return Ok(());
     }
+    // Only a basic run pays a click here. Installed abilities enter via
+    // accepted_toll even when paying their own costs removed the source.
+    if g.rig.run_source.is_none() && g.resolving.is_none() && g.rig.fire_start.is_none() {
+        g.clicks[1] -= 1;
+    }
     accepted_toll(g, server)
 }
 
@@ -691,10 +706,6 @@ fn start(
         .find(|s| s.id == server)
         .ok_or("Unknown server")?;
     let position = s.ice.len();
-    // A card's activation has already paid its own click cost.
-    if g.rig.run_source.is_none() && g.resolving.is_none() && g.rig.fire_start.is_none() {
-        g.clicks[1] -= 1;
-    }
     if !free {
         g.clicks[1] = g.clicks[1]
             .checked_sub(crate::servers::roots::run_clicks(g, server))
@@ -743,11 +754,7 @@ fn start(
                     .on_before_approach
                     .is_some()
             })
-            .map(|p| ApproachSource {
-                id: p.id,
-                target: p.target(),
-                heap: None,
-            }),
+            .map(InstalledSource::from),
         credits: credits + i16::from(g.bad_pub),
         publicity: i16::from(g.bad_pub),
         ..Run::default()

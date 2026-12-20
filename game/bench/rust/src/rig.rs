@@ -2,6 +2,7 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::run::InstalledSource;
 use serde_json::{Value, json};
 
 pub(crate) mod baker;
@@ -182,8 +183,7 @@ pub struct Rig {
     tag: Option<tags::Pending>,
     arissana_used: Option<u32>,
     pub(crate) run_source: Option<usize>,
-    resource_toll: Option<&'static str>,
-    pub(crate) eru_cost: bool,
+    pending_run: Option<PendingRun>,
     stargate: Option<usize>,
     tool: Option<breach_tools::Prompt>,
     last_purge: Option<u32>,
@@ -269,7 +269,36 @@ fn central(server: &str) -> u8 {
     }
 }
 
+/// A committed ability survives losing its installation during payment.
+/// Only run_source grants "this run" effects to a live piece.
+#[derive(Clone, Copy, Debug)]
+struct PendingRun {
+    server: &'static str,
+    source: InstalledSource,
+    cost: RunCost,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RunCost {
+    Tag,
+    Toll,
+}
+
 impl Rig {
+    pub(crate) fn paying_run_tag(&self) -> bool {
+        self.pending_run.is_some_and(|r| r.cost == RunCost::Tag)
+    }
+
+    fn toll(&self) -> Option<PendingRun> {
+        self.pending_run.filter(|r| r.cost == RunCost::Toll)
+    }
+
+    fn detached_toll(&self) -> Option<InstalledSource> {
+        self.toll()
+            .filter(|_| self.run_source.is_none())
+            .map(|r| r.source)
+    }
+
     pub fn note_run(&mut self, server: &str) {
         // Red Team remembers the legal targets at initiation, before any redirect.
         self.fresh_centrals = ALL & !self.attempted_centrals;
@@ -1983,11 +2012,15 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.rig.run_source = Some(slot);
             g.clicks[RUNNER] -= 1;
             if name == "eru_ayase_pessoa" {
-                g.rig.eru_cost = true;
+                g.rig.pending_run = Some(PendingRun {
+                    server: "archives",
+                    source: InstalledSource::from(&*p),
+                    cost: RunCost::Tag,
+                });
                 if crate::identity::take_tag(g)? {
                     return Ok(());
                 }
-                return replacement::launch(g);
+                return run_after_tag(g);
             }
             let server = if name == "stargate" { "rd" } else { "archives" };
             return request_run(g, server);
@@ -2201,6 +2234,9 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     if economy::pending(g).is_some() {
         return Some(Source::Playing);
     }
+    if let Some(origin) = r.detached_toll() {
+        return origin.heap.map(Source::Heap);
+    }
     choice_slot(g).map(Source::Rig)
 }
 
@@ -2256,7 +2292,9 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     if let Some((id, _, _)) = g.rig.charge {
         return Some(id);
     }
-    economy::pending(g).or_else(|| choice_slot(g).map(|i| g.rig.pieces[i].id))
+    economy::pending(g)
+        .or_else(|| g.rig.detached_toll().map(|s| s.id))
+        .or_else(|| choice_slot(g).map(|i| g.rig.pieces[i].id))
 }
 
 pub fn focus(g: &Game) -> Value {
@@ -2330,6 +2368,9 @@ pub fn focus(g: &Game) -> Value {
     }
     if let Some(id) = economy::pending(g) {
         return json!({"id":card(id).id});
+    }
+    if let Some(origin) = g.rig.detached_toll() {
+        return json!({"id":card(origin.id).id});
     }
     choice_slot(g).map_or(Value::Null, |i| credits::installed_focus(g, i))
 }
@@ -2459,11 +2500,11 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
         kind: "choice",
         ..Action::default()
     };
-    if let Some(server) = g.rig.resource_toll
-        && !can_pay_resource_toll(g, server)
+    if let Some(toll) = g.rig.toll()
+        && !can_pay_resource_toll(g, toll.server)
     {
         out.push(choice);
-    } else if g.run.is_some() || g.rig.resource_toll.is_some() {
+    } else if g.run.is_some() || g.rig.toll().is_some() {
         out.extend([true, false].map(|yes| Action {
             answer: Some(yes),
             ..choice
@@ -2488,11 +2529,34 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 // Both fixed and chosen destinations use makeRun with a source in TS.
 // The ability's clicks (and any tag) are spent even if the toll is declined.
 fn request_run(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
-    if g.rig.run_source.is_none() || !crate::servers::roots::can_run(g, server) {
-        return Err("Invalid installed run source or server");
+    let slot = g.rig.run_source.ok_or("Missing installed run source")?;
+    offer_run(g, server, InstalledSource::from(&g.rig.pieces[slot]))
+}
+
+pub(crate) fn run_after_tag(g: &mut Game) -> Result<(), &'static str> {
+    if !g.rig.paying_run_tag() || g.run.is_some() {
+        return Err("Missing pending run after tag");
+    }
+    let pending = g.rig.pending_run.take().unwrap();
+    g.side = Side::Runner;
+    g.rig.run_source = pending.source.target.slot(g);
+    offer_run(g, pending.server, pending.source)
+}
+
+fn offer_run(
+    g: &mut Game,
+    server: &'static str,
+    source: InstalledSource,
+) -> Result<(), &'static str> {
+    if !crate::servers::roots::can_run(g, server) || g.rig.pending_run.is_some() {
+        return Err("Invalid installed run request");
     }
     if crate::identity::run_cost(g, server) > 0 {
-        g.rig.resource_toll = Some(server);
+        g.rig.pending_run = Some(PendingRun {
+            server,
+            source,
+            cost: RunCost::Toll,
+        });
         g.phase = Phase::RigChoice;
         return Ok(());
     }
@@ -2682,10 +2746,25 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(id) = economy::pending(g) {
         return economy::resolve(g, id, a);
     }
-    let i = choice_slot(g).ok_or("Missing Runner rig choice")?;
     if g.side != Side::Runner || a.kind != "choice" {
         return Err("Invalid Runner rig choice");
     }
+    if let Some(PendingRun { server, .. }) = g.rig.toll() {
+        if a.mode.is_some()
+            || a.purpose.is_some()
+            || can_pay_resource_toll(g, server) != a.answer.is_some()
+        {
+            return Err("Invalid resource run toll decision");
+        }
+        g.rig.pending_run = None;
+        if a.answer != Some(true) {
+            g.rig.run_source = None;
+            g.phase = Phase::Response;
+            return Ok(());
+        }
+        return crate::run::accepted_toll(g, server);
+    }
+    let i = choice_slot(g).ok_or("Missing Runner rig choice")?;
     if g.run.is_some() {
         if a.answer.ok_or("Missing Conduit response")? {
             *g.rig.pieces[i].virus.get_or_insert(0) += 1;
@@ -2693,21 +2772,6 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.rig.conduit_at_end = None;
         crate::run::finish(g);
         return Ok(());
-    }
-    if let Some(server) = g.rig.resource_toll {
-        if a.mode.is_some()
-            || a.purpose.is_some()
-            || can_pay_resource_toll(g, server) != a.answer.is_some()
-        {
-            return Err("Invalid resource run toll decision");
-        }
-        g.rig.resource_toll = None;
-        if a.answer != Some(true) {
-            g.rig.run_source = None;
-            g.phase = Phase::Response;
-            return Ok(());
-        }
-        return crate::run::accepted_toll(g, server);
     }
     if a == (Action {
         kind: "choice",
@@ -2748,6 +2812,9 @@ pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
         rebase(slot);
     }
     rebase(&mut g.rig.nested.gacha_heap);
+    if let Some(pending) = &mut g.rig.pending_run {
+        rebase(&mut pending.source.heap);
+    }
     if let Some((_, _, Charge::Trashed(heap))) = &mut g.rig.charge {
         rebase(heap);
     }
@@ -2843,6 +2910,11 @@ fn trash_destination(g: &mut Game, i: usize) {
         let target = g.rig.pieces[i].target();
         let slot = g.discard[RUNNER].len();
         g.reactions.selected_rig_to_heap(target, slot);
+        if let Some(pending) = &mut g.rig.pending_run
+            && pending.source.target == target
+        {
+            pending.source.heap = Some(slot);
+        }
         // The approach listener is matched later, even if a nested run
         // displaces this one while its source is trashed.
         let mut run = g.run.as_mut();
@@ -4101,6 +4173,21 @@ mod tests {
         }
     }
 
+    fn cold_site(g: &mut Game, server: &'static str) {
+        let mut corp = crate::menu::test_game(Side::Corp, &["cold_site_server"], 3, 5);
+        let mut menu = vec![];
+        corp.actions(&mut menu);
+        let install = menu
+            .iter()
+            .find(|a| a.hand == Some(0) && a.server == Some(server))
+            .unwrap();
+        corp.apply(*install).unwrap();
+        let tax = corp.servers.get_mut((server, false, 0)).unwrap();
+        tax.rezzed = true;
+        tax.power = 1;
+        g.servers = corp.servers;
+    }
+
     #[test]
     fn cold_site_checks_remaining_clicks_after_a_fixed_server_activation() {
         for (name, server) in [
@@ -4109,19 +4196,8 @@ mod tests {
             ("stargate", "rd"),
             ("conduit", "rd"),
         ] {
-            let mut corp = crate::menu::test_game(Side::Corp, &["cold_site_server"], 3, 5);
-            let mut menu = vec![];
-            corp.actions(&mut menu);
-            let install = menu
-                .iter()
-                .find(|a| a.hand == Some(0) && a.server == Some(server))
-                .unwrap();
-            corp.apply(*install).unwrap();
-            let tax = corp.servers.get_mut((server, false, 0)).unwrap();
-            tax.rezzed = true;
-            tax.power = 1;
             let mut g = game(&[name]);
-            g.servers = corp.servers;
+            cold_site(&mut g, server);
             play(&mut g, "play");
             g.credits[RUNNER] = 1;
             for clicks in [1, 2] {
@@ -4130,7 +4206,7 @@ mod tests {
                 g.apply(action(&g, "ability")).unwrap();
                 assert_eq!((g.phase, g.clicks[RUNNER]), (Phase::RigChoice, clicks - 1));
                 assert_eq!(g.tags, u8::from(name == "eru_ayase_pessoa"));
-                assert!(!g.rig.eru_cost);
+                assert!(!g.rig.paying_run_tag());
                 let pay = action(&g, "choice");
                 assert_eq!(pay.answer, (clicks == 2).then_some(true));
                 g.apply(pay).unwrap();
@@ -4201,6 +4277,81 @@ mod tests {
             g.run.as_ref().unwrap().focused(&g),
             id("offworld_office").ok()
         );
+    }
+
+    fn replace_eru(clicks: u8, toll: bool) -> Game {
+        let mut g = game(&["eru_ayase_pessoa", "eru_ayase_pessoa"]);
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        if toll {
+            cold_site(&mut g, "archives");
+        }
+        play(&mut g, "play");
+        let first = g.rig.pieces[0].target();
+        g.clicks[RUNNER] = clicks;
+        g.points[0] = 3;
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 2];
+        g.archive(id("offworld_office").unwrap(), false);
+        g.apply(action(&g, "ability")).unwrap();
+        assert!(g.rig.paying_run_tag());
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!((g.tags, g.clicks[RUNNER]), (1, clicks - 1));
+        assert!(first.slot(&g).is_none() && g.rig.run_source.is_none());
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!(g.rig.pieces[0].used, None);
+        assert_eq!(g.discard[RUNNER], [id("eru_ayase_pessoa").unwrap()]);
+        g
+    }
+
+    #[test]
+    fn replacing_eru_during_payment_keeps_the_run_but_loses_the_breach_replacement() {
+        let mut g = replace_eru(1, false);
+        assert!(g.rig.pending_run.is_none());
+        to_access(&mut g);
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(
+            (r.server, r.access_server(), r.total),
+            ("archives", "archives", 1)
+        );
+        assert_eq!(r.focused(&g), id("offworld_office").ok());
+        assert_eq!(g.archives_public, [true]);
+    }
+
+    #[test]
+    fn a_toll_after_replacing_eru_belongs_to_the_original_copy_in_the_heap() {
+        use crate::tensor::focus::Source;
+        for clicks in [1, 2] {
+            let offer = replace_eru(clicks, true);
+            assert_eq!(offer.phase, Phase::RigChoice);
+            assert_eq!(focus_id(&offer), id("eru_ayase_pessoa").ok());
+            assert_eq!(focus_source(&offer), Some(Source::Heap(0)));
+            let mut menu = vec![];
+            offer.actions(&mut menu);
+            assert_eq!(menu.len(), usize::from(clicks));
+            for a in menu {
+                let mut g = offer.clone();
+                let credits = g.credits[RUNNER];
+                assert_eq!(a.answer.is_some(), clicks == 2);
+                g.apply(a).unwrap();
+                assert!(g.rig.pending_run.is_none() && g.rig.run_source.is_none());
+                if a.answer == Some(true) {
+                    assert_eq!((g.clicks[RUNNER], g.credits[RUNNER]), (0, credits - 1));
+                    // The server also contains Cold Site, so choose
+                    // between its root and the archived agenda.
+                    for _ in 0..7 {
+                        g.apply(action(&g, "continue")).unwrap();
+                    }
+                    assert_eq!(g.phase, Phase::SelectAccess);
+                    assert_eq!(g.run.unwrap().access_server(), "archives");
+                    assert_eq!(g.archives_public, [true]);
+                } else {
+                    assert!(g.run.is_none());
+                    assert_eq!(
+                        (g.phase, g.clicks[RUNNER], g.credits[RUNNER]),
+                        (Phase::Response, clicks - 1, credits)
+                    );
+                }
+            }
+        }
     }
 
     #[test]
