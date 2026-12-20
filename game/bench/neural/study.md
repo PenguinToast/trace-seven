@@ -24920,3 +24920,45 @@ cost .114 and .159 GPU-hours per child. Normalize gains by the
 different budgets for learning speed. Retain both endpoints for
 comparison. No evidence here warrants a promotion or opening
 confirmation.
+
+### E659 · Change opponents while preserving every registered list
+
+E625 counted repeats inside the long E542 continuation. There is
+another source of repetition even on short schedules. Each E657
+workload starts its registration cycle at zero. Its parent's verified
+E475 workload used the same decks in the same order for those 12
+updates. All 5,184 pairings per child recur with new deal seeds. E475
+had 17,110 distinct pairs over its 40 updates, counting identities and
+exact card multisets regardless of title order, format label or name.
+
+Test a different intervention from E626. Leave every copy count in
+every deck intact. Match the existing Corp slots to Runner slots
+within each format and update, excluding all E475 pairs and all
+previous matches in the new schedule. Each block has distinct Corp
+lists. Match Runner slots individually to preserve their multiplicity.
+Require a complete matching. Keep Corp positions fixed for parent A
+and Runner positions fixed for B. Preserve each workload seed and
+the two lesson slots per update. Changing an opponent can still
+change subsequent chance draws and behavior.
+
+Run `python -IB bench/neural/matchup_rotation.py E657_DIR NEW --stage`.
+This requires both E475 archives with the pinned workload hashes.
+The native schedule reader accepted both 12-round inputs
+(`3e61bb5e1c2a`, `660b1b0763b0`). A second check compared complete
+deck multisets by update, format and seat, including the original
+metadata. Every multiset matched. The 1,932 Standard and 3,228 Open
+pairs per child are all distinct and absent from those 40 previous
+updates. Both children use the same 5,160 pairs with different
+seeds. No claim of novelty relative to earlier ancestry. Only the
+24 lesson slots per learner retain their prior pairing.
+
+Use `--run` for just the two new dense learners on one GPU. Reuse
+E657's dense controls, parents, 12 × 432 budgets, seeds and handoff
+settings. Compare the options apart from the workload path and hash.
+A first-rollout equality requirement would defeat this intervention.
+Hide CUDA for `--evaluate` after E657's panels. Play only the new
+policies using E657's isolated cache in `graph/`. For readback use
+`--panels`. Report both seats versus Hard, Medium, Guarded and Past
+and paired transfer on the same development deals. Keep the existing
+curriculum unless new matchups improve learning. The local scheduler
+waits for E657 to finish before starting the new training.

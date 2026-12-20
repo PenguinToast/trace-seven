@@ -35,22 +35,22 @@ def stage(root):
     check_workloads(root)
 
 
-def check_workloads(root):
+def check_workloads(root, *, pins=PINS):
     require(training.digest(training.EXE) == '88b381ff711e6a88dfacf3a11562988a3fa7cb8c2ad02ddfa6ec6b8bca6a7191',
             'Different simulator')
     for arm in 'ab':
-        require(training.digest(root/(arm+'.json')) == PINS[arm]
+        require(training.digest(root/(arm+'.json')) == pins[arm]
                 and training.digest(training.BASE/(arm+'.pt')) == training.PARENTS['span-'+arm]['checkpoint'],
                 'Changed parent or deal schedule')
 
 
 def fresh_command(base, name, target):
-    require(name in ('a-graph', 'b-graph', 'a-dense', 'b-dense')
+    require(name in ('a-graph', 'b-graph', 'a-dense', 'b-dense', 'a-rotate', 'b-rotate')
             and target == base/name.split('-')[1]/name, 'Unexpected fresh learner')
     return training.command(base, name, target, seeds=SEEDS, iterations=ROUNDS)
 
 
-def session(root, mode):
+def session(root, mode, *, pins=PINS):
     """One wall clock across both processes, including startup and exit."""
     base = root/mode
     info = json.loads((base/'clock.json').read_bytes())
@@ -63,7 +63,7 @@ def session(root, mode):
         run = finish['runs'][i]
         folder = base/(arm+'-'+mode)
         elapsed = run['finished'] - run['spawn']
-        stats, shuffle, opts = training.result(folder, seeds=SEEDS, workload=PINS,
+        stats, shuffle, opts = training.result(folder, seeds=SEEDS, workload=pins,
                                                 iterations=ROUNDS, concurrent_s=elapsed)
         require(Path(opts['workload']).resolve() == (root/(arm+'.json')).resolve()
                 and Path(opts['checkpoint']).resolve() == (training.BASE/(arm+'.pt')).resolve()

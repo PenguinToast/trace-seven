@@ -168,8 +168,12 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None):
         report(base)
     else:
         from encoder_stretch import ROUNDS, check_workloads
-        require(fresh in ('graph', 'dense') and tail_release, 'Unknown fresh protocol')
-        check_workloads(base)
+        require(fresh in ('graph', 'dense', 'rotate') and tail_release, 'Unknown fresh protocol')
+        if fresh == 'rotate':
+            from matchup_rotation import PINS
+            check_workloads(base, pins=PINS)
+        else:
+            check_workloads(base)
     root.mkdir()
     workers, runs = [], []
     with (root/'gpu.csv').open('xb') as samples:
