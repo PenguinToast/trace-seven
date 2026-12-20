@@ -33065,3 +33065,147 @@ Generation 16 covers 263,952 accepted games, 106,819,218 voluntary
 decisions and six repairs. The GPU rates were 69,863 and 73,252
 games/h through saves with concurrent CPU development scoring.
 No training or panel restart was needed.
+
+### E874 · Can the future distinguish the move that mattered?
+
+Use the CPU training Python with CUDA hidden, one BLAS thread and
+`-IB bench/neural/hindsight_pair.py`. Read E588's four frozen training
+tables. The 432 archived games cover 108 registration indices from
+one older Scratch parent. Train on the 54 indices in one lane and
+test on the other, then reverse. Keep all four jobs together per index.
+The registrations differ across folds, though one individual Corp
+list and 15 Runner lists recur.
+
+[Hindsight Credit Assignment](https://arxiv.org/abs/1912.02503) and
+[Counterfactual Contribution Analysis](https://arxiv.org/abs/2306.16803)
+motivate trying a conditional estimate. Here the experiment uses two
+legal draws from a menu. Center the final policy features for the
+played move x and a spare draw y on the policy mean. Fit antisymmetric
+log odds s = (x − y)ᵀWu for which move produced future u. Compare a
+constant, the signed outcome minus the current value, and a path
+including both the outcome residual and .8 GAE plus forecast changes
+at 1, 2, 4 and 8 more same-seat voluntary choices. Pad with terminal
+results. Normalize on fitting rows only and penalize the squared
+weight norm by .01.
+
+For a gradient estimate, split the training registrations into three
+groups to infer each row's odds out of fold. With m = (x + y)/2 and
+d = (x − y)tanh(s/2), compare GAE × x with GAE × (m + d/2)
+and GAE × d. With exact independent
+draws, true odds and GAE included in the conditioning variables, both
+estimates recover the factual expectation. See the enumerated test.
+The approximated odds and original BF16 draw versus FP32 spare draw
+can break these identities.
+
+Normalize each fitted direction to unit RMS logit motion on training
+spare draws. Score its dot product with the factual held-out gradient
+for .8 GAE or the terminal residual per 1,000 menus before clipping.
+Log scores are gains over fair odds in nats per 1,000 menus. Report
+pointwise 95% intervals conditional on fitted directions by resampling
+registration indices within each test lane 4,000 times with seed 874.
+
+| Seat | Menus | Constant | Residual | Path | Ordinary GAE / terminal | Posterior gain GAE / terminal | Contrast gain GAE / terminal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 44,391 | −2.01 | −3.07 | −8.78 [−11.19, −6.41] | 3.38 / 10.10 | −.64 / −1.55 | −.98 / −3.94 |
+| Runner | 103,575 | −.54 | −.82 | −.79 [−1.89, +.27] | 2.50 / 1.19 | −.05 / +.09 | −.20 / +.03 |
+
+Reject the path estimator. Corp posterior gains span [−.93, −.36]
+and [−2.78, −.32]. The Runner terminal gain spans [−.23, +.41].
+These are local direction comparisons. No win rates follow from them.
+
+### E875 · When does an action change the installed board?
+
+Use `future_board.py --read` with NumPy to check the pinned E581
+branch evidence. The one-time capture covers 896 archived branches,
+695,020 steps and 211 paired binary roots. Check overlapping targets
+against E755. Compare multisets of installed rig, ice, root and
+hosted pieces. Mask all facedown identities, pool remote addresses
+and retain ice depth, flags and advancement, power and virus counters.
+Exclude remembered information, text, prompts and prior moves.
+
+Take the difference between actions for each of two continuation
+draws and dot the two differences. Relative to mean squared movement,
+this estimates the repeatable share conditional on the same deal and
+chance, including hidden cards. Require all four branches to reach
+each same-seat horizon. Resample whole registrations 4,000 times.
+
+| Seat | Next encoded | Voluntary 1 | 2 | 4 | 8 | 16 | 32 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | .966 | .930 | .691 | .474 | .227 | .117 | .037 |
+| Runner | .839 | .833 | .545 | .278 | .125 | .106 | .033 |
+
+At the next encoded row 82/103 Corp and 18/105 Runner contrasts
+were positive. This includes 6/10 and 4/51 where both pairs of
+resource vectors agreed. Weighting by p(1−p) at the root gives
+.127 [.093, .169] and .0115 [.0033, .0224]. At voluntary horizons
+one and two the means are .135 and .125 for Corp and .0120 and .0109
+for Runner. At one, removing the three largest contributions lowers
+these means to .110 and .0043 respectively. Use the next voluntary
+choice for a test of predictability from the legal menu.
+
+### E876 · Host capacity for two concurrent GPUs
+
+Run `python -IB bench/neural/actor_host_capacity.py E844_ATTEMPT E849_ATTEMPT`
+on the verified archives. Bound container CPU use over the union of
+both training clocks with the nearest interior and exterior counter
+polls. Assume aligned clocks. Include both collectors, verification,
+PPO, saves and other container work. Use the lesser of affinity and
+quota, here 30.72 logical CPU equivalents.
+
+| Study | CPU seconds per accepted game | Cores at 200k/h | Quota ceiling per GPU per hour | CPU saving needed |
+| --- | ---: | ---: | ---: | ---: |
+| E844 | .63069–.63108 | 35.04–35.06 | 87,621–87,676 | 12.32–12.38% |
+| E849 | .62698–.62731 | 34.83–34.85 | 88,147–88,194 | 11.81–11.85% |
+
+At unchanged cost this rules out the target on this quota. The common
+window and a sensitivity trimming its first 120 and last 60 seconds
+give 34.45–34.90 cores. Observed simultaneous use averaged 24.55 and
+24.86 cores, with throttled time around .1% of usage. There is still
+unused CPU capacity at today's rates.
+
+Reconstruct all four training clocks within .055 seconds. E849 A/B
+with zero learner time would reach only 86,579/87,737 games/h in
+this model. At 15% of current staging time and 96.5% of read and pack
+time, the model gives 79,418/81,010. With 15% staging time, reaching
+100k would require 38.17/34.50% less host time on E849 or 38.96/39.54%
+on E844. Host time includes waits, non-inference primary time, tail,
+verification, credit and residual staging. Fixed contention is a
+sensitivity assumption. On a future host compare strong CPUs under
+concurrent load, preferably 40+ effective threads within budget.
+Keep the current healthy rental.
+
+### E877 · Predicting a board change versus improving credit
+
+Use the same CPU setup as E874. Run `outcome_capture.py --check` and
+`hindsight_board.py` against the existing cache. The one-time capture
+replayed the authenticated E588 inputs with the pinned E509 simulator,
+checking game, side, menu width and phase on selected voluntary rows.
+Reuse all 147,966 choices. At a player's next voluntary choice measure
+changes in asinh of E755's 14 resources and nine physical aggregates
+from E875. These count pieces in four zones and sum five flags and
+counters. Mark unavailable targets and zero their changes. Future
+fields are offline targets and never enter the playing policy.
+
+Fit a linear ridge map from centered chosen features to changes on
+complete targets, penalized by one mean Gram eigenvalue. Hold out the
+other lane. Report the reduction in squared error relative to predicting
+zero, divided by zero predictor error. Seed 877 for the paired forecast
+intervals. Against a spare draw use the same denominator.
+
+| Seat | Complete | Resources vs zero | Board vs zero | Resources vs spare | Board vs spare |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 43,959 | 2.72% | 9.10% [8.69, 9.53] | 5.04% | 16.47% |
+| Runner | 103,143 | 1.72% | 1.97% [1.74, 2.21] | 3.08% | 3.19% |
+
+Extend E874's path first with availability and resources, then add
+board changes. Use the same seed 874 and direction test throughout.
+
+| Seat | Resource log gain | Increment from board | Full posterior GAE gain | Full posterior terminal gain |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | 87.94 | +28.28 [24.54, 32.23] | −.57 [−.90, −.27] | −2.13 [−3.40, −.84] |
+| Runner | 70.65 | +.34 [−.51, 1.26] | +.03 [−.02, +.07] | +.13 [−.14, +.40] |
+
+Despite much better action identification, Corp directions got worse
+and Runner gains remain uncertain. Retain ordinary credit. This does
+not test the effect of a board prediction loss on shared features.
+Keep the playing policies and both GPU schedules unchanged.

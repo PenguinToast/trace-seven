@@ -86,6 +86,16 @@ along its own ancestry.
   Keep both rates for the endpoint. Use `pooled_growth.py --through 120`
   to read paired results without additional simulation.
 
+- E874, E875 and E877 found predictable changes to installed cards.
+  Hindsight distinguished the selected move but weakened the Corp
+  credit estimate. Retain ordinary GAE. Read the saved training data
+  with `future_board.py --read` and `outcome_capture.py --check`.
+
+- E876 measured about .63 CPU seconds per accepted game in E844
+  and E849. At that cost two GPUs would require about 35 logical
+  CPU cores at the target rate. Use `actor_host_capacity.py ATTEMPT`
+  on completed unbroken runs to compare quota and elapsed time.
+
 ### Earlier controls
 
 E821 closes E803. Keep ordinary credit. The .0003 menu cost added
