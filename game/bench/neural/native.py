@@ -538,6 +538,20 @@ def _hash_behavior(sequences, clock_info, standard=None, gru_width=None, focus=F
     return behavior
 
 
+def _terminal_credit(prepared, games):
+    """Keep the audited controller inputs, returns and original credit independently checkable."""
+    from terminal_mix import adjust
+    sequences, masks, digest, ordinary, decisions, info = prepared
+    if masks or info:
+        raise ValueError('Expected ordinary actor and critic targets')
+    standard = [seq.advantages.copy() for seq in sequences]
+    info['terminal_mix'] = adjust(sequences, games, decisions)
+    actual = _hash_behavior(sequences, info, standard=standard)
+    if info['baseline_behavior_sha256'] != ordinary.hexdigest() or actual.digest() == ordinary.digest():
+        raise ValueError('Changed ordinary PPO inputs or missing terminal credit')
+    return sequences, masks, digest, actual, decisions, info
+
+
 def _history_credit(prepared, trajectories, sim, critic, iteration):
     """Consume only an accepted rollout. Never train on speculative rows."""
     from history_targets import adjust
@@ -771,7 +785,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects'):
+                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -890,13 +904,18 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             from native_resume import start_with_moments
             start_with_moments(model, opt, args.checkpoint, boundary.initial)
     history = None
-    if any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects')):
+    if any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects', 'terminal_mix')):
         ordinary = dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
                         carry_adam=True, ppo_no_prefill=True)
         if (teacher_free is not True or not boundary or not encoder_library or pool is not None
                 or league is not None or staging is not None or args.epochs != 2 or treatment != ordinary
                 or not args.stream_audit or not args.repair_mismatches or not args.audit_workers):
             raise ValueError('Expected ordinary audited two-pass shared-encoder Scratch')
+    if hasattr(args, 'terminal_mix'):
+        if args.terminal_mix is not True or any(hasattr(args, key) for key in (
+                'play_prior', 'history_critic', 'runner_effects')):
+            raise ValueError('Isolate terminal actor credit from other interventions')
+        treatment['terminal_mix'] = True
     if hasattr(args, 'runner_effects'):
         if model.effects is None or not args.resident:
             raise ValueError('Runner effects require the resident mechanics loss')
@@ -1134,6 +1153,10 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                                        two_step=two_step,
                                        robust=robust, gru_width=gru_width, focus=focus,
                                        runner_critic=runner_critic, **verified)
+        if hasattr(args, 'terminal_mix'):
+            if provisional is not None or checked['disputed'] or len(checked['checked']) != len(results):
+                raise ValueError('Terminal credit requires a verified, unstaged batch')
+            prepared = _terminal_credit(prepared, len(results))
         if history is not None:
             prepared = _history_credit(prepared, trajectories, sim, history, i)
         # A reciprocal update must never exchange speculative or disputed
@@ -1281,6 +1304,8 @@ def arguments(argv=None):
     p.add_argument('--self-clone', choices=('positive', 'uniform'), default=argparse.SUPPRESS,
                    help='Add positive-advantage self-imitation or its matched block-uniform control')
     delayed = p.add_mutually_exclusive_group()
+    delayed.add_argument('--terminal-mix', action='store_true', default=argparse.SUPPRESS,
+                         help='Blend ten percent game-result residual into voluntary actor credit after audit')
     delayed.add_argument('--two-step-credit', action='store_true', default=argparse.SUPPRESS,
                          help='Delay actor bootstrapping for one voluntary choice while keeping ordinary critic targets')
     delayed.add_argument('--runner-two-step-credit', dest='two_step_credit', action='store_const', const='runner',

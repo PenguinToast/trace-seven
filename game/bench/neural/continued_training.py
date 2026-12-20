@@ -47,6 +47,11 @@ class Schedule:
 
 
 def schedule(config, root=None):
+    if 'terminal_mix' in config:
+        base = dict(runner_trial=True, dispatch=False, two_step=False)
+        require(config.keys() == base.keys() | {'terminal_mix'} and config['terminal_mix'] is True
+                and all(config[k] is v for k, v in base.items()), 'E772 requires ordinary E726')
+        return schedule(base)
     if 'scatter_crossover' in config:
         require(config == dict(dispatch=False, two_step=False, scatter_crossover=True)
                 and all(type(v) is bool for v in config.values()), 'E769 requires the ordinary recipe')
@@ -133,6 +138,8 @@ def command(root, slot, target, config):
     args = training.command(root, target.name, target, seeds=plan.seeds, iterations=plan.rounds)
     args[args.index('--checkpoint')+1] = str(plan.parents[arm])
     args[args.index('--exe')+1] = str(plan.exe)
+    if config.get('terminal_mix'):
+        return args + ['--carry-adam', '--terminal-mix']
     for key in ('play_prior', 'history_critic', 'runner_effects'):
         if key in config:
             return args + ['--carry-adam', '--'+key.replace('_', '-'), config[key]]
@@ -157,6 +164,9 @@ class Dispatch(Actor):
         if self.config.get('scatter_crossover') and self.session is None:
             from scatter_crossover import attach
             self.session = attach(kw['graphs'], self.args, self.teacher_free)
+        if self.config.get('terminal_mix') and simulator.shadow and len(self.proofs) == 1:
+            from terminal_trial import compare_opening
+            compare_opening(self.args.output)
         if self.config.get('runner_effects') and simulator.shadow and len(self.proofs) == 1:
             from effect_trial import compare_opening
             compare_opening(self.args.output)
@@ -237,6 +247,7 @@ def measurements(folder, slot, config, *, plan=None):
                         and d.get('play_prior') == config.get('play_prior')
                         and d.get('history_critic') == config.get('history_critic')
                         and d.get('runner_effects') == config.get('runner_effects')
+                        and d.get('terminal_mix') is config.get('terminal_mix')
                         for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
         if config.get('history_critic'):
             from history_trial import verify_update
@@ -252,6 +263,13 @@ def measurements(folder, slot, config, *, plan=None):
             require('two_step_credit' not in update, 'Changed ordinary credit')
         rows.append(dict(index=i, delayed=enabled, **{k: primary[k] for k in
                      ('seconds', 'batches', 'read_s', 'inference_s', 'sample_record_s', 'neural_steps')}))
+        if config.get('terminal_mix'):
+            from terminal_mix import verify
+            verify(update['terminal_mix'], update['games'], update['decisions'])
+            require(update['behavior_sha256'] != update['baseline_behavior_sha256']
+                    and update['behavior_sha256'] == meta['resume']['audit']['behavior_sha256'],
+                    'Changed or unrecorded actor credit')
+            rows[-1]['terminal_mix'] = update['terminal_mix']
         if config.get('runner_effects'):
             r = meta['effect_receipt']
             require(r['mode'] == config['runner_effects'] and 0 < r['changed'] <= r['redirected']
@@ -308,6 +326,7 @@ def report(root, config):
                 and opts.get('play_prior') == config.get('play_prior')
                 and opts.get('history_critic') == config.get('history_critic')
                 and opts.get('runner_effects') == config.get('runner_effects')
+                and opts.get('terminal_mix') is config.get('terminal_mix')
                 and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),
                                       **measurements(dest, slot, config, plan=plan))

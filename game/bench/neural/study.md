@@ -29085,3 +29085,35 @@ gave +12 and −14 by grid. Corp gained 12 wins against Hard over
 ordinary, +4.17 points [−2.28, 10.62]. The larger comparison to
 first is secondary. Keep the original label timing. The more
 distinctive E755 label did not produce a clear transfer gain.
+
+### E772 · Add a direct outcome signal to the full policy update
+
+E610 changed only the final linear rows. Here both seats learn
+through the full shared network. Ordinary .8 actor credit assigns
+the outcome a weight of .8 raised to the number of later voluntary
+decisions. After 80 decisions that weight is below two parts in
+100 million. Test a 10% floor by mixing .9 times the existing
+advantage with .1 times the final signed result minus the old
+pre-action value. This could add substantial noise to long games.
+The coefficient is an exploratory choice. Keep the ordinary .95
+critic, all forced rows, auxiliary targets, rewards, histories,
+optimizer, two passes and rollout distribution at the first update.
+
+`terminal_trial.py --stage` copies the two E726 schedules once.
+Use `--check` before `--train` under E726's environment. Read
+existing training via `--report`. Each of two new learners trains
+24 × 432 games, starting at the same checkpoints and optimizer
+ages as the archived ordinary run. After the independent audit,
+validate the old credit, adjust only voluntary actor entries and
+hash actual PPO inputs. Hash again with ordinary advantages and
+verify this equals the original digest. Compare the two first
+rounds to E726 before collecting either learner's second round.
+Require identical actions, observations, critic targets and other
+ordinary inputs and a different actor credit digest.
+
+Run `--evaluate` on CPU after training, then use `--panels` for
+readback. Play only the two new endpoints. Primary comparison
+is Runner transfer against Medium, Guarded and Past, alongside
+Corp transfer and Hard in each seat. Keep per-grid differences
+and mark the reused openings as development. The E726 control
+and all fixed references are already scored.
