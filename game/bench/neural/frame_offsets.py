@@ -124,7 +124,8 @@ def capture(arm):
     return spec, stream, choices, source
 
 
-def trial(tape, guard, index, *, check=None):
+def trial(tape, guard, index, *, check=None, actor=None):
+    require(check is None or actor is None, 'Only one packet consumer')
     spec, stream, choices, source = tape
     gc.collect()
     count = spec['games']
@@ -132,9 +133,12 @@ def trial(tape, guard, index, *, check=None):
     proc = SimpleNamespace(stdin=BytesIO(), stdout=SimpleNamespace(read=lambda size, it=iter(stream): next(it)))
     d = native.Driver(proc, jobs, spec['parallel'], True, shadow=True, defer_hashes=True,
                       **native.manual_features(spec))
-    hook = d.on_frame = Hook(index, d)
+    hook = d.on_frame = Hook(index, d, pinned=actor is not None)
     forward = Forward(SimpleNamespace(spec=SPEC, width=192, device=torch.device('cpu')),
                       None, count, optimized=True)
+    if actor is not None:
+        # _pack allocates a pinned input when the eventual consumer is CUDA.
+        forward.model.device = actor.model.device
     # Match ScatterActor's pack-only path. Neither arm widens on the CPU.
     forward._upload = lambda host, n, b, a: (host, b, a)
     capture = []
@@ -165,7 +169,9 @@ def trial(tape, guard, index, *, check=None):
         capture.append(stats)
         if check:
             check(d, packet, stats, index)
-        d.send(0, [choices[i][len(d.trace[i])] for i, _ in d.pending])
+        moves = (actor.decide(d, packet, stats, index) if actor is not None
+                 else [choices[i][len(d.trace[i])] for i, _ in d.pending])
+        d.send(0, moves)
     wall, cpu = perf_counter()-start, thread_time()-cpu
     require(not d.remaining[0] and not d.pending and not d.active and d.trace == choices
             and [h.hexdigest() for h in d.hashes] == [row['digest'] for row in source],

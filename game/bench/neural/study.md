@@ -30572,3 +30572,23 @@ alone 27.5% and 28.0%). The score readback crossover after warmup
 used 27,648 games per method. Blocking versus pinned gave 71,337
 versus 70,902 games/h on A, 70,627 versus 72,511 on B. Pooled
 +1.01% changes sign by device. Keep the blocking default.
+
+### E822 · Replay actual decisions with compact input
+
+With the E819 libraries and local CUDA environment run
+`offset_actor.py a` and `b` from game/. Load the original E726
+Scratch parents and sample again with the same seat seeds. Each
+trial must regenerate every archived choice and observation digest.
+Check the complete score, value, pre-action GRU and final recurrent
+state hash across implementations and repeats. Use independent
+capture pools. Include the fallback, deferred audit hashes, sampling,
+score readback and the input replay stream. Exclude executing the
+rules engine, fresh TS verification, trajectory storage and learning.
+
+Both cold checks and all eight measured trials matched. After one
+warmup per implementation, A in ABBA order took 3.534 versus 3.008
+seconds and B in BAAB order 3.792 versus 3.267 seconds per 432 games.
+Medians compare padded versus indexed on the same local 4090. Combined
+actor time fell 14.3%. Counting the complete actor saving as training
+time saved would ignore overlap with the other learner, simulation
+and independent verification. Require an integrated audited save.
