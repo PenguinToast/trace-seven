@@ -82,6 +82,32 @@ class NativeResumeTest(unittest.TestCase):
         else:
             self.assertEqual(left, right)
 
+    def test_aligned_temperature_is_training_only_and_resumes_exactly(self):
+        from learning import _host_batch
+        args = self.args('aligned', '--align-temperature', '--resumable')
+        self.simulate(args)
+        checkpoint = args.output / '0000.pt'
+        resume = ('--resume', checkpoint, '--resume-sha256', digest(checkpoint))
+        with self.assertRaisesRegex(ValueError, 'recipe'):
+            self.simulate(self.args('ordinary', *resume))
+        restart = self.args('restart', *resume, '--align-temperature')
+        self.simulate(restart)
+        net, full = native.load(args.output/'0002.pt', self.spec, 'cpu')
+        self.assert_identical(native.load(restart.output/'0002.pt', self.spec, 'cpu')[1], full)
+        self.assertTrue(full['metadata']['align_temperature'])
+        batch, hidden, _, selected, *_ = _host_batch(net, [(seat(0), 0), (seat(1), 0)], 5, True, False)
+        raw = net(*batch, hidden=hidden, selected=selected)
+        expected = (raw[0] / .6).log_softmax(1).gather(1, selected[:, None]).sum()
+        expected_grad, = torch.autograd.grad(expected, net.policy[-1].weight)
+        native._align_temperature(net)
+        aligned = net(*batch, hidden=hidden, selected=selected)
+        torch.testing.assert_close(aligned[1:], raw[1:], rtol=0, atol=0)
+        torch.testing.assert_close(aligned[0], raw[0] / .6, rtol=0, atol=0)
+        logp = aligned[0].log_softmax(1).gather(1, selected[:, None]).sum()
+        grad, = torch.autograd.grad(logp, net.policy[-1].weight)
+        self.assertGreater(float(grad.norm()), 0.)
+        torch.testing.assert_close(grad, expected_grad, rtol=0, atol=0)
+
     def test_seat_projection_restart_requires_both_heads_and_the_same_recipe(self):
         full = self.args('full', '--seat-projection', '--resumable')
         self.simulate(full)

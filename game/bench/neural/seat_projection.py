@@ -88,23 +88,31 @@ def collect(base, root):
         print('Verified first rollout for', arm, file=sys.stderr, flush=True)
 
 
-def evaluate(base, root):
+def evaluate(base, root, *, reference=None, candidate='split', suite='seat-e638', rounds=3):
     """Reuse one independently generated control set on each fresh 12 x 12 grid."""
     require(not torch.cuda.is_available() and reference_hash() == REFERENCE
             and training.digest(training.BASE/'past.pt') == PAST_SHA, 'Wrong CPU evaluation environment')
-    report(base, root, False)
+    if reference is None:
+        if candidate == 'split':
+            report(base, root, False)
+        else:
+            require(candidate == 'graph' and suite == 'stretch-e657' and rounds == 12,
+                    'Unknown independent development suite')
+    else:
+        require(reference != root and candidate not in ('parent', 'dense', 'split'),
+                'Expected a separate challenger')
     panels = root/'panels'
     panels.mkdir()
 
     def play(name):
         arm, mode = name.split('-')
         policy = (training.BASE/(arm+'.pt') if mode == 'parent'
-                  else (base if mode == 'dense' else root)/name/'0002.pt')
+                  else (base if mode == 'dense' else root)/name/f'{rounds-1:04d}.pt')
         cmd = [sys.executable, '-IB', 'bench/neural/panel.py', panels/name, '--checkpoint', policy,
                '--past', training.BASE/'past.pt', '--games', '144', '--workers', '6', '--parallel', '144',
                '--runtime', 'bun', '--manual', '--sample', '--deterministic', '--binary', '--headless',
-               '--profile', '--compact', '--deals', 'seat-e638-'+arm+'-dev', '--temperature', '0.6',
-               '--control-cache', root/(arm+'-controls')]
+               '--profile', '--compact', '--deals', suite+'-'+arm+'-dev', '--temperature', '0.6',
+               '--control-cache', (reference or root)/(arm+'-controls')]
         with (panels/(name+'.log')).open('xb') as out:
             process = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT)
         # A scientifically negative verdict is a complete result.
@@ -112,25 +120,29 @@ def evaluate(base, root):
                 'Incomplete panel '+name)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(play, ['a-parent', 'b-parent']))
-        list(pool.map(play, ['a-dense', 'b-split', 'b-dense', 'a-split']))
+        if reference is not None:
+            list(pool.map(play, [arm+'-'+candidate for arm in 'ab']))
+        else:
+            list(pool.map(play, ['a-parent', 'b-parent']))
+            list(pool.map(play, ['a-dense', 'b-'+candidate, 'b-dense', 'a-'+candidate]))
 
 
-def report(base, root, panels):
+def report(base, root, panels, *, reference=None, candidate='split', comparison=compare, suite='seat-e638'):
+    reference = reference or root
     output = {}
     initial, old, new, seen = [], [], [], set()
     for arm in 'ab':
-        row = output[arm] = compare(base, root, arm)
+        row = output[arm] = comparison(base, root, arm)
         if panels:
-            folders = [root/'panels'/f'{arm}-{kind}' for kind in ('dense', 'split')]
-            parent = root/'panels'/f'{arm}-parent'
+            folders = [reference/'panels'/f'{arm}-dense', root/'panels'/f'{arm}-{candidate}']
+            parent = reference/'panels'/f'{arm}-parent'
             diff, _, source, _, before = training.matched_panels(folders[0], parent)
             change, test, ref, current, prior = training.matched_panels(*reversed(folders))
             controls = set(test['controls'].values())
-            require(diff == change == 'checkpoint' and test['checkpoint'] == row['split']['checkpoints'][-1]
+            require(diff == change == 'checkpoint' and test['checkpoint'] == row[candidate]['checkpoints'][-1]
                     and ref['reference'] == REFERENCE and source['checkpoint'] == training.PARENTS['span-'+arm]['checkpoint']
                     and ref['checkpoint'] == row['dense']['checkpoints'][-1]
-                    and ref['deals'] == 'seat-e638-'+arm+'-dev' and ref['pool'] == 'dev'
+                    and ref['deals'] == suite+'-'+arm+'-dev' and ref['pool'] == 'dev'
                     and ref['seed'] == 17 and len(current) == len(prior) == 144
                     and ref['past'] == PAST_SHA and ref['temperature'] == .6
                     and ref['manual'] and ref['sample'] and ref['search'] == 0 and ref['refinement'] is None
@@ -142,7 +154,7 @@ def report(base, root, panels):
                     'Changed evaluation protocol or reused development controls across parents')
             seen.update(controls)
             row['parent_panel_s'] = training.timings(parent, False, ref['controls'])
-            for folder, label in zip(folders, ('dense', 'split'), strict=True):
+            for folder, label in zip(folders, ('dense', candidate), strict=True):
                 row[label]['panel_s'] = training.timings(folder, True, ref['controls'])
             row['performance'] = training.summary(prior, current)
             initial.extend(before)
@@ -150,7 +162,7 @@ def report(base, root, panels):
             new.extend(current)
     if panels:
         output['combined'] = training.summary(old, new)
-        output['from_parent'] = dict(dense=training.summary(initial, old), split=training.summary(initial, new))
+        output['from_parent'] = {'dense': training.summary(initial, old), candidate: training.summary(initial, new)}
     return output
 
 

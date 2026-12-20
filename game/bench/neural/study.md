@@ -24708,3 +24708,131 @@ gain over E636 includes startup and process exit. This single short
 trial per schedule cannot establish performance on the two-GPU host,
 strength of shared encoding, or sustained throughput. The goal allows
 93.31 seconds here.
+
+### E655 · Match the self-play policy to evaluation temperature
+
+The behavior policy usually samples at temperature 1. The pilot under
+evaluation uses .6. Test whether training directly with the narrower
+distribution changes transfer. Apply `--align-temperature` to both
+seats' logits on the native training model. This single transform
+precedes every log softmax on the rollout, repairs and both PPO passes.
+Include it in the graph captures. The value, memory and prediction
+outputs have no direct transform. Divide by .6 once in the ordinary
+evaluator, which loads the unscaled model weights. Pin the training
+setting on resume. This changes both sampling and the derivative with
+respect to the unscaled logits. It cannot isolate exploration alone.
+
+Keep E633's two dense runs and E638's parent, dense and reference
+panels. Train only the new forks. Use the E633 environment with one
+local 4090 and the same schedule, starting weights, RNG seeds, fresh
+optimizer, .003 entropy, .2 KL penalty and 3e−6 rate. Shuffled batches
+can differ because the behavior already differs on the first rollout.
+Run `python -IB bench/neural/aligned_temperature.py E633_DIR E638_DIR NEW --run`.
+Omit `--run` to check again. The training report starts `670e17546f6b`.
+For both CPU panels hide CUDA and pass `--evaluate`. Use `--panels`
+for final readback. Keep the original Bun, panel sources and cache.
+
+| Parent | Train temperature | Games | Voluntary decisions | Mean second pass entropy | Mean sampled KL | Clip fraction | Process s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 1,296 | 501,816 | .4502 | .000307 | .00150 | 98.51 |
+| A | .6 | 1,296 | 520,192 | .3186 | .000385 | .00294 | 99.26 |
+| B | 1 | 1,296 | 515,098 | .4500 | .000308 | .00156 | 102.04 |
+| B | .6 | 1,296 | 532,407 | .3096 | .000412 | .00343 | 99.59 |
+
+The new games passed independent checks over 2,141,849 steps with
+no repairs. Only three A and two B transcripts matched their paired
+controls exactly. The new dense training rate was 46,927 games/hour
+and 5,294 voluntary choices/s including process startup and exit.
+Baseline processes ran earlier on the same PC. CPU replay work
+overlapped this training. Do not infer a speed change.
+
+The two development panels reused all 2,016 isolated control games.
+Only the two aligned policies played new games, 2,304 in total with
+no caps. Both sides used evaluation temperature .6. The transfer
+report starts `22a62f8904bd`. Transfer pools Medium, Guarded and Past.
+Intervals are paired by opening, in percentage points. The seed
+columns give changes in wins for the two parent and deal combinations.
+
+| Seat | Opponent | Games | Original | Aligned | Hard control | Change [95%] | A | B |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| Corp | Hard | 288 | 125 | 124 | 164 | −.35 [−6.17, 5.48] | −8 | +7 |
+| Corp | Medium | 288 | 186 | 179 | 229 | −2.43 [−8.33, 3.47] | −5 | −2 |
+| Corp | Guarded | 288 | 227 | 237 | 255 | +3.47 [−.48, 7.43] | +5 | +5 |
+| Corp | Past | 288 | 197 | 193 | 230 | −1.39 [−6.84, 4.06] | +1 | −5 |
+| Corp | Transfer | 864 | 610 | 609 | 714 | −.12 [−3.03, 2.80] | +1 | −2 |
+| Runner | Hard | 288 | 97 | 89 | 124 | −2.78 [−8.31, 2.75] | −9 | +1 |
+| Runner | Medium | 288 | 140 | 141 | 165 | +.35 [−5.32, 6.01] | +7 | −6 |
+| Runner | Guarded | 288 | 175 | 169 | 202 | −2.08 [−7.18, 3.01] | −1 | −5 |
+| Runner | Past | 288 | 208 | 206 | 221 | −.69 [−6.32, 4.93] | −2 | 0 |
+| Runner | Transfer | 864 | 523 | 516 | 588 | −.81 [−4.05, 2.43] | +4 | −11 |
+
+No interval excludes zero. Keep temperature 1 for training. In this
+short trial the narrower policy neither improved the two primary
+comparisons nor retained the original range of card choices.
+
+### E656 · Did temperature change the range of cards actually played?
+
+Use E652's counts on the matched E633 dense and E655 aligned games.
+Keep offline readers in `bench/neural/offline/` so changing them leaves
+the frozen referee and cache identities intact. Run
+`bun --no-env-file --no-install bench/neural/offline/temperature_exposure.ts E633_DIR E655_DIR OUT`
+for a new OUT. Score both `OUT/dense.json` and `OUT/aligned.json`
+with E652's `realized_coverage_field.ts`. The two exposure reports
+start `2f0edfe8ec19` and `29b6e8e5a9f7`. All 5,184 receipts matched over
+4,283,857 steps. The six pairs of workload files were byte identical.
+These are readouts of existing training games.
+
+| Seat | Temperature | Designs offered | Selected | Entered play | Median games offered | Median games selected | Dev copies selected in <10 games | Also offered in ≥100 games |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 1 | 312 | 301 | 301 | 55.5 | 16.5 | 52/1,116 | 28/1,116 |
+| Corp | .6 | 312 | 285 | 287 | 58 | 11 | 76/1,116 | 44/1,116 |
+| Runner | 1 | 249 | 188 | 201 | 59 | 4 | 308/1,084 | 202/1,084 |
+| Runner | .6 | 250 | 158 | 184 | 59 | 2 | 413/1,084 | 303/1,084 |
+
+Count non-identities only. Runner had more voluntary decisions at .6,
+but fewer designs reached play, including the indirect routes. The
+number of development copies of Runner titles never voluntarily
+selected rose from 46 to 177. Treat the lower coverage as an observed
+cost of this intervention. Evaluate strength separately. A title can
+be situational or unnecessary on a particular deal.
+
+### E657 · Compare two independent learners over a longer schedule
+
+E654 shortened the handoff with unchanged updates. The shared
+encoder itself can change the policy, as E634 showed. Test the full
+schedule on fresh deals with four times as many updates per learner.
+Use E633's two Scratch parents with fresh optimizers. Pair the same
+12 × 432 openings per parent across both implementations. Use seeds
+967 and 971 and the workload hashes in `encoder_stretch.py`. Require
+the same first rollout and shuffle. Later games may diverge. Count
+each arm's training separately and count common trajectories only
+once when measuring diversity.
+
+From `game/` use the E633 GPU environment, simulator and libraries.
+Run `python -IB bench/neural/encoder_stretch.py NEW --stage`,
+then use the same NEW with `--run graph` and `--run dense` in that
+order on the same 4090. Both use the 32-game E654 handoff and two
+PPO passes. Verify all 24 checkpoints per session against the audit
+receipts. The primary rate divides 10,368 accepted games by the full
+clock across both processes. The interior rate counts 20 updates
+between the second and 22nd saves. The sessions run sequentially,
+so a difference in background load could affect the comparison.
+
+Hide CUDA for `--evaluate`. Each parent gets its own fresh 144-deal
+development grid. Cache the four opponent controls in isolation and
+reuse them across endpoints on that grid. Compare dense and shared
+by seat against Hard, Medium, Guarded and Past, retaining the parent
+results as a separate comparison. Use `--panels` to read back the
+saved evidence. A higher rate alone cannot demonstrate better
+learning per hour. Keep confirmation sealed.
+
+The shared session (`3792f89de9d1`) verified all 24 checkpoints and
+8,758,026 steps with no disputes or replacements. Its 4,136,524
+voluntary choices took 388.06 seconds including startup and exit,
+or 10,660 choices/s and **96,184 accepted games/hour**. The interior
+took 312.96 seconds for 8,640 games (99,385/hour). The 757 samples
+averaged 74.1% device activity and peaked at 21,019 MiB. Device
+metrics cover both learners together. The full target would allow
+373.25 seconds, another 14.81 seconds to save here. Endpoint hashes
+start `f6da4d0c77e1` and `5f72ab5fd8e4`. This six-minute sample
+establishes neither sustained throughput nor equivalent strength.

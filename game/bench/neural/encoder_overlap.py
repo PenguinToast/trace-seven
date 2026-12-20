@@ -109,10 +109,15 @@ def child(base, root, slot):
     import resident
     from encoder_matched import command
 
-    name = 'ab'[slot]+'-graph'
-    target = root/name
-    args = native.arguments(command(base, name, target))
     info = json.loads((root/'clock.json').read_bytes())
+    mode = info.get('fresh', 'graph')
+    name = 'ab'[slot]+'-'+mode
+    target = root/name
+    if 'fresh' in info:
+        from encoder_stretch import fresh_command
+        args = native.arguments(fresh_command(base, name, target))
+    else:
+        args = native.arguments(command(base, name, target))
     cuda = torch.cuda
     require(cuda.device_count() == 1 and '4090' in cuda.get_device_name(), 'Expose just one RTX 4090')
     cuda.set_per_process_memory_fraction(ACTOR)
@@ -142,7 +147,7 @@ def child(base, root, slot):
 
     def save(path, *a, **kw):
         require(path == target/f'{gate.index//2:04d}.pt' and kw.get('resume')
-                and kw.get('shared_encoder') is True, 'Unexpected training boundary')
+                and kw.get('shared_encoder', False) is (mode == 'graph'), 'Unexpected training boundary')
         publish(path, *a, **kw)
         gate.event('saved')
 
@@ -151,15 +156,20 @@ def child(base, root, slot):
     with patch.object(native_audit, 'StreamAudit', rollout), patch.object(resident, 'Resident', learning), \
             patch.object(native, 'save', save), play, frames:
         native.run(args)
-    require(gate.step == 0 and gate.index == 6+slot, 'Missing save')
+    require(gate.step == 0 and gate.index == 2*args.iterations+slot, 'Missing save')
     if release:
         with (root/f'{slot}.handoff.json').open('x') as out:
             json.dump(release.windows, out, allow_nan=False)
 
 
-def launch(base, root, *, early_release=False, tail_release=False):
-    from encoder_matched import report
-    report(base)
+def launch(base, root, *, early_release=False, tail_release=False, fresh=None):
+    if fresh is None:
+        from encoder_matched import report
+        report(base)
+    else:
+        from encoder_stretch import ROUNDS, check_workloads
+        require(fresh in ('graph', 'dense') and tail_release, 'Unknown fresh protocol')
+        check_workloads(base)
     root.mkdir()
     workers, runs = [], []
     with (root/'gpu.csv').open('xb') as samples:
@@ -167,13 +177,15 @@ def launch(base, root, *, early_release=False, tail_release=False):
                                     '--query-gpu=timestamp,utilization.gpu,memory.used,power.draw'], stdout=samples)
         try:
             info = dict(start=time.monotonic(), unix_start=time.time(), serial=False, starts=[0, 0], rounds=3)
+            if fresh:
+                info.update(fresh=fresh, rounds=ROUNDS)
             if early_release or tail_release:
                 info['early_release'] = True
             if tail_release:
                 info['tail_release'] = True
             (root/'clock.json').write_text(json.dumps(info))
             for slot, arm in enumerate('ab'):
-                with (root/(arm+'-graph.log')).open('xb') as out:
+                with (root/(arm+'-'+(fresh or 'graph')+'.log')).open('xb') as out:
                     runs.append(dict(spawn=time.monotonic()))
                     workers.append(subprocess.Popen([sys.executable, '-IB', __file__, base, root,
                                                      '--slot', str(slot)], stdout=out))

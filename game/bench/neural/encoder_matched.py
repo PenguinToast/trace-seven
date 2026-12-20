@@ -40,12 +40,12 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def command(root, name, dest):
+def command(root, name, dest, *, seeds=SEED, iterations=3):
     arm = name[0]
     argv = [root/(arm+'.json'), dest, '--runtime', 'bun', '--exe', EXE, *FLAGS, '--lr', '3e-6',
             '--kl-penalty', '.2', '--entropy', '.003', '--length', '16', '--batch', '1024',
             '--epochs', '2', '--device', 'cuda', '--checkpoint', BASE/(arm+'.pt'),
-            '--seed', SEED[arm], '--audit-workers', '9', '--iterations', '3', '--parallel', '384']
+            '--seed', seeds[arm], '--audit-workers', '9', '--iterations', str(iterations), '--parallel', '384']
     if name.endswith('graph'):
         argv.append('--shared-encoder')
     return list(map(str, argv))
@@ -104,32 +104,38 @@ def verify_passes(epochs, timer, steps, choices, shared):
                 'Invalid graph coverage')
 
 
-def result(folder):
+def result(folder, *, seeds=SEED, workload=WORKLOAD, iterations=3, concurrent_s=None):
     arm, mode = folder.name.split('-')
     shared = mode == 'graph'
     parent = PARENTS['span-'+arm]['checkpoint']
-    raw = (folder.parent/(arm+'.json')).read_bytes()
-    require(sha256(raw).hexdigest() == WORKLOAD[arm], 'Wrong deal schedule')
+    concurrent = concurrent_s is not None
+    base = folder.parent.parent if concurrent else folder.parent
+    raw = (base/(arm+'.json')).read_bytes()
+    require(sha256(raw).hexdigest() == workload[arm], 'Wrong deal schedule')
     rounds = [dict(r, parallel=384) for r in json.loads(raw)['rounds']]
     args = json.loads((folder/'args.json').read_bytes())
-    require(args['initial_sha256'] == args['checkpoint_sha256'] == parent and args['seed'] == SEED[arm]
-            and args['workload_sha256'] == WORKLOAD[arm] and args['start_iteration'] == 0
-            and args.get('shared_encoder', False) is shared and args['iterations'] == len(rounds) == 3
+    require(args['initial_sha256'] == args['checkpoint_sha256'] == parent and args['seed'] == seeds[arm]
+            and args['workload_sha256'] == workload[arm] and args['start_iteration'] == 0
+            and args.get('shared_encoder', False) is shared and args['iterations'] == len(rounds) == iterations
             and args['device'] == 'cuda' and args['audit_workers'] == 9 and args['runtime'] == 'bun'
             and all(args[k[2:].replace('-', '_')] is True for k in FLAGS)
             and args['batch'] == 1024 and args['length'] == 16 and args['lr'] == 3e-6
             and args['kl_penalty'] == .2 and args['entropy'] == .003 and args['epochs'] == 2,
             'Wrong matched training protocol')
     log = records(folder)
-    times = list(map(float, folder.with_suffix('.timing').read_text().splitlines()))
-    require(len(times) == len(log)+1 and all(0 < x < y for x, y in zip(times, times[1:])),
-            'Missing process clock')
-    data = training(folder, rounds, 'scratch', times[-1], run_history=True, access_links=True, current_links=True)
-    require(0 < data['iterations_s'] <= data['wall_s'] and data['games'] == 1296, 'Invalid wall time')
+    if concurrent:
+        elapsed = concurrent_s
+    else:
+        times = list(map(float, folder.with_suffix('.timing').read_text().splitlines()))
+        require(len(times) == len(log)+1 and all(0 < x < y for x, y in zip(times, times[1:])),
+                'Missing process clock')
+        elapsed = times[-1]
+    data = training(folder, rounds, 'scratch', elapsed, run_history=True, access_links=True, current_links=True)
+    require(0 < data['iterations_s'] <= data['wall_s'] and data['games'] == iterations*432, 'Invalid wall time')
     updates = [row for row in log if 'iteration' in row]
     timers = [row for row in log if 'total_s' in row]
     passes = [row['ppo'] for row in log if 'ppo' in row]
-    require(len(passes) == 6 and len(list(folder.glob('*.pt'))) == 3, 'Incomplete training run')
+    require(len(passes) == 2*iterations and len(list(folder.glob('*.pt'))) == iterations, 'Incomplete training run')
     steps, checks, opening = [], [], None
     for i, (spec, update, timer) in enumerate(zip(rounds, updates, timers, strict=True)):
         path = folder/f'{i:04d}.pt'
@@ -143,7 +149,7 @@ def result(folder):
                      **{k: audit[k] for k in ('checked', 'disputed', 'replayed')})
         _receipt(proof, i, spec)
         require(saved['audit'] == proof and saved['initial_sha256'] == parent and meta['teacher_free'] is True
-                and saved['teacher_free'] is True and saved['workload_sha256'] == WORKLOAD[arm]
+                and saved['teacher_free'] is True and saved['workload_sha256'] == workload[arm]
                 and saved['next_iteration'] == i+1 and state['step'] == 2*(i+1) and meta['games'] == 432*(i+1)
                 and meta.get('shared_encoder', False) is shared and saved['config'].get('shared_encoder', False) is shared
                 and all(len(m) == r['steps']-r['passes'] for m, r in zip(actions, audit['checked'], strict=True)),
@@ -154,7 +160,8 @@ def result(folder):
         verify_passes(passes[2*i:2*i+2], timer, n, update['decisions'], shared)
         steps.append(n)
         checks.append(digest(path))
-    samples = [float(line.split(',')[1]) for line in folder.with_suffix('.csv').read_text().splitlines() if line]
+    sample_file = folder.parent/'gpu.csv' if concurrent else folder.with_suffix('.csv')
+    samples = [float(line.split(',')[1]) for line in sample_file.read_text().splitlines() if line]
     data.update(checkpoints=checks, observations=sum(steps), sample_count=len(samples),
                 activity=statistics.mean(samples), peak_mib=max(t['peak_MiB'] for t in timers),
                 ppo_s=sum(sum(t['epochs_s']) for t in timers),

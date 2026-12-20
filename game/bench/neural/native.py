@@ -644,6 +644,19 @@ def run(args):
     return _train(args, None)
 
 
+def _align_temperature(net):
+    """Train at the development policy's .6 temperature on both sides.
+
+    Apply once before log_softmax in both collection and PPO, including
+    the CUDA captures. Only the native training instance owns this hook.
+    The checkpoint stores ordinary logits for the standard evaluator.
+    """
+    def scale(_module, _inputs, output):
+        return (output[0] / .6, *output[1:])
+
+    return net.register_forward_hook(scale)
+
+
 def _train(args, audit_session):
     schedule = _schedule(args)
     torch.set_num_threads(2)
@@ -706,7 +719,7 @@ def _train(args, audit_session):
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
-                    'freeze_board', 'shared_encoder', 'seat_projection'):
+                    'freeze_board', 'shared_encoder', 'seat_projection', 'align_temperature'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -718,6 +731,11 @@ def _train(args, audit_session):
     mechanics_weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT)
     check_mechanics_weight(mechanics_weight, model)
     treatment = {} if mechanics_weight == DEFAULT_MECHANICS_WEIGHT else dict(mechanics_weight=mechanics_weight)
+    if getattr(args, 'align_temperature', False):
+        if not teacher_free or args.reference or not args.audit_workers or args.epochs != 2:
+            raise ValueError('Temperature comparison requires audited two-pass Scratch training')
+        _align_temperature(model)
+        treatment['align_temperature'] = True
     if getattr(args, 'seat_projection', False):
         if teacher_free is not True or (resume and model.runner_projection is None):
             raise ValueError('Seat projection requires Scratch and a matching architecture on resume')
@@ -1165,6 +1183,8 @@ def arguments(argv=None):
                    help='Share visible inputs within each 16-step seat history and capture CUDA batches')
     p.add_argument('--seat-projection', action='store_true', default=argparse.SUPPRESS,
                    help='Give Runner a separate copy of the hidden move-scoring projection')
+    p.add_argument('--align-temperature', action='store_true', default=argparse.SUPPRESS,
+                   help='Use temperature .6 for both self-play sampling and the PPO distribution')
     # Missing means dense in old Boundary recipes. A true value is pinned
     # because embedding backward can accumulate gradients in another order.
     lookup = p.add_mutually_exclusive_group()
