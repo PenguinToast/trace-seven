@@ -47,9 +47,9 @@ const placeVirus = msg('Place {0}', virus)
 function* infect({ g, p, ice }: CardContext & { ice: Piece }) {
   if (ice.zone === 'installed') addCounters(g, ice, 'virus', 1, p)
 }
-const moha = cardRule('reboot_moha', infect, child => child.paying)
-const raga = cardRule('reboot_raga', infect, child => child.paying)
-const dvesha = cardRule('reboot_dvesha', infect, child => child.paying)
+const moha = cardRule('reboot_moha', infect, { owns: child => child.paying })
+const raga = cardRule('reboot_raga', infect, { owns: child => child.paying })
+const dvesha = cardRule('reboot_dvesha', infect, { owns: child => child.paying })
 function klesha(add: typeof moha, type: string, mark: number, pumpCost: number, pump: number): Definition {
   return {
     ...breaker(type, 0, 1, pumpCost, pump),
@@ -112,7 +112,7 @@ const place = ask(
     if (t) addCounters(g, t, 'virus', 1, p)
   },
 )
-const afterTrash = cardRule('reboot_p3tri', place, child => child.trash)
+const afterTrash = cardRule('reboot_p3tri', place, { owns: child => child.trash })
 
 export const runnerBreakers: Record<string, Definition> = {
   reboot_sniper: {

@@ -19,6 +19,7 @@ import {
   pick,
   use,
   start,
+  step,
 } from '../rulings/corpRulingsHelpers.ts'
 
 test('Molotov taxes the rez, then flips on the host until it leaves play', () => {
@@ -365,18 +366,20 @@ test('Tithonium prevents Molotov from hosting even as it flips', () => {
   assert.equal(g.strength(wall), wall.card.strength)
 })
 
-test('Neutralizing Agent counts a trash even if the Corp shuffles the card into R&D', () => {
-  const g = fixture()
+test('Neutralizing Agent counts a trash even if the Corp shuffles the card into R&D after reopening', () => {
+  let g = fixture()
+  g.active = 'runner'
   start(g)
   const t = install(g, 'marilyn_campaign', 'new')
   activate(g, t)
   const p = add(g, 'reboot_neutralizing_agent')
-  exercise(g.install(p, undefined, Infinity), d => Math.max(0, d.options.findIndex(o => o.id === t.id)))
-  exercise(g.makeRun(t.server!), d => {
-    if (d.prompt === 'Shuffle into R&D') return pick(d, 'Yes')
-    const trash = d.options.findIndex(o => o.accessSource === p.id)
-    return trash >= 0 ? trash : pass(d)
-  })
-  assert.equal(t.zone, 'deck')
-  assert.equal(p.counters.power, 1)
+  exercise(g.install(p, undefined, Infinity), d => d.options.findIndex(o => o.id === t.id))
+  step(g, 'credit')
+  g.apply('runner', g.project('runner').actions.find(o => o.kind === 'run' && o.server === t.server)!.key)
+  g.apply('runner', g.project('runner').actions.find(o => o.kind === 'continue')!.key)
+  g.apply('runner', g.project('runner').actions.find(o => o.accessSource === p.id)!.key)
+  g = reopen(g)
+  g.apply('corp', g.project('corp').actions.find(o => o.label === 'Yes')!.key)
+  assert.ok(g.corp.deck.some(q => q.id === t.id))
+  assert.equal(g.rig.find(q => q.uid === p.uid)!.counters.power, 1)
 })

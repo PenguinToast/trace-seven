@@ -37,16 +37,16 @@ const bifrost = ask({ card: 'bifrost_array', choose: 'repeat-score' },
   function* ({ g }, t): Flow {
     if (t) return yield* registry[t.id].score!(g, t)
   })
-const nextLicense = cardRule('reboot_license_acquisition', function* (data: CardContext): Flow {
-  return yield* licensed({ ...data, last: true })
-}, child => child.mechanic === 'install-and-rez')
+const nextLicense = cardRule('reboot_license_acquisition', function* (data: CardContext & { last?: true }): Flow {
+  if (!data.last) return yield* licensed({ ...data, last: true })
+}, { owns: child => child.mechanic === 'install-and-rez' })
 const licensed = ask({ card: 'license_acquisition', choose: 'asset-or-upgrade' },
   ({ g, p }: CardContext & { last?: true }) => g.pick(C, msg('Install and rez'), [...g.corp.hand, ...g.corp.discard].filter(t =>
     ['asset','upgrade'].includes(t.card.type) && g.canInstall(t, Infinity)), true, p, { installDiscount: Infinity }),
   function* ({ g, p, last }, t): Flow {
     if (!t) return
     const install = free(g, t)
-    if (!last && p.id === 'reboot_license_acquisition') return yield* nextLicense.resolve({ g, p }, install)
+    if (p.id === 'reboot_license_acquisition') return yield* nextLicense.resolve({ g, p, last }, install)
     return yield* install
   })
 const heliumAmount = ask({ card: 'helium_3_deposit', choose: 'power-counters' },

@@ -12,6 +12,13 @@ An unchanged card keeps its existing ID. Each patched card has a distinct ID beg
 
 Reboot changes which designs you can play and what their abilities do. All formats use the same NSG timing, breach, damage and card movement rules. When an older Reboot ruling conflicts with NSG, NSG takes precedence. For example, abilities referring to brain damage use core damage. The Runner still needs enough cards in their grip to pay a damage cost in full under [NSG rule 1.16.1](../library/rules/comprehensive-rules-v26.03.txt). This applies even after Echo Memvaults flips, despite the [Reboot ruling for Ben Musashi](https://nrdb.reteki.fun/en/rulings#51001). Older wording alone does not make a new design. Where NSG has updated printed subtypes, the Reboot variants retain the current subtypes.
 
+### Card interpretations
+
+- Psychomagnetic Pulse divides the four effects into two nonempty groups. The Runner chooses one group.
+- Adaptive Netbranes checks for at least four advancement counters on another installed card.
+- If an install restriction prevents Project Genesis from installing its reverse, it stays on its front with no counters and tries again at the beginning of the next Corp turn.
+- Rate Hike offers every amount up to the greater of the Runner's credit pool and one more than the Corp can pay. Higher amounts have the same outcome.
+
 ## Sources
 
 - The [Reboot master spreadsheet](https://docs.google.com/spreadsheets/d/1J2rLDnDd800BjgxKfQffMU2Mg6Fdmzlg5vHuIfGfILs/edit) identifies the core balance changes. They include Jinteki Biotech's Greenhouse reverse. Proposed changes to unreleased sets in the spreadsheet are outside the pool.
@@ -32,3 +39,5 @@ Run `python3 -B game/data/rebootPools.py --check` from the repository root to re
 The card inspector, workshop and game use the same localized card catalog. The [translation sheets](data/rebootTranslations) cover new designs and changed abilities in all 12 additional languages. A patch inherits an original translation only when its English ability text still matches. The Reboot frames use the existing local illustrations for patches and original vector illustrations for new designs. The four [example decks](data/rebootDecks.json) are Trace Seven lists.
 
 The [legality tests](tests/rebootLegality.test.ts) cover the pool, deck restrictions, collaboration agendas and import/export. The `tests/engine/reboot*.test.ts` suites cover card behavior, including progression through interrupts, changes of face and NSG precedence. A four-game check of the presets on Hard restored 1,382 decisions from saved state and replayed 1,386 frames. The catalog and translation audits cannot establish that every interaction is correct or replace native-language review.
+
+The [recovery inventory](tests/recovery/coverage.json) includes 119 additional synthetic positions. The first 1,720 positions and their expected outcomes are unchanged. Of the 87 new decision types, 31 are exercised inside matches and 56 in isolation. Of the 43 new resumable abilities, nine are exercised inside matches and 34 at settlement. See the [recovery guide](REPLAY.md) for the limits of each level of evidence.

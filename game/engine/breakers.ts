@@ -236,6 +236,8 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
   switch (state.kind) {
     case 'pump': return child.pays('runner', state.p, undefined, 'ability')
     case 'single':
+      if (!state.price && state.p === state.ice && child.choice === 'grip')
+        return child.selection.p === state.ice && child.position.choice.card === state.ice.id
       if (!state.price && child.choice === 'spend-virus-counter')
         return child.selection.p === state.p && Reflect.get(child.selection, 'breaking') === true
       if (!state.price && child.choice === 'grip-card' && child.position.choice.card && declaresRule(state.p.id, child.position.choice.card))

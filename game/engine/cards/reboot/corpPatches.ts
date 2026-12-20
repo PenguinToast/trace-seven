@@ -49,7 +49,7 @@ const astro = ask({ card: 'reboot_astroscript_pilot_program', choose: 'advance' 
 // agendas the Corp still forfeits what it can, but gets no score effect.
 const afterForfeit = cardRule('reboot_24_7_news_cycle', function* ({ g, p, paid }: CardContext & { paid: number }): Flow {
   if (paid === 3) return yield* corp['24_7_news_cycle'].play!(g, p)
-}, child => child.event === 'forfeit')
+}, { owns: child => child.event === 'forfeit' })
 const surrender = selectCards('reboot_24_7_news_cycle', ({ g, p }: CardContext) => ({
   side: C, focus: p, pieces: g.corp.scored.filter(t => !t.marks.noForfeit), count: 3, prompt: msg('Forfeit an agenda'),
   verb: 'Forfeit', purpose: 'forfeit',

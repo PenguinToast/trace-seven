@@ -42,10 +42,10 @@ fresh('engine/restore/position.ts', 'read', fresh('engine/restore/positionLinks.
 // Keep these outside the capture tool. A rule fix can update reviewed
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
-  'recovery/coverage.json': '9886955bfa03a7fd48159519142020fcd62c27ac53bc979a22d5f0bbbd7b07b1',
-  'recovery/positions.br': '0d18e2d684a5ec333ddfd78da677a7f1f42f7cbab697663685e4993c39a4ac9f',
+  'recovery/coverage.json': '16b86c5f08d0c789ee89dd11c3b9a9cdf8c0c731d2a752803c2f779a4cbf092d',
+  'recovery/positions.br': '622ac95d77432b630cb4008d5f3dd8779621a15b009f5eb3469ad5ff64e183ff',
   'recovery/menuOrder.json': '43318e9a5be2fb39ae0ece021152a0dee4e9d2c2dd85af6d7c6992c641e46158',
-  'recovery/cases.json': '9bee5c79706ce59debda89555bfbc22536e0b26a8bab50e0d2777a1f884b1a30',
+  'recovery/cases.json': '517778efd85915681d6a4a739c39e05a7a2201fcf9ed053ec04769871330a6bb',
   'server/printIds.json': '0f05c60ae1f44c58848bb393adb9a41040b1dfe198c4f2f6c22d282ea9ef2edc',
 }
 for (const [path, digest] of Object.entries(reviewed)) {

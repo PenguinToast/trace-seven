@@ -114,9 +114,14 @@ function* stakeoutNext({ g, p, remaining }: Revealed): Flow {
 
 const popularRun = runOn('reboot_by_popular_demand')
 const popular = cardRule('reboot_by_popular_demand', function* ({ g, p, left }: CardContext & { left: number }): Flow {
-  if (left === 1) return yield* popularRun(g, p)
+  if (left === 0) return
   return yield* popular.resolve({ g, p, left: left - 1 }, popularRun(g, p))
-}, (child, { left }) => [1, 2, 3].includes(left) && (child.running || child.choice === 'run-server'))
+}, {
+  // Keep the count even on the last run. A save with a missing owner
+  // cannot silently turn an earlier run into the final one.
+  owns: child => child.running || child.choice === 'run-server',
+  allows: (child, { left }) => [0, 1, 2, 3].includes(left) && (child.running || child.choice === 'run-server'),
+})
 
 const mako = 'reboot_mako_shuusei_black_sheep'
 const sabotages = (g: Game, p: Piece) => {

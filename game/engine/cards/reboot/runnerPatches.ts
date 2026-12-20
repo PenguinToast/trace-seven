@@ -1,4 +1,4 @@
-import type { CardContext, Definition, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow, Piece } from '../../api.ts'
 import { cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { breakers } from '../historical/ice.ts'
@@ -20,16 +20,16 @@ const delivery = selectCards('reboot_express_delivery', ({ g, p }: CardContext) 
   for (const q of picked) g.move(q, 'hand')
   g.shuffle(R)
 })
-const returnSecond = cardRule('reboot_uninstall', function* ({ g, t }: CardContext & { t: Piece }) {
-  if (t.zone === 'installed') return yield* g.uninstall(t, 'hand')
-}, child => child.uninstall)
+const returnSecond = cardRule('reboot_uninstall', function* ({ g, p, t }: CardContext & { t?: Piece }): Flow {
+  if (t?.zone === 'installed') return yield* returnSecond.resolve({ g, p }, g.uninstall(t, 'hand'))
+}, { owns: child => child.uninstall })
 const uninstall = selectCards('reboot_uninstall', ({ g, p }: CardContext) => ({
   side: R, prompt: msg('Return a card to the grip'), verb: 'Return', focus: p,
   pieces: g.rig.filter(t => t.faceup && (t.card.type === 'program' || t.card.type === 'hardware')),
   count: 2, optional: true,
 }), function* ({ g, p }, [first, second]) {
   if (!first) return
-  if (!second) return yield* g.uninstall(first, 'hand')
+  if (!second) return yield* returnSecond.resolve({ g, p }, g.uninstall(first, 'hand'))
   // Return a selected hosted card before its host leaves play.
   for (let h = second.host; h; h = h.host) if (h === first) {
     return yield* returnSecond.resolve({ g, p, t: first }, g.uninstall(second, 'hand'))

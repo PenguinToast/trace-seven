@@ -1,6 +1,6 @@
 import { declaresRule } from '../reboot.ts'
 import type { Activity, Position } from './effects.ts'
-import type { Piece } from './api.ts'
+import { registry, type Piece } from './api.ts'
 import type { Allocation } from './payments.ts'
 import type { Match } from './match.ts'
 import { directReactionEvent } from './reactions.ts'
@@ -112,6 +112,10 @@ export class Interruption {
   // In shared printed decisions p is the acting piece. In an install,
   // rez or access transaction p can instead be a different target.
   get identifiesSource() {
+    // Installing a reverse face continues the ability of that physical
+    // copy. Ordinary installs may target another card entirely.
+    if (this.mechanic === 'install-and-rez' && this.selection.p && registry[this.selection.p.id].front)
+      return true
     return !!this.card || !this.child && (!!this.position.choice.card || this.position.choice.mechanic === 'ice') ||
       this.mechanic === 'card-modes' || this.mechanic === 'psi' || this.mechanic === 'trace' ||
       this.choosing('optional-reward', 'card-mode', 'charge', 'draw', 'move-grid', 'advance-installed-card', 'install',

@@ -97,7 +97,7 @@ const neutral = cardRule(
     // A trash still counts if its destination changes, as with Marilyn Campaign.
     if (g.flags.runnerTrash > before && p.zone === 'installed') addCounters(g, p, 'power')
   },
-  child => child.trash,
+  { owns: child => child.trash },
 )
 const trashAccess = (g: Game, _p: Piece, t: Piece) => [
   {
