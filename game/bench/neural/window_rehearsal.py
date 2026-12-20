@@ -45,7 +45,8 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
               'baseline_plan': 'queue_baseline.py', 'tiling_plan': 'queue_tiling.py',
               'shared_plan': 'queue_shared.py', 'mechanics_plan': 'queue_mechanics.py',
               'balance_plan': 'queue_balance.py', 'menu_cost_plan': 'queue_menu_cost.py',
-              'stream_plan': 'queue_stream.py', 'interaction_plan': 'queue_interaction.py'}[plan.__name__]
+              'frontier_plan': 'queue_frontier.py', 'stream_plan': 'queue_stream.py',
+              'interaction_plan': 'queue_interaction.py'}[plan.__name__]
     require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
             'Unexpected sparse training command')
     job['args'][-1] = str(exe)
@@ -59,8 +60,8 @@ def run(target, job, pin=None):
     command = [sys.executable, '-B', '-u', driver, *job['args'], '--smoke']
     env = dict(os.environ, CUDA_VISIBLE_DEVICES='-1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
     if driver in ('queue_shared.py', 'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py',
-                  'queue_interaction.py', 'queue_stream.py'):
-        if driver == 'queue_stream.py':
+                  'queue_interaction.py', 'queue_stream.py', 'queue_frontier.py'):
+        if driver in ('queue_stream.py', 'queue_frontier.py'):
             env['TRACE7_COMPACT_STREAM_LIBRARY'] = str(regular(Path('.neural/compact-e807/compact_stream.dll')).resolve())
         env['TRACE7_ENCODER_LIBRARY'] = str(regular(Path('.neural/encoder-e627/union_pack.dll')).resolve())
         env['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
@@ -133,7 +134,7 @@ def compare(full, resumed, job):
                   'queue_interaction.py'):
         import shared_epoch
         return prior.compare(full, resumed, job=job, verify=shared_epoch.verify)
-    if driver == 'queue_stream.py':
+    if driver in ('queue_stream.py', 'queue_frontier.py'):
         import stream_epoch
         return prior.compare(full, resumed, job=job, verify=stream_epoch.verify)
     if driver == 'queue_peer.py':
@@ -202,6 +203,7 @@ if __name__ == '__main__':
     group.add_argument('--balance', action='store_true', help='Exercise E786 balanced and ordinary PPO')
     group.add_argument('--late', action='store_true', help='Exercise E834 delayed Scratch origins')
     group.add_argument('--stream', action='store_true', help='Exercise E844 independent streamed staging')
+    group.add_argument('--frontier', action='store_true', help='Exercise E849 continuation and staging')
     group.add_argument('--interaction', action='store_true', help='Exercise E815 diagonal readout and handoff')
     group.add_argument('--cost', action='store_true', help='Exercise E803 menu credit and readback crossover')
     group.add_argument('--shared', action='store_true', help='Exercise E721 shared and dense PPO')
@@ -230,6 +232,8 @@ if __name__ == '__main__':
         import balance_plan as plan
     elif args.late:
         import late_plan as plan
+    elif args.frontier:
+        import frontier_plan as plan
     elif args.stream:
         import stream_plan as plan
     elif args.interaction:

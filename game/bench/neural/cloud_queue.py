@@ -50,7 +50,7 @@ def build(root, jobs, extra, bun):
     """Package regular local research files, with no system or provider configuration."""
     compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
     review(compact)
-    stream = tuple(j['name'] for j in compact) == STREAM
+    stream = tuple(j['name'] for j in compact) in (STREAM, FRONTIER)
     names = set(extra)
     for job in jobs:
         if job['args'][0] not in job['inputs']:
@@ -111,6 +111,7 @@ MENU_COST = ('cost-a', 'cost-b')
 INTERACTION = ('interaction-a', 'interaction-b')
 LATE = ('late-a', 'late-b')
 STREAM = ('stream-a', 'stream-b')
+FRONTIER = ('frontier-a', 'frontier-b')
 
 
 def window_loader(job=None):
@@ -190,7 +191,7 @@ def window_manifest(path, job, terminal=None):
                                 'queue_peer.py', 'queue_span.py', 'queue_range.py', 'queue_switch.py', 'queue_group.py',
                                 'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
                                 'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py',
-                                'queue_late.py', 'queue_stream.py'):
+                                'queue_late.py', 'queue_stream.py', 'queue_frontier.py'):
         raise ValueError('Invalid sparse recovery job')
     window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
@@ -247,17 +248,19 @@ def harness_for(job):
                 or job['outputs'] != [args[1], args[1]+'-controls']):
             raise ValueError('Mismatched E834 delayed-switch learner')
         return 'queue_late.py'
-    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-')
+    prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-', 'stream-', 'frontier-')
     paths = tuple('.neural/'+prefix for prefix in prefixes)
     if (name or '').startswith(prefixes) or any(
             p.startswith(paths) for p in [*args[1:2], *job.get('outputs', ())]):
         # The CPU rehearsal substitutes the local simulator after checking the sealed pair.
-        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM or len(args) != 10
+        if (name not in SHARED + MECHANICS + BALANCE + MENU_COST + INTERACTION + STREAM + FRONTIER or len(args) != 10
                 or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
                                 '--window-curve', '40', '--scratch', f'.neural/study/{name}/parent.pt',
                                 '--past', '.neural/long-d/horizon-past.pt', '--exe']
                 or job['outputs'] != [args[1], args[1]+'-controls']):
-            raise ValueError('Mismatched E721, E770, E786, E803, E815 or E844 learner job')
+            raise ValueError('Mismatched E721, E770, E786, E803, E815, E844 or E849 learner job')
+        if name in FRONTIER:
+            return 'queue_frontier.py'
         if name in STREAM:
             return 'queue_stream.py'
         if name in INTERACTION:
@@ -606,6 +609,13 @@ def plan_inputs(root):
             raise ValueError('Expected the E721 pair with the E599 simulator')
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_frontier.py' in harnesses or root.name == 'cloud-frontier-e849':
+        if (harnesses != {'queue_frontier.py'} or tuple(j['name'] for j in plan['jobs']) != FRONTIER
+                or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):
+            raise ValueError('Expected the E849 pair with the E599 simulator')
+        payload.extend(here / name for name in ('queue_frontier.py', 'descriptor_gate.py', 'queue_stream.py',
+                                                 'stock_gate.py', 'early_duplex.py'))
+        harnesses = {'queue_shared.py'}
     if 'queue_stream.py' in harnesses or root.name == 'cloud-stream-e844':
         if (harnesses != {'queue_stream.py'} or tuple(j['name'] for j in plan['jobs']) != STREAM
                 or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):

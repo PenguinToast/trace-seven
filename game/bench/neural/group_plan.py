@@ -68,7 +68,7 @@ def verify(root, base, expected, dest, study=None):
     if study is None:
         study = sys.modules[__name__]
     plan, lanes, files = read_plan(root)
-    independent = study.TARGET.name == 'cloud-stream-e844'
+    independent = study.TARGET.name in ('cloud-stream-e844', 'cloud-frontier-e849')
     if independent:
         require(study.WORKLOADS == study.adapter.WORKLOADS and len(set(study.WORKLOADS.values())) == 4
                 and len({seed for pair in study.SEEDS.values() for seed in pair}) == 4,
@@ -91,7 +91,8 @@ def verify(root, base, expected, dest, study=None):
     _, launch, payload = dual_queue.plan(root)
     # E815 changes model.py, a control dependency. Recompute the reference
     # against its own sealed worker and never reuse another engine's cache.
-    reference = study.REFERENCE if study.TARGET.name == 'cloud-interaction-e815' else REFERENCE
+    reference = study.REFERENCE if study.TARGET.name in ('cloud-interaction-e815', 'cloud-frontier-e849') else REFERENCE
+    registrations = study.REGISTRATIONS if study.TARGET.name == 'cloud-frontier-e849' else REGISTRATIONS
     require(tuple(p.name for p in payload[2:]) == study.WORKERS
             and control_reference(src, 'controls.py') == reference, 'Changed panel runner or controls')
     labels = (list(study.WORKLOADS) if independent else [name+'-0' for name in study.SEEDS])
@@ -105,7 +106,7 @@ def verify(root, base, expected, dest, study=None):
                 and (independent or study.WORKLOADS[label] == study.WORKLOADS[label[:-1]+'1'])
                 and all(r['seed'] == f'{label}/{i}/0' and r['games'] == len(r['pairs']) == 432
                         for i, r in enumerate(rows))
-                and digest(json.dumps([r['pairs'] for r in rows], separators=(',', ':')).encode()) == REGISTRATIONS,
+                and digest(json.dumps([r['pairs'] for r in rows], separators=(',', ':')).encode()) == registrations,
                 'Changed deal streams or registrations')
     pins = dict(plan=fingerprint([plan, lanes, files]), launch=launch, reference=reference,
                 files=len(files), bytes=(root/'inputs.tar.gz').stat().st_size)

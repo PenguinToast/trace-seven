@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'frontier':
+        import stream_plan
+        return stream_plan.TARGET, stream_plan.LAUNCH, 'stream.verified.json'
     if group == 'stream':
         import late_plan
         return late_plan.TARGET, late_plan.LAUNCH, 'late.verified.json'
@@ -189,9 +192,9 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
                           'range': 'encoder'}[group]+' benchmark receipt')
         return True
     if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union', 'shared',
-                 'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream'):
+                 'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier'):
         import heads_replicates
-        if group in ('mechanics', 'balance', 'cost', 'interaction', 'late', 'stream'):
+        if group in ('mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier'):
             import retire_rounds
             expected, _, proof = predecessor(group)
             check(earlier.parent == expected.resolve(strict=True) and filename == proof,
@@ -311,7 +314,11 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
           'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared', 'interaction', 'late'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'stream':
+    if group == 'frontier':
+        import frontier_plan as plan
+        import frontier_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'stream':
         import stream_plan as plan
         import stream_curve_results as reader
         protocol, build = reader.protocol, plan.build
@@ -477,7 +484,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
     prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range',
-                                'shared', 'mechanics', 'balance', 'cost', 'interaction', 'stream') else 'peer'
+                                'shared', 'mechanics', 'balance', 'cost', 'interaction', 'stream', 'frontier') else 'peer'
     if group == 'shared-retry':
         prefix = 'shared'
     save(folder/(prefix+'.verified.json'), result)
@@ -494,7 +501,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
                                      'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry',
-                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream'))
+                                     'mechanics', 'balance', 'cost', 'interaction', 'late', 'stream', 'frontier'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

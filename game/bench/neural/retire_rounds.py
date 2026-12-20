@@ -119,6 +119,9 @@ def window_reader(root):
     if root == 'cloud-group-e549':
         import group_results
         return group_results
+    if root == 'cloud-frontier-e849':
+        import frontier_results
+        return frontier_results
     if root == 'cloud-stream-e844':
         import stream_curve_results
         return stream_curve_results

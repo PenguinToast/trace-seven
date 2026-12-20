@@ -31581,3 +31581,75 @@ Both signs reversed across learners. Error on the original value
 targets increased by .000258 and .000248 respectively. The largest
 detached forecast discrepancy before fitting was 2.4e−7. Do not spend
 a full playing-strength trial on this version. No new games.
+
+### E846 · Keep decoded rows until the referee accepts the update
+
+Replay the two actual E825 opening batches in `descriptor_stage.py a`
+and `descriptor_stage.py b`. These are 864 existing games with
+757,264 transitions, 395,329 observations and 347,797 voluntary
+choices. Use the original legal moves and results. Generate synthetic
+scores, values and recurrent vectors with seed 8. Compare full rollout
+and training table digests including tensor shapes, strides and bytes.
+After two warmups alternate ABBA on one arm and BAAB on the other.
+
+| Source | Row copy, s | Reuse, s | Thread CPU, s | Reused CPU, s | Tables prefix |
+| --- | ---: | ---: | ---: | ---: | --- |
+| A | 5.130 | 3.788 | 5.047 | 3.789 | 44c384a6 |
+| B | 5.074 | 3.805 | 5.023 | 3.773 | de8925a3 |
+
+Time to record, assign credit, stage and release fell 25.6% overall.
+Thread CPU fell 24.9% and staging alone took 22.2% less time. Exclude
+simulation, independent verification, input indexing, transfers,
+inference and optimization. Both rollout digests matched (82362c24
+and 974cf466). The second check in `descriptor_replay.py a` and
+`descriptor_replay.py b` injects the same recorded decisions through
+the packaged E844 actor and streaming learner. Both implementations
+produced identical PPO input for 199,966 rows in 1,583 frames and
+195,363 rows in 1,272 frames respectively (f20802a0 and bfb7325c).
+This establishes equivalence on the replays. Measure any overall
+speed gain separately on the cloud workers.
+
+### E849 · Advance two Scratch origins on previously unused physical matchups
+
+Start from E712 A0 and B1 with AdamW ages 223,574 and 221,640.
+Use seeds 1327, 1361, 1367 and 1373. All four share the new
+registration schedule and have private shuffles. Each learner gets
+40 × 432 games. Generate from `game/` with
+`bun bench/neural/offline/runner_rotation.ts --frontier --arm a`.
+Reconstruct the earlier schedules through E825 and exclude 320,147
+previous pairs by identity and card multiplicities across formats.
+Rounds 792–831 use 6,440 new Standard and 10,760 new Open pairings
+without repeats in one stream. Two familiar lesson pairs per update
+remain. All 613 designs appear every round. The indexed table has
+11,640 entries and SHA-256 prefix b11b6ebe. The digest of the expanded
+ordered pairs starts with 5ba2bfee.
+
+Use indexed primary input on both GPUs, two ordinary PPO passes and
+the E844 independent referee. Retain owned frame data and copy the
+reusable Rust descriptor table before the next receive. A repaired
+update discards the entire table and stages the accepted replacements
+through the original path. Compare staging after the first eight
+updates per learner in eight four-update blocks. A uses row, carry,
+carry, row, carry, row, row, carry. B takes the complementary path.
+Both paths contribute to every learner. Report strength for the whole
+course only. Evaluate development openings on both seats against
+Hard, Medium, Guarded and Past. Keep confirmation sealed.
+
+Run `frontier_plan.py --check` with Bun available. The package has
+655 files and 136,055,946 compressed bytes (plan b2384b3e, launch
+2e34fcf2). Reuse 645 input members from E844. The arena change
+requires a new control key (715c810f). Keep the 7 GB live reserve
+and limit concurrent uploads to 3 GB. Reclaim preceding inputs,
+tapes and unscored training states only after matching the terminal
+archives and their receipts. Run `frontier_results.py ATTEMPT --progress`
+on published prefixes. Use `--growth` on terminal archives for paired
+learning curves, clustering both children on each opening.
+
+Rehearse with `window_rehearsal.py FRESH --exe
+.neural/engine-e769/trace7-sim.exe --frontier --counts 5 --slot 0`
+and slot 1 in a different empty directory. At two games per update
+both sparse CPU restores omitted one old weight and reproduced all
+six subsequent checkpoint hashes, optimizer ages, legal choices,
+both passes and all referee verdicts. The two origins reproduced
+all five small panels each and all eight control files. This tests
+recovery on the stock CPU path. GPU staging starts later.

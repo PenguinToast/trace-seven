@@ -2,6 +2,7 @@
  * bun bench/neural/offline/runner_rotation.ts --arm a [--scatter]
  * --scatter continues with E769 after reserving the complete E726 schedule.
  * --offsets reserves both schedules before generating E825.
+ * --frontier reserves all three before emitting E849's indexed deck table.
  * The paired forks share the same manifest. Only the shuffle seeds differ between a and b.
  */
 import { createHash } from 'node:crypto'
@@ -16,7 +17,8 @@ type Pair = [Deck, Deck]
 const first = 720, count = 24
 const stock = (round: number) => [...matchups('standard', round), ...matchups('varied', round)]
 
-export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false) {
+export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false, frontier = false) {
+  if (frontier && !offsets) throw Error('Reserve E825 for E849')
   if (offsets && !scatter) throw Error('Reserve E769 for E825')
   // Ignore deck names, formats and key order when comparing physical lists.
   const ids = new Map<string, number>(), memo = new Map<Deck, number>()
@@ -81,8 +83,8 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false)
   // Some lists (notably singletons) have no copy-count alternatives.
   // Exchange opponents within this format and retry the same variants.
   // Preserve every identity and title in the original registration pool.
-  function assign(pairs: Pair[], source: Pair[], round: number, start: number, end: number) {
-    const pending: number[] = [], assigned = new Set<number>(), reserved = new Set<string>()
+  function assign(pairs: Pair[], source: Pair[], round: number, start: number, end: number, reserved: Set<string>) {
+    const pending: number[] = [], assigned = new Set<number>()
     const available = (p: Pair) => fresh(p) && !reserved.has(pairing(p))
     for (let i = start; i < end; i++) {
       if (!available(pairs[i])) pending.push(i)
@@ -93,6 +95,7 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false)
     }
     for (const i of pending) {
       const [corp, runner] = source[i]
+      let placed = false
       for (const j of assigned) {
         const [other, opponent] = source[j]
         const first = replace([corp, opponent], round + Math.floor(i / 2))
@@ -107,9 +110,10 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false)
         pairs[j] = second
         reserved.add(pairing(pairs[i]))
         reserved.add(pairing(pairs[j]))
+        placed = true
         break
       }
-      if (!fresh(pairs[i])) throw Error('No fresh opponent for ' + corp.name)
+      if (!placed) throw Error('No fresh opponent at ' + round + '/' + i + ' for ' + corp.name)
     }
   }
   function schedule(round: number, seed: string) {
@@ -117,8 +121,11 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false)
     if (work.games !== 432) throw Error('Changed round size')
     const source = work.pairs.slice()
     for (let j = 0; j < 430; j++) work.pairs[j] = replace(source[j], round + Math.floor(j / 2))
-    assign(work.pairs, source, round, 0, 161)
-    assign(work.pairs, source, round, 161, 430)
+    // A physical list can be registered in either format. Reserve the whole
+    // round together while keeping each opponent exchange inside its format.
+    const reserved = new Set<string>()
+    assign(work.pairs, source, round, 0, 161, reserved)
+    assign(work.pairs, source, round, 161, 430, reserved)
     return { work, source }
   }
   let start = scatter ? first + count : first
@@ -144,12 +151,26 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false)
     seen.clear()
     start += count
   }
+  if (frontier) {
+    const reserved = createHash('sha256')
+    for (let i = 0; i < count; i++) {
+      const { work } = schedule(start + i, 'offsets-e825-')
+      reserved.update(JSON.stringify(work.pairs))
+      record(work.pairs, seen)
+    }
+    if (reserved.digest('hex') !== 'c3e863ef67a273c4a2b9d33c4ada97ce4fbdbdd022c5bd3a4d6ef1be4dc740b5')
+      throw Error('Changed E825 registrations')
+    for (const pair of seen) prior.add(pair)
+    seen.clear()
+    start += count
+  }
+  const length = frontier ? 40 : count
   const stats = () => ({ games: 0, inE542: 0, inE686: 0, inE689: 0, inE699: 0, inE712: 0,
     inPrior: 0, repeated: 0, newPairs: 0 })
   const byFormat = { standard: stats(), open: stats(), starter: stats(), boosted: stats() }
   const registrations = createHash('sha256'), checked = new Set<Deck>()
-  const rounds = Array.from({ length: count }, (_, i) => {
-    const { work, source } = schedule(start + i, offsets ? 'offsets-e825-' : scatter ? 'scatter-e769-' : 'runner-e726-')
+  const rounds = Array.from({ length }, (_, i) => {
+    const { work, source } = schedule(start + i, frontier ? 'frontier-e849-' : offsets ? 'offsets-e825-' : scatter ? 'scatter-e769-' : 'runner-e726-')
     const designs = new Set<string>()
     for (const [j, pair] of work.pairs.entries()) {
       const format = j < 161 ? 'standard' : j < 430 ? 'open' : j === 430 ? 'starter' : 'boosted'
@@ -183,19 +204,27 @@ export function runnerRotation(arm: 'a' | 'b', scatter = false, offsets = false)
     registrations.update(JSON.stringify(work.pairs))
     return work
   })
-  const counts = { arm, start, count, prints: Object.keys(cards).length, byFormat,
+  const counts = { arm, start, count: length, prints: Object.keys(cards).length, byFormat,
     previousPairs: prior.size, distinct: seen.size, newPairs: [...seen].filter(k => !prior.has(k)).length,
     registrations: registrations.digest('hex') }
   return { rounds, counts }
 }
 
 if (import.meta.main) {
-  const { values: { arm, scatter, offsets } } = parseArgs({ options: {
-    arm: { type: 'string' }, scatter: { type: 'boolean' }, offsets: { type: 'boolean' },
+  const { values: { arm, scatter, offsets, frontier } } = parseArgs({ options: {
+    arm: { type: 'string' }, scatter: { type: 'boolean' }, offsets: { type: 'boolean' }, frontier: { type: 'boolean' },
   } })
   if (arm !== 'a' && arm !== 'b') throw Error('Use --arm a or --arm b')
-  if (scatter && offsets) throw Error('Choose one schedule')
-  const { rounds, counts } = runnerRotation(arm, scatter || offsets, offsets)
+  if ([scatter, offsets, frontier].filter(Boolean).length > 1) throw Error('Choose one schedule')
+  const { rounds, counts } = runnerRotation(arm, scatter || offsets || frontier, offsets || frontier, frontier)
   console.error(JSON.stringify(counts))
-  process.stdout.write(JSON.stringify({ rounds }) + '\n')
+  if (frontier) {
+    const ids = new Map<string, number>()
+    const registrations = rounds.map(work => work.pairs.map(pair => pair.map(deck => {
+      const key = JSON.stringify(deck)
+      if (!ids.has(key)) ids.set(key, ids.size)
+      return ids.get(key)!
+    })))
+    process.stdout.write(JSON.stringify({ decks: [...ids.keys()].map(text => JSON.parse(text)), registrations }) + '\n')
+  } else process.stdout.write(JSON.stringify({ rounds }) + '\n')
 }

@@ -93,6 +93,8 @@ def _training_inputs(root, launch, jobs, lanes, files):
             import shared_plan as study
         elif root.name == 'cloud-shared-e763':
             import shared_retry_plan as study
+        elif root.name == 'cloud-frontier-e849':
+            import frontier_plan as study
         elif root.name == 'cloud-stream-e844':
             import stream_plan as study
         elif root.name == 'cloud-interaction-e815':

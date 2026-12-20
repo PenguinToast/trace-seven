@@ -83,6 +83,9 @@ def study_for(root):
     if root.name == 'cloud-late-e834':
         import late_results
         return late_results.protocol()
+    if root.name == group_clock.FRONTIER:
+        import frontier_results
+        return frontier_results.protocol()
     if root.name == group_clock.STREAM:
         import stream_curve_results
         return stream_curve_results.protocol()
@@ -233,7 +236,8 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     span = spec.root in SUSTAINED_ROOTS
     mid, end = (120, 240) if span else (16, 40)
     paths = panel_paths(mid, end)
-    independent = span or spec.root in ('cloud-switch-e546', 'cloud-late-e834', group_clock.STREAM)
+    independent = span or spec.root in ('cloud-switch-e546', 'cloud-late-e834', group_clock.STREAM,
+                                        group_clock.FRONTIER)
     warm = grouped or independent or spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
     if warm:
         require(matched is (not independent) and omitted is not None
