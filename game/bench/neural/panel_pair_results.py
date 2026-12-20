@@ -105,6 +105,9 @@ def _hits(files, name, games=heads.GAMES, *, first='full'):
 def checked_panel(files, cache, queue, name, path, sha, protocol):
     root = queue['args'][0]
     deals = Path(root).name+'-dev'
+    if protocol.root == 'cloud-late-e834':
+        from queue_late import DEALS
+        deals = DEALS[Path(root).name]
     cmd = ['--pool', 'dev', '--checkpoint', path, '--games', '144', '--deals', deals,
            '--workers', '12', '--parallel', '144', '--baseline', 'hard', '--runtime', 'bun',
            '--groups', '1', '--control-cache', root+'-controls', '--temperature', '0.6',

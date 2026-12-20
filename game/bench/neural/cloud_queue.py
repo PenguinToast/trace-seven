@@ -107,6 +107,7 @@ MECHANICS = ('mechanics-a', 'mechanics-b')
 BALANCE = ('balance-a', 'balance-b')
 MENU_COST = ('cost-a', 'cost-b')
 INTERACTION = ('interaction-a', 'interaction-b')
+LATE = ('late-a', 'late-b')
 
 
 def window_loader(job=None):
@@ -185,7 +186,7 @@ def window_manifest(path, job, terminal=None):
                                 'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
                                 'queue_peer.py', 'queue_span.py', 'queue_range.py', 'queue_switch.py', 'queue_group.py',
                                 'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py', 'queue_shared.py',
-                                'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py'):
+                                'queue_mechanics.py', 'queue_balance.py', 'queue_menu_cost.py', 'queue_interaction.py', 'queue_late.py'):
         raise ValueError('Invalid sparse recovery job')
     window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
@@ -233,6 +234,15 @@ def contents(path, job, *, terminal=None):
 def harness_for(job):
     args = job['args']
     name = job.get('name')
+    if (name or '').startswith('late-') or any(
+            p.startswith('.neural/late-') for p in [*args[1:2], *job.get('outputs', ())]):
+        if (name not in LATE or len(args) != 10
+                or args[:9] != ['.neural/bounded-ab-source/bench/neural/native_trial.py', '.neural/'+name,
+                                '--window-curve', '40', '--scratch', f'.neural/study/{name}/parent.pt',
+                                '--past', '.neural/long-d/horizon-past.pt', '--exe']
+                or job['outputs'] != [args[1], args[1]+'-controls']):
+            raise ValueError('Mismatched E834 delayed-switch learner')
+        return 'queue_late.py'
     prefixes = ('shared-', 'mechanics-', 'balance-', 'cost-', 'interaction-')
     if ((name or '').startswith(prefixes) or any(p.startswith(('.neural/shared-', '.neural/mechanics-', '.neural/balance-', '.neural/cost-', '.neural/interaction-'))
             for p in [*args[1:2], *job.get('outputs', ())])):
@@ -589,6 +599,12 @@ def plan_inputs(root):
             raise ValueError('Expected the E721 pair with the E599 simulator')
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_late.py' in harnesses or root.name == 'cloud-late-e834':
+        if (harnesses != {'queue_late.py'} or tuple(j['name'] for j in plan['jobs']) != LATE
+                or any(j['args'][-1] != '.neural/progress-e448' for j in plan['jobs'])):
+            raise ValueError('Expected the E834 pair with the E448 simulator')
+        payload.append(here / 'queue_late.py')
+        harnesses = {'queue_window_curve.py'}
     if 'queue_mechanics.py' in harnesses or root.name == 'cloud-mechanics-e770':
         if (harnesses != {'queue_mechanics.py'} or tuple(j['name'] for j in plan['jobs']) != MECHANICS
                 or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):
@@ -986,6 +1002,10 @@ def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, r
                    "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
                    "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
     print('worker', repr(info[-200:]), flush=True)
+    for _, job, _, _ in pending:
+        if job['name'] in LATE:
+            import late_cache
+            ssh = late_cache.deploy(connection, ssh, directory, job['name'], budget)
     return ssh
 
 

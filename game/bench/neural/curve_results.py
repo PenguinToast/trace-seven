@@ -80,6 +80,9 @@ def study_for(root):
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
+    if root.name == 'cloud-late-e834':
+        import late_results
+        return late_results.protocol()
     if root.name == group_clock.INTERACTION:
         import interaction_results
         return interaction_results.protocol()
@@ -188,6 +191,10 @@ def timing(study, files, runs, *, ages=(16, 40), grouped=False, early=False):
 
 def schedule(raw, label, plan, spec):
     require(digest(raw) == plan.WORKLOADS[label], 'Changed training schedule')
+    if spec.root == 'cloud-late-e834':
+        from queue_late import CONTROLS
+        job, lane = label.rsplit('-', 1)
+        label = CONTROLS[job]+'-'+lane
     rounds = heads.workload(raw, label, spec, links='current')
     # Avoid a second 100 MB string plus its UTF-8 copy for long schedules.
     pairs = sha256(b'[')
@@ -223,7 +230,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     span = spec.root in SUSTAINED_ROOTS
     mid, end = (120, 240) if span else (16, 40)
     paths = panel_paths(mid, end)
-    independent = span or spec.root == 'cloud-switch-e546'
+    independent = span or spec.root in ('cloud-switch-e546', 'cloud-late-e834')
     warm = grouped or independent or spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
     if warm:
         require(matched is (not independent) and omitted is not None
@@ -255,7 +262,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     commitments = set() if omitted is None else set(omitted.values())
     commitments.update(hashes[f'{a}/{i:04d}.pt'] for a in LANES for i in range(spec.rounds)
                        if omitted is None or f'{a}/{i:04d}.pt' not in omitted)
-    # A warm start retains its parent's optimizer and exact checkpoint bytes.
+    # Staged compact parents are exact byte copies. E834 starts fresh AdamW.
     require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']})
             == len(LANES)*spec.rounds + (2 if warm else 3) - int(shared_opening),
             'Repeated checkpoint or frozen reference')
@@ -268,6 +275,8 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             and all(len({d.families[i] for d in deals}) == 12 for i in (0, 1)), 'Incomplete family grid')
     fields = ('games', 'decisions', 'updates', 'epochs', 'segments', 'replayed', 'disputed', 'reused_credit_rounds')
     extra = {} if coverage is None else {'coverage': coverage(files, runs)}
+    if spec.root == 'cloud-late-e834':
+        extra['cache'] = cache
     if detail is not None:
         extra['detail'] = detail(files, panels)
     if omitted is not None:

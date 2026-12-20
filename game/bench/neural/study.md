@@ -30884,3 +30884,43 @@ The endpoint's own count is 80 passes. AdamW ages count actual
 backward batches. The delayed learners should have their own
 trajectory-dependent ages. Reuse the early policies for measurement
 only. Keep their completed games out of new training totals.
+
+### E834 · Does extra full-policy training survive conversion?
+
+Use the verified E832 parents and the four E833 workload/seed
+assignments. Delayed A starts at E219 seed 307, B at 311. Use the
+original E449 package with both early Scratch files removed. Load
+only the assigned compact parent and start a fresh optimizer. Bind
+the ordinary E449 settings, simulator, both registrations, original
+chance stream, terminal-only credit and two passes. The new
+`late-a` and `late-b` folders are independent of the earlier runs.
+Check workload digests before starting. Keep the original windows,
+TS audit, sparse snapshot and post-recovery optimizer age checks.
+
+Run `late_plan.py --check` to verify the existing 633-file package.
+The deployed pair is restricted to the original lease under the
+project watchdog. `peer_follow.py late` waits for E815 to close.
+Require the full verified terminal pair before retiring unneeded
+intermediate weights, action copies and deployed inputs. Verify
+E824/E826 and retire only the E763 seed now outside the protected
+set. Read back at least 12 GB free before deploying. For fresh and
+partial deployments, `late_cache.py` authenticates all eight E449
+development records and publishes missing controls exclusively.
+It rejects unexpected entries or changed files. The worker still
+checks the runtime, settings, original keys and checksums.
+
+The A CPU rehearsal restored the first five commits, with one
+intermediate checkpoint omitted. All three later updates and
+five small panels matched the uninterrupted endpoint. This
+rehearsal uses the local simulator and a small smoke-test grid.
+Both production cache bundles passed local installation twice,
+independently of that rehearsal.
+
+Read the terminal pair using `late_results.py ATTEMPT`. Require
+1,008 original baseline hits per 144-opening panel, including
+direct, for 10,080 hits. Play every challenger game. Compare each
+seed at conversion, 16 and 40 updates by seat, rival and family.
+Report the 32,768 additional full-model games per origin and the
+historical training cost. E449 and E834 use the same development
+grid. They cannot establish independent generalization or equal
+total compute. Keep confirmation sealed.

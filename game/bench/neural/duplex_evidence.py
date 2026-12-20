@@ -98,6 +98,11 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
         require(matched and seeds == SEEDS and job in PARENTS
                 and expected['initial'] == expected['parent'] == PARENTS[job],
                 'Changed matched parent or seed')
+    elif protocol.root == 'cloud-late-e834':
+        from queue_late import CONTROLS, PARENTS, SEEDS
+        require(not matched and seeds == protocol.seeds == SEEDS and job in PARENTS
+                and expected['initial'] == expected['parent'] == PARENTS[job],
+                'Wrong late conversion or seed')
     elif protocol.root == 'cloud-switch-e546':
         from queue_switch import PARENTS, SEEDS
         require(not matched and seeds == SEEDS and job in PARENTS and len(set(seeds[job])) == 2
@@ -132,6 +137,8 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     workload = arm+'-workload.json'
     raw = files[workload]
     name = f'{job}-{0 if matched else slot}'
+    if protocol.root == 'cloud-late-e834':
+        name = f'{CONTROLS[job]}-{slot}'
     require(digest(raw) == hashes[workload]
             and all(json.dumps(a) == json.dumps(b) for a, b in zip(
                 bounded.heads.workload(raw, name, protocol, links='current', strict=True), rounds, strict=True)),

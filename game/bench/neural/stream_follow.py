@@ -361,6 +361,10 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         import after_cost_space
         check(quoted and not then and retire_window is None and after is not None, 'Unexpected E815 chain')
         after_cost_space.scope(folder, key, after, receipt, instance)
+    if any(p.parent.name == 'cloud-late-e834' for p in (folder, *(p for p, _ in then))):
+        import after_interaction_space
+        check(quoted and not then and retire_window is None and after is not None, 'Unexpected E834 chain')
+        after_interaction_space.scope(folder, key, after, receipt, instance)
     cleanup = retirement_plan(after, then, retire_window)
     retained = None
     if retry_after_retirement:
@@ -434,6 +438,8 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                 # Reattachment checks the completed handoff. Never repeat
                 # retirement after staging starts, even on a transport retry.
                 after_cost_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
+            if root.name == 'cloud-late-e834':
+                after_interaction_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if retry_after_retirement:
                 check(retired_union(folder, key, after, receipt, instance, cleanup.launch, devices=devices) == token,
                       'Changed retained stream')

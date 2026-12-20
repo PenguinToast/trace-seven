@@ -36,7 +36,7 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
     for src in payload[2:]:
         prior.copy(src, target/src.name)
     job = reference['jobs'][slot]
-    driver = {'window_plan': 'queue_window_curve.py', 'tail_plan': 'queue_tail.py',
+    driver = {'window_plan': 'queue_window_curve.py', 'late_plan': 'queue_late.py', 'tail_plan': 'queue_tail.py',
               'mix_plan': 'queue_mix.py', 'warm_plan': 'queue_warm.py', 'soft_plan': 'queue_soft.py',
               'pairing_plan': 'queue_pairing.py', 'trace_plan': 'queue_trace.py',
               'order_plan': 'queue_order.py', 'peer_plan': 'queue_peer.py',
@@ -195,6 +195,7 @@ if __name__ == '__main__':
     group.add_argument('--tiling', action='store_true', help='Exercise E599 shifted second PPO pass')
     group.add_argument('--mechanics', action='store_true', help='Exercise E770 both shared PPO arms')
     group.add_argument('--balance', action='store_true', help='Exercise E786 balanced and ordinary PPO')
+    group.add_argument('--late', action='store_true', help='Exercise E834 delayed Scratch origins')
     group.add_argument('--interaction', action='store_true', help='Exercise E815 diagonal readout and handoff')
     group.add_argument('--cost', action='store_true', help='Exercise E803 menu credit and readback crossover')
     group.add_argument('--shared', action='store_true', help='Exercise E721 shared and dense PPO')
@@ -221,6 +222,8 @@ if __name__ == '__main__':
         import mechanics_plan as plan
     elif args.balance:
         import balance_plan as plan
+    elif args.late:
+        import late_plan as plan
     elif args.interaction:
         import interaction_plan as plan
     elif args.cost:

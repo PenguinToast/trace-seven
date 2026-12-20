@@ -137,7 +137,7 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
         require(job['args'][1:4] == ['.neural/'+job['name'], '--window-curve', '240']
                 and prefix == job['args'][1]+'/', 'Invalid span archive')
     require(not curve or span or (extended and job['name'] in ('curve-a', 'curve-b', 'ppo-428-a', 'ppo-428-b',
-                                                       'window-a', 'window-b', 'tail-a', 'tail-b',
+                                                       'window-a', 'window-b', 'late-a', 'late-b', 'tail-a', 'tail-b',
                                                        'mix-a', 'mix-b', 'warm-a', 'warm-b',
                                                        'peer-a', 'peer-b', 'peer-c', 'peer-d',
                                                        'trace-a', 'trace-b', 'order-a', 'order-b',
