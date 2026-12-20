@@ -31839,3 +31839,80 @@ bytes, saving 98.4% before transfer of the helper scripts. Target
 SHA-256 prefix 32d3b38d, reproduced exactly. Preparation and local
 verification took 17.60 seconds and the simulated worker took
 12.32 seconds. The actual E851 bundle and network time are unknown.
+
+### E848 · A rolling policy reference within the PPO objective
+
+Adapt the direct regularizer in [Nash Policy Gradient, Algorithm 4](https://arxiv.org/pdf/2510.18183)
+to the two player seats. Replay the final independently adjudicated
+histories through a frozen copy of the same learner, with its own
+zeroed per-seat recurrent state. Reset its weights before updates
+0, 8 and 16. On every voluntary legal menu add .03 times
+KL(current || frozen) to the minimized objective during each pass.
+Mask invalid slots and singletons. Gradients reach the current policy
+only. Keep the ordinary credit path, .2 behavior penalty, .003 entropy,
+AdamW state, shared encoder, two passes and E769 crossover order.
+
+Run `reference_trial.py` from the E769 environment with `--stage`
+once, `--check`, `--train` and `--report`. Seeds 1201 and 1213 start
+at E712 A0 and B1. Each gets exactly the E769 schedule of 24 × 432
+games. Initial action and rollout hashes match. Of 20,736 accepted
+games, 1,336 have exactly the same referee digest as the ordinary
+control, 673 on A and 663 on B. The first update accounts for 864.
+No full history repeats within either treatment. This comparison
+intentionally reuses practice deals while changing the gradient.
+
+During reference scoring after the sixth paired save, the collecting
+process reached its 6.48 GiB limit with 15.71 GiB still free on the
+device. Preserve the original directories. Use `--preflight` then
+`--recover` for these two specific interrupted prefixes. Repartition
+the same 92% device reservation from .27/.65 to .39/.53 and restore
+both AdamW states, RNGs, crossover cursors and the frozen reference.
+A's interrupted rollout matched all 196,651 actions and 432 audits.
+B had emitted its next schedule. The prefix through update 5 was
+accepted exactly once. Each learner finished all 24 updates with
+zero referee corrections.
+
+Across 8,237,012 voluntary choices, mean reference KL during PPO
+was .001348 and .001237 by learner. The combined active clock was
+1,053.74 seconds including the interrupted work, 70,843 games/h.
+Counting another 229.44 seconds for repair gives 58,176 games/h.
+The reference passes occupied 242.56 and 263.82 learner seconds,
+which can overlap the other learner. Do not add them to the wall time.
+
+Use `natural_panels.py --reference-kl --evaluate` with CUDA hidden,
+then omit `--evaluate` to read completed results. Verify both training
+segments before playing. Reuse the E638 development grids and all
+fixed controls plus the E712 and E769 results archived for E802.
+
+#### E848 development results
+
+All 2,304 candidate games finished without caps. Reuse 2,016
+fixed controls. Each individual rival has 288 openings per seat.
+Compute nominal paired intervals on openings. These estimates
+condition on two training seeds and do not adjust for multiple
+testing. Differences compare the rolling reference to ordinary E769
+training on the same development grids.
+
+| Seat and rival | Parent | Ordinary | Reference | Hard pilot | Change in points [paired 95%] | Net A / B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard | 146 | 145 | 147 | 164 | +.69 [−5.70, 7.09] | 0 / +2 |
+| Corp Medium | 194 | 193 | 213 | 229 | +6.94 [.98, 12.91] | +10 / +10 |
+| Corp Guarded | 244 | 240 | 240 | 255 | 0 [−4.52, 4.52] | −1 / +1 |
+| Corp Past | 212 | 213 | 223 | 230 | +3.47 [−1.97, 8.91] | +12 / −2 |
+| Corp three rivals | 650 | 646 | 676 | 714 | +3.47 [.33, 6.61] | +21 / +9 |
+| Runner Hard | 95 | 93 | 99 | 124 | +2.08 [−4.01, 8.18] | +7 / −1 |
+| Runner Medium | 143 | 136 | 148 | 165 | +4.17 [−2.56, 10.90] | +8 / +4 |
+| Runner Guarded | 185 | 185 | 175 | 202 | −3.47 [−8.91, 1.97] | +4 / −14 |
+| Runner Past | 198 | 194 | 214 | 221 | +6.94 [.98, 12.91] | +11 / +9 |
+| Runner three rivals | 526 | 515 | 537 | 588 | +2.55 [−.86, 5.95] | +23 / −1 |
+
+The Corp gain against Medium replicated in direction. Runner gained
+only two wins across Medium and Guarded together. Versus the E712
+parents the transfer changes were +3.01 [.01, 6.00] and +1.27
+[−2.24, 4.78]. Against Hard, Corp family 12 gained ten wins and
+family 6 lost four. Runner family 5 gained five and family 7 lost
+three. Each family contributes only 24 games. Keep this as a
+candidate for cheaper independent testing. No promotion. The two
+local training clocks were 90,167 games/h ordinary and 70,843
+with the penalty, including the failed prefix work in the latter.
+Resource contention and the changed memory split limit attribution.

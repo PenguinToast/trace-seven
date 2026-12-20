@@ -806,7 +806,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             raise ValueError('Changed paired actor mode')
         for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'critic_loss', 'runner_critic',
                     'freeze_board', 'shared_encoder', 'pair_gradients', 'carry_adam', 'seat_critic', 'two_step_credit', 'self_clone',
-                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'bounded_hedge', 'anchor_credit', 'streaming_encoder', 'interaction_gain'):
+                    'seat_projection', 'align_temperature', 'play_prior', 'history_critic', 'runner_effects', 'terminal_mix',
+                    'bounded_hedge', 'anchor_credit', 'reference_kl', 'streaming_encoder', 'interaction_gain'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -939,7 +940,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                 and treatment == dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
                                       carry_adam=True, ppo_no_prefill=True)
                 and not any(hasattr(args, k) for k in ('play_prior', 'runner_effects', 'terminal_mix',
-                                                        'history_critic', 'anchor_credit'))
+                                                        'history_critic', 'anchor_credit', 'reference_kl'))
                 and hashlib.sha256(streaming_resident.LIBRARY.read_bytes()).hexdigest() == streaming):
             raise ValueError('Expected ordinary audited Scratch training and the pinned streaming library')
         treatment['streaming_encoder'] = streaming
@@ -953,7 +954,7 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
         if (not (teacher_free and encoder_library and boundary and args.stream_audit and args.repair_mismatches)
                 or treatment != ordinary or staging is not None or pool is not None or league is not None
                 or any(hasattr(args, k) for k in ('play_prior', 'runner_effects', 'terminal_mix',
-                                                  'history_critic', 'anchor_credit'))):
+                                                  'history_critic', 'anchor_credit', 'reference_kl'))):
             raise ValueError('Interaction fork requires ordinary shared-encoder Scratch and audited AdamW')
         if resume:
             if model.interaction is None or model.interaction.gain != gain:
@@ -964,21 +965,30 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
     elif model.interaction is not None:
         raise ValueError('Use --interaction-gain to resume the interaction fork')
     history = anchor = None
-    if any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'anchor_credit')):
+    direct = hasattr(args, 'reference_kl')
+    if direct or any(hasattr(args, k) for k in ('play_prior', 'history_critic', 'runner_effects', 'terminal_mix', 'anchor_credit')):
         ordinary = dict(queued_ppo=True, shared_encoder=True, catalogue_padding=True,
                         carry_adam=True, ppo_no_prefill=True)
         if (teacher_free is not True or not boundary or not encoder_library or pool is not None
                 or league is not None or staging is not None or args.epochs != 2 or treatment != ordinary
                 or not args.stream_audit or not args.repair_mismatches or not args.audit_workers):
             raise ValueError('Expected ordinary audited two-pass shared-encoder Scratch')
-    if hasattr(args, 'anchor_credit'):
-        if (args.anchor_credit is not True or args.parallel != 384 or not packed_rollout
+    if direct or hasattr(args, 'anchor_credit'):
+        objective = 'reference_kl' if direct else 'anchor_credit'
+        if (getattr(args, objective) is not True or args.parallel != 384 or not packed_rollout
                 or not args.bf16 or not args.cuda_graphs or not pinned_readback or split or pipeline
+                or (direct and (hasattr(args, 'anchor_credit') or curriculum is not None or specialists is not None))
                 or any(hasattr(args, k) for k in ('play_prior', 'runner_effects', 'history_critic', 'terminal_mix'))):
-            raise ValueError('Expected fresh single-actor frozen reference comparison')
-        from anchor_learner import Anchor
-        anchor = Anchor.restore(model, boundary) if resume else Anchor(model, boundary.initial)
-        treatment['anchor_credit'] = True
+            raise ValueError('Expected single-actor frozen reference comparison')
+        if direct:
+            import reference_kl
+            saved = state['metadata']['resume'].get('reference_state') if resume else None
+            anchor = reference_kl.Reference(model, boundary.initial, boundary.start, saved)
+            del saved
+        else:
+            from anchor_learner import Anchor
+            anchor = Anchor.restore(model, boundary) if resume else Anchor(model, boundary.initial)
+        treatment[objective] = True
     if hasattr(args, 'terminal_mix'):
         if args.terminal_mix is not True or any(hasattr(args, key) for key in (
                 'play_prior', 'history_critic', 'runner_effects')):
@@ -1242,9 +1252,9 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                     or checked['disputed'] or not checked['streamed']):
                 raise ValueError('Expected ordinary verified games for reference scoring')
             info['baseline_behavior_sha256'] = original.hexdigest()
-            info['anchor_credit'] = anchor.apply(sequences, trajectories, sim, i, decisions, graphs['net'])
+            info[objective] = anchor.apply(sequences, trajectories, sim, i, decisions, graphs['net'])
             actual = _hash_behavior(sequences, info)
-            if (actual.digest() == original.digest()) != (i == 0):
+            if (actual.digest() == original.digest()) != (direct or i == 0):
                 raise ValueError('Unexpected reference update')
             prepared = sequences, masks, digest, actual, decisions, info
         if hasattr(args, 'terminal_mix'):
@@ -1302,6 +1312,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
             from resident import Resident
             resident = Resident(sequences, model.spec, args.length, 'cpu' if encoder_library else model.device,
                                 beliefs=False, pack_readout=getattr(args, 'pack_readout', False))
+            if direct:
+                reference_kl.stage(resident, sequences)
             if hasattr(args, 'runner_effects'):
                 from effect_clock import retarget
                 treatment['effect_receipt'] = retarget(resident, args.runner_effects)
@@ -1353,6 +1365,8 @@ def _train(args, audit_session, *, league=None, staging=None, stop_after=None, p
                                                       digest.hexdigest(), behavior.hexdigest()))
                 if history is not None:
                     extra['resume']['history_state'] = history.state_dict()
+                if direct:
+                    extra['resume']['reference_state'] = anchor.snapshot()
             save(args.output / f'{i:04d}.pt', model, opt, (i+1)*args.epochs, teacher_free=teacher_free,
                  games=(i+1)*len(results), profile=spec['profile'],
                  source=boundary.source if boundary else str(args.checkpoint), **treatment, **extra)
@@ -1408,6 +1422,8 @@ def arguments(argv=None):
     delayed = p.add_mutually_exclusive_group()
     delayed.add_argument('--anchor-credit', action='store_true', default=argparse.SUPPRESS,
                          help='Account for both sides’ departure from their initial policy during training')
+    delayed.add_argument('--reference-kl', action='store_true', default=argparse.SUPPRESS,
+                         help='Add .03 times menu KL against a fixed policy refreshed every eight updates')
     delayed.add_argument('--bounded-hedge', action='store_true', default=argparse.SUPPRESS,
                          help='Use a bounded, centered logit gradient for the clipped actor objective')
     delayed.add_argument('--terminal-mix', action='store_true', default=argparse.SUPPRESS,

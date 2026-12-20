@@ -67,6 +67,9 @@ def requested(root, config, plan):
         if config.get('anchor_credit') and args.get('resume'):
             from anchor_trial import START
             args.update(checkpoint_sha256=None, start_iteration=START)
+        if config.get('reference_kl') and args.get('resume'):
+            from reference_trial import START
+            args.update(checkpoint_sha256=None, start_iteration=START)
         if args.get('mechanics_weight') == .2:
             args.pop('mechanics_weight')
         if args.get('action_attention_lr') is None:

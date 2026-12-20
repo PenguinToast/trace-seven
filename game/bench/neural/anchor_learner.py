@@ -144,13 +144,9 @@ class Anchor:
             self.actor.fast, self.actor.stock = copy(graphs.fast), copy(graphs.stock)
             return self._apply(sequences, trajectories, sim, iteration, decisions)
 
-    def _apply(self, sequences, trajectories, sim, iteration, decisions):
+    def comparisons(self, games, proof, reset):
+        """Replay ordered, seat-local histories on the exact rollout captures."""
         from local_delivery import ordered
-        start = perf_counter()
-        games = chronological(sequences, trajectories, sim)
-        require(len(games) == 432, 'Wrong anchor batch')
-        cost = [np.full((len(g), 2), np.nan) for g in games]
-        proof = sha256()
         self.actor._history.zero_()
         with ordered():
             for chunk in frames(games, 384):
@@ -164,10 +160,19 @@ class Anchor:
                     choices[t] = row[2]
                 k, d = charges(current, prior, choices)
                 proof.update(prior.tobytes())
-                if iteration == 0:
+                if reset:
                     require(np.array_equal(current, prior), 'Starting policy failed reference replay')
-                for t, (j, pos, _, _) in enumerate(chunk):
-                    cost[j][pos] = k[t], d[t]
+                yield chunk, prior, k, d
+
+    def _apply(self, sequences, trajectories, sim, iteration, decisions):
+        start = perf_counter()
+        games = chronological(sequences, trajectories, sim)
+        require(len(games) == 432, 'Wrong anchor batch')
+        cost = [np.full((len(g), 2), np.nan) for g in games]
+        proof = sha256()
+        for chunk, _, k, d in self.comparisons(games, proof, iteration == 0):
+            for t, (j, pos, _, _) in enumerate(chunk):
+                cost[j][pos] = k[t], d[t]
         stats = correct(sequences, games, cost, COEFFICIENT)
         require(sum(s['choices'] for s in stats.values()) == decisions, 'Incomplete credited choices')
         return dict(parent=self.parent, coefficient=COEFFICIENT, rows=sum(map(len, games)),

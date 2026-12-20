@@ -494,7 +494,11 @@ def hedge_ratio(logits, logp, answer, ratio):
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
            slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
            *, backward_only=False, change_indices=CHANGES, mechanics_weight=DEFAULT_MECHANICS_WEIGHT,
-           critic_share=1., memory_credit=None, draw=None, critic_loss=None, self_clone=None, bounded_hedge=False):
+           critic_share=1., memory_credit=None, draw=None, critic_loss=None, self_clone=None, bounded_hedge=False,
+           reference_kl=False):
+    if reference_kl and (not rl or not backward_only or draw is not None or self_clone or bounded_hedge
+                         or length != 16 or resident is None):
+        raise ValueError('Reference KL requires ordinary queued PPO on 16-step histories')
     if bounded_hedge and (not rl or not backward_only or draw is not None or self_clone or length != 16):
         raise ValueError('Bounded Hedge requires ordinary queued PPO on 16-step histories')
     if self_clone is not None and (not rl or not backward_only or draw is not None or length != 16):
@@ -587,6 +591,10 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                 bce = F.binary_cross_entropy_with_logits(2 * output[-1], (1 + y) * .5, reduction='none')
                 objective = 2 * .81 * (bce * valid).sum() / valid.sum()
             loss = policy + .25 * objective + kl_penalty * drift / choices
+            if reference_kl:
+                from reference_kl import COEFFICIENT, divergence, gather
+                reference_cost = divergence(logp, gather(resident, logp.size(1)), active)
+                loss = loss + COEFFICIENT * reference_cost / choices
             if self_clone is not None:
                 # Extra supervised log likelihood on this audited rollout only.
                 # Leave the PPO ratio, clipping, reported policy and critic targets untouched.
@@ -660,6 +668,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         hits = (selected >= logp.amax(1) - 1e-6).float() * active
         totals = torch.stack([active.sum(), hits.sum(), policy * active.sum(), valid.sum(),
                               critic * valid.sum(), (entropy * active).sum(), drift, clipped, effect_loss * valid.sum()])
+        if reference_kl:
+            return torch.cat([totals.detach(), accuracy, reference_cost.detach().view(1)])
         return torch.cat([totals.detach(), accuracy])
 
 
@@ -678,7 +688,10 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
     coefficient = getattr(args, 'runner_barrier', 0.) if rl else 0.
     mechanics_weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT) if rl else DEFAULT_MECHANICS_WEIGHT
     exploration = torch.zeros(6, device=net.device, dtype=torch.float64) if coefficient else None
-    metrics = torch.zeros(13, device=net.device, dtype=torch.float64)
+    reference = getattr(args, 'reference_kl', False)
+    if reference and encoder is None:
+        raise ValueError('Reference KL requires the shared encoder')
+    metrics = torch.zeros(14 if reference else 13, device=net.device, dtype=torch.float64)
     allocation = dict(steps=0, board=0, actions=0) if rl and getattr(args, 'profile', False) else None
     chunks = batches(sequences, args.length, args.batch, rng, bucket=getattr(args, 'bucket', False))
     queued = getattr(args, 'queued_ppo', False)
@@ -735,7 +748,9 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
     if queued and (norms or resident.next != len(chunks) or not torch.isfinite(metrics).all()):
         raise RuntimeError('Incomplete or nonfinite queued PPO epoch')
-    count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()
+    values = metrics.tolist()
+    cost = values.pop() if reference else None
+    count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = values
     if not count:
         raise ValueError('No multi-option decisions')
     result = dict(steps=int(steps), choices=int(count), policy_loss=round(policy/count, 5),
@@ -764,6 +779,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
                                             play_mass=round(play/max(1, play_n), 6))
     if getattr(args, 'bounded_hedge', False):
         result['bounded_hedge'] = True
+    if reference:
+        result['reference_kl'] = cost / count
     if net.effects is not None:
         result['change_loss'] = round(effect_loss/steps, 5)
         if mechanics_weight != DEFAULT_MECHANICS_WEIGHT:

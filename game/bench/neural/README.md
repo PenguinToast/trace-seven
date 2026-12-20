@@ -14,6 +14,34 @@ improvement and checks for regressions against other opponents.
 
 ## Current Scratch comparisons
 
+Use the recorded runs in [the study](study.md) before scheduling new
+work. Separate **different games** from **advancing the same learners**.
+E770, E786, E803, E815 and E844 contain 339,998 distinct accepted
+histories in 345,600 games. Several experiments forked the same
+weights. Those game counts cannot be added to one policy's age.
+
+- E844 completed 69,120 games at 70,345 games/h per GPU including
+  both PPO passes, independent verification and saves. Including
+  development panels gives 49,964/h. Against Hard it won 242/576 as
+  Corp and 210/576 as Runner. Keep confirmation sealed.
+- E848 penalized drift from a rolling policy reference. It gained
+  30 Corp and 22 Runner wins over E769 on 864 transfer games per
+  seat. Most of the Runner gain came against Past. No promotion.
+  Read the existing results with `natural_panels.py --reference-kl`.
+- E849 advances four Scratch learners from the later E712 origins.
+  Use `frontier_results.py ATTEMPT --progress` to count a saved prefix
+  once. Use `--growth` after closure. Generate controls once on each
+  new grid and reuse them at the other four measurements.
+- E850 replayed all 69,120 E844 games with the newer Linux actor.
+  All accepted trajectories matched, including the two that required
+  referee repairs on the older release. Preserve ongoing TS checks.
+- E851 prepares 240 updates starting separately at each E849 endpoint.
+  Reuse the four optimizers and the verified 103,200 fresh Standard
+  and Open pairings. The 40-update boundaries are for analysis.
+  Keep the published score at each actual parent for comparison.
+
+### Earlier controls
+
 E821 closes E803. Keep ordinary credit. The .0003 menu cost added
 7 Corp and 5 Runner wins in 288 Hard games per seat on development
 deals. Both paired intervals include zero. Runner lost 27 of 864
@@ -64,13 +92,11 @@ E840 and E841 verify the Linux streaming library and compare all
 streamed receipt checks to the worker and operator. It crosses
 the two primary upload methods on four independent training streams.
 Read the protocol and recovery checks in [the study](study.md).
-For a running E844 attempt use
-`python -IB bench/neural/stream_curve_results.py ATTEMPT --progress`.
-This reads the latest published sparse archive on each GPU. It
-reports each committed update once, including any restored prefix.
-The provisional clock ends at the latest save. After a restart the
-reader omits rates. Use the terminal report without `--progress`
-for the complete audited clock and playing strength.
+Read E844 with
+`python -IB bench/neural/stream_curve_results.py ATTEMPT --growth`.
+This verifies the full training clock and reports sibling-clustered
+development gains by opponent, seat and deck family. A restarted
+training job contributes strength evidence only.
 
 E827–828 establish that each seat can resume a historical Scratch
 position with its own memory and learn from the continuation.

@@ -56,7 +56,10 @@ def attach(graphs, args, teacher_free):
     base = ordered_actor.attach(graphs, args, teacher_free)
     settings = {}
     if getattr(args, 'resume', None):
-        from scatter_resume import settings_for
+        if getattr(args, 'reference_kl', False):
+            from reference_trial import crossover as settings_for
+        else:
+            from scatter_resume import settings_for
         settings = settings_for(args)
     graphs['net'] = Crossover(base.stock, base.fast, **settings)
     return graphs['net']

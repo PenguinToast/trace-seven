@@ -142,12 +142,22 @@ def child(base, root, slot):
     elif info.get('scatter_resume'):
         from scatter_resume import configure_child
         configure_child(base, slot, info, args, cuda)
-    elif info.get('continuation', {}).get('anchor_credit'):
+    elif info.get('reference_resume'):
+        import duplex_worker
+        from reference_trial import CAPS, CONFIG, RECOVERY, START, crossover
+        require(base == RECOVERY and info['continuation'] == CONFIG and info['starts'] == [START]*2
+                and info['reference_resume'] == crossover(args) and info['caps'] == CAPS
+                and (duplex_worker.ACTOR, duplex_worker.LEARNER) == (.26, .66)
+                and CAPS[0] < CAPS[1] and sum(CAPS) <= .92, 'Wrong E848 restart budget')
+        duplex_worker.ACTOR, duplex_worker.LEARNER = CAPS
+        cuda.set_per_process_memory_fraction(duplex_worker.ACTOR)
+    elif any(info.get('continuation', {}).get(k) for k in ('anchor_credit', 'reference_kl')):
         # Score the parent on the rollout graph after audit and release
         # that memory to the learner. Only this child changes.
         import duplex_worker
         require((duplex_worker.ACTOR, duplex_worker.LEARNER) == (.26, .66)
-                and args.anchor_credit and info['caps'] == [.27, .65]
+                and (getattr(args, 'anchor_credit', False) or getattr(args, 'reference_kl', False))
+                and info['caps'] == [.27, .65]
                 and bool(getattr(args, 'resume', None)) == bool(info.get('anchor_resume')), 'Wrong reference budget')
         duplex_worker.ACTOR, duplex_worker.LEARNER = info['caps']
         cuda.set_per_process_memory_fraction(duplex_worker.ACTOR)
@@ -333,12 +343,18 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info.update(pool=pool, starts=[1, 1], timeout=75*ROUNDS)
             if continuation is not None:
                 info.update(continuation=continuation, timeout=75*ROUNDS)
-                if continuation.get('anchor_credit'):
+                if continuation.get('anchor_credit') or continuation.get('reference_kl'):
                     from anchor_trial import RECOVERY, START
                     info['caps'] = [.27, .65]
-                    if base == RECOVERY:
+                    if continuation.get('anchor_credit') and base == RECOVERY:
                         info.update(starts=[START, START], anchor_resume=True)
                     info['timeout'] = 120*ROUNDS
+                if continuation.get('reference_kl'):
+                    from reference_trial import RECOVERY, START, CAPS
+                    if base == RECOVERY:
+                        from scatter_crossover import ORDER, BLOCK
+                        info.update(starts=[START]*2, caps=CAPS,
+                                    reference_resume=dict(start=START, order=ORDER[START//BLOCK:], block=BLOCK))
                 if continuation.get('offset_pair'):
                     from offset_pair import CAPS
                     info['caps'] = CAPS

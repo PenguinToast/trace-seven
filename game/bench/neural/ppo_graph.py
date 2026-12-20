@@ -80,6 +80,7 @@ def compute(model, opt, data, chunk, cfg, indices):
                   beliefs=False, resident=data, backward_only=True, change_indices=indices,
                   self_clone=getattr(cfg, 'self_clone', None),
                   bounded_hedge=getattr(cfg, 'bounded_hedge', False),
+                  reference_kl=getattr(cfg, 'reference_kl', False),
                   mechanics_weight=getattr(cfg, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT))
 
 

@@ -1,6 +1,6 @@
-"""Score E839 mixed starts or the completed E825 speed trial on E638 development games.
+"""Score E839 mixed starts, E825 uploads or E848 reference KL on E638 development games.
 
-Use --offsets to select E825. Both groups have the same E712 parent pair
+Use --offsets for E825 or --reference-kl for E848. All have the E712 parent pair
 and share the archived E769 endpoints. E825 uses different training deals
 and draws, so it cannot isolate the effect of the upload implementation.
 
@@ -42,7 +42,8 @@ def candidate(fit, learners, previous):
     return point
 
 
-def report(*, check=False, play=False, offsets=False):
+def report(*, check=False, play=False, offsets=False, reference_kl=False):
+    require(not (offsets and reference_kl), 'Choose one trial')
     require(not (check and play), 'Choose preflight or evaluation')
     points, rates, fields = archive.setup(anchor=False, launch=check or play)
     rows, times = {}, {}
@@ -57,7 +58,12 @@ def report(*, check=False, play=False, offsets=False):
         return result
 
     # Training verifies both complete histories before any new panel can start.
-    if offsets:
+    if reference_kl:
+        import reference_trial
+        run = reference_trial.report()
+        root = reference_trial.RECOVERY if 'resume' in run['learners']['a'] else reference_trial.ROOT
+        label, fit = 'reference', root/'graph'
+    elif offsets:
         import offset_pair
         label, root, fit = 'offsets', offset_pair.BASE, offset_pair.BASE/'graph'
         run = offset_pair.report()
@@ -91,6 +97,9 @@ if __name__ == '__main__':
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--check', action='store_true')
     action.add_argument('--evaluate', action='store_true')
-    parser.add_argument('--offsets', action='store_true', help='Evaluate the existing E825 speed trial')
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument('--offsets', action='store_true', help='Evaluate the existing E825 speed trial')
+    trial.add_argument('--reference-kl', action='store_true', help='Evaluate the E848 direct policy penalty')
     args = parser.parse_args()
-    print(json.dumps(report(check=args.check, play=args.evaluate, offsets=args.offsets), allow_nan=False))
+    print(json.dumps(report(check=args.check, play=args.evaluate, offsets=args.offsets,
+                            reference_kl=args.reference_kl), allow_nan=False))

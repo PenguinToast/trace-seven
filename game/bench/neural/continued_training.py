@@ -50,9 +50,10 @@ def schedule(config, root=None):
     if 'offset_pair' in config:
         import offset_pair
         return offset_pair.plan(config)
-    if 'anchor_credit' in config:
-        require(config == dict(dispatch=False, two_step=False, scatter_crossover=True, anchor_credit=True)
-                and all(type(v) is bool for v in config.values()), 'E802 requires the E769 control')
+    if 'anchor_credit' in config or 'reference_kl' in config:
+        mode = 'reference_kl' if 'reference_kl' in config else 'anchor_credit'
+        require(config == dict(dispatch=False, two_step=False, scatter_crossover=True, **{mode: True})
+                and all(type(v) is bool for v in config.values()), 'Reference trials require the E769 control')
         return schedule(dict(dispatch=False, two_step=False, scatter_crossover=True))
     if 'bounded_hedge' in config:
         if 'runner_trial' not in config:
@@ -158,6 +159,14 @@ def command(root, slot, target, config):
     if config.get('offset_pair'):
         from offset_pair import STREAM
         return args + ['--carry-adam', '--streaming-encoder', STREAM]
+    if config.get('reference_kl'):
+        from reference_trial import ROOT, RECOVERY, HASHES, checkpoint
+        if root == RECOVERY:
+            i = args.index('--checkpoint')
+            args[i:i+2] = ['--resume', str(checkpoint(slot)), '--resume-sha256', HASHES[slot]]
+        else:
+            require(root == ROOT, 'Unexpected rolling reference trial')
+        return args + ['--carry-adam', '--reference-kl']
     if config.get('anchor_credit'):
         from anchor_trial import ROOT, RECOVERY, HASHES, checkpoint
         if root == RECOVERY:
@@ -195,6 +204,12 @@ class Dispatch(Actor):
         if self.config.get('scatter_crossover') and self.session is None and not resumed:
             from scatter_crossover import attach
             self.session = attach(kw['graphs'], self.args, self.teacher_free)
+        if self.config.get('reference_kl') and simulator.shadow and len(self.proofs) == 1:
+            from reference_trial import opening, retry
+            if getattr(self.args, 'resume', None):
+                retry(self.args.output)
+            else:
+                opening(self.args.output)
         if self.config.get('anchor_credit') and simulator.shadow and len(self.proofs) in (1, 2):
             from anchor_trial import opening, check_replay
             if not resumed:
@@ -299,6 +314,7 @@ def measurements(folder, slot, config, *, plan=None):
                         and d.get('history_critic') == config.get('history_critic')
                         and d.get('runner_effects') == config.get('runner_effects')
                         and d.get('anchor_credit') is config.get('anchor_credit')
+                        and d.get('reference_kl') is config.get('reference_kl')
                         and d.get('terminal_mix') is config.get('terminal_mix')
                         for d in [meta, meta['resume']['config']]), 'Changed age or learner treatment')
         if config.get('history_critic'):
@@ -380,6 +396,7 @@ def report(root, config):
                 and opts.get('runner_effects') == config.get('runner_effects')
                 and opts.get('terminal_mix') is config.get('terminal_mix')
                 and opts.get('anchor_credit') is config.get('anchor_credit')
+                and opts.get('reference_kl') is config.get('reference_kl')
                 and opts.get('bounded_hedge') is config.get('bounded_hedge')
                 and opts.get('self_clone') == config.get('self_clone'), 'Wrong setup')
         total['learners'][arm].update(delivery=coverage(dest, rounds=plan.rounds, repairs=True),

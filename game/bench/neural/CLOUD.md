@@ -1366,6 +1366,21 @@ after verified cleanup. The paired learners write 160 optimizer
 states of about 31.3 MB each, plus the two deployments, histories
 and reports. Keep the original limits for other plans.
 
+E849 reserves 7 GB for training and 3 GB for uploads. Use
+`peer_follow.py frontier` after verified E844. The two specific E844
+and E849 launches cap a new Linux sparse pack at 512 MiB and
+require 2 GiB free for simultaneous packs and a 1 GiB reserve.
+Dense jobs retain the previous bounds. Keep the original claim and
+deployment on errors. Reconnect its `stream_follow.py` process with
+the same arguments and quoted bandwidth, then verify both completed
+archives before handing off. Only an unclaimed, unchanged waiter
+can use `peer_follow.py --resume-wait`.
+
+The E851 staging helper can reuse all four retained E849 endpoint
+files if the worker still holds the matching base. It verifies exact
+content by SHA-256 before accepting a reconstructed package. Preserve
+the E849 base and measured endpoints through the next handoff.
+
 For E844 use `peer_follow.py stream` after the verified E834 attempt.
 Run the preflight without `--run` first. The project watchdog, transfer
 ledger, lease deadline and $30 total daily ceiling still apply. Under
