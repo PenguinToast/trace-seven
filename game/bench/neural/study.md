@@ -30864,3 +30864,23 @@ paired development openings. This could save 69,120 training games.
 Only two late origins are independent. The treatment includes the
 extra full training, roughly 2,490 and 2,468 GPU seconds respectively.
 Report strength per total compute separately. No learning result yet.
+
+### E833 · Recover rather than retrain the four early-switch controls
+
+Run `late_comparison.py` with CPU Torch to verify the E449 control
+report, archives, four workloads and final weights. The original
+66,395,216 bytes of schedule data cover 160 updates, 69,120 games.
+Check the original labels as well as the optimizer seeds. The stored
+parallelism is 128. Use the original training override of 384.
+
+| Control | AdamW seed | Steps at update 40 | Delayed origin |
+| --- | ---: | ---: | --- |
+| window-a-0 | 619 | 15,390 | E219 seed 307 |
+| window-a-1 | 631 | 15,128 | E219 seed 307 |
+| window-b-0 | 641 | 15,216 | E219 seed 311 |
+| window-b-1 | 643 | 15,076 | E219 seed 311 |
+
+The endpoint's own count is 80 passes. AdamW ages count actual
+backward batches. The delayed learners should have their own
+trajectory-dependent ages. Reuse the early policies for measurement
+only. Keep their completed games out of new training totals.
