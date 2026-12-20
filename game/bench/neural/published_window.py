@@ -1,6 +1,7 @@
 """Read a published sparse archive, without claiming a job or loading checkpoints."""
 from hashlib import file_digest
 
+from cloud_queue import window_validator
 from dual_report import digest, require
 import heads_replicates as heads
 import window_archive
@@ -9,11 +10,7 @@ import window_archive
 def read(attempt, job):
     name = job['name']
     path = attempt/(name+'.tar.gz')
-    if job['args'][3] == '240':
-        import span_window as validator
-    else:
-        validator = window_archive
-    manifest = validator.validate(path, job)
+    manifest = window_validator(job).validate(path, job)
     count = manifest['count']
     with path.open('rb') as source:
         sha = file_digest(source, 'sha256').hexdigest()

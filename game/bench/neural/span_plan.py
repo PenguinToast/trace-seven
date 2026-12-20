@@ -68,10 +68,15 @@ def overlay(folder):
     return base, expected
 
 
-def schedule(label, raw):
-    require(digest(raw) == WORKLOADS[label], 'Wrong chance schedule')
+SOURCE, rate = previous.TARGET, span_rate
+EXPECTED_SEEDS = {'span-a': (769, 773), 'span-b': (787, 797)}
+
+
+def schedule(label, raw, study=None):
+    study = study or sys.modules[__name__]
+    require(digest(raw) == study.WORKLOADS[label], 'Wrong chance schedule')
     rows = json.loads(raw)['rounds']
-    require(len(rows) == ROUNDS and all(row['seed'] == f'{label}/{i}/0'
+    require(len(rows) == study.ROUNDS and all(row['seed'] == f'{label}/{i}/0'
             and row['games'] == len(row['pairs']) == 432 for i, row in enumerate(rows)), 'Wrong rotation')
     h = sha256(b'[')
     for i, row in enumerate(rows):
@@ -79,52 +84,54 @@ def schedule(label, raw):
             h.update(b',')
         h.update(json.dumps(row['pairs'], separators=(',', ':')).encode())
     h.update(b']')
-    require(h.hexdigest() == REGISTRATIONS, 'Changed registrations')
+    require(h.hexdigest() == study.REGISTRATIONS, 'Changed registrations')
 
 
-def verify(root, base, expected, extracted, deals):
+def verify(root, base, expected, extracted, deals, study=None):
+    study = study or sys.modules[__name__]
     plan, lanes, files = read_plan(root)
-    require(plan == dict(base, jobs=jobs(), inputs=plan['inputs']) and files == expected
-            and lanes == [[k] for k in SEEDS] and (ROUNDS, MID) == (240, 120)
-            and SEEDS == span_rate.SEEDS == {'span-a': (769, 773), 'span-b': (787, 797)}
-            and set(WORKLOADS) == {f'{k}-{i}' for k in SEEDS for i in range(2)}
-            and len(set(WORKLOADS.values())) == 4 and len(set(PARENTS.values())) == 2
+    require(plan == dict(base, jobs=study.jobs(), inputs=plan['inputs']) and files == expected
+            and lanes == [[k] for k in study.SEEDS] and (study.ROUNDS, study.MID) == (240, 120)
+            and study.SEEDS == study.rate.SEEDS == study.EXPECTED_SEEDS
+            and set(study.WORKLOADS) == {f'{k}-{i}' for k in study.SEEDS for i in range(2)}
+            and len(set(study.WORKLOADS.values())) == 4 and len(set(study.PARENTS.values())) == 2
             and (root/'jobs.json').read_bytes() == windows_json(plan)
             and (root/'lanes.json').read_bytes() == windows_json(lanes)
             and (root/'files.json').read_bytes() == json.dumps(files, sort_keys=True).encode(),
             'Changed sustained learning plan')
     members(root, plan, files, overlay=extracted)
     source = extracted/'.neural/bounded-ab-source'
-    require(control_reference(source, 'controls.py') == REFERENCE, 'Changed panel controls')
+    require(control_reference(source, 'controls.py') == study.REFERENCE, 'Changed panel controls')
     _, launch, payload = dual_queue.plan(root)
-    require(tuple(p.name for p in payload[2:]) == WORKERS, 'Changed worker modules')
+    require(tuple(p.name for p in payload[2:]) == study.WORKERS, 'Changed worker modules')
     if deals:
-        for label in WORKLOADS:
+        for label in study.WORKLOADS:
             schedule(label, subprocess.check_output(['bun', source/'bench/rust/policy_probe.ts', '--seed', label,
-                                                     '--rounds', str(ROUNDS), '--shards', '1', '--shard', '0']))
+                                                     '--rounds', str(study.ROUNDS), '--shards', '1', '--shard', '0']), study)
     pins = dict(plan=fingerprint([plan, lanes, files]), launch=launch, inputs=plan['inputs'],
                 files=len(files), bytes=(root/'inputs.tar.gz').stat().st_size)
-    require((pins['plan'], launch) == (PLAN, LAUNCH), 'Unexpected E542 pins '+str(pins))
+    require((pins['plan'], launch) == (study.PLAN, study.LAUNCH), 'Unexpected '+study.TARGET.name+' pins '+str(pins))
     return pins
 
 
-def build(check=False, deals=False):
+def build(check=False, deals=False, *, study=None):
+    study = study or sys.modules[__name__]
     require(Path.cwd() == HERE.parents[1] and all(p.resolve() == p.absolute()
-            for p in (TARGET, BINARY, previous.TARGET)), 'Expected local game/ checkout')
-    if not check and os.path.lexists(TARGET):
-        raise FileExistsError(TARGET)
-    with tempfile.TemporaryDirectory(dir=TARGET.parent.resolve()) as tmp:
-        root = Path(tmp)/TARGET.name
+            for p in (study.TARGET, study.BINARY, study.SOURCE)), 'Expected local game/ checkout')
+    if not check and os.path.lexists(study.TARGET):
+        raise FileExistsError(study.TARGET)
+    with tempfile.TemporaryDirectory(dir=study.TARGET.parent.resolve()) as tmp:
+        root = Path(tmp)/study.TARGET.name
         folder = root/'overlay'
-        base, files = overlay(folder)
+        base, files = study.overlay(folder)
         if check:
-            return verify(TARGET, base, files, Path(tmp)/'check', deals)
-        cloud_queue.build(root, [dict(j, inputs=[j['args'][0]]) for j in jobs()], files, folder/'bun')
-        (root/'lanes.json').write_bytes(windows_json([[k] for k in SEEDS]))
+            return verify(study.TARGET, base, files, Path(tmp)/'check', deals, study)
+        cloud_queue.build(root, [dict(j, inputs=[j['args'][0]]) for j in study.jobs()], files, folder/'bun')
+        (root/'lanes.json').write_bytes(windows_json([[k] for k in study.SEEDS]))
         (root/'jobs.json').write_bytes(windows_json(read_plan(root)[0]))
-        pins = verify(root, base, files, Path(tmp)/'check', deals)
+        pins = verify(root, base, files, Path(tmp)/'check', deals, study)
         folder.rename(Path(tmp)/'assembled')
-        root.rename(TARGET)
+        root.rename(study.TARGET)
         return pins
 
 

@@ -43,10 +43,11 @@ class Package(unittest.TestCase):
 class MakerTests(Package):
     def test_staged_training_copies_are_bound_to_the_original_parents_and_arm_order(self):
         import peer_plan
+        import range_plan
         import span_plan
         from warm_plan import parent_file
         peer = peer_plan.study('cd')
-        for plan, jobs in [(peer, peer_plan.jobs(peer)), (span_plan, span_plan.jobs())]:
+        for plan, jobs in [(peer, peer_plan.jobs(peer)), (span_plan, span_plan.jobs()), (range_plan, range_plan.jobs())]:
             pins = {parent_file(k): plan.PARENTS[k] for k in plan.SEEDS}
             if plan is peer:
                 pins.update({f'.neural/peers-e538/peer-{i}.pt': v for i, v in enumerate(peer_plan.PEERS)})

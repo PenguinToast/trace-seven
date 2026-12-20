@@ -29,12 +29,16 @@ class SpanWindow(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(chdir(self.enterContext(tempfile.TemporaryDirectory())))
-        self.root = Path('.neural/span-a')
+        Path('reports').mkdir()
+        self.worker('span-a', 'e534')
+
+    def worker(self, name, build):
+        self.root = Path('.neural')/name
         root = self.root.as_posix()
-        self.job = dict(name='span-a', outputs=[root, root+'-controls'],
+        self.job = dict(name=name, outputs=[root, root+'-controls'],
                         args=['.neural/bounded-ab-source/bench/neural/native_trial.py', root,
-                              '--window-curve', '240', '--scratch', '.neural/study/span-a/parent.pt',
-                              '--past', '.neural/long-d/horizon-past.pt', '--exe', '.neural/progress-e534'])
+                              '--window-curve', '240', '--scratch', f'.neural/study/{name}/parent.pt',
+                              '--past', '.neural/long-d/horizon-past.pt', '--exe', '.neural/progress-'+build])
         self.sha = sha256(span.encode(self.job)).hexdigest()
         self.lanes = [self.root/f'lane{i}' for i in range(2)]
         for lane in self.lanes:
@@ -48,8 +52,7 @@ class SpanWindow(unittest.TestCase):
         controls.mkdir(parents=True)
         for i in range(4):
             (controls/f'{i:064d}.json').write_bytes(b'{}')
-        Path('reports').mkdir()
-        Path('reports/span-a.log').write_bytes(b'log')
+        Path('reports', self.job['name']+'.log').write_bytes(b'log')
         self.target = Path('snapshot.tar.gz')
 
     def freeze(self, complete=False, previous=0, **limits):
@@ -171,6 +174,22 @@ class SpanWindow(unittest.TestCase):
             span.retention(481)
 
     def test_isolated_cloud_loader_freezes_only_the_pinned_span_transport(self):
+        self.check_cloud_loader(span)
+
+    def test_range_snapshots_share_the_protocol_but_not_job_scope(self):
+        original = self.job
+        self.worker('range-b', 'e599')
+        validator = cloud_queue.window_validator(self.job)
+        self.assertTrue(cloud_queue.span_job(self.job))
+        self.assertEqual(validator.NAMES, ('range-a', 'range-b'))
+        self.assertEqual(span.NAMES, ('span-a', 'span-b'))
+        self.check_cloud_loader(validator)
+        with self.assertRaisesRegex(ValueError, 'span job'):
+            span.validate(self.target, self.job)
+        with self.assertRaisesRegex(ValueError, 'span job'):
+            validator.validate(self.target, original)
+
+    def check_cloud_loader(self, validator):
         for name in ('checkpoint_window.py', 'window_archive.py', 'span_window.py', 'queue_pack.py'):
             Path(name).write_bytes((HERE/name).read_bytes())
         for i in range(3):
@@ -179,7 +198,7 @@ class SpanWindow(unittest.TestCase):
         code = wrapper + "print(json.dumps(native_snapshot(json.loads(sys.argv[1]), False, 0, runpy.run_path('queue_pack.py'))))"
         result = json.loads(subprocess.check_output([sys.executable, '-IBc', code, json.dumps(self.job)]))
         self.assertEqual(result, dict(count=3, sha256=window.digest(self.target)))
-        expected = span.validate(self.target, self.job, terminal=False)
+        expected = validator.validate(self.target, self.job, terminal=False)
         self.assertEqual(cloud_queue.window_manifest(self.target, self.job, False),
                          (3, sha256(span.encode(expected)).hexdigest()))
         Path('span_window.py').write_bytes(b'changed')

@@ -74,7 +74,7 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     workloads = {f'{job}-{j}': hashes[f'lane{j}-workload.json'] for j in range(2)}
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
-    span = protocol.root == bounded.SPAN_ROOT
+    span = protocol.root in bounded.SUSTAINED_ROOTS
     if protocol.root in ('cloud-group-e549', 'cloud-phase-e556', 'cloud-baseline-e565', 'cloud-tiling-e599'):
         if protocol.root == 'cloud-tiling-e599':
             from queue_tiling import PARENTS, SEEDS
@@ -93,9 +93,10 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
                 and expected['initial'] == expected['parent'] == PARENTS[job],
                 'Wrong switch continuation or seed')
     elif span:
-        from span_parents import PARENTS
-        require(not matched and job in PARENTS and len(set(seeds[job])) == 2
-                and expected['initial'] == expected['parent'] == PARENTS[job]['checkpoint'],
+        rate = bounded.sustained_rate(protocol.root)
+        require(not matched and seeds == protocol.seeds == rate.SEEDS and job in rate.PARENTS
+                and len(set(seeds[job])) == 2
+                and expected['initial'] == expected['parent'] == rate.PARENTS[job]['checkpoint'],
                 'Wrong span parent or independent lane')
     elif protocol.root in bounded.PEER_GROUPS:
         from peer_league import NAMES, PARENT, SEEDS as PEER_SEEDS

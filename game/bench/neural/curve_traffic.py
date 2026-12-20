@@ -69,16 +69,13 @@ class Parts:
 
 def measure(path, job, device, items):
     counts = [i['metadata']['count'] for i in items]
-    span = job.get('name') in ('span-a', 'span-b') and job['args'][2:4] == ['--window-curve', '240']
+    span = job.get('name') in heads.SUSTAINED_JOBS and job['args'][2:4] == ['--window-curve', '240']
     expected = 480 if span else 80
     require(1 <= len(counts) <= expected+1 and counts[-1] == expected
             and all(type(n) is int and 1 <= n <= expected for n in counts)
             and all(a < b for a, b in zip(counts[:-2], counts[1:-1])), 'Unexpected checkpoint order')
     if '--window-curve' in job['args']:
-        if span:
-            import span_results as window_results
-        else:
-            import window_results
+        window_results = curve_results.window_reader(job['name'])
         require(path.stat().st_size == items[-1]['size'], 'Changed terminal archive size')
         files, hashes = heads.read_archive(path, job, device['archive'], extended=True, curve=True)
         omitted = window_results.terminal(path, job, files, hashes)

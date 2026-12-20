@@ -71,6 +71,8 @@ LONG_WORKLOADS = {
     'rate-e': '3389fcdeef5617b1fb571689709b9c1aa14bd301311ed282eab0e42d18c5ceee',
 }
 STUDIES = {s.root: s for s in (HEADS, RATE, RATE_LONG)}
+RANGE_JOBS = ('range-a', 'range-b')
+SUSTAINED_JOBS = ('span-a', 'span-b', *RANGE_JOBS)
 PROFILE = 'manual-compact-6-pass'
 GAMES = 144
 
@@ -128,9 +130,9 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
     # The longer Rate pair has 64 optimizer checkpoints and a 13 MB schedule.
     # The two 40-round schedules need more space even when an E449
     # terminal archive retains just the scored checkpoints.
-    # Only the E542 window jobs can carry the longer schedules. Do not
+    # Only the E542 and E712 window jobs can carry the longer schedules. Do not
     # raise the per-member limits for checkpoints or ordinary runs.
-    span = curve and extended and job['name'] in ('span-a', 'span-b')
+    span = curve and extended and job['name'] in SUSTAINED_JOBS
     if span:
         require(job['args'][1:4] == ['.neural/'+job['name'], '--window-curve', '240']
                 and prefix == job['args'][1]+'/', 'Invalid span archive')

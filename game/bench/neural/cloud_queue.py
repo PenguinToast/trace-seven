@@ -2,6 +2,7 @@
 import argparse
 import base64
 import errno
+from functools import cache
 import gzip
 import hashlib
 import io
@@ -100,6 +101,9 @@ def window_job(job):
     return '--window-curve' in job.get('args', ())
 
 
+RANGE = ('range-a', 'range-b')
+
+
 def window_loader(job=None):
     """Load the exact staged worker modules in python -IBc without importing from the cwd."""
     here = Path(__file__).resolve().parent
@@ -107,7 +111,7 @@ def window_loader(job=None):
     if job is not None and span_job(job):
         modules.append('span_window')
     pins = {name: digest(here/(name+'.py')) for name in modules}
-    return f"""
+    loader = f"""
 import hashlib, json, runpy, sys, types
 from pathlib import Path
 for mod, expected in {pins!r}.items():
@@ -123,6 +127,11 @@ for mod, expected in {pins!r}.items():
     exec(compile(code,str(path),'exec'),vars(module))
 native_snapshot=sys.modules[{modules[-1]!r}].native_snapshot
 """
+    # This interpreter loads the exact, hash-checked E542 transport for
+    # one job only. Its snapshot and retirement helpers share this module.
+    if 'span_window' in modules and job['name'] in RANGE:
+        loader += f"sys.modules['span_window'].NAMES={RANGE!r}\n"
+    return loader
 
 
 def window_pack_command(job, index, mode, count):
@@ -140,18 +149,39 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 
 
 def span_job(job):
-    return job.get('name') in ('span-a', 'span-b') and harness_for(job) == 'queue_span.py'
+    return (job.get('name') in ('span-a', 'span-b', *RANGE)
+            and harness_for(job) in ('queue_span.py', 'queue_range.py'))
+
+
+@cache
+def _range_window():
+    """Give the E712 packer, validator and locks their own module globals."""
+    from importlib.util import module_from_spec
+    import span_window
+    module = module_from_spec(span_window.__spec__)
+    module.__loader__.exec_module(module)
+    module.NAMES = RANGE
+    return module
+
+
+def window_validator(job):
+    """Do not temporarily mutate E542 state in concurrent operator threads."""
+    import window_archive
+    if span_job(job):
+        if job['name'] in RANGE:
+            return _range_window()
+        import span_window
+        return span_window
+    return window_archive
 
 
 def window_manifest(path, job, terminal=None):
-    import window_archive
-    if span_job(job):
-        import span_window as window_archive
     if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
                                 'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
-                                'queue_peer.py', 'queue_span.py', 'queue_switch.py', 'queue_group.py',
+                                'queue_peer.py', 'queue_span.py', 'queue_range.py', 'queue_switch.py', 'queue_group.py',
                                 'queue_phase.py', 'queue_baseline.py', 'queue_tiling.py'):
         raise ValueError('Invalid sparse recovery job')
+    window_archive = window_validator(job)
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
 
@@ -196,6 +226,14 @@ def contents(path, job, *, terminal=None):
 
 def harness_for(job):
     args = job['args']
+    name = job.get('name')
+    if name in RANGE or (len(args) > 1 and args[1].startswith('.neural/range-')):
+        if (name not in RANGE or len(args) != 10 or not args[0].endswith('/native_trial.py')
+                or args[1:9] != ['.neural/'+name, '--window-curve', '240', '--scratch',
+                                f'.neural/study/{name}/parent.pt', '--past', '.neural/long-d/horizon-past.pt', '--exe']
+                or job['outputs'] != [args[1], args[1]+'-controls']):
+            raise ValueError('Mismatched E712 Scratch job')
+        return 'queue_range.py'
     if args[0].endswith('/native_trial.py') and any(
             flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order', '--run-order',
                                       '--bounded-order', '--decision-critic-order', '--paired-actor-order',
@@ -530,6 +568,13 @@ def plan_inputs(root):
     if 'queue_pairing.py' in harnesses:
         harnesses.add('queue_window_curve.py')
         payload.extend(here / name for name in ('queue_pairing.py', 'pairing_settings.py', 'pairing_probe.py'))
+    if 'queue_range.py' in harnesses:
+        # Local CPU rehearsal replaces --exe only after verifying this package.
+        if (harnesses != {'queue_range.py'} or tuple(j['name'] for j in plan['jobs']) != RANGE
+                or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):
+            raise ValueError('Expected the E712 pair with the E599 simulator')
+        harnesses.add('queue_span.py')
+        payload.append(here / 'queue_range.py')
     if 'queue_span.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.extend(here / name for name in ('queue_span.py', 'span_window.py'))

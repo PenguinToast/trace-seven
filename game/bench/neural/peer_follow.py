@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'range':
+        import encoder_graph_plan
+        return encoder_graph_plan.TARGET, encoder_graph_plan.LAUNCH, 'encoder.verified.json'
     if group == 'encoder':
         import union_plan
         return union_plan.TARGET, union_plan.LAUNCH, 'union.verified.json'
@@ -87,6 +90,21 @@ def rejected_readout(earlier):
 
 def signed_off(group, earlier, filename, *, recover_probe=False):
     path = earlier/filename
+    recovered = None
+    if group == 'range' and recover_probe and not os.path.lexists(path):
+        # The original E631 waiter may still have its live-source checker
+        # loaded. Recover only its missing report, after the publication grace.
+        import encoder_report
+        root, launch, proof = predecessor(group)
+        check(filename == proof and earlier.parent == root.resolve(strict=True)
+              and earlier.resolve(strict=True) == earlier and earlier.is_dir(),
+              'Wrong encoder recovery target')
+        recovered = encoder_report.report(earlier)
+        check(recovered['pins']['launch'] == launch and len(recovered['devices']) == 2
+              and set(recovered['archives']) == set(encoder_report.JOBS), 'Incomplete encoder benchmark')
+        if not os.path.lexists(path):
+            save(path, recovered, exclusive=True)
+            print('Recovered E631 report from both verified terminal archives', flush=True)
     if not path.exists():
         if group == 'tiling' and len(list(earlier.glob('readout-593-*.failed.log'))) == 2:
             check(not path.is_symlink() and rejected_readout(earlier), 'Invalid failed readout')
@@ -105,18 +123,21 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group in ('readout', 'tiling', 'encoder'):
-        # Both benchmarks store only timing and verification records.
+    if group in ('readout', 'tiling', 'encoder', 'range'):
+        # These benchmarks store only timing and verification records.
         # Rebuild the summary from both terminal archives and the monitor.
-        if group == 'encoder':
+        if group == 'range':
+            import encoder_report as benchmark
+        elif group == 'encoder':
             import union_report as benchmark
         elif group == 'tiling':
             import readout_report as benchmark
         else:
             import streams_report as benchmark
-        expected = benchmark.report(earlier)
+        expected = recovered if recovered is not None else benchmark.report(earlier)
         check(json.dumps(data, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True, allow_nan=False),
-              'Changed '+{'tiling': 'readout', 'readout': 'stream', 'encoder': 'union'}[group]+' benchmark receipt')
+              'Changed '+{'tiling': 'readout', 'readout': 'stream', 'encoder': 'union',
+                          'range': 'encoder'}[group]+' benchmark receipt')
         return True
     if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union'):
         import heads_replicates
@@ -164,13 +185,25 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
     return True
 
 
-def save(target, value):
-    tmp = target.with_suffix('.partial')
+def save(target, value, *, exclusive=False):
+    tmp = target.with_suffix('.recovery.partial' if exclusive else '.partial')
     with tmp.open('x') as out:
         json.dump(value, out, allow_nan=False)
         out.flush()
         os.fsync(out.fileno())
-    tmp.rename(target)
+    if exclusive:
+        # A slow original reporter can win the race. Never replace its file.
+        try:
+            if os.name == 'nt':
+                tmp.rename(target)  # Windows rename refuses an existing destination.
+            else:
+                os.link(tmp, target)
+        except FileExistsError:
+            pass  # The caller reads it back and compares the entire report.
+        finally:
+            tmp.unlink(missing_ok=True)
+    else:
+        tmp.rename(target)
 
 
 def admit(group, receipt, lease):
@@ -179,9 +212,9 @@ def admit(group, receipt, lease):
     now = time.time()
     if vast.project_deadline(receipt, lease) <= now + 3900:
         return False
-    if group != 'span':
+    if group not in ('span', 'range'):
         return room(receipt) >= 1_750_000_000
-    if room(receipt) < 8_500_000_000:
+    if room(receipt) < (10_000_000_000 if group == 'range' else 8_500_000_000):
         return False
     # Check five hours of headroom before the first update. This estimate
     # grants no extension. The original watchdog alone can renew the lease.
@@ -202,13 +235,21 @@ def waiting_files(folder, identity):
     return tuple((s.st_dev, s.st_ino) for s in (folder.stat(), pin.stat(), lock.stat()))
 
 
-def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False, retry_preflight=False):
+def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False, retry_preflight=False,
+           retry_after_retirement=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
+    check(not retry_after_retirement or (group == 'union' and not resume_wait and not retry_preflight),
+          'Only the inspected E606 successor may retry after retirement')
+    retry = retry_preflight or retry_after_retirement
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
-    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union'),
+    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'encoder':
+    if group == 'range':
+        import range_plan as plan
+        import range_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'encoder':
         import encoder_graph_plan as plan
         import encoder_report as reader
         protocol, build = None, plan.build
@@ -267,7 +308,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
               and json.loads(receipt.read_bytes()) == lease, 'Unexpected or unavailable worker')
 
     safe()
-    check((resume_wait or retry_preflight or not os.path.lexists(folder)) and folder.parent == plan.TARGET.resolve()
+    check((resume_wait or retry or not os.path.lexists(folder)) and folder.parent == plan.TARGET.resolve()
           and after.resolve(strict=True) == after and receipt.resolve(strict=True) == receipt
           and after.parent == expected.resolve() and (protocol is None or plan.LAUNCH == protocol().launch),
           'Wrong project or plans')
@@ -282,21 +323,25 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     if retry_preflight:
         follow.unstarted(folder, plan.LAUNCH, after)
         follow.pin_sequence(sequence, receipt, instance, write=False)
+    if retry_after_retirement:
+        follow.retired_union(folder, plan.LAUNCH, after, receipt, instance, previous)
+        check(admit(group, receipt, lease) and signed_off(group, after, proof),
+              'Insufficient headroom or missing E599 evidence')
     if not run:
         if resume_wait:
             follow.pin_sequence(sequence, receipt, instance, write=False)
         return
     if resume_wait:
         check(waiting_files(folder, identity) == original, 'Waiter changed during validation')
-    elif not retry_preflight:
+    elif not retry:
         folder.mkdir()
     with follow._claim(folder) as lock:
         if resume_wait:
             check(waiting_files(folder, identity) == original
                   and os.path.samestat(os.fstat(lock.fileno()), (folder/'uploads.lock').stat()),
                   'Waiter changed before claim')
-        follow.pin_sequence(sequence, receipt, instance, write=not (resume_wait or retry_preflight))
-        if retry_preflight:
+        follow.pin_sequence(sequence, receipt, instance, write=not (resume_wait or retry))
+        if retry:
             safe()
             check(admit(group, receipt, lease) and signed_off(group, after, proof),
                   'Insufficient headroom or missing prior evidence for retry')
@@ -317,6 +362,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         follow.pin_sequence(sequence, receipt, instance, write=False)
         # E532 has no training weights. E542 retires superseded weights online.
         follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True, retry_preflight=retry_preflight,
+                   **({'retry_after_retirement': True} if retry_after_retirement else {}),
                    retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams', 'union') else None)
 
     result = reader.report(folder)
@@ -324,7 +370,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         save(folder/(group+'.verified.json'), result)
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
-    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling') else 'peer'
+    prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
@@ -339,7 +385,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams', 'readout', 'tiling', 'union', 'encoder'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
+                                     'readout', 'tiling', 'union', 'encoder', 'range'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)
@@ -347,8 +394,10 @@ if __name__ == '__main__':
     p.add_argument('--ssm-tools', type=Path, required=True)
     p.add_argument('--retry-preflight', action='store_true',
                    help='Retry an inspected original claim before any retirement intent, staging or job launch')
+    p.add_argument('--retry-after-retirement', action='store_true',
+                   help='Resume the original untouched E606 claim after the completed E599 retirement')
     p.add_argument('--resume-wait', action='store_true', help='Reuse an unclaimed waiter on its original lease and sequence')
     p.add_argument('--run', action='store_true')
     a = p.parse_args()
     launch(a.group, a.folder, a.after, a.receipt, a.instance, a.ssm_tools, run=a.run, resume_wait=a.resume_wait,
-           retry_preflight=a.retry_preflight)
+           retry_preflight=a.retry_preflight, retry_after_retirement=a.retry_after_retirement)

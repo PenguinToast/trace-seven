@@ -142,6 +142,70 @@ class FollowTest(unittest.TestCase):
             'scratch': SimpleNamespace(run=run, root='test/scratch/v1/', client=None, bucket='bucket')}))
         return [(second, other)]
 
+    def test_original_union_claim_can_only_stage_after_an_exact_completed_retirement(self):
+        import rated_traffic
+        import retire_rounds
+        import tiling_plan
+        import union_plan
+        self.enterContext(patch.multiple(union_plan, TARGET=self.root, LAUNCH=self.key))
+        self.enterContext(patch.object(rated_traffic, 'QuotedBudget'))
+        after = tiling_plan.TARGET.resolve()/('attempt-'+'e'*32)
+        after.mkdir(parents=True)
+        old = tiling_plan.LAUNCH
+        self.plan_mock.side_effect = lambda root: (self.plan, self.key if root == self.root else old, [self.receipt])
+        d.lease._save_marker(after/'selection.json', follow.selection(after, self.receipt, old, 77))
+        steps = follow.sequence(self.folder, self.key, after, ())
+        campaign = follow.pin_sequence(steps, self.receipt, 77, write=True)
+        d.lease.claim(d.v.Vast(), self.root, self.receipt, self.key, self.folder, gpus=2)
+        d.lease.hold_stream(self.receipt, campaign, 'host', self.folder/'claimed.json')
+        outbox = self.folder/'outbox'
+        outbox.mkdir()
+        for root in (self.folder, outbox):
+            (root/'uploads.lock').touch()
+        (self.folder/'campaign.log').write_text(f'dual plan {self.root.name} {self.key}\nattempt {self.folder}\n')
+        intent = dict(launch=old, committed=False, seed=False, token='f'*64, total_bytes=4_631_660_000,
+                      slots={s: dict(files=74, missing=0, bytes=2_315_830_000) for s in ('0', '1')})
+        for name, value in [('retire-window.intent.json', intent), ('retire-window.done.json', dict(intent, committed=True)),
+                            ('tiling.verified.json', {}), ('deployed.json', dict(key=old, attempt=after.name,
+                                                                               devices=['gpu-a', 'gpu-b']))]:
+            (after/name).write_text(json.dumps(value))
+        for root, pins in [(self.folder, follow._UNION_PINS), (after, follow._TILING_PINS)]:
+            self.enterContext(patch.dict(pins, {name: d.digest(root/name) for name in pins}))
+        retire = self.enterContext(patch.object(retire_rounds, 'handoff', side_effect=AssertionError('re-retired')))
+        claim = self.enterContext(patch.object(d.lease, 'claim', side_effect=AssertionError('reclaimed')))
+        hold = self.enterContext(patch.object(d.lease, 'hold_stream', side_effect=AssertionError('recreated')))
+        options = dict(after=after, quoted=True, retire_window=old, retry_after_retirement=True)
+        for path in (self.hold, after/'retire-window.done.json'):
+            raw = path.read_bytes()
+            path.unlink()
+            with self.subTest(missing=path.name), self.assertRaises(RuntimeError):
+                follow.run(*self.call, **options)
+            path.write_bytes(raw)
+        for path in (after/'retire-window.intent.json', after/'retire-window.done.json', after/'deployed.json',
+                     self.folder/'claimed.json', self.folder/'selection.json', self.folder/'campaign.log'):
+            raw = path.read_bytes()
+            path.write_bytes(raw+b' ')
+            with self.subTest(path=path.name), self.assertRaises(RuntimeError):
+                follow.run(*self.call, **options)
+            path.write_bytes(raw)
+        for path in (self.folder/'staging.json', self.folder/'deployed.json', outbox/'uploads.json', self.idle):
+            path.touch()
+            with self.subTest(path=path.name), self.assertRaises(RuntimeError):
+                follow.run(*self.call, **options)
+            path.unlink()
+        with patch.object(d, 'devices', return_value=['gpu-b', 'gpu-a']), self.assertRaisesRegex(RuntimeError, 'devices'):
+            follow.run(*self.call, **options)
+        with (patch.object(follow, 'wait_for_space', side_effect=RuntimeError('full')),
+              self.assertRaisesRegex(RuntimeError, 'full')):
+            follow.run(*self.call, **options)
+        self.stage.assert_not_called()
+        follow.run(*self.call, **options)
+        self.stage.assert_called_once()
+        self.assertEqual(self.deploy.call_count, 2)
+        self.assertTrue(self.idle.exists())
+        for action in (retire, claim, hold, self.rent, self.release):
+            action.assert_not_called()
+
     def test_multiple_plans_keep_separate_workspaces_and_one_claim_across_resume(self):
         then = self.chained()
         second, key = then[0]

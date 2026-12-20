@@ -32,6 +32,8 @@ from selfplay_cost import check_epochs, cost
 
 PEER_GROUPS = {'cloud-peer-ab-e541': 'ab', 'cloud-peer-cd-e541': 'cd'}
 SPAN_ROOT = 'cloud-span-e542'
+RANGE_ROOT = 'cloud-range-e712'
+SUSTAINED_ROOTS = (SPAN_ROOT, RANGE_ROOT)
 
 
 # The registration rotation and the Linux control fingerprint are identical to E208.
@@ -287,6 +289,15 @@ def paired_digest(update, arm, epochs):
     return raw
 
 
+def sustained_rate(root):
+    if root == RANGE_ROOT:
+        import range_rate
+        return range_rate
+    require(root == SPAN_ROOT, 'Unknown sustained study')
+    import span_rate
+    return span_rate
+
+
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in ('cloud-group-e549', 'cloud-phase-e556', 'cloud-baseline-e565', 'cloud-tiling-e599'):
         if protocol.root == 'cloud-tiling-e599':
@@ -310,10 +321,10 @@ def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
                 and timer.get('effective_lr') == 3e-6 and timer.get('ppo_no_prefill') is True,
                 'Wrong switch parent or rate')
         return
-    if protocol.root == SPAN_ROOT:
-        import span_rate
+    if protocol.root in SUSTAINED_ROOTS:
+        rate = sustained_rate(protocol.root)
         require(protocol.key == 'sample' and protocol.arms[arm] == {}
-                and timer.get('warm_rate') == span_rate.assignment(seed, arm, workload)
+                and timer.get('warm_rate') == rate.assignment(seed, arm, workload)
                 and timer.get('effective_lr') == 3e-6 and timer.get('ppo_no_prefill') is True,
                 'Unexpected span parent, lane or rate')
         return
@@ -444,7 +455,7 @@ def focus_recovery(files, key):
 def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, workload=None, omitted=None):
     protocol = protocol or BOUNDED
     if omitted is not None:
-        count = 240 if protocol.root == SPAN_ROOT else 40
+        count = 240 if protocol.root in SUSTAINED_ROOTS else 40
         require(queue['args'][1:3] == ['--window-curve', str(count)] and protocol.rounds == len(rounds) == count
                 and arm in ('lane0', 'lane1'), 'Unexpected checkpoint omissions')
     identity, settings = worker(queue, hashes, arm, seed, protocol=protocol, workload=workload)

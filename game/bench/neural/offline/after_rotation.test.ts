@@ -4,8 +4,10 @@ import { cards } from '../../../catalog.ts'
 import { matchups } from '../decks.ts'
 import { afterRotation } from './after_rotation.ts'
 
+const previous = afterRotation('a')
+
 test('E699 continues both curricula and changes only one Standard copy per repeated matchup', () => {
-  const { rounds, counts } = afterRotation('a')
+  const { rounds, counts } = previous
   assert.equal(rounds.length, 144)
   const roles = (id: string) => {
     const c = cards[id]
@@ -40,4 +42,30 @@ test('E699 continues both curricula and changes only one Standard copy per repea
   assert.ok(counts.newPairs > counts.newPairsWithoutChanges)
   assert.equal(counts.lists.newLists,
     counts.byFormat.standard.corp.newLists + counts.byFormat.standard.runner.newLists)
+})
+
+test('E712 pairs legal variants with new opponents and preserves the fixed lessons and title pool', () => {
+  const { rounds, counts } = afterRotation('a', previous.rounds)
+  assert.equal(rounds.length, 240)
+  assert.equal(counts.previousPairs, previous.counts.previousPairs + previous.counts.newPairs)
+  assert.ok(counts.newPairs > .99 * 432 * rounds.length)
+  assert.ok(counts.byFormat.standard.newPairs > .99 * 161 * rounds.length)
+  assert.ok(counts.byFormat.open.newPairs > .99 * 269 * rounds.length)
+  for (const [i, work] of rounds.entries()) {
+    const index = 480 + i
+    const baseline = [...matchups('standard', index), ...matchups('varied', index)]
+    assert.equal(work.seed, 'fresh-712-a/' + index + '/0')
+    assert.equal(work.games, 432)
+    assert.deepEqual(work.pairs.slice(430), baseline.slice(430))
+    for (const [j, pair] of work.pairs.entries()) {
+      let edits = 0
+      for (const [side, deck] of pair.entries()) {
+        const stock = baseline[j][side]
+        assert.equal(stock.identity, deck.identity)
+        assert.deepEqual(Object.keys(stock.cards), Object.keys(deck.cards))
+        for (const id in deck.cards) edits += Math.abs(deck.cards[id] - stock.cards[id])
+      }
+      assert.ok(edits === 0 || edits === 2)
+    }
+  }
 })

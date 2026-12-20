@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bounded_replicates import PEER_GROUPS, SPAN_ROOT
+from bounded_replicates import PEER_GROUPS, RANGE_ROOT, SPAN_ROOT, SUSTAINED_ROOTS
 from dual_report import digest, require
 import duplex_clock
 from duplex_evidence import verify_lane
@@ -37,6 +37,17 @@ def panel_paths(mid, end):
 
 
 PATHS = panel_paths(16, 40)
+
+
+def window_reader(name):
+    """Select the same terminal proof for the phase and transfer reports."""
+    if name in heads.RANGE_JOBS:
+        import range_results as reader
+    elif name in heads.SUSTAINED_JOBS:
+        import span_results as reader
+    else:
+        import window_results as reader
+    return reader
 
 
 def protocol(plan):
@@ -63,6 +74,9 @@ def study_for(root):
     if root.name == SPAN_ROOT:
         import span_results
         return span_results.protocol()
+    if root.name == RANGE_ROOT:
+        import range_results
+        return range_results.protocol()
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
@@ -187,7 +201,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             and queue['simulator'] == pins[spec.exe] == plan.SIM
             and set(study['performance']) == set(LANES) and len(cache) == len(FINAL),
             'Changed queue, learner, simulator or evaluation references')
-    span = spec.root == SPAN_ROOT
+    span = spec.root in SUSTAINED_ROOTS
     mid, end = (120, 240) if span else (16, 40)
     paths = panel_paths(mid, end)
     independent = span or spec.root == 'cloud-switch-e546'

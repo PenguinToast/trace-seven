@@ -5,11 +5,12 @@ The two streams on each device share an E475 endpoint and a development grid.
 Each has its own training deals and a continuous two-pass optimization history.
 """
 import argparse
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import partial
 import json
 from pathlib import Path
 import sys
+from types import ModuleType
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bounded_replicates import SPAN_ROOT
@@ -32,30 +33,48 @@ REGISTRATIONS = '533c571480d8d364e5c951900c397ed93a82ad1ee8e3e28e6c138fae88d1da0
 GROUPS = {**{k: (k,) for k in FINAL}, 'transfer': TRANSFER, 'medium+guarded': ('medium', 'guarded')}
 
 
+@dataclass(frozen=True)
+class Continuation:
+    """Inputs that differ between the two 240-update protocols."""
+    root: str
+    seeds: dict
+    parents: ModuleType
+    rate: ModuleType
+    origin: str
+
+
+SPAN = Continuation(SPAN_ROOT, SEEDS, span_parents, span_rate, 'the standard-rate E475 endpoint')
+
+
 def protocol():
     import span_plan as plan
-    parents = span_parents.PARENTS
-    require(plan.TARGET.name == SPAN_ROOT and (plan.MID, plan.ROUNDS) == (MID, ROUNDS)
-            and list(plan.SEEDS.items()) == list(SEEDS.items()) and span_rate.SEEDS == SEEDS
-            and span_rate.BASE == 3e-6 and plan.REGISTRATIONS == REGISTRATIONS
+    return checked_protocol(plan, SPAN, REGISTRATIONS)
+
+
+def checked_protocol(plan, study, registrations):
+    parents = study.parents.PARENTS
+    require(plan.TARGET.name == study.root and (plan.MID, plan.ROUNDS) == (MID, ROUNDS)
+            and list(plan.SEEDS.items()) == list(study.seeds.items()) and study.rate.SEEDS == study.seeds
+            and study.rate.BASE == 3e-6 and plan.REGISTRATIONS == registrations
+            and study.rate.PARENTS == parents and set(parents) == set(study.seeds)
             and plan.PARENTS == {job: p['checkpoint'] for job, p in parents.items()}
-            and set(plan.WORKLOADS) == {f'{name}-{i}' for name in SEEDS for i in (0, 1)}
+            and set(plan.WORKLOADS) == {f'{name}-{i}' for name in study.seeds for i in (0, 1)}
             and len({*plan.WORKLOADS.values(), *(p['workload'] for p in parents.values())}) == 6,
             'Changed span streams, schedules or parent assignments')
-    for module in (span_rate, span_parents, ordered_learner):
+    for module in (study.rate, study.parents, ordered_learner):
         path = Path(module.__file__)
-        key = 'warm_rate.py' if module is span_rate else path.name
+        key = 'warm_rate.py' if module is study.rate else path.name
         require(digest(path.read_bytes().replace(b'\r\n', b'\n')) == plan.SCRIPTS[key],
                 'Changed span rate, source or ordered PPO verifier')
-    return replace(base.HORIZON, root=SPAN_ROOT, key='sample', exe=plan.EXE, rounds=ROUNDS,
+    return replace(base.HORIZON, root=study.root, key='sample', exe=plan.EXE, rounds=ROUNDS,
                    seeds=plan.SEEDS, arms={k: {} for k in base.LANES}, manifest=plan.PLAN,
                    launch=plan.LAUNCH, reference=plan.REFERENCE)
 
 
-def commitments(job, files, hashes, manifest):
+def commitments(job, files, hashes, manifest, *, study=SPAN):
     """Bind the independent restore check to the bytes used for all five panels."""
     paths = set(base.panel_paths(MID, ROUNDS).values())
-    require(job['name'] in SEEDS and job['args'][2:4] == ['--window-curve', str(ROUNDS)]
+    require(job['name'] in study.seeds and job['args'][2:4] == ['--window-curve', str(ROUNDS)]
             and {k for k in hashes if k.endswith('.pt')} == paths
             and all(hashes[k] != digest(b'') for k in paths), 'Unexpected span terminal checkpoints')
     markers, omitted = {}, {}
@@ -87,13 +106,13 @@ def terminal(path, job, files, hashes):
     return commitments(job, files, hashes, span_window.validate(path, job, terminal=True))
 
 
-def detail(files, panels, *, name):
+def detail(files, panels, *, name, study=SPAN):
     """Count ordered AdamW steps from the inherited optimizer through both panels."""
-    parent = span_parents.PARENTS[name]
+    parent = study.parents.PARENTS[name]
     training = {}
     require(files['lane0-workload.json'] != files['lane1-workload.json'], 'Repeated span workload')
-    for lane, seed in zip(base.LANES, SEEDS[name], strict=True):
-        expected = span_rate.assignment(seed, lane, digest(files[lane+'-workload.json']))
+    for lane, seed in zip(base.LANES, study.seeds[name], strict=True):
+        expected = study.rate.assignment(seed, lane, digest(files[lane+'-workload.json']))
         require(expected['parent'] == parent and expected['rate'] == 3e-6, 'Wrong span assignment')
         age = parent['adam_steps']
         steps = {'0': age}
@@ -116,12 +135,12 @@ def detail(files, panels, *, name):
     return dict(parent=parent, training=training, hard_control=controls)
 
 
-def summarize(devices):
+def summarize(devices, *, study=SPAN):
     a, b = devices
     games = 432*ROUNDS
     require(all((d['slot'], d['job'], d['seeds']) == (i, name, seeds)
-                and d['initial'] == span_parents.PARENTS[name]['checkpoint']
-                for i, (d, (name, seeds)) in enumerate(zip(devices, SEEDS.items(), strict=True)))
+                and d['initial'] == study.parents.PARENTS[name]['checkpoint']
+                for i, (d, (name, seeds)) in enumerate(zip(devices, study.seeds.items(), strict=True)))
             and all(len({o[k] for d in devices for o in d['openings'].values()}) == 4
                     for k in ('rollout', 'actions', 'behavior'))
             and all(a['controls'][k] != b['controls'][k] for k in FINAL)
@@ -147,7 +166,7 @@ def summarize(devices):
     for seat in SIDES:
         for group, opponents in GROUPS.items():
             rows = [r for d in devices for r in d['rows'] if (r['seat'], r['opponent']) == (seat, group)]
-            require([r['seed'] for r in rows] == [s for pair in SEEDS.values() for s in pair]
+            require([r['seed'] for r in rows] == [s for pair in study.seeds.values() for s in pair]
                     and all(r['games'] == 144*len(opponents) for r in rows), 'Incomplete span comparison')
             wins = {k: sum(r[k] for r in rows) for k in ('direct', 'at120', 'at240')}
             n = sum(r['games'] for r in rows)
@@ -156,7 +175,7 @@ def summarize(devices):
                                 from_direct_pp=100*(wins['at240']-wins['direct'])/n,
                                 late_pp=100*(wins['at240']-wins['at120'])/n, by_seed_pp=[r['pp'] for r in rows]))
     return dict(devices=devices, pooled=pooled, summary=summary, games_per_seed={'120': 432*MID, '240': games},
-                note='Additional games after the standard-rate E475 endpoint. pp compares update 240 to 120. '
+                note=f'Additional games after {study.origin}. pp compares update 240 to 120. '
                      'Each device shares its grid between two streams. Direct and Hard controls count twice '
                      'in summary. Family effects compare 240 to the parent. Paired intervals are within '
                      'seed only. Pooled training excludes evaluation '
@@ -166,14 +185,17 @@ def summarize(devices):
 
 def report(attempt, controller=None):
     import span_plan as plan
-    spec = protocol()
+    return read(attempt, controller, plan, protocol(), SPAN, terminal)
+
+
+def read(attempt, controller, plan, spec, study, validator):
     jobs, pins = heads.plan(attempt.parent, study=spec)
     require(all(pins[j['args'][7]] == PAST_SHA for j in jobs), 'Wrong frozen Past reference')
     receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
     return summarize([base.device(attempt, j, receipts[j['name']], i, pins, plan, spec,
                                   scripts=plan.SCRIPTS, coverage=partial(coverage, rounds=ROUNDS),
-                                  window_check=terminal, detail=partial(detail, name=j['name']))
-                      for i, j in enumerate(jobs)])
+                                  window_check=validator, detail=partial(detail, name=j['name'], study=study))
+                      for i, j in enumerate(jobs)], study=study)
 
 
 if __name__ == '__main__':

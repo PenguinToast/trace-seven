@@ -40,7 +40,7 @@ function eligibility() {
   }
 }
 
-// Follow E626's single-copy rule only on a repeated Standard pairing.
+// Follow E626's single-copy rule for a repeated pairing. E712 includes Open.
 // Keep each title present and every deck in its scheduled position.
 function copies(d: Deck, accept: (d: Deck) => boolean) {
   const result: Deck[] = []
@@ -56,7 +56,7 @@ function copies(d: Deck, accept: (d: Deck) => boolean) {
   return result
 }
 
-export function afterRotation(arm: 'a' | 'b') {
+export function afterRotation(arm: 'a' | 'b', prefix?: ReturnType<typeof fullSchedule>[]) {
   const ids = new Map<string, number>(), memo = new Map<Deck, number>()
   function list(d: Deck) {
     const known = memo.get(d)
@@ -86,7 +86,12 @@ export function afterRotation(arm: 'a' | 'b') {
   for (const row of extended) record(row.pairs, e689)
   if (positions.size !== start || extended.at(-1)?.seed !== 'fresh-689-' + arm + '/' + (start - 1) + '/0')
     throw Error('Missing schedule prefix')
-  const prior = new Set([...e542, ...e686, ...e689]), priorLists = ids.size
+  const prior = new Set([...e542, ...e686, ...e689])
+  if (prefix) {
+    if (prefix.length !== count) throw Error('Expected the complete E699 registration prefix')
+    for (const { pairs } of prefix) record(pairs, prior)
+  }
+  const priorLists = ids.size, firstRound = start + (prefix?.length ?? 0), length = prefix ? 240 : count
   const seen = new Set<string>(), legal = eligibility(), checked = new Set<Deck>()
   const rotation = standardRotation()
   const options = new Map<Deck, { cursor: number; variants: Deck[] }>()
@@ -96,7 +101,8 @@ export function afterRotation(arm: 'a' | 'b') {
     for (const side of [offset % 2, 1 - offset % 2]) {
       const deck = original[side]
       if (!options.has(deck))
-        options.set(deck, { cursor: 0, variants: copies(deck, d => list(d) >= priorLists && legal(d)) })
+        options.set(deck, { cursor: 0, variants: copies(deck, d =>
+          (prefix !== undefined || list(d) >= priorLists) && legal(d)) })
       // The Runner slot already depends on round + index. Cycle separately
       // within each list so one opponent cycle cannot lock a copy count.
       const choices = options.get(deck)!
@@ -104,7 +110,8 @@ export function afterRotation(arm: 'a' | 'b') {
       for (let i = 0; i < variants.length; i++) {
         const choice: Pair = [...original]
         choice[side] = variants[choices.cursor++ % variants.length]
-        if (!seen.has(pairing(choice))) return choice
+        const candidate = pairing(choice)
+        if (!seen.has(candidate) && (!prefix || !prior.has(candidate))) return choice
       }
     }
     return preferred
@@ -113,16 +120,19 @@ export function afterRotation(arm: 'a' | 'b') {
     newPairs: 0, repeated: 0, corp: new Set<number>(), runner: new Set<number>(), designs: new Set<string>() })
   const formats = { standard: stats(), open: stats(), starter: stats(), boosted: stats() }
   const registrations = createHash('sha256'), unchanged = new Set<string>()
-  const rounds = Array.from({ length: count }, (_, i) => {
-    const round = start + i
-    const work = fullSchedule('fresh-699-' + arm, 1, 0, round)
+  const rounds = Array.from({ length }, (_, i) => {
+    const round = firstRound + i
+    const work = fullSchedule((prefix ? 'fresh-712-' : 'fresh-699-') + arm, 1, 0, round)
     const standard = rotation.pairs(rotation.cycle + round % rotation.cycle)
     if (work.games !== 432 || standard.length !== 161) throw Error('Changed format mix')
     const designs = new Set<string>()
     for (const [j, stock] of work.pairs.entries()) {
       const format = j < 161 ? 'standard' : j < 430 ? 'open' : j === 430 ? 'starter' : 'boosted'
       const pool = formats[format]
-      const pair = j < 161 ? replace(stock, standard[j], round + Math.floor(j / 2)) : stock
+      // The longer run exhausts single-copy variants unique to one schedule.
+      // Pair a legal variant with an unseen opponent, including repeated Open slots.
+      const pair = j < 161 || (prefix && j < 430)
+        ? replace(stock, standard[j] ?? stock, round + Math.floor(j / 2)) : stock
       const baseline = pairing(standard[j] ?? stock)
       if (!prior.has(baseline)) unchanged.add(baseline)
       for (const [side, d] of pair.entries()) {
@@ -161,7 +171,7 @@ export function afterRotation(arm: 'a' | 'b') {
   const all = new Set(Object.values(formats).flatMap(s => [...s.corp, ...s.runner]))
   const byFormat = Object.fromEntries(Object.entries(formats).map(([k, { corp, runner, designs, ...data }]) =>
     [k, { ...data, prints: designs.size, corp: lists(corp), runner: lists(runner) }]))
-  const counts = { arm, start, count, prints: Object.keys(cards).length, previousLists: priorLists,
+  const counts = { arm, start: firstRound, count: length, prints: Object.keys(cards).length, previousLists: priorLists,
     previousPairs: prior.size, lists: lists(all), distinct: seen.size, newPairs: [...seen].filter(k => !prior.has(k)).length,
     newPairsWithoutChanges: unchanged.size, byFormat,
     registrations: registrations.digest('hex') }

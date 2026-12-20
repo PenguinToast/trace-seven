@@ -22,6 +22,13 @@ import retire_rounds
 
 
 class PeerAdmission(unittest.TestCase):
+    def test_completed_retirement_retry_is_only_for_the_claimed_union_pair(self):
+        paths = (Path('attempt'), Path('previous'), Path('lease'), 77, Path('unused'))
+        for group, extra in [('encoder', {}), ('range', {}), ('union', dict(retry_preflight=True)),
+                             ('union', dict(resume_wait=True))]:
+            with self.subTest(group=group, extra=extra), self.assertRaisesRegex(RuntimeError, 'E606'):
+                peer_follow.launch(group, *paths, retry_after_retirement=True, **extra)
+
     def test_resume_only_the_original_unclaimed_waiter(self):
         follow = peer_follow.follow
         root, previous, proof = peer_follow.predecessor('group')
@@ -91,18 +98,60 @@ class PeerAdmission(unittest.TestCase):
     def test_encoder_waits_for_verified_union_timing(self):
         import union_plan
         import union_report
-        root, launch, proof = peer_follow.predecessor('encoder')
-        self.assertEqual((root, launch, proof), (union_plan.TARGET, union_plan.LAUNCH, 'union.verified.json'))
-        with TemporaryDirectory() as tmp, patch.object(union_report, 'report') as verify:
+        self.check_timing('encoder', 'union', union_plan, union_report)
+
+    def test_range_requires_the_exact_verified_encoder_timing(self):
+        import encoder_graph_plan
+        import encoder_report
+        self.check_timing('range', 'encoder', encoder_graph_plan, encoder_report)
+
+    def test_range_can_republish_only_a_missing_complete_e631_report_after_grace(self):
+        import encoder_report
+        root, launch, name = peer_follow.predecessor('range')
+        with TemporaryDirectory() as tmp, chdir(tmp), patch.object(encoder_report, 'report') as verify:
+            prior = root.resolve()/('attempt-'+'c'*32)
+            prior.mkdir(parents=True)
+            proof = prior/name
+            self.assertFalse(peer_follow.signed_off('range', prior, name))
+            with self.assertRaisesRegex(RuntimeError, 'target'):
+                peer_follow.signed_off('range', prior, 'other.json', recover_probe=True)
+            verify.assert_not_called()
+            verify.side_effect = ValueError('Invalid terminal receipts')
+            with self.assertRaisesRegex(ValueError, 'receipts'):
+                peer_follow.signed_off('range', prior, name, recover_probe=True)
+            self.assertFalse(proof.exists())
+            verify.side_effect = None
+            a, b = encoder_report.JOBS
+            report = dict(pins=dict(launch=launch), devices=[{}, {}], archives={a: 'a'*64})
+            verify.return_value = report
+            with self.assertRaisesRegex(RuntimeError, 'Incomplete encoder'):
+                peer_follow.signed_off('range', prior, name, recover_probe=True)
+            self.assertFalse(proof.exists())
+            report['archives'][b] = 'b'*64
+            verify.reset_mock()
+            self.assertTrue(peer_follow.signed_off('range', prior, name, recover_probe=True))
+            verify.assert_called_once_with(prior)
+            peer_follow.save(proof, {'racing': True}, exclusive=True)
+            self.assertEqual(json.loads(proof.read_bytes()), report)
+            self.assertFalse(list(prior.glob('*.partial')))
+            proof.write_bytes(b'{}')
+            with self.assertRaisesRegex(RuntimeError, 'Changed encoder'):
+                peer_follow.signed_off('range', prior, name, recover_probe=True)
+            self.assertEqual(proof.read_bytes(), b'{}')
+
+    def check_timing(self, group, prior_group, plan, report):
+        root, launch, proof = peer_follow.predecessor(group)
+        self.assertEqual((root, launch, proof), (plan.TARGET, plan.LAUNCH, prior_group+'.verified.json'))
+        with TemporaryDirectory() as tmp, patch.object(report, 'report') as verify:
             prior = Path(tmp).resolve()
-            self.assertFalse(peer_follow.signed_off('encoder', prior, proof))
+            self.assertFalse(peer_follow.signed_off(group, prior, proof))
             verify.assert_not_called()
             verify.return_value = dict(archives={'a': 'first', 'b': 'second'})
             (prior/proof).write_text(json.dumps(verify.return_value))
-            self.assertTrue(peer_follow.signed_off('encoder', prior, proof))
+            self.assertTrue(peer_follow.signed_off(group, prior, proof))
             del verify.return_value['archives']['b']
-            with self.assertRaisesRegex(RuntimeError, 'Changed union'):
-                peer_follow.signed_off('encoder', prior, proof)
+            with self.assertRaisesRegex(RuntimeError, 'Changed '+prior_group):
+                peer_follow.signed_off(group, prior, proof)
 
     def test_tiling_requires_both_verified_readout_records(self):
         import readout_plan
@@ -191,6 +240,35 @@ class PeerAdmission(unittest.TestCase):
             altered[5] = b['args'][5]
             with self.assertRaises(ValueError):
                 cloud_queue.harness_for(dict(job, args=altered))
+
+    def test_range_payload_binds_both_jobs_and_the_deployed_simulator(self):
+        import range_plan
+        import span_plan
+        jobs = range_plan.jobs()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = root/'inputs.tar.gz'
+            payload.write_bytes(b'fixture')
+            plan = dict(version=1, image=cloud_queue.IMAGE, inputs=cloud_queue.digest(payload))
+            (root/'lanes.json').write_text(json.dumps([[j['name']] for j in jobs]))
+
+            def route(pair):
+                (root/'jobs.json').write_text(json.dumps(dict(plan, jobs=pair)))
+                return peer_follow.follow.d.plan(root)[2]
+
+            workers = tuple(f.name for f in route(jobs)[2:])
+            self.assertEqual(workers, (*span_plan.WORKERS[:2], 'queue_range.py', *span_plan.WORKERS[2:]))
+            self.assertEqual(workers, range_plan.WORKERS)
+            a, b = jobs
+            for index, replacement in [(3, '40'), (5, a['args'][5]), (9, span_plan.EXE)]:
+                args = b['args'].copy()
+                args[index] = replacement
+                with self.subTest(index=index), self.assertRaisesRegex(ValueError, 'E712'):
+                    route([a, dict(b, args=args)])
+            with self.assertRaisesRegex(ValueError, 'E712'):
+                route([a, span_plan.jobs()[1]])
+            with self.assertRaisesRegex(ValueError, 'E712'):
+                route(jobs[::-1])
 
     def test_actor_study_uses_its_own_worker_and_shared_panels(self):
         with TemporaryDirectory() as tmp:
@@ -283,6 +361,26 @@ class PeerAdmission(unittest.TestCase):
             budget.side_effect = RuntimeError('exhausted')
             with self.assertRaisesRegex(RuntimeError, 'exhausted'):
                 peer_follow.admit('span', receipt, lease)
+
+    def test_range_checks_traffic_lease_and_the_five_hour_budget(self):
+        vast = peer_follow.follow.d.v
+        receipt = Path('.neural/project/attempt/lease.json')
+        lease = dict(hourly_limit=1.)
+        with (patch.object(peer_follow.time, 'time', return_value=1000),
+              patch.object(vast, 'project_deadline', return_value=9000) as deadline,
+              patch.object(vast, 'day_reservation') as budget,
+              patch.object(peer_follow, 'room', return_value=9_999_999_999) as room):
+            self.assertFalse(peer_follow.admit('range', receipt, lease))
+            room.return_value += 1
+            deadline.return_value = 4900
+            self.assertFalse(peer_follow.admit('range', receipt, lease))
+            budget.assert_not_called()
+            deadline.return_value += 1
+            self.assertTrue(peer_follow.admit('range', receipt, lease))
+            budget.assert_called_once_with(Path('.neural'), 1000, 300, 1., gpus=2)
+            budget.side_effect = RuntimeError('exhausted')
+            with self.assertRaisesRegex(RuntimeError, 'exhausted'):
+                peer_follow.admit('range', receipt, lease)
 
 
 if __name__ == '__main__':

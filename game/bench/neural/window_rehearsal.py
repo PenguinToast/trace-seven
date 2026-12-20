@@ -40,7 +40,7 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
               'mix_plan': 'queue_mix.py', 'warm_plan': 'queue_warm.py', 'soft_plan': 'queue_soft.py',
               'pairing_plan': 'queue_pairing.py', 'trace_plan': 'queue_trace.py',
               'order_plan': 'queue_order.py', 'peer_plan': 'queue_peer.py',
-              'span_plan': 'queue_span.py', 'switch_plan': 'queue_switch.py',
+              'span_plan': 'queue_span.py', 'range_plan': 'queue_range.py', 'switch_plan': 'queue_switch.py',
               'group_plan': 'queue_group.py', 'phase_weight_plan': 'queue_phase.py',
               'baseline_plan': 'queue_baseline.py', 'tiling_plan': 'queue_tiling.py'}[plan.__name__]
     require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
@@ -62,9 +62,7 @@ def run(target, job, pin=None):
 
 
 def pack(target, job, terminal, count):
-    transport = archive
-    if cloud_queue.span_job(job):
-        import span_window as transport
+    transport = cloud_queue.window_validator(job)
     with chdir(target):
         stamp = transport.native_snapshot(job, terminal, 0, vars(queue_pack), rounds=4, mid=1)
     path = target/'snapshot.tar.gz'
@@ -177,6 +175,7 @@ if __name__ == '__main__':
     group.add_argument('--warm', action='store_true', help='Use E475 parents with the restricted weights reader')
     group.add_argument('--peer', choices=('ab', 'cd'), help='Use the E541 fixed and rotating Scratch peers')
     group.add_argument('--span', action='store_true', help='Continue E475 parents on independent deal streams')
+    group.add_argument('--range', action='store_true', help='Rehearse E712 long Scratch continuations')
     group.add_argument('--switch', action='store_true', help='Use E546 warm continuations on CPU')
     group.add_argument('--group', action='store_true', help='Exercise E549 entropy and paired panels')
     group.add_argument('--baseline', action='store_true', help='Exercise E565 lagged Runner baseline')
@@ -211,6 +210,9 @@ if __name__ == '__main__':
         os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     elif args.span:
         import span_plan as plan
+        os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
+    elif args.range:
+        import range_plan as plan
         os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     elif args.peer:
         import peer_plan

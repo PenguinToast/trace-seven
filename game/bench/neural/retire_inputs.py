@@ -71,6 +71,8 @@ def _training_inputs(root, launch, jobs, lanes, files):
     else:
         if root.name == 'cloud-span-e542':
             import span_plan as study
+        elif root.name == 'cloud-range-e712':
+            import range_plan as study
         elif root.name == 'cloud-switch-e546':
             import switch_plan as study
         elif root.name == 'cloud-group-e549':

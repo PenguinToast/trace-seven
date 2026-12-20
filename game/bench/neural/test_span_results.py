@@ -17,13 +17,13 @@ from test_duplex_evidence import fixture
 from test_scorecard import fixtures
 
 
-def child():
+def child(study=results.SPAN, spec=None):
     """A full sparse second lane. A retry and a dispute precede a restart."""
     data = fixture(1, recovery=True)
-    job, lane, spec = 'span-b', 'lane1', results.protocol()
+    job, lane, spec = tuple(study.seeds)[1], 'lane1', spec or results.protocol()
     seed = spec.seeds[job][1]
     files, hashes, queue, perf = (data[k] for k in ('files', 'hashes', 'queue', 'perf'))
-    parent = plan.PARENTS[job]
+    parent = study.parents.PARENTS[job]['checkpoint']
     queue.update(args=['.neural/'+job, '--window-curve', '240'], parent=parent)
     hashes['scratch.pt'] = parent
 
@@ -41,7 +41,7 @@ def child():
     rounds = results.heads.workload(files[workload], job+'-1', spec, links='current')
     identity, settings = bounded.worker(queue, hashes, lane, seed, protocol=spec, workload=workload)
     save(lane+'/args.json', settings)
-    record = results.span_rate.assignment(seed, lane, hashes[workload])
+    record = study.rate.assignment(seed, lane, hashes[workload])
     logs, omitted = [], {f'lane0/{i:04d}.pt': digest(str(i).encode()) for i in range(240) if i not in (119, 239)}
     for i, r in enumerate(rounds):
         key = f'{lane}/{i:04d}'
@@ -72,7 +72,7 @@ def child():
     return dict(data, rounds=rounds, seed=seed, protocol=spec, seeds=spec.seeds, omitted=omitted)
 
 
-def evidence(slot):
+def evidence(slot, plan=plan, study=results.SPAN):
     job = plan.jobs()[slot]
     name = job['name']
     files, hashes = {}, {'scratch.pt': plan.PARENTS[name]}
@@ -80,7 +80,7 @@ def evidence(slot):
                     initial=hashes['scratch.pt'], markers={}, omitted={})
     for j, lane in enumerate(results.base.LANES):
         files[lane+'-workload.json'] = (name+lane).encode()
-        rate = results.span_rate.assignment(plan.SEEDS[name][j], lane, digest(files[lane+'-workload.json']))
+        rate = study.rate.assignment(plan.SEEDS[name][j], lane, digest(files[lane+'-workload.json']))
         timer = dict(warm_rate=rate, effective_lr=3e-6, ordered_ppo=dict(passes=[dict(backward=2), dict(backward=3)]))
         for i in range(240):
             stem = f'{lane}/{i:04d}'
@@ -176,12 +176,53 @@ class SpanResults(unittest.TestCase):
             results.commitments(job, files, hashes, manifest)
 
     def test_parent_and_midpoint_contrasts_and_restarted_clocks(self):
+        self.compare_family(plan, results.SPAN)
+
+    def test_range_requires_new_registration_order_and_correct_e542_parent_lane(self):
+        import range_plan
+        import range_results
+        study = range_results.RANGE
+        spec = results.base.study_for(range_plan.TARGET)
+        self.assertEqual((spec.root, spec.rounds, spec.seeds), (study.root, 240, study.seeds))
+        with patch.object(range_plan, 'REGISTRATIONS', results.REGISTRATIONS), self.assertRaises(ValueError):
+            range_results.protocol()
+        with patch.dict(study.parents.PARENTS['range-b'], lane=0), self.assertRaisesRegex(ValueError, 'A0'):
+            range_results.protocol()
+        data = child(study, spec)
+        stats, _ = duplex_evidence.verify_lane(**data)
+        self.assertEqual((stats['games'], stats['updates'], stats['epochs']), (103680, 240, 2))
+        self.assertEqual((stats['replayed'], stats['disputed'], stats['segments']), (2, 1, 2))
+        with self.assertRaisesRegex(ValueError, 'parent'):
+            duplex_evidence.verify_lane(**dict(data, protocol=results.protocol()))
+        data['hashes']['scratch.pt'] = plan.PARENTS['span-b']
+        with self.assertRaisesRegex(ValueError, 'parent'):
+            duplex_evidence.verify_lane(**data)
+        self.compare_family(range_plan, study)
+
+    def test_range_terminal_proof_cannot_cross_studies(self):
+        import cloud_queue
+        import range_plan
+        import range_results
+        job, files, hashes, manifest = evidence(0, range_plan, range_results.RANGE)
+        reader = results.base.window_reader(job['name'])
+        self.assertIs(reader, range_results)
+        validator = cloud_queue.window_validator(job)
+        self.assertEqual(validator.NAMES, tuple(range_results.SEEDS))
+        with patch.object(validator, 'validate', return_value=manifest) as verify:
+            self.assertEqual(reader.terminal('archive', job, files, hashes), manifest['omitted'])
+            verify.assert_called_once_with('archive', job, terminal=True)
+        with self.assertRaisesRegex(ValueError, 'checkpoint'):
+            results.commitments(job, files, hashes, manifest)
+        with self.assertRaisesRegex(ValueError, 'range archive'):
+            reader.terminal('archive', plan.jobs()[0], files, hashes)
+
+    def compare_family(self, plan, study):
         scores, changes = panels()
         devices = []
-        for i, (name, seeds) in enumerate(results.SEEDS.items()):
-            job, files, hashes, manifest = evidence(i)
+        for i, (name, seeds) in enumerate(study.seeds.items()):
+            job, files, hashes, manifest = evidence(i, plan, study)
             rows = results.base.compare(scores, changes, seeds, ages=(120, 240))
-            detail = results.detail(files, scores, name=name)
+            detail = results.detail(files, scores, name=name, study=study)
             self.assertEqual(detail['training']['lane1']['adam_steps']['120'], detail['parent']['adam_steps']+600)
             families = detail['training']['lane0']['families']['corp']
             self.assertEqual(families['medium+guarded']['own']['improved'], 12)
@@ -195,7 +236,8 @@ class SpanResults(unittest.TestCase):
                 coverage={lane: dict(backward=1200) for lane in results.base.LANES},
                 window=dict(measured={k: h for k, h in hashes.items() if k.endswith('.pt')},
                             omitted_commitments=manifest['omitted'])))
-        result = results.summarize(devices)
+        result = results.summarize(devices, study=study)
+        self.assertIn(study.origin, result['note'])
         self.assertEqual(result['pooled']['games_per_gpu_hour'], 103680)
         self.assertEqual(len(result['summary']), 12)
         medium = next(x for x in result['summary'] if x['opponent'] == 'medium')
@@ -204,10 +246,10 @@ class SpanResults(unittest.TestCase):
         for i, change in enumerate(medium['by_seed_pp']):
             self.assertAlmostEqual(change, (-1)**i * 200/3)
         devices[0].update(resumed=True, totals=None)
-        self.assertIsNone(results.summarize(devices)['pooled'])
+        self.assertIsNone(results.summarize(devices, study=study)['pooled'])
         devices[0]['openings']['lane1'] = devices[1]['openings']['lane0']
         with self.assertRaisesRegex(ValueError, 'reused stream'):
-            results.summarize(devices)
+            results.summarize(devices, study=study)
         changes['120_to_240']['lane1'] = changes['240']['lane1']
         with self.assertRaisesRegex(ValueError, 'contrast'):
             results.base.compare(scores, changes, seeds, ages=(120, 240))

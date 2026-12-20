@@ -84,7 +84,7 @@ def summarize(clocks, rows):
 def verified_devices(attempt, verified):
     """Recheck each device once, retaining only one terminal archive at a time."""
     spec = curve_results.study_for(attempt.parent)
-    span = spec.root == curve_results.SPAN_ROOT
+    span = spec.root in curve_results.SUSTAINED_ROOTS
     jobs, _ = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(attempt/'campaign.log', attempt, study=spec)
     for slot, (job, device) in enumerate(zip(jobs, verified['devices'], strict=True)):
@@ -94,11 +94,7 @@ def verified_devices(attempt, verified):
         path = attempt/(name+'.tar.gz')
         files, hashes = heads.read_archive(path, job, receipts[name], extended=True, curve=True)
         if '--window-curve' in job['args']:
-            if span:
-                from span_results import terminal
-            else:
-                from window_results import terminal
-            omitted = terminal(path, job, files, hashes)
+            omitted = curve_results.window_reader(name).terminal(path, job, files, hashes)
             require(device['window']['manifest'] == hashes['window.json']
                     and device['window']['omitted_commitments'] == omitted, 'Changed sparse receipts')
         study = json.loads(files['study.json'])

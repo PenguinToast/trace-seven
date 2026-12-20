@@ -1,7 +1,7 @@
-"""E671. Combine paired opening intervals on the two independent E549 or E556 grids.
+"""E671. Combine paired opening intervals on the independent E549, E556 or E599 grids.
 
 Read only the verified operator JSON, never a worker checkpoint.
-Use group_intervals.py ATTEMPT/group.verified.json or phase.verified.json.
+Pass group.verified.json, phase.verified.json or tiling.verified.json.
 """
 import argparse
 import json
@@ -55,7 +55,7 @@ def report(data):
             'Repeated parent, archive or control')
     details = [d['detail'] for d in (a, b)]
     key, = set(details[0]['training']) - {'control'}
-    require(key in ('high', 'weighted') and all(set(d['training']) == {'control', key} for d in details),
+    require(key in ('high', 'weighted', 'shifted') and all(set(d['training']) == {'control', key} for d in details),
             'Wrong treatment')
     rows = [paired(pair, key) for pair in zip(*(d['rows'] for d in details), strict=True)]
     expected = {(i, seat, op) for i in (16, 40) for seat in ('corp', 'runner')

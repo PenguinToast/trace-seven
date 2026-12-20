@@ -228,12 +228,16 @@ def pin_sequence(plans, receipt, instance, *, write):
     return sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
 
 
-def acquire(folder, receipt, key, instance, tools, *, after=None, then=()):
+def acquire(folder, receipt, key, instance, tools, *, after=None, then=(), retained=None):
     plans = sequence(folder, key, after, then)
     campaign = pin_sequence(plans, receipt, instance, write=True)
     claimed = folder / 'claimed.json'
     expected = None
-    if not claimed.exists():
+    if retained is not None:
+        d.lease.check_stream(receipt, retained)
+        check(claimed.is_file() and retained['campaign'] == campaign and Path(retained['claimed']) == claimed,
+              'Changed retained claim')
+    elif not claimed.exists():
         expected = wait_turn(folder, receipt, instance, after) if after else None
         d.queue.wait_for_idle(receipt, folder.parent)
     check(pin_sequence(plans, receipt, instance, write=False) == campaign, 'Lease changed while waiting')
@@ -241,7 +245,7 @@ def acquire(folder, receipt, key, instance, tools, *, after=None, then=()):
     vast = d.v.Vast(api)
     stores = {k: d.archives(p.parent.name, secret)['scratch'] for p, k, _ in plans}
     d.check_archive_usage(stores[key])
-    if not claimed.exists():
+    if retained is None and not claimed.exists():
         check(not any(d.QueueArchive(stores[k], job['name'], k)._records()
                       for p, k, _ in plans for job in pinned(p.parent, k)[0]),
               'Plan has prior recovery data')
@@ -250,7 +254,11 @@ def acquire(folder, receipt, key, instance, tools, *, after=None, then=()):
     data = json.loads(claimed.read_bytes())
     check(data['scope'] is None and data['lease']['id'] == instance, 'Expected the original clean handoff')
     d.lease.check(vast, receipt, data['lease'])
-    token = d.lease.hold_stream(receipt, campaign, data['host'], claimed)
+    if retained is not None:
+        d.lease.check_stream(receipt, retained)
+        token = retained
+    else:
+        token = d.lease.hold_stream(receipt, campaign, data['host'], claimed)
     return vast, stores, data, token
 
 
@@ -269,8 +277,7 @@ def retirement_plan(after, then, launch):
     return spec
 
 
-def unstarted(folder, key, after):
-    """Allow an inspected preflight failure only before any retirement intent or deployment."""
+def _unstaged(folder, key):
     fields = {'selection.json', 'claimed.json', 'uploads.lock', 'campaign.log', 'outbox'}
     outbox = folder/'outbox'
     check(folder.resolve(strict=True) == folder and {p.name for p in folder.iterdir()} == fields
@@ -279,15 +286,81 @@ def unstarted(folder, key, after):
           and all(p.is_file() and p.resolve(strict=True) == p and p.stat().st_nlink == 1
                   for p in [*(folder/name for name in fields-{'outbox'}), outbox/'uploads.lock'])
           and (folder/'campaign.log').read_text().splitlines()
-          == ['dual plan '+folder.parent.name+' '+key, 'attempt '+str(folder)]
-          and not any(os.path.lexists(after/('retire-window.'+suffix+'.json')) for suffix in ('intent', 'done')),
+          == ['dual plan '+folder.parent.name+' '+key, 'attempt '+str(folder)],
           'Inspect previous retirement or deployment before resuming')
 
 
+def unstarted(folder, key, after):
+    """Allow an inspected preflight failure only before any retirement intent or deployment."""
+    _unstaged(folder, key)
+    check(not any(os.path.lexists(after/('retire-window.'+suffix+'.json')) for suffix in ('intent', 'done')),
+          'Inspect previous retirement or deployment before resuming')
+
+
+# One inspected, fully committed handoff. A different instance, attempt,
+# selection or even a self-consistent replacement receipt is ineligible.
+_UNION_PINS = {
+    'claimed.json': 'cd3aa3cfb36862e3cded8d11ae0762d3d0f0a223447b732df8746b03edb12da2',
+    'selection.json': '632cb360a9dd766667dd6978475b4e59fae78f492aec21c9705ffe8f47231f20',
+}
+_TILING_PINS = {
+    'deployed.json': '9abf6324e25720b9cbee72a416284dc8cb5a01e9ca9c7857415e4b3ac86d7888',
+    'tiling.verified.json': '93594abf58fbd8501495be9524ff831f3e77d3177b021bb5006d6cac7eee66d9',
+    'retire-window.intent.json': 'ba855da88649e452004446b857759c321f51f4d04b3586d9c7f4b3c0f060d964',
+    'retire-window.done.json': '6f713ed817fb696b49ad3dcd7747b06eab9131fc1faaf3488648415a1fdf8de6',
+}
+
+
+def retired_union(folder, key, after, receipt, instance, launch, *, devices=None):
+    """Recheck E606's existing fence without claiming, retiring or staging anything."""
+    import tiling_plan
+    import union_plan
+    check(key == union_plan.LAUNCH and folder.parent == union_plan.TARGET.resolve()
+          and launch == tiling_plan.LAUNCH and after.parent == tiling_plan.TARGET.resolve()
+          and after.resolve(strict=True) == after and not os.path.lexists(after/'sequence.json'),
+          'Expected the independent E599 to E606 handoff')
+    _unstaged(folder, key)
+    check(all(p.stat().st_size == 0 for p in (folder/'uploads.lock', folder/'outbox/uploads.lock')),
+          'Changed E606 lock')
+    rows = {}
+    for root, pins in ((folder, _UNION_PINS), (after, _TILING_PINS)):
+        for name, pin in pins.items():
+            path = root/name
+            check(path.is_file() and path.resolve(strict=True) == path and path.stat().st_nlink == 1,
+                  'Missing or unsafe handoff record '+name)
+            raw = path.read_bytes()
+            check(sha256(raw).hexdigest() == pin, 'Changed handoff record '+name)
+            rows[name] = json.loads(raw)
+    intent, done = rows['retire-window.intent.json'], rows['retire-window.done.json']
+    check(intent['launch'] == launch and intent['committed'] is False and done == dict(intent, committed=True)
+          and intent['seed'] is False and intent['total_bytes'] == 4_631_660_000
+          and intent['slots'] == {s: dict(files=74, missing=0, bytes=2_315_830_000) for s in ('0', '1')},
+          'Incomplete E599 retirement')
+    assigned = rows['deployed.json']['devices']
+    check(rows['deployed.json'] == dict(key=launch, attempt=after.name, devices=assigned)
+          and len(assigned) == len(set(assigned)) == 2 and (devices is None or devices == assigned),
+          'Changed E599 devices')
+    campaign = pin_sequence(sequence(folder, key, after, ()), receipt, instance, write=False)
+    stream = receipt.with_suffix('.stream')
+    check(stream.is_file() and stream.resolve(strict=True) == stream and stream.stat().st_nlink == 1
+          and not any(os.path.lexists(receipt.with_suffix(s)) for s in ('.idle', '.repair', '.interrupted')),
+          'Expected retained E606 stream')
+    token = json.loads(stream.read_bytes())
+    d.lease.check_stream(receipt, token)
+    check(token['campaign'] == campaign and Path(token['claimed']) == folder/'claimed.json'
+          and rows['claimed.json']['lease']['id'] == instance and rows['claimed.json']['scope'] is None,
+          'Lost retained E606 claim')
+    return token
+
+
 def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False, retire_window=None,
-        retry_preflight=False):
+        retry_preflight=False, retry_after_retirement=False):
     cleanup = retirement_plan(after, then, retire_window)
-    if retry_preflight:
+    retained = None
+    if retry_after_retirement:
+        check(not retry_preflight and cleanup is not None and quoted and not then, 'Expected one retired handoff')
+        retained = retired_union(folder, key, after, receipt, instance, cleanup.launch)
+    elif retry_preflight:
         check(cleanup is not None and quoted and not then, 'Expected one inspected handoff')
         unstarted(folder, key, after)
         campaign = pin_sequence(sequence(folder, key, after, then), receipt, instance, write=False)
@@ -299,7 +372,8 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         check(cleanup is None or not (folder/'claimed.json').exists(),
               'Only a fresh successor may retire the predecessor. Inspect any prior intent before resuming.')
     order = sequence(folder, key, after, then)
-    vast, stores, original, token = acquire(folder, receipt, key, instance, tools, after=after, then=then)
+    vast, stores, original, token = acquire(folder, receipt, key, instance, tools, after=after, then=then,
+                                            retained=retained)
     lease, host = original['lease'], original['host']
     mutex = threading.Lock()
 
@@ -350,7 +424,11 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
 
             ssh = connect()
             check(d.devices(ssh, lease['gpu']) == devices, 'Device assignment changed')
+            if retry_after_retirement:
+                check(retired_union(folder, key, after, receipt, instance, cleanup.launch, devices=devices) == token,
+                      'Changed retained stream')
             if deployed.exists():
+                check(not retry_after_retirement, 'E606 has already been deployed')
                 check(json.loads(deployed.read_bytes()) == target, 'Deployment identity changed')
                 checks = shlex.quote(''.join(f'{d.digest(p)}  {p.name}\n' for p in payload))
                 for lane in plan:
@@ -372,12 +450,22 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
                     guard()
 
                 check(not (folder/'staging.json').exists(), 'Do not retry retirement while restaging')
-                budget.reserve(524288)
-                secret, = d.credentials(tools, ['r2-checkpoints'])
-                archive = d.archives(cleanup.root, secret)['scratch']
-                size = retire_rounds.handoff(ssh, after, cleanup, archive, devices, check_owner)
-                print('Retired verified predecessor intermediates', cleanup.launch, size, flush=True)
+                if retry_after_retirement:
+                    check_owner()
+                else:
+                    budget.reserve(524288)
+                    secret, = d.credentials(tools, ['r2-checkpoints'])
+                    archive = d.archives(cleanup.root, secret)['scratch']
+                    size = retire_rounds.handoff(ssh, after, cleanup, archive, devices, check_owner)
+                    print('Retired verified predecessor intermediates', cleanup.launch, size, flush=True)
+            if root.name == 'cloud-range-e712' and not (folder/'staging.json').exists():
+                import range_space
+                check(quoted and not then and cleanup is None and after is not None, 'Unexpected E712 chain')
+                range_space.release(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             wait_for_space(ssh, guard, schedule)
+            if retry_after_retirement:
+                check(retired_union(folder, key, after, receipt, instance, cleanup.launch, devices=devices) == token,
+                      'Changed handoff before staging')
             staging = folder / 'staging.json'
             retry = staging.is_file()
             if retry:

@@ -26744,3 +26744,152 @@ The E631 replay checker now verifies the original signed-off package
 and launch independently of edits to the trainer.
 All 170 archive members passed. The earlier E606 and E599 packages
 remain unchanged. Re-read a completed archive if reporting is interrupted.
+
+### E712 · Four independent chance streams on a wider set of registrations
+
+E542 trained four children on fresh games but the second half repeated
+17,227 Standard pairings. E712 takes E542 A0 and B1 and restores their
+AdamW ages of 127,374 and 128,160. Give each two independent streams
+with seeds 1061, 1063, 1069 and 1087. Each has 240 updates of 432
+games. The four streams use a common registration schedule but different
+shuffles and policy samples. 414,720 is a training budget. Count games
+only after the independent referee and learner receipts pass.
+
+Compare against the union of all pairings in E542, E686, E689 and
+the reserved E699 training schedule. The first proposed rotation at
+offset 480 would have repeated all Standard pairings and introduced
+40,997 new pairs overall. Discard it before play. Where a pairing would
+repeat, try one legal copy swap on either side, retaining identity,
+format, titles, faction, type, points and breaker status. Use an
+existing variant with a new opponent when possible. Keep the Swiss and
+held-out exclusions, and leave the two fixed lessons unchanged.
+Check all 613 designs in every update.
+
+| Pool | Scheduled | Distinct new pairs | Slots already in earlier rotations |
+| --- | ---: | ---: | ---: |
+| Standard | 38,640 | 38,451 | 189 |
+| Open | 64,560 | 64,547 | 13 |
+| Starter and boosted | 480 | 0 | 480 |
+| Total | 103,680 | 102,998 | 682 |
+
+Count a list by identity and sorted title counts. Of 19,104 lists,
+13,357 are new to these rotations. Prior covers 186,189 pairings.
+This comparison describes registration diversity. New pairings are
+not a measure of new strategic situations or playing strength.
+
+Build with `python -IB bench/neural/range_plan.py`, then check with
+`--check --deals`. The trusted generator emits a compact, ordered
+table. Bun in the packaged source expands it to all four manifests.
+Independent Python reconstruction verified registration hash
+`b8464a359945598a` and all four chance streams. Package `824ad1f1d497c089`,
+launch `7feb083fc64ad884`. The release uses the pinned E599 Linux
+simulator, E542's original two-pass PPO and TS referee, regular
+entropy .003, learning rate .000003 and KL penalty .2. Use the existing
+worker after the E631 benchmark with the original spend gates.
+Each device compares both learners to their own common parent and
+scores at 120 and 240 updates on a single development grid. Count
+two independent grids. Keep the registered confirmation deals sealed.
+
+### E713 · Read both completed learning comparisons once
+
+E687 waits one additional voluntary decision before the actor
+bootstraps. E599 shifts the cut between histories on the second PPO
+pass. Each has its own paired ordinary control. These are different
+parents, schedules and development grids. Avoid cross-study pooling.
+Use `continued_panels.py two_step` and `group_intervals.py
+ATTEMPT/tiling.verified.json` for readback without playing games.
+
+| Change | Seat and field | Control → trial | Net wins A / B | Paired change in points [95%] |
+| --- | --- | ---: | ---: | ---: |
+| E687 | Corp Hard | 130 → 137 | +9 / −2 | +2.43 [−4.35, +9.21] |
+| E687 | Runner Hard | 96 → 104 | +6 / +2 | +2.78 [−2.83, +8.39] |
+| E687 | Corp transfer | 652 → 637 | −8 / −7 | −1.74 [−5.14, +1.67] |
+| E687 | Runner transfer | 510 → 533 | +8 / +15 | +2.66 [−.53, +5.85] |
+| E599 | Corp Hard | 115 → 127 | +1 / +11 | +4.17 [−2.35, +10.69] |
+| E599 | Runner Hard | 87 → 94 | +6 / +1 | +2.43 [−3.47, +8.33] |
+| E599 | Corp transfer | 620 → 608 | −10 / −2 | −1.39 [−4.97, +2.19] |
+| E599 | Runner transfer | 526 → 534 | +4 / +4 | +.93 [−2.51, +4.36] |
+
+Each Hard comparison uses 288 games per seat and each transfer
+comparison uses 864. E687 Runner gained 6, 13, 4 against Medium,
+Guarded, Past. E599 Runner changed by −1, −2, +11. For E687 Runner,
+dropping each own or opposing family keeps the Hard change between
++1.14 and +4.17 points and transfer between +1.52 and +3.66. Both
+grids lost Corp transfer for each change. Neither intervention meets
+the bar for replacing ordinary PPO. Delayed Runner credit merits a
+separate test if a later independent parent is available.
+
+E599 verified 69,120 games at 61,009 and 60,188 games/h on the
+concurrent 4090s. Pooled per GPU-hour was 60,596 through training
+and 45,267 through panel exit. No caps. The first transfer report
+used an old imported module. A fresh process verified both terminal
+archives and the drained journal, recovering 531,616,658 and
+504,119,480 bytes sent without resimulation.
+
+The 4090s averaged 58.6% and 57.2% sampled activity while training,
+15.5% and 15.0% during evaluation, 47.7% and 46.4% overall. The
+five panels took about 685 and 695 seconds. This comparison uses
+the earlier Linux trainer. The 100,000 accepted games/h target
+includes both PPO passes and the referee. Report panels separately.
+
+### E714 · Preserve the handoff when a completed cleanup leaves too little space
+
+E606 was already claimed on the retained host. Its predecessor
+had completed the verified removal of 148 intermediate checkpoints
+totalling 4,631,660,000 bytes. It still failed the 12 GB free-space
+check before staging. Preserve this condition. Never repeat a
+completed retirement or consume a partially published receipt.
+
+`peer_follow.py union ... --retry-after-retirement` checks this
+one stopped claim, the original stream, lease, deployment, both
+receipts, retired byte counts, closed E599 verification, untouched
+headers and empty outbox. With `--run` check both GPU identities
+and free space again. The operator verified earlier input packages
+against local archives, their drained R2 receipts and the remote
+files. Removed duplicate input copies only. Free bytes increased
+from 11,682,246,656 to 12,650,692,608. Both E606 jobs started once.
+Keep the four immediate delta bases. For E712, `range_space.py`
+checks the two closed replay packages, saves each exact preview,
+retires only the lane copies, verifies the empty readback and
+leaves the shared inputs available. E631 can recover a missing
+operator report from both closed archives and monitor after the
+publication grace. An existing report must match.
+
+The E712 CPU rehearsals used `window_rehearsal.py DIR --range
+--exe EXE --slot 0 --counts 5` and a separate directory for
+`--slot 1 --counts 6`. Both restored the sparse prefix, including
+one and two omitted weights respectively. The three and two
+fresh suffixes matched their uninterrupted references on all
+checkpoint hashes and five panels apiece. Retained proof records
+in the local research directory and removed 2,351,771,061 bytes
+of temporary rehearsal files. No rehearsal games count as training.
+
+### E715 · Separate longer ordinary training from changing the opponent
+
+E689 (`1267bda713a40486`) continued the ordinary E686 learners on
+independent chance streams. It added 31,104 games per learner,
+62,208 total at 94,089 games/h on one local 4090. Compare against
+the earlier E686 panels on the same two grids. Keep E689 as the
+reference for the ongoing reciprocal-opponent test.
+
+| Seat and field | E686 → E689 | Grid A / B net wins | Paired change in points [95%] |
+| --- | ---: | ---: | ---: |
+| Corp Hard | 130 → 127 of 288 | +3 / −6 | −1.04 [−7.69, +5.60] |
+| Runner Hard | 96 → 106 of 288 | +8 / +2 | +3.47 [−3.05, +10.00] |
+| Corp transfer | 652 → 668 of 864 | +5 / +11 | +1.85 [−1.26, +4.96] |
+| Runner transfer | 510 → 536 of 864 | −3 / +29 | +3.01 [−.57, +6.59] |
+
+Relative to E710 before either continuation, the combined E686 and
+E689 changes are −14 Corp and +7 Runner wins against Hard, +9 Corp
+and −4 Runner wins on transfer. Runner gained 2, 12 and 12 wins
+against Medium, Guarded and Past relative to E686. The large variation
+between grids argues against selecting the training duration on one
+seed. Dropping one own or opposing deck family leaves the Runner
+Hard change relative to E686 between +2.27 and +4.55 points.
+
+E606 replayed fixed E428 material on two cloud GPUs with two warm
+repetitions apiece. Summed layout and PPO time was 33.275 s for
+dense, 40.969 s for eight-step grouping and 40.117 s for sixteen.
+The grouped methods projected 84.22% and 90.56% fewer slots.
+Reject this implementation for standalone speed. Count zero new
+games. Evaluate CUDA graph capture separately on the same material.
