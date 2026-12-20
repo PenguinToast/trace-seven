@@ -355,6 +355,8 @@ def retired_union(folder, key, after, receipt, instance, launch, *, devices=None
 
 def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=False, retire_window=None,
         retry_preflight=False, retry_after_retirement=False):
+    check(all(p.parent.name != 'cloud-shared-e721' for p in (folder, *(p for p, _ in then))),
+          'E721 is evidence only. Use the corrected live actor in E763.')
     cleanup = retirement_plan(after, then, retire_window)
     retained = None
     if retry_after_retirement:

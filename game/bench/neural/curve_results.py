@@ -80,6 +80,10 @@ def study_for(root):
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
+    if root.name == group_clock.SHARED_RETRY:
+        import shared_retry_plan
+        import shared_results
+        return shared_results.protocol(study=shared_retry_plan, root=root.name)
     if root.name == group_clock.SHARED:
         import shared_results
         return shared_results.protocol()

@@ -119,6 +119,13 @@ def window_reader(root):
     if root == 'cloud-group-e549':
         import group_results
         return group_results
+    if root == 'cloud-shared-e763':
+        from functools import partial
+        from types import SimpleNamespace
+        import shared_retry_plan
+        import shared_results
+        return SimpleNamespace(protocol=partial(shared_results.protocol, study=shared_retry_plan, root=root),
+                               report=shared_results.report)
     if root == 'cloud-shared-e721':
         import shared_results
         return shared_results

@@ -24,13 +24,13 @@ from tail_results import contrasts
 import shared_plan as plan
 
 
-def protocol():
+def protocol(*, study=plan, root=group_clock.SHARED):
     require(plan.adapter is shared_rule and plan.FIELD == plan.ENABLED == plan.LABEL == 'shared'
             and list(plan.SEEDS.items()) == [('shared-a', (1091, 1091)), ('shared-b', (1093, 1093))]
             and shared_rule.PARENTS == {'shared-'+k: span_parents.PARENTS['span-'+k] for k in 'ab'}
             and digest(Path(shared_epoch.__file__).read_bytes().replace(b'\r\n', b'\n'))
             == plan.SCRIPTS['shared_epoch.py'], 'Unexpected learner, assignments or verifier')
-    return paired.protocol(study=plan, root=group_clock.SHARED, prefix='shared')
+    return paired.protocol(study=study, root=root, prefix='shared')
 
 
 def training(files, seed, lane, enabled):
@@ -105,7 +105,12 @@ def cost(device):
 
 
 def report(attempt, controller=None):
-    result = group_results.grouped_report(attempt, controller, plan, protocol(), detail,
+    if attempt.parent.name == group_clock.SHARED_RETRY:
+        import shared_retry_plan as study
+    else:
+        study = plan
+    spec = protocol(study=study, root=attempt.parent.name)
+    result = group_results.grouped_report(attempt, controller, study, spec, detail,
                                            'Shared encoder minus ordinary PPO. Device throughput covers both '
                                            'learners. Per-arm timing excludes the learning queue wait. The exclusive '
                                            'interval runs from learner admission through the saved checkpoint.')

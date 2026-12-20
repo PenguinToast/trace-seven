@@ -571,7 +571,7 @@ def plan_inputs(root):
     here = Path(__file__).resolve().parent
     payload = [root / 'inputs.tar.gz', path, here / 'queue_pack.py']
     harnesses = {harness_for(job) for job in plan['jobs']}
-    if 'queue_shared.py' in harnesses or root.name == 'cloud-shared-e721':
+    if 'queue_shared.py' in harnesses or root.name in ('cloud-shared-e721', 'cloud-shared-e763'):
         if (harnesses != {'queue_shared.py'} or tuple(j['name'] for j in plan['jobs']) != SHARED
                 or any(j['args'][-1] != '.neural/progress-e599' for j in plan['jobs'])):
             raise ValueError('Expected the E721 pair with the E599 simulator')

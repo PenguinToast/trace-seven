@@ -85,6 +85,8 @@ def _training_inputs(root, launch, jobs, lanes, files):
             import tiling_plan as study
         elif root.name == 'cloud-shared-e721':
             import shared_plan as study
+        elif root.name == 'cloud-shared-e763':
+            import shared_retry_plan as study
         else:
             return {}
         expected = study.jobs()

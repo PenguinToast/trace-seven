@@ -28794,3 +28794,38 @@ do not isolate registration diversity from other schedule changes.
 Do not extend ordinary training on the basis of the midpoint rebound.
 Keep E721's matched computation experiment and the E737 and E756
 learning comparisons separate.
+
+### E763 · Carry the actor capture fix into the live learner package
+
+E721 stopped at the first shared PPO capture on both devices. The
+two logs report an in-place update of an inference tensor at
+`capture_begin`. E633 fixed this in source. E721 inherited the
+older actor from the base experiment while importing the encoder
+from the standalone timing package. No E721 result is eligible.
+One ordinary update had saved on A. Preserve its checkpoint, marker,
+exit logs and device samples separately. Restart both devices from
+the original parents, excluding partial work from the comparison.
+
+On the trusted operator, `shared_failed.py` checked both failed
+processes, original claim, lease, watchdog, empty journals and
+empty R2 prefixes. It checked the preserved update against the
+marker and both copies against worker hashes before returning the
+supervised ticket. With 11,692,142,592 free bytes, reclaim only the
+two slot copies each of Bun and the input archive, 483,803,234
+bytes. Keep the delta base, local package and all training outputs.
+The existing machine had 12,175,745,024 free bytes after cleanup.
+
+Use `shared_retry_plan.py --check` with Bun on PATH. The new plan
+`55c3218960ee9dcf`, launch `4d22df9fb4e9e39e`, changes only
+`inference.py` among 643 inputs. Actor forward passes still use
+inference mode. First capture establishes the shared CUDA state
+outside it. Require the corrected actor digest in new grouped
+packages using the shared learner. Historical E721 remains readable
+and cannot launch again through the streaming controller.
+
+`peer_follow.py shared-retry` binds the old failure evidence to the
+new attempt and keeps E721's seeds, jobs, assignments, controls,
+workloads and primary comparisons. New archives have their own
+namespace. The compressed deployment delta was 41,798 bytes.
+Both first snapshots reached verified R2 storage on the retained
+pair. No new lease or budget change.

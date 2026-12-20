@@ -11,11 +11,13 @@ import bounded_replicates
 import cloud_queue
 import curve_results
 import dual_queue
+import group_plan
 import ordered_curve_results
 import retire_inputs
 import retire_rounds
 import shared_epoch
 import shared_plan as plan
+import shared_retry_plan as retry
 import shared_results
 from test_ordered_curve import marker
 import tiling_plan
@@ -23,6 +25,28 @@ import window_archive
 
 
 class SharedRouting(unittest.TestCase):
+    def test_live_graph_guard_uses_packaged_actor(self):
+        old = {retry.ACTOR: retry.BEFORE}
+        group_plan.check_live_graphs(old)
+        shared = old | {retry.PREFIX+'shared_epoch.py': plan.SCRIPTS['shared_epoch.py']}
+        with self.assertRaisesRegex(ValueError, 'inference mode'):
+            group_plan.check_live_graphs(shared)
+        group_plan.check_live_graphs(shared | {retry.ACTOR: retry.AFTER})
+
+    def test_retry_keeps_games_but_separates_archives(self):
+        original = shared_results.protocol()
+        spec = curve_results.study_for(retry.TARGET)
+        self.assertEqual(spec, retire_rounds.window_reader(spec.root).protocol())
+        self.assertEqual(spec.launch, retry.LAUNCH)
+        self.assertNotEqual(spec.launch, original.launch)
+        self.assertEqual((spec.seeds, spec.reference), (original.seeds, original.reference))
+        jobs = plan.jobs()
+        lanes = [[j['name']] for j in jobs]
+        files = {j['args'][5]: plan.PARENTS[j['name']] for j in jobs}
+        self.assertEqual(retire_inputs._training_inputs(retry.TARGET, spec.launch, jobs, lanes, files), files)
+        with self.assertRaisesRegex(ValueError, 'Changed training input'):
+            retire_inputs._training_inputs(retry.TARGET, original.launch, jobs, lanes, files)
+
     def test_resource_cost_excludes_time_waiting_for_the_other_learner(self):
         # The faster arm waited longer. Counting all staging time would
         # reverse the result and confuse resource cost with wall time.

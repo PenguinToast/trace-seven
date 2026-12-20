@@ -301,7 +301,7 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root == group_clock.SHARED:
+        if protocol.root in group_clock.SHARED_ROOTS:
             from shared_rule import assignment
         elif protocol.root == group_clock.TILING:
             from end_tiling import assignment

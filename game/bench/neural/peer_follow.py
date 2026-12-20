@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'shared-retry':
+        import shared_plan
+        return shared_plan.TARGET, shared_plan.LAUNCH, 'campaign.log'
     if group == 'shared':
         import range_plan
         return range_plan.TARGET, range_plan.LAUNCH, 'range.verified.json'
@@ -92,6 +95,9 @@ def rejected_readout(earlier):
 
 
 def signed_off(group, earlier, filename, *, recover_probe=False):
+    if group == 'shared-retry':
+        import shared_failed
+        return shared_failed.captured(earlier)
     path = earlier/filename
     recovered = None
     if group == 'range' and recover_probe and not os.path.lexists(path):
@@ -251,7 +257,13 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
           'Only a reviewed, claimed paired study may retry retirement preflight')
     check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'shared':
+    if group == 'shared-retry':
+        from functools import partial
+        import shared_retry_plan as plan
+        import shared_results as reader
+        protocol = partial(reader.protocol, study=plan, root=plan.TARGET.name)
+        build = plan.build
+    elif group == 'shared':
         import shared_plan as plan
         import shared_results as reader
         protocol, build = reader.protocol, plan.build
@@ -324,6 +336,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
           'Wrong project or plans')
     prior = follow.predecessor(folder, receipt, instance, after)
     check(prior['plan'] == previous, 'Wrong predecessor plan')
+    if group == 'shared-retry':
+        check(signed_off(group, after, proof), 'Expected failed E721 handoff')
     identity = dict(follow.selection(folder, receipt, plan.LAUNCH, instance), after=prior)
     if resume_wait:
         original = waiting_files(folder, identity)
@@ -381,6 +395,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
     prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range', 'shared') else 'peer'
+    if group == 'shared-retry':
+        prefix = 'shared'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
@@ -396,7 +412,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
-                                     'readout', 'tiling', 'union', 'encoder', 'range', 'shared'))
+                                     'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

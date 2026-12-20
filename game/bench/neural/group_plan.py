@@ -56,6 +56,14 @@ def overlay(folder):
     return base, expected
 
 
+def check_live_graphs(files):
+    """A standalone encoder replay does not exercise the first live actor capture."""
+    if PREFIX+'shared_epoch.py' in files:
+        require(files.get(PREFIX+'inference.py') ==
+                '3a6c702910c0a1748eb83dd803489d73ac23d9dbef9b1307540485d3d69770f9',
+                'Verify the live actor capture outside inference mode before mixing with PPO graphs')
+
+
 def verify(root, base, expected, dest, study=None):
     if study is None:
         study = sys.modules[__name__]
@@ -68,6 +76,10 @@ def verify(root, base, expected, dest, study=None):
             and (root/'files.json').read_bytes() == json.dumps(files, sort_keys=True).encode(),
             'Changed matched trial')
     members(root, plan, files, overlay=dest)
+    # Keep the historical failed package readable. New packages must pass
+    # with the files actually extracted on the worker, not local imports.
+    if study.TARGET.name != 'cloud-shared-e721':
+        check_live_graphs(files)
     src = dest/'.neural/bounded-ab-source'
     _, launch, payload = dual_queue.plan(root)
     require(tuple(p.name for p in payload[2:]) == study.WORKERS
