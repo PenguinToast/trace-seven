@@ -16,7 +16,8 @@ export function panels(c, code) {
     case 'event':
       return [
         panel(67, 13, 211, 16, reverse), panel(31, 262, 213, 16),
-        panel(36, 287, 240, code === '53018' ? 99 : 97),
+        // Repurpose has a printed dot pattern below its rules.
+        panel(36, 287, 240, code === '51027' ? 76 : code === '53018' ? 99 : 97),
         ...(['50004', '51025'].includes(code) ? [panel(187, 246, 74, 8, true)] : []),
       ]
     case 'hardware':

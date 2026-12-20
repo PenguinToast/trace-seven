@@ -27,7 +27,8 @@ export function rebootRunnerFrame(c: Card, code: string): PrintFrame & { flip?: 
       return {
         title: title([69, 11, 212, 20], reverse),
         type: type([32, 262, 226, 16]),
-        rules: rules([38, 288, 235, 97]),
+        // Leave Repurpose's printed dot pattern visible.
+        rules: rules([38, 288, 235, code === '51027' ? 75 : 97]),
         ...(['50004', '51025'].includes(code) && { flip: flip([154, 245, 140, 10]) }),
       }
     case 'hardware':

@@ -51,6 +51,7 @@ function advance(ch: string) {
   if (w !== undefined) return w
   w = /\p{M}/u.test(ch) ? 0
     : ch.codePointAt(0)! >= 0x2e80 ? 1
+    : ch === '\u202f' ? .2
     : /[ ilI.,’'!|:;]/.test(ch) ? .28
     : /[fjt()\[\]r“”\-]/.test(ch) ? .35
     : /[mwMW@ЖШЩЮжшщю◆♦]/.test(ch) ? .84
@@ -71,7 +72,7 @@ export function measure(s: string, scale: number) {
 
 type Line = { value: string; width: number; gap: number; ratio: number; boldUntil: number }
 // Keep punctuation with its neighbour, and an amount with its symbol.
-const words = /[「『（《【]*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー][」』）》】、，。！？：；…]*|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー「『（《【]+|\s+|./gu
+const words = /[「『（《【]*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー][」』）》】、，。！？：；…]*|(?:[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー「『（《【]|\u202f)+|\s+|./gu
 const leading = 1.17
 
 // Historical translations have plain text, without the printed emphasis.
@@ -98,7 +99,8 @@ function typeset(text: string, field: PrintField, name: string, used: Set<keyof 
   const rules = name === 'rules'
   const scale = rules ? 1 : field.smallCaps ? 1.14 : 1.06
   const paragraphs = [text, flavor ?? ''].flatMap((part, i) =>
-    part.split('\n').map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean).map((s, j) => ({
+    // Keep the narrow nonbreaking spaces inside French quotations in captions.
+    part.split('\n').map(s => s.trim().replace(i ? /[^\S\u202f]+/g : /\s+/g, ' ')).filter(Boolean).map((s, j) => ({
       ratio: i ? .86 : 1,
       gap: i && !j ? .48 : .18,
       boldUntil: i ? 0 : boldPrefix(name, s),
