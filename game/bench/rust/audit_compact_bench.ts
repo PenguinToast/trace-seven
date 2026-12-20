@@ -1,7 +1,9 @@
 /** E868. Run with Bun 1.4.4 from game/ against private E849 tapes.
  * The argument is a scratch directory under .neural with a copy of the
  * E859 frozen source in source/ and the original tapes named a and b.
- * The second argument optionally limits deals per tape for a pilot. */
+ * The second argument optionally limits deals per tape for a pilot.
+ * E878 uses .neural/audit-e878 and compares E868 to direct construction.
+ * Pass --profile-direct last for a separate, untimed CPU sample. */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
@@ -10,10 +12,13 @@ import { pathToFileURL } from 'node:url'
 import type { Workload, auditor } from './audit.ts'
 
 const root = realpathSync(process.argv[2])
-assert(root.startsWith(resolve('.neural') + sep) && root === resolve('.neural/audit-e868'))
+const direct = root === resolve('.neural/audit-e878')
+assert(root.startsWith(resolve('.neural') + sep) && (direct || root === resolve('.neural/audit-e868')))
 assert.equal(process.versions.bun, '1.4.4')
 const width = Number(process.argv[3] ?? 432)
 assert(Number.isSafeInteger(width) && width >= 1 && width <= 432)
+const profile = process.argv[4] === '--profile-direct'
+assert(!profile || direct)
 const rust = join(root, 'source/bench/rust')
 function read(path: string, expected: string) {
   const data = readFileSync(path)
@@ -43,9 +48,29 @@ function stage(file: string, bytes: string) {
 stage('audit_link_rows.ts', helper)
 stage('tensor_fast.ts', fast)
 stage('audit_fast.ts', patch)
+if (direct) {
+  // The same pinned vocabulary and projection checks on both sides.
+  // Never special-case actor choices, even when a menu has only one move.
+  const encoder = read(join(rust, '../neural/encode.ts'),
+    '5019234ed27e4d8cc1f440e6848abf646bcd448994d070e671eb32f93d585c7a')
+  stage('../neural/audit_vocabulary.ts', encoder + '\nexport { kind, phase }\n')
+  const code = readFileSync(new URL('./audit_compact_source.ts', import.meta.url), 'utf8')
+  stage('audit_compact_source.ts', code.replaceAll('\r\n', '\n'))
+  const declaration = 'export function auditObservation('
+  const head = '  const full = encode(v, opponent, {}, previous)\n' + insert
+  assert.equal(fast.split(head).length, 2)
+  assert.equal(fast.split(declaration).length, 2)
+  const fastPath = insert.replace('    return linkedRows', ' {\n    const full = source(v, opponent, previous)\n    return linkedRows')
+  stage('tensor_direct.ts', "import { kind, phase } from '../neural/audit_vocabulary.ts'\n" +
+    "import { compactSource } from './audit_compact_source.ts'\n" +
+    fast.replace(declaration, 'const source = compactSource(ids, phase, kind)\n' + declaration)
+      .replace(head, fastPath + '  }\n  const full = encode(v, opponent, {}, previous)\n'))
+  stage('audit_direct.ts', replay.replace("from './tensor.ts'", "from './tensor_direct.ts'"))
+}
 const load = async (name: string): Promise<typeof auditor> =>
   (await import(pathToFileURL(join(rust, name)).href)).auditor
-const before = await load('audit.ts'), after = await load('audit_fast.ts')
+const before = await load(direct ? 'audit_fast.ts' : 'audit.ts')
+const after = await load(direct ? 'audit_direct.ts' : 'audit_fast.ts')
 assert.notEqual(before, after)
 const pins = ['f84c245b58f3f1ac7d91cbfd7238b9f80b1adefb53bb359aeea3dc48ded2540a',
   '52e8c5dfe3892774d89cb5a72e2e14fc27a55db77f5a47850bad3bdadb432021']
@@ -57,6 +82,14 @@ for (const [tape, name] of ['a', 'b'].entries()) {
   assert(work.games === 432 && moves.length === 432 && checked.length === 432 &&
     work.current_links && work.forced_passes && !work.structured_runs && !work.linked_choices)
   const verify = [before(work), after(work)]
+  if (profile) {
+    for (let i = 0; i < width; i++) {
+      const deal = (i * 19) % 432
+      assert.deepEqual(verify[1]({ deal, choices: moves[deal], complete: true }), checked[deal])
+    }
+    console.log(JSON.stringify({ profile: 'direct', name, width }))
+    continue
+  }
   const seconds = [0, 0]
   let rows = 0, steps = 0, faster = 0
   const pairs = []

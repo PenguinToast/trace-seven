@@ -25,25 +25,30 @@ import relay_reference as reference
 
 ROOT = Path('.neural/audit-e868')
 GENERATED = {'bench/rust/'+file for file in ('audit_fast.ts', 'tensor_fast.ts', 'audit_link_rows.ts')}
+DIRECT = {'bench/rust/'+file for file in ('audit_direct.ts', 'tensor_direct.ts', 'audit_compact_source.ts')}
+DIRECT.add('bench/neural/audit_vocabulary.ts')
 CONFIG = dict(extends='../../tsconfig.json', include=[
     '../../bench/rust/audit_compact_bench.ts', '../../bench/rust/audit_link_rows.ts',
     'source/bench/rust/audit_fast.ts', 'source/bench/rust/tensor_fast.ts', 'source/bench/rust/audit_link_rows.ts'])
 
 
-def inventory(folder, *, generated=False):
+def inventory(folder, *, generated=frozenset()):
     require(folder.resolve(strict=True) == folder.absolute(), 'Unexpected reference directory')
     files = {}
     for path in folder.rglob('*'):
         require(path.resolve(strict=True) == path.absolute(), 'Unexpected reference link')
         if path.is_file():
             key = path.relative_to(folder).as_posix()
-            # The benchmark creates and checks the exact contents of its own three overlays.
-            if not generated or key not in GENERATED:
+            # Bun creates and checks the exact contents of its own overlays.
+            if key not in generated:
                 files[relay.FROZEN+key] = digest(path.read_bytes())
     return files
 
 
-def prepare(attempt, dest, check):
+def prepare(attempt, dest, check, *, direct=False):
+    config = CONFIG
+    if direct:
+        config = dict(CONFIG, include=CONFIG['include']+['source/'+f for f in sorted(DIRECT)])
     require(attempt.resolve(strict=True).parent == plan.TARGET.resolve(strict=True), 'Expected E849 attempt')
     proof = receipts(attempt/'campaign.log', attempt, study=frontier_results.protocol())
     for job, (slot, index) in zip(plan.jobs(), [(1, 27), (0, 32)], strict=True):
@@ -74,9 +79,9 @@ def prepare(attempt, dest, check):
     if not check:
         require(inventory(reference.FROZEN) == expected, 'Changed E859 reference')
         shutil.copytree(reference.FROZEN, dest/'source')
-        (dest/'tsconfig.json').write_text(json.dumps(CONFIG), encoding='utf8')
-    require(inventory(dest/'source', generated=True) == expected
-            and json.loads((dest/'tsconfig.json').read_bytes()) == CONFIG, 'Changed E868 reference')
+        (dest/'tsconfig.json').write_text(json.dumps(config), encoding='utf8')
+    require(inventory(dest/'source', generated=GENERATED | DIRECT if direct else GENERATED) == expected
+            and json.loads((dest/'tsconfig.json').read_bytes()) == config, 'Changed audit reference')
     print('Verified reference files', len(expected))
 
 
@@ -84,14 +89,17 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('attempt', type=Path)
     cli.add_argument('--check', action='store_true')
+    cli.add_argument('--direct', action='store_true', help='Stage the isolated E878 comparison against E868')
     args = cli.parse_args()
+    if args.direct:
+        ROOT = ROOT.with_name('audit-e878')
     require(ROOT.resolve() == ROOT.absolute(), 'Unexpected E868 destination')
     if args.check:
-        prepare(args.attempt, ROOT, True)
+        prepare(args.attempt, ROOT, True, direct=args.direct)
     else:
         require(not os.path.lexists(ROOT), 'Use --check on previously staged inputs')
         with TemporaryDirectory(dir=ROOT.parent) as tmp:
             dest = Path(tmp)/ROOT.name
             dest.mkdir()
-            prepare(args.attempt, dest, False)
+            prepare(args.attempt, dest, False, direct=args.direct)
             dest.rename(ROOT)

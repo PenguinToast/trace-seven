@@ -33209,3 +33209,81 @@ Despite much better action identification, Corp directions got worse
 and Runner gains remain uncertain. Retain ordinary credit. This does
 not test the effect of a board prediction loss on shared features.
 Keep the playing policies and both GPU schedules unchanged.
+
+### E878 · Build only the referee input that will survive reduction
+
+E868 still built every v2 fact and walked all visible faces twice
+before compacting the private observation. In this isolated variant
+emit 32-column rows directly on eligible compact-9 menus. Preserve
+both registrations, physical copies, host and site addresses, printed
+and remembered types, summary features and the compact-8 history row.
+Use the frozen action and phase vocabulary. Keep the separate address
+walk, reduction, enrichment and selection checks. Access placeholders,
+focus and other profiles still use their old reader. The acting player
+projection and the engine's full legal decision sequence are unchanged.
+
+From `game/` use these commands with Bun 1.4.4. On subsequent reads
+add `--check` to the first command and use the archived results.
+The staging directory is local and independent of E859.
+
+```sh
+python -IB bench/neural/audit_inputs.py E849_ATTEMPT --direct
+bun bench/rust/audit_compact_bench.ts .neural/audit-e878
+bun bench/rust/audit_compact_probe.ts
+node node_modules/typescript/bin/tsc --noEmit -p .neural/audit-e878/tsconfig.json
+```
+
+The separate probe compares every packed word and selected history
+action with the general policy projection. It covers registration
+reuse and replacement, unseen cards with remembered prints, hosted
+ice links, ordinal choices, changed wording, focus and access fallback,
+a single run destination and rejection of a duplicate handle.
+
+Keep E868's order including eight warmups and alternate the lead per
+deal. Require both readers to match each archived TS verdict including
+the complete input and choice digest, passes, steps and winner.
+
+| E849 tape | Steps | Packed inputs | E868 s | Direct s | Direct faster |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A1 update 27 | 377,012 | 199,256 | 47.942 | 43.619 | 398/432 |
+| B0 update 32 | 371,826 | 197,914 | 45.231 | 41.415 | 383/432 |
+
+Direct construction took 8.74% less elapsed time combined, or 9.57%
+more verified games/s. Time fell 9.46% with the control first and
+8.01% with the candidate first. Do not add this to E868's gain
+on a separate clock. Keep this Windows experiment out of both
+scheduled cloud runs until Linux and end-to-end measurements.
+
+For a separate profile run Bun with `--cpu-prof` and an output under
+`.neural/audit-e878`, then the same benchmark with `96 --profile-direct`.
+Of 3,569 samples, 1,045 included Match.project, 660 projection.ts,
+233 messageFormat.ts and 261 activeCards. These stacks overlap.
+English formatting appeared under label construction even for an
+audit that reads only semantic choices.
+
+At E851 generation 18, both published archives total 298,080 accepted
+games and 120,598,972 voluntary decisions with six repairs. E869's
+Linux actor matched another 224 accepted updates from generation 17,
+bringing its incremental proof set to 651 updates or 281,232 games.
+Do not count archived checks as training.
+
+### E879 · Retain earlier simulator traces in compressed form
+
+After the E871 group, inventory 429 retired game traces by name, byte
+length and modification time. Pin this list before selecting any.
+Exclude the active turn-memory fixtures, subdirectories, checkpoints
+and all rust-tensors files. Check the game header and require the
+original file to be unchanged before retiring it. Use the same
+exclusive publication and full SHA-256 restoration checks as E871.
+Preserve the compressed file and its adjacent receipt.
+
+From `game/`, `python -IB bench/neural/archive_tensors.py --retired --check`
+verified all 429 archives after packing. Use `--retired --restore NAME.jsonl`
+to recover an individual raw file, or `--retired --pack` to re-pack
+restored originals. No mode overwrites an existing raw file.
+
+28,011,733,029 logical bytes became 275,086,973 compressed bytes plus
+receipts. Actual free space increased by 8.35 GiB during packing because
+many source files were already compressed on disk. Retiring the E860
+debug compiler cache also freed 5.12 GiB. Its executable and replay
+evidence remain available.

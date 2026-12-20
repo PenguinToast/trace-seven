@@ -95,6 +95,12 @@ along its own ancestry.
   and E849. At that cost two GPUs would require about 35 logical
   CPU cores at the target rate. Use `actor_host_capacity.py ATTEMPT`
   on completed unbroken runs to compare quota and elapsed time.
+- E878 built only the compact board used by the independent TS
+  referee. This cut replay time by 8.74% on 864 games compared with
+  E868. The live workers still use their frozen verification paths.
+- E879 packed 429 additional early simulator traces. Restore one with
+  `python -IB bench/neural/archive_tensors.py --retired --restore NAME.jsonl`.
+  Use `--retired --check` to verify the whole group.
 
 ### Earlier controls
 
