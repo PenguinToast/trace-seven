@@ -1,6 +1,7 @@
-import { DeckArtwork } from '../cards/artwork.ts'
+import { DeckArtwork, rebootFormat } from '../cards/artwork.ts'
 import { formatLabel } from '../formatLabel.ts'
-import { catalogKey, type Translate } from '../i18n/messages.ts'
+import { catalogKey } from '../i18n/messages.ts'
+import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IdentityArt } from '../cards/IdentityRules.tsx'
 import { canonicalSpelling, cardLabel, secondaryIdentity } from '../cards/names.ts'
@@ -16,15 +17,17 @@ import { sideName } from '../playerName.ts'
 import { Details, Modal } from '../shared.tsx'
 import { useDeckPages } from '../useDeckPages.ts'
 import { DeckActions, type ManageDeck } from './DeckActions.tsx'
-import { deckContains, normalize, type LocalizeCard } from './search.ts'
+import { deckContains, normalize } from './search.ts'
 import './library.css'
 
 const headings = {
   ...deckGroups, saved: 'Saved decks', teaching: 'Teaching decks', other: 'Other decks',
 } as const
 
-function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
+function indexDecks(all: Library, language: Language) {
+  const { t } = language
   return Object.entries(all).map(([id, deck]) => {
+    const { card: localize } = rebootFormat(deck.format) ? language.withRebootNames() : language
     const group = deckGroup(id)
     const identity = cards[deck.identity]
     const needsEdits = group === 'saved' && validate(deck).length > 0
@@ -49,13 +52,15 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
   feedback?: { message: string; id?: string }
   close: () => void
 }) {
-  const language = useLanguage()
-  const { t, card, quantity } = language
+  // The library spans editions independently of the active workshop draft.
+  const language = useLanguage('')
+  const { t, quantity } = language
   const [detail, inspect] = useState('')
+  const { card } = useLanguage(all[detail]?.format)
   const [query, setQuery] = useState('')
   const [side, setSide] = useState<Side | ''>('')
   const input = useRef<HTMLInputElement>(null)
-  const decks = useMemo(() => indexDecks(all, card, t), [all, card, t])
+  const decks = useMemo(() => indexDecks(all, language), [all, language])
   const terms = normalize(query).split(' ')
   const hits = decks.filter(({ deck, words }) =>
     (!side || deck.side === side) && terms.every(term => words.includes(term) || deckContains(deck, term, language)))

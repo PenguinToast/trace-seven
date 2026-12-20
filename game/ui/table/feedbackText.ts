@@ -1,6 +1,6 @@
 import { display } from '../i18n/slots.ts'
 import type { Face } from '../../types.ts'
-import { signedValue, msg } from '../../engine/messages.ts'
+import { cardAlias, signedValue, msg } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { displayLog } from '../i18n/log.ts'
 import { identityName } from '../cards/names.ts'
@@ -12,13 +12,15 @@ import { describeChange, destinationName, paymentReceipt, signedResource, type C
 export function resourceLabel(delta: ChangeRow['deltas'][number], compact: boolean, language: Language) {
   const { t, locale } = language
   const { kind, amount, reason, bank } = delta
-  if (locale === 'en') return signedResource(delta, compact)
+  if (locale === 'en' && !language.reboot) return signedResource(delta, compact)
+  const bankName = delta.bankMessage ? language.translate(delta.bankMessage)
+    : bank && (language.reboot ? language.translate(cardAlias(bank)) : language.names(bank))
+  if (locale === 'en') return signedResource({ ...delta, bank: bankName }, compact)
   const value = amount === 0 ? '+0' : signedValue(amount)
   if (kind === 'tags') return language.translate(msg(Math.abs(amount) === 1 ? '{0} tag' : '{0} tags', value))
   if (kind === 'badPub') return language.translate(msg('{0} bad publicity', value))
   const signed = value + '₡'
   if (reason === 'expired') return t('Expired') + ' ' + Math.abs(amount) + '₡'
-  const bankName = delta.bankMessage ? language.translate(delta.bankMessage) : bank && language.names(bank)
   if (reason === 'paid' && !compact) {
     const source = bankName ?? t(kind === 'runCredits' ? 'Run credits' : 'Pool')
     return t('{0} from {1}', { 0: display(signed), 1: source })
@@ -39,7 +41,7 @@ export function changeLabel(row: ChangeRow, language: Language, compact = false)
 }
 
 export function changeDescription(row: ChangeRow, language: Language) {
-  if (language.locale === 'en') return describeChange(row)
+  if (language.locale === 'en' && !language.reboot) return describeChange(row)
   const faces = row.revealed?.map(id => language.card(cards[id]).title) ?? row.faces?.map(language.title) ?? []
   const parts = [changeLabel(row, language), ...faces, ...row.deltas.map(d => resourceLabel(d, false, language))]
   if (row.destination) parts.push(language.t(destinationName(row)))

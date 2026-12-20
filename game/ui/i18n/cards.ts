@@ -1,4 +1,5 @@
-import { cards, generatedIds, workshopCards, type Card } from '../../catalog.ts'
+import { cards, generatedIds, rebootIds, workshopCards, type Card } from '../../catalog.ts'
+import { baseDesign } from '../../reboot.ts'
 import { formerSystemTitles, heistCards } from '../../heist/physical.ts'
 import translations from '../../data/translations.json' with { type: 'json' }
 import previousRules from '../../data/earlierRules.json' with { type: 'json' }
@@ -74,6 +75,10 @@ let rulingPattern: RegExp | undefined
 for (const card of Object.values(workshopCards)) {
   if (!generatedIds.has(card.id)) continue
   mentions.set(titleKey(card.title), { card })
+  if (card.type === 'identity' && baseDesign(card.id) !== card.id) {
+    const compact = titleKey(originalIdentityName(card.title))
+    if (!mentions.has(compact)) mentions.set(compact, { card, subtitle: true })
+  }
   card.faces.forEach((reverse, i) => mentions.set(titleKey(reverse.title), { card, face: i + 1 }))
 }
 
@@ -86,13 +91,14 @@ for (const [id, title] of formerSystemTitles) {
 // These printings predate the explicit installed-card conditions on
 // Cerebral Overwriter and Colossus and the two-click threshold on False Lead.
 const earlierRules = new Set(previousRules)
+const replaced = new Set([...rebootIds].filter(id => baseDesign(id) !== id).map(baseDesign))
 
 // Localize the visible printing only. IDs, action strings, deck serialization
 // and the underlying catalog used by the rules and replay engine stay intact.
 export function cardTranslations(locale: Locale) {
   return { fields: printings[locale], sheet: sheets[locale], extra: supplied[locale] }
 }
-export function cardLanguage(locale: Locale, t: Translate = formatMessage, translations = cardTranslations(locale)) {
+export function cardLanguage(locale: Locale, t: Translate = formatMessage, translations = cardTranslations(locale), reboot = false) {
   const { fields, sheet, extra } = translations
   const cache = new WeakMap<Card, TranslatedCard>()
   function archived(c: Card, field: string) {
@@ -128,9 +134,16 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
     return collisions.has(label.normalize()) ? label + ' (' + original + ')' : label
   }
   function resolved(c: Card, face?: number, label = printed(c, face)) {
-    const design = workshopCards[c.id] ?? c
+    // In Reboot the patch takes the familiar name, including any qualifier
+    // for unrelated translations. Keep canonical spellings for import and
+    // search, and explicitly identify the displaced card in an invalid deck.
+    const id = reboot ? baseDesign(c.id) : c.id
+    const design = workshopCards[id] ?? c
+    if (id !== c.id) label = printed(design, face)
     const original = face ? design.faces[face - 1]?.title : design.title
-    return label && original && c.set !== 'heist' ? qualify(label, original) : label
+    if (!label || !original || c.set === 'heist') return label
+    const title = qualify(label, original)
+    return reboot && replaced.has(c.id) ? title + ' (FFG)' : title
   }
   function mention(english: string, resolve: typeof printed) {
     if (nicknames.has(english)) return t(catalogKey(english))
@@ -163,7 +176,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage, trans
   // Title searches don't need to translate the rules and every reverse face.
   const cardAlias = (c: Card) => (fields?.[c.code]?.alias ?? archived(c, 'alias')) as PrintedTitle | undefined
   function card(c: Card): TranslatedCard {
-    if (locale === 'en') return c
+    if (locale === 'en' && !(reboot && replaced.has(baseDesign(c.id)))) return c
     const cached = cache.get(c)
     if (cached) return cached
     const row = fields?.[c.code]

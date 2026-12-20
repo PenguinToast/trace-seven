@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Reboot names and All decks · December 20, 2026
+
+- Opened both Skirmish shortcuts with and without a saved deck, changed sides, selected an AI deck and inspected a linked guide card across all 80 profiles, with 60 rotations and samples in the 12 translations. All decks included the save. Reboot preconstructed offered just the 12 Runner or 13 Corp community lists. A workshop draft with both Jackson Howard designs showed their different trash costs and switched labels with the format. Repeated a timed-out scroll successfully.
+- Compared 13,104 localized SVGs for 501 patches and three reverse faces at both sizes. Only the title and accessible name changed. The [language](tests/ui/language.test.ts) and [deck import](tests/rebootLegality.test.ts) checks cover distinct card references, translated title collisions, reverse faces, short identity names and explicit FFG imports.
+- Played and replayed Reboot positions in Chromium and WebKit across all 80 [responsive profiles](#responsive-ui-checks), including every iPhone Duo layout and short landscape phones. Checked identity inspection, a patched installation, compact and detailed logs, and jumping to a move in replay. Sampled German on phone and desktop and confirmed that a mixed-format match kept its edition label. Physical devices and screen readers remain untested.
+
 ## Retiring the four Trace Seven Reboot presets · December 19, 2026
 
 - Both Skirmish seats, both multiplayer roles and the workshop showed the 12 Runner and 13 Corp community decks across all 80 [responsive profiles](#responsive-ui-checks), including short landscape phones and every iPhone Duo layout. Checked guide inspection, personal copies of drafts from all four former presets, saved deck selection and the All decks shortcut, plus 60 rotations and samples in the 12 translations. Repeated checks with separate temporary servers after hitting a connection limit and corrected a readiness check in the walkthrough. On the 933 × 392 landscape layout, scroll after switching roles to bring Choose deck above the bottom inset. Physical devices and screen readers remain untested.

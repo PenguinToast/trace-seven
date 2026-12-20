@@ -64,19 +64,29 @@ export function language(locale: Locale, catalog?: Catalog, cards?: LocalePack['
   // takes precedence, and only this source uses line-by-line lookup.
   const rules = (key: string) => !hasKey(key) && key.includes('\n')
     ? key.split('\n').map(line => t(catalogKey(line))).join('\n') : t(catalogKey(key))
-  const { title, hiddenTitle, card, cardAlias, printedTitle, name, names, rulingNames } = cardLanguage(locale, rules, cards)
-  const parts = (message: Message, systems?: ReadonlyMap<string, string>) =>
-    messageParts(message, exact, title, name, systems)
-  const translate = (message: Message) => display(parts(message).map(part => part.text).join(''))
-  const diagnostic = (error: string | Message) => typeof error === 'string' ? t(catalogKey(error)) : translate(error)
-  const label = (item: { label: string; labelMessage?: Message }) =>
-    item.labelMessage ? translate(item.labelMessage) : item.label
   const and = new Intl.ListFormat(locale)
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
   const list = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
     (type === 'disjunction' ? or : and).format(items)
-  return { locale, t, inline, hasKey, phrase, text, rules, card, cardAlias, printedTitle, title, hiddenTitle, name, names, rulingNames, parts, translate, diagnostic, label, list,
-    quantity: quantity as (...args: Parameters<typeof quantity>) => DisplayText, symbol }
+  function wording(reboot: boolean) {
+    const { title, hiddenTitle, card, cardAlias, printedTitle, name, names, rulingNames } = cardLanguage(locale, rules, cards, reboot)
+    const parts = (message: Message, systems?: ReadonlyMap<string, string>) =>
+      messageParts(message, exact, title, name, systems)
+    const translate = (message: Message) => display(parts(message).map(part => part.text).join(''))
+    const diagnostic = (error: string | Message) => typeof error === 'string' ? t(catalogKey(error)) : translate(error)
+    const label = (item: { label: string; labelMessage?: Message }) =>
+      item.labelMessage ? translate(item.labelMessage) : item.label
+    return { locale, t, inline, hasKey, phrase, text, rules, card, cardAlias, printedTitle, title, hiddenTitle, name, names, rulingNames, parts, translate, diagnostic, label, list,
+      quantity: quantity as (...args: Parameters<typeof quantity>) => DisplayText, symbol, reboot }
+  }
+  // Share the downloaded pack and template lookups. Only card labels and
+  // the messages that contain them depend on which editions can be played.
+  type Scoped = ReturnType<typeof wording> & { withRebootNames: () => Scoped }
+  let scoped: Scoped | undefined
+  function withRebootNames(): Scoped {
+    return scoped ??= { ...wording(true), withRebootNames }
+  }
+  return { ...wording(false), withRebootNames }
 }
 export type Language = ReturnType<typeof language>
 

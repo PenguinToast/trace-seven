@@ -45,9 +45,9 @@ for (const card of Object.values(cards)) {
 // This version deliberately cannot produce a display title.
 export function originalIdentityName(printed: string, original = printed): string {
   // Keep the edition even when shortening a Runner name drops its subtitle.
-  const reboot = ' (Reboot)'
-  if (printed.endsWith(reboot))
-    return originalIdentityName(printed.slice(0, -reboot.length), original.replace(/ \(Reboot\)$/, '')) + reboot
+  const edition = printed.match(/ \((?:Reboot|FFG)\)$/)?.[0]
+  if (edition)
+    return originalIdentityName(printed.slice(0, -edition.length), original.replace(/ \((?:Reboot|FFG)\)$/, '')) + edition
   // The distinguishing subtitle can be inside an English qualifier.
   // Splitting there would make the two identity faces identical again.
   if (/ \([^()]*:\s[^()]*\)$/u.test(printed)) return printed

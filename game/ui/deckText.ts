@@ -88,6 +88,15 @@ function findCard(value: string, names: Titles, reportAmbiguity = false, format?
   const matches = names.get(key)
   if (!matches) return
   const canonical = titles.get(key)?.[0]
+  // The Reboot workshop labels a replaced original when it is present
+  // in a draft. Pasting that label must not upgrade it to the patch.
+  if (/ \(FFG\)$/i.test(title)) {
+    const originals = matches.filter(c => variants.has(c.id))
+    if (canonical && originals.includes(canonical)) return canonical
+    if (originals.length === 1) return originals[0]
+    if (originals.length > 1 && reportAmbiguity) throw new AmbiguousCard(originals)
+    return
+  }
   // Five-digit printing codes disambiguate names such as the two German
   // Gesamtbild operations. Never let a code silently change the named card.
   if (suffix && /^\d{5}$/.test(suffix[1].trim())) {

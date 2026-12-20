@@ -23,12 +23,12 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
   all: Library; solo: Navigation['solo']; initial: string; online: boolean
   workshop: (setup?: PracticeWorkshop) => void; resume?: PracticeWorkshop
 }) {
-  const { t, translate } = useLanguage()
   const [dealing, deal] = useState(false)
   const { skirmishChoice, setSkirmishChoice } = useRuleChoices()
   const [choice, selectRules] = useState(() => resume?.choice ?? practiceRules(all, initial, skirmishChoice))
   const [remember, setRemember] = useState(resume?.remember ?? !initial)
   const format = choice ? chosenFormat(choice) : undefined
+  const { t, translate } = useLanguage(format)
   const [selection, choose] = useState(() => {
     if (resume) return { key: resume.key, enemy: resume.enemy, side: resume.side }
     return initialPracticePair(all, choice, initial)
@@ -79,7 +79,7 @@ export function Practice({ all, solo, initial, online, workshop, resume }: {
       </header>
       <FormatPicker choice={choice} onChange={changeRules} allowOwn includeFixed />
       {(reboot || sets.length > 0) && <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label={t('Deck selection')}>
-        {(!reboot || Object.keys(lists).some(id => !rebootRatings[id])) && <ChangeDeck {...own} all />}
+        <ChangeDeck {...own} all />
         {reboot && <ChangeDeck {...own} all initialGroup="preconstructed" />}
         {sets.map(set => <button
           key={set}

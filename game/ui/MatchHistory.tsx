@@ -26,7 +26,7 @@ import { rpc } from './client.ts'
 import './matchHistory.css'
 
 function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
-  const { t, locale, card: localize } = useLanguage()
+  const { t, locale, card: localize } = useLanguage(g.deckFormats?.[side])
   const cardArt = useMatchArtwork(g.deckFormats?.corp, g.deckFormats?.runner, g.identityPrintings)
   const card = cards[g.identities?.[side] ?? '']
   const title = card && localize(card).title

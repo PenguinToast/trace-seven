@@ -51,7 +51,7 @@ export function deckPlan(plan: string, { t, names }: Language) {
 }
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
-  const language = useLanguage()
+  const language = useLanguage(d.format)
   const { t, card, quantity, names } = language
   const [info, set] = useState('')
   const tier = guideKey && sparringSet(guideKey)

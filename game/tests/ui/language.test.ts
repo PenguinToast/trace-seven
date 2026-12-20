@@ -2,14 +2,14 @@ import { pack } from './languagePack.ts'
 import { historicalPrint } from '../../historicalPrints.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cards, generatedIds } from '../../catalog.ts'
+import { cards, generatedIds, printedFace } from '../../catalog.ts'
 import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
 import translations from '../../data/translations.json' with { type: 'json' }
 import { fullArt, previewTranslation } from '../../ui/cards/cardArt.ts'
 import { artworkFor } from '../../ui/cards/artwork.ts'
-import { identityName, titleMessage } from '../../ui/cards/names.ts'
+import { identityName, originalIdentityName, titleMessage } from '../../ui/cards/names.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
 import { cardAlias, cardName, english, joinMessages, msg, named, validMessageData } from '../../engine/messages.ts'
@@ -20,6 +20,32 @@ import { damageCalculationMessage } from '../../ui/table/damageCalculation.ts'
 import { resourceLabel } from '../../ui/table/feedbackText.ts'
 import { text } from '../../ui/symbols.ts'
 import { changeClicks, compactLog, gain, restoreLog } from '../../engine/logMessages.ts'
+
+test('Reboot names follow the edition without changing the design linked by a choice or log', () => {
+  const original = cards.account_siphon, patch = cards.reboot_account_siphon
+  const biotech = cards.reboot_jinteki_biotech_life_imagined
+  for (const mixed of [createLanguage('en'), pack('de')]) {
+    const reboot = mixed.withRebootNames()
+    const title = mixed.card(original).title
+    assert.equal(reboot.card(patch).title, title)
+    assert.equal(reboot.card(patch).text, mixed.card(patch).text)
+    assert.equal(reboot.printedTitle(patch), mixed.printedTitle(patch))
+    assert.deepEqual(reboot.parts(cardName(patch)), [{ kind: 'card', id: patch.id, text: title }])
+    assert.deepEqual(reboot.parts(cardName(original)), [{ kind: 'card', id: original.id, text: title + ' (FFG)' }])
+    assert.equal(mixed.title(patch), title + ' (Reboot)')
+    assert.equal(mixed.card(original).title, title)
+    const reverse = reboot.card(biotech).faces[0]
+    assert.equal(reverse.title, mixed.card(cards.jinteki_biotech_life_imagined).faces[0].title)
+    assert.equal(reboot.translate(cardName(printedFace(biotech, 1))), reverse.title)
+    const kate = cards.reboot_kate_mac_mccaffrey_digital_tinker
+    const short = identityName(reboot.title(kate), kate)
+    assert.equal(reboot.translate(cardAlias(originalIdentityName(kate.title))), short)
+    assert.equal(identityName(reboot.title(cards.kate_mac_mccaffrey_digital_tinker)), short + ' (FFG)')
+  }
+  const de = pack('de').withRebootNames()
+  assert.equal(de.title(cards.reboot_cloak), 'Umhang (Cloak)')
+  assert.equal(de.title(cards.cloak), 'Umhang (Cloak) (FFG)')
+})
 
 test('An explicit language wins over browser preferences, including regional Chinese scripts', () => {
   assert.equal(preferredLocale('en', ['fr-CA']), 'en')

@@ -24,6 +24,9 @@ export type Artwork = ((art: string) => string) & {
 type ScopedArtwork = Artwork & Required<Pick<Artwork, 'forFormats' | 'withPrintings' | 'forMatch'>>
 export const originalArt: Artwork = art => art
 export const ArtworkContext = createContext(originalArt)
+// Scope names alongside art, but keep the flag stable when artwork changes.
+export const RebootNames = createContext(false)
+export const rebootFormat = (format?: string) => !!format && formatSpec(format)?.pool.family === 'reboot'
 export const useCardArt = () => useContext(ArtworkContext)
 export const useArtFormat = (card: Card) => useCardArt()[card.side]
 
@@ -44,7 +47,9 @@ export function MatchArtwork({ snap, tape, children }: { snap: Snapshot; tape?: 
   const formats = tape?.deckFormats ?? snap.brief.deckFormats
   const art = useMatchArtwork(formats?.corp, formats?.runner, tape ? tape.printings : snap.printings)
   if (historicalPool(formats?.corp) || historicalPool(formats?.runner)) requestHistoricalRules()
-  return createElement(ArtworkContext.Provider, { value: art }, children)
+  const reboot = rebootFormat(formats?.corp) && rebootFormat(formats?.runner)
+  return createElement(RebootNames.Provider, { value: reboot },
+    createElement(ArtworkContext.Provider, { value: art }, children))
 }
 
 // An earlier list can use the same current card pool. Only prepare rules
@@ -64,7 +69,8 @@ export function usePoolArtwork(corp?: string, runner?: string) {
 }
 
 export function DeckArtwork({ format, children }: { format: string; children: ReactNode }) {
-  return createElement(ArtworkContext.Provider, { value: usePoolArtwork(format, format) }, children)
+  return createElement(RebootNames.Provider, { value: rebootFormat(format) },
+    createElement(ArtworkContext.Provider, { value: usePoolArtwork(format, format) }, children))
 }
 
 // Portals and the global pointer listener need the exact same live resolver

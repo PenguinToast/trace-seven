@@ -150,7 +150,7 @@ export function historicalArt(path: string) {
       (flipCode, flip) => printLabels(locale, flipCode, flip).title)
   }
 
-  // Patched designs keep their own title, text and every printed value.
+  // Patched designs keep their own text and every printed value.
   // Frame, art and credits follow the FFG scan. A patch can change its caption.
   // Core through Data and Destiny use 7xxxx for FFG 0xxxx, even
   // when the design's default is a newer printing (Cerebral Overwriter).
@@ -159,7 +159,8 @@ export function historicalArt(path: string) {
   const artwork = source === design ? c.art : reverse ? source.faces[Number(reverse) - 1].art : source.art
   const reprint = reprints[code]
   const frame = reprint ? reprintFrame(c, code) : c.side === 'runner' ? runnerFrame(c, code) : corpFrame(c, code)
-  const { title, type, prose } = printLabels(locale, printCode, c)
+  const { title: name, type, prose } = printLabels(locale, printCode, c)
+  const title = source === design ? name : name.replace(/ \(Reboot\)$/, '')
   const paint: Parameters<typeof overprint>[0] = []
   const split = frame.subtitle ? title.search(/[:：—]/) : -1
   const diamond = c.unique && c.type !== 'identity' ? '◆ ' : ''

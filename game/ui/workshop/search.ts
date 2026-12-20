@@ -32,7 +32,10 @@ function indexCard(card: Card, language: SearchLanguage) {
   const titles = faces.map(face => normalize(face.title))
   // A search for an unqualified title ranks the eligible version first.
   const base = baseDesign(card.id)
-  if (base !== card.id) titles.push(normalize(canonicalSpelling(cards[base])), normalize(localize(cards[base]).title))
+  if (base !== card.id) {
+    const original = localize(cards[base])
+    titles.push(normalize(canonicalSpelling(cards[base])), normalize(original.printedTitle ?? original.title))
+  }
   for (const face of localized) if (face.printedTitle) titles.push(normalize(face.printedTitle))
   if (translation.alias) titles.push(normalize(translation.alias))
   const types = [card.type, ...card.subtypes]

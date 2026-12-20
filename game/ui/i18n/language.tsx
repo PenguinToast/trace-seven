@@ -7,6 +7,7 @@ import { languages, preferredLocale, type Locale } from './messages.ts'
 import { language, loadLanguage, type Language } from './translator.ts'
 import { browserDataEnabled } from '../../browserData.ts'
 import { loadHistoricalRules, useHistoricalDemand } from '../cards/historicalRules.ts'
+import { RebootNames, rebootFormat } from '../cards/artwork.ts'
 import './language.css'
 import './download.css'
 
@@ -31,7 +32,18 @@ const english = { ...language('en'), historicalReady: !browserDataEnabled }
 const LanguageContext = createContext<Settings>({
   ...english, setLocale: () => {}, logClock: 'auto', setLogClock: () => {},
 })
-export const useLanguage = () => useContext(LanguageContext)
+const scoped = new WeakMap<Settings, Settings>()
+export function useLanguage(format?: string) {
+  const settings = useContext(LanguageContext)
+  const inherited = useContext(RebootNames)
+  if (!(format === undefined ? inherited : rebootFormat(format))) return settings
+  let value = scoped.get(settings)
+  if (!value) {
+    value = { ...settings, ...settings.withRebootNames() }
+    scoped.set(settings, value)
+  }
+  return value
+}
 
 // Device preference, including guests. Switching languages must not remount
 // the account, reconnect the socket or discard an in-progress deck or move.

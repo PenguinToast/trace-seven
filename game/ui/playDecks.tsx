@@ -62,7 +62,7 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
   seat?: { caption: string; change?: Choices; factions: ReactNode }
   row?: BrowseRow; issues?: Message[]; sharedRules?: boolean
 }) {
-  const { t, card: localize } = useLanguage()
+  const { t, card: localize } = useLanguage(deck.format)
   const [detail, inspect] = useState('')
   // Keep the deck selector and faction buttons mounted (and focused) across
   // swaps. Only disclosure and inspection belong to the previous deck.

@@ -202,12 +202,14 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
 }
 
 const english = cardLanguage('en')
+const rebootEnglish = cardLanguage('en', undefined, undefined, true)
 
 function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
   const cardArt = useCardArt()
-  const { t, locale, card: localize } = useLanguage()
+  const { t, locale, card: localize, reboot } = useLanguage()
   const [zoom, show] = useState<number>()
   const front = localize(card)
+  const source = (reboot ? rebootEnglish : english).card(card)
   const faces = [front, ...front.faces]
   const current = face?.face && faces[face.face] ? face.face : 0
   const order = [current, ...faces.keys()].filter((i, position) => position === 0 || i !== current)
@@ -215,7 +217,7 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
     <div className="identityFaces">
       {order.map(i => {
         const side = faces[i]
-        const original = i ? english.card(card).faces[i - 1] : english.card(card)
+        const original = i ? source.faces[i - 1] : source
         const name = cardLabel(side.title)
         const translated = side.text !== original.text
         return <section key={i} data-active-face={i === current || undefined}>
@@ -254,7 +256,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
   const localized = c && localize(c)
   const name = localized && cardLabel(localized.title)
   const art = c && cardArt(c.art)
-  const original = c && cards[c.id]
+  const original = c && cards[c.id] && (language.reboot ? rebootEnglish : english).card(cards[c.id])
   const multiple = !!c?.faces.length
   const system = c?.set === 'heist'
   return (
@@ -282,7 +284,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
             <PrintedRules id={c.id} rules={c.text} />
             {!system && original && (localized?.text !== original.text || localized?.title !== original.title) && <details lang="en">
               <summary lang={locale}>{t('English')}</summary>
-              <strong className="englishTitle">{cardLabel(english.card(original).title)}</strong>
+              <strong className="englishTitle">{cardLabel(original.title)}</strong>
               <PrintedRules id={c.id} rules={original.text} english />
             </details>}
           </div>

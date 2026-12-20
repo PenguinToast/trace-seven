@@ -61,6 +61,7 @@ test('Bare titles follow the selected edition while codes and qualified exports 
   assert.deepEqual(parseList(exportList(patch), 'unlimited').cards, patch.cards)
   const mixed = parseList(list + '\n1x Account Siphon (01018)', format)
   assert.deepEqual(mixed.cards, { ...patch.cards, account_siphon: 1 })
+  assert.deepEqual(parseList(list + '\n1x Account Siphon (FFG)', format).cards, mixed.cards)
   assert.deepEqual(parseList(exportList(mixed), format).cards, mixed.cards)
   assert(validate(mixed).some(issue => issue.includes('Account Siphon is ineligible')))
   assert.throws(() => parseList(list + ' (Reboot) (01018)', format), /Unknown card/)
