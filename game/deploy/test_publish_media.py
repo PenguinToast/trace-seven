@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from bundle_image import Bundle, BundleError
+from check_media_layers import check as check_layers
 from media_handoff import bounded_file, fingerprint, git_path, manifest, pack, read_handoff
 from media_store import PRIVATE, PUBLIC, PUBLIC_CACHE, Store
 from publish_media import checkout_missing, inspect, main, manifest_key, register, release_assets, update
@@ -60,6 +61,7 @@ class MediaTest(unittest.TestCase):
         path.parent.mkdir()
         path.write_bytes(b"voice")
         self.media_raw = encode([self.face, self.voice])
+        self.proof = hashlib.sha256(self.media_raw).hexdigest().encode("ascii") + b"\n"
         self.export = base/"export"
         self.export.mkdir()
         (self.export/"media-manifest.json").write_bytes(self.media_raw)
@@ -71,7 +73,7 @@ class MediaTest(unittest.TestCase):
         self.bundles = [Bundle("game." + ext, hashlib.sha256(content).hexdigest(), content)
                         for ext, content in (("js", b"game()"), ("css", b"body{}"))]
         self.raw, self.assets, self.index, self.bundle_bytes = release_assets(
-            self.handoff, CANDIDATE, lambda *_: (self.media_raw, self.bundles))
+            self.handoff, CANDIDATE, lambda _: (self.proof, self.bundles))
         self.controls = Fake()
 
     def pack(self, present, expected):
@@ -215,8 +217,38 @@ class MediaTest(unittest.TestCase):
         self.assertEqual(self.controls.files[manifest_key(CANDIDATE)], self.raw)
         self.assertEqual([e["path"] for e in json.loads(self.raw)["assets"]],
                          ["/game.css", "/game.js", self.face["path"], self.voice["path"]])
+
+    def test_image_proof_commits_to_exact_handoff_bytes(self):
+        for bad in (self.proof.upper(), self.proof.rstrip(), self.media_raw):
+            with self.subTest(proof=bad), self.assertRaisesRegex(BundleError, "handoff differs"):
+                release_assets(self.handoff, CANDIDATE, lambda _: (bad, self.bundles))
+        (self.handoff / "media-manifest.json").write_bytes(self.media_raw + b" ")
         with self.assertRaisesRegex(BundleError, "handoff differs"):
-            release_assets(self.handoff, CANDIDATE, lambda *_: (self.media_raw + b" ", self.bundles))
+            release_assets(self.handoff, CANDIDATE, lambda _: (self.proof, self.bundles))
+
+    def test_layer_audit_checks_image_binding_and_absence_of_media_bytes(self):
+        def archive(items):
+            output = io.BytesIO()
+            with tarfile.open(fileobj=output, mode="w") as tar:
+                for name, body in items.items():
+                    item = tarfile.TarInfo(name)
+                    item.size = len(body)
+                    tar.addfile(item, io.BytesIO(body))
+            return output.getvalue()
+
+        def audit(items):
+            path = self.repo.parent / "docker.tar"
+            path.write_bytes(archive({"manifest.json": b'[{"Layers":["layer"]}]', "layer": archive(items)}))
+            return check_layers(path, self.handoff / "media-manifest.json")
+
+        proof = "srv/netrunner/game/media-manifest.sha256"
+        legacy = "srv/netrunner/game/media-manifest.json"
+        self.assertEqual(audit({proof: self.proof}), (1, 2))
+        self.assertEqual(audit({legacy: self.media_raw}), (1, 2))
+        for invalid in ({}, {proof: b"0" * 64 + b"\n"}, {proof: self.proof, legacy: self.media_raw},
+                        {proof: self.proof, "hidden": b"<svg/>"}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                audit(invalid)
 
     def test_restore_retired_body_and_refuse_unexpected_existing_bytes(self):
         store = Fake()

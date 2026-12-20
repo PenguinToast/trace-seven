@@ -37,3 +37,4 @@ __pycache__/
 /game/public/rules-symbols/
 /game/public/site.webmanifest
 /game/media-manifest.json
+/game/media-manifest.sha256

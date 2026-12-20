@@ -1,7 +1,8 @@
 """Audit every layer in a docker image save archive against its media manifest.
 
-Pass the production runtime's saved tar archive, followed by the media-manifest.json
-copied from the same digest-pinned image. No daemon, credentials or network required.
+Pass the runtime's saved tar archive and the original handoff media-manifest.json.
+The image must contain its SHA-256 proof or, for older images, the manifest itself.
+No daemon, credentials or network required.
 """
 
 import argparse
@@ -10,6 +11,8 @@ import json
 from pathlib import Path, PurePosixPath
 import sys
 import tarfile
+
+from bundle_image import MANIFEST_PROOF, manifest_proof
 
 
 def check(archive, manifest):
@@ -20,8 +23,9 @@ def check(archive, manifest):
     expected = {}
     for asset in assets["assets"]:
         expected.setdefault(asset["size"], set()).add(asset["sha256"])
-    manifest_digest = hashlib.sha256(raw).hexdigest()
-    seen_manifest = False
+    game = PurePosixPath("srv/netrunner/game")
+    bindings = {game / MANIFEST_PROOF: manifest_proof(raw), game / "media-manifest.json": raw}
+    seen_binding = False
     with tarfile.open(archive) as outer:
         images = json.load(outer.extractfile("manifest.json"))
         if len(images) != 1 or not images[0]["Layers"]:
@@ -30,9 +34,12 @@ def check(archive, manifest):
         for name in layers:
             with outer.extractfile(name) as blob, tarfile.open(fileobj=blob, mode="r|*") as layer:
                 for item in layer:
+                    path = PurePosixPath(item.name)
+                    binding = bindings.get(path)
+                    if binding is not None and (seen_binding or not item.isfile() or item.size != len(binding)):
+                        raise ValueError(f"Invalid or conflicting release manifest binding at {path}")
                     if not (item.isfile() or item.issym() or item.islnk()):
                         continue
-                    path = PurePosixPath(item.name)
                     if path.is_absolute() or ".." in path.parts:
                         raise ValueError("Unexpected absolute or parent-relative path in image")
                     if path.parts[:2] == ("srv", "netrunner") and "node_modules" not in path.parts:
@@ -44,8 +51,7 @@ def check(archive, manifest):
                             raise ValueError(f"Runtime still includes game media in a layer: {path}")
                     if not item.isfile():
                         continue
-                    is_manifest = path.as_posix() == "srv/netrunner/game/media-manifest.json"
-                    if item.size in expected or is_manifest:
+                    if item.size in expected or binding is not None:
                         with layer.extractfile(item) as body:
                             sha = hashlib.sha256()
                             for chunk in iter(lambda: body.read(65536), b""):
@@ -53,10 +59,12 @@ def check(archive, manifest):
                         digest = sha.hexdigest()
                         if digest in expected.get(item.size, ()):
                             raise ValueError(f"Manifest media bytes found in a runtime layer at {path}")
-                        if is_manifest and digest == manifest_digest:
-                            seen_manifest = True
-    if not seen_manifest:
-        raise ValueError("The supplied media manifest was not found in the runtime image")
+                        if binding is not None:
+                            if digest != hashlib.sha256(binding).hexdigest():
+                                raise ValueError("Image differs from the supplied media manifest")
+                            seen_binding = True
+    if not seen_binding:
+        raise ValueError("The runtime image does not identify the supplied media manifest")
     return len(layers), sum(len(x) for x in expected.values())
 
 

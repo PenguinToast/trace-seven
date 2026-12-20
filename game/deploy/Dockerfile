@@ -39,6 +39,11 @@ RUN --network=none --mount=type=bind,source=game/public,target=/srv/netrunner/ga
     --mount=type=cache,id=trace7-faces,target=/verified,sharing=locked \
     node --experimental-strip-types deploy/stage-media.mjs /tmp/media-paths.json /export /verified/faces /tmp/media-key
 
+# Generate the small origin lookup from exactly the manifest sent to CI.
+FROM media AS redirects
+COPY --link game/deploy/build-redirects.mjs ./deploy/
+RUN --network=none node --experimental-strip-types deploy/build-redirects.mjs /export
+
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
 FROM source AS checked
@@ -80,7 +85,7 @@ ENV NODE_ENV=production BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 TRACE7_MEDIA_MODE=r2
 COPY --link --from=production-dependencies /srv/netrunner/game/node_modules ./node_modules/
 RUN ! command -v node && test ! -e node_modules/ws
 COPY --link game/public/privacy.html game/public/join-alerts.js ./public/
-COPY --link --from=media /export/media-manifest.json ./media-manifest.json
+COPY --link --from=redirects /export/media-redirects.sqlite /export/media-manifest.sha256 ./
 COPY --link --exclude=faceArchive --exclude=stockDigests.json game/data/ ./data/
 COPY --link game/ai/ ./ai/
 COPY --link --exclude=bench.ts game/heist/ ./heist/
@@ -116,7 +121,10 @@ CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
 # Inherit the real launch command for the public-mode smoke test.
 FROM release AS integration-ci
+# The production file handler must start without the offline manifest.
+RUN --network=none test ! -e media-manifest.json && bun --no-env-file --no-install -e 'import "./server/files.ts"'
 ENV TRACE7_MEDIA_MODE=packed
+COPY --link --from=media /export/media-manifest.json ./media-manifest.json
 # Server tests share fixtures and helpers with the rules and engine tests.
 COPY --link game/tests/ ./tests/
 COPY --link --from=base /usr/local/bin/node ./tests/server/node

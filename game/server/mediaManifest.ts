@@ -9,9 +9,10 @@ export const printedPath = /^\/art\/objects\/([0-9a-f]{2})\/(\1[0-9a-f]{62})\.(j
 export const checkoutMediaPath = (path: string) =>
   resolve(import.meta.dirname, '..', (printedPath.test(path) ? '../library' : 'public') + path)
 
-const namedPath = /^\/(?:[\w-]+\/)*[\w-]+\.(?:jpg|webp|png|ico|svg|mp3|ttf|txt)$/
-export const objectName = (entry: MediaEntry) => entry.sha256 + extname(entry.path)
-export const mediaPath = (entry: MediaEntry) => '/static/' + objectName(entry)
+export const namedPath = /^\/(?:[\w-]+\/)*[\w-]+\.(?:jpg|webp|png|ico|svg|mp3|ttf|txt)$/
+type MediaName = Pick<MediaEntry, 'sha256' | 'path'>
+export const objectName = (entry: MediaName) => entry.sha256 + extname(entry.path)
+export const mediaPath = (entry: MediaName) => '/static/' + objectName(entry)
 
 export function mediaEntries(json: string): MediaEntry[] {
   const manifest = JSON.parse(json)

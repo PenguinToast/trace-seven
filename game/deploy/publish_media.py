@@ -16,7 +16,7 @@ import tarfile
 import time
 from xml.etree.ElementTree import ParseError
 
-from bundle_image import BundleError, DIGEST, read_static_files
+from bundle_image import BundleError, DIGEST, manifest_proof, read_static_files
 from media_handoff import (STATIC_MIME, bounded_file, fingerprint, generated_bodies,
                            git_path, manifest, read_handoff, verify, verify_source)
 from media_limits import MAX_ASSETS, MAX_MANIFEST, MAX_PUBLIC_OBJECTS
@@ -53,10 +53,10 @@ def warn_capacity(label, used, limit):
 
 def release_assets(handoff, candidate, read=read_static_files):
     media_raw, _, index = read_handoff(handoff)
-    embedded, bundles = read(candidate, MAX_MANIFEST)
-    if media_raw != embedded:
+    proof, bundles = read(candidate)
+    if proof != manifest_proof(media_raw):
         raise BundleError("The media handoff differs from the pinned image.")
-    entries = json.loads(embedded)["assets"]
+    entries = json.loads(media_raw)["assets"]
     bodies = {}
     for bundle in bundles:
         entries.append({"path": "/" + bundle.name, "sha256": bundle.digest, "size": len(bundle.body)})

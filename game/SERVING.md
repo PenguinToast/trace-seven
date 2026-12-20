@@ -11,7 +11,8 @@ flowchart TD
     Cache -->|"Cache miss"| R2["Public R2 bucket · immutable bytes"]
     Edge <-->|"Other HTTP requests and WebSocket upgrade"| Proxy["DigitalOcean Kubernetes proxy"]
     Proxy <--> Bun["Bun game replicas"]
-    Bun -->|"Pages, packs, modules and media redirects"| Files["Files and manifest in the release image"]
+    Bun -->|"Pages, packs and modules"| Files["Files in the release image"]
+    Bun -->|"Named media requests"| Index["Read-only SQLite redirect index in the image"]
     Bun <-->|"Accounts, commands and replays"| PG[("PostgreSQL")]
 ```
 
@@ -19,9 +20,13 @@ flowchart TD
 
 1. `GET /skirmish` returns the game HTML. `/` has its own opening page. A bookmark such as `/match/abc` opens the game shell and grants no access to the board by itself. The [public guides](routes.ts) have separate pages and need no game connection.
 2. The HTML loads `/static/<sha256>.js` and `/static/<sha256>.css` with subresource integrity checks. The browser loads optional modules and data as needed, for example `/modules/pages/<sha256>.js` and `/packs/historical-fr/<sha256>.json`. Bun checks the requested hash against the file before allowing immutable caching. The historical pack maps print codes to image URLs. It contains no SVG bodies.
-3. For a French card the board can use `/historical/fr/01001.svg` and the inspector `/historical/hd/fr/01001.svg`. With the language's URL map loaded, the browser requests the fingerprinted images directly. Otherwise Bun looks up the named path and sends a non-cacheable `307` redirect to `/static/<sha256>.svg`. The browser fetches only the images it uses.
+3. For a French card the board can use `/historical/fr/01001.svg` and the inspector `/historical/hd/fr/01001.svg`. With the language's URL map loaded, the browser requests the fingerprinted images directly. While the pack loads or if it fails, Bun redirects the named URL to `/static/<sha256>.svg` with `307` and `Cache-Control: no-store`. The [notification worker](public/join-alerts.js) also relies on a named URL for its `/trace-192.png` icon.
 
-Only canonical, query-free `/static/` URLs go to R2. The production game origin returns `404` for those URLs if they reach Bun. Game pods have no R2 credentials. Local play reconstructs historical SVGs from the checked-in archive and reads other media from disk. In offline CI the test client stages only the requested files in memory and the packed server reads them by digest.
+Only canonical, query-free `/static/` URLs go to R2. The production game origin returns `404` for those URLs if they reach Bun. Game pods have no R2 credentials.
+
+In production, `media-redirects.sqlite` maps each exact public path to a 32-byte SHA-256 digest. The built-in `node:sqlite` API in Bun and Node reads the file with a 256 KiB page cache. It needs no database service or startup scan. Lookups happen after protocol checks and request limits. The browser’s `/manifest.json` describes the game build, and player data stays in PostgreSQL.
+
+Only local and packed servers load the full media JSON and build lookup maps in memory. Local play reconstructs historical SVGs from the checked-in archive and reads other media from disk. In offline CI the test client stages only the requested files in memory and the packed server reads them by digest.
 
 See the [HTML build](build.mjs), [pack loader](browserData.ts), [print selection](ui/cards/printings.ts) and [HTTP file handler](server/files.ts).
 
@@ -56,6 +61,6 @@ Local build at `baa3a659c`, counted from the [export inventory](deploy/media-pat
 
 The unique media bodies total 11.96 GB before compression, including 9.98 GB of historical SVGs. The full media manifest is 10.29 MB. A code-only deployment with all media present transfers the manifest and checksum index between CI runners with zero generated image bodies. The deployment runner obtains changed bundles from the pinned image and missing tracked files from the release commit. A first seed or changed artwork can still require a large transfer.
 
-The [handoff](deploy/media_handoff.py) uses a public inventory to select missing generated files. The [publisher](deploy/publish_media.py) checks the manifest against the image, rechecks the bucket, verifies sources and SHA-256 readbacks, and checks the final inventory. A previously admitted object with matching size and ETag can be reused. A missing required body stops promotion.
+The [handoff](deploy/media_handoff.py) uses a public inventory to select missing generated files. The digest-pinned production image omits `media-manifest.json`. Its `media-manifest.sha256` contains 64 hexadecimal digits followed by a newline. The [publisher](deploy/publish_media.py) compares that value with the SHA-256 of the raw handoff manifest, rechecks the bucket, verifies sources and SHA-256 readbacks, and checks the final inventory. A previously admitted object with matching size and ETag can be reused. A missing required body stops promotion.
 
-The [release limits](deploy/media_limits.py) allow 200,000 logical routes including JS and CSS, 32 MiB per manifest or index, and 600,000 public objects across releases. The [per-object limits](deploy/check_public_assets.py) are 8 MiB for media and CSS and 12 MiB for JavaScript. These are validation bounds. See the [release workflow](README.md#release-workflow) for deployment and recovery.
+The [release limits](deploy/media_limits.py) allow 200,000 logical routes including JS and CSS, 32 MiB per JSON manifest or handoff index, and 600,000 public objects across releases. The [per-object limits](deploy/check_public_assets.py) are 8 MiB for media and CSS and 12 MiB for JavaScript. These are validation bounds. See the [release workflow](README.md#release-workflow) for deployment and recovery.

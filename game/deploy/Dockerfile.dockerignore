@@ -10,6 +10,7 @@
 !game/deploy/stream-media.mjs
 !game/deploy/test-stage-media.mjs
 !game/deploy/media-paths.mjs
+!game/deploy/build-redirects.mjs
 !game/deploy/Dockerfile
 !game/deploy/Dockerfile.dockerignore
 !game/deploy/check-packaging.mjs

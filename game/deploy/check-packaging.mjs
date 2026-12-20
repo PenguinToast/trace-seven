@@ -91,6 +91,8 @@ const catalog = at('catalog', 'node ')
 check('Media paths', catalog, programPaths(catalog.command))
 const media = at('media', 'node ')
 check('Media export', media, programPaths(media.command))
+const redirects = at('redirects', 'node ')
+check('Media redirects', redirects, programPaths(redirects.command))
 check('Delta decoder', at('handoff', 'media_handoff.py'), ['deploy/stream-media.mjs'])
 check('Log audit', at('checked', 'npm run audit:log'), programPaths(scripts['audit:log']))
 check('Source checks', at('checked', 'npm run check'), [

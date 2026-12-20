@@ -203,16 +203,22 @@ jobs:
             })()'
           done
           docker exec game-smoke-b bun --no-env-file --no-install -e '
-            const asset = require("./media-manifest.json").assets.find(x => x.path.startsWith("/voice/") && x.path.endsWith(".mp3"));
-            if (!asset) throw Error("Voice clip missing from the release media manifest");
+            const entries = require("./media-manifest.json").assets;
             const headers = {host: "traceseven.net", "x-real-ip": "127.0.0.1", "x-forwarded-proto": "https"};
             const get = path => new Promise((resolve, reject) =>
               require("node:http").get("http://127.0.0.1:4310"+path, {headers}, res => { res.resume(); resolve(res); }).on("error", reject));
-            const canonical = "/static/"+asset.sha256+".mp3";
-            const alias = await get(asset.path), origin = await get(canonical);
-            if (alias.statusCode !== 307 || alias.headers.location !== canonical || alias.headers["cache-control"] !== "no-store" ||
-                origin.statusCode !== 404 || origin.headers["cache-control"] !== "no-store")
-              throw Error("The slim game must redirect named media and leave fingerprinted media to the CDN");'
+            for (const asset of [entries.find(x => x.path.startsWith("/voice/") && x.path.endsWith(".mp3")),
+                                 entries.find(x => x.path.startsWith("/historical/")),
+                                 entries.find(x => x.path === "/trace-192.png")]) {
+              if (!asset) throw Error("Missing release media for the redirect check");
+              const canonical = "/static/"+asset.sha256+require("node:path").extname(asset.path);
+              const alias = await get(asset.path), origin = await get(canonical);
+              if (alias.statusCode !== 307 || alias.headers.location !== canonical || alias.headers["cache-control"] !== "no-store" ||
+                  origin.statusCode !== 404 || origin.headers["cache-control"] !== "no-store")
+                throw Error("The game must redirect named media and leave fingerprinted media to the CDN");
+            }
+            const miss = await get("/historical/unknown.svg");
+            if (miss.statusCode !== 404 || miss.headers.location) throw Error("Unpublished name must not redirect");'
           test "$(docker exec game-db psql -U postgres -d game -Atc \
             "SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND granted AND mode='ShareLock' AND classid=hashtext('netrunner')::oid AND objid=hashtext('public')::oid AND objsubid=2")" = 2
           # The next pod runs this as the schema owner while the game still serves.

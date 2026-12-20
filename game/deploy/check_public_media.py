@@ -1,7 +1,7 @@
 """Verify sampled native CDN responses on both Trace Seven domains.
 
 Before deployment, pass --pre-cutover and a candidate's combined static manifest
-(including /game.js and /game.css). After deployment, pass the embedded media
+(including /game.js and /game.css). After deployment, pass the CI handoff media
 manifest or combined manifest to also verify actual HTML, SRI and icons.
 No credentials, player data, historical URLs or Worker-specific headers are used.
 """

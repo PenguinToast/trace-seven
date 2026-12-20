@@ -1,4 +1,4 @@
-"""Read the exact browser shell and bundle bytes from a tested release image."""
+"""Read the media manifest digest and browser files from a tested release image."""
 
 import base64
 from dataclasses import dataclass
@@ -14,6 +14,7 @@ GHCR = "ghcr.io/penguintoast/netrunner"
 GAME = "/srv/netrunner/game"
 FILES = {"index.html": 256 * 1024, **BUNDLE_LIMITS}
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+MANIFEST_PROOF = "media-manifest.sha256"
 
 
 class BundleError(ValueError):
@@ -79,7 +80,11 @@ def read_image_files(digest, directory, limits):
         docker("rm", "-v", container)
 
 
-def read_static_files(digest, manifest_limit):
-    limits = {"media-manifest.json": manifest_limit, **{"public/" + name: limit for name, limit in FILES.items()}}
+def manifest_proof(raw):
+    return hashlib.sha256(raw).hexdigest().encode("ascii") + b"\n"
+
+
+def read_static_files(digest):
+    limits = {MANIFEST_PROOF: 65, **{"public/" + name: limit for name, limit in FILES.items()}}
     files = read_image_files(digest, GAME, limits)
-    return files["media-manifest.json"], verify_files({name: files["public/" + name] for name in FILES})
+    return files[MANIFEST_PROOF], verify_files({name: files["public/" + name] for name in FILES})
