@@ -2496,3 +2496,13 @@ window must never inherit the suspended run's marks. Regress with
 `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --lib mayfly`.
 E611 in the [training study](../neural/study.md) includes both the
 disputed game and the accepted replacement.
+
+When a subroutine installs a card, retain the firing ice for pricing,
+the selected copy for its address and the interrupted window for
+resuming play. Ansel 1.0 and 2.0 pay the usual cost. Drafter installs
+for free. A revealed Archives card can install itself, so the return
+window must survive movement, replacement and install reactions.
+The same choices apply inside an encounter and when Nanisivik Grid
+fires the instruction from Archives. E650 in the [training study](../neural/study.md)
+checks both lines of the recovered deal. Run the focused regression with
+`cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --lib detached_installs`.

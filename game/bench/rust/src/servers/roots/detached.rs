@@ -8,6 +8,12 @@ use crate::rig::credits::{self, Purpose};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
+    Install,
+    Destination {
+        id: CardId,
+        hand: Option<usize>,
+        archives: Option<usize>,
+    },
     Draw(Draw),
     Advance,
     Recycle,
@@ -52,6 +58,8 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
         // have lost the installed position required by an inward install.
         // The row still fired and its enclosing window must finish.
         Instruction::InstallInward => return finish(g, resume),
+        Instruction::Install if row::can_install(g) => Choice::Install,
+        Instruction::Install => return finish(g, resume),
         Instruction::Advance if row::can_advance(g) => Choice::Advance,
         Instruction::Advance => return finish(g, resume),
         Instruction::Trash(target) if target.targets(g).next().is_some() => Choice::Trash(target),
@@ -134,18 +142,21 @@ impl Choice {
 
     pub(super) fn focus(self, g: &Game) -> Option<Value> {
         match self {
+            Self::Destination { id, archives, .. } => Some(row::install_focus(g, id, archives)),
             Self::Trace(bid) => bid.focus(g),
             Self::Funding(_) => Some(credits::focus(g, || Value::Null)),
             _ => None,
         }
     }
 
-    pub(super) fn options(self, g: &Game, out: &mut Vec<Action>) {
+    pub(super) fn options(self, g: &Game, source: CardId, out: &mut Vec<Action>) {
         let a = Action {
             kind: "choice",
             ..Default::default()
         };
         match self {
+            Self::Install => row::install_options(g, &card(source).id, out),
+            Self::Destination { id, .. } => row::install_destinations(g, &card(source).id, id, out),
             Self::Trace(bid) => bid.options(g, out),
             Self::Trash(target) => target.options(g, out),
             Self::Draw(draw) => draw.options(out),
@@ -162,6 +173,31 @@ impl Choice {
     pub(super) fn answer(self, g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static str> {
         p.restore(g);
         match self {
+            Self::Install => {
+                if let Some(id) = a.id {
+                    Self::Destination {
+                        id,
+                        hand: a.hand,
+                        archives: a.archives,
+                    }
+                    .open(g, p.id, p.resume);
+                    return Ok(());
+                }
+            }
+            Self::Destination { id, hand, archives } => {
+                // The ice can install itself from Archives. The install owns
+                // the return window even after the revealed copy moves.
+                return crate::servers::install_from_pile(
+                    g,
+                    Action {
+                        id: Some(id),
+                        hand,
+                        archives,
+                        ..a
+                    },
+                    crate::servers::Caller::Detached(p.id, p.resume),
+                );
+            }
             Self::Recycle => row::recycle(g, a)?,
             Self::Advance => row::Advance::Optional.resolve(g, a)?,
             Self::Draw(draw) => {

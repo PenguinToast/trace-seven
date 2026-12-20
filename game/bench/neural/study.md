@@ -24533,3 +24533,31 @@ agree with E645. Exact transcript uniqueness does not imply strategic
 diversity. E625 found 89.2% of the second-half Standard matchups had
 already occurred. Keep the distinction between fresh deals, repeated
 registrations, paired study controls and new self-play experience.
+
+### E650 · Resolve installs from ice outside the encounter
+
+E546 switch-a backup 2 (`80d648a57aadb030234bb1e375cfa458428d5d7a065a73107128b577007a3bac`),
+lane0/0008, deal 419. Nanisivik Grid revealed Ansel 1.0 and fired its
+second printed subroutine. The interrupted game had 662 menu choices
+through step 1,104. Its diagnostic continuation installs Tithe from HQ
+on HQ after trashing Palisade and Whitespace. The unsupported
+instruction stopped the local recovery observer. Training had already
+verified a different replacement trajectory using TypeScript.
+
+Share card and destination choices between encounters and effects
+fired from outside them. Preserve the source for pricing, the physical
+copy for focus and the calling window across trash, funding and install
+reactions. Ansel 1.0 and 2.0 pay normally. Drafter installs for free.
+Cover decline and moving the revealed card while another copy remains
+hidden. The return window survives even when the firing ice moves.
+
+From `game/`, run `cargo test --manifest-path bench/rust/Cargo.toml --locked --offline --features listener-audit`
+and `cargo build --manifest-path bench/rust/Cargo.toml --locked --offline --release --features listener-audit`.
+Run `node --import ./bench/rust/listener_preload.ts bench/rust/recoveries.ts --exe EXE --listeners --retired PATH/0008.json`
+on the published lane0 input with its sibling files. The new listener
+(`4d74220f053e674121b58cb513c51fb2cf63bad7494cc5efdb1d21b80e0efee7`)
+matched 1,409 diagnostic steps (Runner win) and 1,057 accepted steps
+(Corp win), including 2,468 states and listener sets. Only the accepted
+game counts. Restarted the independent observer from the first
+published prefix for each job. The active comparison retains its
+original binaries.

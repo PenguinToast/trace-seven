@@ -823,7 +823,9 @@ impl Game {
         if self.phase == Phase::Replace && self.identity.synapse.is_some() {
             return crate::servers::replace(self, a);
         }
-        if self.phase == Phase::Replace && crate::encounter::placing(self) {
+        if self.phase == Phase::Replace
+            && (self.servers.detached_install().is_some() || crate::encounter::placing(self))
+        {
             return crate::servers::replace(self, a);
         }
         if self.phase == Phase::Replace && self.servers.barrier_source.is_some() {

@@ -39,6 +39,7 @@ pub(crate) enum AfterInstall {
     Chain(CardId, u8),
     Approach,
     Encounter,
+    Detached(Phase),
     Rez(Phase),
     Ob(crate::identity::ob::Offer, std::num::NonZeroU32),
     Synapse(crate::identity::synapse::Resume),
@@ -67,6 +68,7 @@ impl AfterInstall {
             Self::Split(SplitRez::Tucana(_), _) => Phase::Agenda,
             Self::Swap(next) => next.phase(),
             Self::Encounter => Phase::EncounterIce,
+            Self::Detached(phase) => phase,
             Self::Rez(parent) => parent,
             Self::Ob(offer, _) => offer.timing.resume,
             Self::Synapse(resume) => resume.phase(),
@@ -146,6 +148,7 @@ impl AfterInstall {
                 crate::effects::expend::after_eminent(g, site)
             }
             Self::Encounter => crate::encounter::resume_after_ice_change(g),
+            Self::Detached(phase) => roots::detached::finish(g, phase),
             Self::Rez(_) => crate::approach::finish_ice_prompt(g),
             Self::Synapse(resume) => resume.finish(g),
             Self::Ob(offer, target) => {

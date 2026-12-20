@@ -109,6 +109,9 @@ impl Prompt {
                 bid.focus_source(g)
             }
             Step::Paying(_) => g.rig.shackleton.map(Source::Site),
+            Step::Detached(detached::Choice::Destination { hand, archives, .. }) => hand
+                .map(Source::Hq)
+                .or_else(|| archives.map(Source::Archive)),
             Step::Nanisivik | Step::Detached(_)
                 if self.site.is_none() && self.resume == Phase::ApproachServer =>
             {
@@ -1653,7 +1656,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Step::Nanisivik => return nanisivik::choices(g, p, out),
-        Step::Detached(q) => return q.options(g, out),
+        Step::Detached(q) => return q.options(g, p.id, out),
         Step::Mahkota(_, fee, _) => {
             out.extend(split(g, p.site.unwrap(), fee).rev().map(|n| Action {
                 kind: "choice",

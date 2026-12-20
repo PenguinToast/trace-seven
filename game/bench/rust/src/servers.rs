@@ -246,7 +246,8 @@ enum Caller {
     Ob,
     Synapse,
     Agenda(crate::corp::agendas::Placement),
-    Encounter,
+    Encounter(CardId),
+    Detached(CardId, Phase),
     Eminent,
     Operation,
     Chain(CardId, u8),
@@ -401,6 +402,13 @@ impl Default for Servers {
 }
 
 impl Servers {
+    pub(crate) fn detached_install(&self) -> Option<Phase> {
+        match self.pending.as_ref()?.caller {
+            Caller::Detached(_, resume) => Some(resume),
+            _ => None,
+        }
+    }
+
     pub(crate) fn teia_replacing(&self) -> bool {
         self.pending
             .as_ref()
@@ -914,8 +922,12 @@ pub(crate) fn agenda_install(
     install_from_pile(g, a, Caller::Agenda(parent))
 }
 
-pub(crate) fn encounter_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    install_from_pile(g, a, Caller::Encounter)
+pub(crate) fn encounter_install(
+    g: &mut Game,
+    source: CardId,
+    a: Action,
+) -> Result<(), &'static str> {
+    install_from_pile(g, a, Caller::Encounter(source))
 }
 
 pub(crate) fn begin_eminent(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -935,7 +947,7 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
     let mercia = matches!(caller, Caller::Mercia(_));
     let vaporframe = matches!(caller, Caller::Vaporframe { .. });
     let effect = matches!(caller, Caller::Operation | Caller::Chain(..));
-    let subroutine = matches!(caller, Caller::Encounter);
+    let subroutine = matches!(caller, Caller::Encounter(_) | Caller::Detached(..));
     let barrier =
         matches!(g.phase, Phase::IceRez | Phase::Agenda) && g.servers.barrier_source.is_some();
     let reanimation = g.phase == Phase::Effect
@@ -1045,13 +1057,8 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
         || crate::corp::agendas::dividends::free(g)
         || vaporframe
         || held.is_some()
-        || (subroutine
-            && g.run
-                .as_ref()
-                .and_then(|r| r.encounter.as_ref())
-                .is_some_and(|e| {
-                    matches!(card(e.ice).id.as_str(), "drafter" | "mycoweb" | "tributary")
-                }))
+        || matches!(caller, Caller::Encounter(id) | Caller::Detached(id, _)
+            if crate::encounter::row::install_free(&card(id).id))
         || g.resolving.is_some_and(|id| {
             matches!(
                 card(id).id.as_str(),
@@ -1441,7 +1448,8 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
                     .ok_or("Missing Ob instance")?,
             ))
         }
-        Caller::Encounter => Some(AfterInstall::Encounter),
+        Caller::Encounter(_) => Some(AfterInstall::Encounter),
+        Caller::Detached(_, phase) => Some(AfterInstall::Detached(phase)),
         Caller::Eminent => Some(AfterInstall::Eminent(
             std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing installation")?,
         )),

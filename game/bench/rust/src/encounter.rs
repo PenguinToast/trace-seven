@@ -140,6 +140,7 @@ enum Pending {
     PassTag,
     Install(Site),
     Destination {
+        source: CardId,
         id: CardId,
         hand: Option<usize>,
         archives: Option<usize>,
@@ -425,15 +426,7 @@ pub fn focus(g: &Game) -> Value {
             return face;
         }
         Pending::Destination { id, archives, .. } => {
-            let id = *id;
-            let mut face = json!({"id":card(id).id});
-            if archives.is_some_and(|i| !g.archives_public[i]) {
-                face["facedown"] = json!(true);
-            }
-            if let Some(n) = crate::servers::requirement(g, id) {
-                face["advancement"] = json!(n);
-            }
-            return face;
+            return row::install_focus(g, *id, *archives);
         }
         _ => {}
     }
@@ -1050,62 +1043,11 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }
         }
         Pending::Install(site) => {
-            pick.purpose = Some("install");
-            let name = card(g.servers.get(site).unwrap().id).id.as_str();
-            let ice_only = matches!(name, "mycoweb" | "tributary");
-            let eligible = |id| {
-                if ice_only {
-                    card(id).kind == Kind::Ice
-                } else {
-                    crate::servers::can_install(g, id)
-                }
-            };
-            if ice_only {
-                pick.credit_cost = Some(0);
-            }
-            // Drafter defers the ice price until the server is chosen.
-            // Mycoweb and Tributary explicitly quote zero at selection.
-            for (i, &id) in g.deal.corp.hand.iter().enumerate() {
-                if name != "mycoweb" && eligible(id) {
-                    out.push(Action {
-                        id: Some(id),
-                        hand: Some(i),
-                        ..pick
-                    });
-                }
-            }
-            if !matches!(name, "scatter_field" | "tributary") {
-                for (i, &id) in g.discard[0].iter().enumerate() {
-                    if eligible(id) {
-                        out.push(Action {
-                            id: Some(id),
-                            archives: Some(i),
-                            ..pick
-                        });
-                    }
-                }
-            }
+            let name = &card(g.servers.get(site).unwrap().id).id;
+            return row::install_options(g, name, out);
         }
-        Pending::Destination { id, .. } => {
-            let start = out.len();
-            let base = Action {
-                kind: "choice",
-                purpose: Some("install"),
-                id: Some(id),
-                ..Action::default()
-            };
-            crate::servers::quotes(g, base, out);
-            let name = card(current(g).ice).id.as_str();
-            if name == "tributary" {
-                out.retain(|a| a.server != Some(current(g).site.0));
-            }
-            for a in &mut out[start..] {
-                a.id = None;
-                if matches!(name, "drafter" | "mycoweb" | "tributary") {
-                    a.credit_cost = Some(0);
-                }
-            }
-            return;
+        Pending::Destination { source, id, .. } => {
+            return row::install_destinations(g, &card(source).id, id, out);
         }
         Pending::Draw(_, draw) => return draw.options(out),
         Pending::Toll(_, toll) => return toll.options(out),
@@ -1269,11 +1211,12 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.deal.corp.hand.push(g.discard[0].remove(i));
             }
         }
-        Pending::Install(_) => {
+        Pending::Install(site) => {
             if let Some(id) = a.id {
                 return ask(
                     g,
                     Pending::Destination {
+                        source: g.servers.get(site).ok_or("Lost firing ice")?.id,
                         id,
                         hand: a.hand,
                         archives: a.archives,
@@ -1281,11 +1224,17 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 );
             }
         }
-        Pending::Destination { id, hand, archives } => {
+        Pending::Destination {
+            source,
+            id,
+            hand,
+            archives,
+        } => {
             // The install owns the continuation through every replacement,
             // funding choice and both players' reactions.
             return crate::servers::encounter_install(
                 g,
+                source,
                 Action {
                     hand,
                     archives,
@@ -1698,17 +1647,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             ("ansel_2_0", 1) => {
                 if !g.discard[1].is_empty() {
                     return ask(g, Pending::RemoveHeap);
-                }
-            }
-            ("ansel_1_0", 1) | ("ansel_2_0", 2) => {
-                if g.deal
-                    .corp
-                    .hand
-                    .iter()
-                    .chain(g.discard[0].iter())
-                    .any(|&id| crate::servers::can_install(g, id))
-                {
-                    return ask(g, Pending::Install(current(g).site));
                 }
             }
             ("doomscroll", 2) => {
@@ -6718,6 +6656,62 @@ mod tests {
         assert_eq!(g.discard[0], [bran]);
         assert_eq!(g.deal.corp.hand, [hq]);
         assert!(g.servers.sites[0].ice.is_empty());
+    }
+
+    #[test]
+    fn detached_installs_preserve_the_source_price_and_the_run_through_replacement() {
+        use crate::tensor::focus::Source;
+        for (name, row, fee) in [("ansel_1_0", 1, 1), ("ansel_2_0", 2, 1), ("drafter", 1, 0)] {
+            let mut g = before_run("nanisivik_grid", &[]);
+            let grid = g.servers.sites[0].ice.pop().unwrap();
+            let mut old = grid.clone();
+            old.id = id("palisade").unwrap();
+            old.instance = 2;
+            g.servers.sites[1].ice.push(old);
+            g.servers.sites[0].root.push(grid);
+            g.deal.corp.hand = vec![id("tithe").unwrap()];
+            let incoming = id(name).unwrap();
+            g.archive(incoming, false);
+            g.archive(incoming, false);
+            let mut g = begin(g);
+            for _ in 0..3 {
+                pass(&mut g);
+            }
+            g.credits[0] = 3;
+            let clicks = g.clicks[0];
+            select(&mut g, |a| a.archives == Some(0));
+            select(&mut g, |a| a.contribution == Some(row));
+            let mut decline = g.clone();
+            select(&mut decline, |a| a.mode == Some("decline"));
+            assert!(decline.run.as_ref().unwrap().successful);
+            let mut hidden = g.clone();
+            select(&mut hidden, |a| a.archives == Some(1));
+            let prompt = hidden.servers.prompt.unwrap();
+            assert_eq!(prompt.focus_source(&hidden), Some(Source::Archive(1)));
+            assert_eq!(prompt.focus(&hidden)["facedown"], true);
+            let mut hq = g.clone();
+            select(&mut hq, |a| a.hand == Some(0));
+            assert_eq!(
+                hq.servers.prompt.unwrap().focus_source(&hq),
+                Some(Source::Hq(0))
+            );
+            // Install the revealed copy itself and keep the existing ice.
+            select(&mut g, |a| a.archives == Some(0));
+            select(&mut g, |a| {
+                a.server == Some("rd") && a.credit_cost == Some(fee)
+            });
+            assert_eq!(g.phase, Phase::Replace);
+            assert_eq!(
+                crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                "approach-server"
+            );
+            select(&mut g, |a| a.mode == Some("decline"));
+            let run = g.run.as_ref().unwrap();
+            assert!(run.successful && run.fired_subroutine && run.encounter.is_none());
+            assert_eq!((g.credits[0], g.clicks[0]), (3 - fee, clicks));
+            assert_eq!(g.servers.sites[1].ice[1].id, incoming);
+            assert_eq!(g.archives_public, [false]);
+        }
     }
 
     #[test]

@@ -69,6 +69,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         }
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Identity | Phase::Replace if let Some(off) = g.identity.synapse => off.run_phase(),
+        Phase::Replace if let Some(phase) = g.servers.detached_install() => phase.name(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
         Phase::Replace if run.vaporframe.is_some() => "breach",
         Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",

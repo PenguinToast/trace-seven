@@ -311,10 +311,102 @@ impl Trash {
     }
 }
 
+pub(crate) fn can_install(g: &Game) -> bool {
+    g.deal
+        .corp
+        .hand
+        .iter()
+        .chain(&g.discard[0])
+        .any(|&id| crate::servers::can_install(g, id))
+}
+
+pub(crate) fn install_options(g: &Game, name: &str, out: &mut Vec<Action>) {
+    let mut pick = Action {
+        kind: "select",
+        ..Default::default()
+    };
+    pick.purpose = Some("install");
+    let ice_only = matches!(name, "mycoweb" | "tributary");
+    let eligible = |id| {
+        if ice_only {
+            card(id).kind == Kind::Ice
+        } else {
+            crate::servers::can_install(g, id)
+        }
+    };
+    if ice_only {
+        pick.credit_cost = Some(0);
+    }
+    // Drafter defers the ice price until the server is chosen.
+    // Mycoweb and Tributary explicitly quote zero at selection.
+    for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+        if name != "mycoweb" && eligible(id) {
+            out.push(Action {
+                id: Some(id),
+                hand: Some(i),
+                ..pick
+            });
+        }
+    }
+    if !matches!(name, "scatter_field" | "tributary") {
+        for (i, &id) in g.discard[0].iter().enumerate() {
+            if eligible(id) {
+                out.push(Action {
+                    id: Some(id),
+                    archives: Some(i),
+                    ..pick
+                });
+            }
+        }
+    }
+    out.push(Action {
+        kind: "choice",
+        mode: Some("decline"),
+        purpose: pick.purpose,
+        ..Default::default()
+    });
+}
+
+pub(crate) fn install_focus(g: &Game, id: CardId, archives: Option<usize>) -> Value {
+    let mut face = json!({"id":card(id).id});
+    if archives.is_some_and(|i| !g.archives_public[i]) {
+        face["facedown"] = json!(true);
+    }
+    if let Some(n) = crate::servers::requirement(g, id) {
+        face["advancement"] = json!(n);
+    }
+    face
+}
+
+pub(crate) fn install_free(name: &str) -> bool {
+    matches!(name, "drafter" | "mycoweb" | "tributary")
+}
+
+pub(crate) fn install_destinations(g: &Game, name: &str, id: CardId, out: &mut Vec<Action>) {
+    let start = out.len();
+    let base = Action {
+        kind: "choice",
+        purpose: Some("install"),
+        id: Some(id),
+        ..Action::default()
+    };
+    crate::servers::quotes(g, base, out);
+    if name == "tributary" {
+        out.retain(|a| a.server != Some(current(g).site.0));
+    }
+    for a in &mut out[start..] {
+        a.id = None;
+        if install_free(name) {
+            a.credit_cost = Some(0);
+        }
+    }
+}
+
 /// These prompts can use either an installed ice or a detached public face.
 /// Losing the physical card while paying Zato cannot erase the chosen row.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Prompt {
+    Install,
     InstallInward,
     Advance,
     Trash(Trash),
@@ -328,6 +420,7 @@ impl Prompt {
     pub(crate) fn printed(name: &str, i: u8) -> Option<Self> {
         Some(match (name, i) {
             ("bran_1_0", 0) => Self::InstallInward,
+            ("ansel_1_0" | "drafter", 1) | ("ansel_2_0", 2) => Self::Install,
             ("syailendra", 0) => Self::Advance,
             ("anvil", 1) => Self::Trash(Trash::RunnerAny),
             ("ballista", 0) => Self::Trash(Trash::ProgramOrEnd),
@@ -582,6 +675,8 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
     if let Some(prompt) = Prompt::printed(name, index) {
         match prompt {
             Prompt::Advance => ask(g, Pending::Advance(site, Advance::Optional))?,
+            Prompt::Install if can_install(g) => ask(g, Pending::Install(site))?,
+            Prompt::Install => return Ok(false),
             Prompt::InstallInward => {
                 // The replacement prompt currently binds to the encounter.
                 // A borrowed installed row would require its own source site.
@@ -656,19 +751,6 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
                 return Ok(false);
             }
             Pending::Recover(site)
-        }
-        ("drafter", 1) => {
-            if !g
-                .deal
-                .corp
-                .hand
-                .iter()
-                .chain(&g.discard[0])
-                .any(|&id| crate::servers::can_install(g, id))
-            {
-                return Ok(false);
-            }
-            Pending::Install(site)
         }
         ("karuna", 0) => {
             // The same target owns the jack-out choice across damage
