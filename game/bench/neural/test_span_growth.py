@@ -7,10 +7,23 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scorecard import Z
 from span_growth import growth, paired, span
+from span_transcripts import accepted
 from test_span_results import panels
 
 
 class SpanGrowthTests(unittest.TestCase):
+    def test_repeat_detection_counts_the_accepted_tape_once_per_deal_even_after_repair(self):
+        first = dict(deal=0, digest='a'*64, winner='runner', steps=80, passes=20)
+        second = dict(first, deal=1)
+        audit = dict(checked=[first, second], disputed=[1], replayed=[1])
+        rows = list(accepted(audit, 2))
+        self.assertEqual((len(rows), len(set(rows))), (2, 1))
+        second['digest'] = 'b'*64
+        self.assertEqual(len(set(accepted(audit, 2))), 2)
+        second['deal'] = 0
+        with self.assertRaisesRegex(ValueError, 'repeated deal'):
+            list(accepted(audit, 2))
+
     def test_slope_uses_the_same_midpoint_twice_and_separate_grid_variances(self):
         # Only the middle checkpoint wins. Late gains exactly negate early gains.
         grids = [[(0, 2, 0, 1)]*k + [(0, 0, 0, 1)]*(144-k) for k in (96, 72)]

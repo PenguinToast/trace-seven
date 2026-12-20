@@ -24501,3 +24501,35 @@ Require both local and R2 evidence before every cleanup. Abort cleanup
 on an ownership or proof change. No cleanup command can start, stop
 or renew a rental. These are pending operations until separate receipts
 exist. Do not include their projected savings in E647.
+
+### E649 · Count distinct transcripts across the complete long run
+
+Run `python -IB bench/neural/span_transcripts.py ATTEMPT` against
+the two verified E542 terminal archives after E645. No matches are
+replayed. Check the terminal and archive digests, manifest, marker
+and final audit file for all 960 updates. Count only accepted deals,
+once each, including the final repaired versions. Compare across
+both parents, all four training seeds and all ages. Report SHA-256
+starts `156228ed09bf`.
+
+All 414,720 games have different transcript digests. The TypeScript
+referee hashes each packed observation, its length and the selected
+action index. A different seed or deal number alone cannot distinguish
+two otherwise identical transcripts. Adding winner, step and pass
+counts also gives 414,720 distinct receipts. E592 checked only 16,416.
+No earlier snapshot was added to this count.
+
+| Training seed | Games | Rule steps | Skipped passes | Observations | Voluntary decisions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 769 | 103,680 | 87,138,165 | 39,275,494 | 47,862,671 | 42,047,255 |
+| 773 | 103,680 | 87,712,681 | 40,348,604 | 47,364,077 | 41,434,213 |
+| 787 | 103,680 | 88,778,028 | 40,720,034 | 48,057,994 | 41,989,373 |
+| 797 | 103,680 | 88,658,922 | 40,847,672 | 47,811,250 | 41,863,635 |
+| Total | 414,720 | 352,287,796 | 161,191,804 | 191,095,992 | 167,334,476 |
+
+Subtracting skipped passes from rule steps still includes singleton
+menus. Voluntary decisions come from the linked learner markers and
+agree with E645. Exact transcript uniqueness does not imply strategic
+diversity. E625 found 89.2% of the second-half Standard matchups had
+already occurred. Keep the distinction between fresh deals, repeated
+registrations, paired study controls and new self-play experience.
