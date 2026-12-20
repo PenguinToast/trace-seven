@@ -9,6 +9,7 @@ type Finish = fn(&mut Game) -> Result<(), &'static str>;
 pub(super) enum Resume {
     Window(Phase),
     Then { phase: Phase, finish: Finish },
+    Together(Phase, Finish),
     Untag,
     Gourmand(crate::deal::CardId),
     Raindrops,
@@ -59,11 +60,27 @@ impl Selection {
         g.deal.runner.deck.push(id);
         g.rig.drawing = None;
         reactions::resume(g)?;
+        self.resume.complete(g, self.count)
+    }
+}
+
+impl Resume {
+    fn complete(self, g: &mut Game, count: usize) -> Result<(), &'static str> {
         g.side = Side::Runner;
-        g.deal.draw(false, self.count)?;
-        match self.resume {
+        // Shared draws wait for the first-draw interrupt before either
+        // hand changes. Corp exhaustion ends the game before either draw.
+        let both = matches!(self, Resume::Together(..));
+        let corp_first = g.active == Side::Corp || g.deal.corp.deck.is_empty();
+        if both && corp_first && !crate::effects::draw_corp(g, 1) {
+            return Ok(());
+        }
+        g.deal.draw(false, count)?;
+        if both && !corp_first && !crate::effects::draw_corp(g, 1) {
+            return Ok(());
+        }
+        match self {
             Resume::Window(window) => g.phase = window,
-            Resume::Then { phase, finish } => {
+            Resume::Then { phase, finish } | Resume::Together(phase, finish) => {
                 g.phase = phase;
                 return finish(g);
             }
@@ -177,13 +194,18 @@ pub(crate) fn then(
     phase: Phase,
     finish: Finish,
 ) -> Result<(), &'static str> {
-    if interrupt(g, count, Resume::Then { phase, finish })? {
+    start(g, count, Resume::Then { phase, finish })
+}
+
+pub(crate) fn together(g: &mut Game, phase: Phase, finish: Finish) -> Result<(), &'static str> {
+    start(g, 1, Resume::Together(phase, finish))
+}
+
+fn start(g: &mut Game, count: usize, resume: Resume) -> Result<(), &'static str> {
+    if interrupt(g, count, resume)? {
         return Ok(());
     }
-    g.deal.draw(false, count)?;
-    g.side = Side::Runner;
-    g.phase = phase;
-    finish(g)
+    resume.complete(g, count)
 }
 
 pub(crate) fn gourmand(g: &mut Game, id: crate::deal::CardId) -> Result<bool, &'static str> {
@@ -200,7 +222,9 @@ pub(super) fn run_phase(g: &Game, selection: Selection) -> &'static str {
             phase: Phase::SelectAccess | Phase::AccessChoice,
             ..
         } => "breach",
-        Resume::Window(phase) | Resume::Then { phase, .. } => phase.name(),
+        Resume::Window(phase) | Resume::Then { phase, .. } | Resume::Together(phase, _) => {
+            phase.name()
+        }
         Resume::Gourmand(_) => "breach",
         _ => "success",
     }

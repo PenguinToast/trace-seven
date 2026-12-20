@@ -2473,6 +2473,12 @@ destination. See E567 in the [training study](../neural/study.md)
 for the interrupted Skimming choice, Ashen Epilogue cleanup and
 full-game comparisons.
 
+Use `rig::draw::together` for a shared draw during a break. For
+Umbrella, wait for both answers, let The Class Act interrupt before
+either hand changes, then check Corp exhaustion. The same continuation
+returns to the break listeners after immediate and interrupted draws.
+See E761 for the original prefix and accepted recovery.
+
 For hosted strength modifiers, update every encounter layer affected
 by installation, removal, rehosting or counter changes. Use
 `rig::hosts::add_virus` when a counter can change the host's strength.

@@ -1026,13 +1026,16 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.rig.pending_break = None;
                 g.side = Side::Runner;
                 g.phase = Phase::EncounterIce;
-                if corp && !crate::effects::draw_corp(g, 1) {
-                    return Ok(());
-                }
-                if runner {
-                    g.deal.draw(false, 1)?;
-                }
-                return listeners::emit(g);
+                return match (runner, corp) {
+                    (true, true) => {
+                        crate::rig::draw::together(g, Phase::EncounterIce, listeners::emit)
+                    }
+                    (true, false) => {
+                        crate::rig::draw::then(g, 1, Phase::EncounterIce, listeners::emit)
+                    }
+                    (false, true) if !crate::effects::draw_corp(g, 1) => Ok(()),
+                    _ => listeners::emit(g),
+                };
             }
             PendingBreak::Pelangi(_) => {
                 current_mut(g).gained_types |= 1 << a.ice_type.unwrap();
@@ -1772,6 +1775,43 @@ mod tests {
         assert_eq!(g.phase, Phase::EncounterIce);
         assert_eq!(g.deal.runner.hand.len(), sizes.0 + 1);
         assert_eq!(g.deal.corp.hand.len(), sizes.1 + 1);
+    }
+
+    #[test]
+    fn umbrella_waits_for_class_act_before_shared_draw_and_break_listeners() {
+        let mut g = encounter("whitespace", &["botulus", "umbrella", "the_class_act"]);
+        let first = id("bravado").unwrap();
+        let next = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![first, next];
+        let action = menu(&g)
+            .into_iter()
+            .find(|a| a.id == Some(id("umbrella").unwrap()) && a.kind == "dynamic-ability")
+            .unwrap();
+        g.apply(action).unwrap();
+        for _ in 0..2 {
+            let yes = menu(&g)
+                .into_iter()
+                .find(|a| a.answer == Some(true))
+                .unwrap();
+            g.apply(yes).unwrap();
+        }
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert!(g.deal.runner.hand.is_empty());
+        assert!(g.deal.corp.hand.is_empty());
+        assert!(!current(&g).broke_once);
+        let put_back = menu(&g).into_iter().find(|a| a.id == Some(first)).unwrap();
+        let mut empty = g.clone();
+        empty.deal.corp.deck.clear();
+        empty.apply(put_back).unwrap();
+        assert_eq!(empty.reason, Some("exhaustion"));
+        assert!(empty.deal.runner.hand.is_empty());
+
+        g.apply(put_back).unwrap();
+        assert_eq!(g.deal.corp.hand.len(), 1);
+        assert_eq!(g.deal.runner.hand, [next]);
+        assert_eq!(g.deal.runner.deck, [first]);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::EncounterIce));
+        assert!(current(&g).fully_broken);
     }
 
     #[test]

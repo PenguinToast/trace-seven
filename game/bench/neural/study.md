@@ -28658,3 +28658,92 @@ E757. E712 repaired 39 on each GPU, including five disputes each.
 The current E740 listener passed all 78 in 182,808 steps through
 both final training updates. The original TypeScript check remained
 mandatory. Different transcripts can still have similar strategy.
+
+### E760 · Timing the two history learners and grouped observation storage
+
+Read E737's two `trained.json` receipts. Both branches passed the
+E726 opening checks, then finished 20,736 audited games each with no
+repairs. For each branch exclude the two matched updates on each
+learner when counting new opportunities for divergent play. That
+leaves 19,008 per branch before any incidental overlap. Timing always
+includes the opening checks. Do not add the timed subsets again.
+
+| History available to training critic | Seconds | Accepted games/h | Voluntary choices | Choices/s | Sampled activity |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Acting seat | 821.43 | 90,878 | 8,336,712 | 10,149 | 53.3% |
+| Both seats | 743.57 | 100,394 | 8,443,244 | 11,355 | 58.3% |
+
+The E734 CPU panels ran throughout own and finished partway through
+joint. Do not attribute that timing difference to the critic. Joint
+including launcher and post-run verification took 754.04 seconds
+(98,999 games/h). Summed critic time on the two overlapping learners
+was 163.56 and 137.83 seconds, already included on the wall clock.
+
+**E748 storage comparison.** Three-update blocks in BAABABBA order,
+B for a single allocation per frame and A for separate row copies.
+Use the two interior save intervals as planned. Seconds by block
+on own were 68.37, 66.25, 68.26, 64.52, 74.04, 65.04, 66.18 and
+65.43. Joint took 66.47, 67.47, 68.76, 56.90, 59.49, 54.76, 53.75
+and 53.41. Each method covers 6,912 games per critic.
+
+| History and storage | Games/h | Choices/s | Release wall / CPU seconds | Staging seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Own, row | 90,821 | 10,170 | 14.18 / 13.97 | 51.48 |
+| Own, frame | 94,211 | 10,508 | 3.68 / 3.58 | 49.70 |
+| Joint, row | 99,882 | 11,317 | 11.80 / 11.64 | 46.22 |
+| Joint, frame | 107,311 | 12,171 | 2.95 / 2.88 | 44.39 |
+
+Combined throughput increased 5.47% (95,136 → 100,336 games/h).
+Omit the first block in each run and B reaches 103,348/h.
+B gained 1.22% and 6.28% in own's four-block groups, 10.42% and
+4.04% in joint's. Release thread time fell from 25.61 to 6.45 s
+while summed remaining audit time rose from 63.58 to 96.70 s.
+Phase costs overlap. The negative control's timing drift, ongoing
+panels and short blocks limit precision. Favor grouped storage on
+the next fresh schedule with an opening parity check. Keep queued
+E756 and packaged cloud comparisons on their original settings.
+
+**Forecast check.** From update two on, weight Brier scores by
+the number of voluntary decisions. A negative change is better.
+
+| History and seat | Rows | Base | Separate | Blended | Advantage sign changes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Own Corp | 2,091,085 | .139794 | .140580 | .140038 | 91,269 |
+| Own Runner | 5,899,724 | .141210 | .141840 | .141299 | 321,160 |
+| Joint Corp | 2,113,844 | .140752 | .141596 | .140909 | 112,551 |
+| Joint Runner | 5,983,497 | .142744 | .142689 | .141871 | 510,658 |
+
+The blended forecast improved only on joint Runner, by .000607 and
+.001135 on the two streams. Compare within rows because the policies
+visit different states. The policy sees its own history throughout.
+Judge strength separately on E737's paired panels.
+
+### E761 · Resolve both draws after the interrupt
+
+Both E756 opening checks passed. Across 864 games, 253,607 voluntary
+Runner rows had two later decisions. The first clock redirected
+29,350 targets and changed 5,588 labels. Both heads changed after
+PPO. The separate CUDA coexistence test and both two-pass CPU
+shared vs dense parameter checks passed.
+
+E756 first A update 2 deal 399 reached step 829 after fully breaking
+Hafrún with Umbrella. Both players opted to draw. The pinned simulator
+tried to draw for Corp before handling The Class Act. The guard
+stopped the game before PPO. The accepted TypeScript recovery diverged
+at encoded choice 296 and won as Corp after 866 steps. Diagnose the
+original interruption with the 459-choice provisional path.
+
+Use the same draw continuation whether or not a selection intervenes.
+Finish the first-draw interrupt before changing either hand, check
+Corp exhaustion, draw in active-player order and resume the break
+listeners once. Leave running jobs on their pinned builds.
+
+On `.neural/effects-e756/first/graph/a-graph/0002`, both TypeScript
+auditors agreed on the accepted tape (digest `2a1f807c9f7e5ec6`)
+and the deterministic `recoveries.continuation` of the original
+prefix. With the listener preload, pass each tape through
+`policy_probe.replay` and `verify -` on a fresh listener-audit build.
+All 1,555 continued steps and 866 accepted steps matched menus and
+tensors. All 2,423 boundaries matched state and listener checks.
+The continuation is diagnostic only. Formatting and 1,227 Rust tests
+passed.
