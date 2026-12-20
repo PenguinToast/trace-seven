@@ -22879,3 +22879,33 @@ matched all nine recovered games through both tenth archives. The
 75,480 steps and 122 additional physical orders matched 12,196.
 Both Rust configurations, Clippy, formatting and ten recovery tests
 passed. The cloud actors and training data remain pinned.
+
+### E609 · Keep the same choices and describe the actual access restriction
+
+In the eleventh E542 A archive
+`1072bef5c0dd125be1a558e9acb3da66fe9578d0feac5bcbe90854505d67bddd`,
+deal 420 in `lane0/0080` reached Rotary after Ansel 1.0 locked
+stealing and trashing. Both engines offered yes and no, but the
+structured purpose disagreed at step 1,266. This affects a policy
+feature even when the winner and length match. Use the run's
+`access_lock` for this restriction. Adrian Seis instead filters the
+eligible cards. Keep the central size and Flagship checks. Accepting
+still grants the tag and extra access. The lock survives either
+answer. No prompt wording or log projection enters the test.
+
+Repeat E607 with the extracted `0080.json`. The updated Rust
+listener matched the 1,281 original steps and 1,148 accepted steps.
+The original discrepancy affected the rejected trajectory. Only
+the accepted one contributed to learning. From `game/` run
+`cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit --lib rotary`.
+Run `breach_probe.ts` and `flagship_probe.ts` from `bench/rust/`
+using the listener preload and `--listeners --current-links --verify SIM`.
+
+Both probes, Rust test configurations, formatting and Clippy passed.
+With listener
+`d69eaffbefa63386d3b3e567eeacb3ea0c0fc2762c9e548c711526614193f627`
+and frozen referee `0ad2181524c7`, all ten recoveries through the
+eleventh archives matched both traces. Of 27,370 checked steps,
+11,505 belong to accepted replacements. The two 174-update backups
+cover 150,336 training games. The diagnostic replays add zero games.
+The observer continues from each passing prefix.

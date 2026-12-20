@@ -112,10 +112,9 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         } else {
             g.deal.corp.deck.len()
         };
-        if count <= r.central_count(g) + g.rig.next_main
-            || r.flagship.is_some()
-            || r.adrian == Some(true)
-        {
+        // Rotary reports the run's steal/trash lock. Restricting the
+        // eligible cards to Adrian Seis is a separate access filter.
+        if count <= r.central_count(g) + g.rig.next_main || r.flagship.is_some() || r.access_lock {
             "accessLimit"
         } else {
             "optional"
@@ -240,6 +239,27 @@ mod tests {
         assert_eq!(g.run.as_ref().unwrap().total, 1);
         take(&mut g, |a| a.access == Some("leave"));
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn rotary_signals_a_run_lock_without_removing_either_choice_or_access() {
+        let mut g = installed(&["rotary"]);
+        rd(&mut g);
+        let mut filtered = g.clone();
+        filtered.run.as_mut().unwrap().adrian = Some(true);
+        assert_eq!(menu(&filtered), menu(&g));
+
+        g.run.as_mut().unwrap().access_lock = true;
+        for accept in [false, true] {
+            let mut branch = g.clone();
+            take(&mut branch, |a| {
+                a.purpose == Some("accessLimit") && a.answer == Some(accept)
+            });
+            assert_eq!(branch.tags, u8::from(accept));
+            let run = branch.run.as_ref().unwrap();
+            assert!(run.access_lock);
+            assert_eq!(run.total, 1 + usize::from(accept));
+        }
     }
 
     #[test]
