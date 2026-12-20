@@ -16,6 +16,7 @@ import dual_queue
 import early_duplex
 import heads_replicates
 import menu_cost_plan as plan
+import interaction_plan
 import peer_follow
 import queue_menu_cost as worker
 import retire_inputs
@@ -40,6 +41,11 @@ class MenuCostPlan(unittest.TestCase):
                     worker.job(wrong)
 
     def test_route_keeps_the_two_jobs_and_their_crossover_module_together(self):
+        for package, crossover in [(plan, 'readback_crossover.py'), (interaction_plan, 'handoff_crossover.py')]:
+            with self.subTest(study=package.TARGET.name):
+                self._route(package, crossover)
+
+    def _route(self, plan, crossover):
         jobs = plan.jobs()
         lanes = [[j['name']] for j in jobs]
         with TemporaryDirectory() as tmp:
@@ -55,17 +61,17 @@ class MenuCostPlan(unittest.TestCase):
 
             self.assertEqual(route(jobs), plan.WORKERS)
             self.assertIn('early_duplex.py', plan.WORKERS)
-            self.assertIn('readback_crossover.py', plan.WORKERS)
+            self.assertIn(crossover, plan.WORKERS)
             for other in (jobs[:1], jobs[::-1], [jobs[0], plan.original.jobs()[1]]):
                 with self.assertRaises(ValueError):
                     route(other)
             with self.assertRaises(ValueError):
                 route(jobs, lanes[::-1])
 
-    def test_archive_reader_admits_only_the_two_cost_job_names(self):
+    def test_archive_reader_admits_the_two_job_names_on_each_crossover(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp).resolve()/'test.tar.gz'
-            for job in plan.jobs():
+            for job in plan.jobs() + interaction_plan.jobs():
                 with tarfile.open(path, 'w:gz', format=tarfile.GNU_FORMAT) as archive:
                     for key in (job['outputs'][0]+'/lane0.log', 'reports/'+job['name']+'.log'):
                         entry = tarfile.TarInfo(key)

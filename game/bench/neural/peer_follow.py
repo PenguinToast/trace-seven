@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'interaction':
+        import menu_cost_plan
+        return menu_cost_plan.TARGET, menu_cost_plan.LAUNCH, 'cost.verified.json'
     if group == 'cost':
         import balance_plan
         return balance_plan.TARGET, balance_plan.LAUNCH, 'balance.verified.json'
@@ -109,6 +112,20 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return shared_failed.captured(earlier)
     path = earlier/filename
     recovered = None
+    if group == 'interaction' and recover_probe and not os.path.lexists(path):
+        # stream_follow can reattach after a local backup failure and drain
+        # the R2 journal without running the original peer_follow reporter.
+        # Only the successor's post-idle probe may recover the missing report.
+        import menu_cost_results
+        root, launch, proof = predecessor(group)
+        check(filename == proof and earlier.parent == root.resolve(strict=True)
+              and earlier.resolve(strict=True) == earlier and earlier.is_dir()
+              and menu_cost_results.protocol().launch == launch, 'Wrong menu cost recovery target')
+        recovered = menu_cost_results.report(earlier)
+        check(recovered['games_per_arm'] == {'16': 6912, '40': 17280}
+              and [d['job'] for d in recovered['devices']] == ['cost-a', 'cost-b'],
+              'Incomplete reattached pair')
+        save(path, recovered, exclusive=True)
     if group == 'range' and recover_probe and not os.path.lexists(path):
         # The original E631 waiter may still have its live-source checker
         # loaded. Recover only its missing report, after the publication grace.
@@ -141,6 +158,9 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
+    if group == 'interaction' and recovered is not None:
+        check(json.dumps(data, sort_keys=True, allow_nan=False) ==
+              json.dumps(recovered, sort_keys=True, allow_nan=False), 'Changed menu cost result')
     if group in ('readout', 'tiling', 'encoder', 'range'):
         # These benchmarks store only timing and verification records.
         # Rebuild the summary from both terminal archives and the monitor.
@@ -157,9 +177,10 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
               'Changed '+{'tiling': 'readout', 'readout': 'stream', 'encoder': 'union',
                           'range': 'encoder'}[group]+' benchmark receipt')
         return True
-    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union', 'shared', 'mechanics', 'balance', 'cost'):
+    if group in ('switch', 'group', 'phase', 'baseline', 'streams', 'union', 'shared',
+                 'mechanics', 'balance', 'cost', 'interaction'):
         import heads_replicates
-        if group in ('mechanics', 'balance', 'cost'):
+        if group in ('mechanics', 'balance', 'cost', 'interaction'):
             import retire_rounds
             expected, _, proof = predecessor(group)
             check(earlier.parent == expected.resolve(strict=True) and filename == proof,
@@ -189,7 +210,7 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
             ages = (16, 40)
         spec = reader.protocol()
         terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
-        per_arm = group in ('phase', 'baseline', 'streams', 'union', 'mechanics', 'balance', 'cost')
+        per_arm = group in ('phase', 'baseline', 'streams', 'union', 'mechanics', 'balance', 'cost', 'interaction')
         counts = 'games_per_arm' if per_arm else 'games_per_seed'
         check(data[counts] == {str(n): n*432 for n in ages}
               and [item['job'] for item in data['devices']] == list(spec.seeds)
@@ -277,9 +298,13 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     retry = retry_preflight or retry_after_retirement
     check(not retry_preflight or (not resume_wait and group in ('phase', 'baseline', 'streams', 'union')),
           'Only a reviewed, claimed paired study may retry retirement preflight')
-    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared'),
+    check(not resume_wait or group in ('group', 'streams', 'tiling', 'union', 'range', 'shared', 'interaction'),
           'Only reviewed, unclaimed waiters can reload their plans')
-    if group == 'cost':
+    if group == 'interaction':
+        import interaction_plan as plan
+        import interaction_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'cost':
         import menu_cost_plan as plan
         import menu_cost_results as reader
         protocol, build = reader.protocol, plan.build
@@ -429,7 +454,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         print('Verified GPU comparison', group, result['combined'], flush=True)
         return
     prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline', 'tiling', 'range',
-                                'shared', 'mechanics', 'balance', 'cost') else 'peer'
+                                'shared', 'mechanics', 'balance', 'cost', 'interaction') else 'peer'
     if group == 'shared-retry':
         prefix = 'shared'
     save(folder/(prefix+'.verified.json'), result)
@@ -446,7 +471,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams',
                                      'readout', 'tiling', 'union', 'encoder', 'range', 'shared', 'shared-retry',
-                                     'mechanics', 'balance', 'cost'))
+                                     'mechanics', 'balance', 'cost', 'interaction'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

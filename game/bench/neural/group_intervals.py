@@ -55,7 +55,7 @@ def report(data):
             'Repeated parent, archive or control')
     details = [d['detail'] for d in (a, b)]
     key, = set(details[0]['training']) - {'control'}
-    require(key in ('high', 'weighted', 'shifted', 'shared', 'without', 'balanced', 'regularized')
+    require(key in ('high', 'weighted', 'shifted', 'shared', 'without', 'balanced', 'regularized', 'diagonal')
             and all(set(d['training']) == {'control', key} for d in details),
             'Wrong treatment')
     rows = [paired(pair, key) for pair in zip(*(d['rows'] for d in details), strict=True)]
@@ -75,8 +75,8 @@ def report(data):
                 and ref['by_grid_pp'] == [x['pp'], y['pp']]
                 and isclose(r['pp'], ref['mean_pp'], abs_tol=1e-9), 'Wrong paired comparison')
     fields = ('entropy', 'behavior_kl', 'clip_fraction')
-    if key in ('balanced', 'regularized'):
-        label = 'seat balance' if key == 'balanced' else 'menu cost'
+    if key in ('balanced', 'regularized', 'diagonal'):
+        label = {'balanced': 'seat balance', 'regularized': 'menu cost', 'diagonal': 'interaction'}[key]
         require(all(d['training'][arm][key] is (arm == key) for d in details
                     for arm in ('control', key)), 'Wrong '+label+' contrast')
     if key == 'without':

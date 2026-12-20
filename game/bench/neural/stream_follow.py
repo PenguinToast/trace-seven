@@ -357,6 +357,10 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
         retry_preflight=False, retry_after_retirement=False):
     check(all(p.parent.name != 'cloud-shared-e721' for p in (folder, *(p for p, _ in then))),
           'E721 is evidence only. Use the corrected live actor in E763.')
+    if any(p.parent.name == 'cloud-interaction-e815' for p in (folder, *(p for p, _ in then))):
+        import after_cost_space
+        check(quoted and not then and retire_window is None and after is not None, 'Unexpected E815 chain')
+        after_cost_space.scope(folder, key, after, receipt, instance)
     cleanup = retirement_plan(after, then, retire_window)
     retained = None
     if retry_after_retirement:
@@ -426,6 +430,10 @@ def run(folder, receipt, key, instance, tools, *, after=None, then=(), quoted=Fa
 
             ssh = connect()
             check(d.devices(ssh, lease['gpu']) == devices, 'Device assignment changed')
+            if root.name == 'cloud-interaction-e815':
+                # Reattachment checks the completed handoff. Never repeat
+                # retirement after staging starts, even on a transport retry.
+                after_cost_space.prepare(ssh, folder, key, after, receipt, lease, devices, tools, guard, budget)
             if retry_after_retirement:
                 check(retired_union(folder, key, after, receipt, instance, cleanup.launch, devices=devices) == token,
                       'Changed retained stream')

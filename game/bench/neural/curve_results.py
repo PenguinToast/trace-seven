@@ -80,6 +80,9 @@ def study_for(root):
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
+    if root.name == group_clock.INTERACTION:
+        import interaction_results
+        return interaction_results.protocol()
     if root.name == group_clock.MENU_COST:
         import menu_cost_results
         return menu_cost_results.protocol()

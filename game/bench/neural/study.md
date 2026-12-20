@@ -30338,3 +30338,41 @@ behavior inputs, audit receipts and random states. No disputes.
 After both passes the two weight norms reached .0026403 and .0024334
 at step 223,956. The opening took 23.65 seconds. This checks plumbing
 only. Count zero additional independent deals or evaluation games.
+
+### E815 · Cross the collector schedule inside the diagonal comparison
+
+On each GPU pair one ordinary learner and one E814 learner, from
+one of the two E475 Scratch parents. Cross treatment order on B.
+Use new deal streams interaction-a and interaction-b, seeds 1283
+and 1289. Match each pair on both registered lists, opening policy,
+optimizer age, .003 entropy, mechanics .2, ordinary credit, 3e−6
+AdamW, 40 updates of 432 games, two PPO passes and development
+deals. No teacher, live matches or confirmation. Evaluate the
+parent, both 16s and both 40s against Hard, Medium, Guarded and
+Past in each seat. Compare paired wins and time. The different
+model.py gives this package its own frozen control key (793a8c4d).
+
+For both learners on a device vary only when the next collector
+is released, at 32 or 96 primary games remaining. Use 32 for the
+first eight pairs, then eight four-pair blocks in mirrored ABBA
+order. Restore the cursor across interruptions. Match the first
+eligible frame, tail counts and marker against the actual original
+action tape. Preserve the verification requirement for every game,
+memory caps and serialized learning. Estimate rates between saves
+over both learners, also omitting the first pair of each block.
+Exclude interrupted training clocks. Timing changes never select
+an arm or change the number of games.
+
+Build with `interaction_plan.py` and use `--check` thereafter.
+The package has 645 files, plan 95f63543 and launch 0d6d5b5e.
+From game/ run `window_rehearsal.py .neural/rehearse-e815 --exe
+.neural/engine-e769/trace7-sim.exe --interaction --counts 5`.
+The CPU rehearsal restored five updates with one checkpoint omitted,
+ran the three remaining updates and matched the uninterrupted
+terminal commitments and five small panels. Use `peer_follow.py
+interaction` following E803 and `interaction_results.py ATTEMPT`
+on the terminal archives. Require the original lease, completed
+predecessor, verified transfers and guarded disk admission. A
+post-idle waiter can recover the missing E803 result from both
+complete archives after a backup supervisor reattachment. It
+cannot replace a report that has already been published.

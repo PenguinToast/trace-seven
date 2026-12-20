@@ -82,8 +82,11 @@ def verify(root, base, expected, dest, study=None):
         check_live_graphs(files)
     src = dest/'.neural/bounded-ab-source'
     _, launch, payload = dual_queue.plan(root)
+    # E815 changes model.py, a control dependency. Recompute the reference
+    # against its own sealed worker and never reuse another engine's cache.
+    reference = study.REFERENCE if study.TARGET.name == 'cloud-interaction-e815' else REFERENCE
     require(tuple(p.name for p in payload[2:]) == study.WORKERS
-            and control_reference(src, 'controls.py') == REFERENCE, 'Changed panel runner or controls')
+            and control_reference(src, 'controls.py') == reference, 'Changed panel runner or controls')
     for name in study.SEEDS:
         raw = subprocess.check_output(['bun', src/'bench/rust/policy_probe.ts', '--seed', name+'-0',
                                        '--rounds', str(study.ROUNDS), '--shards', '1', '--shard', '0'])
@@ -93,7 +96,7 @@ def verify(root, base, expected, dest, study=None):
                         for i, r in enumerate(rows))
                 and digest(json.dumps([r['pairs'] for r in rows], separators=(',', ':')).encode()) == REGISTRATIONS,
                 'Changed deal streams or registrations')
-    pins = dict(plan=fingerprint([plan, lanes, files]), launch=launch, reference=REFERENCE,
+    pins = dict(plan=fingerprint([plan, lanes, files]), launch=launch, reference=reference,
                 files=len(files), bytes=(root/'inputs.tar.gz').stat().st_size)
     require((pins['plan'], launch) == (study.PLAN, study.LAUNCH), study.TARGET.name+' pins '+str(pins))
     return pins

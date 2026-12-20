@@ -225,6 +225,36 @@ class PeerAdmission(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 peer_follow.signed_off(study, attempt, proof)
 
+    def test_recover_missing_result_only_after_verified_reattachment(self):
+        import menu_cost_results
+        import menu_cost_plan
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()/'cloud-cost-e803'
+            attempt = root/'example'
+            attempt.mkdir(parents=True)
+            proof = 'cost.verified.json'
+            log = [f'dual plan {root.name} {menu_cost_plan.LAUNCH}', 'attempt example']
+            devices = []
+            for slot, name in enumerate(menu_cost_plan.SEEDS):
+                archive = attempt/(name+'.tar.gz')
+                archive.write_bytes(name.encode())
+                sha = peer_follow.follow.d.digest(archive)
+                log.extend([f'device {slot} {name}', f'{name} completed 10 80 {sha} verified'])
+                devices.append(dict(job=name, archive=sha,
+                                    training={lane: dict(updates=40, games=17280) for lane in ('lane0', 'lane1')}))
+            (attempt/'campaign.log').write_text('\n'.join(log))
+            report = dict(games_per_arm={'16': 6912, '40': 17280}, devices=devices)
+            with (patch.object(menu_cost_plan, 'TARGET', root),
+                  patch.object(menu_cost_results, 'report', return_value=report) as rebuild):
+                self.assertFalse(peer_follow.signed_off('interaction', attempt, proof))
+                self.assertTrue(peer_follow.signed_off('interaction', attempt, proof, recover_probe=True))
+                self.assertTrue(peer_follow.signed_off('interaction', attempt, proof, recover_probe=True))
+                rebuild.assert_called_once_with(attempt)
+                self.assertEqual(json.loads((attempt/proof).read_bytes()), report)
+                archive.write_bytes(b'changed')
+                with self.assertRaises(RuntimeError):
+                    peer_follow.signed_off('interaction', attempt, proof, recover_probe=True)
+
     def test_grouped_forks_validate_sparse_snapshots(self):
         import window_archive
         a, b = group_plan.jobs()

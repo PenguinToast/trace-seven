@@ -301,7 +301,9 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root == group_clock.MENU_COST:
+        if protocol.root == group_clock.INTERACTION:
+            from interaction_rule import assignment
+        elif protocol.root == group_clock.MENU_COST:
             from menu_cost_rule import assignment
         elif protocol.root == group_clock.BALANCE:
             from balance_rule import assignment
@@ -328,8 +330,9 @@ def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
                     and timer['effective_mechanics'] == expected['mechanics'], 'Wrong mechanics supervision')
         else:
             require('effective_mechanics' not in timer, 'Unexpected mechanics supervision')
-            if protocol.root in (group_clock.BALANCE, group_clock.MENU_COST):
-                key = 'balanced' if protocol.root == group_clock.BALANCE else 'regularized'
+            if protocol.root in (group_clock.BALANCE, group_clock.MENU_COST, group_clock.INTERACTION):
+                key = {group_clock.BALANCE: 'balanced', group_clock.MENU_COST: 'regularized',
+                       group_clock.INTERACTION: 'diagonal'}[protocol.root]
                 require(timer['warm_rate']['shared'] is True and type(timer['warm_rate'][key]) is bool
                         and 'mechanics' not in timer['warm_rate'] and timer['effective_entropy'] == .003,
                         'Wrong '+key+' treatment')

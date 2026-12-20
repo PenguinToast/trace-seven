@@ -87,6 +87,8 @@ def _training_inputs(root, launch, jobs, lanes, files):
             import shared_plan as study
         elif root.name == 'cloud-shared-e763':
             import shared_retry_plan as study
+        elif root.name == 'cloud-interaction-e815':
+            import interaction_plan as study
         elif root.name == 'cloud-cost-e803':
             import menu_cost_plan as study
         elif root.name == 'cloud-balance-e786':

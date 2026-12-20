@@ -4,6 +4,7 @@ The coordinator observes launch and exit. The children report start and
 end of panel work. Require real work overlap, but charge the entire union
 of process lifetimes to evaluation, including startup and shutdown.
 """
+import json
 from math import fsum, isfinite
 
 from dual_report import require
@@ -20,7 +21,9 @@ SHARED_ROOTS = (SHARED, SHARED_RETRY)
 MECHANICS = 'cloud-mechanics-e770'
 BALANCE = 'cloud-balance-e786'
 MENU_COST = 'cloud-cost-e803'
-EARLY_ROOTS = (MECHANICS, BALANCE, MENU_COST)
+INTERACTION = 'cloud-interaction-e815'
+INTERACTION_JOBS = ('interaction-a', 'interaction-b')
+EARLY_ROOTS = (MECHANICS, BALANCE, MENU_COST, INTERACTION)
 ROOTS = (ROOT, PHASE, BASELINE, TILING, *SHARED_ROOTS, *EARLY_ROOTS)
 NAMES = ('direct', 'lane0-40', 'lane1-40', 'lane0-16', 'lane1-16')
 STAMPS = ('launch', 'start', 'end', 'exit')
@@ -73,7 +76,15 @@ def timing(study, files, runs, *, early=False):
     if study['resumed']:
         return None
     clock, panels = study['clock'], study['panels']
-    stats = duplex_clock.verify(clock, files, runs, rounds=40, early=early)
+    # Use the authenticated queue destination to select the same verifier
+    # for the full report and for generic phase and activity readers.
+    if early and 'queue.json' in files and json.loads(files['queue.json'])['args'][0] in {
+            '.neural/'+job for job in INTERACTION_JOBS}:
+        from handoff_crossover import Crossover
+        with Crossover(INTERACTION_JOBS).clock_check():
+            stats = duplex_clock.verify(clock, files, runs, rounds=40, early=True)
+    else:
+        stats = duplex_clock.verify(clock, files, runs, rounds=40, early=early)
     elapsed = spans[-1][1]-clock['start']
     overlap = fsum(min(a['end'], b['end'])-max(a['start'], b['start'])
                    for a, b in (panels[1:3], panels[3:]))
