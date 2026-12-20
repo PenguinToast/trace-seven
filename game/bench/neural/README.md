@@ -50,8 +50,9 @@ local 4090 for 20,736 audited games at 119,707 games/h overall.
 Compact inputs saved 37.5% of upload bytes and increased games/h
 by 8.8% over padded inputs in the timed blocks. Read the completed
 clock with `python -IB bench/neural/offset_pair.py`. Do not pass
-`--train` for readback. No cloud comparison on that implementation
-yet. The E803 reference is 68,636 games/h per GPU through saves
+`--train` for readback. E843 found 142 Corp and 86 Runner wins out
+of 288 against Hard. Training deals and seeds changed, so this
+comparison cannot establish equal strength at the higher rate. The E803 reference is 68,636 games/h per GPU through saves
 and 48,264 including evaluation. See [the study](study.md) for
 the separate decision, transfer and wall-time results.
 
@@ -70,7 +71,9 @@ uses ordinary openings and independent Corp and Runner networks.
 E839 gained 3 Corp wins and 4 Runner wins against Hard over
 ordinary training in 288 games per seat. Gains on the other three
 rivals were 17 and 28 wins out of 864, with a Runner loss against
-Guarded. Keep the ordinary baseline pending replication.
+Guarded. E842 lost 5 and 10 wins against Hard. Most of the gains
+on the other opponents came against Past. Keep ordinary shared
+training as the reference.
 Both experiments use E712 Scratch parents, E769 deals and E802's
 archived development comparisons. Reuse the two ordinary learners,
 the parent evaluations and every fixed control. Do not add the
@@ -86,6 +89,7 @@ training or plays matches.
 ```sh
 python -IB bench/neural/natural_results.py
 python -IB bench/neural/natural_panels.py
+python -IB bench/neural/natural_panels.py --offsets
 python -IB bench/neural/specialist_results.py
 python -IB bench/neural/specialist_panels.py
 ```

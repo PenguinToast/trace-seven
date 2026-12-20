@@ -31391,3 +31391,74 @@ the early conversion by 8.68 and 4.51 points on the two grids.
 There is no consistent return here for the extra 32,768 full-model
 games per origin. Retire this delay. Keep this suite separate from
 the E638 panels.
+
+#### E843 · Realized strength at 119,707 games/h
+
+The two E825 checkpoints completed all 2,304 candidate games with
+no caps. Reuse the 2,016 fixed controls and both E802 reference
+sets. These scores cost zero additional training games.
+
+| Seat | Rival | Ordinary | E825 | Hard in seat | Change in points [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Hard | 145 | 142 | 164 | −1.04 [−7.25, 5.17] |
+| Corp | Medium | 193 | 181 | 229 | −4.17 [−10.09, 1.76] |
+| Corp | Guarded | 240 | 245 | 255 | +1.74 [−2.73, 6.20] |
+| Corp | Past | 213 | 204 | 230 | −3.12 [−9.02, 2.77] |
+| Corp | Three other rivals | 646 | 630 | 714 | −1.85 [−5.07, 1.37] |
+| Runner | Hard | 93 | 86 | 124 | −2.43 [−8.48, 3.62] |
+| Runner | Medium | 136 | 142 | 165 | +2.08 [−4.23, 8.40] |
+| Runner | Guarded | 185 | 172 | 202 | −4.51 [−9.90, .87] |
+| Runner | Past | 194 | 203 | 221 | +3.12 [−3.08, 9.33] |
+| Runner | Three other rivals | 515 | 517 | 588 | +.23 [−3.18, 3.65] |
+
+Same denominators as E839. The two grids changed by −1 and −2
+Corp wins and −8 and +1 Runner wins against Hard. Corp family 12
+gained ten and family 6 lost seven. Runner family 7 lost four.
+Only 24 games per family against Hard. The final rates of 49.31%
+and 29.86% fell short of both parent scores. The throughput result
+stands. Neither quality equivalence nor harm attributable to the
+uploader follows from this training design.
+
+#### E842 · Training and development results for the separate networks
+
+Across both origins the two seats shared 20,736 physical games,
+9,233,871 observations and 8,146,426 voluntary decisions. No
+disputes or replays. In comparison with E769, 636 full transcripts
+matched, 471 at update zero. The 843,548 common prefix rows were
+9.14% of the observations. Each of these rows was used for the
+new optimizer partition. The 1,323.11 summed update seconds imply
+56,420 games/h before startup and evaluation.
+
+During B, 192 samples of whole-device GPU activity averaged 40.76%,
+129.72 W and peaked at 15,648 MiB allocated on the device. Across
+updates 13 through 17, the 74 rollout and verification samples
+averaged 33.09% and the 54 between audit and paired save averaged
+56.54%. Those five updates trained 2,160 games and 841,996 voluntary
+choices in 136.59 s. These are phase estimates based on file times.
+The CPU also ran E843 evaluations during part of B.
+
+All 2,304 candidate games finished with no caps. Reuse all 2,016
+fixed controls. The training changes include both the extra model
+and a change in how updates are partitioned.
+
+| Seat | Rival | Ordinary | Split | Hard in seat | Net A / B | Change in points [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 145 | 140 | 164 | −10 / +5 | −1.74 [−7.94, 4.47] |
+| Corp | Medium | 193 | 191 | 229 | −12 / +10 | −.69 [−6.56, 5.17] |
+| Corp | Guarded | 240 | 250 | 255 | +5 / +5 | +3.47 [−1.61, 8.56] |
+| Corp | Past | 213 | 232 | 230 | +14 / +5 | +6.60 [1.07, 12.12] |
+| Corp | Three other rivals | 646 | 673 | 714 | +7 / +20 | +3.13 [.19, 6.06] |
+| Runner | Hard | 93 | 83 | 124 | −4 / −6 | −3.47 [−9.40, 2.46] |
+| Runner | Medium | 136 | 145 | 165 | +1 / +8 | +3.13 [−3.00, 9.25] |
+| Runner | Guarded | 185 | 168 | 202 | −8 / −9 | −5.90 [−11.92, .12] |
+| Runner | Past | 194 | 217 | 221 | +7 / +16 | +7.99 [2.15, 13.82] |
+| Runner | Three other rivals | 515 | 530 | 588 | 0 / +15 | +1.74 [−1.73, 5.20] |
+
+The Corp transfer interval excludes zero against ordinary training
+but includes zero against the parent. Each opponent contributes
+288 games per seat. Past accounts for 19 of 27 added Corp wins and
+23 of 15 net added Runner wins. Runner lost wins against both Hard
+and Guarded on both grids. Against Hard, Corp family 12 gained seven
+wins and family 3 lost five. Runner family 7 lost six. With only 24
+games per family, these are descriptive. Retain one shared network.
+Do not promote the split or use these deals as confirmation.
