@@ -1,5 +1,8 @@
 """Keep E726 paired within each lineage and separate from the old E657 field."""
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 import sys
 import unittest
 
@@ -37,6 +40,26 @@ class RunnerPanelsTest(unittest.TestCase):
                        dict(controls=dict(pins, past=pins['hard']))):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 grid.validate('a', dict(spec, **change))
+
+    def test_prepared_parents_recheck_both_caches_without_replaying_games(self):
+        grid = trial.Parents(trial.plan())
+        fields = {a: dict(controls={r: a+r for r in trial.FINAL}) for a in 'ab'}
+        with (TemporaryDirectory() as temp, patch.object(trial, 'BASE', Path(temp)),
+              patch.object(trial, 'preflight'), patch.object(trial.training, 'timings', return_value=10),
+              patch.object(trial.panels, 'settings', side_effect=lambda a, **kw: fields[a]) as settings,
+              patch.object(trial.panels.subprocess, 'run') as launch):
+            for a in 'ab':
+                grid.panel(a).mkdir(parents=True)
+                grid.cache(a).mkdir()
+                (grid.panel(a)/'report.json').write_text(json.dumps(dict(settings=fields[a])))
+            self.assertEqual(trial.prepare(grid)['fields'], fields)
+            self.assertEqual([(c.args[0], c.kwargs['check_cache']) for c in settings.call_args_list],
+                             [('a', True), ('b', True)])
+            # A cache left without a finished parent cannot be treated as a fresh grid.
+            (grid.panel('b')/'report.json').unlink()
+            with self.assertRaisesRegex(ValueError, 'cold controls'):
+                trial.prepare(grid)
+            launch.assert_not_called()
 
     def test_direct_contrast_pairs_gains_and_losses_within_grids(self):
         def rows(winner):

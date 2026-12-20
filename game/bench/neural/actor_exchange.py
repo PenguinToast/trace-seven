@@ -178,10 +178,15 @@ def aggregate(rows):
     return results
 
 
-@contextmanager
 def device_lock():
     """Own the local device for the entire clock, including child shutdown."""
-    with Path('.neural/actor-exchange.lock').open('a+b') as lock:
+    return exclusive(Path('.neural/actor-exchange.lock'))
+
+
+@contextmanager
+def exclusive(path):
+    """Serialize producers of the same resource. Process exit releases the lock."""
+    with path.open('a+b') as lock:
         if os.name == 'nt':
             import msvcrt
             lock.seek(0)

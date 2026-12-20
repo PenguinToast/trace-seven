@@ -27922,3 +27922,94 @@ The instrumented build matched all 2,482 boundary states and listener
 sets. Restart the targeted recovery check with the new listener pin.
 Keep the running learners on their original builds and retain the
 accepted TypeScript result. These replays add zero training games.
+
+### E741 · Averaging preserved more Runner wins than shrinking each step
+
+E718 half completed its 19,872 new games (16,705,614 rule steps,
+7,864,414 voluntary choices) in 723.19 seconds, 98,922 games/h.
+No dispute or recovery. Mean sampled activity was 60.12%. Read
+`pool_training.py merge --direct` and use the E739 parent readback
+with half. These comparisons reuse the same evaluation games.
+The changes below are paired percentage points with 95% intervals.
+
+| Field | Parent | Ordinary | Half | Merge | Half − parent | Merge − half |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp Hard / 288 | 141 | 130 | 125 | 142 | −5.56 [−11.62, +.51] | +5.90 [−.64, +12.44] |
+| Runner Hard / 288 | 99 | 96 | 101 | 96 | +.69 [−5.33, +6.71] | −1.74 [−8.02, +4.55] |
+| Corp transfer / 864 | 659 | 652 | 668 | 659 | +1.04 [−1.63, +3.72] | −1.04 [−3.62, +1.54] |
+| Runner transfer / 864 | 540 | 510 | 520 | 556 | −2.31 [−5.72, +1.09] | +4.17 [+.83, +7.50] |
+
+On Runner transfer, merge gained 29 and seven wins over half on
+the two grids. Medium accounted for 22, Guarded five and Past nine.
+Omitting any one own or opposing family leaves +3.41 to +4.80
+points. Hard Runner lost five wins overall. The two arms also differ
+in optimizer history and the policies collecting the second round.
+Do not attribute the contrast solely to averaging. Half does not
+merit more training. Keep merge as evidence about avoiding regression.
+E739 found no clear gain over the starting policy. Neither meets
+the criterion for expansion or independent confirmation.
+
+Using `selfplay_overlap.py` in E686, E718 merge, E718 half order
+(A and B for each), 60,480 accepted games on 20,736 matched deals
+produced 59,299 distinct histories. Of 1,181 exact repeats (1.95%),
+285 occurred in merge and 896 in half. Both arms skipped the first
+864 games via existing checkpoints. Those 1,728 saved executions
+are excluded from both numerator and denominator.
+
+### E742 · Are subsequent steps undoing policy updates?
+
+Run `update_motion.py` on CPU. Read the pinned ordinary E686, E689
+and E699 receipts and verify each checkpoint once, joining both
+chains at their recorded endpoints. This uses 240 consecutive
+updates per parent and zero extra games. Take FP64 differences
+of the saved FP32 weights. Group readout and policy as actor,
+value layers as value, and all other layers except belief and
+effects as shared. The legal move features enter the backbone.
+
+Compare mean cosines between changes one, two and five rounds
+apart. Separately, divide squared net displacement over 12 rounds
+by the sum of their squared lengths and average over 20 disjoint
+blocks per lineage. Orthogonal steps give 1. Opposite equal steps
+cancel and identical steps give 12. All three synthetic cases
+passed, including the lag signs.
+
+| Group | Lag 1 A / B | Lag 2 A / B | Lag 5 A / B | Displacement ratio A / B | Blocks below 1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Actor | .023 / .029 | .016 / .016 | .015 / .013 | 1.187 / 1.197 | 0 / 40 |
+| Shared | .002 / .005 | −.007 / −.010 | .000 / −.006 | .965 / .974 | 33 / 40 |
+| Value | −.032 / −.021 | −.021 / −.038 | −.003 / −.017 | .762 / .822 | 38 / 40 |
+
+The strongest cancellation is in the value layers. Parameter
+motion cannot tell us whether the forecasts got worse or whether
+strategies cycled. There is little evidence here of the policy
+readout repeatedly reversing its last step. Defer a proposed
+predictor–corrector fork that would drop alternate policy updates.
+Prioritize the scheduled tests of temporal credit and E737's
+out-of-sample forecasts. Judge them by paired playing strength.
+
+### E743 · Overlap the fresh reference panels with training
+
+E726 ordinary trained on 20,736 games with 17,704,331 checked rule
+steps, 8,451,144 voluntary decisions and zero recoveries or disputes.
+Elapsed time was 807.65 seconds, 92,429 games/h on the local 4090
+with 59.30% sampled activity. The E718 CPU evaluation overlapped.
+On the E734 low-use Runner set there were 711 selections from
+25,730 opportunities on A and 704 from 25,658 on B (2.75% together).
+Each title counts at most once per Runner game. Use this same
+ordinary result for E726, E734 and E737.
+
+With the CPU-only E673 environment, run `runner_panels.py --parents`
+as soon as both schedules are known and the preceding CPU job exits.
+The two parent grids started while the Runner fork trained.
+A file lock separate from GPU admission serializes setup with the
+scheduled `--evaluate`. Recheck settings, timing receipts and all
+eight control keys after admission. Reuse finished parent panels
+and reject a cache with no corresponding report on a cold start.
+Every new candidate still plays its own games. The paired comparison
+still requires completed, verified training. A two-process exclusion
+check and 19 focused unit tests passed.
+
+The local E740 listener checked E712 recovery cases from cloud
+backups covering 338 and 343 saved updates.
+All 50 cases passed (119,458 steps). Later backups need only the
+increment beyond these verified cursors while the pins hold.
