@@ -28610,3 +28610,51 @@ Separately the E740 listener passed 78 recovery cases with
 182,808 steps through E712's published counts of 478 / 480.
 These are cumulative including the original cursor. No additional
 training credit or inference about terminal strength follows.
+
+### E759 · Distinct cloud play and both full training clocks
+
+After E712 published 480 updates per GPU, run
+`ppo_capacity.py ATTEMPT --range --updates 480 --actors` once.
+This supersedes the E720 and E722 prefixes. Local report
+`capacity-e759.json` has digest prefix `d097fca2ae510ac4`.
+A generation 29 and B generation 28 have training archive digests
+`d008f8d923b58622` and `2b0ad4597819019d`. Use the signed terminal
+archives for the separate strength readout. Do not count those
+games again. No terminal evaluations are included here.
+
+| Training measure | 4090 A | 4090 B |
+| --- | ---: | ---: |
+| Accepted games | 207,360 | 207,360 |
+| Voluntary decisions | 83,035,558 | 82,478,614 |
+| Elapsed seconds | 11,878.23 | 11,769.31 |
+| Games per hour | 62,846 | 63,427 |
+| Voluntary decisions per second | 6,991 | 7,008 |
+| Seconds between saves, including startup | 24.75 | 24.52 |
+| Two PPO passes per update, seconds | 21.93 | 22.03 |
+| Rust collection per update, seconds | 18.36 | 16.01 |
+| Repair / remaining audit, seconds | .22 / 1.25 | .34 / 2.40 |
+| Credit / staging including wait, seconds | 2.40 / 5.13 | 3.03 / 5.03 |
+| Inference calls | 637,310 | 623,260 |
+| Mean / median batch | 147.38 / 81 | 149.76 / 87 |
+| Calls below 64 / fraction of rows | 47.02% / 4.36% | 46.07% / 4.36% |
+
+Use the overlapping alternating clock once on each GPU. Collection
+and learning overlap across processes. The serialized PPO fraction
+of the wall clock was 88.63% / 89.85%. Even without overhead PPO
+needs 1.41× / 1.42× throughput to fit 15.552 seconds. Padding was
+30.81% / 30.74% of estimated forward dense multiply-accumulates.
+This is not a wall-time saving. Measure E721 before sizing further
+changes. Expanding the actor from 384 to 432 slots on these fixed
+lengths could remove only 2.04% / 1.93% of calls.
+
+Read `span_transcripts.evidence` for both E542 verified terminal
+archives, then the two E712 published archives with those exact
+digests and their matching window hashes. Check the 480 markers
+per device, audit commitments, forced pass totals, voluntary counts
+and all 432 final rows per update. Keep one set of referee digests
+across the four archives. Each added exactly 207,360. All 829,440
+accepted trajectories were distinct. This is a different set from
+E757. E712 repaired 39 on each GPU, including five disputes each.
+The current E740 listener passed all 78 in 182,808 steps through
+both final training updates. The original TypeScript check remained
+mandatory. Different transcripts can still have similar strategy.

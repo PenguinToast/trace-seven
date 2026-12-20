@@ -43,10 +43,11 @@ through the first history treatment. See `selfplay_overlap.py
 --shared-updates` to distinguish required opening checks, exact repeats
 and shared action prefixes. Count this set once across comparisons.
 
-For a running E712 job, use `ppo_capacity.py ATTEMPT --range --updates N`
-with an even number of published updates shared by both GPUs. Read the
-overlapping clock once per GPU. The terminal strength and training
-report still requires `range_results.py ATTEMPT`.
+E759 covers all 480 E712 training updates per GPU. The two concurrent
+4090s reached 62,846 and 63,427 accepted games/hour. Read the saved
+`capacity-e759.json` before scheduling another performance check. All
+829,440 combined E542 and E712 transcripts were distinct. Use
+`range_results.py ATTEMPT` on the terminal archives for strength.
 
 ## Before scheduling another experiment
 
