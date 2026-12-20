@@ -115,7 +115,8 @@ def child(base, root, slot):
     target = root/name
     if info.get('exchange'):
         from actor_exchange import SEEDS
-        argv = command(base, name, target, seeds=SEEDS, iterations=info['rounds'])
+        argv = command(base, name, target, seeds=SEEDS, iterations=info['rounds'],
+                       zero_entropy=info.get('zero_entropy', False))
         if info.get('pair_gradients'):
             argv.append('--pair-gradients')
         args = native.arguments(argv)
@@ -184,7 +185,8 @@ def child(base, root, slot):
 
 
 def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False,
-           exchange=False, pair_gradients=False):
+           exchange=False, pair_gradients=False, zero_entropy=False):
+    require(not zero_entropy or (exchange and not pair_gradients), 'Change one factor at a time')
     require(not pair_gradients or exchange, 'Paired gradients require the exchange schedule')
     require(not exchange or delivery, 'Exchange requires guarded actor')
     require(not delivery or (fresh == 'graph' and tail_release), 'Ordered delivery requires E657 shared')
@@ -217,6 +219,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
                 info['exchange'] = True
             if pair_gradients:
                 info['pair_gradients'] = True
+            if zero_entropy:
+                info['zero_entropy'] = True
             if early_release or tail_release:
                 info['early_release'] = True
             if tail_release:

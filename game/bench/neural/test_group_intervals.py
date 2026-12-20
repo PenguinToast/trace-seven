@@ -1,0 +1,91 @@
+"""E671. Exercise the two-grid readback with matched opening outcomes."""
+from math import sqrt
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from curve import difference
+from group_intervals import paired, report
+from scorecard import Deal, FINAL, TRANSFER, Z
+
+
+def row(delta, rival='hard', key='high'):
+    rivals = {'transfer': TRANSFER, 'medium+guarded': ('medium', 'guarded')}.get(rival, (rival,))
+
+    def panel(wins):
+        return [Deal(divmod(i, 12), (), (), {('net', r): 'corp' if i < wins else 'runner' for r in rivals})
+                for i in range(144)]
+
+    new, old = max(0, delta), max(0, -delta)
+    stats = difference(panel(new), panel(old), 'corp', rivals)
+    ci = stats['paired95']
+    m = len(rivals)
+    return dict(update=40, seat='corp', opponent=rival, games=144*m, openings=144, gains=new*m, losses=old*m,
+                control=old*m, control_caps=0, pp=100*stats['delta'], paired95_pp=[100*v for v in ci] if ci else None,
+                **{key: new*m, key+'_caps': 0})
+
+
+def study(key):
+    devices = []
+    for slot, change in enumerate((72, -36)):
+        epoch = dict(choices=10+20*slot, entropy=.2+.4*slot, clip_fraction=.01, behavior_kl=.001)
+        training = {arm: dict(epoch2={'16': epoch, '40': epoch}) for arm in ('control', key)}
+        base = [row(change, rival, key) for rival in (*FINAL, 'medium+guarded', 'transfer')]
+        rows = [dict(r, seat=seat, update=i) for i in (16, 40) for seat in ('corp', 'runner') for r in base]
+        devices.append(dict(initial=slot, archive=slot, controls={r: f'{r}-{slot}' for r in FINAL},
+                            detail=dict(training=training, rows=rows)))
+    summary = [dict(update=x['update'], seat=x['seat'], opponent=x['opponent'], by_grid_pp=[x['pp'], y['pp']],
+                    mean_pp=(x['pp']+y['pp'])/2) for x, y in zip(*(d['detail']['rows'] for d in devices), strict=True)]
+    return dict(devices=devices, summary=summary)
+
+
+class GroupIntervals(unittest.TestCase):
+    def test_repeated_rivals_do_not_add_independent_openings(self):
+        for key in ('high', 'weighted'):
+            result = report(study(key))
+            hard, *_, mixed, transfer = result['paired'][:6]
+            self.assertEqual((transfer['games'], transfer['control'], transfer[key]), (864, 108, 216))
+            self.assertEqual(transfer['differences'], [216, -108])
+            for r in (hard, mixed, transfer):
+                self.assertAlmostEqual(r['pp'], 12.5)
+                half = Z*50*sqrt((.5*.5 + .25*.75)/143)
+                self.assertAlmostEqual(r['paired95_pp'][0], 12.5-half)
+                self.assertAlmostEqual(r['paired95_pp'][1], 12.5+half)
+            self.assertAlmostEqual(result['epoch2'][key]['40']['entropy'], .5)
+
+    def test_restore_clipped_width_and_omit_missing_uncertainty(self):
+        edge = row(143)
+        self.assertEqual(edge['paired95_pp'][1], 100.)
+        result = paired([edge, row(-72)], 'high')
+        self.assertAlmostEqual(result['paired95_pp'][1], 100*71/288 + Z*50*sqrt(1/144**2 + .25/143))
+        self.assertIsNone(paired([row(0), edge], 'high')['paired95_pp'])
+        edge['paired95_pp'][1] -= 1
+        with self.assertRaises(ValueError):
+            paired([edge, row(-72)], 'high')
+
+    def test_reject_wrong_schedule_or_impossible_flips(self):
+        for bad in (dict(openings=143), dict(games=432), dict(seat='runner'), dict(control_caps=-1),
+                    dict(gains=73, losses=1), dict(gains=71)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                paired([row(72), dict(row(72), **bad)], 'high')
+
+    def test_reject_reused_grids_and_inconsistent_summaries_even_at_identical_mean(self):
+        data = study('weighted')
+        a, b = data['devices']
+        b['controls']['past'] = a['controls']['past']
+        with self.assertRaises(ValueError):
+            report(data)
+        b['controls']['past'] = 'fresh'
+        data['summary'][0]['by_grid_pp'].reverse()
+        with self.assertRaises(ValueError):
+            report(data)
+        data['summary'][0]['by_grid_pp'].reverse()
+        medium = next(r for r in a['detail']['rows'] if r['opponent'] == 'medium')
+        medium['control_caps'] = 1
+        with self.assertRaises(ValueError):
+            report(data)
+
+
+if __name__ == '__main__':
+    unittest.main()

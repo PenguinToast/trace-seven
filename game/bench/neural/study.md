@@ -25348,3 +25348,117 @@ Require matched first actions, PPO inputs, audit, learner settings
 and opening shuffle. The paired arm ran first while CPUs evaluated
 E659 and scored E665. Compare strength at equal games. Keep timing
 descriptive because host load differs.
+
+### E671 · Read the two E549 grids together and close the high entropy arm
+
+The verified group file starts with SHA-256 `615e463a71f7b3`.
+Generation 7 of each terminal archive verified (`9000dd8466b9`,
+`a578c17e149b`). Both grids passed the matched opening checks. The
+four Scratch learners completed 69,120 audited games with three
+recovered and zero disputed. Both grids used frozen controls for
+each parent and each candidate readout. No panel reached the cap.
+
+Use `python -IB bench/neural/group_intervals.py ATTEMPT/group.verified.json`.
+Within a grid keep the same opening across rivals together. Combine
+the two equal, independent grids by averaging their deltas and
+combining their standard errors in quadrature with weight one half.
+Require distinct parents, controls and archives, verify the counts
+against both summaries and omit uncertainty when either grid lacks it.
+Intervals describe opening uncertainty conditional on two trained
+pairs. They do not cover variation across future seeds or adjust
+for multiple looks. Hard is separate. Transfer pools Medium, Guarded
+and Past. The two grid columns are net extra wins, high minus control.
+
+| Update | Seat | Opponent | .003 | .009 | Grid A | Grid B | Change in points [paired 95%] |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 16 | Corp | Hard | 131 | 114 | −9 | −8 | −5.90 [−12.24, +.43] |
+| 16 | Corp | Transfer | 610 | 599 | +4 | −15 | −1.27 [−4.77, +2.22] |
+| 16 | Runner | Hard | 97 | 106 | +8 | +1 | +3.12 [−3.00, +9.25] |
+| 16 | Runner | Transfer | 529 | 509 | −14 | −6 | −2.31 [−5.69, +1.06] |
+| 40 | Corp | Hard | 122 | 90 | −14 | −18 | −11.11 [−17.38, −4.84] |
+| 40 | Corp | Medium | 176 | 180 | −2 | +6 | +1.39 [−5.43, +8.21] |
+| 40 | Corp | Guarded | 232 | 230 | +2 | −4 | −.69 [−5.98, +4.59] |
+| 40 | Corp | Past | 201 | 175 | −22 | −4 | −9.03 [−15.31, −2.75] |
+| 40 | Corp | Transfer | 609 | 585 | −22 | −2 | −2.78 [−6.25, +.69] |
+| 40 | Runner | Hard | 87 | 98 | +5 | +6 | +3.82 [−2.53, +10.17] |
+| 40 | Runner | Medium | 158 | 147 | +5 | −16 | −3.82 [−10.48, +2.84] |
+| 40 | Runner | Guarded | 176 | 156 | −9 | −11 | −6.94 [−13.08, −.81] |
+| 40 | Runner | Past | 215 | 195 | −4 | −16 | −6.94 [−13.28, −.61] |
+| 40 | Runner | Transfer | 549 | 498 | −8 | −43 | −5.90 [−9.67, −2.14] |
+
+Single rivals have 288 games per column and transfer has 864.
+Parents won 126 and 107 against Hard, 590 and 552 on transfer
+(Corp then Runner). Corp lost ground against Hard in 10/12 own
+and 10/12 opposing families. Runner lost ground on Medium plus
+Guarded in 9/12 own and 8/12 opposing families. Retire .009. A
+possible Runner gain on Hard does not offset the loss elsewhere.
+The second-pass entropy averages weighted by choices moved from
+.450 to .441 for control and .517 to .628 for high across the
+first 16 and last 24 updates. Later behavior KL was .000321
+and .000339 and the clipping fractions were .00165 and .00142.
+
+The devices trained at 61,099 and 61,101 games/hour including
+independent verification and recovery, or 6,539 and 6,726
+voluntary decisions/s. During concurrent training device activity
+was 57.47% and 55.37%. About 450 and 466 seconds of the 725 and
+720 seconds of panel activity overlapped other work. From startup
+through the last panel the two clocks ran 2,766 and 2,761 seconds,
+44,983 and 45,055 training games/hour. Neither rate measures
+backup drain. Keep the target at 100,000 accepted games/hour per GPU.
+
+### E672 · Remove the entropy bonus on the E667 control schedule
+
+E549 increased the bonus. Now test zero against .003 on two shorter
+fresh schedules. Use `paired_training.py E667_DIR NEW --zero-entropy --run`.
+The fork inherits E667's parents, moments, workload hashes, actor
+crossover, sampling temperature 1, KL penalty .2, both passes and
+ordinary per-batch AdamW. No gradient pairing here. Check the
+saved entropy setting at every update. For the final comparison
+replace `--run` with `--compare` and require identical first rollout,
+referee receipts, PPO inputs and shuffle within each parent. Both
+E670 and E672 reuse E667. Compare each separately with this control.
+The shared baseline makes the comparisons correlated.
+
+E670 completed 10,368 games and 4,073,636 voluntary decisions in
+436.39 seconds (85,530 games/hour, 9,335 decisions/s) with 59.04%
+mean device activity and peak 22,203 MiB. It took 2,352 and 2,440
+AdamW steps for 4,666 and 4,844 batches across the two learners.
+On ten warm updates per path, ordered inference took 36.93 seconds
+per million rows against 49.15 for stock. Warm rollouts delivered
+9,381 versus 8,662 decisions/s including one retry on ordered.
+These figures describe this arm, pending identical control checks
+and evaluation. No adoption decision follows from speed alone.
+
+### E673 · Close E659 and reuse the same evaluator on fresh Scratch forks
+
+The two E659 rematched schedules produced 10,368 distinct audited
+transcripts, including one disputed and recovered game on B. Comparing
+their accepted digests with both E657 arms found just two exact repeats,
+the two lesson slots in A's first update. Preserve them for the matched
+comparison. Training with rematched decks took 624.00 seconds versus
+585.61 for ordinary dense training, 59,816 versus 63,736 games/hour.
+Host load differed. Read `matchup_rotation.py E657_DIR E659_DIR --panels`
+with the original reference for the full report.
+
+| Seat | Opponent | Original | Rematched | Paired change in points [95%] |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Hard | 123 | 126 | +1.04 [−5.39, +7.47] |
+| Corp | Medium | 185 | 198 | +4.51 [−1.52, +10.55] |
+| Corp | Guarded | 238 | 236 | −.69 [−6.15, +4.76] |
+| Corp | Past | 197 | 194 | −1.04 [−6.94, +4.86] |
+| Corp | Transfer | 620 | 628 | +.93 [−2.19, +4.04] |
+| Runner | Hard | 98 | 115 | +5.90 [−.78, +12.58] |
+| Runner | Medium | 144 | 149 | +1.74 [−4.76, +8.24] |
+| Runner | Guarded | 163 | 157 | −2.08 [−7.53, +3.37] |
+| Runner | Past | 205 | 202 | −1.04 [−7.02, +4.94] |
+| Runner | Transfer | 512 | 508 | −.46 [−3.72, +2.80] |
+
+Each single rival had 288 games per seat. Transfer combines the
+last three rivals on the same openings. No caps. Runner gained
+seven and ten against Hard by grid, but gained nine and lost
+thirteen on transfer. Corp moved +10 and −7 against Hard, +8
+and zero on transfer. Hard itself won 170 and 118 against Hard
+and 689 and 610 on transfer, Corp then Runner. The two starting
+parent readouts were 116 and 105 against Hard, 638 and 502 on
+transfer. Keep seeking diversity without claiming a playing gain.
+Keep the new E667 deal set separate from both campaigns.

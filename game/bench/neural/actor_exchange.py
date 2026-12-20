@@ -167,7 +167,7 @@ def aggregate(rows):
     return results
 
 
-def train(root, *, pair_gradients=False):
+def train(root, *, pair_gradients=False, zero_entropy=False):
     """Own the local device for the entire clock, including child shutdown."""
     with Path('.neural/actor-exchange.lock').open('a+b') as lock:
         if os.name == 'nt':
@@ -183,15 +183,16 @@ def train(root, *, pair_gradients=False):
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX)
         study.launch(root, root/'graph', tail_release=True, fresh='graph', delivery=True,
-                     exchange=True, pair_gradients=pair_gradients)
+                     exchange=True, pair_gradients=pair_gradients, zero_entropy=zero_entropy)
 
 
-def report(root, *, pair_gradients=False):
+def report(root, *, pair_gradients=False, zero_entropy=False):
     study.check_workloads(root, pins=PINS)
     info = json.loads((root/'graph/clock.json').read_bytes())
     require(info['delivery'] is True and info['exchange'] is True
+            and not (zero_entropy and pair_gradients) and info.get('zero_entropy', False) is zero_entropy
             and info.get('pair_gradients', False) is pair_gradients, 'Wrong exchange treatment')
-    total, details = study.session(root, 'graph', pins=PINS, seeds=SEEDS)
+    total, details = study.session(root, 'graph', pins=PINS, seeds=SEEDS, zero_entropy=zero_entropy)
     require(all(item[2].get('pair_gradients', False) is pair_gradients for item in details.values()),
             'Wrong learner steps')
     rows = [row for arm in 'ab' for row in verify(arm, root/'graph'/(arm+'-graph'))]

@@ -1,8 +1,9 @@
-"""E670. Match E667 on fresh self-play with paired gradients and unchanged passes.
+"""E670, E672. Match E667 with either paired gradients or zero entropy bonus.
 
 Use paired_training.py E667_DIR NEW --run to start the alternative. The
 control can still be pending. Use --compare after both finish. Omit all
-flags to independently verify just the treated arm with the CPU.
+mode flags to verify just the treated arm with the CPU. Use --zero-entropy
+for all three operations on E672. Sampling and KL remain unchanged.
 """
 import argparse
 import json
@@ -46,32 +47,36 @@ def steps(folder, enabled):
     return dict(chunks=chunks, singles=singles if enabled else chunks, steps=count)
 
 
-def report(path, enabled):
-    result = exchange.report(path, pair_gradients=enabled)
+def report(path, enabled, *, zero_entropy=False):
+    result = exchange.report(path, pair_gradients=enabled, zero_entropy=zero_entropy)
     result['optimizer'] = {arm: steps(path/'graph'/(arm+'-graph'), enabled) for arm in 'ab'}
     return result
 
 
-def compare(control, root):
-    a, b = report(control, False), report(root, True)
+def compare(control, root, *, zero_entropy=False):
+    a = report(control, False)
+    b = report(root, not zero_entropy, zero_entropy=zero_entropy)
     for arm in 'ab':
         old, new = [p/'graph'/(arm+'-graph') for p in (control, root)]
         check_prefix(old, new, 1, identical_updates=False)
         def recipe(p):
             spec = json.loads((p/'args.json').read_bytes())
-            return {k: v for k, v in spec.items() if k not in ('output', 'workload', 'pair_gradients')}
+            factor = 'entropy' if zero_entropy else 'pair_gradients'
+            return {k: v for k, v in spec.items() if k not in ('output', 'workload', factor)}
         require(recipe(old) == recipe(new), 'Mismatched baseline')
         states = [torch.load(p/'0000.pt', weights_only=True, map_location='cpu') for p in (old, new)]
         require(states[0]['metadata']['resume']['rng']['shuffle'] ==
                 states[1]['metadata']['resume']['rng']['shuffle'], 'Different opening shuffles')
-        require(b['optimizer'][arm]['steps'] < a['optimizer'][arm]['steps'], 'No accumulation')
-    return dict(control=a, paired=b)
+        if not zero_entropy:
+            require(b['optimizer'][arm]['steps'] < a['optimizer'][arm]['steps'], 'No accumulation')
+    return {'control': a, ('zero_entropy' if zero_entropy else 'paired'): b}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('control', type=Path)
     parser.add_argument('root', type=Path)
+    parser.add_argument('--zero-entropy', action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--run', action='store_true')
     mode.add_argument('--compare', action='store_true')
@@ -81,6 +86,7 @@ if __name__ == '__main__':
         args.root.mkdir()
         for arm in 'ab':
             (args.root/(arm+'.json')).write_bytes((args.control/(arm+'.json')).read_bytes())
-        exchange.train(args.root, pair_gradients=True)
-    result = compare(args.control, args.root) if args.compare else report(args.root, True)
+        exchange.train(args.root, pair_gradients=not args.zero_entropy, zero_entropy=args.zero_entropy)
+    result = (compare(args.control, args.root, zero_entropy=args.zero_entropy) if args.compare
+              else report(args.root, not args.zero_entropy, zero_entropy=args.zero_entropy))
     print(json.dumps(result, allow_nan=False))
