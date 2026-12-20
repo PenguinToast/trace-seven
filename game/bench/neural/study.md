@@ -24089,3 +24089,47 @@ The 100k target allows 93.31 seconds for this workload. Even full
 overlap at the observed collection speed would miss it. Reduce and
 measure actor and verifier time next. Keep E634's quality gate on
 shared encoding and keep independent policy updates separate.
+
+### E637 · Where overlap costs time, using existing logs only
+
+Exclude the first A update from E633 shared and E636 so that each
+remaining E636 actor can overlap the other learner. Read the five
+primary `arena` rows from the two logs in each condition. The two
+sets contain the same 7,260 batches, 974,309 neural steps and
+870,827,660 bytes read back. Actor elapsed time totals 59.63 s
+serially and 79.00 s with overlap. Inference rose from 28.92 to
+52.07 s. Within that figure the host wait on the CUDA event rose
+from 10.05 to 34.79 s. This includes any queued GPU work before
+the copy completes. It cannot identify the cost of the copy alone.
+The simulator read timer fell from 19.53 to 17.12 s.
+
+Check the independent cloud evidence on the first 432 committed
+updates per device from E542. Use `published_window.read` as in
+E595, snapshots A `cafb77dce62c` and B `4129eb7f4e0d`. Pass the
+alternating markers to `ppo_capacity.measure`. For each lane match
+the first 216 updates of the log excluding arena rows against the
+concatenated marker logs. Require exactly one 432-game primary
+arena with 384 slots per iteration. Exclude smaller recovery arenas
+from component means. Include recovery and all saves in the full
+elapsed rate. Both workers use the original unpinned path, so their
+inference figures cannot isolate event wait. No extra simulations.
+
+| Metric | A | B |
+| --- | ---: | ---: |
+| Accepted games | 186,624 | 186,624 |
+| Elapsed through save, seconds | 10,983.20 | 10,885.74 |
+| Accepted games/hour | 61,170 | 61,718 |
+| Voluntary decisions/s | 6,849 | 6,938 |
+| Primary arena seconds/update | 18.57 | 16.65 |
+| Within arena, read / pack | 5.31 / 2.51 | 4.65 / 2.20 |
+| Within arena, inference / sampling and recording | 8.06 / 1.39 | 7.39 / 1.25 |
+| Residual audit seconds/update | 1.28 | 2.06 |
+| Two PPO passes, seconds/update | 22.68 | 22.68 |
+
+These are overlapping stage times. Do not sum them to infer wall
+time. Neither full primary arena fits the 15.552-second budget even
+before remaining verification and credit. The two PPO passes also
+exceed it. Read E578's process and stream measurements before
+commissioning another contention test. Evaluate the fast learner
+and actor together on Linux before extrapolating from Windows.
+Panels and terminal handoff are still outside this prefix.
