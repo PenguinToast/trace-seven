@@ -1,4 +1,4 @@
-"""Measure padding on an equal prefix of both E542 or E712 devices without replay or model loads."""
+"""Read equal, verified GPU prefixes without replay or model loads."""
 import argparse
 from collections import Counter
 import json
@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curve_results
 from dual_report import require
 import heads_replicates
+import group_clock
 import matched_play
 import ordered_learner
 import published_window
@@ -31,7 +32,7 @@ MACS = dict(
 )
 
 
-def measure(markers):
+def measure(markers, *, shared=False):
     """Markers alternate by learner. Only the two PPO passes are serialized across learners."""
     live, allocated = Counter(), Counter()
     elapsed = ppo = 0.
@@ -39,7 +40,11 @@ def measure(markers):
     require(markers and len(markers) % 2 == 0, 'Expected equal learner budgets')
     for i, marker in enumerate(markers):
         log = marker['log']
-        ordered_learner.verify(log)
+        if shared:
+            import shared_epoch
+            shared_epoch.verify(log)
+        else:
+            ordered_learner.verify(log)
         update, timer = log[-4], log[-1]
         require(update['iteration'] == i//2 and update['teacher_free'] is True and update['games'] == 432
                 and all('change_loss' in row['ppo'] and 'belief_brier' not in row['ppo']
@@ -57,16 +62,36 @@ def measure(markers):
             for key, counts in row['ppo']['padding'].items():
                 live[key] += counts['live']
                 allocated[key] += counts['allocated']
+    result = dict(games=games, decisions=decisions, wall_s=elapsed, games_h=3600*games/elapsed,
+                  decisions_s=decisions/elapsed, ppo_s_per_update=ppo/len(markers),
+                  target_s_per_update=3600*games/len(markers)/100_000)
+    if shared:
+        # Logical padding overcounts shared projections. Measure completed
+        # choices per PPO second in each lane instead of estimating MACs.
+        return dict(result, arms=arm_rates(markers))
     dense = sum(allocated[k]*c for k, c in MACS.items())
     unused = allocated - live
     padding = {k: unused[k]*c/dense for k, c in MACS.items()}
     # The unused tail is part of action padding. Live KV is useful work.
-    return dict(games=games, decisions=decisions, wall_s=elapsed, games_h=3600*games/elapsed,
-                decisions_s=decisions/elapsed, ppo_s_per_update=ppo/len(markers),
-                target_s_per_update=3600*games/len(markers)/100_000,
+    return dict(result,
                 live=live, allocated=allocated, padding_share=padding, all_padding=sum(padding.values()),
                 unused_tail=unused['actions']*TAIL/dense,
                 live_kv=(live['board'] + live['actions'])*KV/dense)
+
+
+def arm_rates(markers):
+    arms = {}
+    for lane in (0, 1):
+        rows = markers[lane::2]
+        flags = {m['log'][-1]['shared']['enabled'] for m in rows}
+        require(len(flags) == 1, 'Changed learning arm')
+        key = 'shared' if flags.pop() else 'ordinary'
+        require(key not in arms, 'Expected opposite learning arms')
+        seconds = sum(sum(m['log'][-1]['epochs_s']) for m in rows)
+        choices = sum(m['log'][-4]['decisions'] for m in rows)
+        arms[key] = dict(lane=lane, updates=len(rows), choices=choices, ppo_s=seconds,
+                         ppo_s_per_update=seconds/len(rows), choices_per_s=choices/seconds)
+    return arms
 
 
 def phases(markers):
@@ -144,14 +169,19 @@ def primary_costs(files, markers):
 
 def device(attempt, job, spec, updates, *, study=span_results.SPAN, plan=span_plan, actors=False):
     name = job['name']
-    require(spec.root == plan.TARGET.name == study.root and name in study.seeds, 'Wrong training study')
+    shared = spec.root == group_clock.SHARED_RETRY
+    require(spec.root == plan.TARGET.name == study.root == attempt.parent.name
+            and name in study.seeds, 'Wrong training study')
     files, manifest, sha = published_window.read(attempt, job)
     require(0 < updates <= manifest['count'] and updates % 2 == 0, 'Need a published even prefix')
     markers = [None]*updates
     for slot, seed in enumerate(study.seeds[name]):
-        lane, label = f'lane{slot}', f'{name}-{slot}'
+        # Matched E763 learners both use slot zero's deal stream. Their
+        # treatment assignments still follow their physical lane.
+        lane, label = f'lane{slot}', f'{name}-{0 if shared else slot}'
         schedule = curve_results.schedule(files[lane+'-workload.json'], label, plan, spec)
-        expected = study.rate.assignment(seed, lane, plan.WORKLOADS[label])
+        rate = plan.adapter if shared else study.rate
+        expected = rate.assignment(seed, lane, plan.WORKLOADS[label])
         for step in range(updates//2):
             stem = f'{lane}/{step:04d}'
             matched_play.recovered(files, stem, schedule[step])
@@ -159,7 +189,7 @@ def device(attempt, job, spec, updates, *, study=span_results.SPAN, plan=span_pl
             require(marker['log'][-1]['warm_rate'] == expected, 'Changed parent, rate or deals')
             markers[2*step + slot] = marker
         del schedule
-    result = dict(archive=sha, updates=updates, **measure(markers))
+    result = dict(archive=sha, updates=updates, **measure(markers, shared=shared))
     if actors:
         result['actors'] = primary_costs(files, markers)
     if study is not span_results.SPAN:
@@ -171,10 +201,15 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--updates', type=int, required=True, help='saved updates per device')
-    parser.add_argument('--range', action='store_true', help='Read E712 with its own signed parent and schedules')
+    suites = parser.add_mutually_exclusive_group()
+    suites.add_argument('--range', action='store_true', help='Read E712 with its own signed parent and schedules')
+    suites.add_argument('--shared', action='store_true', help='Compare E763 arms, excluding panel costs')
     parser.add_argument('--actors', action='store_true', help='Measure the primary Rust dispatch against the original tapes')
     args = parser.parse_args()
-    if args.range:
+    if args.shared:
+        import shared_retry_plan as plan
+        protocol = study = curve_results.study_for(plan.TARGET)
+    elif args.range:
         import range_plan as plan
         import range_results
         protocol, study = range_results.protocol(), range_results.RANGE

@@ -23,6 +23,20 @@ def pair():
 
 
 class CapacityTests(unittest.TestCase):
+    def test_live_rates_charge_both_passes_and_follow_the_arm_when_lanes_swap(self):
+        a, b = pair()
+        a['log'][-1]['shared'] = dict(enabled=True)
+        b['log'][-1]['shared'] = dict(enabled=False)
+        b['log'][-1]['epochs_s'] = [2., 3.]
+        first = cap.arm_rates([a, b, a, b])
+        reverse = cap.arm_rates([b, a, b, a])
+        self.assertEqual(first['ordinary']['ppo_s'], 10.)
+        self.assertEqual(first['shared']['choices_per_s'], 2*first['ordinary']['choices_per_s'])
+        self.assertEqual(reverse['shared'], dict(first['shared'], lane=1))
+        for markers in ([a, a], [a, b, b, a]):
+            with self.assertRaisesRegex(ValueError, 'learning arm'):
+                cap.arm_rates(markers)
+
     def test_training_replaces_per_piece_beliefs_with_one_effect_per_step(self):
         w = cap.W
         for n, b, a in [(1, 80, 1), (1024, 157, 52), (16, 192, 8)]:

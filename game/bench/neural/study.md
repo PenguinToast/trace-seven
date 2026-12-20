@@ -28934,3 +28934,62 @@ The primary question is whether both seats gain against the pooled
 Medium, Guarded and Past field on both grids versus ordinary. Also
 compare each seat to its starting policy and report Hard separately.
 No tuning on either grid and no confirmation.
+
+### E767 · Count the complete eight-way overlap on the E726 streams
+
+Close the E757 count by appending `history-e737/joint`,
+`effects-e756/first` and `effects-e756/second` in order. Use
+`selfplay_overlap.py` on both graph folders with
+`--shared-updates 0 1 0 0 2 2 1 1`. The combined record
+`overlap-e767.json` starts with digest `3b388b7394d7fe9f`.
+It supersedes the earlier five-way subtotal.
+
+There were 155,987 distinct referee digests in 165,888 games
+on 20,736 matched deals. Exclude the ordinary arm and 6,048
+required identical starts. Of 139,104 remaining challenger games,
+3,853 (2.77%) repeated a full earlier trajectory. Shared prefixes
+covered 9,645,145 of 76,444,390 encoded choices (12.62%) including
+2,762,183 in planned starts. Reusing an archived ordinary arm saves
+all 20,736 of its games. A matching action prefix alone cannot
+supply probabilities or recurrent state for a different policy.
+
+E756 first and second took 829.76 and 759.46 s for 20,736 games
+each on the local 4090. Throughputs were 89,966 and 98,293 games/h,
+8,445,769 and 8,414,864 voluntary choices, sampled activity 56.24%
+and 60.67%. One first-arm TS recovery (E761), zero disputes.
+The two clocks overlapped different CPU workloads. The strength
+comparison requires the separate development results.
+
+### E768 · Compare time on the actual two learning paths
+
+Use `ppo_capacity.py ATTEMPT --shared --updates 16 --actors`.
+The second verified E763 archives `59d0c3f5124ee9bc` and
+`92914ee280962576` had 18 and 17 saves. Use only the same initial
+eight saves per learner on each device. Both treatment lanes use
+the first lane's deal stream. Keep their physical lane for treatment
+assignment, reversed across GPUs. Verify receipts, each recovery
+and both PPO passes. Omit the earlier dense padding estimate since
+logical input sizes overcount work on the shared path.
+
+| GPU | Ordinary PPO seconds | Shared PPO seconds | Ordinary choices/s | Shared choices/s | Full games/h | Full choices/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 25.23 | 9.50 | 6,755 | 17,825 | 56,239 | 6,143 |
+| B | 24.12 | 9.23 | 7,146 | 18,955 | 55,096 | 6,152 |
+
+PPO seconds cover two passes per 432 games. The choices/s ratio
+is 2.64× and 2.65×, counting each accepted voluntary choice once.
+Full rates cover both concurrent arms on one GPU from launch to
+the last included save (6,912 games per GPU). They include startup,
+all gates, independent verification, repairs, staging and learning.
+No strength claim or projection to two shared learners yet.
+
+The primary simulation and inference took 20.08 and 19.65 s per
+update, above the target 15.552 s interval even before exposed
+audit waits of 2.50 and 2.62 s. The enclosing native clocks were
+27.32 and 27.47 s. Do not sum overlapping process times. Median
+inference calls had 58 and 29 rows, with 51% and 57% below 64.
+Expanding slots from 384 to 432 on the same trajectories could
+eliminate only 231 of 23,048 and 359 of 26,468 calls. Prioritize
+overlap of independent collectors and reducing per-call cost over
+another increase in slots alone. Keep the comparison running
+through the 40-update endpoints and paired strength panels.
