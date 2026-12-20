@@ -30775,3 +30775,42 @@ comparisons. This is one feasibility update from random weights.
 Do not count the histories as new play, rank by training outcomes
 or promote the curriculum on these data. Require independent
 full-game transfer and account for all reconstruction work.
+
+### E829 · Reproducible Linux compact decoder
+
+From `game/` run `wsl.exe -d Ubuntu --exec /usr/bin/python3 -IB
+bench/neural/offset_linux.py` on the operator with its offline
+Ubuntu toolchain. Supply a fresh `--name offset-linux-e829b` for
+an independent rebuild. The two GNU x86-64 cdylibs from Rust
+1.97.1 were byte-identical at 314,024 bytes. SHA-256 was
+`1a780cb0d4cfff8008eba0bf5d09c8eb567d10ae8aa737346d71b2c774c88d0f`.
+Both Rust tests passed. Each library exports only `frame_offsets_v1`
+and independently decoded a valid probe and rejected a truncated
+one without changing output. The retained worker's Torch 2.9.1
+cu128 includes the private kernel compiler. This check did not load
+a library or change a GPU job there.
+
+### E830 · Compact actor input on stock graphs
+
+E815 uses stock actor graphs. Its sealed `inference.py` and
+`native_forward.py` match the local implementations byte for byte
+after line ending normalization. Use the same E819 packet decoder
+and CUDA scatter in `compact_packet.py` for local and stock paths.
+`stock_upload.py` scopes the new input to a single primary play
+using the actual entry point's globals. Capture the first frame of
+each shape by the existing route and reuse that graph's own inputs.
+Keep dynamic and out-of-memory handling on the stock path. End the
+scope before recovery. No extra graph pool or changed model reduction.
+
+From `game/`, run `stock_check.py` under the E828 environment.
+On the local 4090 both arms reproduced their own saved observations,
+actions, seat memory, probabilities, credit, outcomes and independent
+TS checks. All 864 games and 130,496 credited voluntary choices were
+previously counted. This assay adds no games. Of 201,079 total rows,
+196,728 used indexed upload and 4,351 used initial graph creation.
+Neither arm required a dynamic fallback. Input uploads fell from
+1,873,922,696 to 1,242,702,612 bytes (−33.7%). The three differences
+between E828 arms persisted exactly as before. No Linux runtime,
+concurrent worker rate or new quality result is inferred. The
+separate stock driver tests exercise retirement, refill, ordered
+hashes and restoration of the normal driver on failure.

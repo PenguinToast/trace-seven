@@ -5,7 +5,6 @@ and run python -IB bench/neural/frame_offsets.py a (then b) in the local
 training environment. No simulator, audit or training settings are changed.
 """
 import argparse
-import ctypes as c
 import gc
 from hashlib import sha256
 from io import BytesIO
@@ -17,11 +16,11 @@ from time import perf_counter, thread_time
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from actor_guard import Guard
+from compact_packet import Hook, Index, Indexed
 from dual_report import require
 from frame_scatter import address
 import native
@@ -29,79 +28,6 @@ from native_forward import Forward
 from native_replay import replay
 from page_bench import SPEC
 from runner_trial import EXE, EXE_SHA, BASE, PINS
-
-
-class Index:
-    """One synchronous decoder. Output is borrowed until the next call."""
-    def __init__(self, library, games, width):
-        require(0 < width <= games <= 16384, 'Invalid recurrent address range')
-        self.games = games
-        self.buf = np.empty((width, 8), dtype=np.int32)
-        self.decode = c.CDLL(str(library.resolve(strict=True))).frame_offsets_v1
-        self.decode.argtypes = [c.c_char_p, c.c_size_t, c.c_uint32, c.c_uint32,
-                                c.c_uint32, c.c_void_p, c.c_uint32]
-        self.decode.restype = c.c_int32
-
-    def rows(self, header, body):
-        _, size, n, done = native.HEADER.unpack(header)
-        require(type(body) is bytes and size == len(body) and n <= len(self.buf)
-                and self.decode(body, size, n, done, self.games, self.buf.ctypes.data,
-                                len(self.buf)) == n, 'Invalid compact frame')
-        return self.buf[:n]
-
-
-def accept(driver, entries, body):
-    """After Driver's header, retirements and callbacks. Keep exact audit bytes."""
-    data = memoryview(body)
-    pending, deferred = [], []
-    for deal, _, at, _, moves, size, _, _ in entries.tolist():
-        if deal == driver.started and deal < len(driver.jobs):
-            driver.started += 1
-            driver.active.add(deal)
-        if deal not in driver.active:
-            raise ValueError('Invalid deal or refill order')
-        pending.append((deal, moves))
-        deferred.append((deal, data[2*at:2*(at+size)]))
-    # Unique deals are mandatory in the decoder, including retired deals.
-    require(len(pending) == len(driver.active), 'Missing live deal')
-    driver.pending, driver._unhashed = pending, deferred
-
-
-class Indexed(Exception):
-    """Stop before the reference parses a second time. Offline timing only."""
-
-
-class Hook:
-    def __init__(self, index, driver, *, pinned=False):
-        self.index, self.driver, self.pinned = index, driver, pinned
-        self.host = None
-
-    def __call__(self, header, body):
-        self.tick = perf_counter()
-        if self.index is None:
-            return
-        self.stage(header, body)
-        raise Indexed
-
-    def stage(self, header, body):
-        rows = self.index.rows(header, body)
-        accept(self.driver, rows, body)
-        # Prefix is one int32 live count and eight int32s per row.
-        # Drop terminals from the upload. Adjust offsets by the same amount.
-        skip = native.HEADER.unpack(header)[3]*16
-        rows[:, 2] -= skip//2
-        n = len(rows)
-        prefix = 4+rows.nbytes
-        total = prefix+len(body)-skip
-        if self.host is None or self.host.numel() < total:
-            self.host = torch.empty(1 << (total-1).bit_length(), dtype=torch.uint8, pin_memory=self.pinned)
-            self.raw = memoryview(self.host.numpy())
-        self.raw[:4] = n.to_bytes(4, 'little')
-        self.raw[4:prefix] = memoryview(rows).cast('B')
-        self.raw[prefix:total] = memoryview(body)[skip:]
-        self.packet = self.host[:total]
-        b, a, peak = rows[:, [3, 4, 6]].max(axis=0).tolist()
-        self.stats = (n, b, a, peak, int(rows[:, 7].sum()))
 
 
 def capture(arm):
