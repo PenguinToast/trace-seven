@@ -835,7 +835,15 @@ fn ice_price(
             _ => false,
         })
         .count() as i16;
-    let fee = (c.cost? + extra + surcharge - reduction).max(0);
+    // A run-wide rez modifier follows the run through nested effects,
+    // including installs on a server other than the attacked one.
+    let run_tax = if g.run.is_some() && g.resolving.is_some_and(|id| card(id).id == "tread_lightly")
+    {
+        3
+    } else {
+        0
+    };
+    let fee = (c.cost? + extra + surcharge + run_tax - reduction).max(0);
     let discount = if !suppressed && c.id == "biawak" && crate::corp::can_forfeit(g) {
         10
     } else {

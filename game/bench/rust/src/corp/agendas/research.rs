@@ -408,6 +408,27 @@ mod tests {
     }
 
     #[test]
+    fn a_run_event_changes_the_rez_price_even_on_a_different_server() {
+        // The steal is in remote1. Tucana installs in HQ, where the entire
+        // allowance is available. A price of 2 + 3 - 3 must still be funded.
+        for (event, credits, rezzed, balance) in [
+            (None, 1, true, 1),
+            (Some("tread_lightly"), 1, false, 1),
+            (Some("tread_lightly"), 2, true, 0),
+        ] {
+            let mut g = board(&["tucana"], "flyswatter");
+            g.resolving = event.map(|name| id(name).unwrap());
+            g.credits[0] = credits;
+            tucana_search(&mut g, "hq");
+            let ice = g.servers.get(("hq", true, 0)).unwrap();
+            assert_eq!(
+                (ice.rezzed, ice.seen, g.credits[0]),
+                (rezzed, true, balance)
+            );
+        }
+    }
+
+    #[test]
     fn tucana_confirms_before_affordability_and_waits_for_editorial() {
         for credits in [1, 2] {
             let mut g = board(&["tucana"], "valentao");

@@ -113,12 +113,7 @@ impl State {
                 if let Some(site) = a.site {
                     let id = g.servers.get(site).unwrap().id;
                     let discount = 2 + servers::roots::vovo_discount(g, site.0, true);
-                    let tax = if g.resolving.is_some_and(|id| card(id).id == "tread_lightly") {
-                        3
-                    } else {
-                        0
-                    };
-                    let Some(cost) = servers::installed_ice_fee(g, site, tax - discount) else {
+                    let Some(cost) = servers::installed_ice_fee(g, site, -discount) else {
                         return Ok(false);
                     };
                     servers::check_ice_rez(g, id)?;

@@ -729,9 +729,8 @@ pub(crate) fn vacant(g: &Game) -> bool {
 }
 
 fn approach_price(g: &Game, site: Site) -> Option<i16> {
-    let extra = g.resolving.is_some_and(|id| card(id).id == "tread_lightly");
     let discount = crate::servers::roots::vovo_discount(g, site.0, true);
-    crate::servers::installed_ice_fee(g, site, (if extra { 3 } else { 0 }) - discount)
+    crate::servers::installed_ice_fee(g, site, -discount)
 }
 
 pub(crate) fn quote(g: &Game, site: Site, p: &Installed) -> Option<Action> {

@@ -2522,3 +2522,18 @@ The same choices apply inside an encounter and when Nanisivik Grid
 fires the instruction from Archives. E650 in the [training study](../neural/study.md)
 checks both lines of the recovered deal. Run the focused regression with
 `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --lib detached_installs`.
+
+### Rez costs during a suspended breach
+
+Use `servers::ice_price` for modifiers that apply to every ice rez
+during the active run. Tread Lightly can still affect a simultaneous
+or nested effect on another server after an agenda is stolen. Apply
+the surcharge once before clamping the price or checking available
+funds. Keep the installation cost and any unused rez allowance separate.
+Approach, Mycoweb and a combined install and rez share this calculation.
+
+The cross-server regression covers an ordinary run and both sides
+of the affordability threshold. Run
+`cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --lib a_run_event_changes`.
+See E904 in the [training study](../neural/study.md) for the original
+disagreement and verified replacement.

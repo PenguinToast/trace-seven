@@ -33958,3 +33958,40 @@ candidate at updates 0, 120 and 240. A scorer integrity check passed
 with an empty output directory. No Stride GPU training, evaluation
 or confirmation games have run. See [CLOUD.md](CLOUD.md) for the
 handoff and retention rules.
+
+### E904. Apply run-wide ice prices during nested installs
+
+E859 device B, lane 0, update 49, deal 24 needed a replay. Its
+original tape named an unavailable option at step 921. Replaying
+only the published replacement would miss this bug. The two choices
+first differ at voluntary index 201.
+
+Use the signed round workload and `.disputed.json` at the original
+deal index. Reproduce the voluntary choices in the frozen TypeScript
+oracle under manual timing and compact profile 9. Beginning at step
+921 select the first legal option to finish the diagnostic game.
+Compare every step with Rust `verify`, including forced passes.
+
+Rust first differed on Corp credits at step 858. At 829 the Runner
+played Tread Lightly on remote 1. Stealing an agenda at 852 triggered
+Tucana. After installing Flyswatter on remote 2 for one credit, the
+Corp applied the full three-credit allowance to its rez. Two printed
+credits plus three for the run minus three for the allowance costs
+two. The Corp's three credits were exhausted. The previous simulator
+missed the run modifier outside approach and Mycoweb.
+
+Move the modifier to the shared ice price calculation. The new
+cross-server affordability regression failed against the previous
+implementation and passes now. Both the 1,597-step diagnostic game
+and the 1,269-step accepted replacement matched through the end
+including all input tensors. Only the latter entered training.
+
+Rebuild with `cargo build --release --locked --offline`. Run
+`actor_promotion.replay` on each of the four authenticated inputs
+from `relay_referee.accepted(ATTEMPT, 49)`. All 1,728 accepted
+games matched, with 771,369 decisions and 686,449 forced passes
+in 1,457,818 steps. The ordinary Rust suite passed 1,236 checks.
+The instrumented library passed 1,210 including the listener cases.
+The current E859 run and the prepared E900 comparison retain the
+previously pinned actor. Before a subsequent actor promotion,
+rebuild on Linux and check the package and performance separately.
