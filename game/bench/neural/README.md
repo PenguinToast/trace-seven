@@ -74,6 +74,11 @@ along its own ancestry.
   `python -IB bench/neural/archive_tensors.py --restore NAME.jsonl`
   with the exact filename. The archives and receipts stay in `.neural/`.
 
+- E872 checks whether the four policies move in the same direction.
+  The higher-rate group changed favorites more often in each seat.
+  Use `shared_movement.py ATTEMPT --through 240` at completion to
+  measure reversals since the midpoint using the existing caches.
+
 ### Earlier controls
 
 E821 closes E803. Keep ordinary credit. The .0003 menu cost added

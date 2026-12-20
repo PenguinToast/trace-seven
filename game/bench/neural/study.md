@@ -32922,3 +32922,87 @@ compressed bytes plus receipts. Free space rose from 9.55 GB to
 25.40 GB during this operation. The originals already used filesystem
 compression and other jobs were active. Checkpoints, game saves,
 source, evaluation data and active runs were outside scope.
+
+### E872 · Separate agreement across origins from convergence on old differences
+
+Generation 14 of E851 covers 228,528 accepted games and 92,508,108
+voluntary decisions. A reached 129 updates per learner and B reached
+136 and 135. Wall rates through saves were 69,781 and 73,098 games/h
+and 7,880 and 8,186 voluntary choices/s. Midpoint scoring uses update
+120 on every learner. A's one new repair after E869 was lane 0 update
+120, deal 348. Both the 540-step original and 629-step accepted game
+matched E869 in the full-state listener, with a Runner win in each.
+Use `curve_recoveries.py --after` with the last cursor for that build
+and seat assignment. No new rules change was warranted.
+
+E624 measured agreement between siblings from identical parents.
+Here every learner has its own starting policy and every learner sees
+the **same** decisions in the analysis. Use the two existing E852
+tapes from E849 A0 update 4 and B1 update 5. In each, use every ninth
+ordinary deal starting at index four, 48 full histories each. E851 A0
+and B1 descend directly from the two policies that generated these
+tapes. No new games or evaluation deals enter this analysis. Movement
+on these positions cannot establish a gain in strength.
+
+Run the CPU training Python with CUDA hidden and one BLAS thread
+from `game/`. Use `-IB bench/neural/shared_movement.py E851_ATTEMPT --through 0`,
+then `--through 120` and `--through 240` as checkpoints are published.
+Use the independent, authenticated checkpoint extraction from E851.
+Keep model code, the native driver and feature schema fixed. Check
+archived frame hashes, order, seat masks and per-game digests. Rebuild
+each learner's own recurrent history independently by player in FP32,
+advancing also on singletons. Compare all legal probabilities at
+development temperature .6 on voluntary menus. Cache each set of
+probabilities keyed by scorer version, plan, Torch version, tape and
+checkpoint. Each new checkpoint requires its own forward pass.
+
+The movement of one learner is its later probability vector minus
+its own starting vector, concatenated across visible legal choices.
+Compare total variation (TV, half the sum of absolute differences) and
+changes of the highest-probability action, weighting each voluntary
+menu equally. Use the first legal index in a tie. Match base A0 to
+B1 and fast A1 to B0. The pooled comparison uses all four A × B pairs.
+For cosine, divide the sum of dot products by the sum of the products
+of the two norms. The within-origin comparison uses A0 with A1 and
+B0 with B1. Intervals resample whole games jointly for all learners,
+separately within each tape, 4,000 draws with seed 872. Treat the
+policies and tapes as fixed.
+
+For each pair let g be the second starting vector minus the first.
+Estimate the fraction of the old gap closed along this axis as
+the dot product of g with the first change minus the second change,
+divided by the squared length of g. Pool numerators and denominators separately. Remove each
+policy's projection onto g before measuring the residual cosine.
+Positive closure can coexist with greater overall disagreement on
+other choices. At 240 also measure how much of the first 120 updates'
+probability movement later reversed. For each learner, subtract the
+start-to-end TV from the sum of both half distances and divide by two.
+Normalize the pooled reversal by first-half movement. Separately count
+menus where the favorite changed at 120 and returned at 240.
+
+#### E872 midpoint
+
+The two tapes supplied 19,948 and 20,398 voluntary menus. Changes and
+distances below are percentages of probability mass, except favorite
+changes which are percentages of menus. Each rate's movement and
+favorite changes average two learners relative to their own starts.
+The last three columns compare those two learners to each other.
+
+| Seat | Rate | Menus | TV moved | Favorite changed | TV apart at start | TV apart at 120 | Change in distance [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 3e-6 | 11126 | 6.99 | 7.30 | 9.61 | 8.63 | −.98 [−1.50, −.47] |
+| Corp | 6e-6 | 11126 | 9.80 | 10.55 | 9.37 | 11.26 | +1.90 [1.30, 2.55] |
+| Runner | 3e-6 | 29220 | 3.23 | 3.83 | 3.90 | 4.14 | +.23 [.01, .48] |
+| Runner | 6e-6 | 29220 | 4.68 | 5.34 | 4.29 | 4.71 | +.41 [.11, .74] |
+
+Across origins the raw cosine was .030 [−.004, .064] for Corp and
+.164 [.128, .198] for Runner. The policies closed 72.3% and 70.9%
+of their old difference along its original direction, even as overall
+TV between them grew by .47 and .39 points. After removing that
+component, cosine was .235 [.201, .270] and .349 [.317, .379].
+Both tapes showed positive residual agreement in both seats. Within
+origin it was stronger at .408 for Corp and .392 for Runner. These
+observations are compatible with both shared learning and fresh
+disagreement. The rate with larger movements also had the larger
+increase in disagreement for each seat. Compare actual paired wins
+before selecting a rate.
