@@ -27559,3 +27559,102 @@ Both training histories passed paired readback. The CPU panels
 started separately while the GPU began uniform self-cloning.
 Wait for both scores and the direct selectivity contrast to
 judge whether selecting positive-advantage actions helps.
+
+### E730 · Does weighting earlier choices improve the policy objective?
+
+Use `visit_diagnostic.py .neural/update-e510` with one BLAS thread.
+Reconstruct the E662 control over 3,440 archived games, 1,349,955
+observations and 1,186,569 voluntary choices. Weight only the
+clipped sibling improvement by that seat's probability ratio for
+the preceding rows in the same 16-row history. Exclude the current
+move. Reset at each history boundary, keep singleton positions
+and limit the preceding ratio to [.5, 2]. Leave the .2 full-menu
+KL cost unchanged and omit entropy from both scores. This tests a
+local adjustment. It cannot correct the whole game's visitation
+distribution. Use 4,000 paired draws of 430 registration indices
+across all eight lanes. The intervals condition on fixed directions
+and FP32 reconstruction of BF16 sampling.
+
+| Seat | Effective sample fraction | Change per 1,000 choices [95%] | E510 / E516 |
+| --- | ---: | ---: | ---: |
+| Corp | 98.75% | −.002306 [−.007640, +.002574] | −.005230 / +.000631 |
+| Runner | 98.91% | −.000384 [−.002023, +.001386] | +.001161 / −.001937 |
+
+Both seats reverse sign across cohorts. Changing the cap, using
+8 or 32 rows, normalizing, or using raw or linear terms did not
+produce a positive pooled change. Neither E603-based terminal
+risk difference excludes zero. Skip this GPU fork.
+
+### E731 · Fit a baseline to the full game gradient
+
+[Greensmith, Bartlett and Baxter](https://papers.neurips.cc/paper_files/paper/2001/hash/584b98aac2dddf59ee2cf19ca4ccb75e-Abstract.html)
+motivate choosing baselines for gradient variance. E612 already
+tested a sum of later action effects. Here each adjustment can use
+only the seat's current pre-action forecast, older forecasts, number
+of legal actions and voluntary clock. The baseline is identical
+for all legal choices at that point, so its expected policy score
+contribution is zero before clipping and rounding.
+
+Run `game_baseline.py` from game/ with NumPy and one BLAS thread.
+Use E547's 108 archived games. In each seat let X be the chosen
+final-layer features minus their policy mean, A ordinary .8 GAE
+and Φ the twelve pre-action features. Minimize the sum over games
+of squared norms of XᵀA − XᵀΦw. Compare with the same features
+fitted per row, weighted by the row's squared score norm. In both
+systems add .05 times the diagonal to the Gram matrix.
+Fit on one E547 lane and score the other, then reverse. The centered
+game-gradient energy ratios to ordinary credit were 1.041 Corp and
+.939 Runner for the game fit, 1.031 and .910 for the row fit.
+
+For another check freeze both fits using all 108 E547 games. Drop
+those registration indices from **every** E510 and E516 lane.
+Project complete game gradients onto each independent sibling
+direction. Center per lane within each paired draw. Changes below
+are percentages of ordinary game variance, conditional on the fits.
+
+| Cohort and seat | Choices | E564 lag | Row fit | Game fit [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| E510 Corp | 127,040 | −1.87 | −3.82 | −2.62 [−4.51, −.51] |
+| E516 Corp | 127,293 | +1.00 | −1.08 | −1.04 [−3.11, +1.28] |
+| E510 Runner | 316,282 | −6.20 | −9.41 | −9.44 [−14.24, −4.51] |
+| E516 Runner | 315,401 | −4.84 | −5.42 | −4.10 [−9.61, +1.68] |
+
+The game fit lost its advantage over the simpler lag for Runner on
+E516. No paired change in clipped gain from either fit excluded
+zero. The fits do not warrant another training allocation.
+
+### E732 · Explore designs that are offered often but seldom chosen
+
+Run `reach_exploration.py` from game/ with the training Python.
+The first pass reconstructs E700's 46 E686 training
+games and saves the legal Runner menus. Reuse the validated cache
+for later reads. Both paths produced the same report. Check the
+cache against digest `8f0470baa1e1a95d` before using it. All
+15,810 frames are historical. Zero new training games.
+
+Use only E656 dense's 2,592 training games for exposure counts.
+For each design, divide the pooled play rate by its own smoothed
+selection rate across games where offered. Smooth with ten
+pseudo-games at the pooled rate. Multiply the log ratio by a
+common scale, then clip to ±ln(32). Apply to legal Runner plays
+on main menus only. The low-use definition (at least 100 games
+offered and fewer than ten selected) is for measurement only.
+There are 28 such titles. Use the same affected menus for a
+temperature adjustment and a uniform play bonus. For this
+diagnostic only, match forward KL to .007670 per voluntary
+menu on each frozen parent.
+
+| Method | Low-use title–game pairs A / 43 | B / 52 | All pairs / 652 |
+| --- | ---: | ---: | ---: |
+| Original | .305 | .845 | 292.15 |
+| Temperature | 1.301 | 2.807 | 305.10 |
+| Uniform play bonus | .833 | 1.973 | 336.96 |
+| Exposure adjustment | 3.730 | 6.744 | 312.38 |
+
+Against temperature the expected increases in low-use pairs were
++2.429 [+.918, +4.467] and +3.937 [+1.829, +6.562], paired by
+slot and conditional on the scales. The uniform bonus increased
+overall breadth more. About 32.8% of added play mass went to
+menu titles originally below 1% probability. These fixed visits
+cannot predict later opportunities, usefulness or wins. Test
+unadjusted evaluation after exploration during training.
