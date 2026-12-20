@@ -1,5 +1,36 @@
 # Restartable GPU development
 
+## Retention after a study closes
+
+The recovery windows described below apply while the work or its
+dependencies are live. E896 deliberately retired historical jobs
+once the findings were recorded. Some old reproduction commands
+therefore need fresh training data or rebuilt checkpoints.
+
+* Keep the active lease, budget and transfer journals, claims, input
+  packages, source manifests, local verified windows and R2 recovery
+  generations. Include the four prior staging bases, any extra parents,
+  active evaluation fields, reserved opponents and control cache.
+  An R2 window alone may omit a lane's starting optimizer.
+* Keep the findings, paired counts, limitations, study recipes and
+  small provenance records. Once no current job or planned comparison
+  depends on a completed experiment, its weights, trajectories and
+  replay archives can be retired across all three stores.
+* For R2, enumerate exact objects from the private inventory. Require
+  the terminal marker and a matching local completion hash or a
+  byte-verified final archive. Check the job, plan, steps, lengths
+  and object identities before removal. Retire data first, check
+  absence and then retire its markers. Leave partial and unmatched
+  uploads for investigation. Recheck retained generations afterward.
+* On the worker, match the current lease and pinned host, derive the
+  job directories from their deployment hashes, and check successful
+  exits on both devices. Check locks, open processes, mounts and file
+  identities before deleting a reviewed set. Keep unrelated paths.
+* On the operator, keep the retirement inventory and receipts outside
+  Git. Check for links and concurrent edits before deleting listed
+  files. Leave nested worktrees and the running controller in place.
+  A retired archive cannot be restored from the surviving receipts.
+
 Run from `game/`. The trusted local controller rents **one worker**
 with one or two verified RTX 4090s or 5090s and deploys audited experiments.
 Streaming campaigns upload frozen snapshots directly to private R2

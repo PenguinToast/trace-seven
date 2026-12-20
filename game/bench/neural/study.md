@@ -33690,3 +33690,126 @@ The original favorite returned after changing at the midpoint on
 2.44% and 3.88% of Corp menus and 1.21% and 1.56% of Runner menus.
 The distance and reversal statistics concern probability mass. Neither
 establishes a loss in playing strength.
+
+### E893. Referee comparison on current training traces
+
+Run `relay_referee.py ATTEMPT --round 8 --workers 4` under Linux.
+Authenticate the two published E859 windows, extract all four
+learners' accepted updates and send their recorded choices to the
+isolated E890 verifier. Use the actual persistent client. Abort on
+any attempted repair or different verdict. Keep a content-addressed
+receipt per matched batch outside Git.
+
+All 1,728 games agreed over 1,496,514 steps, including 797,281
+policy rows and 699,233 forced passes. The registrations covered
+613 distinct prints. None of these four batches needed recovery.
+A second invocation checked the receipts and replayed zero games.
+This checks one update per learner. It establishes neither coverage
+of every card interaction nor a speedup under live training.
+
+### E894. Completed transport and host measurements
+
+Run `circuit_activity.py ATTEMPT` and `actor_host_capacity.py ATTEMPT`
+on the authenticated E851 archives. Across 14 adjacent pairs after
+warmup, each pipe setting covered 193,536 accepted games. The 1 MiB
+pipe won eight pairs. Its initial +4.0% did not persist.
+
+| Pipe | Games/GPU-hour | Interior games/GPU-hour | Voluntary decisions/s | Sampled body ms/batch |
+| --- | ---: | ---: | ---: | ---: |
+| 64 KiB | 72,991 | 72,876 | 8,216 | 1.313 |
+| 1 MiB | 72,940 | 72,623 | 8,213 | 1.087 |
+
+Keep the ordinary pipe. The larger one shortened body reads while
+header waits grew. The full training clocks, including warmup, had
+51.6% and 50.1% mean sampled GPU activity. Wide rollout overlapping
+staging occupied 6,170 GPU-seconds at 30.0% activity. Wide rollout
+overlapping verification and credit occupied 3,649 at 22.0%, and
+overlapping PPO took 5,358 at 78.8%. These utilization polls cannot
+measure achieved compute throughput.
+
+Steady load used 23.41 of 30.72 logical CPU equivalents. At unchanged
+CPU cost per game the 100k target would require 32.28. Replaying the
+observed schedule with zero learner time still yields only 90,966
+and 91,649 games per GPU-hour. This sensitivity holds contention
+fixed. Prioritize reducing actor, verification and staging time
+while preserving the independent checker and both learning passes.
+
+### E895. Endpoint results against contemporary peers
+
+Extend E883 with `cross_field.py --play --through 240` and
+`cross_results.py --through 240` after staging the final policies.
+The 20 new cells add 2,880 games to the previous 2,304. All 36 cells
+share the same 144 development openings.
+
+| End minus start, points | Paired estimate | 95% interval |
+| --- | ---: | ---: |
+| Corp | +2.78 | [−0.52, +6.16] |
+| Runner | +1.56 | [−1.65, +4.77] |
+| Equal seats | +2.17 | [−0.17, +4.60] |
+| Lower rate, equal seats | +4.69 | [+1.74, +7.64] |
+| Higher rate, equal seats | −0.35 | [−3.65, +2.78] |
+| Higher minus lower | −5.04 | [−9.03, −1.04] |
+
+The midpoint rate contrast reversed by the endpoint. The paired
+intervals condition on these four policies. Training seeds and
+opponent lineages can affect the contrast. Keep both rates in the
+ongoing continuation. This panel exercises peer play only. Hard
+and the sealed confirmation openings remain separate.
+
+### E896. Retire closed experiment artifacts
+
+Keep the research findings in this log, the code in the research
+branch and the small private inventories and completion receipts on
+the operator. This retirement intentionally ends restart and exact
+raw-data replay for the listed historical jobs. Earlier instructions
+that depend on their private payloads now describe the original
+experiment. The procedure is in [CLOUD.md](CLOUD.md).
+
+* The operator removed 6,177 files in the first pass. The 110 large
+  terminal archives in that set matched local completion hashes.
+  Another 151 copies matched the final hashes of 134 earlier jobs.
+  A final 22,008 files included isolated Cargo debug caches, duplicate
+  runtime copies and weights from completed offline comparisons.
+  All three inventories together contained 264.48 GiB of file data.
+  F: free space went from 34.90 to 271.34 GiB. The original ignored
+  research directory went from 296.93 to 58.38 GiB. The debug caches
+  were outside that directory.
+* In R2, 168 jobs matched completed campaign records and 134 older
+  jobs matched final local archive hashes. Each had a validated
+  terminal marker. Removing 559 payloads and their 559 corresponding
+  markers retired 171.25 GiB. Retain unmatched uploads, reserved
+  opponents and live recovery generations.
+* On the leased worker, 57 earlier deployments matched both the
+  lease and the pinned host. Both lanes exited successfully in each.
+  Rechecking the preview, paths and process state allowed 171 idle
+  directories to be reclaimed. Free space went from 6.26 to 21.94
+  GiB during that pass.
+
+Preserve E859, the E851, E849, E844 and E834 handoff chain, and the
+ongoing evaluation data. The storage reduction is a one-time
+retirement. Per-job rolling snapshot limits remain in effect.
+
+After retirement the operator checked that all 1,118 selected R2
+objects were absent. Generations 3, 4 and 5 were present for both
+current jobs. Both generation 5 payloads arrived after worker cleanup.
+Fresh GETs of all 281,006,219 bytes matched the expected lengths and
+SHA-256 hashes and agreed with both local archives. Their accepted
+records held 69,984 games in 162 updates with zero disputes. This
+verified the files without interrupting the jobs for a restart.
+
+### E897. Same-lineage and peer endpoint comparison
+
+The E891 driver played 2,304 additional games and reused 2,304 from
+E883. Run `lineage_results.py` after all 16 diagonal cells finish.
+Compare the initial and final policies against both ages of the
+same lineage and of the independent peer. Use the same 144 openings
+in every cell, with 4,000 paired resamples.
+
+Equal-seat improvement was +0.17 points against relatives and
++2.17 against peers. The own-minus-peer contrast was −2.00
+[−4.78, +0.87]. The Corp contrast was −3.47 [−7.64, +0.52] and
+Runner −0.52 [−4.95, +3.91]. The lower-rate pair had a −5.04
+[−8.51, −1.56] gap and the higher-rate pair +1.04 [−2.95, +5.21].
+This gives little evidence that gains were confined to close
+relatives. The intervals are conditional on the four learners and
+do not isolate an effect of the training opponent selection rule.
