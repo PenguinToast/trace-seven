@@ -29777,3 +29777,122 @@ first 19 encoded actions match. The diagnostic completion is not
 a reconstruction of how the policy would have played the rest.
 All 1,229 Rust tests and the E794 traces passed on this build.
 Keep active comparisons on their pinned binaries.
+
+### E796 · How much of the throughput gap can one phase close?
+
+Run `cloud_ceiling.py ATTEMPT` on E770. Replay the two collector
+and learning gates in update order with service durations from the
+verified archives. The first collector can release before its tail
+and verification finish. A new update of the same policy normally
+requires its own previous save. Reconstructed durations missed
+the actual coordinator windows by .037 and .066 seconds. This
+checks the timing model on that run only.
+
+| Hypothetical accepted games per GPU-hour | A | B |
+| --- | ---: | ---: |
+| Reconstructed | 69,577 | 69,518 |
+| Allow refill before the previous save | 78,370 | 77,503 |
+| Free resident staging, both PPO passes and saving | 79,237 | 78,402 |
+| Free collector tail | 73,805 | 73,294 |
+| Free residual verification, credit and preparation | 76,160 | 75,330 |
+| Half the primary collector and tail duration | 89,865 | 87,582 |
+
+These are sensitivity estimates. Removing the refill dependency
+is infeasible for the current policy. Holding other costs fixed,
+even deleting either the collector or learner alone falls short.
+Reaching 100,000/h needs about 34.7% and 33.7% shorter elapsed
+durations in both together if reduced by the same fraction.
+Contention, queueing and CPU/GPU overlap can change in a live test.
+Do not charge these calculations as games.
+
+### E797 · Count repeated work on both development schedules
+
+The local continuation index has 40 distinct settings and start
+boundaries among its 40 recorded learner starts. It covers that
+launcher only. Count completed referee digests with
+`selfplay_overlap.py`, A and B together in the following order.
+The count includes only games actually executed in a resumed run.
+
+| Schedule | Variants | Accepted | Different deals | Different complete histories | New in last variant |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| E726 | 10 | 207,360 | 20,736 | 194,646 | 19,349 |
+| E686 | 8 | 164,160 | 20,736 | 156,415 | 19,276 |
+
+E726 order is control, Runner, E734 offer and common, E737 own
+and joint, E756 first and second, E772 mix and E784. E686 order
+is control, E687, E711 positive and uniform, E718 merge and half,
+E766 and E792. E718 resumed beyond the first update. In each
+bounded-logit experiment all 864 games at update zero matched by
+design. Beyond those, 523 and 596 of 19,872 matched an earlier
+complete transcript (2.63% and 3.00%). Reusing the same deals
+reduces comparison noise. Neither count measures repeated prefixes,
+nor does a different transcript constitute an independent deal.
+
+The E786 handoff reused the verified worker and staged 65,969
+bytes of changed inputs. Removing backed up intermediate weights,
+retired tapes and duplicate inputs increased available worker
+space from 6,104,748,032 to 12,021,686,272 bytes. Local duplicate
+preparations freed another 1,598,222,121 bytes. The last E770
+archives and score receipts remain available.
+
+### E798 · The E784 gains against Hard did not replicate
+
+E792 processed 20,736 accepted games, 17,369,124 steps and
+8,290,801 voluntary decisions in 689.16 seconds. On one local
+4090 this is 108,320 games/h and 12,030 decisions/s including
+verification, the E795 recovery, two passes and saves. No disputes.
+Sampled activity was 64.66% over 1,344 samples. Peak memory was
+19,239 MiB. The CPU panels took 402.31 and 399.60 s concurrently.
+Only the 2,304 new candidate games needed to be played.
+
+The first readback incorrectly compared a normalized manifest
+without the encoder switch to raw saved settings. Compare both
+raw manifests and require the shared encoder. Both pairs differ
+only in output and workload paths and the bounded update flag.
+The workload hashes, initial weights, optimizer settings and
+opening behavior match. Run `hedge_replica.py --report` and
+`--panels` for readback. No training restart was needed.
+
+| Field | Parent | Ordinary → bounded | Hard control | A / B net wins | Paired change pp [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Runner transfer, 864 | 540 | 510 → 533 | 610 | −6 / +29 | +2.66 [−.87, +6.19] |
+| Corp transfer, 864 | 659 | 652 → 654 | 689 | +1 / +1 | +.23 [−3.05, +3.51] |
+| Runner Hard, 288 | 99 | 96 → 88 | 118 | −2 / −6 | −2.78 [−8.79, +3.23] |
+| Corp Hard, 288 | 141 | 130 → 126 | 170 | 0 / −4 | −1.39 [−7.93, +5.15] |
+
+Against Medium, Guarded and Past, Runner gained 10, 6 and 7 wins
+versus ordinary training. Corp changed by +4, +5 and −7. The
+primary Runner effect depends on the second grid. Neither seat
+improved over its starting score on transfer or Hard. The E784
+Hard effects reversed direction here. Keep ordinary training and
+close the isolated bounded-logit trial. Do not merge selection
+and replication results or open confirmation.
+
+### E799 · Isolate pinned score transfers during fresh training
+
+The E770 primary actor took about 22.35 s per 432 games compared
+with 14.38 s on local E784. E770 averaged 196,748 neural rows
+and E784 199,769. Receiving, packing and recording explain about
+70% of that time difference. Hardware, deals and worker counts
+also differ. E770 blocks for score readback. E784 overlaps copying
+scores to pinned host memory with hashing, sampling preparation
+and row copies. The cloud package already has both implementations.
+
+Run `readback_crossover.py` to reconstruct the E763 overlay in memory.
+Only the primary collector changes. Check both opening rollouts
+and actual behavior digests across modes before continuing. Leave
+replacement games, audit, policy settings and both PPO passes
+unchanged. Apply the same mode to both concurrent learners after
+the opening. Exclude updates 0–7 from timing. Alternate four-update
+blocks in ABBA then BAAB order, reversed on the second GPU. Each
+mode gets 13,824 games per GPU. Compare the complete elapsed windows
+between consecutive block boundaries, including any recoveries.
+The overlap can carry work across a block boundary, so report
+totals and the full run too. Call `blocks` only after normal archive
+and gate verification. It checks the primary lane log against each
+committed update, including actual pinned-wait telemetry.
+
+The two new module variants compiled from the frozen input bytes.
+Tests exercised receipt mismatches, assignment and a recovery inside
+one window. This is a staging experiment only. No speedup measured,
+no new worker deployed, no revision of E786 or old results.

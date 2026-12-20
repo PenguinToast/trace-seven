@@ -68,12 +68,14 @@ def check(*, stage=False):
 
 
 def report():
-    run, details = training.report(ROOT, CONFIG)
+    run, _ = training.report(ROOT, CONFIG)
     for arm in 'ab':
         compare_opening(ROOT/'graph'/(arm+'-graph'))
         prior = evaluation.growth.read(CONTROL/'graph'/(arm+'-graph')/'args.json')
-        current = details[arm][2]
-        require(recipe(prior) == recipe(current) and 'bounded_hedge' not in prior
+        # Compare raw manifests on both sides. The session report removes shared_encoder.
+        current = evaluation.growth.read(ROOT/'graph'/(arm+'-graph')/'args.json')
+        require(current['shared_encoder'] is True and recipe(prior) == recipe(current)
+                and 'bounded_hedge' not in prior
                 and current.get('bounded_hedge') is True and 'terminal_mix' not in current,
                 'Changed settings in actual comparison')
     return run
