@@ -299,11 +299,9 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         ("trust_operation", Some("trash")) => {
             let i = a.rig.ok_or("Missing Trust Operation resource")?;
-            crate::servers::roots::corp_trash(g, i)?;
-            if g.rig.memory() > g.rig.max_memory() {
-                return Err("Unsupported memory overflow after Trust Operation");
-            }
-            return offer(g, name);
+            return crate::servers::roots::utility::operation_trash(g, &[i], |g| {
+                offer(g, "trust_operation")
+            });
         }
         ("peer_review", Some("reveal")) => return review(g),
         ("ip_enforcement", _) => {

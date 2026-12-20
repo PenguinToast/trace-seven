@@ -94,6 +94,43 @@ pub(crate) fn corp_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
 }
 
 pub(crate) fn corp_trash_batch(g: &mut Game, targets: &[usize]) -> Result<(), &'static str> {
+    if let Some(site) = remove_batch(g, targets) {
+        crate::reactions::immediate(g, "trash", g.servers.get(site).unwrap().id);
+        charge_storgotic(g, site)?;
+    }
+    Ok(())
+}
+
+/// An operation can remove the Runner's memory source. Match its listeners
+/// on the original trash, wait for the game's memory trashes, then restore
+/// the interrupted operation before executing its next instruction.
+pub(crate) fn operation_trash(
+    g: &mut Game,
+    targets: &[usize],
+    then: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source, Window};
+    let source = remove_batch(g, targets);
+    let over = g.rig.memory() > g.rig.max_memory();
+    if source.is_none() && !over {
+        return then(g);
+    }
+    let mut window = Window::nested(g, "trash", Phase::Effect, then);
+    if let Some(site) = source {
+        window.push(Source::installed(g, site)?, "trash", |g, a| {
+            charge_storgotic(g, a.site.unwrap())?;
+            reactions::resume(g)
+        });
+    }
+    if over {
+        window.wait_for_removals(g)?;
+        crate::rig::effect_memory(g, reactions::trash_removals_done)
+    } else {
+        window.start(g)
+    }
+}
+
+fn remove_batch(g: &mut Game, targets: &[usize]) -> Option<Site> {
     // Only the directly targeted cards have a Corp trash receipt. Hosted
     // children enter the heap with them but are removed by the game.
     let faction = &card(g.identities[1]).faction;
@@ -102,15 +139,11 @@ pub(crate) fn corp_trash_batch(g: &mut Game, targets: &[usize]) -> Result<(), &'
             .iter()
             .any(|&i| &card(g.rig.pieces[i].id).faction == faction);
     match targets {
-        [] => return Ok(()),
+        [] => return None,
         [i] => crate::rig::lose_to_corp(g, *i),
         _ => crate::rig::lose_batch_to_corp(g, targets.to_vec()),
     }
-    if hit && let Some(site) = faction_trash(g) {
-        crate::reactions::immediate(g, "trash", g.servers.get(site).unwrap().id);
-        charge_storgotic(g, site)?;
-    }
-    Ok(())
+    if hit { faction_trash(g) } else { None }
 }
 
 pub(crate) fn storgotic(g: &mut Game, start: usize) -> Option<Site> {

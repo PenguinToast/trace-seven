@@ -1530,6 +1530,58 @@ mod tests {
     }
 
     #[test]
+    fn operation_memory_waits_for_game_trash_before_listeners_and_continuation() {
+        let mut g = test_game(Side::Corp, &["storgotic_resonator", "game_over"], 4, 20);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        pick(&mut g, |a| a.kind == "rez");
+        pass(&mut g);
+        pass(&mut g);
+        let site = ("remote1", false, 0);
+        g.identities[RUNNER] = id("zahya_sadeghi_versatile_smuggler").unwrap();
+        for name in ["borrowed_goods", "stargate", "leech", "stargate"] {
+            place_paid(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        g.credits[RUNNER] = 0;
+        g.rig.stole = true;
+        let mut removed = g.clone();
+        install_first(&mut g);
+        pick(&mut g, |a| a.mode == Some("hardware"));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert_eq!(g.resolving, id("game_over").ok());
+        assert_eq!(g.discard[RUNNER], [id("borrowed_goods").unwrap()]);
+        assert_eq!(g.servers.first_faction_trash, Some(g.serial));
+        assert_eq!(g.servers.get(site).unwrap().power, 0);
+        assert_eq!(g.bad_pub, 0);
+        assert_eq!(menu(&g).len(), 3);
+        pick(&mut g, |a| a.rig == Some(1));
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        assert_eq!(g.servers.get(site).unwrap().power, 1);
+        assert_eq!(g.bad_pub, 1);
+        assert_eq!(g.discard[0], [id("game_over").unwrap()]);
+        assert_eq!(g.rig.memory(), 4);
+
+        // Removing the same chip from the game forces the same choice
+        // without a Corp trash or a faction trigger.
+        removed.deal.corp.hand = vec![id("scapenet").unwrap()];
+        removed.credits[0] = 1;
+        removed.success = true;
+        install_first(&mut removed);
+        pick(&mut removed, |a| a.rig == Some(0));
+        assert_eq!(
+            (removed.phase, removed.side),
+            (Phase::RigChoice, Side::Runner)
+        );
+        assert_eq!(removed.resolving, id("scapenet").ok());
+        assert_eq!(removed.servers.removed, [id("borrowed_goods").unwrap()]);
+        pick(&mut removed, |a| a.rig == Some(1));
+        assert_eq!(removed.discard[RUNNER], [id("leech").unwrap()]);
+        assert_eq!(removed.servers.get(site).unwrap().power, 0);
+        assert_eq!(removed.servers.first_faction_trash, None);
+        assert_eq!((removed.phase, removed.side), (Phase::Response, Side::Corp));
+    }
+
+    #[test]
     fn game_over_trashes_hardware_in_order_and_spares_the_paid_copy() {
         let mut g = test_game(Side::Corp, &["game_over"], 3, 15);
         let targets = ["devil_charm", "bling", "borrowed_goods"].map(|name| id(name).unwrap());

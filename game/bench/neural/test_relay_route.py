@@ -13,6 +13,7 @@ import async_cloud
 import circuit_plan as prior
 import cloud_queue as q
 import completed_gate
+import curve_results
 import dual_queue
 import input_delta
 import peer_follow
@@ -56,9 +57,11 @@ class Relay(unittest.TestCase):
                          (prior.TARGET, prior.LAUNCH, 'circuit.verified.json'))
         job = SimpleNamespace(spec=a, key=key, name=a['name'])
         with patch.object(plan, 'LAUNCH', None), self.assertRaises(ValueError):
-            relay_results.protocol()
+            curve_results.study_for(plan.TARGET)
         with patch.object(plan, 'LAUNCH', key), patch.object(plan, 'PLAN', 'f'*64):
             self.assertEqual(relay_results.protocol().launch, key)
+            self.assertEqual(curve_results.study_for(plan.TARGET), relay_results.protocol())
+            self.assertEqual(curve_results.study_for(prior.TARGET).launch, prior.LAUNCH)
             self.assertEqual(async_cloud.freeze_bound(job), 768 << 20)
             self.assertLess(2*async_cloud.freeze_bound(job), stream_space.upload_limit(root.name))
             job.key = prior.LAUNCH

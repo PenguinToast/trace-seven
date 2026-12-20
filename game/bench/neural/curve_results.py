@@ -86,6 +86,9 @@ def study_for(root):
     if root.name == 'cloud-circuit-e851':
         import circuit_results
         return circuit_results.protocol()
+    if root.name == 'cloud-relay-e859':
+        import relay_results
+        return relay_results.protocol()
     if root.name == group_clock.FRONTIER:
         import frontier_results
         return frontier_results.protocol()

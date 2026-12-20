@@ -794,7 +794,7 @@ impl Window {
     }
 
     // Mandatory removals and the resulting MU check happen after matching,
-    // before either player can order or resolve any install listener.
+    // before either player can order or resolve the matched listeners.
     pub(crate) fn wait_for_removals(self, g: &mut Game) -> Result {
         let mut frame = self.matched(g)?;
         frame.state = FrameState::WaitingForRemovals;
@@ -1399,11 +1399,19 @@ pub(crate) fn choose(g: &mut Game, action: Action) -> Result {
 }
 
 pub(crate) fn removals_done(g: &mut Game) -> Result {
+    after_removals(g, "install")
+}
+
+pub(crate) fn trash_removals_done(g: &mut Game) -> Result {
+    after_removals(g, "trash")
+}
+
+fn after_removals(g: &mut Game, event: &'static str) -> Result {
     if !g.reactions.0.last().is_some_and(|frame| {
-        matches!(frame.state, FrameState::WaitingForRemovals) && frame.window.event == "install"
+        matches!(frame.state, FrameState::WaitingForRemovals) && frame.window.event == event
     }) || g.rig.memory() > g.rig.max_memory()
     {
-        return Err("Missing or incomplete install memory selection");
+        return Err("Missing or incomplete memory selection");
     }
     let frame = g.reactions.0.pop().unwrap();
     let depth = g.reactions.0.len();
@@ -1429,7 +1437,7 @@ pub(crate) fn replace(g: &mut Game, event: &str) -> Result {
 pub(crate) fn resume(g: &mut Game) -> Result {
     match g.reactions.0.last().map(|f| f.state) {
         Some(FrameState::Selecting) => return Err("Missing reaction order decision"),
-        Some(FrameState::WaitingForRemovals) => return Err("Pending install removals"),
+        Some(FrameState::WaitingForRemovals) => return Err("Pending mandatory removals"),
         Some(FrameState::WaitingForEffect(..)) => {
             return Err("Reaction still waiting for an effect");
         }

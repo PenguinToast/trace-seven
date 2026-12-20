@@ -32526,3 +32526,38 @@ digests before setting PLAN and LAUNCH. Only then build without
 `peer_follow.py relay` route with the E851 predecessor. Recheck the lease,
 traffic headroom, recovery receipts and disk inventory at that time.
 No lease changes or automatic successor launch are part of staging.
+
+### E860 · Resume an interrupted operation after mandatory memory trashes
+
+The next verified recovery involved Game Over in E851 B1, update 54,
+deal 67. The original actor stopped at step 1,027 after the Corp removed a
+source of memory. The independent referee produced an accepted replacement.
+Keep that original training receipt. A continued prefix and the replacement
+can have different results when they take different later actions.
+
+Operations now share the reaction stack used by installs. Identify the
+direct victims and first eligible faction trigger at trash time. Hold
+listeners until the Runner has selected a minimal set of programs. Resolve
+the game trashes, finish the original listeners and restore the operation
+before its next instruction. Game Over, Retribution and Trust Operation use
+this path. Scapenet removes a card from the game and waits for the same
+memory rule without generating a Corp trash. A regression takes both
+branches from the same full rig and checks priority, zones, the trigger
+and bad publicity.
+
+The new listener replayed the continued prefix through the Runner win at
+1,527 steps and the accepted Corp win at 1,670. It matched state and
+listeners for all eight traces at generation 7, covering 9,856 steps.
+The listener build passed 1,207 tests and the ordinary build passed
+1,204. Use `curve_recoveries.py` with the E855 arguments. Start a new
+cursor when the listener changes. The same diagnostic now recognizes
+the sealed relay schedule.
+
+The Linux build from `linux_actor.py e860` has SHA-256
+`21e68e3621f75920ca87e158ed0831df5b8fbfe66a8ed7ac7af73d5031a8e0f5`.
+Check against the two published E851 streams with `actor_promotion.py
+ATTEMPT --exe .neural/linux-e860/trace7-sim --sha256 SHA256 --receipts
+.neural/replay-e860/verified`. The binary changed, so create independent
+receipts once and use those for incremental checks. Keep the running
+E851 build frozen. E859 still points at the previous candidate until this
+new one passes the broader replay check.

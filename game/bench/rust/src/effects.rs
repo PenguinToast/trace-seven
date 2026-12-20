@@ -1026,8 +1026,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "retribution" => {
             let index = a.rig.ok_or("Missing trash target")?;
-            crate::servers::roots::corp_trash(g, index)?;
-            return crate::rig::effect_memory(g, |g| {
+            return crate::servers::roots::utility::operation_trash(g, &[index], |g| {
                 finish(g);
                 Ok(())
             });

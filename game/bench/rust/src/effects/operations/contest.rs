@@ -134,9 +134,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let id = crate::rig::remove_source(g, i);
     g.servers.removed.push(id);
-    if g.rig.memory() > g.rig.max_memory() {
-        return Err("Unsupported Scapenet memory overflow");
-    }
-    finish(g);
-    Ok(())
+    // Removing a chip or virtual card can cost memory, but is not a trash.
+    crate::rig::effect_memory(g, |g| {
+        finish(g);
+        Ok(())
+    })
 }
