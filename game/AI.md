@@ -6,6 +6,8 @@ Architect combines short tactical searches, estimates based on public card effec
 
 ## Reboot through New Normal
 
+For the replay study of uncontested scores and the paired deck tests, see [Could the Runner have stolen it?](bench/uncontested-remotes.md).
+
 [Should I spend four credits for one card?](bench/funding-the-steal.md) explains how the Runner weighs a blind run. For the previous paired Reboot and historical NetrunnerDB results, see [Budgeting a complete run](bench/layered-runs.md). [Scoring windows and Adam](bench/score-windows.md) describes the previous Runner at `d638f2594`. [Planning against unrezzed ice](bench/ice-horizon.md) covers breaker preparation and probing for a paid rez at `426e370d3`. The [previous Runner comparison](bench/runner-reevaluation.md) explains the spending and access changes at `53a0856f4`. The earlier two-seat benchmark below uses the Runner at `8fce942e2`.
 
 Skirmish and hints use the active [Reboot](REBOOT.md) print for the cost, strength, abilities, agenda value and deck counts. A patch with the same rule can reuse its public estimates. An explicit replacement doesn't inherit an outdated estimate. Added facts about shared cards are also available to the other formats. The opponent model counts each seen reverse as its registered front and doesn't subtract pieces created outside the deck. No search gets the order of an unseen pile.
@@ -15,6 +17,10 @@ Examples of decisions that now depend on the effects in play include spending a 
 ### Planning a run across turns
 
 For a layered server, [routeHorizon](ai/runner/routeHorizon.ts) compares preparing the rig and bank now with digging for one or two complementary tools. [routeOdds](ai/runner/runs.ts) uses the same passage estimate as the live run evaluator. It shares the Corp's rez budget and the Runner's remaining clicks, grip, credits and limited breaks across the encounters and the steal. It can make sense to prepare for an empty remote, deny an imminent score, or try to win from a central. The additional forecast uses the registered Corp list in Hard Skirmish. It is a bounded estimate and can miss routes.
+
+An installed program can gain counters, weaken its host or require a choice of strength. The [install projection](ai/runner/installEffects.ts) prices the choice when the install happens. One physical breaker has one setting across the whole run. The quick checks for winning runs, effect search and longer rig plans share this projection. When the game asks for a target or payment, the Runner follows the plan if the choice is still legal. Whole-run quotes also assign run-start strength, combine limited breaks with clicks on a single layer and budget for beating fixed traces, including any income the Corp could collect on the way in.
+
+A protected card that sits unscored suggests the Corp is waiting for something. The [scoring forecast](ai/runner/scoreWindow.ts) remembers the public Corp balance from earlier Runner turns. If the Corp could have scored a candidate agenda and passed, the Runner discounts it. If a credit shortage explains the delay, it remains a threat when the Corp recovers. Leaving a card without ice is weaker evidence when the Corp may have no way to protect it.
 
 To add an effect, describe the restriction or payoff in the rules and expose a seat-visible value on any declaration menu. A breaker can specify a target rule, allowed ice types or a marked bypass. A complete subroutine may carry `safeToFire` and an immediate `runnerGain`. Leave unclassified or harmful rows unmarked. A planned play or activation can pass a server or search title to the resolving [choice](ai/intent.ts). The physical source must match and the target must still be offered. Subsequent actions are ranked again from the current seat's observations. See the [limits and regression cases](bench/layered-runs.md#what-the-planner-can-infer).
 

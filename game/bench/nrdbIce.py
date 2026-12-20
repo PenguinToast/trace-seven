@@ -7,6 +7,7 @@ Pass all three panels to prepare additional Adam matches.
 Pass all four to test layered defenses across the archive's strategy groups.
 Pass all five to draw a fresh strategy panel with the same overlap limit.
 Pass all six to contrast lists with and without effects on next-turn scoring.
+Pass all seven to sample decks with different remote defenses and scoring speeds.
 """
 
 from collections import Counter
@@ -16,8 +17,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-if not 5 <= len(sys.argv) <= 11:
-    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE [ICE [CONFIRM [WINDOW [ADAM [LAYERS [STRATEGY]]]]]] (panel files)")
+if not 5 <= len(sys.argv) <= 12:
+    raise SystemExit("Pass TOUR SEQUENCE ATTRITION PRESSURE and earlier panels in order: ICE CONFIRM WINDOW ADAM LAYERS STRATEGY NEXT")
 tour, seq, attrition, pressure = map(Path, sys.argv[1:5])
 panels = list(map(Path, sys.argv[5:]))
 broad = len(panels) >= 2
@@ -30,6 +31,7 @@ prefix, per_cell = (
     ('layers-v1-', 2),
     ('strategy-v1-', 4),
     ('next-v1-', 300),
+    ('remote-v1-', 256),
 )[len(panels)]
 sides = ("corp", "runner")
 kit = 'rielle_kit_peddler_transhuman'
@@ -44,7 +46,7 @@ def digest(s):
     return hashlib.sha256(s.encode()).hexdigest()
 
 
-local, kinds = json.loads(
+local, kinds, costly, short = json.loads(
     subprocess.check_output(
         [
             "./with-bun",
@@ -65,6 +67,8 @@ console.log(JSON.stringify([
   })),
   Object.fromEntries(Object.values(cards).map(c =>
     [c.id, c.subtypes.includes('icebreaker') ? 'breaker' : c.type])),
+  Object.keys(cards).filter(id => cards[id].type === 'ice' && cards[id].cost >= 5),
+  Object.keys(cards).filter(id => cards[id].type === 'agenda' && cards[id].advancement <= 3),
 ]))
 """,
         ]
@@ -163,6 +167,8 @@ if len(panels) in (4, 5):
         for s in sides
     )
 interactions = len(panels) == 6
+remotes = len(panels) == 7
+features = {}
 if interactions:
     # Freeze the print groups from e62020ca5 so later additions to card
     # hints cannot change the sample. Test presence, regardless of play.
@@ -181,7 +187,27 @@ if interactions:
     }
     corps = ('dynamic', 'other-corp')
     runners = ('alternate', 'other-runner')
-    features = {}
+if remotes:
+    # Printed costs and requirements are proxies for strategy. Freeze the
+    # steal and server taxes at 825164f3e for future reproductions.
+    taxes = set("""
+        bellona ben_musashi degree_mill fetal_ai ikawah_project magistrate_revontulet
+        melies_city_luxury_line napd_contract napd_cordon obokata_protocol
+        predictive_algorithm red_herrings ruhr_valley sds_drone_deployment strongbox utopia_fragment
+    """.split())
+    costly, short = set(costly), set(short)
+    corps = tuple(style + tax for style in ('glacier', 'rush', 'other') for tax in ('-tax', ''))
+    runners = ('runner',)
+
+    def remote_group(deck, ice):
+        if ice >= 16 and sum(deck[t] for t in deck.keys() & costly) >= 4:
+            style = 'glacier'
+        elif sum(deck[t] for t in deck.keys() & short) >= 4:
+            style = 'rush'
+        else:
+            style = 'other'
+        return style + ('-tax' if taxes.intersection(deck) else '')
+
 available = {tag: [] for tag in corps + runners}
 
 
@@ -195,7 +221,8 @@ for k in sorted(meta.keys() - prior, key=lambda k: digest(prefix + meta[k]['key'
     if sum(d['cards'].values()) > 55 or kit == d['identity']:
         continue
     target, floor = ('ice', 8) if corp else ('breaker', 3)
-    if sum(n for t, n in d['cards'].items() if kinds[t] == target) < floor:
+    tools = sum(n for t, n in d['cards'].items() if kinds[t] == target)
+    if tools < floor:
         continue
     # Every list plays once, even if it qualifies for multiple groups.
     tags = set(meta[k]['tags'])
@@ -204,6 +231,9 @@ for k in sorted(meta.keys() - prior, key=lambda k: digest(prefix + meta[k]['key'
         matches = effects[effect].intersection(d['cards'].keys() | {d['identity']})
         features[k] = matches or {d['identity']}
         tags = {effect if matches else control}
+    if remotes:
+        features[k] = tags | {d['identity']}
+        tags = {remote_group(d['cards'], tools) if corp else 'runner'}
     if d['identity'] == 'adam_compulsive_hacker':
         tags = {'adam'}
     for tag in tags & available.keys():
@@ -213,13 +243,13 @@ removed = set()
 compared = {}
 
 
-if interactions:
+if interactions or remotes:
     counts = Counter()
     supply = Counter((tag, t) for tag, group in available.items() for k in group for t in features[k])
 
     def priority(tag, k):
-        # Least represented print first (identity for controls). Break
-        # ties by rarity and then the existing stable hash order.
+        # Balance target prints, identities or strategy labels within
+        # each group. Break ties by rarity and stable hash order.
         return min((counts[tag, t], supply[tag, t]) for t in features[k])
 
 
@@ -228,7 +258,7 @@ def candidates(tag, c=None):
         k for k in available[tag]
         if k not in removed and (c is None or (abs(year(c) - year(k)) <= 1 and (c, k) not in pairs))
     )
-    if interactions:
+    if interactions or remotes:
         options = sorted(options, key=lambda k: priority(tag, k))
     for k in options:
         d = decks[k]
@@ -251,14 +281,15 @@ def game(ct, rt):
         r = next(candidates(rt, c), None)
         if not r:
             continue
-        if interactions:
+        if interactions or remotes:
             for tag, k in [(ct, c), (rt, r)]:
                 counts.update((tag, t) for t in features[k])
         removed.update([c, r])
         save(decks[c])
         save(decks[r])
         seed = prefix + digest(c + r)[:20]
-        return dict(seed=seed, corp=decks[c], runner=decks[r], corpTag=ct, runnerTag=rt)
+        runner_tag = min(meta[r]['tags'], key=lambda t: (supply[rt, t], t), default='other') if remotes else rt
+        return dict(seed=seed, corp=decks[c], runner=decks[r], corpTag=ct, runnerTag=runner_tag)
     # The wider panels include rare packages. Keep their smaller cells
     # and do not reuse lists to make up the difference.
     if not broad:
