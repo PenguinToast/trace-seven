@@ -33552,3 +33552,31 @@ and rate intact. The deal check uses the next registration cycle.
 The new operator pins are in `relay_plan.py`. The origin manifest
 hash is `7a16bb248204c418c31aa96f54847cea65ab4710f8af179bae7d809fc19b73e6`.
 Keep the confirmation suite sealed.
+
+### E888. Final paired development results and archived staging inputs
+
+Use `pooled_growth.py --through 240` on the saved E851 panels. Both
+rates share the same openings within each grid. Intervals pair the
+initial and final players by opening and condition on these learners.
+
+| Seat and opponent | Initial wins | Final wins | Change in points, paired 95% interval |
+| --- | ---: | ---: | ---: |
+| Corp vs Hard | 265/576 | 300/576 | +6.08 [+1.50, +10.66] |
+| Runner vs Hard | 189/576 | 199/576 | +1.74 [−3.35, +6.82] |
+| Corp vs Medium, Guarded and Past | 1,292/1,728 | 1,327/1,728 | +2.03 [−0.22, +4.27] |
+| Runner vs Medium, Guarded and Past | 1,057/1,728 | 1,121/1,728 | +3.70 [+1.25, +6.15] |
+
+The clearest signals differ by seat. Neither final Hard result
+reaches the 70% development target. Continue comparing both rates
+and independent opponents. These are development results only.
+
+The staging cache follows up to four prior packages. A historical
+E834 worker outside the E851 payload also needs LF on Windows.
+The first staging attempt rejected the changed hash before either
+training command could launch. Both E834 device manifests identified
+the same file. The scoped rule for `queue_late.py` restored its
+original bytes. All four ancestor launch fingerprints then matched.
+The verified cleanup retired 1,082,697,068 bytes of worker tapes and
+958,616,596 bytes of input duplicates. Reattachment uses the same
+claim and completed cleanup receipts. Check the entire cache chain
+before staging after future worktree changes.

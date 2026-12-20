@@ -21,6 +21,7 @@ queue_curve.py text eol=lf
 queue_duplex.py text eol=crlf
 queue_frontier.py text eol=lf
 queue_horizon.py text eol=lf
+queue_late.py text eol=lf
 queue_native.py text eol=lf
 queue_ordered_curve.py text eol=lf
 queue_pack.py text eol=lf
