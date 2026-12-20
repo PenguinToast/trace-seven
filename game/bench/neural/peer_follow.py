@@ -1,4 +1,4 @@
-"""Run E541, E542, E546, E549, E556, E565 or E578 after its pinned predecessor on the retained lease.
+"""Run a Scratch study or fixed replay after its pinned predecessor on the retained lease.
 
 The operator starts one process per group. Use --run only after CPU recovery
 has passed. This launcher cannot create, switch, renew or end a rental.
@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'readout':
+        import streams_plan
+        return streams_plan.TARGET, streams_plan.LAUNCH, 'streams.verified.json'
     if group == 'streams':
         import baseline_plan
         return baseline_plan.TARGET, baseline_plan.LAUNCH, 'baseline.verified.json'
@@ -66,6 +69,14 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
+    if group == 'readout':
+        # This predecessor stores only timing and verification records.
+        # Rebuild the summary from both terminal archives and the monitor.
+        import streams_report
+        expected = streams_report.report(earlier)
+        check(json.dumps(data, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True, allow_nan=False),
+              'Changed stream benchmark receipt')
+        return True
     if group in ('switch', 'group', 'phase', 'baseline', 'streams'):
         import heads_replicates
         if group == 'switch':
@@ -150,7 +161,11 @@ def waiting_files(folder, identity):
 def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
     check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
-    if group == 'streams':
+    if group == 'readout':
+        import readout_plan as plan
+        import readout_report as reader
+        protocol, build = None, plan.build
+    elif group == 'streams':
         import streams_plan as plan
         import streams_report as reader
         # This fixed replay has no training protocol. Its builder checks
@@ -238,9 +253,9 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
                    retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams') else None)
 
     result = reader.report(folder)
-    if group == 'streams':
-        save(folder/'streams.verified.json', result)
-        print('Verified GPU scheduling comparison', result['combined'], flush=True)
+    if group in ('streams', 'readout'):
+        save(folder/(group+'.verified.json'), result)
+        print('Verified GPU comparison', group, result['combined'], flush=True)
         return
     prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
@@ -257,7 +272,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams', 'readout'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

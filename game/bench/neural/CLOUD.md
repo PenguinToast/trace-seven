@@ -1187,6 +1187,27 @@ original job logs on any failure. A valid result must reproduce
 all archived behavior and updates on both devices. Read
 `streams.verified.json` or run `streams_report.py ATTEMPT`.
 
+E593 follows E578 on the same two GPUs. It compares the existing
+ordered actor with an actor that packs legal choices after attention.
+Use a new attempt under `.neural/cloud-readout-e593`. Check the
+package and rehearse it with CPU Torch before queuing it.
+
+```sh
+python -IB bench/neural/readout_plan.py --check
+python -B bench/neural/readout_plan.py --cpu-smoke .neural/phase-e556/trace7-sim.exe
+python -B bench/neural/peer_follow.py readout ATTEMPT --after E578_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+```
+
+The launch digest is
+`17d6d231c74700561d323eb26e6418ddf31b2e3ea4d32b76a741aa2059b43868`.
+Append `--run` once to the last command. At handoff the operator
+reconstructs the E578 report from both archives and the device log
+and checks the published summary. E578 and E593 have no checkpoint
+outputs to retire. E593 requires all four original action streams and
+both actors' identical output hashes. Read `readout.verified.json` or
+run `python -IB bench/neural/readout_report.py ATTEMPT`. Report only
+fixed-work actor timing. Exclude these games from training totals.
+
 To investigate recovered games before an experiment finishes, read a
 published archive locally. The listener is a separate diagnostic
 build. This command never updates a learner or a recovery point.

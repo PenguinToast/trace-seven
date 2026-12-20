@@ -11,6 +11,8 @@ import json
 import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stream_fixture as fixture
@@ -50,6 +52,10 @@ def compare(folder, tag, exe, gpu):
     import torch
     import model, actor_speed
     from actor_readout import CompactReadout
+    require(all(Path(sys.modules[name].__file__).parent == folder/'bench/neural'
+                for name in ('model', 'actor_speed', 'actor_compact', 'arena', 'inference',
+                             'link_reduce', 'native_forward', 'native_replay')),
+            'Expected the frozen E573 actor and replay sources')
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     torch.set_float32_matmul_precision('high')
@@ -67,6 +73,7 @@ def compare(folder, tag, exe, gpu):
     target = actor_speed.archived(path, frames)
     actors = [actor_speed.OrderedForward(net, 432), CompactReadout(net, 432)]
     timings, reference, route = [], None, None
+    passes = []
     first = int(tag[0] == 'b')
     for iteration in range(5 if gpu else 2):
         elapsed = [None, None]
@@ -75,7 +82,9 @@ def compare(folder, tag, exe, gpu):
             actor = actors[arm]
             if arm:
                 actor.coverage.clear()
+            start = perf_counter()
             outcome = actor_speed.trial(actor, frames, seed, schedule, 'links')
+            end = perf_counter()
             evidence = outcome['evidence']
             if reference is None:
                 reference = evidence
@@ -87,11 +96,15 @@ def compare(folder, tag, exe, gpu):
                 require(route == actor.coverage and route.get('packed', 0) and not route.get('eager'),
                         'Unexpected packing or capture fallback')
             elapsed[arm] = outcome['wall_s']
+            if gpu:
+                passes.append(dict(arm=arm, start=start, end=end, evidence=evidence, wall_s=elapsed[arm]))
         timings.append(elapsed)
     ordinary, packed = map(sum, zip(*timings[1:]))
+    device = dict(passes=passes, device=torch.cuda.get_device_name(0), torch=torch.__version__,
+                  cuda=torch.version.cuda, peak_bytes=torch.cuda.max_memory_allocated()) if gpu else {}
     return dict(tag=tag, gpu=gpu, simulator=sha256(exe.read_bytes()).hexdigest(),
                 frames=len(frames), proof=proof, evidence=reference, coverage=route,
-                seconds=timings, ratio=ordinary/packed if gpu else None)
+                seconds=timings, ratio=ordinary/packed if gpu else None, **device)
 
 
 if __name__ == '__main__':
@@ -110,6 +123,15 @@ if __name__ == '__main__':
         output = dict(fit=estimate(data[:2]), held=estimate(data[2:]))
     else:
         require(args.exe is not None, 'Provide the simulator executable')
-        os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
-        output = compare(args.fixture, args.tag, args.exe, args.cuda)
+        os.environ.update(CUBLAS_WORKSPACE_CONFIG=':4096:8', OMP_NUM_THREADS='1',
+                          MKL_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1', TRACE7_POLICY_THREADS='1')
+        if not args.cuda:
+            os.environ['CUDA_VISIBLE_DEVICES'] = '-1'
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()/'inputs'
+            # Authenticate every source before importing the frozen actor. Only
+            # the experiment's fixed readout and driver come from this checkout.
+            fixture.stage(args.fixture, folder)
+            sys.path.insert(0, str(folder/'bench/neural'))
+            output = compare(folder, args.tag, args.exe.resolve(strict=True), args.cuda)
     print(json.dumps(output, allow_nan=False))

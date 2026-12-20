@@ -22284,3 +22284,38 @@ cases over 75,480 steps and 122 physical orders over 12,196 steps.
 Rust formatting, Clippy and both test configurations passed.
 The active and queued training packages retain their original
 simulator and independent TypeScript checks.
+
+### E593 · Queue a full GPU test of the packed actor
+
+Use the retained worker after E578, with the ordinary operator
+and transfer limits. Reproduction commands are in [CLOUD.md](CLOUD.md).
+The package reuses the E578 source tree, E459 Linux simulator and
+teacher-free checkpoint. Rebuild the fixture hash before importing
+any model. A local transfer rehearsal reused 157 of 160 files and
+reconstructed 68,532,607 bytes from a 17,097-byte delta.
+
+Each GPU gets its own two E428 tapes. Use one child process per tape.
+In each child alternate actor order, starting with the original on
+GPU 0 and packed on GPU 1. Time one cold and four warm pairs. Count
+the warm pairs only, sum times before dividing and report each
+tape, each GPU and both devices. Reconstruct the reference draws
+from the authenticated tapes and the left-to-right slot refill order.
+Check every draw and the hash of every log probability, value, hidden
+state and final seat memory across both actors and all passes.
+
+| Tape | Input rows | Expected packed frames | Dense overflows |
+| --- | ---: | ---: | ---: |
+| A0 | 170,384 | 772 | 3 |
+| A1 | 169,175 | 835 | 3 |
+| B0 | 169,197 | 848 | 3 |
+| B1 | 170,169 | 790 | 3 |
+
+The packaged CPU rehearsal rechecked all 1,728 games, 678,925
+observations and zero recoveries. Each actor processed the first four
+384-seat frames per tape in both orders. On each tape two frames
+packed and two exceeded capacity. Outputs matched. The independent
+GPU verifier expects 4,585 frames, including 35 dynamic ones. It
+also checks the original transfer sizes and the measured E589 shapes.
+Use only warm interior device samples. The timing includes packing
+and readback. It excludes sampling, the simulator, verification and
+training. The comparison is queued. No GPU measurement yet.

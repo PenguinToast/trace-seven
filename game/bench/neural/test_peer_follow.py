@@ -86,6 +86,28 @@ class PeerAdmission(unittest.TestCase):
         self._grouped_terminals('baseline', phase_weight_plan, 'phase')
         self._grouped_terminals('streams', baseline_plan, 'baseline')
 
+    def test_readout_requires_the_exact_verified_stream_replay(self):
+        import streams_plan
+        import streams_report
+        root, launch, proof = peer_follow.predecessor('readout')
+        self.assertEqual((root, launch, proof), (streams_plan.TARGET, streams_plan.LAUNCH, 'streams.verified.json'))
+        with TemporaryDirectory() as tmp, patch.object(streams_report, 'report') as verify:
+            prior = Path(tmp).resolve()
+            self.assertFalse(peer_follow.signed_off('readout', prior, proof, recover_probe=True))
+            verify.assert_not_called()
+            result = dict(pins=dict(launch=launch), archives={'streams-578-a': 'a', 'streams-578-b': 'b'},
+                          devices=[dict(slot=0), dict(slot=1)])
+            verify.return_value = result
+            (prior/proof).write_text(json.dumps(result))
+            self.assertTrue(peer_follow.signed_off('readout', prior, proof))
+            verify.assert_called_once_with(prior)
+            result['archives']['streams-578-b'] = 'other'
+            with self.assertRaisesRegex(RuntimeError, 'Changed stream'):
+                peer_follow.signed_off('readout', prior, proof)
+            verify.side_effect = ValueError('Incomplete second device')
+            with self.assertRaisesRegex(ValueError, 'Incomplete second device'):
+                peer_follow.signed_off('readout', prior, proof)
+
     def _grouped_terminals(self, study, plan, name_prefix):
         root, launch, proof = peer_follow.predecessor(study)
         self.assertEqual((root, launch, proof), (plan.TARGET, plan.LAUNCH, name_prefix+'.verified.json'))
