@@ -32773,3 +32773,61 @@ games. All 158,976 complete histories were distinct within the run.
 Reusing registrations for paired comparisons does not imply an
 identical game. This check does not compare those histories to
 previous studies or count opening similarity.
+
+### E867 · Where the indexed cloud worker loses time
+
+Read the E825 graph logs, selecting B from the three-update ABBABAAB
+schedule in `scatter_crossover.py`. Compare E851 generation 11 with
+indexed uploads throughout. In both cases skip iterations below three,
+repairs and incomplete logs. Use the arena fields for the primary
+rollout, then the six committed log records ending in the timing record.
+These are means per learner update of 432 games, in seconds.
+
+| Worker | Updates | Inputs | Batches | Wall | Driver CPU | Native | Read | Pack | Inference | Audit | Credit | Stage | PPO × 2 | Save |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Local A | 12 | 190558 | 1345 | 24.40 | 17.87 | 10.79 | 3.56 | .32 | 5.72 | .96 | 2.12 | 1.85 | 8.52 | .16 |
+| Local B | 12 | 192693 | 1307 | 24.04 | 17.19 | 10.59 | 3.58 | .30 | 5.53 | 1.00 | 2.17 | 1.92 | 8.20 | .15 |
+| Cloud A | 189 | 198958 | 1372 | 44.03 | 37.83 | 20.07 | 8.09 | 1.43 | 6.97 | 3.23 | 3.48 | 7.17 | 9.92 | .15 |
+| Cloud B | 201 | 196614 | 1337 | 41.82 | 36.15 | 19.52 | 7.98 | 1.43 | 6.51 | 2.74 | 3.26 | 6.83 | 9.31 | .15 |
+
+Read, pack and inference are inside native time. Credit overlaps
+verification. Staging may include contention with the other learner.
+The two learners per GPU overlap. Do not sum these columns or convert
+a learner's time directly into GPU throughput. Games, policies, hosts,
+readback implementation and operating systems differ.
+
+On the 22 and 23 sampled updates at iteration 16 or later, mean
+header waits took 3.83 and 3.70 seconds with .06 seconds of CPU each.
+Body reads took 1.66 and 1.63 seconds. Request construction used
+2.40 and 2.37 CPU seconds in 2.44 and 2.41 seconds of wall time.
+Deferred hashing used another 1.33 and 1.30 CPU seconds outside
+the main read. Focus on host work and the E856 staging crossover.
+A change limited to GPU compute could leave much of this gap intact.
+
+### E868 · Reuse the fresh observation inside the TS referee
+
+From `game/` stage E859's frozen reader and the two signed E849 updates
+with `python -IB bench/neural/audit_inputs.py E849_ATTEMPT`. Use
+`--check` for subsequent input checks. With Bun 1.4.4 run
+`bun --no-env-file --no-install bench/rust/audit_compact_bench.ts .neural/audit-e868`.
+Typecheck the resulting isolated sources with
+`node node_modules/typescript/bin/tsc --noEmit -p .neural/audit-e868/tsconfig.json`.
+
+Reduce the private board once on compact-9 pass observations without
+focus or an access placeholder. Verify the face prefix and addresses
+before reusing the buffers. Retain independent compact-8 action history.
+All other observations take the original path. Each reader must match
+the full archived verdict on every deal. Eight warmups per tape precede
+measurement. Alternate the lead within each tape and reverse it on B.
+
+| E849 update | Steps | Rows | Ordinary s | Reuse s | Faster games |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A lane 1, 27 | 377012 | 199256 | 52.915 | 50.757 | 340/432 |
+| B lane 0, 32 | 371826 | 197914 | 55.745 | 53.159 | 321/432 |
+
+All 748,838 steps and 397,170 rows agreed through the verdict hashes.
+Elapsed time fell 4.37% over both tapes, or 4.56% more games per second
+on one Windows process. Throughput rose 5.35% when the control went
+first and 3.80% with the candidate first. Keep this isolated from both
+E851 and E859. Neither total training throughput nor Linux behavior
+has been measured for this candidate. These are archived games.
