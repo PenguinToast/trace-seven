@@ -16,9 +16,10 @@ improvement and checks for regressions against other opponents.
 
 Use the recorded runs in [the study](study.md) before scheduling new
 work. Separate **different games** from **advancing the same learners**.
-E770, E786, E803, E815 and E844 contain 339,998 distinct accepted
-histories in 345,600 games. Several experiments forked the same
-weights. Those game counts cannot be added to one policy's age.
+E770, E786, E803, E815, E844 and E849 contain 409,118 distinct
+accepted histories in 414,720 games. Several early experiments
+forked the same weights. Count games toward a policy's age only
+along its own ancestry.
 
 - E844 completed 69,120 games at 70,345 games/h per GPU including
   both PPO passes, independent verification and saves. Including
@@ -28,17 +29,25 @@ weights. Those game counts cannot be added to one policy's age.
   30 Corp and 22 Runner wins over E769 on 864 transfer games per
   seat. Most of the Runner gain came against Past. No promotion.
   Read the existing results with `natural_panels.py --reference-kl`.
-- E849 advances four Scratch learners from the later E712 origins.
-  Use `frontier_results.py ATTEMPT --progress` to count a saved prefix
-  once. Use `--growth` after closure. Generate controls once on each
-  new grid and reuse them at the other four measurements.
+- E849 completed 69,120 games at 71,708 games/h per GPU with two
+  passes and independent verification. Against Hard it won 273/576
+  as Corp and 207/576 as Runner. Neither seat improved conclusively.
+  Use `frontier_results.py ATTEMPT --growth` for the paired results.
 - E850 replayed all 69,120 E844 games with the newer Linux actor.
   All accepted trajectories matched, including the two that required
   referee repairs on the older release. Preserve ongoing TS checks.
-- E851 prepares 240 updates starting separately at each E849 endpoint.
-  Reuse the four optimizers and the verified 103,200 fresh Standard
-  and Open pairings. The 40-update boundaries are for analysis.
-  Keep the published score at each actual parent for comparison.
+- E851 continues all four E849 optimizers for 240 updates each.
+  The two learning rates each have two independent learners.
+  Compare changes from each parent's own development score at 120
+  and 240 updates. Use `circuit_activity.py ATTEMPT --published` to
+  inspect verified progress without loading checkpoints.
+- E856 prepares compact inputs after both seats finish a game and
+  discards all speculative work on a referee replay. The local
+  timing comparison covers only recording, credit and staging.
+  Keep E851 on its original worker for the transport comparison.
+- E858 used historical gradients to check the Standard and Open
+  mix. Neither equal weighting nor either format alone gave a clear
+  advantage. Retain the full card pool and current mix.
 
 ### Earlier controls
 

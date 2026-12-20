@@ -32431,3 +32431,35 @@ matched the request. The +4.0% game rate and +3.2% decision rate are
 early observations from one block pair. Preserve the full 14-pair
 comparison with independent save clocks and boundary trimming before
 choosing a default.
+
+### E858 · Should more of the training signal come from Standard?
+
+Reuse 1,720 ordinary self-play games across two E475 parents and two
+lanes per parent. With CPU NumPy, CUDA hidden and one BLAS thread, run
+`python -IB bench/neural/format_transfer.py .neural/td-e632`. Check the
+E632 gradient and E635 outcome digests, original matchup identities and
+all four pooled E635 terminal projections.
+
+Each lane has 161 Standard and 269 Open games. Fit the last-layer
+main-action direction from four registration folds. Compare the unit
+direction to terminal outcome scores on the fifth fold. Repeat for each
+fold and for equal total weight by format, Standard alone and Open alone.
+Recalculate weights inside the fit. Resample the 429 distinct registration
+pairs within each fold, including the cross-format alias only as one group.
+Use the same draws across lanes, seats, parents and scores, refitting
+directions on each of 4,000 draws with seed 858.
+
+| Test games | Equal weight minus current mix, Corp (paired 95%) | Runner |
+| --- | ---: | ---: |
+| All | +0.030 [−0.121, +0.176] | +0.018 [−0.063, +0.097] |
+| Standard | −0.035 [−0.262, +0.244] | −0.028 [−0.160, +0.104] |
+| Open | +0.069 [−0.116, +0.218] | +0.045 [−0.044, +0.134] |
+
+Every terminal contrast includes zero. In the exploratory comparison
+to ordinary advantage estimates, both single-format fits lost Runner
+alignment on the pooled games. Standard alone changed it by −0.021
+[−0.060, −0.002] and Open alone by −0.015 [−0.043, −0.001].
+These scores measure final-layer directions on historical actions.
+They do not include AdamW, policy adaptation or actual changes in win
+rate. Keep both formats and spend no additional training games on a
+format split from this evidence.
