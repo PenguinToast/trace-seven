@@ -152,6 +152,12 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
     import resident
     mode = info.get('fresh', 'graph')
     audit, stage, publish = native_audit.StreamAudit, resident.Resident, native.save
+    staging = None
+    if info.get('audit_staging'):
+        from audit_staging import Stager
+        require(mode == 'graph' and info.get('delivery') and 'reciprocal' not in info,
+                'Early CPU preparation requires ordinary guarded training')
+        stage = staging = Stager(stage)
     tail = info.get('tail_release', False)
     release = _EarlyRelease(gate, native.play, tail) if info.get('early_release') else None
     actor = None
@@ -206,6 +212,8 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
             patch.object(native, 'save', save), play, frames:
         if 'reciprocal' in info:
             native.run(args, league=actor)
+        elif staging is not None:
+            native.run(args, staging=staging)
         else:
             native.run(args)
     require(gate.step == 0 and gate.index == stride*args.iterations+slot, 'Missing save')
@@ -218,13 +226,17 @@ def train_child(root, slot, info, args, target, gate, *, stride=2):
 
 
 def launch(base, root, *, early_release=False, tail_release=False, fresh=None, delivery=False,
-           exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False, continuation=None, league=None):
+           exchange=False, pair_gradients=False, zero_entropy=False, carry_adam=False, continuation=None, league=None,
+           audit_staging=False):
     require(not carry_adam or (exchange and not pair_gradients and not zero_entropy), 'Change one factor at a time')
     require(not zero_entropy or (exchange and not pair_gradients), 'Change one factor at a time')
     require(not pair_gradients or exchange, 'Paired gradients require the exchange schedule')
     require(not exchange or delivery, 'Exchange requires guarded actor')
     require(not delivery or (fresh == 'graph' and tail_release), 'Ordered delivery requires E657 shared')
     require(continuation is None or (fresh == 'graph' and not exchange and delivery), 'Unexpected continuation')
+    if audit_staging:
+        require(continuation is not None and not continuation['two_step'] and not continuation['dispatch']
+                and league is None, 'Stage early only for ordinary continuations')
     if league is not None:
         require(fresh == 'graph' and delivery and not exchange and continuation is None, 'Unexpected league')
     if fresh is None:
@@ -256,6 +268,8 @@ def launch(base, root, *, early_release=False, tail_release=False, fresh=None, d
             info = dict(start=time.monotonic(), unix_start=time.time(), serial=False, starts=[0, 0], rounds=3)
             if fresh:
                 info.update(fresh=fresh, rounds=ROUNDS)
+            if audit_staging:
+                info['audit_staging'] = True
             if league is not None:
                 info.update(reciprocal=league, starts=[1, 1], timeout=100*ROUNDS)
             if continuation is not None:

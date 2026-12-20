@@ -23,11 +23,12 @@ test('typed R&D and HQ evidence ages through singletons and expires on shuffle a
     { kind: 'reveal', side: 'corp', at: 0, from: 'hand', ids: ['hedge_fund', 'hedge_fund'] },
   ]
   v.eventCount = 2
-  record.observe(v, 'palisade', counts)
+  assert.deepEqual(record.observe(v, 'palisade', counts), { menu: true, rd: true, hq: true })
   assert.deepEqual([counts.both, counts.rdBeyondPrior, counts.hqBeyondPrior], [1, 0, 1])
   const menu = v.actions
   v.actions = menu.slice(0, 1)
-  for (let i = 1; i < 15; i++) record.observe(v, undefined, counts)
+  for (let i = 1; i < 15; i++)
+    assert.deepEqual(record.observe(v, undefined, counts), { menu: false, rd: true, hq: true })
   v.actions = menu
   record.observe(v, 'hedge_fund', counts)
   assert.deepEqual([counts.rdAtLeast16, counts.hqAtLeast16, counts.menus], [0, 0, 2])
@@ -35,7 +36,7 @@ test('typed R&D and HQ evidence ages through singletons and expires on shuffle a
   assert.deepEqual([counts.rdAtLeast16, counts.hqAtLeast16, counts.menus], [1, 1, 3])
   v.events = [{ kind: 'shuffle', at: 0, side: 'corp' }, { kind: 'discard', at: 0, side: 'corp', count: 1 }]
   v.eventCount = 4
-  record.observe(v, undefined, counts)
+  assert.deepEqual(record.observe(v, undefined, counts), { menu: true, rd: false, hq: false })
   assert.deepEqual([counts.rd, counts.hq, counts.either, counts.menus], [3, 3, 3, 4])
 })
 

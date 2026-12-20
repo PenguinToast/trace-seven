@@ -26221,3 +26221,100 @@ The earlier surviving-remote case matched through 675 steps
 (`f413aab24590`). The Rust library passed all 1,193 tests.
 Keep the pinned E678 binary for both current comparison arms.
 The original repaired game counts once.
+
+### E694 · Read known-card flags from the actual pre-rollout policies
+
+Run `bench/neural/recall_probe.py` on CPU with Bun on PATH. Use
+E691's --frames mode. Require the final receipt summary and a clean
+exit. The 15,810 packed frames in replay order hash to
+`7954e199cf975f8c`. Both policies are the pinned E686 update 22
+files (zero based), **before** collecting update 23. Recompute
+the frozen encoder and GRU in float32 in original seat order and
+reset at game boundaries. Only the external readout sees whether
+the Runner knew a top title or an otherwise hidden HQ title.
+No probe output or label enters the model.
+
+Fit separate five-fold ridge readouts for each policy. Group all
+observations from each game together by registration slot.
+Standardize on training folds and use a fixed .1 penalty on
+mean squared error. Compare the board/menu representation alone,
+adding the current GRU output with state reset every step and
+adding the GRU with real history. The last two have equal input
+width. Clip held-out predictions to [0, 1]. Resample the 23
+registration slots jointly over both policies 5,000 times using
+fixed fitted predictions. These are exploratory paired intervals.
+
+| Known fact | Current | + reset | + history | History minus reset [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| R&D top | .07089 | .07394 | .07341 | −.00053 [−.00879, +.00891] |
+| HQ title | .08628 | .09210 | .08693 | −.00517 [−.01920, +.01363] |
+
+Lower Brier error is better. Neither improves convincingly over
+the current observation. This measures linear access to the
+presence of knowledge. It cannot determine which title the model
+remembers or how well it uses that knowledge in play. The same
+46 archived games supplied all three comparisons. No new training
+or evaluation games were played for this analysis.
+
+### E695 · Prepare CPU inputs while the last independent checks run
+
+The first 28 E689 saves included one repair. Staging averaged
+3.05 s per update and the remaining verification wait after early
+credit averaged 2.27 s, shrinking to 1.20 s over the last eight.
+The opportunity is to build the host trajectory tables and Rust
+encoder layout during that wait. Any increase in contention can
+offset the overlap. Measure verified end-to-end throughput.
+
+`audit_staging.py` wraps the original host builder. On opt-in
+ordinary runs, prepare only when early credit succeeded and no
+deal has retired. Discard the entire provisional result on a
+dispute before replay. Keep the learner gate, all device transfers
+and both optimizer passes strictly after independent verification.
+Count all early preparation time in staging, including discarded
+work. Ordinary and reciprocal runs keep the feature disabled.
+
+For one GPU parity check use `dispatch_trial.py .neural/stage-e695
+--prepare --run` after E690 releases the local device. Keep the
+original dispatch order. Reuse E676's archived reference and check
+the 432 transcripts, independent audit, behavior, PPO results,
+weights, moments, shuffle and RNG. Count no new training games.
+CPU tests matched packed tensors and strides, both passes, model,
+optimizer and randomness, and covered fallback and rejected gates.
+GPU parity and wall-time benefit remain open.
+
+### E696 · Resolve the optimizer and lagged baseline comparisons
+
+These are separate trials. E680 compared carrying E475's AdamW
+moments with resetting them in E667. E565 changed the Runner's
+baseline by mixing in .25 lagged value with its own paired control.
+Each single opponent has 288 games per seat. Transfer includes
+Medium, Guarded and Past on those same openings. Intervals below
+are paired percentage point differences. For E565 take the mean
+of the two equal-sized grids and combine the independent
+opening-cluster standard errors in quadrature with weight .5.
+They condition on the trained policies and omit seed uncertainty.
+
+| Development field | E680 reset → carry [95%] | E565 ordinary → lagged [95%] |
+| --- | ---: | ---: |
+| Corp Hard | 119 → 108 [−9.55, +1.91] | 110 → 119 [−3.52, +9.77] |
+| Runner Hard | 95 → 104 [−2.77, +9.02] | 90 → 91 [−5.65, +6.34] |
+| Corp transfer | 632 → 639 [−2.39, +4.01] | 613 → 624 [−2.14, +4.68] |
+| Runner transfer | 526 → 542 [−1.45, +5.15] | 523 → 529 [−2.81, +4.20] |
+
+Changing to carried moments gained −11, +1, +17 Corp and +11,
+0, +5 Runner against Medium, Guarded and Past. Preserve the
+predeclared optimizer continuation in E689/E690. At E565 update
+16 (6,912 games per policy), Runner won nine more against Medium
+plus Guarded. At update 40 (17,280 games) it lost one more there.
+The final three rival deltas were +9, −14, +16 Corp and +4, −5,
++7 Runner. The apparent transfer gain relies on Past. Keep the
+ordinary baseline. No change to confirmation.
+
+E565 counted 69,120 games and 27,618,441 voluntary decisions on
+the retained two 4090s. Training reached 62,304 and 61,384 games/h,
+pooled 61,840 per GPU-hour or 45,802 through panel exit. Sampled
+activity averaged 58.93% and 57.75% in training, 14.42% and
+15.32% in evaluation. Both final R2 receipts verified. Retirement
+freed 4,631,660,000 bytes of intermediate weights before E578
+started on the same worker. E578 reuses fixed work to measure
+GPU scheduling under dual load. Exclude it from learning progress.

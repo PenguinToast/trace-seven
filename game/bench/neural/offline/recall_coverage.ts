@@ -1,8 +1,11 @@
 /** From game/ run bun bench/neural/offline/recall_coverage.ts .neural/continued-e686
+ * Append --frames for one JSON line per Runner observation before the summary.
+ * Consumers must check the final summary and exit status before using any rows.
  * Sample deals 0, 19, ... 418 in each final E686 update. Count voluntary
  * Runner main-action menus, not games won or actual hidden assignments. */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { endianness } from 'node:os'
 import { join } from 'node:path'
@@ -66,14 +69,16 @@ export class Recall {
       if (!f.id && !f.seenId) ages.add(v.turn - turn)
     }
     this.ice = ice
-    if (v.actions.length <= 1) return
-    counts.voluntary++
-    if (v.phase !== 'action' || v.active !== 'runner' || v.run) return
+    const voluntary = v.actions.length > 1
+    counts.voluntary += Number(voluntary)
+    const menu = voluntary && v.phase === 'action' && v.active === 'runner' && !v.run
+    const evidence = { menu, rd: !!top, hq: held.length > 0 }
+    if (!menu) return evidence
     counts.menus++
-    counts.rd += Number(!!top)
-    counts.hq += Number(held.length > 0)
-    counts.both += Number(!!top && held.length > 0)
-    counts.either += Number(!!top || held.length > 0)
+    counts.rd += Number(evidence.rd)
+    counts.hq += Number(evidence.hq)
+    counts.both += Number(evidence.rd && evidence.hq)
+    counts.either += Number(evidence.rd || evidence.hq)
     // Zone 22 stores only the previous print, not its current location.
     const rd = !!top && top !== previousPrint
     const hq = held.some(id => id !== previousPrint)
@@ -85,6 +90,7 @@ export class Recall {
     counts.unknownIce += Number(ages.size > 0)
     counts.olderIce += Number([...ages].some(n => n > 0))
     counts.mixedIceAges += Number(ages.size > 1)
+    return evidence
   }
 
   remember(v: View, choice: number) {
@@ -92,7 +98,7 @@ export class Recall {
   }
 }
 
-function measure(root: string, arm: keyof typeof pins) {
+async function measure(root: string, arm: keyof typeof pins, frames: boolean) {
   const hash = createHash('sha256')
   function read(suffix: string) {
     const data = readFileSync(join(root, 'graph', arm + '-graph', '0023' + suffix + '.json'))
@@ -120,13 +126,18 @@ function measure(root: string, arm: keyof typeof pins) {
       const v = seatEvidence(game, game.project(side))
       assert(!game.winner && Number.isInteger(choice) && v.actions[choice])
       const prior = previous[side]
-      if (side === 'runner') recall.observe(v, prior && prints[prior[0] - 1], counts)
+      const evidence = side === 'runner' ? recall.observe(v, prior && prints[prior[0] - 1], counts) : undefined
       // Hash the exact compact-9 bytes on this same replay, including both
       // registrations, the ordered legal actions and both seats' choices.
       const { packed, selected } = pack[side](v, prior, choice)
       const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
+      if (endianness() === 'BE') bytes.swap16()
       word.writeUInt32LE(bytes.length)
-      digest.update(word).update(endianness() === 'BE' ? bytes.swap16() : bytes)
+      digest.update(word).update(bytes)
+      if (frames && evidence) {
+        const row = JSON.stringify({ arm, deal, frame: bytes.toString('base64'), ...evidence })
+        if (!process.stdout.write(row + '\n')) await once(process.stdout, 'drain')
+      }
       word.writeUInt32LE(choice)
       digest.update(word)
       previous[side] = selected
@@ -152,7 +163,9 @@ function measure(root: string, arm: keyof typeof pins) {
 }
 
 if (import.meta.main) {
-  const root = process.argv[2], a = measure(root, 'a'), b = measure(root, 'b')
+  const [root, flag, ...extra] = process.argv.slice(2)
+  assert(root && !extra.length && (flag === undefined || flag === '--frames'), 'Expected ROOT [--frames]')
+  const a = await measure(root, 'a', !!flag), b = await measure(root, 'b', !!flag)
   const all = totals()
   for (const k of Object.keys(all) as (keyof Counts)[]) all[k] = a[k] + b[k]
   console.log(JSON.stringify({ pins, a, b, all }))

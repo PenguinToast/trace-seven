@@ -619,7 +619,11 @@ def _check_structured(args):
             raise ValueError(f'Compact 9 treatments cannot use {flag}')
 
 
-def run(args, *, league=None):
+def run(args, *, league=None, staging=None):
+    if staging is not None and (league is not None or not all(getattr(args, k, False) for k in
+            ('persistent_audit', 'stream_audit', 'overlap_credit', 'repair_mismatches',
+             'shared_encoder', 'joint_recovery', 'resumable'))):
+        raise ValueError('CPU preparation requires ordinary shared training with persistent verification')
     _check_structured(args)
     if getattr(args, 'freeze_board', False) and (
             not (args.checkpoint or getattr(args, 'resume', None)) or args.transfer
@@ -646,7 +650,7 @@ def run(args, *, league=None):
             raise ValueError('Persistent workers require a streaming audit')
         from native_audit import AuditWorkers
         with AuditWorkers() as workers:
-            return _train(args, workers, league=league)
+            return _train(args, workers, league=league, staging=staging)
     if league is not None:
         raise ValueError('Reciprocal learners require persistent audit')
     return _train(args, None)
@@ -665,7 +669,7 @@ def _align_temperature(net):
     return net.register_forward_hook(scale)
 
 
-def _train(args, audit_session, *, league=None):
+def _train(args, audit_session, *, league=None, staging=None):
     schedule = _schedule(args)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -911,7 +915,8 @@ def _train(args, audit_session, *, league=None):
             verifier = nullcontext()
         prepared = None
         gru_width = model.width if hasattr(args, 'recent_seed') else None
-        early_credit_s = 0.
+        provisional = None
+        early_stage_s = early_credit_s = 0.
         overlap = getattr(args, 'overlap_credit', False)
         pump_spec = spec if args.pump_gae else None
         with verifier as audit:
@@ -968,9 +973,9 @@ def _train(args, audit_session, *, league=None):
                 repair_seconds = 0.
 
                 def repair(disputed):
-                    nonlocal trajectories, repair_seconds, prepared
+                    nonlocal trajectories, repair_seconds, prepared, provisional
                     # A replaced deal can change seat order and every digest.
-                    prepared = None
+                    prepared = provisional = None
                     if set(disputed).intersection(retired):
                         raise ValueError('Reference recovery failed independent audit')
                     begin = perf_counter()
@@ -1013,6 +1018,12 @@ def _train(args, audit_session, *, league=None):
                         # fails the normal path before any optimizer step.
                         prepared = None
                     early_credit_s = perf_counter() - before_check
+                    if staging is not None and prepared is not None:
+                        # Host tables only. The learner gate and all accelerator
+                        # work stay after finish(), even if no repair is needed.
+                        begin_stage = perf_counter()
+                        provisional = staging.prepare(prepared[0], model.spec, encoder_library)
+                        early_stage_s = perf_counter() - begin_stage
                 report = (audit.finish(results, sim.trace, sim.digests, retired=pending,
                                        repair=repair if args.repair_mismatches else None) if audit else
                           audit_games(file, args.runtime, args.audit_workers, results, sim.trace, sim.digests))
@@ -1021,7 +1032,7 @@ def _train(args, audit_session, *, league=None):
                 checked = dict(native_s=native_seconds, replayed=sorted(retired+list(differences)),
                                disputed=list(differences), checked=report, streamed=bool(audit),
                                recovery_s=before_check-start-native_seconds+repair_seconds,
-                               audit_s=perf_counter()-before_check-repair_seconds-early_credit_s)
+                               audit_s=perf_counter()-before_check-repair_seconds-early_credit_s-early_stage_s)
                 file.with_suffix('.audit.json').write_text(json.dumps(checked), encoding='utf8')
                 if getattr(args, 'staggered_audit', False):
                     print(json.dumps(dict(staggered_offered=audit.staggered_offered,
@@ -1029,11 +1040,13 @@ def _train(args, audit_session, *, league=None):
                 print(json.dumps(dict(native_s=native_seconds, replayed=checked['replayed'], verified=len(report),
                                       disputed=checked['disputed'], streamed=bool(audit),
                                       recovery_s=checked['recovery_s'], audit_s=checked['audit_s'])), flush=True)
-        # Charge all speculative work to credit, even if discarded. The
+        # Charge speculative credit and staging, even if discarded. The
         # audit timer covers only the remaining wait and verification.
-        elapsed = perf_counter() - start - early_credit_s
+        elapsed = perf_counter() - start - early_credit_s - early_stage_s
         overlap_info = (dict(early_credit_s=early_credit_s, reused_credit=prepared is not None)
                         if overlap else {})
+        if staging is not None:
+            overlap_info.update(early_stage_s=early_stage_s, reused_stage=provisional is not None)
         if graphs:
             graph = graphs['net']
             print(json.dumps(dict(graphs=len(graph.entries), oom=len(graph.oom), replays=graph.replays,
@@ -1062,10 +1075,13 @@ def _train(args, audit_session, *, league=None):
                               games=len(results), corp_wins=sum(r['winner']=='corp' for r in results),
                               decisions=decisions, decisions_per_second=decisions/elapsed)), flush=True)
         credited = perf_counter()
-        # Stage only the final, credited batch after all repairs and audits.
+        # Admit only the final credited batch after all repairs and audits.
         resident = encoder = None
         encoder_passes = []
-        if args.epochs and getattr(args, 'resident', False):
+        if provisional is not None:
+            resident, encoder = provisional.stage(sequences, model.spec, model.device, args, encoder_library)
+            provisional = None
+        elif args.epochs and getattr(args, 'resident', False):
             from resident import Resident
             resident = Resident(sequences, model.spec, args.length, 'cpu' if encoder_library else model.device,
                                 beliefs=False, pack_readout=getattr(args, 'pack_readout', False))
@@ -1121,7 +1137,7 @@ def _train(args, audit_session, *, league=None):
         end = phase_end()
         total = end - start
         print(json.dumps(dict(total_s=total, decisions_s=decisions/total, games_s=len(results)/total,
-                              rollout_s=elapsed, credit_s=credited-start-elapsed, staging_s=staged-credited,
+                              rollout_s=elapsed, credit_s=credited-start-elapsed-early_stage_s, staging_s=staged-credited+early_stage_s,
                               epochs_s=[b-a for a,b in zip(epochs, epochs[1:])], save_s=end-epochs[-1],
                               driver_cpu_s=process_time()-cpu_start, **overlap_info, **timing,
                               peak_MiB=torch.cuda.max_memory_allocated(device)//2**20 if device.type=='cuda' else 0)),
