@@ -79,9 +79,14 @@ export const { rezBluffs, discardEvents } = installRules()
 export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
-type PublicHints = CardHints & Pick<Definition, 'front' | 'stealthCost' | 'firstRunEventRefund' | 'extraPlayClicks' | 'stealDamageCost'> & {
+type PublicHints = CardHints & Pick<Definition, 'approachCost' | 'front' | 'stealthCost' | 'firstRunEventRefund' | 'extraPlayClicks' | 'stealDamageCost'> & {
   noCorpWin?: true
   accessOnly?: true
+  runDestination?: NonNullable<Definition['play']>['runDestination']
+  accessEffect?: true
+  stealEffect?: true
+  accessListener?: true
+  stealListener?: true
   hostRezzedIce?: true
   clickLossOnly?: boolean[]
   conditionalPlay?: boolean
@@ -91,6 +96,12 @@ type PublicHints = CardHints & Pick<Definition, 'front' | 'stealthCost' | 'first
   traceRepeatAt?: number
   beforeTag?: boolean
   beforeDamage?: boolean
+  jackProgram?: true
+  /** Normal rez requires a choice or payment beyond credits. */
+  additionalRezCost?: true
+  /** The upgrade reacts after the ice or at run end. If the effect is
+   * unknown, passing its guards cannot guarantee a particular breach. */
+  serverReactions?: true | 'passAllIce'
 }
 export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntries(
   Object.entries(registry).flatMap(([id, d]) => {
@@ -110,7 +121,17 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
     const hints: PublicHints = {
       ...historicalHints[base ?? id], ...d.ai, ...(base && historicalHints[id]),
       ...(d.mod?.noCorpWin && { noCorpWin: true }),
+      ...(d.access && { accessEffect: true }),
+      ...((d.steal || d.beforeSteal) && { stealEffect: true }),
+      ...(d.on?.access && { accessListener: true }),
+      ...(d.on?.steal && { stealListener: true }),
+      ...(d.approachCost && { approachCost: d.approachCost }),
+      ...(d.mod?.jackProgram && { jackProgram: true }),
+      ...(d.additionalRezCost && { additionalRezCost: true }),
+      ...(cards[id].type === 'upgrade' && (d.on?.approachServer || d.on?.passAllIce ||
+        d.on?.success || d.on?.runEnd) && { serverReactions: d.on?.passAllIce ? 'passAllIce' : true }),
       ...(accessOnly && { accessOnly: true }),
+      ...(d.play?.runDestination && { runDestination: d.play.runDestination }),
       ...(d.front && { front: d.front }),
       ...(d.hostRezzedIce && { hostRezzedIce: true }),
       ...(cards[id].type === 'agenda' && d.abilities && { agendaAbility: true }),

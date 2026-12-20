@@ -568,7 +568,7 @@ export type StatChange = { action?: CardAction; side: Side; uid?: string; cause:
   | { stat: 'iceTypes'; from: string[]; to: string[] }
   | { stat: 'subroutines'; from: Message[]; to: Message[] }
 )
-export type ModifierPart = { label: Message; amount: number }
+export type ModifierPart = { label: Message; amount: number; until?: 'run' }
 
 // Public board facts that share a caption with an action. Use public slots
 // rather than printed IDs. The transcript assigns at independently per viewer.
@@ -800,6 +800,10 @@ export type View = {
     ice?: string
     // An access can force an encounter without installing the ice.
     temporaryIce?: Face
+    // Restrictions already imposed by a public run effect.
+    noSpend?: true
+    noAccess?: true
+    noSteal?: true
     // Position on the run path, independent of any forced encounter.
     // Off-run encounters and breaches have no path. Older frames omit it.
     traversal?: RunTraversal | null

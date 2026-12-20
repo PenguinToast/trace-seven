@@ -312,6 +312,7 @@ export const iceKitara: Record<string, Definition> = {
     ],
   },
   tithonium: {
+    ai: { forfeitRezDiscount: 'full' },
     replacesRezCost: true,
     noHost: true,
     rez: function* (g, p) {
@@ -602,7 +603,7 @@ iceKitara.masvingo = {
   printedSubs: () => [],
   subs: (g, p) => eSubs(adv(p, g)),
 }
-iceKitara.next_diamond = { cost: g => -nextCount(g), subs: [core(), core(), trash] }
+iceKitara.next_diamond = { ai: { discountPerIce: { subtype: 'next' } }, cost: g => -nextCount(g), subs: [core(), core(), trash] }
 iceKitara.mlinzi = {
   subs: [1, 2, 3].map(n =>
     arrow(
@@ -708,6 +709,7 @@ const buyStrength = activated({ terms: pump.terms, kind: 'pump', need: available
 ])
 function hivemindBreaker(type: string): Definition {
   return {
+    ai: { virus: { onSuccess: 'any', sharedBreak: true } },
     on: { success: (g, p) => grow({ g, p }) },
     abilities: alternatives(
       customBreak(type, 1, available, L.counter(1, 'virus'), (g, p) => payVirus({ g, p, breaking: true })),

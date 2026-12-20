@@ -3,7 +3,7 @@ import { cardHints, hosting, icePreview } from '../registry.ts'
 import type { Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { counters, fracterOnly, iceBlank, strength, visitRig } from './shared.ts'
-import { limitedUses } from './specialBreakers.ts'
+import { limitedPayment, limitedUses } from './specialBreakers.ts'
 import { iceTypes } from './breakerClasses.ts'
 
 export function breakerStrength(x: Context, f: Face) {
@@ -11,8 +11,32 @@ export function breakerStrength(x: Context, f: Face) {
 }
 
 type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; strength: number }
-export type BreakPool = { tools: Tool[]; limits?: Spend; grip: number; usedHost?: boolean; usedCrew?: string[] }
+type VirusPool = { breakers: string[]; sources: { uid: string; local: number }[]; remaining: number[] }
+export type BreakPool = { tools: Tool[]; limits?: Spend; grip: number; usedHost?: boolean; usedCrew?: string[]; virus?: VirusPool }
 export type Spend = Record<string, number>
+
+// Preserve counters that can also lower ice strength or buy other breaks.
+export function virusPriority(f: Face) {
+  const h = cardHints[f.id!]
+  return h?.virus?.weakensIce ? 3 : h?.discount?.counter === 'virus' || limitedPayment(f) === 'virus' ? 2 :
+    h?.virus?.sharedBreak ? 0 : 1
+}
+
+// Local uses and shared payments can draw on the same physical card.
+// Assign the local costs first, then pay the shared costs from the rest.
+function payVirus(pool: VirusPool, used: Spend, available = pool.remaining) {
+  let shared = pool.breakers.reduce((sum, uid) => sum + (used[uid] ?? 0), 0)
+  const remaining: number[] = []
+  for (let i = 0; i < available.length; i++) {
+    const { uid, local } = pool.sources[i]
+    const left = available[i] - local * (used[uid] ?? 0)
+    if (left < 0) return
+    const take = Math.min(shared, left)
+    shared -= take
+    remaining.push(left - take)
+  }
+  return shared ? undefined : remaining
+}
 
 // A known host must be rezzed for the encounter. The counters on a
 // blanked program remain visible even though it cannot spend them.
@@ -52,6 +76,19 @@ export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool 
   for (const b of x.breakers) {
     const limit = limitedUses(x.v, b)
     if (limit !== undefined) (pool.limits ??= {})[b.uid] = limit
+    if (cardHints[b.id!]?.virus?.sharedBreak)
+      (pool.virus ??= { breakers: [], sources: [], remaining: [] }).breakers.push(b.uid)
+  }
+  if (pool.virus) {
+    const sources: Face[] = []
+    visitRig(x.v, f => { if (counters(f, 'virus')) sources.push(f) })
+    sources.sort((a, b) => virusPriority(a) - virusPriority(b))
+    for (const f of sources) {
+      const rule = cardHints[f.id!]?.discount
+      const local = rule?.counter === 'virus' ? rule.cost ?? 1 : Number(limitedPayment(f) === 'virus')
+      pool.virus.sources.push({ uid: f.uid, local })
+      pool.virus.remaining.push(counters(f, 'virus'))
+    }
   }
   return pool
 }
@@ -61,6 +98,15 @@ export function spend(pool: BreakPool, used?: Spend, grip = 0) {
   if (used && pool.limits)
     for (const uid in pool.limits) pool.limits[uid] -= used[uid] ?? 0
   if (used) for (const tool of pool.tools) tool.uses -= used[tool.uid] ?? 0
+  if (used && pool.virus) {
+    const remaining = payVirus(pool.virus, used)
+    if (!remaining) return
+    pool.virus = { ...pool.virus, remaining }
+    for (const tool of pool.tools) if (tool.rule.counter === 'virus') {
+      const i = pool.virus.sources.findIndex(t => t.uid === tool.uid)
+      if (i >= 0) tool.uses = Math.min(tool.uses, Math.floor(remaining[i] / (tool.rule.cost ?? 1)))
+    }
+  }
 }
 
 export type Layer = {
@@ -87,7 +133,7 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
   // a conditional one regardless of the rig's display order.
   eligible.sort((a, b) => Number(!!a.rule.afterBreak) - Number(!!b.rule.afterBreak))
   function offer(cost: number, grip: number, used: Spend) {
-    if (grip > pool.grip) return
+    if (grip > pool.grip || pool.virus && !payVirus(pool.virus, used)) return
     // Enumeration tries zero first. Discard allocations that spend a
     // superset of the same resources for no additional saving.
     if (!choices.some(c => c.cost <= cost && c.grip <= grip && Object.keys(c.used).every(k => c.used[k] <= (used[k] ?? 0))))
@@ -140,8 +186,8 @@ export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quo
   type Route = { cost: number; grip: number; actions: number; choice: Quote }
   const balances = [...pool.tools, ...Object.entries(pool.limits ?? {}).map(([uid, uses]) => ({ uid, uses }))]
   const memo = new Map<string, Route>()
-  function solve(i: number, remaining: number[], cards: number) {
-    const key = i + ':' + cards + ':' + remaining.join(',')
+  function solve(i: number, remaining: number[], cards: number, virus?: number[]) {
+    const key = i + ':' + cards + ':' + remaining.join(',') + (virus ? ':' + virus.join(',') : '')
     const cached = memo.get(key)
     if (cached) return cached
     let best: Route | undefined
@@ -149,7 +195,9 @@ export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quo
       if (choice.grip > cards) continue
       const next = remaining.map((n, k) => n - (choice.used[balances[k].uid] ?? 0))
       if (next.some(n => n < 0)) continue
-      const inner = i + 1 < menus.length ? solve(i + 1, next, cards - choice.grip) : undefined
+      const after = pool.virus && payVirus(pool.virus, choice.used, virus)
+      if (pool.virus && !after) continue
+      const inner = i + 1 < menus.length ? solve(i + 1, next, cards - choice.grip, after) : undefined
       const cost = choice.cost + (inner?.cost ?? 0)
       const grip = choice.grip + (inner?.grip ?? 0)
       const actions = Object.values(choice.used).reduce((a, b) => a + b, inner?.actions ?? 0)
@@ -161,5 +209,5 @@ export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quo
     memo.set(key, best!)
     return best!
   }
-  return solve(0, balances.map(t => t.uses), pool.grip).choice
+  return solve(0, balances.map(t => t.uses), pool.grip, pool.virus?.remaining).choice
 }

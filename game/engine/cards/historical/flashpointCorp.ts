@@ -351,6 +351,8 @@ const nasx = ask(
   },
 )
 
+const failedRunNet = 1
+const firstRunCredits = 1
 export const flashpointCorp: Record<string, Definition> = {
   hyoubu_research_facility: {
     when: { secretBid: g => g.flags.psiGames === 1 },
@@ -361,8 +363,9 @@ export const flashpointCorp: Record<string, Definition> = {
     },
   },
   georgia_emelyov: {
+    ai: { failedRunNet },
     when: { runEnd: (g, p) => attacked(g, p) && !g.run!.successful },
-    on: { runEnd: (g, p) => g.damage(1, 'net', p) },
+    on: { runEnd: (g, p) => g.damage(failedRunNet, 'net', p) },
     abilities: ability(
       { cost: payTwo, effect: msg('Move') },
       msg('Move'),
@@ -453,7 +456,7 @@ export const flashpointCorp: Record<string, Definition> = {
     payExtra: (g, p) => g.removeTags(1, p),
     play: target('observe_and_destroy', () => true, false, true),
   },
-  service_outage: { runCost: g => +(g.active === R && !g.flags.runs) },
+  service_outage: { ai: { firstRunCredits }, runCost: g => g.active === R && !g.flags.runs ? firstRunCredits : 0 },
   boom: {
     playRestriction: g => (tagCount(g) >= 2 ? undefined : msg('Requires 2 tags.')),
     play: (g, p) => g.damage(7, 'meat', p),

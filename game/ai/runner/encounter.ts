@@ -185,7 +185,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
         }
         if (baseDesign(id) === 'wyrm' && a.pickVerb === 'Weaken' && strength(blocker) > 0 &&
             breakCost(x, f, blocker, site) <= encounterBudget(v)) return plan(7, protection)
-        if (['study_guide', 'musaazi', 'yusuf'].includes(baseDesign(id)) && strength(f) < strength(blocker) &&
+        if ((baseDesign(id) === 'study_guide' || cardHints[id]?.virus?.sharedBreak) && strength(f) < strength(blocker) &&
             breakCost(x, f, blocker, site) <= encounterBudget(v)) return plan(7, pumpReason)
         if (id === 'ika' && !blocker.hosted?.some(t => t.uid === f.uid) &&
             breakCost(x, f, blocker, site) <= encounterBudget(v)) return plan(7, protection)

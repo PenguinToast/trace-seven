@@ -191,6 +191,7 @@ const core: Record<string, Definition> = {
   experiential_data: { ...encounterRez('root', () => true), mod: { strength: (_g, p, t) => protects(p, t) ? (p.id === 'reboot_experiential_data' ? 2 : 1) : 0 } },
   jinteki_personal_evolution: { ai: { scoreDamage: { base: 1 } }, on: { score: damage(1), steal: damage(1) } },
   nisei_mk_ii: {
+    ai: { endRunCounter: 'agenda' },
     score: count(1), smartStop: endRunWindow,
     abilities: paid({ effect: msg('End the run') }, msg('End the run'), (g, p) => end(g, p), needRun),
   },
@@ -389,6 +390,7 @@ const sunset = ask({ card: 'sunset', choose: 'server' },
     if (server.ice.length > 1) return yield* orderIce({ g, p, server: server.id, chosen: [] })
   })
 
+const taggedSuccessMeat = 2
 const genesis: Record<string, Definition> = {
   haas_bioroid_stronger_together: { mod: { strength: (g, _p, t) => +(!!t && ice(t) && g.subtype(t, 'bioroid')) } },
   mandatory_upgrades: { mod: { clicks: () => 1 } },
@@ -497,8 +499,9 @@ const genesis: Record<string, Definition> = {
     }),
   },
   dedicated_response_team: {
+    ai: { taggedSuccessMeat },
     smartRez: ({ window }) => window === 'approach-server',
-    when: { runEnd: g => !!g.run?.successful && isTagged(g) }, on: { runEnd: damage(2, 'meat') },
+    when: { runEnd: g => !!g.run?.successful && isTagged(g) }, on: { runEnd: damage(taggedSuccessMeat, 'meat') },
   },
   corporate_war: { score: (g, p) => g.gainFrom(p, g.corp.credits >= 7 ? 7 : -g.corp.credits) },
 }

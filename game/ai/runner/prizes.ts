@@ -37,7 +37,8 @@ function revealedHQ(x: Context, s: Server, via: string, budget: StealBudget) {
 
 // Extend an ordered line with basic runs only on open R&D. Every preceding
 // card must leave the pile first. Run credits and access bonuses expire.
-export function centralPrizes(x: Context, s: Server, via: string, budget: StealBudget, first?: string): Plan | undefined {
+type Prizes = Plan & { remaining?: StealBudget }
+export function centralPrizes(x: Context, s: Server, via: string, budget: StealBudget, first?: string): Prizes | undefined {
   const hint = cardHints[via]
   if (!x.opponent?.list || remote(s) || hint?.skipsCentralAccess || via === 'maintenance_access') return
   const pile = hint?.alternateAccess?.breach ?? s.id, archives = pile === 'archives'
@@ -69,7 +70,7 @@ export function centralPrizes(x: Context, s: Server, via: string, budget: StealB
   return orderedPrizes(x, site, ids, archives ? ids.length : accessWidth(x, site, via, budget, true), budget)
 }
 
-function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: number, budget: StealBudget): Plan | undefined {
+function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: number, budget: StealBudget): Prizes | undefined {
   const archives = site.id === 'archives', r = x.v.runner, need = r.goal - r.points
   const paid = { ...budget }, fee = stealFee(x, 0, site)
   let points = 0, programs = -1, firstSteal = true, trash = 0, extraRuns = 0, bonus = 0
@@ -130,11 +131,12 @@ function orderedPrizes(x: Context, site: Server, ids: readonly string[], count: 
     paid.runCredits = Math.max(0, paid.runCredits - fee - (cost?.credits ?? 0))
     firstSteal = false
   }
-  if (archives && paid.hand < archivesDamage(x))
+  if (archives) paid.hand -= archivesDamage(x)
+  if (paid.hand < 0 && archives)
     return plan(-50, 'Draw before the known damage on access.')
   if (points) return {
     ...plan((archives ? 0 : 13) + points + bonus, 'Breach while you can still take the revealed agenda.'),
-    prize: points,
+    prize: points, remaining: paid,
   }
   if (!count || archives)
     return plan(archives ? -17 : -4, 'This breach reaches no known points you can take now.')

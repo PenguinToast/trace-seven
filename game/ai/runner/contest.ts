@@ -7,7 +7,7 @@ import { payOnAccess, stealFee, type StealBudget } from './targets.ts'
 // All alternatives start with the same potential loss to a Corp score.
 // Credit a continuation only for the part it prevents. This also prices
 // setup before a breach, using the resources left at access.
-function urgency(points: number, wins: number) {
+export function urgency(points: number, wins: number) {
   return 2.5 * points + 20 * wins
 }
 

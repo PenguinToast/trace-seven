@@ -21,6 +21,7 @@ import { placeOnDeck } from '../shared/deck.ts'
 
 type Threat = CardContext & { server: string }
 const trash = msg('Trash this card')
+const auRevoirIncome = 1
 const wall = (_g: Game, _p: Piece, t?: Piece) => t?.card.type === 'ice'
 const first: Definition = { ai: { firstAction: true }, playRestriction: needFirstAction }
 const cyber = cardRule('cyber_threat', function* ({ g, p, server, t }: Threat & { t: Piece }): Flow {
@@ -251,7 +252,7 @@ export const lunarRunner: Record<string, Definition> = {
     on: { approachIce: function* (g, p, t) { g.run!.flags.bribe = 1; g.run!.flags['bribe:' + t!.uid] = p.marks.x } },
     mod: { additionalRezCredits: (g, p, t) => source(g, p) && t ? g.run!.flags['bribe:' + t.uid] || 0 : 0 },
   },
-  au_revoir: { on: { jackOut: gain(1) } },
+  au_revoir: { ai: { jackIncome: auRevoirIncome }, on: { jackOut: gain(auRevoirIncome) } },
   earthrise_hotel: { runnerPayoff: { draw: true }, install: place(3), ...turn(function* (g, p) {
     if (!addCounters(g, p, 'power', -1, p)) return yield* hotel.resolve({ g, p }, g.trash(p))
     return yield* g.draw(R, 2)

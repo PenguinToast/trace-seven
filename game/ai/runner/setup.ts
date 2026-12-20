@@ -6,17 +6,20 @@ import type { Context } from '../context.ts'
 import { activeBreakers } from '../encounters.ts'
 import { budget, resources } from '../resources.ts'
 import type { Budget, Move } from '../search.ts'
-import { counters, has, type InstallChoice, spec } from '../shared.ts'
+import { counters, has, type PreparedInstall, spec } from '../shared.ts'
 import { coreCost } from './core.ts'
 import { basicCards, basicIncome } from './draw.ts'
 import { bindsOnInstall, installExtra, installOptions, projectInstall, routeTool } from './installEffects.ts'
 import { installPair, installPrice } from './programs.ts'
 import { availableDraws } from './grinder.ts'
+import { prepareTurn, updateTurn } from './setupTurn.ts'
 
 export type State = Budget & {
   spent: string[]
   installed: string[]
-  bindings?: Record<string, InstallChoice>
+  bindings?: Record<string, PreparedInstall>
+  start?: boolean
+  turn?: boolean
   activations: Record<string, number>
   memory: number
   tags: number
@@ -48,11 +51,15 @@ function payout(action: Action, f: Face, deck: number): Move<State> | undefined 
     return { ...s, credits: s.credits + credits, clicks: s.clicks + (clear?.clicks ?? (ability?.gainClicks ?? 0) - clicks),
       drawn: s.drawn + n, grip: s.grip + n, tags: Math.max(0, s.tags - Number(!!clear)),
       spent: leaves ? [...s.spent, f.uid].sort() : s.spent,
-      activations: limit > 1 && limit < Infinity ? { ...s.activations, [f.uid]: used + 1 } : s.activations }
+      activations: limit < Infinity && (limit > 1 || s.turn) ? { ...s.activations, [f.uid]: used + 1 } : s.activations }
   } }
 }
 
-export function setup(x: Context, forHorizon = false) {
+export function setup(x: Context, mode: boolean | 'turn' = false): Move<State>[] {
+  return mode === 'turn' ? prepareTurn(x, y => ordinarySetup(y, false, true)) : ordinarySetup(x, mode)
+}
+
+function ordinarySetup(x: Context, forHorizon = false, forTurn = false) {
   const { v } = x, r = v.runner
   const pair = installPair(v)
   const deck = Math.min(r.deck, availableDraws(x))
@@ -77,6 +84,7 @@ export function setup(x: Context, forHorizon = false) {
     if (move) moves.push(move)
   }
   for (const f of r.hand) {
+    if (!f.id) continue
     const id = f.id!, card = spec(f)
     const creates = cardHints[id]?.createEvents
     if (creates) {
@@ -100,7 +108,7 @@ export function setup(x: Context, forHorizon = false) {
       }
       continue
     }
-    if (card?.cost == null || coreCost(id) || !(routeTool(id) || forHorizon && cardHints[id]?.stackSearchCost !== undefined ||
+    if (card?.cost == null || coreCost(id) || !(routeTool(id, forTurn) || forHorizon && cardHints[id]?.stackSearchCost !== undefined ||
         cardHints[id]?.access && (card.type === 'hardware' || card.type === 'program'))) continue
     if (card.unique && has(v.rig, id)) continue
     const action = v.actions.find(a => a.kind === 'play' && a.card === f.uid && !a.secondary)
@@ -110,7 +118,7 @@ export function setup(x: Context, forHorizon = false) {
       const memory = s.memory + (card.memory ?? 0)
       if (memory > (r.maxMemory ?? 4) || card.unique && s.installed.some(uid => x.face(uid)?.id === id)) return
       // The first install may consume a discount. Never use it twice.
-      const cost = s.installed.length ? Math.max(price, card.cost!) : price
+      const cost = s.installed.length || x.turnSetup?.installed ? Math.max(price, card.cost!) : price
       const clicks = s.pairType === card.type ? 0 : action?.clickCost ?? 1
       return { ...s, credits: s.credits - cost, clicks: s.clicks - clicks, memory,
         ...(pair && !s.installed.length && { pairType: card.type }),
@@ -122,7 +130,8 @@ export function setup(x: Context, forHorizon = false) {
     if (!forHorizon && bindsOnInstall(id)) move.resolve = (before, paid) => {
       const board = before.installed.length ? project(x, before) : x
       const options = board === x ? choices ??= installOptions(board, f) : installOptions(board, f)
-      return options.map(choice => choice ? {
+      const allowed = action?.iceHosts
+      return (allowed ? options.filter(t => t?.card && allowed.includes(t.card)) : options).map(choice => choice ? {
         ...paid, credits: paid.credits - installExtra(f, choice),
         bindings: { ...paid.bindings, [f.uid]: choice },
       } : paid)
@@ -144,17 +153,19 @@ export function project(x: Context, s: State): Context {
   // An unseen draw is a damage buffer. It cannot become a guessed
   // breaker or event. Re-plan on the actual hand after every action.
   while (hand.length < s.grip) hand.push({ uid: '' })
-  const rig = v.rig.filter(f => !s.spent.includes(f.uid))
+  const rig = s.spent.length ? v.rig.filter(f => !s.spent.includes(f.uid)) : v.rig
   const runner = { ...r, hand, credits: s.credits, clicks: s.clicks, tags: s.tags,
     deck: r.deck - s.drawn, memory: s.memory }
-  const next = { ...v, rig, runner }
+  const choices = s.turn && s.spent.length ? v.choices?.filter(t => !s.spent.includes(t.source)) : v.choices
+  const next = { ...v, rig, runner, choices }
   let projected: Context = { ...x, v: next, breakers: activeBreakers(next), projectedDraws: (x.projectedDraws ?? 0) + s.drawn }
   for (const uid of s.installed)
     projected = projectInstall(projected, x.face(uid)!, s.bindings?.[uid])
-  return projected
+  return s.turn ? updateTurn(x, s, projected) : projected
 }
 
 export function opening(x: Context): State {
   const r = x.v.runner
-  return { ...budget(x), spent: [], installed: [], activations: {}, memory: r.memory ?? 0, tags: r.tags ?? 0 }
+  return { ...budget(x), spent: [], installed: [], activations: {}, memory: r.memory ?? 0, tags: r.tags ?? 0,
+    ...(x.v.phase === 'start-window' && { start: true }), ...(x.turnSetup?.basic && { basic: true }) }
 }

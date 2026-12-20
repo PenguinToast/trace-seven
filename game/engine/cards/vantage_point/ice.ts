@@ -87,9 +87,11 @@ export const iceCards: Record<string, Definition> = {
       end,
     ],
   },
-  reverb: { cost: (g, p) => -defenses(g).filter((q) => q !== p && !q.rezzed).length, subs: [end, end] },
+  reverb: { ai: { discountPerIce: { unrezzed: true } },
+    cost: (g, p) => -defenses(g).filter((q) => q !== p && !q.rezzed).length, subs: [end, end] },
   sleipnir: { subs: [mayDraw(), shuffleCard, end] },
   vertigo: {
+    ai: { passIce: { noAccessActionWithoutClick: true } },
     demandsRunnerClicks: () => true,
     when: { passIce: (g, p, t) => p === t },
 

@@ -1,11 +1,12 @@
 import { cards } from '../../catalog.ts'
-import { cardHints } from '../../registry.ts'
+import { cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { canPayForIce } from '../corp/defense.ts'
 import { iceFee } from '../encounters.ts'
 import { counters, isAgenda, remote } from '../shared.ts'
 import { icePool } from './ice.ts'
+import type { Passage } from './passage.ts'
 import { scoreWindow } from './scoreWindow.ts'
 import { payOnAccess, stealFee, type StealBudget } from './targets.ts'
 
@@ -87,14 +88,62 @@ function assignments(x: Context, site: Server, limit: number): World[] | undefin
   return result
 }
 
+function recurringRez(x: Context) {
+  return x.roots.reduce((n, f) => n +
+    (f.rezzed && !f.suppressed && cardHints[f.id!]?.recurringForIceRez ? counters(f, 'credit') : 0), 0)
+}
+
+function threatOrder(id: string) {
+  const h = cardHints[id]
+  if (h?.rezDamage || h?.stopOnRezUnless || h?.additionalRezCost) return 0
+  return icePreview[id]?.subs.some(t => t.end === 'run') ? 1 : 2
+}
+
+// Explore one observation at a time. All unrevealed prints share a
+// single decline branch. There the Runner learns nothing about this
+// slot and must make the same next choice whatever is installed.
+export function* rezReplies(p: Passage, pool: ReadonlyMap<string, number>) {
+  const { x, via } = p, site = x.server(x.v.run!.server)!
+  const layer = site.ice[p.ahead - 1]
+  if (!layer || layer.rezzed || x.m.blockOuter && p.ahead === site.ice.length ||
+      (p.iceRezzes ?? 0) >= (cardHints[via]?.maxIceRezzes ?? Infinity)) {
+    yield undefined
+    return
+  }
+  const known = layer.id ?? layer.seenId
+  const ids = known ? [known] : [...pool.keys()].filter(id => pool.get(id)! > 0 && cards[id]?.type === 'ice')
+    .sort((a, b) => threatOrder(a) - threatOrder(b))
+  // An incomplete inventory is no proof that the Corp must decline.
+  if (!ids.length) yield null
+  const bank = p.corp + recurringRez(x)
+  for (const id of ids) {
+    const f = { ...layer, id }
+    if (!canPayForIce(x, f)) continue
+    const fee = iceFee(x, f, site, !p.iceRezzes, via)
+    const discount = cardHints[id]?.forfeitRezDiscount
+    if (discount && (discount === 'full' || fee - discount <= bank) &&
+        x.v.corp.scored.some(a => !cardHints[a.id!]?.noForfeit)) yield null
+    if (fee > bank) continue
+    // Forfeiting an agenda or derezzing another guard changes the
+    // board. Don't certify a multi-run line without those choices.
+    if (cardHints[id]?.additionalRezCost || cardHints[via]?.increaseRunRez === 'bidFirst') yield null
+    else {
+      yield { id, fee }
+      // The Corp can reveal this guard and keep a card in HQ for
+      // another defense. That differs from declining the rez.
+      const price = cardHints[id]?.rezDamage?.trashHQ
+      if (price && price <= x.v.corp.hand.length) yield { id, fee, keepHand: true }
+    }
+  }
+  yield undefined
+}
+
 // An unrezzed layer is optional. Try funding the outside first, then
 // reserving for each inner layer if the bank cannot cover the row.
 // -1 declines a rez. A zero price can still represent an encounter.
 type Layer = { i: number; ice: Face; fee: number; first: number; forfeit: boolean }
 function defenses(x: Context, site: Server, via: string, recurring: number, prices?: Map<Face, Layer | null>) {
   const hint = cardHints[via], max = hint?.maxIceRezzes ?? Infinity
-  const multiplier = !x.v.runSource && hint?.increaseRunRez === 'double' ? 2 : 1
-  const extra = x.v.runSource ? 0 : hint?.iceRezModifier?.amount ?? 0
   const bank = x.v.corp.credits + recurring
   const pending: Layer[] = []
   for (let i = site.ice.length - 1; i >= 0; i--) {
@@ -105,7 +154,7 @@ function defenses(x: Context, site: Server, via: string, recurring: number, pric
       const ice = f.id ? f : { ...f, id: f.seenId }
       layer = null
       if (canPayForIce(x, ice)) {
-        const price = (first: boolean) => Math.max(0, multiplier * iceFee(x, ice, site, first) + extra)
+        const price = (first: boolean) => iceFee(x, ice, site, first, via)
         const first = price(true)
         const fee = cardHints[x.v.runner.identity.id!]?.firstIceTax ? price(false) : first
         if (fee <= bank) layer = { i, ice, fee, first, forfeit: !!cardHints[ice.id!]?.forfeitToRez }
@@ -177,8 +226,7 @@ export function jointOdds(x: Context, site: Server, via: string, limit: number, 
         agendas.push({ id, weight: 0 })
   }
   const fee = stealFee(x, Math.max(0, ...site.root.map(f => !f.id || isAgenda(f) ? counters(f) : 0)), site)
-  const recurring = x.roots.reduce((n, f) => n +
-    (f.rezzed && !f.suppressed && cardHints[f.id!]?.recurringForIceRez ? counters(f, 'credit') : 0), 0)
+  const recurring = recurringRez(x)
   const out: RouteOdds = { breach: 0, steal: 0, spent: 0, clicks: 0, costs: [] }
   if (reach) out.agendaReach = reach
   if (assess?.atAccess) out.accessValue = 0

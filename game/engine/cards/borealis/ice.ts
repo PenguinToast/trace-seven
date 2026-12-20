@@ -36,6 +36,7 @@ import {
   when,
 } from '../shared/ice.ts'
 
+const anemoneHit = { net: 2, trashHQ: 1 }
 const envelopmentTrash = namedSub(['envelopment', 'trash-self'], { ...labeled(msg('Trash this ice.')), effect: selfTrash })
 
 const harmonic = (g: Game) => defenses(g).filter((q) => q.rezzed && g.subtype(q, 'harmonic'))
@@ -57,6 +58,7 @@ export const iceCards: Record<string, Definition> = {
     subs: (g, p) => eSubs(p.counters.power ?? 0),
   },
   hakarl_1_0: {
+    ai: { rezLockClicks: bioroidLock.subtype },
     iceBreakCost: -1,
     iceAbilityLock: bioroidLock,
     rez: when(attacked, function* (g, p) {
@@ -75,12 +77,14 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   anemone: {
-    trashHQ: net(2),
-    rez: when(attacked, risk({ damage: 2 }, trashHandFor('anemone', msg('Trash a card from HQ to do 2 net damage')))),
+    ai: { rezDamage: anemoneHit },
+    trashHQ: net(anemoneHit.net),
+    rez: when(attacked, risk({ damage: anemoneHit.net }, trashHandFor('anemone', msg('Trash a card from HQ to do 2 net damage')))),
     subs: [net(1)],
   },
   bathynomus: { strength: (g, p) => (p.server === 'archives' ? 3 : 0), subs: [net(3)] },
   ivik: {
+    ai: { discountPerIce: { subtype: 'code gate' } },
     cost: (g) => -defenses(g).filter((t) => t.rezzed && g.subtype(t, 'code gate')).length,
     subs: [net(2), end],
   },

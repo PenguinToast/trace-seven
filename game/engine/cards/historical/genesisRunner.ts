@@ -229,6 +229,7 @@ export const genesisRunner: Record<string, Definition> = {
   andromeda_dispossessed_ristie: { mod: { openingHand: () => 4 } },
   networking: { play: (g, p) => networking.resolve({ g, p, network: 'remove' }, g.removeTags(1, p)) },
   pheromones: {
+    ai: { virus: { onSuccess: 'hq' } },
     recurringAmount: (g, p) => viruses(g, p),
     creditFor: g => duringRun(g) && g.run!.server === 'hq',
     when: { success: g => g.run!.server === 'hq' }, on: { success: place(1, 'virus') },
@@ -253,6 +254,7 @@ export const genesisRunner: Record<string, Definition> = {
   },
   indexing: replacement('rd', indexReplace),
   deep_thought: {
+    ai: { virus: { onSuccess: 'rd' } },
     when: { success: g => g.run!.server === 'rd', turnStart: (g, p) => g.active === R && viruses(g, p) >= 3 },
     on: { success: place(1, 'virus'), turnStart: (g, p) => deep({ g, p }) },
   },

@@ -116,6 +116,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   front_company: {
+    ai: { requiresCentralRun: true },
     turnLimits: [
       turnLimit('Remote restriction', g => g.flags.runs),
       turnLimit('Archives damage', g => g.flags['ran:archives']),

@@ -34,6 +34,7 @@ import {
   when,
 } from '../shared/ice.ts'
 
+const forfeitRezDiscount = 10
 const advance: Effect = function* (g, p) {
   return yield* syailendraAdvanceTarget({ g, p })
 }
@@ -60,6 +61,7 @@ const resolveOther = (kind: 'sentry' | 'code gate') => arrow(
 
 export const iceCards: Record<string, Definition> = {
   bumi_1_0: {
+    ai: { rezTrash: 'trojan' },
     iceBreakCost: -1,
     rez: when(attacked, mayTrashTrojan),
     subs: [trashProgram, core()],
@@ -106,7 +108,8 @@ export const iceCards: Record<string, Definition> = {
   doomscroll: { subs: [tag(), net(1), when((g) => tagCount(g) >= 2, net(2))] },
   n_pot: { iceBreakCost: 3, subs: [end, when((g) => threat(g) >= 2, end), when((g) => threat(g) >= 4, end)] },
   biawak: {
-    rezDiscount: (g) => (g.corp.scored.some((t) => !t.marks.noForfeit) ? 10 : 0),
+    ai: { forfeitRezDiscount },
+    rezDiscount: (g) => (g.corp.scored.some((t) => !t.marks.noForfeit) ? forfeitRezDiscount : 0),
     payRez: function* (g, p, cost) {
       return yield* biawakForfeitTarget({ g, p, cost })
     },
@@ -252,7 +255,7 @@ const empiricistReturnCardTarget = ask({ card: 'empiricist', choose: 'hq-card-fo
   })
 
 const biawakRule = cardRule('biawak', function* ({ cost, agenda }: { cost: number; agenda?: Piece }): Flow<number> {
-    const reduced = Math.max(0, cost - 10)
+    const reduced = Math.max(0, cost - forfeitRezDiscount)
     publish({ kind: 'rez-quote', cost: reduced,
       discount: agenda && { payment: { kind: 'forfeit', card: agenda }, amount: cost - reduced } })
     return reduced

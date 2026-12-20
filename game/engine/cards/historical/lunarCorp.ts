@@ -133,6 +133,7 @@ const remains = selectCards('shattered_remains', ({ g, p }: CardContext) => ({
 }), ({ g }, targets) => g.trashMany(targets, C))
 const local = (g: Game, p: Piece) => !!g.run && g.run.server === p.server
 
+const firstBasicRunClicks = 1
 export const lunarCorp: Record<string, Definition> = {
   mutate: {
     payExtraRestriction: g => rezzedIce(g).length ? undefined : msg('No eligible ice'),
@@ -160,7 +161,8 @@ export const lunarCorp: Record<string, Definition> = {
   } },
   the_foundry_refining_the_process: { tracksFirstIceRez: true, when: { rez: (_g, _p, t) => t?.marks.iceRez === 1 },
     on: { rez: (g, p, t) => foundry({ g, p, t: t! }) } },
-  enhanced_login_protocol: { tracksBasicRun: true, mod: { basicRunClicks: g => +!g.flags.basicRun } },
+  enhanced_login_protocol: { ai: { firstBasicRunClicks }, tracksBasicRun: true,
+    mod: { basicRunClicks: g => g.flags.basicRun ? 0 : firstBasicRunClicks } },
   heinlein_grid: { smartRez: threatened, onRunClickLoss: (g, p) => g.gain(R, -g.runner.credits, p) },
   cerebral_static: { blanksOpponent: true },
   targeted_marketing: {

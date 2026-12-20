@@ -50,6 +50,7 @@ import {
 } from '../shared/ice.ts'
 
 const knightThreat = 4
+const phoneutriaPass = { tagAtGrip: 4 }
 const liability: Definition['additionalRezCost'] = function* (g, p) {
   if (!isTagged(g)) return publishRez({ kind: 'bad-publicity' })
   return yield* onLiabilityChoice({ g, p })
@@ -138,12 +139,14 @@ export const iceCards: Record<string, Definition> = {
   },
   attini: { blocksSubSpending: g => threat(g) >= 3, subs: [attini(1), attini(2), attini(3)] },
   phoneutria: {
+    ai: { passIce: phoneutriaPass },
     when: { passIce: (g, p, t) => p === t },
 
-    on: { passIce: oncePass(when((g) => g.runner.hand.length >= 4, tag())) },
+    on: { passIce: oncePass(when((g) => g.runner.hand.length >= phoneutriaPass.tagAtGrip, tag())) },
     subs: [net(1), net(1)],
   },
   tatu_bola: {
+    ai: { passIce: { swap: true } },
     when: { passIce: (g, p, t) => p === t },
 
     on: {

@@ -16,6 +16,12 @@ Skirmish and hints use the active [Reboot](REBOOT.md) print for the cost, streng
 
 Examples of decisions that now depend on the effects in play include spending a discount only once across a pair of drawn breakers, using a bonus install before its window closes, paying for a run before counting access income, and banking enough to advance or rez while spending restricted credits only on eligible costs. A score trigger can supply lethal damage with the revised multiplier. A grouped search can choose its second target based on what the first pick enables. Tactics handle many individual prompts. Expensive or disruptive effects can still be misvalued, particularly after several runs, optional triggers or changes in board state.
 
+### Planning several runs this turn
+
+The Hard Skirmish Runner can value a run for what it makes possible later in the turn. It might leave after the outermost ice, spend the click it earned there to draw, then attack another server. The first move must work across the modeled Corp replies. The Runner can choose the destination of the next run after it sees what the Corp rezzes and how much the Corp spends.
+
+[When should the Runner jack out and run again?](bench/run-sequences.md) walks through two decisions, explains how to add a new effect and links to paired tests on unfamiliar decks. This search covers up to three visits this turn. The longer-range preparation below can still start saving or digging several turns before that.
+
 ### Planning a run across turns
 
 For a layered server, [routeHorizon](ai/runner/routeHorizon.ts) compares preparing the rig and bank now with digging for one or two complementary tools. [routeOdds](ai/runner/runs.ts) uses the same passage estimate as the live run evaluator. It shares the Corp's rez budget and the Runner's remaining clicks, grip, credits and limited breaks across the encounters and the steal. It can make sense to prepare for an empty remote, deny an imminent score, or try to win from a central. The additional forecast uses the registered Corp list in Hard Skirmish. It is a bounded estimate and can miss routes.

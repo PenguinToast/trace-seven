@@ -52,6 +52,7 @@ function strengthMatters(g: Game, ice: Piece) {
   })
 }
 
+const congratulationsPass = { credits: 1 }
 const runnerTypes = [
   { value: 'event', ...labeled(msg('Event')) },
   { value: 'program', ...labeled(msg('Program')) },
@@ -149,9 +150,10 @@ export const iceCards: Record<string, Definition> = {
     },
   },
   congratulations: {
+    ai: { passIce: congratulationsPass },
     when: { passIce: (g, p, t) => p === t },
 
-    on: { passIce: oncePass(gain(1)) },
+    on: { passIce: oncePass(gain(congratulationsPass.credits)) },
     subs: [
       risk({ credit: true }, function* (g) {
         g.gain('corp', 2)

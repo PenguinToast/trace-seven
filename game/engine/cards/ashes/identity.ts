@@ -23,6 +23,7 @@ import {
 
 const az = (t?: Piece) => type(t, 'job') || type(t, 'connection') || type(t, 'hardware')
 const distinctReward = { actions: 3, clicks: 1, credits: 1 }
+const runEntry = { hq: 1, remote: 6 }
 
 const latDraw = publicQuestion({ card: 'lat_ethical_freelancer', choose: 'draw-cards' }, {
   optionalWhen: g => g.runner.hand.length === g.corp.hand.length,
@@ -92,10 +93,11 @@ export const identityCards: Record<string, Definition> = {
   gamenet_where_dreams_are_real: { mod: { corpDemand: () => 1 } },
   earth_station_sea_headquarters: unblank(
     {
+      ai: { runEntry },
       mod: { remoteLimit: () => 1 },
       runCost: (_g, p, server) => {
-        if (p.marks.face) return central.includes(server) ? 0 : 6
-        return server === 'hq' ? 1 : 0
+        if (p.marks.face) return central.includes(server) ? 0 : runEntry.remote
+        return server === 'hq' ? runEntry.hq : 0
       },
       ...identityAbility(
         'earth_station_sea_headquarters',

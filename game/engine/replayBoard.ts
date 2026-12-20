@@ -64,13 +64,13 @@ function shape(fields: Record<string, Rule>): Rule {
 
 const subEffect = shape({
   replacement: opt(text), copySub: opt(bool),
-  end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool),
+  end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool), noSpend: opt(bool),
   endOnOddCost: opt(bool), damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), returnToGrip: opt(bool),
   selfTrash: opt(bool), safeToFire: opt(bool), runnerGain: opt(count), credit: opt(bool), creditLoss: opt(count),
 })
 const faces = list((v, budget) => face(v, budget))
 const abilityLimits = opt(list(shape({ label: text, used: bool }), 8))
-const strengthShape = shape({ label: object, amount: integer })
+const strengthShape = shape({ label: object, amount: integer, until: opt(oneOf('run')) })
 const strengthSource: Rule = (v, budget) => {
   if (!object(v) || !strengthShape(v, budget)) return false
   const label = readMessageData(v.label)
@@ -299,6 +299,7 @@ const viewShape = shape({
   })),
   runSource: opt(piece),
   run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer), replacement: replacement(piece),
+    noSpend: opt(bool), noAccess: opt(bool), noSteal: opt(bool),
     ice: opt(token), temporaryIce: opt(face), preventedStop: opt(bool), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),
   holding: opt(bool), manualFunding: opt(bool), manualWindows: opt(bool),
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),

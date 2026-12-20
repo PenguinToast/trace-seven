@@ -220,6 +220,7 @@ export const secondRemoteRun = orderAs(
 export function runOn(id: string, filter: Filter = any, choice: RunChoice = {}): Effect {
   const effect = chooseRun(id, g => g.servers.filter(s => filter(s, g)), choice)
   effect.runQuote = routes(filter, choice)
+  if (filter === any && !choice.additionalCost && !choice.oncePerTurn) effect.runDestination = 'any'
   return effect
 }
 
@@ -232,6 +233,8 @@ export function runAt(id: string, choice: Pick<RunChoice, 'before' | 'oncePerTur
     return yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)
   }
   effect.runQuote = routes(s => s.id === id, choice)
+  if (!choice.additionalCost && !choice.oncePerTurn && (id === 'rd' || id === 'hq' || id === 'archives'))
+    effect.runDestination = id
   return effect
 }
 

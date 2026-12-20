@@ -60,7 +60,7 @@ export function cardStrength(g: Match, p: Piece, contribute?: ModifierObserver, 
     const label = rule.strengthLabel?.(p, own)
     if (own || label) contribute(p, own, label)
     if (turn) contribute(p, turn, msg('This turn'))
-    if (run) contribute(p, run, msg('This run'))
+    if (run) contribute(p, run, msg('This run'), 'run')
     if (encounter) contribute(p, encounter, msg('This encounter'))
   }
   return (p.card.strength ?? 0) + own + turn + run + encounter + g.mod('strength', p, undefined, contribute)

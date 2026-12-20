@@ -6,6 +6,8 @@ import { central } from '../engine/state.ts'
 import type { Action, Face, Server, View } from '../types.ts'
 
 export type InstallChoice = { card?: string; server?: string; power?: number }
+export type PreparedInstall = InstallChoice & { sacrifice?: string; target?: string }
+export type BoundaryChoice = { source: string; mode: string | number }
 
 export type Plan = {
   score: number
@@ -16,7 +18,9 @@ export type Plan = {
   /** Planned run target, which can differ from the site of a delayed score. */
   breachServer?: string
   /** Parameters of the current physical install, never a queued future play. */
-  installChoice?: InstallChoice
+  installChoice?: PreparedInstall
+  /** Legal approach payments or breach replacements selected at movement. */
+  boundaryChoices?: BoundaryChoice[]
   /** Expected next-turn Corp points and winning scores prevented on reaching the objective. */
   window?: { server: string; points: number; wins: number }
   /** The last-resort affirmative score, after any card-specific vetoes. */
@@ -29,6 +33,8 @@ export type Pick = Plan & {
   /** Reward selected by the scoring search for this action's immediate trigger. */
   distinctMode?: 'action' | 'gain'
   sequence?: string[]
+  /** Payoff after all payments, and maximum visits needed on a reply. */
+  itinerary?: { server: string; value: number; visits: number; changed: boolean; goals: string[]; resources: string[] }
   objective?: 'reset'
   /** Internal continuation evidence. Source UIDs distinguish physical copies. */
   sources?: string[]

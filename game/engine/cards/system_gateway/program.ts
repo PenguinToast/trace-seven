@@ -51,7 +51,7 @@ export function virusWeakener(rezzedOnly: boolean): Definition {
   return {
     spentVirus: function* (g) { g.boost(g.run!.ice!, -leech.amount) },
     quickAbility: { repeat: true, spend: { type: leech.counter, count: leech.cost }, whenBlockedAtIce: matches },
-    ai: { discount: leech },
+    ai: { discount: leech, virus: { onSuccess: 'central' } },
     smartStop: runnerTiming.canAffectIce,
     iceRemoval: (g, p) => ({ reduction: viruses(g, p) }),
     when: { success: (g) => central(g.run?.server) },

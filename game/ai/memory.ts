@@ -1,6 +1,6 @@
 import { baseDesign } from '../reboot.ts'
 import { cards } from '../catalog.ts'
-import type { Intent } from './intent.ts'
+import type { Intent, BoundaryIntent } from './intent.ts'
 import { cardHints } from '../registry.ts'
 import type { Action, View } from '../types.ts'
 import type { Observations, OpponentList } from './opponent.ts'
@@ -42,6 +42,7 @@ export interface Memory {
   turn?: number
   collectedDraw?: boolean
   runs?: Record<string, number>
+  basicRun?: boolean
   attempt?: RunAttempt
   stoppedRuns?: RunBudget[]
   optionalVisits?: number[]
@@ -59,11 +60,14 @@ export interface Memory {
   runCard?: string
   marks?: Record<string, string>
   bankhar?: string
+  /** Reevaluate this turn's objective after leaving and entering runs. */
+  runGoal?: { goals: string[]; resources: string[]; byVisit: number }
   installedHQ?: boolean
   lostRooms?: string[]
   hqFlood?: { turn: number; count: number; points: number }
   lastPurge?: number
   intent?: Intent
+  boundary?: BoundaryIntent
   searched?: { source: string; uid: string; id: string }
   orderedDraw?: { source: string; cards: string[] }
   relocated?: boolean
@@ -88,7 +92,9 @@ export interface Memory {
 function beginTurn(view: View, m: Memory) {
   delete m.collectedDraw
   m.turn = view.turn
+  delete m.runGoal
   delete m.intent
+  delete m.boundary
   if (view.side === 'corp') {
     m.cannotScore = false
     m.installedHQ = false
@@ -112,6 +118,7 @@ function beginTurn(view: View, m: Memory) {
   m.usedTools = []
   delete m.optionalVisits
   m.runs = {}
+  delete m.basicRun
   m.reached = {}
   m.freshRD = undefined
   m.success = false
@@ -248,6 +255,7 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
   }
   if (!view.run) {
     const id = x.face(a.card)?.id ?? a.id
+    if (a.kind === 'run') m.basicRun = true
     if (['run', 'play', 'ability'].includes(a.kind)) m.runCard = id
     const fixed =
       (a.kind === 'ability' || (a.kind === 'play' && id && cards[id]?.type === 'event')) && runTarget(id || '')

@@ -88,6 +88,14 @@ export function bypassCount(v: View, via: string) {
   return threat(v) >= 4 && runClicks(v, via) > 0 ? 2 : 1
 }
 
+// Run events with a second, paid bypass charge only when that
+// encounter happens. A declined rez doesn't consume either bypass.
+export function secondBypassClicks(via: string) {
+  const hint = cardHints[via]?.optional
+  return hint?.kind === 'bypass' && typeof hint.cost === 'object' && 'clicks' in hint.cost
+    ? hint.cost.clicks : 0
+}
+
 export function centralBonus(x: Context, s: Server, via: string) {
   const { v, m } = x,
     rig = v.rig

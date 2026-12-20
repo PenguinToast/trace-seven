@@ -293,6 +293,7 @@ export const iceReverie: Record<string, Definition> = {
     ],
   },
   thimblerig: {
+    ai: { passIce: { swap: true } },
     when: { turnStart: g => g.active === 'corp', passIce: (_g, p, t) => p === t },
     on: { turnStart: swapOffer, passIce: swapOffer },
     subs: [end],

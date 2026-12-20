@@ -168,7 +168,8 @@ export const creationRunner: Record<string, Definition> = {
   },
   cloak: { recurring: 1, creditFor: (g, _p, purpose, t) =>
     (purpose === 'ability' || purpose === 'stealth') && !!t && g.subtype(t, 'icebreaker') },
-  chakana: { when: { success: g => g.run!.server === 'rd' }, on: { success: place(1, 'virus') },
+  chakana: { ai: { virus: { onSuccess: 'rd' } },
+    when: { success: g => g.run!.server === 'rd' }, on: { success: place(1, 'virus') },
     mod: { advancement: (g, p) => +(viruses(g, p) >= 3) } },
   paricia: { recurring: 2, creditFor: (g, _p, purpose, t) => g.paysTrashCost(purpose, t, 'asset') },
   sahasrara: { recurring: 2, creditFor: installFunds },

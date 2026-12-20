@@ -21,6 +21,7 @@ const trash = msg('Trash this card'),
   draw = (n: number) => msg('Draw {0} cards', n),
   cash = (n: number) => msg('Gain {0} credits', n)
 const firstSuccess = (g: Game) => g.flags.success === 1
+const kyubanPass = { credits: 2 }
 const turnStart = (g: Game) => g.active === R
 const divide = cardRule('divide_and_conquer', ({ g }: CardContext) => g.breach('rd', undefined, true), {
   owns: child => child.mechanic === 'breach-server' && 'server' in child.selection && child.selection.server === 'hq',
@@ -384,12 +385,13 @@ export const reverieRunner: Record<string, Definition> = {
     ),
   },
   kyuban: {
+    ai: { passHost: kyubanPass },
     runnerPayoff: { credits: true },
     hostIce: true,
     when: { passIce: (_g, p, t) => t === p.host },
     on: {
       passIce: function* (g, p) {
-        g.gain(R, 2, p)
+        g.gain(R, kyubanPass.credits, p)
       },
     },
   },

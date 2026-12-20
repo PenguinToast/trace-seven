@@ -8,15 +8,15 @@ import { freshProgram } from './freshProgram.ts'
 import { icePool } from './ice.ts'
 import { hostOptions, projectHost } from './projectHost.ts'
 
-export function routeTool(id: string) {
+export function routeTool(id: string, turn = false) {
   const h = cardHints[id]
-  return !!(classes[id] || h?.markedBypass || h?.virus?.weakensIce ||
+  return !!(classes[id] || h?.markedBypass || h?.virus?.weakensIce || turn && (h?.passHost || h?.jackIncome) ||
     h?.discount?.kind === 'break' && h.discount.counter)
 }
 
 function hosted(id: string) {
   const h = cardHints[id]
-  return h?.virus?.weakensIce || h?.discount?.target === 'host' || breakerRates[id]?.target === 'hostServer'
+  return !!h?.passHost || h?.virus?.weakensIce || h?.discount?.target === 'host' || breakerRates[id]?.target === 'hostServer'
 }
 
 export function bindsOnInstall(id: string) {

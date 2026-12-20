@@ -17,6 +17,7 @@ import { adv, arrow, bounce, click, core, customBreak, defenses, end, eSubs, gai
 const installed = (g: Game, type: string) => g.installed('runner').some(p => p.faceup && g.subtype(p, type))
 
 const bouncerSubs = [gain(2), end]
+const vulcanPass = { flipIfFullyBroken: 'reboot_mind_maze' }
 const bouncer = cardRule('reboot_bouncer', ({ g, p }: CardContext) =>
   g.fireSub(p, ruleIndex().printedRows(p.card, bouncerSubs)[1]), child => child.mechanic === 'subroutine')
 
@@ -89,10 +90,11 @@ export const rebootCorpIce: Record<string, Definition> = {
     strength: g => installed(g, 'ai') ? 4 : 0, subs: [end],
   },
   reboot_vulcan_1_0: {
+    ai: { passIce: vulcanPass },
     iceBreakCost: -1, subs: [core(), core()],
     when: { passIce: (g, p, t) => t === p && g.run?.lastEncountered === p.marks &&
       !!g.run.subs.length && g.run.subs.every(s => s.broken) },
-    on: { passIce: function* (g, p) { flip(g, p, 'reboot_mind_maze') } },
+    on: { passIce: function* (g, p) { flip(g, p, vulcanPass.flipIfFullyBroken) } },
   },
   reboot_mind_maze: { front: 'reboot_vulcan_1_0', strength: g => -g.runner.hand.length, subs: [end] },
   reboot_caterpillar: {

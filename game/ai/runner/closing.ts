@@ -123,6 +123,21 @@ function centralHit(x: Context, site: Server, pool: ReturnType<typeof unknownPri
     placed * unknownHit(x, site, slots - 1, prizes - 1, width)
 }
 
+// Freeze the unknown part of a central breach before following any
+// hypothetical ice assignment. Known accesses have a separate value.
+export function unknownAgendaHit(x: Context, site: Server) {
+  const pool = unknownPrizes(x, id => cards[id].type === 'agenda')
+  const odds = new Map<number, number>()
+  return (width: number) => {
+    let p = odds.get(width)
+    if (p === undefined) {
+      p = centralHit(x, site, pool, width)
+      odds.set(width, p)
+    }
+    return p
+  }
+}
+
 // With a possible loss before the next turn, a *different* agenda
 // from a central can end the game first. Reserve the card the Corp
 // would score. It cannot be the out we hope to find on this breach.

@@ -56,7 +56,7 @@ export function tracePassage(v: View, s: Server, ice: Face, rows: number, clicks
   // Share the reserved boost across layers. Earlier income can also
   // carry forward when link covered some or all of this trace.
   const traceReserve = Math.min(cost, available) - income
-  if (cost <= budget) return { cost, traceReserve, clicks: lost, damage: 0, risk: lost * 1.2 }
+  if (cost <= budget) return { cost, traceReserve, traceBank: bank + income, clicks: lost, damage: 0, risk: lost * 1.2 }
 }
 
 // Regular credits to reserve when planning a trace operation. A tie evades.

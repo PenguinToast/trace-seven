@@ -72,7 +72,7 @@ export const runnerPatches: Record<string, Definition> = {
     beforeDamage: function* (g) { g.flags['damage:meat'] = Math.max(0, g.flags['damage:meat'] - 2) },
   } },
   reboot_chaos_theory_wunderkind: { mod: { mu: () => 2 } },
-  reboot_deep_thought: { ...runner.deep_thought, ai: { peekAfterRD: 2, rdTop: 'look' }, when: {
+  reboot_deep_thought: { ...runner.deep_thought, ai: { ...runner.deep_thought.ai, peekAfterRD: 2, rdTop: 'look' }, when: {
     ...runner.deep_thought.when, turnStart: (g, p) => g.active === R && viruses(g, p) >= 2,
   } },
   reboot_exile_streethawk: { ...runner.exile_streethawk, ai: { heapInstallDraw: 2 }, on: { install: g => g.draw(R, 2) } },

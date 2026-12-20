@@ -40,6 +40,9 @@ export type CardHints = {
   firstToolDiscount?: number
   /** Discounts on this ice. They do not apply to the next layer. */
   rezPerAdvancement?: number
+  /** One credit off per other unrezzed ice, or per rezzed ice of the given subtype. */
+  discountPerIce?: { unrezzed: true } | { subtype: string }
+  forfeitRezDiscount?: number | 'full'
   rezDiscountIfInstalled?: { side: Side; subtype: string; amount: number }
   strengthIfRig?: { subtype: string; amount: number }
   beforeTraceIncome?: number
@@ -107,6 +110,13 @@ export type CardHints = {
   access?: AccessHint
   /** Success income can pay steal costs. End income, including per access, cannot. */
   runIncome?: { funding?: number; success?: number; after?: number; perIce?: number; perAccess?: number }
+  /** Entry tolls on the front (HQ) and reverse (remote). HQ success restores the front. */
+  runEntry?: { hq: number; remote: number }
+  firstBasicRunClicks?: number
+  firstRunCredits?: number
+  /** Per power counter on an upgrade in the attacked server. */
+  powerToll?: { credits: number; clicks?: number; loseOnCentral?: true }
+  endRunCounter?: 'agenda'
   runLane?: 'rd' | 'hq' | 'archives' | 'main'
   drawBeforeRun?: number
   maxIceRezzes?: number
@@ -122,6 +132,7 @@ export type CardHints = {
   increaseRunRez?: 'double' | 'bidFirst'
   /** Optional breach replacement. Each Corp credit lost pays gain credits to the Runner. */
   breachDrain?: { limit: number; gain: number; tags?: number }
+  firstMarkedBreach?: number
   blocksAccessOnBreak?: true
   replaceBreach?: 'freeHeapProgram' | 'creditsForDrain' | 'clicksForHQTrash'
   removeIce?: 'forceRez' | 'derez' | 'corpChoice'
@@ -243,6 +254,12 @@ export type CardHints = {
   claimWhenTagged?: true
   netOnCore?: number
   jackDamage?: number
+  /** Runner credits on voluntarily jacking out, never on a forced stop. */
+  jackIncome?: number
+  /** Local net damage on any unsuccessful end, including a forced stop. */
+  failedRunNet?: number
+  /** Global meat damage if tagged when a successful run ends. */
+  taggedSuccessMeat?: number
   accessTags?: number
   accessPlacement?: number
   /** Optional plays or installs from the top of R&D, trashing the rest. */
@@ -560,6 +577,19 @@ export type CardHints = {
   successfulBreakLoss?: number
   eventIceFace?: string
   stopOnRezUnless?: string
+  /** Optional damage on rezzing a guard on the attacked server, before encounter. */
+  rezDamage?: { net: number; trashHQ?: number }
+  /** Derez another installed Corp card to lock this subtype's paid abilities for the turn. */
+  rezLockClicks?: string
+  /** Optional trash of an installed Runner card of this subtype. */
+  rezTrash?: string
+  encounterCredits?: number
+  /** Active ice only. Passing does not imply encountering or fully breaking. */
+  passIce?: { credits?: number; net?: number; tagAtGrip?: number; noAccessActionWithoutClick?: true;
+    flipIfFullyBroken?: string; swap?: true }
+  /** Runner program, even on an unrezzed host. Optional clicks return the program
+   * to grip if any Runner click was already gained during a run this turn. */
+  passHost?: { credits?: number; clicks?: number; returnOnRepeat?: true }
   breakRequires?: string
   gripPerBreak?: number
   advancedEncounterDamage?: number
@@ -598,6 +628,9 @@ export type CardHints = {
   incomePerScoredTitle?: true
   /** Virus counters that change value before the Runner's first click. */
   virus?: {
+    onSuccess?: 'central' | 'any' | 'rd' | 'hq'
+    /** Spend one counter on any installed Runner card per strength or subroutine. */
+    sharedBreak?: true
     growth?: number
     cashPerCounter?: number
     derezAt?: number

@@ -153,9 +153,9 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       }
       const inPlay = p.installedOrEncountered
       if (p.card.strength !== null && inPlay) {
-        f.strength = g.strength(p, (source, amount, label) => {
+        f.strength = g.strength(p, (source, amount, label, until) => {
           if (source === p || publicCard(source))
-            (f.strengthSources ??= []).push({ label: label ?? cardName(source), amount })
+            (f.strengthSources ??= []).push({ label: label ?? cardName(source), amount, ...(until && { until }) })
         })
       }
       if (p.card.type === 'agenda') f.advancement = g.advancement(p)
@@ -252,6 +252,9 @@ export function runView(g: Game, r: Run, face: (p: Piece) => Face): View['run'] 
     server: r.server, position: r.position, ice: ice?.uid,
     ...(ice?.zone === 'encounter' && { temporaryIce: face(ice) }),
     ...(r.flags.preventedStop && { preventedStop: true }),
+    ...(r.flags.noSpend && { noSpend: true }),
+    ...(r.flags.noAccess && { noAccess: true }),
+    ...(r.flags.noSteal && { noSteal: true }),
     ...(r.replacement && r.phase !== 'run-end' && { replacement: r.replacement }),
     phase: r.phase, credits: r.credits + eventCredits,
     traversal: r.flags.offRun ? null : runTraversal(g, r),

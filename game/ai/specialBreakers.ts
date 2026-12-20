@@ -21,6 +21,11 @@ export const hungerFood = (v: View) => v.rig.reduce((n, f) =>
 // installation has printed strength and no counters yet.
 export function limitedUses(v: View, b: Face) {
   const id = baseDesign(b.id!), fresh = b.strength === undefined
+  if (cardHints[b.id!]?.virus?.sharedBreak) {
+    let amount = 0
+    visitRig(v, t => { amount += counters(t, 'virus') })
+    return amount
+  }
   const extra = cardHints[b.id!]?.powerBreakTypes
   if (extra) return fresh ? extra.initial : counters(b, 'power')
   if (dogs.has(id)) return fresh ? 4 : counters(b, 'power')
@@ -33,8 +38,18 @@ export function limitedUses(v: View, b: Face) {
   if (id === 'faust') return v.runner.hand.length
 }
 
+// Mirror the payment when the next decision may inspect the physical
+// rig. An encounter limit alone does not imply the breaker is trashed.
+export function limitedPayment(f: Face): 'virus' | 'power' | 'trash' | undefined {
+  const id = baseDesign(f.id!)
+  if (cardHints[f.id!]?.powerBreakTypes || dogs.has(id) || id === 'overmind' || id === 'mammon') return 'power'
+  if (id === 'god_of_war' || id === 'crypsis' && counters(f, 'virus')) return 'virus'
+  if (id === 'crypsis' || singleEncounter.has(id) && id !== 'mongoose') return 'trash'
+}
+
 export function usesNeeded(design: string, rows: number, gap: number) {
   const id = baseDesign(design)
+  if (cardHints[design]?.virus?.sharedBreak) return rows + gap
   if (dogs.has(id)) return Math.ceil(rows / 2)
   if (id === 'crypsis' || singleEncounter.has(id)) return 1
   return id === 'faust' ? rows + Math.ceil(gap / 2) * (design === 'reboot_faust' ? 3 : 1) : rows
@@ -60,6 +75,7 @@ export function specialCost(v: View, b: Face, rows: number, gap: number) {
   const id = baseDesign(b.id!)
   const limit = limitedUses(v, b)
   if (limit !== undefined && usesNeeded(b.id!, rows, gap) > limit) return Infinity
+  if (cardHints[b.id!]?.virus?.sharedBreak) return 0
   if (dogs.has(id)) return gap
   switch (id) {
     case 'paperclip': return Math.max(rows, gap)
@@ -78,12 +94,6 @@ export function specialCost(v: View, b: Face, rows: number, gap: number) {
     case 'shiv': return gap || rows > 3 ? Infinity : 0
     case 'flashbang': return gap + 6
     case 'blackat': return gap * 2 + rows
-    case 'yusuf':
-    case 'musaazi': {
-      let virus = 0
-      visitRig(v, t => { virus += counters(t, 'virus') })
-      return virus >= rows + gap ? 0 : Infinity
-    }
     case 'switchblade': return stealth(v, b) >= 1 + Math.ceil(gap / 7) ? 1 + Math.ceil(gap / 7) : Infinity
     case 'dai_v': return stealth(v, b) >= 2 ? gap + 2 : Infinity
     case 'fawkes': return gap && !stealth(v, b) ? Infinity : gap + rows

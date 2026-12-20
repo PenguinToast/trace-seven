@@ -1,11 +1,13 @@
 import { economySearch } from './runner/economySearch.ts'
 import { rezPressure } from './runner/rezPressure.ts'
+import { runSequence } from './runner/runSequence.ts'
 import { rigHorizon } from './runner/rigHorizon.ts'
 import { scoreDiscovery } from './corp/scoreDiscovery.ts'
 import { fundedDefense } from './corp/fundedDefense.ts'
 import { corpDiscovery } from './corp/discovery.ts'
 import { damageDiscovery } from './corp/damageDiscovery.ts'
 import { runnerDiscovery } from './runner/discovery.ts'
+import { boundaryAnswer, installAnswer } from './intent.ts'
 import { traceBid } from './trace.ts'
 import { historicalPrevention } from './historicalDamage.ts'
 import { goal } from '../story/setup.ts'
@@ -61,6 +63,9 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   const prevention = historicalPrevention(x, a)
   if (prevention) return prevention
   const f = x.face(a.card) ?? (a.id ? { uid: '', id: a.id } : undefined)
+  if (!f?.selected && installAnswer(x, a))
+    return plan(200, 'Stop the dangerous subroutines using the available counters or credits.')
+  if (boundaryAnswer(x, a)) return plan(200, 'Use the optional effect this card offers.')
   if (!v.mission && !v.heist) {
     const tactic = v.side === 'corp'
       ? diagnosticsScore(x, a, f) ?? tagPlanning(x, a, f) ?? grinder(x, a, f) ?? weylandPlan(x, a, f) ??
@@ -188,6 +193,8 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number, re
     if (prepared.coverage && prepared.action.kind === 'credit' && prepared.nextTurn)
       prepared = record(review, 'funding', efficientClick(x, prepared, options, true))
   }
+  if (x.opponent?.list && x.v.side === 'runner')
+    prepared = record(review, 'run sequence', runSequence(x, prepared))
   if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
   return prepared
 }

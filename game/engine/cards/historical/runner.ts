@@ -35,6 +35,7 @@ import { virusWeakener } from '../system_gateway/program.ts'
 
 type Target = CardContext & { t: Piece }
 const one = () => 1
+const desperadoIncome = { success: 1 }
 const two = () => 2
 const virus = (g: Game, _p: Piece, t?: Piece) => t?.card.type === 'program' && g.subtype(t, 'virus')
 const breakerCredits: NonNullable<Definition['creditFor']> = (g, _p, purpose, t) =>
@@ -290,7 +291,7 @@ export const runner: Record<string, Definition> = {
       return yield* codecracker.resolve({ g, p }, g.fund(R, 1, { purpose: 'ability', target: p }))
     }, (g, p) => needHQ(g) ?? needPayment(g, R, 1, 'ability', p), { additionalCost: true }),
   },
-  desperado: { mod: { mu: one }, on: { success: gain(1) } },
+  desperado: { ai: { runIncome: desperadoIncome }, mod: { mu: one }, on: { success: gain(desperadoIncome.success) } },
   sneakdoor_beta: { abilities: click(msg('Run Archives'), undefined, runAt('archives', {}, { successHQ: 1 })) },
   bank_job: { runnerPayoff: { credits: true }, install: load(8, 'install'),
     when: { replaceBreach: g => !central(g.run!.server) && !g.run!.flags.noBreach },

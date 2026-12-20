@@ -283,7 +283,7 @@ export function historicalIncome(x: Context, s: Server) {
   for (const f of x.v.rig) {
     if (f.suppressed || f.facedown) continue
     if (f.id === 'temujin_contract' && x.m.marks?.[f.uid] === s.id) n += Math.min(4, counters(f, 'credit'))
-    if (baseDesign(f.id!) === 'desperado') n++
+    n += cardHints[f.id!]?.runIncome?.success ?? 0
   }
   return n
 }

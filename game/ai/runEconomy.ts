@@ -44,16 +44,14 @@ export function extraRunnerClicks(rig: View['rig']) {
 
 export function publicRunCredits(v: View, s: Server) {
   let total = v.corp.badPub ?? 0
-  for (const t of v.rig)
-    if (
-      (!t.suppressed && !t.facedown && cardHints[t.id!]?.runCredit === 'any') ||
-      t.id === 'penumbral_toolkit' ||
-      t.id === 'trickster_taka' ||
-      t.id === 'mantle' ||
-      (t.id === 'cezve' && !remote(s))
-    )
-      total += counters(t, 'credit')
+  for (const t of v.rig) if (fundsRun(t, s)) total += counters(t, 'credit')
   return total
+}
+
+export function fundsRun(t: Face, s: Server) {
+  return !t.suppressed && !t.facedown && (cardHints[t.id!]?.runCredit === 'any' ||
+    t.id === 'penumbral_toolkit' || t.id === 'trickster_taka' || t.id === 'mantle' ||
+    t.id === 'cezve' && !remote(s))
 }
 
 // These credits pay for breaker abilities only. Hosted credits may

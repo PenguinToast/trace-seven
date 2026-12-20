@@ -287,7 +287,8 @@ export const spinRunner: Record<string, Definition> = {
     mod: { playClicks: (g, _p, t) => t?.owner === R && g.subtype(t, 'double') ? -1 : 0 } },
   quest_completed: { playRestriction: g => ['rd', 'hq', 'archives'].every(id => g.flags['success:' + id])
     ? undefined : joinMessages([msg('Successful run'), msg('HQ'), msg('R&D'), msg('Archives')]), play: (g, p) => quest({ g, p }) },
-  hemorrhage: { spentVirus: (g, p) => hemorrhage({ g, p }), on: { success: place(1, 'virus') },
+  hemorrhage: { ai: { virus: { onSuccess: 'any' } },
+    spentVirus: (g, p) => hemorrhage({ g, p }), on: { success: place(1, 'virus') },
     abilities: click({ effect: msg('Trash from HQ'), cost: counter(2, 'virus') }, undefined,
       (g, p) => useVirus(g, p, 2),
       (g, p) => needVirus(g, p, 2)) },

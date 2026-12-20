@@ -46,12 +46,14 @@ function rigSubtype(v: View, subtype: string) {
   return present
 }
 
-export function iceFee(x: Context, f: Face, s?: Server, firstRez = true) {
+export function iceFee(x: Context, f: Face, s?: Server, firstRez = true, via = '') {
   const modifier = (id?: string) => {
     const rule = id && cardHints[id]?.iceRezModifier
     return rule && (!rule.subtype || iceTypes(f).includes(rule.subtype)) ? rule.amount : 0
   }
-  let cost = (spec(f).cost ?? 0) + modifier(x.v.runSource?.id)
+  const source = x.v.runSource?.id ?? via
+  const printed = spec(f).cost ?? 0
+  let cost = printed + modifier(source)
   const identity = x.v.runner.identity
   const tax = firstRez && !identity.suppressed && cardHints[identity.id!]?.firstIceTax
   if (tax && !x.m.usedTools?.includes(identity.uid)) cost += tax
@@ -66,14 +68,24 @@ export function iceFee(x: Context, f: Face, s?: Server, firstRez = true) {
   if (discount && (discount.side === 'runner' ? rigSubtype(x.v, discount.subtype) :
       x.roots.some(t => t.rezzed && spec(t)?.subtypes.includes(discount.subtype)))) cost -= discount.amount
   if (h?.rezPerAdvancement) cost -= h.rezPerAdvancement * counters(f)
-  return Math.max(0, cost)
+  const perIce = h?.discountPerIce
+  if (perIce) for (const site of x.v.servers) for (const other of site.ice) {
+    if (other.uid === f.uid) continue
+    if ('unrezzed' in perIce ? !other.rezzed : other.rezzed && iceTypes(other).includes(perIce.subtype)) cost--
+  }
+  for (const t of x.v.corp.scored) if (!t.suppressed && cardHints[t.id!]?.scoreExcess?.effect === 'iceDiscount')
+    cost -= counters(t, 'agenda')
+  return Math.max(0, cost) + (cardHints[source]?.increaseRunRez === 'double' ? printed : 0)
 }
 
 const iceActivations = (ice: Face, n: number) => Math.ceil(n / (icePreview[ice.id!]?.batch ?? 1))
 
-export function iceClicks(ice: Face, n = 1) {
+export function iceClicks(ice: Face, n = 1, v?: View) {
   const price = iceBlank(ice) ? undefined : icePreview[ice.id!]?.clicks
-  if (price !== undefined) return price * iceActivations(ice, n)
+  if (price !== undefined && !v?.choices?.some(t => {
+    const subtype = cardHints[t.id]?.rezLockClicks
+    return subtype && iceTypes(ice).includes(subtype)
+  })) return price * iceActivations(ice, n)
 }
 
 export const remaining = (ice: Face) => ice.subs?.filter((t) => !t.broken && !t.fired)
@@ -753,13 +765,14 @@ type Passage = {
   cost: number; clicks: number; risk: number; damage: number; used?: Spend
   tags?: number; install?: boolean; drain?: number; damageToll?: number; noSpend?: boolean
   fetched?: Install
-  traceReserve?: number
+  removed?: boolean
+  traceReserve?: number; traceBank?: number
 }
 
 export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x), bank = x.v.corp.credits): Passage | undefined {
   const { v } = x
   const removal = removeIce(x, ice, s, budget, pool)
-  if (removal) return removal
+  if (removal) return { ...removal, removed: true }
   const femme = markedBypassCost(x, ice, s)
   if (Number.isFinite(femme) && femme <= budget) return { cost: femme, clicks: 0, risk: 0, damage: 0 }
   const nexus = v.rig.find(t => t.id === 'security_nexus' && !t.facedown && !t.suppressed &&
@@ -825,7 +838,7 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   let effects = partial
     ? [...iceEffects(ice, s, v)].sort((a, b) => subDanger(b) - subDanger(a)).slice(partial.rule.amount)
     : iceEffects(ice, s, v)
-  if (iceClicks(ice)) {
+  if (iceClicks(ice, 1, v)) {
     const dangerous = effects.filter(fx => subDanger(fx) >= 9).length
     const n = iceClicks(ice, dangerous)!
     // A single remaining counter needn't cover the entire bioroid.

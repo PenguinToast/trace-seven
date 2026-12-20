@@ -4,6 +4,7 @@ import { payoffChoice } from './rigPayoffs.ts'
 import { baseDesign } from '../../reboot.ts'
 import { damageEngine, exposedAfterSteal, grinderTrash, resetPriority, resetStack } from './grinder.ts'
 import { breakerChoice } from './encounter.ts'
+import { virusPriority } from '../breakDiscounts.ts'
 import { meatShield, stealGrip } from '../historicalDamage.ts'
 import { cardHints } from '../../registry.ts'
 import { cards } from '../../catalog.ts'
@@ -495,6 +496,8 @@ function returnToHQ(x: Context, f: Face) {
 export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x,
     r = v.runner
+  if (v.run && cardHints[v.focus?.id ?? '']?.virus?.sharedBreak && a.kind === 'select' && f && counters(f, 'virus'))
+    return plan(9 - virusPriority(f), 'Stop the dangerous subroutines using the available counters or credits.')
   if (v.heist && v.heist.job !== 'hq') {
     const decision = prepChoice(x, a, f?.id ?? a.id ?? '')
     if (decision) return decision

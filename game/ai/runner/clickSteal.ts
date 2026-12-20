@@ -12,7 +12,7 @@ import { canRecover, fundedSteals, payOnAccess, stealFee, type StealBudget } fro
 // clicks to break every stop on this layer before promising a steal.
 export function clickSteal(x: Context, site: Server, ice: Face, via: string, clicks: number, cash: number, price: number,
     hand: number, remainingRoute?: (b: StealBudget) => StealBudget | undefined) {
-  if (!x.opponent?.list || !clicks || !(price > 0 && price <= cash) || !iceClicks(ice) ||
+  if (!x.opponent?.list || !clicks || !(price > 0 && price <= cash) || !iceClicks(ice, 1, x.v) ||
       cardHints[via]?.skipsCentralAccess || cardHints[via]?.alternateAccess ||
       site.root.some(f => f.rezzed && !f.suppressed && cardHints[f.id!]?.emptyPoolOnRunClick)) return 0
   const effects = x.v.run?.ice === ice.uid ? remaining(ice)?.map(t => t.subEffect) : iceEffects(ice, site, x.v)

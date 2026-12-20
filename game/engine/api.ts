@@ -91,7 +91,7 @@ export class Piece {
   }
 }
 export type CardContext = { g: Game; p: Piece }
-export type ModifierObserver = (source: Piece, amount: number, label?: Message) => void
+export type ModifierObserver = (source: Piece, amount: number, label?: Message, until?: 'run') => void
 export type PlayerState = {
   identity: Piece
   hand: Piece[]
@@ -472,6 +472,8 @@ export type Effect = {
   // A deliberate action can warn without offering destination shortcuts.
   runQuote?: (g: Game, clicks: number, play?: RunEventCost) =>
     { runTargets: string[]; playWarningMessage?: Message } | undefined
+  /** Destination independent of game state, subject to normal run costs and locks. */
+  runDestination?: 'any' | 'rd' | 'hq' | 'archives'
 }
 // A wrapper changes execution while preserving the effect's printed
 // restrictions and public hints. Never mutate a shared declaration.

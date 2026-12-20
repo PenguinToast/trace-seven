@@ -31,6 +31,7 @@ import { poolAfter } from '../../payments.ts'
 // Strength is checked when the instruction resolves. Chisel or Devil Charm
 // can put ice in range after the encounter has begun (CR 9.6.5d).
 const bypassIce = { powerLimit: 3, removeAtThreat: 4 }
+const pichacaoPass = { clicks: 1, returnOnRepeat: true } as const
 const heliamphora = { trashHQ: 2 }
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= bypassIce.powerLimit
@@ -166,6 +167,7 @@ export const programCards: Record<string, Definition> = {
     strength: (g, p) => (p.marks.pumped === g.serial ? 3 : 0),
   },
   pichacao: {
+    ai: { passHost: pichacaoPass },
     turnLimits: [turnLimit('Click without returning to grip', g => g.flags.gainedRunClick)],
     hostIce: true,
     installBefore: 'rez',
@@ -408,7 +410,7 @@ const pichacaoOnPassIceConfirm = ask({ card: 'pichacao', choose: 'gain-click' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Gain 1 click from {0}?', cardName(p)), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      g.changeClicks('runner', 1, p)
+      g.changeClicks('runner', pichacaoPass.clicks, p)
       if (g.flags.gainedRunClick > 1) yield* g.uninstall(p, 'hand')
     }
   })

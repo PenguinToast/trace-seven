@@ -114,6 +114,7 @@ const luck = ask({ card: 'push_your_luck', choose: 'secret-wager' },
         preview: joinMessages([msg('Pay {0}₡', value), value % 2 ? msg('Odd') : msg('Even')]) },
     })).filter(o => o.value !== 2 || !g.mod('noSecretTwo')), p),
   function* ({ g, p }, amount) { return yield* guess({ g, p, amount: amount >= 2 && g.mod('noSecretTwo') ? amount + 1 : amount }) })
+const testReward = 2
 const test = ask({ card: 'security_testing', choose: 'server' },
   ({ g, p }: CardContext) => g.choose(R, msg('Choose a server'), [
     { value: 'skip', mode: 'skip', ...labeled(msg('Decline')) },
@@ -186,17 +187,18 @@ export const honorRunner: Record<string, Definition> = {
   grappling_hook: { abilities: hook },
   push_your_luck: { play: (g, p) => luck({ g, p }) },
   security_testing: {
+    ai: { firstMarkedBreach: testReward },
     runnerPayoff: { credits: true },
     choice: (g, p) => {
       const server = g.servers.find(s => p.marks['test:' + s.id] === g.serial)
-      return server && { server: server.id, effect: msg('Gain {0}₡', 2) }
+      return server && { server: server.id, effect: msg('Gain {0}₡', testReward) }
     },
     when: { turnStart: ownerTurn, replaceBreach: (g, p) => p.marks['test:' + g.run!.server] === g.serial &&
       g.flags['success:' + g.run!.server] === 1 },
     on: { turnStart: (g, p) => test({ g, p }), replaceBreach: function* (g, p) {
       if (g.run!.flags.noBreach) return
       replaceBreach(g, p)
-      g.gain(R, 2, p)
+      g.gain(R, testReward, p)
     } },
   },
   theophilius_bagbiter: { install: function* (g, p) { g.gain(R, -g.runner.credits, p) },

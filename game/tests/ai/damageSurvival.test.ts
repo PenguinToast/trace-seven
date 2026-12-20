@@ -4,8 +4,15 @@ import assert from 'node:assert/strict'
 import { decide } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { responseRisk, tagDamage } from '../../ai/runner/targets.ts'
-import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez, type Answer } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
+
+function finishActions(g: ReturnType<typeof fixture>, choose: Answer) {
+  while (g.runner.clicks) {
+    const options = g['clickActions']('runner')
+    play(options[choose({ side: 'runner', phase: 'action', options })].exec!(), choose)
+  }
+}
 
 test('After Cloud Eater trashes the breaker, jack out before a visible lethal Empiricist', () => {
   const g = fixture()
@@ -48,11 +55,40 @@ test('After the last ice empties the grip, weigh a possible Byte against a winni
   add(g, 'byte', 'deck')
   add(g, 'send_a_message', 'deck')
   for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
+  g.runner.clicks = 0 // No time to reach the same odds safely on R&D.
   g.runner.extraPoints = g.goal - 3
   g.check()
   const pilot = hardPilot(g, 'runner', { byte: 1, empiricist: 1, send_a_message: 2 })
   assert.throws(() => play(g.makeRun('hq'), pilot), () => g.winner === 'runner')
   assert.equal(g.runner.hand.length, 0)
+})
+
+test('With time to refill, leave lethal HQ and survive either card the Corp puts on R&D', () => {
+  for (const top of ['byte', 'send_a_message']) {
+    const g = fixture()
+    rez(g, 'empiricist', 'hq')
+    g.corp.deck.length = 0
+    add(g, 'byte')
+    for (let i = 0; i < 2; i++) add(g, 'send_a_message', 'deck')
+    for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
+    g.runner.extraPoints = g.goal - 3
+    g.check()
+    const pilot = hardPilot(g, 'runner', { byte: 1, empiricist: 1, send_a_message: 2 })
+    const choose: Answer = d => {
+      if (d.side === 'corp' && d.options[0].pickPurpose === 'returnToDeck')
+        return d.options.findIndex(t => t.id === top)
+      return pilot(d)
+    }
+    play(g.makeRun('hq'), choose)
+    assert.equal(g.runner.scored.length, 0)
+    if (top === 'send_a_message') assert.throws(() => finishActions(g, choose), () => g.winner === 'runner')
+    else {
+      finishActions(g, choose)
+      assert.ok(!g.winner)
+      assert.ok(g.project('runner').centralRuns?.includes('rd'))
+      assert.equal(g.runner.hand.length, 0)
+    }
+  }
 })
 
 test('After taking ice damage, avoid turning on Measured Response unless the steal wins', () => {
@@ -122,15 +158,24 @@ test('Take the last-ice toll for a blind winning HQ steal only when its fee is a
 })
 
 test('Do not spend the last two cards on a steal before accessing Angelique', () => {
-  const g = fixture()
-  const site = put(g, 'send_a_message', 'new').server!
-  rez(g, 'angelique_garza_correa', site)
-  rez(g, 'daniela_jorge_inacio', site)
-  for (let i = 0; i < 2; i++) add(g, 'sure_gamble')
-  play(g.makeRun(site), hardPilot(g, 'runner', { send_a_message: 1, angelique_garza_correa: 1, daniela_jorge_inacio: 1 }))
-  assert.equal(g.runner.scored.length, 0)
-  assert.equal(g.runner.hand.length, 0)
-  assert.ok(!g.winner)
+  for (const clicks of [0, 4]) {
+    const g = fixture()
+    g.runner.clicks = clicks
+    const site = put(g, 'send_a_message', 'new').server!
+    rez(g, 'angelique_garza_correa', site)
+    rez(g, 'daniela_jorge_inacio', site)
+    for (let i = 0; i < 2; i++) add(g, 'sure_gamble')
+    const pilot = hardPilot(g, 'runner', { send_a_message: 1, angelique_garza_correa: 1, daniela_jorge_inacio: 1 })
+    play(g.makeRun(site), pilot)
+    assert.equal(g.runner.scored.length, 0)
+    if (clicks) {
+      // Jack out, refill the grip and come back to survive both payments.
+      assert.equal(g.runner.hand.length, 2)
+      finishActions(g, pilot)
+      assert.equal(g.runner.scored.length, 1)
+    } else assert.equal(g.runner.hand.length, 0)
+    assert.ok(!g.winner)
+  }
 })
 
 test('Keep the Mutual Favor breaker in grip when paying for it would lose both defenses', () => {

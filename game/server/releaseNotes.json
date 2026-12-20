@@ -1766,5 +1766,12 @@
       "In Hard Skirmish, the Corp bot weighs disguising an ambush as an agenda against drawing for a quick score or waiting a turn to install an agenda behind more ice.",
       "The Runner bot in Hard Skirmish can avoid damage and trash costs by leaving a known ambush alone if it only triggers on access. It may still trash the ambush if its advancement counters could help you score."
     ]
+  },
+  {
+    "id": "hard-runner-plans-consecutive-runs",
+    "title": "Planning the next run",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can use a run to earn credits or tempt you to rez ice, then jack out and go after an agenda on the same server or a different one."
+    ]
   }
 ]

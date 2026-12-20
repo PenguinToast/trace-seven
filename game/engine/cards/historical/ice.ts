@@ -45,6 +45,8 @@ import {
 
 const traceTag = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('Give the Runner 1 tag.'), success: tag() })
 const traceEnd = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('End the run'), success: end })
+const popUpIncome = 1
+const kakugoPass = { net: 1 }
 const traceCore = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('Do 1 core damage'), success: core() })
 const traceClick = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('The Runner loses [click].'), success: click })
 const traceIncome = (base: number, income: number): PrintedTrace =>
@@ -407,7 +409,7 @@ export const ice: Record<string, Definition> = {
   caduceus: traced('caduceus', traceIncome(3, 3), traceEnd(2)),
   viper: traced('viper', traceClick(3), traceEnd(3)),
   satellite_grid: { mod: { virtualAdvancements: (_g, p, t) => Number(t?.server === p.server && t?.card.type === 'ice') } },
-  pop_up_window: { encounter: gain(1), subs: [payEnd('pop_up_window', 1, 1)] },
+  pop_up_window: { ai: { encounterCredits: popUpIncome }, encounter: gain(popUpIncome), subs: [payEnd('pop_up_window', 1, 1)] },
   hourglass: { subs: [click, click, click] },
   eli_1_0: { ...bioroid, subs: [end, end] },
   bastion: { subs: [end] },
@@ -452,7 +454,7 @@ export const ice: Record<string, Definition> = {
   red_tape: { subs: [upAll(3)] },
   vanilla: { subs: [end] },
   veritas: traced('veritas', gain(2), loss(2), traceTag(2)),
-  kakugo: { when: { passIce: (_g, p, t) => p === t }, on: { passIce: net(1) }, subs: [end] },
+  kakugo: { ai: { passIce: kakugoPass }, when: { passIce: (_g, p, t) => p === t }, on: { passIce: net(kakugoPass.net) }, subs: [end] },
   battlement: { subs: [end, end] },
   eli_2_0: { ...bioroid2, subs: [mayDraw(), end, end] },
   executive_functioning: traced('executive_functioning', traceCore(4)),

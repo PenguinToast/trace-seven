@@ -28,6 +28,8 @@ import {
 } from '../shared/resources.ts'
 
 const runTax = (_g: Game, p: Piece, id: string) => (p.server === id ? power(p) : 0)
+const coldSite = { credits: 1, clicks: 1 }
+const reducedToll = { credits: 2, loseOnCentral: true } as const
 const approaches = (g: Game, p: Piece) => g.run?.flags['approach:' + p.server]
 const cayambeToll = (g: Game, p: Piece) =>
   2 * (server(g, p)?.ice.filter(q => q.counters.advancement > 0).length || 0)
@@ -66,8 +68,9 @@ const advanceIce = publicQuestion({ card: 'cayambe_grid', choose: 'protecting-ic
 
 export const upgradeCards: Record<string, Definition> = {
   cold_site_server: {
-    runCost: runTax,
-    runClicks: runTax,
+    ai: { powerToll: coldSite },
+    runCost: (g, p, id) => coldSite.credits * runTax(g, p, id),
+    runClicks: (g, p, id) => coldSite.clicks * runTax(g, p, id),
     ...onStart(loaded(0, 'power')),
     abilities: click({ effect: msg('Add 1 power counter'), cue: 'charge' }, msg('+1 power'), earned),
   },
@@ -89,8 +92,9 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   reduced_service: {
+    ai: { powerToll: reducedToll },
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C && game.corp.credits > 0,
-    runCost: (g, p, id) => 2 * runTax(g, p, id),
+    runCost: (g, p, id) => reducedToll.credits * runTax(g, p, id),
     rez: function* (g, p) {
       return yield* reducedServicePayChoice({ g, p })
     },

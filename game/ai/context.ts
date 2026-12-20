@@ -9,7 +9,7 @@ import { activeBreakers } from './encounters.ts'
 import type { Memory, Difficulty } from './memory.ts'
 import { features, openProbability, probability } from './remoteBelief.ts'
 
-function indexFaces(v: View) {
+export function indexFaces(v: View) {
   const faces = new Map<string, Face>()
   function register(c: Face) {
     faces.set(c.uid, c)
@@ -102,6 +102,7 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   }
 }
 export type Context = ReturnType<typeof context> & {
+  turnSetup?: { basic?: boolean; futureMenu?: boolean; installed?: boolean; programTrashed?: boolean }
   /** Cards drawn in hypothetical steps since the last seat observation. */
   projectedDraws?: number
   installBoost?: Record<string, number>
