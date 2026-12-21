@@ -47,7 +47,8 @@ RUN --network=none node --experimental-strip-types deploy/build-redirects.mjs /e
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
 FROM source AS checked
-RUN npm run audit:log
+# Reserve four of the six build cores for the concurrent Node rules suite.
+RUN TRACE7_AUDIT_WORKERS=2 npm run audit:log
 COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
 COPY --link game/tests/server/ ./tests/server/

@@ -17,6 +17,8 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 | AI or hints | [Replay fixed games](AI.md#checking-a-refactor) and compare choices when behavior should stay the same. For strategic changes use paired deals, report each seat separately and include new matchups. |
 | Server or storage | Check [access and isolation](SECURITY.md), [save compatibility](REPLAY.md), [delivery](SERVING.md) and the [monitoring budget](monitoring/README.md#scrape-budget) where affected. Use a disposable database for migrations and publication rehearsals. |
 
+Local `npm run audit:log` uses one worker by default. Set `TRACE7_AUDIT_WORKERS=2` to match the production build, which shares six cores with the four-way rules suite. Values from 1 to 4 are supported. Use `npm run audit:log -- my-seed` to repeat a named series. The schedule assigns each deal its seed before workers claim games. Both targeted checks run once, and every scheduled deal must finish exactly once before the combined coverage checks can pass.
+
 For a focused run, replace the test path below. Build first for tests that start a server or read generated files. Use the same Bun, PostgreSQL and gameplay message checks as the full suite.
 
 ```sh

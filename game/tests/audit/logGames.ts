@@ -1,5 +1,6 @@
 // Run against real consecutive decisions. Rule fixtures may edit balances
 // directly or skip projections, so only this pass requires complete ledgers.
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import assert from 'node:assert/strict'
 import { choose, type Memory } from '../../ai.ts'
 import { worlds2026 } from '../../bench/worlds2026.ts'
@@ -25,7 +26,7 @@ const decks = { ...library, ...worlds2026().decks }
 const corp = Object.keys(decks).filter(id => decks[id].side === 'corp')
 const runner = Object.keys(decks).filter(id => decks[id].side === 'runner')
 const played = new Set<string>()
-const series = process.argv[2] ?? 'receipts'
+const series: string = isMainThread ? process.argv[2] ?? 'receipts' : workerData.series
 const viewers = ['corp', 'runner', 'spectator', 'omni'] as const
 const coverage = new Map(viewers.map(viewer => [viewer, {
   events: new Set<BoardEvent['kind']>(), resources: new Set<ResourceChange['kind']>(), facts: new Set<BoardReceipt['kind']>(),
@@ -277,7 +278,6 @@ function checkSubtype() {
     for (const fact of view.boardReceipts ?? []) coverage.get(viewer)!.facts.add(fact.kind)
   }
 }
-checkSubtype()
 
 // A policy can decline a private look. Explicitly take it and check
 // the same move from the opposing seat and both spectator modes.
@@ -296,21 +296,77 @@ function checkLook() {
     if (looks.length) coverage.get(viewer)!.events.add('look')
   }
 }
-checkLook()
 
 // Preserve the two original seeded rounds. Rotate opponents within each
 // compatible pool, then deal any new Corp lists the stride missed.
-let games = 0
+const schedule: [string, string][] = []
+const scheduled = new Set<string>()
 for (let round = 0; round < 2; round++) {
   let constructed = 0
   for (const r of runner) {
     const pool = corp.filter(c => canPair(decks[c], decks[r]))
     const c = pool.length === 1 ? pool[0] : pool[((constructed++ + round * runner.length) * 37 + round * 7) % pool.length]
-    game(c, r, games++)
+    schedule.push([c, r])
+    scheduled.add(c)
   }
 }
-for (const c of corp) if (!played.has(c)) game(c, runner.find(r => canPair(decks[c], decks[r]))!, games++)
-assert.equal(played.size, Object.keys(decks).length)
+for (const c of corp) if (!scheduled.has(c)) schedule.push([c, runner.find(r => canPair(decks[c], decks[r]))!])
+const games = schedule.length
+
+type Report = {
+  completed: number[], played: typeof played, coverage: typeof coverage,
+  decisions: number, details: number, breaks: number
+}
+
+function simulate(queue: Int32Array): Report {
+  const completed: number[] = []
+  for (;;) {
+    const index = Atomics.add(queue, 0, 1)
+    if (index >= games) break
+    const [c, r] = schedule[index]
+    game(c, r, index)
+    completed.push(index)
+  }
+  return { completed, played, coverage, decisions, details, breaks }
+}
+
+async function parallel(count: number) {
+  const queue = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+  const workers: Worker[] = []
+  try {
+    const reports = await Promise.all(Array.from({ length: count }, () => new Promise<Report>((resolve, reject) => {
+      const worker = new Worker(new URL(import.meta.url), { workerData: { queue, series } })
+      workers.push(worker)
+      let report: Report | undefined
+      worker.once('error', reject)
+      worker.on('message', (value: Report) => {
+        if (report) reject(Error('Duplicate log audit result'))
+        report = value
+      })
+      worker.once('exit', code => {
+        if (code === 0 && report) resolve(report)
+        else reject(Error('Log audit worker exited without a successful result: ' + code))
+      })
+    })))
+    const completed: number[] = []
+    for (const result of reports) {
+      completed.push(...result.completed)
+      for (const deck of result.played) played.add(deck)
+      for (const [viewer, { events, resources, facts }] of result.coverage) {
+        const all = coverage.get(viewer)!
+        for (const event of events) all.events.add(event)
+        for (const fact of facts) all.facts.add(fact)
+        for (const resource of resources) all.resources.add(resource)
+      }
+      decisions += result.decisions
+      details += result.details
+      breaks += result.breaks
+    }
+    assert.deepEqual(completed.sort((a, b) => a - b), schedule.map((_, i) => i))
+  } finally {
+    await Promise.all(workers.map(worker => worker.terminate()))
+  }
+}
 // These lists are exhaustive at compile time and exercised at runtime.
 // Keep events and board details distinct even when they share a name.
 const eventKinds: Record<BoardEvent['kind'], true> = {
@@ -326,13 +382,24 @@ const detailKinds: Record<BoardDetail['kind'], true> = {
 const resourceKinds: Record<ResourceChange['kind'], true> = {
   credits: true, storedCredits: true, runCredits: true, badPub: true, tags: true,
 }
-for (const [viewer, { events, resources, facts }] of coverage) {
-  const expected = new Set(Object.keys(eventKinds))
-  if (viewer === 'spectator') expected.delete('look')
-  assert.deepEqual(events, expected, viewer + ' event coverage')
-  assert.deepEqual(resources, new Set(Object.keys(resourceKinds)), viewer + ' resource coverage')
-  assert.deepEqual(facts, new Set(Object.keys(detailKinds)), viewer + ' board detail coverage')
+if (isMainThread) {
+  const workers = Number(process.env.TRACE7_AUDIT_WORKERS ?? 1)
+  assert.ok(Number.isInteger(workers) && workers >= 1 && workers <= 4)
+  checkSubtype()
+  checkLook()
+  if (workers === 1) schedule.forEach(([c, r], i) => game(c, r, i))
+  else await parallel(workers)
+  assert.equal(played.size, Object.keys(decks).length)
+  for (const [viewer, { events, resources, facts }] of coverage) {
+    const expected = new Set(Object.keys(eventKinds))
+    if (viewer === 'spectator') expected.delete('look')
+    assert.deepEqual(events, expected, viewer + ' event coverage')
+    assert.deepEqual(resources, new Set(Object.keys(resourceKinds)), viewer + ' resource coverage')
+    assert.deepEqual(facts, new Set(Object.keys(detailKinds)), viewer + ' board detail coverage')
+  }
+  console.log({ games, targetedDecisions: 2, decks: played.size, decisions, projections: decisions * viewers.length, details, breaks,
+    boardEvents: Object.keys(eventKinds).length, boardDetails: Object.keys(detailKinds).length,
+    resources: Object.keys(resourceKinds).length })
+} else {
+  parentPort!.postMessage(simulate(workerData.queue))
 }
-console.log({ games, targetedDecisions: 2, decks: played.size, decisions, projections: decisions * viewers.length, details, breaks,
-  boardEvents: Object.keys(eventKinds).length, boardDetails: Object.keys(detailKinds).length,
-  resources: Object.keys(resourceKinds).length })
