@@ -201,6 +201,9 @@ label.rewindStep {
 .rewindSummary {
   margin-top: 12px;
 }
+.proposal .rewindSummary { margin-bottom: 12px; }
+.rewindCount { display: flex; align-items: center; }
+.rewindCount .timingHelp { flex: 0 0 34px; justify-content: center; }
 .rewindSummary strong {
   font: 1.28rem cond;
   color: var(--undo);
@@ -223,6 +226,11 @@ label.rewindStep {
   flex: 1.5;
   font-size: 1.15rem;
   padding: 11px 12px;
+}
+.proposal .rewindButtons { flex-wrap: wrap; }
+.proposal .rewindButtons button {
+  min-width: min-content;
+  overflow-wrap: normal;
 }
 button.chatButton {
   position: relative;

@@ -81,8 +81,7 @@ export function RewindTool({ snap, undo, offline, confirmed, openHistory }: {
   </div>
 }
 
-function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined, instant: boolean, opponent: boolean) {
-  if (pending) return 'Chat stays. You both keep what you learned.'
+function rewindNote(b: Brief, first: HistoryPoint | undefined, instant: boolean, opponent: boolean) {
   if (b.heist) return opponent
     ? 'In Heist, you can’t rewind past a Corp decision. Choosing to pass counts.'
     : 'Draws, reveals, random results and Corp moves set the limit.'
@@ -182,15 +181,8 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   const opponent = limit ? limit.side !== side :
     points.findLastIndex(p => p.side !== side) >= (first ? at : Math.max(0, points.length - 1))
   const mine = points.findLastIndex(p => p.side === side)
-  const warning = rewindNote(b, !!r, first, instant, opponent && (!!b.heist || !!b.room || mine >= 0))
-  const note = (
-    <p className="rewindNote" aria-live="polite">
-      {limit && <><Glyph name="lock" /> </>}
-      {b.winner && t('Rewinding clears this result and reopens the match.') + ' '}
-      {warning && t(warning) + ' '}
-      {(!!r || !!points.length) && t('Timing settings rewind too.')}
-    </p>
-  )
+  const result = b.winner && t('Rewinding clears this result and reopens the match.') + ' '
+  const timing = t('Timing settings rewind too.')
 
   if (r) {
     const own = r.by === side
@@ -232,10 +224,16 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
           {error && <p role="status">{t('Detailed history unavailable.')}</p>}
         </div>
         <div className="rewindSummary">
-          {summary || <strong>{t('Undo this decision and everything after it')}</strong>}
+          <div className="rewindCount">
+            {summary || <strong>{t('Undo this decision and everything after it')}</strong>}
+            <Readout className="bare timingHelp" label="Rewind" heading={false} preferAbove
+              aria-label={t('{0} details', { 0: t('Rewind') })}
+              help={<>{result}{timing} {t('Chat stays. You both keep what you learned.')}</>}>
+              <Glyph name="info" />
+            </Readout>
+          </div>
           {context && <p>{t('Board then ·')} {context}</p>}
         </div>
-        {note}
         {own ? (
           <button disabled={disabled} onClick={() => answer(false)}>
             {t('Cancel request')}
@@ -254,6 +252,15 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     )
   }
   if (error) return <p role="alert">{t(catalogKey(error))}</p>
+  const warning = rewindNote(b, first, instant, opponent && (!!b.heist || !!b.room || mine >= 0))
+  const note = (
+    <p className="rewindNote" aria-live="polite">
+      {limit && <><Glyph name="lock" /> </>}
+      {result}
+      {warning && t(warning) + ' '}
+      {!!points.length && timing}
+    </p>
+  )
   if (!history) return <p role="status">{t('Loading decisions…')}</p>
   if (!history.length) return <p>{t('No earlier decisions.')}</p>
   if (!points.length && limit) {

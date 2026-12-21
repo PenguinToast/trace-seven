@@ -276,7 +276,7 @@ button.bare.settingsHelp {
     align-items: start;
   }
   .proposal .proposalReview {
-    grid-area: 1 / 1 / span 3;
+    grid-area: 1 / 1 / span 2;
     max-height: calc(min(94dvh, var(--dialog-height)) - 78px);
     overflow: auto;
   }

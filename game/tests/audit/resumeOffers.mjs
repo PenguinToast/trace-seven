@@ -79,7 +79,7 @@ async function oldEncounter(server, t) {
   return { m, corp, runner, old }
 }
 
-responsive('Resume and rewind a repriced Revolver break', async ({ server, t, open, choose, press, viewport }) => {
+responsive('Resume and rewind a repriced Revolver break', async ({ server, t, open, choose, press, viewport, touch, mixedPrimary }) => {
   const locale = process.env.REWIND_LOCALE ?? locales[next++ % locales.length]
   assert(locales.includes(locale))
   t.diagnostic(locale)
@@ -170,6 +170,30 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
     await capture(r, name)
     return kept.innerText()
   }
+  async function timingHelp(page, peer) {
+    const proposal = (await watch(peer)).rewind.proposal
+    const count = page.locator('.proposal .rewindCount')
+    const help = count.locator('.timingHelp')
+    const tip = count.locator('.timingHelp + [role=tooltip]')
+    await reachable(help)
+    const tapping = touch || (mixedPrimary && peer === runner)
+    if (tapping) await choose(help)
+    else if (peer === corp) await help.hover()
+    else {
+      // Keyboard focus can open the readout without a second activation.
+      await help.focus()
+      if (!await tip.evaluate(el => el.matches(':popover-open'))) await help.press('Enter')
+    }
+    await tip.waitFor()
+    await reachable(tip)
+    assert((await tip.innerText()).includes(strings.t('Timing settings rewind too.')))
+    if (peer === runner) await capture(page, 'rewind-help')
+    if (tapping) await choose(help)
+    else await page.keyboard.press('Escape')
+    await tip.waitFor({ state: 'hidden' })
+    assert(await page.locator('.proposal').isVisible())
+    assert.equal((await watch(peer)).rewind.proposal, proposal)
+  }
   const dismissed = () => Promise.all([c, r].map(page => page.locator('.proposal').waitFor({ state: 'hidden' })))
   for (const agree of [false, true]) {
     if (!agree) await r.evaluate(holdHistory)
@@ -182,8 +206,11 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
     const reviewed = await r.locator('.proposal .reviewPoint[data-status="undo"] .decisionTitle').innerText()
     assert(reviewed.includes('2₡') && reviewed.includes(strings.translate(counter(2, 'power'))), reviewed)
     const answer = button(r, strings.t(agree ? 'Accept rewind' : 'Decline'))
-    if (agree) await finishHistory(answer, 'rewind')
-    else await r.waitForFunction(() => !!window.releaseHistory)
+    if (agree) {
+      await finishHistory(answer, 'rewind')
+      await timingHelp(c, corp)
+      await timingHelp(r, runner)
+    } else await r.waitForFunction(() => !!window.releaseHistory)
     await reachable(answer)
     await choose(answer)
     await dismissed()
