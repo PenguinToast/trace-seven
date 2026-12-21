@@ -3,6 +3,8 @@
 From the operator game directory run -IB bench/neural/gate_activity.py
 TERMINAL_ATTEMPT. Requires the verified E851, E859 or E900 terminal
 receipts, both original archives and the completed device monitor.
+With --capacity reuse the same gates to measure joint CPU demand and
+the E876 critical path. The CPU counter belongs to the whole container.
 """
 import argparse
 from bisect import bisect_left
@@ -121,7 +123,7 @@ def blocks_for(reader, group, files, device, clock):
     return gate.score_blocks(name, files, clock, evidence)
 
 
-def report(attempt):
+def report(attempt, *, capacity=False):
     require(attempt.resolve(strict=True) == attempt, 'Unexpected deployment path')
     reader, group, arms = course(attempt.parent.name)
     raw = regular(attempt/(group+'.verified.json')).read_bytes()
@@ -133,6 +135,9 @@ def report(attempt):
     deployment = json.loads(regular(attempt/'deployed.json').read_bytes())
     header, ticks, end = activity.monitor(data, deployment, spec.launch, attempt.name)
     devices, assignments = {}, []
+    clocks, critical = [], {}
+    if capacity:
+        import actor_host_capacity as cost
     for device, clock, files in activity._devices(attempt, proof, spec):
         slot = device['slot']
         key = header['devices'][slot]
@@ -141,6 +146,9 @@ def report(attempt):
         polls = activity.Polls(ticks, key, anchor, header['interval'])
         readings = [row['gpu'][key] for _, row in ticks]
         rows = list(activity.curve_phases.measurements(clock, files))
+        if capacity:
+            clocks.append((clock['start']-anchor, clock['end']-anchor))
+            critical[device['job']] = cost.timing(clock, files, device['totals']['games'], phases=rows)
         overall = activity.phases(clock, rows, polls, device['totals'])
         parts = activity.partition(clock, rows)
         blocks = blocks_for(reader, group, files, device, clock)
@@ -151,12 +159,23 @@ def report(attempt):
             result[label] = {name: profile(polls, readings, parts, segments) for name, segments in spans.items()}
     require(len(assignments) == 2 and all(a != b for a, b in zip(*assignments, strict=True)),
             'Devices do not have complementary assignments')
-    return dict(devices=devices, monitor=sha256(data).hexdigest(), verified=sha256(raw).hexdigest(),
-                note='Phase labels describe overlaps with the coordinator windows. '
-                     'GPU busy and memory activity are point samples, not achieved compute or bandwidth.')
+    result = dict(devices=devices, monitor=sha256(data).hexdigest(), verified=sha256(raw).hexdigest(),
+                  note='Phase labels describe overlaps with the coordinator windows. '
+                       'GPU busy and memory activity are point samples, not achieved compute or bandwidth.')
+    if capacity:
+        require(sum(d['games'] for d in critical.values()) == proof['games'], 'Inconsistent total games')
+        result.update(cpu=cost.host(header, ticks, clocks, proof['games']), timing=critical,
+                      goal_per_gpu=cost.GOAL, capacity_note=(
+                          'All training, audit and concurrent container work on both devices. '
+                          'Bounds assume aligned monitor and gate clocks. No per-arm CPU attribution. '
+                          'The quota ceiling assumes constant CPU seconds per game. The gate model fixes '
+                          'contention and scales durations including waits. These are separate sensitivities.'))
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
-    print(json.dumps(report(parser.parse_args().attempt.absolute()), allow_nan=False))
+    parser.add_argument('--capacity', action='store_true')
+    args = parser.parse_args()
+    print(json.dumps(report(args.attempt.absolute(), capacity=args.capacity), allow_nan=False))

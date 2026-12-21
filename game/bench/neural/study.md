@@ -35290,3 +35290,54 @@ chance samples. The nine concatenated inputs hashed to
 Keep the four MiB compressed cache and small private qualification
 record. Run E940's broader check in a fresh E944 receipt directory.
 Keep both candidate builds separate from the active worker.
+
+### E945. Measure CPU demand and GPU phases together
+
+Use `gate_activity.py ATTEMPT --capacity` on a complete E851, E859
+or E900 attempt. Reuse the verified E920 clocks and the same
+per-update phase rows for E876. Require both terminal archives,
+a matching regenerated report, two PPO passes per update, no
+interruption and a complete monitor bracketing both devices.
+Account for the full union of the two training intervals. Bound
+container CPU usage with the immediately interior and exterior
+cumulative counter samples, assuming aligned clocks. The counter
+includes all container work. The complementary schedules prevent
+assigning that shared cost to a single treatment.
+
+E859's 414,720 accepted games used .626755–.626775 CPU seconds per
+game. The quota was 30.72 logical CPU equivalents. At the same cost
+the target of 200,000 games/h combined would require 34.82. Even
+perfect utilization of that quota would give about 88,223–88,226
+games per GPU-hour. The necessary cut in CPU work per game is at
+least 11.77%, from about .627 s to .553 s. Over the steady shared
+interval the actual mean was 25.35 cores. There is room for better
+scheduling as well as reducing work.
+
+| Device | Games/h | Observed s | Reconstructed s | Removing all learner time, games/h | Required host time cut with 15% of staging retained |
+|---|---:|---:|---:|---:|---:|
+| A | 72,109 | 10,352.39 | 10,351.59 | 79,635 | 41.57% |
+| B | 73,308 | 10,182.97 | 10,182.33 | 81,538 | 38.04% |
+
+The last two columns are schedule sensitivities. They hold contention
+fixed. Host elapsed times include waits. The container cost separately
+counts CPU seconds across all threads. Making PPO faster alone would
+leave the observed collection and verification path too slow. Repeat
+the measurement on the terminal E900 clock before extrapolating the
+savings from direct verification.
+
+#### E936. Five complete E900 comparisons
+
+E900 generation ten covered 197 and 201 updates respectively.
+Verified local hashes, R2 records and object ETags and lengths
+matched. The 171,936 games included 69,571,797 voluntary decisions
+with no replays or disputes. The training clocks including warmup
+were 77,490 games/h on A and 79,085 on B.
+
+On the shared prefix of five post-warmup pairs per GPU, the 69,120
+games per method include all earlier measurements. Direct verification
+improved 77,474 to 82,218 games per GPU-hour (+6.12% overall, +4.95%
+interior). A improved 7.64% and B 4.59%. Voluntary decisions/s rose
+from 8,677 to 9,257. Residual audit time fell from 3.183 to .642 s
+per update and native play took 18.463 and 19.101 s. Nine comparisons
+remain per device. These provisional rates still fall short of the
+target.

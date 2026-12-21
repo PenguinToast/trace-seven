@@ -79,13 +79,14 @@ def host(header, ticks, windows, games):
                 inside=inside, outside=outside, sampling_bounds=bounds, **samples)
 
 
-def timing(clock, files, games):
+def timing(clock, files, games, *, phases=None):
     steps, shutdown = gates.extract(clock)
     measured = clock['end']-clock['start']
     replay = gates.elapsed(steps, shutdown)
     require(len(steps)*432 == games and abs(measured-replay) < 2, 'Failed to reconstruct training')
     # measurements() visits each lane separately. Gates alternate between the two.
-    phases = list(curve_phases.measurements(clock, files))
+    if phases is None:
+        phases = list(curve_phases.measurements(clock, files))
     require(len(phases) == len(steps), 'Incomplete timing evidence')
     work = []
     for i, step in enumerate(steps):
