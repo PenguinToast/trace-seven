@@ -45027,3 +45027,57 @@ The mixed package still needs its own cloud dispatch and run.
 - Linux mixed inventory SHA-256 `125d986324f465fc1e9ba73c72a56d73cf697641cd5b7311770c6d6300e85ada`
 - CPU mixed inventory SHA-256 `b5596aab4c2c248b7f41298476ae679796e06c9a5a20a1f35d80ce946780a856`
 - E1189 selection SHA-256 `51693796cde1a49dff23ea32ee95437725d08191cb94ec2890321ecfe9ee7c40`
+
+### E1201. Preserve four unchanged self-play continuations as a scaling baseline
+
+Grow continues the E1148 endpoints. The specialist study hands off
+the operator lease only. Reread both complete Sustain archives and
+bind each optimizer's history at 0239.pt. The course includes no
+demonstrations, move search, targeted opponent curriculum, tactic
+reward or E1165 credit shift. Preserve two passes, E1147 Linux actor,
+the two independent TypeScript verifier modes and their rotation,
+and E964 staging. Measure 0, 120 and 240 on fresh matched development
+grids via `circuit_panels.py --grow` and `pooled_growth.py --grow`.
+
+| Lane | Starting Adam steps | Rate | Seed |
+|---|---:|---:|---:|
+| A0 | 908,932 | 3e−6 | 1753 |
+| A1 | 935,464 | 6e−6 | 1759 |
+| B0 | 921,124 | 6e−6 | 1777 |
+| B1 | 897,310 | 3e−6 | 1783 |
+
+Use registration rounds [2872, 3112). Each learner gets the same
+103,200 distinct ordinary matchups plus 480 shared exercise games.
+38,640 ordinary matchups are Standard and 64,560 Open. This is
+414,720 planned games. The frozen expander matched the independent
+Python expansion for all four 99,432,948-byte workloads. No ordinary
+matches repeated in the field or collided with the historical audit,
+including 17,200 E1047 swapped matches. The deployed course continues
+to exercise the 613-title vocabulary. Broader simulator coverage still
+needs separate qualification.
+
+Reproduce with `grow_plan.py SUSTAIN_ATTEMPT --preview --deals`,
+then build without the preview flag and run `--check --deals`.
+The plan matched through all three passes at 1,181 files and
+204,651,853 compressed bytes. The parent report SHA-256 is
+`3bc90edfac338a3880ebf11fb90eb0b34859d29d73e595e7f3d8a08915c57fb7`.
+
+For the local rehearsal we rebuilt a temporary Windows actor from
+`a937e0077cd8fa848be440e6492cd8e2bc8265d9`, checking all 135
+E1147 source digests. Both auditors passed 12 games over 9,564
+steps including 12 deliberate illegal-choice repairs. The CPU
+rehearsal used synthetic weights, one OpenMP thread and temporary
+workers. Both slots restored five rotations including one omitted
+checkpoint and reproduced three further rotations. Real GPU
+throughput and playing strength require the actual run.
+
+- Plan SHA-256 `490703cff146879617af285e7d2a7474739df28602591bfa3e98d1c205b46550`
+- Launch SHA-256 `36cec8efe6bf52fc3c3b9313440adba97700fd63b273611b4cdcd71b0ccc8dd9`
+- Inputs SHA-256 `b09c291f9aa4c11669e1ee4c393cb604f28ef70704f8a6f85255b7fc2ca27300`
+- Origins SHA-256 `f38a821c7229c5cbb269fa1ff539c0ae2866ea097424825ed742dd38a205c5aa`
+
+The waiter uses the original lease, watcher and spend checks. It
+requires the verified E1189 report and the four sealed E1148 training
+parents before claiming the worker. The local CPU scorer follows
+independently. Selection SHA-256
+`6e591f7c83acf300d49f79328ae99c4ac2b0fd4f16ef30141aa2c1c98e7a8441`.

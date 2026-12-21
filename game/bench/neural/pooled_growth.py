@@ -1,7 +1,7 @@
 """E873. Estimate progress across both rates on already scored development grids.
 
 Read the verified E851 panels with --through 120 or --through 240.
-Use --relay for E859, --stride for E900, --sweep for E1100 or --sustain for E1148.
+Use --relay for E859, --stride for E900, --sweep for E1100 --sustain for E1148 or --grow for E1201.
 With --through 240 add
 --trend SHA256 to verify the published terminal report and estimate
 both halves and opponent contrasts. Run the latter with CUDA hidden,
@@ -160,10 +160,11 @@ def main(argv=None):
     group.add_argument('--relay', action='store_true')
     group.add_argument('--stride', action='store_true')
     group.add_argument('--sweep', action='store_true', help='Read the E1100 development grids')
+    group.add_argument('--grow', action='store_true', help='Read the E1201 development grids')
     group.add_argument('--sustain', action='store_true', help='Read the E1148 development grids')
     cli.add_argument('--trend', metavar='SHA256')
     args = cli.parse_args(argv)
-    field = panels.study(args.relay, stride=args.stride, sweep=args.sweep, sustain=args.sustain)
+    field = panels.study(args.relay, stride=args.stride, sweep=args.sweep, sustain=args.sustain, grow=args.grow)
     return trend(field, args.through, args.trend) if args.trend is not None else report(field, args.through)
 
 

@@ -2,7 +2,7 @@
 
 Run with the pinned Bun on PATH and CUDA disabled. Recreate the evaluator
 once with --stage. Use --relay for E859, --stride for E900, --credit for E991
---cache for E1027, --sweep for E1100 or --sustain for E1148.
+--cache for E1027, --sweep for E1100 --sustain for E1148 or --grow for E1201.
 All subsequent courses reuse the E859 scorer and Past.
 Each course has two fresh grids with independent control caches. Each
 grid scores six checkpoints on 144 openings, both seats and four opponents.
@@ -75,10 +75,15 @@ class Field:
         return self.scorer or self.root
 
 
-def study(relay=False, *, stride=False, credit=False, cache=False, sweep=False, sustain=False):
-    require(sum((relay, stride, credit, cache, sweep, sustain)) <= 1, 'Expected a single course')
-    if stride or credit or cache or sweep or sustain:
-        if sustain:
+def study(relay=False, *, stride=False, credit=False, cache=False, sweep=False, sustain=False, grow=False):
+    require(sum((relay, stride, credit, cache, sweep, sustain, grow)) <= 1, 'Expected a single course')
+    if stride or credit or cache or sweep or sustain or grow:
+        if grow:
+            import grow_plan as course
+            import grow_results as results
+            import grow_rule as rule
+            name, number = 'grow', 'e1201'
+        elif sustain:
             import sustain_plan as course
             import sustain_results as results
             import sustain_rule as rule
@@ -427,6 +432,7 @@ if __name__ == '__main__':
     course.add_argument('--relay', action='store_true', help='Use E859 sources, receipts and fresh deals')
     course.add_argument('--stride', action='store_true', help='Use E900 receipts and fresh deals')
     course.add_argument('--sweep', action='store_true', help='Use E1100 receipts and fresh deals')
+    course.add_argument('--grow', action='store_true', help='Use E1201 receipts and fresh deals')
     course.add_argument('--sustain', action='store_true', help='Use E1148 receipts and fresh deals')
     course.add_argument('--cache', action='store_true', help='Use E1027 receipts and fresh deals')
     course.add_argument('--credit', action='store_true', help='Use E991 receipts and fresh deals')
@@ -442,7 +448,7 @@ if __name__ == '__main__':
             cli.error('--cpu-mask requires an attempt and --play or --follow')
         print(json.dumps(place_scorer(args.cpu_mask)), file=sys.stderr, flush=True)
     selected = study(args.relay, stride=args.stride, credit=args.credit, cache=args.cache,
-                     sweep=args.sweep, sustain=args.sustain)
+                     sweep=args.sweep, sustain=args.sustain, grow=args.grow)
     if args.stage:
         print(selected.reference(stage=True))
     elif args.attempt is None:

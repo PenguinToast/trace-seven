@@ -147,22 +147,23 @@ def gate(folder, receipt, key, instance, after):
         require(peer.admit('response', receipt, lease), 'Response admission expired')
 
 
-def launch(folder, receipt, instance, tools, after, *, run=False, resume_wait=False):
+def standalone(folder, receipt, instance, tools, after, *, run, resume_wait, group, key, validate, predecessor):
+    """Wait on a pinned predecessor. Each study revalidates its own inputs at claim."""
     lease = json.loads(regular(receipt).read_bytes())
     safe(receipt, lease, instance)
-    check_inputs()
-    proof, _ = contract(folder, receipt, instance, after)
-    identity = dict(follow.selection(folder, receipt, plan.LAUNCH, instance),
+    validate()
+    proof, _ = predecessor(folder, receipt, instance, after)
+    identity = dict(follow.selection(folder, receipt, key, instance),
                     after=follow.predecessor(folder, receipt, instance, after))
     if resume_wait:
         original = peer.waiting_files(folder, identity)
     else:
-        require(not os.path.lexists(folder), 'Existing response attempt')
+        require(not os.path.lexists(folder), f'Existing {group} attempt')
     require(not any(p != folder for p in folder.parent.glob('attempt-*')),
-            'Expected a single response attempt')
-    print('Verified response inputs and predecessor, transfer headroom',peer.room(receipt),flush=True)
+            f'Expected a single {group} attempt')
+    print(f'Verified {group} inputs and predecessor, transfer headroom',peer.room(receipt),flush=True)
     if not run:
-        return
+        return False
     if not resume_wait:
         folder.mkdir()
     with follow._claim(folder) as lock:
@@ -170,19 +171,26 @@ def launch(folder, receipt, instance, tools, after, *, run=False, resume_wait=Fa
             require(peer.waiting_files(folder, identity) == original
                     and os.path.samestat(os.fstat(lock.fileno()), (folder/'uploads.lock').stat()),
                     'Changed waiter during validation')
-        order = follow.sequence(folder, plan.LAUNCH, after, ())
+        order = follow.sequence(folder, key, after, ())
         follow.pin_sequence(order, receipt, instance, write=not resume_wait)
         follow.wait_turn(folder, receipt, instance, after)
         follow.d.queue.wait_for_idle(receipt, folder.parent)
         while True:
             safe(receipt, lease, instance)
             require(receipt.with_suffix('.idle').is_file() and not os.path.lexists(receipt.with_suffix('.stream')),
-                    'Lost response handoff')
-            if proof.is_file() and peer.admit('response', receipt, lease):
+                    f'Lost {group} handoff')
+            if proof.is_file() and peer.admit(group, receipt, lease):
                 break
             time.sleep(15)
         follow.pin_sequence(order, receipt, instance, write=False)
-        follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True)
+        follow.run(folder, receipt, key, instance, tools, after=after, quoted=True)
+    return True
+
+
+def launch(folder, receipt, instance, tools, after, *, run=False, resume_wait=False):
+    if not standalone(folder, receipt, instance, tools, after, run=run, resume_wait=resume_wait,
+                      group='response', key=plan.LAUNCH, validate=check_inputs, predecessor=contract):
+        return
     result = report(folder)
     proof = folder/'response.verified.json'
     peer.save(proof, result, exclusive=True)
