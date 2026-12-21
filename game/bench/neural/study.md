@@ -35468,3 +35468,32 @@ This establishes sensitivity only. A useful next test is whether
 action-specific attention to registered cards improves play across
 independent opponents, measured on matched games and GPU time.
 Do not infer strength from larger logit shifts.
+
+### E948. Remove repeated runtimes and finished diagnostic data
+
+Remove 18 old Linux Bun staging copies from 13 early cloud overlays
+and five isolated experiment directories. All 18 had distinct file
+IDs, one link and the same bytes as both retained copies at
+`cloud-a/bun` and `template-e770/bun`. The runtime digest is
+`10702245766b225e70bbf6235fd6b47214fd94b4760d00ffaed8ab0df57ac235`.
+Restore a historical staging path from either if needed. None is
+an input to the current worker, scorer or recovery reader.
+
+Also retire two incomplete E115 transfers after checking both final
+padding logs and completion records. For the two E336 FP32 arrays,
+project columns 0, 1, 6 and 10 through the third from last inclusive.
+Both resulting 198-column matrices matched the hashes, rows and
+voluntary decisions in the E338 proof and validation. Keep both
+reports and the original measurement script. Reproducing those arrays
+now requires regenerating the captures.
+
+Check exact paths, regular single-link files, IDs, timestamps, sizes,
+allocation and SHA-256 before removal. Reject links and embedded
+worktrees. Recheck retained files and absence of all 22 targets.
+The runtime files occupied 1,931,560,848 bytes and the other four
+236,008,776 bytes. The two private inventory hashes are
+`5efefdd0ef0d490e9674c8ba62c9d3ccd465c748322dc57ce9465751aca5ac41` and
+`fa5cb5c17fb8f6bfd8e829ee9daaa409cbb258b8238b3ed52e4dcc4e1455b99e`.
+Cumulative removal through E948 is about 281.7 GiB of local file data
+and 178.8 GiB of R2 data. Neither figure measures current free space.
+E948 changed local storage only.
