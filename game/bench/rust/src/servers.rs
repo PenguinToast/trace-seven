@@ -600,35 +600,41 @@ pub fn requirement(g: &Game, id: CardId) -> Option<u8> {
     }
 }
 
+// Uniqueness checks physical rezzed copies, not sources of active
+// abilities. Blanking text changes neither the print nor its unique flag.
+// By induction there is at most one older rezzed copy of this print.
+fn previous_unique(g: &Game, site: Site, id: CardId) -> Option<Site> {
+    if !card(id).unique {
+        return None;
+    }
+    g.servers.iter().find_map(|s| {
+        let row = if site.1 { &s.ice } else { &s.root };
+        row.iter().enumerate().find_map(|(i, p)| {
+            let old = (s.id, site.1, i);
+            (old != site && p.id == id && p.rezzed).then_some(old)
+        })
+    })
+}
+
 pub(crate) fn retire_ice(g: &mut Game, mut site: Site) -> Result<Site, &'static str> {
     let id = g.servers.get(site).ok_or("Missing rezzed ice")?.id;
-    if card(id).unique {
-        let previous = g.servers.iter().find_map(|s| {
-            s.ice.iter().enumerate().find_map(|(i, p)| {
-                let old = (s.id, true, i);
-                (old != site && p.id == id && p.rezzed).then_some(old)
-            })
-        });
-        if let Some(old) = previous {
-            // Once the Runner has reached the breach there is no remaining
-            // ice position to resume. Even if uninstall removes the entire
-            // remote, finish the rez and its parent effects before the
-            // access queue checks for another card or ends the run.
-            if g.run.as_ref().is_some_and(|r| {
-                r.encounter.is_some()
-                    || r.server == old.0
-                        && r.server != site.0
-                        && !(r.in_breach() && r.position == 0)
-            }) {
-                return Err("Unsupported nested removal of unique ice");
-            }
-            roots::archive_installed(g, old);
-            if let Some(r) = &mut g.run {
-                crate::encounter::detach_ice(r, old.0, &[old.2]);
-            }
-            if old.0 == site.0 && old.2 < site.2 {
-                site.2 -= 1;
-            }
+    if let Some(old) = previous_unique(g, site, id) {
+        // Once the Runner has reached the breach there is no remaining
+        // ice position to resume. Even if uninstall removes the entire
+        // remote, finish the rez and its parent effects before the
+        // access queue checks for another card or ends the run.
+        if g.run.as_ref().is_some_and(|r| {
+            r.encounter.is_some()
+                || r.server == old.0 && r.server != site.0 && !(r.in_breach() && r.position == 0)
+        }) {
+            return Err("Unsupported nested removal of unique ice");
+        }
+        roots::archive_installed(g, old);
+        if let Some(r) = &mut g.run {
+            crate::encounter::detach_ice(r, old.0, &[old.2]);
+        }
+        if old.0 == site.0 && old.2 < site.2 {
+            site.2 -= 1;
         }
     }
     Ok(site)

@@ -452,12 +452,7 @@ pub(crate) fn rez_with(
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
     if crate::rig::fire::blank(g, site.0) {
-        if c.unique && sources(g).any(|(_, p)| p.id == id) {
-            return Err("Unsupported unique replacement on a blank root");
-        }
-        g.credits[0] -= fee;
-        g.servers.get_mut(site).unwrap().rezzed = true;
-        return rez::root(g, None, after);
+        return reveal_paid(g, site, fee, after);
     }
     if matches!(after, AfterRez::Install | AfterRez::Ob(_)) {
         // A free install-and-rez waives additional costs too.
@@ -552,12 +547,7 @@ fn reveal_paid(
 ) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
-    let previous = if c.unique {
-        sources(g).find(|(_, p)| p.id == id).map(|(s, _)| s)
-    } else {
-        None
-    };
-    if let Some(old) = previous {
+    if let Some(old) = super::previous_unique(g, site, id) {
         if g.phase.window().is_none()
             && g.run.as_ref().is_some_and(|r| r.server == old.0)
             && old.0.starts_with("remote")
@@ -567,12 +557,19 @@ fn reveal_paid(
         {
             return Err("Unsupported unique replacement removing attacked remote");
         }
-        // The game trashes the older active copy. This is not a Corp trash.
+        // The game trashes the older rezzed copy. This is not a Corp trash.
         let retired = uninstall(g, old);
         g.archive(retired.id, true);
         if old.0 == site.0 && old.2 < site.2 {
             site.2 -= 1;
         }
+    }
+    if crate::rig::fire::blank(g, site.0) {
+        // Uniqueness still resolved. Skip printed counters and text on
+        // this copy, but keep other cards' reactions to the rez.
+        g.credits[0] -= fee;
+        g.servers.get_mut(site).unwrap().rezzed = true;
+        return rez::root(g, None, after);
     }
     let stored = match c.id.as_str() {
         "mahkota_langit_grid" => 2,
@@ -2541,6 +2538,56 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn uniqueness_sees_rezzed_roots_even_when_light_the_fire_blanks_their_text() {
+        let name = "manegarm_skunkworks";
+        let fire = id("light_the_fire").unwrap();
+        for servers in [
+            ["new", "remote1", "rd"],
+            ["rd", "new", "remote1"],
+            ["new", "remote1", "remote1"],
+        ] {
+            let mut g = test_game(Side::Corp, &[name, "whitespace", name], 3, 5);
+            g.deal.runner.hand = vec![fire, id("sure_gamble").unwrap()];
+            for (i, server) in servers.into_iter().enumerate() {
+                answer(&mut g, |a| a.hand == Some(0) && a.server == Some(server));
+                if g.phase == Phase::Replace {
+                    answer(&mut g, |a| a.mode == Some("decline"));
+                }
+                if i == 0 {
+                    pick(&mut g, "rez");
+                }
+                pick(&mut g, "continue");
+                pick(&mut g, "continue");
+            }
+            pick(&mut g, "end-turn");
+            for _ in 0..6 {
+                pick(&mut g, "continue");
+            }
+            answer(&mut g, |a| a.kind == "play" && a.id == Some(fire));
+            pick(&mut g, "continue");
+            pick(&mut g, "continue");
+            answer(&mut g, |a| a.kind == "ability" && a.id == Some(fire));
+            answer(&mut g, |a| a.mode == Some("remote1"));
+            pick(&mut g, "continue");
+            assert!(crate::rig::fire::blank(&g, "remote1"));
+            let target = servers[2];
+            let same = servers[0] == "new" && target == "remote1";
+            let new = (target, false, usize::from(same));
+            let incoming = g.servers.get(new).unwrap().instance;
+            let before = g.credits[0];
+            answer(&mut g, |a| a.kind == "rez" && a.site == Some(new));
+            assert_eq!(g.credits[0], before - 2);
+            let p = g.servers.get((target, false, 0)).unwrap();
+            assert!(p.rezzed && p.instance == incoming);
+            assert_eq!(g.servers.iter().map(|s| s.root.len()).sum::<usize>(), 1);
+            assert_eq!(g.discard[0], [id(name).unwrap()]);
+            assert_eq!(g.archives_public, [true]);
+            assert_eq!(active(&g, None, name), target == "rd");
+            assert_eq!(g.phase, Phase::Initiation);
+        }
     }
 
     fn outside_psi_payment(source: &str, corp: i16) -> Game {
