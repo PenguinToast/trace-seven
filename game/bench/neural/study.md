@@ -41465,3 +41465,176 @@ E991 and E1027 training parents and both active studies were excluded.
 
 - Inventory SHA-256 `32b92e2ae67d88b95758952e5f953bccd43485f4a67b94a69c0efe77c75af73b`
 - Completion SHA-256 `751b45edf915c288062e4ca5b78abb0b3c6f0615c66c24835b3bf5d310e5c5eb`
+
+### E1107. Finish the matched rate replication and placement test
+
+At the final E1056 handoff, the operator's archive reader omitted the
+placement jobs. A second check routed their seeds to the older group
+trial. The rate reconstruction also needed the matched E1056 recipe.
+Both signed archives and the original 12 publication records were
+intact. Share one matched pilot registry across plan admission, archive
+names, seed, workload, parent and optimizer checks. Reject an unknown
+or mismatched schedule at admission. Cover both placements, both rates
+and corrupt timers. Recompute the five pilot plans and verify the new
+E1100 launch key is unchanged. Reproduce the entire E1056 report after
+the refactor. All 378 selected tests passed across Windows and WSL.
+WSL covered the four Linux-specific tests and the temporary Git
+worktree fixture after Windows Git rejected an inherited empty config
+value in the test subprocess.
+
+Use stream_follow.terminal_reporter on the two completed E1056
+archives. Let the old waiting process exit, then use peer_follow.py
+sweep --resume-wait on the same unclaimed selection. Recompute
+curve_activity and curve_traffic from the saved telemetry. Neither
+training job was restarted. Keep the same lease.
+
+The test used the two E991 parents and a new pair of development grids.
+Each rate saw 17,280 training games per learner and 144 openings per
+grid. Compare 6e-6 minus 3e-6. Intervals cluster on the opening and
+condition on the trained policies. Hard control is the matched
+scripted control. Transfer pools Medium, Guarded and Past only.
+
+| Seat at update 40 | Opponent | Parent | 3e-6 | 6e-6 | Hard control | Paired change pp [95%] | Net wins by grid |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 147 | 152 | 159 | 172 | +2.43 [−4.56, +9.42] | +4, +3 |
+| Corp | Medium | 212 | 209 | 220 | 228 | +3.82 [−2.68, +10.32] | +3, +8 |
+| Corp | Guarded | 249 | 253 | 246 | 246 | −2.43 [−6.79, +1.93] | −1, −6 |
+| Corp | Past | 224 | 218 | 227 | 214 | +3.12 [−2.86, +9.11] | +6, +3 |
+| Corp | Transfer | 685 | 680 | 693 | 688 | +1.50 [−1.50, +4.51] | +8, +5 |
+| Runner | Hard | 115 | 107 | 124 | 116 | +5.90 [−1.11, +12.91] | +2, +15 |
+| Runner | Medium | 170 | 177 | 167 | 188 | −3.47 [−10.21, +3.26] | −10, 0 |
+| Runner | Guarded | 190 | 200 | 207 | 213 | +2.43 [−2.81, +7.67] | +4, +3 |
+| Runner | Past | 233 | 218 | 214 | 225 | −1.39 [−6.85, +4.07] | −1, −3 |
+| Runner | Transfer | 593 | 595 | 588 | 626 | −0.81 [−4.08, +2.46] | −7, 0 |
+
+Denominators are 288 for each opponent and 864 for transfer. At
+update 16 Corp transfer was −1.16 pp and Runner transfer +1.39 pp.
+Both reversed. The Hard changes then were +0.35 and +0.69. Runner
+transfer at 40 updates again failed the E983 criterion. Neither grid
+improved, only Guarded improved individually, and the lower interval
+bound was negative. The higher rate yielded more Hard wins, especially
+on one Runner grid. Keep both rates in the long experiment. Do not
+pool the E983 and E1056 parents or select on Hard alone.
+
+#### Training and hardware
+
+Both GPUs accepted all 69,120 games, or 27,685,550 voluntary choices.
+There were no repairs, disputes or capped evaluation games. Two PPO
+passes, independent verification and saves took 2,918.08 GPU seconds.
+A sustained 84,693 and B 85,860 games/h. Pooled per-GPU rates were
+85,273 games/h and 9,488 decisions/s. Mean cost was 0.20264 GPU hours
+per learner. Including panels cost 4,328.25 GPU seconds, or 57,490
+games/h and 6,396 decisions/s. Device activity samples averaged
+61.0% and 59.3% in training, 14.6% and 14.0% in panels, 45.9% and
+44.5% overall. E1100 moves the development scoring to the operator.
+
+E1060's strict comparison retained 4, 4, 3 and 2 matched offsets per
+pair. At 13 updates per GPU per layout this covers 11,232 games per
+layout. Splitting by CPU cache moved games/h from 87,438 to 88,068
+(+0.72%) and decisions/s from 9,786 to 9,863 (+0.79%). The slower
+GPU took 232.96 s unrestricted and 233.85 s split. A went from
+88,101 to 86,456 games/h. B went from 86,784 to 89,741. The separate
+sensitivity kept 14 and 17 matches and moved rates by −0.62% and
++2.01%. These small mixed changes fit within the counterexamples
+from E1060. Leave CPU scheduling unrestricted.
+
+- Report SHA-256 `fd50fcf5884c7ace08ebab9493c86b09912c9caaa97941342b28ac903ebd5fba`
+- Activity SHA-256 `f3570391631a119ce8d77c0258157d843c37cf89d85263dec513234aa5c99659`
+- Traffic SHA-256 `538330da45b9f4c4e9cacb78895f8883a0738ba7c23d442d81dbaa63b60a6ee8`
+- A terminal SHA-256 `13673a9b6d33b23f01f06f4148a1987778a5ea8f86c99c08c1eeb75b021b1053`
+- B terminal SHA-256 `009250805ea7c61a48776e4370e2a50b0e3fc126cd5d31f0855469101edc6e2c`
+
+#### Handoff and recovery
+
+On the same two RTX 4090s, retire 148 superseded intermediate files
+(4,631,678,944 bytes), 74 per GPU, with none missing. Reconstruct
+204,419,564 bytes from 3,978,244 bytes sent. From the last E1056
+publication to the first E1100 start took 423 s including operator
+recovery. Keep that time separate from steady training throughput.
+
+The first E1100 publication on each GPU passed the local snapshot
+validator. Compare the local sizes and digests with the corresponding
+completion records and check the remote object lengths and ETags.
+The daily reservation was $28.80 against the $30 project limit. Check
+the active deployment and the E1056 closure again. Reproduce the
+inventory under lock. Conditionally retire the eight R2 objects for
+generations four and five (673,882,099 bytes). Verify their absence
+and both generation-six payloads and markers. Both local terminal
+archives remain available.
+
+- Sweep A first archive SHA-256 `b80f658e66d40a5968e5172431d21bc670392327f03c5daead98b9ce6a085c4a`
+- Sweep B first archive SHA-256 `9f5382d7f351f0d8365c5943e2e9cd97e07c8b0824a6d57a2c107277e0f561c3`
+- Reviewed inventory SHA-256 `57903425e556cc121a776484b8f3cf8bb055d9820c2ae9f832508509535be6bc`
+- Completion SHA-256 `c1934b6ac5d075de0b7072198ace7bd68fdcf47b92226ceddc1fb397081baad5`
+
+On two fresh grids, before any E1100 updates the two Scratch parents
+scored 155 and 160 Corp wins against Hard and 115 and 108 Runner wins,
+each out of 288. The shared Hard control won 173 and 115 respectively.
+Against Medium, Guarded and Past the parents scored 690 and 702 as
+Corp and 584 and 615 as Runner out of 864 per parent. The two rates
+for a given parent share this baseline. Score development only, with
+the operator following updates 120 and 240 separately.
+
+- Parent scores SHA-256 `5223fad4f60238f0315bab6c99abc2389c11c227caa4e9a2c2130c6655186910`
+
+### E1108. Isolate the first GPU discrepancy in packed board inference
+
+During the idle handoff, run E1094 and E1104 on the RTX 4090 with
+Torch 2.9.1+cu128, the E1084 frames and frozen E1027 model. The same
+greedy choices on every frame obscured a real difference under
+sampling. Five frames were exact with both memory seeds. On frame
+200, three of 384 live rows had changed outputs for each seed. Of
+337 voluntary decisions, three menus for seed 1084 and two for 1085
+could change sampled action with a common 24-bit random draw.
+
+| Memory seed | Expected differing picks per replay at T=1 | Largest probability per choice | Expected at T=0.6 |
+| --- | ---: | ---: | ---: |
+| 1084 | 0.00179017 | 0.00149000 | 0.00257117 |
+| 1085 | 0.00323141 | 0.00298738 | 0.00275064 |
+
+For example, on Corp row 234 with 37 choices and seed 1085, draw
+189105 picks index 1 dense and 0 packed. Exactly 50,120 of 16,777,216
+draws change the pick on that row. For Runner with seed 1084, draw
+4058828 on row 254 also picks 1 then 0. These probabilities condition
+on one frame and two memory states. No game outcomes were sampled.
+
+E1104 reproduced both sampler reports. The first difference came in
+the BF16 incoming-message linear projection, with identical inputs.
+14 of 34,755 active slots across 14 rows changed. The peak difference
+was 0.0009765625 at [254,64,191], from 0.150390625 to 0.1494140625.
+Only three positions changed in board keys or values. Padding the
+whole packed plan from 18,432 to 73,728 rows restored all 19 stages
+and final outputs on both seeds. This implicates matrix shape. The
+specific GPU kernel has yet to be identified.
+
+Try `actor_receive.py IN.npz CHECKPOINT --repeats 6` at the next
+idle GPU handoff. Only the incoming projection gets the original
+dimensions. Slice its output back into packed order. Leave every
+other operation compact. All twelve frame and memory pairs were
+exact on CPU. The earlier compact control also passed on CPU.
+Require a new CUDA comparison and timings before considering a
+rollout change. Keep the original actor in training.
+
+- E1094 replay SHA-256 `a00c350c11b8b0a548b05a1a24452bb95b999e1443f937042114aac0bbae9e41`
+- E1104 replay SHA-256 `fd1d8d9101bfbe061753e8324c9e3c875fd7522c8e8b3bc09ba4532bd3bbd15a`
+- E1104 bundle SHA-256 `ede4c50ec47dce51ba7def0f7e636cc81a2f1dd308d93bc44011e84116d17138`
+
+### E1109. Remove unreferenced Windows experiment binaries
+
+Review the full list of day-old single-link executables under the
+operator's private research directory. Exclude cloud directories,
+Linux tools, runtime, templates, rehearsals and paths referenced
+directly by the current neural scripts. Require a regular Windows PE
+executable containing a Trace Seven simulator identifier or project
+build path. Exclude five ambiguous binaries. Recheck running process
+paths, the manifest hash, each file ID, size, timestamp, digest and
+absence of links. Remove only the reviewed 175 binaries. Verify every
+absence and recheck six retained files including the current Linux
+actor, Windows listener and E1100 parent results.
+
+Removed 1,158,965,248 bytes. Rebuilding these historical diagnostics
+requires their historical sources and toolchains. No changes to the
+active controller, generated data, credentials, reports or sources.
+
+- Inventory SHA-256 `877d480af1bdc11a9c4bfbfc611676a2276c624ae801368fed996f4e5b20bfe1`
+- Completion SHA-256 `f3ddcc3cfb2deb7042fbcd862e6760e8834e1268e3740a20e4fa16010d16b261`

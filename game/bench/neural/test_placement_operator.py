@@ -112,6 +112,38 @@ class PlacementOperator(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Invalid sparse recovery job'):
                 cloud_queue.plan_inputs(root)
 
+        with patch.object(group_clock, 'PILOT_JOBS', ()):
+            with self.assertRaisesRegex(ValueError, 'verification schedule'):
+                cloud_queue.plan_inputs(root)
+        with patch.dict(group_clock.PILOT_SCHEDULES, {root.name: 'tempo_rule'}):
+            with self.assertRaisesRegex(ValueError, 'verification schedule'):
+                cloud_queue.plan_inputs(root)
+
+    def test_terminal_reader_and_optimizer_replay_both_placement_rates(self):
+        import bounded_replicates as bounded
+        import heads_replicates as heads
+        schedule = group_clock.pilot(plan.TARGET.name)
+        self.assertEqual((schedule.SEEDS, schedule.WORKLOADS), (plan.SEEDS, plan.WORKLOADS))
+        for device, job in enumerate(plan.jobs()):
+            with patch.object(heads.archive, '_input', side_effect=OSError('fixture')):
+                with self.assertRaisesRegex(OSError, 'fixture'):
+                    heads.read_archive(Path('fixture'), job, 'b'*64, extended=True, curve=True)
+            for slot, lane in enumerate(plan.LANES):
+                seed = plan.SEEDS[job['name']][slot]
+                rate = 3e-6 if slot == device else 6e-6
+                args = dict(args=job['args'][1:], worker='worker', torch='torch')
+                hashes = dict.fromkeys(('experiment.json', 'scratch.pt', 'workload.json'), 'a'*64)
+                proof, settings = bounded.worker(args, hashes, lane, seed, protocol=placement_results.protocol())
+                self.assertEqual(settings['lr'], rate)
+                self.assertEqual(float(proof['args'][proof['args'].index('--lr')+1]), rate)
+                expected = dict(rate=rate, entropy=.003)
+                protocol = replace(placement_results.protocol(), course=SimpleNamespace(
+                    assignment=Mock(return_value=expected)))
+                timer = dict(warm_rate=expected, effective_lr=rate, effective_entropy=.003, ppo_no_prefill=True)
+                bounded.check_boost_timer(timer, lane, 0, protocol, seed=seed)
+                with self.assertRaisesRegex(ValueError, 'treatment'):
+                    bounded.check_boost_timer(dict(timer, effective_lr=rate*2), lane, 0, protocol, seed=seed)
+
     def test_operator_validates_placement_windows_before_publication(self):
         import cloud_queue
         import window_archive

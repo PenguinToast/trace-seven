@@ -278,6 +278,18 @@ improvement and checks for regressions against other opponents.
   E1105 uses `actor_route.py E1027_ATTEMPT --paired` to compare CPU
   routing on the same 432 games. The 20.2% saving applies to routing
   alone. The running course keeps its existing actor.
+- E1107 unifies the matched pilot readers. E1056 sustained 85,273
+  accepted games/h per 4090, or 57,490 with GPU evaluation included.
+  Keep unrestricted CPU placement. The two learning rates still need
+  a longer transfer comparison, especially as Runner. E1100 is that
+  comparison. The E1056 terminal generation remains local and on R2.
+- E1108 tested the compact actor on GPU. Even unchanged greedy moves
+  can mask different sampled actions. The first difference was in the
+  incoming message projection. Test `actor_receive.py IN.npz CHECKPOINT`
+  on GPU before adopting its single padded projection. Training still
+  uses the original dense actor.
+- E1109 removed 175 old Windows simulator binaries (1.16 GB). Rebuild
+  those historical diagnostics from the corresponding source revisions.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

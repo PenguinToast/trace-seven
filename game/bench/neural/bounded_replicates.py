@@ -177,9 +177,9 @@ def worker(queue, hashes, arm, seed, *, protocol=None, workload=None):
     if protocol.key in ('boost', 'sample', 'horizon', 'encoder'):
         settings['ppo_no_prefill'] = True
     settings.update(protocol.arms[arm])
-    if protocol.root == group_clock.TEMPO:
-        import tempo_rule
-        settings['lr'] = tempo_rule.rate(Path(root).name, tempo_rule.LANES.index(arm))
+    if protocol.root in group_clock.RATE_PILOTS:
+        rule = group_clock.pilot(protocol.root)
+        settings['lr'] = rule.rate(Path(root).name, rule.LANES.index(arm))
     if protocol.key == 'paired':
         del settings['overlap_credit']
     workload = 'workload.json' if workload is None else workload
@@ -304,7 +304,7 @@ def sustained_rate(root):
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
     if protocol.root in group_clock.ROOTS:
-        if protocol.root in (group_clock.FORECAST, group_clock.TEMPO, group_clock.ANCHOR, group_clock.CONTEXT):
+        if protocol.root in group_clock.MATCHED_PILOTS:
             assignment = protocol.course.assignment
         elif protocol.root == group_clock.FRONTIER:
             from frontier_rule import assignment
@@ -332,7 +332,7 @@ def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
         if protocol.root == group_clock.ANCHOR:
             import anchor_rule
             anchor_rule.check_history(timer, anchor_rule._job(seed), anchor_rule.LANES.index(arm), i)
-        rate = expected['rate'] if protocol.root == group_clock.TEMPO else 3e-6
+        rate = expected['rate'] if protocol.root in group_clock.RATE_PILOTS else 3e-6
         require(protocol.key == 'sample' and protocol.arms[arm] == {}
                 and timer.get('warm_rate') == expected and timer.get('effective_lr') == rate
                 and timer.get('effective_entropy') == expected['entropy']

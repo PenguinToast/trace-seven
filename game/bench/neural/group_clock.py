@@ -4,6 +4,7 @@ The coordinator observes launch and exit. The children report start and
 end of panel work. Require real work overlap, but charge the entire union
 of process lifetimes to evaluation, including startup and shutdown.
 """
+from importlib import import_module
 import json
 from math import fsum, isfinite
 
@@ -30,11 +31,26 @@ TEMPO = 'cloud-tempo-e983'
 ANCHOR = 'cloud-anchor-e1010'
 CONTEXT = 'cloud-context-e1047'
 PLACEMENT = 'cloud-placement-e1056'
-EARLY_ROOTS = (MECHANICS, BALANCE, MENU_COST, INTERACTION, STREAM, FRONTIER, FORECAST, TEMPO, ANCHOR, CONTEXT, PLACEMENT)
+# The same registry drives queue admission, terminal archive names,
+# seed and workload validation, and reconstruction of the optimizer rate.
+# Values are trusted operator modules. Never import a name from a job.
+PILOT_SCHEDULES = {
+    FORECAST: 'forecast_rule', TEMPO: 'tempo_rule', ANCHOR: 'anchor_rule',
+    CONTEXT: 'context_schedule', PLACEMENT: 'placement_rule',
+}
+RATE_PILOTS = (TEMPO, PLACEMENT)
+MATCHED_PILOTS = tuple(PILOT_SCHEDULES)
+PILOT_JOBS = tuple(f'{root.split("-")[1]}-{slot}' for root in MATCHED_PILOTS for slot in 'ab')
+EARLY_ROOTS = (MECHANICS, BALANCE, MENU_COST, INTERACTION, STREAM, FRONTIER, *MATCHED_PILOTS)
 ROOTS = (ROOT, PHASE, BASELINE, TILING, *SHARED_ROOTS, *EARLY_ROOTS)
 NAMES = ('direct', 'lane0-40', 'lane1-40', 'lane0-16', 'lane1-16')
 STAMPS = ('launch', 'start', 'end', 'exit')
 FIELDS = {'name', *STAMPS, *('unix_'+s for s in STAMPS)}
+
+
+def pilot(root):
+    require(root in PILOT_SCHEDULES, 'Unknown matched pilot')
+    return import_module(PILOT_SCHEDULES[root])
 
 
 def _number(x):

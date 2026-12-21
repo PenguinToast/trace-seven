@@ -85,16 +85,10 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
                 and len(set(seeds[job])) == 2 and workloads.items() <= WORKLOADS.items()
                 and expected['initial'] == expected['parent'] == PARENTS[job],
                 'Wrong stream parent, seed or workload')
-    elif protocol.root in (group_clock.FORECAST, group_clock.TEMPO, group_clock.ANCHOR, group_clock.CONTEXT):
-        if protocol.root == group_clock.CONTEXT:
-            from context_schedule import SEEDS, WORKLOADS
-        elif protocol.root == group_clock.ANCHOR:
-            from queue_anchor import SEEDS, WORKLOADS
-        elif protocol.root == group_clock.TEMPO:
-            from queue_tempo import SEEDS, WORKLOADS
-        else:
-            from queue_forecast import SEEDS, WORKLOADS
-        require(matched and seeds == protocol.seeds == SEEDS and workloads.items() <= WORKLOADS.items()
+    elif protocol.root in group_clock.MATCHED_PILOTS:
+        schedule = group_clock.pilot(protocol.root)
+        require(matched and seeds == protocol.seeds == schedule.SEEDS
+                and workloads.items() <= schedule.WORKLOADS.items()
                 and expected['initial'] == expected['parent'] == protocol.course.parents[job]['checkpoint'],
                 'Wrong matched pilot parent, seed or workload')
     elif protocol.root in group_clock.ROOTS:

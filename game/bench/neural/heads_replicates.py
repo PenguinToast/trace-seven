@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_handoff
+import group_clock
 from controller_log import launches
 from curve import difference, family_effects
 from dual_pair_report import checked_round, same_time
@@ -151,9 +152,7 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
                                                        'cost-a', 'cost-b',
                                                        'interaction-a', 'interaction-b',
                                                        'stream-a', 'stream-b',
-                                                       'forecast-a', 'forecast-b', 'tempo-a', 'tempo-b',
-                                                       'anchor-a', 'anchor-b',
-                                                       'context-a', 'context-b',
+                                                       *group_clock.PILOT_JOBS,
                                                        'frontier-a', 'frontier-b',
                                                        'soft-a', 'soft-b', 'pairing-a', 'pairing-b')),
             'Unexpected curve archive')

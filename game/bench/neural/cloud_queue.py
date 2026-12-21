@@ -728,6 +728,14 @@ def plan_inputs(root):
         if (harnesses != {runner} or tuple(j['name'] for j in plan['jobs']) != pair
                 or any(j['args'][-1] != actor for j in plan['jobs'])):
             raise ValueError('Expected the fixed sustained pair and simulator')
+        if not all(span_job(j) for j in plan['jobs']):
+            # A 40-round paired pilot must have a terminal reader for the
+            # exact jobs before it can acquire the worker.
+            import group_clock
+            schedule = group_clock.pilot(root.name)
+            if (tuple(schedule.SEEDS) != pair or not set(pair) <= set(group_clock.PILOT_JOBS)
+                    or set(schedule.WORKLOADS) != {f'{job}-{slot}' for job in pair for slot in (0, 1)}):
+                raise ValueError('Incomplete paired pilot verification schedule')
         if pair == SWEEP:
             payload.extend(here / name for name in SWEEP_WORKERS)
         if pair == CACHE_STAGE:
