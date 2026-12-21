@@ -1522,14 +1522,16 @@ fixtures cannot provide a live plan or authorize cleanup.
   `forecast_plan.py STRIDE_ATTEMPT --preview --deals` against that
   report. Only then set the two launch pins and build again without
   `--preview`. Check the result with `forecast_plan.py --check --deals`.
-* The source attempt, selection digest and measured byte count for
-  the private input inventory in `stream_space.py` are intentionally
-  unset. Verify all 507 private referee members and the rest of the
-  launch before recording those values. Each device must have exactly
-  1,173 authorized duplicate files and its input tar. Keep the shared
-  staging archive and four shared libraries. Never substitute sizes or
-  identity hashes from a fixture. The full manifest uses LZMA when
-  necessary to fit the existing 60,000-character transport limit.
+* E933 pins the deployed E900 attempt and selection in `stream_space.py`.
+  The local allowlist verified 1,173 private files per device, including
+  507 referee members (314,020,854 bytes for the whole private list).
+  The private input tar adds 204,153,603 bytes per device. Require the
+  independent worker preview to match 1,174 files and 518,174,457 bytes
+  on each slot. Keep the shared staging archive and four libraries.
+  Any replacement attempt requires a fresh review. Only a verified
+  terminal report bound into the next sealed plan and exclusive claim
+  allows retirement. The full manifest uses LZMA when necessary to fit
+  the existing 60,000-character transport limit.
 * Use the retained worker via `peer_follow.py` with the forecast
   group. Keep the existing lease, watchdog, daily budget and transfer
   gates. Reserve 7 GB live and 2 GB for uploads, up to 512 MiB per

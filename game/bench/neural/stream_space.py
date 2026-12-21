@@ -34,7 +34,9 @@ FORECAST = 'cloud-forecast-e907'
 STRIDE = 'cloud-stride-e900'
 # Locked only after staging Stride and measuring its authenticated package.
 # A successor preview or an operator-supplied count cannot open this gate.
-STRIDE_ATTEMPT = STRIDE_SELECTION = STRIDE_INPUT_BYTES = None
+STRIDE_ATTEMPT = 'attempt-7f243bde3ab3411fa2802d47d4d18a1a'
+STRIDE_SELECTION = 'a183ff4d1c925dc98a25ec0dfcb2b85dfa3bb483bfe95ba5629293b458d56a49'
+STRIDE_INPUT_BYTES = 518_174_457  # 1,173 private files plus one private archive
 RELAY = 'cloud-relay-e859'
 RELAY_ATTEMPT = 'attempt-e9aff00db0bd4ba1bd1aa98cc5b76553'
 RELAY_SELECTION = '65bde2d44717b0cb10d749c1bffc0081399ff769f85343ccb4f650bc3d5630e8'

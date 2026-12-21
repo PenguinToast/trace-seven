@@ -1,4 +1,4 @@
-"""E907. Verify tape scope and fail closed until the actual E900 inventory is known."""
+"""E907. Verify tape scope and require the staged private E900 inventory."""
 import base64
 from hashlib import sha256
 import json
@@ -43,6 +43,28 @@ class Retention(unittest.TestCase):
         line = shlex.split(command)[-1].splitlines()[-1]
         self.assertTrue(line.endswith(', lzma.decompress)'))
         self.assertEqual(json.loads(lzma.decompress(base64.b64decode(line.split("'")[1]))), payload)
+
+    def test_both_private_copies_required_even_when_byte_total_matches(self):
+        def preview(files, size):
+            row = dict(files=files, bytes=size, missing=0)
+            return dict(launch=source.LAUNCH, committed=False, seed=False,
+                        slots={'0': dict(row), '1': dict(row)}, total_bytes=2*size)
+
+        counts = 2*retire_tapes.BATCH*len(retire_tapes.SUFFIXES)  # two learners per slot
+        parts = [preview(counts, 500) for _ in range(source.ROUNDS//retire_tapes.BATCH)]
+        tapes = dict(launch=source.LAUNCH, committed=False, batches=parts,
+                     files=2*counts*len(parts), total_bytes=1000*len(parts))
+        inputs = preview(1174, 518_174_457)
+        records = dict(inputs=inputs, tapes=tapes)
+        space.inventory(records, source)
+        for key, change in [('files', 1), ('bytes', 1)]:
+            with self.subTest(key=key), self.assertRaisesRegex(RuntimeError, 'training input copies'):
+                slots = inputs['slots']
+                with patch.dict(slots['0'], {key: slots['0'][key]+change}), \
+                        patch.dict(slots['1'], {key: slots['1'][key]-change}):
+                    space.inventory(records, source)
+        with patch.dict(inputs, seed=True), self.assertRaisesRegex(RuntimeError, 'training input copies'):
+            space.inventory(records, source)
 
     def test_preview_cannot_authorize_a_future_handoff(self):
         folder = Path(space.FORECAST)/'attempt-preview'
