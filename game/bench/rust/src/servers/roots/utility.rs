@@ -111,10 +111,6 @@ pub(crate) fn effect_trash(
 ) -> Result<(), &'static str> {
     use crate::reactions::{self, Source, Window};
     let source = remove_batch(g, targets);
-    let over = g.rig.memory() > g.rig.max_memory();
-    if source.is_none() && !over {
-        return then(g);
-    }
     let mut window = Window::nested(g, "trash", Phase::Effect, then);
     if let Some(site) = source {
         window.push(Source::installed(g, site)?, "trash", |g, a| {
@@ -122,12 +118,7 @@ pub(crate) fn effect_trash(
             reactions::resume(g)
         });
     }
-    if over {
-        window.wait_for_removals(g)?;
-        crate::rig::effect_memory(g, reactions::trash_removals_done)
-    } else {
-        window.start(g)
-    }
+    crate::rig::resolve_removals(g, window)
 }
 
 fn remove_batch(g: &mut Game, targets: &[usize]) -> Option<Site> {

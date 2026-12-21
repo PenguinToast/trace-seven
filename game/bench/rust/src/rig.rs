@@ -9,7 +9,7 @@ pub(crate) mod baker;
 pub(crate) mod breach_tools;
 mod challenge;
 mod trash;
-pub(crate) use trash::{event_trashed, settle_trash};
+pub(crate) use trash::{event_trashed, resolve_removals, settle_trash};
 mod turn;
 mod upkeep;
 pub(crate) use challenge::{Stop, outer_pass};

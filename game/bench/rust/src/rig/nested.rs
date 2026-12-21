@@ -826,7 +826,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     crate::encounter::finish_printed(g)
                 }
                 AfterMemory::Upkeep => super::companions::resume(g),
-                AfterMemory::Effect(resume) => resume(g),
+                // A forced program trash can release a hosted event. Its
+                // window is a child of the removal that caused the MU deficit.
+                AfterMemory::Effect(resume) => super::trash::after_removals(g, resume),
                 AfterMemory::CorpAction => {
                     // Rotary is a Corp action, with no operation to discard.
                     g.side = Side::Corp;
@@ -1596,6 +1598,48 @@ mod tests {
         assert_eq!(g.deal.runner.hand, [id("muse").unwrap()]);
         assert_eq!(g.discard[RUNNER], [id("conduit").unwrap()]);
         assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn corp_trash_shares_priority_with_its_hosted_event_but_waits_for_memory_trash() {
+        let mut g = test_game(Side::Corp, &["storgotic_resonator", "retribution"], 3, 8);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        pick(&mut g, |a| a.kind == "rez");
+        pass(&mut g);
+        pass(&mut g);
+        let site = ("remote1", false, 0);
+        g.identities[RUNNER] = id("tao_salonga_telepresence_magician").unwrap();
+        loaded_share(&mut g);
+        for name in ["dzmz_optimizer", "mayfly", "devadatta_drone", "euler"] {
+            place_paid(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (6, 6));
+        g.tags = 1;
+        install_first(&mut g);
+        for via_memory in [false, true] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.rig == Some(if via_memory { 3 } else { 0 }));
+            if via_memory {
+                // The parent matched before the mandatory game trash.
+                assert_eq!(b.servers.get(site).unwrap().power, 0);
+                assert_eq!((b.rig.memory(), b.rig.max_memory()), (6, 5));
+                pick(&mut b, |a| a.rig == Some(0));
+            }
+            // Only a direct trash has both listeners in the same batch.
+            // Corp priority fires first there, but cannot skip a child draw.
+            let power = b.servers.get(site).unwrap().power;
+            assert_eq!(power, if via_memory { 0 } else { 1 });
+            assert_eq!(b.resolving, id("retribution").ok());
+            assert_eq!(b.side, Side::Runner);
+            assert_eq!(crate::rig::focus_id(&b), id("the_class_act").ok());
+            assert!(b.deal.runner.hand.is_empty());
+            pick(&mut b, |a| a.deck_position == Some(1));
+            assert_eq!(b.deal.runner.hand, [id("sure_gamble").unwrap()]);
+            assert_eq!(b.servers.get(site).unwrap().power, 1);
+            assert_eq!(b.discard[0], [id("retribution").unwrap()]);
+            assert_eq!((b.side, b.phase), (Side::Corp, Phase::Response));
+            assert!(!crate::reactions::resolving(&b, "trash"));
+        }
     }
 
     #[test]

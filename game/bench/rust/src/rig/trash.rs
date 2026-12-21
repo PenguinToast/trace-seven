@@ -87,11 +87,18 @@ pub(super) fn after_removals(
     g: &mut Game,
     then: fn(&mut Game) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    let Some(source) = take_draw(g)? else {
+    if g.rig.pending_trash.is_none() {
         return super::effect_memory(g, then);
-    };
-    let mut w = Window::nested(g, "trash", Phase::Trigger, then);
-    w.push(source, "trash", aniccam);
+    }
+    resolve_removals(g, Window::nested(g, "trash", Phase::Trigger, then))
+}
+
+// A held event leaves play in its host's trash batch. Its listener and
+// the direct target's listeners share one active-player-first window.
+pub(crate) fn resolve_removals(g: &mut Game, mut w: Window) -> Result<(), &'static str> {
+    if let Some(source) = take_draw(g)? {
+        w.push(source, "trash", aniccam);
+    }
     if g.rig.memory() > g.rig.max_memory() {
         w.wait_for_removals(g)?;
         super::effect_memory(g, reactions::trash_removals_done)
