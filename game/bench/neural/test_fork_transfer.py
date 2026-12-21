@@ -1,0 +1,52 @@
+"""Only use the exact selected Stride endpoints to rebuild later forks."""
+from contextlib import chdir
+from pathlib import Path
+import random
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import circuit_delta as transfer
+import dual_queue as dual
+import forecast_plan
+import stride_plan
+
+
+class ForkTransfer(unittest.TestCase):
+    def test_worker_paths_match_all_four_stride_lanes_and_forecast_subset(self):
+        self.assertEqual(transfer.STRIDE_END, stride_plan.LAUNCH)
+        roots = {k: dual.directory_for(stride_plan.LAUNCH, str(i)) for i, k in enumerate(stride_plan.SEEDS)}
+        actual = {}
+        for job, path in forecast_plan.paths():
+            old, slot, *_ = forecast_plan.parents.STREAMS[job]
+            actual[path] = f'{roots[old]}/.neural/{old}/lane{slot}/0239.pt'
+        self.assertEqual(transfer.FORK_SOURCES['forecast'], actual)
+        credit = {path.replace('stride-', 'credit-'): f'{roots[job]}/.neural/{job}/{lane}/0239.pt'
+                  for job, lane, path in stride_plan.paths()}
+        self.assertEqual(transfer.FORK_SOURCES['credit'], credit)
+        with self.assertRaises(ValueError):
+            transfer._route(False, True, 'credit')
+
+    def test_refuse_partial_and_swapped_parent_sets_before_publication(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(chdir(root))
+        old = root/'old.tar.gz'
+        transfer._base(old, dict.fromkeys(transfer.SOURCES, b'before'))
+        for fork, sources in transfer.FORK_SOURCES.items():
+            target, bundle = root/(fork+'.tar.gz'), root/(fork+'.delta')
+            bodies = {k: random.Random(i).randbytes(32768) for i, k in enumerate(sources)}
+            paths = {k: str(root/f'{i}.pt') for i, k in enumerate(sources)}
+            for k, name in paths.items():
+                Path(name).write_bytes(bodies[k])
+            transfer._base(target, bodies, fork=fork)
+            info, pins = transfer.prepare(target, dual.digest(target), old, bundle, fork=fork)
+            output = root/(fork+'-out.tar.gz')
+            with patch.dict(transfer.FORK_SOURCES, {fork: paths}):
+                for wrong in (pins[:-1], pins[::-1]):
+                    with self.assertRaises(ValueError):
+                        transfer.apply(bundle, old, output, wrong, fork=fork)
+                    self.assertFalse(output.exists())
+                self.assertEqual(transfer.apply(bundle, old, output, pins, fork=fork), info)
+                self.assertEqual(output.read_bytes(), target.read_bytes())

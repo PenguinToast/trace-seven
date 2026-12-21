@@ -36583,3 +36583,65 @@ reordered devices, mismatched inputs, swapped weights and changed
 archives. 130 focused tests passed with no skips. This prepares a
 possible timing trial. It does not select a longer training recipe
 or launch a second job.
+
+### E979. Resume detached ice effects after a loss of memory
+
+The final E900 repair occurred on Stride A lane 1, update 0222,
+deal 386. Marker SHA-256
+`fb7e2de6c881955cdae984fc37c2b3823451379dfc04e9310c5d1668869c40bb`.
+Nanisivik Grid fired Winchester from Archives while approaching
+the server. The hardware trace removed DZMZ Optimizer, leaving
+five programs and four memory units. E869 and E971 agreed with all
+994 menus and tensors through the choice but rejected its transition
+at step 993. The original prefix had 626 policy choices. The
+independent repair accepted a complete game with 402 policy choices
+and 396 forced passes. Only that replacement entered PPO.
+
+In 7e047162 detached ice trash now goes through the existing nested
+removal windows. Hold the interrupted operation or run across memory
+decisions and listeners and resume its continuation exactly once.
+Test the approach and encounter paths, simultaneous Anvil and Zato
+triggers and Unleash outside a run. Preserve the public phase
+during the nested choice. Rust formatting, Clippy with warnings
+denied and all 1,250 Rust tests passed.
+
+Run repair_replay.py --terminal on the final E900 archives. Compare
+all three retired prefixes and accepted games and take each of
+the five legal memory choices for a further ten steps. The five
+digests also matched the frozen E901 oracle. The complete Linux
+check covered 9,681 states, 9,670 menus and observation tensors and
+3,350 chance samples. Eight prefixes intentionally truncate. Store
+the 11-trace report under SHA-256
+`8c1150aaa59b186a9a5bbd0b94ad563842393e2a6de64f357c6b4d68b49fe6b3`.
+
+The checked offline Linux actor has 134 inputs, normalized source
+`f48051eaa6ff9fd58da7171a3da1e8c911ac1e69c7a3aa607f1c8523b8c8781e`
+and 4,254,224 executable bytes
+`bf19e245303c1623d1e8f5353ee16790c75f6414e307941f79e673179b1fb302`.
+Keep the active E907 build frozen. Use actor_promotion.py on the
+complete E900 course for full qualification. Reuse receipts only
+for identical markers, verifier and binary.
+
+### E980. Reduce future deployment traffic using verified parent weights
+
+The original forecast handoff sent a 60,290,897-byte input delta
+for a 136,312,096-byte archive. The two selected endpoint weights
+were already present in the separate Stride workspaces. Extend the
+endpoint reuse path for this fork and the proposed four-way Credit
+fork. Only use the pinned E900 input base and fixed slot, lane and
+terminal update paths. Missing files leave the normal upload path
+available. Enforce the expected size and digest of every member and
+exact recompression of the entire package before publishing.
+
+Under Windows on one CPU, take the original 670-file signed E907
+package, both E900 exit archives and the E900 input base. Extract
+only the two terminal members by exact path in a temporary directory.
+The new delta reused 656 files. It took 16.156 s to prepare including
+a complete local check and 11.109 s to reconstruct against those two
+endpoints. The result was byte-identical with the deployed package.
+The delta contained 3,066,300 bytes plus 21,706 bytes for both helpers,
+about 95% less than the previous delta. SHA-256
+`6a8b6deb3645a87890f86be024a531270454422eb7903592853b6139aba09ccd`.
+No live bandwidth or wall-time benefit is assumed from this local
+rehearsal. 162 focused CPU tests passed, including both fork sizes,
+rejected missing or swapped endpoints, and the fallback path.

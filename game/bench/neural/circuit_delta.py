@@ -1,4 +1,4 @@
-"""Reuse the preceding four inert endpoint byte strings for E851, E859 and E900.
+"""Reuse only authenticated endpoint bytes from a specific completed course.
 
 The only authority for their contents is the operator's sealed target input.
 The temporary base exists just for input_delta. It is never installed or run.
@@ -50,9 +50,32 @@ STRIDE_SOURCES = {
 }
 
 
-def _route(relay, stride):
+# Forecast uses two of Stride's four endpoints. Credit uses all four,
+# including lane 1 on B as lane 1, regardless of the pilot assignment.
+STRIDE_END = '97c4fba113d5d1f2233b1f1d485dec53829c234925c626e9509e49863671eeca'
+STRIDE_BASE = '4ca68bbbe1bb5be56591afa01c7e0652ad8e2aeccaa50ba8d3f60fdad9604d95'
+FORK_SOURCES = {
+    'forecast': {
+        f'.neural/study/forecast-{arm}/parent.pt':
+            f'{directory(slot, STRIDE_END)}/.neural/stride-{arm}/lane{slot}/0239.pt'
+        for slot, arm in enumerate('ab')
+    },
+    'credit': {
+        f'.neural/study/credit-{arm}/{name}.pt':
+            f'{directory(slot, STRIDE_END)}/.neural/stride-{arm}/lane{lane}/0239.pt'
+        for slot, arm in enumerate('ab') for lane, name in enumerate(('parent', 'lane1'))
+    },
+}
+FORKS = {'cloud-forecast-e907': 'forecast', 'cloud-credit-e978': 'credit'}
+
+
+def _route(relay, stride, fork=None):
     if type(relay) is not bool or type(stride) is not bool or (relay and stride):
         raise ValueError('Ambiguous endpoint reuse target')
+    if fork is not None:
+        if relay or stride or type(fork) is not str or fork not in FORK_SOURCES:
+            raise ValueError('Unknown or ambiguous endpoint fork')
+        return STRIDE_END, STRIDE_BASE, FORK_SOURCES[fork]
     if stride:
         return STRIDE_LAUNCH, STRIDE_INPUT, STRIDE_SOURCES
     if relay:
@@ -65,9 +88,9 @@ def _digest(path):
         return delta._copy(f, path.stat().st_size)
 
 
-def parents(target, expected, *, relay=False, stride=False):
+def parents(target, expected, *, relay=False, stride=False, fork=None):
     """Read only exact named bodies from the verified canonical input."""
-    _, _, sources = _route(relay, stride)
+    _, _, sources = _route(relay, stride, fork)
     result = {}
     with delta._input(target) as (stream, digest, _):
         if digest != expected:
@@ -80,12 +103,12 @@ def parents(target, expected, *, relay=False, stride=False):
             else:
                 stream.seek(member.size, 1)
     if result.keys() != sources.keys():
-        raise ValueError('Expected exactly four circuit parents')
+        raise ValueError('Expected the exact endpoint set')
     return result
 
 
-def _base(path, bodies, *, relay=False, stride=False):
-    _, _, sources = _route(relay, stride)
+def _base(path, bodies, *, relay=False, stride=False, fork=None):
+    _, _, sources = _route(relay, stride, fork)
     if bodies.keys() != sources.keys():
         raise ValueError('Unexpected circuit parent paths')
     # input_delta's canonical GNU tar always has a first member called bun.
@@ -98,14 +121,14 @@ def _base(path, bodies, *, relay=False, stride=False):
                 previous = name
 
 
-def prepare(target, expected, original, bundle, *, relay=False, stride=False):
+def prepare(target, expected, original, bundle, *, relay=False, stride=False, fork=None):
     """Check a complete local recompression before any wire transfer."""
-    bodies = parents(target, expected, relay=relay, stride=stride)
-    _, _, sources = _route(relay, stride)
+    bodies = parents(target, expected, relay=relay, stride=stride, fork=fork)
+    _, _, sources = _route(relay, stride, fork)
     pins = [f'{len(body)}-{sha256(body).hexdigest()}' for body in map(bodies.get, sources)]
     with tempfile.TemporaryDirectory(dir=bundle.parent) as tmp:
         base = Path(tmp)/'parents.tar.gz'
-        _base(base, bodies, relay=relay, stride=stride)
+        _base(base, bodies, relay=relay, stride=stride, fork=fork)
         info = delta.prepare(target, [original, base], bundle)
         if (info['sha256'] != expected or _digest(bundle) != info['bundle_sha256']
                 or delta.apply(bundle, [original, base], Path(tmp)/'check.tar.gz') != info):
@@ -113,8 +136,8 @@ def prepare(target, expected, original, bundle, *, relay=False, stride=False):
     return info, pins
 
 
-def apply(bundle, original, output, pins, *, relay=False, stride=False):
-    _, _, sources = _route(relay, stride)
+def apply(bundle, original, output, pins, *, relay=False, stride=False, fork=None):
+    _, _, sources = _route(relay, stride, fork)
     if len(pins) != len(sources):
         raise ValueError('Wrong circuit parent count')
     bodies = {}
@@ -133,7 +156,7 @@ def apply(bundle, original, output, pins, *, relay=False, stride=False):
         bodies[name] = data
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         base = Path(tmp)/'parents.tar.gz'
-        _base(base, bodies, relay=relay, stride=stride)
+        _base(base, bodies, relay=relay, stride=stride, fork=fork)
         return delta.apply(bundle, [original, base], output)
 
 
@@ -142,11 +165,12 @@ def stage_delta(connect, ssh, folder, archive, expected, bases, budget):
     import dual_queue as dual
     if not re.fullmatch('/tmp/trace7-[a-f0-9]{24}', folder) or not delta._valid_hash(expected):
         raise ValueError('Invalid target directory or digest')
-    if archive.parent.name not in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900'):
+    fork = FORKS.get(archive.parent.name)
+    if fork is None and archive.parent.name not in ('cloud-circuit-e851', 'cloud-relay-e859', 'cloud-stride-e900'):
         raise ValueError('Unexpected endpoint reuse target')
     relay = archive.parent.name == 'cloud-relay-e859'
     stride = archive.parent.name == 'cloud-stride-e900'
-    launch, prior, sources = _route(relay, stride)
+    launch, prior, sources = _route(relay, stride, fork)
     original = next((root/'inputs.tar.gz' for root, key in bases if key == launch), None)
     if original is None:
         return ssh, None
@@ -158,7 +182,7 @@ def stage_delta(connect, ssh, folder, archive, expected, bases, budget):
         return ssh, None
     with tempfile.TemporaryDirectory() as tmp:
         bundle = Path(tmp)/'members.delta'
-        info, pins = prepare(archive, expected, original, bundle, relay=relay, stride=stride)
+        info, pins = prepare(archive, expected, original, bundle, relay=relay, stride=stride, fork=fork)
         files = [HERE/'input_delta.py', HERE/'circuit_delta.py', bundle]
         if sum(p.stat().st_size for p in files) >= info['size']:
             return ssh, None
@@ -168,7 +192,7 @@ def stage_delta(connect, ssh, folder, archive, expected, bases, budget):
             raise ValueError('Circuit staging mismatch')
         verify = ' && '.join(f"echo '{row}' | sha256sum -c --quiet -" for row in hashes)
         try:
-            mode = '--stride ' if stride else '--relay ' if relay else ''
+            mode = f'--{fork} ' if fork else '--stride ' if stride else '--relay ' if relay else ''
             dual.execute(ssh, f'cd {folder} && {verify} && python -I -B circuit_delta.py ' + mode + ' '.join(pins))
         except RuntimeError:
             return ssh, None
@@ -179,12 +203,13 @@ def stage_delta(connect, ssh, folder, archive, expected, bases, budget):
 def main(argv):
     relay = argv[:1] == ['--relay']
     stride = argv[:1] == ['--stride']
-    launch, prior, _ = _route(relay, stride)
+    fork = next((k for k in FORK_SOURCES if argv[:1] == ['--'+k]), None)
+    launch, prior, _ = _route(relay, stride, fork)
     original = Path(directory('inputs', launch))/'inputs.tar.gz'
     if original.resolve(strict=True) != original or not original.is_file() or _digest(original) != prior:
         raise ValueError('Missing predecessor input')
-    pins = argv[1:] if relay or stride else argv
-    apply(Path('members.delta'), original, Path('inputs.tar.gz'), pins, relay=relay, stride=stride)
+    pins = argv[1:] if fork or relay or stride else argv
+    apply(Path('members.delta'), original, Path('inputs.tar.gz'), pins, relay=relay, stride=stride, fork=fork)
 
 
 if __name__ == '__main__':
