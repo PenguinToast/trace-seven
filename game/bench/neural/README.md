@@ -151,6 +151,14 @@ improvement and checks for regressions against other opponents.
   Both learners on a device use one E991 parent and the same random
   seeds. The changed decks can produce different choices immediately.
   Keep both development grids separate from confirmation.
+- E1048 checks the E1027 forced encounter in both 432-game replays
+  and all 44 short replacement paths. Run `cache_encounter.py ATTEMPT
+  --exe ACTOR --sha256 PIN --bun BUN` from the operator game directory.
+  The full actor and reference checks run locally. Keep the active
+  campaign on its original binary until the comparison is complete.
+- E1049 compares a host index with the existing TypeScript verifier.
+  Use `host_index.py E991_ATTEMPT 103 173 --games 32` to repeat the
+  second sample. Keep the existing verifier given the small effect.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

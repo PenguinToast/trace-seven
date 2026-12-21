@@ -651,7 +651,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
     if g.run.as_ref().unwrap().stop_requested {
         // A subsequent effect can still create an encounter, including
         // its end reactions, but it cannot reopen breaker priority.
-        return encounter_end(g, return_to_pass);
+        return encounter_end(g, after_stop);
     }
     entry::begin(g)
 }
@@ -1803,56 +1803,90 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     encounter_end(g, after_encounter_end)
 }
 
-pub(crate) fn return_to_pass(g: &mut Game) -> Result<(), &'static str> {
-    if !crate::reactions::current(g, "passIce") {
-        return Err("Missing pass after interrupted encounter");
+// A forced encounter only borrows priority. Close each enclosing
+// encounter in order even when the inner instruction stopped the run.
+// The original encounter owns the settled run-end rows.
+pub(crate) fn after_stop(g: &mut Game) -> Result<(), &'static str> {
+    let r = g.run.as_mut().ok_or("Missing stopped run")?;
+    if let Some(outer) = r.encounter.as_mut().and_then(|e| e.outer.take()) {
+        return leave_nested(g, outer, true);
     }
-    // A stop closes nested live priority, but the movement owner still
-    // needs the original settled rows until every pass reaction returns.
-    loop {
-        match current_mut(g).outer.take() {
-            Some(Outer::Priority(outer)) => {
-                crate::breakers::pass_ice(g);
-                g.run.as_mut().unwrap().encounter = Some(*outer);
+    // A stop can also come from a successful-run reaction. Only a
+    // suspended pass requires a movement owner.
+    let active = r.encounter.is_some();
+    if crate::reactions::current(g, "passIce") {
+        return Err("Missing interrupted movement");
+    }
+    if active {
+        crate::breakers::pass_ice(g);
+    }
+    crate::run::finish_after_pass(g)
+}
+
+// A replacement may take the originally approached ice with it.
+// Only the recorded physical copy can leave this position empty.
+fn removed_route(g: &Game, e: &Encounter) -> bool {
+    e.outer.is_none()
+        && g.run.as_ref().is_some_and(|r| {
+            r.approached_ice == Some(e.instance)
+                && r.archived_ice.is_some_and(|p| p.instance == e.instance)
+        })
+}
+
+fn leave_nested(g: &mut Game, outer: Outer, stopped: bool) -> Result<(), &'static str> {
+    crate::breakers::pass_ice(g);
+    g.passed = false;
+    match outer {
+        Outer::Priority(e) | Outer::Movement(e, _) if removed_route(g, &e) => {
+            let run = g.run.as_mut().unwrap();
+            run.encounter = None;
+            run.vacated = true;
+            run.displaced_boosts = e.boosts;
+            if e.ended {
+                g.phase = Phase::Movement;
+                g.side = Side::Runner;
+                crate::reactions::resume(g)
+            } else if stopped {
+                encounter_end(g, after_stop)
+            } else {
+                after_removal(g)
             }
-            movement @ Some(Outer::Movement(..)) => {
-                current_mut(g).outer = movement;
-                break;
+        }
+        Outer::Movement(e, instance) => {
+            if g.servers.get(e.site).is_none_or(|p| p.instance != instance) {
+                return Err("Unsupported movement of repeated ice");
             }
-            None => return Err("Missing interrupted movement"),
+            if stopped && !crate::reactions::current(g, "passIce") {
+                return Err("Missing pass after interrupted encounter");
+            }
+            // The passed ice has already resolved encounterEnd. Drain its
+            // remaining pass reactions before completing a pending stop.
+            g.run.as_mut().unwrap().encounter = Some(*e);
+            g.phase = Phase::Movement;
+            g.side = Side::Runner;
+            crate::reactions::resume(g)
+        }
+        Outer::Priority(e) => {
+            if !g
+                .servers
+                .get(e.site)
+                .is_some_and(|p| p.instance == e.instance && p.rezzed)
+            {
+                return Err("Unsupported movement of Konjin during forced encounter");
+            }
+            g.run.as_mut().unwrap().encounter = Some(*e);
+            if stopped {
+                encounter_end(g, after_stop)
+            } else {
+                priority(g)
+            }
         }
     }
-    after_encounter_end(g)
 }
 
 fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
     if let Some(outer) = current_mut(g).outer.take() {
-        // Forced encounters resolve their own subroutines but do not pass
-        // that ice or change which server the run is attacking.
-        crate::breakers::pass_ice(g);
-        let outer = match outer {
-            Outer::Priority(e) => e,
-            Outer::Movement(e, instance) => {
-                if g.servers.get(e.site).is_none_or(|p| p.instance != instance) {
-                    return Err("Unsupported movement of repeated ice");
-                }
-                g.run.as_mut().unwrap().encounter = Some(*e);
-                g.phase = Phase::Movement;
-                g.passed = false;
-                g.side = Side::Runner;
-                return crate::reactions::resume(g);
-            }
-        };
-        if !g
-            .servers
-            .get(outer.site)
-            .is_some_and(|p| p.instance == outer.instance && p.rezzed)
-        {
-            return Err("Unsupported movement of Konjin during forced encounter");
-        }
-        g.run.as_mut().unwrap().encounter = Some(*outer);
-        g.passed = false;
-        return priority(g);
+        return leave_nested(g, outer, false);
     }
     if g.run.as_ref().unwrap().access_encounter.is_some() {
         crate::breakers::pass_ice(g);
@@ -1889,9 +1923,6 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.side = Side::Runner;
         return resolve(g);
     }
-    if nested(g) && a.site.is_some() {
-        return Err("Unsupported replacement trash during forced Brân install");
-    }
     let n = g.servers.sites[server].ice.len();
     let Pending::Replace(mut p) = std::mem::replace(&mut current_mut(g).pending, Pending::None)
     else {
@@ -1903,6 +1934,12 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
             current_mut(g).pending = Pending::Replace(p);
             return Ok(());
         }
+    }
+    // Every enclosing window owns a physical installation. Subtract
+    // live bonuses before changing hosts and restore by instance below.
+    let mut outer = current_mut(g).outer.take();
+    if let Some(Outer::Priority(e) | Outer::Movement(e, _)) = &mut outer {
+        suspended_modifiers(g, e, false)?;
     }
     let id = if let Some(i) = p.source.hand {
         g.deal.corp.hand.remove(i)
@@ -1940,26 +1977,23 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
             seen: false,
         },
     );
+    if let Some(Outer::Priority(e) | Outer::Movement(e, _)) = &mut outer {
+        suspended_modifiers(g, e, true)?;
+    }
     let run = g.run.as_mut().unwrap();
-    let mut layer = &mut run.encounter.as_mut().unwrap().outer;
-    if layer.is_some() || run.access_encounter.is_some() {
-        // The run is still at the suspended ice, possibly on another
-        // server. Only an insertion inward of that position extends it.
-        if site.0 == run.server && position < run.position {
-            run.position += 1;
-        }
-        while let Some(Outer::Priority(parent) | Outer::Movement(parent, _)) = layer {
-            if parent.site.0 == site.0 && position <= parent.site.2 {
-                parent.site.2 += 1;
-            }
-            layer = &mut parent.outer;
-        }
-    } else {
-        // Even if Brân left play its empty position persists until movement.
-        run.position = position + 2;
+    // The route tracks the attacked server, even during a forced
+    // encounter elsewhere. Its empty position survives until movement.
+    detach_ice(run, site.0, &p.trash);
+    if site.0 == run.server && position < run.position {
+        run.position += 1;
     }
     g.side = Side::Runner;
+    current_mut(g).outer = outer;
     if removed {
+        if nested(g) {
+            complete_fire(g)?;
+            return pass_effects(g);
+        }
         crate::breakers::pass_ice(g);
         g.run.as_mut().unwrap().encounter = None;
         return after_removal(g);
@@ -2071,6 +2105,9 @@ fn suspended_modifiers(
             .find(|s| s.id == e.site.0)
             .ok_or("Missing interrupted server")?;
         if restoring {
+            if removed_route(g, e) {
+                return Ok(());
+            }
             e.site.2 = server
                 .ice
                 .iter()
@@ -3099,6 +3136,38 @@ mod tests {
     }
 
     #[test]
+    fn stopping_a_forced_encounter_restores_the_attacked_ice_before_run_end_choices() {
+        let mut g = before_run("konjin", &["always_have_a_backup_plan"]);
+        let mut target = g.servers.sites[0].ice[0].clone();
+        target.id = id("palisade").unwrap();
+        target.instance = 2;
+        g.servers.sites[1].ice.push(target);
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.mode == Some("hq"));
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        assert_eq!(current(&g).instance, 2);
+        fire(&mut g);
+        let run = g.run.as_ref().unwrap();
+        assert!(run.ended && run.fired_subroutine);
+        assert_eq!((g.phase, run.passed_ice), (Phase::Effect, 0));
+        let visible = displayed(&g).unwrap();
+        assert_eq!((visible.instance, visible.fired), (1, 0));
+        assert!(visible.ended && visible.outer.is_none());
+        for viewer in [Side::Corp, Side::Runner] {
+            let mut servers = g.servers.projection(&g, Some(viewer));
+            projection(&g, &mut servers);
+            assert_eq!(servers[1]["ice"][0]["subs"], json!([[0, 0]]));
+        }
+        select(&mut g, |a| a.answer == Some(false));
+        assert!(g.run.is_none());
+    }
+
+    #[test]
     fn konjin_forces_a_remote_encounter_then_restores_the_original_window_without_passing() {
         let mut g = before_run("konjin", &[]);
         let mut inner = g.servers.sites[0].ice[0].clone();
@@ -3583,8 +3652,35 @@ mod tests {
             assert_eq!(broken.run.as_ref().unwrap().position, original);
             fire(&mut g);
             select(&mut g, |a| a.hand == Some(0));
+            if target == 0 {
+                // Remove both in either order. Even a new copy in the
+                // first slot cannot inherit the caller or a pass trigger.
+                for order in [[0, 1], [1, 0]] {
+                    let mut empty = g.clone();
+                    for slot in order {
+                        select(&mut empty, |a| a.site == Some((server, true, slot)));
+                    }
+                    let r = empty.run.as_ref().unwrap();
+                    assert!(r.encounter.is_none() && r.vacated);
+                    assert_eq!((r.position, r.passed_ice), (2, 0));
+                    assert_eq!(empty.phase, Phase::Movement);
+                    assert_eq!(empty.servers.sites[0].ice.len(), 1);
+                    assert_eq!(empty.servers.sites[0].ice[0].instance, 3);
+                }
+            }
             let mut replace = g.clone();
-            assert!(replace.apply(menu(&g)[0]).is_err());
+            select(&mut replace, |a| a.site == Some((server, true, 0)));
+            if target == 0 {
+                select(&mut replace, |a| a.mode == Some("decline"));
+            }
+            assert_eq!(replace.discard[0].last(), Some(&id("bran_1_0").unwrap()));
+            assert_eq!(
+                replace.servers.sites[target].ice[0].id,
+                id("palisade").unwrap()
+            );
+            assert_eq!(replace.phase, Phase::EncounterIce);
+            assert_eq!(current(&replace).site, ("hq", true, original - 1));
+            assert_eq!(replace.run.as_ref().unwrap().position, original);
             select(&mut g, |a| a.mode == Some("decline"));
             let position = original + usize::from(server == "hq");
             assert_eq!(g.servers.sites[target].ice[0].id, id("palisade").unwrap());

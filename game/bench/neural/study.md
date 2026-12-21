@@ -39391,3 +39391,123 @@ trace and first divergent structured input for follow-up. Retain the
 frozen comparison. The fourth archive hashes are
 668fdfde03b67b377ad1264744ac1d90935ae2a85a1800b4471b299c702b34e0
 and 385ae4cb6a2acd30ce3753f4569a3bd6759457e4b5fb621db4bd35e5d02039a7.
+
+### E1048. Restore the interrupted encounter before run-end decisions
+
+The original E1027 B lane 0 update 0025 deal 429 diverged on the
+structured board after 549 actions. R&D Konjin forced an encounter
+with HQ Brân. The Corp declined the install. Ending the run there
+left the fired rows on Brân in Rust at the Trick Shot decision.
+TypeScript had already restored Konjin. Both sides still saw the
+same choices and reached the same winner. Both the E1007 and E1033
+actors reproduced the discrepancy and passed the recovered game.
+
+Close nested encounters through a shared exit on a normal return
+and a stop. Restore each enclosing priority window and resolve its
+encounter-end reactions before run end. Only resume pass reactions
+for an actual interrupted pass. During a replacement install, track
+the attacked route separately from the forced target. Recompute host
+modifiers and locate suspended ice by installation instance. If the
+original ice went to Archives, a replacement in that slot cannot
+inherit its settled rows or pass. Check both trash orders. Keep the
+independent verifier and existing recovery in the training path.
+
+#### Reproduce
+
+From the operator game directory run the research copy of
+cache_encounter.py E1027_ATTEMPT --exe ACTOR --sha256 PIN --bun BUN
+with a native release build and Bun 1.4.4. Read the published B
+window, verify the round marker and both action sequences, and
+substitute the original TS verdict only for the disputed game in
+the diagnostic replay. Compare each compact batch at 384 slots.
+The batches share 431 games. The same accepted game remains in PPO.
+
+| Replay | Games | Steps | Voluntary decisions | Forced passes |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 432 | 392,786 | 217,968 | 174,818 |
+| Accepted | 432 | 392,895 | 218,039 | 174,856 |
+
+Both batches matched all reference digests, choices and outcomes.
+Both TypeScript implementations agreed on both complete games and
+all prefixes. The expanded full trajectories matched at 855 and 964
+steps, including 137 and 140 chance samples respectively. Both are
+Corp wins. At step 545 force either Brân and at 548 decline or choose
+either new ice. Enumerate each order of replacement trash including
+stopping early. Match all 44 paths through 558 steps, including
+24,552 comparisons and 5,412 chance samples with shared openings.
+These are bounded checks of this prompt, independent of policy strength.
+No change to the actor on the rented worker or to the locked plans.
+
+| Identity | SHA-256 |
+| --- | --- |
+| Round marker | cb6b64f14f474d599d84e0294455e3ae3950bad187eb6f1462f8244959eb7ca1 |
+| Original native input digest | 774c0460be6644038c2062435c9e41614f5d41d667741f0c3f8781d98b44625d |
+| Original TS and repaired actor | f86dde403ecbc05700fb259feca0cad18b1bd16ac8597bb9c717bf87d4499cec |
+| Accepted input digest | 3b8da046033c881261b7da2f080f552eca0a852d3729848e0c680a79688541c5 |
+| Windows release actor | 2bb221865bd126417e101e5efe21d6c6cf880abe4349015e7c6910909945ac32 |
+| Ordered branch manifest | ba0b7a1f582f9969ddee807329400dcc1e81d3761ac3f316611fe6199b3734e7 |
+
+A deliberate tensor mutation at step 2 of a seven-step E1033
+prefix produced one different tensor with no state mismatch. The
+binary returns status 1 for any truncated tape. Require zero tensor
+differences and empty tensor failure records even when truncation is
+expected. The clean prefix and complete control passed. Run
+test_repair_replay.py for both terminal and prefix evidence checks.
+Rust formatting and Clippy passed for both configurations with
+1,255 default and 1,258 listener-audit tests.
+
+#### Live progress and storage
+
+Both sixth publications matched the local archives, R2 markers and
+remote sizes and ETags. One recovered discrepancy in 104,976 accepted
+games. All lanes have one segment and two PPO passes. On the training
+clock including audits and saves, A processed 52,704 games and
+21,906,508 decisions at 85,451 games/h and 9,866 decisions/s.
+B processed 52,272 games and 21,605,239 decisions at 84,845 games/h
+and 9,741 decisions/s. Exclude staging and evaluation. The comparison
+of cache settings remains open. No confirmation results.
+
+After the replay, retire the four first-run pilot weights from the
+historical README commands, the raw event-b development file and 52
+temporary E1048 replay files. Keep the measured results, commands
+and both target fixtures for test_turn_memory.py. Recheck both
+fixture digests and 57 absences. The reduction is 329,585,073
+logical bytes before the 8,386-byte local retired-pilots-e1048.json
+inventory, SHA-256
+80da3621d9d96d063bfceb11c381e4f46cf68e1a8d73485751047bb6e49cf6c5.
+Exact reproduction of those first experiments requires regenerating
+the old outputs. No current parents or evaluation rivals changed.
+Separately clear 4,600 ignored debug incremental cache files after
+all local builds. The cache held 4,683,468,120 logical bytes.
+Observed volume free space rose by 3,332,325,376 bytes. Subsequent
+builds can regenerate that cache.
+
+### E1049. Compare a temporary host index with the E1028 verifier
+
+The verifier traverses hosted cards in rig, Runner other and Corp
+other order. Build a fresh map of parents to children once per
+projection, preserving object identity and order. Never share an index
+across seats or decisions. Use private copies of both sources in one
+warmed Bun 1.4.4 process. Alternate the order of the implementations
+over groups of four. Check every verdict against the full archived
+tuple including the digest of ordered observations and choices.
+
+On the Windows operator with Python 3.12.9, TRACE7_OPERATOR_GAME set,
+one BLAS thread, below normal priority, CPU affinity 0x50 and no GPU,
+run test_host_index.py then host_index.py E991_ATTEMPT 101 --games 32.
+Replicate with host_index.py E991_ATTEMPT 103 173 --games 32.
+Sample 32 deals on each of four tapes per index.
+
+| Sample | Games | Steps | Forced passes | E1028 wall s | Indexed wall s | Groups faster |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 101 | 128 | 103,026 | 49,129 | 11.03171 | 10.75383 | 18/32 |
+| 103, 173 | 256 | 218,695 | 98,380 | 22.95133 | 22.82129 | 36/64 |
+| Combined | 384 | 321,721 | 147,509 | 33.98304 | 33.57512 | 54/96 |
+
+All 384 verdicts matched. Seven of 12 tapes improved. The initial
+2.52% wall reduction shrank to 0.57% on replication. CPU time went
+from 25.722 to 25.670 seconds there and from 38.801 to 38.435
+seconds combined. Keep the existing verifier. The combined 1.20%
+wall reduction is small and excludes IPC, parallel training and
+contention with other referees. This gives no measured improvement
+in accepted games per GPU-hour.

@@ -837,24 +837,12 @@ pub(crate) fn finish(g: &mut Game) {
         g.run.as_mut().unwrap().interrupt = Some(reason);
         return;
     }
-    let finish = if crate::reactions::current(g, "passIce") {
+    if crate::reactions::current(g, "passIce") {
         g.run.as_mut().unwrap().stop_requested = true;
-        crate::encounter::return_to_pass
-    } else {
-        after_encounter_end
-    };
-    if let Err(reason) = crate::encounter::encounter_end(g, finish) {
+    }
+    if let Err(reason) = crate::encounter::encounter_end(g, crate::encounter::after_stop) {
         g.run.as_mut().unwrap().interrupt = Some(reason);
     }
-}
-
-fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
-    // An end-the-run effect skips movement. Encounter boosts still expire
-    // before any run-end choice, except those GameDragon retains for the run.
-    if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
-        crate::breakers::pass_ice(g);
-    }
-    finish_after_pass(g)
 }
 
 // Encounter-end and boost cleanup have already run when the suspended

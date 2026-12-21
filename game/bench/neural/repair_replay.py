@@ -88,11 +88,16 @@ def load(name, files, window, spec):
 def verify(command, tape, steps, complete):
     proc = subprocess.run([*command, 'verify', '-'], input=tape, stdout=subprocess.PIPE)
     out = json.loads(proc.stdout)
+    # Truncation already makes the binary exit 1. Tensor failures are
+    # recorded separately from rule mismatches and do not stop the replay.
     require(proc.returncode == int(not complete) and out['passed'] is complete
             and out['complete'] == int(complete) and out['truncated'] == int(not complete)
             and not out['first'] and out['unsupported'] == 0 and out['checkedSamples'] > 0
+            and out.get('differentTensors') == 0 and out.get('firstTensor') == {}
+            and out.get('tensorDifferences') == {} and out.get('tensorFailures') == []
             and out['checkedMenus'] == out['checkedTensors'] == out['checkedStates']-1 == steps,
-            f"Mismatch on {steps}-step trace: {str(out['first'])[:180]}")
+            f"Mismatch on {steps}-step trace, first={str(out['first'])[:180]}, "
+            f"differentTensors={out.get('differentTensors')}, firstTensor={str(out.get('firstTensor'))[:240]}")
     return dict(sha256=digest(tape), steps=steps, samples=out['checkedSamples'], complete=complete)
 
 
