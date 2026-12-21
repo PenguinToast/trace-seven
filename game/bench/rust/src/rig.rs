@@ -625,9 +625,7 @@ fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if p.credit >= 6 {
                 g.credits[RUNNER] += p.credit;
                 trash_source(g, i);
-                if !draw::interrupt(g, 1, draw::Resume::Window(Phase::Initiation))? {
-                    g.deal.draw(false, 1)?;
-                }
+                return draw::run_start(g);
             }
         }
         _ => return Err("Unknown run-start listener"),
@@ -3651,6 +3649,52 @@ mod tests {
         assert_eq!(g.rig.pieces[1].credit, 2);
         assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
         assert!(!crate::reactions::resolving(&g, "runStart"));
+    }
+
+    #[test]
+    fn knickknack_resumes_run_start_after_memory_and_first_draw() {
+        for crowded in [false, true] {
+            let mut g = game(&[]);
+            for name in ["knickknack_obrian", "supercorridor", "the_class_act"] {
+                place(&mut g, id(name).unwrap(), 0, None).unwrap();
+            }
+            place(&mut g, id("side_hustle").unwrap(), 1, None).unwrap();
+            if crowded {
+                for name in ["stargate", "leech", "stargate"] {
+                    place(&mut g, id(name).unwrap(), 0, None).unwrap();
+                }
+            }
+            let top = id("sure_gamble").unwrap();
+            let bottom = id("cleaver").unwrap();
+            g.deal.runner.deck = vec![top, bottom];
+            let credits = g.credits[RUNNER];
+            let gain = card(id("supercorridor").unwrap()).cost.unwrap();
+            g.apply(action(&g, "run")).unwrap();
+            let first = action(&g, "choice");
+            assert_eq!(first.rig, Some(0));
+            g.apply(first).unwrap();
+            let trash = action(&g, "select");
+            assert_eq!(trash.rig, Some(1));
+            g.apply(trash).unwrap();
+            if crowded {
+                assert_eq!(g.credits[RUNNER], credits);
+                let release = action(&g, "select");
+                assert_eq!(release.purpose, Some("trash"));
+                g.apply(release).unwrap();
+                assert!(g.rig.memory() <= g.rig.max_memory());
+            }
+            assert_eq!(focus_id(&g), id("the_class_act").ok());
+            assert!(g.deal.runner.hand.is_empty());
+            assert_eq!(g.credits[RUNNER], credits + gain);
+            assert_eq!(g.rig.pieces[2].credit, 1);
+            g.apply(action(&g, "select")).unwrap();
+            assert_eq!(g.deal.runner.hand, [top]);
+            assert_eq!(g.deal.runner.deck, [bottom]);
+            assert_eq!(g.credits[RUNNER], credits + gain);
+            assert_eq!(g.rig.pieces[2].credit, 2);
+            assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+            assert!(!crate::reactions::resolving(&g, "runStart"));
+        }
     }
 
     #[test]

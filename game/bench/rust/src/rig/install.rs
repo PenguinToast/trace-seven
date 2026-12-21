@@ -428,6 +428,30 @@ mod tests {
     }
 
     #[test]
+    fn groove_can_be_interrupted_by_the_copy_just_installed() {
+        let mut g = test_game(Side::Runner, &["in_the_groove", "the_class_act"], 4, 5);
+        let top = id("sure_gamble").unwrap();
+        let bottom = id("cleaver").unwrap();
+        g.deal.runner.deck = vec![top, bottom];
+        play(&mut g);
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        play(&mut g);
+        assert_eq!(focus_id(&g), id("in_the_groove").ok());
+        pick(&mut g, |a| a.mode == Some("draw-1-card"));
+        assert_eq!(focus_id(&g), id("the_class_act").ok());
+        assert!(g.deal.runner.hand.is_empty());
+        assert!(reactions::resolving(&g, "install"));
+        pick(&mut g, |a| a.deck_position == Some(2));
+        assert_eq!(g.deal.runner.hand, [top]);
+        assert_eq!(g.deal.runner.deck, [bottom]);
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.rig.installs.is_empty());
+        assert!(!reactions::resolving(&g, "install"));
+    }
+
+    #[test]
     fn delayed_install_modes_return_to_the_event_after_both_listeners() {
         let mut g = test_game(
             Side::Runner,

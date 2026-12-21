@@ -34784,3 +34784,28 @@ one-step logit movement and E916 a centered 120-update slope, so
 compare within sample only. No clear advantage over scaling in
 either seat. Skip this GPU fork. Require recent games and a scale
 control for future credit proposals. Neither measure estimates wins.
+
+### E931. Resume first-draw interrupts inside reaction windows
+
+Three seeded open-list legal games first diverged at steps 27, 62
+and 65 with an unsupported Class Act draw inside another effect.
+In the Groove now enters the install draw continuation, including
+when the interrupt source was the card just installed. Knickknack
+and Side Hustle share the run initiation continuation. Finish any
+mandatory memory cleanup before taking the printed gain and starting
+the draw. Resolve the remaining listeners once, excluding any that
+left play.
+
+On Retaining Wall against Tao with manual timing, replay seeds
+`e931-46`, `e931-1462` and `e931-4329`, index zero, through the
+trigger choices. The second trashes the pending Side Hustle and the
+third trashes Propeller with Side Hustle still waiting. All three
+games matched the independent TypeScript reference and fast audit
+to terminal across 3,819 states and 3,816 ordered menus and tensors
+(2,743 forced passes). Another 174 choices matched on the credit
+and opposite listener order branches through the next ordinary
+action. These are targeted checks of a local Rust build. No change
+to the sealed Linux executable or the current rate comparisons.
+
+Rust formatting and 1,240 tests passed including ordinary and
+memory-constrained draw resumption and the nested install window.

@@ -208,6 +208,12 @@ fn start(g: &mut Game, count: usize, resume: Resume) -> Result<(), &'static str>
     resume.complete(g, count)
 }
 
+/// Return to the saved initiation window only after the first draw
+/// completes. Its interrupt frame then runs any remaining listeners.
+pub(super) fn run_start(g: &mut Game) -> Result<(), &'static str> {
+    start(g, 1, Resume::Window(Phase::Initiation))
+}
+
 pub(crate) fn gourmand(g: &mut Game, id: crate::deal::CardId) -> Result<bool, &'static str> {
     interrupt(g, 1, Resume::Gourmand(id))
 }

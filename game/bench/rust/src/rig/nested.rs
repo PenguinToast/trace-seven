@@ -218,6 +218,11 @@ pub(super) fn knickknack(g: &mut Game, i: usize) {
     }
 }
 
+fn after_knickknack_trash(g: &mut Game, printed: i16) -> Result<(), &'static str> {
+    g.credits[RUNNER] += printed;
+    draw::run_start(g)
+}
+
 pub(super) fn bling(g: &mut Game, i: usize) {
     offer(g, Choice::Bling(i));
 }
@@ -834,12 +839,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     g.phase = Phase::Response;
                     Ok(())
                 }
-                AfterMemory::Knickknack(printed) => {
-                    g.credits[RUNNER] += printed;
-                    g.deal.draw(false, 1)?;
-                    g.phase = Phase::Initiation;
-                    Ok(())
-                }
+                AfterMemory::Knickknack(printed) => after_knickknack_trash(g, printed),
             };
         }
         Choice::Knickknack(_) => {
@@ -850,8 +850,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     offer(g, Choice::FreeMemory(AfterMemory::Knickknack(printed)));
                     return Ok(());
                 }
-                g.credits[RUNNER] += printed;
-                g.deal.draw(false, 1)?;
+                return after_knickknack_trash(g, printed);
             }
             g.phase = Phase::Initiation;
             return Ok(());

@@ -463,7 +463,9 @@ impl Choice {
             }
             Self::Groove(_) => {
                 if a.mode == Some("draw-1-card") {
-                    g.deal.draw(false, 1)?;
+                    if super::install::draw(g)? {
+                        return Ok(());
+                    }
                 } else {
                     g.credits[RUNNER] += 1;
                 }
